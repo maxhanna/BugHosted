@@ -148,17 +148,41 @@ namespace maxhanna.Server.Hubs
       var state = Zones.GetOrAdd(zone, _ => new ZoneState());
       me = me with { ConnectionId = Context.ConnectionId };
       state.Players[Context.ConnectionId] = me;
-      state.HostConnectionId ??= Context.ConnectionId;
+      string host;
+      lock (state)
+      {
+        // Two heroes can walk into the same area on the same tick. `??=` is a
+        // read followed by a write, so without this lock both could see an
+        // empty host and elect themselves: each would then simulate its own
+        // monsters and refuse the other's roster, which is exactly how two
+        // screens end up showing different monsters in different places.
+        //
+        // A host who is no longer standing here cannot own the roster either. A
+        // tab that dropped, or a zone kept alive by a join racing its cleanup,
+        // would leave every hero told somebody else runs the simulation, so no
+        // screen placed the monsters at all and each walked its own world.
+        if (string.IsNullOrEmpty(state.HostConnectionId) || !state.Players.ContainsKey(state.HostConnectionId))
+          state.HostConnectionId = Context.ConnectionId;
+        host = state.HostConnectionId;
+      }
       ConnectionZones[Context.ConnectionId] = zone;
 
       await Groups.AddToGroupAsync(Context.ConnectionId, GroupName(zone));
       await Clients.OthersInGroup(GroupName(zone)).SendAsync("PlayerJoined", me);
+      if (host == Context.ConnectionId)
+      {
+        // The heroes already standing here adopt the same authority, including
+        // one that elected itself a moment earlier and must now stand down.
+        // The caller learns its own role from the snapshot below, once its
+        // service has the connection id to compare against.
+        await Clients.OthersInGroup(GroupName(zone)).SendAsync("HostChanged", host);
+      }
 
       // The hub's roster is the zone's truth, so a hero walking in needs no
       // help from the host to see the monsters already standing here.
       return new CoopZoneSnapshot(
         zone,
-        state.HostConnectionId,
+        host,
         Context.ConnectionId,
         state.Players.Values.ToArray(),
         state.Monsters.Values.ToArray(),
@@ -174,20 +198,26 @@ namespace maxhanna.Server.Hubs
       state.Players.TryRemove(Context.ConnectionId, out _);
       await Clients.OthersInGroup(GroupName(zone)).SendAsync("PlayerLeft", Context.ConnectionId);
 
-      if (state.HostConnectionId == Context.ConnectionId)
+      string? next;
+      lock (state)
       {
         // The zone needs a new authority: the first player still standing there.
-        var next = state.Players.Values.Select(player => player.ConnectionId).FirstOrDefault();
-        state.HostConnectionId = next;
-        if (next is not null)
-        {
-          // The new host's simulation becomes the roster's source, so the old
-          // host's monsters are forgotten rather than left behind as ghosts a
-          // resync would hand back to everyone.
-          state.Monsters.Clear();
-          state.Poses.Clear();
-          await Clients.Group(GroupName(zone)).SendAsync("HostChanged", next);
-        }
+        next = state.HostConnectionId == Context.ConnectionId
+          ? state.Players.Values.Select(player => player.ConnectionId).FirstOrDefault()
+          : null;
+        if (next is not null) state.HostConnectionId = next;
+        // Nobody is left standing here: the zone must not keep a hero who has
+        // gone as its authority if a join keeps it from being dropped.
+        else if (state.HostConnectionId == Context.ConnectionId) state.HostConnectionId = null;
+      }
+      if (next is not null)
+      {
+        // The new host's simulation becomes the roster's source, so the old
+        // host's monsters are forgotten rather than left behind as ghosts a
+        // resync would hand back to everyone.
+        state.Monsters.Clear();
+        state.Poses.Clear();
+        await Clients.Group(GroupName(zone)).SendAsync("HostChanged", next);
       }
 
       // An empty zone takes its monster roster with it: the same area entered
@@ -207,8 +237,13 @@ namespace maxhanna.Server.Hubs
     /// <summary>Host only: the monsters that have just appeared in the zone.</summary>
     public async Task MonsterSpawned(string zone, CoopMonsterSpawn[] monsters)
     {
-      if (!IsHost(zone) || monsters.Length == 0) return;
+      if (monsters.Length == 0) return;
       if (!Zones.TryGetValue(zone, out var state)) return;
+      if (state.HostConnectionId != Context.ConnectionId)
+      {
+        await TellCallerWhoHosts(state);
+        return;
+      }
       foreach (var monster in monsters)
       {
         state.Monsters[monster.Id] = monster;
@@ -227,8 +262,13 @@ namespace maxhanna.Server.Hubs
     /// </summary>
     public async Task MonsterStates(string zone, CoopMonsterPose[] poses)
     {
-      if (!IsHost(zone) || poses.Length == 0) return;
+      if (poses.Length == 0) return;
       if (!Zones.TryGetValue(zone, out var state)) return;
+      if (state.HostConnectionId != Context.ConnectionId)
+      {
+        await TellCallerWhoHosts(state);
+        return;
+      }
       foreach (var pose in poses) state.Poses[pose.Id] = pose;
       await Clients.OthersInGroup(GroupName(zone)).SendAsync("MonsterPoses", poses, NowMs());
     }
@@ -323,6 +363,19 @@ namespace maxhanna.Server.Hubs
 
     private bool IsHost(string zone) =>
       Zones.TryGetValue(zone, out var state) && state.HostConnectionId == Context.ConnectionId;
+
+    /// <summary>
+    /// A hero is reporting monsters as if it owned the zone's simulation but the
+    /// hub elected someone else. Answer with the real authority: the client
+    /// stands its own garrison down and takes the shared roster instead, so both
+    /// screens show the same monsters without either hero reconnecting.
+    /// </summary>
+    private async Task TellCallerWhoHosts(ZoneState state)
+    {
+      var host = state.HostConnectionId;
+      if (string.IsNullOrEmpty(host) || host == Context.ConnectionId) return;
+      await Clients.Caller.SendAsync("HostChanged", host);
+    }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {

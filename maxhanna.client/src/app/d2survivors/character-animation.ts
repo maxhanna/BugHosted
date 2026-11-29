@@ -47,6 +47,7 @@ export type AttackAnimationStyle =
   | "leap"
   | "clawFlurry"
   | "unarmedStrike"
+  | "shieldBash"
   | "chestKick"
   | "warcryShout"
   | "warcryWarCry"
@@ -135,7 +136,9 @@ export const ATTACK_CLIP_INFO: Record<AttackAnimationStyle, AttackClipInfo> = {
   swordSlash: { duration: 0.46, trail: "#efe2c0", trailArc: 2.4 },
   axeChop: { duration: 0.64, trail: "#ffcf83", trailArc: 1.5 },
   daggerStab: { duration: 0.34, trail: "#cfe8ff", trailArc: 0.7 },
-  bowShot: { duration: 0.52, trail: "#d8e6ff", trailArc: 0.4 },
+  // A shot carries no weapon trail: the white arc a swing sweeps from the hand
+  // is what made a bow look like it was being used as a club.
+  bowShot: { duration: 0.52 },
   crossbowShot: { duration: 0.48, trail: "#cfd9e8", trailArc: 0.5 },
   // Matches the D2R barbarian leap states: wind-up, a long airborne beat and a
   // planted landing. The actual air height is driven by the arena, not the clip.
@@ -147,6 +150,9 @@ export const ATTACK_CLIP_INFO: Record<AttackAnimationStyle, AttackClipInfo> = {
   warcryGrimWard: { duration: 0.88 },
   clawFlurry: { duration: 0.42, trail: "#a8cfff", trailArc: 1.6 },
   unarmedStrike: { duration: 0.32, trail: "#f0e2c8", trailArc: 0.9 },
+  // A shield bash leads with the shield itself: the torso coils away and drives
+  // the rim forward, so a hero with no weapon still swings something real.
+  shieldBash: { duration: 0.62, trail: "#cfd8e6", trailArc: 0.5 },
   chestKick: { duration: 0.7 },
 };
 
@@ -521,13 +527,26 @@ const ATTACK_CLIPS: Record<AttackAnimationStyle, ClipKey[]> = {
     key(0.84, arm(30, -50, 46), arm(18, -56, 50), { chestYaw: 4 }),
     key(1, arm(16, -52, 50), arm(14, -56, 54), {}),
   ],
+  // Drawing a bow, not throwing a punch with one. Both hands are already up on
+  // the shot line when the clip starts, the bow arm locks out and holds while
+  // the string hand comes back to the jaw and the chest turns side-on, then the
+  // string hand snaps away on release. The old clip drove the bow arm straight
+  // out of a fist cocked at the ribs, which read as a jab with a stick in it.
   bowShot: [
-    key(0, arm(10, -20, 20), arm(16, -34, 60), { chestYaw: -4 }),
-    key(0.18, arm(4, 4, 8), arm(-16, -6, 128), { chestYaw: -18, pelvisYaw: -8, headPitch: -4, frontLeg: 10, backLeg: -10, frontKnee: 14 }),
-    key(0.44, arm(2, 2, 4), arm(-24, -2, 146), { chestYaw: -26, pelvisYaw: -12, headPitch: -6, frontLeg: 12, backLeg: -12, frontKnee: 16, lunge: -0.03 }),
-    key(0.56, arm(2, 2, 2), arm(-14, -10, 108), { chestYaw: -12, pelvisYaw: -6, headPitch: -2 }),
-    key(0.72, arm(4, -6, 10), arm(4, -26, 62), { chestYaw: 2 }),
-    key(1, arm(10, -20, 20), arm(16, -34, 60), {}),
+    key(0, arm(10, -10, 46), arm(12, -22, 78), { chestYaw: -16, headYaw: 8, frontLeg: 8, backLeg: -8, frontKnee: 10 }),
+    // Nocking: the string hand meets the bow and the weight moves to the back foot.
+    key(0.13, arm(12, 6, 18), arm(8, -4, 100), { chestYaw: -30, pelvisYaw: -14, spineYaw: -6, headYaw: 22, chestPitch: -3, lunge: -0.03, frontLeg: 14, backLeg: -14, frontKnee: 17, backKnee: 10 }),
+    // Full draw: string hand at the jaw, drawing elbow high behind the shoulder,
+    // chest side-on with the head still on the target.
+    key(0.36, arm(14, 8, 8), arm(-40, 15, 152), { chestYaw: -40, pelvisYaw: -20, spineYaw: -9, headYaw: 28, chestPitch: -5, crouch: -0.01, lunge: -0.05, frontLeg: 20, backLeg: -18, frontKnee: 26, backKnee: 16 }),
+    // Hold: an archer aims. Releasing on the same frame as the peak draw reads
+    // as a twitch instead of a shot.
+    key(0.46, arm(14, 9, 6), arm(-46, 17, 158), { chestYaw: -42, pelvisYaw: -21, spineYaw: -10, headYaw: 30, chestPitch: -5, crouch: -0.01, lunge: -0.05, frontLeg: 21, backLeg: -19, frontKnee: 27, backKnee: 16 }),
+    // Release: the string hand flies back open and the bow arm takes the recoil.
+    key(0.57, arm(16, 4, 18), arm(-62, 6, 96), { chestYaw: -26, pelvisYaw: -12, spineYaw: -5, headYaw: 20, lunge: -0.02, frontLeg: 14, backLeg: -14, frontKnee: 18, backKnee: 10 }),
+    // Follow-through: the draw hand settles behind the shoulder, the bow drops.
+    key(0.76, arm(14, -14, 26), arm(-30, -26, 74), { chestYaw: -10, pelvisYaw: -4, headYaw: 8, frontLeg: 6, backLeg: -6, frontKnee: 8 }),
+    key(1, arm(10, -10, 46), arm(12, -22, 78), { chestYaw: -4, headYaw: 2 }),
   ],
   leap: [
     key(0, arm(24, -48, 52), arm(20, -50, 64), { chestYaw: -4, pelvisYaw: -2 }),
@@ -570,6 +589,17 @@ const ATTACK_CLIPS: Record<AttackAnimationStyle, ClipKey[]> = {
     key(0.56, arm(-10, -30, 58), arm(16, -34, 10), { chestYaw: -18, chestPitch: 8, lunge: 0.07, frontLeg: 14, backLeg: -10, frontKnee: 18 }),
     key(0.78, arm(10, -42, 52), arm(12, -46, 54), { chestYaw: 2 }),
     key(1, arm(16, -46, 60), arm(14, -48, 62), {}),
+  ],
+  shieldBash: [
+    key(0, arm(20, -46, 58), arm(46, -30, 74), { chestYaw: 6, pelvisYaw: -4 }),
+    // The shield is drawn back and the body turns out of the way to load it.
+    key(0.24, arm(10, -40, 70), arm(30, -16, 104), { chestYaw: 22, pelvisYaw: 10, chestPitch: -6, crouch: 0.02, frontLeg: -6, backLeg: 8, frontKnee: 14 }),
+    // Contact: the rim is punched forward with the whole body behind it while
+    // the empty weapon hand is pulled back out of the way.
+    key(0.44, arm(-16, -44, 84), arm(6, 6, 26), { chestYaw: -26, pelvisYaw: -16, chestPitch: 14, lunge: 0.14, crouch: -0.06, frontLeg: 24, backLeg: -16, frontKnee: 30, backKnee: 14 }),
+    key(0.6, arm(-12, -46, 80), arm(10, 2, 32), { chestYaw: -18, pelvisYaw: -12, chestPitch: 10, lunge: 0.1, crouch: -0.04, frontLeg: 20, frontKnee: 24 }),
+    key(0.84, arm(14, -46, 64), arm(34, -22, 58), { chestYaw: -2, lunge: 0.03 }),
+    key(1, arm(20, -46, 58), arm(46, -30, 74), {}),
   ],
   assassinSlash: [
     key(0, arm(18, -48, 54), arm(14, -58, 40), { chestYaw: -6 }),
@@ -1599,6 +1629,10 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
   // Gear mounted on a bone by the component, solved into the posed hand below.
   const heldItems = collectHeldItems(rig);
   const heldWeapon = heldItems.find((item) => item.kind !== "shield");
+  // A real shield on the off arm is not a weapon: outside the bash itself that
+  // arm holds its guard while the other hand swings.
+  const shieldHandSide = heldItems.find((item) => item.kind === "shield")?.anchor.side;
+  const shieldGuardSide = state.attackStyle === "shieldBash" ? undefined : shieldHandSide;
   const weaponHand = heldWeapon
     ? rig.hands.find((hand) => hand.side === heldWeapon.anchor.side) ?? heldWeapon.anchor
     : undefined;
@@ -1683,7 +1717,10 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     gait.sway * 0.45 * Math.sin(phase) * walk + idleSway * 2.4 + (sampled ? sampled.body.chestRoll : 0),
   ));
   const headYaw = -gait.headYaw * Math.sin(phase) * walk - gait.chestTwist * 0.4 * Math.sin(phase) * walk + breathe * 0.4
-    + Math.sin(idlePhase * 0.45) * 3.2 * idle + idlePose.headYaw * idle - idlePose.chestYaw * 0.35 * idle;
+    + Math.sin(idlePhase * 0.45) * 3.2 * idle + idlePose.headYaw * idle - idlePose.chestYaw * 0.35 * idle
+    // A clip may turn the head the other way from the chest: an archer whose
+    // chest goes side-on still keeps her eyes down the arrow.
+    + (sampled ? sampled.body.headYaw * strike : 0);
   const headPitch = -gait.headBob * Math.sin(phase * 2) * walk + (sampled ? sampled.body.headPitch : 0)
     + Math.sin(idlePhase * 0.7 + 0.5) * 1.5 * idle + breathe * 0.5;
   setWorldRotation(rig.neck, eulerOf(headPitch * 0.45, headYaw * 0.45, 0));
@@ -1727,7 +1764,15 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
       ? idleArm.elbow + gait.elbow * walk * 0.35 + idleArmWave * 4.5
       : stance.elbow + gait.elbow * walk + idleArmWave * 3.8;
     let roll = 0;
-    if (sampled && strike > 0) {
+    if (shieldGuardSide === armBone.side && strike > 0) {
+      // The shield comes up across the chest and stays there. Following the
+      // weapon clip with that arm swung the shield like a second weapon, which
+      // read as the hero flailing with a board on their wrist.
+      const guardDir = armTarget(armBone.side, 44, -22);
+      dir = dir.clone().lerp(guardDir, strike).normalize();
+      elbow = lerp(elbow, 94, strike);
+      roll = lerp(0, 18, strike);
+    } else if (sampled && strike > 0) {
       const armPose = lead ? sampled.lead : sampled.off;
       const strikeDir = armTarget(armBone.side, armPose.az, armPose.el);
       dir = dir.clone().lerp(strikeDir, strike).normalize();
@@ -1778,7 +1823,6 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     : undefined;
   // A shield fist is turned by the cel it carries, so it needs the body's own
   // front rather than a wrist-roll guess.
-  const shieldHandSide = heldItems.find((item) => item.kind === "shield")?.anchor.side;
   const shieldFront = (() => {
     let node: THREE.Object3D | null = rig.hands[0]?.bone ?? null;
     while (node?.parent) node = node.parent;

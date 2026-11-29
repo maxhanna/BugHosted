@@ -54,7 +54,10 @@ def decode_sprite(path: Path) -> tuple[list[Image.Image], int, int]:
         raise ValueError(f"{path.name} frame strip is too short")
     if total_width * height * 4 != size:
         raise ValueError(f"{path.name} pixel size does not match its header")
-    strip = Image.frombytes("RGBA", (total_width, height), data[40:40 + size], "raw", "BGRA")
+    # The SpA1 textures are stored red-first. Reading them blue-first swaps
+    # the red and blue channels, which turns D2R's gold frames and warm skin
+    # into a blue cast.
+    strip = Image.frombytes("RGBA", (total_width, height), data[40:40 + size], "raw", "RGBA")
     return [
         strip.crop((index * frame_width, 0, (index + 1) * frame_width, height))
         for index in range(frames)

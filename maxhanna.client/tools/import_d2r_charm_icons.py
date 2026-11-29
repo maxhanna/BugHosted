@@ -2,9 +2,9 @@
 
 D2R calls the three charm sizes `charm_small`, `charm_medium` and
 `charm_large`; the middle and large files are the 1x2 large charm and 1x3
-grand charm used by Diablo II. They are uncompressed BGRA sprites, like the
-skill-icon sheets, and are much clearer than the scroll-like legacy `invchm`
-cel.
+grand charm used by Diablo II. They are uncompressed red-first sprites, like
+the skill-icon sheets, and are much clearer than the scroll-like legacy
+`invchm` cel.
 
 Outputs:
 
@@ -47,7 +47,7 @@ def load_sprite(path: Path) -> Image.Image:
     if magic != b"SpA1":
         raise ValueError(f"{path.name} has unexpected sprite magic {magic!r}")
     if pixel_format != 31 or bytes_per_pixel != 4:
-        raise ValueError(f"{path.name} is not an uncompressed BGRA sprite")
+        raise ValueError(f"{path.name} is not an uncompressed 32-bit sprite")
     if frame_count != 1:
         raise ValueError(f"{path.name} is not a single-frame charm icon")
     pixels = data[SPRITE_HEADER.size:]
@@ -57,7 +57,9 @@ def load_sprite(path: Path) -> Image.Image:
     image_height = max(height, frame_height)
     if byte_count != len(pixels) or byte_count != width * image_height * bytes_per_pixel:
         raise ValueError(f"{path.name} has an inconsistent pixel payload")
-    image = Image.frombytes("RGBA", (width, image_height), pixels, "raw", "BGRA")
+    # Red-first, like every other HD UI sprite: a blue-first read swaps red and
+    # blue and turns the charms' leather and gold into a cold blue.
+    image = Image.frombytes("RGBA", (width, image_height), pixels, "raw", "RGBA")
     if image.getbbox() is None:
         raise ValueError(f"{path.name} has no visible pixels")
     return image

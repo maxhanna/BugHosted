@@ -1,6 +1,6 @@
 """Import D2R's class portraits for the co-op party frames.
 
-D2R paints one 120x120 portrait per class inside its own blue portrait frame,
+D2R paints one 120x120 portrait per class inside its own gold portrait frame,
 shipped as single-frame ``SpA1`` sprites beside the hireling icons.  The party
 panel wears the same art, so a hero standing in your area is drawn with the
 face the game itself uses for them.

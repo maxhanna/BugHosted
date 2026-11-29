@@ -2,7 +2,8 @@
 
 D2R keeps one HD icon sheet per class under
 `hd/global/ui/spells/<class>/<prefix>skillicon.sprite`. Each sheet is a raw
-BGRA texture with 60 horizontally tiled 130x130 frames: two frames per skill.
+red-first texture with 60 horizontally tiled 130x130 frames: two frames per
+skill.
 `skilldesc.txt` supplies the frame index (`IconCel`) and `skills.txt` supplies
 the class, while `skills.json` resolves each skill's display name.
 
@@ -41,11 +42,17 @@ CLASS_SHEETS = {
     "sor": ("sorceress", "soskillicon.sprite"),
 }
 
-# The game's skill tree calls the barbarian's sword icon "Blade Mastery", while
-# this project uses the later "Sword Mastery" name.
-OUTPUT_NAME_OVERRIDES = {
-    "Blade Mastery": "Sword Mastery",
+# Skill labels the game writes one way and this project's skill tree names
+# another. Keyed by the game's label, valued with the name used here.
+PROJECT_SKILL_NAMES = {
     "Raise Skeletal Mage": "Skeletal Mage",
+}
+
+# Icons whose file name is older than a rename, so re-running this tool does not
+# churn the shipped art: the barbarian's sword icon has always been the mastery
+# sheet, and the skill tree keeps the "Blade Mastery" name the remaster shows.
+FILE_SLUG_OVERRIDES = {
+    "Blade Mastery": "sword-mastery",
 }
 
 
@@ -64,7 +71,7 @@ def read_strings(path: Path) -> dict[str, str]:
 
 
 def load_sprite(path: Path) -> tuple[int, int, Image.Image]:
-    """Return the frame width, frame height and horizontally tiled BGRA atlas."""
+    """Return the frame width, frame height and horizontally tiled atlas."""
     data = path.read_bytes()
     if len(data) < SPRITE_HEADER.size:
         raise ValueError(f"{path.name} is too short for a D2R sprite")
@@ -75,14 +82,17 @@ def load_sprite(path: Path) -> tuple[int, int, Image.Image]:
     if magic != b"SpA1":
         raise ValueError(f"{path.name} has unexpected sprite magic {magic!r}")
     if pixel_format != 31 or bytes_per_pixel != 4:
-        raise ValueError(f"{path.name} is not an uncompressed BGRA sprite")
+        raise ValueError(f"{path.name} is not an uncompressed 32-bit sprite")
     if height != frame_height or not frame_count or width % frame_count:
         raise ValueError(f"{path.name} has inconsistent frame dimensions")
     frame_width = width // frame_count
     pixels = data[SPRITE_HEADER.size:]
     if byte_count != len(pixels) or byte_count != width * height * bytes_per_pixel:
         raise ValueError(f"{path.name} has an inconsistent pixel payload")
-    atlas = Image.frombytes("RGBA", (width, height), pixels, "raw", "BGRA")
+    # The SpA1 textures are stored red-first, like the cursor and portrait
+    # sprites. Reading them blue-first swaps red and blue, which turns the
+    # game's gold, amber and warm flesh tones into a blue cast.
+    atlas = Image.frombytes("RGBA", (width, height), pixels, "raw", "RGBA")
     return frame_width, frame_height, atlas
 
 
@@ -114,7 +124,7 @@ def main() -> None:
             if not description:
                 raise RuntimeError(f"{skill['skill']} has no skilldesc row")
             display_name = strings.get(description["str name"].lower(), skill["skill"])
-            output_name = OUTPUT_NAME_OVERRIDES.get(display_name, display_name)
+            output_name = PROJECT_SKILL_NAMES.get(display_name, display_name)
             icon_cel = int(description["IconCel"])
             if not 0 <= icon_cel < frames:
                 raise RuntimeError(f"{display_name} points at icon frame {icon_cel}, sheet has {frames}")
@@ -139,7 +149,7 @@ def main() -> None:
         "export const D2_SKILL_ICON_PATHS: Readonly<Record<string, string>> = {",
     ]
     for _class_id, name, folder, frame in icons:
-        relative = Path(folder) / f"{slug(name)}.webp"
+        relative = Path(folder) / f"{FILE_SLUG_OVERRIDES.get(name, slug(name))}.webp"
         output = ASSET_ROOT / relative
         output.parent.mkdir(parents=True, exist_ok=True)
         frame.save(output, "WEBP", quality=92, method=6)

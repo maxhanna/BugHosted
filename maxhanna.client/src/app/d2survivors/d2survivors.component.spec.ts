@@ -64,8 +64,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerMana = 1000;
     // The suite runs in headless Chrome, which reports a precise pointer, so the
     // device default is the desktop scheme. These tests describe the touch
-    // caster's behaviour unless they are about the desktop one.
-    component.spellsAutoCastOnDevice = true;
+    // buttons unless they are about the pointer scheme.
+    component.mobileSkillButtonsEnabled = true;
     // Melee verification (D2's Attack Rating and block rolls) is pinned to a
     // clean hit: these tests describe what a blow does, not whether dice land.
     (component as any).accuracyRoll = () => 0;
@@ -179,7 +179,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 420, y: 250, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies = [target];
 
-    (component as any).updateBasicAttack();
+    component.castMobileAttackSlot("basic");
 
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect((component as any).skillCastCooldowns["Fire Bolt"] ?? 0).withContext("Fire Bolt has no recharge").toBe(0);
@@ -200,15 +200,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 262, y: 250, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2 } as any;
     component.enemies = [target];
 
-    (component as any).updateBasicAttack();
+    component.castMobileAttackSlot("basic");
 
     expect(component.attackProjectiles.length).toBe(0);
     expect(target.hp).toBeLessThan(100);
     expect((component as any).skillCastCooldowns["Fire Bolt"]).toBe(4);
   });
 
-  it("swings on its own only for the touch scheme, never for a desktop pointer", () => {
-    component.spellsAutoCastOnDevice = false;
+  it("never swings on its own: a touch hero swings only when an attack button is tapped", () => {
+    component.mobileSkillButtonsEnabled = true;
     component.selectedClass = "barbarian";
     component.runActive = true;
     component.playerX = 250;
@@ -220,24 +220,100 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const swing = spyOn(component as any, "performBasicAttack").and.callThrough();
 
     (component as any).updateBasicAttack();
-    expect(swing).withContext("a mouse hero does not swing on his own").not.toHaveBeenCalled();
+    expect(swing).withContext("no hand acts without a button").not.toHaveBeenCalled();
     expect(enemy.hp).toBe(500);
 
-    // The touch scheme's caster still rotates the idle hand.
-    component.spellsAutoCastOnDevice = true;
-    (component as any).updateBasicAttack();
+    // The left attack button is the touch hero's weapon swing.
+    component.castMobileAttackSlot("basic");
     expect(swing).toHaveBeenCalled();
 
-    // A desktop click order is the player's own, so it still swings.
-    component.spellsAutoCastOnDevice = false;
+    // A clicked monster is the player's own order, so it still swings.
     (component as any).attackCooldown = 0;
     (component as any).clickMoveTarget = enemy;
     (component as any).updateBasicAttack();
     expect(swing).toHaveBeenCalledTimes(2);
+
+    // The buttons do not exist for a pointer device.
+    component.mobileSkillButtonsEnabled = false;
+    (component as any).attackCooldown = 0;
+    expect(component.castMobileAttackSlot("basic")).toBeFalse();
   });
 
-  it("keeps the automatic caster from firing spells for a desktop pointer", () => {
-    component.spellsAutoCastOnDevice = false;
+  it("keeps a touch attack hand casting while the finger stays on its button", () => {
+    component.mobileSkillButtonsEnabled = true;
+    component.selectedClass = "barbarian";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    (component as any).isPlayerMoving = false;
+    (component as any).attackCooldown = 0;
+    const enemy = { kind: "normal", species: "fallen", spriteFrame: 0, x: 262, y: 250, hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [enemy];
+    const pointer = (type: string) => ({
+      type, pointerId: 1, currentTarget: null,
+      preventDefault: () => undefined, stopPropagation: () => undefined,
+    }) as unknown as PointerEvent;
+
+    // The finger lands: the left hand swings at once.
+    component.onMobileAttackPress("basic", pointer("pointerdown"));
+    expect(enemy.hp).toBeLessThan(500);
+    const afterPress = enemy.hp;
+
+    // It stays down, so the hand keeps working as each swing's cooldown runs
+    // out — a held button is a held mouse button, not a single tap.
+    (component as any).attackCooldown = 0;
+    (component as any).updateBasicAttack();
+    expect(enemy.hp).toBeLessThan(afterPress);
+    (component as any).attackCooldown = 0;
+    (component as any).updateBasicAttack();
+    expect(enemy.hp).toBeLessThan(afterPress);
+
+    // The finger lifts: nothing swings by itself any more.
+    component.onMobileAttackRelease("basic", pointer("pointerup"));
+    (component as any).attackCooldown = 0;
+    const afterLift = enemy.hp;
+    (component as any).updateBasicAttack();
+    expect(enemy.hp).toBe(afterLift);
+  });
+
+  it("casts a touch attack at the closest monster in the direction the hero faces", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Fire Bolt"];
+    component.skillLevels = { "Fire Bolt": 1 };
+    component.basicAttackSpell = "Fire Bolt";
+    component.attackProjectiles = [];
+    (component as any).playerFacingX = 1;
+    (component as any).playerFacingY = 0;
+    const behind = { kind: "normal", species: "fallen", spriteFrame: 0, x: 200, y: 250, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2 } as any;
+    const ahead = { kind: "normal", species: "fallen", spriteFrame: 0, x: 400, y: 250, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [behind, ahead];
+
+    expect(component.castMobileAttackSlot("basic")).toBeTrue();
+    expect(component.attackProjectiles[0].targetX).toBeGreaterThan(250);
+  });
+
+  it("raises a servant from a touch attack button instead of doing it on its own", () => {
+    component.selectedClass = "necromancer";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Raise Skeleton"];
+    component.skillLevels = { "Raise Skeleton": 1 };
+    component.basicAttackSpell = "Raise Skeleton";
+    component.enemies = [];
+    const summon = spyOn(component as any, "summonCompanion").and.callThrough();
+
+    (component as any).updateAutomaticSkillCasts(16);
+    expect(summon).withContext("no skeleton rises by itself").not.toHaveBeenCalled();
+
+    expect(component.castMobileAttackSlot("basic")).toBeTrue();
+    expect(summon).toHaveBeenCalled();
+  });
+
+  it("never casts a spell without a button, whatever the device", () => {
     component.selectedClass = "barbarian";
     component.ownedSkills = ["Battle Orders"];
     component.skillLevels = { "Battle Orders": 1 };
@@ -246,7 +322,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).battleCommandRemaining = 0;
 
     component.activateOwnedSkill("Battle Orders", undefined, undefined, true);
-    expect((component as any).battleOrdersRemaining).withContext("no automatic cast").toBe(0);
+    expect((component as any).battleOrdersRemaining).withContext("a quiet cast is never a cast").toBe(0);
 
     // The player's own cast of the same skill still lands.
     component.activateOwnedSkill("Battle Orders");
@@ -615,12 +691,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.attackProjectiles.length).toBe(0);
 
     component.keysDown.delete("d");
-    (component as any).updateBasicAttack();
+    component.castMobileAttackSlot("basic");
 
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
   });
 
-  it("holds automatic and direct spells until the hero reaches a clicked enemy", () => {
+  it("holds a click's spell only while the hero must still walk into its reach", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
     component.playerX = 100;
@@ -636,21 +712,25 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).clickMoveTarget = target;
     (component as any).skillCastCooldowns = {};
+    (component as any).attackCooldown = 0;
 
-    // A click pursuit is a movement command even before displacement starts.
+    // Charged Bolt outranges the walk: the click casts from where he stands.
+    expect((component as any).playerChasingClickedTarget).toBeFalse();
+    (component as any).updateBasicAttack();
+    expect(component.attackProjectiles.length).toBeGreaterThan(0);
+
+    // Past the spell's reach the walk is real, and the cast waits for it.
+    component.attackProjectiles = [];
+    (component as any).skillCastCooldowns = {};
+    (component as any).attackCooldown = 0;
+    target.x = 900;
     expect((component as any).playerChasingClickedTarget).toBeTrue();
     (component as any).updateBasicAttack();
     component.activateOwnedSkill("Charged Bolt");
     expect(component.attackProjectiles).toHaveSize(0);
-
-    // Once the hero is at the click stop distance, combat may cast again.
-    target.x = 130;
-    expect((component as any).playerChasingClickedTarget).toBeFalse();
-    (component as any).updateBasicAttack();
-    expect(component.attackProjectiles.length).toBeGreaterThan(0);
   });
 
-  it("casts only the two mouse-slot spells on its own, never the rest of the book", () => {
+  it("casts only the two attack slots, never the rest of the book", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
     component.playerX = 250;
@@ -664,18 +744,26 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.basicAttackSpell = null;
     component.secondaryAttackSpell = null;
 
-    for (let frame = 0; frame < 240; frame += 1) (component as any).updateBasicAttack();
+    for (let tap = 0; tap < 10; tap += 1) {
+      (component as any).attackCooldown = 0;
+      component.castMobileAttackSlot("basic");
+    }
     expect(component.attackProjectiles).toHaveSize(0);
 
     component.basicAttackSpell = "Charged Bolt";
-    for (let frame = 0; frame < 240; frame += 1) (component as any).updateBasicAttack();
+    (component as any).attackCooldown = 0;
+    expect(component.castMobileAttackSlot("basic")).toBeTrue();
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     // The spell that never made it into a slot stays in the book, ready.
     expect(component.skillCastCooldowns["Ice Bolt"]).toBeUndefined();
+    component.secondaryAttackSpell = "Ice Bolt";
+    (component as any).attackCooldown = 0;
+    expect(component.castMobileAttackSlot("secondary")).toBeTrue();
+    expect(component.attackProjectiles.length).toBeGreaterThan(1);
   });
 
 
-  it("alternates the two mouse hands when nothing is clicked", () => {
+  it("casts each hand from its own touch attack button", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
     component.playerX = 250;
@@ -688,7 +776,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       { kind: "normal", species: "fallen", spriteFrame: 0, x: 330, y: 250, hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 2 } as any,
     ];
     component.attackProjectiles = [];
-    for (const key of Object.keys(component.skillCastCooldowns)) delete component.skillCastCooldowns[key];
     (component as any).clickMoveTarget = null;
     const casts: string[] = [];
     const cast = component.activateOwnedSkill.bind(component);
@@ -697,13 +784,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       cast(skill, preferred, groundPoint);
     });
 
-    for (let turn = 0; turn < 3; turn += 1) {
+    for (const hand of ["basic", "secondary", "basic"] as const) {
       (component as any).attackCooldown = 0;
       for (const key of Object.keys(component.skillCastCooldowns)) delete component.skillCastCooldowns[key];
-      (component as any).updateBasicAttack();
+      component.castMobileAttackSlot(hand);
     }
 
-    // Left, right, left: neither hand monopolises the fight.
+    // The left and right buttons cast the left and right hands.
     expect(casts).toEqual(["Charged Bolt", "Ice Bolt", "Charged Bolt"]);
   });
 
@@ -865,11 +952,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const coop = component as any;
     coop.coopIsHost = false;
     coop.coopZone = "A1:Cold Plains";
-    // The window sits at the world origin, so a world point is a local point.
+    // The window sits at the centre of the map, so a zone point is a local
+    // point.
     coop.currentChunkCoordX = 0;
     coop.currentChunkCoordY = 0;
-    coop.currentChunkLocalX = 0;
-    coop.currentChunkLocalY = 0;
+    coop.currentChunkLocalX = coop.coopMapCentre().x;
+    coop.currentChunkLocalY = coop.coopMapCentre().y;
     component.playerX = 0;
     component.playerY = 0;
     coop.coopApplyMonsterSpawns([{
@@ -895,7 +983,172 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(monster.y).toBeCloseTo(100, 3);
   });
 
-  it("says the class's own \"not enough mana\" line when a cast cannot be paid for", () => {
+  it("draws only the zone's roster while it is a guest", () => {
+    const coop = component as any;
+    coop.coopIsHost = false;
+    coop.coopZone = "A1:Blood Moor";
+    // A leftover from before the snapshot, a monster the hub placed and a
+    // servant this hero raised himself.
+    const leftover = coop.makeEnemy("normal", false, "fallen");
+    leftover.coopId = undefined;
+    const placed = coop.makeEnemy("normal", false, "fallen");
+    placed.coopId = 7;
+    const servant = coop.makeEnemy("normal", false, "skeleton");
+    servant.summonType = "skeleton";
+    component.enemies = [leftover, placed, servant];
+
+    coop.coopDropLocalMonsters();
+
+    // The guest draws what the hub says is standing here, plus its own summons.
+    expect(component.enemies).toEqual([placed, servant]);
+  });
+
+  it("re-announces the whole roster on a slow beat so a late guest heals", () => {
+    const coop = component as any;
+    coop.coopIsHost = true;
+    coop.coopZone = "A1:Blood Moor";
+    coop.coopNextMonsterId = 1;
+    coop.coopAnnouncedMonsters.clear();
+    coop.coopRosterAcc = 0;
+    component.enemies = [coop.makeEnemy("normal", false, "fallen")];
+    const spawned = spyOn(coop.coopService, "monsterSpawned");
+
+    coop.coopAnnounceMonsters();
+    expect(spawned).toHaveBeenCalledTimes(1);
+    // Nothing new, so the steady tick stays quiet.
+    coop.coopAnnounceMonsters();
+    expect(spawned).toHaveBeenCalledTimes(1);
+
+    // The reconciliation beat forgets what was announced, and the next tick
+    // hands the whole roster over again, which guests apply idempotently.
+    coop.coopReconcileRoster(3000);
+    coop.coopAnnounceMonsters();
+    expect(spawned).toHaveBeenCalledTimes(2);
+    expect((spawned.calls.mostRecent().args[1] as unknown[]).length).toBe(1);
+  });
+
+  it("names a monster that appears after a host change with an id no one is using", () => {
+    const coop = component as any;
+    coop.coopIsHost = true;
+    coop.coopZone = "A1:Blood Moor";
+    coop.coopAnnouncedMonsters.clear();
+    // The roster the new host inherited from the hub runs up to 153, while this
+    // hero only ever named the handful of monsters it spawned before it was a
+    // guest, so its own counter sits far below the ids already standing here.
+    const inherited = [151, 152, 153].map((id, index) => {
+      const enemy = coop.makeEnemy("normal", false, ["fallen", "skeleton", "goatman"][index]);
+      enemy.coopId = id;
+      return enemy;
+    });
+    component.enemies = [...inherited];
+    coop.coopNextMonsterId = 4;
+    const announced: any[] = [];
+    spyOn(coop.coopService, "monsterSpawned").and.callFake((_zone: string, monsters: any[]) => announced.push(...monsters));
+
+    // The inherited roster is registered first, the way a host's first report
+    // hands over everything standing in the zone.
+    coop.coopAnnounceMonsters();
+    announced.length = 0;
+
+    const fresh = coop.makeEnemy("normal", false, "fallen");
+    component.enemies.push(fresh);
+    coop.coopAnnounceMonsters();
+
+    // A reused id would have posed an inherited monster over this one instead of
+    // putting a new body on the other screens.
+    expect(fresh.coopId).toBe(154);
+    expect(announced.map((spawn) => spawn.id)).toEqual([154]);
+    expect(coop.coopNextMonsterId).toBe(155);
+  });
+
+  it("rejoins the zone when the first join never landed", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.activeTab = "run";
+    coop.coopIsHost = true;
+    const zone = coop.coopZoneId();
+    coop.coopZone = zone;
+    coop.coopJoinRetryAt = 0;
+    const joined = spyOn(coop.coopService, "joinZone").and.returnValue(Promise.resolve(null));
+    const hubZone = spyOnProperty(coop.coopService, "currentZone", "get").and.returnValue(null);
+    spyOn(coop.coopService, "updatePlayer");
+
+    // The hero believes it shares the zone, but the hub has no session for it.
+    coop.updateCoop(16);
+    expect(joined).toHaveBeenCalledWith(zone, jasmine.anything());
+
+    // The retry is on a beat, so a hub that stays away is not hammered every frame.
+    coop.updateCoop(16);
+    expect(joined).toHaveBeenCalledTimes(1);
+
+    // Once the session is shared, nothing more is asked for.
+    hubZone.and.returnValue(zone);
+    coop.coopJoinRetryAt = 0;
+    coop.updateCoop(16);
+    expect(joined).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a standing neighbour on its own spot while this hero walks the zone", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.activeTab = "run";
+    coop.coopIsHost = false;
+    coop.coopZone = coop.coopZoneId();
+    // The neighbour stands 300 east and 200 south of this hero, counted from
+    // the centre of the map.
+    const me = coop.coopHeroPoint();
+    const neighbourPoint = { x: me.x + 300, y: me.y + 200 };
+    coop.onCoopEvent({
+      type: "moved",
+      player: {
+        connectionId: "still-neighbour", name: "Still", classId: "barbarian", level: 1,
+        x: neighbourPoint.x, y: neighbourPoint.y, facingX: 0, facingY: 1,
+        hpFraction: 1, animation: "idle", sentAt: Date.now(),
+      },
+    });
+    const neighbour = () => component.coopPlayers.find((player) => player.connectionId === "still-neighbour")!;
+    const shownBefore = { x: neighbour().x, y: neighbour().y };
+
+    // This hero walks 240 north and the neighbour never reports again.
+    coop.shiftWorldBy(0, -240);
+    coop.updateCoopPlayerInterpolation(16);
+    coop.syncCoopPlayerWindowPoint(neighbour());
+
+    // The neighbour's zone point is still the one the hub gave: only this
+    // client's window moved, and it moved by exactly the distance walked. A
+    // still hero that followed the walker would keep its window point instead.
+    expect(neighbour().worldX).toBeCloseTo(neighbourPoint.x, 3);
+    expect(neighbour().worldY).toBeCloseTo(neighbourPoint.y, 3);
+    expect(neighbour().x).toBeCloseTo(shownBefore.x, 3);
+    expect(neighbour().y).toBeCloseTo(shownBefore.y + 240, 3);
+  });
+
+  it("keeps its own monsters until the hub says who hosts the zone", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.activeTab = "run";
+    // A hero who has just started a run owns nothing yet.
+    expect(coop.coopIsHost).toBeFalse();
+    const own = coop.makeEnemy("normal", false, "fallen");
+    component.enemies = [own];
+    const zoneGet = spyOnProperty(coop.coopService, "currentZone", "get").and.returnValue(null);
+    spyOn(coop.coopService, "joinZone").and.returnValue(Promise.resolve(null));
+    spyOn(coop.coopService, "updatePlayer");
+    coop.coopZone = coop.coopZoneId();
+
+    // The join is still in flight: the garrison is all this hero would have if
+    // the hub elects them, so it must not be thrown away.
+    coop.updateCoop(16);
+    expect(component.enemies).toEqual([own]);
+
+    // The hub has answered that somebody else hosts this zone: now the screen
+    // shows the zone's roster and nothing of its own.
+    zoneGet.and.returnValue(coop.coopZone);
+    coop.updateCoop(16);
+    expect(component.enemies).toEqual([]);
+  });
+
+  it("plays the class's own \"not enough mana\" line without showing it", () => {
     const coop = component as any;
     // Every class brought its recorded refusal over from the shipped game.
     for (const classId of ["amazon", "assassin", "barbarian", "druid", "necromancer", "paladin", "sorceress"]) {
@@ -911,14 +1164,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.heroSpeech = null;
     coop.lastNotEnoughManaAt = Number.NEGATIVE_INFINITY;
 
+    component.floatingTexts = [];
+    const voice = spyOn(coop, "speakHeroVoice");
+
     expect(coop.paySkillManaCost("Frost Nova")).toBeFalse();
-    expect(coop.heroSpeech?.speaker).toBe("Sorceress");
-    expect(coop.heroSpeech?.text).toBe("Not enough mana.");
+    // Only the audio: no subtitle bubble and nothing floating over the hero.
+    expect(voice).toHaveBeenCalledWith("notenoughmana", false);
+    expect(component.heroSpeech).toBeNull();
+    expect(component.floatingTexts).toEqual([]);
 
     // The refusal is throttled, so a held click cannot repeat it every frame.
-    coop.heroSpeech = null;
+    voice.calls.reset();
     expect(coop.paySkillManaCost("Frost Nova")).toBeFalse();
-    expect(coop.heroSpeech).toBeNull();
+    expect(voice).not.toHaveBeenCalled();
   });
 
   it("shows the chance to hit the last monster attacked on the attack rating hover", () => {
@@ -973,7 +1231,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("shows a hero sharing the area at the top left", () => {
     component.coopPlayers = [{
       connectionId: "abc", name: "Kashya", classId: "amazon", level: 12,
-      x: 0, y: 0, facingX: 0, facingY: 1, hpFraction: 0.5, animation: "idle", seenAt: Date.now(),
+      x: 0, y: 0, worldX: 0, worldY: 0, facingX: 0, facingY: 1, hpFraction: 0.5, animation: "idle", seenAt: Date.now(),
     }];
     fixture.detectChanges();
 
@@ -1091,11 +1349,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("sends this hero's summons with their presence", () => {
     const coop = component as any;
-    // The window sits at the world origin, so a world point is a local point.
+    // The window sits at the centre of the map, so a zone point is a local
+    // point.
     coop.currentChunkCoordX = 0;
     coop.currentChunkCoordY = 0;
-    coop.currentChunkLocalX = 0;
-    coop.currentChunkLocalY = 0;
+    coop.currentChunkLocalX = coop.coopMapCentre().x;
+    coop.currentChunkLocalY = coop.coopMapCentre().y;
     component.playerX = 0;
     component.playerY = 0;
     const skeleton = coop.makeEnemy("normal", false, "skeleton");
@@ -1167,11 +1426,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const coop = component as any;
     coop.coopZone = "A1:Blood Moor";
     coop.coopIsHost = false;
-    // The window sits at the world origin, so a world point is a local point.
+    // The window sits at the centre of the map, so a zone point is a local
+    // point.
     coop.currentChunkCoordX = 0;
     coop.currentChunkCoordY = 0;
-    coop.currentChunkLocalX = 0;
-    coop.currentChunkLocalY = 0;
+    coop.currentChunkLocalX = coop.coopMapCentre().x;
+    coop.currentChunkLocalY = coop.coopMapCentre().y;
     component.playerX = 0;
     component.playerY = 0;
     const enemy = coop.makeEnemy("normal", false, "fallen");
@@ -1431,6 +1691,87 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).updateBasicAttack();
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect(component.attackProjectiles[0].target).toBe(clicked);
+  });
+
+  it("casts a ranged spell at a clicked monster without walking into weapon range", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Attack", "Charged Bolt"];
+    component.skillLevels = { Attack: 1, "Charged Bolt": 1 };
+    component.selectBasicAttackSpell("Charged Bolt");
+    component.playerMana = 200;
+    component.playerMaxMana = 200;
+    component.attackProjectiles = [];
+    component.skillCastCooldowns["Charged Bolt"] = 0;
+    (component as any).attackCooldown = 0;
+    (component as any).playerAttackLockRemaining = 0;
+    const target = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 600, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 12, dmg: 0,
+    } as any;
+    component.enemies = [target];
+    // The left click names the monster and hands the hero a walk order.
+    (component as any).clickMoveTarget = target;
+    (component as any).heldAttackTarget = { enemy: target, hand: "basic" };
+
+    // Charged Bolt reaches far past weapon length, so the click must not walk.
+    component.movePlayer(16);
+    expect((component as any).isPlayerMoving).toBeFalse();
+    (component as any).updateBasicAttack();
+    expect(component.attackProjectiles.length).toBeGreaterThan(0);
+  });
+
+  it("walks a click only until the basic slot's ranged spell is in range", () => {
+    component.selectedClass = "sorceress";
+    component.ownedSkills = ["Attack", "Fire Bolt"];
+    component.skillLevels = { Attack: 1, "Fire Bolt": 1 };
+    component.basicAttackSpell = "Fire Bolt";
+    component.playerX = 250;
+    component.playerY = 250;
+    const target = (x: number) => ({
+      kind: "normal", species: "fallen", spriteFrame: 0, x, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 12, dmg: 0,
+    }) as any;
+
+    // Inside the bolt's reach the hero stands and casts.
+    (component as any).clickMoveTarget = target(650);
+    expect((component as any).playerChasingClickedTarget).toBeFalse();
+
+    // Past it, the walk closes the gap only until the spell can reach.
+    (component as any).clickMoveTarget = target(900);
+    expect((component as any).playerChasingClickedTarget).toBeTrue();
+  });
+
+  it("keeps a recharging right-hand spell at range instead of walking in", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "sorceress";
+    component.ownedSkills = ["Attack", "Charged Bolt"];
+    component.skillLevels = { Attack: 1, "Charged Bolt": 1 };
+    component.secondaryAttackSpell = "Charged Bolt";
+    component.playerX = 100;
+    component.playerY = 100;
+    const target = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 500, y: 100,
+      hp: 100, maxHp: 100, speed: 0, r: 12, dmg: 0,
+    } as any;
+    component.enemies = [target];
+    component.skillCastCooldowns["Charged Bolt"] = 5;
+    (component as any).heldAttackTarget = { enemy: target, hand: "secondary" };
+    (component as any).heldMouseButton = 2;
+    (component as any).heldMouseSince = performance.now() - 500;
+    (component as any).attackCooldown = 0;
+    (component as any).clickMoveTarget = null;
+
+    expect((component as any).heldAttackReach("secondary", target)).toBeCloseTo(520, 5);
+    (component as any).updateHeldAttackCommand();
+
+    // Recharging, the hand waits where it stands; it must not start closing in.
+    expect((component as any).clickMoveTarget).toBeNull();
+    expect((component as any).heldAttackTarget).toBeTruthy();
   });
 
   it("aims every targeted spell at the monster clicked for the basic attack", () => {
@@ -1724,7 +2065,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     summon.hp = 100;
     monster.hp = 100;
     (component as any).attackCooldown = 0;
-    (component as any).updateBasicAttack();
+    component.castMobileAttackSlot("basic");
 
     expect(summon.hp).toBe(100);
     expect(monster.hp).toBeLessThan(100);
@@ -1773,6 +2114,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.equipment.weapon = { name: "Yew Wand", baseName: "Yew Wand", slot: "weapon", equipmentType: "wand" } as any;
     trigger();
     expect((component as any).attackAnimationStyle).toBe("necromancerCast");
+  });
+
+  it("swings a fist or a shield when the hero holds no weapon", () => {
+    const style = (component as any).attackStyleForEquippedWeapon.bind(component);
+    component.selectedClass = "amazon";
+    (component as any).equipment = { weapon: null, shield: null };
+    // A bare hand throws a punch; it does not thrust a spear the hero is not
+    // holding, which is what the class clip used to do with empty hands.
+    expect(style("amazonJab")).toBe("unarmedStrike");
+
+    // A shield is not a weapon: the off hand drives the bash instead.
+    (component as any).equipment = { weapon: null, shield: { name: "Kite Shield", baseName: "Kite Shield", slot: "shield" } };
+    expect(style("amazonJab")).toBe("shieldBash");
+
+    // An off-hand weapon is still a weapon swing, not a bash.
+    (component as any).equipment = { weapon: null, shield: { name: "Hand Axe", baseName: "Hand Axe", slot: "weapon" } };
+    expect(style("amazonJab")).toBe("amazonJab");
+
+    // A caster keeps her gesture when she is empty-handed.
+    component.selectedClass = "sorceress";
+    (component as any).equipment = { weapon: null, shield: null };
+    expect(style("sorceressCast")).toBe("sorceressCast");
+  });
+
+  it("leads a shield bash with the shield arm and gives it room to read", () => {
+    component.selectedClass = "paladin";
+    (component as any).equipment = { weapon: null, shield: { name: "Heraldic Shield", baseName: "Heraldic Shield", slot: "shield" } };
+    (component as any).attackAnimationSide = 1;
+    (component as any).triggerAttackAnimation();
+    expect((component as any).attackAnimationStyle).toBe("shieldBash");
+    // The shield arm leads, so the weapon hand is the trailing arm.
+    expect((component as any).attackAnimationSide).toBe(-1);
+    expect((component as any).playerAttackLockRemaining).toBeGreaterThan(0.5);
   });
 
   /**
@@ -1839,6 +2213,72 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).animatePlayerModel(320);
     const smashRight = boneDirection(bones["R_upr_arm_bind_jnt"], bones["R_lwr_arm_bind_jnt"]);
     expect(smashRight.angleTo(restRight)).toBeGreaterThan(0.5);
+  });
+
+  it("draws the bowstring back to the jaw instead of punching with the bow", () => {
+    const { model, bones } = buildBiped();
+    const rig = buildCharacterRig(model, "amazon");
+    const sample = (fraction: number) => {
+      poseCharacterRig(rig, {
+        time: 0,
+        walkPhase: 0,
+        walk: 0,
+        attackStyle: "bowShot",
+        attackTime: fraction * ATTACK_CLIP_INFO.bowShot.duration,
+        attackSide: -1,
+        gait: gaitForClass("amazon"),
+      });
+      return {
+        bowHand: bones["R_hand_bind_jnt"].position.clone(),
+        stringHand: bones["L_hand_bind_jnt"].position.clone(),
+        shoulder: bones["L_upr_arm_bind_jnt"].position.clone(),
+        head: bones["head_bind_jnt"].position.clone(),
+        upperArm: boneDirection(bones["L_upr_arm_bind_jnt"], bones["L_lwr_arm_bind_jnt"]),
+        forearm: boneDirection(bones["L_lwr_arm_bind_jnt"], bones["L_hand_bind_jnt"]),
+      };
+    };
+
+    const nocked = sample(0.13);
+    const drawn = sample(0.46);
+
+    // The bow arm is out on the shot line before the draw and holds it as the
+    // string comes back: the punch this used to play drove the hand forward, so
+    // the pull has to travel further than the bow hand does.
+    expect(drawn.bowHand.z).toBeGreaterThan(drawn.head.z + 0.2);
+    const bowHandReach = drawn.bowHand.z - nocked.bowHand.z;
+    const stringPull = nocked.stringHand.z - drawn.stringHand.z;
+    expect(bowHandReach).toBeLessThan(stringPull * 0.5);
+    // The string hand is behind the bow, level with the jaw rather than cocked
+    // at the ribs, and the drawing elbow is folded.
+    expect(drawn.stringHand.z).toBeLessThan(drawn.bowHand.z - 0.25);
+    expect(drawn.stringHand.y).toBeGreaterThan(drawn.shoulder.y - 0.1);
+    expect(Math.abs(drawn.stringHand.y - drawn.head.y)).toBeLessThan(0.3);
+    expect(drawn.upperArm.dot(drawn.forearm)).toBeLessThan(-0.1);
+    // And the pull lifts the drawing hand instead of dropping it away.
+    expect(drawn.stringHand.y).toBeGreaterThan(nocked.stringHand.y + 0.02);
+  });
+
+  it("keeps a swing playing while a click destination is still pending", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    const enemy = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: 268, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0,
+    } as any;
+    component.enemies = [enemy];
+    // Clicking a monster leaves the destination set for the whole chase and the
+    // fight that follows. Cancelling the swing on every movement frame while it
+    // was set turned every attack into a one-frame jerk in game, even though the
+    // same clip played out fine on the character-select preview.
+    component.equipment.weapon = { name: "Short Sword", baseName: "Short Sword", slot: "weapon" } as any;
+    (component as any).clickMoveTarget = enemy;
+    (component as any).triggerAttackAnimation("swordSlash");
+    component.movePlayer(16);
+    expect((component as any).attackAnimationStyle).toBe("swordSlash");
+    expect(Number.isFinite((component as any).attackAnimationTime)).toBeTrue();
+    expect((component as any).attackAnimationTime).toBeLessThan(1);
   });
 
   it("relaxes the idle arms when the hero is not holding a weapon", () => {
@@ -4092,6 +4532,31 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).heldMouseButton).toBeNull();
   });
 
+  it("ends a right hand's named order when its button comes up", () => {
+    const near = { kind: "normal", species: "fallen", x: 120, y: 100, hp: 10, r: 14 } as any;
+    (component as any).heldAttackTarget = { enemy: near, hand: "secondary" };
+    (component as any).heldMouseButton = 2;
+
+    component.onArenaPointerEnd({ pointerType: "mouse", button: 2, buttons: 0, pointerId: 9 } as any);
+
+    // A right click casts only while the button is down; a release must not
+    // leave the right hand firing at the monster on its own.
+    expect((component as any).heldAttackTarget).toBeNull();
+    expect((component as any).heldMouseButton).toBeNull();
+  });
+
+  it("drops the walk a right hand's order started when the button comes up", () => {
+    const near = { kind: "normal", species: "fallen", x: 900, y: 100, hp: 10, r: 14 } as any;
+    (component as any).heldAttackTarget = { enemy: near, hand: "secondary" };
+    (component as any).clickMoveTarget = near;
+    (component as any).heldMouseButton = 2;
+
+    component.releaseD2Cursor({ button: 2, buttons: 0 } as any);
+
+    expect((component as any).heldAttackTarget).toBeNull();
+    expect((component as any).clickMoveTarget).toBeNull();
+  });
+
   it("keeps swinging through a pack while the left button is held", () => {
     component.activeTab = "run";
     component.runActive = true;
@@ -5117,7 +5582,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).meleeTrailEffects.length = 0;
     (component as any).rebuildEnemyGrid();
 
-    (component as any).updateBasicAttack();
+    component.castMobileAttackSlot("basic");
 
     // His own barricade is not a target: no swing, no damage to either side.
     expect(wall.wallHealth).toBe(1000);
@@ -5127,7 +5592,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // A hostile wall standing in his way is the thing his swing lands on.
     wall.wallOwner = "enemy";
     (component as any).attackCooldown = 0;
-    (component as any).updateBasicAttack();
+    component.castMobileAttackSlot("basic");
 
     expect(wall.wallHealth).toBeLessThan(1000);
     expect(monster.hp).toBe(100);
@@ -5854,11 +6319,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("snaps every remote body back onto its authoritative spot on a resync", () => {
     const coop = component as any;
-    // The window sits at the world origin, so a world point is a local point.
+    // The window sits at the centre of the map, so a zone point is a local
+    // point.
     coop.currentChunkCoordX = 0;
     coop.currentChunkCoordY = 0;
-    coop.currentChunkLocalX = 0;
-    coop.currentChunkLocalY = 0;
+    coop.currentChunkLocalX = coop.coopMapCentre().x;
+    coop.currentChunkLocalY = coop.coopMapCentre().y;
     component.playerX = 0;
     component.playerY = 0;
     const monster = {
@@ -5882,6 +6348,105 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(monster.y).toBe(340);
     expect(monster.hp).toBe(70);
     expect(component.coopPlayers[0].x).toBe(140);
+  });
+
+  it("keeps a standing neighbour on its world spot while the hero walks", () => {
+    const coop = component as any;
+    // Put this window far from the world origin so a local point and a world
+    // point are not the same number.
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    coop.currentChunkLocalX = 1000;
+    coop.currentChunkLocalY = 1000;
+    component.arenaW = 800;
+    component.arenaH = 600;
+    component.playerX = 400;
+    component.playerY = 300;
+    coop.coopZone = "A1:Blood Moor";
+    coop.coopPlayers = [];
+    coop.coopPlayerTargets.clear();
+    coop.onCoopEvent({
+      type: "moved",
+      player: {
+        connectionId: "abc", name: "Neighbour", classId: "amazon", level: 1,
+        x: 1300, y: 1200, facingX: 1, facingY: 0, hpFraction: 1,
+        animation: "idle", sentAt: Date.now(),
+      },
+    });
+    const before = { x: component.coopPlayers[0].x, y: component.coopPlayers[0].y };
+
+    // The hero walks 120 units east; a standing neighbour must slide the other
+    // way on this screen instead of riding along.
+    coop.shiftWorldBy(120, 0);
+    coop.updateCoopPlayerInterpolation(1000);
+
+    expect(component.coopPlayers[0].x).toBeCloseTo(before.x - 120, 2);
+    expect(component.coopPlayers[0].y).toBeCloseTo(before.y, 2);
+  });
+
+  it("anchors a neighbour to the world even when the smoothing pass is skipped", () => {
+    const coop = component as any;
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    coop.currentChunkLocalX = 1000;
+    coop.currentChunkLocalY = 1000;
+    component.arenaW = 800;
+    component.arenaH = 600;
+    component.playerX = 400;
+    component.playerY = 300;
+    coop.coopZone = "A1:Blood Moor";
+    coop.coopPlayers = [];
+    coop.coopPlayerTargets.clear();
+    coop.onCoopEvent({
+      type: "moved",
+      player: {
+        connectionId: "abc", name: "Neighbour", classId: "amazon", level: 1,
+        x: 1300, y: 1200, facingX: 1, facingY: 0, hpFraction: 1,
+        animation: "idle", sentAt: Date.now(),
+      },
+    });
+    const before = { x: component.coopPlayers[0].x, y: component.coopPlayers[0].y };
+
+    // The camera walks 120 units without an interpolation tick (a skipped
+    // simulation frame, a paused menu). The drawn body must still be read from
+    // its own world spot, not left behind in the old window.
+    coop.shiftWorldBy(120, 0);
+    coop.syncCoopPlayerWindowPoint(component.coopPlayers[0]);
+
+    expect(component.coopPlayers[0].x).toBeCloseTo(before.x - 120, 2);
+    expect(component.coopPlayers[0].y).toBeCloseTo(before.y, 2);
+  });
+
+  it("stands a neighbour's body on the shadow its window point stamps", () => {
+    const coop = component as any;
+    component.arenaW = 800;
+    component.arenaH = 600;
+    component.playerX = 400;
+    component.playerY = 300;
+    coop.projectionWidth = 800;
+    coop.projectionCenterX = 400;
+    coop.projectionCenterY = 400;
+    coop.projectionDpr = 1;
+
+    // The neighbour stands south-east of the centre. The hero's own model is
+    // always at the arena centre, where any scale agrees, so this body is the
+    // only place a bad arena-to-scene scale can show: dividing by the zoom
+    // instead of multiplying walked it on a 2.46x smaller circle than the
+    // contact shadow stamped for the same point.
+    const window = { x: 560, y: 420 };
+    const stamp = coop.projectArenaPoint(window.x, window.y);
+    const scene = coop.characterScenePoint(window.x, window.y);
+
+    // Project the body through the character camera's own geometry: it looks at
+    // the origin from a 45 degree yaw and a 30 degree elevation, framing 500
+    // scene units over the canvas height.
+    const canvasHeight = coop.projectionCenterY * 2;
+    const pixelsPerUnit = canvasHeight / 500;
+    const bodyX = coop.projectionCenterX + 0.7071 * (scene.x - scene.z) * pixelsPerUnit;
+    const bodyY = coop.projectionCenterY + 0.35355 * (scene.x + scene.z) * pixelsPerUnit;
+
+    expect(bodyX).toBeCloseTo(stamp.x, 4);
+    expect(bodyY).toBeCloseTo(stamp.y, 4);
   });
 
   it("only offers a forced resync inside a co-op zone", () => {
@@ -6486,6 +7051,51 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).heldAttackTarget = { enemy, hand: "secondary" };
     (component as any).updateHeldAttackCommand();
     expect((component as any).heldAttackTarget).toBeNull();
+  });
+
+  it("files the device cache under the signed-in account, never the last hero's", () => {
+    const coop = component as any;
+    const legacyKey = "d2survivors.run.v1";
+    const payload = (selectedClass: string) => JSON.stringify({
+      version: 1,
+      selectedClass,
+      sanctuaryGold: 0,
+      sanctuaryBonuses: { maxLife: 0, attackDamage: 0 },
+      sanctuaryStash: [],
+      characterProfiles: {},
+      run: null,
+    });
+    try {
+      // The last hero on this browser left a barbarian in the device cache.
+      window.localStorage.setItem(legacyKey, payload("barbarian"));
+      component.inputtedParentRef = { user: { id: 76, username: "second" } } as any;
+
+      // A different account starts from its own save, never that barbarian.
+      expect(coop.localSaveKey()).toBe(`${legacyKey}:u76`);
+      expect(coop.readLocalSavePayload()).toBeNull();
+
+      window.localStorage.setItem(`${legacyKey}:u76`, payload("sorceress"));
+      expect(JSON.parse(coop.readLocalSavePayload()).selectedClass).toBe("sorceress");
+
+      // A guest still plays the device-wide cache.
+      component.inputtedParentRef = undefined;
+      expect(coop.readLocalSavePayload()).toBe(payload("barbarian"));
+
+      // The page survives an in-place sign-in, so a different account signing
+      // in mid-visit is noticed instead of inheriting this hero.
+      coop.saveAccountId = 76;
+      component.inputtedParentRef = { user: { id: 76, username: "second" } } as any;
+      expect(coop.accountSwitched()).toBeFalse();
+      component.inputtedParentRef = { user: { id: 77, username: "third" } } as any;
+      expect(coop.accountSwitched()).toBeTrue();
+      coop.saveAccountId = 0;
+      expect(coop.accountSwitched()).toBeFalse();
+    } finally {
+      window.localStorage.removeItem(`${legacyKey}:u76`);
+      window.localStorage.removeItem(legacyKey);
+      component.inputtedParentRef = undefined;
+      (component as any).saveAccountId = 0;
+    }
   });
 
   it("remembers the main-menu sound toggle for the next tab", () => {
@@ -13203,7 +13813,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     component.equipment.weapon = { name: "Short Bow", baseName: "Short Bow", slot: "weapon" } as any;
 
-    (component as any).updateBasicAttack();
+    component.castMobileAttackSlot("basic");
 
     expect(target.hp).toBe(100);
     expect(component.attackProjectiles.length).toBe(1);
@@ -13229,7 +13839,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     component.equipment.weapon = { name: "War Javelin", baseName: "War Javelin", slot: "weapon" } as any;
 
-    (component as any).updateBasicAttack();
+    component.castMobileAttackSlot("basic");
 
     expect(target.hp).toBe(100);
     expect(component.attackProjectiles.length).toBe(1);
@@ -13251,7 +13861,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     component.equipment.weapon = { name: "Heavy Crossbow", baseName: "Heavy Crossbow", slot: "weapon" } as any;
 
-    (component as any).updateBasicAttack();
+    component.castMobileAttackSlot("basic");
 
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].missileId).toBe("d2-xbowbolt");
@@ -13272,7 +13882,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     component.equipment.weapon = { name: "War Javelin", baseName: "War Javelin", slot: "weapon" } as any;
 
-    (component as any).updateBasicAttack();
+    component.castMobileAttackSlot("basic");
 
     expect(component.attackProjectiles.length).toBe(0);
     expect(target.hp).toBeLessThan(100);
@@ -13348,7 +13958,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     component.equipment.weapon = { name: "Balanced Axe", baseName: "Balanced Axe", slot: "weapon" } as any;
 
-    (component as any).updateBasicAttack();
+    component.castMobileAttackSlot("basic");
 
     expect(target.hp).toBe(100);
     expect(component.attackProjectiles.length).toBe(1);
@@ -13699,7 +14309,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     target.hp = 1000;
     (component as any).attackCooldown = 0;
-    (component as any).updateBasicAttack();
+    component.castMobileAttackSlot("basic");
     expect(target.hp).toBe(875);
 
     component.inventory[0] = null;
@@ -13731,7 +14341,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
 
     expect(component.inventoryAttackDamage).toBe(100);
-    (component as any).updateBasicAttack();
+    component.castMobileAttackSlot("basic");
 
     expect(component.attackProjectiles).toHaveSize(1);
     expect(component.attackProjectiles[0].damage).toBe(100);
@@ -14625,7 +15235,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.activateOwnedSkill("Ice Bolt");
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.playerMana).toBe(4);
-    expect(component.floatingTexts.some((entry) => entry.text.includes("NOT ENOUGH MANA"))).toBeTrue();
+    // The refusal is heard, not read: nothing is printed over the hero.
+    expect(component.floatingTexts.some((entry) => entry.text.includes("NOT ENOUGH MANA"))).toBeFalse();
+    expect(component.heroSpeech).toBeNull();
   });
 
   it("prices every class's actives and leaves passives, auras and Magic Arrow free", () => {
@@ -16582,7 +17194,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
   });
 
-  it("shifts into the werebear once it is the form the druid has levelled", () => {
+  it("shifts into the werebear when the druid casts the form", () => {
     component.selectedClass = "druid";
     component.runActive = true;
     component.ownedSkills = ["Attack", "Werewolf", "Werebear"];
@@ -16590,7 +17202,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).druidForm = null;
     (component as any).druidFormCooldown = 0;
 
-    (component as any).updateAutomaticSkillCasts(16);
+    component.activateOwnedSkill("Werebear");
 
     expect((component as any).druidForm).toBe("werebear");
   });
@@ -16603,7 +17215,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).druidForm = null;
     (component as any).druidFormCooldown = 0;
 
-    (component as any).updateAutomaticSkillCasts(16);
+    component.activateOwnedSkill("Werebear");
 
     expect((component as any).druidForm).toBe("werebear");
   });
@@ -17290,7 +17902,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(durationFor(5)).toBeGreaterThan(durationFor(1));
     expect(reductionFor(5)).toBeGreaterThan(reductionFor(1));
 
-    (component as any).updateAutomaticSkillCasts(16);
+    component.activateOwnedSkill("Cyclone Armor");
     const duration = (component as any).cycloneArmorRemaining;
     expect(duration).toBe(durationFor(1));
 
@@ -17307,10 +17919,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).playerAttackLockRemaining = 0;
     (component as any).updateAutomaticSkillCasts((duration + 0.05) * 1000);
     expect((component as any).cycloneArmorRemaining).toBe(0);
-    // No recast delay: the shield goes straight back up, paying its mana.
+    // No recast delay, and nothing raises the shield again by itself.
     expect(component.getSkillCastInterval("Cyclone Armor")).toBe(0);
     (component as any).playerAttackLockRemaining = 0;
     (component as any).updateAutomaticSkillCasts(16);
+    expect((component as any).cycloneArmorRemaining).toBe(0);
+    component.activateOwnedSkill("Cyclone Armor");
     expect((component as any).cycloneArmorRemaining).toBe(durationFor(1));
   });
 
@@ -17346,8 +17960,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies[0].hp).toBe(100);
     expect(component.equippedArmor).toBe(baseArmor + 25);
     expect((component as any).applyIncomingDamage(100)).toBeLessThan(baseDamage);
-    // That second probe staggers the hero again; clear it before asking the
-    // auto-caster to put the buff back up.
+    // That second probe staggers the hero again; clear it before casting again.
     (component as any).playerHitRecoveryRemaining = 0;
 
     (component as any).updateSkillVisualEffects(30_100);
@@ -17355,8 +17968,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.equippedArmor).toBe(baseArmor);
     expect(component.skillCastCooldowns["Holy Shield"] ?? 0).withContext("no recast delay").toBe(0);
 
+    // Nothing raises the buff by itself; the player's own cast does.
     (component as any).playerAttackLockRemaining = 0;
     (component as any).updateAutomaticSkillCasts(16);
+    expect((component as any).holyShieldRemaining).toBe(0);
+    (component as any).playerAttackLockRemaining = 0;
+    component.activateOwnedSkill("Holy Shield");
     expect((component as any).holyShieldRemaining).toBe(30);
   });
 
@@ -18795,7 +19412,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(patches).not.toContain(firstPatch);
   });
 
-  it("does not fire the basic attack when nothing is in its reach", () => {
+  it("does not fire a touch attack when nothing is in its reach", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
     component.playerX = 250;
@@ -18807,7 +19424,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     (component as any).attackCooldown = 0;
 
-    (component as any).updateBasicAttack();
+    expect(component.castMobileAttackSlot("basic")).toBeFalse();
     // Empty arena: the basic-attack spell must not cast down the hero's facing.
     expect(component.attackProjectiles.length).toBe(0);
 
@@ -18817,7 +19434,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 2, cd: 0,
     } as any];
     (component as any).rebuildEnemyGrid();
-    (component as any).updateBasicAttack();
+    expect(component.castMobileAttackSlot("basic")).toBeTrue();
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
   });
 
@@ -19120,33 +19737,27 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(charms.every((charm) => charm.rarity === "magic" || charm.rarity === "unique")).toBeTrue();
   });
 
-  it("keeps one druid spirit and auto-casts only the best owned one", () => {
+  it("keeps one druid spirit and raises only the one the player casts", () => {
     const spiritSkills = (): string[] => (component.enemies as any[])
       .filter((enemy) => enemy.summonType === "druid" && enemy.hp > 0 && enemy.summonSkill)
       .map((enemy) => enemy.summonSkill as string);
-    const autoCast = (levels: Record<string, number>): string[] => {
-      component.selectedClass = "druid";
-      component.ownedSkills = Object.keys(levels);
-      component.skillLevels = { ...levels };
-      component.enemies = [];
-      for (const skill of Object.keys(component.skillCastCooldowns)) delete component.skillCastCooldowns[skill];
-      (component as any).updateAutomaticSkillCasts(16);
-      return spiritSkills();
-    };
+    component.selectedClass = "druid";
+    component.ownedSkills = ["Oak Sage", "Heart of Wolverine", "Spirit of Barbs"];
+    component.skillLevels = { "Oak Sage": 1, "Heart of Wolverine": 1, "Spirit of Barbs": 1 };
+    component.enemies = [];
+    for (const skill of Object.keys(component.skillCastCooldowns)) delete component.skillCastCooldowns[skill];
 
-    expect(autoCast({ "Oak Sage": 1 })).toEqual(["Oak Sage"]);
-    // A point in Heart of Wolverine takes the automatic cast over.
-    expect(autoCast({ "Oak Sage": 1, "Heart of Wolverine": 1 })).toEqual(["Heart of Wolverine"]);
-    // Spirit of Barbs outranks both, so it is the only one kept up.
-    expect(autoCast({ "Oak Sage": 1, "Heart of Wolverine": 1, "Spirit of Barbs": 1 }))
-      .toEqual(["Spirit of Barbs"]);
+    // Nothing rises on the hero's own cadence.
+    (component as any).updateAutomaticSkillCasts(16);
+    expect(spiritSkills()).toEqual([]);
 
-    // Casting an older spirit by hand still works, and it replaces the current
-    // spirit without the caster immediately swapping it back.
+    // Each cast puts up the spirit the player chose, and only one stands.
     component.activateOwnedSkill("Oak Sage");
     expect(spiritSkills()).toEqual(["Oak Sage"]);
+    component.activateOwnedSkill("Spirit of Barbs");
+    expect(spiritSkills()).toEqual(["Spirit of Barbs"]);
     (component as any).updateAutomaticSkillCasts(16);
-    expect(spiritSkills()).toEqual(["Oak Sage"]);
+    expect(spiritSkills()).toEqual(["Spirit of Barbs"]);
   });
 
   it("casts Firestorm as three lines of ground fire, one of them straight", () => {
@@ -20215,6 +20826,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(Number(socketX)).toBeCloseTo(296.7);
     expect(Number(socketY)).toBeCloseTo(194.5);
     componentAny.hoveredSkillTooltip = null;
+  });
+
+  it("keeps the gauntlet on the mouse over any layer inside the game", () => {
+    const componentAny = component as any;
+    componentAny.d2CursorEnabled = true;
+    const cursor: any = {
+      style: {}, dataset: {}, classList: { add: () => undefined, remove: () => undefined },
+      parentElement: { getBoundingClientRect: () => ({ left: 0, top: 0, right: 900, bottom: 700, width: 900, height: 700 }) },
+    };
+    componentAny.d2CursorRef = { nativeElement: cursor };
+    // The attribute sheet raises its tooltip right under the pointer, and a
+    // panel can put any layer of its own above it. What is drawn there may not
+    // decide where the gauntlet goes: only the pointer inside the game does,
+    // otherwise the cursor stands still at the last spot outside that layer.
+    componentAny.trackD2Cursor({
+      pointerType: "mouse", clientX: 220, clientY: 180, type: "pointermove",
+      target: { closest: () => null },
+    });
+    expect(cursor.style.opacity).toBe("1");
+    expect(cursor.dataset.mode).toBe("default");
+    const [, x, y] = /translate3d\(([-\d.]+)px, ([-\d.]+)px/.exec(cursor.style.transform)!;
+    expect(Number(x)).toBeCloseTo(216.7);
+    expect(Number(y)).toBeCloseTo(174.5);
+
+    // A duplicated mouse copy of the same position changes nothing.
+    componentAny.trackD2Cursor({
+      pointerType: "mouse", clientX: 220, clientY: 180, type: "mousemove",
+      target: { closest: () => null },
+    });
+    expect(cursor.style.transform).toContain("216.7px");
+
+    // Leaving the game's box hands the pointer back to the system cursor.
+    componentAny.trackD2Cursor({
+      pointerType: "mouse", clientX: 220, clientY: 900, type: "pointermove",
+      target: { closest: () => null },
+    });
+    expect(cursor.style.opacity).toBe("0");
   });
 
   it("leaves Act I's courtyard walls to the painted backdrop", () => {

@@ -85,13 +85,23 @@ builder.WebHost.ConfigureKestrel(options =>
 
 });
 
-var defaultApp = FirebaseApp.Create(new AppOptions
+// Push notifications need a real service-account key. A checkout without one -
+// or with the placeholder key this repository ships - must still boot: the game
+// hubs, the session bridge and every REST controller run without Firebase, and
+// only the notification paths sit idle until a valid key is installed.
+try
 {
-	Credential = GoogleCredential.FromFile("./Properties/bughosted-firebase-adminsdk-yz2go-c8f6d83bb6.json"),
-	ProjectId = "bughosted",
-}); 
-var defaultAuth = FirebaseAuth.GetAuth(defaultApp);
-defaultAuth = FirebaseAuth.DefaultInstance;
+	var defaultApp = FirebaseApp.Create(new AppOptions
+	{
+		Credential = GoogleCredential.FromFile("./Properties/bughosted-firebase-adminsdk-yz2go-c8f6d83bb6.json"),
+		ProjectId = "bughosted",
+	});
+	_ = FirebaseAuth.GetAuth(defaultApp);
+}
+catch (Exception firebaseError)
+{
+	Console.WriteLine($"Firebase is not configured; push notifications are off: {firebaseError.Message}");
+}
 
 var app = builder.Build();
 

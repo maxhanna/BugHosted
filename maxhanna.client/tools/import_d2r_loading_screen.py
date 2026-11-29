@@ -44,7 +44,13 @@ def main() -> None:
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
     args = parser.parse_args()
 
-    palette = dc6.load_palette(args.source.joinpath(*LOADING_PALETTE))
+    # pal.dat holds its triples blue-first, like every other D2 palette: swap
+    # them back so the gold filigree and the warm light behind the gate stay
+    # gold instead of turning blue.
+    palette = [
+        (red, green, blue)
+        for blue, green, red in dc6.load_palette(args.source.joinpath(*LOADING_PALETTE))
+    ]
     animation = dc6.parse(args.source.joinpath(*LOADING_CEL).read_bytes())
     frames = [dc6.frame_image(frame, palette) for frame in animation["frames"]]
     strip = build_strip(frames)

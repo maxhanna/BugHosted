@@ -5,7 +5,9 @@
   <div class="coords-display" (click)="openCoordsEditPopup()">{{ coordsDisplay }}</div>
   <div class="view-extent-display" aria-label="Approximate viewing area">
     <span>Approx. view</span>
-    <strong>{{ viewExtentMeters | number:'1.0-0' }} m</strong>
+    <strong>{{ viewExtentMeters | number:'1.0-0' }}
+      <span style="font-family:'arial'">m</span>
+    </strong>
     <strong>{{ viewExtentFeet | number:'1.0-0' }} ft</strong>
     <div class="view-scale" role="img"
       [attr.aria-label]="'Approximate viewing width: ' + viewExtentMeters + ' meters split into ten intervals'">
@@ -28,7 +30,8 @@
   </div>
 
   <!-- Top right data toggle button -->
-  <button class="data-toggle-btn-top" (click)="showDataPanel = !showDataPanel; showDataPanel ? startPingFeed() : stopPingFeed()">
+  <button class="data-toggle-btn-top"
+    (click)="showDataPanel = !showDataPanel; showDataPanel ? startPingFeed() : stopPingFeed()">
     📊 Data
   </button>
 
@@ -81,8 +84,8 @@
         <div class="story-item" *ngFor="let story of filteredStories"
           (click)="onStoryClick(story); showDataPanel = false">
           <div class="story-user">
-            <app-user-tag [userId]="story.user.id" [inputtedParentRef]="inputtedParentRef"
-              [preventOpenProfile]="true" [displayMiniTag]="true"></app-user-tag>
+            <app-user-tag [userId]="story.user.id" [inputtedParentRef]="inputtedParentRef" [preventOpenProfile]="true"
+              [displayMiniTag]="true"></app-user-tag>
           </div>
           <div class="story-preview">{{ story.storyText | slice:0:50 }}{{ (story.storyText?.length || 0) > 50 ? '...' :
             '' }}</div>
@@ -107,8 +110,7 @@
         <label for="news-keyword-filter">Filter by keyword:</label>
         <div class="news-keyword-filter">
           <input id="news-keyword-filter" type="search" [value]="newsKeywordFilter"
-            (input)="onNewsKeywordFilter($event)" placeholder="Search title, description, source..."
-            autocomplete="off">
+            (input)="onNewsKeywordFilter($event)" placeholder="Search title, description, source..." autocomplete="off">
           <button type="button" *ngIf="newsKeywordFilter" (click)="clearNewsKeywordFilter()"
             aria-label="Clear news keyword filter">Clear</button>
         </div>
@@ -143,7 +145,8 @@
           <div class="form-title">Track Flight</div>
           <input type="text" [(ngModel)]="newCallsign" placeholder="Callsign (e.g. LXJ269)" class="flight-input"
             (keyup.enter)="addFlight()">
-          <button type="button" (click)="addFlight()" class="add-flight-btn" [disabled]="isLoading">✈ Track Flight</button>
+          <button type="button" (click)="addFlight()" class="add-flight-btn" [disabled]="isLoading">✈ Track
+            Flight</button>
         </div>
         <div class="flight-controls">
           <button type="button" (click)="loadFlights()">Refresh Flights</button>
@@ -168,7 +171,8 @@
                 [title]="flight.enabled ? 'Hide' : 'Show'">
                 {{ flight.enabled ? '👁' : '👁‍🗨' }}
               </button>
-              <button type="button" class="flight-remove" (click)="removeFlight(flight.id)" [disabled]="isLoading">×</button>
+              <button type="button" class="flight-remove" (click)="removeFlight(flight.id)"
+                [disabled]="isLoading">×</button>
             </div>
           </div>
           <div class="no-flights" *ngIf="trackedFlights.length === 0 && !isRefreshingFlights">
@@ -224,91 +228,120 @@
 
     <div class="data-content" *ngIf="activeDataTab === 'general'">
       <div class="data-tabs general-tabs">
-        <button type="button" class="tab-btn" [class.active]="generalTab === 'locations'" (click)="generalTab = 'locations'">Locations</button>
-        <button type="button" class="tab-btn" [class.active]="generalTab === 'water'" (click)="generalTab = 'water'">Oceans &amp; Lakes</button>
-        <button type="button" class="tab-btn" [class.active]="generalTab === 'tomtom'" (click)="generalTab = 'tomtom'">TomTom</button>
+        <button type="button" class="tab-btn" [class.active]="generalTab === 'locations'"
+          (click)="generalTab = 'locations'">Locations</button>
+        <button type="button" class="tab-btn" [class.active]="generalTab === 'water'"
+          (click)="generalTab = 'water'">Oceans &amp; Lakes</button>
+        <button type="button" class="tab-btn" [class.active]="generalTab === 'tomtom'"
+          (click)="generalTab = 'tomtom'">TomTom</button>
       </div>
       <ng-container *ngIf="generalTab === 'tomtom'">
         <div class="tomtom-panel">
           <div class="tomtom-attribution">{{ tomTomAttribution }}</div>
-          <div class="pin-toggle-row"><label class="pin-toggle"><span class="pin-toggle-label">Live traffic flow</span><input type="checkbox" [checked]="showTomTomTraffic" (change)="setTomTomTraffic($any($event.target).checked)"><span class="pin-toggle-slider"></span></label></div>
-          <div class="pin-toggle-row"><label class="pin-toggle"><span class="pin-toggle-label">Traffic incidents</span><input type="checkbox" [checked]="showTomTomIncidents" (change)="setTomTomIncidents($any($event.target).checked)"><span class="pin-toggle-slider"></span></label></div>
-          <div class="pin-toggle-row"><label class="pin-toggle"><span class="pin-toggle-label">Gas stations near view</span><input type="checkbox" [checked]="showTomTomFuel" (change)="setTomTomFuel($any($event.target).checked)"><span class="pin-toggle-slider"></span></label></div>
+          <div class="pin-toggle-row"><label class="pin-toggle"><span class="pin-toggle-label">Live traffic
+                flow</span><input type="checkbox" [checked]="showTomTomTraffic"
+                (change)="setTomTomTraffic($any($event.target).checked)"><span class="pin-toggle-slider"></span></label>
+          </div>
+          <div class="pin-toggle-row"><label class="pin-toggle"><span class="pin-toggle-label">Traffic
+                incidents</span><input type="checkbox" [checked]="showTomTomIncidents"
+                (change)="setTomTomIncidents($any($event.target).checked)"><span
+                class="pin-toggle-slider"></span></label></div>
+          <div class="pin-toggle-row"><label class="pin-toggle"><span class="pin-toggle-label">Gas stations near
+                view</span><input type="checkbox" [checked]="showTomTomFuel"
+                (change)="setTomTomFuel($any($event.target).checked)"><span class="pin-toggle-slider"></span></label>
+          </div>
           <div class="tomtom-status" *ngIf="tomTomLoading">Loading TomTom data…</div>
           <div class="tomtom-error" *ngIf="tomTomError" role="alert">{{ tomTomError }}</div>
-          <div class="tomtom-location" *ngIf="tomTomLocation"><strong>Selected location</strong><div>{{ tomTomLocation.label }}</div><small>{{ tomTomLocation.lat | number:'1.4-4' }}, {{ tomTomLocation.lon | number:'1.4-4' }}</small></div>
+          <div class="tomtom-location" *ngIf="tomTomLocation"><strong>Selected location</strong>
+            <div>{{ tomTomLocation.label }}</div><small>{{ tomTomLocation.lat | number:'1.4-4' }}, {{ tomTomLocation.lon
+              | number:'1.4-4' }}</small>
+          </div>
           <div class="tomtom-flow" *ngIf="tomTomFlowSegment?.currentSpeed != null">
             <strong>Road flow</strong>
             <div>Current speed: {{ tomTomFlowSegment.currentSpeed }} km/h</div>
             <div>Free-flow speed: {{ tomTomFlowSegment.freeFlowSpeed }} km/h</div>
-            <div *ngIf="tomTomFlowSegment.currentTravelTime">Travel time: {{ tomTomFlowSegment.currentTravelTime }} sec</div>
-            <div *ngIf="tomTomFlowSegment.confidence != null">Confidence: {{ tomTomFlowSegment.confidence | percent }}</div>
+            <div *ngIf="tomTomFlowSegment.currentTravelTime">Travel time: {{ tomTomFlowSegment.currentTravelTime }} sec
+            </div>
+            <div *ngIf="tomTomFlowSegment.confidence != null">Confidence: {{ tomTomFlowSegment.confidence | percent }}
+            </div>
             <div *ngIf="tomTomFlowSegment.roadClosure">Road closed</div>
           </div>
-          <div class="tomtom-counts">{{ tomTomIncidents.length }} incidents · {{ tomTomFuelStations.length }} nearby stations</div>
-          <button type="button" class="tomtom-retry" *ngIf="showTomTomTraffic && tomTomError.startsWith('Traffic flow is unavailable:')" (click)="retryTomTomTraffic()">Retry traffic flow</button>
+          <div class="tomtom-counts">{{ tomTomIncidents.length }} incidents · {{ tomTomFuelStations.length }} nearby
+            stations</div>
+          <button type="button" class="tomtom-retry"
+            *ngIf="showTomTomTraffic && tomTomError.startsWith('Traffic flow is unavailable:')"
+            (click)="retryTomTomTraffic()">Retry traffic flow</button>
         </div>
       </ng-container>
       <ng-container *ngIf="generalTab === 'water'">
-        <div class="pin-toggle-row"><label class="pin-toggle"><span class="pin-toggle-label">Show Oceans &amp; Lakes Pins ({{ OCEANS_AND_LAKES.length }})</span><input type="checkbox" [checked]="showWaterPins" (change)="showWaterPins = $any($event.target).checked"><span class="pin-toggle-slider"></span></label></div>
-        <div class="water-list"><button type="button" class="coord-search-item" *ngFor="let body of OCEANS_AND_LAKES" (click)="rotateToLocation(body.lat, body.lon)"><span class="coord-search-label">{{ body.type === 'ocean' ? '🌊' : '🏞️' }} {{ body.name }}</span><span class="coord-search-coords">{{ body.lat | number:'1.1-1' }}, {{ body.lon | number:'1.1-1' }}</span></button></div>
+        <div class="pin-toggle-row"><label class="pin-toggle"><span class="pin-toggle-label">Show Oceans &amp; Lakes
+              Pins ({{ OCEANS_AND_LAKES.length }})</span><input type="checkbox" [checked]="showWaterPins"
+              (change)="showWaterPins = $any($event.target).checked"><span class="pin-toggle-slider"></span></label>
+        </div>
+        <div class="water-list"><button type="button" class="coord-search-item" *ngFor="let body of OCEANS_AND_LAKES"
+            (click)="rotateToLocation(body.lat, body.lon)"><span class="coord-search-label">{{ body.type === 'ocean' ?
+              '🌊' : '🏞️' }} {{ body.name }}</span><span class="coord-search-coords">{{ body.lat | number:'1.1-1' }},
+              {{ body.lon | number:'1.1-1' }}</span></button></div>
       </ng-container>
       <ng-container *ngIf="generalTab === 'locations'">
         <div class="pin-toggle-row">
           <label class="pin-toggle">
-          <span class="pin-toggle-label">Show City Coords</span>
-          <input type="checkbox" [checked]="showCityCoords" (change)="showCityCoords = $any($event.target).checked">
-          <span class="pin-toggle-slider"></span>
-        </label>
-      </div>
-      <div class="pin-toggle-row">
-        <label class="pin-toggle">
-          <span class="pin-toggle-label">Show Country Coords</span>
-          <input type="checkbox" [checked]="showCountryCoords"
-            (change)="showCountryCoords = $any($event.target).checked">
-          <span class="pin-toggle-slider"></span>
-        </label>
-      </div>
-      <div class="pin-toggle-row">
-        <label class="pin-toggle">
-          <span class="pin-toggle-label">Show Town Coords</span>
-          <input type="checkbox" [checked]="showTownCoords" (change)="showTownCoords = $any($event.target).checked">
-          <span class="pin-toggle-slider"></span>
-        </label>
-      </div>
-      <div class="coord-search-section">
-        <input type="text" class="coord-search-input" placeholder="Search cities, towns, countries..."
-          [(ngModel)]="searchQuery" (input)="filterCoordinates()" />
-        <div class="coord-search-results" *ngIf="searchQuery">
-          <div class="coord-search-group" *ngIf="filteredCountryCoords | keyvalue: keepOriginalOrder as countries">
-            <div class="coord-search-header" *ngIf="countries.length">Countries</div>
-            <div *ngFor="let entry of countries" class="coord-search-item"
-              (click)="rotateToLocation(entry.value[0], entry.value[1]); searchQuery = ''; filterCoordinates();">
-              <span class="coord-search-label">📍 {{ entry.key }}</span>
-              <span class="coord-search-coords">{{ entry.value[0] | number:'1.2-2' }}, {{ entry.value[1] | number:'1.2-2' }}</span>
-            </div>
-          </div>
-          <div class="coord-search-group" *ngIf="filteredCityCoords | keyvalue: keepOriginalOrder as cities">
-            <div class="coord-search-header" *ngIf="cities.length">Cities</div>
-            <div *ngFor="let entry of cities" class="coord-search-item"
-              (click)="rotateToLocation(entry.value[0], entry.value[1]); searchQuery = ''; filterCoordinates();">
-              <span class="coord-search-label">🏙️ {{ entry.key }}</span>
-              <span class="coord-search-coords">{{ entry.value[0] | number:'1.2-2' }}, {{ entry.value[1] | number:'1.2-2' }}</span>
-            </div>
-          </div>
-          <div class="coord-search-group" *ngIf="filteredTownCoords | keyvalue: keepOriginalOrder as towns">
-            <div class="coord-search-header" *ngIf="towns.length">Towns</div>
-            <div *ngFor="let entry of towns" class="coord-search-item"
-              (click)="rotateToLocation(entry.value[0], entry.value[1]); searchQuery = ''; filterCoordinates();">
-              <span class="coord-search-label">🏘️ {{ entry.key }}</span>
-              <span class="coord-search-coords">{{ entry.value[0] | number:'1.2-2' }}, {{ entry.value[1] | number:'1.2-2' }}</span>
-            </div>
-          </div>
-          <div class="coord-search-no-results"
-            *ngIf="(filteredCountryCoords | keyvalue).length === 0 && (filteredCityCoords | keyvalue).length === 0 && (filteredTownCoords | keyvalue).length === 0">
-            No locations found.
-          </div>
+            <span class="pin-toggle-label">Show City Coords</span>
+            <input type="checkbox" [checked]="showCityCoords" (change)="showCityCoords = $any($event.target).checked">
+            <span class="pin-toggle-slider"></span>
+          </label>
         </div>
+        <div class="pin-toggle-row">
+          <label class="pin-toggle">
+            <span class="pin-toggle-label">Show Country Coords</span>
+            <input type="checkbox" [checked]="showCountryCoords"
+              (change)="showCountryCoords = $any($event.target).checked">
+            <span class="pin-toggle-slider"></span>
+          </label>
+        </div>
+        <div class="pin-toggle-row">
+          <label class="pin-toggle">
+            <span class="pin-toggle-label">Show Town Coords</span>
+            <input type="checkbox" [checked]="showTownCoords" (change)="showTownCoords = $any($event.target).checked">
+            <span class="pin-toggle-slider"></span>
+          </label>
+        </div>
+        <div class="coord-search-section">
+          <input type="text" class="coord-search-input" placeholder="Search cities, towns, countries..."
+            [(ngModel)]="searchQuery" (input)="filterCoordinates()" />
+          <div class="coord-search-results" *ngIf="searchQuery">
+            <div class="coord-search-group" *ngIf="filteredCountryCoords | keyvalue: keepOriginalOrder as countries">
+              <div class="coord-search-header" *ngIf="countries.length">Countries</div>
+              <div *ngFor="let entry of countries" class="coord-search-item"
+                (click)="rotateToLocation(entry.value[0], entry.value[1]); searchQuery = ''; filterCoordinates();">
+                <span class="coord-search-label">📍 {{ entry.key }}</span>
+                <span class="coord-search-coords">{{ entry.value[0] | number:'1.2-2' }}, {{ entry.value[1] |
+                  number:'1.2-2' }}</span>
+              </div>
+            </div>
+            <div class="coord-search-group" *ngIf="filteredCityCoords | keyvalue: keepOriginalOrder as cities">
+              <div class="coord-search-header" *ngIf="cities.length">Cities</div>
+              <div *ngFor="let entry of cities" class="coord-search-item"
+                (click)="rotateToLocation(entry.value[0], entry.value[1]); searchQuery = ''; filterCoordinates();">
+                <span class="coord-search-label">🏙️ {{ entry.key }}</span>
+                <span class="coord-search-coords">{{ entry.value[0] | number:'1.2-2' }}, {{ entry.value[1] |
+                  number:'1.2-2' }}</span>
+              </div>
+            </div>
+            <div class="coord-search-group" *ngIf="filteredTownCoords | keyvalue: keepOriginalOrder as towns">
+              <div class="coord-search-header" *ngIf="towns.length">Towns</div>
+              <div *ngFor="let entry of towns" class="coord-search-item"
+                (click)="rotateToLocation(entry.value[0], entry.value[1]); searchQuery = ''; filterCoordinates();">
+                <span class="coord-search-label">🏘️ {{ entry.key }}</span>
+                <span class="coord-search-coords">{{ entry.value[0] | number:'1.2-2' }}, {{ entry.value[1] |
+                  number:'1.2-2' }}</span>
+              </div>
+            </div>
+            <div class="coord-search-no-results"
+              *ngIf="(filteredCountryCoords | keyvalue).length === 0 && (filteredCityCoords | keyvalue).length === 0 && (filteredTownCoords | keyvalue).length === 0">
+              No locations found.
+            </div>
+          </div>
         </div>
       </ng-container>
     </div>
@@ -363,26 +396,51 @@
       <div class="detail-row" *ngIf="selectedFlight.lastUpdated"><span class="detail-label">Updated:</span><span>{{
           selectedFlight.lastUpdated | date:'medium' }}</span></div>
       <div class="detail-group flight-schedules-container" *ngIf="selectedFlight.schedule?.length">
-        <div class="detail-group-title">Schedule ({{ selectedFlight.schedule.length }} flight{{ selectedFlight.schedule.length !== 1 ? 's' : '' }})</div>
-        <div *ngFor="let s of selectedFlight.schedule; let i = index" class="flight-schedule-entry" [class.schedule-entry-divider]="i > 0">
-          <div class="detail-row" *ngIf="s.flight_date"><span class="detail-label">Date:</span><span>{{ s.flight_date | date:'mediumDate' }}</span></div>
-          <div class="detail-row" *ngIf="s.airline?.name"><span class="detail-label">Airline:</span><span>{{ s.airline.name }} <span *ngIf="s.flight?.number">#{{ s.flight.number }}</span></span></div>
-          <div class="detail-row" *ngIf="s.flight_status"><span class="detail-label">Status:</span><span class="flight-status-badge" [class.status-active]="s.flight_status === 'active'" [class.status-landed]="s.flight_status === 'landed'" [class.status-scheduled]="s.flight_status === 'scheduled'">{{ s.flight_status | titlecase }}</span></div>
+        <div class="detail-group-title">Schedule ({{ selectedFlight.schedule.length }} flight{{
+          selectedFlight.schedule.length !== 1 ? 's' : '' }})</div>
+        <div *ngFor="let s of selectedFlight.schedule; let i = index" class="flight-schedule-entry"
+          [class.schedule-entry-divider]="i > 0">
+          <div class="detail-row" *ngIf="s.flight_date"><span class="detail-label">Date:</span><span>{{ s.flight_date |
+              date:'mediumDate' }}</span></div>
+          <div class="detail-row" *ngIf="s.airline?.name"><span class="detail-label">Airline:</span><span>{{
+              s.airline.name }} <span *ngIf="s.flight?.number">#{{ s.flight.number }}</span></span></div>
+          <div class="detail-row" *ngIf="s.flight_status"><span class="detail-label">Status:</span><span
+              class="flight-status-badge" [class.status-active]="s.flight_status === 'active'"
+              [class.status-landed]="s.flight_status === 'landed'"
+              [class.status-scheduled]="s.flight_status === 'scheduled'">{{ s.flight_status | titlecase }}</span></div>
           <div class="detail-sub-title">Departure</div>
-          <div class="detail-row" *ngIf="s.departure?.airport"><span class="detail-label">From:</span><span>{{ s.departure.airport }} <span *ngIf="s.departure.iata">({{ s.departure.iata }})</span></span></div>
-          <div class="detail-row" *ngIf="s.departure?.timezone"><span class="detail-label">Timezone:</span><span>{{ formatTz(s.departure.timezone) }}</span></div>
-          <div class="detail-row" *ngIf="s.departure?.scheduled"><span class="detail-label">Scheduled:</span><span>{{ formatInTz(s.departure.scheduled, s.departure.timezone) }}</span></div>
-          <div class="detail-row" *ngIf="s.departure?.estimated && s.departure.estimated !== s.departure.scheduled"><span class="detail-label">Estimated:</span><span>{{ formatInTz(s.departure.estimated, s.departure.timezone) }}</span></div>
-          <div class="detail-row" *ngIf="s.departure?.actual"><span class="detail-label">Actual:</span><span>{{ formatInTz(s.departure.actual, s.departure.timezone) }}</span></div>
-          <div class="detail-row" *ngIf="s.departure?.gate || s.departure?.terminal"><span class="detail-label">Gate:</span><span>{{ s.departure.gate || '' }}{{ s.departure.gate && s.departure.terminal ? ' / ' : '' }}{{ s.departure.terminal ? 'T' + s.departure.terminal : '' }}</span></div>
+          <div class="detail-row" *ngIf="s.departure?.airport"><span class="detail-label">From:</span><span>{{
+              s.departure.airport }} <span *ngIf="s.departure.iata">({{ s.departure.iata }})</span></span></div>
+          <div class="detail-row" *ngIf="s.departure?.timezone"><span class="detail-label">Timezone:</span><span>{{
+              formatTz(s.departure.timezone) }}</span></div>
+          <div class="detail-row" *ngIf="s.departure?.scheduled"><span class="detail-label">Scheduled:</span><span>{{
+              formatInTz(s.departure.scheduled, s.departure.timezone) }}</span></div>
+          <div class="detail-row" *ngIf="s.departure?.estimated && s.departure.estimated !== s.departure.scheduled">
+            <span class="detail-label">Estimated:</span><span>{{ formatInTz(s.departure.estimated, s.departure.timezone)
+              }}</span></div>
+          <div class="detail-row" *ngIf="s.departure?.actual"><span class="detail-label">Actual:</span><span>{{
+              formatInTz(s.departure.actual, s.departure.timezone) }}</span></div>
+          <div class="detail-row" *ngIf="s.departure?.gate || s.departure?.terminal"><span
+              class="detail-label">Gate:</span><span>{{ s.departure.gate || '' }}{{ s.departure.gate &&
+              s.departure.terminal ? ' / ' : '' }}{{ s.departure.terminal ? 'T' + s.departure.terminal : '' }}</span>
+          </div>
           <div class="detail-sub-title">Arrival</div>
-          <div class="detail-row" *ngIf="s.arrival?.airport"><span class="detail-label">To:</span><span>{{ s.arrival.airport }} <span *ngIf="s.arrival.iata">({{ s.arrival.iata }})</span></span></div>
-          <div class="detail-row" *ngIf="s.arrival?.timezone"><span class="detail-label">Timezone:</span><span>{{ formatTz(s.arrival.timezone) }}</span></div>
-          <div class="detail-row" *ngIf="s.arrival?.scheduled"><span class="detail-label">Scheduled:</span><span>{{ formatInTz(s.arrival.scheduled, s.arrival.timezone) }}</span></div>
-          <div class="detail-row" *ngIf="s.arrival?.estimated && s.arrival.estimated !== s.arrival.scheduled"><span class="detail-label">Estimated:</span><span>{{ formatInTz(s.arrival.estimated, s.arrival.timezone) }}</span></div>
-          <div class="detail-row" *ngIf="s.arrival?.actual"><span class="detail-label">Actual:</span><span>{{ formatInTz(s.arrival.actual, s.arrival.timezone) }}</span></div>
-          <div class="detail-row" *ngIf="s.arrival?.gate || s.arrival?.terminal"><span class="detail-label">Gate:</span><span>{{ s.arrival.gate || '' }}{{ s.arrival.gate && s.arrival.terminal ? ' / ' : '' }}{{ s.arrival.terminal ? 'T' + s.arrival.terminal : '' }}</span></div>
-          <div class="detail-row" *ngIf="s.arrival?.baggage"><span class="detail-label">Baggage:</span><span>{{ s.arrival.baggage }}</span></div>
+          <div class="detail-row" *ngIf="s.arrival?.airport"><span class="detail-label">To:</span><span>{{
+              s.arrival.airport }} <span *ngIf="s.arrival.iata">({{ s.arrival.iata }})</span></span></div>
+          <div class="detail-row" *ngIf="s.arrival?.timezone"><span class="detail-label">Timezone:</span><span>{{
+              formatTz(s.arrival.timezone) }}</span></div>
+          <div class="detail-row" *ngIf="s.arrival?.scheduled"><span class="detail-label">Scheduled:</span><span>{{
+              formatInTz(s.arrival.scheduled, s.arrival.timezone) }}</span></div>
+          <div class="detail-row" *ngIf="s.arrival?.estimated && s.arrival.estimated !== s.arrival.scheduled"><span
+              class="detail-label">Estimated:</span><span>{{ formatInTz(s.arrival.estimated, s.arrival.timezone)
+              }}</span></div>
+          <div class="detail-row" *ngIf="s.arrival?.actual"><span class="detail-label">Actual:</span><span>{{
+              formatInTz(s.arrival.actual, s.arrival.timezone) }}</span></div>
+          <div class="detail-row" *ngIf="s.arrival?.gate || s.arrival?.terminal"><span
+              class="detail-label">Gate:</span><span>{{ s.arrival.gate || '' }}{{ s.arrival.gate && s.arrival.terminal ?
+              ' / ' : '' }}{{ s.arrival.terminal ? 'T' + s.arrival.terminal : '' }}</span></div>
+          <div class="detail-row" *ngIf="s.arrival?.baggage"><span class="detail-label">Baggage:</span><span>{{
+              s.arrival.baggage }}</span></div>
         </div>
       </div>
     </div>
@@ -427,8 +485,8 @@
     <p class="wikipedia-popup-notfound" *ngIf="!selectedWikipediaData && !wikipediaLoading">
       No Wikipedia article was found for this location.
     </p>
-    <button type="button" class="wikipedia-popup-open-btn"
-      *ngIf="selectedWikipediaData?.url" (click)="openWikipediaInNewTab()">
+    <button type="button" class="wikipedia-popup-open-btn" *ngIf="selectedWikipediaData?.url"
+      (click)="openWikipediaInNewTab()">
       Open Wikipedia Article
     </button>
     <button class="closeButton" (click)="closeWikipediaPopup()"></button>
@@ -578,103 +636,110 @@
   </div>
 </div>
 
-  <!-- Coords Edit Popup -->
-  <!-- ============ Custom ping save prompt ============ -->
-  <div class="popupPanel ping-save-panel" *ngIf="showPingSavePrompt">
-    <div class="popupPanelTitle">📍 Drop a ping</div>
-    <button class="close-btn" (click)="cancelPingSave()">×</button>
-    <div class="data-content">
-      <p class="ping-save-coords">{{ pendingPingLat.toFixed(4) }}°, {{ pendingPingLon.toFixed(4) }}°</p>
-      <div class="ping-save-place" *ngIf="pendingPingLocation as place">
-        <div class="ping-save-place-label">{{ place.label }}</div>
-        <div class="ping-save-place-source">{{ tomTomAttribution }}</div>
+<!-- Coords Edit Popup -->
+<!-- ============ Custom ping save prompt ============ -->
+<div class="popupPanel ping-save-panel" *ngIf="showPingSavePrompt">
+  <div class="popupPanelTitle">📍 Drop a ping</div>
+  <button class="close-btn" (click)="cancelPingSave()">×</button>
+  <div class="data-content">
+    <p class="ping-save-coords">{{ pendingPingLat.toFixed(4) }}°, {{ pendingPingLon.toFixed(4) }}°</p>
+    <div class="ping-save-place" *ngIf="pendingPingLocation as place">
+      <div class="ping-save-place-label">{{ place.label }}</div>
+      <div class="ping-save-place-source">{{ tomTomAttribution }}</div>
+    </div>
+    <div class="form-group">
+      <label>Label (optional):</label>
+      <input type="text" [(ngModel)]="pendingPingLabel" maxlength="120" placeholder="e.g. Meeting spot"
+        (keyup.enter)="confirmPingSave()" class="flight-input" />
+    </div>
+    <div class="form-group">
+      <label>Note (optional):</label>
+      <textarea class="flight-input ping-note-input" [(ngModel)]="pendingPingNote" maxlength="2000" rows="3"
+        placeholder="What's here?"></textarea>
+    </div>
+    <div class="ping-photo-row">
+      <button class="add-flight-btn" (click)="pickPingPhoto()" [disabled]="isUploadingPingPhoto">
+        {{ isUploadingPingPhoto ? 'Uploading…' : '📷 Attach photo' }}</button>
+      <span class="ping-photo-ready" *ngIf="pendingPingPhotoFileId">photo ready ✓</span>
+    </div>
+    <p class="ping-save-hint">Pings are visible to everyone. Leave empty for an auto label.</p>
+    <div class="popupPanelActions">
+      <button class="add-flight-btn" (click)="confirmPingSave()" [disabled]="isSavingPing">
+        {{ isSavingPing ? 'Saving…' : 'Save ping' }}</button>
+      <button class="add-flight-btn" (click)="cancelPingSave()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Custom ping detail popup ============ -->
+<div class="popupPanel ping-detail-panel" *ngIf="showPingDetailPopup && selectedPingDetail">
+  <div class="popupPanelTitle">📍 {{ selectedPingDetail.label || 'Custom ping' }}</div>
+  <button class="close-btn" (click)="showPingDetailPopup = false">×</button>
+  <div class="data-content">
+    <p class="ping-detail-coords">{{ selectedPingDetail.lat.toFixed(4) }}°, {{ selectedPingDetail.lon.toFixed(4) }}°</p>
+    <p class="ping-detail-owner" *ngIf="selectedPingDetail.username">Dropped by <strong>&#64;{{
+        selectedPingDetail.username }}</strong></p>
+    <p class="ping-detail-date" *ngIf="selectedPingDetail.createdUtc">{{ selectedPingDetail.createdUtc | date:'medium'
+      }}</p>
+
+    <img class="ping-detail-photo" *ngIf="selectedPingDetail.photoFileId && !isEditingPing(selectedPingDetail)"
+      [src]="pingPhotoUrl(selectedPingDetail)" alt="Ping photo" (click)="pickPingPhoto(selectedPingDetail)"
+      [title]="canDeletePing(selectedPingDetail) ? 'Click to replace photo' : ''" />
+
+    <div class="ping-detail-note" *ngIf="selectedPingDetail.note && !isEditingPing(selectedPingDetail)">{{
+      selectedPingDetail.note }}</div>
+
+    <ng-container *ngIf="canDeletePing(selectedPingDetail)">
+      <div class="ping-note-editor" *ngIf="isEditingPing(selectedPingDetail)">
+        <textarea class="flight-input ping-note-input" [(ngModel)]="pingNoteDraft" maxlength="2000" rows="3"
+          placeholder="Write a note about this place…"></textarea>
+        <div class="popupPanelActions">
+          <button class="add-flight-btn" (click)="savePingNote(selectedPingDetail!)">💾 Save note</button>
+          <button class="add-flight-btn" (click)="cancelPingNoteEdit()">Cancel</button>
+        </div>
       </div>
-      <div class="form-group">
-        <label>Label (optional):</label>
-        <input type="text" [(ngModel)]="pendingPingLabel" maxlength="120"
-          placeholder="e.g. Meeting spot" (keyup.enter)="confirmPingSave()" class="flight-input" />
-      </div>
-      <div class="form-group">
-        <label>Note (optional):</label>
-        <textarea class="flight-input ping-note-input" [(ngModel)]="pendingPingNote" maxlength="2000" rows="3"
-          placeholder="What's here?"></textarea>
-      </div>
-      <div class="ping-photo-row">
-        <button class="add-flight-btn" (click)="pickPingPhoto()" [disabled]="isUploadingPingPhoto">
+      <div class="ping-owner-actions" *ngIf="!isEditingPing(selectedPingDetail)">
+        <button class="add-flight-btn" (click)="startPingNoteEdit(selectedPingDetail!)">📝 {{ selectedPingDetail.note ?
+          'Edit note' : 'Add note' }}</button>
+        <button class="add-flight-btn" *ngIf="!selectedPingDetail.photoFileId"
+          (click)="pickPingPhoto(selectedPingDetail!)" [disabled]="isUploadingPingPhoto">
           {{ isUploadingPingPhoto ? 'Uploading…' : '📷 Attach photo' }}</button>
-        <span class="ping-photo-ready" *ngIf="pendingPingPhotoFileId">photo ready ✓</span>
+        <button class="add-flight-btn ping-delete-btn" (click)="deleteUserPing(selectedPingDetail!)">🗑 Delete my
+          ping</button>
       </div>
-      <p class="ping-save-hint">Pings are visible to everyone. Leave empty for an auto label.</p>
-      <div class="popupPanelActions">
-        <button class="add-flight-btn" (click)="confirmPingSave()" [disabled]="isSavingPing">
-          {{ isSavingPing ? 'Saving…' : 'Save ping' }}</button>
-        <button class="add-flight-btn" (click)="cancelPingSave()">Cancel</button>
+    </ng-container>
+  </div>
+</div>
+
+<div class="popupPanel data-popup-panel" *ngIf="isCoordsEditPopupOpen">
+  <div class="popupPanelTitle">Edit Coordinates</div>
+  <button class="close-btn" (click)="closeCoordsEditPopup()">×</button>
+  <div class="data-content">
+    <div class="form-group">
+      <label>Search city / country / town:</label>
+      <input type="text" [(ngModel)]="locationSearchTerm" (ngModelChange)="filterLocationSearch()"
+        placeholder="Type to search…" class="flight-input" />
+    </div>
+    <div class="location-search-results" *ngIf="locationSearchResults.length > 0">
+      <div *ngFor="let result of locationSearchResults" class="location-search-item" (click)="selectLocation(result)">
+        <span class="location-type-badge">{{ result.type }}</span>
+        <span class="location-name">{{ result.name }}</span>
+        <span class="location-coords">{{ result.lat.toFixed(4) }}, {{ result.lon.toFixed(4) }}</span>
       </div>
     </div>
-  </div>
-
-  <!-- ============ Custom ping detail popup ============ -->
-  <div class="popupPanel ping-detail-panel" *ngIf="showPingDetailPopup && selectedPingDetail">
-    <div class="popupPanelTitle">📍 {{ selectedPingDetail.label || 'Custom ping' }}</div>
-    <button class="close-btn" (click)="showPingDetailPopup = false">×</button>
-    <div class="data-content">
-      <p class="ping-detail-coords">{{ selectedPingDetail.lat.toFixed(4) }}°, {{ selectedPingDetail.lon.toFixed(4) }}°</p>
-      <p class="ping-detail-owner" *ngIf="selectedPingDetail.username">Dropped by <strong>&#64;{{ selectedPingDetail.username }}</strong></p>
-      <p class="ping-detail-date" *ngIf="selectedPingDetail.createdUtc">{{ selectedPingDetail.createdUtc | date:'medium' }}</p>
-
-      <img class="ping-detail-photo" *ngIf="selectedPingDetail.photoFileId && !isEditingPing(selectedPingDetail)"
-        [src]="pingPhotoUrl(selectedPingDetail)" alt="Ping photo" (click)="pickPingPhoto(selectedPingDetail)"
-        [title]="canDeletePing(selectedPingDetail) ? 'Click to replace photo' : ''" />
-
-      <div class="ping-detail-note" *ngIf="selectedPingDetail.note && !isEditingPing(selectedPingDetail)">{{ selectedPingDetail.note }}</div>
-
-      <ng-container *ngIf="canDeletePing(selectedPingDetail)">
-        <div class="ping-note-editor" *ngIf="isEditingPing(selectedPingDetail)">
-          <textarea class="flight-input ping-note-input" [(ngModel)]="pingNoteDraft" maxlength="2000" rows="3"
-            placeholder="Write a note about this place…"></textarea>
-          <div class="popupPanelActions">
-            <button class="add-flight-btn" (click)="savePingNote(selectedPingDetail!)">💾 Save note</button>
-            <button class="add-flight-btn" (click)="cancelPingNoteEdit()">Cancel</button>
-          </div>
-        </div>
-        <div class="ping-owner-actions" *ngIf="!isEditingPing(selectedPingDetail)">
-          <button class="add-flight-btn" (click)="startPingNoteEdit(selectedPingDetail!)">📝 {{ selectedPingDetail.note ? 'Edit note' : 'Add note' }}</button>
-          <button class="add-flight-btn" *ngIf="!selectedPingDetail.photoFileId" (click)="pickPingPhoto(selectedPingDetail!)" [disabled]="isUploadingPingPhoto">
-            {{ isUploadingPingPhoto ? 'Uploading…' : '📷 Attach photo' }}</button>
-          <button class="add-flight-btn ping-delete-btn" (click)="deleteUserPing(selectedPingDetail!)">🗑 Delete my ping</button>
-        </div>
-      </ng-container>
+    <div class="form-group">
+      <label>Latitude:</label>
+      <input type="number" #editLatInput [value]="editLat" (input)="changeEditLatLon()" step="0.0001"
+        class="flight-input">
+    </div>
+    <div class="form-group">
+      <label>Longitude:</label>
+      <input type="number" #editLonInput [value]="editLon" (input)="changeEditLatLon()" step="0.0001"
+        class="flight-input">
+    </div>
+    <div class="popupPanelActions">
+      <button class="add-flight-btn" (click)="saveCoords()">Save</button>
+      <button class="add-flight-btn" (click)="closeCoordsEditPopup()">Close</button>
     </div>
   </div>
-
-  <div class="popupPanel data-popup-panel" *ngIf="isCoordsEditPopupOpen">
-    <div class="popupPanelTitle">Edit Coordinates</div>
-    <button class="close-btn" (click)="closeCoordsEditPopup()">×</button>
-    <div class="data-content">
-      <div class="form-group">
-        <label>Search city / country / town:</label>
-        <input type="text" [(ngModel)]="locationSearchTerm" (ngModelChange)="filterLocationSearch()"
-          placeholder="Type to search…" class="flight-input" />
-      </div>
-      <div class="location-search-results" *ngIf="locationSearchResults.length > 0">
-        <div *ngFor="let result of locationSearchResults" class="location-search-item"
-          (click)="selectLocation(result)">
-          <span class="location-type-badge">{{ result.type }}</span>
-          <span class="location-name">{{ result.name }}</span>
-          <span class="location-coords">{{ result.lat.toFixed(4) }}, {{ result.lon.toFixed(4) }}</span>
-        </div>
-      </div>
-      <div class="form-group">
-        <label>Latitude:</label>
-        <input type="number" #editLatInput [value]="editLat" (input)="changeEditLatLon()" step="0.0001" class="flight-input">
-      </div>
-      <div class="form-group">
-        <label>Longitude:</label>
-        <input type="number" #editLonInput [value]="editLon" (input)="changeEditLatLon()" step="0.0001" class="flight-input">
-      </div>
-      <div class="popupPanelActions">
-        <button class="add-flight-btn" (click)="saveCoords()">Save</button>
-        <button class="add-flight-btn" (click)="closeCoordsEditPopup()">Close</button>
-      </div>
-    </div>
-  </div>
+</div>

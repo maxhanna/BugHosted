@@ -1360,7 +1360,7 @@
 .d2s-act-progress { display: block; height: 4px; overflow: hidden; border: 1px solid #665033; background: #080808; }
 .d2s-act-progress i { display: block; height: 100%; background: linear-gradient(90deg, #8a301c, #e6ad58); transition: width 200ms linear; }
 /* Co-op: the heroes standing in this area, worn at the top left the way D2R's
-   party panel wears them. Each portrait arrives already inside its blue frame. */
+   party panel wears them. Each portrait arrives already inside its gold frame. */
 .d2s-party-frames {
   display: grid;
   gap: 6px;
@@ -1702,7 +1702,7 @@
 }
 .d2s-tree-skill:hover strong, .d2s-tree-skill:hover small,
 .d2s-tree-skill:focus-within strong, .d2s-tree-skill:focus-within small { display: block; }
-.d2s-tree-skill-art { box-sizing: border-box; width: 12.5cqw; height: 12.5cqw; border: 1px solid #5a4327; box-shadow: 0 1px 4px #000b; object-fit: cover; }
+.d2s-tree-skill-art { box-sizing: border-box; width: 15cqw; height: 15cqw; border: 1px solid #5a4327; box-shadow: 0 1px 4px #000b; object-fit: cover; }
 .d2s-tree-skill:hover .d2s-tree-skill-art,
 .d2s-tree-skill:focus-within .d2s-tree-skill-art {
   position: absolute;
@@ -1894,6 +1894,56 @@
   justify-content: center;
   gap: clamp(4px, 0.8vw, 9px);
   pointer-events: auto;
+}
+.d2s-mobile-attacks {
+  position: absolute;
+  z-index: 9;
+  right: 14px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 246px);
+  left: 14px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.d2s-mobile-attack {
+  position: relative;
+  display: grid;
+  width: 68px;
+  height: 68px;
+  place-items: center;
+  padding: 0;
+  color: #e3d2ac;
+  border: 3px ridge #75603d;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 25%, #403a31, #171719 60%, #08090b);
+  box-shadow: inset 0 0 10px #000, 0 3px 9px #000c;
+  cursor: pointer;
+  pointer-events: auto;
+  /* A finger resting here must not scroll or zoom the page: the button is
+     held, and the hand it belongs to keeps casting until the finger lifts. */
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.d2s-mobile-attack.secondary-skill { border-color: #4f6a86; }
+.d2s-mobile-attack:active,
+.d2s-mobile-attack:focus-visible { border-color: #e1bf78; outline: 1px solid #e1bf78; }
+.d2s-mobile-attack .d2s-skill-art { width: 48px; height: 48px; }
+.d2s-mobile-attack .d2s-skill-overlay { width: 44px; height: 44px; }
+.d2s-mobile-attack .d2s-skill-icon { font-size: 30px; }
+.d2s-mobile-attack .d2s-skill-cooldown { border-radius: 50%; }
+.d2s-mobile-attack.unaffordable .d2s-skill-art,
+.d2s-mobile-attack.unaffordable .d2s-skill-overlay,
+.d2s-mobile-attack.unaffordable .d2s-skill-icon { filter: grayscale(0.55) brightness(0.75); }
+@media (max-width: 620px) {
+  .d2s-mobile-attacks {
+    right: 10px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 206px);
+    left: 10px;
+  }
+  .d2s-mobile-attack { width: 58px; height: 58px; }
+  .d2s-mobile-attack .d2s-skill-art { width: 40px; height: 40px; }
+  .d2s-mobile-attack .d2s-skill-overlay { width: 38px; height: 38px; }
+  .d2s-mobile-attack .d2s-skill-icon { font-size: 26px; }
 }
 .d2s-skill-slot {
   position: relative;
@@ -2583,8 +2633,8 @@
 .d2s-attribute-stats .d2s-stat-line:nth-of-type(2) { top: 42.73%; height: 4.38%; }
 .d2s-attribute-stats .d2s-stat-line:nth-of-type(3) { top: 59.79%; height: 4.38%; }
 .d2s-attribute-stats .d2s-stat-line:nth-of-type(4) { top: 70.47%; height: 4.38%; }
-/* D2's red square to the right of the row, on the bare stone past the value
-   field: a real target rather than the old 1.2em chip that straddled the border. */
+/* The same dark-red square and gold cross the HUD shows for unspent points,
+   sized to the row's value field and sitting on the bare stone past it. */
 .d2s-attribute-stats .d2s-attribute-spend {
   position: absolute;
   z-index: 4;
@@ -2596,26 +2646,34 @@
   height: clamp(26px, 5.2cqw, 42px);
   padding: 0;
   transform: translateY(-50%);
-  color: #ffd23f;
-  border: 1px solid #2b0a05;
+  border: 2px ridge #b0713a;
   border-radius: 2px;
-  background: linear-gradient(#a8210f, #5d0f08);
-  box-shadow: inset 0 0 0 1px #c8552a, 0 2px 6px #000b;
-  font: 700 clamp(20px, 4.4cqw, 36px) / 1 var(--d2s-ui-font);
-  line-height: 1;
-  text-align: center;
-  text-shadow: none;
+  background:
+    radial-gradient(circle at 50% 42%, #b8351a 0%, #8c2110 52%, #571107 100%);
+  box-shadow:
+    inset 0 0 0 2px #2b0a05,
+    inset 0 2px 6px #ff8c4a33,
+    0 2px 8px #000c,
+    0 0 10px #d6a44d4d;
   pointer-events: auto;
   touch-action: manipulation;
   cursor: pointer;
 }
+.d2s-attribute-stats .d2s-attribute-spend::before,
+.d2s-attribute-stats .d2s-attribute-spend::after {
+  content: "";
+  position: absolute;
+  border-radius: 1px;
+  background: linear-gradient(180deg, #fff3bd 0%, #f0c04f 55%, #b3761c 100%);
+  box-shadow: 0 0 6px #ffcf6ba8;
+}
+.d2s-attribute-stats .d2s-attribute-spend::before { width: 18%; height: 64%; }
+.d2s-attribute-stats .d2s-attribute-spend::after { width: 64%; height: 18%; }
 .d2s-attribute-stats .d2s-attribute-spend:hover,
 .d2s-attribute-stats .d2s-attribute-spend:focus-visible {
-  color: #fff4b8;
-  border-color: #e0a34a;
-  background: linear-gradient(#c9351a, #7a1409);
-  box-shadow: inset 0 0 0 1px #e0743c, 0 0 10px #ff5a2a66, 0 2px 6px #000b;
-  outline: none;
+  border-color: #ffd98a;
+  outline: 1px solid #ffd98a;
+  filter: brightness(1.14);
 }
 .d2s-attribute-stats .d2s-attribute-spend:active {
   transform: translateY(-50%) scale(0.94);

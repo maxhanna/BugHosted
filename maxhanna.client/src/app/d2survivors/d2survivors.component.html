@@ -282,6 +282,40 @@
       <div class="d2s-virtual-joystick" *ngIf="virtualJoystickVisible" [style.left.px]="joystickX" [style.top.px]="joystickY" aria-hidden="true"><span [style.transform]="'translate(-50%, -50%) translate(' + joystickKnobX + 'px, ' + joystickKnobY + 'px)' "></span></div>
       <button type="button" class="d2s-touch-menu" (click)="showEscapeMenu()" aria-label="Open game menu" title="Game menu (Esc)">☰</button>
       <button type="button" class="d2s-skill-tree-button" [class.has-points]="skillPoints > 0" (click)="toggleSkillTree()" [attr.aria-label]="skillPoints > 0 ? 'Open skill tree, ' + skillPoints + ' unspent skill points' : 'Open skill tree'" [attr.title]="skillPoints > 0 ? skillPoints + ' skill point' + (skillPoints === 1 ? '' : 's') + ' to spend (T)' : 'Skill tree (T)'">T<span *ngIf="skillPoints > 0" class="d2s-skill-point-badge" aria-hidden="true">{{ skillPoints }}</span></button>
+      <div class="d2s-mobile-attacks" *ngIf="mobileSkillButtonsEnabled && !escapeMenuOpen && !inventoryOpen && !skillTreeOpen" role="group" aria-label="Touch attack buttons">
+        <button type="button" class="d2s-mobile-attack basic-skill"
+          [class.unaffordable]="!!basicAttackSpell && !skillIsAffordable(basicAttackSpell)"
+          [attr.aria-label]="'Left attack: ' + basicAttackSlotSkill + '. Casts at the closest monster in front.'"
+          [attr.title]="basicAttackSlotSkill"
+          (pointerdown)="onMobileAttackPress('basic', $event)"
+          (pointerup)="onMobileAttackRelease('basic', $event)"
+          (pointercancel)="onMobileAttackRelease('basic', $event)"
+          (lostpointercapture)="onMobileAttackRelease('basic', $event)"
+          (click)="onMobileAttackClick('basic', $event)">
+          <ng-container *ngIf="basicAttackSlotArt as art">
+            <img *ngIf="art.kind === 'icon'" class="d2s-skill-art" [src]="art.value" alt="" />
+            <img *ngIf="art.kind === 'overlay'" class="d2s-skill-overlay" [src]="art.value" alt="" />
+            <span *ngIf="art.kind === 'glyph'" class="d2s-skill-icon">{{ art.value }}</span>
+          </ng-container>
+          <span *ngIf="basicAttackSpell" class="d2s-skill-cooldown" [style.transform]="'scaleY(' + (1 - basicAttackSlotCastProgress) + ') '" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="d2s-mobile-attack secondary-skill"
+          [class.unaffordable]="!!secondaryAttackSpell && !skillIsAffordable(secondaryAttackSpell)"
+          [attr.aria-label]="'Right attack: ' + secondaryAttackSlotSkill + '. Casts at the closest monster in front.'"
+          [attr.title]="secondaryAttackSlotSkill"
+          (pointerdown)="onMobileAttackPress('secondary', $event)"
+          (pointerup)="onMobileAttackRelease('secondary', $event)"
+          (pointercancel)="onMobileAttackRelease('secondary', $event)"
+          (lostpointercapture)="onMobileAttackRelease('secondary', $event)"
+          (click)="onMobileAttackClick('secondary', $event)">
+          <ng-container *ngIf="secondaryAttackSlotArt as art">
+            <img *ngIf="art.kind === 'icon'" class="d2s-skill-art" [src]="art.value" alt="" />
+            <img *ngIf="art.kind === 'overlay'" class="d2s-skill-overlay" [src]="art.value" alt="" />
+            <span *ngIf="art.kind === 'glyph'" class="d2s-skill-icon">{{ art.value }}</span>
+          </ng-container>
+          <span *ngIf="secondaryAttackSpell" class="d2s-skill-cooldown" [style.transform]="'scaleY(' + (1 - secondaryAttackSlotCastProgress) + ') '" aria-hidden="true"></span>
+        </button>
+      </div>
       <canvas #characterCanvas class="d2s-character-canvas" width="500" height="500" aria-hidden="true"></canvas>
       <canvas #characterOccluderCanvas class="d2s-character-occluder-canvas" width="500" height="500" aria-hidden="true"></canvas>
       <canvas #skillEffectsCanvas class="d2s-skill-effects-canvas" width="500" height="500" aria-hidden="true"></canvas>
@@ -549,13 +583,13 @@
           <p class="d2s-stats-level">Level {{ playerLevel }}<span *ngIf="attributePointsRemaining > 0" class="d2s-attribute-points"> · {{ attributePointsRemaining }} pts</span></p>
           <div class="d2s-stats-block d2s-attribute-stats">
             <h4>Attributes</h4>
-            <div class="d2s-stat-line" *ngFor="let attribute of attributeRows" (mouseenter)="showStatTooltip($event, attribute.key)" (mouseleave)="hideStatTooltip()">
+            <div class="d2s-stat-line" *ngFor="let attribute of attributeRows; trackBy: trackByAttributeKey" (mouseenter)="showStatTooltip($event, attribute.key)" (mouseleave)="hideStatTooltip()">
               <span>{{ attribute.name }}</span>
               <b>{{ attribute.value }}<small *ngIf="attribute.gear"> (+{{ attribute.gear }})</small><small class="d2s-stat-preview" *ngIf="getPreviewItemStatDelta(attribute.key) as attributeDelta" [class.negative]="attributeDelta < 0"> {{ formatItemStatDelta(attributeDelta) }} {{ attribute.name.slice(0, 3).toLowerCase() }}</small></b>
               <button *ngIf="attributePointsRemaining > 0" type="button" class="d2s-attribute-spend"
                 (click)="$event.stopPropagation(); spendAttributePoint(attribute.key)"
                 [attr.title]="'Spend 1 of ' + attributePointsRemaining + ' attribute points on ' + attribute.name"
-                [attr.aria-label]="'Spend an attribute point on ' + attribute.name">+</button>
+                [attr.aria-label]="'Spend an attribute point on ' + attribute.name"></button>
             </div>
           </div>
           <div class="d2s-stats-block d2s-derived-stats">

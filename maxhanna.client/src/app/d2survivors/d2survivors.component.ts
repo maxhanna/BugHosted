@@ -1312,6 +1312,14 @@ const MAX_PIERCE_TARGETS = 5;
 // and snaps instead: that is what a resync looks like on screen.
 const COOP_PLAYER_BLEND_RATE = 16;
 const COOP_PLAYER_SNAP_DISTANCE = 200;
+// The zone's roster is announced again on this slow beat. A guest that missed a
+// spawn (a late join, a reconnect, a hero that briefly believed it was host)
+// heals itself instead of standing in an area with a different monster list.
+const COOP_ROSTER_REFRESH_MS = 3000;
+// A hero that believes it shares a zone but whose join never landed (a hub
+// still connecting, a session dropped under it) rejoins on this beat instead of
+// standing alone in an area it thinks it has in common with someone else.
+const COOP_JOIN_RETRY_MS = 1000;
 // D2 casts a Nova as evenly spaced bolts flying out of the caster, so the
 // damage lands as the ring reaches each monster and a small body at the very
 // edge can pass between two bolts.
@@ -3958,6 +3966,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private heldMouseSince = 0;
   /** True when the right-button press already cast at the floor it hit. */
   private groundCastHandled = false;
+  /** The right press that just ended cast for itself; its menu must not cast again. */
+  private suppressNextArenaContextMenu = false;
   private clickLootTarget: { radius: number; source: GoldDrop | PotionDrop | ItemDrop } | null = null;
   /** A floor click walks only here; it never hands the hero to combat mid-route. */
   private clickGroundTarget: { x: number; y: number } | null = null;
@@ -4223,12 +4233,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   readonly d2CursorEnabled = typeof window !== "undefined"
     && window.matchMedia("(pointer: fine)").matches;
   /**
-   * Touch play has no pointer to press a skill with, so it is the only scheme
-   * whose hero casts on his own. A mouse hero casts what he clicks. Read once
-   * at start-up: the device's pointer does not change mid-run.
+   * Touch play has no pointer to press a skill with, so it casts from the two
+   * on-screen attack buttons. No scheme lets the hero cast on his own: a mouse
+   * hero casts what he clicks, a touch hero what he taps. Read once at start-up:
+   * the device's pointer does not change mid-run.
    */
-  spellsAutoCastOnDevice = typeof window === "undefined"
-    || !window.matchMedia("(pointer: fine)").matches;
+  mobileSkillButtonsEnabled = typeof window !== "undefined"
+    && !window.matchMedia("(pointer: fine)").matches;
   private readonly d2CursorScale = 0.55;
   private readonly d2CursorHotspots = {
     // The gauntlet's index fingertip sits near the top-left of its 138x128
@@ -5040,6 +5051,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    *  then so a stale device cache can never overwrite the account save. */
   private serverSaveState: "unknown" | "ready" | "offline" = "unknown";
   private hydratingSave = false;
+  /** The account whose character is loaded here; 0 while playing as a guest. */
+  private saveAccountId = 0;
   private pendingSavePayload: string | null = null;
   private saveUploadInFlight = false;
   private saveFlushTimer?: number;
@@ -6826,6 +6839,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return this.savedRun?.selectedClass ?? this.selectedClass;
   }
 
+  /**
+   * Which device cache this hero's progress is filed under. A browser can be
+   * shared by more than one account, and the payload itself carries no owner,
+   * so the cache is filed under the signed-in account: a second hero signing in
+   * here must never be offered the character the last one left behind — or,
+   * worse, upload it as their own first save. Guests keep the device-wide key.
+   */
+  private localSaveKey(): string {
+    const userId = Number((this.inputtedParentRef ?? this.parentRef)?.user?.id ?? 0);
+    return userId > 0 ? `${RUN_SAVE_KEY}:u${userId}` : RUN_SAVE_KEY;
+  }
+
   /** Payload cached on this device — a fast first paint and an offline
    *  fallback only; the account copy in MySQL is the save that follows the user. */
   private readLocalSavePayload(): string | null {
@@ -6833,7 +6858,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return null;
     }
     try {
-      const raw = this.saveCacheOverride ?? window.localStorage.getItem(RUN_SAVE_KEY);
+      const raw = this.saveCacheOverride ?? window.localStorage.getItem(this.localSaveKey());
       if (!raw) {
         return null;
       }
@@ -6864,7 +6889,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return null;
     }
     try {
-      const raw = this.saveCacheOverride ?? window.localStorage.getItem(RUN_SAVE_KEY);
+      const raw = this.saveCacheOverride ?? window.localStorage.getItem(this.localSaveKey());
       if (!raw) {
         return null;
       }
@@ -6882,7 +6907,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return;
     }
     try {
-      const raw = this.saveCacheOverride ?? window.localStorage.getItem(RUN_SAVE_KEY);
+      const raw = this.saveCacheOverride ?? window.localStorage.getItem(this.localSaveKey());
       if (!raw) {
         return;
       }
@@ -7403,6 +7428,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (typeof window === "undefined") {
       return;
     }
+    if (this.accountSwitched()) {
+      // Another account signed in on this page: the hero on screen belongs to
+      // the previous one. Reload so this account's own save is what loads
+      // instead of the last player's character being written into it.
+      window.location.reload();
+      return;
+    }
     const now = performance.now();
     if (!force && now - this.lastRunSaveAt < RUN_SAVE_INTERVAL_MS) {
       return;
@@ -7481,7 +7513,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         run,
       } satisfies D2SurvivorsSave);
       // Device copy is a cache; queue the account save as the real one.
-      window.localStorage.setItem(RUN_SAVE_KEY, serialized);
+      window.localStorage.setItem(this.localSaveKey(), serialized);
       this.hasSavedRun = run !== null;
       this.lastRunSaveAt = now;
       this.queueServerSave(serialized);
@@ -7589,6 +7621,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (remote) {
         this.applySavePayload(remote);
       }
+      this.saveAccountId = session.userId;
       this.serverSaveState = "ready";
       this.setAccountSaveWarning(false);
       if (!remote && this.readLocalSavePayload()) {
@@ -7598,6 +7631,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     } finally {
       this.hydratingSave = false;
     }
+  }
+
+  /**
+   * True once a different account is signed in than the one whose character is
+   * loaded. The component outlives an in-place sign-in, so without this the
+   * previous hero would stay on screen and be saved into the new account.
+   */
+  private accountSwitched(): boolean {
+    const accountId = Number((this.inputtedParentRef ?? this.parentRef)?.user?.id ?? 0);
+    return this.saveAccountId > 0 && accountId > 0 && this.saveAccountId !== accountId;
   }
 
   private setAccountSaveWarning(failed: boolean, message = ""): void {
@@ -9500,10 +9543,21 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private coopSubscription: Subscription | null = null;
   /** The zone this hero currently shares, e.g. `A1:Cold Plains`. */
   private coopZone: string | null = null;
-  /** Only the zone's host spawns monsters and rolls the loot on the floor. */
-  private coopIsHost = true;
+  /**
+   * Only the zone's host spawns monsters and rolls the loot on the floor. A
+   * hero is nobody's host until the hub says so: assuming the role makes a
+   * client whose join is still in flight simulate a zone it does not own, and
+   * its monsters then walk with its own camera instead of the shared frame.
+   */
+  private coopIsHost = false;
+  /** The touch attack button a finger is resting on, if any: that hand keeps
+   *  casting until the finger lifts, like a held mouse button. */
+  private mobileHeldAttackHand: "basic" | "secondary" | null = null;
   private coopSendAcc = 0;
   private coopSyncAcc = 0;
+  private coopRosterAcc = 0;
+  /** When the session may be rejoined again, after a join that did not land. */
+  private coopJoinRetryAt = 0;
   private coopNextMonsterId = 1;
   /** One real character model per hero standing in this zone. */
   private remoteHeroes = new Map<string, RemoteHero>();
@@ -10954,6 +11008,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
       const enemy = this.hoveredEnemy;
       const pickup = this.hoveredGroundPickup;
+      // A clicked monster or pile is a movement order like the floor is: the
+      // swing still playing is dropped here, when the order is given, so the walk
+      // starts on the click instead of waiting for the animation to end.
+      if (pickup || enemy) this.cancelAttackAnimation();
       if (pickup) {
         // Clicking loot walks the hero to it; the normal ground-pickup radius
         // then collects it as soon as the hero arrives.
@@ -10989,6 +11047,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // order lasts until the button comes up, and the context menu that follows
     // this press is suppressed rather than cast from, so the spell is not fired
     // twice in one press.
+    if (event.pointerType === "mouse" && event.button === 2) {
+      // A stale guard from an earlier press must never eat this press's menu.
+      this.suppressNextArenaContextMenu = false;
+    }
     if (this.activeTab === "run" && this.runActive && event.pointerType === "mouse" && event.button === 2
       && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen && !this.inventoryOpen
       && !this.skillTreeOpen && !(this.actTransitionReady && !this.actPortalOpen)
@@ -11005,6 +11067,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         this.playerFacingX = (named.x - this.playerX) / distance;
         this.playerFacingY = (named.y - this.playerY) / distance;
         this.heldAttackTarget = { enemy: named, hand: "secondary" };
+        this.suppressNextArenaContextMenu = true;
         event.preventDefault();
         return;
       }
@@ -11029,6 +11092,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
             : null;
           if (this.tryAttackSlotSpell("secondary", undefined, world)) {
             this.groundCastHandled = true;
+            this.suppressNextArenaContextMenu = true;
             event.preventDefault();
           }
         }
@@ -11072,6 +11136,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // The press that opened this menu already named the monster for the held
     // order, or already cast at the floor; casting here as well would fire the
     // skill twice off one press.
+    if (this.suppressNextArenaContextMenu) {
+      this.suppressNextArenaContextMenu = false;
+      return;
+    }
     if (this.heldAttackTarget) return;
     if (this.groundCastHandled) {
       this.groundCastHandled = false;
@@ -11435,14 +11503,22 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   onArenaPointerEnd(event: PointerEvent): void {
     // The order ends with the button. Mouse pointers report the buttons still
     // held; touch never arms a command in the first place.
-    if (event.pointerType === "mouse" && event.buttons === 0) {
-      // Only the hold ends here: one click on a monster keeps chasing and
-      // attacking it until it dies, as in Diablo II. A held button's pack
-      // sweep is what finishes with the button.
-      this.heldMouseButton = null;
-      this.heldGroundSteer = false;
-      this.heldWhirlwindGround = null;
-      this.groundCastHandled = false;
+    if (event.pointerType === "mouse") {
+      if (event.button === 2 || event.buttons === 0) {
+        // A right click casts for as long as its button is down. Once it comes
+        // up the named order ends with it, so the right hand stops instead of
+        // repeating the skill on its own.
+        this.heldWhirlwindGround = null;
+        this.endHeldSecondaryOrder();
+      }
+      if (event.buttons === 0) {
+        // Only the hold ends here: one left click on a monster keeps chasing
+        // and attacking it until it dies, as in Diablo II. A held button's pack
+        // sweep is what finishes with the button.
+        this.heldMouseButton = null;
+        this.heldGroundSteer = false;
+        this.groundCastHandled = false;
+      }
     }
     if (event.pointerId !== this.joystickPointerId) return;
     this.hoveredEnemy = null;
@@ -11454,6 +11530,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.keysDown.delete("a");
     this.keysDown.delete("s");
     this.keysDown.delete("d");
+  }
+
+  /**
+   * A right click casts only while its button is down. Once the button comes
+   * up the named order ends with it, so the right hand stops instead of
+   * repeating the skill at a monster the player clicked once.
+   */
+  private endHeldSecondaryOrder(): void {
+    const command = this.heldAttackTarget;
+    if (!command || command.hand !== "secondary") return;
+    this.heldAttackTarget = null;
+    // Walking into reach was part of the right-hand order, not a move click.
+    if (this.clickMoveTarget === command.enemy) this.clickMoveTarget = null;
   }
 
   private updateJoystickDirection(event: PointerEvent): void {
@@ -12087,6 +12176,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    * drawing over them instead of freezing at the last spot outside the panel.
    */
   private d2CursorPointerMoveHandler?: (event: PointerEvent) => void;
+  private d2CursorMouseMoveHandler?: (event: MouseEvent) => void;
+  private d2CursorLastPoint?: { x: number; y: number };
 
   trackD2Cursor(event: PointerEvent): void {
     if (event.pointerType === "touch") return;
@@ -12098,14 +12189,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!this.d2CursorEnabled) return;
     const cursor = this.d2CursorRef?.nativeElement;
     if (!cursor) return;
-    const target = event.target as Element | null;
-    if (!target?.closest?.(".d2s")) {
-      cursor.style.opacity = "0";
-      return;
-    }
+    // The pointer and mouse streams both feed the gauntlet; the pointer stream
+    // is authoritative and the mouse copy of the same position is a duplicate.
+    const lastPoint = this.d2CursorLastPoint;
+    if (lastPoint && lastPoint.x === event.clientX && lastPoint.y === event.clientY && event.type === "mousemove") return;
+    this.d2CursorLastPoint = { x: event.clientX, y: event.clientY };
     // An armed quest tool rides the shop cursor, so the pointer itself says
-    // which item the next click will take.
-    const overShop = !!target.closest(".d2s-gheeds-shop");
+    // which item the next click will take. The element under the pointer may
+    // be any layer at all; only its role matters here.
+    const target = event.target as Element | null;
+    const overShop = !!target?.closest?.(".d2s-gheeds-shop");
     const shopTool = overShop && !this.questRewardConfirm ? this.questRewardMode : null;
     const mode: "default" | "shop" | "rotate" | "quest-imbue" | "quest-socket" = this.previewDragging || this.menuHeroDragging
       ? "rotate"
@@ -12114,8 +12207,23 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const hotspot = this.d2CursorHotspots[mode] ?? this.d2CursorHotspots.shop;
     const x = event.clientX - hotspot.x * this.d2CursorScale;
     const y = event.clientY - hotspot.y * this.d2CursorScale;
-    cursor.style.opacity = "1";
+    // Placed first, then shown or hidden. Whether the gauntlet is drawn is a
+    // question about where the pointer is, never about which element happens
+    // to be on top of it: a panel's tooltip, an overlay or any other layer over
+    // the pointer used to hide the cursor outright — and with the native cursor
+    // already hidden, the pointer then looked frozen over that panel.
     cursor.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${this.d2CursorScale})`;
+    cursor.style.opacity = this.d2CursorCoversPoint(cursor, event.clientX, event.clientY) ? "1" : "0";
+  }
+
+  /** True while the pointer is inside the game's own box, the only place the
+   *  gauntlet replaces the system cursor. */
+  private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: number): boolean {
+    const host = cursor.parentElement;
+    if (!host || typeof host.getBoundingClientRect !== "function") return true;
+    const box = host.getBoundingClientRect();
+    if (!box.width || !box.height) return true;
+    return clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom;
   }
 
   @HostListener("document:pointerdown", ["$event"])
@@ -12128,6 +12236,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   releaseD2Cursor(event: PointerEvent): void {
     this.d2CursorRef?.nativeElement.classList.remove("pressed");
     // A mouseup over the HUD or outside the canvas still releases the button.
+    if (event.button === 2 || event.buttons === 0) {
+      this.heldWhirlwindGround = null;
+      this.endHeldSecondaryOrder();
+      if (this.heldMouseButton === 2) this.heldMouseButton = null;
+    }
     if (event.buttons === 0) {
       this.heldMouseButton = null;
       this.heldGroundSteer = false;
@@ -12145,7 +12258,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.heldWhirlwindGround = null;
     this.heldMouseButton = null;
     this.heldGroundSteer = false;
+    this.endHeldSecondaryOrder();
     if (this.d2CursorRef?.nativeElement) this.d2CursorRef.nativeElement.style.opacity = "0";
+    // Coming back from a blur or the browser's own chrome can put the pointer
+    // back on the same spot, which must still redraw the gauntlet.
+    this.d2CursorLastPoint = undefined;
   }
 
   toggleInventory(): void {
@@ -12195,6 +12312,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   trackBySkillName(_index: number, skill: { name: string }): string {
     return skill.name;
+  }
+
+  /**
+   * The attribute sheet is redrawn every animation frame, and `attributeRows`
+   * builds fresh objects each time. Without a stable key Angular replaces every
+   * row — and the + button in it — so a real press goes down on one node and
+   * comes up on its replacement, and the browser never delivers a click.
+   */
+  trackByAttributeKey(_index: number, attribute: { key: string }): string {
+    return attribute.key;
   }
 
   /**
@@ -15627,9 +15754,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    * cadence, so a dry orb there must not flash a message at the player.
    */
   activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; y: number }, quiet = false): void {
-    // `quiet` marks the automatic caster, which exists for touch play alone; on
-    // a desktop its attempts must never become casts.
-    if (quiet && !this.spellsAutoCastOnDevice) return;
+    // `quiet` belonged to the retired automatic caster. Nothing casts on its
+    // own any more, so a quiet call is never a cast.
+    if (quiet) return;
     // Block lock and hit recovery refuse a cast outright: no mana is spent.
     if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0) return;
     if (!this.canUseSkill(skill)) return;
@@ -16543,6 +16670,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // the gauntlet keeps following the pointer across the skill sockets and
     // their cards instead of freezing on the last spot outside them.
     window.addEventListener("pointermove", this.d2CursorPointerMoveHandler, { capture: true, passive: true });
+    // A hover over a title, a native tooltip or any other layer the browser
+    // draws over the page can leave only the legacy mouse stream reaching the
+    // document; the gauntlet follows both so it never waits for the other one.
+    this.d2CursorMouseMoveHandler = (event: MouseEvent) => this.trackD2Cursor(event as PointerEvent);
+    window.addEventListener("mousemove", this.d2CursorMouseMoveHandler, { capture: true, passive: true });
   }
 
   /** Progress of the background asset warm-up shown by the bottom indicator. */
@@ -16769,7 +16901,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       skillEffects.getContext("2d", { alpha: true });
     }
     if (this.characterCamera && rect.width > 0 && rect.height > 0) {
-      const halfHeight = 250;
+      const halfHeight = CHARACTER_CAMERA_HALF_HEIGHT;
       const halfWidth = halfHeight * rect.width / rect.height;
       this.characterCamera.left = -halfWidth;
       this.characterCamera.right = halfWidth;
@@ -17465,6 +17597,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       window.removeEventListener("pointermove", this.d2CursorPointerMoveHandler, true);
       this.d2CursorPointerMoveHandler = undefined;
     }
+    if (this.d2CursorMouseMoveHandler) {
+      window.removeEventListener("mousemove", this.d2CursorMouseMoveHandler, true);
+      this.d2CursorMouseMoveHandler = undefined;
+    }
     window.removeEventListener("pointerdown", this.unlockMenuAudio);
     window.removeEventListener("keydown", this.unlockMenuAudio);
     window.removeEventListener("focus", this.unlockMenuAudio);
@@ -17610,9 +17746,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   private triggerAttackAnimation(style?: AttackAnimationStyle, suppressTrail = false, side?: -1 | 1): void {
     const classDefault = style ?? CLASS_ATTACK_ANIMATION[this.selectedClass] ?? "amazonJab";
+    // Skills name their own clip and keep it, whatever is in the hand. Only the
+    // basic attack (no style asked for) follows the weapon family.
     const isExplicitSkillAnimation = style !== undefined
       && (style === "chestKick" || style === "spin" || style === "assassinKick" || style === "leap" || style === "cast" || style === "necromancerCast" || style === "sorceressCast" || style === "weaponThrow" || style === "amazonJab"
-        || style === "warcryShout" || style === "warcryWarCry" || style === "warcryGrimWard");
+        || style === "paladinStrike" || style === "warcryShout" || style === "warcryWarCry" || style === "warcryGrimWard");
     const attackStyle = isExplicitSkillAnimation ? classDefault : this.attackStyleForEquippedWeapon(classDefault);
     this.attackAnimationStyle = attackStyle;
     this.attackAnimationTime = 0;
@@ -17623,10 +17761,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // drop it without also cancelling a stun the enemy put on the hero.
     this.attackAnimationLockRemaining = this.playerAttackLockRemaining;
     // An explicit side names the fist a sequence swings; otherwise an armed
-    // hero always swings the main hand.
-    this.attackAnimationSide = side ?? (this.equippedWeaponVisual || this.playerWeaponMeshes.length > 0
+    // hero always swings the main hand. A shield bash is the one strike the
+    // off hand leads, so the main hand is the trailing arm every time.
+    this.attackAnimationSide = attackStyle === "shieldBash"
       ? -1
-      : this.attackAnimationSide === -1 ? 1 : -1);
+      : side ?? (this.equippedWeaponVisual || this.playerWeaponMeshes.length > 0
+        ? -1
+        : this.attackAnimationSide === -1 ? 1 : -1);
     this.attackAnimationFacing.set(this.playerFacingX, this.playerFacingY).normalize();
     this.attackAnimationTurn = 0;
     const clip = ATTACK_CLIP_INFO[attackStyle];
@@ -17806,7 +17947,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   private attackStyleForEquippedWeapon(classDefault: AttackAnimationStyle): AttackAnimationStyle {
     const item = this.equipment.weapon;
-    if (!item) return classDefault;
+    if (!item) {
+      // Only the basic swing - which asks for the class's own default clip -
+      // changes with empty hands: a shield drives forward as a bash, a bare fist
+      // throws a punch, and a caster keeps her gesture. A weapon-family clip a
+      // skill named on purpose is left alone.
+      const classDefaultStyle = CLASS_ATTACK_ANIMATION[this.selectedClass] ?? "amazonJab";
+      if (classDefault !== classDefaultStyle) return classDefault;
+      if (this.equipment.shield?.slot === "weapon") return classDefault;
+      if (this.equipment.shield) return "shieldBash";
+      return this.selectedClass === "sorceress" || this.selectedClass === "necromancer" ? classDefault : "unarmedStrike";
+    }
     if (this.thrownWeaponKind) return "weaponThrow";
     const name = `${item.baseName ?? ""} ${item.name}`.toLowerCase();
     const type = getEquipmentType(item);
@@ -17975,6 +18126,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
   }
 
+  /**
+   * Upkeep and recharge for the hero's spells. There is no automatic caster any
+   * more: every cast starts from a button, a click or the skill tree. All this
+   * tick does is run the effects that are already up (auras, armours, a druid
+   * form) and let every spell's recharge come back.
+   */
   private updateAutomaticSkillCasts(dt: number): void {
     const seconds = dt / 1000;
     if (this.heldAttackTarget) {
@@ -17994,16 +18151,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     if (!this.druidForm) this.druidFormCooldown = Math.max(0, this.druidFormCooldown - seconds);
     // A cast holds the hero's stance for its own animation, so that animation —
-    // not a made-up per-spell timer — is what paces the next one. Mana is the
-    // other limit; without this gate a zero-recharge spell would fire every frame.
+    // not a made-up per-spell timer — is what paces the next one.
     if (this.playerAttackLockRemaining > 0) {
       this.tickSkillCastCooldowns(seconds);
       return;
     }
-    const classSkills = getClassSkills(this.selectedClass);
     const activeSkills = this.usableClassSkills.filter((skill) =>
       skill !== this.basicAttackName && !this.isDruidFormLockedSkill(skill));
-    const livingEnemies = this.enemies.filter((enemy) => enemy.hp > 0 && !enemy.summonType);
     if (this.selectedClass === "necromancer" && this.activeBoneWalls().length < this.boneWallLimit()) delete this.skillCastCooldowns["Bone Wall"];
     const unlockedFormSkill = this.automaticDruidFormSkill(activeSkills);
     if (unlockedFormSkill) {
@@ -18016,14 +18170,6 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           this.skillCastCooldowns[unlockedFormSkill] = DRUID_FORM_COOLDOWN_SECONDS;
           this.renderCharacter();
         }
-      } else if (this.spellsAutoCastOnDevice && !this.druidForm && this.druidFormCooldown === 0 && !this.isArcticBlastChanneling()) {
-        this.druidForm = activeForm;
-        this.druidFormRemaining = DRUID_FORM_DURATION_SECONDS;
-        this.druidFormCooldown = 0;
-        this.skillCastCooldowns[unlockedFormSkill] = DRUID_FORM_DURATION_SECONDS;
-        this.druidFormAnimationTime = 0;
-        this.addSkillVisualEffect(unlockedFormSkill);
-        this.renderCharacter();
       }
     }
     for (const skill of activeSkills) {
@@ -18037,71 +18183,23 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         continue;
       }
       if (this.isDruidFormSkill(skill)) continue;
-      // The spell book is not a machine gun. Only the two spells on the mouse
-      // buttons cast on a cadence — the left attack slot and the right attack
-      // slot — so at most two spells are ever in play at once. Everything else
-      // waits in the book until the player assigns it to a slot. The upkeep that
-      // keeps a build running (servants, armour, shields, auras) still applies.
+      // Only the two attack slots and the upkeep effects are paced here. The
+      // rest of the book waits for the player to cast it.
       if (!this.isAutomaticCastSkill(skill)) {
         delete this.skillCastCooldowns[skill];
         continue;
       }
       if (this.isPersistentSummonSkill(skill)) {
-        // A pointer hero raises his own servants; the caster only stands in for
-        // touch play, which has no button to press for them.
-        if (!this.spellsAutoCastOnDevice) {
-          delete this.skillCastCooldowns[skill];
-          continue;
-        }
-        if (skill === "Decoy") {
-          // The Decoy is a timed cast, not a servant kept up for free.
-          delete this.skillCastCooldowns[skill];
-          continue;
-        }
-        // Summoning is still a spell; do not replace a servant mid-channel.
-        if (this.isArcticBlastChanneling()) continue;
-        if (this.isGolemSkill(skill)) {
-          if (skill === this.highestOwnedGolemSkill(activeSkills) && this.activeSummonCount(skill) === 0) this.summonCompanion(skill);
-          this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
-          continue;
-        }
-        if (SUPPORT_SPIRIT_SKILLS.has(skill)) {
-          // Only the best owned spirit is summoned automatically, and only while
-          // no spirit is out: a spirit the druid placed by hand (the basic attack
-          // slot, or clicking the skill) keeps its place instead of being
-          // swapped for the stronger one.
-          if (this.autoSpiritSkill() !== skill || this.activeSupportSpirit()) {
-            this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
-            continue;
-          }
-          this.summonCompanion(skill);
-          this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
-          continue;
-        }
-        if (this.isCastSummonSkill(skill)) {
-          // One servant per cast, on the skill's own cadence. Nothing appears
-          // automatically when a summon dies; at the cap the oldest is replaced.
-          const summonCooldown = Math.max(0, (this.skillCastCooldowns[skill] ?? 0) - seconds);
-          this.skillCastCooldowns[skill] = summonCooldown;
-          if (summonCooldown > 0) continue;
-          this.castSummonedServant(skill);
-          this.skillCastCooldowns[skill] = this.getSkillCastInterval(skill);
-          continue;
-        }
-        if (this.activeSummonCount(skill) < this.summonLimitForSkill(skill)) this.summonCompanion(skill);
-        this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
+        // Servants are raised by hand now: a button press, a click or the skill
+        // tree. Nothing appears on its own cadence.
+        delete this.skillCastCooldowns[skill];
         continue;
       }
       if (skill === "Bone Armor" && this.selectedClass === "necromancer") {
-        if (this.isBoneArmorActive()) {
-          this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
-          continue;
-        }
-        const boneArmorCooldown = Math.max(0, (this.skillCastCooldowns[skill] ?? 0) - seconds);
-        this.skillCastCooldowns[skill] = boneArmorCooldown;
-        if (boneArmorCooldown > 0) continue;
-        this.activateOwnedSkill(skill, undefined, undefined, true);
-        this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
+        // The armour holds the slot only while it is up; once it drops, the
+        // button may raise it again.
+        if (this.isBoneArmorActive()) this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
+        else if (!Number.isFinite(this.skillCastCooldowns[skill] ?? 0)) delete this.skillCastCooldowns[skill];
         continue;
       }
       if (skill === "Cyclone Armor" && this.selectedClass === "druid") {
@@ -18111,82 +18209,22 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
             this.cycloneArmorAbsorptionRemaining = 0;
             this.skillCastCooldowns[skill] = this.getSkillCastInterval(skill);
           }
-          continue;
+        } else if (!Number.isFinite(this.skillCastCooldowns[skill] ?? 0)) {
+          delete this.skillCastCooldowns[skill];
         }
-        const storedCooldown = this.skillCastCooldowns[skill] ?? 0;
-        const cooldown = Math.max(0, (Number.isFinite(storedCooldown) ? storedCooldown : 0) - seconds);
-        this.skillCastCooldowns[skill] = cooldown;
-        if (cooldown > 0) continue;
-        this.activateOwnedSkill(skill, undefined, undefined, true);
-        this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
         continue;
       }
       if (skill === "Holy Shield" && this.selectedClass === "paladin") {
-        if (this.holyShieldRemaining > 0) {
-          this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
-          continue;
-        }
-        const storedCooldown = this.skillCastCooldowns[skill] ?? 0;
-        const cooldown = Math.max(0, (Number.isFinite(storedCooldown) ? storedCooldown : 0) - seconds);
-        this.skillCastCooldowns[skill] = cooldown;
-        if (cooldown > 0) continue;
-        this.activateOwnedSkill(skill, undefined, undefined, true);
-        this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
-        continue;
-      }
-      if (skill === "Bone Wall" && this.selectedClass === "necromancer") {
-        if (this.activeBoneWalls().length >= this.boneWallLimit()) {
-          this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
-          continue;
-        }
-        const previousCooldown = this.skillCastCooldowns[skill] ?? 0;
-        const wallCooldown = Math.max(0, (Number.isFinite(previousCooldown) ? previousCooldown : 0) - seconds);
-        this.skillCastCooldowns[skill] = wallCooldown;
-        if (wallCooldown > 0) continue;
-        this.activateOwnedSkill(skill, undefined, undefined, true);
-        this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
-        continue;
-      }
-      if ((skill === "Wake of Fire" || skill === "Wake of Inferno") && this.selectedClass === "assassin") {
-        // Keep planting until five traps stand; each trap then fires on its own.
-        if (this.activeTrapCount() >= TRAP_LIMIT) continue;
-        const previousCooldown = this.skillCastCooldowns[skill] ?? 0;
-        const trapCooldown = Math.max(0, (Number.isFinite(previousCooldown) ? previousCooldown : 0) - seconds);
-        this.skillCastCooldowns[skill] = trapCooldown;
-        if (trapCooldown > 0) continue;
-        this.activateOwnedSkill(skill, undefined, undefined, true);
-        this.skillCastCooldowns[skill] = this.getSkillCastInterval(skill);
-        continue;
-      }
-      if (skill === "Blade Sentinel" && this.selectedClass === "assassin") {
-        const activeSentinel = this.skillVisualEffects.some((effect) => effect.name === skill && effect.orbiting);
-        if (activeSentinel) {
-          this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
-          continue;
-        }
-        const sentinelCooldown = Math.max(0, (this.skillCastCooldowns[skill] ?? 0) - seconds);
-        this.skillCastCooldowns[skill] = sentinelCooldown;
-        if (sentinelCooldown > 0) continue;
-        this.activateOwnedSkill(skill, undefined, undefined, true);
-        this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
+        if (this.holyShieldRemaining > 0) this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
+        else if (!Number.isFinite(this.skillCastCooldowns[skill] ?? 0)) delete this.skillCastCooldowns[skill];
         continue;
       }
       if (skill === "Thunder Storm" && this.selectedClass === "sorceress") {
-        // The storm is already running: keep the slot locked until its aura
-        // expires instead of recasting it every time the cooldown comes up.
-        if (this.thunderStormRemaining > 0) {
-          this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
-          continue;
-        }
-      }
-      if (skill === "Hydra" && this.selectedClass === "sorceress" && this.activeHydraGroups() >= HYDRA_LIMIT) {
-        // Six clusters may stand. Do not replace the oldest just because the
-        // automatic caster came off cooldown; wait for a hydra to expire.
-        this.skillCastCooldowns[skill] = 1;
+        if (this.thunderStormRemaining > 0) this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
+        else if (!Number.isFinite(this.skillCastCooldowns[skill] ?? 0)) delete this.skillCastCooldowns[skill];
         continue;
       }
-      const visual = classSkills.find((definition) => definition.name === skill)?.visual ?? getD2SkillVisual(skill);
-      if (this.selectedClass === "paladin" && visual === "aura" && PALADIN_AURA_SKILLS.has(skill)) {
+      if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) {
         const activeAura = this.activePaladinAuras[skill];
         if (activeAura) {
           activeAura.remaining -= seconds;
@@ -18201,55 +18239,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           } else {
             this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
           }
-          continue;
-        }
-        // No aura is standing: a pointer hero raises the next one himself.
-        if (!this.spellsAutoCastOnDevice) {
+        } else if (!Number.isFinite(this.skillCastCooldowns[skill] ?? 0)) {
           delete this.skillCastCooldowns[skill];
-          continue;
         }
-        const auraCooldown = Math.max(0, (this.skillCastCooldowns[skill] ?? 0) - seconds);
-        if (auraCooldown > 0) {
-          this.skillCastCooldowns[skill] = auraCooldown;
-          continue;
-        }
-        this.activateOwnedSkill(skill, undefined, undefined, true);
-        this.focusPaladinAura(skill);
-        this.activePaladinAuras[skill] = { remaining: this.paladinAuraDuration(skill), tick: 0 };
-        this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
         continue;
       }
+      // A button spell keeps only its recharge here.
       const meditationRank = this.selectedClass === "paladin" ? this.activePaladinAuraRank(["Meditation"]) : 0;
       const cooldownRate = meditationRank > 0 ? 1 + Math.min(3, this.meditationRecoveryPercent / 300) : 1;
-      const cooldown = Math.max(0, (this.skillCastCooldowns[skill] ?? 0) - seconds * cooldownRate);
-      this.skillCastCooldowns[skill] = cooldown;
-      if (cooldown > 0) continue;
-      // The two mouse slots belong to the attack scheduler (updateBasicAttack),
-      // which alternates the hands. Casting them here as well would fire the
-      // right hand on its own timer and starve the left.
-      if (skill === this.basicAttackSpell || skill === this.secondaryAttackSpell) continue;
-      // Non-Paladin buffs still activate once; Paladin auras use timed cycles above.
-      if (visual !== "aura" && !livingEnemies.some((enemy) => enemy.hp > 0)) continue;
-      // Howl is only useful when something is already close enough to hear it.
-      if (skill === "Howl" && !this.enemies.some((enemy) =>
-        !enemy.summonType && enemy.hp > 0
-        && Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= HOWL_RADIUS + enemy.r
-      )) {
-        delete this.skillCastCooldowns[skill];
-        continue;
-      }
-      // The automatic caster only leaps at a monster inside its range; a leap
-      // to bare ground is a deliberate click, never a periodic hop. Drop the
-      // cooldown instead of starting one so the spell is simply cancelled.
-      if ((skill === "Leap" || skill === "Leap Attack") && !this.findLeapTarget(skill)) {
-        delete this.skillCastCooldowns[skill];
-        continue;
-      }
-      // Keep the spell ready instead of consuming its cooldown while the
-      // channel blocks the cast; it can fire as soon as the cone ends.
-      if (this.isArcticBlastChanneling()) continue;
-      this.activateOwnedSkill(skill, undefined, undefined, true);
-      this.skillCastCooldowns[skill] = visual === "aura" ? Number.POSITIVE_INFINITY : this.getSkillCastInterval(skill);
+      this.skillCastCooldowns[skill] = Math.max(0, (this.skillCastCooldowns[skill] ?? 0) - seconds * cooldownRate);
     }
     for (const skill of Object.keys(this.skillCastCooldowns)) {
       if (!activeSkills.includes(skill)) delete this.skillCastCooldowns[skill];
@@ -18273,6 +18271,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   /** The distance at which click-to-move hands the clicked monster to combat. */
   private clickedTargetStopDistance(target: Enemy): number {
+    // A ranged spell in the left slot is that hand's reach: the hero stops
+    // where the spell can already hit instead of walking in to weapon length.
+    const spell = this.basicAttackSpell;
+    if (spell && this.attackSlotHoldsSpell(spell)
+      && !this.isMeleeDamageSkill(spell) && !GAP_CLOSER_SKILLS.has(spell)) {
+      const spellReach = this.basicAttackSpellReach(spell);
+      if (spellReach > 0) return spellReach - 8;
+    }
     const rangedRange = this.rangedBasicAttackRange;
     // The walk stops exactly at the weapon's sub-tile reach, so the swing that
     // follows is inside range on its action frame.
@@ -18648,12 +18654,21 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return this.tryAttackSlotSpell("basic", preferred, groundPoint);
   }
 
-  private canBasicAttackCastSpell(skill: string): boolean {
+  /**
+   * Whether a hand's slot really holds this spell, ready or not. Reach checks
+   * use this: a spell that is merely recharging still gives the hand its range,
+   * so the hero waits at that range instead of walking into weapon length.
+   */
+  private attackSlotHoldsSpell(skill: string): boolean {
     if (skill === this.basicAttackName || !this.canUseSkill(skill)) return false;
     if (isPassiveSkill(skill)) return false;
     if (this.isDruidFormLockedSkill(skill)) return false;
+    return this.hasRequiredWeaponForSkill(skill);
+  }
+
+  private canBasicAttackCastSpell(skill: string): boolean {
+    if (!this.attackSlotHoldsSpell(skill)) return false;
     if (this.playerFrozenRemaining > 0) return false;
-    if (!this.hasRequiredWeaponForSkill(skill)) return false;
     if (this.isArcticBlastChanneling()) return false;
     // A click-to-move target still owns the hero's stance until they arrive,
     // except for the movement skills that are how the hero closes that gap:
@@ -18662,52 +18677,146 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return !((this.skillCastCooldowns[skill] ?? 0) > 0);
   }
 
-  /** Which mouse-button hand swings next while nothing is clicked. */
-  private autoAttackHand: "basic" | "secondary" = "basic";
+  /**
+   * The closest living monster in the half of the field the hero faces. A touch
+   * hero aims with his feet — a tap on the arena turns him — so this is the
+   * direction the attack buttons read. With nothing in front, the closest
+   * monster anywhere is chosen, so a pack at the hero's back cannot make the
+   * buttons dead.
+   */
+  private mobileAttackTarget(): Enemy | undefined {
+    const facingLength = Math.hypot(this.playerFacingX, this.playerFacingY) || 1;
+    const facingX = this.playerFacingX / facingLength;
+    const facingY = this.playerFacingY / facingLength;
+    let ahead: Enemy | undefined;
+    let aheadDistance = Number.POSITIVE_INFINITY;
+    let nearest: Enemy | undefined;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0 || enemy.summonType || !this.isAutoAttackTarget(enemy)) continue;
+      const dx = enemy.x - this.playerX;
+      const dy = enemy.y - this.playerY;
+      const distance = Math.hypot(dx, dy) - enemy.r;
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = enemy;
+      }
+      if (distance >= aheadDistance || dx * facingX + dy * facingY <= 0) continue;
+      aheadDistance = distance;
+      ahead = enemy;
+    }
+    return ahead ?? nearest;
+  }
 
   /**
-   * The idle auto-attack. With nothing clicked the two hands take turns — left,
-   * right, left — and whichever is recharged first strikes when the other hand
-   * is still recovering. A left-clicked monster is the left hand's fight, so the
-   * right hand stays sheathed until that click is cleared; a right-click casts
-   * the right hand on its own and never swings the left.
+   * A tap on one of the two touch attack buttons. The button belongs to that
+   * hand alone: it casts the hand's slot at the closest monster in front, and a
+   * slot with no spell keeps the plain weapon swing. This exists for touch play
+   * only — a pointer device clicks its own attacks.
+   */
+  castMobileAttackSlot(hand: "basic" | "secondary"): boolean {
+    if (!this.mobileSkillButtonsEnabled) return false;
+    if (!this.runActive || this.menuOwnsScreen || this.campaignVictory) return false;
+    if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0
+      || this.playerFrozenRemaining > 0 || this.playerLeapRemaining > 0
+      || this.playerChargeRemaining > 0 || this.playerRunning || this.attackCooldown > 0) return false;
+    const target = this.mobileAttackTarget();
+    if (target) {
+      const dx = target.x - this.playerX;
+      const dy = target.y - this.playerY;
+      const distance = Math.hypot(dx, dy) || 1;
+      this.playerFacingX = dx / distance;
+      this.playerFacingY = dy / distance;
+    }
+    // A damage spell waits for a monster inside its own reach, exactly as the
+    // idle hand did; a servant or a buff needs no target at all.
+    if (hand === "basic") {
+      if (this.basicAttackSpell && !this.hasEnemyInSlotReach(this.basicAttackSpell)) return false;
+      return this.performBasicAttack(target);
+    }
+    if (this.performSecondaryAttack(target)) return true;
+    // An empty right slot keeps the plain weapon swing.
+    return !this.secondaryAttackSpell && target ? this.performWeaponAttack(target) : false;
+  }
+
+  /**
+   * A finger goes down on a touch attack button. The hand casts at once and
+   * stays held, so the scheduler keeps that hand working until the finger
+   * lifts — a held button is a held mouse button. The press is captured to the
+   * button, so a finger that slides off still reports where it ended.
+   */
+  onMobileAttackPress(hand: "basic" | "secondary", event: PointerEvent): void {
+    event.preventDefault();
+    // The press belongs to the button, never to the battlefield under it: the
+    // arena would otherwise read it as a floor press and walk the hero away.
+    event.stopPropagation();
+    const button = event.currentTarget as HTMLElement | null;
+    try {
+      button?.setPointerCapture(event.pointerId);
+    } catch {
+      // A pointer that is already gone cannot be captured; its cancel still
+      // ends the order through the release handler.
+    }
+    this.mobileHeldAttackHand = hand;
+    this.castMobileAttackSlot(hand);
+  }
+
+  /** The finger lifts, slides off or is cancelled: that hand stops casting. */
+  onMobileAttackRelease(hand: "basic" | "secondary", event: Event): void {
+    event.stopPropagation();
+    if (this.mobileHeldAttackHand === hand) this.mobileHeldAttackHand = null;
+    const pointer = event as PointerEvent;
+    const button = event.currentTarget as HTMLElement | null;
+    if (button?.hasPointerCapture?.(pointer.pointerId)) {
+      button.releasePointerCapture(pointer.pointerId);
+    }
+  }
+
+  /**
+   * The keyboard's own press on one of those buttons. A tap is already handled
+   * on pointerdown and pointerup, so only a click with no pointer behind it
+   * (`detail` 0, Enter or Space) casts here.
+   */
+  onMobileAttackClick(hand: "basic" | "secondary", event: MouseEvent): void {
+    if (event.detail !== 0) return;
+    this.castMobileAttackSlot(hand);
+  }
+
+  /**
+   * One frame of the attack scheduler. Nothing swings on its own: a pointer
+   * device clicks or holds its buttons, a touch hero taps an attack button, and
+   * a monster that was clicked is the one order the scheduler carries out for
+   * itself.
    */
   private updateBasicAttack(): void {
-    if (!this.runActive) return;
-    // A held mouse button outranks the idle hand rotation. Even while the hero
-    // is walking into reach the order owns the tick, so neither hand casts at
-    // anything else on the way.
+    if (!this.runActive) {
+      this.mobileHeldAttackHand = null;
+      return;
+    }
+    // A finger resting on a touch attack button holds that hand, the same way a
+    // held mouse button holds its own. It keeps casting every frame it stays
+    // down, at the hero's attack rate because the cast itself starts the
+    // cooldown, and nothing else takes the tick until the finger lifts.
+    if (this.mobileHeldAttackHand) {
+      if (!this.mobileSkillButtonsEnabled || this.menuOwnsScreen) {
+        this.mobileHeldAttackHand = null;
+      } else {
+        this.castMobileAttackSlot(this.mobileHeldAttackHand);
+        return;
+      }
+    }
+    // A held mouse button outranks everything else. Even while the hero is
+    // walking into reach the order owns the tick, so nothing else fires first.
     if (this.updateHeldAttackCommand()) return;
     if (this.attackCooldown > 0 || this.playerRunning || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return;
-    // Nothing inside either hand's reach means no attack at all. Without this a
-    // spell in a slot kept firing down the hero's facing at empty ground.
+    // Nothing inside either hand's reach means no attack at all.
     if (!this.hasEnemyInAttackRange()) return;
     const clicked = this.clickMoveTarget && this.clickMoveTarget.hp > 0 && !this.clickMoveTarget.summonType
       ? this.clickMoveTarget
       : undefined;
-    if (clicked) {
-      // A left click names the left hand: the right hand waits its turn.
-      this.performBasicAttack(clicked);
-      this.autoAttackHand = "secondary";
-      return;
-    }
-    // Only touch play swings on its own. A pointer hero acts on the click and
-    // held-button orders above, and on the casts he makes himself.
-    if (!this.spellsAutoCastOnDevice) return;
-    const firstHand = this.autoAttackHand;
-    const order: Array<"basic" | "secondary"> = firstHand === "basic"
-      ? ["basic", "secondary"]
-      : ["secondary", "basic"];
-    for (const hand of order) {
-      const acted = hand === "basic" ? this.performBasicAttack() : this.performSecondaryAttack();
-      if (!acted) continue;
-      // The hand that just swung gives the next turn to the other one. A hand
-      // that had to sit out keeps its turn and takes it once it is recharged.
-      this.autoAttackHand = hand === firstHand
-        ? (firstHand === "basic" ? "secondary" : "basic")
-        : firstHand;
-      return;
-    }
+    if (!clicked) return;
+    // A left click names the left hand, which fights it until it falls.
+    this.performBasicAttack(clicked);
   }
 
   /**
@@ -18718,7 +18827,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    */
   private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
-    if (skill && this.canBasicAttackCastSpell(skill)) {
+    if (skill && this.attackSlotHoldsSpell(skill)) {
       if (GAP_CLOSER_SKILLS.has(skill)) return Number.POSITIVE_INFINITY;
       if (this.isMeleeDamageSkill(skill)) return this.meleeReachAgainst(enemy);
       const spellReach = this.basicAttackSpellReach(skill);
@@ -18850,18 +18959,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return best;
   }
 
-  /** One swing of the left hand: the spell in the basic slot, else the weapon. */
-  private performBasicAttack(preferred?: Enemy): boolean {
-    const spell = this.basicAttackSpell;
-    if (spell && this.tryAttackSlotSpell("basic", preferred)) return true;
-    return this.performWeaponAttack(preferred);
-  }
-
   /** One cast of the right hand; false while its slot is empty or recharging. */
   private performSecondaryAttack(preferred?: Enemy): boolean {
     const spell = this.secondaryAttackSpell;
     if (!spell || !this.hasEnemyInSlotReach(spell)) return false;
     return this.tryAttackSlotSpell("secondary", preferred);
+  }
+
+  /** One swing of the left hand: the spell in the basic slot, else the weapon. */
+  private performBasicAttack(preferred?: Enemy): boolean {
+    const spell = this.basicAttackSpell;
+    if (spell && this.tryAttackSlotSpell("basic", preferred)) return true;
+    return this.performWeaponAttack(preferred);
   }
 
   /** The weapon swing a hand falls back on when its slot holds no spell. */
@@ -19477,7 +19586,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   /** True when this hand swings a weapon rather than launching something. */
   private heldAttackIsMelee(hand: "basic" | "secondary"): boolean {
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
-    if (skill && this.canBasicAttackCastSpell(skill)) return this.isMeleeDamageSkill(skill);
+    if (skill && this.attackSlotHoldsSpell(skill)) return this.isMeleeDamageSkill(skill);
     return !this.bowWeaponEquipped && !this.thrownWeaponKind;
   }
 
@@ -22342,10 +22451,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // Channels are a planted stance. A movement command breaks the channel
     // immediately so the player can walk out of the cast.
     if (this.playerRunning || this.clickMoveTarget || this.clickLootTarget) this.cancelChannelingSpells();
-    // Every click destination - floor, monster or loot - drops the cast that is
-    // still playing, so the hero starts walking on the click instead of standing
-    // in the spell's animation until it ends.
-    if (this.clickGroundTarget || this.clickMoveTarget || this.clickLootTarget) this.cancelAttackAnimation();
+    // A pending click destination does not cancel a swing on its own: the click
+    // itself drops the animation once, and the swing lock already holds the walk
+    // until the blow lands. Cancelling here every frame killed each new swing in
+    // the frame it started, which is why the in-game attack read as a jerk.
     if (this.clickLootTarget && !this.groundPickupAlive(this.clickLootTarget.source)) {
       this.clickLootTarget = null;
     }
@@ -31078,7 +31187,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const cost = this.skillManaCost(skill);
     if (cost <= 0) return true;
     if (this.playerMana + 1e-6 < cost) {
-      if (!quiet) this.showNotEnoughMana(cost);
+      if (!quiet) this.showNotEnoughMana();
       return false;
     }
     this.playerMana = Math.max(0, this.playerMana - cost);
@@ -31087,23 +31196,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   /**
-   * The hero's refusal: the class says "Not enough mana." in its own recorded
-   * voice, and the numbers of the shortfall float over its head. Both share one
-   * throttle so a held click cannot bark on every frame.
+   * The hero's refusal is heard, not read: the class's recorded "Not enough
+   * mana." line plays on its own, with no subtitle and nothing floating over
+   * the hero. The throttle keeps a held click from barking every frame.
    */
-  private showNotEnoughMana(cost: number): void {
+  private showNotEnoughMana(): void {
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (now - this.lastNotEnoughManaAt < NOT_ENOUGH_MANA_REPEAT_MS) return;
     this.lastNotEnoughManaAt = now;
-    this.speakHeroVoice("notenoughmana");
-    if (this.floatingTexts.length >= 64) return;
-    this.floatingTexts.push({
-      x: this.playerX,
-      y: this.playerY - 46,
-      text: `NOT ENOUGH MANA (${cost})`,
-      color: "#8fb4ff",
-      life: 1.1,
-    });
+    this.speakHeroVoice("notenoughmana", false);
   }
 
   /**
@@ -34816,11 +34917,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    * real voice files, so a class that recorded nothing for an event (most of the
    * outdoor stretches) simply stays quiet, as it does in Diablo II.
    */
-  private speakHeroVoice(eventKey: string | undefined): void {
+  private speakHeroVoice(eventKey: string | undefined, showSubtitle = true): void {
     const line = heroVoiceLine(this.selectedClass, eventKey);
     if (!line) return;
     // A few lines ship as audio only, so they play without a subtitle.
-    if (line.text) {
+    if (line.text && showSubtitle) {
       this.heroSpeech = { speaker: this.selectedClassName, text: line.text };
       if (this.heroSpeechTimer !== null) window.clearTimeout(this.heroSpeechTimer);
       this.heroSpeechTimer = window.setTimeout(() => {
@@ -35263,31 +35364,45 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   /**
-   * Where this client's arena frame sits in the shared world. The hero stands
-   * in the middle of the arena and the map scrolls under them, so what is drawn
-   * here is window-local while a zone's monsters and heroes live in the world.
-   * Co-op therefore trades in world points and each client reads them back into
-   * its own window; sharing the window instead pinned every hero to the middle
-   * of the arena and left monsters at another player's offset.
+   * The zone's shared coordinate system: points measured from the centre of the
+   * area's own map, in world pixels, `+x` east and `+y` south.
+   *
+   * Co-op never trades in a client's scrolling window. That window slides under
+   * the hero looking at it, so a window point is a different place for every
+   * player; sharing those made a hero who stood still ride the other hero's
+   * camera instead of standing where they were. A point in the zone is the same
+   * number on every screen, and each client reads it into its own window at the
+   * moment it draws it.
    */
-  private coopWorldOrigin(): { x: number; y: number } {
+  private coopMapCentre(): { x: number; y: number } {
+    return {
+      x: this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE / 2,
+      y: this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE / 2,
+    };
+  }
+
+  /** Where this hero stands in the zone, counted from the centre of the map. */
+  private coopHeroPoint(): { x: number; y: number } {
     const world = this.playerWorldPosition();
-    return { x: world.x - this.playerX, y: world.y - this.playerY };
+    const centre = this.coopMapCentre();
+    return { x: world.x - centre.x, y: world.y - centre.y };
   }
 
-  private coopLocalToWorld(x: number, y: number): { x: number; y: number } {
-    const origin = this.coopWorldOrigin();
-    return { x: x + origin.x, y: y + origin.y };
+  /** A point in this client's window, read into the zone's coordinates. */
+  private coopZonePointOf(localX: number, localY: number): { x: number; y: number } {
+    const me = this.coopHeroPoint();
+    return { x: me.x + (localX - this.playerX), y: me.y + (localY - this.playerY) };
   }
 
-  private coopWorldToLocal(x: number, y: number): { x: number; y: number } {
-    const origin = this.coopWorldOrigin();
-    return { x: x - origin.x, y: y - origin.y };
+  /** A point in the zone read back into this client's window, where it is drawn. */
+  private coopWindowPointOf(x: number, y: number): { x: number; y: number } {
+    const me = this.coopHeroPoint();
+    return { x: x - me.x + this.playerX, y: y - me.y + this.playerY };
   }
 
   /** This hero as the other players see them: a point in the shared world. */
   private coopHeroState(): CoopPlayerState {
-    const world = this.coopLocalToWorld(this.playerX, this.playerY);
+    const world = this.coopZonePointOf(this.playerX, this.playerY);
     return {
       connectionId: "",
       name: this.getCharacterName(),
@@ -35313,6 +35428,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.coopPlayers = [];
     this.coopAnnouncedMonsters.clear();
     this.coopAnnouncedLoot.clear();
+    this.coopJoinRetryAt = performance.now() + COOP_JOIN_RETRY_MS;
     void this.coopService.joinZone(zone, this.coopHeroState());
   }
 
@@ -35343,8 +35459,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         // The report is the hero's world position; this client's window sits
         // somewhere else in that world, so it is read into the local frame.
         const world = { x: event.player.x, y: event.player.y };
-        const local = this.coopWorldToLocal(world.x, world.y);
-        const player: CoopPlayerView = { ...event.player, x: local.x, y: local.y, seenAt: Date.now() };
+        const local = this.coopWindowPointOf(world.x, world.y);
+        const player: CoopPlayerView = {
+          ...event.player, x: local.x, y: local.y,
+          worldX: world.x, worldY: world.y, seenAt: Date.now(),
+        };
         const index = this.coopPlayers.findIndex((other) => other.connectionId === player.connectionId);
         const target = this.coopPlayerTargets.get(player.connectionId);
         if (!target) {
@@ -35353,9 +35472,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         } else {
           target.x = world.x;
           target.y = world.y;
-          // Keep showing the interpolated spot; the authoritative one is above.
+          // Keep showing the smoothed spot; the authoritative one is above.
           const shown = index >= 0 ? this.coopPlayers[index] : undefined;
           if (shown) {
+            player.worldX = shown.worldX;
+            player.worldY = shown.worldY;
             player.x = shown.x;
             player.y = shown.y;
           }
@@ -35380,6 +35501,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         this.coopAnnouncedMonsters.clear();
         this.coopAnnouncedLoot.clear();
         this.coopMonsterMirror.clear();
+        this.coopRosterAcc = 0;
+        // Two heroes can enter the same zone on the same tick. If the hub has
+        // just named someone else the authority, take that roster now rather
+        // than keeping a garrison the rest of the zone does not have.
+        if (!this.coopIsHost && this.coopZone) this.coopService.requestResync(this.coopZone);
         break;
       case "monstersSpawned":
         this.coopApplyMonsterSpawns(event.monsters);
@@ -35420,11 +35546,29 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return;
     }
     if (this.coopZoneId() !== this.coopZone) this.startCoopSession(this.coopZoneId());
+    // A join that never landed leaves the service without a zone while this
+    // hero believes it shares one: it would then simulate its own monsters as a
+    // host nobody elected, so the join is retried until the hub answers.
+    else if (this.coopZone && this.coopService.currentZone !== this.coopZone
+      && performance.now() >= this.coopJoinRetryAt) {
+      this.coopJoinRetryAt = performance.now() + COOP_JOIN_RETRY_MS;
+      void this.coopService.joinZone(this.coopZone, this.coopHeroState());
+    }
 
     // A hero that stopped reporting closed the tab or lost the hub.
     const now = Date.now();
     this.coopPlayers = this.coopPlayers.filter((player) => now - player.seenAt < 6000);
     this.syncRemoteHeroes();
+
+    // A guest draws the zone's roster and nothing else, so a leftover garrison
+    // from before the snapshot can never stand beside the shared monsters. Only
+    // once the hub has confirmed this hero is a guest: before that answer the
+    // garrison is all the hero has, and a host that dropped it would greet the
+    // zone with an empty area.
+    if (!this.coopIsHost && this.coopZone && this.coopService.currentZone === this.coopZone) {
+      this.coopDropLocalMonsters();
+    }
+    this.coopReconcileRoster(dt);
 
     this.coopSendAcc += dt;
     if (this.coopSendAcc >= 100) {
@@ -35441,6 +35585,45 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
   }
 
+  /** Host: the whole roster is announced again on a slow beat, so every guest's
+   *  monster list heals itself instead of drifting away from the host's. */
+  private coopReconcileRoster(dt: number): void {
+    if (!this.coopIsHost || !this.coopZone) return;
+    this.coopRosterAcc += dt;
+    if (this.coopRosterAcc < COOP_ROSTER_REFRESH_MS) return;
+    this.coopRosterAcc = 0;
+    // The next sync tick sees nothing as announced and sends the whole roster;
+    // guests apply it idempotently, so this only adds what they were missing.
+    this.coopAnnouncedMonsters.clear();
+  }
+
+  /**
+   * A guest's enemy list is the zone's roster, not this client's own spawns. A
+   * monster with no shared id is a leftover from before the snapshot (or from a
+   * moment the hero wrongly believed it was the host), and keeping it would put
+   * different monsters on this screen than everyone else sees.
+   */
+  private coopDropLocalMonsters(): void {
+    if (!this.enemies.some((enemy) => !enemy.summonType && enemy.coopId === undefined)) return;
+    this.enemies = this.enemies.filter((enemy) => !!enemy.summonType || enemy.coopId !== undefined);
+  }
+
+  /**
+   * The id a host hands to a monster that has just appeared. A guest that
+   * inherits the zone already knows every id standing in it, so its own counter
+   * would name the newcomer after a monster that is already there: the other
+   * screens would keep their old body, walk it to the newcomer's spot and the
+   * zone would disagree about what stands where.
+   */
+  private coopNextMonsterIdForSpawn(): number {
+    for (const enemy of this.enemies) {
+      if (enemy.coopId !== undefined && enemy.coopId >= this.coopNextMonsterId) {
+        this.coopNextMonsterId = enemy.coopId + 1;
+      }
+    }
+    return this.coopNextMonsterId++;
+  }
+
   /** Host: report the zone's monsters to the hub, which hands them to everyone. */
   private coopAnnounceMonsters(): void {
     if (!this.coopIsHost || !this.coopZone) return;
@@ -35449,10 +35632,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const poses: CoopMonsterPose[] = [];
     for (const enemy of this.enemies) {
       if (enemy.summonType) continue;
-      if (enemy.coopId === undefined) enemy.coopId = this.coopNextMonsterId++;
+      if (enemy.coopId === undefined) enemy.coopId = this.coopNextMonsterIdForSpawn();
       live.add(enemy.coopId);
       // The zone shares the world, never this client's scrolling window.
-      const world = this.coopLocalToWorld(enemy.x, enemy.y);
+      const world = this.coopZonePointOf(enemy.x, enemy.y);
       poses.push({
         id: enemy.coopId,
         hp: enemy.hp,
@@ -35496,7 +35679,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       live.add(drop.item.id);
       if (this.coopAnnouncedLoot.has(drop.item.id)) continue;
       this.coopAnnouncedLoot.add(drop.item.id);
-      const world = this.coopLocalToWorld(drop.x, drop.y);
+      const world = this.coopZonePointOf(drop.x, drop.y);
       added.push({ itemId: drop.item.id, itemJson: JSON.stringify(drop.item), x: world.x, y: world.y });
     }
     const removed = [...this.coopAnnouncedLoot].filter((id) => !live.has(id));
@@ -35511,7 +35694,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     let index = 0;
     for (const enemy of this.enemies) {
       if (!enemy.summonType || enemy.hp <= 0) continue;
-      const world = this.coopLocalToWorld(enemy.x, enemy.y);
+      const world = this.coopZonePointOf(enemy.x, enemy.y);
       list.push({
         key: index,
         species: enemy.species,
@@ -35563,7 +35746,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         enemy = this.makeEnemy("normal", false, state.species as unknown as EnemySpecies);
         enemy.summonType = this.coopSummonKind(state.skill);
         enemy.r = state.r;
-        const local = this.coopWorldToLocal(state.x, state.y);
+        const local = this.coopWindowPointOf(state.x, state.y);
         enemy.x = local.x;
         enemy.y = local.y;
         enemy.hp = state.hp;
@@ -35611,7 +35794,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const mirror = this.remoteSummonMirrors.get(key);
       if (!mirror) continue;
       // The report is a world point; the body drawn here lives in this window.
-      const local = this.coopWorldToLocal(mirror.x, mirror.y);
+      const local = this.coopWindowPointOf(mirror.x, mirror.y);
       const dx = local.x - enemy.x;
       const dy = local.y - enemy.y;
       if (Math.hypot(dx, dy) < 240) {
@@ -35644,11 +35827,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (this.coopSentShots.has(projectile)) continue;
       this.coopSentShots.add(projectile);
       if (!this.coopShareableShot(projectile)) continue;
-      const from = this.coopLocalToWorld(projectile.x, projectile.y);
-      const start = this.coopLocalToWorld(projectile.startX, projectile.startY);
-      const target = this.coopLocalToWorld(projectile.targetX, projectile.targetY);
+      const from = this.coopZonePointOf(projectile.x, projectile.y);
+      const start = this.coopZonePointOf(projectile.startX, projectile.startY);
+      const target = this.coopZonePointOf(projectile.targetX, projectile.targetY);
       const impact = projectile.impactPoint
-        ? this.coopLocalToWorld(projectile.impactPoint.x, projectile.impactPoint.y)
+        ? this.coopZonePointOf(projectile.impactPoint.x, projectile.impactPoint.y)
         : null;
       shots.push({
         x: from.x,
@@ -35705,9 +35888,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const hasImpact = shot.impactRadius !== null && shot.impactRadius !== undefined
         && shot.impactX !== null && shot.impactX !== undefined
         && shot.impactY !== null && shot.impactY !== undefined;
-      const from = this.coopWorldToLocal(shot.x, shot.y);
-      const start = this.coopWorldToLocal(shot.startX, shot.startY);
-      const target = this.coopWorldToLocal(shot.targetX, shot.targetY);
+      const from = this.coopWindowPointOf(shot.x, shot.y);
+      const start = this.coopWindowPointOf(shot.startX, shot.startY);
+      const target = this.coopWindowPointOf(shot.targetX, shot.targetY);
       this.attackProjectiles.push({
         x: from.x,
         y: from.y,
@@ -35729,7 +35912,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         cold: shot.cold,
         damageType: (shot.damageType ?? undefined) as EnemyDamageType | undefined,
         impactPoint: hasImpact
-          ? this.coopWorldToLocal(shot.impactX as number, shot.impactY as number)
+          ? this.coopWindowPointOf(shot.impactX as number, shot.impactY as number)
           : undefined,
         impactRadius: shot.impactRadius ?? undefined,
         impactDuration: shot.impactDuration ?? undefined,
@@ -35755,7 +35938,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         (spawn.championType ?? undefined) as unknown as ChampionType | undefined,
       );
       enemy.coopId = spawn.id;
-      const local = this.coopWorldToLocal(spawn.x, spawn.y);
+      const local = this.coopWindowPointOf(spawn.x, spawn.y);
       enemy.x = local.x;
       enemy.y = local.y;
       enemy.hp = spawn.hp;
@@ -35851,11 +36034,23 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     for (const player of this.coopPlayers) {
       const target = this.coopPlayerTargets.get(player.connectionId);
       if (!target) continue;
-      // The map scrolls under this hero, so the neighbour's world spot is read
-      // into the current window every frame instead of cached where it joined.
-      const local = this.coopWorldToLocal(target.x, target.y);
-      this.reconcileRemotePosition(player, local.x, local.y, seconds);
+      // Smooth in the shared world, never in this client's scrolling window:
+      // the window point is read back from the world below every time the body
+      // is drawn, so a hero standing still cannot ride someone else's camera.
+      const world = { x: player.worldX, y: player.worldY };
+      this.reconcileRemotePosition(world, target.x, target.y, seconds);
+      player.worldX = world.x;
+      player.worldY = world.y;
+      this.syncCoopPlayerWindowPoint(player);
     }
+  }
+
+  /** Reads a neighbour's smoothed world spot into this client's own window. */
+  private syncCoopPlayerWindowPoint(player: CoopPlayerView): void {
+    if (!Number.isFinite(player.worldX) || !Number.isFinite(player.worldY)) return;
+    const local = this.coopWindowPointOf(player.worldX, player.worldY);
+    player.x = local.x;
+    player.y = local.y;
   }
 
   /**
@@ -35878,7 +36073,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       // The hub's report is a world point and this window scrolls under the
       // hero, so it is read into the local frame every frame. A monster that is
       // somewhere else in the zone is simply off this screen, not clamped to it.
-      const local = this.coopWorldToLocal(
+      const local = this.coopWindowPointOf(
         mirror.toX + mirror.vx * ahead,
         mirror.toY + mirror.vy * ahead,
       );
@@ -35921,7 +36116,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (enemy.summonType || enemy.coopId === undefined) continue;
       const mirror = this.coopMonsterMirror.get(enemy.coopId);
       if (!mirror) continue;
-      const local = this.coopWorldToLocal(mirror.toX, mirror.toY);
+      const local = this.coopWindowPointOf(mirror.toX, mirror.toY);
       if (Math.hypot(local.x - enemy.x, local.y - enemy.y) > 1) snapped += 1;
       enemy.x = local.x;
       enemy.y = local.y;
@@ -35934,10 +36129,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     for (const player of this.coopPlayers) {
       const target = this.coopPlayerTargets.get(player.connectionId);
       if (!target) continue;
-      const local = this.coopWorldToLocal(target.x, target.y);
+      const local = this.coopWindowPointOf(target.x, target.y);
       if (Math.hypot(local.x - player.x, local.y - player.y) > 1) snapped += 1;
-      player.x = local.x;
-      player.y = local.y;
+      player.worldX = target.x;
+      player.worldY = target.y;
+      this.syncCoopPlayerWindowPoint(player);
     }
     return snapped;
   }
@@ -35990,7 +36186,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (!item?.id) continue;
       // The host's floor is in the world; this client's copy is drawn in its
       // own window and then scrolls with everything else on the ground.
-      const local = this.coopWorldToLocal(drop.x, drop.y);
+      const local = this.coopWindowPointOf(drop.x, drop.y);
       this.itemDrops.push({
         x: local.x,
         y: local.y,
@@ -36162,8 +36358,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       time: Math.random() * 4,
       walkPhase: 0,
       walk: 0,
-      lastX: player.x,
-      lastY: player.y,
+      lastWorldX: player.worldX,
+      lastWorldY: player.worldY,
       yaw: Math.atan2(player.facingX, player.facingY),
     });
   }
@@ -36175,9 +36371,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     for (const player of this.coopPlayers) {
       const hero = this.remoteHeroes.get(player.connectionId);
       if (!hero) continue;
-      const moved = Math.hypot(player.x - hero.lastX, player.y - hero.lastY);
-      hero.lastX = player.x;
-      hero.lastY = player.y;
+      // Re-read the window point here as well, so the body stays on its own
+      // spot even on a frame the simulation pass was skipped.
+      this.syncCoopPlayerWindowPoint(player);
+      // The walk clip follows the neighbour's own world movement: this
+      // client's camera must never make a standing hero march.
+      const moved = Math.hypot(player.worldX - hero.lastWorldX, player.worldY - hero.lastWorldY);
+      hero.lastWorldX = player.worldX;
+      hero.lastWorldY = player.worldY;
       hero.time += seconds;
       // The walk blend follows whether the position actually changed, so a
       // standing neighbour breathes instead of marching in place.
@@ -36194,11 +36395,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         offhandHeld: false,
         motionScale: 1,
       });
-      hero.group.position.set(
-        (player.x - this.arenaW / 2) / this.worldZoom,
-        0,
-        (player.y - this.arenaH / 2) / this.worldZoom,
-      );
+      // The same conversion the local hero uses, so a neighbour's body stands
+      // on the shadow their world point stamps instead of trailing it.
+      const bodyAnchor = this.characterScenePoint(player.x, player.y);
+      hero.group.position.set(bodyAnchor.x, 0, bodyAnchor.z);
       hero.group.scale.setScalar(this.playerWorldScale);
       const target = Math.atan2(player.facingX, player.facingY);
       const delta = Math.atan2(Math.sin(target - hero.yaw), Math.cos(target - hero.yaw));
@@ -36225,9 +36425,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private drawCoopPlayers(ctx: CanvasRenderingContext2D): void {
     if (!this.coopPlayers.length) return;
     for (const player of this.coopPlayers) {
+      this.syncCoopPlayerWindowPoint(player);
       const point = this.projectArenaPoint(player.x, player.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
-            const radius = 16 * this.worldZoom;
+      const radius = 16 * this.worldZoom;
       ctx.save();
       // The model stands on this shadow; the body itself is the 3D hero.
       ctx.globalAlpha = 0.35;
@@ -36286,7 +36487,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!this.coopIsHost && this.coopZone) {
       const drop = this.itemDrops[this.itemDrops.length - 1];
       if (drop) {
-        const world = this.coopLocalToWorld(drop.x, drop.y);
+        const world = this.coopZonePointOf(drop.x, drop.y);
         this.coopService.lootDropped(this.coopZone, { itemId: item.id, itemJson: JSON.stringify(item), x: world.x, y: world.y });
       }
     }
@@ -36463,6 +36664,29 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return {
       x: this.projectionCenterX + (dx - dy) * 0.7071 * this.projectionDpr,
       y: this.projectionCenterY + (dx + dy) * 0.35355 * this.projectionDpr,
+    };
+  }
+
+  /**
+   * A window point in the 3D character scene's own world units, so a body's
+   * feet land on the pixel `projectArenaPoint` stamps for that point.
+   *
+   * The orthographic character camera frames CHARACTER_CAMERA_HALF_HEIGHT
+   * units above and below the origin over the whole canvas, and a window point
+   * counts `worldZoom` screen pixels per arena pixel: one arena pixel is
+   * `worldZoom * dpr * 2 * CHARACTER_CAMERA_HALF_HEIGHT / canvasHeight` scene
+   * units. Dividing by the zoom instead (what this used to do) walked a
+   * neighbour's body around a circle 2.46x smaller than the contact shadow
+   * stamped under them. The local hero always stands at the arena centre, where
+   * both readings agree, so only the other player ever showed the mismatch.
+   */
+  private characterScenePoint(x: number, y: number): { x: number; z: number } {
+    const height = Math.max(1, this.projectionCenterY * 2);
+    const scale = this.worldZoom * (this.projectionDpr || 1)
+      * (CHARACTER_CAMERA_HALF_HEIGHT * 2) / height;
+    return {
+      x: (x - this.arenaW / 2) * scale,
+      z: (y - this.arenaH / 2) * scale,
     };
   }
 
@@ -37037,7 +37261,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       // Models lived in the old scene, so the next frame rebuilds them there.
       this.remoteHeroes.clear();
       this.remoteHeroPending.clear();
-      this.characterCamera = new THREE.OrthographicCamera(-400, 400, 250, -250, 0.1, 2000);
+      this.characterCamera = new THREE.OrthographicCamera(
+        -400, 400, CHARACTER_CAMERA_HALF_HEIGHT, -CHARACTER_CAMERA_HALF_HEIGHT, 0.1, 2000,
+      );
       this.characterCamera.position.set(600, 490, 600);
       this.characterCamera.lookAt(0, 0, 0);
       this.characterScene.add(new THREE.HemisphereLight(0xdce7ff, 0x30251b, 0.75));
@@ -38390,8 +38616,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     if (this.characterModel) {
       this.animatePlayerModel(this.playerAnimationDelta);
-      this.characterModel.position.x = (this.playerX - this.arenaW / 2) / this.worldZoom + this.playerPoseOffset.x;
-      this.characterModel.position.z = (this.playerY - this.arenaH / 2) / this.worldZoom + this.playerPoseOffset.z;
+      const anchor = this.characterScenePoint(this.playerX, this.playerY);
+      this.characterModel.position.x = anchor.x + this.playerPoseOffset.x;
+      this.characterModel.position.z = anchor.z + this.playerPoseOffset.z;
       this.characterModel.position.y = this.playerPoseOffset.y + this.playerLeapLift;
       this.characterModel.scale.setScalar(this.playerWorldScale);
       this.characterModel.visible = !this.druidForm;
@@ -38513,7 +38740,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    */
   private playerScreenHeight(): number {
     if (!this.projectionCenterY) return 0;
-    return this.projectionCenterY * 2 * (PLAYER_MODEL_HEIGHT / 500)
+    return this.projectionCenterY * 2 * (PLAYER_MODEL_HEIGHT / (CHARACTER_CAMERA_HALF_HEIGHT * 2))
       * this.playerWorldScale * Math.cos(Math.PI / 6);
   }
 
@@ -40575,9 +40802,9 @@ const SKILL_TREE_SOCKET_LAYOUT: Record<string, ReadonlyArray<readonly [number, n
   "paladin-combat-skills.webp": [[20.4, 10.8], [79.9, 10.8], [50.7, 26.7], [20.4, 42.8], [79.9, 42.8], [20.4, 59.1], [50.7, 59.1], [20.4, 75.2], [79.9, 75.2], [50.7, 91.3]],
   "paladin-defensive-auras.webp": [[20.4, 10.8], [79.9, 10.8], [50.7, 26.7], [79.9, 26.7], [20.4, 42.8], [79.9, 42.8], [50.7, 59.2], [20.4, 75.3], [50.7, 91.4], [79.9, 91.4]],
   "paladin-offensive-auras.webp": [[20.4, 10.9], [50.7, 26.7], [79.9, 26.7], [20.4, 42.8], [20.4, 59.0], [50.7, 59.0], [50.7, 75.1], [79.9, 75.1], [20.4, 91.2], [79.9, 91.2]],
-  "sorceress-cold-spells.webp": [[50.4, 10.8], [79.6, 10.8], [20.1, 26.7], [50.4, 26.7], [79.6, 42.8], [50.4, 59.1], [20.1, 75.2], [79.6, 75.2], [20.1, 91.3], [50.4, 91.3]],
-  "sorceress-fire-spells.webp": [[50.7, 10.8], [79.9, 10.8], [20.4, 26.7], [20.4, 42.8], [50.7, 42.8], [20.4, 59.1], [79.9, 59.1], [50.7, 75.2], [50.7, 91.3], [79.9, 91.3]],
-  "sorceress-lightning-spells.webp": [[50.7, 10.9], [20.4, 26.7], [79.9, 26.7], [20.4, 42.8], [50.7, 42.8], [50.7, 59.1], [79.9, 59.1], [20.4, 75.1], [79.9, 75.1], [50.7, 91.2]],
+  "sorceress-cold-spells.webp": [[49.4, 9.8], [78.6, 9.8], [19.1, 25.7], [49.4, 25.7], [78.6, 41.8], [49.4, 58.1], [19.1, 74.2], [78.6, 74.2], [19.1, 90.3], [49.4, 90.3]],
+  "sorceress-fire-spells.webp": [[49.7, 9.8], [78.9, 9.8], [19.4, 25.7], [19.4, 41.8], [49.7, 41.8], [19.4, 58.1], [78.9, 58.1], [49.7, 74.2], [49.7, 90.3], [78.9, 90.3]],
+  "sorceress-lightning-spells.webp": [[49.7, 9.9], [19.4, 25.7], [78.9, 25.7], [19.4, 41.8], [49.7, 41.8], [49.7, 58.1], [78.9, 58.1], [19.4, 74.1], [78.9, 74.1], [49.7, 90.2]],
 };
 
 const SKILL_TREE_SECTION_ART: Record<D2ClassId, Record<string, string>> = {
@@ -40999,6 +41226,8 @@ export function characterBodyHeight(model: THREE.Object3D): number {
 
 /** World-unit height the hero's 3D model is normalized to before arena scaling. */
 const PLAYER_MODEL_HEIGHT = 72;
+/** Half the world height the orthographic character camera frames over its canvas. */
+const CHARACTER_CAMERA_HALF_HEIGHT = 250;
 /**
  * Boss heights in hero-heights. Diablo, Duriel and Baal tower over the player;
  * Mephisto and Andariel are shorter but still clearly boss-sized, and the two
@@ -42189,8 +42418,16 @@ interface CoopPlayerView {
   name: string;
   classId: string;
   level: number;
+  /** That hero's spot read into this client's own scrolling window. */
   x: number;
   y: number;
+  /**
+   * The hero's smoothed spot in the shared world. `x`/`y` are only this point
+   * read into the current window, so they are recomputed whenever the window
+   * moves instead of being cached from the last report.
+   */
+  worldX: number;
+  worldY: number;
   facingX: number;
   facingY: number;
   hpFraction: number;
@@ -42210,8 +42447,9 @@ interface RemoteHero {
   time: number;
   walkPhase: number;
   walk: number;
-  lastX: number;
-  lastY: number;
+  /** The neighbour's own last world spot, which drives the walk clip. */
+  lastWorldX: number;
+  lastWorldY: number;
   yaw: number;
 }
 
