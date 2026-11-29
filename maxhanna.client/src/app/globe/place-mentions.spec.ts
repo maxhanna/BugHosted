@@ -62,3 +62,38 @@ describe('findPlaceMentions', () => {
     expect(findPlaceMentions('!!! 123 ...')).toEqual([]);
   });
 });
+
+describe('linking place names', () => {
+  const linkCount = (html: string): number => html.split('class="globeLocationLink"').length - 1;
+  const longText = 'Tokyo, Paris, Brazil, Montreal and Berlin, then Vienna';
+
+  it('links more than four places in one comment', () => {
+    expect(linkCount(linkPlaceMentionsInText(longText))).toBe(6);
+  });
+
+  it('keeps the globe ping list at four places', () => {
+    expect(findPlaceMentions(longText).length).toBe(4);
+    expect(findPlaceMentions(longText, 1).length).toBe(1);
+  });
+
+  it('carries styling that sits inside the name into the link instead of splitting it', () => {
+    const html = linkPlaceMentionsInText('**Mexico** City was warm');
+    expect(linkCount(html)).toBe(1);
+    expect(html).toContain('>**Mexico** City</span>');
+
+    const italic = linkPlaceMentionsInText('*Mexico* City was warm');
+    expect(linkCount(italic)).toBe(1);
+    expect(italic).toContain('>*Mexico* City</span>');
+  });
+
+  it('leaves styling that wraps the whole name around the link', () => {
+    expect(linkPlaceMentionsInText('I loved **Paris** last spring')).toContain('**<span class="globeLocationLink"');
+    expect(linkPlaceMentionsInText('I loved **Paris** last spring')).toContain('>Paris</span>**');
+    expect(linkPlaceMentionsInText('Saw [i]Berlin[/i] once')).toContain('[i]<span class="globeLocationLink"');
+  });
+
+  it('does not link a place named inside a tag', () => {
+    const text = '<a href="https://example.test/Mexico">click</a>';
+    expect(linkPlaceMentionsInText(text)).toBe(text);
+  });
+});

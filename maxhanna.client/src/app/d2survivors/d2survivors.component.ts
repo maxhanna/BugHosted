@@ -243,14 +243,14 @@ const ACT_BOSS_TIME_SECONDS = 135;
 const ACT5_BAAL_WAVE_END_SECONDS = 180;
 /**
  * A zone holds a fixed garrison rather than an endless stream of waves.
- * A killed monster frees a slot that refills after a short delay, and the
- * area never holds more than this many ordinary monsters at once.
+ * Once the area is thinned the whole garrison grows back together after a
+ * delay, and the area never holds more than this many ordinary monsters.
  */
 const AREA_GARRISON_BASE = 12;
 const AREA_GARRISON_PER_ACT = 2;
 const AREA_GARRISON_MAX = 26;
-/** Seconds before one empty garrison slot is refilled. */
-const AREA_GARRISON_RESPAWN_SECONDS = 6;
+/** Seconds a thinned garrison waits before it regenerates to full strength. */
+const AREA_GARRISON_RESPAWN_SECONDS = 30;
 /** How often a refilled slot comes back as a champion instead of a normal. */
 const AREA_GARRISON_CHAMPION_CHANCE = 0.18;
 // Diablo's Act IV spellbook. Every one of these is a ranged attack he can use
@@ -1324,6 +1324,12 @@ const COOP_JOIN_RETRY_MS = 1000;
 // under the page) is retried on this cool-down. It must never be remembered as
 // unloadable, or a neighbour is a shadow with no body under it for the run.
 const REMOTE_CLASS_RETRY_MS = 5000;
+// A neighbour whose body could not be built (a clone or dress error, or a class
+// model still in its cool-down) waits this long before the next attempt, and the
+// wait doubles each time up to the cap. Without it every frame would ask again
+// for a body that cannot be built yet.
+const REMOTE_HERO_RETRY_BASE_MS = 1000;
+const REMOTE_HERO_RETRY_MAX_MS = 30000;
 // D2 casts a Nova as evenly spaced bolts flying out of the caster, so the
 // damage lands as the ring reaches each monster and a small body at the very
 // edge can pass between two bolts.
@@ -9569,7 +9575,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private remoteClassSources = new Map<string, Promise<THREE.Group | null>>();
   /** When a class model that failed to load may be tried again. */
   private remoteClassRetryAt = new Map<string, number>();
+  /** Class models whose load failure was already reported, so it is said once. */
+  private remoteClassFailuresReported = new Set<string>();
   private remoteHeroPending = new Set<string>();
+  /** When a neighbour's body that failed to build may be tried again. */
+  private remoteHeroRetryAt = new Map<string, number>();
+  /** The wait the next failed build for that neighbour doubles. */
+  private remoteHeroRetryDelay = new Map<string, number>();
+  /** Neighbours whose build failure was already reported, so it is said once. */
+  private remoteHeroFailuresReported = new Set<string>();
   /** Neighbours' servants, keyed by owner and slot: drawn, never simulated. */
   private remoteSummons = new Map<string, Enemy>();
   private remoteSummonMirrors = new Map<string, {
@@ -11631,6 +11645,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.beginHealthPotionHeal();
       slot.kind = null;
       this.combatOrbsTime = 2.5;
+    } else if (slot.kind === "health") {
+      // A full bulb has nothing to heal, so D2 keeps the bottle in the belt and
+      // the hero refuses out loud instead, the same bark a locked door gets.
+      this.speakHeroVoice("cant", false);
+      return;
     } else if (slot.kind === "mana" && this.playerMana < this.effectivePlayerMaxMana) {
       // The blue potion is the caster's answer to a dry orb. D2 pours its
       // class pool back over 5.12 seconds, not in one gulp.
@@ -34822,8 +34841,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       });
     }
     // A zone's monsters are a fixed set, not a stream of waves. Every kill
-    // frees a slot, and one empty slot refills every few seconds, so the area
-    // never empties out and never grows past its strength.
+    // frees a slot, and the whole garrison is restored every thirty seconds,
+    // so the area never empties out and never grows past its strength.
     if (!act5MinionPhaseEnded) {
       const population = this.areaMonsterPopulation();
       let standing = 0;
@@ -34837,11 +34856,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         this.spawnAcc += dt / 1000;
         if (this.spawnAcc >= AREA_GARRISON_RESPAWN_SECONDS) {
           this.spawnAcc = 0;
-          const champion = Math.random() < AREA_GARRISON_CHAMPION_CHANCE;
-          const species = champion
-            ? this.currentActDetails.enemies[Math.floor(Math.random() * this.currentActDetails.enemies.length)]
-            : undefined;
-          this.enemies.push(this.makeEnemy(champion ? "champion" : "normal", false, species));
+          // The garrison regenerates as a body: thirty seconds after the area
+          // was thinned, every missing monster returns at once instead of the
+          // pack trickling back one body at a time.
+          let restored = standing;
+          while (restored < population && this.enemies.length < 220) {
+            const champion = Math.random() < AREA_GARRISON_CHAMPION_CHANCE;
+            const species = champion
+              ? this.currentActDetails.enemies[Math.floor(Math.random() * this.currentActDetails.enemies.length)]
+              : undefined;
+            this.enemies.push(this.makeEnemy(champion ? "champion" : "normal", false, species));
+            restored += 1;
+          }
         }
       } else {
         this.spawnAcc = 0;
@@ -36238,7 +36264,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // A load that just failed waits out its cool-down instead of being retried
     // by every frame that finds the neighbour still missing a body.
     if (performance.now() < (this.remoteClassRetryAt.get(classId) ?? 0)) return Promise.resolve(null);
-    const promise = this.loadRemoteClassModel(classId);
+    // A rejected load becomes a null result, so neither the cache nor the
+    // bookkeeping below can end as an unhandled rejection; the failure itself is
+    // reported once per class.
+    const promise = this.loadRemoteClassModel(classId).catch((error) => {
+      this.reportRemoteClassFailure(classId, error);
+      return null;
+    });
     this.remoteClassSources.set(classId, promise);
     // A model that did not load is not cached as if it had: keeping the null
     // around would leave every hero of that class standing as a bare shadow
@@ -36320,10 +36352,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   /** Adds bodies for new heroes, re-dresses changed ones, and drops the ones who left. */
   private syncRemoteHeroes(): void {
+    const now = performance.now();
     for (const player of this.coopPlayers) {
       const items = this.coopLookItems(player.look);
       const look = this.lookFingerprint(items);
       const hero = this.remoteHeroes.get(player.connectionId);
+      // A body whose last build failed (a clone/dress error, or a class model
+      // still in its load cool-down) waits out its backoff. Asking again on every
+      // frame would never succeed faster and costs a build attempt per frame.
+      if (now < (this.remoteHeroRetryAt.get(player.connectionId) ?? 0)) continue;
       if (!hero) {
         void this.spawnRemoteHero(player, items, look);
         continue;
@@ -36336,17 +36373,56 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     for (const connectionId of [...this.remoteHeroes.keys()]) {
       if (!this.coopPlayers.some((player) => player.connectionId === connectionId)) {
         this.removeRemoteHero(connectionId);
+        this.clearRemoteHeroRetry(connectionId);
       }
     }
+  }
+
+  /**
+   * Schedules the next attempt at a neighbour's body. The wait doubles with every
+   * failure so a body that cannot be built yet is not rebuilt on each frame, and
+   * the reason is surfaced once per neighbour rather than once per attempt.
+   */
+  private scheduleRemoteHeroRetry(connectionId: string, reason: unknown): void {
+    const previous = this.remoteHeroRetryDelay.get(connectionId) ?? 0;
+    const delay = Math.min(REMOTE_HERO_RETRY_MAX_MS, previous > 0 ? previous * 2 : REMOTE_HERO_RETRY_BASE_MS);
+    this.remoteHeroRetryDelay.set(connectionId, delay);
+    this.remoteHeroRetryAt.set(connectionId, performance.now() + delay);
+    if (this.remoteHeroFailuresReported.has(connectionId)) return;
+    this.remoteHeroFailuresReported.add(connectionId);
+    console.warn("Could not build a neighbour's body; retrying in the background.", reason);
+  }
+
+  /** A body that landed clears the neighbour's pending backoff. */
+  private clearRemoteHeroRetry(connectionId: string): void {
+    this.remoteHeroRetryAt.delete(connectionId);
+    this.remoteHeroRetryDelay.delete(connectionId);
+    this.remoteHeroFailuresReported.delete(connectionId);
+  }
+
+  /** Reports a class model that could not be loaded, once per class. */
+  private reportRemoteClassFailure(classId: string, reason: unknown): void {
+    if (this.remoteClassFailuresReported.has(classId)) return;
+    this.remoteClassFailuresReported.add(classId);
+    console.warn(`Could not load the ${classId} class model for a neighbour.`, reason);
   }
 
   /** Loads a neighbour's first body. Later gear changes re-dress this one. */
   private async spawnRemoteHero(player: CoopPlayerView, items: CoopLookItems, look: string): Promise<void> {
     if (this.remoteHeroPending.has(player.connectionId)) return;
     this.remoteHeroPending.add(player.connectionId);
+    // Held until the body is handed to the scene: whatever happens below, a body
+    // that never made it into `remoteHeroes` is discarded instead of left in the
+    // scene or thrown away as an unhandled rejection.
+    let built: { group: THREE.Group; rig: CharacterRig } | null = null;
     try {
-      const built = await this.buildRemoteHeroModel(player.classId, items);
-      if (!built) return;
+      built = await this.buildRemoteHeroModel(player.classId, items);
+      if (!built) {
+        // No model yet (a clone that failed, or a class model in its cool-down):
+        // back off, the next sync tick will try again once it is due.
+        this.scheduleRemoteHeroRetry(player.connectionId, "no model");
+        return;
+      }
       // The hero may have left while their model was loading.
       if (this.remoteHeroes.has(player.connectionId)) return;
       if (!this.coopPlayers.some((other) => other.connectionId === player.connectionId)) return;
@@ -36365,7 +36441,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         yaw: Math.atan2(player.facingX, player.facingY),
         repainting: false,
       });
+      // The map owns the body now; the guard below must not take it back out.
+      built = null;
+      this.clearRemoteHeroRetry(player.connectionId);
+    } catch (error) {
+      // A failed spawn leaves no hero behind, so there is nothing to remove; the
+      // retry is scheduled and the reason is reported once.
+      this.scheduleRemoteHeroRetry(player.connectionId, error);
     } finally {
+      if (built) {
+        built.group.removeFromParent();
+        built.group.clear();
+      }
       this.remoteHeroPending.delete(player.connectionId);
     }
   }
@@ -36379,13 +36466,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private async redressRemoteHero(hero: RemoteHero, player: CoopPlayerView, items: CoopLookItems, look: string): Promise<void> {
     if (hero.repainting) return;
     hero.repainting = true;
+    // The standing body is only touched once its replacement is complete, so a
+    // build or swap that fails leaves the neighbour visible in their old gear.
+    let built: { group: THREE.Group; rig: CharacterRig } | null = null;
     try {
-      const built = await this.buildRemoteHeroModel(player.classId, items);
-      if (!built) return;
-      if (this.remoteHeroes.get(hero.connectionId) !== hero) {
-        built.group.clear();
+      built = await this.buildRemoteHeroModel(player.classId, items);
+      if (!built) {
+        this.scheduleRemoteHeroRetry(player.connectionId, "no model");
         return;
       }
+      if (this.remoteHeroes.get(hero.connectionId) !== hero) return;
       const previous = hero.group;
       // The new body takes the old one's place before it is shown, so no frame
       // draws it at the origin or at the wrong size.
@@ -36400,7 +36490,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       hero.rig = built.rig;
       hero.classId = player.classId;
       hero.look = look;
+      // The scene owns the replacement now; the guard must not remove it.
+      built = null;
+      this.clearRemoteHeroRetry(player.connectionId);
+    } catch (error) {
+      // Nothing was swapped, so the neighbour keeps the body they already had.
+      this.scheduleRemoteHeroRetry(player.connectionId, error);
     } finally {
+      if (built) {
+        built.group.removeFromParent();
+        built.group.clear();
+      }
       hero.repainting = false;
     }
   }
@@ -38839,8 +38939,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     shadowCtx.translate(64, 32);
     shadowCtx.scale(1, 0.5);
     const gradient = shadowCtx.createRadialGradient(0, 0, 0, 0, 0, 64);
-    gradient.addColorStop(0, "rgba(0, 0, 0, 0.40)");
-    gradient.addColorStop(0.55, "rgba(0, 0, 0, 0.22)");
+    // A dark, grounded contact patch: at the old values the hero read as
+    // hovering once the arena floor art got brighter.
+    gradient.addColorStop(0, "rgba(0, 0, 0, 0.58)");
+    gradient.addColorStop(0.55, "rgba(0, 0, 0, 0.34)");
     gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
     shadowCtx.fillStyle = gradient;
     shadowCtx.fillRect(-64, -64, 128, 128);
@@ -38879,7 +38981,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ground.y + this.worldZoom,
       shadowWidth,
       shadowWidth * 0.32,
-      e.kind === "boss" ? 0.36 : e.kind === "champion" ? 0.32 : 0.3,
+      e.kind === "boss" ? 0.52 : e.kind === "champion" ? 0.48 : 0.46,
     );
     const dx = this.playerX - e.x;
     const dy = this.playerY - e.y;
@@ -39044,7 +39146,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // 96px made the egg nearly twice the height of a Sand Maggot Young. Half
     // that size puts it back at the source unit's scale.
     const size = 48 * this.worldZoom;
-    this.drawGroundShadow(ctx, ground.x, ground.y + this.worldZoom, size * 0.3, size * 0.1, 0.28);
+    this.drawGroundShadow(ctx, ground.x, ground.y + this.worldZoom, size * 0.3, size * 0.1, 0.44);
     if (!frame) return;
     ctx.save();
     ctx.imageSmoothingEnabled = false;

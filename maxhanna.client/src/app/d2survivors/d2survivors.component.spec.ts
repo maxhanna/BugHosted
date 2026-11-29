@@ -972,6 +972,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       coop.characterScene = new THREE.Scene();
       coop.remoteHeroes.clear();
       coop.remoteHeroPending.clear();
+      coop.remoteHeroRetryAt.clear();
+      coop.remoteHeroRetryDelay.clear();
+      coop.remoteHeroFailuresReported.clear();
       coop.coopPlayers = [];
     });
 
@@ -1067,6 +1070,102 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       await flush();
       expect(hero.look).toContain("Grief");
       expect(hero.group).not.toBe(firstBody);
+    });
+
+    it("backs off a body that failed to build instead of asking every frame", async () => {
+      const coop = component as any;
+      let builds = 0;
+      coop.buildRemoteHeroModel = () => {
+        builds += 1;
+        return Promise.reject(new Error("clone failed"));
+      };
+      const warn = spyOn(console, "warn");
+
+      coop.coopPlayers = [playerWithLook("")];
+      coop.syncRemoteHeroes();
+      await flush();
+      await flush();
+
+      // No body is left behind, and the rejection was handled rather than left
+      // unhandled: it is reported once and the retry is scheduled.
+      expect(coop.remoteHeroes.has("c1")).toBeFalse();
+      expect(builds).toBe(1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(coop.remoteHeroRetryAt.get("c1")).toBeGreaterThan(performance.now());
+      expect(coop.remoteHeroPending.has("c1")).toBeFalse();
+
+      // Frames inside the backoff do not try again.
+      for (let frame = 0; frame < 20; frame += 1) coop.syncRemoteHeroes();
+      await flush();
+      expect(builds).toBe(1);
+
+      // Once the wait is over the body is tried again, with a longer wait.
+      coop.remoteHeroRetryAt.set("c1", performance.now() - 1);
+      coop.syncRemoteHeroes();
+      await flush();
+      expect(builds).toBe(2);
+      expect(coop.remoteHeroRetryDelay.get("c1")).toBe(2000);
+      // Still said only once.
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it("retries a build that came back empty on its backoff, not on every frame", async () => {
+      const coop = component as any;
+      let builds = 0;
+      coop.buildRemoteHeroModel = async () => { builds += 1; return null; };
+      spyOn(console, "warn");
+
+      coop.coopPlayers = [playerWithLook("")];
+      coop.syncRemoteHeroes();
+      await flush();
+
+      expect(builds).toBe(1);
+      expect(coop.remoteHeroes.has("c1")).toBeFalse();
+      for (let frame = 0; frame < 30; frame += 1) coop.syncRemoteHeroes();
+      await flush();
+      expect(builds).toBe(1);
+
+      // The class model's cool-down ends and the next due attempt builds it.
+      coop.remoteHeroRetryAt.set("c1", performance.now() - 1);
+      coop.buildRemoteHeroModel = async () => {
+        builds += 1;
+        return { group: new THREE.Group(), rig: {} };
+      };
+      coop.syncRemoteHeroes();
+      await flush();
+      expect(coop.remoteHeroes.has("c1")).toBeTrue();
+      // The landing body clears the backoff entirely.
+      expect(coop.remoteHeroRetryAt.has("c1")).toBeFalse();
+      expect(coop.remoteHeroRetryDelay.has("c1")).toBeFalse();
+    });
+
+    it("keeps a neighbour's standing body when their new gear cannot be built", async () => {
+      const coop = component as any;
+      const { pending } = stubBuilder();
+
+      coop.coopPlayers = [playerWithLook("")];
+      coop.syncRemoteHeroes();
+      pending.shift()!({ group: new THREE.Group(), rig: {} });
+      await flush();
+
+      const hero = coop.remoteHeroes.get("c1");
+      const standing = hero.group as THREE.Group;
+      expect(coop.characterScene.children).toContain(standing);
+      spyOn(console, "warn");
+
+      coop.buildRemoteHeroModel = () => Promise.reject(new Error("dress failed"));
+      coop.coopPlayers = [playerWithLook(JSON.stringify({ weapon: { id: "w", name: "Grief", baseName: "Phase Blade", slot: "weapon" } }))];
+      coop.syncRemoteHeroes();
+      await flush();
+      await flush();
+
+      // The neighbour never loses the body they were already wearing.
+      expect(coop.remoteHeroes.get("c1")).toBe(hero);
+      expect(hero.group).toBe(standing);
+      expect(standing.parent).toBe(coop.characterScene);
+      expect(coop.characterScene.children.length).toBe(1);
+      expect(hero.repainting).toBeFalse();
+      expect(coop.remoteHeroRetryAt.get("c1")).toBeGreaterThan(performance.now());
     });
   });
 
@@ -4310,6 +4409,29 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(outside.stunRemaining).toBeUndefined();
     expect((component as any).playerLeapLift).toBe(0);
     expect((component as any).leapDustEffects.length).toBeGreaterThan(0);
+  });
+
+  it("regenerates a thinned area's garrison thirty seconds later", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    component.actTime = 0;
+    component.actBossSpawned = false;
+    component.miniBossSpawned = true;
+    component.enemies = [];
+    const population = (component as any).areaMonsterPopulation();
+    expect(population).toBeGreaterThan(1);
+
+    // Twenty-nine seconds of standing in an emptied area brings nothing back.
+    for (let second = 0; second < 29; second += 1) component.spawnEnemies(1000);
+    expect(component.enemies.length).toBe(0);
+
+    // The thirtieth second restores the whole garrison in one go.
+    component.spawnEnemies(1000);
+    expect(component.enemies.filter((enemy) => !enemy.summonType).length).toBe(population);
+
+    // With the area full again the timer is idle, so nothing more appears.
+    for (let second = 0; second < 40; second += 1) component.spawnEnemies(1000);
+    expect(component.enemies.filter((enemy) => !enemy.summonType).length).toBe(population);
   });
 
   it("places Fangskin at the Claw Viper Temple altar", () => {
@@ -21880,6 +22002,37 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.potionDrops[0].kind).toBe("rejuvenation");
   });
 
+  it("keeps a healing potion and says \"I can't\" when the bulb is already full", () => {
+    const coop = component as any;
+    // Every class answers the refusal: the amazon and barbarian say "I can't.",
+    // and the classes that shipped only that take say "Impossible.".
+    for (const classId of ["amazon", "assassin", "barbarian", "druid", "necromancer", "paladin", "sorceress"]) {
+      const line = heroVoiceLine(classId, "cant");
+      expect(line?.path).toBe(`assets/d2survivors/audio/voice/${classId}/cant.ogg`);
+      expect(line?.text).withContext(classId).toMatch(/I can't\.|Impossible\./);
+    }
+
+    component.selectedClass = "amazon";
+    component.beltSlots = Array.from({ length: 16 }, () => ({ kind: null as "health" | "rejuvenation" | null }));
+    component.beltSlots[0] = { kind: "health" };
+    component.playerMaxHp = 800;
+    component.playerHp = component.effectivePlayerMaxHp;
+    const voice = spyOn(coop, "speakHeroVoice");
+
+    component.drinkBeltPotion(0);
+
+    // Nothing is drunk: the bottle stays in the belt and the hero refuses aloud.
+    expect(component.beltSlots[0].kind).toBe("health");
+    expect(component.heroSpeech).toBeNull();
+    expect(voice).toHaveBeenCalledWith("cant", false);
+
+    // Wounded, the same press drinks it as usual and says nothing.
+    component.playerHp = 1;
+    component.drinkBeltPotion(0);
+    expect(component.beltSlots[0].kind).toBeNull();
+    expect(voice.calls.count()).toBe(1);
+  });
+
   it("stacks health potions so two bottles heal twice the life over twice the time", () => {
     component.beltSlots = Array.from({ length: 16 }, () => ({ kind: null as "health" | "rejuvenation" | null }));
     component.beltSlots[0] = { kind: "health" };
@@ -22815,6 +22968,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         heldItemShare({ name, kind } as never);
       expect(share("War Javelin")).toBeCloseTo(0.32, 5);
       expect(share("War Javelin", "offhand")).toBeCloseTo(0.272, 5);
+      // A throwing spear is the same overarm bundle under a longer name: at the
+      // polearm share its "spear" earned, it stood as tall as the hero.
+      expect(share("Throwing Spear")).toBeCloseTo(0.32, 5);
+      expect(share("Throwing Spear")).toBeLessThan(share("Maiden Spear"));
       // Smaller than the polearm family it shares a haft with, and smaller than
       // the sword default a javelin fell through to before that family existed.
       expect(share("War Javelin")).toBeLessThan(share("War Spear"));

@@ -1078,28 +1078,28 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
     }
     const parent = this.parentRef ?? this.inputtedParentRef;
     // Adding someone to a group that already has messages is a privacy decision:
-    // either they join *this* chat and can read everything already said in it, or
-    // they get a fresh chat whose history starts from the moment they joined.
+    // either they can read everything already said in it, or they join the same
+    // chat and only see what is said from the moment they are added.
     const chatId = this.currentChatId;
     if (chatId && this.chatHistory.length > 0) {
       const names = users.map(u => u.username).filter(n => !!n).join(', ');
       const shareHistory = confirm(
         `Add ${names} to this group chat?\n\n` +
         `OK: share this chat's message history with them.\n` +
-        `Cancel: start a new group chat without the older messages.`);
-      if (shareHistory) {
-        const userIds = users.map(u => u.id).filter((id): id is number => !!id);
-        const ok = await this.chatService.addChatMembers(chatId, parent?.user?.id ?? 0, userIds);
-        if (ok) {
-          const members = await this.chatService.getChatUsersByChatId(chatId);
-          if (members && members.length > 0) {
-            this.getChatUsers(members);
-          }
-          parent?.showNotification(`${names} added with this chat's history.`);
-          return;
+        `Cancel: add them without the earlier messages — they only see what is said from now on.`);
+      const userIds = users.map(u => u.id).filter((id): id is number => !!id);
+      const ok = await this.chatService.addChatMembers(chatId, parent?.user?.id ?? 0, userIds, shareHistory);
+      if (ok) {
+        const members = await this.chatService.getChatUsersByChatId(chatId);
+        if (members && members.length > 0) {
+          this.getChatUsers(members);
         }
-        parent?.showNotification('Could not share the history - starting a new group chat instead.');
+        parent?.showNotification(shareHistory
+          ? `${names} added with this chat's history.`
+          : `${names} added. They only see messages sent from now on.`);
+        return;
       }
+      parent?.showNotification('Could not add the members.');
     }
     this.selectedUsers = this.selectedUsers.concat(users);
     this.selectedUsers = this.filterUniqueUsers(this.selectedUsers);

@@ -527,14 +527,22 @@ namespace maxhanna.Server.Controllers
 					{
 						await conn.OpenAsync();
 
+						// A member who was added (or who joined the public room) without the
+						// history may only read what was said from the moment they arrived.
+						DateTime? historyFrom = request.UserId > 0
+							? await ChatHistoryFromAsync(conn, chatId.Value, request.UserId)
+							: null;
+
 						// Get the total number of messages
 						string countSql = @"
                             SELECT COUNT(*)
                             FROM maxhanna.messages m
-                            WHERE chat_id = @ChatId";
+                            WHERE chat_id = @ChatId
+                              AND (@HistoryFrom IS NULL OR m.timestamp >= @HistoryFrom)";
 
 						MySqlCommand countCmd = new MySqlCommand(countSql, conn);
 						countCmd.Parameters.AddWithValue("@ChatId", chatId);
+						countCmd.Parameters.AddWithValue("@HistoryFrom", (object?)historyFrom ?? DBNull.Value);
 						totalRecords = Convert.ToInt32(await countCmd.ExecuteScalarAsync());
 
 						// Calculate total number of pages
@@ -592,12 +600,14 @@ namespace maxhanna.Server.Controllers
                         LEFT JOIN
                             maxhanna.file_uploads f ON mf.file_id = f.id
                         WHERE m.chat_id = @ChatId
+                          AND (@HistoryFrom IS NULL OR m.timestamp >= @HistoryFrom)
                         ORDER BY 
                             m.timestamp DESC
                         LIMIT @PageSize OFFSET @PageOffset";
 
 							MySqlCommand cmd = new MySqlCommand(sql, conn);
 							cmd.Parameters.AddWithValue("@ChatId", chatId);
+							cmd.Parameters.AddWithValue("@HistoryFrom", (object?)historyFrom ?? DBNull.Value);
 							cmd.Parameters.AddWithValue("@PageSize", pageSize);
 							cmd.Parameters.AddWithValue("@PageOffset", offset);
 
@@ -972,10 +982,15 @@ namespace maxhanna.Server.Controllers
 				{
 					targetChatId = request.ChatId.Value;
 				}
+				// The newest message carries the room's current members, so a member
+				// added without the older history still receives everything sent from
+				// now on. Reading the first row instead could hand back a receiver list
+				// captured before they joined.
 				string receiverSql = @"
                         SELECT receiver 
                         FROM maxhanna.messages
                         WHERE chat_id = @ChatId  
+                        ORDER BY id DESC
                         LIMIT 1;";
 				using (var idcmd = new MySqlCommand(receiverSql, conn))
 				{
@@ -1321,10 +1336,15 @@ namespace maxhanna.Server.Controllers
 					await roleCmd.ExecuteNonQueryAsync();
 				}
 
-				await AppendChatToSitemapAsync(request.ChatId);
-				_ = _log.Db($"Moderator {request.UserId} made chat #{request.ChatId} public (\"{name}\") with {memberIds.Count} members promoted to chat moderators.", request.UserId, "MODERATOR", true);
+				// Remembered for everyone who joins this public room later: shared by
+				// default, or withheld so a joiner starts at the moment they arrive.
+				bool shareHistory = request.ShareHistory ?? true;
+				await SetChatHistorySharingAsync(conn, request.ChatId, 0, shareHistory);
 
-				return Ok(new { message = "Chat is now public.", name, memberCount = memberIds.Count });
+				await AppendChatToSitemapAsync(request.ChatId);
+				_ = _log.Db($"Moderator {request.UserId} made chat #{request.ChatId} public (\"{name}\") with {memberIds.Count} members promoted to chat moderators, history {(shareHistory ? "shared" : "withheld")}.", request.UserId, "MODERATOR", true);
+
+				return Ok(new { message = "Chat is now public.", name, memberCount = memberIds.Count, shareHistory });
 			}
 			catch (Exception ex)
 			{
@@ -1416,15 +1436,25 @@ namespace maxhanna.Server.Controllers
 					await unleftCmd.ExecuteNonQueryAsync();
 				}
 
-				string updateSql = @"UPDATE maxhanna.messages
+				// The room's own choice decides what a joiner may read: a room published
+				// without its history keeps the older messages for the members who were
+				// there, and the joiner starts reading from the moment they join.
+				bool shareHistory = await ChatSharesHistoryWithJoinerAsync(conn, request.ChatId);
+				string updateSql = shareHistory
+					? @"UPDATE maxhanna.messages
 					SET receiver = CONCAT(receiver, ',', @UserId)
-					WHERE chat_id = @ChatId AND NOT FIND_IN_SET(@UserId, receiver);";
+					WHERE chat_id = @ChatId AND NOT FIND_IN_SET(@UserId, receiver);"
+					: @"UPDATE maxhanna.messages
+					SET receiver = CONCAT(receiver, ',', @UserId)
+					WHERE chat_id = @ChatId AND NOT FIND_IN_SET(@UserId, receiver)
+					ORDER BY id DESC LIMIT 1;";
 				using (var updCmd = new MySqlCommand(updateSql, conn))
 				{
 					updCmd.Parameters.AddWithValue("@ChatId", request.ChatId);
 					updCmd.Parameters.AddWithValue("@UserId", request.UserId);
 					int updated = await updCmd.ExecuteNonQueryAsync();
-					_ = _log.Db($"User {request.UserId} joined public chat #{request.ChatId} ({updated} message(s) updated).", request.UserId, "CHAT", true);
+					await SetChatHistorySharingAsync(conn, request.ChatId, request.UserId, shareHistory);
+					_ = _log.Db($"User {request.UserId} joined public chat #{request.ChatId} ({updated} message(s) updated, history {(shareHistory ? "shared" : "withheld")}).", request.UserId, "CHAT", true);
 				}
 
 				// Also join any existing group chat membership stored per-receiver list.
@@ -1463,6 +1493,13 @@ namespace maxhanna.Server.Controllers
 						return NotFound("Chat is not public and you are not a member.");
 				}
 
+				// Sharing is the default and the historic behaviour: the new member is
+				// written into every message, so the whole conversation is theirs.
+				// Without sharing they go into the newest message only — enough to be a
+				// member and to receive everything from now on — and a history cut-off
+				// hides what was said before they arrived.
+				bool shareHistory = request.ShareHistory ?? true;
+
 				int added = 0;
 				foreach (int userId in request.UserIds.Distinct())
 				{
@@ -1476,15 +1513,23 @@ namespace maxhanna.Server.Controllers
 						await unleftCmd.ExecuteNonQueryAsync();
 					}
 
-					string updateSql = @"UPDATE maxhanna.messages
+					string updateSql = shareHistory
+						? @"UPDATE maxhanna.messages
 						SET receiver = CONCAT(receiver, ',', @UserId)
-						WHERE chat_id = @ChatId AND NOT FIND_IN_SET(@UserId, receiver);";
+						WHERE chat_id = @ChatId AND NOT FIND_IN_SET(@UserId, receiver);"
+						: @"UPDATE maxhanna.messages
+						SET receiver = CONCAT(receiver, ',', @UserId)
+						WHERE chat_id = @ChatId AND NOT FIND_IN_SET(@UserId, receiver)
+						ORDER BY id DESC LIMIT 1;";
 					using (var updCmd = new MySqlCommand(updateSql, conn))
 					{
 						updCmd.Parameters.AddWithValue("@ChatId", request.ChatId);
 						updCmd.Parameters.AddWithValue("@UserId", userId);
 						added += await updCmd.ExecuteNonQueryAsync();
 					}
+
+					// Records the cut-off (or clears it when the history is shared).
+					await SetChatHistorySharingAsync(conn, request.ChatId, userId, shareHistory);
 				}
 				_ = _log.Db($"{request.UserIds.Count} member(s) added to chat #{request.ChatId}.", request.UserId, "CHAT", true);
 				return Ok(new { added = added });
@@ -1744,6 +1789,57 @@ namespace maxhanna.Server.Controllers
 			{
 				_chatSitemapLock.Release();
 			}
+		} 
+
+		/// <summary>Records (or clears) a member's history cut-off.</summary>
+		private static async Task SetChatHistorySharingAsync(MySqlConnection conn, long chatId, int userId, bool shareHistory)
+		{
+ 			const string sql = @"INSERT INTO maxhanna.chat_history_sharing (chat_id, user_id, share_history, history_from)
+				VALUES (@ChatId, @UserId, @ShareHistory, @HistoryFrom)
+				ON DUPLICATE KEY UPDATE share_history = @ShareHistory, history_from = @HistoryFrom;";
+			using var cmd = new MySqlCommand(sql, conn);
+			cmd.Parameters.AddWithValue("@ChatId", chatId);
+			cmd.Parameters.AddWithValue("@UserId", userId);
+			cmd.Parameters.AddWithValue("@ShareHistory", shareHistory ? 1 : 0);
+			cmd.Parameters.AddWithValue("@HistoryFrom", shareHistory ? DBNull.Value : (object)DateTime.UtcNow);
+			await cmd.ExecuteNonQueryAsync();
+		}
+
+		/// <summary>The earliest message a member may read, or null for the whole chat.</summary>
+		private static async Task<DateTime?> ChatHistoryFromAsync(MySqlConnection conn, long chatId, int userId)
+		{
+			try
+			{
+				const string sql = "SELECT history_from FROM maxhanna.chat_history_sharing WHERE chat_id = @ChatId AND user_id = @UserId LIMIT 1;";
+				using var cmd = new MySqlCommand(sql, conn);
+				cmd.Parameters.AddWithValue("@ChatId", chatId);
+				cmd.Parameters.AddWithValue("@UserId", userId);
+				var value = await cmd.ExecuteScalarAsync();
+				return value == null || value == DBNull.Value ? null : Convert.ToDateTime(value);
+			}
+			catch
+			{
+				// No sharing table yet: nothing was ever withheld from this chat.
+				return null;
+			}
+		}
+
+		/// <summary>Whether a public room shares its history with people who join it.</summary>
+		private static async Task<bool> ChatSharesHistoryWithJoinerAsync(MySqlConnection conn, long chatId)
+		{
+			try
+			{
+ 				const string sql = "SELECT share_history FROM maxhanna.chat_history_sharing WHERE chat_id = @ChatId AND user_id = 0 LIMIT 1;";
+				using var cmd = new MySqlCommand(sql, conn);
+				cmd.Parameters.AddWithValue("@ChatId", chatId);
+				var value = await cmd.ExecuteScalarAsync();
+				return value == null || value == DBNull.Value || Convert.ToInt32(value) != 0;
+			}
+			catch
+			{
+				// Without a stored choice the room behaves as it always has: shared.
+				return true;
+			}
 		}
 
 	}
@@ -1785,6 +1881,8 @@ public class MakeChatPublicRequest
 	public int ChatId { get; set; }
 	public string? Name { get; set; }
 	public int UserId { get; set; }
+	/// <summary>Whether people who join later may read what was said before.</summary>
+	public bool? ShareHistory { get; set; }
 }
 public class SearchPublicChatsRequest
 {
@@ -1801,6 +1899,12 @@ public class AddChatMembersRequest
 	public int ChatId { get; set; }
 	public int UserId { get; set; }
 	public List<int>? UserIds { get; set; }
+	/// <summary>
+	/// True (the default) shares the conversation so far with the new members.
+	/// False keeps it private to the people already in it: the new members only
+	/// see messages sent from the moment they were added.
+	/// </summary>
+	public bool? ShareHistory { get; set; }
 }
 public class GetChatRoomRequest
 {

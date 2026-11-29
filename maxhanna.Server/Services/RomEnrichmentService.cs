@@ -73,7 +73,41 @@ namespace maxhanna.Server.Services
       const int perRequestDelayMs = 300;
       _ = _log.Db("Starting IGDB enrichment pass...", null, "IGDB", outputToConsole: true);
 
+      // Normalize root folder to forward slashes to avoid backslash LIKE headaches.
+      var romRoot = (_romFolder ?? "").Replace('\\', '/');
  
+      int flaggedFiles;
+      int enrichedFiles;
+      int romFiles;
+      await using (var gateConn = new MySqlConnection(_connectionString))
+      {
+        await gateConn.OpenAsync(ct);
+
+        await using (var cmd = new MySqlCommand(
+          "SELECT COUNT(*) FROM maxhanna.rom_igdb_enrichment WHERE COALESCE(reset_votes, 0) > 0;", gateConn))
+          flaggedFiles = Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)); 
+
+        await using (var cmd = new MySqlCommand(
+          "SELECT COUNT(*) FROM maxhanna.rom_igdb_enrichment;", gateConn))
+          enrichedFiles = Convert.ToInt32(await cmd.ExecuteScalarAsync(ct));
+
+        await using (var cmd = new MySqlCommand(
+          "SELECT COUNT(*) FROM maxhanna.file_uploads WHERE folder_path = @FolderPath;", gateConn))
+        {
+          cmd.Parameters.AddWithValue("@FolderPath", romRoot);
+          romFiles = Convert.ToInt32(await cmd.ExecuteScalarAsync(ct));
+        }
+
+        if (enrichedFiles == romFiles && flaggedFiles == 0)
+        {
+         
+          await _log.Db(
+            $"IGDB enrichment skipped: {enrichedFiles} enrichment row(s) already match the {romFiles} file(s) in the ROM folder and no metadata reset votes occured.",
+            null, "IGDB", outputToConsole: true); 
+          return;
+        }
+      }
+
       // ---- local helpers ----
 
       static string StripDiacritics(string text)
@@ -715,9 +749,6 @@ limit 50;
       }
 
       var token = await GetTwitchAppAccessTokenAsync(clientId!, clientSecret!);
-
-      // Normalize root folder to forward slashes to avoid backslash LIKE headaches.
-      var romRoot = (_romFolder ?? "").Replace('\\', '/');
 
       // --- Phase 1: files in file_uploads that have NO enrichment row yet (highest priority) ---
       const string pickNewSql = @"

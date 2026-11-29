@@ -51,6 +51,10 @@
         <div class="groupAddMembers">
           <div class="smallFont thirdFontColor" style="margin-bottom:4px;">Add people to this group (and its chat):
           </div>
+          <label class="smallFont thirdFontColor groupShareHistoryToggle">
+            <input type="checkbox" [(ngModel)]="shareChatHistoryForNewMembers" />
+            Share this chat's earlier messages with them
+          </label>
           <app-user-list [searchOnly]="true" [inputtedParentRef]="parentRef ?? parent"
             (groupChatEvent)="addChatMembers($event)"></app-user-list>
         </div>

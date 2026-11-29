@@ -1066,20 +1066,25 @@ function isBowCel(name: string): boolean {
   return /bow|bow/i.test(name) && !/crossbow/i.test(name);
 }
 
-/** Cel-roll straightening for thrown weapons, which stay in the fist's tunnel. */
+/**
+ * Cel-roll straightening for thrown weapons, which stay in the fist's tunnel.
+ * A throwing spear is the same overarm bundle as a javelin under a longer name.
+ */
 function isThrownWeapon(name: string): boolean {
-  return /javelin/i.test(name);
+  return /javelin|throwing spear/i.test(name);
 }
 
 /**
- * Where a javelin bundle sits in the fist, in hand lengths. A bundle is a flat
- * cel and the fist is real geometry, so the cel has to ride the palm side and
- * just in front of the fingers: hung on the knuckle side it slid behind the
- * gauntlet and read as a pack leaning beside the hand instead of being carried.
+ * Where a javelin bundle sits in the fist, in hand lengths. A bundle is a thin
+ * cel or mesh and the fist is real geometry, so it rides the palm side to clear
+ * the gauntlet: hung on the knuckle side it slid behind the gauntlet and read as
+ * a pack leaning beside the hand instead of being carried. The front nudge only
+ * has to reach the fingers — pushing it a couple of hand lengths ahead parked the
+ * shafts in the air in front of the hero, away from the fist that held them.
  */
 const JAVELIN_FIST_PUSH = 0.15;
 const JAVELIN_PALM_OFFSET = 0.6;
-const JAVELIN_FRONT_OFFSET = 2.1;
+const JAVELIN_FRONT_OFFSET = 0.35;
 
 /** Roll that stands a carried cel's own art upright, in the cel's plane. */
 function carriedCelRoll(item: HeldItem): number {
@@ -1140,14 +1145,16 @@ export function heldItemShare(item: HeldItem): number {
   // A staff is carried upright beside the hero, so it stops short of the bows;
   // polearms still hang on their full length.
   if (/staff/i.test(item.name)) return 0.78 * offhandScale;
+  // A javelin — and a throwing spear, which is the same short overarm bundle
+  // under a longer name — has to be read before the polearm table its "spear"
+  // would otherwise reach: at the polearm share a throwing spear stood as tall
+  // as the hero instead of sitting in the fist like the javelin it is.
+  if (/javelin|throwing spear/i.test(item.name)) return 0.32 * offhandScale;
   // "Spiked" contains "pike", so the pike test is bounded: an unbounded match
   // gave every Spiked Club the polearm share and hung it down to the hero's
   // head in the preview. The named polearms used to fall past this line into
   // the one-handed sword default, which carried a Partizan like a short sword.
   if (LONG_HAFTED_WEAPON.test(name)) return 0.85 * offhandScale;
-  // A bundle of shafts reads oversized beside the fist, so it sits a little
-  // smaller than a polearm's share.
-  if (/javelin/i.test(item.name)) return 0.32 * offhandScale;
   if (/dagger|kris/i.test(item.name)) return 0.17 * offhandScale;
   // A hand axe is a one-handed hatchet, not a battle axe; it matches the axe
   // test below, so it has to be named first. 0.3 keeps the haft a hand's length

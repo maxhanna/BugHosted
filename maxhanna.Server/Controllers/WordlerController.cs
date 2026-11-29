@@ -204,7 +204,12 @@ namespace maxhanna.Server.Controllers
 			{
 				await conn.OpenAsync();
 
-				// Do not limit to current date here; callers (client) will filter for 'today' when needed.
+				// "Today" is the viewer's own local calendar day, so a list that stops at
+				// the twenty best scores cannot show it: a fresh score far below the
+				// leaders never reaches the browser and looks lost. Send the all-time
+				// top twenty plus every score from the last two days (no local calendar
+				// day is more than fourteen hours from UTC), and let the client decide
+				// which rows belong to its today.
 		  string sql = @"
 		      SELECT ws.id, ws.user_id, ws.score, ws.attempts, ws.guess_count, ws.time, ws.submitted,
 			      u.id as u_id, u.username as u_username, udp.file_id as display_picture_file_id, ws.difficulty
@@ -213,7 +218,17 @@ namespace maxhanna.Server.Controllers
 		      LEFT JOIN user_display_pictures udp ON u.id = udp.user_id
 					WHERE 1=1 " +
 						(userId != null ? "AND ws.user_id = @UserId " : String.Empty) +
-						"ORDER BY ws.score desc, ws.time asc LIMIT 20;";
+						@"AND (
+							ws.submitted >= UTC_TIMESTAMP() - INTERVAL 2 DAY
+							OR ws.id IN (
+								SELECT id FROM (
+									SELECT id FROM wordler_scores " +
+										(userId != null ? "WHERE user_id = @UserId " : String.Empty) +
+									@"ORDER BY score DESC, time ASC LIMIT 20
+								) AS leaders
+							)
+						)
+						ORDER BY ws.score desc, ws.time asc LIMIT 400;";
 				using (var cmd = new MySqlCommand(sql, conn))
 				{
 					// No @currentDate parameter needed

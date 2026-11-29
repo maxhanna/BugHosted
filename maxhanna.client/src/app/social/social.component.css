@@ -235,6 +235,14 @@
   margin-top: 4px;
 }
 
+.groupShareHistoryToggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+
 .socialComponentContents {
   max-height: CALC(100vh - 60px);
   max-height: CALC(100dvh - 60px);

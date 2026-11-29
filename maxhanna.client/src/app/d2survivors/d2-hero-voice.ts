@@ -56,6 +56,7 @@ export const HERO_VOICE_LINES: Record<string, Record<string, HeroVoiceLine>> = {
     "act5_entry_worldstone": { path: "assets/d2survivors/audio/voice/amazon/ama_act5_entry_worldstone.ogg", text: "The Worldstone!" },
     "act5_rescue_qualkehksoldiers": { path: "assets/d2survivors/audio/voice/amazon/ama_act5_rescue_qualkehksoldiers.ogg", text: "Follow me." },
     "notenoughmana": { path: "assets/d2survivors/audio/voice/amazon/notenoughmana.ogg", text: "Not enough mana." },
+    "cant": { path: "assets/d2survivors/audio/voice/amazon/cant.ogg", text: "I can't." },
   },
   "assassin": {
     "act1_complete_andariel": { path: "assets/d2survivors/audio/voice/assassin/ass_act1_complete_andariel.ogg", text: "Death becomes you, Andariel." },
@@ -99,6 +100,7 @@ export const HERO_VOICE_LINES: Record<string, Record<string, HeroVoiceLine>> = {
     "act5_entry_worldstone": { path: "assets/d2survivors/audio/voice/assassin/ass_act5_entry_worldstone.ogg", text: "The Worldstone! What power." },
     "act5_rescue_qualkehksoldiers": { path: "assets/d2survivors/audio/voice/assassin/ass_act5_rescue_qualkehksoldiers.ogg", text: "Follow me." },
     "notenoughmana": { path: "assets/d2survivors/audio/voice/assassin/notenoughmana.ogg", text: "Not enough mana." },
+    "cant": { path: "assets/d2survivors/audio/voice/assassin/cant.ogg", text: "Impossible." },
   },
   "barbarian": {
     "act1_complete_andariel": { path: "assets/d2survivors/audio/voice/barbarian/bar_act1_complete_andariel.ogg", text: "Let the gate be opened!" },
@@ -141,6 +143,7 @@ export const HERO_VOICE_LINES: Record<string, Record<string, HeroVoiceLine>> = {
     "act5_entry_worldstone": { path: "assets/d2survivors/audio/voice/barbarian/bar_act5_entry_worldstone.ogg", text: "The halls of the Ancients... magnificent!" },
     "act5_rescue_qualkehksoldiers": { path: "assets/d2survivors/audio/voice/barbarian/bar_act5_rescue_qualkehksoldiers.ogg", text: "Follow me." },
     "notenoughmana": { path: "assets/d2survivors/audio/voice/barbarian/notenoughmana.ogg", text: "Not enough mana." },
+    "cant": { path: "assets/d2survivors/audio/voice/barbarian/cant.ogg", text: "I can't." },
   },
   "druid": {
     "act1_complete_andariel": { path: "assets/d2survivors/audio/voice/druid/dru_act1_complete_andariel.ogg", text: "Andariel, your reign is over." },
@@ -184,6 +187,7 @@ export const HERO_VOICE_LINES: Record<string, Record<string, HeroVoiceLine>> = {
     "act5_entry_worldstone": { path: "assets/d2survivors/audio/voice/druid/dru_act5_entry_worldstone.ogg", text: "Oh, the legendary Worldstone! Guardian of the natural realm." },
     "act5_rescue_qualkehksoldiers": { path: "assets/d2survivors/audio/voice/druid/dru_act5_rescue_qualkehksoldiers.ogg", text: "Follow me." },
     "notenoughmana": { path: "assets/d2survivors/audio/voice/druid/notenoughmana.ogg", text: "Not enough mana." },
+    "cant": { path: "assets/d2survivors/audio/voice/druid/cant.ogg", text: "Impossible." },
   },
   "necromancer": {
     "act1_complete_andariel": { path: "assets/d2survivors/audio/voice/necromancer/nec_act1_complete_andariel.ogg", text: "Back to the hell that spawned you, Andariel." },
@@ -226,6 +230,7 @@ export const HERO_VOICE_LINES: Record<string, Record<string, HeroVoiceLine>> = {
     "act5_entry_worldstone": { path: "assets/d2survivors/audio/voice/necromancer/nec_act5_entry_worldstone.ogg", text: "So, this is what the Ancients guard." },
     "act5_rescue_qualkehksoldiers": { path: "assets/d2survivors/audio/voice/necromancer/nec_act5_rescue_qualkehksoldiers.ogg", text: "Follow me." },
     "notenoughmana": { path: "assets/d2survivors/audio/voice/necromancer/notenoughmana.ogg", text: "Not enough mana." },
+    "cant": { path: "assets/d2survivors/audio/voice/necromancer/cant.ogg", text: "Impossible." },
   },
   "paladin": {
     "act1_complete_andariel": { path: "assets/d2survivors/audio/voice/paladin/pal_act1_complete_andariel.ogg", text: "My work here is finished." },
@@ -268,6 +273,7 @@ export const HERO_VOICE_LINES: Record<string, Record<string, HeroVoiceLine>> = {
     "act5_entry_worldstone": { path: "assets/d2survivors/audio/voice/paladin/pal_act5_entry_worldstone.ogg", text: "The Worldstone! Praise the Light!" },
     "act5_rescue_qualkehksoldiers": { path: "assets/d2survivors/audio/voice/paladin/pal_act5_rescue_qualkehksoldiers.ogg", text: "Follow me." },
     "notenoughmana": { path: "assets/d2survivors/audio/voice/paladin/notenoughmana.ogg", text: "Not enough mana." },
+    "cant": { path: "assets/d2survivors/audio/voice/paladin/cant.ogg", text: "Impossible." },
   },
   "sorceress": {
     "act1_complete_andariel": { path: "assets/d2survivors/audio/voice/sorceress/sor_act1_complete_andariel.ogg", text: "The evil queen has fallen." },
@@ -310,6 +316,7 @@ export const HERO_VOICE_LINES: Record<string, Record<string, HeroVoiceLine>> = {
     "act5_entry_worldstone": { path: "assets/d2survivors/audio/voice/sorceress/sor_act5_entry_worldstone.ogg", text: "The power of the Worldstone washes over me." },
     "act5_rescue_qualkehksoldiers": { path: "assets/d2survivors/audio/voice/sorceress/sor_act5_rescue_qualkehksoldiers.ogg", text: "Follow me." },
     "notenoughmana": { path: "assets/d2survivors/audio/voice/sorceress/notenoughmana.ogg", text: "Not enough mana." },
+    "cant": { path: "assets/d2survivors/audio/voice/sorceress/cant.ogg", text: "Impossible." },
   },
 };
 

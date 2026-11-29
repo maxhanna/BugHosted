@@ -228,12 +228,12 @@ export class ChatService {
     }
   }
 
-  async addChatMembers(chatId: number, userId: number, userIds: number[]): Promise<boolean> {
+  async addChatMembers(chatId: number, userId: number, userIds: number[], shareHistory = true): Promise<boolean> {
     try {
       const response = await fetch(`/chat/addchatmembers`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ChatId: chatId, UserId: userId, UserIds: userIds }),
+        body: JSON.stringify({ ChatId: chatId, UserId: userId, UserIds: userIds, ShareHistory: shareHistory }),
       });
       return response.ok;
     } catch (error) {

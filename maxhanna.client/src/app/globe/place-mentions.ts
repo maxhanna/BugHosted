@@ -152,6 +152,77 @@ export function findPlaceMentions(text: string | null | undefined, limit = 4): P
   return findPlaceMentionSpans(text, limit).map(span => span.mention);
 }
 
+/**
+ * How many places one piece of text may link to. The globe's ping list keeps its
+ * own smaller limit (`findPlaceMentions`), but a comment that names five places
+ * should read as five links rather than leaving the last one plain.
+ */
+export const PLACE_LINK_LIMIT = 20;
+
+interface TextRange {
+  start: number;
+  end: number;
+}
+
+/** Inline styling a link must never cut in half. */
+const STYLE_RUNS = [
+  /\*\*[^*\n]+\*\*/g, // **bold**
+  /__[^_\n]+__/g, // __bold__
+  /\*[^*\n]+\*/g, // *italic*
+  /_[^_\n]+_/g, // _italic_
+  /\[b\][\s\S]*?\[\/b\]/gi, // [b]bold[/b]
+  /\[i\][\s\S]*?\[\/i\]/gi, // [i]italic[/i]
+  /<(b|i|em|strong|u|s)\b[^>]*>[\s\S]*?<\/\1>/gi, // <b>…</b> and friends
+];
+
+/** Any HTML tag, so a word sitting in an attribute is never treated as text. */
+const HTML_TAG = /<[^>]*>/g;
+
+const overlaps = (range: TextRange, start: number, end: number): boolean =>
+  range.start < end && range.end > start;
+
+const styleRanges = (text: string): TextRange[] => {
+  const ranges: TextRange[] = [];
+  for (const run of STYLE_RUNS) {
+    for (const match of text.matchAll(run)) {
+      const start = match.index ?? 0;
+      ranges.push({ start, end: start + match[0].length });
+    }
+  }
+  return ranges.sort((a, b) => a.start - b.start);
+};
+
+/**
+ * Widens a match so it never cuts a styled run in half. "**Mexico** City" links
+ * as the whole "**Mexico** City": the pass that turns ** into <b> runs after
+ * this one, and a link dropped between the markers would leave it a marker short
+ * and pair it with some later one. Markup that wraps the whole name ("**Paris**")
+ * already sits outside the match and is untouched.
+ */
+const widenOverStyle = (ranges: TextRange[], start: number, end: number): TextRange => {
+  let from = start;
+  let to = end;
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const range of ranges) {
+      if (!overlaps(range, from, to)) continue;
+      // Styling that contains the name ("**Paris**", "[i]Berlin[/i]") already
+      // wraps it from the outside and is balanced; only a run the name pokes out
+      // of (">**Mexico**</b> City") has to be taken in whole.
+      if (range.start <= from && range.end >= to) continue;
+      // Runs can nest or share a marker ("**bold**" also matches "*bold*"), so
+      // only a run that actually widens the match may ask for another pass.
+      const nextFrom = Math.min(from, range.start);
+      const nextTo = Math.max(to, range.end);
+      if (nextFrom === from && nextTo === to) continue;
+      from = nextFrom;
+      to = nextTo;
+      changed = true;
+    }
+  }
+  return { start: from, end: to };
+};
+
 /** Escapes text so it can be placed inside element content or an attribute. */
 export function escapeHtmlText(value: string): string {
   return value
@@ -168,19 +239,33 @@ export function escapeHtmlText(value: string): string {
  * build HTML themselves (the post renderer) keep their own markup, and callers
  * with plain text escape it first.
  */
-export function linkPlaceMentionsInText(text: string, limit = 4): string {
+export function linkPlaceMentionsInText(text: string, limit = PLACE_LINK_LIMIT): string {
   const spans = findPlaceMentionSpans(text, limit);
   if (!spans.length) return text;
+  const tags: TextRange[] = [...text.matchAll(HTML_TAG)].map(match => {
+    const start = match.index ?? 0;
+    return { start, end: start + match[0].length };
+  });
+  const styles = styleRanges(text);
   let html = '';
   let cursor = 0;
   for (const span of spans) {
+    // A place named inside a tag (an href, a title) is markup, not text: wrapping
+    // it would corrupt the element it belongs to.
+    if (tags.some(tag => span.index > tag.start && span.index < tag.end)) continue;
+    const { start, end } = widenOverStyle(styles, span.index, span.index + span.length);
+    // A widened link may still not cross a tag it does not fully contain; that
+    // one stays plain rather than emitting broken markup.
+    if (tags.some(tag => overlaps(tag, start, end) && !(tag.start >= start && tag.end <= end))) continue;
+    // A widened link that reaches back into an earlier one is already sealed.
+    if (start < cursor) continue;
     const label = escapeHtmlText(span.mention.name);
-    html += text.slice(cursor, span.index);
+    html += text.slice(cursor, start);
     html += `<span class="globeLocationLink" role="link" tabindex="0" title="Open ${label} on the globe"`
       + ` data-lat="${span.mention.lat}" data-lon="${span.mention.lon}" data-label="${label}">`
-      + text.slice(span.index, span.index + span.length)
+      + text.slice(start, end)
       + '</span>';
-    cursor = span.index + span.length;
+    cursor = end;
   }
   return html + text.slice(cursor);
 }

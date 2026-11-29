@@ -38,10 +38,16 @@ PREFIX = {
 # the voice file is authentic, so the line plays without a subtitle.
 TEXT_LESS_KEYS = {"sor_act3_complete_beneathcity"}
 
-# The "not enough mana" bark is not an act line: D2 keeps one per class in the
-# shared common set and says it whenever a spell cannot be paid for.
-MANA_KEY = "notenoughmana"
-MANA_TEXT = "Not enough mana."
+# Two barks are not act lines: D2 keeps them per class in the shared common set
+# and says them outside the script. "Not enough mana" answers a spell that cannot
+# be paid for; the flat refusal answers anything the hero will not do, like
+# drinking a healing potion on a full bulb. Only the amazon and barbarian shipped
+# a plain "I can't." take, so the other classes fall back to their "Impossible."
+# line for the same key; each entry lists the takes to try in that order.
+COMMON_BARKS = (
+    ("notenoughmana", (("notenoughmana", "Not enough mana."),)),
+    ("cant", (("cant", "I can't."), ("impossible", "Impossible."))),
+)
 
 
 FALLBACK_TEXT = {
@@ -97,22 +103,27 @@ def main():
                     "path": "assets/d2survivors/audio/voice/%s/%s" % (class_name, encoded_name),
                     "text": text,
                 }
-        # The mana refusal is spoken outside the act script, from the common set.
-        mana_name = "%s_%s.flac" % (PREFIX[class_name], MANA_KEY)
-        mana_file = os.path.join(EXTRACT, "sfx", "common", class_name, mana_name)
-        if os.path.isfile(mana_file):
-            text = clean(strings.get(mana_name[: -len(".flac")], "")) or MANA_TEXT
-            target_dir = os.path.join(VOICE_DIR, class_name)
-            os.makedirs(target_dir, exist_ok=True)
-            encoded_name = MANA_KEY + ENCODED_SUFFIX
-            build_take(Path(mana_file), Path(target_dir) / encoded_name)
-            copied += 1
-            lines[MANA_KEY] = {
-                "path": "assets/d2survivors/audio/voice/%s/%s" % (class_name, encoded_name),
-                "text": text,
-            }
-        else:
-            skipped.append("%s_%s" % (PREFIX[class_name], MANA_KEY))
+        # The barks are spoken outside the act script, from the common set, so
+        # each class answers the same event key with its own recorded take.
+        for event_key, takes in COMMON_BARKS:
+            for take_key, fallback in takes:
+                take_name = "%s_%s.flac" % (PREFIX[class_name], take_key)
+                take_file = os.path.join(EXTRACT, "sfx", "common", class_name, take_name)
+                if not os.path.isfile(take_file):
+                    continue
+                text = clean(strings.get(take_name[: -len(".flac")], "")) or fallback
+                target_dir = os.path.join(VOICE_DIR, class_name)
+                os.makedirs(target_dir, exist_ok=True)
+                encoded_name = event_key + ENCODED_SUFFIX
+                build_take(Path(take_file), Path(target_dir) / encoded_name)
+                copied += 1
+                lines[event_key] = {
+                    "path": "assets/d2survivors/audio/voice/%s/%s" % (class_name, encoded_name),
+                    "text": text,
+                }
+                break
+            else:
+                skipped.append("%s_%s" % (PREFIX[class_name], event_key))
         table[class_name] = lines
 
     body = []

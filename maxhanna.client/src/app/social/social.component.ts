@@ -90,6 +90,8 @@ export class SocialComponent extends ChildComponent implements OnInit, OnDestroy
 
   groupChatUsers: User[] = [];
   isGroupMembersPanelOpen = false;
+  /** Whether people added from this panel may read the chat's earlier messages. */
+  shareChatHistoryForNewMembers = true;
   chatRoomDescription = '';
   chatRoomIcon = '';
   isChatRoomModerator = false;
@@ -435,11 +437,14 @@ export class SocialComponent extends ChildComponent implements OnInit, OnDestroy
     }
     if (!this.chatService) return;
     const me = this.parentRef?.user?.id ?? 0;
-    const ok = await this.chatService.addChatMembers(this.chatId, me, users.map(u => u.id).filter((id): id is number => !!id));
+    const shareHistory = this.shareChatHistoryForNewMembers;
+    const ok = await this.chatService.addChatMembers(this.chatId, me, users.map(u => u.id).filter((id): id is number => !!id), shareHistory);
     if (ok) {
       this.groupChatUsers = [...this.groupChatUsers, ...users.filter(u => !this.groupChatUsers.some(z => z.id === u.id))];
       this.isGroupMembersPanelOpen = false;
-      this.parentRef?.showNotification('Members added to the group chat.');
+      this.parentRef?.showNotification(shareHistory
+        ? 'Members added to the group chat.'
+        : 'Members added. They only see messages sent from now on.');
     } else {
       this.parentRef?.showNotification('Failed to add members.');
     }
