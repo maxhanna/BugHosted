@@ -64,6 +64,7 @@
           <div class="d2s-lobby-panels">
             <section class="d2s-lobby-ranking" aria-labelledby="d2s-ranking-title">
               <div class="d2s-lobby-section-heading"><div><small>THE IMMORTAL ARCHIVE</small><h2 id="d2s-ranking-title">Greatest heroes of all time</h2></div><span class="d2s-online-indicator"><i></i> REALM ONLINE</span></div>
+              <p class="d2s-lobby-hero" *ngIf="activeCharacter as hero"><small>YOUR HERO</small><strong>{{ hero.name }}<span *ngIf="hero.title"> · {{ hero.title }}</span></strong><span>{{ classDisplayName(hero.classId) }} · Level {{ hero.level }}</span></p>
               <p class="d2s-lobby-error" role="status" *ngIf="lobbyError">{{ lobbyError }}</p>
               <div class="d2s-hero-lineup" *ngIf="lobbyHeroes.length; else noRankings">
                 <div class="d2s-hero-lineup-scroll-wrap">
@@ -141,13 +142,14 @@
           <div class="d2s-character-details">
             <div class="d2s-roster-heading">
               <small>CHARACTERS · {{ characters.length }} / {{ maxCharacters }}</small>
-              <strong>{{ activeCharacter ? activeCharacter.name + ' the ' + classDisplayName(activeCharacter.classId) : 'No hero on this account yet' }}</strong>
+              <strong>{{ activeCharacter ? activeCharacter.name + (activeCharacter.title ? ', ' + activeCharacter.title : ' the ' + classDisplayName(activeCharacter.classId)) : 'No hero on this account yet' }}</strong>
             </div>
             <div class="d2s-roster-grid" aria-label="Character roster">
               <button type="button" *ngFor="let hero of characters" class="d2s-roster-slot" [class.chosen]="hero.id === activeCharacterId" [attr.aria-pressed]="hero.id === activeCharacterId" (click)="selectCharacter(hero.id)">
                 <span class="d2s-class-gem" [attr.data-initial]="hero.name.charAt(0)"></span>
                 <strong>{{ hero.name }}</strong>
                 <small>{{ classDisplayName(hero.classId) }} · Level {{ hero.level }}</small>
+                <small class="d2s-roster-title" *ngIf="hero.title">{{ hero.title }}</small>
                 <span class="d2s-roster-state">{{ hero.run ? 'ON THE ROAD' : 'UNPLAYED' }}</span>
               </button>
               <button type="button" class="d2s-roster-slot d2s-roster-create" *ngIf="characterSlotsLeft > 0" (click)="openCharacterCreation()">
@@ -157,7 +159,7 @@
               </button>
             </div>
             <div class="d2s-class-description" *ngIf="activeCharacter as hero">
-              <p>{{ hero.name }} · {{ classDisplayName(hero.classId) }}</p>
+              <p>{{ hero.name }} · {{ classDisplayName(hero.classId) }}<ng-container *ngIf="hero.title"> · {{ hero.title }}</ng-container></p>
               <small>LEVEL {{ hero.level }} · {{ hero.run ? 'Journey in progress' : 'Has not set out yet' }}</small>
             </div>
             <div class="d2s-hero-stats" aria-label="Starting hero attributes">
@@ -179,7 +181,6 @@
               </button>
             </div>
             <button type="button" class="d2s-menu-button primary d2s-begin-button" [disabled]="!activeCharacter" (click)="requestStartRun()"><span>{{ activeCharacter?.run ? 'Continue Journey' : 'Begin Journey' }}</span><small>{{ activeCharacter ? 'Play as ' + activeCharacter.name + ' the ' + classDisplayName(activeCharacter.classId) : 'Create a character to set out' }}</small></button>
-            <button type="button" class="d2s-menu-button d2s-begin-button" *ngIf="characterSlotsLeft > 0" (click)="openCharacterCreation()"><span>Create new Character</span><small>Enter a unique name · {{ maxCharacters }} heroes per account</small></button>
           </div>
           <div class="d2s-class-preview" [class.loading]="!previewModel && !previewLoadError">
             <canvas #classPreviewCanvas class="d2s-class-preview-canvas" [class.dragging]="previewDragging" [attr.aria-label]="selectedClassName + ' 3D hero preview. Drag to rotate, click to replay the attack, or use the zoom buttons and mouse wheel to change zoom.'" (pointerdown)="onClassPreviewPointerDown($event)" (pointermove)="onClassPreviewPointerMove($event)" (pointerup)="onClassPreviewPointerUp($event)" (pointercancel)="onClassPreviewPointerUp($event)" (wheel)="onClassPreviewWheel($event)" role="img"></canvas>
@@ -412,6 +413,12 @@
         <strong>{{ portal.title }}</strong>
         <span *ngFor="let line of portal.lines">{{ line }}</span>
       </div>
+      <div class="d2s-waypoint-tooltip"
+        *ngIf="hoveredWaypoint as waypoint"
+        [style.left.px]="waypoint.x" [style.top.px]="waypoint.y" role="tooltip">
+        <strong>Waypoint</strong>
+        <span>{{ waypointDiscovered() ? 'Click to travel' : 'Click to light it' }}</span>
+      </div>
       <div class="d2s-model-hint" *ngIf="modelLoadError">3D character model could not load.</div>
       <div class="d2s-hero-speech" *ngIf="heroSpeech as speech" role="status" aria-live="polite">
         <span class="d2s-hero-speech-speaker">{{ speech.speaker }}</span>
@@ -541,6 +548,12 @@
           <div class="d2s-orb-text"><strong>Mana</strong><span>{{ playerMana | number:'1.0-0' }} / {{ effectivePlayerMaxMana }}</span></div>
         </div>
       </div>
+      <ng-container *ngFor="let title of (zoneTitle ? [zoneTitle] : []); trackBy: trackByZoneTitle">
+        <div class="d2s-zone-title" role="status">
+          <strong>{{ title.name }}</strong>
+          <small>Area level {{ title.level }}</small>
+        </div>
+      </ng-container>
       <div class="d2s-top-left">
         <div class="d2s-act-banner" [class.portal-open]="actPortalOpen" aria-label="Campaign act">
           <span>ACT {{ currentAct }} / 5</span>

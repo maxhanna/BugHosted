@@ -9,19 +9,19 @@ export interface D2WaypointArt {
 }
 
 export const D2_WAYPOINT_ART: Readonly<Record<string, D2WaypointArt>> = {
-  "a1-wn": { src: "assets/d2survivors/ui/waypoints/a1-wn-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a1-wn-unlit.png", frames: 15, cellWidth: 127, cellHeight: 23 },
-  "a1-wi": { src: "assets/d2survivors/ui/waypoints/a1-wi-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a1-wi-unlit.png", frames: 15, cellWidth: 128, cellHeight: 20 },
-  "a2-wm": { src: "assets/d2survivors/ui/waypoints/a2-wm-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a2-wm-unlit.png", frames: 15, cellWidth: 123, cellHeight: 24 },
-  "a2-qm": { src: "assets/d2survivors/ui/waypoints/a2-qm-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a2-qm-unlit.png", frames: 15, cellWidth: 124, cellHeight: 24 },
-  "a2-w7": { src: "assets/d2survivors/ui/waypoints/a2-w7-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a2-w7-unlit.png", frames: 15, cellWidth: 125, cellHeight: 25 },
-  "a2-yi": { src: "assets/d2survivors/ui/waypoints/a2-yi-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a2-yi-unlit.png", frames: 15, cellWidth: 67, cellHeight: 31 },
-  "a3-wz": { src: "assets/d2survivors/ui/waypoints/a3-wz-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a3-wz-unlit.png", frames: 15, cellWidth: 126, cellHeight: 25 },
-  "a3-ql": { src: "assets/d2survivors/ui/waypoints/a3-ql-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a3-ql-unlit.png", frames: 15, cellWidth: 119, cellHeight: 33 },
-  "a3-wi": { src: "assets/d2survivors/ui/waypoints/a3-wi-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a3-wi-unlit.png", frames: 15, cellWidth: 128, cellHeight: 20 },
-  "a4-wv": { src: "assets/d2survivors/ui/waypoints/a4-wv-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a4-wv-unlit.png", frames: 15, cellWidth: 128, cellHeight: 20 },
-  "a5-5a": { src: "assets/d2survivors/ui/waypoints/a5-5a-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a5-5a-unlit.png", frames: 20, cellWidth: 85, cellHeight: 53 },
-  "a5-5o": { src: "assets/d2survivors/ui/waypoints/a5-5o-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a5-5o-unlit.png", frames: 20, cellWidth: 114, cellHeight: 56 },
-  "a5-8y": { src: "assets/d2survivors/ui/waypoints/a5-8y-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a5-8y-unlit.png", frames: 20, cellWidth: 121, cellHeight: 74 },
+  "a1-wn": { src: "assets/d2survivors/ui/waypoints/a1-wn-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a1-wn-unlit.png", frames: 15, cellWidth: 129, cellHeight: 35 },
+  "a1-wi": { src: "assets/d2survivors/ui/waypoints/a1-wi-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a1-wi-unlit.png", frames: 15, cellWidth: 129, cellHeight: 35 },
+  "a2-wm": { src: "assets/d2survivors/ui/waypoints/a2-wm-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a2-wm-unlit.png", frames: 15, cellWidth: 129, cellHeight: 35 },
+  "a2-qm": { src: "assets/d2survivors/ui/waypoints/a2-qm-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a2-qm-unlit.png", frames: 15, cellWidth: 129, cellHeight: 35 },
+  "a2-w7": { src: "assets/d2survivors/ui/waypoints/a2-w7-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a2-w7-unlit.png", frames: 15, cellWidth: 129, cellHeight: 35 },
+  "a2-yi": { src: "assets/d2survivors/ui/waypoints/a2-yi-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a2-yi-unlit.png", frames: 15, cellWidth: 64, cellHeight: 35 },
+  "a3-wz": { src: "assets/d2survivors/ui/waypoints/a3-wz-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a3-wz-unlit.png", frames: 15, cellWidth: 129, cellHeight: 35 },
+  "a3-ql": { src: "assets/d2survivors/ui/waypoints/a3-ql-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a3-ql-unlit.png", frames: 15, cellWidth: 90, cellHeight: 35 },
+  "a3-wi": { src: "assets/d2survivors/ui/waypoints/a3-wi-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a3-wi-unlit.png", frames: 15, cellWidth: 129, cellHeight: 35 },
+  "a4-wv": { src: "assets/d2survivors/ui/waypoints/a4-wv-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a4-wv-unlit.png", frames: 15, cellWidth: 129, cellHeight: 35 },
+  "a5-5a": { src: "assets/d2survivors/ui/waypoints/a5-5a-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a5-5a-unlit.png", frames: 20, cellWidth: 81, cellHeight: 66 },
+  "a5-5o": { src: "assets/d2survivors/ui/waypoints/a5-5o-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a5-5o-unlit.png", frames: 20, cellWidth: 106, cellHeight: 61 },
+  "a5-8y": { src: "assets/d2survivors/ui/waypoints/a5-8y-lit.png", unlitSrc: "assets/d2survivors/ui/waypoints/a5-8y-unlit.png", frames: 20, cellWidth: 114, cellHeight: 82 },
 };
 
 export const D2_WAYPOINT_ACT_ICONS: Readonly<Record<number, string>> = {

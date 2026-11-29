@@ -1337,6 +1337,45 @@
 /* The top-left column: the act plaque and, under it, the heroes sharing this
    area. One stack keeps the party frames from ever landing on the plaque, whose
    height follows the area's message. */
+/* The area's name across the top of the screen as the hero walks into it, the
+   way Diablo II announces a new zone. */
+.d2s-zone-title {
+  position: absolute;
+  z-index: 6;
+  top: 12px;
+  left: 50%;
+  display: grid;
+  width: min(520px, 56vw);
+  justify-items: center;
+  gap: 2px;
+  transform: translateX(-50%);
+  padding: 4px 20px 6px;
+  color: #f3ddaa;
+  font-family: Georgia, serif;
+  text-align: center;
+  text-shadow: 0 2px 6px #000, 0 0 24px #d8a94a55;
+  pointer-events: none;
+  animation: d2s-zone-title-in 3.2s ease-out forwards;
+}
+.d2s-zone-title strong {
+  font-size: clamp(16px, 2.4vw, 27px);
+  font-weight: normal;
+  letter-spacing: .14em;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+.d2s-zone-title small {
+  color: #b79a6c;
+  font-size: 10px;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+}
+@keyframes d2s-zone-title-in {
+  0% { opacity: 0; transform: translate(-50%, -8px); }
+  12% { opacity: 1; transform: translate(-50%, 0); }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
+}
 .d2s-top-left {
   position: absolute;
   z-index: 5;
@@ -1474,6 +1513,31 @@
   box-shadow: inset 0 0 0 1px #050810, 0 3px 14px #1d528f66;
   color: #c6dcf0;
 }
+.d2s-waypoint-tooltip {
+  position: absolute;
+  z-index: 8;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: 220px;
+  padding: 5px 11px 6px;
+  transform: translateX(-50%);
+  border: 1px solid #6f7fa8;
+  background: linear-gradient(180deg, #0c1424f2, #070810ee);
+  box-shadow: inset 0 0 0 1px #05060a, 0 3px 14px #1b4a8f55;
+  color: #c8dcf2;
+  text-align: center;
+  font: 12px Georgia, serif;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+.d2s-waypoint-tooltip strong {
+  color: #dceaff;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.d2s-waypoint-tooltip span { color: #9db6d2; }
 .d2s-act-portal-tooltip.zone strong { color: #bfe2ff; }
 .d2s-act-banner.portal-open { border-color: #a52e2c; }
 .d2s-act-banner > .d2s-act-portal-message {
@@ -3760,3 +3824,9 @@
   letter-spacing: 0.16em;
   color: rgba(150, 196, 236, 0.85);
 }
+
+.d2s-roster-title { color: #d8b467; letter-spacing: .1em; text-transform: uppercase; }
+.d2s-lobby-hero { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; padding: 6px 9px; border: 1px solid #403321; background: rgba(28, 20, 12, .55); }
+.d2s-lobby-hero small { color: #81704e; font: 8px Georgia, serif; letter-spacing: .14em; }
+.d2s-lobby-hero strong { color: #e1c17e; font: 11px Georgia, serif; letter-spacing: .06em; }
+.d2s-lobby-hero > span { margin-left: auto; color: #9c855e; font: 9px Georgia, serif; letter-spacing: .08em; }

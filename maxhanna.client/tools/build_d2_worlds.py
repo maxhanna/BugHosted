@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import struct
 import sys
 from dataclasses import dataclass
@@ -479,75 +480,161 @@ ACT4_WORLDS: tuple[WorldSpec, ...] = (
 # single authored preset.  Nihlathak's temple and the Halls of Vaught use the
 # siege prison yards instead of Baal's lair: those quarters are 89% floor in one
 # connected piece.  The Keep and the Throne use Baal's lair's four-way rooms.
-ACT5_WORLDS: tuple[WorldSpec, ...] = (
-    WorldSpec("Bloody Foothills", "a5-bloody-foothills", 5,
-              ds1("expansion/siege", "farm1", "cliff2", "lake1", "landmark1", "farm2",
-                  "cliff3", "farm3", "lake2", "landmark2", "cliff6",
-                  "farm4", "lake3", "landmark3", "farm5", "cliff10",
-                  "farm6", "lake4", "landmark4", "farm1a", "cliff3a",
-                  "farm2a", "lake5", "landmark5", "farm3a", "lake6"), 5, 5),
-    WorldSpec("Frigid Highlands", "a5-frigid-highlands", 5,
-              ds1("expansion/siege", "cliff2", "lake7", "landmark1a", "farm4a", "cliff6",
-                  "lake8", "landmark2a", "cliff3", "farm5a", "lake1",
-                  "landmark3", "cliff10", "farm6a", "lake2", "landmark4",
-                  "cliff3a", "farm1", "lake3", "landmark5", "cliff2",
-                  "farm2", "lake4", "landmark2", "cliff6", "farm3"), 5, 5),
-    WorldSpec("Arreat Plateau", "a5-arreat-plateau", 5,
-              ds1("expansion/siege", "farm6", "cliff10", "landmark5", "lake5", "cliff3a",
-                  "landmark4", "farm3a", "cliff6", "lake6", "farm1a",
-                  "cliff2", "landmark3", "farm4", "lake7", "cliff3",
-                  "landmark2a", "farm2a", "cliff10", "lake8", "farm5a",
-                  "cliff6", "landmark1", "farm6a", "lake1", "farm1"), 5, 5),
-    WorldSpec("Crystalline Passage", "a5-crystalline-passage", 5,
-              ds1("expansion/icecave", "icensew01", "icensew02", "icensew03",
-                  "icensew02", "icensew01", "icensew03",
-                  "icensew03", "icensew01", "icensew02"), 3, 3),
-    # The Frozen River preset lays its river down as flat, unshaded floor, the
-    # same layer as the ground, so nothing in the chunk says the water is water:
-    # the hero walked across it and the bridges were decoration.  Its exact art
-    # colour is the shoreline.
-    WorldSpec("Frozen River", "a5-frozen-river", 5,
-              ds1("expansion/icecave", "poolroom01"), 1, 1, water=(67, 81, 81)),
-    WorldSpec("Nihlathak's Temple", "a5-nihlathaks-temple", 5,
-              ds1("expansion/siege", "prisonaa", "prisonab", "prisonaa",
-                  "prisonba", "prisonbb", "prisonba",
-                  "prisoncc", "prisoncd", "prisoncc"), 3, 3),
-    WorldSpec("Halls of Vaught", "a5-halls-of-vaught", 5,
-              ds1("expansion/siege", "prisonab", "prisonaa", "prisonab",
-                  "prisonbb", "prisonba", "prisonbb",
-                  "prisoncd", "prisoncc", "prisoncd"), 3, 3),
-    WorldSpec("Glacial Trail", "a5-glacial-trail", 5,
-              ds1("expansion/icecave", "icensew03", "icensew01", "icensew02",
-                  "icensew01", "icensew03", "icensew02",
-                  "icensew01", "icensew02", "icensew03"), 3, 3),
-    WorldSpec("Frozen Tundra", "a5-frozen-tundra", 5,
-              ds1("expansion/siege", "lake1", "farm2", "cliff3", "landmark2", "lake8",
-                  "farm6", "cliff6", "landmark1a", "lake7", "cliff2",
-                  "landmark5", "farm3", "lake4", "cliff3a", "farm1a",
-                  "cliff10", "landmark4", "farm5", "lake2", "farm2a",
-                  "cliff6", "lake3", "landmark3", "farm4a", "lake5"), 5, 5),
-    WorldSpec("Ancients' Way", "a5-ancients-way", 5,
-              ds1("expansion/icecave", "icensew02", "icensew03", "icensew01",
-                  "icensew03", "icensew02", "icensew01",
-                  "icensew03", "icensew01", "icensew02"), 3, 3),
-    WorldSpec("Arreat Summit", "a5-arreat-summit", 5,
-              ds1("expansion/mountaintop", "mtntop"), 1, 1),
-    WorldSpec("Worldstone Keep", "a5-worldstone-keep", 5,
-              ds1("expansion/baallair", "baalnsew02", "baalnsew01", "baalnsew03",
-                  "baalnsew01", "baalnsew02", "baalnsew03",
-                  "baalnsew03", "baalnsew02", "baalnsew01"), 3, 3),
-    WorldSpec("Throne of Destruction", "a5-throne-of-destruction", 5,
-              ds1("expansion/baallair", "baalnsew01", "baalnsew01", "baalnsew01",
-                  "baalnsew01", "baalnsew01", "baalnsew01",
-                  "baalnsew01", "baalnsew01", "baalnsew01"), 3, 3),
+CAVE_DIRECTIONS = {"n": "N", "s": "S", "e": "E", "w": "W"}
+#: Presets that carry a stairs, a cave mouth or a monster slot instead of a plain
+#: room: they are named after the nearest side too, so a side parser would file
+#: them as corridors and break a grid on them.
+CAVE_SPECIAL = ("ahead", "back", "down", "up", "dreh", "test", "theme")
+
+
+def scatter(names: tuple[str, ...], columns: int, rows: int, seed: int) -> tuple[str, ...]:
+    """Spread presets over the grid, never repeating one beside another.
+
+    The siege wilderness has thirty-two 9x9 chunks; a six-by-six field uses each
+    of them once and only repeats one when both its left and upper neighbour
+    already use it, so no two neighbouring squares show the same farm.
+    """
+    pool = list(names)
+    random.Random(seed).shuffle(pool)
+    order = {name: index for index, name in enumerate(pool)}
+    used = {name: 0 for name in pool}
+    grid: list[str] = []
+    for index in range(columns * rows):
+        column, row = index % columns, index // columns
+        blocked = set()
+        if column:
+            blocked.add(grid[index - 1])
+        if row:
+            blocked.add(grid[index - columns])
+        options = [name for name in pool if name not in blocked]
+        name = min(options, key=lambda candidate: (used[candidate], order[candidate]))
+        used[name] += 1
+        grid.append(name)
+    return tuple(grid)
+
+
+def cave_chunks(source: Path, folder: str, prefix: str, columns: int, rows: int,
+                seed: int) -> tuple[str, ...]:
+    """Lay out a cave or keep whose rooms all join.
+
+    The extracted cave and Worldstone presets are named after the sides they
+    leave open - ``icensew03`` opens north, south, east and west - so a random
+    spanning tree over the chunk grid tells every cell exactly which piece it
+    needs, and each room opens straight into the room beside it instead of
+    repeating one corner preset into a lattice.
+    """
+    table: dict[frozenset[str], list[str]] = {}
+    for path in sorted((source / "global" / "tiles" / folder).glob("*.ds1")):
+        stem = path.stem
+        if not stem.startswith(prefix) or any(word in stem for word in CAVE_SPECIAL):
+            continue
+        sides = set()
+        for char in stem[len(prefix):]:
+            if char not in CAVE_DIRECTIONS:
+                break
+            sides.add(CAVE_DIRECTIONS[char])
+        if sides:
+            table.setdefault(frozenset(sides), []).append(stem)
+    rng = random.Random(seed)
+    opposite = {"N": "S", "S": "N", "E": "W", "W": "E"}
+    steps = {"N": (0, -1), "S": (0, 1), "E": (1, 0), "W": (-1, 0)}
+    sides = {(column, row): set() for column in range(columns) for row in range(rows)}
+    cells = list(sides)
+    start = cells[rng.randrange(len(cells))]
+    seen = {start}
+    stack = [start]
+    while stack:
+        cell = stack[-1]
+        options = []
+        for side, (dx, dy) in steps.items():
+            neighbour = (cell[0] + dx, cell[1] + dy)
+            if neighbour in sides and neighbour not in seen:
+                options.append((side, neighbour))
+        if not options:
+            stack.pop()
+            continue
+        side, neighbour = rng.choice(options)
+        sides[cell].add(side)
+        sides[neighbour].add(opposite[side])
+        seen.add(neighbour)
+        stack.append(neighbour)
+    chunks: list[str] = []
+    for row in range(rows):
+        for column in range(columns):
+            want = frozenset(sides[(column, row)])
+            choices = table.get(want)
+            if not choices:
+                raise SystemExit(f"{folder} has no preset opening exactly {sorted(want)}")
+            chunks.append(
+                f"global/tiles/{folder}/{rng.choice(choices)}.ds1"
+            )
+    return tuple(chunks)
+
+
+#: The Act V siege wilderness presets, split the way the presets themselves are
+#: painted: the landmarks and frozen lakes are snow-covered (half to three
+#: quarters of each chunk is snow), while the farms and cliff faces are bare
+#: ground.  Mixing the two makes a white-and-brown chequerboard, so each field
+#: takes one family.
+SIEGE_SNOW = (
+    "landmark1", "landmark1a", "landmark2", "landmark2a", "landmark3", "landmark4",
+    "landmark5", "lake1", "lake2", "lake3", "lake4", "lake5", "lake6", "lake7", "lake8",
+)
+SIEGE_BARE = (
+    "cliff2", "cliff3", "cliff3a", "cliff6", "cliff10",
+    "farm1", "farm1a", "farm2", "farm2a", "farm3", "farm3a", "farm4", "farm4a",
+    "farm5", "farm5a", "farm6", "farm6a",
 )
 
-# Pandemonium event: Uber Duriel's Forgotten Sands is a level of its own in
-# Diablo II (`Act 5 - Pandemonium 2`, level 134) and draws on the Act 2 desert
-# set.  It used to fall back to the act's shared cave backdrop, so it rendered as
-# a stretched picture of the act 2 map instead of an assembled world.  The chunk
-# mix below is its own: ruined desert courtyards rather than the open dunes of
-# Rocky Waste or the oasis of Far Oasis.
+
+def siege_grid(names: tuple[str, ...], seed: int) -> tuple[str, ...]:
+    return ds1("expansion/siege", *scatter(names, 4, 4, seed))
+
+
+ACT5_WORLDS: tuple[WorldSpec, ...] = (
+    # Harrogath is the walled town preset itself, gate and all.
+    WorldSpec("Harrogath", "a5-harrogath", 5,
+              ds1("expansion/town", "townwest"), 1, 1),
+    # The Bloody Foothills are the authored siege of Harrogath: the town wall,
+    # the barricades, the catapult camps and the road down the mountainside.
+    WorldSpec("Bloody Foothills", "a5-bloody-foothills", 5,
+              ds1("expansion/siege", "townsiege"), 1, 1),
+    # The highlands, the plateau and the tundra are the siege wilderness: every
+    # farm, frozen lake, cliff face and landmark preset once per field.
+    WorldSpec("Frigid Highlands", "a5-frigid-highlands", 5,
+              siege_grid(SIEGE_SNOW, 3), 4, 4),
+    WorldSpec("Arreat Plateau", "a5-arreat-plateau", 5,
+              siege_grid(SIEGE_SNOW, 8), 4, 4),
+    WorldSpec("Frozen Tundra", "a5-frozen-tundra", 5,
+              siege_grid(SIEGE_SNOW, 19), 4, 4),
+    # The ice caves are laid as joined passages: each room opens onto the next.
+    WorldSpec("Crystalline Passage", "a5-crystalline-passage", 5,
+              cave_chunks(DEFAULT_SOURCE, "expansion/icecave", "ice", 4, 4, 11), 4, 4),
+    # The Frozen River is its own authored map: the river, its icy banks and the
+    # bridges across it are painted into the preset.  Its water is flat art, so
+    # the art colour is what makes the river impassable away from the bridges.
+    WorldSpec("Frozen River", "a5-frozen-river", 5,
+              ds1("expansion/icecave", "riverice01"), 1, 1, water=(40, 52, 52)),
+    # Nihlathak's temple door under the ice cliff, and the hall below it.
+    WorldSpec("Nihlathak's Temple", "a5-nihlathaks-temple", 5,
+              ds1("expansion/wildtemple", "tempenter"), 1, 1),
+    WorldSpec("Halls of Vaught", "a5-halls-of-vaught", 5,
+              ds1("expansion/wildtemple", "temple01"), 1, 1),
+    WorldSpec("Glacial Trail", "a5-glacial-trail", 5,
+              cave_chunks(DEFAULT_SOURCE, "expansion/icecave", "ice", 4, 4, 23), 4, 4),
+    WorldSpec("Ancients' Way", "a5-ancients-way", 5,
+              cave_chunks(DEFAULT_SOURCE, "expansion/icecave", "ice", 5, 3, 31), 5, 3),
+    WorldSpec("Arreat Summit", "a5-arreat-summit", 5,
+              ds1("expansion/mountaintop", "mtntop"), 1, 1),
+    # The keep is the Worldstone's own gate rooms: joined chambers, not one room
+    # repeated nine times.
+    WorldSpec("Worldstone Keep", "a5-worldstone-keep", 5,
+              cave_chunks(DEFAULT_SOURCE, "expansion/baallair", "baal", 4, 4, 5), 4, 4),
+    # Baal's throne room is its own preset.
+    WorldSpec("Throne of Destruction", "a5-throne-of-destruction", 5,
+              ds1("expansion/baallair", "wthrone"), 1, 1),
+)
+
 ACT6_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("Forgotten Sands", "a6-forgotten-sands", 2,
               ds1("act2/outdoors", "ruin4", "desert3", "ruin5",

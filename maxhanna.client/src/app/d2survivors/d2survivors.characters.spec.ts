@@ -135,14 +135,22 @@ describe("D2SurvivorsComponent characters and waypoints", () => {
     expect(component.discoveredWaypoints.filter((area) => area === "Cold Plains").length).toBe(1);
   });
 
-  it("has no waypoint in an area that never carried one", () => {
+  it("carries a waypoint in the wilds and in town, not only where D2 puts one", () => {
     component.currentAct = 1;
-    component.currentAreaIndex = areaIndex("Blood Moor");
+    // Every area of the campaign stands a stone, so the wilds and the town are
+    // both usable instead of only the areas the original waypoint list names.
+    for (const area of ["Blood Moor", "Rogue Encampment"]) {
+      component.currentAreaIndex = areaIndex(area);
+      component.discoveredWaypoints = [];
+      component.waypointPanelOpen = false;
 
-    expect(component.currentWaypointLabel).toBeNull();
-    component.interactWithWaypoint();
-    expect(component.waypointPanelOpen).toBe(false);
-    expect(component.discoveredWaypoints.length).toBe(0);
+      expect(component.currentWaypointLabel).toBe(area);
+      expect(component.currentWaypointArtKey).toBeTruthy();
+      component.interactWithWaypoint();
+      expect(component.waypointDiscovered()).toBe(true);
+      expect(component.waypointPanelOpen).toBe(true);
+      expect(component.discoveredWaypoints).toEqual([area]);
+    }
   });
 
   it("travels to another lit waypoint of the same act", () => {
@@ -193,7 +201,8 @@ describe("D2SurvivorsComponent characters and waypoints", () => {
     expect(art.get("Spider Forest")).not.toBe(art.get("Travincal"));
     expect(art.get("Bloody Foothills")).not.toBe(art.get("Crystalline Passage"));
     expect(art.get("Crystalline Passage")).not.toBe(art.get("Worldstone Keep"));
-    expect(component.waypointIconFor("Blood Moor")).toBe("");
+    // An area the level list does not name shows its act's own stone.
+    expect(component.waypointIconFor("Blood Moor")).toContain("/waypoints/a1-wn-unlit.png");
   });
 
   it("uses the act's own crest from the waypoint menu", () => {

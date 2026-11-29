@@ -3,9 +3,11 @@
 Every area's waypoint is its own object in the original game: the act 1 fields
 use the wilderness stone, act 2's deserts their own, the sewers, the tombs, the
 jungle, Travincal, the Pandemonium Fortress and the act 5 snows each have their
-own art. Each object ships an unlit frame (`*litnuhth.dcc`) and a lit animation
-(`*litonhth.dcc`), and each act has its own palette, so the same object token
-can look different in different acts.
+own art. Each object ships an unlit frame (`tr/*litnuhth.dcc`) and the burning
+state in its `s1` folder (`s1/*s1litonhth.dcc`): the waypoint's two braziers
+light up in `s1`, while the `tr` "on" animation is the same dark stone, so the
+lit strip has to come from `s1` or the stone never looks lit. Each act has its
+own palette, so the same object token can look different in different acts.
 
 The waypoint menu is the original `waygatebackground.dc6` plus the five act
 icons from `waygateicons.dc6`.
@@ -98,8 +100,15 @@ def import_act_icons(source: Path) -> dict[int, str]:
     return icons
 
 
-def load_object(source: Path, token: str, suffix: str, palette: list[tuple[int, int, int]]) -> list[Image.Image]:
-    path = source / "global" / "objects" / token / "tr" / f"{token}trlit{suffix}.dcc"
+def load_object(
+    source: Path,
+    token: str,
+    suffix: str,
+    palette: list[tuple[int, int, int]],
+    folder: str = "tr",
+) -> list[Image.Image]:
+    prefix = f"{token}{folder}"
+    path = source / "global" / "objects" / token / folder / f"{prefix}lit{suffix}.dcc"
     if not path.exists():
         print(f"missing {path}")
         return []
@@ -127,7 +136,9 @@ def import_waypoint_objects(source: Path) -> dict[str, dict[str, object]]:
     for act, token in WAYPOINT_OBJECTS:
         key = f"a{act}-{token}"
         palette = load_palette(source, act)
-        lit = load_object(source, token, "onhth", palette)
+        # The burning braziers are the `s1` state; `tr`'s "on" frames are the same
+        # unlit stone, which made a lit waypoint that never looked lit.
+        lit = load_object(source, token, "onhth", palette, "s1") or load_object(source, token, "onhth", palette)
         unlit = load_object(source, token, "nuhth", palette)
         if not lit:
             continue

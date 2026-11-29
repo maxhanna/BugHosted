@@ -64,11 +64,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       imports: [D2SurvivorsComponent],
       providers: [{
         provide: D2SurvivorsService,
-        useValue: {
+        // A frame's draw can reach for the lobby and leaderboard; this suite is
+        // about the component's own state, so every service method answers empty.
+        useValue: new Proxy({
           lobbyMessage$: new Subject(),
           leaderboardUpdated$: new Subject(),
-          disconnectLobby: () => Promise.resolve(),
-        },
+        }, {
+          get: (target, property) => property in target
+            ? (target as Record<string | symbol, unknown>)[property]
+            : () => Promise.resolve([]),
+        }),
       }],
     }).compileComponents();
 
@@ -2049,6 +2054,398 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.basicAttackSpell).toBe("Ice Bolt");
     // The right hand the key was not bound from is left alone.
     expect(component.secondaryAttackSpell).toBe("Fire Bolt");
+  });
+
+  it("fills an empty right button from a hotkey bound for the left hand so a right click casts it", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMaxMana = 1000;
+    component.playerMana = 1000;
+    component.ownedSkills = ["Attack", "Fire Bolt"];
+    component.skillLevels = { Attack: 1, "Fire Bolt": 1 };
+    (component as any).basicAttackSpell = null;
+    (component as any).secondaryAttackSpell = null;
+    const coop = component as any;
+    coop.cursorWorldPoint = { x: 300, y: 250 };
+
+    // A key bound from the left-hand picker belongs to the left hand.
+    component.toggleBasicAttackPicker("basic");
+    component.basicAttackPickerHoveredSkill = "Fire Bolt";
+    component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "F1", cancelable: true }));
+    component.closeBasicAttackPicker();
+    component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "F1", cancelable: true }));
+
+    // The left hand keeps the spell, and the empty right button is armed with it
+    // so the mouse's spell button is not left swinging a weapon.
+    expect((component as any).basicAttackSpell).toBe("Fire Bolt");
+    expect((component as any).secondaryAttackSpell).toBe("Fire Bolt");
+
+    // That right button now casts the spell at the cursor instead of swinging.
+    component.skillCastCooldowns["Fire Bolt"] = 0;
+    coop.attackCooldown = 0;
+    component.attackProjectiles = [];
+    const arena = document.createElement("canvas");
+    arena.className = "d2s-arena";
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 300, clientY: 250 });
+    Object.defineProperty(event, "target", { value: arena });
+    component.onArenaContextMenu(event);
+    expect(event.defaultPrevented).toBeTrue();
+    expect(component.attackProjectiles.length).toBeGreaterThan(0);
+  });
+
+  it("stands a waypoint in every area, towns included, and lights it for good", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+
+    // The town and the wilderness both carry a stone, and the field the level
+    // list does not name falls back to its act's own art.
+    component.currentAreaIndex = 0;
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect(component.currentWaypointLabel).toBe("Rogue Encampment");
+    expect(component.currentWaypointArtKey).toBe("a1-wn");
+    component.currentAreaIndex = 1;
+    expect(component.currentWaypointLabel).toBe("Blood Moor");
+    expect(component.currentWaypointArtKey).toBe("a1-wn");
+    component.currentAreaIndex = 2;
+    expect(component.currentWaypointArtKey).toBe("a1-wn");
+
+    // Every area stands the stone somewhere in its own map.
+    expect(coop.currentWaypointPoint()).toBeTruthy();
+
+    // Nothing is lit until the hero uses it, and the click both lights it and
+    // opens the destination list.
+    expect(component.waypointDiscovered()).toBeFalse();
+    component.interactWithWaypoint();
+    expect(component.waypointDiscovered()).toBeTrue();
+    expect(component.waypointPanelOpen).toBeTrue();
+    expect(component.discoveredWaypointsInAct.map((entry) => entry.area)).toEqual(["Cold Plains"]);
+    expect(coop.waypointIgniteRemaining).toBeGreaterThan(0);
+
+    // The ignite frames play once and the last one is held: the stone stays lit.
+    coop.updateWaypointIgnite(10);
+    expect(coop.waypointIgniteRemaining).toBe(0);
+    expect(component.waypointDiscovered()).toBeTrue();
+  });
+
+  it("hit-tests the waypoint stone under the pointer and names it", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAreaIndex = 2;
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    spyOn(canvas, "getBoundingClientRect").and.returnValue({
+      left: 0, top: 0, right: 500, bottom: 500, width: 500, height: 500, x: 0, y: 0, toJSON: () => ({}),
+    } as any);
+    coop.arenaRef = { nativeElement: canvas } as any;
+
+    const point = coop.currentWaypointPoint();
+    const box = coop.waypointSpriteBox(point);
+    expect(box).toBeTruthy();
+    // The stone is a wide, low sprite standing on the ground it was placed on.
+    expect(box.width).toBeGreaterThan(box.height);
+
+    // A click on the stone is a waypoint click; a click on the floor is not.
+    expect(coop.waypointAtPoint(point)).toBeTrue();
+    expect(coop.waypointAtPoint({ x: point.x + 600, y: point.y + 600 })).toBeFalse();
+
+    // Hovering names the stone; moving off it clears the card.
+    coop.updateHoveredWaypoint({
+      clientX: box.left + box.width / 2,
+      clientY: box.top + box.height / 2,
+    });
+    expect(component.hoveredWaypoint).toBeTruthy();
+    coop.updateHoveredWaypoint({ clientX: 2, clientY: 2 });
+    expect(component.hoveredWaypoint).toBeNull();
+  });
+
+  it("draws the area's waypoint stone in the world pass", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAreaIndex = 2;
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    coop.arenaRef = { nativeElement: canvas } as any;
+    const stone = spyOn(coop, "drawWaypoint");
+
+    component.draw();
+
+    expect(stone).toHaveBeenCalled();
+  });
+
+  it("carries a hero's skill and attribute points into the next run", () => {
+    component.selectedClass = "paladin";
+    component.basicAttackName = "Attack";
+    component.playerLevel = 9;
+    component.playerXp = 420;
+    component.skillPoints = 4;
+    component.spentAttributes = [3, 0, 0, 2];
+    component.ownedSkills = ["Attack", "Might"];
+    component.skillLevels = { Might: 3 };
+    const coop = component as any;
+
+    coop.saveCharacterProfile("paladin");
+    const stored = coop.characterProfiles[coop.characterProfileKey("paladin")];
+    expect(stored.progress.level).toBe(9);
+    expect(stored.progress.skillPoints).toBe(4);
+    expect(stored.progress.skillLevels.Might).toBe(3);
+
+    // A fresh journey would open a level 1 sheet...
+    component.playerLevel = 1;
+    component.playerXp = 0;
+    component.skillPoints = 0;
+    component.spentAttributes = [0, 0, 0, 0];
+    component.ownedSkills = ["Attack"];
+    component.skillLevels = {};
+
+    // ...but the hero's points belong to the hero, not to the run.
+    expect(coop.applyCarriedProgress("paladin")).toBeTrue();
+    expect(component.playerLevel).toBe(9);
+    expect(component.playerXp).toBe(420);
+    expect(component.skillPoints).toBe(4);
+    expect(component.spentAttributes).toEqual([3, 0, 0, 2]);
+    expect(component.ownedSkills).toContain("Might");
+    expect(component.skillLevels["Might"]).toBe(3);
+    // Five points were spent, so the rest of the nine levels are still unspent.
+    expect(component.attributePointsSpent).toBe(5);
+    expect(component.attributePointsRemaining).toBe(35);
+    expect(component.playerHp).toBe(component.effectivePlayerMaxHp);
+  });
+
+  it("leaves a hero with no carried sheet at level 1", () => {
+    component.selectedClass = "amazon";
+    component.playerLevel = 1;
+    component.skillPoints = 0;
+    const coop = component as any;
+    coop.characterProfiles = {};
+
+    expect(coop.applyCarriedProgress("amazon")).toBeFalse();
+    expect(component.playerLevel).toBe(1);
+    expect(component.skillPoints).toBe(0);
+  });
+
+  it("keeps the act's town free of monsters", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    const coop = component as any;
+    expect(component.currentArea.safe).toBeTrue();
+    coop.actTime = 100000;
+
+    coop.spawnEnemies(60000);
+    coop.populateAreaGarrison();
+
+    expect(component.enemies.length).toBe(0);
+    expect(coop.actBossSpawned).toBeFalse();
+    // No wave notice in town either.
+    expect(component.monstersApproaching).toBeFalse();
+  });
+
+  it("still warns that monsters are approaching on the field", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    component.enemies = [];
+    (component as any).actBossSpawned = false;
+
+    expect(component.currentArea.safe).toBeFalsy();
+    expect(component.monstersApproaching).toBeTrue();
+  });
+
+  it("walks from Blood Moor into Cold Plains instead of hitting a wall", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    expect(component.currentArea.name).toBe("Blood Moor");
+    const coop = component as any;
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "settlePlayerOnCampaignWorld");
+    spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+
+    const crossed = coop.crossCampaignSeam(1, 0);
+
+    expect(crossed).toBeTrue();
+    expect(component.currentArea.name).toBe("Cold Plains");
+    // The act clock follows the walk instead of dragging the hero back.
+    expect(coop.actTime).toBeCloseTo(coop.campaignAreaSeconds() * 2, 5);
+    // The zone names itself across the top of the screen.
+    expect(component.zoneTitle?.name).toBe("Cold Plains");
+  });
+
+  it("lets the hero walk back the way they came", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 2;
+    expect(component.currentArea.name).toBe("Cold Plains");
+    const coop = component as any;
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "settlePlayerOnCampaignWorld");
+    spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+
+    const crossed = coop.crossCampaignSeam(-1, 0);
+
+    expect(crossed).toBeTrue();
+    expect(component.currentArea.name).toBe("Blood Moor");
+    expect(component.zoneTitle?.name).toBe("Blood Moor");
+  });
+
+  it("crosses into the next area when the hero walks into an exit mouth", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    const coop = component as any;
+    // One sealed exit mouth of the area's DS1, with the hero in the cell beside
+    // it walking at it.
+    coop.campaignWorlds.set("a1-blood-moor", { layout: { seals: [{ x: 100, y: 100, w: 160, h: 80 }] } });
+    spyOn(coop, "campaignWorldPointToImage").and.returnValues({ x: 110, y: 140 }, { x: 150, y: 140 });
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "settlePlayerOnCampaignWorld");
+    spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+
+    const walked = coop.crossCampaignExitMouth(4, 2);
+
+    expect(walked).toBeTrue();
+    expect(component.currentArea.name).toBe("Cold Plains");
+    coop.campaignWorlds.delete("a1-blood-moor");
+  });
+
+  it("sends a dead hero back to the town of the act they fell in", () => {
+    component.selectedClass = "sorceress";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    expect(component.currentArea.name).toBe("Blood Moor");
+    component.playerMaxHp = 120;
+    component.playerMaxMana = 90;
+    component.playerHp = 0;
+    component.playerMana = 0;
+    const coop = component as any;
+    coop.actTime = 42;
+    const world = spyOn(coop, "switchCampaignWorld");
+    const centre = spyOn(coop, "centerPlayerOnCampaignWorld");
+    const garrison = spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+
+    component.endRun(false);
+
+    // The run goes on, and the hero is standing alive in act 1's town, not in
+    // the field they died in and not back at the menu.
+    expect(component.runActive).toBeTrue();
+    expect(component.activeTab).toBe("run");
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect(component.playerHp).toBe(component.effectivePlayerMaxHp);
+    expect(component.playerHp).toBeGreaterThan(0);
+    expect(component.playerMana).toBe(component.effectivePlayerMaxMana);
+    expect(world).toHaveBeenCalled();
+    expect(centre).toHaveBeenCalled();
+    expect(garrison).toHaveBeenCalled();
+    // The act restarts at its town, so every area ahead is run again.
+    expect(coop.actTime).toBe(0);
+    expect(coop.deathCount).toBe(1);
+    expect(component.floatingTexts[0].text).toContain("ROGUE ENCAMPMENT");
+  });
+
+  it("sends a dead hero to their own act's town, not act 1", () => {
+    component.selectedClass = "paladin";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 5;
+    component.currentAreaIndex = 2;
+    component.playerHp = 0;
+    const coop = component as any;
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "centerPlayerOnCampaignWorld");
+    spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+
+    component.endRun(false);
+
+    expect(component.runActive).toBeTrue();
+    expect(component.currentArea.name).toBe("Harrogath");
+  });
+
+  it("still ends the run in an act that has no town", () => {
+    component.selectedClass = "sorceress";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 8;
+    component.currentAreaIndex = 0;
+    component.playerHp = 0;
+    const coop = component as any;
+    spyOn(coop, "recordCompletedCharacter").and.returnValue(Promise.resolve());
+    spyOn(coop, "trackUserEvent");
+
+    component.endRun(false);
+
+    // Uber Tristram has no town to return to, so the death acts as it always did.
+    expect(component.runActive).toBeFalse();
+    expect(component.playerHp).toBe(0);
+    expect(component.activeTab).toBe("menu");
+  });
+
+  it("keeps a co-op death on the old rule so the host's zone keeps the battlefield", () => {
+    component.selectedClass = "sorceress";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    component.playerHp = 0;
+    const coop = component as any;
+    coop.coopZone = { id: "zone-1" };
+    spyOn(coop, "recordCompletedCharacter").and.returnValue(Promise.resolve());
+    spyOn(coop, "trackUserEvent");
+
+    component.endRun(false);
+
+    expect(component.runActive).toBeFalse();
+    expect(component.activeTab).toBe("menu");
+  });
+
+  it("points every act's waypoint list at its own original stone", () => {
+    // The extract gives each act a different object, and the list shows the unlit
+    // art of the area's own stone.
+    expect(component.waypointIconFor("Cold Plains")).toContain("a1-wn");
+    expect(component.waypointIconFor("Far Oasis")).toContain("a2-wm");
+    expect(component.waypointIconFor("Flayer Jungle")).toContain("a3-wz");
+    expect(component.waypointIconFor("River of Flame")).toContain("a4-wv");
+    expect(component.waypointIconFor("Frozen Tundra")).toContain("a5-5a");
+    // An area without its own row still shows its act's stone rather than nothing.
+    expect(component.waypointIconFor("Blood Moor")).toContain("a1-wn");
   });
 
   it("drops the hand of an F-key whose bind is gone when a save loads", () => {
@@ -4926,7 +5323,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("regenerates a thinned area's garrison thirty seconds later", () => {
     component.currentAct = 1;
-    component.currentAreaIndex = 0;
+    // Garrisons belong to the field; the town keeps none.
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
     component.actTime = 0;
     component.actBossSpawned = false;
     component.miniBossSpawned = true;
@@ -9044,7 +9442,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(sample(1, 6)).toEqual({ hp: 48, dmg: 12, championHp: 144, championDmg: 23 });
     // Throne of Destruction: area level 43, where the hero's armour and
     // resistances are the only thing keeping a pack from three-shotting them.
-    const throne = sample(5, 12);
+    component.currentAct = 5;
+    const throne = sample(5, areaIndexFor(component, "Throne of Destruction"));
     expect(throne.hp).toBe(203);
     expect(throne.dmg).toBe(98);
     // Pandemonium's level-83 monsters sit far above the campaign's endgame.
@@ -9056,7 +9455,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // Bosses ramp too, but with the square root of the monster curve so their
     // existing 10x block does not compound into something unkillable.
     component.currentAct = 5;
-    component.currentAreaIndex = 12;
+    component.currentAreaIndex = areaIndexFor(component, "Throne of Destruction");
     const baal = (component as any).makeEnemy("boss", true, "baal");
     expect(baal.maxHp).toBe(Math.round(140 * 10 * Math.sqrt((component as any).areaHealthScale())));
     expect(baal.dmg).toBe(Math.ceil(6 * 10 * Math.sqrt((component as any).areaDamageScale())));
@@ -9201,6 +9600,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("summons Baal once Act V's living monsters are cleared even with friendly summons alive", () => {
     component.currentAct = 5;
+    // The field, not Harrogath: a town never spawns the act boss.
+    component.currentAreaIndex = areaIndexFor(component, "Bloody Foothills");
     component.actTime = 180;
     component.actBossSpawned = false;
     component.miniBossSpawned = true;
@@ -9254,8 +9655,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAct = 5;
     const areas = component.currentActDetails.areas;
 
-    expect(areas.length).toBe(13);
+    expect(areas.length).toBe(14);
     expect(areas.map((area) => area.name)).toEqual([
+      "Harrogath",
       "Bloody Foothills",
       "Frigid Highlands",
       "Arreat Plateau",
@@ -9271,8 +9673,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       "Throne of Destruction",
     ]);
     expect(new Set(areas.map((area) => area.floorTiles)).size).toBe(3);
-    expect(areas[0].floorTiles).toContain("a5-bloody-foothills");
-    expect(areas[3].floorTiles).toContain("a5-crystalline-passage");
+    expect(areas[1].floorTiles).toContain("a5-bloody-foothills");
+    expect(areas[4].floorTiles).toContain("a5-crystalline-passage");
     expect(areas[12].floorTiles).toContain("a5-throne-of-destruction");
     expect(areas.every((area) => area.baseFloorVariant >= 0 && area.baseFloorVariant < 16)).toBeTrue();
   });
@@ -9409,6 +9811,30 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.difficulties.find((option) => option.id === "hell")?.title).toBe("Patriarch");
   });
 
+  it("keeps cleared difficulties with the account, not the browser", () => {
+    const coop = component as any;
+    try {
+      component.inputtedParentRef = { user: { id: 76, username: "second" } } as any;
+      coop.completedDifficultiesUserId = null;
+      component.completedDifficulties = [];
+      coop.markDifficultyCompleted();
+      expect(JSON.parse(window.localStorage.getItem("d2survivors.completedDifficulties:u76") ?? "[]")).toEqual(["normal"]);
+
+      // A second player on the same computer starts locked again.
+      component.inputtedParentRef = { user: { id: 77, username: "third" } } as any;
+      expect(component.difficultyUnlocked("nightmare")).toBeFalse();
+      // The first account keeps its own ladder.
+      component.inputtedParentRef = { user: { id: 76, username: "second" } } as any;
+      expect(component.difficultyUnlocked("nightmare")).toBeTrue();
+    } finally {
+      window.localStorage.removeItem("d2survivors.completedDifficulties:u76");
+      window.localStorage.removeItem("d2survivors.completedDifficulties:u77");
+      component.inputtedParentRef = undefined;
+      coop.completedDifficultiesUserId = null;
+      component.completedDifficulties = [];
+    }
+  });
+
   it("ends the journey with Baal's congratulations the first time a difficulty is beaten", () => {
     spyOn(component as any, "persistRunProgress");
     spyOn(component as any, "switchCampaignWorld");
@@ -9416,6 +9842,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.completedDifficulties = [];
     component.difficulty = "normal";
     component.selectedClass = "amazon";
+    component.characters = [{ id: "c1", name: "Alice", classId: "amazon", level: 30, updatedAt: 0, run: null }];
+    component.activeCharacterId = "c1";
     component.currentAct = 5;
     component.actTransitionReady = true;
     component.actPortalOpen = true;
@@ -9425,6 +9853,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(component.currentAct).toBe(5);
     expect(component.baalVictory?.title).toBe("Slayer");
+    // The earned name stays with the hero after the victory panel is dismissed.
+    expect(component.activeCharacter?.title).toBe("Slayer");
     expect(component.baalVictory?.unlocked).toBe("Nightmare is now open.");
     expect(component.completedDifficulties).toEqual(["normal"]);
     expect(component.runActive).toBeFalse();
@@ -9437,6 +9867,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.advanceAct();
     expect(component.currentAct).toBe(6);
     expect(component.baalVictory).toBeNull();
+    component.characters = [];
+    component.activeCharacterId = null;
     window.localStorage.removeItem("d2survivors.completedDifficulties");
   });
 
@@ -9912,7 +10344,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("blocks the Worldstone courtyard walls but leaves the Frigid Highlands spawn open", () => {
     component.currentAct = 5;
-    component.currentAreaIndex = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Frigid Highlands");
     const mask = { width: 600, height: 340, blocked: new Uint8Array(600 * 340) };
     for (let x = 160; x <= 440; x += 1) mask.blocked[140 * 600 + x] = 1;
     (component as any).campaignCollisionMasks[5] = mask;
@@ -10145,7 +10577,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("still draws Act V's largest world from its single cached ground", () => {
     component.currentAct = 5;
-    component.currentAreaIndex = 12;
+    component.currentAreaIndex = areaIndexFor(component, "Throne of Destruction");
     expect(component.currentArea.name).toBe("Throne of Destruction");
     const ground = document.createElement("img");
     Object.defineProperties(ground, {
@@ -17430,13 +17862,119 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).sightCastUntil).toBeGreaterThan(component.runTime);
 
     component.activateOwnedSkill("Slow Missiles");
-    expect((component as any).slowMissilesRemaining).toBe(12);
     // The slow overlay rides above each monster in reach for the spell's run.
     expect(near.slowMissilesRemaining).toBe(12);
     expect(far.slowMissilesRemaining).toBeUndefined();
     expect((component as any).sightCastArt).toBe("slowMissiles");
     expect((component as any).getSkillRankStats("Inner Sight", "aura", 1))
       .toContain("Lowers the Defense of monsters within 13.3 yards by 40");
+  });
+
+  it("expires an Inner Sight mark together with its Defense strip", () => {
+    const marked = { kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 0, awake: true, innerSightRemaining: 0.4, innerSightDefense: 40 } as any;
+    component.enemies = [marked];
+    component.playerX = 100;
+    component.playerY = 100;
+    component.runActive = true;
+
+    (component as any).updateEnemies(500);
+
+    expect(marked.innerSightRemaining).toBeUndefined();
+    // Nothing reads a Defense strip without its mark, so it goes with it.
+    expect(marked.innerSightDefense).toBeUndefined();
+  });
+
+  it("keeps a stronger Inner Sight mark when a weaker cast lands on it", () => {
+    component.playerX = 250;
+    component.playerY = 250;
+    const enemy = { kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [enemy];
+
+    (component as any).castInnerSight(20);
+    expect(enemy.innerSightRemaining).toBe(84);
+    expect(enemy.innerSightDefense).toBe(815);
+
+    (component as any).castInnerSight(1);
+    expect(enemy.innerSightRemaining).toBe(84);
+    expect(enemy.innerSightDefense).toBe(815);
+  });
+
+  it("slows the missiles of the cursed monster, not every missile in the air", () => {
+    component.playerX = 100;
+    component.playerY = 100;
+    component.arenaW = 600;
+    component.arenaH = 340;
+    const marked = { kind: "normal", species: "fallen", spriteFrame: 0, x: 400, y: 100, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2, slowMissilesRemaining: 12 } as any;
+    const bare = { kind: "normal", species: "fallen", spriteFrame: 0, x: 400, y: 100, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [marked, bare];
+    const shot = (source: any, targetId: number) => ({
+      targetPlayer: true, source, x: 400, y: 100, startX: 400, startY: 100,
+      targetX: 100, targetY: 100, targetId, speed: 100, life: 5, age: 0,
+      damage: 1, color: "#fff", r: 4,
+    } as any);
+    component.attackProjectiles = [shot(marked, 1), shot(bare, 2)];
+
+    (component as any).updateAttackProjectiles(100);
+
+    const [slowShot, fastShot] = component.attackProjectiles;
+    // The cursed monster's bolt travels two thirds as far as the bare one's.
+    expect(400 - fastShot.x).toBeGreaterThan(0);
+    expect(400 - slowShot.x).toBeCloseTo((400 - fastShot.x) * 0.67, 5);
+  });
+
+  it("hangs the cast flash over the hero's head instead of the old fixed size", () => {
+    spyOn(component as any, "playerScreenHeight").and.returnValue(180);
+    spyOn(component as any, "projectArenaPoint").and.returnValue({ x: 200, y: 300 });
+
+    const placement = (component as any).sightCastPlacement();
+    expect(placement.point).toEqual({ x: 200, y: 300 });
+    expect(placement.size).toBe(180);
+
+    const drawn: any[][] = [];
+    const ctx = {
+      save() {}, restore() {}, globalAlpha: 1, imageSmoothingEnabled: false,
+      drawImage(...args: any[]) { drawn.push(args); },
+    } as any;
+    (component as any).drawSightOverlay(
+      ctx, "slowMissiles", new Image(), { width: 10, height: 10 } as any, placement.point, placement.size,
+    );
+
+    const [, , , , , dx, dy, dw, dh] = drawn[0];
+    expect(dx + dw / 2).toBeCloseTo(200, 5);
+    // Centred a hero-height above the feet, which is over the head.
+    expect(dy + dh / 2).toBeCloseTo(300 - 180 * 0.98, 5);
+  });
+
+  it("resumes a timed Inner Sight mark and forgets the old permanent one", () => {
+    const savedEnemy = (extra: Record<string, unknown>) => ({
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 1, ...extra,
+    });
+    const payload = JSON.stringify({
+      version: 1,
+      selectedClass: "amazon",
+      run: {
+        hasSavedRun: true, runId: "inner-sight-save", selectedClass: "amazon",
+        arenaW: 600, arenaH: 340, playerX: 100, playerY: 100,
+        playerHp: 100, playerMaxHp: 100, playerMana: 50, playerMaxMana: 50,
+        playerGold: 0, runTime: 20, runKillCount: 0,
+        ownedSkills: [], skillLevels: {}, inventory: [], beltSlots: [],
+        chests: [], potionDrops: [], spawnAcc: 0, chestTimer: 0, nextChestInterval: 8,
+        enemies: [
+          // Before the mark had a duration it carried only the strip.
+          savedEnemy({ innerSightDefense: 40 }),
+          savedEnemy({ innerSightRemaining: 5, innerSightDefense: 90 }),
+        ],
+      },
+    });
+
+    (component as any).applySavePayload(payload);
+
+    const [spent, timed] = component.enemies;
+    expect(spent.innerSightRemaining).toBeUndefined();
+    expect(spent.innerSightDefense).toBeUndefined();
+    expect(timed.innerSightRemaining).toBe(5);
+    expect(timed.innerSightDefense).toBe(90);
   });
 
   it("summons a Valkyrie from her table and a stationary Decoy from yours", () => {
@@ -22074,7 +22612,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(speak).toHaveBeenCalledWith("act4_free_izual");
 
     component.currentAct = 5;
-    component.currentAreaIndex = 0;
+    component.currentAreaIndex = areaIndexFor(component, "Bloody Foothills");
     (component as any).openZonePortal(1);
     expect(speak).toHaveBeenCalledWith("act5_complete_stopsiege");
   });

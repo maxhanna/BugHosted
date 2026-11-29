@@ -2716,9 +2716,19 @@ const D2_DIFFICULTIES: Record<D2Difficulty, {
 /** Cleared difficulties outlive the run save, so the picker remembers them. */
 const D2_COMPLETED_DIFFICULTIES_KEY = "d2survivors.completedDifficulties";
 
-function readCompletedDifficulties(): D2Difficulty[] {
+/**
+ * The ladder belongs to an account, not to the browser. A shared computer has
+ * one device key, so the cleared list is filed under the signed-in account the
+ * same way the save is: a second player signing in here starts with Normal only
+ * instead of inheriting the first player's Nightmare and Hell.
+ */
+function completedDifficultiesKey(userId: number): string {
+  return userId > 0 ? `${D2_COMPLETED_DIFFICULTIES_KEY}:u${userId}` : D2_COMPLETED_DIFFICULTIES_KEY;
+}
+
+function readCompletedDifficulties(userId = 0): D2Difficulty[] {
   try {
-    const raw = window.localStorage.getItem(D2_COMPLETED_DIFFICULTIES_KEY);
+    const raw = window.localStorage.getItem(completedDifficultiesKey(userId));
     const parsed: unknown = raw ? JSON.parse(raw) : null;
     return Array.isArray(parsed) ? D2_DIFFICULTY_ORDER.filter((id) => parsed.includes(id)) : [];
   } catch {
@@ -2776,6 +2786,7 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Chaos Sanctuary", level: 28, floorTiles: A4_CHAOS_TILES, baseFloorVariant: 9, dark: true },
   ] },
   { act: 5, name: "The Worldstone Keep", region: "Harrogath", levelLabel: "Worldstone Keep", map: "assets/d2survivors/maps/act5-worldstone.png", mapAlpha: true, backdrop: "assets/d2survivors/maps/act5-worldstone.png", floorTiles: A5_TILES, baseFloorVariant: 1, enemies: ["baalsMinion", "minotaur", "siegeBeast", "painWorm", "spiderDemon", "spikeFiend"], boss: "baal", areas: [
+    { name: "Harrogath", level: 24, floorTiles: A5_TILES, baseFloorVariant: 1, safe: true },
     { name: "Bloody Foothills", level: 24, floorTiles: A5_BLOODY_TILES, baseFloorVariant: 2 },
     { name: "Frigid Highlands", level: 25, floorTiles: A5_BLOODY_TILES, baseFloorVariant: 4 },
     { name: "Arreat Plateau", level: 26, floorTiles: A5_BLOODY_TILES, baseFloorVariant: 7 },
@@ -2803,44 +2814,32 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
   ] },
 ];
 
+/** Every area the campaign can drop the hero into, so a waypoint can light there. */
+const CAMPAIGN_AREA_NAMES: ReadonlySet<string> = new Set(
+  CAMPAIGN_ACTS.flatMap((act) => (act.areas ?? []).map((area) => area.name)),
+);
+
 /**
- * Areas of Sanctuary that hold a waypoint. D2's waypoint list skips the wilds
- * between towns (the Blood Moor has none, the Cold Plains do), so this follows
- * the original's set and only marks the areas that really carry a stone.
+ * Each act's own stone, for the areas whose object the level list does not name.
+ * The act 1 wilderness ring, the act 2 desert stone, the Kurast jungle stone,
+ * the Pandemonium Fortress stone and the act 5 snow stone all look different,
+ * which is why the fallback is per act instead of one shared sprite.
  */
-const WAYPOINT_AREAS: Readonly<Record<string, string>> = {
-  "Cold Plains": "Cold Plains",
-  "Stony Field": "Stony Field",
-  "Dark Wood": "Dark Wood",
-  "Tamoe Highland": "Tamoe Highland",
-  Catacombs: "Catacombs",
-  Sewers: "Sewers",
-  "Dry Hills": "Dry Hills",
-  "Far Oasis": "Far Oasis",
-  "Lost City": "Lost City",
-  "Arcane Sanctuary": "Arcane Sanctuary",
-  "Tal Rasha's Tomb": "Tal Rasha's Tomb",
-  "Spider Forest": "Spider Forest",
-  "Great Marsh": "Great Marsh",
-  "Flayer Jungle": "Flayer Jungle",
-  "Lower Kurast": "Lower Kurast",
-  "Kurast Bazaar": "Kurast Bazaar",
-  "Upper Kurast": "Upper Kurast",
-  Travincal: "Travincal",
-  "Durance of Hate": "Durance of Hate",
-  "Outer Steppes": "Outer Steppes",
-  "Plains of Despair": "Plains of Despair",
-  "City of the Damned": "City of the Damned",
-  "River of Flame": "River of Flame",
-  "Bloody Foothills": "Bloody Foothills",
-  "Frigid Highlands": "Frigid Highlands",
-  "Arreat Plateau": "Arreat Plateau",
-  "Crystalline Passage": "Crystalline Passage",
-  "Glacial Trail": "Glacial Trail",
-  "Frozen Tundra": "Frozen Tundra",
-  "Ancients' Way": "Ancients' Way",
-  "Worldstone Keep": "Worldstone Keep",
+const WAYPOINT_ART_BY_ACT: Readonly<Record<number, string>> = {
+  1: "a1-wn",
+  2: "a2-wm",
+  3: "a3-wz",
+  4: "a4-wv",
+  5: "a5-5a",
+  6: "a1-wn",
+  7: "a2-wm",
+  8: "a1-wn",
 };
+
+/** The stone's width on screen, in device pixels, at a 500px arena. */
+const WAYPOINT_SPRITE_WIDTH = 132;
+/** How far from the exporter's spawn cell the stone stands, in world units. */
+const WAYPOINT_SPAWN_OFFSET = 120;
 
 /**
  * Every waypoint area keeps the object the original game places there: the act 1
@@ -2874,6 +2873,7 @@ const WAYPOINT_ART_BY_AREA: Readonly<Record<string, string>> = {
   "Pandemonium Fortress": "a4-wv",
   "City of the Damned": "a4-wv",
   "River of Flame": "a4-wv",
+  Harrogath: "a5-5a",
   "Bloody Foothills": "a5-5a",
   "Frigid Highlands": "a5-5a",
   "Arreat Plateau": "a5-5a",
@@ -3290,6 +3290,26 @@ const AMAZON_THROWN_COMBAT_SKILLS = new Set(["Poison Javelin", "Plague Javelin",
 const INNER_SIGHT_SECONDS_BY_RANK = [8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84];
 const INNER_SIGHT_DEFENSE_BY_RANK = [40, 65, 90, 115, 140, 165, 190, 215, 260, 305, 350, 395, 440, 485, 530, 575, 635, 695, 755, 815];
 const INNER_SIGHT_RADIUS = 266;
+
+/**
+ * A saved Inner Sight mark comes back with the time it had left, but only when
+ * the save knew that time. Marks made before the spell gained a duration carry
+ * nothing but the old permanent Defense strip, and those are spent: they resume
+ * unmarked instead of lowering Defense for the rest of the journey.
+ */
+function savedInnerSightMark(
+  enemy: Partial<Enemy>,
+): { innerSightRemaining: number; innerSightDefense: number } | null {
+  const remaining = typeof enemy.innerSightRemaining === "number" && Number.isFinite(enemy.innerSightRemaining)
+    ? enemy.innerSightRemaining : 0;
+  const defense = typeof enemy.innerSightDefense === "number" && Number.isFinite(enemy.innerSightDefense)
+    ? enemy.innerSightDefense : 0;
+  if (remaining <= 0 || defense <= 0) return null;
+  return {
+    innerSightRemaining: Math.min(INNER_SIGHT_SECONDS_BY_RANK[INNER_SIGHT_SECONDS_BY_RANK.length - 1], remaining),
+    innerSightDefense: Math.min(INNER_SIGHT_DEFENSE_BY_RANK[INNER_SIGHT_DEFENSE_BY_RANK.length - 1], defense),
+  };
+}
 /** How long Inner Sight and Slow Missiles flash over the caster's own head. */
 const SIGHT_CAST_OVERLAY_SECONDS = 1.4;
 const CRITICAL_STRIKE_BY_RANK = [16, 25, 32, 38, 42, 46, 49, 51, 54, 56, 58, 59, 61, 62, 63, 65, 65, 66, 67, 68];
@@ -4061,7 +4081,6 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private readonly weaponBlockByRank = WEAPON_BLOCK_BY_RANK;
   private readonly shadowLifeByRank = SHADOW_LIFE_BY_RANK;
   /** Slow Missiles: enemy projectiles crawl while this is running. */
-  private slowMissilesRemaining = 0;
   /** The sight-skill flash that runs over the hero's own head after a cast. */
   private sightCastArt?: "innerSight" | "slowMissiles";
   private sightCastUntil = 0;
@@ -4382,6 +4401,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   actPortalOpen = false;
   /** The red portal's hover card: where it leads, and where to draw the card. */
   hoveredPortal: { title: string; lines: string[]; x: number; y: number; tone: "act" | "zone" } | null = null;
+  /** Where the waypoint's name card sits while the stone is under the pointer. */
+  hoveredWaypoint: { x: number; y: number } | null = null;
   /** The door the player last clicked to walk through, until another order. */
   private clickedPortalTone: "act" | "zone" | null = null;
   private actPortalX = 0;
@@ -4394,7 +4415,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   campaignVictory = false;
   /** Difficulty this journey is played at, and every one already beaten. */
   difficulty: D2Difficulty = "normal";
-  completedDifficulties: D2Difficulty[] = readCompletedDifficulties();
+  completedDifficulties: D2Difficulty[] = [];
+  /** The account whose ladder is loaded; null until it is read once. */
+  private completedDifficultiesUserId: number | null = null;
   /** The congratulations panel Baal's fall opens; null while it is closed. */
   baalVictory: { name: string; title: string; difficulty: string; unlocked: string } | null = null;
   actBossSpawned = false;
@@ -5042,6 +5065,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     "City of the Damned",
     "River of Flame",
     "Chaos Sanctuary",
+    "Harrogath",
     "Bloody Foothills",
     "Frigid Highlands",
     "Arreat Plateau",
@@ -5302,6 +5326,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   /** The hero's line for the area or boss just reached, shown as a subtitle. */
   heroSpeech: { speaker: string; text: string } | null = null;
   private heroSpeechTimer: number | null = null;
+  /** The area name the top of the screen announces when the hero enters a zone. */
+  zoneTitle: { name: string; level: number; id: number } | null = null;
+  private zoneTitleTimer: number | null = null;
+  private zoneTitleId = 0;
+  /** The way the hero was walking when they stepped through an area's exit mouth. */
+  private pendingSeamEntry: { x: number; y: number } | null = null;
   private heroVoiceAudio: HTMLAudioElement | null = null;
   /** Gheed's greeting for this visit to his shop; it stays while the shop is open. */
   gheedSpeech: string | null = null;
@@ -5335,14 +5365,22 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return image;
   }
 
-  /** The waypoint this area carries, if any. */
+  /**
+   * The waypoint this area carries. Every area in the campaign has one, towns
+   * included, so the stone is always there to light and to open the list with.
+   */
   get currentWaypointLabel(): string | null {
-    return WAYPOINT_AREAS[this.currentArea?.name ?? ""] ?? null;
+    return this.currentArea?.name ?? null;
   }
 
-  /** Which original object stands in this area, e.g. "a2-yi" for a tomb. */
+  /**
+   * Which original object stands in this area, e.g. "a2-yi" for a tomb. An area
+   * the level list does not name falls back to its act's own stone.
+   */
   get currentWaypointArtKey(): string | null {
-    return WAYPOINT_ART_BY_AREA[this.currentArea?.name ?? ""] ?? null;
+    return WAYPOINT_ART_BY_AREA[this.currentArea?.name ?? ""]
+      ?? WAYPOINT_ART_BY_ACT[this.currentAct]
+      ?? null;
   }
 
   private currentWaypointArt(): (typeof D2_WAYPOINT_ART)[string] | null {
@@ -5350,9 +5388,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return key ? D2_WAYPOINT_ART[key] ?? null : null;
   }
 
+  /** The act an area belongs to, for the per-act stone fallback. */
+  private actForArea(areaName: string): number | null {
+    const act = CAMPAIGN_ACTS.find((entry) => (entry.areas ?? []).some((area) => area.name === areaName));
+    return act?.act ?? null;
+  }
+
   /** The unlit stone of a destination, for the waypoint list's own art. */
   waypointIconFor(area: string): string {
-    const key = WAYPOINT_ART_BY_AREA[area];
+    const act = this.actForArea(area);
+    const key = WAYPOINT_ART_BY_AREA[area] ?? (act ? WAYPOINT_ART_BY_ACT[act] : undefined);
     return key ? D2_WAYPOINT_ART[key]?.unlitSrc ?? "" : "";
   }
 
@@ -5365,16 +5410,123 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return this.discoveredWaypoints.includes(area);
   }
 
-  /** Where this area's waypoint stands: one stone per area, always the same spot. */
+  /** An absolute world point as an arena point, the frame the camera scrolls. */
+  private worldToArenaPoint(worldX: number, worldY: number): { x: number; y: number } {
+    const camera = this.playerWorldPosition();
+    return { x: this.playerX + (worldX - camera.x), y: this.playerY + (worldY - camera.y) };
+  }
+
+  /**
+   * Where this area's stone stands, kept as a world point so it stays put while
+   * the hero walks. One stone per area, placed just off the exporter's spawn
+   * cell on clear ground the first time the area is drawn.
+   */
+  private waypointAnchor: { key: string; x: number; y: number } | null = null;
+
+  private waypointWorldPoint(): { x: number; y: number } | null {
+    const entry = this.currentWorldEntry();
+    const key = entry ? entry.slug : `area:${this.currentArea?.name ?? ""}`;
+    if (this.waypointAnchor?.key === key) {
+      return { x: this.waypointAnchor.x, y: this.waypointAnchor.y };
+    }
+    if (!entry) {
+      // A hand-drawn area has no exported spawn, so the stone takes a spot just
+      // off the ground the hero entered on and stays there.
+      const camera = this.playerWorldPosition();
+      const anchor = {
+        key,
+        x: camera.x + WAYPOINT_SPAWN_OFFSET,
+        y: camera.y + WAYPOINT_SPAWN_OFFSET * 0.6,
+      };
+      this.waypointAnchor = anchor;
+      return { x: anchor.x, y: anchor.y };
+    }
+    const spawn = this.campaignWorlds.get(entry.slug)?.layout?.spawn;
+    // Until the map decodes there is no spawn cell or walkable region to read,
+    // so the stone waits at the middle of the area's world instead of vanishing.
+    const origin = (spawn ? this.campaignImagePointToWorld(spawn.x, spawn.y) : this.campaignWorldCentre())
+      ?? {
+        x: this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE / 2,
+        y: this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE / 2,
+      };
+    // Stand the stone a short walk from the spawn cell: the first clear ground on
+    // the ring of candidates wins, so it never lands inside a wall or off the map.
+    if (!this.campaignCollisionContext()) {
+      // The map has not decoded yet, so the ground cannot be proven clear: show
+      // the stone at the spawn but do not keep that spot in the cache.
+      return origin;
+    }
+    for (const reach of [WAYPOINT_SPAWN_OFFSET, WAYPOINT_SPAWN_OFFSET * 1.4, WAYPOINT_SPAWN_OFFSET * 1.8]) {
+      for (let index = 0; index < 12; index += 1) {
+        const angle = Math.PI * 2 * index / 12;
+        const x = origin.x + Math.cos(angle) * reach;
+        const y = origin.y + Math.sin(angle) * reach;
+        if (this.outsideCampaignWorld(x, y)) continue;
+        const point = this.worldToArenaPoint(x, y);
+        const cleared = this.campaignClearSpawnPoint(point.x, point.y, false);
+        if (Math.hypot(cleared.x - point.x, cleared.y - point.y) > 24) continue;
+        this.waypointAnchor = { key, x, y };
+        return { x, y };
+      }
+    }
+    this.waypointAnchor = { key, x: origin.x, y: origin.y };
+    return { x: origin.x, y: origin.y };
+  }
+
+  /** Where this area's waypoint stands in the arena frame the camera scrolls. */
   private currentWaypointPoint(): { x: number; y: number } | null {
     if (!this.runActive || !this.currentWaypointLabel) return null;
-    return { x: this.arenaW / 2 + 236, y: this.arenaH / 2 + 148 };
+    const world = this.waypointWorldPoint();
+    return world ? this.worldToArenaPoint(world.x, world.y) : null;
+  }
+
+  /**
+   * The stone's drawn box in canvas pixels. Every act's waypoint is a different
+   * size in the extract, so each one is scaled to the same world width and
+   * anchored by its base, which keeps the pair of braziers on the ground.
+   */
+  private waypointSpriteBox(
+    point: { x: number; y: number } | null,
+    art: (typeof D2_WAYPOINT_ART)[string] | null = this.currentWaypointArt(),
+  ): { left: number; top: number; width: number; height: number; scale: number } | null {
+    if (!point || !art) return null;
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const scale = WAYPOINT_SPRITE_WIDTH / art.cellWidth * (this.projectionDpr || 1);
+    const width = art.cellWidth * scale;
+    const height = art.cellHeight * scale;
+    return { left: ground.x - width / 2, top: ground.y - height, width, height, scale };
   }
 
   private waypointAtPoint(point: { x: number; y: number } | null): boolean {
-    const waypoint = this.currentWaypointPoint();
-    if (!waypoint || !point) return false;
-    return Math.hypot(waypoint.x - point.x, waypoint.y - point.y) <= 56;
+    if (!point) return false;
+    const box = this.waypointSpriteBox(this.currentWaypointPoint());
+    if (!box) return false;
+    const screen = this.projectArenaPoint(point.x, point.y);
+    const pad = 10 * (this.projectionDpr || 1);
+    return screen.x >= box.left - pad && screen.x <= box.left + box.width + pad
+      && screen.y >= box.top - pad && screen.y <= box.top + box.height + pad;
+  }
+
+  /** Names the stone under the pointer, the way the portals name themselves. */
+  private updateHoveredWaypoint(event: PointerEvent): void {
+    this.hoveredWaypoint = null;
+    if (!this.runActive || this.activeTab !== "run" || this.menuOwnsScreen || this.waypointPanelOpen) return;
+    const canvas = this.arenaRef?.nativeElement;
+    const rect = canvas?.getBoundingClientRect();
+    if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return;
+    const box = this.waypointSpriteBox(this.currentWaypointPoint());
+    if (!box) return;
+    const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
+    const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
+    if (pointerX < box.left || pointerX > box.left + box.width
+      || pointerY < box.top || pointerY > box.top + box.height) {
+      return;
+    }
+    const wrapRect = (canvas.parentElement ?? canvas).getBoundingClientRect();
+    const halfWidth = 80;
+    const x = Math.min(Math.max(halfWidth, event.clientX - rect.left), Math.max(halfWidth, wrapRect.width - halfWidth));
+    const y = Math.min(Math.max(30, box.top - 16), Math.max(30, wrapRect.height - 24));
+    this.hoveredWaypoint = { x, y };
   }
 
   /** Clicking a stone lights it the first time, then opens its destination list. */
@@ -5405,7 +5557,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       .filter((area) => this.waypointDiscovered(area.name))
       .map((area) => ({
         area: area.name,
-        label: WAYPOINT_AREAS[area.name] ?? area.name,
+        label: area.name,
         current: area.name === this.currentArea.name,
       }));
   }
@@ -5431,6 +5583,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       text: `${areaName.toUpperCase()} · AREA LEVEL ${this.currentArea.level}`,
       color: "#8fd0ff", life: 2.6,
     });
+    this.announceZoneEntry();
     this.persistRunProgress(true);
     this.draw();
   }
@@ -5440,10 +5593,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.waypointIgniteRemaining = Math.max(0, this.waypointIgniteRemaining - seconds);
   }
 
-  /** This area's own stone: dark until discovered, then burning for good. */
+  /**
+   * This area's own stone: the dark braziers until the hero lights them, the
+   * original burning frames while they catch, then the last frame for good.
+   */
   private drawWaypoint(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
     const art = this.currentWaypointArt();
-    if (!art) return;
+    const box = this.waypointSpriteBox(point, art);
+    if (!art || !box) return;
     const lit = this.waypointDiscovered();
     const image = this.waypointImage(lit ? art.src : art.unlitSrc);
     if (!image.complete || !image.naturalWidth) return;
@@ -5454,29 +5611,40 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         ? Math.max(0, Math.min(art.frames - 1, Math.floor(elapsed / WAYPOINT_IGNITE_SECONDS * art.frames)))
         : art.frames - 1
       : 0;
-    // Each act's stone is a different size in the extract; stand them all about
-    // hip height so the art reads at the world zoom instead of as a few pixels.
-    const scale = 58 / art.cellHeight;
-    const width = art.cellWidth * scale;
-    const height = art.cellHeight * scale;
+    const groundY = box.top + box.height;
+    // The braziers stand on the ground, so give them the same contact shadow a
+    // portal gets: without it the pair floats over the floor art.
+    this.drawGroundShadow(ctx, box.left + box.width / 2, groundY + 1, box.width * 0.42, box.width * 0.13, 0.38);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.globalAlpha = lit ? 1 : 0.5;
     if (lit) {
-      ctx.shadowColor = "rgba(120, 200, 255, 0.85)";
-      ctx.shadowBlur = igniting ? 26 : 14;
-    }
-    if (lit) {
+      // The blue glow the original waypoint casts between its braziers: brightest
+      // while the fire catches, then a steady halo on the lit stone.
+      const glowX = box.left + box.width / 2;
+      const glowY = box.top + box.height * 0.55;
+      const radius = box.width * (igniting ? 0.62 : 0.48);
+      const glow = ctx.createRadialGradient(glowX, glowY, 0, glowX, glowY, Math.max(1, radius));
+      glow.addColorStop(0, igniting ? "rgba(150, 215, 255, 0.55)" : "rgba(120, 195, 255, 0.34)");
+      glow.addColorStop(1, "rgba(90, 160, 255, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.ellipse(glowX, glowY, radius, radius * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.drawImage(
         image,
         frame * art.cellWidth, 0, art.cellWidth, art.cellHeight,
-        point.x - width / 2, point.y - height, width, height,
+        box.left, box.top, box.width, box.height,
       );
     } else {
-      // The unlit stone is a single frame, drawn to the same world size.
-      const stoneWidth = image.naturalWidth * scale;
-      const stoneHeight = image.naturalHeight * scale;
-      ctx.drawImage(image, point.x - stoneWidth / 2, point.y - stoneHeight, stoneWidth, stoneHeight);
+      // The unlit stone is one frame smaller than the lit cell; scaling both by
+      // the same factor and standing it on the same base lines the braziers up.
+      const stoneWidth = image.naturalWidth * box.scale;
+      const stoneHeight = image.naturalHeight * box.scale;
+      ctx.drawImage(
+        image,
+        0, 0, image.naturalWidth, image.naturalHeight,
+        box.left + (box.width - stoneWidth) / 2, groundY - stoneHeight, stoneWidth, stoneHeight,
+      );
     }
     ctx.restore();
   }
@@ -5589,6 +5757,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         life: 2.6,
       });
     }
+    this.announceZoneEntry();
     this.speakHeroVoice(area ? AREA_VOICE_EVENTS[area.name] : undefined);
     this.persistRunProgress(true);
   }
@@ -6090,7 +6259,143 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // keep the request so the hero still lands in the new map's middle.
     if (!this.campaignWorldWalkable()) return;
     this.campaignWorldPendingCentre = false;
-    this.centerPlayerOnCampaignWorld();
+    const seam = this.pendingSeamEntry;
+    this.pendingSeamEntry = null;
+    if (!seam || !this.placePlayerOnSeamEntry(seam)) {
+      this.centerPlayerOnCampaignWorld();
+      return;
+    }
+    // The new area's garrison belongs around the ground the hero walked onto.
+    this.resetAreaGarrison();
+  }
+
+  /**
+   * Put the hero just inside the new area's rim they walked in through, so the
+   * walk carries on from where it was instead of restarting in the map's middle.
+   */
+  private placePlayerOnSeamEntry(direction: { x: number; y: number }): boolean {
+    const walkable = this.campaignWorldWalkable();
+    if (!walkable) return false;
+    const centre = this.campaignImagePointToWorld(walkable.x, walkable.y);
+    const ahead = this.campaignImagePointToWorld(walkable.x + direction.x, walkable.y + direction.y);
+    if (!centre || !ahead) return false;
+    const travelX = ahead.x - centre.x;
+    const travelY = ahead.y - centre.y;
+    // The four rims of the diamond, in the map's own pixels. The rim the hero came
+    // in by is the one lying most against the walk that carried them here.
+    const rims = [
+      { x: walkable.halfWidth * 0.55, y: 0 },
+      { x: -walkable.halfWidth * 0.55, y: 0 },
+      { x: 0, y: walkable.halfHeight * 0.55 },
+      { x: 0, y: -walkable.halfHeight * 0.55 },
+    ];
+    let best: { x: number; y: number } | null = null;
+    let bestScore = -Infinity;
+    for (const rim of rims) {
+      const point = this.campaignImagePointToWorld(walkable.x + rim.x, walkable.y + rim.y);
+      if (!point) continue;
+      const score = -((point.x - centre.x) * travelX + (point.y - centre.y) * travelY);
+      if (score > bestScore) {
+        bestScore = score;
+        best = point;
+      }
+    }
+    if (!best) return false;
+    this.movePlayerToWorld(best.x, best.y);
+    // A rim can sit under the rock lip the area's edge is drawn with; the hero
+    // takes the nearest clear ground instead, as the spawn does.
+    const context = this.campaignWorldCollisionContext();
+    if (!context) return true;
+    const point = this.projectArenaPoint(best.x, best.y);
+    if (!this.campaignBlockedAt(context, point.x, point.y)) return true;
+    const clear = this.campaignClearSpawnPoint(best.x, best.y, false);
+    this.movePlayerToWorld(clear.x, clear.y);
+    return true;
+  }
+
+  /** The zone name across the top of the screen, the way Diablo II names a new area. */
+  private announceZoneEntry(): void {
+    const area = this.currentArea;
+    this.zoneTitleId += 1;
+    this.zoneTitle = { name: area.name, level: area.level, id: this.zoneTitleId };
+    if (this.zoneTitleTimer !== null) window.clearTimeout(this.zoneTitleTimer);
+    this.zoneTitleTimer = window.setTimeout(() => {
+      this.zoneTitleTimer = null;
+      this.zoneTitle = null;
+    }, 3200);
+  }
+
+  trackByZoneTitle(_index: number, title: { id: number }): number {
+    return title.id;
+  }
+
+  /**
+   * Every area's DS1 ends in exit mouths sealed with a rock lip. Walking into one
+   * carries the hero through into the neighbouring area of the same act, so an
+   * act is one continuous stretch of ground rather than a row of walled rooms.
+   */
+  private crossCampaignExitMouth(dx: number, dy: number): boolean {
+    const entry = this.currentWorldEntry();
+    const seals = entry ? this.campaignWorlds.get(entry.slug)?.layout?.seals : undefined;
+    if (!seals?.length) return false;
+    const hero = this.playerWorldPosition();
+    const image = this.campaignWorldPointToImage(hero.x, hero.y);
+    const ahead = this.campaignWorldPointToImage(hero.x + dx, hero.y + dy);
+    if (!image || !ahead) return false;
+    const moveX = ahead.x - image.x;
+    const moveY = ahead.y - image.y;
+    if (!moveX && !moveY) return false;
+    for (const seal of seals) {
+      const mouthX = seal.x + seal.w / 2;
+      const mouthY = seal.y + seal.h / 2;
+      // The hero stands in the cell beside the mouth: within a step of it, and
+      // walking at it rather than merely past it.
+      if (Math.abs(image.x - mouthX) > seal.w * 0.9 || Math.abs(image.y - mouthY) > seal.h * 0.9) continue;
+      const reach = Math.hypot(mouthX - image.x, mouthY - image.y) || 1;
+      const towards = (moveX * (mouthX - image.x) + moveY * (mouthY - image.y)) / reach;
+      if (towards <= Math.hypot(moveX, moveY) * 0.4) continue;
+      return this.crossCampaignSeam(moveX, moveY);
+    }
+    return false;
+  }
+
+  /**
+   * The neighbours of an area in its act are the areas before and after it in the
+   * act's own order: the way that leaves one map walks into the next. The act
+   * clock follows the hero, picking up at the area they walked into rather than
+   * dragging them back to the one it had chosen.
+   */
+  private crossCampaignSeam(dx: number, dy: number): boolean {
+    if (!this.runActive || this.campaignVictory || this.actTransitionReady) return false;
+    // A boss fight locks its area, and a shared zone's ground belongs to the host.
+    if (this.coopZone || this.actBossSpawned) return false;
+    const areas = this.currentActDetails.areas ?? [];
+    if (this.currentAct === 8 || areas.length < 2 || !this.currentWorldEntry()) return false;
+    const forward = Math.abs(dx) >= Math.abs(dy) ? dx > 0 : dy > 0;
+    const target = this.currentAreaIndex + (forward ? 1 : -1);
+    if (target < 0 || target >= areas.length) return false;
+    const area = areas[target];
+    this.currentAreaIndex = target;
+    this.zonePortalOpen = false;
+    this.clickedPortalTone = null;
+    this.pendingSeamEntry = { x: Math.sign(dx), y: Math.sign(dy) };
+    this.switchCampaignWorld();
+    this.campaignWorldPendingCentre = true;
+    this.settlePlayerOnCampaignWorld();
+    // A walk order made on the old map points into ground that no longer exists.
+    this.clearClickMoveCommands();
+    this.itemDrops = [];
+    this.goldDrops = [];
+    this.potionDrops = [];
+    this.chests = [];
+    this.lastAttackedTarget = null;
+    // The act clock starts this area's own slot now that the hero has walked in.
+    this.actTime = target * this.campaignAreaSeconds();
+    this.announceZoneEntry();
+    this.speakHeroVoice(AREA_VOICE_EVENTS[area.name]);
+    this.persistRunProgress(true);
+    this.draw();
+    return true;
   }
 
   /**
@@ -6908,6 +7213,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   /** Depth-sorted wall strips for the shared Act V Worldstone courtyard. */
   private act5WallDraws(tileWidth: number): TristramWallDraw[] {
     if (this.currentAct !== 5) return [];
+    // Every Act V area comes from its own DS1 map now, and that map's walls are
+    // depth-sorted by campaignWorldWallDraws; the extracted atlas only stands in
+    // until the map decodes.
+    const entry = this.currentWorldEntry();
+    if (entry && this.campaignWorldReady(entry)) return [];
     const atlas = this.act5WallAtlas;
     const layout = this.act5WallLayout;
     const backdrop = this.campaignBackdropImages[5];
@@ -6960,34 +7270,6 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // occluder would only duplicate the model above the sorted scene.
     const occluder = this.characterOccluderCanvasRef?.nativeElement;
     if (occluder) occluder.style.visibility = "hidden";
-  }
-
-  private drawAct1BuildingAndDoor(ctx: CanvasRenderingContext2D): void {
-    const building = this.campaignMapImages[1];
-    if (!building?.complete || building.naturalWidth === 0) return;
-    const canvas = this.arenaRef?.nativeElement;
-    const dpr = canvas?.clientWidth ? canvas.width / canvas.clientWidth : 1;
-    const chunkWidth = this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE;
-    const chunkHeight = this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE;
-    const worldX = this.currentChunkCoordX * chunkWidth + this.currentChunkLocalX;
-    const worldY = this.currentChunkCoordY * chunkHeight + this.currentChunkLocalY;
-    // projectArenaPoint applies worldZoom itself; keep simulation-world offsets
-    // in world units here rather than scaling them a second time.
-    const offsetX = this.act1Gate.x - worldX;
-    const offsetY = this.act1Gate.y - worldY;
-    const center = this.projectArenaPoint(this.arenaW / 2 + offsetX, this.arenaH / 2 + offsetY);
-    const width = building.naturalWidth * dpr;
-    const height = building.naturalHeight * dpr;
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(
-      building,
-      center.x - A1_GATE_ANCHOR_X * dpr,
-      center.y - A1_GATE_ANCHOR_Y * dpr,
-      width,
-      height,
-    );
-    ctx.restore();
   }
 
   private renderCampaignBackground(act: CampaignAct): void {
@@ -7271,8 +7553,26 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    * worse, upload it as their own first save. Guests keep the device-wide key.
    */
   private localSaveKey(): string {
-    const userId = Number((this.inputtedParentRef ?? this.parentRef)?.user?.id ?? 0);
+    const userId = this.accountUserId();
     return userId > 0 ? `${RUN_SAVE_KEY}:u${userId}` : RUN_SAVE_KEY;
+  }
+
+  /** The signed-in account, or 0 for a guest playing on this device. */
+  private accountUserId(): number {
+    return Number((this.inputtedParentRef ?? this.parentRef)?.user?.id ?? 0) || 0;
+  }
+
+  /**
+   * Loads the cleared-difficulty ladder of whoever is signed in now. The screen
+   * outlives an in-place sign-in, so the list is re-read whenever the account
+   * behind it changes instead of carrying one player's unlocks into the next
+   * player's picker.
+   */
+  private syncCompletedDifficulties(): void {
+    const userId = this.accountUserId();
+    if (this.completedDifficultiesUserId === userId) return;
+    this.completedDifficultiesUserId = userId;
+    this.completedDifficulties = readCompletedDifficulties(userId);
   }
 
   /** Payload cached on this device — a fast first paint and an offline
@@ -7331,6 +7631,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (typeof window === "undefined") {
       return;
     }
+    this.syncCompletedDifficulties();
     try {
       const raw = this.saveCacheOverride ?? window.localStorage.getItem(this.localSaveKey());
       if (!raw) {
@@ -7358,6 +7659,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
             if (sanitized) this.characterProfiles[classId] = sanitized;
           }
         }
+      }
+      // The account copy carries the ladder itself, so a beaten difficulty
+      // follows the player to another browser.
+      if (Array.isArray(save.completedDifficulties)) {
+        this.completedDifficulties = D2_DIFFICULTY_ORDER.filter(
+          (id) => this.completedDifficulties.includes(id) || save.completedDifficulties!.includes(id),
+        );
       }
       this.characters = Array.isArray(save.characters)
         ? save.characters
@@ -7429,6 +7737,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           this.saveCharacterProfile(preferredClass);
         }
       }
+      // A hero with no journey on the books still shows the permanent sheet their
+      // skill and attribute points bought.
+      if (!this.hasSavedRun && this.activeCharacter) this.applyCarriedProgress(this.activeCharacter.classId);
       this.persistRunProgress(true);
     } catch (error) {
       console.warn("Could not restore saved D2 Survivors progress", error);
@@ -7509,13 +7820,53 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (item && isCompatibleWithEquipment(item, slot, classId)) equipment[slot] = item;
     }
     if (classId === this.selectedClass) {
-      this.characterProfiles[this.characterProfileKey(classId)] = {
+      const key = this.characterProfileKey(classId);
+      // In the menu with no journey on the books there is no live sheet to write:
+      // the carried one stays, so opening the roster never resets the hero.
+      const carried = this.runActive || this.hasSavedRun ? undefined : this.characterProfiles[key]?.progress;
+      this.characterProfiles[key] = {
         gold: Math.max(0, Math.min(1_000_000_000, Math.floor(this.playerGold))),
         inventory: this.inventory.slice(0, this.inventoryColumns * this.inventoryRows).map((item) => item ? sanitizeInventoryItem(item) : null),
         equipment,
         beltSlots: Array.from({ length: 16 }, (_, index) => ({ kind: this.beltSlots[index]?.kind ?? null })),
+        progress: carried ?? {
+          level: Math.max(1, Math.floor(this.playerLevel)),
+          xp: Math.max(0, Math.floor(this.playerXp)),
+          skillPoints: Math.max(0, Math.floor(this.skillPoints)),
+          spentAttributes: [...this.spentAttributes] as [number, number, number, number],
+          ownedSkills: this.ownedSkills.slice(),
+          skillLevels: { ...this.baseSkillLevels },
+        },
       };
     }
+  }
+
+  /**
+   * Skill and attribute progress is the hero's, not the run's: a new journey opens
+   * the sheet the last one closed, spent points, learned skills and ranks intact.
+   */
+  private applyCarriedProgress(classId = this.selectedClass): boolean {
+    const progress = this.characterProfiles[this.characterProfileKey(classId)]?.progress;
+    if (!progress) return false;
+    const basicAttack = this.basicAttackName || this.basicAttackForClass(classId).name;
+    this.selectedClass = classId;
+    this.playerLevel = Math.max(1, Math.min(10000, Math.floor(progress.level)));
+    this.spentAttributes = this.sanitizeSpentAttributes(progress.spentAttributes, this.playerLevel);
+    this.playerXp = Math.max(0, Math.floor(progress.xp));
+    this.skillPoints = Math.max(0, Math.floor(progress.skillPoints));
+    this.xpToNextLevel = Math.max(1, this.xpForLevel(this.playerLevel));
+    const learned = progress.ownedSkills.filter((name) => typeof name === "string" && name.length > 0);
+    this.ownedSkills = learned.length ? learned.slice(0, 100) : [basicAttack];
+    if (!this.ownedSkills.includes(basicAttack)) this.ownedSkills.unshift(basicAttack);
+    this.skillLevels = {};
+    for (const [name, rank] of Object.entries(progress.skillLevels)) {
+      if (typeof rank !== "number" || !Number.isFinite(rank)) continue;
+      this.skillLevels[name] = Math.floor(Math.max(1, Math.min(20, rank)));
+    }
+    // The points already spent raise the pools they were spent on.
+    this.playerHp = this.effectivePlayerMaxHp;
+    this.playerMana = this.effectivePlayerMaxMana;
+    return true;
   }
 
   private restoreRunState(saved: Partial<D2SavedRun>): void {
@@ -7526,7 +7877,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       : this.selectedClass;
     this.selectedClass = savedClass;
     this.discoveredWaypoints = Array.isArray(saved.discoveredWaypoints)
-      ? saved.discoveredWaypoints.filter((area): area is string => typeof area === "string" && area in WAYPOINT_AREAS).slice(0, 64)
+      ? saved.discoveredWaypoints.filter((area): area is string => typeof area === "string" && CAMPAIGN_AREA_NAMES.has(area)).slice(0, 64)
       : [];
     const startingStats = this.classStartingStats[savedClass] ?? this.classStartingStats["amazon"];
     this.lobbyRunId = typeof saved.runId === "string" && saved.runId ? saved.runId : createRunId();
@@ -7624,7 +7975,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.zonePortalOpen = false;
     this.campaignVictory = false;
     // A saved journey remembers the difficulty it was started at, alongside any
-    // difficulty finished in this browser before it.
+    // difficulty finished on this account before it.
+    this.syncCompletedDifficulties();
     const savedCompletions: unknown[] = Array.isArray(saved.completedDifficulties) ? saved.completedDifficulties : [];
     this.completedDifficulties = D2_DIFFICULTY_ORDER.filter(
       (id) => this.completedDifficulties.includes(id) || savedCompletions.includes(id),
@@ -7691,6 +8043,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
             facingY: numberValue(enemy["facingY"], 1, -1, 1),
             x: numberValue(enemy["x"], 250, -40, this.arenaW + 40),
             y: numberValue(enemy["y"], 250, -40, this.arenaH + 40),
+            ...(savedInnerSightMark(enemy) ?? {}),
           hp: numberValue(enemy["hp"], 1, 0, 1_000_000),
           maxHp: numberValue(enemy["maxHp"], 1, 1, 1_000_000),
           speed: numberValue(enemy["speed"], 80, 0, 10_000),
@@ -7988,6 +8341,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         sanctuaryBonuses: this.sanctuaryBonuses,
         sanctuaryStash: this.sanctuaryStash,
         characterProfiles: this.characterProfiles,
+        completedDifficulties: [...this.completedDifficulties],
         run,
       } satisfies D2SurvivorsSave);
       // Device copy is a cache; queue the account save as the real one.
@@ -8174,6 +8528,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   /** Nightmare opens once Normal is beaten, Hell once Nightmare is. */
   difficultyUnlocked(id: D2Difficulty): boolean {
+    this.syncCompletedDifficulties();
     const index = D2_DIFFICULTY_ORDER.indexOf(id);
     return index <= 0 || this.completedDifficulties.includes(D2_DIFFICULTY_ORDER[index - 1]);
   }
@@ -8190,10 +8545,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   /** Record a beaten difficulty and say what it opened, once. */
   private markDifficultyCompleted(): string {
+    this.syncCompletedDifficulties();
     if (!this.completedDifficulties.includes(this.difficulty)) {
       this.completedDifficulties = [...this.completedDifficulties, this.difficulty];
       try {
-        window.localStorage.setItem(D2_COMPLETED_DIFFICULTIES_KEY, JSON.stringify(this.completedDifficulties));
+        window.localStorage.setItem(
+          completedDifficultiesKey(this.accountUserId()),
+          JSON.stringify(this.completedDifficulties),
+        );
       } catch {
         // Storage can be blocked; the unlock then lasts only for this session.
       }
@@ -8212,9 +8571,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    */
   private showBaalVictory(): void {
     const unlocked = this.markDifficultyCompleted();
+    const title = D2_DIFFICULTIES[this.difficulty].title(this.selectedClass);
+    // The title belongs to the hero, not to this run's victory panel: it is
+    // written onto the character so the roster and the lobby keep it after the
+    // journey ends.
+    this.grantCharacterTitle(title);
     this.baalVictory = {
       name: this.getCharacterName(),
-      title: D2_DIFFICULTIES[this.difficulty].title(this.selectedClass),
+      title,
       difficulty: D2_DIFFICULTIES[this.difficulty].name,
       unlocked,
     };
@@ -8231,6 +8595,25 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.persistRunProgress(true);
     this.draw();
+  }
+
+  /**
+   * Where the cast flash sits. The overlay hangs one hero-height above the feet,
+   * the same way it hangs one monster-height above a monster's feet, so it reads
+   * over the caster's head instead of over their chest when the camera zooms.
+   */
+  private sightCastPlacement(): { point: { x: number; y: number }; size: number } | null {
+    const size = this.playerScreenHeight();
+    if (size <= 0) return null;
+    return { point: this.projectArenaPoint(this.playerX, this.playerY), size };
+  }
+
+  /** Writes a name earned from Baal onto the hero who earned it. */
+  private grantCharacterTitle(title: string): void {
+    const character = this.activeCharacter;
+    if (!character || !title || character.title === title) return;
+    character.title = title;
+    character.updatedAt = Date.now();
   }
 
   /** The congratulations panel's way out: the run is over, back to the roster. */
@@ -11810,6 +12193,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.updateHoveredEnemy(event);
       this.updateHoveredGroundPickup(event);
       this.updateHoveredPortal(event);
+      this.updateHoveredWaypoint(event);
       // A held left button keeps re-aiming the walk at the cursor instead of
       // walking to the first spot it was pressed on.
       const cursor = this.arenaWorldPointAt(event.clientX, event.clientY);
@@ -11832,6 +12216,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.hoveredEnemy = null;
     this.hoveredGroundPickup = null;
     this.hoveredPortal = null;
+    this.hoveredWaypoint = null;
     // A named monster stays named while the pointer leaves the arena, so the
     // chase survives a cursor that runs past the battlefield's edge.
     this.heldWhirlwindGround = null;
@@ -16176,7 +16561,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   get basicAttackPickerHint(): string {
     return this.basicAttackPickerSlot === "secondary"
       ? "Casts the chosen spell when the right mouse button attacks. Press F1-F8 on a spell to bind it to that key; the key then casts it and leaves it on the right button."
-      : "Casts the chosen spell instead of the weapon attack whenever it is recharged and castable. Press F1-F8 on a spell to bind it to that key; the key then casts it and leaves it on the left button.";
+      : "Casts the chosen spell instead of the weapon attack whenever it is recharged and castable. Press F1-F8 on a spell to bind it to that key; the key then casts it and keeps it on the left button, and fills an empty right button so a right click casts it too.";
   }
 
   /** The spell the open picker would mark as selected. */
@@ -16308,6 +16693,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.clearClickMoveCommands();
     if (this.equipAttackSlotSpell(hand, skill)) {
       this.announceAttackSlot(`${skill ?? this.basicAttackName} on ${hand === "secondary" ? "right" : "left"} click`);
+    }
+    // A hotkey bound from the left cell used to leave the right button empty, so
+    // the spell that fired on F1-F8 never answered the right mouse button and a
+    // right click fell back to the weapon swing. Fill an empty right slot with
+    // the hotkey's spell; a spell the player put there deliberately is kept.
+    if (skill && hand === "basic" && !this.secondaryAttackSpell) {
+      this.equipAttackSlotSpell("secondary", skill);
     }
     if (!skill) {
       this.attackTowardPoint(point.x, point.y);
@@ -16527,8 +16919,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (skill === "Inner Sight") {
         this.castInnerSight(rank);
       } else {
-        this.slowMissilesRemaining = SLOW_MISSILES_SECONDS_BY_RANK[steps];
-        this.markSlowMissiles(this.slowMissilesRemaining);
+        this.markSlowMissiles(SLOW_MISSILES_SECONDS_BY_RANK[steps]);
         this.sightCastArt = "slowMissiles";
         this.sightCastUntil = this.runTime + SIGHT_CAST_OVERLAY_SECONDS;
         this.floatingTexts.push({ x: this.playerX, y: this.playerY - 46, text: "SLOW MISSILES", color: "#bfe9ff", life: 1.2 });
@@ -21000,7 +21391,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const dx = projectile.targetX - projectile.x;
       const dy = projectile.targetY - projectile.y;
       const distance = Math.hypot(dx, dy);
-      const slowed = projectile.targetPlayer && projectile.source && this.slowMissilesRemaining > 0
+      // Slow Missiles curses monsters, not missiles: a shot is slowed only
+      // while the monster that fired it still carries the mark, which is also
+      // exactly the monster the swirl is drawn over.
+      const slowed = projectile.targetPlayer && projectile.source
+        && (projectile.source.slowMissilesRemaining ?? 0) > 0
         ? SLOW_MISSILES_FACTOR : 1;
       const step = projectile.speed * seconds * slowed / this.worldZoom;
       const travel = Math.min(step, distance);
@@ -22329,6 +22724,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.ownedSkills = [];
       this.skillLevels = {};
       this.loadCharacterProfile(character.classId, 0);
+      // A hero who played before still shows the sheet their points bought.
+      this.applyCarriedProgress(character.classId);
       this.runActive = false;
     }
   }
@@ -22514,6 +22911,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // it is Jab - a real tree skill, so seeding a rank here would hand her a
     // pre-bought point in it.
     this.skillLevels = {};
+    // Skill and attribute points are permanent for the hero: the new journey opens
+    // the sheet the last one closed, spent points and learned ranks included.
+    this.applyCarriedProgress();
     this.enemies = [];
     this.lastAttackedTarget = null;
     // The area opens at full strength instead of trickling waves in.
@@ -23721,6 +24121,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   private shiftWorldBy(dx: number, dy: number, airborne = false): void {
     if (!dx && !dy) return;
+    // An area's exit mouth is a door into the next area: walking into it is how
+    // one zone becomes the next, with no portal and no menu in between.
+    if (!airborne && this.crossCampaignExitMouth(dx, dy)) return;
     const chunkWidth = this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE;
     const chunkHeight = this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE;
     if (this.campaignWorldWalkable()) {
@@ -27590,7 +27993,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       // marked monster disappears as soon as the spell's duration is up.
       if ((enemy.innerSightRemaining ?? 0) > 0) {
         enemy.innerSightRemaining = Math.max(0, (enemy.innerSightRemaining ?? 0) - elapsedSeconds);
-        if (enemy.innerSightRemaining === 0) enemy.innerSightRemaining = undefined;
+        if (enemy.innerSightRemaining === 0) {
+          enemy.innerSightRemaining = undefined;
+          // The strip lasts exactly as long as the mark that carries it.
+          enemy.innerSightDefense = undefined;
+        }
       }
       if ((enemy.slowMissilesRemaining ?? 0) > 0) {
         enemy.slowMissilesRemaining = Math.max(0, (enemy.slowMissilesRemaining ?? 0) - elapsedSeconds);
@@ -33620,8 +34027,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, INNER_SIGHT_RADIUS + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > INNER_SIGHT_RADIUS + enemy.r) continue;
-      enemy.innerSightRemaining = Math.max(enemy.innerSightRemaining ?? 0, seconds);
-      enemy.innerSightDefense = defense;
+      // A higher-rank mark holds: a weaker recast on a monster that is still
+      // lit neither shortens its time nor weakens its Defense strip.
+      if (seconds >= (enemy.innerSightRemaining ?? 0)) {
+        enemy.innerSightRemaining = seconds;
+        enemy.innerSightDefense = defense;
+      }
       marked += 1;
     }
     this.sightCastArt = "innerSight";
@@ -35856,8 +36267,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   /** Fills an area's garrison to full strength without ever exceeding it. */
   private populateAreaGarrison(): void {
-    // The Rogue Encampment is the act's town: it is meant to be walked through
-    // without a garrison, the way the camp is in Diablo II.
+    // Every act's town is meant to be walked through without a garrison, the way
+    // the camps are in Diablo II.
     if (this.currentArea?.safe) return;
     const population = this.areaMonsterPopulation();
     let standing = this.enemies.filter((enemy) => !enemy.summonType && !enemy.eggProxy && enemy.hp > 0).length;
@@ -35879,6 +36290,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // Guests fight the host's roster: spawning their own waves would put
     // different monsters on each screen.
     if (!this.coopIsHost && this.coopZone) return;
+    // A town is not fought in: no garrison regrows there, and neither an act
+    // boss nor a super unique arrives while the hero stands in the camp.
+    if (this.currentArea?.safe) return;
     const act5MinionPhaseEnded = this.currentAct === 5 && this.actTime >= ACT5_BAAL_WAVE_END_SECONDS;
     if (!this.actBossSpawned && this.actTime >= (this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS)) {
       this.spawnAcc = 0;
@@ -36080,6 +36494,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       window.clearTimeout(this.heroSpeechTimer);
       this.heroSpeechTimer = null;
     }
+    if (this.zoneTitleTimer !== null) {
+      window.clearTimeout(this.zoneTitleTimer);
+      this.zoneTitleTimer = null;
+    }
     this.heroSpeech = null;
     this.heroVoiceAudio?.pause();
   }
@@ -36165,6 +36583,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // the hero's new position.
     if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
     this.floatingTexts = [{ x: this.playerX, y: this.playerY - 48, text: `ENTERING ${this.currentActDetails.name.toUpperCase()}`, color: "#ffd27a", life: 2.5 }];
+    this.announceZoneEntry();
     this.persistRunProgress(true);
     this.draw();
     this.renderCharacter();
@@ -37941,6 +38360,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   endRun(victory: boolean): void {
     if (!this.runActive) return;
     if (!victory && this.consumeRejuvenationPotion()) return;
+    // A death is a setback, not the end of the run: Diablo II brings a fallen
+    // hero back in the town of the act they fell in, so the act is theirs to run
+    // again instead of the run being over. A co-op session keeps the old rule,
+    // because the host's zone owns the shared battlefield, not this screen.
+    if (!victory && !this.coopZone && this.respawnInActTown()) return;
     this.runActive = false;
     // Keep the dead character's class-scoped pack intact for their next run.
     this.saveCharacterProfile(this.selectedClass);
@@ -37978,6 +38402,102 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.closeSkillTree();
       void this.openLobby();
     }
+  }
+
+  /**
+   * Return a fallen hero to the town of the act they died in, alive and ready,
+   * with the act's own clock reset to its first area so the run goes on. False
+   * for an act with no town (the cow level and the Pandemonium event), where the
+   * death still ends the run the way every death used to.
+   */
+  private respawnInActTown(): boolean {
+    const areas = this.currentActDetails.areas ?? [];
+    const townIndex = areas.findIndex((area) => area.safe);
+    if (townIndex < 0) return false;
+    this.deathCount += 1;
+    this.deathRecovery = false;
+    this.trackUserEvent(
+      "d2survivors_death",
+      `Died as the ${this.selectedClassName} in Act ${this.currentAct} after ${Math.floor(this.runTime)} seconds`,
+    );
+    // Everything the hero left lying or burning in the area they fell in stays
+    // behind: the drops, the eggs, the ground fire and the missiles in flight.
+    this.itemDrops = [];
+    this.goldDrops = [];
+    this.potionDrops = [];
+    this.chests = [];
+    this.maggotEggs.length = 0;
+    this.attackProjectiles = [];
+    this.poisonClouds.length = 0;
+    this.blazeFirePatches.length = 0;
+    this.firestormTrails.length = 0;
+    this.pendingDamage.clear();
+    this.pendingDamageTimer = 0;
+    this.clearPlayerPoison();
+    // Death ends every timed blessing the hero carried.
+    this.thunderStormRemaining = 0;
+    this.thunderStormStrikes.length = 0;
+    this.thunderStormStrikeTimer = 0;
+    this.hurricaneRemaining = 0;
+    this.hurricaneTickRemaining = 0;
+    this.blazeRemaining = 0;
+    this.blazeDropRemaining = 0;
+    this.blazeDamagePerTick = 0;
+    this.energyShieldRemaining = 0;
+    this.energyShieldAbsorbPercent = 0;
+    this.cycloneArmorAbsorptionRemaining = 0;
+    this.coldArmorSkill = null;
+    this.coldArmorRemaining = 0;
+    this.enchantRemaining = 0;
+    this.enchantFireDamage = 0;
+    this.enchantAttackRatingPercent = 0;
+    // The act restarts at its town: every area ahead is run again, so the town is
+    // the first slot of the act clock and the boss waits for its own area.
+    this.currentAreaIndex = townIndex;
+    this.actTime = 0;
+    this.actBossSpawned = false;
+    this.miniBossSpawned = false;
+    this.areaSuperUniquesSpawned.clear();
+    this.pendingCampaignAreaIndex = null;
+    this.actTransitionReady = false;
+    this.actPortalOpen = false;
+    this.zonePortalOpen = false;
+    // No order or held button survives the respawn.
+    this.heldAttackTarget = null;
+    this.heldMouseButton = null;
+    this.heldGroundSteer = false;
+    this.heldBeltPotionSlot = null;
+    this.clearClickMoveCommands();
+    this.playerFrozenRemaining = 0;
+    this.playerLeapRemaining = 0;
+    this.playerChargeRemaining = 0;
+    this.attackCooldown = 0;
+    this.playerAttackLockRemaining = 0;
+    this.attackAnimationLockRemaining = 0;
+    this.playerX = this.arenaW / 2;
+    this.playerY = this.arenaH / 2;
+    this.playerHp = this.effectivePlayerMaxHp;
+    this.playerMana = this.effectivePlayerMaxMana;
+    this.spawnAcc = 0;
+    this.lastAttackedTarget = null;
+    // The town's own map takes over, and its garrison replaces the monsters of
+    // the area the hero died in.
+    this.switchCampaignWorld();
+    this.centerPlayerOnCampaignWorld();
+    this.campaignWorldPendingCentre = true;
+    this.resetAreaGarrison();
+    this.hasSavedRun = true;
+    this.saveStatus = `Returned to ${areas[townIndex].name}.`;
+    this.floatingTexts = [{
+      x: this.playerX, y: this.playerY - 48,
+      text: `YOU DIED \u00b7 RETURNED TO ${areas[townIndex].name.toUpperCase()}`,
+      color: "#ff9a86", life: 3,
+    }];
+    this.speakHeroVoice(AREA_VOICE_EVENTS[areas[townIndex].name]);
+    this.announceZoneEntry();
+    this.persistRunProgress(true);
+    this.draw();
+    return true;
   }
 
   /** A point may only go into a skill the class tree has unlocked right now. */
@@ -38202,7 +38722,6 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     ctx.restore();
     if (hasAreaBackdrop) this.drawCampaignAreaBackdrop(ctx, areaBackdrop!, tileWidth);
-    if (act.act === 1 && !hasAreaBackdrop) this.drawAct1BuildingAndDoor(ctx);
     if (!this.areaTileBitmaps(this.currentArea).length) {
       const tile = CAMPAIGN_TILE_WORLD_SIZE;
       const first = this.projectArenaPoint(0, 0);
@@ -38329,6 +38848,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         draw: () => this.drawCampaignWorldWallSlice(ctx, wall),
       });
     }
+    // The area's waypoint stands on the map like a wall piece: depth-sorted by
+    // its own ground point so the hero can walk behind its stone.
+    const waypointPoint = this.currentWaypointPoint();
+    if (waypointPoint) {
+      const projected = this.projectArenaPoint(waypointPoint.x, waypointPoint.y);
+      if (this.isArenaPointOnScreen(projected, DRAW_CULL_MARGIN)) {
+        drawOrder.push({
+          depth: projected.y,
+          order: 0.4,
+          draw: () => this.drawWaypoint(ctx, waypointPoint),
+        });
+      }
+    }
     for (const projectile of this.attackProjectiles) {
       if (projectile.fireWall) {
         const point = this.projectArenaPoint(projectile.x, projectile.y);
@@ -38405,11 +38937,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const playerPoint = this.projectArenaPoint(this.playerX, this.playerY);
       drawOrder.push({ depth: playerPoint.y, order: 0.55, draw: () => this.drawDruidForm(ctx) });
     }
-    if (this.sightCastArt && this.runTime < this.sightCastUntil) {
+    const sightCast = this.sightCastArt && this.runTime < this.sightCastUntil
+      ? this.sightCastPlacement() : null;
+    if (sightCast) {
       // Inner Sight and Slow Missiles flash over the hero's head as they land.
-      const sightPoint = this.projectArenaPoint(this.playerX, this.playerY);
+      const { point: sightPoint, size: sightSize } = sightCast;
       const sightArt = this.sightCastArt;
-      const sightSize = 130;
       drawOrder.push({
         depth: sightPoint.y,
         order: 0.6,
@@ -38508,7 +39041,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ctx.textAlign = "center";
       ctx.fillText(floatingText.text, point.x, point.y);
     }
-    if (this.runActive && this.enemies.length === 0 && !this.actBossSpawned) {
+    if (this.monstersApproaching) {
       ctx.save();
       ctx.fillStyle = "#d4c49b";
       ctx.textAlign = "center";
@@ -38519,6 +39052,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
     // The player is rendered as a lit FBX model on the transparent WebGL overlay.
 
+  }
+
+  /** The "monsters approaching" line belongs on the field, never in a town. */
+  get monstersApproaching(): boolean {
+    return this.runActive && !this.currentArea.safe && this.enemies.length === 0 && !this.actBossSpawned;
   }
 
   /** Cached layer the unlit-area shade is built on so it can be cut locally. */
@@ -41759,6 +42297,8 @@ interface D2Character {
   name: string;
   classId: string;
   level: number;
+  /** The name Baal's defeat earned this hero, if any. */
+  title?: string;
   updatedAt: number;
   /** Everything the hero carries: level, attributes, skills, gear and world. */
   run: D2SavedRun | null;
@@ -41773,6 +42313,8 @@ interface D2SurvivorsSave {
   sanctuaryBonuses?: { maxLife?: number; attackDamage?: number };
   sanctuaryStash?: unknown[];
   characterProfiles?: Record<string, unknown>;
+  /** Difficulties cleared on this account, so the ladder follows the player. */
+  completedDifficulties?: string[];
   run: D2SavedRun | null;
 }
 
@@ -41781,6 +42323,21 @@ interface D2CharacterProfile {
   inventory: Array<D2InventoryItem | null>;
   equipment: Record<PaperdollSlot, D2InventoryItem | null>;
   beltSlots: Array<{ kind: BeltPotionKind | null }>;
+  /** The hero's permanent sheet: levels, points and everything points bought. */
+  progress?: D2CharacterProgress;
+}
+
+/**
+ * Skill and attribute progress belongs to the hero rather than to the run, so it
+ * survives every death, every act and every new journey they set out on.
+ */
+interface D2CharacterProgress {
+  level: number;
+  xp: number;
+  skillPoints: number;
+  spentAttributes: [number, number, number, number];
+  ownedSkills: string[];
+  skillLevels: Record<string, number>;
 }
 
 interface D2SavedRun {
@@ -41874,7 +42431,8 @@ function sanitizeCharacter(value: unknown): D2Character | null {
     : 1;
   const updatedAt = typeof value["updatedAt"] === "number" && Number.isFinite(value["updatedAt"]) ? value["updatedAt"] : 0;
   const run = isRecord(value["run"]) ? value["run"] as unknown as D2SavedRun : null;
-  return { id, name, classId, level, updatedAt, run };
+  const title = typeof value["title"] === "string" ? value["title"].trim().slice(0, 24) : "";
+  return title ? { id, name, classId, level, title, updatedAt, run } : { id, name, classId, level, updatedAt, run };
 }
 
 function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterProfile | null {
@@ -41908,7 +42466,37 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
       ? slot["kind"] : null;
     return { kind };
   });
-  return { gold, inventory, equipment, beltSlots };
+  const progress = sanitizeCharacterProgress(value["progress"]);
+  return progress ? { gold, inventory, equipment, beltSlots, progress } : { gold, inventory, equipment, beltSlots };
+}
+
+/** A saved sheet: whole numbers only, and never more ranks than the tree allows. */
+function sanitizeCharacterProgress(value: unknown): D2CharacterProgress | undefined {
+  if (!isRecord(value)) return undefined;
+  const whole = (raw: unknown, min: number, max: number, fallback: number): number =>
+    typeof raw === "number" && Number.isFinite(raw) ? Math.floor(Math.max(min, Math.min(max, raw))) : fallback;
+  const rawAttributes = Array.isArray(value["spentAttributes"]) ? value["spentAttributes"] : [];
+  const spentAttributes: [number, number, number, number] = [0, 1, 2, 3].map(
+    (index) => whole(rawAttributes[index], 0, 10000, 0),
+  ) as [number, number, number, number];
+  const ownedSkills = Array.isArray(value["ownedSkills"])
+    ? value["ownedSkills"].filter((name): name is string => typeof name === "string" && name.length > 0).slice(0, 100)
+    : [];
+  const skillLevels: Record<string, number> = {};
+  if (isRecord(value["skillLevels"])) {
+    for (const [name, rank] of Object.entries(value["skillLevels"])) {
+      if (typeof rank !== "number" || !Number.isFinite(rank)) continue;
+      skillLevels[name] = whole(rank, 1, 20, 1);
+    }
+  }
+  return {
+    level: whole(value["level"], 1, 10000, 1),
+    xp: whole(value["xp"], 0, 1_000_000_000, 0),
+    skillPoints: whole(value["skillPoints"], 0, 10000, 0),
+    spentAttributes,
+    ownedSkills,
+    skillLevels,
+  };
 }
 
 function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
