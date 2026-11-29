@@ -3746,7 +3746,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("follows the Combat Masteries tables for damage, attack and critical strike", () => {
     component.selectedClass = "barbarian";
     component.skillLevels = {
-      "Blade Mastery": 20, "Axe Mastery": 5, "Polearm Mastery": 1, "Spear Mastery": 1,
+      "Sword Mastery": 20, "Axe Mastery": 5, "Polearm Mastery": 1, "Spear Mastery": 1,
       "Throwing Mastery": 5, "Iron Skin": 3, "Increased Stamina": 5, "Increased Speed": 5,
       "Natural Resistance": 5,
     };
@@ -3766,9 +3766,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.activeWeaponMastery).toEqual({ skill: "Axe Mastery", rank: 5 });
     expect(component.criticalStrikeChance).toBeCloseTo(17 + 72 * 0.05);
 
-    // Daggers count for Blade Mastery after the remaster's rename.
+    // Daggers count for Sword Mastery.
     component.equipment.weapon = { name: "Dagger", baseName: "Dagger", slot: "weapon", stats: { damageMin: 1, damageMax: 1 } } as any;
-    expect(component.activeWeaponMastery).toEqual({ skill: "Blade Mastery", rank: 20 });
+    expect(component.activeWeaponMastery).toEqual({ skill: "Sword Mastery", rank: 20 });
     expect(component.weaponMasteryDamagePercent).toBe(123);
 
     // Iron Skin's permanent Defense feeds the same dodge roll as Shout.

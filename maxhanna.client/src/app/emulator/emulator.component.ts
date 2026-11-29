@@ -859,12 +859,14 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
       // Dreamcast (Flycast)
       case 'flycast':
       case 'dreamcast':
-        return '/assets/emulatorjs/data/cores/NAOMI.zip';
-      // return '/assets/emulatorjs/data/cores/FLYCAST.zip';
+        return "/assets/emulatorjs/data/cores/FLYCAST.zip";
+        //return '/assets/emulatorjs/data/cores/NAOMI.zip';
+      
 
       // Dreamcast (Naomi)
       case 'naomi':
-        return '/assets/emulatorjs/data/cores/NAOMI.zip';
+        return "/assets/emulatorjs/data/cores/FLYCAST.zip";
+        //return '/assets/emulatorjs/data/cores/NAOMI.zip';
 
       // Atari 7800 (ProSystem)
       case 'prosystem':

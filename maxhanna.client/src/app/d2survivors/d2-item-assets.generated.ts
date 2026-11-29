@@ -3404,7 +3404,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "10% Slower Stamina Drain",
     "+20% Increased Attack Speed",
     "+140% Enhanced Damage",
-    "+4 to Blade Mastery",
+    "+4 to Sword Mastery",
     "+3 to Whirlwind",
     "+30 Durability",
     "+20% Faster Run/Walk"

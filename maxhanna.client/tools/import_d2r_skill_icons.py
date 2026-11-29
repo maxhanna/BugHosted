@@ -46,13 +46,9 @@ CLASS_SHEETS = {
 # another. Keyed by the game's label, valued with the name used here.
 PROJECT_SKILL_NAMES = {
     "Raise Skeletal Mage": "Skeletal Mage",
-}
-
-# Icons whose file name is older than a rename, so re-running this tool does not
-# churn the shipped art: the barbarian's sword icon has always been the mastery
-# sheet, and the skill tree keeps the "Blade Mastery" name the remaster shows.
-FILE_SLUG_OVERRIDES = {
-    "Blade Mastery": "sword-mastery",
+    # The remaster renamed Diablo II's Sword Mastery to Blade Mastery; this
+    # project keeps the original name, which also slugs to the shipped icon.
+    "Blade Mastery": "Sword Mastery",
 }
 
 
@@ -149,7 +145,7 @@ def main() -> None:
         "export const D2_SKILL_ICON_PATHS: Readonly<Record<string, string>> = {",
     ]
     for _class_id, name, folder, frame in icons:
-        relative = Path(folder) / f"{FILE_SLUG_OVERRIDES.get(name, slug(name))}.webp"
+        relative = Path(folder) / f"{slug(name)}.webp"
         output = ASSET_ROOT / relative
         output.parent.mkdir(parents=True, exist_ok=True)
         frame.save(output, "WEBP", quality=92, method=6)

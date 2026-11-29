@@ -2095,7 +2095,7 @@ const SKILL_MISSILE_OVERLAYS: Record<string, string> = {
   "Spirit of Barbs": "85",
   "Stun": "96",
   "Summon Resist": "",
-  "Blade Mastery": "",
+  "Sword Mastery": "",
   "Taunt": "97",
   "Telekinesis": "61",
   "Thorns": "72",
@@ -7339,14 +7339,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return { kind: kind === "health" || kind === "mana" || kind === "rejuvenation" ? kind : null };
     });
     this.normalizeBeltSlots();
-    // D2R's Blade Mastery was Sword Mastery before the remaster; carry the old
-    // name across so a saved barbarian keeps the ranks.
+    // D2R calls Sword Mastery "Blade Mastery"; carry saves made under the
+    // remaster's name back across so a barbarian keeps the ranks.
     if (Array.isArray(saved.ownedSkills)) {
-      saved.ownedSkills = saved.ownedSkills.map((name: string) => name === "Sword Mastery" ? "Blade Mastery" : name);
+      saved.ownedSkills = saved.ownedSkills.map((name: string) => name === "Blade Mastery" ? "Sword Mastery" : name);
     }
-    if (isRecord(saved.skillLevels) && "Sword Mastery" in saved.skillLevels) {
-      saved.skillLevels["Blade Mastery"] = saved.skillLevels["Sword Mastery"];
-      delete saved.skillLevels["Sword Mastery"];
+    if (isRecord(saved.skillLevels) && "Blade Mastery" in saved.skillLevels) {
+      saved.skillLevels["Sword Mastery"] = saved.skillLevels["Blade Mastery"];
+      delete saved.skillLevels["Blade Mastery"];
     }
     const classSkills = new Set(getClassSkills(savedClass).map((definition) => definition.name));
     this.ownedSkills = Array.isArray(saved.ownedSkills)
@@ -12474,7 +12474,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return rank > 0 ? [this.statTooltipLine(`Weapon Mastery rank ${rank}`, `+${rank}`)] : [];
     }
 
-    const masteries = ["Blade Mastery", "Axe Mastery", "Mace Mastery", "Polearm Mastery", "Spear Mastery", "Throwing Mastery"];
+    const masteries = ["Sword Mastery", "Axe Mastery", "Mace Mastery", "Polearm Mastery", "Spear Mastery", "Throwing Mastery"];
     const equippedWeapons = [this.equipment.weapon, this.equipment.shield?.slot === "weapon" ? this.equipment.shield : null]
       .filter((item): item is D2InventoryItem => !!item);
     if (equippedWeapons.length === 0) {
@@ -14364,8 +14364,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   private weaponMasteryForName(name: string): { weaponLabel: string; pattern: RegExp } | undefined {
     if (name === "Axe Mastery") return { weaponLabel: "axe", pattern: /(?:^| )(?:hand )?axe(?:$| )/ };
-    if (name === "Blade Mastery" || name === "Sword Mastery") {
-      // D2R renamed Sword Mastery to Blade Mastery and lets daggers count too.
+    if (name === "Sword Mastery" || name === "Blade Mastery") {
+      // Swords and daggers both count. "Blade Mastery" is D2R's name for this
+      // skill and still arrives from saves made before the rename.
       return { weaponLabel: "sword or dagger", pattern: /sword|dagger|dirk|kris|blade/ };
     }
     if (name === "Mace Mastery") return { weaponLabel: "mace, club, hammer, scepter, or wand", pattern: /mace|club|hammer|scepter|wand|flail|morning star|maul|staff/ };
@@ -14936,7 +14937,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     let best: { skill: string; rank: number } | null = null;
     for (const item of equippedWeapons) {
       const name = `${item.baseName ?? ""} ${item.name}`.toLowerCase();
-      for (const mastery of ["Blade Mastery", "Axe Mastery", "Mace Mastery", "Polearm Mastery", "Spear Mastery", "Throwing Mastery"]) {
+      for (const mastery of ["Sword Mastery", "Axe Mastery", "Mace Mastery", "Polearm Mastery", "Spear Mastery", "Throwing Mastery"]) {
         if (!this.weaponMasteryForName(mastery)?.pattern.test(name)) continue;
         const rank = this.skillLevels[mastery] ?? 0;
         if (rank > 0 && (!best || rank > best.rank)) best = { skill: mastery, rank };
@@ -41749,7 +41750,7 @@ const UPGRADE_DESCRIPTIONS: Record<string, string> = {
   "Arcane Focus": "Increases maximum mana.",
   "Weapon Mastery": "Basic attacks deal additional damage.",
   "Axe Mastery": "+28% damage and a 5%+ critical strike while an axe is in hand; every rank adds 5% damage, 8% attack and more critical strike.",
-  "Blade Mastery": "Swords and daggers hit for +28% damage and gain a 5%+ critical strike, growing every rank.",
+  "Sword Mastery": "Swords and daggers hit for +28% damage and gain a 5%+ critical strike, growing every rank.",
   "Mace Mastery": "Maces, clubs, hammers, scepters, wands and staves gain +28% damage and a critical strike that grows with rank.",
   "Polearm Mastery": "Polearms gain +28% damage and a slightly higher attack bonus than the other masteries.",
   "Spear Mastery": "Spears and javelins gain +28% damage and the long-weapon attack bonus.",
