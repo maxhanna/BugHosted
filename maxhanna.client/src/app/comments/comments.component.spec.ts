@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
+import { LocationLinksPipe } from '../location-links.pipe';
 import { CommentsComponent } from './comments.component';
 
 describe('CommentsComponent', () => {
@@ -8,7 +9,7 @@ describe('CommentsComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [CommentsComponent]
+      declarations: [CommentsComponent, LocationLinksPipe]
     })
     .compileComponents();
     

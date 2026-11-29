@@ -189,7 +189,9 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
   isLoading = false;
   minDate: Date = new Date(0);
   maxDate: Date = new Date();
-  dateFilterValue: number = 100;
+  /** The two knobs of the story date-range bar: percent of the timeline, 0 = oldest. */
+  dateFilterStart = 0;
+  dateFilterEnd = 100;
   filteredStories: Story[] = [];
   showStoriesPins = true;
   showNewsPins = true;
@@ -240,6 +242,20 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.customPings = Array.isArray(value) ? value : [];
   }
   @Input() arcs: Arc[] = [];
+
+  /**
+   * A place to open on, handed over when a post's location link opens the globe.
+   * The globe may not be built yet when it arrives — and its own "centre on my
+   * location" runs during init — so the request waits until the view is up.
+   */
+  @Input() set focusLocation(value: { lat: number; lon: number; label?: string } | null | undefined) {
+    if (!value || !Number.isFinite(value.lat) || !Number.isFinite(value.lon)) return;
+    this.pendingFocus = { lat: value.lat, lon: value.lon, label: value.label };
+    if (this.viewReady) this.applyPendingFocus();
+  }
+  private pendingFocus: { lat: number; lon: number; label?: string } | null = null;
+  private viewReady = false;
+
   @Input() inputtedParentRef: any;
   @Output() isLoadingEvent = new EventEmitter<boolean>();
   @Output() pingClicked = new EventEmitter<GlobePing>();
@@ -286,7 +302,9 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
   /** Text search over a post's text, its author and where it was written. */
   storyKeywordFilter = '';
   commentKeywordFilter = '';
-  commentDateFilterValue: number = 100;
+  /** The two knobs of the comment date-range bar. */
+  commentDateFilterStart = 0;
+  commentDateFilterEnd = 100;
   minCommentDate: Date | null = null;
   maxCommentDate: Date | null = null;
   newsPins: NewsPin[] = [];
@@ -433,6 +451,24 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.bindMouseEvents();
     this.bindTouchEvents();
     this.ngZone.runOutsideAngular(() => this.loop());
+    this.viewReady = true;
+    this.applyPendingFocus();
+  }
+
+  /** Centres on the place a post named, once the globe can be moved. */
+  private applyPendingFocus(): void {
+    const focus = this.pendingFocus;
+    if (!focus) return;
+    this.pendingFocus = null;
+    this.focusPing({
+      id: `focus:${focus.lat},${focus.lon}`,
+      lat: focus.lat,
+      lon: focus.lon,
+      label: focus.label || `${focus.lat.toFixed(2)}°, ${focus.lon.toFixed(2)}°`,
+      zoom: 82,
+      source: 'custom',
+      data: { type: 'custom' },
+    });
   }
 
   ngOnDestroy(): void {
@@ -1475,17 +1511,47 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     return this.CITY_COORDS_KEYS_CACHE;
   }
 
-  get dateFilterLabel(): string {
-    if (!this.minDate || !this.maxDate) return 'All time';
-    const totalMs = this.maxDate.getTime() - this.minDate.getTime();
-    const days = Math.ceil(totalMs / 86400000);
-    const filtered = Math.floor(days * (this.dateFilterValue / 100));
-    const start = new Date(this.maxDate.getTime() - filtered * 86400000);
-    return `${start.toLocaleDateString()} - ${this.maxDate.toLocaleDateString()}`;
+  /**
+   * The span a two-knob date filter currently covers, read as percentages of
+   * the timeline between the oldest and newest post. Null means "all time":
+   * nothing to filter against yet, or a single-day timeline.
+   */
+  private dateWindow(minDate: Date | null, maxDate: Date | null, startPercent: number, endPercent: number)
+    : { from: Date; to: Date } | null {
+    if (!minDate || !maxDate) return null;
+    const span = maxDate.getTime() - minDate.getTime();
+    if (span <= 0) return null;
+    const low = Math.max(0, Math.min(startPercent, endPercent));
+    const high = Math.min(100, Math.max(startPercent, endPercent));
+    return {
+      from: new Date(minDate.getTime() + span * (low / 100)),
+      to: new Date(minDate.getTime() + span * (high / 100)),
+    };
   }
 
-  onDateFilter(event: Event): void {
-    this.dateFilterValue = parseInt((event.target as HTMLInputElement).value, 10);
+  /** Reads one knob and keeps the two from crossing over each other. */
+  private readDateKnob(event: Event, knob: "start" | "end", start: number, end: number)
+    : { start: number; end: number } {
+    const input = event.target as HTMLInputElement;
+    const value = parseInt(input.value, 10);
+    if (!Number.isFinite(value)) return { start, end };
+    const nextStart = knob === "start" ? Math.min(value, end) : start;
+    const nextEnd = knob === "end" ? Math.max(value, start) : end;
+    // The knob that tried to cross is put back, so the two can meet but not swap.
+    input.value = String(knob === "start" ? nextStart : nextEnd);
+    return { start: nextStart, end: nextEnd };
+  }
+
+  get dateFilterLabel(): string {
+    const window = this.dateWindow(this.minDate, this.maxDate, this.dateFilterStart, this.dateFilterEnd);
+    if (!window) return 'All time';
+    return `${window.from.toLocaleDateString()} - ${window.to.toLocaleDateString()}`;
+  }
+
+  onDateRangeFilter(event: Event, knob: "start" | "end"): void {
+    const range = this.readDateKnob(event, knob, this.dateFilterStart, this.dateFilterEnd);
+    this.dateFilterStart = range.start;
+    this.dateFilterEnd = range.end;
     this.applyDateFilter();
   }
 
@@ -1499,12 +1565,10 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private applyDateFilter(): void {
     const stories = this.stories.filter(story => this.matchesStorySearch(story));
-    if (!this.minDate || !this.maxDate) { this.filteredStories = stories; return; }
-    const totalDays = (this.maxDate.getTime() - this.minDate.getTime()) / 86400000;
-    const cutoff = new Date(
-      this.maxDate.getTime() - totalDays * (this.dateFilterValue / 100) * 86400000
-    );
-    this.filteredStories = stories.filter(s => !s.date || s.date >= cutoff);
+    const window = this.dateWindow(this.minDate, this.maxDate, this.dateFilterStart, this.dateFilterEnd);
+    if (!window) { this.filteredStories = stories; return; }
+    this.filteredStories = stories.filter(story =>
+      !story.date || (story.date >= window.from && story.date <= window.to));
   }
 
   onStoryKeywordFilter(event: Event): void {
@@ -1527,25 +1591,25 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private applyCommentFilter(): void {
     const comments = this.locationComments.filter(comment => this.matchesCommentSearch(comment));
-    if (!this.minCommentDate || !this.maxCommentDate) { this.filteredComments = comments; return; }
-    const totalDays = (this.maxCommentDate.getTime() - this.minCommentDate.getTime()) / 86400000;
-    const cutoff = new Date(
-      this.maxCommentDate.getTime() - totalDays * (this.commentDateFilterValue / 100) * 86400000
-    );
-    this.filteredComments = comments.filter(comment => !comment.date || comment.date >= cutoff);
+    const window = this.dateWindow(
+      this.minCommentDate, this.maxCommentDate, this.commentDateFilterStart, this.commentDateFilterEnd);
+    if (!window) { this.filteredComments = comments; return; }
+    this.filteredComments = comments.filter(comment =>
+      !comment.date || (comment.date >= window.from && comment.date <= window.to));
   }
 
   get commentDateFilterLabel(): string {
-    if (!this.minCommentDate || !this.maxCommentDate) return 'All time';
-    const totalMs = this.maxCommentDate.getTime() - this.minCommentDate.getTime();
-    const days = Math.ceil(totalMs / 86400000);
-    const filtered = Math.floor(days * (this.commentDateFilterValue / 100));
-    const start = new Date(this.maxCommentDate.getTime() - filtered * 86400000);
-    return `${start.toLocaleDateString()} - ${this.maxCommentDate.toLocaleDateString()}`;
+    const window = this.dateWindow(
+      this.minCommentDate, this.maxCommentDate, this.commentDateFilterStart, this.commentDateFilterEnd);
+    if (!window) return 'All time';
+    return `${window.from.toLocaleDateString()} - ${window.to.toLocaleDateString()}`;
   }
 
-  onCommentDateFilter(event: Event): void {
-    this.commentDateFilterValue = parseInt((event.target as HTMLInputElement).value, 10);
+  onCommentDateRangeFilter(event: Event, knob: "start" | "end"): void {
+    const range = this.readDateKnob(
+      event, knob, this.commentDateFilterStart, this.commentDateFilterEnd);
+    this.commentDateFilterStart = range.start;
+    this.commentDateFilterEnd = range.end;
     this.applyCommentFilter();
   }
 

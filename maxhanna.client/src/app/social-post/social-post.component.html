@@ -262,7 +262,7 @@
   </div>
 
   <div class="xSmallFont">
-    Posted: {{ formatPostMetadata(optionStory) }}
+    Posted: <span [innerHtml]="formatPostMetadata(optionStory) | locationLinks"></span>
     <span [title]="optionStory.visibility | titlecase">({{getPostVisibilityIcon(optionStory.visibility)}})</span>
   </div>
 

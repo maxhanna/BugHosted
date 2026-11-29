@@ -1,4 +1,4 @@
-﻿import { Component, OnInit, ViewChild } from '@angular/core';
+﻿import { Component, Input, OnInit, ViewChild } from '@angular/core';
 import { ChildComponent } from '../child.component';
 import { GlobeComponent } from '../globe/globe.component';
 
@@ -11,6 +11,8 @@ import { GlobeComponent } from '../globe/globe.component';
 export class SigIntComponent extends ChildComponent implements OnInit {
   
   @ViewChild(GlobeComponent) globeComponent!: GlobeComponent; 
+  /** A place to show first, handed over when a post's location link opens this. */
+  @Input() focusLocation?: { lat: number; lon: number; label?: string };
   isMenuPanelOpen = false;
 
   constructor() {
@@ -32,6 +34,13 @@ export class SigIntComponent extends ChildComponent implements OnInit {
   closeMenuPanel() {
     this.isMenuPanelOpen = false;
     this.parentRef?.closeOverlay();
+  }
+
+  /** Already open: a new location link still has to move the globe to it. */
+  onReopen(inputs?: { focusLocation?: { lat: number; lon: number; label?: string } }) {
+    if (!inputs?.focusLocation) return;
+    this.focusLocation = inputs.focusLocation;
+    if (this.globeComponent) this.globeComponent.focusLocation = inputs.focusLocation;
   }
 
   isLoadingEventFired(isLoading: any) {

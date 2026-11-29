@@ -43,6 +43,7 @@ import { EnderComponent } from './ender/ender.component';
 import { BonesComponent } from './bones/bones.component';
 import { YoutubeVideo } from '../services/datacontracts/youtube';
 import { SigIntComponent } from './sig-int/sig-int.component';
+import { linkPlaceMentionsInText } from './globe/place-mentions';
 import { UserEventsComponent } from './user-events/user-events.component';
 import { PlanterComponent } from './planter/planter.component';
 import { WeaverComponent } from './weaver/weaver.component';
@@ -2435,6 +2436,14 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     const youtubeRegex =
       /(https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)([\w-]{11})|youtu\.be\/([\w-]{11}))(?:\S+)?)/g;
 
+    // Step 0: In a post's or a comment's text, the places it names open the
+    // globe centred on them. Chat, notes and recipes keep their plain text.
+    // This runs while inline links are still masked, so a place inside a link is
+    // left alone, and the URLs still in the text are masked for the same reason.
+    if (/^(storyText|commentText)/.test(`${component_id ?? ""}`)) {
+      text = this.linkPlaceNames(text);
+    }
+
     // Step 1: Temporarily replace YouTube links with placeholders
     text = text.replace(youtubeRegex, (match, url, videoId, shortVideoId) => {
       const id = videoId || shortVideoId;
@@ -2842,6 +2851,21 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     if (!url) return null;
     return this.fileService.parseYoutubeId(url);
   }
+  /**
+   * Wraps the place names in a post's text in globe links, leaving URLs (which
+   * are turned into anchors later) untouched by masking them for the pass.
+   */
+  private linkPlaceNames(text: string): string {
+    if (!text) return text;
+    const urls: string[] = [];
+    const masked = text.replace(/https?:\/\/\S+/gi, (url) => {
+      urls.push(url);
+      return `\u0000URL${urls.length - 1}\u0000`;
+    });
+    const linked = linkPlaceMentionsInText(masked);
+    return linked.replace(/\u0000URL(\d+)\u0000/g, (_match, index: string) => urls[Number(index)] ?? "");
+  }
+
   private isYoutubeVideoUrl(url: string): boolean {
     if (!this.isYoutubeUrl(url)) return false;
     return !!this.getYouTubeVideoId(url);
@@ -2873,6 +2897,43 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     } catch {
       /* Ignore malformed generated content. */
     }
+  }
+
+  /** A place named in post text: close what is open and show it on the globe. */
+  @HostListener("document:click", ["$event"])
+  onPlaceLinkClick(event: Event): void {
+    const target = event.target as HTMLElement | null;
+    const link = target?.closest<HTMLElement>(".globeLocationLink[data-lat]");
+    if (!link) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.openGlobeAt(
+      Number(link.dataset["lat"]),
+      Number(link.dataset["lon"]),
+      link.dataset["label"] || undefined,
+    );
+  }
+
+  /** Same link, reached from the keyboard. */
+  @HostListener("document:keydown.enter", ["$event"])
+  onPlaceLinkEnter(event: Event): void {
+    const target = event.target as HTMLElement | null;
+    const link = target?.closest<HTMLElement>(".globeLocationLink[data-lat]");
+    if (!link) return;
+    event.preventDefault();
+    this.openGlobeAt(
+      Number(link.dataset["lat"]),
+      Number(link.dataset["lon"]),
+      link.dataset["label"] || undefined,
+    );
+  }
+
+  /** Opens the globe centred on a place a post mentions. */
+  openGlobeAt(lat: number, lon: number, label?: string): void {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    void this.createComponent("SigInt", {
+      focusLocation: { lat, lon, label },
+    });
   }
 
   createComponentButtonClicked() {

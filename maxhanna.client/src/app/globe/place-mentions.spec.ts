@@ -1,4 +1,4 @@
-import { findPlaceMentions } from './place-mentions';
+import { findPlaceMentionSpans, findPlaceMentions, linkPlaceMentionsInText } from './place-mentions';
 
 describe('findPlaceMentions', () => {
   it('finds a country named in the middle of a sentence, ignoring case', () => {
@@ -36,6 +36,24 @@ describe('findPlaceMentions', () => {
 
   it('only matches whole words', () => {
     expect(findPlaceMentions('Mexican food and Brazilian music')).toEqual([]);
+  });
+
+  it('reports where the match sits so a link can wrap it', () => {
+    const text = 'I wanna go to Mexico';
+    const spans = findPlaceMentionSpans(text);
+    expect(spans.length).toBe(1);
+    expect(text.slice(spans[0].index, spans[0].index + spans[0].length)).toBe('Mexico');
+
+    const html = linkPlaceMentionsInText(text);
+    expect(html).toContain('class="globeLocationLink"');
+    expect(html).toContain('data-lat="23.63"');
+    expect(html).toContain('>Mexico</span>');
+    expect(html.startsWith('I wanna go to ')).toBeTrue();
+  });
+
+  it('leaves handles, tags and plain text alone when linking', () => {
+    expect(linkPlaceMentionsInText('hi @mexico and #mexico')).toBe('hi @mexico and #mexico');
+    expect(linkPlaceMentionsInText('nothing to see')).toBe('nothing to see');
   });
 
   it('returns nothing for empty or unreadable text', () => {

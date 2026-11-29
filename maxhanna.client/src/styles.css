@@ -752,6 +752,17 @@ fieldset {
   cursor: pointer;
 }
 
+/* A place named in post text: opens the globe centred on it. */
+.globeLocationLink {
+  color: var(--main-link-color);
+  cursor: pointer;
+  border-bottom: 1px dotted var(--main-link-color);
+}
+
+.globeLocationLink:hover {
+  border-bottom-style: solid;
+}
+
 .secondaryFontColor {
   color: var(--secondary-font-color);
 }

@@ -84,9 +84,13 @@
           <button type="button" *ngIf="storyKeywordFilter" (click)="clearStoryKeywordFilter()"
             aria-label="Clear story search">Clear</button>
         </div>
-        <label>Filter by date:</label>
-        <input type="range" min="0" max="100" [value]="dateFilterValue" (input)="onDateFilter($event)"
-          class="date-slider">
+        <label>Filter by date range:</label>
+        <div class="date-range">
+          <input type="range" min="0" max="100" step="1" [value]="dateFilterStart"
+            (input)="onDateRangeFilter($event, 'start')" class="date-range-slider" aria-label="Stories from">
+          <input type="range" min="0" max="100" step="1" [value]="dateFilterEnd"
+            (input)="onDateRangeFilter($event, 'end')" class="date-range-slider" aria-label="Stories until">
+        </div>
         <span class="date-label">{{ dateFilterLabel }}</span>
       </div>
       <div class="stories-list">
@@ -117,9 +121,13 @@
           <button type="button" *ngIf="commentKeywordFilter" (click)="clearCommentKeywordFilter()"
             aria-label="Clear comment search">Clear</button>
         </div>
-        <label>Filter by date:</label>
-        <input type="range" min="0" max="100" [value]="commentDateFilterValue" (input)="onCommentDateFilter($event)"
-          class="date-slider">
+        <label>Filter by date range:</label>
+        <div class="date-range">
+          <input type="range" min="0" max="100" step="1" [value]="commentDateFilterStart"
+            (input)="onCommentDateRangeFilter($event, 'start')" class="date-range-slider" aria-label="Comments from">
+          <input type="range" min="0" max="100" step="1" [value]="commentDateFilterEnd"
+            (input)="onCommentDateRangeFilter($event, 'end')" class="date-range-slider" aria-label="Comments until">
+        </div>
         <span class="date-label">{{ commentDateFilterLabel }}</span>
       </div>
       <div class="stories-list">

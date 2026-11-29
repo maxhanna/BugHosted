@@ -49,6 +49,7 @@ import { NexusSupportScreenComponent } from './nexus-support-screen/nexus-suppor
 import { NotificationsComponent } from './notifications/notifications.component';
 import { InViewDirective } from './in-view.directive';
 import { CurrencyFlagPipe } from './currency-flag.pipe';
+import { LocationLinksPipe } from './location-links.pipe';
 import { FileSizePipe } from './file-size.pipe';
 import { MetaComponent } from './meta/meta.component';
 import { HostAiComponent } from './host-ai/host-ai.component';
@@ -154,6 +155,7 @@ import { FileEntryComponent } from './file-entry/file-entry.component';
     CurrencyFlagPipe,
     CurrencyShortenPipe,
     CountShortenPipe,
+    LocationLinksPipe,
     HostAiComponent,
     ThemesComponent,
     CrawlerComponent,
@@ -264,6 +266,7 @@ import { FileEntryComponent } from './file-entry/file-entry.component';
     CurrencyFlagPipe,
     CurrencyShortenPipe,
     CountShortenPipe,
+    LocationLinksPipe,
     HostAiComponent,
     ThemesComponent,
     CrawlerComponent,
