@@ -106,6 +106,10 @@ app.use(express.static(config.distPath, {
   },
 }));
 
+// A missing asset is a 404, not an Angular route: answering core/runtime files
+// with index.html let EmulatorJS accept HTML as the core archive.
+app.use('/assets', (req, res) => res.status(404).type('text/plain').send('Not found'));
+
 // SPA fallback: serve index.html for all non-API, non-asset routes
 app.get('*', (req, res) => {
   const indexPath = path.join(config.distPath, 'index.html');

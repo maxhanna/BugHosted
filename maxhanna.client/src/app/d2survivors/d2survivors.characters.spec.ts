@@ -1,0 +1,213 @@
+import { ComponentFixture, TestBed } from "@angular/core/testing";
+import { Subject } from "rxjs";
+import { D2SurvivorsService } from "../../services/d2survivors.service";
+import { D2SurvivorsComponent } from "./d2survivors.component";
+
+describe("D2SurvivorsComponent characters and waypoints", () => {
+  let fixture: ComponentFixture<D2SurvivorsComponent>;
+  let component: D2SurvivorsComponent;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [D2SurvivorsComponent],
+      providers: [{
+        provide: D2SurvivorsService,
+        useValue: {
+          lobbyMessage$: new Subject(),
+          leaderboardUpdated$: new Subject(),
+          disconnectLobby: () => Promise.resolve(),
+        },
+      }],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(D2SurvivorsComponent);
+    component = fixture.componentInstance;
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    window.localStorage.clear();
+  });
+
+  const areaIndex = (name: string): number => component.currentActDetails.areas.findIndex((area) => area.name === name);
+
+  const savedPayload = (): {
+    characters: Array<{ id: string; name: string; level: number; run: { playerLevel?: number; discoveredWaypoints?: string[] } | null }>;
+    activeCharacterId: string | null;
+  } => {
+    const raw = window.localStorage.getItem((component as unknown as { localSaveKey(): string }).localSaveKey());
+    return JSON.parse(raw ?? "{}");
+  };
+
+  it("creates a named character and refuses a duplicate name", () => {
+    component.newCharacterName = "Ari";
+    component.newCharacterClassId = "amazon";
+    component.createCharacter();
+
+    expect(component.characters.length).toBe(1);
+    expect(component.activeCharacter?.name).toBe("Ari");
+    expect(component.activeCharacter?.classId).toBe("amazon");
+
+    expect(component.characterNameProblem("ari")).toContain("already carries that name");
+    component.newCharacterName = "ARI";
+    component.createCharacter();
+    expect(component.characters.length).toBe(1);
+    expect(component.newCharacterNameError).toContain("already carries that name");
+
+    component.newCharacterName = "X";
+    component.createCharacter();
+    expect(component.characters.length).toBe(1);
+  });
+
+  it("lets any class be created and stops at fifteen characters", () => {
+    for (let index = 0; index < component.maxCharacters; index += 1) {
+      component.newCharacterName = `Hero${String.fromCharCode(65 + index)}`;
+      component.newCharacterClassId = component.classes[index % component.classes.length].id;
+      component.createCharacter();
+    }
+
+    expect(component.characters.length).toBe(15);
+    expect(component.characterSlotsLeft).toBe(0);
+
+    component.newCharacterName = "OneMore";
+    component.createCharacter();
+    expect(component.characters.length).toBe(15);
+    expect(component.newCharacterNameError).toContain("slots");
+  });
+
+  it("keeps every hero's level and attributes in their own saved run", () => {
+    component.newCharacterName = "Ari";
+    component.newCharacterClassId = "barbarian";
+    component.createCharacter();
+
+    component.playerLevel = 9;
+    (component as unknown as { runActive: boolean }).runActive = true;
+    (component as unknown as { hasSavedRun: boolean }).hasSavedRun = true;
+    component.discoveredWaypoints = ["Cold Plains"];
+    (component as unknown as { persistRunProgress(quiet: boolean): void }).persistRunProgress(true);
+
+    const save = savedPayload();
+    expect(save.characters.length).toBe(1);
+    expect(save.characters[0].name).toBe("Ari");
+    expect(save.characters[0].level).toBe(9);
+    expect(save.characters[0].run?.playerLevel).toBe(9);
+    expect(save.characters[0].run?.discoveredWaypoints).toContain("Cold Plains");
+    expect(save.activeCharacterId).toBe(save.characters[0].id);
+  });
+
+  it("restores a hero's own level when the roster switches back to them", () => {
+    component.newCharacterName = "Ari";
+    component.createCharacter();
+    component.playerLevel = 9;
+    (component as unknown as { runActive: boolean }).runActive = true;
+    (component as unknown as { hasSavedRun: boolean }).hasSavedRun = true;
+    (component as unknown as { persistRunProgress(quiet: boolean): void }).persistRunProgress(true);
+    const ariId = component.activeCharacterId ?? "";
+
+    component.newCharacterName = "Bel";
+    component.newCharacterClassId = "paladin";
+    component.createCharacter();
+    expect(component.playerLevel).toBe(1);
+    expect(component.selectedClass).toBe("paladin");
+
+    component.selectCharacter(ariId);
+    expect(component.playerLevel).toBe(9);
+    expect(component.selectedClass).toBe("amazon");
+    expect(component.activeCharacter?.name).toBe("Ari");
+  });
+
+  it("lights a waypoint on the first click and keeps it lit", () => {
+    (component as unknown as { runActive: boolean }).runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndex("Cold Plains");
+
+    expect(component.currentWaypointLabel).toBe("Cold Plains");
+    expect(component.waypointDiscovered()).toBe(false);
+
+    component.interactWithWaypoint();
+    expect(component.waypointDiscovered()).toBe(true);
+    expect(component.waypointPanelOpen).toBe(true);
+    expect(component.discoveredWaypointsInAct.map((entry) => entry.label)).toEqual(["Cold Plains"]);
+    expect((component as unknown as { waypointIgniteRemaining: number }).waypointIgniteRemaining).toBeGreaterThan(0);
+
+    component.closeWaypointPanel();
+    component.interactWithWaypoint();
+    expect(component.discoveredWaypoints.filter((area) => area === "Cold Plains").length).toBe(1);
+  });
+
+  it("has no waypoint in an area that never carried one", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndex("Blood Moor");
+
+    expect(component.currentWaypointLabel).toBeNull();
+    component.interactWithWaypoint();
+    expect(component.waypointPanelOpen).toBe(false);
+    expect(component.discoveredWaypoints.length).toBe(0);
+  });
+
+  it("travels to another lit waypoint of the same act", () => {
+    (component as unknown as { runActive: boolean }).runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndex("Cold Plains");
+    component.discoveredWaypoints = ["Cold Plains", "Stony Field"];
+    const switchWorld = spyOn(component as unknown as { switchCampaignWorld(): void }, "switchCampaignWorld");
+    spyOn(component as unknown as { centerPlayerOnCampaignWorld(): void }, "centerPlayerOnCampaignWorld");
+    spyOn(component as unknown as { resetAreaGarrison(): void }, "resetAreaGarrison");
+    spyOn(component as unknown as { draw(): void }, "draw");
+    component.waypointPanelOpen = true;
+
+    component.travelToWaypoint("Stony Field");
+
+    expect(component.currentArea.name).toBe("Stony Field");
+    expect(component.waypointPanelOpen).toBe(false);
+    expect(switchWorld).toHaveBeenCalled();
+  });
+
+  it("refuses to travel to a waypoint that was never lit", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndex("Cold Plains");
+    const origin = component.currentArea.name;
+
+    component.travelToWaypoint("Dark Wood");
+
+    expect(component.currentArea.name).toBe(origin);
+  });
+
+  it("gives every waypoint area the object art of its own act", () => {
+    const areas = [
+      "Cold Plains", "Catacombs", "Sewers", "Dry Hills", "Arcane Sanctuary", "Tal Rasha's Tomb",
+      "Spider Forest", "Travincal", "Durance of Hate", "City of the Damned",
+      "Bloody Foothills", "Crystalline Passage", "Worldstone Keep",
+    ];
+    const art = new Map<string, string>();
+    for (const area of areas) {
+      const icon = component.waypointIconFor(area);
+      expect(icon).toContain("/waypoints/");
+      expect(icon).toContain("-unlit.png");
+      art.set(area, icon);
+    }
+
+    expect(art.get("Cold Plains")).not.toBe(art.get("Catacombs"));
+    expect(art.get("Sewers")).not.toBe(art.get("Dry Hills"));
+    expect(art.get("Arcane Sanctuary")).not.toBe(art.get("Dry Hills"));
+    expect(art.get("Spider Forest")).not.toBe(art.get("Travincal"));
+    expect(art.get("Bloody Foothills")).not.toBe(art.get("Crystalline Passage"));
+    expect(art.get("Crystalline Passage")).not.toBe(art.get("Worldstone Keep"));
+    expect(component.waypointIconFor("Blood Moor")).toBe("");
+  });
+
+  it("uses the act's own crest from the waypoint menu", () => {
+    component.currentAct = 3;
+    expect(component.waypointActIcon).toContain("waypoints/act3.png");
+    component.currentAct = 5;
+    expect(component.waypointActIcon).toContain("waypoints/act5.png");
+  });
+
+  it("restores the lit waypoints of a saved run", () => {
+    component.discoveredWaypoints = [];
+    (component as unknown as { restoreRunState(run: unknown): void })
+      .restoreRunState({ selectedClass: "amazon", runId: "waypoint-run", discoveredWaypoints: ["Stony Field", "not an area"] });
+
+    expect(component.discoveredWaypoints).toEqual(["Stony Field"]);
+  });
+});

@@ -183,6 +183,20 @@ class WorldSpec:
     #: Flat art colour of open water: impassable except where a bridge is painted
     #: over it.
     water: tuple[int, int, int] | None = None
+    #: Flat colour painted under the whole map.  A town built over water (Kurast
+    #: Docks) leaves its sea as transparent floor tiles, so the exporter fills the
+    #: ground with the water colour instead of the arena's stone.
+    backdrop: tuple[int, int, int] | None = None
+    #: Colour in the rendered preset that the backdrop replaces: the dock presets
+    #: paint their sea with it, and it is not the backdrop colour itself.
+    backdrop_from: tuple[int, int, int] | None = None
+    #: Signature set pieces (path relative to the extraction's ``data`` folder)
+    #: stamped over the assembled grid at a chunk offset.  Diablo II drops these
+    #: inside a wilderness room the same way - the Cairn Stones on the Stony
+    #: Field, the Tree of Inifuss in the Dark Wood, the fallen camp on the Blood
+    #: Moor - and they are what makes one area read as itself instead of as
+    #: another square of the same wilderness.
+    overlays: tuple[tuple[str, int, int], ...] = ()
     #: Build the mask out of the wall art instead of whole cells: every upper
     #: wall's drawn pixels inside its own cell, stamped from the sprites the wall
     #: atlas packs, with no share-of-the-cell threshold and no body margin (the
@@ -198,6 +212,11 @@ def ds1(folder: str, *names: str) -> tuple[str, ...]:
     return tuple(f"global/tiles/{folder}/{name}.ds1" for name in names)
 
 
+def tile(*paths: str) -> tuple[str, ...]:
+    """Chunks from several extract folders, for areas that mix them."""
+    return tuple(f"global/tiles/{path}.ds1" for path in paths)
+
+
 # Every campaign area is built from the real chunk presets for its act.  The
 # presets are laid out in a fixed order (no random rolls), so an area renders the
 # same world every run.  Each set offers one chunk size per world: the 9-cell
@@ -207,41 +226,61 @@ def ds1(folder: str, *names: str) -> tuple[str, ...]:
 # are still used one at a time, so the exported backdrops stay in proportion to
 # Act I's.
 ACT1_WORLDS: tuple[WorldSpec, ...] = (
+    # The Rogue Encampment is the town map itself: the single authored 57x41
+    # preset the game loads, fences, tents, caravan and gate included.
+    WorldSpec("Rogue Encampment", "a1-rogue-encampment", 1,
+              ("global/tiles/act1/town/towne1.ds1",), 1, 1),
+    # Blood Moor is the open ground outside the camp: mostly open wilderness
+    # chunks with trails, a pond, boulder fields, ruined walls, the fallen camp
+    # and lone trees on its rim.  No deep forest - that starts past the Cold
+    # Plains, so only the outer rows carry the woodsy border chunks.
     WorldSpec("Blood Moor", "a1-blood-moor", 1,
-              ds1("act1/outdoors", "wild1", "trees2", "wild2",
-                  "wild4", "ruin2", "wild3",
-                  "bivouac", "wild1", "trees3"), 3, 3),
+              ds1("act1/outdoors", "bord5", "bord6", "bord2c", "bord6", "bord7", "bord1b",
+                  "bord8", "bord1o", "bord3o", "bord2oe", "bord1oe", "bord9",
+                  "6rock", "bord4o", "4rock", "bord1o", "bord3o", "xrock",
+                  "bord2o", "fallcmp", "bord1oe", "bord2o", "bord4oe", "bord3b",
+                  "4rock", "bord3oe", "pond1", "bord1o", "bord2o", "bord6",
+                  "bord7", "bord2o", "bord4o", "bord3oe", "bord1c", "bord8"), 6, 6),
+    # Cold Plains is the treeline: the border chunks carry the woods on every
+    # edge and the standing stones stand in the clearing at its heart.
     WorldSpec("Cold Plains", "a1-cold-plains", 1,
-              ds1("act1/outdoors", "wild2", "wild3", "wild4",
-                  "bivouac", "wild1", "trees2",
-                  "wild3", "ruin2", "wild4"), 3, 3),
+              ds1("act1/outdoors", "bord1", "bord2c", "bord3", "bord2b", "bord4",
+                  "bord1b", "bord1oe", "bord2o", "bord3oe", "bord3b",
+                  "bord1c", "bord4o", "circle", "bord2oe", "bord4c",
+                  "bord2", "bord3o", "bord4oe", "bord1oe", "bord2c",
+                  "bord4", "bord2oe", "bord3o", "bord1o", "bord3b"), 5, 5),
+    # Stony Field is rock and ruin around the Cairn Stones, which stand in the
+    # middle of the grid the way the cairn field sits in the real area.
     WorldSpec("Stony Field", "a1-stony-field", 1,
-              ds1("act1/outdoors", "wild3", "ruin2", "wild1",
-                  "wild2", "trees3", "wild4",
-                  "wild1", "bivouac", "wild2"), 3, 3),
+              ds1("act1/outdoors", "bord4", "4rock", "bord2c", "6rock", "bord1b",
+                  "4rock", "bord1o", "ruin1", "bord3o", "xrock",
+                  "bord2o", "bord2oe", "cairn2", "bord1oe", "bord4o",
+                  "xrock", "bord3o", "bord1o", "6rock", "bord2",
+                  "bord3b", "6rock", "bord2b", "4rock", "bord1c"), 5, 5),
+    # Dark Wood is the deep forest: every chunk but one carries trees, and the
+    # Tree of Inifuss stands in the single clearing.
     WorldSpec("Dark Wood", "a1-dark-wood", 1,
-              ds1("act1/outdoors", "wild4", "trees3", "trees2",
-                  "wild1", "wild4", "wild3",
-                  "ruin2", "wild2", "wild1"), 3, 3),
+              ds1("act1/outdoors", "bord1", "bord2c", "bord3", "bord2b", "bord4",
+                  "bord1b", "bord3c", "bord1c", "bord4b", "bord3b",
+                  "bord3", "bord2c", "funktree", "bord1b", "bord4c",
+                  "bord4b", "bord1c", "bord3o", "bord2b", "bord1",
+                  "bord3c", "bord2b", "bord4c", "bord1b", "bord3b"), 5, 5),
+    # Tamoe Highland is the climb to the monastery: stone cliffs, ruins and the
+    # watchtowers that overlook the pass.
     WorldSpec("Tamoe Highland", "a1-tamoe-highland", 1,
-              ds1("act1/outdoors", "wild1", "wild4", "wild2",
-                  "trees2", "wild3", "bivouac",
-                  "wild4", "wild1", "trees3"), 3, 3),
-    # Catacomb rooms are single room presets pinned to a 13x13 grid, and their
-    # walls run inside that grid, so a grid only joins up when every piece has a
-    # doorway on all four sides: catnsew is that junction room. The corner
-    # presets (catnw, catse, ...) close two sides each, and laid out against one
-    # another they walled the map's centre - where the hero spawns - into a
-    # black, sealed gap.
-    #
-    # The junction room is a warren of arches and pens, so the middle of the 3x3
-    # is the open chamber preset instead: it still joins every neighbour (one
-    # connected region) and gives the hero a hall to start in rather than a gap
-    # between two wall runs.
+              ds1("act1/outdoors", "stnclfl1", "bord1", "bord2c", "bord3b", "tower1",
+                  "bord4b", "stnclfr1", "bord1o", "bord3o", "bord4c",
+                  "bord2o", "bord1oe", "stnclf6b", "bord2oe", "bord1o",
+                  "bord3o", "bord4o", "bord2o", "ruin1", "bord2c",
+                  "bord1c", "stnclfr2", "bord3oe", "tower2", "bord2b"), 5, 5),
+    # Catacomb rooms are 13x13 presets: the four-way junction room joins every
+    # neighbour, and the open chamber preset is the middle the hero spawns in.
+    # The variants are the same room built with different dressing, so the level
+    # does not repeat one identical hall nine times.
     WorldSpec("Catacombs", "a1-catacombs", 1,
-              ds1("act1/catacomb", "catnsew", "catnsew", "catnsew",
-                  "catnsew", "cate", "catnsew",
-                  "catnsew", "catnsew", "catnsew"), 3, 3),
+              ds1("act1/catacomb", "catnsew", "catnsew2", "catnsew3",
+                  "catnsew4", "cate", "catnsewtheme1",
+                  "catnsew", "catnsew3", "catnsew2"), 3, 3),
 )
 
 # Act II: the desert and city chunks are 9-cell squares, so their areas are 5x5;
@@ -256,45 +295,77 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
 # the level is one connected tomb instead of a scatter of sealed chambers around
 # black rock.  Their collision comes from the wall art itself, because fencing
 # whole cells put invisible walls across doorway cells the ground clearly opens.
-# The Claw Viper Temple keeps its 2x2 quad of separately themed rooms.
 ACT2_WORLDS: tuple[WorldSpec, ...] = (
+    # Lut Gholein is the town map itself: one authored 57x57 preset with the
+    # palace, the market, the walls, the gate and the docks.
+    WorldSpec("Lut Gholein", "a2-lut-gholein", 2,
+              ("global/tiles/act2/town/lutn.ds1",), 1, 1),
     WorldSpec("Sewers", "a2-sewers", 2,
-              ds1("act2/sewer", "sewnsew", "sewnsew2", "sewnsew",
-                  "sewnsewtheme", "sewnsew", "sewnsew2",
-                  "sewnsew", "sewnsewtheme", "sewnsew"), 3, 3,
+              ds1("act2/sewer", "sewnsew", "sewnsew2", "sewnsewtheme",
+                  "sewnsew2", "sewnsew", "sewnsewtheme",
+                  "sewnsew", "sewnsew2", "sewnsewtheme"), 3, 3,
               wall_footprint=True),
+    # Rocky Waste is open dune country ringed by the mesa cliffs that close the
+    # real area off: border pieces on the rim, open sand, boulder fields and a
+    # bone field inside, with one of the ancient heads standing in the dunes.
     WorldSpec("Rocky Waste", "a2-rocky-waste", 2,
-              ds1("act2/outdoors", "desert1", "desert2", "desert3", "desert4", "desert5",
-                  "desert6", "desert7", "desert8", "desert9", "desert10",
-                  "desert2", "desert4", "desert6", "desert8", "desert1",
-                  "desert3", "desert5", "desert7", "desert9", "desert10",
-                  "ruin4", "ruin5", "ruin6", "ruin7", "desert1"), 5, 5),
+              ds1("act2/outdoors", "edge9", "edge10", "edge11", "edge12", "edge3", "edge5",
+                  "edge1", "oasis3", "burm1", "burm7", "bone1", "edge6",
+                  "burm3", "bone1", "bone2", "burm4", "burm5", "bone2",
+                  "desert6", "oasis1", "oasis4", "head1", "bone1", "burm6",
+                  "edge7", "oasis3", "burm2", "burm6", "oasis2", "edge4",
+                  "edge8", "edge2", "burm4", "desert10", "burm7", "edge3"), 6, 6),
+    # The Dry Hills are a switchback canyon: rock walls and burm outcrops crowd
+    # the sand down to the trails that wind between them.
     WorldSpec("Dry Hills", "a2-dry-hills", 2,
-              ds1("act2/outdoors", "desert10", "desert2", "desert4", "desert6", "desert8",
-                  "ruin4", "ruin5", "ruin6", "ruin7", "desert1",
-                  "desert3", "desert5", "desert7", "desert9", "desert2",
-                  "ruin5", "ruin4", "ruin7", "ruin6", "desert10",
-                  "desert1", "desert3", "desert5", "desert7", "desert9"), 5, 5),
+              ds1("act2/outdoors", "edge5", "edge3", "edge10", "edge6", "edge11", "edge2",
+                  "edge12", "burm1", "burm2", "burm5", "burm3", "edge1",
+                  "edge4", "burm4", "edge3", "burm5", "edge7", "edge9",
+                  "edge8", "burm1", "burm6", "burm4", "burm7", "edge7",
+                  "edge3", "burm2", "burm5", "burm1", "burm6", "edge12",
+                  "edge6", "edge1", "burm4", "desert5", "burm3", "edge5"), 6, 6),
+    # Far Oasis is the palm basin: the oasis chunks carry the scrub and pools,
+    # and the basin preset itself is stamped into the middle where the water is.
     WorldSpec("Far Oasis", "a2-far-oasis", 2,
-              ds1("act2/outdoors", "oasis5", "oasis6", "oasis7",
-                  "oasis8", "oasis9", "oasis10",
-                  "oasis11", "oasis12", "oasis6"), 3, 3),
+              ds1("act2/outdoors", "desert3", "desert7", "oasis1", "desert4", "desert9",
+                  "desert1", "oasis2", "desert6", "oasis3", "desert8",
+                  "oasis4", "desert2", "desert5", "oasis1", "desert10",
+                  "desert7", "oasis3", "desert9", "oasis2", "desert1",
+                  "desert4", "desert8", "oasis4", "desert5", "desert6"), 5, 5,
+              overlays=(("global/tiles/act2/outdoors/oasis5.ds1", 1, 1),)),
+    # The Lost City is a city grid: ruined blocks and colonnades standing on
+    # streets of sand, the way the real area's walled quarters are laid out.
     WorldSpec("Lost City", "a2-lost-city", 2,
-              ds1("act2/ruin", "ruin1", "ruin2", "ruin3", "ruin4", "ruin5",
-                  "ruin6", "ruin7", "ruin8", "ruin9", "ruin10",
-                  "ruin1", "ruin2", "ruin3", "ruin4", "ruin5",
-                  "ruin6", "ruin7", "ruin8", "ruin9", "ruin10",
-                  "ruin3", "ruin5", "ruin7", "ruin9", "ruin2"), 5, 5),
+              tile("act2/ruin/ruin1", "act2/ruin/ruin2", "act2/outdoors/ruin4",
+                   "act2/ruin/ruin3", "act2/ruin/ruin4", "act2/ruin/ruin5",
+                   "act2/ruin/ruin6", "act2/outdoors/desert2", "act2/ruin/ruin7",
+                   "act2/outdoors/ruin5", "act2/ruin/ruin8", "act2/outdoors/desert4",
+                   "act2/outdoors/ruin6", "act2/ruin/ruin9", "act2/ruin/ruin10",
+                   "act2/outdoors/desert6", "act2/ruin/ruin1", "act2/outdoors/ruin4",
+                   "act2/ruin/ruin2", "act2/outdoors/desert8", "act2/ruin/ruin3",
+                   "act2/ruin/ruin4", "act2/outdoors/desert9", "act2/ruin/ruin5",
+                   "act2/ruin/ruin6", "act2/ruin/ruin7", "act2/outdoors/desert10",
+                   "act2/ruin/ruin8", "act2/ruin/ruin9", "act2/outdoors/desert1",
+                   "act2/ruin/ruin10", "act2/outdoors/desert2", "act2/ruin/ruin1",
+                   "act2/ruin/ruin2", "act2/outdoors/desert3", "act2/ruin/ruin3"), 6, 6),
+    # The Valley of Snakes is the temple approach: cliff walls, a sand floor and
+    # the temple plateau stamped in the middle of the valley.
     WorldSpec("Valley of Snakes", "a2-valley-of-snakes", 2,
-              ds1("act2/outdoors", "oasis9", "oasis10", "oasis11",
-                  "oasis12", "viper1", "oasis5",
-                  "oasis6", "oasis7", "oasis8"), 3, 3),
+              ds1("act2/outdoors", "edge1", "edge5", "edge9", "edge2", "edge6",
+                  "edge10", "burm1", "desert2", "burm2", "edge3",
+                  "edge11", "desert7", "desert4", "desert9", "edge7",
+                  "edge12", "burm3", "desert5", "burm4", "edge8",
+                  "edge4", "edge6", "edge12", "edge1", "edge5"), 5, 5,
+              overlays=(("global/tiles/act2/outdoors/viper1.ds1", 1, 1),)),
     WorldSpec("Claw Viper Temple", "a2-claw-viper-temple", 2,
               ds1("act2/tomb", "serpent1", "tombnw", "tombne", "tombnse"), 2, 2),
+    # The Sanctuary's arcs are built from the same junction room; the numbered
+    # variants are its different arc and stair dressings, so every quarter of the
+    # level reads as its own stretch of the palace.
     WorldSpec("Arcane Sanctuary", "a2-arcane-sanctuary", 2,
-              ds1("act2/arcane", "sanctnsew", "sanctnsew", "sanctnsew",
-                  "sanctnsew", "sanctnsew", "sanctnsew",
-                  "sanctnsew", "sanctnsew", "sanctnsew"), 3, 3),
+              ds1("act2/arcane", "sanctnsew", "sanctnsew1", "sanctnsew2",
+                  "sanctnsew3", "sanctnsew4", "sanctnsew1",
+                  "sanctnsew2", "sanctnsew3", "sanctnsew4"), 3, 3),
     WorldSpec("Tal Rasha's Tomb", "a2-tal-rashas-tomb", 2,
               ds1("act2/tomb", "tombnsew", "tombnsew2", "tombnsew3",
                   "tombnsewtheme", "tombnsew2", "tombnsew",
@@ -307,54 +378,96 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
 # rooms laid out 3x3, Travincal is one authored square, and the Durance repeats
 # its four-way junction room like the other 13-cell dungeons.
 ACT3_WORLDS: tuple[WorldSpec, ...] = (
+    # Kurast Docks is the town map itself: the authored 65x49 dock preset, its
+    # shacks, market, quays and the boat lying over open water.  The sea is a
+    # backdrop because the preset leaves it transparent, and it blocks movement.
+    WorldSpec("Kurast Docks", "a3-kurast-docks", 3,
+              ("global/tiles/act3/docktown/docktown3.ds1",), 1, 1,
+              backdrop=(26, 58, 66), backdrop_from=(8, 4, 4)),
+    # The three jungle areas are the game's own quadrant presets: north-west,
+    # north-east, south-west and south-east of each jungle, joined in their
+    # original order, so the tree lines and paths meet the way they do in game.
     WorldSpec("Spider Forest", "a3-spider-forest", 3,
               ds1("act3/jungle", "spidnw", "spidne", "spidsw", "spidse"), 2, 2),
     WorldSpec("Great Marsh", "a3-great-marsh", 3,
               ds1("act3/jungle", "bognw", "bogne", "bogsw", "bogse"), 2, 2),
     WorldSpec("Flayer Jungle", "a3-flayer-jungle", 3,
               ds1("act3/jungle", "pygnw", "pygne", "pygsw", "pygse"), 2, 2),
+    # Lower Kurast is the slums quarter: its three compound blocks laid out so no
+    # block repeats beside itself, with the slum gate standing on the south side.
     WorldSpec("Lower Kurast", "a3-lower-kurast", 3,
               ds1("act3/kurast", "slums16x16_0", "slums16x16_1", "slums16x16_2",
-                  "metro16x16_6", "slums16x16_0", "metro16x16_0",
-                  "metrogaten", "slums16x16_1", "slums16x16_2"), 3, 3),
+                  "slums16x16_2", "slums16x16_0", "slums16x16_1",
+                  "slums16x16_1", "slums16x16_2", "slums16x16_0"), 3, 3,
+              overlays=(("global/tiles/act3/kurast/slumsgaten.ds1", 1, 2),
+                        ("global/tiles/act3/kurast/slumsgaten.ds1", 0, 1))),
+    # The Bazaar is the market: the seven metro blocks in one pass, with the
+    # bazaar gate on the road in and a temple compound off the square.
     WorldSpec("Kurast Bazaar", "a3-kurast-bazaar", 3,
               ds1("act3/kurast", "metro16x16_0", "metro16x16_1", "metro16x16_2",
                   "metro16x16_3", "metro16x16_4", "metro16x16_5",
-                  "metro16x16_6", "metrogaten", "metro16x16_0"), 3, 3),
+                  "metro16x16_6", "metrogaten", "metro16x16_0"), 3, 3,
+              overlays=(("global/tiles/act3/kurast/metrotemple2.ds1", 0, 0),)),
+    # Upper Kurast is the temple district: the burbs blocks with both temple
+    # compounds inside the ring of houses.
     WorldSpec("Upper Kurast", "a3-upper-kurast", 3,
               ds1("act3/kurast", "burbs16x16_0", "burbs16x16_1", "burbs16x16_2",
                   "burbs16x16_3", "burbstemple2", "burbs16x16_0",
-                  "burbs16x16_1", "burbstemple3", "burbs16x16_3"), 3, 3),
+                  "burbs16x16_1", "burbs16x16_3", "burbs16x16_2"), 3, 3,
+              overlays=(("global/tiles/act3/kurast/burbstemple3.ds1", 2, 2),)),
+    # The Causeway is the gate road to Travincal: metro road blocks with the gate
+    # at one end and the temple at the other.
     WorldSpec("Kurast Causeway", "a3-kurast-causeway", 3,
               ds1("act3/kurast", "metro16x16_4", "metro16x16_5", "metro16x16_6",
-                  "metrogaten", "metro16x16_4", "metro16x16_5",
-                  "metro16x16_6", "metro16x16_4", "metrogaten"), 3, 3),
+                  "metro16x16_1", "metrogaten", "metro16x16_2",
+                  "metro16x16_3", "metro16x16_0", "metro16x16_5"), 3, 3,
+              overlays=(("global/tiles/act3/kurast/metrotemple3.ds1", 1, 2),)),
     WorldSpec("Travincal", "a3-travincal", 3,
               ds1("act3/travincal", "travs"), 1, 1),
     WorldSpec("Durance of Hate", "a3-durance-of-hate", 3,
-              ds1("act3/travincal", "mephnsew", "mephnsew", "mephnsew",
-                  "mephnsew", "mephnsew", "mephnsew",
-                  "mephnsew", "mephnsew", "mephnsew"), 3, 3),
+              ds1("act3/travincal", "mephnsew", "mephnsew2", "mephnsew",
+                  "mephnsewtheme", "mephnsew", "mephnsew2",
+                  "mephnsew", "mephnsewtheme", "mephnsew"), 3, 3),
 )
 
 # Act IV: the steppes and city are 17-cell mesa chunks laid out 3x3; the River of
 # Flame and the Chaos Sanctuary are single 25-cell set pieces (the lava river and
 # the pentagram), whose quarters are complete scenes and so cannot be joined.
+# Each mesa set has five distinct quarters, so the areas rotate them rather than
+# repeating one piece.
 ACT4_WORLDS: tuple[WorldSpec, ...] = (
+    # The Pandemonium Fortress is the town preset itself: the courtyard, the
+    # cathedral, the stairs down to the lava rock it stands on.
+    WorldSpec("Pandemonium Fortress", "a4-pandemonium-fortress", 4,
+              ("global/tiles/act4/fort/fortress.ds1",), 1, 1),
+    # The steppes are plateau country: every one of the five outer mesa blocks,
+    # laid four by four so no plateau repeats beside itself.  The outer chasms
+    # are the drops the lava rivers run through.
     WorldSpec("Outer Steppes", "a4-outer-steppes", 4,
-              ds1("act4/mesa", "outer16x16_0", "outer16x16_1", "outer16x16_2",
-                  "outer16x16_3", "outer16x16_4", "outer16x16_0",
-                  "outer16x16_1", "outer16x16_2", "outer16x16_3"), 3, 3),
+              ds1("act4/mesa", "outer16x16_0", "outer16x16_1", "outer16x16_2", "outer16x16_3",
+                  "outer16x16_4", "outer16x16_2", "outer16x16_0", "outer16x16_1",
+                  "outer16x16_1", "outer16x16_3", "outer16x16_4", "outer16x16_2",
+                  "outer16x16_2", "outer16x16_0", "outer16x16_1", "outer16x16_4"), 4, 4),
+    # The Plains of Despair use the same plateau set one ring in: the mid blocks
+    # carry the pits and the lava seams that cut the plain.
     WorldSpec("Plains of Despair", "a4-plains-of-despair", 4,
-              ds1("act4/mesa", "mid16x16_0", "mid16x16_1", "mid16x16_2",
-                  "mid16x16_3", "mid16x16_4", "mid16x16_0",
-                  "mid16x16_1", "mid16x16_2", "mid16x16_3"), 3, 3),
+              ds1("act4/mesa", "mid16x16_0", "mid16x16_1", "mid16x16_2", "mid16x16_3",
+                  "mid16x16_4", "mid16x16_2", "mid16x16_1", "mid16x16_0",
+                  "mid16x16_3", "mid16x16_0", "mid16x16_4", "mid16x16_1",
+                  "mid16x16_2", "mid16x16_3", "mid16x16_0", "mid16x16_4"), 4, 4),
+    # The City of the Damned is the ruined city quarter: the four chaos blocks
+    # are the broken compounds, and the pit blocks are the lava moats and cracks
+    # that run between them.
     WorldSpec("City of the Damned", "a4-city-of-the-damned", 4,
-              ds1("act4/mesa", "midpit16x16_0", "midpit16x16_1", "midpit16x16_2",
-                  "outpit16x16_0", "chaos16x16_0", "outpit16x16_1",
-                  "midpit16x16_0", "outpit16x16_2", "midpit16x16_1"), 3, 3),
+              ds1("act4/mesa", "chaos16x16_0", "chaos16x16_1", "chaos16x16_2", "chaos16x16_3",
+                  "chaos16x16_1", "midpit16x16_0", "chaos16x16_3", "chaos16x16_0",
+                  "chaos16x16_2", "chaos16x16_3", "outpit16x16_0", "chaos16x16_1",
+                  "chaos16x16_3", "chaos16x16_0", "chaos16x16_1", "outpit16x16_1"), 4, 4),
+    # The River of Flame is one authored lava preset: its basalt islands, bridges
+    # and the river itself are painted into the DS1 and have no seams to join.
     WorldSpec("River of Flame", "a4-river-of-flame", 4,
               ds1("act4/lava", "lavanew2"), 1, 1),
+    # The sanctuary's heart: the pentagram hall with its four cathedral gates.
     WorldSpec("Chaos Sanctuary", "a4-chaos-sanctuary", 4,
               ds1("act4/diab", "heart"), 1, 1),
 )
@@ -362,10 +475,10 @@ ACT4_WORLDS: tuple[WorldSpec, ...] = (
 # Act V: the snowfield areas are the siege set's 9-cell ground pieces laid out
 # 5x5 (its 17-cell border chunks are cliff faces that leave a level 15% floor and
 # split it into islands when more than a quad is used); the ice caves are their
-# 17-cell passages 3x3; and the Summit is a single authored preset.  Nihlathak's
-# temple and the Halls of Vaught use the siege prison yards instead of Baal's
-# lair: those quarters are 89% floor in one connected piece.  The Keep and the
-# Throne use Baal's lair's four-way junction rooms.
+# 17-cell passages 3x3, rotating the three passage dressings; and the Summit is a
+# single authored preset.  Nihlathak's temple and the Halls of Vaught use the
+# siege prison yards instead of Baal's lair: those quarters are 89% floor in one
+# connected piece.  The Keep and the Throne use Baal's lair's four-way rooms.
 ACT5_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("Bloody Foothills", "a5-bloody-foothills", 5,
               ds1("expansion/siege", "farm1", "cliff2", "lake1", "landmark1", "farm2",
@@ -386,9 +499,9 @@ ACT5_WORLDS: tuple[WorldSpec, ...] = (
                   "landmark2a", "farm2a", "cliff10", "lake8", "farm5a",
                   "cliff6", "landmark1", "farm6a", "lake1", "farm1"), 5, 5),
     WorldSpec("Crystalline Passage", "a5-crystalline-passage", 5,
-              ds1("expansion/icecave", "icensew01", "icensew01", "icensew01",
-                  "icensew01", "icensew01", "icensew01",
-                  "icensew01", "icensew01", "icensew01"), 3, 3),
+              ds1("expansion/icecave", "icensew01", "icensew02", "icensew03",
+                  "icensew02", "icensew01", "icensew03",
+                  "icensew03", "icensew01", "icensew02"), 3, 3),
     # The Frozen River preset lays its river down as flat, unshaded floor, the
     # same layer as the ground, so nothing in the chunk says the water is water:
     # the hero walked across it and the bridges were decoration.  Its exact art
@@ -400,13 +513,13 @@ ACT5_WORLDS: tuple[WorldSpec, ...] = (
                   "prisonba", "prisonbb", "prisonba",
                   "prisoncc", "prisoncd", "prisoncc"), 3, 3),
     WorldSpec("Halls of Vaught", "a5-halls-of-vaught", 5,
-              ds1("expansion/siege", "prisonaa", "prisonab", "prisonab",
-                  "prisonba", "prisonbb", "prisonbb",
-                  "prisoncc", "prisoncd", "prisoncd"), 3, 3),
+              ds1("expansion/siege", "prisonab", "prisonaa", "prisonab",
+                  "prisonbb", "prisonba", "prisonbb",
+                  "prisoncd", "prisoncc", "prisoncd"), 3, 3),
     WorldSpec("Glacial Trail", "a5-glacial-trail", 5,
-              ds1("expansion/icecave", "icensew01", "icensew03", "icensew01",
-                  "icensew03", "icensew01", "icensew03",
-                  "icensew01", "icensew03", "icensew01"), 3, 3),
+              ds1("expansion/icecave", "icensew03", "icensew01", "icensew02",
+                  "icensew01", "icensew03", "icensew02",
+                  "icensew01", "icensew02", "icensew03"), 3, 3),
     WorldSpec("Frozen Tundra", "a5-frozen-tundra", 5,
               ds1("expansion/siege", "lake1", "farm2", "cliff3", "landmark2", "lake8",
                   "farm6", "cliff6", "landmark1a", "lake7", "cliff2",
@@ -414,15 +527,15 @@ ACT5_WORLDS: tuple[WorldSpec, ...] = (
                   "cliff10", "landmark4", "farm5", "lake2", "farm2a",
                   "cliff6", "lake3", "landmark3", "farm4a", "lake5"), 5, 5),
     WorldSpec("Ancients' Way", "a5-ancients-way", 5,
-              ds1("expansion/icecave", "icensew03", "icensew01", "icensew03",
-                  "icensew01", "icensew03", "icensew01",
-                  "icensew03", "icensew01", "icensew03"), 3, 3),
+              ds1("expansion/icecave", "icensew02", "icensew03", "icensew01",
+                  "icensew03", "icensew02", "icensew01",
+                  "icensew03", "icensew01", "icensew02"), 3, 3),
     WorldSpec("Arreat Summit", "a5-arreat-summit", 5,
               ds1("expansion/mountaintop", "mtntop"), 1, 1),
     WorldSpec("Worldstone Keep", "a5-worldstone-keep", 5,
-              ds1("expansion/baallair", "baalnsew02", "baalnsew02", "baalnsew02",
-                  "baalnsew02", "baalnsew02", "baalnsew02",
-                  "baalnsew02", "baalnsew02", "baalnsew02"), 3, 3),
+              ds1("expansion/baallair", "baalnsew02", "baalnsew01", "baalnsew03",
+                  "baalnsew01", "baalnsew02", "baalnsew03",
+                  "baalnsew03", "baalnsew02", "baalnsew01"), 3, 3),
     WorldSpec("Throne of Destruction", "a5-throne-of-destruction", 5,
               ds1("expansion/baallair", "baalnsew01", "baalnsew01", "baalnsew01",
                   "baalnsew01", "baalnsew01", "baalnsew01",
@@ -456,56 +569,74 @@ def load_palette(source: Path, act: int) -> list[tuple[int, int, int, int]]:
     return tristram.load_palette(source / "global" / "palette" / f"act{act}" / "pal.dat")
 
 
-def assemble(spec: WorldSpec, source: Path) -> tuple[tristram.Scene, dict[tuple[int, int, int], tristram.Tile]]:
+def load_chunk_tiles(source: Path, relative: str,
+                     catalogue: dict[tuple[int, int, int], tristram.Tile]) -> tristram.Scene:
+    """Read one preset and register the DT1 sets it names."""
+    path = source / relative
+    if not path.is_file():
+        raise SystemExit(f"Missing DS1 chunk {relative}")
+    scene = tristram.read_scene(path)
+    for name in scene.tilesets:
+        tile_path = tristram.resolve_path(source, name)
+        if not tile_path and name.lower().endswith(".tg1"):
+            # The presets spell their DT1 sets ".tg1"; the extraction keeps
+            # them as ".dt1".
+            tile_path = tristram.resolve_path(source, name[:-4] + ".dt1")
+        if not tile_path:
+            raise SystemExit(f"Missing tileset {name} named by {relative}")
+        for tile in tristram.read_dt1(tile_path):
+            catalogue.setdefault((tile.orientation, tile.main, tile.sub), tile)
+    return scene
+
+
+def assemble(spec: WorldSpec, source: Path) -> tuple[tristram.Scene, dict[tuple[int, int, int], tristram.Tile], int]:
     """Lay the spec's DS1 chunks on the level grid, the way the editor does.
 
     Each chunk is copied into one virtual scene at its grid cell, so the floors,
     walls and shadows of neighbouring chunks keep the exact adjacency the game
-    builds them with.  Nothing is random: the same chunk list always produces the
-    same world.
+    builds them with.  The spec's overlay pieces are then stamped on top of the
+    grid, painting only the cells they actually fill, exactly like a set piece
+    dropped into a wilderness room.  Nothing is random: the same chunk list
+    always produces the same world.
     """
     if len(spec.chunks) != spec.columns * spec.rows:
         raise SystemExit(f"{spec.area} lists {len(spec.chunks)} chunks for a "
                          f"{spec.columns}x{spec.rows} grid")
     catalogue: dict[tuple[int, int, int], tristram.Tile] = {}
-    grid: list[tuple[tristram.Scene, int, int]] = []
+    grid: list[tuple[tristram.Scene, int, int, bool]] = []
     chunk_width = chunk_height = None
     for index, relative in enumerate(spec.chunks):
-        path = source / relative
-        if not path.is_file():
-            raise SystemExit(f"Missing DS1 chunk {relative}")
-        scene = tristram.read_scene(path)
+        scene = load_chunk_tiles(source, relative, catalogue)
         if chunk_width is None:
             chunk_width, chunk_height = scene.width, scene.height
         elif (scene.width, scene.height) != (chunk_width, chunk_height):
             raise SystemExit(
                 f"{relative} is {scene.width}x{scene.height}; every chunk in {spec.area} "
                 f"must be {chunk_width}x{chunk_height}")
-        for name in scene.tilesets:
-            tile_path = tristram.resolve_path(source, name)
-            if not tile_path and name.lower().endswith(".tg1"):
-                # The presets spell their DT1 sets ".tg1"; the extraction keeps
-                # them as ".dt1".
-                tile_path = tristram.resolve_path(source, name[:-4] + ".dt1")
-            if not tile_path:
-                raise SystemExit(f"Missing tileset {name} named by {relative}")
-            for tile in tristram.read_dt1(tile_path):
-                catalogue.setdefault((tile.orientation, tile.main, tile.sub), tile)
         grid.append((scene, (index % spec.columns) * chunk_width,
-                     (index // spec.columns) * chunk_height))
+                     (index // spec.columns) * chunk_height, False))
 
     width = chunk_width * spec.columns
     height = chunk_height * spec.rows
+    for relative, column, row in spec.overlays:
+        scene = load_chunk_tiles(source, relative, catalogue)
+        offset_x = column * chunk_width
+        offset_y = row * chunk_height
+        if offset_x + scene.width > width or offset_y + scene.height > height:
+            raise SystemExit(f"{relative} does not fit in {spec.area} at "
+                             f"column {column} row {row}")
+        grid.append((scene, offset_x, offset_y, True))
+
     cells = width * height
     wall_layers = max(len([layer for layer in scene.layers if layer.kind == "wall"])
-                      for scene, _, _ in grid)
+                      for scene, _, _, _ in grid)
     floor_layers = max(len([layer for layer in scene.layers if layer.kind == "floor"])
-                       for scene, _, _ in grid)
+                       for scene, _, _, _ in grid)
 
     def copy_layer(kind: str, layer_index: int, with_orientation: bool):
         cells_out = [0] * cells
         orientations_out = [0] * cells
-        for scene, offset_x, offset_y in grid:
+        for scene, offset_x, offset_y, overlay in grid:
             matching = [layer for layer in scene.layers if layer.kind == kind]
             if layer_index >= len(matching):
                 continue
@@ -513,8 +644,13 @@ def assemble(spec: WorldSpec, source: Path) -> tuple[tristram.Scene, dict[tuple[
             for row in range(scene.height):
                 for column in range(scene.width):
                     source_index = row * scene.width + column
+                    cell = layer.cells[source_index]
+                    # A set piece only paints where it has content, so the
+                    # wilderness under its empty cells keeps its own ground.
+                    if overlay and not cell:
+                        continue
                     target = (offset_y + row) * width + offset_x + column
-                    cells_out[target] = layer.cells[source_index]
+                    cells_out[target] = cell
                     if with_orientation and layer.orientations:
                         orientations_out[target] = layer.orientations[source_index]
         return cells_out, orientations_out
@@ -579,7 +715,9 @@ def walkable_diamond(scene: tristram.Scene) -> dict[str, float]:
 
 
 def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tristram.Tile],
-                  palette: list[tuple[int, int, int, int]]) -> Image.Image:
+                  palette: list[tuple[int, int, int, int]],
+                  backdrop: tuple[int, int, int] | None = None,
+                  backdrop_from: tuple[int, int, int] | None = None) -> Image.Image:
     """Crop the shared base terrain pass and flatten it for the client.
 
     ``render_scene`` already paints the base terrain in the editor's order
@@ -590,9 +728,20 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
     left, top, width, height = crop_origin(scene)
     cropped = tristram.render_scene(scene, catalogue, palette, None, False).crop(
         (left, top, left + width, top + height))
-    background = Image.new("RGBA", cropped.size, ARENA_BACKGROUND)
+    background = Image.new("RGBA", cropped.size, backdrop or ARENA_BACKGROUND)
     background.alpha_composite(cropped)
     rgb = background.convert("RGB")
+    if backdrop is not None and backdrop_from is not None:
+        # The dock presets paint their sea with one flat dark tile, so the
+        # harbour would read as a hole.  That tile becomes the backdrop water;
+        # the quays, boats and huts are painted over it.
+        hole = ImageChops.difference(rgb, Image.new("RGB", rgb.size, backdrop_from))
+        near: Image.Image | None = None
+        for band in hole.split():
+            band = band.point(lambda value: 255 if value <= 3 else 0)
+            near = band if near is None else ImageChops.multiply(near, band)
+        assert near is not None
+        rgb = Image.composite(Image.new("RGB", rgb.size, backdrop), rgb, near)
     brightened = rgb.point(lambda value: round(255 * (value / 255) ** BACKDROP_GAMMA))
     return brightened.quantize(colors=256, method=Image.Quantize.FASTOCTREE,
                                dither=Image.Dither.NONE)
@@ -1172,6 +1321,67 @@ def export_collision(scene: tristram.Scene,
     return ImageChops.lighter(mask, floor_void_mask(scene))
 
 
+def exit_seal_cells(scene: tristram.Scene) -> list[tuple[int, int]]:
+    """Rim cells of the level's main walkable region: the area's exits.
+
+    Diablo II joins an area to its neighbours through the gaps at the edge of its
+    assembled chunks.  An area here is played on its own, so each of those gaps
+    would walk the hero off the level.  They take the only invisible wall in the
+    game, and the client draws a rock lip over them so the rim reads as the map's
+    own edge; interior floor, doorways and set pieces keep the art's collision.
+    """
+    width, height = scene.width, scene.height
+    count = width * height
+    covered = floor_cells(scene.layers, count)
+    walls = wall_cells(scene.layers, count)
+    walkable = [bool(covered[index]) and index not in walls for index in range(count)]
+    best: list[int] = []
+    seen = bytearray(count)
+    for start in range(count):
+        if not walkable[start] or seen[start]:
+            continue
+        seen[start] = 1
+        stack, region = [start], [start]
+        while stack:
+            current = stack.pop()
+            row, column = divmod(current, width)
+            for next_row, next_column in ((row - 1, column), (row + 1, column),
+                                          (row, column - 1), (row, column + 1)):
+                if not (0 <= next_row < height and 0 <= next_column < width):
+                    continue
+                neighbour = next_row * width + next_column
+                if walkable[neighbour] and not seen[neighbour]:
+                    seen[neighbour] = 1
+                    stack.append(neighbour)
+                    region.append(neighbour)
+        if len(region) > len(best):
+            best = region
+    seals = []
+    for index in best:
+        row, column = divmod(index, width)
+        if row in (0, height - 1) or column in (0, width - 1):
+            seals.append((column, row))
+    return sorted(seals, key=lambda cell: (cell[1], cell[0]))
+
+
+def seal_exits(scene: tristram.Scene, collision: Image.Image) -> list[dict[str, int]]:
+    """Close the exit cells in the collision mask and report them to the client."""
+    cells = exit_seal_cells(scene)
+    if not cells:
+        return []
+    left, top, _, _ = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    draw = ImageDraw.Draw(collision)
+    seals: list[dict[str, int]] = []
+    for column, row in cells:
+        tile_x = origin_x + (column - row) * TILE_WIDTH // 2 - left
+        tile_y = origin_y + (column + row) * TILE_HEIGHT // 2 - top
+        draw_diamond(draw, tile_x, tile_y)
+        seals.append({"x": tile_x, "y": tile_y, "w": TILE_WIDTH, "h": TILE_HEIGHT})
+    return seals
+
+
 def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     palette = load_palette(source, spec.act)
     scene, catalogue, void_cells = assemble(spec, source)
@@ -1182,7 +1392,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         print(f"preview {preview} {image.width}x{image.height}")
 
     ASSET_ROOT.mkdir(parents=True, exist_ok=True)
-    ground = export_ground(scene, catalogue, palette)
+    ground = export_ground(scene, catalogue, palette, spec.backdrop,
+                           spec.backdrop_from)
     ground.save(ASSET_ROOT / f"{spec.slug}-ground.png", optimize=True)
     # Walls first: a footprint area's mask is stamped out of the very atlas and
     # placements the client draws, so it cannot drift from the picture.
@@ -1198,10 +1409,22 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         )
     if spec.water is not None:
         collision = ImageChops.lighter(collision, water_collision(ground, spec.water))
+    elif spec.backdrop is not None:
+        # The backdrop is the open sea a town is built over: every pixel of it is
+        # impassable, while the quays, planks and bridges painted on top stay open.
+        # The export's own corner is pure backdrop, so it names the exported colour
+        # after the palette and gamma pass rather than guessing at it.
+        sea = ground.convert("RGB").getpixel((2, 2))
+        collision = ImageChops.lighter(collision, water_collision(ground, sea))
+    # The only invisible wall in the game: the gaps at the area's rim that would
+    # lead into the next area.  They also go into the layout so the client can
+    # draw a rock lip over them.
+    seals = seal_exits(scene, collision)
     collision.save(ASSET_ROOT / f"{spec.slug}-walls-collision.png", optimize=True)
     # The mask is what the hero actually feels, so it decides where they start:
     # the open floor the mask leaves rather than a doorway gap.
     layout["spawn"] = spawn_point(scene, spawn_anchor(scene, collision))
+    layout["seals"] = seals
     walls.save(ASSET_ROOT / f"{spec.slug}-walls.png", optimize=True)
     with (ASSET_ROOT / f"{spec.slug}-walls.json").open("w", encoding="utf-8") as handle:
         json.dump(layout, handle, separators=(",", ":"))
@@ -1212,7 +1435,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     )
     print(f"{spec.area}: {scene.width}x{scene.height} tiles, "
           f"ground {ground.width}x{ground.height}, {len(layout['instances'])} wall strips, "
-          f"{lower_walls} lower-wall tiles, {void_cells} ground cells filled")
+          f"{lower_walls} lower-wall tiles, {void_cells} ground cells filled, "
+          f"{len(seals)} exit cells sealed")
     return {
         "area": spec.area,
         "slug": spec.slug,

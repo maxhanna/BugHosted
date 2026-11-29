@@ -9,4 +9,6 @@ export interface WordlerScore {
   time: number;
   submitted?: Date;
   difficulty: number;
+  /** Minutes east of UTC when the score was sent; the server's day guard uses it. */
+  utcOffsetMinutes?: number;
 }

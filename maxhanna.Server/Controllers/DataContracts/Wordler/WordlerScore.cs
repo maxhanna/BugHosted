@@ -12,6 +12,11 @@ namespace maxhanna.Server.Controllers.DataContracts.Wordler
 		public int Time { get; set; }
 		public DateTime Submitted { get; set; }
 		public int Difficulty { get; set; }
+		/// <summary>
+		/// The submitting browser's offset east of UTC, so the one-score-a-day guard
+		/// compares calendar days in the hero's own time zone, as the leaderboard does.
+		/// </summary>
+		public int? UtcOffsetMinutes { get; set; }
 	}
 
 	public class WordlerPendingScoreRequest

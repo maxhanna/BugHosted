@@ -47,6 +47,8 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
   // Public chat features
   isMakingChatPublic = false;
   newChatName = '';
+  /** Whether people who join this public chat later may read what was said before. */
+  shareChatHistoryOnPublish = true;
   currentChatRoomName = '';
   currentChatIsPublic = false;
   publicChatSearch = '';
@@ -1241,12 +1243,15 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
     }
     this.isMakingChatPublic = true;
     const token = await this.parentRef?.getSessionToken() ?? '';
-    const ok = await this.chatService.makeChatPublic(this.currentChatId, this.newChatName.trim(), userId, token);
+    const shareHistory = this.shareChatHistoryOnPublish;
+    const ok = await this.chatService.makeChatPublic(this.currentChatId, this.newChatName.trim(), userId, token, shareHistory);
     this.isMakingChatPublic = false;
     if (ok) {
       this.currentChatIsPublic = true;
       this.currentChatRoomName = this.newChatName.trim();
-      this.parentRef?.showNotification('Chat is now public! Members were promoted to chat moderators.');
+      this.parentRef?.showNotification(shareHistory
+        ? 'Chat is now public! Members were promoted to chat moderators, and new joiners can read its history.'
+        : 'Chat is now public! Members were promoted to chat moderators; new joiners start from now.');
     } else {
       this.parentRef?.showNotification('Failed to make the chat public. Are you a moderator?');
     }

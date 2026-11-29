@@ -3330,3 +3330,433 @@
     transform: translate(-50%, -50%);
   }
 }
+
+/* Difficulty ladder on the character select screen. */
+.d2s-difficulty-picker {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 2px;
+}
+
+.d2s-difficulty-choice {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border: 1px solid rgba(200, 160, 90, 0.5);
+  border-radius: 4px;
+  background: rgba(12, 8, 4, 0.72);
+  color: #e8d8b0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.d2s-difficulty-choice small {
+  font-size: 0.68em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+
+.d2s-difficulty-choice:hover:not(:disabled) {
+  border-color: #d8b060;
+  background: rgba(40, 26, 10, 0.85);
+}
+
+.d2s-difficulty-choice.chosen {
+  border-color: #ffd27a;
+  background: rgba(70, 44, 12, 0.9);
+  box-shadow: inset 0 0 12px rgba(255, 200, 96, 0.28);
+}
+
+.d2s-difficulty-choice:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* The Baal congratulations screen stands over the game on the supplied art. */
+.d2s-baal-victory {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.8) 72%),
+    url('../../assets/d2survivors/ui/baal-victory.png') center / cover no-repeat,
+    #05030a;
+}
+
+.d2s-baal-victory-panel {
+  max-width: 660px;
+  text-align: center;
+  padding: 28px 32px;
+  border: 1px solid rgba(214, 174, 96, 0.6);
+  border-radius: 6px;
+  background: rgba(8, 6, 12, 0.62);
+  color: #f2e6c8;
+  text-shadow: 0 2px 6px #000;
+}
+
+.d2s-baal-victory-kicker {
+  margin: 0 0 10px;
+  font-size: 1.1em;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: #ffd27a;
+}
+
+.d2s-baal-victory-line {
+  margin: 0 0 12px;
+  font-size: 1.05em;
+  line-height: 1.5;
+}
+
+.d2s-baal-victory-panel h2 {
+  margin: 0 0 12px;
+  font-size: 2em;
+  letter-spacing: 0.04em;
+  color: #ffe6a8;
+}
+
+.d2s-baal-victory-difficulty {
+  margin: 0 0 20px;
+  font-size: 0.85em;
+  opacity: 0.82;
+}
+
+/* ---------------------------------------------------------------- roster */
+.d2s-roster-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(196, 158, 90, 0.28);
+}
+
+.d2s-roster-heading small {
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  color: rgba(214, 188, 140, 0.72);
+}
+
+.d2s-roster-heading strong {
+  font-family: var(--d2s-display-font, Cinzel, Georgia, serif);
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  color: #f0dcb0;
+}
+
+.d2s-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 268px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.d2s-roster-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid rgba(150, 120, 70, 0.34);
+  background: linear-gradient(180deg, rgba(24, 22, 20, 0.86), rgba(10, 10, 12, 0.92));
+  color: #e7d6b4;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.d2s-roster-slot:hover,
+.d2s-roster-slot:focus-visible {
+  border-color: rgba(226, 190, 122, 0.72);
+  box-shadow: 0 0 12px rgba(226, 190, 122, 0.22);
+}
+
+.d2s-roster-slot.chosen {
+  border-color: rgba(240, 208, 140, 0.92);
+  box-shadow: inset 0 0 18px rgba(240, 208, 140, 0.16);
+}
+
+.d2s-roster-slot strong {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #f4e4c2;
+}
+
+.d2s-roster-slot small {
+  font-size: 10px;
+  color: rgba(214, 190, 150, 0.78);
+}
+
+.d2s-roster-state {
+  margin-top: 4px;
+  font-size: 8px;
+  letter-spacing: 0.18em;
+  color: rgba(190, 170, 132, 0.62);
+}
+
+.d2s-roster-create {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-style: dashed;
+}
+
+.d2s-roster-plus {
+  font-size: 22px;
+  line-height: 1;
+  color: rgba(240, 208, 140, 0.9);
+}
+
+.d2s-name-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.d2s-name-field small {
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  color: rgba(214, 188, 140, 0.72);
+}
+
+.d2s-name-field input {
+  padding: 10px 12px;
+  border: 1px solid rgba(196, 158, 90, 0.5);
+  background: rgba(6, 6, 8, 0.88);
+  color: #f5e6c6;
+  font: inherit;
+  letter-spacing: 0.08em;
+}
+
+.d2s-name-field input:focus-visible {
+  outline: none;
+  border-color: rgba(240, 208, 140, 0.95);
+  box-shadow: 0 0 12px rgba(240, 208, 140, 0.22);
+}
+
+.d2s-name-hint {
+  margin: 0;
+  font-size: 11px;
+  color: rgba(214, 198, 170, 0.66);
+}
+
+.d2s-name-hint.error {
+  color: #e2837a;
+}
+
+/* ------------------------------------------------------------- waypoints */
+.d2s-waypoint-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(3, 4, 6, 0.55);
+}
+
+.d2s-waypoint-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(380px, 92%);
+  min-height: 320px;
+  padding: 30px 20px 18px 62px;
+  background-image: url("../../assets/d2survivors/ui/waygatebackground.png");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  color: #e2d0ab;
+  font-family: var(--d2s-display-font, Cinzel, Georgia, serif);
+  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.7));
+}
+
+.d2s-waypoint-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgba(196, 158, 90, 0.45);
+  background: rgba(8, 8, 10, 0.8);
+  color: #e6d2a8;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.d2s-waypoint-close:hover {
+  border-color: rgba(240, 208, 140, 0.9);
+  color: #fff1cf;
+}
+
+.d2s-waypoint-heading {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding-right: 26px;
+}
+
+.d2s-waypoint-heading > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.d2s-waypoint-act-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 6px rgba(120, 190, 255, 0.45));
+}
+
+.d2s-waypoint-heading small {
+  font-size: 9px;
+  letter-spacing: 0.24em;
+  color: rgba(196, 172, 128, 0.7);
+}
+
+.d2s-waypoint-heading h2 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: 0.06em;
+  color: #f2ddb2;
+}
+
+.d2s-waypoint-heading span {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: rgba(150, 196, 236, 0.85);
+}
+
+.d2s-waypoint-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  max-height: 220px;
+}
+
+.d2s-waypoint-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid rgba(150, 120, 70, 0.34);
+  background: linear-gradient(180deg, rgba(20, 24, 30, 0.86), rgba(8, 10, 13, 0.9));
+  color: #e7d6b4;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.d2s-waypoint-list button:hover:not(:disabled) {
+  border-color: rgba(150, 200, 240, 0.8);
+  box-shadow: 0 0 12px rgba(120, 180, 240, 0.25);
+}
+
+.d2s-waypoint-list button:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.d2s-waypoint-list .d2s-waypoint-slot-art {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.d2s-waypoint-list span {
+  flex: 1;
+}
+
+.d2s-waypoint-list small {
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  color: rgba(190, 170, 132, 0.62);
+}
+
+.d2s-waypoint-list button.current small {
+  color: #8fd0ff;
+}
+
+.d2s-waypoint-empty {
+  padding: 10px 2px;
+  font-size: 11px;
+  color: rgba(200, 184, 156, 0.6);
+}
+
+.d2s-waypoint-lights {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.d2s-waypoint-lights i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #cfeaff 0%, #6fb6f0 55%, rgba(60, 120, 180, 0.2) 100%);
+  box-shadow: 0 0 8px rgba(120, 200, 255, 0.85);
+}
+
+.d2s-waypoint-lights small {
+  margin-left: 6px;
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: rgba(196, 172, 128, 0.68);
+}
+
+.d2s-create-crest {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 220px;
+  border: 1px solid rgba(150, 120, 70, 0.28);
+  background:
+    radial-gradient(circle at 50% 34%, rgba(120, 170, 220, 0.16), transparent 62%),
+    linear-gradient(180deg, rgba(18, 20, 24, 0.9), rgba(8, 9, 11, 0.95));
+}
+
+.d2s-create-crest small {
+  font-size: 9px;
+  letter-spacing: 0.24em;
+  color: rgba(196, 172, 128, 0.7);
+}
+
+.d2s-create-crest strong {
+  font-family: var(--d2s-display-font, Cinzel, Georgia, serif);
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  color: #f2ddb2;
+}
+
+.d2s-create-crest span:last-child {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: rgba(150, 196, 236, 0.85);
+}

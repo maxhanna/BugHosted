@@ -11,6 +11,7 @@ import {
 } from "./d2survivors.component";
 
 import { D2_ITEM_ART, D2_SET_ITEMS, D2_UNIQUE_ITEMS } from "./d2-item-assets.generated";
+import { d2BaseRequirements } from "./d2-base-requirements.generated";
 import { getD2BaseItemFootprint } from "./d2-item-footprints";
 import { D2_HELMET_VISUALS, getHelmetVisualForItem } from "./d2-helmet-visuals.generated";
 import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
@@ -38,6 +39,21 @@ import { D2_RUNE_BY_NAME } from "./d2-runes";
 import { socketCapacityForBase } from "./d2-socket-caps";
 import { AREA_COMPLETE_VOICE_EVENTS, AREA_VOICE_EVENTS, BOSS_VOICE_EVENTS, HERO_VOICE_LINES, heroVoiceLine } from "./d2-hero-voice";
 import { GHEED_VOICE_LINES, randomGheedVoiceLine } from "./d2-gheed-voice";
+
+/** The acts open in their towns, so areas are looked up by name, not index. */
+function areaIndexFor(component: any, name: string): number {
+  return component.currentActDetails.areas.findIndex((area: any) => area.name === name);
+}
+
+/** Act I's areas by name. */
+function act1AreaIndex(component: any, name: string): number {
+  return areaIndexFor(component, name);
+}
+
+/** Act I clock reading, in seconds, at which the named area becomes current. */
+function act1AreaStart(component: any, name: string): number {
+  return (component as any).campaignAreaSeconds() * act1AreaIndex(component, name) + 1;
+}
 
 describe("D2SurvivorsComponent combat and equipment", () => {
   let fixture: ComponentFixture<D2SurvivorsComponent>;
@@ -1278,12 +1294,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     monster.coopId = 7;
     monster.hp = 0;
     component.enemies = [monster];
+    const corpse = spyOn(coop, "recordCorpse");
 
+    coop.updateEnemies(16);
     coop.updateEnemies(16);
     // A guest's kill is provisional: the host owns the monster's health, so the
     // body waits at zero life for the removal instead of vanishing here and
     // leaving this screen without a monster the rest of the zone still has.
     expect(component.enemies).toContain(monster);
+    // And the kill is paid out once, not on every frame the body waits.
+    expect(corpse).toHaveBeenCalledTimes(1);
 
     coop.coopApplyMonsterRemovals([7]);
     expect(component.enemies).not.toContain(monster);
@@ -1312,6 +1332,80 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.coopAnnounceMonsters();
 
     expect(removed).toHaveBeenCalledWith("A1:Blood Moor", [doomed.coopId!]);
+  });
+
+  it("puts potions and gold on the shared floor beside the gear", () => {
+    const coop = component as any;
+    coop.coopIsHost = true;
+    coop.coopZone = "A1:Blood Moor";
+    component.itemDrops = [];
+    component.potionDrops = [{ x: 100, y: 100, kind: "health", bob: 0, life: 25, pickupDelay: 0, notifiedFull: false, collected: false }];
+    component.goldDrops = [{ x: 120, y: 100, amount: 12, bob: 0, life: 18, pickupDelay: 0 }];
+    const added = spyOn(coop.coopService, "lootAdded");
+    const removed = spyOn(coop.coopService, "lootRemoved");
+
+    coop.coopAnnounceLoot();
+
+    const drops = added.calls.mostRecent().args[1] as Array<{ itemId: string; itemJson: string }>;
+    expect(drops.length).toBe(2);
+    expect(JSON.parse(drops[0].itemJson)).toEqual({ floor: "potion", kind: "health" });
+    expect(JSON.parse(drops[1].itemJson)).toEqual({ floor: "gold", amount: 12 });
+    expect(component.potionDrops[0].coopId).toBe(drops[0].itemId);
+
+    // Once the host takes the flask, every other hero's copy goes with it.
+    component.potionDrops = [];
+    coop.coopAnnounceLoot();
+    expect(removed.calls.mostRecent().args[1]).toContain(drops[0].itemId);
+  });
+
+  it("lets a guest see and take the host's potion and gold", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.activeTab = "run";
+    coop.coopIsHost = false;
+    coop.coopZone = "A1:Blood Moor";
+    component.potionDrops = [];
+    component.goldDrops = [];
+    const taken = spyOn(coop.coopService, "lootTaken");
+    const floor = [
+      { itemId: "tok:potion1", itemJson: JSON.stringify({ floor: "potion", kind: "mana" }), x: 100, y: 100 },
+      { itemId: "tok:gold2", itemJson: JSON.stringify({ floor: "gold", amount: 25 }), x: 100, y: 100 },
+    ];
+
+    coop.coopApplyRemoteLoot(floor);
+    expect(component.potionDrops).toHaveSize(1);
+    expect(component.potionDrops[0].kind).toBe("mana");
+    expect(component.potionDrops[0].coopId).toBe("tok:potion1");
+    expect(component.goldDrops).toHaveSize(1);
+    expect(component.goldDrops[0].amount).toBe(25);
+
+    // The host's slow re-announce cannot double the same pile.
+    coop.coopApplyRemoteLoot(floor);
+    expect(component.potionDrops).toHaveSize(1);
+    expect(component.goldDrops).toHaveSize(1);
+
+    // Walking onto the flask puts it in the belt and clears it for the others.
+    component.playerX = component.potionDrops[0].x;
+    component.playerY = component.potionDrops[0].y;
+    component.updatePotionDrops(600);
+    expect(component.potionDrops).toHaveSize(0);
+    expect(component.beltSlots.some((slot) => slot.kind === "mana")).toBeTrue();
+    expect(taken).toHaveBeenCalledWith("A1:Blood Moor", "tok:potion1");
+  });
+
+  it("rolls the zone's floor loot on the host only", () => {
+    const coop = component as any;
+    coop.coopZone = "A1:Blood Moor";
+    coop.coopIsHost = false;
+    const potions = spyOn(coop, "spawnPotionDrops");
+
+    coop.maybeDropPotion(coop.makeEnemy("normal", false, "fallen"));
+    expect(potions).not.toHaveBeenCalled();
+
+    // The host still rolls its own, and that roll is what the guests mirror.
+    coop.coopIsHost = true;
+    coop.maybeDropPotion(coop.makeEnemy("normal", false, "fallen"));
+    expect(potions).toHaveBeenCalled();
   });
 
   it("names a monster that appears after a host change with an id no one is using", () => {
@@ -1585,7 +1679,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.forceMoveBuffer).toBeNull();
   });
 
-  it("quick casts the bound skill and hands the equipped slot back", () => {
+  it("quick casts the bound skill and leaves it on the right button", () => {
     component.activeTab = "run";
     component.runActive = true;
     component.playerX = 100;
@@ -1602,11 +1696,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     coop.handleAttackSlotKey(1, false);
 
-    // The hotkey's skill fired…
+    // The hotkey's skill fired from the right hand...
     expect(cast).toHaveBeenCalled();
+    expect(cast.calls.mostRecent().args[0]).toBe("secondary");
     expect(equippedDuringCast).toBe("Fire Bolt");
-    // …and the pointer's own skill came straight back.
-    expect(component.secondaryAttackSpell).toBe("Ice Bolt");
+    // ...and that hand now keeps it, so the next click casts it too.
+    expect(component.secondaryAttackSpell).toBe("Fire Bolt");
     expect(coop.quickCastHeldKey).toBe(1);
   });
 
@@ -1906,15 +2001,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     press("F3");
     expect(component.attackSlotKeyBinds[3]).toBeUndefined();
 
-    // With the list closed a bare key is a Quick Cast: it fires the skill at the
-    // cursor and leaves the right button exactly as it was.
+    // With the list closed a bare key is a Quick Cast: it switches the right
+    // button to the skill and fires it at the cursor.
     component.closeBasicAttackPicker();
     (component as any).cursorWorldPoint = { x: 300, y: 250 };
     const quick = spyOn(component as any, "tryAttackSlotSpell").and.returnValue(true);
     expect(component.secondaryAttackSpell).toBeNull();
     press("F2");
-    expect(quick).toHaveBeenCalled();
-    expect(component.secondaryAttackSpell).toBeNull();
+    expect(quick.calls.mostRecent().args[0]).toBe("secondary");
+    expect(component.secondaryAttackSpell).toBe("Ice Bolt");
 
     // Shift keeps the classic swap: the key only re-assigns the pointer.
     const classic = new KeyboardEvent("keydown", { key: "F2", shiftKey: true, cancelable: true });
@@ -1926,6 +2021,42 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // An unbound key changes nothing.
     press("F8");
     expect(component.secondaryAttackSpell).toBe("Ice Bolt");
+  });
+
+  it("switches the hand a hotkey was bound from", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.basicAttackName = "Attack";
+    component.ownedSkills = ["Attack", "Fire Bolt", "Ice Bolt"];
+    component.basicAttackSpell = "Fire Bolt";
+    component.secondaryAttackSpell = "Fire Bolt";
+    (component as any).cursorWorldPoint = { x: 300, y: 250 };
+    const cast = spyOn(component as any, "tryAttackSlotSpell").and.returnValue(true);
+
+    // A key bound from the left-hand picker belongs to the left hand.
+    component.toggleBasicAttackPicker("basic");
+    component.basicAttackPickerHoveredSkill = "Ice Bolt";
+    component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "F1", cancelable: true }));
+    component.closeBasicAttackPicker();
+
+    component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "F1", cancelable: true }));
+
+    expect((component as any).attackSlotHandForKey(1)).toBe("basic");
+    expect(cast.calls.mostRecent().args[0]).toBe("basic");
+    expect(component.basicAttackSpell).toBe("Ice Bolt");
+    // The right hand the key was not bound from is left alone.
+    expect(component.secondaryAttackSpell).toBe("Fire Bolt");
+  });
+
+  it("drops the hand of an F-key whose bind is gone when a save loads", () => {
+    const coop = component as any;
+    coop.attackSlotKeyBinds = { 2: "Fire Bolt", 3: "Ice Bolt" };
+
+    expect(coop.sanitizeAttackSlotKeyHands({ 2: "basic", 3: "secondary", 5: "basic" }))
+      .toEqual({ 2: "basic", 3: "secondary" });
   });
 
   it("drops F-key binds the hero can no longer cast when a save loads", () => {
@@ -2777,7 +2908,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     model.add(baseWeapon);
 
     (component as any).configureClassMeleeWeapon(model, "amazon");
-    expect(baseWeapon.visible).toBeTrue();
+    // The pike modelled into the Amazon's GLB is not equipment. With an empty
+    // weapon slot she stands bare-handed instead of holding a spear she does not
+    // wear, even though the mesh sits on her right hand bone.
+    expect(baseWeapon.visible).toBeFalse();
     expect(hand.children.some((child) => child.name.startsWith("equipped_weapon_"))).toBeFalse();
 
     component.equipment.weapon = { name: "Short Sword", baseName: "Short Sword", slot: "weapon" } as any;
@@ -2788,7 +2922,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     component.equipment.weapon = null;
     (component as any).configureClassMeleeWeapon(model, "amazon");
-    expect(baseWeapon.visible).toBeTrue();
+    expect(baseWeapon.visible).toBeFalse();
     expect(hand.children.some((child) => child.name.startsWith("equipped_weapon_"))).toBeFalse();
   });
 
@@ -3109,6 +3243,69 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.inventory[5] = namedJewel;
     expect(component.socketInventoryItem(5, thirdPelt)).toBeTrue();
     expect(thirdPelt.socketed[0].name).toBe("Defender's Bile");
+  });
+
+  it("sets a picked-up jewel into an inventory item with a click or a right-click", () => {
+    const host = {
+      id: "click-host", name: "Wolf Head", baseName: "Wolf Head", rarity: "rare",
+      slot: "armor", equipmentType: "druidPelt", sockets: 2, desc: "", stats: { armor: 20 },
+    } as any;
+    const jewel = {
+      id: "click-jewel", name: "Scintillating Jewel", baseName: "Jewel", rarity: "magic",
+      slot: "charm", equipmentType: "jewel", desc: "",
+      stats: { allResistances: 5 }, affixes: ["All Resistances +5%"],
+    } as any;
+    component.inventory[0] = host;
+    component.inventory[5] = jewel;
+    const event = {
+      preventDefault: () => undefined, ctrlKey: false, shiftKey: false, clientX: 0, clientY: 0,
+    } as any;
+
+    // Pick the jewel up, then click the item in the pack: the socket is filled.
+    component.onInventoryItemClick(5, jewel, event);
+    expect(component.selectedItem?.id).toBe("click-jewel");
+    component.onInventoryItemClick(0, host, event);
+    expect(component.socketedCount(host)).toBe(1);
+    expect(component.inventory[5]).toBeNull();
+    expect(host.socketed[0].name).toBe("Scintillating Jewel");
+
+    // Right-clicking the host sockets instead of wearing it.
+    const secondHost = { ...host, id: "click-host-2", socketed: undefined, stats: { armor: 20 } } as any;
+    const secondJewel = { ...jewel, id: "click-jewel-2" } as any;
+    component.inventory[14] = secondHost;
+    component.inventory[39] = secondJewel;
+    component.selectedItem = secondJewel;
+    component.selectedSlotIndex = 39;
+    component.onInventoryContextMenu(15, event);
+    expect(component.socketedCount(secondHost)).toBe(1);
+    expect(component.inventory[39]).toBeNull();
+  });
+
+  it("gates every rolled base, and Gheed's stock, on D2's own requirements", () => {
+    // The generated table is the D2 master data (weapons.txt / armor.txt):
+    // d2runewizard.com/bases lists the same figures.
+    expect(d2BaseRequirements("Great Helm")).toEqual({ strength: 63, dexterity: 0, level: 0 });
+    expect(d2BaseRequirements("Long Sword")).toEqual({ strength: 55, dexterity: 39, level: 0 });
+    expect(d2BaseRequirements("War Pike")).toEqual({ strength: 165, dexterity: 106, level: 66 });
+
+    for (let roll = 0; roll < 300; roll += 1) {
+      const item = (component as any).randomItem(85);
+      if (!item) continue;
+      const requirements = d2BaseRequirements(item.baseName ?? item.name);
+      if (!requirements) continue;
+      const name = item.baseName ?? item.name;
+      expect(`${name} ${item.stats?.requiresStrength ?? 0}/${item.stats?.requiresDexterity ?? 0}`)
+        .toBe(`${name} ${requirements.strength}/${requirements.dexterity}`);
+      const rolled = item.rarity === "normal" || item.rarity === "magic" || item.rarity === "rare";
+      if (rolled) expect(item.requiredLevel ?? 0).toBe(requirements.level);
+    }
+
+    const warPike = component.gheedsShopItems.find((offer) => offer.item.name === "Savage War Pike");
+    expect(warPike?.item.stats?.requiresStrength).toBe(165);
+    expect(warPike?.item.stats?.requiresDexterity).toBe(106);
+    expect(warPike?.item.requiredLevel).toBe(66);
+    const chainMail = component.gheedsShopItems.find((offer) => offer.item.id === "gheeds-socketed-chain-mail");
+    expect(chainMail?.item.stats?.requiresStrength).toBe(48);
   });
 
   it("uses the helm row for armor and refuses gear with no sockets", () => {
@@ -3650,6 +3847,50 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.equipment.shield).toBeNull();
     expect(component.inventory[0]?.id).toBe("battle-axe-test-shield");
     expect(component.inventoryStatus).toContain("two-handed");
+  });
+
+  it("treats two-handed swords as two-handed, except in a Barbarian's hands", () => {
+    const claymore = {
+      id: "claymore", name: "Claymore", baseName: "Claymore", rarity: "normal", slot: "weapon",
+      requiredLevel: 1, stats: { damageMin: 7, damageMax: 15 },
+      desc: "A massive two-handed blade for brutal strikes.",
+    } as any;
+    const shield = {
+      id: "claymore-shield", name: "Buckler", baseName: "Buckler", rarity: "normal",
+      slot: "armor", equipmentType: "shield", requiredLevel: 1, desc: "A shield.",
+    } as any;
+
+    component.selectedClass = "amazon";
+    component.playerLevel = 30;
+    component.inventory = Array.from({ length: 40 }, () => null);
+    component.equipment = { weapon: null, helmet: null, shield: null, ringLeft: null, amulet: null, ringRight: null, gloves: null, body: null, boots: null, belt: null };
+    expect(component.itemStatText(claymore)).toContain("Two-Handed — occupies both hands");
+
+    // A sword in the main hand locks the shield slot for the Amazon.
+    component.equipment.weapon = claymore;
+    component.inventory[0] = shield;
+    component.equipSelectedItem(0);
+    expect(component.equipment.shield).toBeNull();
+    expect(component.inventoryStatus).toContain("two-handed");
+
+    // And a shield already in the off hand keeps the sword out of the pack slot.
+    component.equipment.weapon = null;
+    component.equipment.shield = shield;
+    component.inventory[0] = null;
+    component.inventory[1] = claymore;
+    component.equipSelectedItem(1);
+    expect(component.equipment.weapon).toBeNull();
+    expect(component.inventoryStatus).toContain("two-handed");
+
+    // D2's `1or2handed` swords are one-handed for a Barbarian, so he can pair them.
+    component.selectedClass = "barbarian";
+    component.inventory = Array.from({ length: 40 }, () => null);
+    component.equipment = { weapon: null, helmet: null, shield: null, ringLeft: null, amulet: null, ringRight: null, gloves: null, body: null, boots: null, belt: null };
+    expect(component.itemStatText(claymore)).not.toContain("Two-Handed — occupies both hands");
+    component.equipment.weapon = { ...claymore, id: "claymore-main" };
+    component.inventory[0] = { ...claymore, id: "claymore-off" };
+    component.equipSelectedItem(0);
+    expect(component.equipment.shield?.id).toBe("claymore-off");
   });
 
   it("treats every pike as two-handed and locks the off hand", () => {
@@ -4296,6 +4537,124 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.equipment.weapon = { name: "Javelin", baseName: "Javelin", slot: "weapon" } as any;
     expect((component as any).hasRequiredWeaponForSkill("Poison Javelin")).toBeTrue();
     expect((component as any).hasRequiredWeaponForSkill("Fire Arrow")).toBeFalse();
+
+    // A spear thrusts but cannot be thrown: the melee skills accept it, the four
+    // throwing skills do not.
+    component.equipment.weapon = { name: "Spear", baseName: "Spear", slot: "weapon" } as any;
+    for (const melee of ["Jab", "Power Strike", "Impale", "Charged Strike", "Fend", "Lightning Strike"]) {
+      expect((component as any).hasRequiredWeaponForSkill(melee)).withContext(melee).toBeTrue();
+    }
+    for (const thrown of ["Poison Javelin", "Plague Javelin", "Lightning Bolt", "Lightning Fury"]) {
+      expect((component as any).hasRequiredWeaponForSkill(thrown)).withContext(thrown).toBeFalse();
+    }
+    expect(component.getSkillRequirementLabel("Lightning Fury")).toBe("Requires a javelin equipped");
+    expect(component.getSkillRequirementLabel("Jab")).toBe("");
+
+    // Every base of the family counts, not just ones spelled "Javelin".
+    component.equipment.weapon = { name: "Pilum", baseName: "Pilum", slot: "weapon" } as any;
+    expect((component as any).hasRequiredWeaponForSkill("Lightning Bolt")).toBeTrue();
+    component.equipment.weapon = { name: "Matriarchal Spear", baseName: "Matriarchal Spear", slot: "weapon" } as any;
+    expect((component as any).hasRequiredWeaponForSkill("Fend")).toBeTrue();
+    expect((component as any).hasRequiredWeaponForSkill("Lightning Fury")).toBeFalse();
+    component.equipment.weapon = { name: "Matriarchal Javelin", baseName: "Matriarchal Javelin", slot: "weapon" } as any;
+    expect((component as any).hasRequiredWeaponForSkill("Lightning Fury")).toBeTrue();
+    component.equipment.weapon = null;
+    expect(component.getSkillRequirementLabel("Jab")).toBe("Requires a javelin or spear equipped");
+  });
+
+  it("accepts every Pilum base, even one named only by its display name", () => {
+    component.selectedClass = "amazon";
+    component.runActive = true;
+    const skills = [
+      "Jab", "Impale", "Fend", "Power Strike", "Charged Strike", "Lightning Strike",
+      "Poison Javelin", "Plague Javelin", "Lightning Bolt", "Lightning Fury",
+    ];
+    const bases: Array<[string, string | undefined]> = [
+      ["Pilum", "Pilum"],
+      ["Great Pilum", "Great Pilum"],
+      ["Stygian Pilum", "Stygian Pilum"],
+      // An affixed or renamed Pilum may arrive with no clean base name.
+      ["Cruel Pilum of the Whale", undefined],
+      ["Balanced Javelin", undefined],
+    ];
+    for (const [name, baseName] of bases) {
+      component.equipment.weapon = {
+        id: name, name, baseName, slot: "weapon", equipmentType: "weapon",
+        stats: { damageMin: 4, damageMax: 9 },
+      } as any;
+      expect((component as any).thrownWeaponKind).withContext(name).toBe("javelin");
+      for (const skill of skills) {
+        expect((component as any).hasRequiredWeaponForSkill(skill)).withContext(`${name} · ${skill}`).toBeTrue();
+        expect(component.getSkillRequirementLabel(skill)).withContext(`${name} · ${skill}`).toBe("");
+      }
+    }
+  });
+
+  it("keeps a Pilum a javelin through a save and reload", () => {
+    component.selectedClass = "amazon";
+    (component as any).restoreRunState({
+      selectedClass: "amazon",
+      runId: "pilum-run",
+      equipment: {
+        weapon: {
+          id: "pilum-save", name: "Pilum", baseName: "Pilum", slot: "weapon",
+          equipmentType: "weapon", rarity: "normal", desc: "",
+          stats: { damageMin: 4, damageMax: 9 },
+        },
+      },
+    });
+
+    expect(component.equipment.weapon?.name).toBe("Pilum");
+    expect((component as any).thrownWeaponKind).toBe("javelin");
+    expect((component as any).hasRequiredWeaponForSkill("Lightning Fury")).toBeTrue();
+    expect((component as any).hasRequiredWeaponForSkill("Impale")).toBeTrue();
+  });
+
+  it("throws a Lightning Bolt with a Pilum equipped", () => {
+    component.selectedClass = "amazon";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 5000;
+    component.ownedSkills = ["Lightning Bolt"];
+    component.skillLevels = { "Lightning Bolt": 1 };
+    component.equipment.weapon = {
+      id: "pilum-throw", name: "Pilum", baseName: "Pilum", slot: "weapon",
+      equipmentType: "weapon", stats: { damageMin: 4, damageMax: 9 },
+    } as any;
+    component.enemies = [{ kind: "normal", species: "fallen", spriteFrame: 0, x: 268, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2 } as any];
+    component.attackProjectiles = [];
+
+    component.activateOwnedSkill("Lightning Bolt");
+
+    expect(component.attackProjectiles.length).toBeGreaterThan(0);
+  });
+
+  it("tags weapons by their D2 family and names what is equipped", () => {
+    const spear = { id: "tag-spear", name: "Spear", baseName: "Spear", rarity: "normal", slot: "weapon", desc: "" } as any;
+    const javelin = { ...spear, id: "tag-javelin", name: "Javelin", baseName: "Javelin", rarity: "magic" };
+    const claymore = { ...spear, id: "tag-claymore", name: "Claymore", baseName: "Claymore" };
+    const shield = {
+      id: "tag-shield", name: "Buckler", baseName: "Buckler", rarity: "normal",
+      slot: "armor", equipmentType: "shield", desc: "",
+    } as any;
+
+    expect(component.itemTypeLabel(spear)).toBe("normal Spear");
+    expect(component.itemTypeLabel(javelin)).toBe("magic Javelin");
+    expect(component.itemTypeLabel(claymore)).toBe("normal Sword");
+    expect(component.itemTypeLabel(shield)).toBe("normal Armor");
+
+    component.selectedClass = "amazon";
+    component.equipment.weapon = spear;
+    component.equipment.shield = shield;
+    expect(component.equippedWeaponSummary).toBe("Spear · Two-Handed");
+    expect(component.equippedOffhandSummary).toBe("Buckler · Shield");
+    component.equipment.weapon = javelin;
+    expect(component.equippedWeaponSummary).toBe("Javelin · One-Handed");
+    component.equipment.weapon = { ...spear, id: "tag-poleaxe", name: "Great Poleaxe", baseName: "Great Poleaxe" };
+    expect(component.equippedWeaponSummary).toBe("Great Poleaxe · Polearm · Two-Handed");
+    // D2 files the War Pike under the spear family, not the polearms.
+    expect(component.itemTypeLabel({ ...spear, name: "War Pike", baseName: "War Pike" })).toBe("normal Spear");
   });
 
   it("requires an equipped shield to use Smite or Charge", () => {
@@ -4590,7 +4949,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("places Fangskin at the Claw Viper Temple altar", () => {
     component.currentAct = 2;
-    component.currentAreaIndex = 6;
+    component.currentAreaIndex = areaIndexFor(component, "Claw Viper Temple");
     component.actTime = 95;
     component.miniBossSpawned = true;
     component.enemies = [];
@@ -4610,7 +4969,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("leaves Fangskin out of Act II's other areas", () => {
     component.currentAct = 2;
-    component.currentAreaIndex = 5;
+    component.currentAreaIndex = areaIndexFor(component, "Valley of Snakes");
     component.actTime = 95;
     component.miniBossSpawned = true;
     component.enemies = [];
@@ -8680,9 +9039,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     };
 
     // Blood Moor (area level 1) keeps the untouched base block.
-    expect(sample(1, 0)).toEqual({ hp: 18, dmg: 2, championHp: 54, championDmg: 4 });
+    expect(sample(1, 1)).toEqual({ hp: 18, dmg: 2, championHp: 54, championDmg: 4 });
     // Catacombs: area level 11. Edge: 2 * 6 = 12 damage, 48 life.
-    expect(sample(1, 5)).toEqual({ hp: 48, dmg: 12, championHp: 144, championDmg: 23 });
+    expect(sample(1, 6)).toEqual({ hp: 48, dmg: 12, championHp: 144, championDmg: 23 });
     // Throne of Destruction: area level 43, where the hero's armour and
     // resistances are the only thing keeping a pack from three-shotting them.
     const throne = sample(5, 12);
@@ -8940,14 +9299,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).updateCampaignArea();
     expect(component.currentAreaIndex).toBe(0);
 
-    component.actTime = 70;
+    component.actTime = act1AreaStart(component, "Dark Wood");
     (component as any).updateCampaignArea();
     // The clock moved on, but the hero is still standing in the area whose map
     // and walls they can see: switching here would drop them into a map that has
     // not decoded yet, with no collision to keep them out of its walls.
     expect(component.currentAreaIndex).toBe(0);
-    expect(component.currentArea.name).toBe("Blood Moor");
-    expect((component as any).pendingCampaignAreaIndex).toBe(3);
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect((component as any).pendingCampaignAreaIndex).toBe(act1AreaIndex(component, "Dark Wood"));
 
     const pending = (component as any).pendingWorldEntry();
     expect(pending.area).toBe("Dark Wood");
@@ -8975,8 +9334,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // hero changes zone by walking through it.
     expect(component.zonePortalOpen).toBeTrue();
     expect(component.currentAreaIndex).toBe(0);
-    expect(component.currentArea.name).toBe("Blood Moor");
-    expect((component as any).zonePortalAreaIndex).toBe(3);
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect((component as any).zonePortalAreaIndex).toBe(act1AreaIndex(component, "Dark Wood"));
     expect((component as any).pendingCampaignAreaIndex).toBeNull();
 
     component.playerX = (component as any).zonePortalX;
@@ -8984,7 +9343,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).crossZonePortal();
 
     expect(component.zonePortalOpen).toBeFalse();
-    expect(component.currentAreaIndex).toBe(3);
+    expect(component.currentAreaIndex).toBe(act1AreaIndex(component, "Dark Wood"));
     expect(component.currentArea.name).toBe("Dark Wood");
     expect([...(component as any).campaignWorlds.keys()]).toEqual([pending.slug]);
   });
@@ -9027,6 +9386,58 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.itemDrops.length).toBe(0);
     expect(component.goldDrops.length).toBe(0);
     expect(component.potionDrops.length).toBe(0);
+  });
+
+  it("opens each difficulty only once the one below it is beaten", () => {
+    component.selectedClass = "amazon";
+    component.completedDifficulties = [];
+    component.difficulty = "normal";
+    expect(component.difficultyUnlocked("normal")).toBeTrue();
+    expect(component.difficultyUnlocked("nightmare")).toBeFalse();
+    component.chooseDifficulty("nightmare");
+    expect(component.difficulty).toBe("normal");
+
+    component.completedDifficulties = ["normal"];
+    component.chooseDifficulty("nightmare");
+    expect(component.difficulty).toBe("nightmare");
+    expect(component.difficultyUnlocked("hell")).toBeFalse();
+
+    // Hell titles the game's heroines Matriarch and the rest Patriarch.
+    component.completedDifficulties = ["normal", "nightmare"];
+    expect(component.difficulties.find((option) => option.id === "hell")?.title).toBe("Matriarch");
+    component.selectedClass = "barbarian";
+    expect(component.difficulties.find((option) => option.id === "hell")?.title).toBe("Patriarch");
+  });
+
+  it("ends the journey with Baal's congratulations the first time a difficulty is beaten", () => {
+    spyOn(component as any, "persistRunProgress");
+    spyOn(component as any, "switchCampaignWorld");
+    spyOn(component as any, "draw");
+    component.completedDifficulties = [];
+    component.difficulty = "normal";
+    component.selectedClass = "amazon";
+    component.currentAct = 5;
+    component.actTransitionReady = true;
+    component.actPortalOpen = true;
+    component.runActive = true;
+
+    component.advanceAct();
+
+    expect(component.currentAct).toBe(5);
+    expect(component.baalVictory?.title).toBe("Slayer");
+    expect(component.baalVictory?.unlocked).toBe("Nightmare is now open.");
+    expect(component.completedDifficulties).toEqual(["normal"]);
+    expect(component.runActive).toBeFalse();
+
+    // Replaying a beaten difficulty carries the hero on to the Pandemonium
+    // levels instead of ending the journey again.
+    component.baalVictory = null;
+    component.actTransitionReady = true;
+    component.actPortalOpen = true;
+    component.advanceAct();
+    expect(component.currentAct).toBe(6);
+    expect(component.baalVictory).toBeNull();
+    window.localStorage.removeItem("d2survivors.completedDifficulties");
   });
 
   it("opens a blue area portal instead of porting the hero into the next zone", () => {
@@ -9104,12 +9515,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("keeps the pending area's ground while the hero still plays the previous one", () => {
     component.currentAct = 1;
-    component.currentAreaIndex = 0;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
     expect(component.currentArea.name).toBe("Blood Moor");
     (component as any).campaignWorlds.clear();
     // The clock has already moved to Cold Plains; its ground is loading behind
     // the area the hero can see, so it must not be thrown away on arrival.
-    (component as any).pendingCampaignAreaIndex = 1;
+    (component as any).pendingCampaignAreaIndex = act1AreaIndex(component, "Cold Plains");
     const created: Array<{ image: any; src: string }> = [];
     const originalImage = (window as any).Image;
     class FakeImage {
@@ -9446,7 +9857,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("lifts the roof of the hut the hero is standing in", () => {
     component.currentAct = 3;
-    component.currentAreaIndex = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Lower Kurast");
     expect(component.currentArea.name).toBe("Lower Kurast");
     component.arenaW = 500;
     component.arenaH = 500;
@@ -9598,7 +10009,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("never walls a drawn DS1 field with the painted courtyard mask", () => {
     component.currentAct = 1;
-    component.currentAreaIndex = 0;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
     expect(component.currentArea.name).toBe("Blood Moor");
     // The hand-drawn monastery mask blocks its whole wall band.  Blood Moor's
     // field is on screen now, so that mask would fence the hero inside a
@@ -9638,7 +10049,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("drops the previous area's map once the next area's ground is ready", () => {
     component.currentAct = 1;
-    component.currentAreaIndex = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
     expect(component.currentArea.name).toBe("Cold Plains");
     const previousGround = document.createElement("img");
     previousGround.onload = () => undefined;
@@ -9674,7 +10085,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("keeps the previous area's ground on screen while the next map decodes", () => {
     component.currentAct = 1;
-    component.currentAreaIndex = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
     expect(component.currentArea.name).toBe("Cold Plains");
     const previousGround = document.createElement("img");
     Object.defineProperties(previousGround, {
@@ -9768,7 +10179,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("seals each DS1 area at the edge of its exported map", () => {
     (component as any).currentAct = 1;
-    component.currentAreaIndex = 0;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
     expect(component.currentArea.name).toBe("Blood Moor");
     // The exported ground is one diamond of floor tiles, so everything outside
     // that diamond is void even when its collision pixel is clear.
@@ -9797,7 +10208,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("starts each area with the hero in the middle of its DS1 map", () => {
     (component as any).currentAct = 1;
-    component.currentAreaIndex = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
     const walkable = { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 };
     (component as any).campaignWorlds.set("a1-cold-plains", {
       ground: { complete: false } as any,
@@ -9828,7 +10239,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("starts the hero on the floor cell the exporter names for a room-built map", () => {
     (component as any).currentAct = 1;
-    component.currentAreaIndex = 5;
+    component.currentAreaIndex = act1AreaIndex(component, "Catacombs");
     expect(component.currentArea.name).toBe("Catacombs");
     // The catacomb rooms wall off the exact middle of the grid, so the exporter
     // names a floor cell in the level's largest walkable region instead.
@@ -9863,7 +10274,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("puts the hero on the exported spawn pixel of the drawn map", () => {
     (component as any).currentAct = 1;
-    component.currentAreaIndex = 5;
+    component.currentAreaIndex = act1AreaIndex(component, "Catacombs");
     expect(component.currentArea.name).toBe("Catacombs");
     const entry = (component as any).currentWorldEntry();
     const spawn = { x: 1200, y: 900 };
@@ -9936,7 +10347,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("pulls the hero off ground a rebuilt map walls over", () => {
     (component as any).currentAct = 1;
-    component.currentAreaIndex = 5;
+    component.currentAreaIndex = act1AreaIndex(component, "Catacombs");
     expect(component.currentArea.name).toBe("Catacombs");
     // A run saved before the rebuild resumes on the coordinates it was left at,
     // and the new map can have built a wall there.  The movement rule never lets
@@ -10026,12 +10437,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("keeps charge and leap inside the area's DS1 map", () => {
     (component as any).currentAct = 1;
-    component.currentAreaIndex = 0;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    const entry = (component as any).currentWorldEntry();
     (component as any).campaignWorlds.set("a1-blood-moor", {
       ground: { complete: false } as any,
       layout: {
-        atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976,
-        instances: [], walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+        atlasWidth: 1, atlasHeight: 1,
+        backdropWidth: entry.imageWidth, backdropHeight: entry.imageHeight,
+        instances: [],
+        walkable: {
+          x: entry.imageWidth / 2, y: entry.imageHeight / 2,
+          halfWidth: entry.imageWidth / 2 - 200, halfHeight: entry.imageHeight / 2 - 200,
+        },
       },
     });
     (component as any).currentChunkCoordX = 0;
@@ -17008,8 +17425,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(near.innerSightDefense).toBe(40);
     expect(far.innerSightRemaining).toBeUndefined();
 
+    // The cast flashes the game's own sight overlay over the hero as well.
+    expect((component as any).sightCastArt).toBe("innerSight");
+    expect((component as any).sightCastUntil).toBeGreaterThan(component.runTime);
+
     component.activateOwnedSkill("Slow Missiles");
     expect((component as any).slowMissilesRemaining).toBe(12);
+    // The slow overlay rides above each monster in reach for the spell's run.
+    expect(near.slowMissilesRemaining).toBe(12);
+    expect(far.slowMissilesRemaining).toBeUndefined();
+    expect((component as any).sightCastArt).toBe("slowMissiles");
     expect((component as any).getSkillRankStats("Inner Sight", "aura", 1))
       .toContain("Lowers the Defense of monsters within 13.3 yards by 40");
   });
@@ -18939,6 +19364,59 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     auras["Vigor"] = { remaining: 10, tick: 0 };
     (component as any).focusPaladinAura("Prayer");
     expect(Object.keys(auras)).toEqual(["Prayer"]);
+  });
+
+  it("spends a right-clicked corpse on a skeleton, a blast or Redemption", () => {
+    component.runActive = true;
+    component.selectedClass = "necromancer";
+    component.playerMana = 500;
+    component.playerMaxMana = 500;
+    component.skillLevels = { "Raise Skeleton": 1, "Corpse Explosion": 1 };
+    (component as any).corpses = [{ x: 300, y: 250, maxHp: 200, life: 10, seed: 0.5 } as any];
+    component.enemies = [];
+    spyOn(component as any, "paySkillManaCost").and.returnValue(true);
+    spyOn(component as any, "summonCompanion").and.callFake(() => {
+      component.enemies.push({
+        kind: "normal", species: "skeleton", spriteFrame: 0, x: 0, y: 0,
+        hp: 100, maxHp: 100, speed: 0, r: 12, dmg: 1,
+        summonSkill: "Raise Skeleton", summonType: "skeleton",
+      } as any);
+    });
+
+    // Nothing happens away from a body: the corpse is only spent under the click.
+    (component as any).castCorpseSkillAt("Raise Skeleton", { x: 700, y: 700 });
+    expect((component as any).corpses.length).toBe(1);
+
+    (component as any).castCorpseSkillAt("Raise Skeleton", { x: 300, y: 250 });
+    expect((component as any).corpses.length).toBe(0);
+    const skeleton = component.enemies[component.enemies.length - 1];
+    expect(skeleton.summonSkill).toBe("Raise Skeleton");
+    expect([skeleton.x, skeleton.y]).toEqual([300, 250]);
+
+    // Corpse Explosion spends the body's own life on the monsters around it.
+    (component as any).corpses = [{ x: 300, y: 250, maxHp: 200, life: 10, seed: 0.2 } as any];
+    component.enemies = [{
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 320, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2,
+    } as any];
+    (component as any).castCorpseSkillAt("Corpse Explosion", { x: 300, y: 250 });
+    expect((component as any).corpses.length).toBe(0);
+    expect((component as any).pendingDamage.size).toBeGreaterThan(0);
+
+    // Redemption takes every body in the aura and raises its spiral over each.
+    component.selectedClass = "paladin";
+    component.skillLevels = { Redemption: 1 };
+    component.playerHp = 5;
+    component.playerMana = 10;
+    (component as any).corpses = [
+      { x: component.playerX + 20, y: component.playerY, maxHp: 50, life: 10, seed: 0.1 } as any,
+      { x: component.playerX + 40, y: component.playerY, maxHp: 50, life: 10, seed: 0.2 } as any,
+    ];
+    (component as any).activePaladinAuras.Redemption = { remaining: 10, tick: 0 };
+    (component as any).redeemCorpses();
+    expect((component as any).corpses.length).toBe(0);
+    expect((component as any).redemptionEffects.length).toBe(2);
+    expect(component.playerHp).toBeGreaterThan(5);
   });
 
   it("reads Redemption's chance and recovery from its table", () => {
@@ -21349,7 +21827,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(catacombs).toHaveSize(1);
     expect(catacombs[0].atlas).toBe(componentWall.act4WallAtlas);
 
-    componentWall.currentAreaIndex = 4;
+    componentWall.currentAreaIndex = areaIndexFor(componentWall, "Chaos Sanctuary");
     const sanctuary = componentWall.act4WallDraws(80);
     expect(sanctuary).toHaveSize(1);
     expect(sanctuary[0].atlas).toBe(componentWall.chaosSanctuaryWallAtlas);
@@ -21357,7 +21835,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     const catacombMask = { width: 600, height: 300, blocked: new Uint8Array(600 * 300) };
     const chaosMask = { width: 600, height: 340, blocked: new Uint8Array(600 * 340) };
-    componentWall.campaignCollisionMasks[4] = catacombMask;
+    // The painted act mask is keyed by act, not by area.
+    componentWall.campaignCollisionMasks[componentWall.currentAct] = catacombMask;
     componentWall.chaosSanctuaryCollision = chaosMask;
 
     expect(componentWall.campaignCollisionContext().mask).toBe(chaosMask);
@@ -21585,12 +22064,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(component as any, "draw");
 
     component.currentAct = 2;
-    component.currentAreaIndex = 0;
+    component.currentAreaIndex = areaIndexFor(component, "Sewers");
     (component as any).openZonePortal(1);
     expect(speak).toHaveBeenCalledWith("act2_complete_radamentlair");
 
     component.currentAct = 4;
-    component.currentAreaIndex = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Plains of Despair");
     (component as any).openZonePortal(2);
     expect(speak).toHaveBeenCalledWith("act4_free_izual");
 

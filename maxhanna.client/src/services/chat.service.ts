@@ -185,7 +185,7 @@ export class ChatService {
       return null;
     }
   }
-  async makeChatPublic(chatId: number, name: string, userId: number, encryptedUserId: string): Promise<boolean> {
+  async makeChatPublic(chatId: number, name: string, userId: number, encryptedUserId: string, shareHistory = true): Promise<boolean> {
     try {
       const response = await fetch(`/chat/makepublic`, {
         method: 'POST',
@@ -193,7 +193,7 @@ export class ChatService {
           'Content-Type': 'application/json',
           'Encrypted-UserId': encryptedUserId
          },
-        body: JSON.stringify({ ChatId: chatId, Name: name, UserId: userId }),
+        body: JSON.stringify({ ChatId: chatId, Name: name, UserId: userId, ShareHistory: shareHistory }),
       });
       return response.ok;
     } catch (error) {

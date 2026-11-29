@@ -669,6 +669,12 @@ if (config.nodeEnv === 'development' && fs.existsSync(assetsPath)) {
 // SPA Fallback
 // ============================================================================
 
+// Everything still unanswered under /assets/ is a missing file, not an Angular
+// route. Answering it with index.html made the client's asset probes and
+// EmulatorJS itself accept HTML as a downloaded core archive, which surfaced as
+// "EJS_Runtime is not defined!" instead of a missing core.
+app.use('/assets', (req, res) => res.status(404).type('text/plain').send('Not found'));
+
 app.get('*', (req, res) => {
   const indexPath = path.join(config.distPath, 'index.html');
 

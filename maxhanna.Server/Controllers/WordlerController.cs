@@ -110,6 +110,19 @@ namespace maxhanna.Server.Controllers
 			return NotFound("No words found for the specified difficulty.");
 		}
 
+		/// <summary>No place on earth is further than fourteen hours from UTC.</summary>
+		private const int MaxUtcOffsetMinutes = 14 * 60;
+
+		/// <summary>
+		/// The '+05:30' form of an offset east of UTC, which <c>CONVERT_TZ</c> accepts
+		/// without any time-zone tables loaded.
+		/// </summary>
+		private static string UtcOffsetLiteral(int minutesEastOfUtc)
+		{
+			int magnitude = Math.Abs(minutesEastOfUtc);
+			return (minutesEastOfUtc < 0 ? "-" : "+") + (magnitude / 60).ToString("00") + ":" + (magnitude % 60).ToString("00");
+		}
+
 		[HttpPost("/Wordler/AddScore")]
 		public async Task<IActionResult> AddScore([FromBody] WordlerScore score)
 		{
@@ -119,17 +132,27 @@ namespace maxhanna.Server.Controllers
 			{
 				await conn.OpenAsync();
 
-				// Check if a score already exists for the current user and date
+				// The leaderboard groups rows by the viewer's own calendar day, so the guard
+				// has to ask the same question: has this hero already scored on their today?
+				// A plain UTC date answers a different question — 19:00 EST is already
+				// tomorrow in UTC — which rejects a new local day and double-counts the old.
 				string checkSql = @"
                     SELECT COUNT(*)
                     FROM wordler_scores
                     WHERE user_id = @UserId
-                    AND DATE(submitted) = DATE(UTC_DATE())
-                    AND difficulty = @Difficulty";
+                    AND difficulty = @Difficulty
+                    AND DATE(CONVERT_TZ(submitted, '+00:00', @Offset))
+                      = DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', @Offset))";
 				using (var checkCmd = new MySqlCommand(checkSql, conn))
 				{
 					checkCmd.Parameters.AddWithValue("@UserId", score.User?.Id ?? 0);
 					checkCmd.Parameters.AddWithValue("@Difficulty", score.Difficulty);
+					// The browser reports minutes east of UTC; anything past ±14h is a bad
+					// client, so it is clamped rather than trusted. No offset from an older
+					// client leaves the guard on UTC.
+					checkCmd.Parameters.AddWithValue(
+						"@Offset",
+						UtcOffsetLiteral(Math.Clamp(score.UtcOffsetMinutes ?? 0, -MaxUtcOffsetMinutes, MaxUtcOffsetMinutes)));
 					var existingScoreCount = await checkCmd.ExecuteScalarAsync();
 					if (existingScoreCount != null && Convert.ToInt32(existingScoreCount) > 0)
 					{

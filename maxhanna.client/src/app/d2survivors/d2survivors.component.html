@@ -1,4 +1,14 @@
 <div class="d2s" [class.d2s-in-menu]="activeTab === 'menu'" [class.d2s-in-character-select]="activeTab === 'menu' && menuPanel === 'characters'" [class.d2s-in-run]="activeTab === 'run'" [class.d2s-custom-cursor]="d2CursorEnabled" (pointerleave)="hideD2Cursor()">
+  <!-- Beating Act V for the first time ends the journey and names the hero. -->
+  <div class="d2s-baal-victory" *ngIf="baalVictory as victory" role="dialog" aria-modal="true" aria-labelledby="d2s-baal-victory-title">
+    <section class="d2s-baal-victory-panel">
+      <p class="d2s-baal-victory-kicker">Congratulations!</p>
+      <p class="d2s-baal-victory-line">You have vanquished Baal, {{ victory.name }} will henceforth be known as</p>
+      <h2 id="d2s-baal-victory-title">{{ victory.title }} {{ victory.name }}</h2>
+      <p class="d2s-baal-victory-difficulty">{{ victory.difficulty }} is conquered. {{ victory.unlocked }}</p>
+      <button type="button" class="d2s-menu-button primary" (click)="returnToCharacterSelect()"><span>Return to Character Select</span><small>Choose your next hero or difficulty</small></button>
+    </section>
+  </div>
   <div class="d2s-tabs" *ngIf="activeTab !== 'menu'">
     <button type="button" class="d2s-tab" (click)="returnToMenu()">Main Menu</button>
     <button type="button" class="d2s-tab" [class.active]="activeTab === 'run'" (click)="resumeRun()">
@@ -26,7 +36,7 @@
 
       <div class="d2s-menu-content" [class.subpanel-open]="menuPanel !== 'main'">
         <div class="d2s-menu-options" *ngIf="menuPanel === 'main'">
-          <button type="button" class="d2s-menu-button primary" *ngIf="canResumeSavedRun" (click)="resumeRun()">
+          <button type="button" class="d2s-menu-button primary" *ngIf="canResumeSavedRun" (click)="requestResumeRun()">
             <span>Continue Journey</span><small>{{ savedRunSummary }} · Resume where you left off</small>
           </button>
           <button type="button" class="d2s-menu-button" *ngIf="canResumeSavedRun" (click)="openCharacterSelect()">
@@ -123,21 +133,32 @@
               <small class="d2s-chat-signin-hint" *ngIf="!isLobbySignedIn">Sign in to send a message. The lobby is open to all.</small>
             </section>
           </div>
-          <div class="d2s-lobby-footer"><span>SEVEN CLASSES · ONE REALM</span><span>YOUR STORY WILL JOIN THE ARCHIVE</span><button type="button" *ngIf="canResumeSavedRun" (click)="resumeRun()">RESUME SAVED JOURNEY</button></div>
+          <div class="d2s-lobby-footer"><span>SEVEN CLASSES · ONE REALM</span><span>YOUR STORY WILL JOIN THE ARCHIVE</span><button type="button" *ngIf="canResumeSavedRun" (click)="requestResumeRun()">RESUME SAVED JOURNEY</button></div>
         </section>
 
         <section class="d2s-menu-subpanel d2s-character-select" *ngIf="menuPanel === 'characters'">
           <div class="d2s-panel-heading"><button type="button" class="d2s-back-button" (click)="returnToLobby()">‹ Lobby</button><span>Choose Your Hero</span></div>
           <div class="d2s-character-details">
-            <div class="d2s-class-grid" aria-label="Available heroes">
-              <button type="button" *ngFor="let cls of classes" class="d2s-class-choice" [class.chosen]="selectedClass === cls.id" [attr.aria-pressed]="selectedClass === cls.id" (click)="selectClass(cls.id)">
-                <span class="d2s-class-gem" [attr.data-initial]="cls.name.charAt(0)"></span>
-                <span>{{ cls.name }}</span>
+            <div class="d2s-roster-heading">
+              <small>CHARACTERS · {{ characters.length }} / {{ maxCharacters }}</small>
+              <strong>{{ activeCharacter ? activeCharacter.name + ' the ' + classDisplayName(activeCharacter.classId) : 'No hero on this account yet' }}</strong>
+            </div>
+            <div class="d2s-roster-grid" aria-label="Character roster">
+              <button type="button" *ngFor="let hero of characters" class="d2s-roster-slot" [class.chosen]="hero.id === activeCharacterId" [attr.aria-pressed]="hero.id === activeCharacterId" (click)="selectCharacter(hero.id)">
+                <span class="d2s-class-gem" [attr.data-initial]="hero.name.charAt(0)"></span>
+                <strong>{{ hero.name }}</strong>
+                <small>{{ classDisplayName(hero.classId) }} · Level {{ hero.level }}</small>
+                <span class="d2s-roster-state">{{ hero.run ? 'ON THE ROAD' : 'UNPLAYED' }}</span>
+              </button>
+              <button type="button" class="d2s-roster-slot d2s-roster-create" *ngIf="characterSlotsLeft > 0" (click)="openCharacterCreation()">
+                <span class="d2s-roster-plus" aria-hidden="true">+</span>
+                <strong>Create new Character</strong>
+                <small>{{ characterSlotsLeft }} {{ characterSlotsLeft === 1 ? 'slot' : 'slots' }} left</small>
               </button>
             </div>
-            <div class="d2s-class-description">
-              <p>{{ selectedClassDescription }}</p>
-              <small>LEVEL 1 · {{ selectedClassStats.specialty }}</small>
+            <div class="d2s-class-description" *ngIf="activeCharacter as hero">
+              <p>{{ hero.name }} · {{ classDisplayName(hero.classId) }}</p>
+              <small>LEVEL {{ hero.level }} · {{ hero.run ? 'Journey in progress' : 'Has not set out yet' }}</small>
             </div>
             <div class="d2s-hero-stats" aria-label="Starting hero attributes">
               <div class="d2s-stat-row" *ngFor="let stat of selectedClassStats.attributes">
@@ -146,8 +167,19 @@
               </div>
               <div class="d2s-derived-stats"><span>Life <b>{{ selectedClassStats.life }}</b></span><span>Mana <b>{{ selectedClassStats.mana }}</b></span><span>Stamina <b>{{ selectedClassStats.stamina }}</b></span></div>
             </div>
-            <button type="button" class="d2s-menu-button primary d2s-begin-button" (click)="startRun()"><span>{{ canResumeSelectedRun ? 'Start Fresh Journey' : 'Begin Journey' }}</span><small>{{ canResumeSelectedRun ? 'Start over as the ' + selectedClassName : 'Enter Sanctuary as the ' + selectedClassName }}</small></button>
-            <button type="button" class="d2s-menu-button d2s-begin-button" *ngIf="canResumeRunFromCharacterSelect" (click)="resumeRun()"><span>Resume Saved Journey</span><small>{{ savedRunSummary }} · Continue the {{ selectedClassName }} where they left off</small></button>
+            <div class="d2s-difficulty-picker" role="group" aria-label="Difficulty">
+              <button type="button" *ngFor="let option of difficulties" class="d2s-difficulty-choice"
+                [class.chosen]="difficulty === option.id"
+                [disabled]="!difficultyUnlocked(option.id)"
+                [attr.aria-pressed]="difficulty === option.id"
+                [attr.title]="difficultyUnlocked(option.id) ? option.name + ' — hero is named ' + option.title + ' on victory' : option.name + ' opens once ' + (option.id === 'hell' ? 'Nightmare' : 'Normal') + ' is beaten'"
+                (click)="chooseDifficulty(option.id)">
+                <span>{{ option.name }}</span>
+                <small>{{ !difficultyUnlocked(option.id) ? 'Locked' : completedDifficulties.includes(option.id) ? 'Cleared' : option.title }}</small>
+              </button>
+            </div>
+            <button type="button" class="d2s-menu-button primary d2s-begin-button" [disabled]="!activeCharacter" (click)="requestStartRun()"><span>{{ activeCharacter?.run ? 'Continue Journey' : 'Begin Journey' }}</span><small>{{ activeCharacter ? 'Play as ' + activeCharacter.name + ' the ' + classDisplayName(activeCharacter.classId) : 'Create a character to set out' }}</small></button>
+            <button type="button" class="d2s-menu-button d2s-begin-button" *ngIf="characterSlotsLeft > 0" (click)="openCharacterCreation()"><span>Create new Character</span><small>Enter a unique name · {{ maxCharacters }} heroes per account</small></button>
           </div>
           <div class="d2s-class-preview" [class.loading]="!previewModel && !previewLoadError">
             <canvas #classPreviewCanvas class="d2s-class-preview-canvas" [class.dragging]="previewDragging" [attr.aria-label]="selectedClassName + ' 3D hero preview. Drag to rotate, click to replay the attack, or use the zoom buttons and mouse wheel to change zoom.'" (pointerdown)="onClassPreviewPointerDown($event)" (pointermove)="onClassPreviewPointerMove($event)" (pointerup)="onClassPreviewPointerUp($event)" (pointercancel)="onClassPreviewPointerUp($event)" (wheel)="onClassPreviewWheel($event)" role="img"></canvas>
@@ -159,6 +191,44 @@
             <div class="d2s-preview-loading" *ngIf="!previewModel && !previewLoadError"><span></span>Summoning hero…</div>
             <div class="d2s-preview-error" *ngIf="previewLoadError">Hero preview unavailable</div>
             <div class="d2s-preview-plaque"><span class="d2s-class-gem large" [attr.data-initial]="selectedClassName.charAt(0)"></span><div><small>CHOSEN HERO</small><strong>{{ selectedClassName }}</strong><span>{{ selectedClassStats.title }}</span></div></div>
+          </div>
+        </section>
+
+        <section class="d2s-menu-subpanel d2s-character-select d2s-create-character" *ngIf="menuPanel === 'create-character'">
+          <div class="d2s-panel-heading"><button type="button" class="d2s-back-button" (click)="openCharacterSelect()">&#8249; Characters</button><span>Create Character</span></div>
+          <div class="d2s-character-details">
+            <label class="d2s-name-field">
+              <small>CHARACTER NAME</small>
+              <input type="text" name="newCharacterName" maxlength="16" autocomplete="off" spellcheck="false" [(ngModel)]="newCharacterName" (ngModelChange)="onNewCharacterNameChange()" placeholder="Name your hero" aria-label="Character name" />
+            </label>
+            <p class="d2s-name-hint" [class.error]="!!newCharacterNameError" role="status">{{ newCharacterNameError || 'Letters, spaces, apostrophes and hyphens &middot; 2 to 16 characters &middot; every name is unique' }}</p>
+            <div class="d2s-class-grid" aria-label="Available classes">
+              <button type="button" *ngFor="let cls of classes" class="d2s-class-choice" [class.chosen]="newCharacterClassId === cls.id" [attr.aria-pressed]="newCharacterClassId === cls.id" (click)="chooseNewCharacterClass(cls.id)">
+                <span class="d2s-class-gem" [attr.data-initial]="cls.name.charAt(0)"></span>
+                <span>{{ cls.name }}</span>
+              </button>
+            </div>
+            <div class="d2s-class-description">
+              <p>{{ classDisplayName(newCharacterClassId) }}</p>
+              <small>LEVEL 1 &middot; {{ newCharacterName.trim() || 'UNNAMED' }}</small>
+            </div>
+            <div class="d2s-difficulty-picker" role="group" aria-label="Difficulty">
+              <button type="button" *ngFor="let option of difficulties" class="d2s-difficulty-choice"
+                [class.chosen]="difficulty === option.id"
+                [disabled]="!difficultyUnlocked(option.id)"
+                [attr.aria-pressed]="difficulty === option.id"
+                (click)="chooseDifficulty(option.id)">
+                <span>{{ option.name }}</span>
+                <small>{{ !difficultyUnlocked(option.id) ? 'Locked' : completedDifficulties.includes(option.id) ? 'Cleared' : option.title }}</small>
+              </button>
+            </div>
+            <button type="button" class="d2s-menu-button primary d2s-begin-button" [disabled]="!canCreateCharacter" (click)="createCharacter()"><span>Create Character</span><small>{{ newCharacterName.trim() ? newCharacterName.trim() + ' the ' + classDisplayName(newCharacterClassId) : 'Name your hero first' }}</small></button>
+          </div>
+          <div class="d2s-create-crest">
+            <span class="d2s-class-gem large" [attr.data-initial]="classDisplayName(newCharacterClassId).charAt(0)"></span>
+            <small>NEW HERO</small>
+            <strong>{{ newCharacterName.trim() || 'Unnamed' }}</strong>
+            <span>{{ classDisplayName(newCharacterClassId) }}</span>
           </div>
         </section>
 
@@ -494,6 +564,33 @@
           </div>
         </div>
       </div>
+      <div class="d2s-waypoint-panel" *ngIf="waypointPanelOpen" role="dialog" aria-modal="true" aria-labelledby="d2s-waypoint-title" (click)="closeWaypointPanel()">
+        <section class="d2s-waypoint-frame" (click)="$event.stopPropagation()">
+          <button type="button" class="d2s-waypoint-close" aria-label="Close waypoint" title="Close" (click)="closeWaypointPanel()">&#10005;</button>
+          <header class="d2s-waypoint-heading">
+            <img class="d2s-waypoint-act-icon" [src]="waypointActIcon" alt="" aria-hidden="true" />
+            <div>
+              <small>WAYPOINT &middot; ACT {{ currentAct }}</small>
+              <h2 id="d2s-waypoint-title">{{ currentActDetails.region }}</h2>
+              <span>{{ currentWaypointLabel }}</span>
+            </div>
+          </header>
+          <ul class="d2s-waypoint-list">
+            <li *ngFor="let entry of discoveredWaypointsInAct">
+              <button type="button" [class.current]="entry.current" [disabled]="entry.current" (click)="travelToWaypoint(entry.area)">
+                <img class="d2s-waypoint-slot-art" [src]="waypointIconFor(entry.area)" alt="" aria-hidden="true" />
+                <span>{{ entry.label }}</span>
+                <small>{{ entry.current ? 'YOU ARE HERE' : 'TRAVEL' }}</small>
+              </button>
+            </li>
+            <li class="d2s-waypoint-empty" *ngIf="!discoveredWaypointsInAct.length">No other waypoint in this act has been lit.</li>
+          </ul>
+          <footer class="d2s-waypoint-lights">
+            <i *ngFor="let entry of discoveredWaypointsInAct"></i>
+            <small>{{ discoveredWaypointsInAct.length }} / {{ currentActDetails.areas.length }} WAYPOINTS LIT</small>
+          </footer>
+        </section>
+      </div>
       <div class="d2s-act-transition" *ngIf="actTransitionReady && !actPortalOpen" role="dialog" aria-modal="true" aria-labelledby="d2s-act-transition-title">
         <section><p>ACT {{ currentAct }} CLEARED</p><h2 id="d2s-act-transition-title">{{ currentActDetails.name }}</h2><p>The way forward is open. Your wounds partially mend.</p><button type="button" class="d2s-menu-button primary" (click)="openActPortal()"><span>Open the red portal</span></button></section>
       </div>
@@ -563,7 +660,7 @@
         <div class="d2s-escape-menu-items">
           <button type="button" (click)="closeEscapeMenu()">Return to Game</button>
           <button type="button" (click)="toggleInventory()">Inventory</button>
-          <button type="button" *ngIf="canResumeSavedRun && !campaignVictory" (click)="restartRunFromLastSave()">Resume from Last Save</button>
+          <button type="button" *ngIf="canResumeSavedRun && !campaignVictory" (click)="requestRestartRunFromLastSave()">Resume from Last Save</button>
           <button type="button" (click)="saveRunNow()">{{ campaignVictory ? 'Return to Sanctuary' : 'Save and Exit Game' }}</button>
         </div>          <p class="d2s-escape-hint">Press ESC to return to the fight · T opens the skill tree</p>
 
@@ -588,8 +685,8 @@
               <span>{{ attribute.name }}</span>
               <b>{{ attribute.value }}<small *ngIf="attribute.gear"> (+{{ attribute.gear }})</small><small class="d2s-stat-preview" *ngIf="getPreviewItemStatDelta(attribute.key) as attributeDelta" [class.negative]="attributeDelta < 0"> {{ formatItemStatDelta(attributeDelta) }} {{ attribute.name.slice(0, 3).toLowerCase() }}</small></b>
               <button *ngIf="attributePointsRemaining > 0" type="button" class="d2s-attribute-spend"
-                (click)="$event.stopPropagation(); spendAttributePoint(attribute.key)"
-                [attr.title]="'Spend 1 of ' + attributePointsRemaining + ' attribute points on ' + attribute.name"
+                (click)="$event.stopPropagation(); spendAttributePoint(attribute.key, $event.ctrlKey || $event.metaKey)"
+                [attr.title]="'Spend 1 of ' + attributePointsRemaining + ' attribute points on ' + attribute.name + ' (Ctrl+click to spend them all here)'"
                 [attr.aria-label]="'Spend an attribute point on ' + attribute.name"></button>
             </div>
           </div>
@@ -660,6 +757,7 @@
             </button>
           </div>
           <p class="d2s-equipped-belt">Belt: <strong>{{ equippedBelt?.name || 'Empty' }}</strong> · {{ beltRows }} potion row{{ beltRows === 1 ? '' : 's' }}</p>
+          <p class="d2s-equipped-belt">Weapon: <strong>{{ equippedWeaponSummary }}</strong> · Off hand: <strong>{{ equippedOffhandSummary }}</strong></p>
         </section>
         <section class="d2s-bag" aria-label="Inventory backpack">
           <div class="d2s-bag-heading">

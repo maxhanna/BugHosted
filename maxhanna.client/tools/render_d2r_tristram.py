@@ -162,9 +162,15 @@ def read_dt1(path: Path) -> list[Tile]:
 
 
 def resolve_path(source: Path, value: str) -> Path | None:
-    clean = value.lstrip("\\").replace("\\", "/")
-    if clean.lower().startswith("d2/"):
-        clean = clean[3:]
+    clean = value.lstrip("\\").replace("\\", "/").lstrip("/")
+    # Some presets store their tile sets as absolute install paths, so the
+    # drive and the game's own data folder have to come off first.
+    lowered = clean.lower()
+    for prefix in ("c:/d2/data/", "d2/data/", "data/", "d2/"):
+        if lowered.startswith(prefix):
+            clean = clean[len(prefix):]
+            lowered = clean.lower()
+            break
     for root in (source.parent, source):
         candidate = root / clean
         if candidate.is_file():
@@ -250,7 +256,11 @@ def read_scene(path: Path) -> Scene:
             cursor += 4
             cursor += 8 + point_count * (12 if version >= 15 else 8)
 
-    if cursor != len(data):
+    # A few presets carry a short tail (padding, or a field this reader does not
+    # know).  Everything it needs has been read by now, so a small remainder is
+    # ignored instead of losing the whole chunk - the desert palms and shrubs are
+    # among the presets saved that way.
+    if cursor > len(data) or len(data) - cursor > 64:
         raise ValueError(f"DS1 parse ended at {cursor}, expected {len(data)}")
     return Scene(width, height, layers, tilesets, act, tuple(objects))
 
@@ -531,6 +541,9 @@ def build_catalogue(scene: Scene, source: Path) -> dict[tuple[int, int, int], Ti
     catalogue: dict[tuple[int, int, int], Tile] = {}
     for name in scene.tilesets:
         path = resolve_path(source, name)
+        if not path and name.lower().endswith(".tg1"):
+            # Presets spell their tile sets .tg1; the extraction keeps .dt1.
+            path = resolve_path(source, name[:-4] + ".dt1")
         if not path:
             raise SystemExit(f"Missing tileset named by {DS1_RELATIVE}: {name}")
         for tile in read_dt1(path):

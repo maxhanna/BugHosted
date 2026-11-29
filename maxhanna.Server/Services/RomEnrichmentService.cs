@@ -23,6 +23,94 @@ namespace maxhanna.Server.Services
     private readonly Log _log;
     private static readonly SemaphoreSlim _runLock = new SemaphoreSlim(1, 1);
 
+    // IGDB: 4 req/sec and 8 open requests max. Keep it sequential with a small delay.
+    private const int BatchSize = 25;
+    private const int PerRequestDelayMs = 300;
+
+    // --- Phase 1: files in file_uploads that have NO enrichment row yet (highest priority) ---
+    private const string PickNewRomsSql = @"
+  SELECT fu.id, fu.user_id, fu.file_name, fu.given_file_name
+  FROM maxhanna.file_uploads fu
+LEFT JOIN maxhanna.rom_igdb_enrichment r ON r.file_id = fu.id
+WHERE fu.is_folder = 0
+AND fu.file_name IS NOT NULL
+AND (
+      fu.folder_path = @FolderPath
+   OR fu.folder_path = REPLACE(@FolderPath, '\\', '/')
+   OR fu.folder_path LIKE CONCAT(REPLACE(@FolderPath, '\\', '/'), '/%')
+)
+AND r.file_id IS NULL
+ORDER BY fu.id
+LIMIT @lim;";
+
+    // --- Phase 2: rows that already have enrichment but need a redo ---
+    //   a) reset_votes > 0  (user requested re-enrichment)
+    //   b) status = 'ERROR' (previous attempt failed, so nothing was cached)
+    // Cached metadata is never refreshed just because it is old: IGDB is only
+    // contacted for a new ROM or an explicit reset.
+    // Delete the old enrichment row so the upsert creates a fresh one.
+    private const string PickRedoRomsSql = @"
+  SELECT r.file_id, fu.user_id, fu.file_name, fu.given_file_name
+FROM maxhanna.rom_igdb_enrichment r
+JOIN maxhanna.file_uploads fu ON fu.id = r.file_id
+WHERE (
+  r.reset_votes > 0
+  OR r.status = 'ERROR'
+)
+ORDER BY
+r.reset_votes DESC,
+CASE WHEN r.status = 'ERROR' THEN 0 ELSE 1 END,
+r.fetched_at ASC
+LIMIT @lim;";
+
+    private const string ArtworkFileInsertSql = @"
+INSERT IGNORE INTO maxhanna.file_uploads
+(user_id, file_name, upload_date, folder_path, is_public, is_folder, file_size, last_updated, last_updated_by_user_id)
+VALUES
+(@user_id, @file_name, UTC_TIMESTAMP(), @folder_path, 1, 0, @file_size, UTC_TIMESTAMP(), @user_id);";
+
+    private const string UpsertEnrichmentSql = @"
+INSERT INTO maxhanna.rom_igdb_enrichment (
+file_id, rom_file_name, rom_title_guess,
+igdb_game_id, igdb_name, match_score,
+status, error,
+summary, first_release_date, total_rating, total_rating_count,
+platforms_json, genres_json,
+cover_url, screenshots_json, artworks_json, videos_json,
+reset_votes, raw_json, updated_at, fetched_at
+)
+VALUES (
+@file_id, @rom_file_name, @rom_title_guess,
+@igdb_game_id, @igdb_name, @match_score,
+@status, @error,
+@summary, @first_release_date, @total_rating, @total_rating_count,
+@platforms_json, @genres_json,
+@cover_url, @screenshots_json, @artworks_json, @videos_json,
+@reset_votes, @raw_json, UTC_TIMESTAMP(), UTC_TIMESTAMP()
+)
+ON DUPLICATE KEY UPDATE
+rom_file_name      = VALUES(rom_file_name),
+rom_title_guess    = VALUES(rom_title_guess),
+igdb_game_id       = VALUES(igdb_game_id),
+igdb_name          = VALUES(igdb_name),
+match_score        = VALUES(match_score),
+status             = VALUES(status),
+error              = VALUES(error),
+summary            = VALUES(summary),
+first_release_date = VALUES(first_release_date),
+total_rating       = VALUES(total_rating),
+total_rating_count = VALUES(total_rating_count),
+platforms_json     = VALUES(platforms_json),
+genres_json        = VALUES(genres_json),
+cover_url          = VALUES(cover_url),
+screenshots_json   = VALUES(screenshots_json),
+artworks_json      = VALUES(artworks_json),
+videos_json        = VALUES(videos_json),
+reset_votes        = VALUES(reset_votes),
+raw_json           = VALUES(raw_json),
+fetched_at         = VALUES(fetched_at),
+updated_at         = UTC_TIMESTAMP();";
+
     public RomEnrichmentService(IConfiguration config, Log log)
     {
       _config = config;
@@ -64,13 +152,12 @@ namespace maxhanna.Server.Services
     
 
     // =====================================================================
-    //  The full enrichment method (moved verbatim from SystemBackgroundService)
+    //  One enrichment pass: pick a batch of ROMs, match each against IGDB and
+    //  upsert the metadata. The parsing, scoring and IGDB helpers it calls live
+    //  below this method.
     // =====================================================================
     private async Task EnrichRomsFromIgdb(CancellationToken ct = default)
     {
-      // IGDB: 4 req/sec and 8 open requests max. Keep it sequential with a small delay.
-      const int batchSize = 25;
-      const int perRequestDelayMs = 300;
       _ = _log.Db("Starting IGDB enrichment pass...", null, "IGDB", outputToConsole: true);
 
       // Normalize root folder to forward slashes to avoid backslash LIKE headaches.
@@ -108,637 +195,6 @@ namespace maxhanna.Server.Services
         }
       }
 
-      // ---- local helpers ----
-
-      static string StripDiacritics(string text)
-      {
-        var normalized = text.Normalize(NormalizationForm.FormD);
-        var sb = new StringBuilder(normalized.Length);
-        foreach (var c in normalized)
-        {
-          if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
-              != System.Globalization.UnicodeCategory.NonSpacingMark)
-            sb.Append(c);
-        }
-        return sb.ToString().Normalize(NormalizationForm.FormC);
-      }
-
-      static int LevenshteinDistance(string s, string t)
-      {
-        int n = s.Length, m = t.Length;
-        var d = new int[n + 1, m + 1];
-        for (int i = 0; i <= n; i++) d[i, 0] = i;
-        for (int j = 0; j <= m; j++) d[0, j] = j;
-        for (int i = 1; i <= n; i++)
-          for (int j = 1; j <= m; j++)
-            d[i, j] = Math.Min(
-              Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1),
-              d[i - 1, j - 1] + (s[i - 1] == t[j - 1] ? 0 : 1));
-        return d[n, m];
-      }
-
-      static bool IsLikelyTag(string token)
-      {
-        if (string.IsNullOrWhiteSpace(token)) return true;
-        var t = token.Trim();
-
-        // Strip surrounding punctuation
-        t = System.Text.RegularExpressions.Regex.Replace(t, "^[\\W_]+|[\\W_]+$", "");
-        if (string.IsNullOrWhiteSpace(t)) return true;
-
-        // Obvious noise: explicit marker tokens
-        if (t.Contains("!")) return true;
-
-        // Date-like: 26-02-26, 2024.01.15
-        if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\\d{1,4}[\\-\\.]\\d{1,2}[\\-\\.]\\d{1,4}$")) return true;
-
-        // Size tokens like 2M, 512K, 1.44MB
-        if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\\d+(?:\\.\\d+)?\\s*(?:kb|mb|k|m)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
-
-        // Disk/part/CD tags: disk 4, CD1, part2
-        if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:disk|disc|cd|cdrom|side|track|part|volume|vol|diskette)\\b.*\\d", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
-
-        // Revision/version tokens
-        if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:rev(?:ision)?|version|v)\\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
-
-        // Hack/demo/translation/etc.
-        if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:hack(?:ed)?|trainer|translated|translation|unl|unofficial|proto(?:type)?|beta|demo|fixed|fix|patch|modified|cracked|repack)\\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
-
-        // Short platform/region codes
-        var up = t.Trim().TrimEnd('.').ToUpperInvariant();
-        var platformCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-          "GB","GBC","GBA","NES","SNES","SFC","N64","NDS","PSX","PS1","PSP","GEN","MD","MAME","SAT","SS","GG","PC","CD"
-        };
-        var regionCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-          "JAPAN","JPN","USA","US","EUROPE","EU","PAL","NTSC","ASIA","KOR","KOREA","ENG","EN","FR","DEU","GER","ES","ESP","ITA", "RE", "2M", "1M", "512K", "J", "U", "E"
-        };
-        if (platformCodes.Contains(up) || regionCodes.Contains(up)) return true;
-
-        // Pure numeric or numeric+M/K tokens
-        if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\\d+(?:[mMkK])?$$")) return true;
-
-        // Very short tokens likely codes
-        if (t.Length <= 2 && System.Text.RegularExpressions.Regex.IsMatch(t, "^[A-Za-z0-9]{1,2}$")) return true;
-
-        return false;
-      }
-
-      static string CleanTitle(string fileName)
-      {
-        var stem = Path.GetFileNameWithoutExtension(fileName) ?? fileName;
-
-        // Strip diacritics early: é→e, ü→u, ñ→n, etc.
-        stem = StripDiacritics(stem);
-
-        // Strip version tokens in parens/brackets: (v1.2.3), [v26-02-26], (r11)
-        stem = System.Text.RegularExpressions.Regex.Replace(stem, @"\(\s*[vVrR]\.?\d+(?:[\.\-]\d+)*[a-zA-Z]*\s*\)", " ");
-        stem = System.Text.RegularExpressions.Regex.Replace(stem, @"\[\s*[vVrR]\.?\d+(?:[\.\-]\d+)*[a-zA-Z]*\s*\]", " ");
-        // Standalone version tokens: v26-02-26, v1.2.3, r.11, v2beta
-        stem = System.Text.RegularExpressions.Regex.Replace(stem, @"(?<=^|[\s_\-\.])[vVrR]\.?\d+(?:[\.\-]\d+)*[a-zA-Z]*(?=$|[\s_\-\.])", " ");
-
-        // Strip trailing bare date-like suffixes: "title 26-02-26", "title 2024-01-15"
-        stem = System.Text.RegularExpressions.Regex.Replace(stem, @"\s+\d{1,4}[\-\.]\d{1,2}[\-\.]\d{1,4}\s*$", " ");
-
-        // Remove trailing hash-system tags like " # GBC", " # GB", etc.
-        stem = System.Text.RegularExpressions.Regex.Replace(
-          stem,
-          @"\s*#\s*(GB|GBC|GBA|NES|SNES|SFC|N64|NDS|PSX|PS1|PSP|GEN|MD|MAME)\s*$",
-          " ",
-          System.Text.RegularExpressions.RegexOptions.IgnoreCase
-        );
-
-        // Strip common ROM tags: (USA), [!], (Rev A), etc. — remove only tag-like bracketed content
-        stem = System.Text.RegularExpressions.Regex.Replace(
-          stem,
-          @"\(([^)]*)\)|\[(.*?)\]",
-          m =>
-          {
-            var inner = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
-            return IsLikelyTag(inner) ? " " : m.Value;
-          }
-        );
-
-        // Normalize letter-dot acronyms: "S.W.A.R.M." -> "SWARM"
-        stem = System.Text.RegularExpressions.Regex.Replace(
-          stem,
-          @"\b(?:[A-Za-z]\.){2,}[A-Za-z]?\b",
-          m => m.Value.Replace(".", "")
-        );
-
-        stem = stem.Replace("_", " ");
-        stem = System.Text.RegularExpressions.Regex.Replace(stem, @"\s+", " ").Trim();
-        return stem;
-      }
-
-      static IReadOnlyList<string> ExtractTags(string fileName)
-      {
-        var tags = new List<string>();
-        var stem = Path.GetFileNameWithoutExtension(fileName) ?? fileName;
-
-        foreach (System.Text.RegularExpressions.Match m in
-                 System.Text.RegularExpressions.Regex.Matches(stem, @"\(([^)]*)\)|\[([^\]]*)\]"))
-        {
-          var val = (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value) ?? "";
-          val = val.Trim();
-          if (!string.IsNullOrWhiteSpace(val))
-            tags.Add(val);
-        }
-
-        var hashMatch = System.Text.RegularExpressions.Regex.Match(
-          stem,
-          @"#\s*(GB|GBC|GBA|NES|SNES|SFC|N64|NDS|PSX|PS1|PSP|GEN|MD|MAME)\b",
-          System.Text.RegularExpressions.RegexOptions.IgnoreCase
-        );
-
-        if (hashMatch.Success)
-          tags.Add(hashMatch.Groups[1].Value.Trim());
-
-        return tags;
-      }
-
-      static int[]? InferPlatformIds(string fileExt, IReadOnlyList<string> tags)
-      {
-        var tag = tags
-          .SelectMany(t => System.Text.RegularExpressions.Regex.Split(t, @"[^A-Za-z0-9]+"))
-          .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? "";
-
-        var tagMap = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase)
-        {
-          ["GBC"] = new[] { 22 }, // Game Boy Color
-          ["GB"]  = new[] { 33 }, // Game Boy
-          ["N64"] = new[] { 4  }, // Nintendo 64
-          ["PS1"] = new[] { 7  }, // PlayStation
-          ["PSX"] = new[] { 7  },
-        };
-
-        if (!string.IsNullOrWhiteSpace(tag) && tagMap.TryGetValue(tag, out var tagIds))
-          return tagIds;
-
-        var extMap = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase)
-        {
-          ["gbc"] = new[] { 22 },
-          ["gb"]  = new[] { 33 },
-        };
-
-        return extMap.TryGetValue(fileExt, out var extIds) ? extIds : null;
-      }
-
-      static bool IsArchiveExt(string ext) => ext is "zip" or "7z" or "rar";
-
-      static string[]? InferPlatformKeywords(string fileExt, IReadOnlyList<string> tags)
-      {
-        var tagMap = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-        {
-          { "GB",   new[] { "game boy" } },
-          { "GBC",  new[] { "game boy color", "game boy" } },
-          { "GBA",  new[] { "game boy advance", "gba" } },
-          { "NES",  new[] { "nintendo entertainment system", "nes", "famicom" } },
-          { "SNES", new[] { "super nintendo", "super nintendo entertainment system", "snes", "super famicom" } },
-          { "SFC",  new[] { "super nintendo", "super nintendo entertainment system", "snes", "super famicom" } },
-          { "N64",  new[] { "nintendo 64", "n64" } },
-          { "NDS",  new[] { "nintendo ds", "nds" } },
-          { "PSX",  new[] { "playstation", "ps1", "playstation 1" } },
-          { "PS1",  new[] { "playstation", "ps1", "playstation 1" } },
-          { "PSP",  new[] { "playstation portable", "psp" } },
-          { "GEN",  new[] { "genesis", "mega drive" } },
-          { "MD",   new[] { "mega drive", "genesis", "sega mega drive/genesis" } },
-          { "MAME", new[] { "arcade", "mame" } },
-          { "SAT", new[] { "sega saturn", "saturn" } },
-          { "SATURN", new[] { "sega saturn", "saturn" } },
-          { "SS", new[] { "sega saturn", "saturn" } },
-          { "GG", new[] { "sega game gear", "game gear", "gamegear" } },
-          { "GAMEGEAR", new[] { "sega game gear", "game gear", "gamegear" } }
-        };
-
-        foreach (var t in tags)
-        {
-          var parts = System.Text.RegularExpressions.Regex
-            .Split(t, @"[^A-Za-z0-9]+")
-            .Where(p => !string.IsNullOrWhiteSpace(p));
-
-          foreach (var p in parts)
-          {
-            var key = p.Trim();
-            if (tagMap.TryGetValue(key, out var kws))
-              return kws;
-          }
-        }
-
-        if (IsArchiveExt(fileExt))
-          return null;
-
-        var extMap = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-        {
-          { "gba",  new[] { "game boy advance", "gba" } },
-          { "gb",   new[] { "game boy" } },
-          { "gbc",  new[] { "game boy color", "game boy" } },
-          { "nes",  new[] { "nintendo entertainment system", "nes", "famicom" } },
-          { "snes", new[] { "super nintendo", "snes", "super famicom" } },
-          { "sfc",  new[] { "super nintendo", "snes", "super famicom" } },
-          { "n64",  new[] { "nintendo 64", "n64" } },
-          { "nds",  new[] { "nintendo ds", "nds" } },
-          { "psp",  new[] { "playstation portable", "psp" } },
-          { "pbp",  new[] { "playstation portable", "psp" } },
-          { "md",   new[] { "mega drive", "genesis" } },
-          { "gen",  new[] { "mega drive", "genesis" } },
-          { "bin",  new[] { "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
-          { "cue",  new[] { "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
-          { "iso",  new[] { "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
-          { "gg",   new[] { "sega game gear", "game gear" } },
-        };
-
-        return extMap.TryGetValue(fileExt, out var extKws) ? extKws : null;
-      }
-
-      static bool CandidateMatchesPlatform(Newtonsoft.Json.Linq.JObject c, string[] kws)
-      {
-        var pnames = c.SelectTokens("platforms[*].name")
-          .Select(x => x.ToString())
-          .Where(s => !string.IsNullOrWhiteSpace(s))
-          .Select(s => s.ToLowerInvariant())
-          .ToList();
-
-        if (pnames.Count == 0) return false;
-
-        foreach (var pname in pnames)
-          foreach (var kw in kws)
-            if (pname.Contains(kw, StringComparison.OrdinalIgnoreCase))
-              return true;
-
-        return false;
-      }
-
-      static string Norm(string x)
-      {
-        x = StripDiacritics(x ?? "").ToLowerInvariant();
-        x = System.Text.RegularExpressions.Regex.Replace(x, @"[^a-z0-9]+", " ").Trim();
-        return x;
-      }
-
-      static string CleanComparison(string s)
-      {
-        if (string.IsNullOrWhiteSpace(s)) return "";
-        s = StripDiacritics(s);
-        s = System.Text.RegularExpressions.Regex.Replace(
-          s,
-          @"\(([^)]*)\)|\[(.*?)\]",
-          m =>
-          {
-            var inner = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
-            return IsLikelyTag(inner) ? " " : m.Value;
-          }
-        );
-        s = System.Text.RegularExpressions.Regex.Replace(s, @"\(\s*[vVrR]\.?\d+(?:[\.\-]\d+)*[a-zA-Z]*\s*\)", " ");
-        s = System.Text.RegularExpressions.Regex.Replace(s, @"\[\s*[vVrR]\.?\d+(?:[\.\-]\d+)*[a-zA-Z]*\s*\]", " ");
-        s = System.Text.RegularExpressions.Regex.Replace(s, @"(?<=^|[\s_\-\.\\/])[vVrR]\.?\d+(?:[\.\-]\d+)*[a-zA-Z]*(?=$|[\s_\-\.\\/])", " ");
-        s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+\d{1,4}[\-\.]\d{1,2}[\-\.]\d{1,4}\s*$", " ");
-        s = System.Text.RegularExpressions.Regex.Replace(s, @"\b(?:[A-Za-z]\.){2,}[A-Za-z]?\b", m => m.Value.Replace(".", ""));
-        s = s.Replace("_", " ").Replace("-", " ").Replace("/", " ").Replace("\\", " ").Replace(".", " ");
-        s = System.Text.RegularExpressions.Regex.Replace(s, @"^\W+|\W+$", "");
-        s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+", " ").Trim();
-        return s;
-      }
-
-      static int ScoreName(string candidateName, string cleanedTitle)
-      {
-        var a = Norm(CleanComparison(cleanedTitle));
-        var b = Norm(CleanComparison(candidateName));
-
-        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b))
-          return 0;
-
-        int score = 0;
-
-        // Exact normalized match
-        if (b == a) score += 1000;
-
-        // Substring containment
-        if (b.Contains(a) || a.Contains(b)) score += 250;
-
-        // Word-level Jaccard overlap
-        var wordsA = new HashSet<string>(a.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        var wordsB = new HashSet<string>(b.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        if (wordsA.Count > 0 && wordsB.Count > 0)
-        {
-          int intersection = wordsA.Intersect(wordsB).Count();
-          int union = wordsA.Union(wordsB).Count();
-          double jaccard = (double)intersection / union;
-          score += (int)(jaccard * 500);
-
-          // Bonus if one title's words are a complete subset of the other
-          int minCount = Math.Min(wordsA.Count, wordsB.Count);
-          if (minCount > 0 && intersection == minCount)
-            score += 200;
-        }
-
-        // Levenshtein similarity bonus for reasonably short strings
-        if (a.Length <= 50 && b.Length <= 50)
-        {
-          int maxLen = Math.Max(a.Length, b.Length);
-          int dist = LevenshteinDistance(a, b);
-          double similarity = 1.0 - ((double)dist / maxLen);
-          if (similarity >= 0.75)
-            score += (int)(similarity * 200);
-        }
-
-        return score;
-      }
-
-      static int ScoreCandidateImproved(Newtonsoft.Json.Linq.JObject g, string cleanedTitle, string[]? platformKws)
-      {
-        var bestNameScore = ScoreName(g.Value<string>("name") ?? "", cleanedTitle);
-
-        var altNames = g.SelectTokens("alternative_names[*].name")
-          .Select(x => x.ToString())
-          .Where(s => !string.IsNullOrWhiteSpace(s))
-          .Take(20)
-          .ToList();
-
-        foreach (var alt in altNames)
-          bestNameScore = Math.Max(bestNameScore, ScoreName(alt, cleanedTitle));
-
-        bestNameScore += (g.Value<int?>("total_rating_count") ?? 0) / 10;
-
-        if (platformKws != null && platformKws.Length > 0)
-        {
-          bool hasPlatforms = g.SelectTokens("platforms[*].name").Any();
-          if (hasPlatforms)
-          {
-            bool match = CandidateMatchesPlatform(g, platformKws);
-            bestNameScore += match ? 600 : -600;
-          }
-        }
-
-        if (g.SelectTokens("platforms[*].name").Any()) bestNameScore += 25;
-        if (!string.IsNullOrWhiteSpace(g.Value<string>("summary"))) bestNameScore += 10;
-
-        return bestNameScore;
-      }
-
-      static string Esc(string s) => (s ?? "").Replace("\"", "\\\"");
-      static string IgdbImageUrl(string imageId, string size) => $"https://images.igdb.com/igdb/image/upload/{size}/{imageId}.jpg";
-
-      // Artwork is named after OUR file_uploads row, never the IGDB game id, so a
-      // ROM's pictures can be found straight from its own id: rom-{fileId}-{kind}-{imageId}.jpg.
-      // That keeps everything except the initial fetch independent of IGDB.
-      async Task<string> CacheArtworkAsync(string externalUrl, int romFileId, string kind, string imageId, int userId)
-      {
-        var safeImageId = System.Text.RegularExpressions.Regex.Replace(imageId, "[^A-Za-z0-9_-]", "_");
-        var fileName = $"rom-{romFileId}-{kind}-{safeImageId}.jpg";
-        var physicalPath = Path.Combine(_gameArtworkFolder, fileName);
-        var publicUrl = GameArtworkUrlRoot + Uri.EscapeDataString(fileName);
-        Directory.CreateDirectory(_gameArtworkFolder);
-
-        if (!File.Exists(physicalPath))
-        {
-          var bytes = await _httpClient.GetByteArrayAsync(externalUrl, ct);
-          var temporaryPath = physicalPath + ".download";
-          await File.WriteAllBytesAsync(temporaryPath, bytes, ct);
-          File.Move(temporaryPath, physicalPath, true);
-        }
-
-        // Artwork is represented as a normal public file entry as well as a
-        // physical asset, so it can be discovered and managed by BugHosted.
-        await using var conn = new MySqlConnection(_connectionString);
-        await conn.OpenAsync(ct);
-        const string sql = @"
-INSERT IGNORE INTO maxhanna.file_uploads
-  (user_id, file_name, upload_date, folder_path, is_public, is_folder, file_size, last_updated, last_updated_by_user_id)
-VALUES
-  (@user_id, @file_name, UTC_TIMESTAMP(), @folder_path, 1, 0, @file_size, UTC_TIMESTAMP(), @user_id);";
-        await using var cmd = new MySqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("@user_id", userId);
-        cmd.Parameters.AddWithValue("@file_name", fileName);
-        cmd.Parameters.AddWithValue("@folder_path", _gameArtworkFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar);
-        cmd.Parameters.AddWithValue("@file_size", new FileInfo(physicalPath).Length);
-        await cmd.ExecuteNonQueryAsync(ct);
-        return publicUrl;
-      }
-
-      static IEnumerable<string> BuildSearchTerms(string titleGuess)
-      {
-        yield return titleGuess;
-
-        var t2 = titleGuess.Replace(" - ", ": ").Replace("–", ":").Replace("—", ":");
-        if (!string.Equals(t2, titleGuess, StringComparison.OrdinalIgnoreCase))
-          yield return t2;
-
-        var t3 = System.Text.RegularExpressions.Regex.Replace(t2, @"\b(the|a|an)\b\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
-        t3 = System.Text.RegularExpressions.Regex.Replace(t3, @"\bamazing\b\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
-        if (!string.IsNullOrWhiteSpace(t3) && !string.Equals(t3, t2, StringComparison.OrdinalIgnoreCase))
-          yield return t3;
-
-        var tokens = Norm(t3).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Length > 8)
-        {
-          var t4 = string.Join(' ', tokens.Take(8));
-          yield return t4;
-        }
-
-        var key = tokens.Where(w => w.Length >= 4).Take(6).ToArray();
-        if (key.Length >= 3)
-          yield return string.Join(' ', key);
-      }
-
-      async Task<string> GetTwitchAppAccessTokenAsync(string clientId, string clientSecret)
-      {
-        var url =
-          $"https://id.twitch.tv/oauth2/token" +
-          $"?client_id={Uri.EscapeDataString(clientId)}" +
-          $"&client_secret={Uri.EscapeDataString(clientSecret)}" +
-          $"&grant_type=client_credentials";
-
-        using var resp = await _httpClient.PostAsync(url, content: null, ct);
-        resp.EnsureSuccessStatusCode();
-        var json = await resp.Content.ReadAsStringAsync(ct);
-        var o = Newtonsoft.Json.Linq.JObject.Parse(json);
-        return o["access_token"]?.ToString() ?? throw new Exception("No access_token in token response");
-      }
-
-      async Task<string> IgdbPostAsync(string token, string clientId, string endpoint, string body)
-      {
-        using var req = new HttpRequestMessage(HttpMethod.Post, $"https://api.igdb.com/v4/{endpoint}");
-        req.Headers.Add("Client-ID", clientId);
-        req.Headers.Add("Authorization", $"Bearer {token}");
-        req.Headers.Add("Accept", "application/json");
-        req.Content = new StringContent(body, Encoding.UTF8, "text/plain");
-
-        using var resp = await _httpClient.SendAsync(req, ct);
-        if ((int)resp.StatusCode == 429)
-          throw new Exception("IGDB rate limit hit (429) — slow down.");
-
-        resp.EnsureSuccessStatusCode();
-        return await resp.Content.ReadAsStringAsync(ct);
-      }
-
-      async Task UpsertEnrichmentAsync(
-        MySqlConnection conn,
-        int fileId,
-        string romFileName,
-        string romTitleGuess,
-        int? igdbGameId,
-        string? igdbName,
-        int matchScore,
-        string status,
-        string? error,
-        string? summary,
-        long? firstReleaseDate,
-        decimal? totalRating,
-        int? totalRatingCount,
-        Newtonsoft.Json.Linq.JArray? platforms,
-        Newtonsoft.Json.Linq.JArray? genres,
-        string? coverUrl,
-        Newtonsoft.Json.Linq.JArray? screenshots,
-        Newtonsoft.Json.Linq.JArray? artworks,
-        Newtonsoft.Json.Linq.JArray? videos,
-        int resetVotes,
-        string? rawJson)
-      {
-        const string sql = @"
-INSERT INTO maxhanna.rom_igdb_enrichment (
-  file_id, rom_file_name, rom_title_guess,
-  igdb_game_id, igdb_name, match_score,
-  status, error,
-  summary, first_release_date, total_rating, total_rating_count,
-  platforms_json, genres_json,
-  cover_url, screenshots_json, artworks_json, videos_json,
-  reset_votes, raw_json, updated_at, fetched_at
-)
-VALUES (
-  @file_id, @rom_file_name, @rom_title_guess,
-  @igdb_game_id, @igdb_name, @match_score,
-  @status, @error,
-  @summary, @first_release_date, @total_rating, @total_rating_count,
-  @platforms_json, @genres_json,
-  @cover_url, @screenshots_json, @artworks_json, @videos_json,
-  @reset_votes, @raw_json, UTC_TIMESTAMP(), UTC_TIMESTAMP()
-)
-ON DUPLICATE KEY UPDATE
-  rom_file_name      = VALUES(rom_file_name),
-  rom_title_guess    = VALUES(rom_title_guess),
-  igdb_game_id       = VALUES(igdb_game_id),
-  igdb_name          = VALUES(igdb_name),
-  match_score        = VALUES(match_score),
-  status             = VALUES(status),
-  error              = VALUES(error),
-  summary            = VALUES(summary),
-  first_release_date = VALUES(first_release_date),
-  total_rating       = VALUES(total_rating),
-  total_rating_count = VALUES(total_rating_count),
-  platforms_json     = VALUES(platforms_json),
-  genres_json        = VALUES(genres_json),
-  cover_url          = VALUES(cover_url),
-  screenshots_json   = VALUES(screenshots_json),
-  artworks_json      = VALUES(artworks_json),
-  videos_json        = VALUES(videos_json),
-  reset_votes        = VALUES(reset_votes),
-  raw_json           = VALUES(raw_json),
-  fetched_at         = VALUES(fetched_at),
-  updated_at         = UTC_TIMESTAMP();";
-
-        await using var cmd = new MySqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("@file_id", fileId);
-        cmd.Parameters.AddWithValue("@rom_file_name", romFileName);
-        cmd.Parameters.AddWithValue("@rom_title_guess", romTitleGuess);
-
-        cmd.Parameters.AddWithValue("@igdb_game_id", (object?)igdbGameId ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@igdb_name", (object?)igdbName ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@match_score", matchScore);
-
-        cmd.Parameters.AddWithValue("@status", status);
-        cmd.Parameters.AddWithValue("@error", (object?)error ?? DBNull.Value);
-
-        cmd.Parameters.AddWithValue("@summary", (object?)summary ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@first_release_date", (object?)firstReleaseDate ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@total_rating", (object?)totalRating ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@total_rating_count", (object?)totalRatingCount ?? DBNull.Value);
-
-        cmd.Parameters.AddWithValue("@platforms_json", (object?)platforms?.ToString(Newtonsoft.Json.Formatting.None) ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@genres_json", (object?)genres?.ToString(Newtonsoft.Json.Formatting.None) ?? DBNull.Value);
-
-        cmd.Parameters.AddWithValue("@cover_url", (object?)coverUrl ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@screenshots_json", (object?)screenshots?.ToString(Newtonsoft.Json.Formatting.None) ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@artworks_json", (object?)artworks?.ToString(Newtonsoft.Json.Formatting.None) ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@videos_json", (object?)videos?.ToString(Newtonsoft.Json.Formatting.None) ?? DBNull.Value);
-
-        cmd.Parameters.AddWithValue("@reset_votes", resetVotes);
-        cmd.Parameters.AddWithValue("@raw_json", (object?)rawJson ?? DBNull.Value);
-
-        await cmd.ExecuteNonQueryAsync(ct);
-      }
-
-      async Task<(Newtonsoft.Json.Linq.JArray arr, string rawJson, bool excludedVersions, string usedSearch)> QueryIgdbWithFallbackAsync(
-        string token,
-        string clientId,
-        string titleGuess)
-      {
-        foreach (var term in BuildSearchTerms(titleGuess).Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-          // Attempt A: exclude versions
-          {
-            var q = $@"
-search ""{Esc(term)}"";
-fields
-  id,
-  name,
-  alternative_names.name,
-  version_parent,
-  summary,
-  first_release_date,
-  total_rating,
-  total_rating_count,
-  platforms.name,
-  genres.name,
-  cover.image_id,
-  screenshots.image_id,
-  artworks.image_id,
-  videos.video_id;
-where version_parent = null;
-limit 50;
-";
-            var json = await IgdbPostAsync(token, clientId, "games", q);
-            await Task.Delay(perRequestDelayMs, ct);
-
-            var a = Newtonsoft.Json.Linq.JArray.Parse(json);
-            if (a.Count > 0)
-              return (a, json, excludedVersions: true, usedSearch: term);
-          }
-
-          // Attempt B: include versions
-          {
-            var q = $@"
-search ""{Esc(term)}"";
-fields
-  id,
-  name,
-  alternative_names.name,
-  version_parent,
-  summary,
-  first_release_date,
-  total_rating,
-  total_rating_count,
-  platforms.name,
-  genres.name,
-  cover.image_id,
-  screenshots.image_id,
-  artworks.image_id,
-  videos.video_id;
-limit 50;
-";
-            var json = await IgdbPostAsync(token, clientId, "games", q);
-            await Task.Delay(perRequestDelayMs, ct);
-
-            var a = Newtonsoft.Json.Linq.JArray.Parse(json);
-            if (a.Count > 0)
-              return (a, json, excludedVersions: false, usedSearch: term);
-          }
-        }
-
-        return (new Newtonsoft.Json.Linq.JArray(), "[]", excludedVersions: false, usedSearch: titleGuess);
-      }
-
       // ---- start of method logic ----
       var clientId = _config.GetValue<string>("IGDB:ClientId");
       var clientSecret = _config.GetValue<string>("IGDB:ClientSecret");
@@ -748,43 +204,7 @@ limit 50;
         return;
       }
 
-      var token = await GetTwitchAppAccessTokenAsync(clientId!, clientSecret!);
-
-      // --- Phase 1: files in file_uploads that have NO enrichment row yet (highest priority) ---
-      const string pickNewSql = @"
-    SELECT fu.id, fu.user_id, fu.file_name, fu.given_file_name
-    FROM maxhanna.file_uploads fu
-LEFT JOIN maxhanna.rom_igdb_enrichment r ON r.file_id = fu.id
-WHERE fu.is_folder = 0
-  AND fu.file_name IS NOT NULL
-  AND (
-        fu.folder_path = @FolderPath
-     OR fu.folder_path = REPLACE(@FolderPath, '\\', '/')
-     OR fu.folder_path LIKE CONCAT(REPLACE(@FolderPath, '\\', '/'), '/%')
-  )
-  AND r.file_id IS NULL
-ORDER BY fu.id
-LIMIT @lim;";
-
-      // --- Phase 2: rows that already have enrichment but need a redo ---
-      //   a) reset_votes > 0  (user requested re-enrichment)
-      //   b) status = 'ERROR' (previous attempt failed, so nothing was cached)
-      // Cached metadata is never refreshed just because it is old: IGDB is only
-      // contacted for a new ROM or an explicit reset.
-      // Delete the old enrichment row so the upsert creates a fresh one.
-      const string pickRedoSql = @"
-    SELECT r.file_id, fu.user_id, fu.file_name, fu.given_file_name
-FROM maxhanna.rom_igdb_enrichment r
-JOIN maxhanna.file_uploads fu ON fu.id = r.file_id
-WHERE (
-    r.reset_votes > 0
-    OR r.status = 'ERROR'
-  )
-ORDER BY
-  r.reset_votes DESC,
-  CASE WHEN r.status = 'ERROR' THEN 0 ELSE 1 END,
-  r.fetched_at ASC
-LIMIT @lim;";
+      var token = await GetTwitchAppAccessTokenAsync(clientId!, clientSecret!, ct);
 
       int totalProcessed = 0;
 
@@ -795,11 +215,11 @@ LIMIT @lim;";
       {
         await conn.OpenAsync(ct);
 
-        // Phase 1 — unenriched files (up to batchSize)
-        await using (var cmd = new MySqlCommand(pickNewSql, conn))
+        // Phase 1 — unenriched files (up to BatchSize)
+        await using (var cmd = new MySqlCommand(PickNewRomsSql, conn))
         {
           cmd.Parameters.AddWithValue("@FolderPath", romRoot);
-          cmd.Parameters.AddWithValue("@lim", batchSize);
+          cmd.Parameters.AddWithValue("@lim", BatchSize);
           await using var r = await cmd.ExecuteReaderAsync(ct);
           while (await r.ReadAsync(ct))
           {
@@ -813,10 +233,10 @@ LIMIT @lim;";
 
         if (roms.Count == 0)
         {
-          // Phase 2 — redo errored / reset-voted / stale (up to batchSize)
-          await using (var cmd2 = new MySqlCommand(pickRedoSql, conn))
+          // Phase 2 — redo errored / reset-voted / stale (up to BatchSize)
+          await using (var cmd2 = new MySqlCommand(PickRedoRomsSql, conn))
           {
-            cmd2.Parameters.AddWithValue("@lim", batchSize);
+            cmd2.Parameters.AddWithValue("@lim", BatchSize);
             await using var rr = await cmd2.ExecuteReaderAsync(ct);
             while (await rr.ReadAsync(ct))
             {
@@ -859,13 +279,13 @@ LIMIT @lim;";
         // connection across the IGDB HTTP round-trips.
         try
         {
-          var (arr, respJson, excludedVersions, usedSearch) = await QueryIgdbWithFallbackAsync(token, clientId, primaryTitle);
+          var (arr, respJson, excludedVersions, usedSearch) = await QueryIgdbWithFallbackAsync(token, clientId, primaryTitle, ct);
 
           if (!string.IsNullOrWhiteSpace(secondaryTitle))
           {
             try
             {
-              var (arr2, respJson2, excluded2, usedSearch2) = await QueryIgdbWithFallbackAsync(token, clientId, secondaryTitle);
+              var (arr2, respJson2, excluded2, usedSearch2) = await QueryIgdbWithFallbackAsync(token, clientId, secondaryTitle, ct);
               // merge arr2 into arr, avoiding duplicate game ids
               var ids = new HashSet<int>(arr.OfType<Newtonsoft.Json.Linq.JObject>().Select(o => o.Value<int>("id")));
               foreach (var tok in arr2.OfType<Newtonsoft.Json.Linq.JObject>())
@@ -898,7 +318,7 @@ LIMIT @lim;";
                 null, null, null, null,
                 null, null,
                 null, null, null, null,
-                0, respJson
+                0, respJson, ct
               );
             }
             continue;
@@ -985,7 +405,7 @@ LIMIT @lim;";
           string? coverUrl = null;
           var coverId = best.SelectToken("cover.image_id")?.ToString();
           if (!string.IsNullOrWhiteSpace(coverId))
-            coverUrl = await CacheArtworkAsync(IgdbImageUrl(coverId!, "t_cover_big"), fileId, "cover", coverId!, userId);
+            coverUrl = await CacheArtworkAsync(IgdbImageUrl(coverId!, "t_cover_big"), fileId, "cover", coverId!, userId, ct);
 
           Newtonsoft.Json.Linq.JArray? screenshots = null;
           var ss = best.SelectTokens("screenshots[*].image_id")
@@ -997,7 +417,7 @@ LIMIT @lim;";
           {
             screenshots = new Newtonsoft.Json.Linq.JArray();
             foreach (var imageId in ss)
-              screenshots.Add(await CacheArtworkAsync(IgdbImageUrl(imageId, "t_1080p"), fileId, "screenshot", imageId, userId));
+              screenshots.Add(await CacheArtworkAsync(IgdbImageUrl(imageId, "t_1080p"), fileId, "screenshot", imageId, userId, ct));
           }
 
           Newtonsoft.Json.Linq.JArray? artworks = null;
@@ -1010,7 +430,7 @@ LIMIT @lim;";
           {
             artworks = new Newtonsoft.Json.Linq.JArray();
             foreach (var imageId in aw)
-              artworks.Add(await CacheArtworkAsync(IgdbImageUrl(imageId, "t_1080p"), fileId, "artwork", imageId, userId));
+              artworks.Add(await CacheArtworkAsync(IgdbImageUrl(imageId, "t_1080p"), fileId, "artwork", imageId, userId, ct));
           }
 
           Newtonsoft.Json.Linq.JArray? videos = null;
@@ -1035,7 +455,7 @@ LIMIT @lim;";
               summary, firstRelease, rating, ratingCount,
               platforms, genres,
               coverUrl, screenshots, artworks, videos,
-              0, rawToStore
+              0, rawToStore, ct
             );
           }
 
@@ -1054,7 +474,7 @@ LIMIT @lim;";
                 null, null, null, null,
                 null, null,
                 null, null, null, null,
-                0, null
+                0, null, ct
               );
             }
           }
@@ -1065,6 +485,593 @@ LIMIT @lim;";
       }
 
       await _log.Db($"IGDB enrich: processed {totalProcessed} ROM(s) this run.", null, "IGDB", outputToConsole: true);
+    }
+
+    // =====================================================================
+    //  IGDB helpers, moved out of the enrichment pass
+    // =====================================================================
+    private static string StripDiacritics(string text)
+    {
+      var normalized = text.Normalize(NormalizationForm.FormD);
+      var sb = new StringBuilder(normalized.Length);
+      foreach (var c in normalized)
+      {
+        if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
+            != System.Globalization.UnicodeCategory.NonSpacingMark)
+          sb.Append(c);
+      }
+      return sb.ToString().Normalize(NormalizationForm.FormC);
+    }
+
+    private static int LevenshteinDistance(string s, string t)
+    {
+      int n = s.Length, m = t.Length;
+      var d = new int[n + 1, m + 1];
+      for (int i = 0; i <= n; i++) d[i, 0] = i;
+      for (int j = 0; j <= m; j++) d[0, j] = j;
+      for (int i = 1; i <= n; i++)
+        for (int j = 1; j <= m; j++)
+          d[i, j] = Math.Min(
+            Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1),
+            d[i - 1, j - 1] + (s[i - 1] == t[j - 1] ? 0 : 1));
+      return d[n, m];
+    }
+
+    private static bool IsLikelyTag(string token)
+    {
+      if (string.IsNullOrWhiteSpace(token)) return true;
+      var t = token.Trim();
+
+      // Strip surrounding punctuation
+      t = System.Text.RegularExpressions.Regex.Replace(t, "^[\\W_]+|[\\W_]+$", "");
+      if (string.IsNullOrWhiteSpace(t)) return true;
+
+      // Obvious noise: explicit marker tokens
+      if (t.Contains("!")) return true;
+
+      // Date-like: 26-02-26, 2024.01.15
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\\d{1,4}[\\-\\.]\\d{1,2}[\\-\\.]\\d{1,4}$")) return true;
+
+      // Size tokens like 2M, 512K, 1.44MB
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\\d+(?:\\.\\d+)?\\s*(?:kb|mb|k|m)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+
+      // Disk/part/CD tags: disk 4, CD1, part2
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:disk|disc|cd|cdrom|side|track|part|volume|vol|diskette)\\b.*\\d", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+
+      // Revision/version tokens
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:rev(?:ision)?|version|v)\\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+
+      // Hack/demo/translation/etc.
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^(?:hack(?:ed)?|trainer|translated|translation|unl|unofficial|proto(?:type)?|beta|demo|fixed|fix|patch|modified|cracked|repack)\\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+
+      // Short platform/region codes
+      var up = t.Trim().TrimEnd('.').ToUpperInvariant();
+      var platformCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+      {
+        "GB","GBC","GBA","NES","SNES","SFC","N64","NDS","PSX","PS1","PSP","GEN","MD","MAME","SAT","SS","GG","PC","CD"
+      };
+      var regionCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+      {
+        "JAPAN","JPN","USA","US","EUROPE","EU","PAL","NTSC","ASIA","KOR","KOREA","ENG","EN","FR","DEU","GER","ES","ESP","ITA", "RE", "2M", "1M", "512K", "J", "U", "E"
+      };
+      if (platformCodes.Contains(up) || regionCodes.Contains(up)) return true;
+
+      // Pure numeric or numeric+M/K tokens
+      if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\\d+(?:[mMkK])?$$")) return true;
+
+      // Very short tokens likely codes
+      if (t.Length <= 2 && System.Text.RegularExpressions.Regex.IsMatch(t, "^[A-Za-z0-9]{1,2}$")) return true;
+
+      return false;
+    }
+
+    private static string CleanTitle(string fileName)
+    {
+      var stem = Path.GetFileNameWithoutExtension(fileName) ?? fileName;
+
+      // Strip diacritics early: é→e, ü→u, ñ→n, etc.
+      stem = StripDiacritics(stem);
+
+      // Strip version tokens in parens/brackets: (v1.2.3), [v26-02-26], (r11)
+      stem = System.Text.RegularExpressions.Regex.Replace(stem, @"\(\s*[vVrR]\.?\d+(?:[\.\-]\d+)*[a-zA-Z]*\s*\)", " ");
+      stem = System.Text.RegularExpressions.Regex.Replace(stem, @"\[\s*[vVrR]\.?\d+(?:[\.\-]\d+)*[a-zA-Z]*\s*\]", " ");
+      // Standalone version tokens: v26-02-26, v1.2.3, r.11, v2beta
+      stem = System.Text.RegularExpressions.Regex.Replace(stem, @"(?<=^|[\s_\-\.])[vVrR]\.?\d+(?:[\.\-]\d+)*[a-zA-Z]*(?=$|[\s_\-\.])", " ");
+
+      // Strip trailing bare date-like suffixes: "title 26-02-26", "title 2024-01-15"
+      stem = System.Text.RegularExpressions.Regex.Replace(stem, @"\s+\d{1,4}[\-\.]\d{1,2}[\-\.]\d{1,4}\s*$", " ");
+
+      // Remove trailing hash-system tags like " # GBC", " # GB", etc.
+      stem = System.Text.RegularExpressions.Regex.Replace(
+        stem,
+        @"\s*#\s*(GB|GBC|GBA|NES|SNES|SFC|N64|NDS|PSX|PS1|PSP|GEN|MD|MAME)\s*$",
+        " ",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase
+      );
+
+      // Strip common ROM tags: (USA), [!], (Rev A), etc. — remove only tag-like bracketed content
+      stem = System.Text.RegularExpressions.Regex.Replace(
+        stem,
+        @"\(([^)]*)\)|\[(.*?)\]",
+        m =>
+        {
+          var inner = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+          return IsLikelyTag(inner) ? " " : m.Value;
+        }
+      );
+
+      // Normalize letter-dot acronyms: "S.W.A.R.M." -> "SWARM"
+      stem = System.Text.RegularExpressions.Regex.Replace(
+        stem,
+        @"\b(?:[A-Za-z]\.){2,}[A-Za-z]?\b",
+        m => m.Value.Replace(".", "")
+      );
+
+      stem = stem.Replace("_", " ");
+      stem = System.Text.RegularExpressions.Regex.Replace(stem, @"\s+", " ").Trim();
+      return stem;
+    }
+
+    private static IReadOnlyList<string> ExtractTags(string fileName)
+    {
+      var tags = new List<string>();
+      var stem = Path.GetFileNameWithoutExtension(fileName) ?? fileName;
+
+      foreach (System.Text.RegularExpressions.Match m in
+               System.Text.RegularExpressions.Regex.Matches(stem, @"\(([^)]*)\)|\[([^\]]*)\]"))
+      {
+        var val = (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value) ?? "";
+        val = val.Trim();
+        if (!string.IsNullOrWhiteSpace(val))
+          tags.Add(val);
+      }
+
+      var hashMatch = System.Text.RegularExpressions.Regex.Match(
+        stem,
+        @"#\s*(GB|GBC|GBA|NES|SNES|SFC|N64|NDS|PSX|PS1|PSP|GEN|MD|MAME)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase
+      );
+
+      if (hashMatch.Success)
+        tags.Add(hashMatch.Groups[1].Value.Trim());
+
+      return tags;
+    }
+
+    private static int[]? InferPlatformIds(string fileExt, IReadOnlyList<string> tags)
+    {
+      var tag = tags
+        .SelectMany(t => System.Text.RegularExpressions.Regex.Split(t, @"[^A-Za-z0-9]+"))
+        .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? "";
+
+      var tagMap = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase)
+      {
+        ["GBC"] = new[] { 22 }, // Game Boy Color
+        ["GB"]  = new[] { 33 }, // Game Boy
+        ["N64"] = new[] { 4  }, // Nintendo 64
+        ["PS1"] = new[] { 7  }, // PlayStation
+        ["PSX"] = new[] { 7  },
+      };
+
+      if (!string.IsNullOrWhiteSpace(tag) && tagMap.TryGetValue(tag, out var tagIds))
+        return tagIds;
+
+      var extMap = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase)
+      {
+        ["gbc"] = new[] { 22 },
+        ["gb"]  = new[] { 33 },
+      };
+
+      return extMap.TryGetValue(fileExt, out var extIds) ? extIds : null;
+    }
+
+    private static bool IsArchiveExt(string ext) => ext is "zip" or "7z" or "rar";
+
+    private static string[]? InferPlatformKeywords(string fileExt, IReadOnlyList<string> tags)
+    {
+      var tagMap = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+      {
+        { "GB",   new[] { "game boy" } },
+        { "GBC",  new[] { "game boy color", "game boy" } },
+        { "GBA",  new[] { "game boy advance", "gba" } },
+        { "NES",  new[] { "nintendo entertainment system", "nes", "famicom" } },
+        { "SNES", new[] { "super nintendo", "super nintendo entertainment system", "snes", "super famicom" } },
+        { "SFC",  new[] { "super nintendo", "super nintendo entertainment system", "snes", "super famicom" } },
+        { "N64",  new[] { "nintendo 64", "n64" } },
+        { "NDS",  new[] { "nintendo ds", "nds" } },
+        { "PSX",  new[] { "playstation", "ps1", "playstation 1" } },
+        { "PS1",  new[] { "playstation", "ps1", "playstation 1" } },
+        { "PSP",  new[] { "playstation portable", "psp" } },
+        { "GEN",  new[] { "genesis", "mega drive" } },
+        { "MD",   new[] { "mega drive", "genesis", "sega mega drive/genesis" } },
+        { "MAME", new[] { "arcade", "mame" } },
+        { "SAT", new[] { "sega saturn", "saturn" } },
+        { "SATURN", new[] { "sega saturn", "saturn" } },
+        { "SS", new[] { "sega saturn", "saturn" } },
+        { "GG", new[] { "sega game gear", "game gear", "gamegear" } },
+        { "GAMEGEAR", new[] { "sega game gear", "game gear", "gamegear" } }
+      };
+
+      foreach (var t in tags)
+      {
+        var parts = System.Text.RegularExpressions.Regex
+          .Split(t, @"[^A-Za-z0-9]+")
+          .Where(p => !string.IsNullOrWhiteSpace(p));
+
+        foreach (var p in parts)
+        {
+          var key = p.Trim();
+          if (tagMap.TryGetValue(key, out var kws))
+            return kws;
+        }
+      }
+
+      if (IsArchiveExt(fileExt))
+        return null;
+
+      var extMap = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+      {
+        { "gba",  new[] { "game boy advance", "gba" } },
+        { "gb",   new[] { "game boy" } },
+        { "gbc",  new[] { "game boy color", "game boy" } },
+        { "nes",  new[] { "nintendo entertainment system", "nes", "famicom" } },
+        { "snes", new[] { "super nintendo", "snes", "super famicom" } },
+        { "sfc",  new[] { "super nintendo", "snes", "super famicom" } },
+        { "n64",  new[] { "nintendo 64", "n64" } },
+        { "nds",  new[] { "nintendo ds", "nds" } },
+        { "psp",  new[] { "playstation portable", "psp" } },
+        { "pbp",  new[] { "playstation portable", "psp" } },
+        { "md",   new[] { "mega drive", "genesis" } },
+        { "gen",  new[] { "mega drive", "genesis" } },
+        { "bin",  new[] { "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
+        { "cue",  new[] { "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
+        { "iso",  new[] { "playstation", "ps1", "playstation 1", "playstation portable", "psp" } },
+        { "gg",   new[] { "sega game gear", "game gear" } },
+      };
+
+      return extMap.TryGetValue(fileExt, out var extKws) ? extKws : null;
+    }
+
+    private static bool CandidateMatchesPlatform(Newtonsoft.Json.Linq.JObject c, string[] kws)
+    {
+      var pnames = c.SelectTokens("platforms[*].name")
+        .Select(x => x.ToString())
+        .Where(s => !string.IsNullOrWhiteSpace(s))
+        .Select(s => s.ToLowerInvariant())
+        .ToList();
+
+      if (pnames.Count == 0) return false;
+
+      foreach (var pname in pnames)
+        foreach (var kw in kws)
+          if (pname.Contains(kw, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+      return false;
+    }
+
+    private static string Norm(string x)
+    {
+      x = StripDiacritics(x ?? "").ToLowerInvariant();
+      x = System.Text.RegularExpressions.Regex.Replace(x, @"[^a-z0-9]+", " ").Trim();
+      return x;
+    }
+
+    private static string CleanComparison(string s)
+    {
+      if (string.IsNullOrWhiteSpace(s)) return "";
+      s = StripDiacritics(s);
+      s = System.Text.RegularExpressions.Regex.Replace(
+        s,
+        @"\(([^)]*)\)|\[(.*?)\]",
+        m =>
+        {
+          var inner = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+          return IsLikelyTag(inner) ? " " : m.Value;
+        }
+      );
+      s = System.Text.RegularExpressions.Regex.Replace(s, @"\(\s*[vVrR]\.?\d+(?:[\.\-]\d+)*[a-zA-Z]*\s*\)", " ");
+      s = System.Text.RegularExpressions.Regex.Replace(s, @"\[\s*[vVrR]\.?\d+(?:[\.\-]\d+)*[a-zA-Z]*\s*\]", " ");
+      s = System.Text.RegularExpressions.Regex.Replace(s, @"(?<=^|[\s_\-\.\\/])[vVrR]\.?\d+(?:[\.\-]\d+)*[a-zA-Z]*(?=$|[\s_\-\.\\/])", " ");
+      s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+\d{1,4}[\-\.]\d{1,2}[\-\.]\d{1,4}\s*$", " ");
+      s = System.Text.RegularExpressions.Regex.Replace(s, @"\b(?:[A-Za-z]\.){2,}[A-Za-z]?\b", m => m.Value.Replace(".", ""));
+      s = s.Replace("_", " ").Replace("-", " ").Replace("/", " ").Replace("\\", " ").Replace(".", " ");
+      s = System.Text.RegularExpressions.Regex.Replace(s, @"^\W+|\W+$", "");
+      s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+", " ").Trim();
+      return s;
+    }
+
+    private static int ScoreName(string candidateName, string cleanedTitle)
+    {
+      var a = Norm(CleanComparison(cleanedTitle));
+      var b = Norm(CleanComparison(candidateName));
+
+      if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b))
+        return 0;
+
+      int score = 0;
+
+      // Exact normalized match
+      if (b == a) score += 1000;
+
+      // Substring containment
+      if (b.Contains(a) || a.Contains(b)) score += 250;
+
+      // Word-level Jaccard overlap
+      var wordsA = new HashSet<string>(a.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+      var wordsB = new HashSet<string>(b.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+      if (wordsA.Count > 0 && wordsB.Count > 0)
+      {
+        int intersection = wordsA.Intersect(wordsB).Count();
+        int union = wordsA.Union(wordsB).Count();
+        double jaccard = (double)intersection / union;
+        score += (int)(jaccard * 500);
+
+        // Bonus if one title's words are a complete subset of the other
+        int minCount = Math.Min(wordsA.Count, wordsB.Count);
+        if (minCount > 0 && intersection == minCount)
+          score += 200;
+      }
+
+      // Levenshtein similarity bonus for reasonably short strings
+      if (a.Length <= 50 && b.Length <= 50)
+      {
+        int maxLen = Math.Max(a.Length, b.Length);
+        int dist = LevenshteinDistance(a, b);
+        double similarity = 1.0 - ((double)dist / maxLen);
+        if (similarity >= 0.75)
+          score += (int)(similarity * 200);
+      }
+
+      return score;
+    }
+
+    private static int ScoreCandidateImproved(Newtonsoft.Json.Linq.JObject g, string cleanedTitle, string[]? platformKws)
+    {
+      var bestNameScore = ScoreName(g.Value<string>("name") ?? "", cleanedTitle);
+
+      var altNames = g.SelectTokens("alternative_names[*].name")
+        .Select(x => x.ToString())
+        .Where(s => !string.IsNullOrWhiteSpace(s))
+        .Take(20)
+        .ToList();
+
+      foreach (var alt in altNames)
+        bestNameScore = Math.Max(bestNameScore, ScoreName(alt, cleanedTitle));
+
+      bestNameScore += (g.Value<int?>("total_rating_count") ?? 0) / 10;
+
+      if (platformKws != null && platformKws.Length > 0)
+      {
+        bool hasPlatforms = g.SelectTokens("platforms[*].name").Any();
+        if (hasPlatforms)
+        {
+          bool match = CandidateMatchesPlatform(g, platformKws);
+          bestNameScore += match ? 600 : -600;
+        }
+      }
+
+      if (g.SelectTokens("platforms[*].name").Any()) bestNameScore += 25;
+      if (!string.IsNullOrWhiteSpace(g.Value<string>("summary"))) bestNameScore += 10;
+
+      return bestNameScore;
+    }
+
+    private static string Esc(string s) => (s ?? "").Replace("\"", "\\\"");
+    private static string IgdbImageUrl(string imageId, string size) => $"https://images.igdb.com/igdb/image/upload/{size}/{imageId}.jpg";
+
+    // Artwork is named after OUR file_uploads row, never the IGDB game id, so a
+    // ROM's pictures can be found straight from its own id: rom-{fileId}-{kind}-{imageId}.jpg.
+    // That keeps everything except the initial fetch independent of IGDB.
+    private async Task<string> CacheArtworkAsync(string externalUrl, int romFileId, string kind, string imageId, int userId, CancellationToken ct)
+    {
+      var safeImageId = System.Text.RegularExpressions.Regex.Replace(imageId, "[^A-Za-z0-9_-]", "_");
+      var fileName = $"rom-{romFileId}-{kind}-{safeImageId}.jpg";
+      var physicalPath = Path.Combine(_gameArtworkFolder, fileName);
+      var publicUrl = GameArtworkUrlRoot + Uri.EscapeDataString(fileName);
+      Directory.CreateDirectory(_gameArtworkFolder);
+
+      if (!File.Exists(physicalPath))
+      {
+        var bytes = await _httpClient.GetByteArrayAsync(externalUrl, ct);
+        var temporaryPath = physicalPath + ".download";
+        await File.WriteAllBytesAsync(temporaryPath, bytes, ct);
+        File.Move(temporaryPath, physicalPath, true);
+      }
+
+      // Artwork is represented as a normal public file entry as well as a
+      // physical asset, so it can be discovered and managed by BugHosted.
+      await using var conn = new MySqlConnection(_connectionString);
+      await conn.OpenAsync(ct);
+      await using var cmd = new MySqlCommand(ArtworkFileInsertSql, conn);
+      cmd.Parameters.AddWithValue("@user_id", userId);
+      cmd.Parameters.AddWithValue("@file_name", fileName);
+      cmd.Parameters.AddWithValue("@folder_path", _gameArtworkFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar);
+      cmd.Parameters.AddWithValue("@file_size", new FileInfo(physicalPath).Length);
+      await cmd.ExecuteNonQueryAsync(ct);
+      return publicUrl;
+    }
+
+    private static IEnumerable<string> BuildSearchTerms(string titleGuess)
+    {
+      yield return titleGuess;
+
+      var t2 = titleGuess.Replace(" - ", ": ").Replace("–", ":").Replace("—", ":");
+      if (!string.Equals(t2, titleGuess, StringComparison.OrdinalIgnoreCase))
+        yield return t2;
+
+      var t3 = System.Text.RegularExpressions.Regex.Replace(t2, @"\b(the|a|an)\b\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+      t3 = System.Text.RegularExpressions.Regex.Replace(t3, @"\bamazing\b\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+      if (!string.IsNullOrWhiteSpace(t3) && !string.Equals(t3, t2, StringComparison.OrdinalIgnoreCase))
+        yield return t3;
+
+      var tokens = Norm(t3).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+      if (tokens.Length > 8)
+      {
+        var t4 = string.Join(' ', tokens.Take(8));
+        yield return t4;
+      }
+
+      var key = tokens.Where(w => w.Length >= 4).Take(6).ToArray();
+      if (key.Length >= 3)
+        yield return string.Join(' ', key);
+    }
+
+    private async Task<string> GetTwitchAppAccessTokenAsync(string clientId, string clientSecret, CancellationToken ct)
+    {
+      var url =
+        $"https://id.twitch.tv/oauth2/token" +
+        $"?client_id={Uri.EscapeDataString(clientId)}" +
+        $"&client_secret={Uri.EscapeDataString(clientSecret)}" +
+        $"&grant_type=client_credentials";
+
+      using var resp = await _httpClient.PostAsync(url, content: null, ct);
+      resp.EnsureSuccessStatusCode();
+      var json = await resp.Content.ReadAsStringAsync(ct);
+      var o = Newtonsoft.Json.Linq.JObject.Parse(json);
+      return o["access_token"]?.ToString() ?? throw new Exception("No access_token in token response");
+    }
+
+    private async Task<string> IgdbPostAsync(string token, string clientId, string endpoint, string body, CancellationToken ct)
+    {
+      using var req = new HttpRequestMessage(HttpMethod.Post, $"https://api.igdb.com/v4/{endpoint}");
+      req.Headers.Add("Client-ID", clientId);
+      req.Headers.Add("Authorization", $"Bearer {token}");
+      req.Headers.Add("Accept", "application/json");
+      req.Content = new StringContent(body, Encoding.UTF8, "text/plain");
+
+      using var resp = await _httpClient.SendAsync(req, ct);
+      if ((int)resp.StatusCode == 429)
+        throw new Exception("IGDB rate limit hit (429) — slow down.");
+
+      resp.EnsureSuccessStatusCode();
+      return await resp.Content.ReadAsStringAsync(ct);
+    }
+
+    private async Task UpsertEnrichmentAsync(
+      MySqlConnection conn,
+      int fileId,
+      string romFileName,
+      string romTitleGuess,
+      int? igdbGameId,
+      string? igdbName,
+      int matchScore,
+      string status,
+      string? error,
+      string? summary,
+      long? firstReleaseDate,
+      decimal? totalRating,
+      int? totalRatingCount,
+      Newtonsoft.Json.Linq.JArray? platforms,
+      Newtonsoft.Json.Linq.JArray? genres,
+      string? coverUrl,
+      Newtonsoft.Json.Linq.JArray? screenshots,
+      Newtonsoft.Json.Linq.JArray? artworks,
+      Newtonsoft.Json.Linq.JArray? videos,
+      int resetVotes,
+      string? rawJson, CancellationToken ct)
+    {
+
+      await using var cmd = new MySqlCommand(UpsertEnrichmentSql, conn);
+      cmd.Parameters.AddWithValue("@file_id", fileId);
+      cmd.Parameters.AddWithValue("@rom_file_name", romFileName);
+      cmd.Parameters.AddWithValue("@rom_title_guess", romTitleGuess);
+
+      cmd.Parameters.AddWithValue("@igdb_game_id", (object?)igdbGameId ?? DBNull.Value);
+      cmd.Parameters.AddWithValue("@igdb_name", (object?)igdbName ?? DBNull.Value);
+      cmd.Parameters.AddWithValue("@match_score", matchScore);
+
+      cmd.Parameters.AddWithValue("@status", status);
+      cmd.Parameters.AddWithValue("@error", (object?)error ?? DBNull.Value);
+
+      cmd.Parameters.AddWithValue("@summary", (object?)summary ?? DBNull.Value);
+      cmd.Parameters.AddWithValue("@first_release_date", (object?)firstReleaseDate ?? DBNull.Value);
+      cmd.Parameters.AddWithValue("@total_rating", (object?)totalRating ?? DBNull.Value);
+      cmd.Parameters.AddWithValue("@total_rating_count", (object?)totalRatingCount ?? DBNull.Value);
+
+      cmd.Parameters.AddWithValue("@platforms_json", (object?)platforms?.ToString(Newtonsoft.Json.Formatting.None) ?? DBNull.Value);
+      cmd.Parameters.AddWithValue("@genres_json", (object?)genres?.ToString(Newtonsoft.Json.Formatting.None) ?? DBNull.Value);
+
+      cmd.Parameters.AddWithValue("@cover_url", (object?)coverUrl ?? DBNull.Value);
+      cmd.Parameters.AddWithValue("@screenshots_json", (object?)screenshots?.ToString(Newtonsoft.Json.Formatting.None) ?? DBNull.Value);
+      cmd.Parameters.AddWithValue("@artworks_json", (object?)artworks?.ToString(Newtonsoft.Json.Formatting.None) ?? DBNull.Value);
+      cmd.Parameters.AddWithValue("@videos_json", (object?)videos?.ToString(Newtonsoft.Json.Formatting.None) ?? DBNull.Value);
+
+      cmd.Parameters.AddWithValue("@reset_votes", resetVotes);
+      cmd.Parameters.AddWithValue("@raw_json", (object?)rawJson ?? DBNull.Value);
+
+      await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    private async Task<(Newtonsoft.Json.Linq.JArray arr, string rawJson, bool excludedVersions, string usedSearch)> QueryIgdbWithFallbackAsync(
+      string token,
+      string clientId,
+      string titleGuess,
+      CancellationToken ct)
+    {
+      foreach (var term in BuildSearchTerms(titleGuess).Distinct(StringComparer.OrdinalIgnoreCase))
+      {
+        // Attempt A: exclude versions
+        {
+          var q = $@"
+search ""{Esc(term)}"";
+fields
+id,
+name,
+alternative_names.name,
+version_parent,
+summary,
+first_release_date,
+total_rating,
+total_rating_count,
+platforms.name,
+genres.name,
+cover.image_id,
+screenshots.image_id,
+artworks.image_id,
+videos.video_id;
+where version_parent = null;
+limit 50;
+";
+          var json = await IgdbPostAsync(token, clientId, "games", q, ct);
+          await Task.Delay(PerRequestDelayMs, ct);
+
+          var a = Newtonsoft.Json.Linq.JArray.Parse(json);
+          if (a.Count > 0)
+            return (a, json, excludedVersions: true, usedSearch: term);
+        }
+
+        // Attempt B: include versions
+        {
+          var q = $@"
+search ""{Esc(term)}"";
+fields
+id,
+name,
+alternative_names.name,
+version_parent,
+summary,
+first_release_date,
+total_rating,
+total_rating_count,
+platforms.name,
+genres.name,
+cover.image_id,
+screenshots.image_id,
+artworks.image_id,
+videos.video_id;
+limit 50;
+";
+          var json = await IgdbPostAsync(token, clientId, "games", q, ct);
+          await Task.Delay(PerRequestDelayMs, ct);
+
+          var a = Newtonsoft.Json.Linq.JArray.Parse(json);
+          if (a.Count > 0)
+            return (a, json, excludedVersions: false, usedSearch: term);
+        }
+      }
+
+      return (new Newtonsoft.Json.Linq.JArray(), "[]", excludedVersions: false, usedSearch: titleGuess);
     }
   }
 }

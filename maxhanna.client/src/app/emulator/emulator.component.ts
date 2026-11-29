@@ -3143,29 +3143,69 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     console.warn(`[EMU] EmulatorJS: falling back to the CDN (local runtime present: ${runtime}, local core: ${coreFile ?? 'missing'})`);
   }
 
+  /**
+   * True only when the URL really serves a file.
+   *
+   * `res.ok` on its own is not enough: our Express servers answer unknown paths
+   * with the SPA's index.html and a 200, so a missing core/runtime file used to
+   * look present and the boot carried on with HTML bytes as the core archive.
+   */
   private async assetExists(url: string): Promise<boolean> {
     try {
       const res = await fetch(url, { method: 'HEAD', cache: 'no-store' });
-      return res.ok;
+      if (!res.ok) return false;
+      const type = (res.headers.get('content-type') ?? '').toLowerCase();
+      if (type.includes('text/html')) return false;
+      const length = res.headers.get('content-length');
+      return length === null || Number(length) !== 0;
     } catch {
       return false;
     }
   }
 
-  /** Mirrors EmulatorJS's core file naming: <core>[-thread][-legacy]-wasm.data. */
+  /** Cores EmulatorJS always runs with WebGL2, whatever their core report says. */
+  private readonly webgl2OnlyCores = ['ppsspp', 'azahar'];
+
+  /**
+   * The core archive EmulatorJS will request for this core, or null when this
+   * server does not have it.
+   *
+   * EmulatorJS builds the name itself: `<core>[-thread][-legacy]-wasm.data`.
+   * Threads are used when EJS_threads is set and SharedArrayBuffer exists (we
+   * always set EJS_threads), and `-legacy` is used unless the core report enables
+   * WebGL2. Probing a different variant would boot the local runtime and then
+   * 404 on the file the runtime actually asks for, so the exact name is checked.
+   */
   private async findLocalCoreFile(core: Core): Promise<string | null> {
     const id = String(core).toLowerCase();
     const name = this.coreFileAliases[id] ?? id;
-    const variants = [
-      `${name}-thread-wasm.data`,
-      `${name}-wasm.data`,
-      `${name}-thread-legacy-wasm.data`,
-      `${name}-legacy-wasm.data`,
-    ];
-    for (const variant of variants) {
-      if (await this.assetExists(`${this.ejsLocalBase}cores/${variant}`)) return variant;
+    const threads = typeof (window as any).SharedArrayBuffer === 'function';
+    const webgl2 = this.browserSupportsWebgl2() && await this.coreUsesWebgl2(name);
+    const variant = `${name}${threads ? '-thread' : ''}${webgl2 ? '' : '-legacy'}-wasm.data`;
+    return (await this.assetExists(`${this.ejsLocalBase}cores/${variant}`)) ? variant : null;
+  }
+
+  private browserSupportsWebgl2(): boolean {
+    try {
+      return !!document.createElement('canvas').getContext('webgl2');
+    } catch {
+      return false;
     }
-    return null;
+  }
+
+  /** Mirrors EmulatorJS: the core report's defaultWebGL2 picks the -legacy build. */
+  private async coreUsesWebgl2(name: string): Promise<boolean> {
+    if (this.webgl2OnlyCores.includes(name)) return true;
+    try {
+      const res = await fetch(`${this.ejsLocalBase}cores/reports/${name}.json`, { cache: 'no-store' });
+      if (!res.ok) return false;
+      const text = await res.text();
+      if (!text.trimStart().startsWith('{')) return false; // HTML from the SPA fallback
+      const report = JSON.parse(text) as { options?: { defaultWebGL2?: boolean } };
+      return report?.options?.defaultWebGL2 === true;
+    } catch {
+      return false;
+    }
   }
 
   /** Return a soft clamp for render buffer size based on core. */

@@ -74,6 +74,8 @@ import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
 import { d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
 import { findRuneword, runewordBaseKind, runewordSocketCapacity } from "./d2-runewords";
 import { socketCapacityForBase } from "./d2-socket-caps";
+import { d2BaseRequirements, d2WeaponHands, d2WeaponType } from "./d2-base-requirements.generated";
+import { D2_WAYPOINT_ACT_ICONS, D2_WAYPOINT_ART } from "./d2-waypoint-art.generated";
 import type { D2RunewordTableEntry } from "./d2-runeword-table";
 import { getD2BaseItemFootprint, getD2EquipmentTypeFootprint } from "./d2-item-footprints";
 import { eligibleAffixes, itemAffixTypes, rollAffix, type D2Affix, type D2ItemProc, type D2ItemProcTrigger } from "./d2-item-affixes";
@@ -1316,6 +1318,12 @@ const COOP_PLAYER_SNAP_DISTANCE = 200;
 // spawn (a late join, a reconnect, a hero that briefly believed it was host)
 // heals itself instead of standing in an area with a different monster list.
 const COOP_ROSTER_REFRESH_MS = 3000;
+/**
+ * Seconds a mirrored potion or pile of gold stays on this client's floor. The
+ * host owns the pile, so its own expiry is what announces the removal; this is
+ * only a backstop for a lost message.
+ */
+const COOP_FLOOR_LOOT_LIFE = 600;
 // A hero that believes it shares a zone but whose join never landed (a hub
 // still connecting, a session dropped under it) rejoins on this beat instead of
 // standing alone in an area it thinks it has in common with someone else.
@@ -2417,6 +2425,8 @@ interface CampaignArea {
   baseFloorVariant: number;
   /** Underground zones are unlit except for the player's light radius. */
   dark?: boolean;
+  /** Towns are safe ground: no garrison is posted there. */
+  safe?: boolean;
   /** Visual floor-grid multiplier; it never changes movement or collision. */
   floorTileScale?: number;
 }
@@ -2648,8 +2658,21 @@ interface TristramWallLayout {
   instances: TristramWallInstance[];
   /** The exported DS1 grid's walkable diamond, in backdrop pixels. */
   walkable?: CampaignWorldDiamond;
+  /**
+   * The cells the exporter sealed on the level's rim: the area's exits.  They
+   * are the only place a world closes itself off, so the collision mask already
+   * holds them and the client only has to draw the rock lip over them.
+   */
+  seals?: CampaignWorldSeal[];
   /** Middle of a floor cell in the level's largest walkable region, in pixels. */
   spawn?: { x: number; y: number };
+}
+
+interface CampaignWorldSeal {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 interface TristramWallDraw extends TristramWallInstance {
@@ -2662,8 +2685,50 @@ interface TristramWallDraw extends TristramWallInstance {
   atlas?: HTMLImageElement;
 }
 
+/**
+ * D2's three difficulties. A journey picks one before it starts, and each opens
+ * only after the one below it has been beaten: Normal, then Nightmare, then Hell,
+ * with the Pandemonium levels waiting past Act V on a replay.
+ */
+export type D2Difficulty = "normal" | "nightmare" | "hell";
+
+const D2_DIFFICULTY_ORDER: D2Difficulty[] = ["normal", "nightmare", "hell"];
+
+/** The classes D2 calls her, so Hell's title is Matriarch rather than Patriarch. */
+const D2_FEMALE_CLASSES = new Set(["amazon", "assassin", "sorceress"]);
+
+const D2_DIFFICULTIES: Record<D2Difficulty, {
+  name: string;
+  monsterHealth: number;
+  monsterDamage: number;
+  title: (classId: string) => string;
+}> = {
+  normal: { name: "Normal", monsterHealth: 1, monsterDamage: 1, title: () => "Slayer" },
+  nightmare: { name: "Nightmare", monsterHealth: 2.4, monsterDamage: 1.9, title: () => "Champion" },
+  hell: {
+    name: "Hell",
+    monsterHealth: 5.2,
+    monsterDamage: 3.4,
+    title: (classId) => (D2_FEMALE_CLASSES.has(classId) ? "Matriarch" : "Patriarch"),
+  },
+};
+
+/** Cleared difficulties outlive the run save, so the picker remembers them. */
+const D2_COMPLETED_DIFFICULTIES_KEY = "d2survivors.completedDifficulties";
+
+function readCompletedDifficulties(): D2Difficulty[] {
+  try {
+    const raw = window.localStorage.getItem(D2_COMPLETED_DIFFICULTIES_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    return Array.isArray(parsed) ? D2_DIFFICULTY_ORDER.filter((id) => parsed.includes(id)) : [];
+  } catch {
+    return [];
+  }
+}
+
 const CAMPAIGN_ACTS: CampaignAct[] = [
   { act: 1, name: "The Monastery Gate", region: "Rogue Encampment", levelLabel: "Blood Moor", map: "assets/d2survivors/maps/act1-barracks.png", mapAlpha: true, backdrop: "assets/d2survivors/maps/act1-barracks.png", floorTiles: A1_TILES, baseFloorVariant: 5, enemies: ["fallen", "goatman", "skeleton"], boss: "andariel", areas: [
+    { name: "Rogue Encampment", level: 1, floorTiles: A1_TILES, baseFloorVariant: 5, safe: true },
     { name: "Blood Moor", level: 1, floorTiles: A1_TILES, baseFloorVariant: 5 },
     { name: "Cold Plains", level: 2, floorTiles: A1_TILES, baseFloorVariant: 5 },
     { name: "Stony Field", level: 4, floorTiles: A1_TILES, baseFloorVariant: 5 },
@@ -2672,6 +2737,7 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Catacombs", level: 11, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
   ] },
   { act: 2, name: "The Buried Caves", region: "Lut Gholein", levelLabel: "Rocky Waste", map: "assets/d2survivors/maps/act2-caves.png", mapAlpha: true, backdrop: "assets/d2survivors/maps/act2-caves.png", floorTiles: A2_TILES, baseFloorVariant: 2, enemies: ["sandRaider", "sandMaggot", "sandMaggotYoung", "scarab", "leaper", "blunderbore", "salamander", "skeleton", "spikeFiend"], boss: "duriel", areas: [
+    { name: "Lut Gholein", level: 13, floorTiles: A2_TILES, baseFloorVariant: 2, safe: true },
     { name: "Sewers", level: 13, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
     { name: "Rocky Waste", level: 13, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Dry Hills", level: 14, floorTiles: A2_TILES, baseFloorVariant: 2 },
@@ -2683,6 +2749,7 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Tal Rasha's Tomb", level: 17, floorTiles: A2_TAL_RASHAS_TOMB_TILES, baseFloorVariant: 0, dark: true, floorTileScale: 2 },
   ] },
   { act: 3, name: "The Flayer Jungle", region: "Kurast Docks", levelLabel: "Spider Forest", map: "assets/d2survivors/maps/act3-jungle.png", mapAlpha: true, backdrop: "assets/d2survivors/maps/act3-jungle.png", floorTiles: A3_TILES, baseFloorVariant: 5, enemies: ["fetish", "boneFetish", "fetishShaman", "council", "blunderbore", "spiderDemon"], boss: "mephisto", areas: [
+    { name: "Kurast Docks", level: 21, floorTiles: A3_TILES, baseFloorVariant: 5, safe: true },
     { name: "Spider Forest", level: 21, floorTiles: A3_SPIDER_FOREST_TILES, baseFloorVariant: 0, floorTileScale: 2 },
     // Cell 2 of the act III atlas is a rock cluster over empty matte: repeating
     // it laid a diagonal grid of boulders across the whole marsh.  Cell 5 is the
@@ -2701,6 +2768,7 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Durance of Hate", level: 25, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 0, dark: true },
   ] },
   { act: 4, name: "The Chaos Sanctuary", region: "Pandemonium Fortress", levelLabel: "Outer Steppes", map: "assets/d2survivors/maps/act4-catacombs.png", mapAlpha: true, backdrop: "assets/d2survivors/maps/act4-catacombs.png", floorTiles: A4_TILES, baseFloorVariant: 8, enemies: ["balrog", "vileChild", "vileMother", "painWorm", "regurgitator"], boss: "diablo", areas: [
+    { name: "Pandemonium Fortress", level: 26, floorTiles: A4_TILES, baseFloorVariant: 8, safe: true },
     { name: "Outer Steppes", level: 26, floorTiles: A4_TILES, baseFloorVariant: 8 },
     { name: "Plains of Despair", level: 27, floorTiles: A4_TILES, baseFloorVariant: 8 },
     { name: "City of the Damned", level: 27, floorTiles: A4_CITY_TILES, baseFloorVariant: 13 },
@@ -2734,6 +2802,93 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Tristram", level: 83, floorTiles: A8_TILES, baseFloorVariant: 0 },
   ] },
 ];
+
+/**
+ * Areas of Sanctuary that hold a waypoint. D2's waypoint list skips the wilds
+ * between towns (the Blood Moor has none, the Cold Plains do), so this follows
+ * the original's set and only marks the areas that really carry a stone.
+ */
+const WAYPOINT_AREAS: Readonly<Record<string, string>> = {
+  "Cold Plains": "Cold Plains",
+  "Stony Field": "Stony Field",
+  "Dark Wood": "Dark Wood",
+  "Tamoe Highland": "Tamoe Highland",
+  Catacombs: "Catacombs",
+  Sewers: "Sewers",
+  "Dry Hills": "Dry Hills",
+  "Far Oasis": "Far Oasis",
+  "Lost City": "Lost City",
+  "Arcane Sanctuary": "Arcane Sanctuary",
+  "Tal Rasha's Tomb": "Tal Rasha's Tomb",
+  "Spider Forest": "Spider Forest",
+  "Great Marsh": "Great Marsh",
+  "Flayer Jungle": "Flayer Jungle",
+  "Lower Kurast": "Lower Kurast",
+  "Kurast Bazaar": "Kurast Bazaar",
+  "Upper Kurast": "Upper Kurast",
+  Travincal: "Travincal",
+  "Durance of Hate": "Durance of Hate",
+  "Outer Steppes": "Outer Steppes",
+  "Plains of Despair": "Plains of Despair",
+  "City of the Damned": "City of the Damned",
+  "River of Flame": "River of Flame",
+  "Bloody Foothills": "Bloody Foothills",
+  "Frigid Highlands": "Frigid Highlands",
+  "Arreat Plateau": "Arreat Plateau",
+  "Crystalline Passage": "Crystalline Passage",
+  "Glacial Trail": "Glacial Trail",
+  "Frozen Tundra": "Frozen Tundra",
+  "Ancients' Way": "Ancients' Way",
+  "Worldstone Keep": "Worldstone Keep",
+};
+
+/**
+ * Every waypoint area keeps the object the original game places there: the act 1
+ * fields stone is not the desert stone, and the jungle, Travincal, the sewers,
+ * the tombs, the Pandemonium Fortress and the act 5 snows each have their own.
+ * Keys are `d2-waypoint-art.generated.ts` entries (act + object token).
+ */
+const WAYPOINT_ART_BY_AREA: Readonly<Record<string, string>> = {
+  "Rogue Encampment": "a1-wn",
+  "Lut Gholein": "a2-qm",
+  "Cold Plains": "a1-wn",
+  "Stony Field": "a1-wn",
+  "Dark Wood": "a1-wn",
+  "Tamoe Highland": "a1-wn",
+  Catacombs: "a1-wi",
+  Sewers: "a2-qm",
+  "Dry Hills": "a2-wm",
+  "Far Oasis": "a2-wm",
+  "Lost City": "a2-wm",
+  "Arcane Sanctuary": "a2-w7",
+  "Tal Rasha's Tomb": "a2-yi",
+  "Kurast Docks": "a3-wz",
+  "Spider Forest": "a3-wz",
+  "Great Marsh": "a3-wz",
+  "Flayer Jungle": "a3-wz",
+  "Lower Kurast": "a3-wz",
+  "Kurast Bazaar": "a3-wz",
+  "Upper Kurast": "a3-wz",
+  Travincal: "a3-ql",
+  "Durance of Hate": "a3-wi",
+  "Pandemonium Fortress": "a4-wv",
+  "City of the Damned": "a4-wv",
+  "River of Flame": "a4-wv",
+  "Bloody Foothills": "a5-5a",
+  "Frigid Highlands": "a5-5a",
+  "Arreat Plateau": "a5-5a",
+  "Frozen Tundra": "a5-5a",
+  "Crystalline Passage": "a5-5o",
+  "Glacial Trail": "a5-5o",
+  "Ancients' Way": "a5-5o",
+  "Worldstone Keep": "a5-8y",
+};
+
+/** D2 lets one account carry fifteen heroes, so this roster is capped at 15. */
+const MAX_CHARACTERS = 15;
+const CHARACTER_NAME_PATTERN = /^[A-Za-z][A-Za-z' -]{1,15}$/;
+
+const WAYPOINT_IGNITE_SECONDS = 1.5;
 
 const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   fallen: "assets/d2survivors/enemies/animated/fallen.png?v=2",
@@ -3135,6 +3290,8 @@ const AMAZON_THROWN_COMBAT_SKILLS = new Set(["Poison Javelin", "Plague Javelin",
 const INNER_SIGHT_SECONDS_BY_RANK = [8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84];
 const INNER_SIGHT_DEFENSE_BY_RANK = [40, 65, 90, 115, 140, 165, 190, 215, 260, 305, 350, 395, 440, 485, 530, 575, 635, 695, 755, 815];
 const INNER_SIGHT_RADIUS = 266;
+/** How long Inner Sight and Slow Missiles flash over the caster's own head. */
+const SIGHT_CAST_OVERLAY_SECONDS = 1.4;
 const CRITICAL_STRIKE_BY_RANK = [16, 25, 32, 38, 42, 46, 49, 51, 54, 56, 58, 59, 61, 62, 63, 65, 65, 66, 67, 68];
 const DODGE_CHANCE_BY_RANK = [18, 24, 29, 34, 37, 40, 42, 44, 46, 47, 49, 50, 51, 52, 52, 54, 54, 55, 55, 56];
 const AVOID_CHANCE_BY_RANK = [24, 31, 36, 41, 45, 48, 50, 52, 54, 55, 57, 58, 60, 61, 61, 63, 63, 64, 64, 65];
@@ -3839,6 +3996,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   constructor() {
     super();
     this.coopSubscription = this.coopService.events$.subscribe((event) => this.onCoopEvent(event));
+    // Gheed's stock is written by hand, so give each piece the requirements of
+    // the base it is cut from instead of the guesses typed next to it.
+    for (const offer of this.gheedsShopItems) {
+      offer.item = withBaseRequirements(offer.item);
+    }
   }
   escapeMenuOpen = false;
   inventoryOpen = false;
@@ -3900,6 +4062,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private readonly shadowLifeByRank = SHADOW_LIFE_BY_RANK;
   /** Slow Missiles: enemy projectiles crawl while this is running. */
   private slowMissilesRemaining = 0;
+  /** The sight-skill flash that runs over the hero's own head after a cast. */
+  private sightCastArt?: "innerSight" | "slowMissiles";
+  private sightCastUntil = 0;
   private playerMoveY = 0;
   private playerChilledRemaining = 0;
   private playerFrozenRemaining = 0;
@@ -3929,6 +4094,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private readonly rockShowers: RockShowerEffect[] = [];
   /** Monster corpses left on the floor for Nihlathak's Corpse Explosion. */
   private corpses: Corpse[] = [];
+  /** One Redemption spiral per body the aura has just taken. */
+  private readonly redemptionEffects: Array<{ x: number; y: number; remaining: number }> = [];
+  /**
+   * Bodies whose death has already been paid out in experience, loot and its
+   * corpse. A guest keeps a shared body at zero life until the host announces
+   * the removal, and without this the same kill was counted every frame.
+   */
+  private paidDeaths = new WeakSet<Enemy>();
   private playerFacingX = 1;
   private playerFacingY = 0;
   private isPlayerMoving = false;
@@ -4107,6 +4280,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private readonly cycloneArmorAuraImage = new Image();
   private readonly bladeSentinelAuraImage = new Image();
   private readonly stunOverlayImage = new Image();
+  private readonly innerSightOverlayImage = new Image();
+  private innerSightOverlaySprite?: HTMLCanvasElement;
+  private readonly slowMissilesOverlayImage = new Image();
+  private slowMissilesOverlaySprite?: HTMLCanvasElement;
+  private readonly redemptionOverlayImage = new Image();
+  private redemptionOverlaySprite?: HTMLCanvasElement;
   /** The stun loop with its baked-in black backdrop keyed out of the alpha. */
   private stunOverlaySprite?: HTMLCanvasElement;
   /** D2's own bone spray and dust puff for a dying Bone Fetish. */
@@ -4213,6 +4392,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private zonePortalY = 0;
   private zonePortalAreaIndex = 0;
   campaignVictory = false;
+  /** Difficulty this journey is played at, and every one already beaten. */
+  difficulty: D2Difficulty = "normal";
+  completedDifficulties: D2Difficulty[] = readCompletedDifficulties();
+  /** The congratulations panel Baal's fall opens; null while it is closed. */
+  baalVictory: { name: string; title: string; difficulty: string; unlocked: string } | null = null;
   actBossSpawned = false;
   miniBossSpawned = false;
   /** Area names whose guarded super unique has already been placed this act. */
@@ -4826,12 +5010,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   ];
 
   mapAreas = [
+    "Rogue Encampment",
     "Blood Moor",
     "Cold Plains",
     "Stony Field",
     "Dark Wood",
     "Tamoe Highland",
     "Catacombs",
+    "Lut Gholein",
     "Rocky Waste",
     "Dry Hills",
     "Far Oasis",
@@ -4840,6 +5026,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     "Claw Viper Temple",
     "Arcane Sanctuary",
     "Tal Rasha's Tomb",
+    "Kurast Docks",
     "Spider Forest",
     "Great Marsh",
     "Flayer Jungle",
@@ -4849,6 +5036,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     "Kurast Causeway",
     "Travincal",
     "Durance of Hate",
+    "Pandemonium Fortress",
     "Outer Steppes",
     "Plains of Despair",
     "City of the Damned",
@@ -4916,7 +5104,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.syncMenuTheme();
     if (value === "menu") this.resumeMenuAudio();
   }
-  menuPanel: "main" | "lobby" | "characters" | "credits" | "shop" = "main";
+  menuPanel: "main" | "lobby" | "characters" | "create-character" | "credits" | "shop" = "main";
   lobbyLeaderboard: D2LeaderboardEntry[] = [];
   readonly leaderboardSlotWidth = 128;
   hoveredLeaderboardHero?: D2LeaderboardEntry;
@@ -4983,6 +5171,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   basicAttackPickerHoveredSkill: string | null = null;
   /** F1-F8 keys, by key number, to the spell each one equips on the right button. */
   attackSlotKeyBinds: Record<number, string> = {};
+  /** Which hand each F1-F8 bind switches: the hand whose picker bound it. */
+  attackSlotKeyHands: Record<number, "basic" | "secondary"> = {};
   basicAttackCooldown = 0.55;
   basicAttackDamage = 12;
   attackProjectiles: AttackProjectile[] = [];
@@ -5003,6 +5193,24 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   sanctuaryBonuses = { maxLife: 0, attackDamage: 0 };
   sanctuaryStash: D2InventoryItem[] = [];
   private characterProfiles: Record<string, D2CharacterProfile> = {};
+  /** Every hero this account has created, up to MAX_CHARACTERS. */
+  characters: D2Character[] = [];
+  activeCharacterId: string | null = null;
+  /** The run snapshot of the hero in the roster, preferred over the cached copy. */
+  private activeRunSnapshot: D2SavedRun | null = null;
+  newCharacterName = "";
+  newCharacterNameError = "";
+  /** The class chosen on the create screen; it becomes live on creation. */
+  newCharacterClassId = "amazon";
+  readonly maxCharacters = MAX_CHARACTERS;
+  /** Area names whose waypoint this hero has lit. */
+  discoveredWaypoints: string[] = [];
+  waypointPanelOpen = false;
+  /** Counts down while a freshly discovered waypoint plays its ignite frames. */
+  private waypointIgniteRemaining = 0;
+  private waypointIgniteArea = "";
+  /** Decoded per-area waypoint strips, keyed by asset path. */
+  private readonly waypointArtCache = new Map<string, HTMLImageElement>();
   shopMessage = "";
   readonly gheedsShopItems: Array<{ name: string; cost: number; desc: string; item: D2InventoryItem }> = [
     { name: "Stalwart Cap", cost: 180, desc: "A sturdy helm that adds armor.", item: { id: "gheeds-stalwart-cap", name: "Stalwart Leather Cap", baseName: "Leather Cap", rarity: "magic", slot: "armor", equipmentType: "helmet", desc: "Gheed's trustworthy cap, reinforced with old leather.", stats: { armor: 20, requiresStrength: 10 }, affixes: ["+20 Defense"] } },
@@ -5117,6 +5325,172 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    * Walks the act's fixed zone order on the boss clock. The last zone holds
    * until its boss is defeated, so no tiles change once the red portal opens.
    */
+  // -------------------------------------------------------------- waypoints
+  private waypointImage(src: string): HTMLImageElement {
+    const cached = this.waypointArtCache.get(src);
+    if (cached) return cached;
+    const image = new Image();
+    image.src = src;
+    this.waypointArtCache.set(src, image);
+    return image;
+  }
+
+  /** The waypoint this area carries, if any. */
+  get currentWaypointLabel(): string | null {
+    return WAYPOINT_AREAS[this.currentArea?.name ?? ""] ?? null;
+  }
+
+  /** Which original object stands in this area, e.g. "a2-yi" for a tomb. */
+  get currentWaypointArtKey(): string | null {
+    return WAYPOINT_ART_BY_AREA[this.currentArea?.name ?? ""] ?? null;
+  }
+
+  private currentWaypointArt(): (typeof D2_WAYPOINT_ART)[string] | null {
+    const key = this.currentWaypointArtKey;
+    return key ? D2_WAYPOINT_ART[key] ?? null : null;
+  }
+
+  /** The unlit stone of a destination, for the waypoint list's own art. */
+  waypointIconFor(area: string): string {
+    const key = WAYPOINT_ART_BY_AREA[area];
+    return key ? D2_WAYPOINT_ART[key]?.unlitSrc ?? "" : "";
+  }
+
+  /** The act's own crest from the original waypoint menu. */
+  get waypointActIcon(): string {
+    return D2_WAYPOINT_ACT_ICONS[this.currentAct] ?? D2_WAYPOINT_ACT_ICONS[1] ?? "";
+  }
+
+  waypointDiscovered(area = this.currentArea?.name ?? ""): boolean {
+    return this.discoveredWaypoints.includes(area);
+  }
+
+  /** Where this area's waypoint stands: one stone per area, always the same spot. */
+  private currentWaypointPoint(): { x: number; y: number } | null {
+    if (!this.runActive || !this.currentWaypointLabel) return null;
+    return { x: this.arenaW / 2 + 236, y: this.arenaH / 2 + 148 };
+  }
+
+  private waypointAtPoint(point: { x: number; y: number } | null): boolean {
+    const waypoint = this.currentWaypointPoint();
+    if (!waypoint || !point) return false;
+    return Math.hypot(waypoint.x - point.x, waypoint.y - point.y) <= 56;
+  }
+
+  /** Clicking a stone lights it the first time, then opens its destination list. */
+  interactWithWaypoint(): void {
+    const area = this.currentArea.name;
+    if (!this.currentWaypointLabel) return;
+    if (!this.waypointDiscovered(area)) {
+      this.discoveredWaypoints = [...this.discoveredWaypoints, area];
+      this.waypointIgniteArea = area;
+      this.waypointIgniteRemaining = WAYPOINT_IGNITE_SECONDS;
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: "WAYPOINT DISCOVERED", color: "#8fd0ff", life: 2.4,
+      });
+      this.persistRunProgress(true);
+    }
+    this.waypointPanelOpen = true;
+  }
+
+  closeWaypointPanel(): void {
+    this.waypointPanelOpen = false;
+  }
+
+  /** Waypoints this hero has lit in the act they are standing in. */
+  get discoveredWaypointsInAct(): Array<{ area: string; label: string; current: boolean }> {
+    const areas = this.currentActDetails.areas ?? [];
+    return areas
+      .filter((area) => this.waypointDiscovered(area.name))
+      .map((area) => ({
+        area: area.name,
+        label: WAYPOINT_AREAS[area.name] ?? area.name,
+        current: area.name === this.currentArea.name,
+      }));
+  }
+
+  /** Step through a lit waypoint to another area of the same act. */
+  travelToWaypoint(areaName: string): void {
+    const areas = this.currentActDetails.areas ?? [];
+    const target = areas.findIndex((area) => area.name === areaName);
+    if (target < 0 || !this.waypointDiscovered(areaName)) return;
+    this.waypointPanelOpen = false;
+    this.currentAreaIndex = target;
+    this.switchCampaignWorld();
+    this.centerPlayerOnCampaignWorld();
+    this.campaignWorldPendingCentre = false;
+    this.clearClickMoveCommands();
+    this.itemDrops = [];
+    this.goldDrops = [];
+    this.potionDrops = [];
+    this.resetAreaGarrison();
+    this.zonePortalOpen = false;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: `${areaName.toUpperCase()} · AREA LEVEL ${this.currentArea.level}`,
+      color: "#8fd0ff", life: 2.6,
+    });
+    this.persistRunProgress(true);
+    this.draw();
+  }
+
+  private updateWaypointIgnite(seconds: number): void {
+    if (this.waypointIgniteRemaining <= 0) return;
+    this.waypointIgniteRemaining = Math.max(0, this.waypointIgniteRemaining - seconds);
+  }
+
+  /** This area's own stone: dark until discovered, then burning for good. */
+  private drawWaypoint(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
+    const art = this.currentWaypointArt();
+    if (!art) return;
+    const lit = this.waypointDiscovered();
+    const image = this.waypointImage(lit ? art.src : art.unlitSrc);
+    if (!image.complete || !image.naturalWidth) return;
+    const igniting = this.waypointIgniteRemaining > 0 && this.waypointIgniteArea === this.currentArea.name;
+    const elapsed = WAYPOINT_IGNITE_SECONDS - this.waypointIgniteRemaining;
+    const frame = lit
+      ? igniting
+        ? Math.max(0, Math.min(art.frames - 1, Math.floor(elapsed / WAYPOINT_IGNITE_SECONDS * art.frames)))
+        : art.frames - 1
+      : 0;
+    // Each act's stone is a different size in the extract; stand them all about
+    // hip height so the art reads at the world zoom instead of as a few pixels.
+    const scale = 58 / art.cellHeight;
+    const width = art.cellWidth * scale;
+    const height = art.cellHeight * scale;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = lit ? 1 : 0.5;
+    if (lit) {
+      ctx.shadowColor = "rgba(120, 200, 255, 0.85)";
+      ctx.shadowBlur = igniting ? 26 : 14;
+    }
+    if (lit) {
+      ctx.drawImage(
+        image,
+        frame * art.cellWidth, 0, art.cellWidth, art.cellHeight,
+        point.x - width / 2, point.y - height, width, height,
+      );
+    } else {
+      // The unlit stone is a single frame, drawn to the same world size.
+      const stoneWidth = image.naturalWidth * scale;
+      const stoneHeight = image.naturalHeight * scale;
+      ctx.drawImage(image, point.x - stoneWidth / 2, point.y - stoneHeight, stoneWidth, stoneHeight);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Seconds the area clock spends on one area: the act's run is split evenly
+   * across however many areas its schedule lists, town included.
+   */
+  private campaignAreaSeconds(): number {
+    const bossArrivalTime = this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS;
+    const areas = this.currentActDetails.areas ?? [];
+    return bossArrivalTime / Math.max(1, areas.length);
+  }
+
   private updateCampaignArea(): void {
     const areas = this.currentActDetails.areas;
     if (!areas?.length || this.actTransitionReady || this.campaignVictory) return;
@@ -5128,13 +5502,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // act had already left.
     if (this.actBossSpawned && this.pendingCampaignAreaIndex === null) return;
     if (!Number.isFinite(this.actTime)) this.actTime = 0;
-    const bossArrivalTime = this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS;
     // A first requestAnimationFrame timestamp can precede performance.now(),
     // producing a negative delta for one frame.  Clamp the target instead of
     // indexing areas[-1] and throwing on its name.
     const target = Math.max(0, Math.min(
       areas.length - 1,
-      Math.floor(this.actTime / (bossArrivalTime / areas.length)),
+      Math.floor(this.actTime / this.campaignAreaSeconds()),
     ));
     if (target === this.currentAreaIndex) {
       this.pendingCampaignAreaIndex = null;
@@ -5835,8 +6208,41 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(image, geometry.left, geometry.top, geometry.width, geometry.height);
     ctx.restore();
-    const walkable = slug ? this.campaignWorlds.get(slug)?.layout?.walkable : undefined;
-    if (walkable) this.drawCampaignWorldRim(ctx, geometry, walkable);
+    const layout = slug ? this.campaignWorlds.get(slug)?.layout : undefined;
+    // A world that sealed its exits gets the lip on exactly those cells, so the
+    // floor between them reads as open ground instead of being ringed in.
+    if (layout?.seals?.length) this.drawCampaignWorldSeals(ctx, geometry, layout.seals);
+    else if (layout?.walkable) this.drawCampaignWorldRim(ctx, geometry, layout.walkable);
+  }
+
+  /**
+   * The area's exits, drawn as a rock lip.  Each sealed cell gets the same
+   * shaded ledge as a map rim, but only where the exporter closed the level, so
+   * the lip is a cliff at the boundary rather than a fence around the floor.
+   */
+  private drawCampaignWorldSeals(
+    ctx: CanvasRenderingContext2D,
+    geometry: { scale: number; left: number; top: number },
+    seals: CampaignWorldSeal[],
+  ): void {
+    const ring = (seal: CampaignWorldSeal, inner: number, outer: number, color: string): void => {
+      const centreX = geometry.left + (seal.x + seal.w / 2) * geometry.scale;
+      const centreY = geometry.top + (seal.y + seal.h / 2) * geometry.scale;
+      const halfWidth = seal.w / 2 * geometry.scale;
+      const halfHeight = seal.h / 2 * geometry.scale;
+      ctx.beginPath();
+      this.traceCampaignWorldDiamond(ctx, centreX, centreY, halfWidth * outer, halfHeight * outer);
+      this.traceCampaignWorldDiamond(ctx, centreX, centreY, halfWidth * inner, halfHeight * inner);
+      ctx.fillStyle = color;
+      ctx.fill("evenodd");
+    };
+    ctx.save();
+    // The rock skirt goes down for every sealed cell first, then the lit lip on
+    // top, so neighbouring exits read as one ledge instead of a row of plates.
+    for (const seal of seals) ring(seal, 0.98, 1.34, "rgba(48, 41, 30, 0.95)");
+    for (const seal of seals) ring(seal, 0.94, 1.04, "rgba(139, 120, 86, 0.7)");
+    for (const seal of seals) ring(seal, 0.8, 0.94, "rgba(0, 0, 0, 0.32)");
+    ctx.restore();
   }
 
   /**
@@ -5994,8 +6400,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       blocksSight: true,
       edgeBlocks: true,
       // The exported ground is one diamond of tiles; everything off it is void,
-      // so the map edge is solid instead of walkable floor.
-      bounds: assets?.layout?.walkable,
+      // so the map edge is solid instead of walkable floor.  A world that sealed
+      // its exits already says which cells close the rim, and fencing the whole
+      // diamond on top of that would wall off the floor the seal lip frames.
+      bounds: assets?.layout?.seals?.length ? undefined : assets?.layout?.walkable,
     };
   }
 
@@ -6448,6 +6856,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   /** Depth-sorted wall strips for Act IV's catacombs and Chaos Sanctuary. */
   private act4WallDraws(tileWidth: number): TristramWallDraw[] {
     if (this.currentAct !== 4) return [];
+    // Every Act IV area now comes from its own DS1 map, and that map's walls are
+    // depth-sorted by campaignWorldWallDraws.  The extracted atlas is only the
+    // stand-in while the map decodes, so drawing it over a ready map would put
+    // two wall sets on the same ground.
+    const entry = this.currentWorldEntry();
+    if (entry && this.campaignWorldReady(entry)) return [];
     const chaos = this.usesChaosSanctuaryWalls();
     const atlas = chaos ? this.chaosSanctuaryWallAtlas : this.act4WallAtlas;
     const layout = chaos ? this.chaosSanctuaryWallLayout : this.act4WallLayout;
@@ -6898,6 +7312,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (typeof window === "undefined") {
       return null;
     }
+    if (this.activeRunSnapshot) return this.activeRunSnapshot;
     try {
       const raw = this.saveCacheOverride ?? window.localStorage.getItem(this.localSaveKey());
       if (!raw) {
@@ -6944,6 +7359,41 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           }
         }
       }
+      this.characters = Array.isArray(save.characters)
+        ? save.characters
+          .map((raw) => sanitizeCharacter(raw))
+          .filter((character): character is D2Character => !!character)
+          .slice(0, MAX_CHARACTERS)
+        : [];
+      this.activeCharacterId = this.characters.some((character) => character.id === save.activeCharacterId)
+        ? String(save.activeCharacterId)
+        : this.characters[0]?.id ?? null;
+      // A single-run save from before the roster existed becomes its first hero.
+      if (!this.characters.length && savedRun && CLASS_MODEL[String(savedRun["selectedClass"] ?? "")]) {
+        const legacyClass = String(savedRun["selectedClass"]);
+        const character: D2Character = {
+          id: createRunId(),
+          name: this.classDisplayName(legacyClass),
+          classId: legacyClass,
+          level: Math.max(1, Math.floor(Number(savedRun["playerLevel"] ?? 1))),
+          updatedAt: Date.now(),
+          run: savedRun as unknown as D2SavedRun,
+        };
+        this.characters = [character];
+        this.activeCharacterId = character.id;
+        const classProfile = this.characterProfiles[legacyClass];
+        if (classProfile) this.characterProfiles[character.id] = classProfile;
+      }
+      const rosterCharacter = this.activeCharacter;
+      if (rosterCharacter?.run) {
+        this.selectedClass = rosterCharacter.classId;
+        this.activeRunSnapshot = rosterCharacter.run;
+        this.restoreRunState(rosterCharacter.run);
+        this.loadCharacterProfile(rosterCharacter.classId);
+        this.hasSavedRun = rosterCharacter.run.deathRecovery !== true
+          && (typeof rosterCharacter.run.playerHp !== "number" || rosterCharacter.run.playerHp > 0);
+      }
+      const restoredFromRoster = !!rosterCharacter;
       this.sanctuaryBonuses = {
         maxLife: boundedInteger(savedBonuses["maxLife"], 0, 20),
         attackDamage: boundedInteger(savedBonuses["attackDamage"], 0, 20),
@@ -6951,7 +7401,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.sanctuaryStash = Array.isArray(save.sanctuaryStash)
         ? save.sanctuaryStash.slice(0, 200).map((item) => sanitizeInventoryItem(item)).filter((item): item is D2InventoryItem => !!item)
         : [];
-      if (savedRun && typeof save.run === "object" && !Array.isArray(save.run)) {
+      if (!restoredFromRoster && savedRun && typeof save.run === "object" && !Array.isArray(save.run)) {
         const legacyRun = save.run as Partial<D2SavedRun>;
         this.restoreRunState(legacyRun);
         const runClass = this.selectedClass;
@@ -6965,7 +7415,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           this.loadCharacterProfile(preferredClass, 0);
           this.runActive = false;
         }
-      } else {
+      } else if (!restoredFromRoster) {
         this.hasSavedRun = false;
         this.runActive = false;
         const hasProfile = this.loadCharacterProfile(preferredClass, legacyGold);
@@ -7000,7 +7450,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   private loadCharacterProfile(classId: string, fallbackGold = 0): boolean {
-    const profile = this.characterProfiles[classId];
+    const profile = this.characterProfiles[this.characterProfileKey(classId)];
     this.sanctuaryGold = Math.max(0, Math.min(1_000_000_000, Math.floor(profile?.gold ?? fallbackGold)));
     this.playerGold = this.sanctuaryGold;
     this.inventory = Array.from({ length: this.inventoryColumns * this.inventoryRows }, () => null);
@@ -7019,7 +7469,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       for (const slot of PAPERDOLL_SLOTS) {
         const item = profile.equipment[slot];
         if (!item || !isCompatibleWithEquipment(item, slot, classId)) continue;
-        if (slot === "shield" && this.equipment.weapon && isTwoHandedWeapon(this.equipment.weapon)) {
+        if (slot === "shield" && this.equipment.weapon && isTwoHandedWeapon(this.equipment.weapon, this.selectedClass)) {
           const targetIndex = this.findInventoryPlacement(item);
           if (targetIndex >= 0) this.inventory[targetIndex] = item;
           else if (!this.sanctuaryStash.some((stashed) => stashed.id === item.id)) this.sanctuaryStash.push(item);
@@ -7059,7 +7509,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (item && isCompatibleWithEquipment(item, slot, classId)) equipment[slot] = item;
     }
     if (classId === this.selectedClass) {
-      this.characterProfiles[classId] = {
+      this.characterProfiles[this.characterProfileKey(classId)] = {
         gold: Math.max(0, Math.min(1_000_000_000, Math.floor(this.playerGold))),
         inventory: this.inventory.slice(0, this.inventoryColumns * this.inventoryRows).map((item) => item ? sanitizeInventoryItem(item) : null),
         equipment,
@@ -7075,6 +7525,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ? saved.selectedClass
       : this.selectedClass;
     this.selectedClass = savedClass;
+    this.discoveredWaypoints = Array.isArray(saved.discoveredWaypoints)
+      ? saved.discoveredWaypoints.filter((area): area is string => typeof area === "string" && area in WAYPOINT_AREAS).slice(0, 64)
+      : [];
     const startingStats = this.classStartingStats[savedClass] ?? this.classStartingStats["amazon"];
     this.lobbyRunId = typeof saved.runId === "string" && saved.runId ? saved.runId : createRunId();
     this.runKillCount = typeof saved.runKillCount === "number" && Number.isFinite(saved.runKillCount) ? Math.max(0, Math.floor(saved.runKillCount)) : 0;
@@ -7170,6 +7623,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.actPortalOpen = false;
     this.zonePortalOpen = false;
     this.campaignVictory = false;
+    // A saved journey remembers the difficulty it was started at, alongside any
+    // difficulty finished in this browser before it.
+    const savedCompletions: unknown[] = Array.isArray(saved.completedDifficulties) ? saved.completedDifficulties : [];
+    this.completedDifficulties = D2_DIFFICULTY_ORDER.filter(
+      (id) => this.completedDifficulties.includes(id) || savedCompletions.includes(id),
+    );
+    const savedDifficulty = D2_DIFFICULTY_ORDER.find((id) => id === saved.difficulty);
+    this.difficulty = savedDifficulty && this.difficultyUnlocked(savedDifficulty) ? savedDifficulty : "normal";
     const hasSavedCampaignBoss = Boolean(saved.enemies?.some((enemy) => isRecord(enemy) && enemy["campaignBoss"] === true));
     this.actBossSpawned = saved.actBossSpawned === true && (this.currentAct !== 5 || hasSavedCampaignBoss || saved.actTransitionReady === true)
       || this.currentAct !== 5 && this.actTime >= ACT_BOSS_TIME_SECONDS;
@@ -7332,7 +7793,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       for (const slot of PAPERDOLL_SLOTS) {
         const item = sanitizeInventoryItem(saved.equipment[slot]);
         if (!item) continue;
-        if (isCompatibleWithEquipment(item, slot, savedClass) && !(slot === "shield" && this.equipment.weapon && isTwoHandedWeapon(this.equipment.weapon))) this.equipment[slot] = item;
+        if (isCompatibleWithEquipment(item, slot, savedClass) && !(slot === "shield" && this.equipment.weapon && isTwoHandedWeapon(this.equipment.weapon, savedClass))) this.equipment[slot] = item;
         else unwearableEquipment.push(item);
       }
     }
@@ -7368,7 +7829,6 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
     if (!this.ownedSkills.includes(this.basicAttackName)) this.ownedSkills.unshift(this.basicAttackName);
-    this.skillLevels[this.basicAttackName] = Math.max(1, this.baseSkillLevels[this.basicAttackName] ?? 1);
     // The basic-attack slot keeps its spell across a reload, but only while the
     // hero still owns that spell and it is still something that can cast.
     const savedBasicAttackSpell = typeof saved.basicAttackSpell === "string" ? saved.basicAttackSpell : null;
@@ -7381,6 +7841,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       && classSkills.has(savedSecondaryAttackSpell) && !isPassiveSkill(savedSecondaryAttackSpell)
       ? savedSecondaryAttackSpell : null;
     this.attackSlotKeyBinds = this.sanitizeAttackSlotKeyBinds(saved.attackSlotKeyBinds, classSkills);
+    this.attackSlotKeyHands = this.sanitizeAttackSlotKeyHands(saved.attackSlotKeyHands);
     this.basicAttackPickerOpen = false;
     this.basicAttackPickerSlot = "basic";
     this.basicAttackPickerHoveredSkill = null;
@@ -7455,6 +7916,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         ? this.hasSavedRun ? {
         hasSavedRun: true,
         runId: this.lobbyRunId || createRunId(),
+        discoveredWaypoints: [...this.discoveredWaypoints],
         selectedClass: this.runActive || this.activeTab === "run" ? this.selectedClass : this.savedRunClass,
         arenaW: this.arenaW,
         arenaH: this.arenaH,
@@ -7484,6 +7946,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         currentAreaIndex: this.currentAreaIndex,
         campaignBossKills: this.campaignBossKills,
         actTransitionReady: this.actTransitionReady,
+        difficulty: this.difficulty,
+        completedDifficulties: [...this.completedDifficulties],
         runKillCount: this.runKillCount,
         playerLevel: this.playerLevel,
         spentAttributes: [...this.spentAttributes],
@@ -7497,6 +7961,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         basicAttackSpell: this.basicAttackSpell,
         secondaryAttackSpell: this.secondaryAttackSpell,
         attackSlotKeyBinds: { ...this.attackSlotKeyBinds },
+        attackSlotKeyHands: { ...this.attackSlotKeyHands },
         ownedSkills: this.ownedSkills,
         skillLevels: { ...this.baseSkillLevels },
         enemies: this.enemies,
@@ -7513,8 +7978,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         nextChestInterval: this.nextChestInterval,
       } : null
         : this.hasSavedRun ? this.getSavedRunWithCharacterProfile() : null;
+      this.persistActiveCharacter(run);
       const serialized = JSON.stringify({
         version: RUN_SAVE_VERSION,
+        characters: this.characters,
+        activeCharacterId: this.activeCharacterId,
         selectedClass: this.selectedClass,
         sanctuaryGold: this.sanctuaryGold,
         sanctuaryBonuses: this.sanctuaryBonuses,
@@ -7692,6 +8160,91 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // stopMenuHeroPreview), so Save and Exit has to rebuild it. Without this the
     // card sat on "Summoning hero…" forever, while the top-bar Main Menu button,
     // which also restarts the preview, came back fine.
+    this.startMenuHeroPreview();
+  }
+
+  /** The difficulties the character select offers, in ladder order. */
+  get difficulties(): Array<{ id: D2Difficulty; name: string; title: string }> {
+    return D2_DIFFICULTY_ORDER.map((id) => ({
+      id,
+      name: D2_DIFFICULTIES[id].name,
+      title: D2_DIFFICULTIES[id].title(this.selectedClass),
+    }));
+  }
+
+  /** Nightmare opens once Normal is beaten, Hell once Nightmare is. */
+  difficultyUnlocked(id: D2Difficulty): boolean {
+    const index = D2_DIFFICULTY_ORDER.indexOf(id);
+    return index <= 0 || this.completedDifficulties.includes(D2_DIFFICULTY_ORDER[index - 1]);
+  }
+
+  get difficultyName(): string {
+    return D2_DIFFICULTIES[this.difficulty].name;
+  }
+
+  /** The picker's choice for the next journey. Locked difficulties stay put. */
+  chooseDifficulty(id: D2Difficulty): void {
+    if (!this.difficultyUnlocked(id)) return;
+    this.difficulty = id;
+  }
+
+  /** Record a beaten difficulty and say what it opened, once. */
+  private markDifficultyCompleted(): string {
+    if (!this.completedDifficulties.includes(this.difficulty)) {
+      this.completedDifficulties = [...this.completedDifficulties, this.difficulty];
+      try {
+        window.localStorage.setItem(D2_COMPLETED_DIFFICULTIES_KEY, JSON.stringify(this.completedDifficulties));
+      } catch {
+        // Storage can be blocked; the unlock then lasts only for this session.
+      }
+    }
+    const next = D2_DIFFICULTY_ORDER[D2_DIFFICULTY_ORDER.indexOf(this.difficulty) + 1];
+    return next
+      ? `${D2_DIFFICULTIES[next].name} is now open.`
+      : "You have walked every difficulty of Sanctuary.";
+  }
+
+  /**
+   * Act V is the end of a difficulty the first time it falls: Baal's defeat
+   * names the hero Slayer, Champion or Patriarch/Matriarch and ends the run,
+   * opening the next difficulty. Replaying a beaten difficulty skips this and
+   * carries the hero through the red portal to the Pandemonium levels instead.
+   */
+  private showBaalVictory(): void {
+    const unlocked = this.markDifficultyCompleted();
+    this.baalVictory = {
+      name: this.getCharacterName(),
+      title: D2_DIFFICULTIES[this.difficulty].title(this.selectedClass),
+      difficulty: D2_DIFFICULTIES[this.difficulty].name,
+      unlocked,
+    };
+    this.actPortalOpen = false;
+    this.actTransitionReady = false;
+    this.runActive = false;
+    this.escapeMenuOpen = false;
+    this.inventoryOpen = false;
+    this.skillTreeOpen = false;
+    this.keysDown.clear();
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+    this.persistRunProgress(true);
+    this.draw();
+  }
+
+  /** The congratulations panel's way out: the run is over, back to the roster. */
+  returnToCharacterSelect(): void {
+    if (!this.baalVictory) return;
+    this.baalVictory = null;
+    this.hasSavedRun = false;
+    this.persistRunProgress(true);
+    this.stopHeroVoice();
+    this.activeTab = "menu";
+    this.menuPanel = "characters";
+    this.runActive = false;
+    void this.recordCompletedCharacter(true);
+    void this.refreshLeaderboard();
     this.startMenuHeroPreview();
   }
 
@@ -8935,7 +9488,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         if (!mesh.visible) return;
       }
       if (classId === "amazon" && /pike|polearm|spear|bow|crossbow|javelin|weapon/.test(name)) {
-        mesh.visible = /pike|polearm|spear/.test(name) && !/bow|crossbow/.test(name);
+        // The pike modelled into her GLB is set dressing, not a weapon, so the
+        // archive shows the gear the hero actually saved instead of it.
+        mesh.visible = false;
         return;
       }
       if (classId === "sorceress" && /pike|polearm|spear|staff/.test(name)) mesh.visible = false;
@@ -8954,7 +9509,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // A two-handed weapon fills both hands, so the off hand stays empty even when
     // an older saved loadout still carries the second weapon or shield the hero
     // held before it: mounting that would leave a spare blade in the free hand.
-    const offHandSource = loadout.weapon && isTwoHandedWeapon(loadout.weapon) ? null : loadout.shield;
+    const offHandSource = loadout.weapon && isTwoHandedWeapon(loadout.weapon, classId) ? null : loadout.shield;
     // A second weapon lives in the shield slot for dual wielders, exactly as the
     // live paperdoll stores it.
     const offhandItem = offHandSource?.slot === "weapon" ? offHandSource : undefined;
@@ -9608,6 +10163,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   /** Host: the next roster tick re-sends every living monster, not just new ones. */
   private coopForceMonsterRoster = false;
   private coopAnnouncedLoot = new Set<string>();
+  /**
+   * Ids for the potions and gold on the shared floor. The token keeps this
+   * session's ids apart from the ones a save still holds from an older run.
+   */
+  private readonly coopLootToken = Math.random().toString(36).slice(2, 8);
+  private coopLootSeq = 0;
   private readonly itemDropArt = new Map<string, HTMLImageElement>();
   private readonly itemDropAnimationArt = new Map<string, HTMLImageElement>();
   // Unique/set floor loot copies the bespoke hue of its inventory cel instead
@@ -10565,7 +11126,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const displayName = rarity === "normal"
       ? base.name
       : `${prefixName ? prefixName + " " : ""}${base.name}${suffixName ? " " + suffixName : ""}`;
-    return {
+    // The base itself decides what the hero needs to wear the roll: D2's own
+    // strength, dexterity and level gates, whatever this table guessed before.
+    return withBaseRequirements({
       id: createRunId(),
       name: displayName,
       baseName: base.name,
@@ -10574,13 +11137,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ...(base.equipmentType ? { equipmentType: base.equipmentType } : {}),
       ...(base.restrictedClass ? { restrictedClass: base.restrictedClass } : {}),
       ...(base.beltQuality ? { beltQuality: base.beltQuality } : {}),
-      ...(base.requiredLevel ? { requiredLevel: base.requiredLevel } : {}),
       ...(sockets ? { sockets } : {}),
       ...(procs.length ? { procs } : {}),
       desc: base.desc,
       stats,
       affixes,
-    };
+    });
   }
 
   /**
@@ -10628,6 +11190,29 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   /** Tooltip kicker. D2 names the socketables by type, gear by rarity and slot. */
+  /** The weapon in hand, its family and whether it fills one hand or both. */
+  get equippedWeaponSummary(): string {
+    const weapon = this.equipment.weapon;
+    if (!weapon) return "Empty";
+    const family = weaponTypeOf(weapon);
+    const hands = isTwoHandedWeapon(weapon, this.selectedClass) ? "Two-Handed" : "One-Handed";
+    // "Spear · Spear · Two-Handed" would read badly; only name a family the item
+    // name does not already say (a Savage War Pike still reads as a Polearm).
+    return family && !weapon.name.toLowerCase().includes(family.toLowerCase())
+      ? `${weapon.name} · ${family} · ${hands}`
+      : `${weapon.name} · ${hands}`;
+  }
+
+  /** Whatever fills the off hand: a shield, a class head, or a second weapon. */
+  get equippedOffhandSummary(): string {
+    const item = this.equipment.shield;
+    if (!item) return "Empty";
+    const family = weaponTypeOf(item);
+    return family
+      ? `${item.name} · ${family} · ${isTwoHandedWeapon(item, this.selectedClass) ? "Two-Handed" : "One-Handed"}`
+      : `${item.name} · ${this.equipmentSlotLabel("shield")}`;
+  }
+
   itemTypeLabel(item: D2InventoryItem | null): string {
     if (!item) return "";
     const type = getEquipmentType(item);
@@ -10635,7 +11220,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (type === "jewel") return "Jewel";
     if (type === "rune") return "Rune";
     if (item.runeword) return "Runeword";
-    const slot = item.slot === "weapon" ? "Weapon" : item.slot === "belt" ? "Belt" : item.slot === "charm" ? "Charm" : "Armor";
+    // Weapons are named by their D2 family, so a spear never reads as a sword.
+    const family = weaponTypeOf(item);
+    const slot = family ?? (item.slot === "weapon" ? "Weapon" : item.slot === "belt" ? "Belt" : item.slot === "charm" ? "Charm" : "Armor");
     return `${item.rarity} ${slot}`;
   }
 
@@ -10755,6 +11342,22 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       : `${socketable.name} set into ${host.name} (${this.socketedCount(host)}/${host.sockets} sockets).`;
     this.persistRunProgress(true);
     return true;
+  }
+
+  /**
+   * A picked-up gem, jewel or rune goes into the clicked item's first open
+   * socket, the way D2 lets you place a carried socketable. Returns false when
+   * the click is an ordinary equip or select, so the caller keeps its own rules.
+   */
+  private socketSelectedInto(host: D2InventoryItem | null | undefined, event?: Event): boolean {
+    const socketable = this.selectedItem;
+    if (!host || !socketable || socketable.id === host.id) return false;
+    if (!this.isSocketable(socketable) || this.isSocketable(host)) return false;
+    if (!host.sockets || this.socketedCount(host) >= host.sockets) return false;
+    const socketableIndex = this.inventory.findIndex((entry) => entry?.id === socketable.id);
+    if (socketableIndex < 0) return false;
+    event?.preventDefault();
+    return this.socketInventoryItem(socketableIndex, host);
   }
 
   /** Drops hand out a socketable now and then instead of another piece of gear. */
@@ -10959,7 +11562,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // count, so the item advertised sockets and still refused every gem and
     // rune; read the count back off the line it was written in.
     const sockets = socketCountFromAffixes(named.affixes);
-    return {
+    return withBaseRequirements({
       id: createRunId(),
       name: named.name,
       baseName: named.baseName,
@@ -10976,7 +11579,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ...(sockets ? { sockets } : {}),
       stats: { ...named.stats } as D2ItemStats,
       affixes: [...named.affixes],
-    };
+    });
   }
 
   onArenaPointerDown(event: PointerEvent): void {
@@ -11053,6 +11656,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         } else {
           // A portal under the pointer takes the walk order to its ground point,
           // so reaching the click walks the hero through the doorway.
+          // A waypoint stone under the pointer is used, not walked past.
+          if (this.waypointAtPoint(this.arenaWorldPointAt(event.clientX, event.clientY))) {
+            this.interactWithWaypoint();
+            event.preventDefault();
+            return;
+          }
           const portal = this.clickedPortalPoint(event);
           this.clickedPortalTone = portal?.tone ?? null;
           const world = portal ?? this.arenaWorldPointAt(event.clientX, event.clientY);
@@ -11176,6 +11785,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.playerFacingY = (world.y - this.playerY) / distance;
     }
     this.clearClickMoveCommands();
+    // A necromancer's corpse spells are aimed at a body, not at a monster: the
+    // right click spends the corpse under the cursor and nothing else happens.
+    if (this.secondaryAttackSpell && CORPSE_SKILLS.has(this.secondaryAttackSpell) && world) {
+      this.castCorpseSkillAt(this.secondaryAttackSpell, world);
+      return;
+    }
     if (this.tryAttackSlotSpell("secondary", enemy ?? undefined, enemy ? undefined : world ?? undefined)) return;
     // A right click is an order for the right hand only. With a spell in that
     // slot, a recharging spell just does nothing; the left hand never answers a
@@ -12388,7 +13003,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return this.equipment.weapon?.baseName ?? this.equipment.weapon?.name ?? "bare hands";
   }
 
-  private weaponRequirementForSkill(skill: string): "bow" | "javelin" | "shield" | "twoWeapons" | "twoThrowingWeapons" | "claw" | "twoClaws" | null {
+  private weaponRequirementForSkill(skill: string): "bow" | "javelin" | "spearOrJavelin" | "shield" | "twoWeapons" | "twoThrowingWeapons" | "claw" | "twoClaws" | null {
     if (this.selectedClass === "assassin" && skill === "Dragon Claw") return "twoClaws";
     if (this.selectedClass === "assassin" && (skill === "Fists of Fire" || skill === "Claws of Thunder" || skill === "Blades of Ice")) return "claw";
     if (skill === "Smite" || skill === "Charge" || skill === "Holy Shield") return "shield";
@@ -12396,7 +13011,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (this.selectedClass === "barbarian" && skill === "Double Throw") return "twoThrowingWeapons";
     if (this.selectedClass !== "amazon") return null;
     if (AMAZON_BOW_SKILLS.has(skill)) return "bow";
-    if (AMAZON_JAVELIN_SKILLS.has(skill)) return "javelin";
+    // A javelin can be thrown; a spear cannot, so the throwing skills demand a
+    // javelin while the melee Javelin and Spear skills take either family.
+    if (AMAZON_THROWN_COMBAT_SKILLS.has(skill)) return "javelin";
+    if (AMAZON_JAVELIN_SKILLS.has(skill)) return "spearOrJavelin";
     return null;
   }
 
@@ -12438,8 +13056,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (requirement === "twoThrowingWeapons") return this.hasTwoThrowingWeaponsEquipped;
     if (requirement === "claw") return this.isClawWeapon(this.equipment.weapon);
     if (requirement === "twoClaws") return this.isClawWeapon(this.equipment.weapon) && this.isClawWeapon(this.equipment.shield);
-    const weaponName = this.equippedWeaponName.toLowerCase();
-    return requirement === "bow" ? /bow|crossbow/.test(weaponName) : /javelin/.test(weaponName);
+    if (requirement === "bow") return isBowWeapon(this.equipment.weapon);
+    if (requirement === "javelin") return isJavelinWeapon(this.equipment.weapon);
+    return isJavelinWeapon(this.equipment.weapon) || isSpearWeapon(this.equipment.weapon);
   }
 
   getSkillRequirementLabel(skill: string): string {
@@ -12449,6 +13068,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (requirement === "twoWeapons") return "Requires a weapon in each hand";
     if (requirement === "twoClaws") return "Requires a claw in each hand";
     if (requirement === "twoThrowingWeapons") return "Requires a throwing weapon in each hand";
+    if (requirement === "spearOrJavelin") return "Requires a javelin or spear equipped";
     return `Requires a ${requirement} equipped`;
   }
 
@@ -14883,9 +15503,38 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const availableStrength = strength ?? settled?.strength ?? 0;
     const availableDexterity = dexterity ?? settled?.dexterity ?? 0;
     if ((item.requiredLevel ?? 1) > this.playerLevel) return false;
-    const requiredStrength = item.stats?.requiresStrength ?? 0;
-    const requiredDexterity = item.stats?.requiresDexterity ?? 0;
+    const { strength: requiredStrength, dexterity: requiredDexterity } = this.effectiveItemRequirements(item);
     return requiredStrength <= availableStrength && requiredDexterity <= availableDexterity;
+  }
+
+  /**
+   * An item's strength and dexterity gates after its own "Requirements -x%"
+   * property, which D2 rounds down.
+   */
+  private effectiveItemRequirements(item: D2InventoryItem): { strength: number; dexterity: number } {
+    const reduction = Math.max(0, Math.min(100, item.stats?.requirementsPercent ?? 0));
+    const scale = (value: number): number => reduction ? Math.floor(value * (100 - reduction) / 100) : value;
+    return {
+      strength: scale(item.stats?.requiresStrength ?? 0),
+      dexterity: scale(item.stats?.requiresDexterity ?? 0),
+    };
+  }
+
+  /**
+   * What the hero still lacks to use an item, in words for the inventory line:
+   * `itemRequirementsMet` says whether, this one says by how much.
+   */
+  private itemRequirementShortfall(item: D2InventoryItem): string {
+    const required = this.effectiveItemRequirements(item);
+    const strength = Math.max(0, required.strength - this.attributeStrength);
+    const dexterity = Math.max(0, required.dexterity - this.attributeDexterity);
+    const levels = Math.max(0, (item.requiredLevel ?? 1) - this.playerLevel);
+    const missing = [
+      strength ? `${strength} more Strength` : "",
+      dexterity ? `${dexterity} more Dexterity` : "",
+      levels ? `${levels} more level${levels === 1 ? "" : "s"}` : "",
+    ].filter(Boolean);
+    return missing.length ? `it needs ${missing.join(" and ")} to be used.` : "it cannot be used yet.";
   }
 
   /** A worn item whose requirements are not met: it shows, but grants nothing. */
@@ -15099,11 +15748,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ];
   }
 
-  /** Place one earned point into an attribute. Gear requirements update instantly. */
-  spendAttributePoint(key: AttributeKey): void {
+  /**
+   * Place one earned point into an attribute, or every point still unspent when
+   * `spendAll` is set (a Ctrl/Cmd-click on the row's + button). Gear requirements
+   * update instantly.
+   */
+  spendAttributePoint(key: AttributeKey, spendAll = false): void {
     const index = ATTRIBUTE_KEYS.indexOf(key);
     if (index < 0 || this.attributePointsRemaining <= 0) return;
-    this.spentAttributes[index] = Math.max(0, this.spentAttributes[index] ?? 0) + 1;
+    const points = spendAll ? this.attributePointsRemaining : 1;
+    this.spentAttributes[index] = Math.max(0, this.spentAttributes[index] ?? 0) + points;
     const row = this.attributeRows[index];
     this.inventoryStatus = `${row.name} is now ${row.value}${this.attributePointsRemaining > 0
       ? ` · ${this.attributePointsRemaining} attribute point${this.attributePointsRemaining === 1 ? "" : "s"} left`
@@ -15333,19 +15987,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const type = getEquipmentType(item);
     const target = type === "ring"
       ? !this.equipment.ringLeft ? "ringLeft" : !this.equipment.ringRight ? "ringRight" : "ringLeft"
-      : this.selectedClass === "barbarian" && item.slot === "weapon" && !isTwoHandedWeapon(item) && this.equipment.weapon
+      : this.selectedClass === "barbarian" && item.slot === "weapon" && !isTwoHandedWeapon(item, this.selectedClass) && this.equipment.weapon
         ? "shield"
         : PAPERDOLL_SLOTS.find((candidate) => isCompatibleWithEquipment(item, candidate, this.selectedClass));
     return target && isCompatibleWithEquipment(item, target, this.selectedClass) ? target : null;
   }
 
   private equipmentSlotConflict(slot: PaperdollSlot, item: D2InventoryItem): string | null {
-    if (slot === "shield" && isTwoHandedWeapon(item)) return `${item.name} is two-handed and cannot be equipped in the off hand.`;
+    if (slot === "shield" && isTwoHandedWeapon(item, this.selectedClass)) return `${item.name} is two-handed and cannot be equipped in the off hand.`;
     const otherSlot = slot === "weapon" ? "shield" : slot === "shield" ? "weapon" : null;
     const other = otherSlot ? this.equipment[otherSlot] : null;
     if (!other) return null;
-    if (isTwoHandedWeapon(item)) return `${item.name} is two-handed — unequip your ${other.name} first.`;
-    if (isTwoHandedWeapon(other)) return `${other.name} is two-handed — unequip it before equipping ${item.name}.`;
+    if (isTwoHandedWeapon(item, this.selectedClass)) return `${item.name} is two-handed — unequip your ${other.name} first.`;
+    if (isTwoHandedWeapon(other, this.selectedClass)) return `${other.name} is two-handed — unequip it before equipping ${item.name}.`;
     return null;
   }
 
@@ -15521,8 +16175,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   get basicAttackPickerHint(): string {
     return this.basicAttackPickerSlot === "secondary"
-      ? "Casts the chosen spell when the right mouse button attacks. Press F1-F8 on a spell to bind it to that key."
-      : "Casts the chosen spell instead of the weapon attack whenever it is recharged and castable. Press F1-F8 on a spell to bind it to that key.";
+      ? "Casts the chosen spell when the right mouse button attacks. Press F1-F8 on a spell to bind it to that key; the key then casts it and leaves it on the right button."
+      : "Casts the chosen spell instead of the weapon attack whenever it is recharged and castable. Press F1-F8 on a spell to bind it to that key; the key then casts it and leaves it on the left button.";
   }
 
   /** The spell the open picker would mark as selected. */
@@ -15563,22 +16217,47 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return keyNumber ? `F${keyNumber}` : "";
   }
 
+  /** The hand an F-key switches: the one that bound it, right otherwise. */
+  attackSlotHandForKey(keyNumber: number): "basic" | "secondary" {
+    return this.attackSlotKeyHands[keyNumber] === "basic" ? "basic" : "secondary";
+  }
+
+  /** Put a spell in one hand, the way a hotkey switch does. */
+  private equipAttackSlotSpell(hand: "basic" | "secondary", skill: string | null): boolean {
+    const current = hand === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
+    if (current === skill) return false;
+    if (hand === "secondary") this.secondaryAttackSpell = skill;
+    else this.basicAttackSpell = skill;
+    this.persistRunProgress(true);
+    return true;
+  }
+
   /** Bind (or clear) one F-key; a spell only ever carries one of them. */
   bindAttackSlotKey(keyNumber: number, skill: string | null): void {
     if (!Number.isInteger(keyNumber) || keyNumber < 1 || keyNumber > 8) return;
     for (const [rawKey, bound] of Object.entries(this.attackSlotKeyBinds)) {
-      if (skill && bound === skill) delete this.attackSlotKeyBinds[Number(rawKey)];
+      if (skill && bound === skill) {
+        delete this.attackSlotKeyBinds[Number(rawKey)];
+        delete this.attackSlotKeyHands[Number(rawKey)];
+      }
     }
-    if (skill) this.attackSlotKeyBinds[keyNumber] = skill;
-    else delete this.attackSlotKeyBinds[keyNumber];
+    if (skill) {
+      this.attackSlotKeyBinds[keyNumber] = skill;
+      // The key switches the hand it was bound from, so the picker decides that.
+      this.attackSlotKeyHands[keyNumber] = this.basicAttackPickerSlot;
+    } else {
+      delete this.attackSlotKeyBinds[keyNumber];
+      delete this.attackSlotKeyHands[keyNumber];
+    }
     this.attackSlotKeyBinds = { ...this.attackSlotKeyBinds };
+    this.attackSlotKeyHands = { ...this.attackSlotKeyHands };
     this.persistRunProgress(true);
   }
 
   /**
-   * F1-F8. While the picker is open they bind the row the pointer is on; with it
-   * closed they drop that spell straight onto the right mouse button, which is
-   * how a player swaps between two attacks without opening the list.
+   * F1-F8. While the picker is open they bind the row the pointer is on, and the
+   * hand that picker was assigning becomes the hand the key switches. With it
+   * closed they put that spell in its hand and cast it in the same press.
    */
   private handleAttackSlotKey(keyNumber: number, classic = false): void {
     if (this.basicAttackPickerOpen) {
@@ -15591,27 +16270,29 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     const bound = this.attackSlotKeyBinds[keyNumber];
     if (!bound) return;
+    const hand = this.attackSlotHandForKey(keyNumber);
     const skill = bound === this.basicAttackName ? null : bound;
     if (classic) {
       // Classic skill swapping: the hotkey only re-assigns the pointer.
-      this.selectAttackSpellForSlot("secondary", skill);
-      this.announceAttackSlot(`${skill ?? this.basicAttackName} on right click`);
+      this.equipAttackSlotSpell(hand, skill);
+      this.announceAttackSlot(`${skill ?? this.basicAttackName} on ${hand === "secondary" ? "right" : "left"} click`);
       return;
     }
-    // Quick Cast: the hotkey alone fires the skill and the slot it was on stays
-    // equipped. Holding it keeps casting at the skill's own breakpoint.
+    // Quick Cast: the hotkey switches that hand to the skill and fires it, so the
+    // next click of the same button keeps casting it. Holding it repeats the cast
+    // at the skill's own breakpoint.
     this.quickCastHeldKey = keyNumber;
     this.quickCastRepeatAcc = 0;
-    this.quickCastBoundSkill(skill);
+    this.quickCastBoundSkill(skill, hand);
   }
 
   /**
-   * D2R's quick-cast macro: remember the equipped right hand, put the hotkey's
-   * skill on it for the one turn the cast takes, then hand the old skill back.
-   * A left-click style binding (the plain weapon attack) is a stand-still order
-   * at the cursor, the Shift flag D2R injects for those skills.
+   * Swap the bound spell into its hand, then cast it from there. The switch is
+   * kept rather than handed back, so F1-F8 work like clicking the skill onto the
+   * button. A left-click style binding (the plain weapon attack) is a stand-still
+   * order at the cursor, the Shift flag D2R injects for those skills.
    */
-  private quickCastBoundSkill(skill: string | null): void {
+  private quickCastBoundSkill(skill: string | null, hand: "basic" | "secondary" = "secondary"): void {
     const point = this.cursorWorldPoint;
     if (!point) return;
     const distance = Math.hypot(point.x - this.playerX, point.y - this.playerY) || 1;
@@ -15625,26 +16306,20 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       : null;
     const walkPath = this.clickGroundPath.map((waypoint) => ({ x: waypoint.x, y: waypoint.y }));
     this.clearClickMoveCommands();
+    if (this.equipAttackSlotSpell(hand, skill)) {
+      this.announceAttackSlot(`${skill ?? this.basicAttackName} on ${hand === "secondary" ? "right" : "left"} click`);
+    }
     if (!skill) {
       this.attackTowardPoint(point.x, point.y);
       this.bufferForceMoveAfterCast();
       return;
     }
     if (this.playerLeapRemaining > 0) return;
-    const previous = this.secondaryAttackSpell;
-    this.secondaryAttackSpell = skill;
-    let fired = false;
-    try {
-      fired = this.tryAttackSlotSpell(
-        "secondary",
-        this.hoveredEnemy ?? undefined,
-        this.hoveredEnemy ? undefined : point,
-      );
-    } finally {
-      // Restored as the animation starts, so an aura never drops for longer
-      // than the one tick the cast took.
-      this.secondaryAttackSpell = previous;
-    }
+    const fired = this.tryAttackSlotSpell(
+      hand,
+      this.hoveredEnemy ?? undefined,
+      this.hoveredEnemy ? undefined : point,
+    );
     if (fired) {
       this.bufferForceMoveAfterCast();
       return;
@@ -15665,7 +16340,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.quickCastRepeatAcc = 0;
     const bound = this.attackSlotKeyBinds[this.quickCastHeldKey];
     if (!bound) return;
-    this.quickCastBoundSkill(bound === this.basicAttackName ? null : bound);
+    this.quickCastBoundSkill(
+      bound === this.basicAttackName ? null : bound,
+      this.attackSlotHandForKey(this.quickCastHeldKey),
+    );
   }
 
   /** Stutter-step: a cast made while Force Move is held resumes the walk. */
@@ -15713,6 +16391,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   private announceAttackSlot(text: string): void {
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 30, text, color: "#ffd27a", life: 1.6 });
+  }
+
+  /** Keep only the hand notes of the F-keys that still carry a bind. */
+  private sanitizeAttackSlotKeyHands(hands: unknown): Record<number, "basic" | "secondary"> {
+    const clean: Record<number, "basic" | "secondary"> = {};
+    if (!hands || typeof hands !== "object") return clean;
+    for (const [rawKey, rawHand] of Object.entries(hands as Record<string, unknown>)) {
+      const keyNumber = Number(rawKey);
+      if (!(keyNumber in this.attackSlotKeyBinds)) continue;
+      clean[keyNumber] = rawHand === "basic" ? "basic" : "secondary";
+    }
+    return clean;
   }
 
   /** Keep only the F1-F8 binds that still point at a spell this hero can cast. */
@@ -15838,6 +16528,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         this.castInnerSight(rank);
       } else {
         this.slowMissilesRemaining = SLOW_MISSILES_SECONDS_BY_RANK[steps];
+        this.markSlowMissiles(this.slowMissilesRemaining);
+        this.sightCastArt = "slowMissiles";
+        this.sightCastUntil = this.runTime + SIGHT_CAST_OVERLAY_SECONDS;
         this.floatingTexts.push({ x: this.playerX, y: this.playerY - 46, text: "SLOW MISSILES", color: "#bfe9ff", life: 1.2 });
         this.addSkillVisualEffect(skill);
       }
@@ -16793,6 +17486,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     urls.add(GRIM_WARD_ART.path);
     urls.add(ASSASSIN_AURA_ART["Blade Sentinel"].path);
     urls.add(D2_COMBAT_EFFECT_ART.stun.path);
+    urls.add(D2_COMBAT_EFFECT_ART.innerSight.path);
+    urls.add(D2_COMBAT_EFFECT_ART.slowMissiles.path);
+    urls.add(D2_COMBAT_EFFECT_ART.redemption.path);
     for (const art of Object.values(BONE_FETISH_DEATH_ART)) urls.add(art.path);
     for (const art of Object.values(BARBARIAN_COMBAT_EFFECT_ART)) urls.add(art.path);
     urls.add(D2_COMBAT_EFFECT_ART.leapLand.path);
@@ -17344,11 +18040,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const entries: Array<[HTMLImageElement, keyof typeof D2_COMBAT_EFFECT_ART, string]> = [
       [this.stunOverlayImage, "stun", "stun"],
       [this.leapLandOverlayImage, "leapLand", "Leap landing"],
+      [this.innerSightOverlayImage, "innerSight", "Inner Sight"],
+      [this.slowMissilesOverlayImage, "slowMissiles", "Slow Missiles"],
+      [this.redemptionOverlayImage, "redemption", "Redemption"],
     ];
     for (const [image, key, label] of entries) {
       image.decoding = "async";
       image.onload = () => {
         if (key === "stun") this.stunOverlaySprite = this.keyOutEffectBackdrop(image);
+        if (key === "innerSight") this.innerSightOverlaySprite = this.keyOutEffectBackdrop(image);
+        if (key === "slowMissiles") this.slowMissilesOverlaySprite = this.keyOutEffectBackdrop(image);
+        if (key === "redemption") this.redemptionOverlaySprite = this.keyOutEffectBackdrop(image);
         if (this.activeTab === "run") {
           this.draw();
           this.drawSkillVisualEffects();
@@ -17612,6 +18314,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   ngOnDestroy(): void {
+    this.componentDestroyed = true;
     if (this.d2CursorPointerMoveHandler) {
       window.removeEventListener("pointermove", this.d2CursorPointerMoveHandler, true);
       this.d2CursorPointerMoveHandler = undefined;
@@ -18003,7 +18706,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private thrownWeaponKindFor(item: D2InventoryItem | null): ThrownWeaponKind | null {
     if (!item || item.slot !== "weapon") return null;
     const name = `${item.baseName ?? ""} ${item.name}`.toLowerCase();
-    if (/javelin|pilum|harpoon/.test(name)) return "javelin";
+    if (isJavelinWeapon(item)) return "javelin";
     if (/throwing.*axe|balanced axe/.test(name)) return "axe";
     if (/throwing.*knife|balanced knife/.test(name)) return "knife";
     if (/glaive/.test(name)) return "glaive";
@@ -20668,10 +21371,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   private isTwoHandedWeaponEquipped(): boolean {
-    const weapon = this.equipment.weapon as { twoHanded?: boolean; equipmentType?: string; name?: string } | null;
-    if (!weapon) return false;
-    if (weapon.twoHanded) return true;
-    return /maul|axe|polearm|staff|bow|crossbow|spear|halberd|hammer/i.test(`${weapon.name ?? ""}`);
+    const weapon = this.equipment.weapon;
+    return !!weapon && isTwoHandedWeapon(weapon, this.selectedClass);
   }
 
   private plantSentry(skill: string): boolean {
@@ -21447,6 +22148,217 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     void this.userEventService.insertUserEvent(userId, eventType, eventText, undefined, "D2Survivors");
   }
 
+  /** Set once this screen is gone; a login prompt can outlive it. */
+  private componentDestroyed = false;
+
+  /** The app component that owns the shared sign-in prompt. */
+  get accountHost(): AppComponent | undefined {
+    return this.inputtedParentRef ?? this.parentRef;
+  }
+
+  /**
+   * True only while the account behind the hero still has a live session: a
+   * guest, a token that has run past its window, or a login the app has already
+   * given up on does not count.  A journey is saved to the account, so the
+   * arena waits for this before it opens.
+   */
+  private async hasLiveSession(): Promise<boolean> {
+    const app = this.accountHost;
+    if (!app?.user?.id || app.isSessionExpired) return false;
+    return !!(await app.getSessionToken());
+  }
+
+  /**
+   * Run the journey the button asked for once the player is signed in.  A
+   * signed-out player gets the app's shared login prompt instead - the one the
+   * whole site signs in through - and the journey starts on its own when that
+   * prompt closes with an account.
+   */
+  private async playAfterLogin(action: () => void): Promise<void> {
+    const app = this.accountHost;
+    // A component rendered without its host cannot sign anybody in; it also has
+    // no account to save to, so the arena is simply allowed to open.
+    if (!app) {
+      action();
+      return;
+    }
+    if (await this.hasLiveSession()) {
+      action();
+      return;
+    }
+    app.requestLogin(
+      "Log in to begin your journey. D2 Survivors saves your hero, their gear and their progress to your account.",
+      () => {
+        // The prompt can outlive this screen: a journey started after the player
+        // navigated away would run its loop on a dead component.
+        if (!this.componentDestroyed) action();
+      },
+    );
+  }
+
+  /** Begin Journey: open the arena once a session is in place. */
+  async requestStartRun(): Promise<void> {
+    await this.playAfterLogin(() => this.startActiveCharacter());
+  }
+
+  /** Continue Journey / Resume Saved Journey. */
+  async requestResumeRun(): Promise<void> {
+    await this.playAfterLogin(() => this.resumeRun());
+  }
+
+  /** Resume from Last Save in the escape menu. */
+  async requestRestartRunFromLastSave(): Promise<void> {
+    await this.playAfterLogin(() => this.restartRunFromLastSave());
+  }
+
+  // ------------------------------------------------------------- characters
+  /** The hero the roster has selected, if any. */
+  get activeCharacter(): D2Character | null {
+    return this.characters.find((character) => character.id === this.activeCharacterId) ?? null;
+  }
+
+  get characterSlotsLeft(): number {
+    return Math.max(0, MAX_CHARACTERS - this.characters.length);
+  }
+
+  classDisplayName(classId: string): string {
+    return this.classes.find((characterClass) => characterClass.id === classId)?.name ?? classId;
+  }
+
+  /** Why a name cannot be used, or "" when it can. Names are unique per account. */
+  characterNameProblem(name: string): string {
+    const trimmed = name.trim();
+    if (trimmed.length < 2) return "A hero's name needs at least two letters.";
+    if (trimmed.length > 16) return "A hero's name can hold at most sixteen letters.";
+    if (!CHARACTER_NAME_PATTERN.test(trimmed)) {
+      return "Use letters, spaces, apostrophes or hyphens, starting with a letter.";
+    }
+    if (this.characters.some((character) => character.name.toLowerCase() === trimmed.toLowerCase())) {
+      return "Another hero on this account already carries that name.";
+    }
+    return "";
+  }
+
+  get canCreateCharacter(): boolean {
+    return this.characterSlotsLeft > 0 && !this.characterNameProblem(this.newCharacterName);
+  }
+
+  onNewCharacterNameChange(): void {
+    this.newCharacterNameError = "";
+  }
+
+  openCharacterCreation(): void {
+    this.stopMenuHeroPreview();
+    this.newCharacterName = "";
+    this.newCharacterNameError = "";
+    this.newCharacterClassId = this.selectedClass;
+    this.menuPanel = "create-character";
+  }
+
+  /** Class choice on the create screen: no gear is loaded until they exist. */
+  chooseNewCharacterClass(classId: string): void {
+    if (!CLASS_MODEL[classId]) return;
+    this.newCharacterClassId = classId;
+  }
+
+  createCharacter(): void {
+    if (this.characterSlotsLeft <= 0) {
+      this.newCharacterNameError = `All ${MAX_CHARACTERS} character slots are taken.`;
+      return;
+    }
+    const problem = this.characterNameProblem(this.newCharacterName);
+    if (problem) {
+      this.newCharacterNameError = problem;
+      return;
+    }
+    // File the hero who was standing in the menu before making a new one.
+    this.persistRunProgress(true);
+    this.runActive = false;
+    this.waypointPanelOpen = false;
+    const character: D2Character = {
+      id: createRunId(),
+      name: this.newCharacterName.trim(),
+      classId: this.newCharacterClassId,
+      level: 1,
+      updatedAt: Date.now(),
+      run: null,
+    };
+    this.characters = [...this.characters, character];
+    this.activeCharacterId = character.id;
+    this.activeRunSnapshot = null;
+    this.hasSavedRun = false;
+    this.discoveredWaypoints = [];
+    // The new hero starts on their own level 1 sheet, with an empty pack.
+    this.selectedClass = character.classId;
+    this.playerLevel = 1;
+    this.playerXp = 0;
+    this.spentAttributes = [0, 0, 0, 0];
+    this.skillPoints = 0;
+    this.ownedSkills = [];
+    this.skillLevels = {};
+    delete this.characterProfiles[character.id];
+    this.loadCharacterProfile(character.classId, 0);
+    this.newCharacterName = "";
+    this.newCharacterNameError = "";
+    this.persistRunProgress(true);
+    this.openCharacterSelect();
+  }
+
+  /** Point the menu at another hero: their level, attributes, skills and gear. */
+  selectCharacter(id: string): void {
+    if (id === this.activeCharacterId) return;
+    const character = this.characters.find((entry) => entry.id === id);
+    if (!character) return;
+    // Snapshot the hero being left behind before their state is replaced.
+    this.persistRunProgress(true);
+    this.activeCharacterId = character.id;
+    this.selectedClass = character.classId;
+    this.activeRunSnapshot = character.run;
+    this.hasSavedRun = !!character.run;
+    this.deathRecovery = false;
+    if (character.run) {
+      this.restoreRunState(character.run);
+      this.loadCharacterProfile(character.classId);
+      this.runActive = false;
+    } else {
+      // A hero who has never played shows their fresh level 1 sheet.
+      this.playerLevel = 1;
+      this.playerXp = 0;
+      this.spentAttributes = [0, 0, 0, 0];
+      this.skillPoints = 0;
+      this.ownedSkills = [];
+      this.skillLevels = {};
+      this.loadCharacterProfile(character.classId, 0);
+      this.runActive = false;
+    }
+  }
+
+  /** Write the live state back into the roster, so progress follows the hero. */
+  private persistActiveCharacter(run: D2SavedRun | null): void {
+    this.activeRunSnapshot = run;
+    const character = this.activeCharacter;
+    if (!character) return;
+    character.run = run;
+    character.level = this.playerLevel;
+    character.classId = this.selectedClass;
+    character.updatedAt = Date.now();
+  }
+
+  /** Gear and gold are kept per hero, not per class: two Amazons stay separate. */
+  private characterProfileKey(classId: string): string {
+    return this.activeCharacterId ?? classId;
+  }
+
+  /** Continue the selected hero's own save, or open their first game. */
+  private startActiveCharacter(): void {
+    const character = this.activeCharacter;
+    if (character?.run && this.canResumeSavedRun) {
+      this.resumeRun();
+      return;
+    }
+    this.startRun();
+  }
+
   startRun(): void {
     this.runActive = false;
     // Snapshot the outgoing run first, then make this class's profile the
@@ -21474,6 +22386,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.actPortalOpen = false;
     this.zonePortalOpen = false;
     this.campaignVictory = false;
+    this.baalVictory = null;
+    // Only a difficulty whose predecessor is beaten may be played.
+    if (!this.difficultyUnlocked(this.difficulty)) this.difficulty = "normal";
     this.actBossSpawned = false;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
@@ -21594,7 +22509,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.blazeFirePatches.length = 0;
     this.firestormTrails.length = 0;
     this.poisonClouds.length = 0;
-    this.skillLevels = { [this.basicAttackName]: 1 };
+    // No points are spent on any spell at the start. The basic attack needs no
+    // rank to fire (every read of its level defaults to 1), and for the amazon
+    // it is Jab - a real tree skill, so seeding a rank here would hand her a
+    // pre-bought point in it.
+    this.skillLevels = {};
     this.enemies = [];
     this.lastAttackedTarget = null;
     // The area opens at full strength instead of trickling waves in.
@@ -25797,6 +26716,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       corpse.life -= seconds;
       if (corpse.life <= 0) this.corpses.splice(index, 1);
     }
+    for (let index = this.redemptionEffects.length - 1; index >= 0; index -= 1) {
+      const effect = this.redemptionEffects[index];
+      effect.remaining -= seconds;
+      if (effect.remaining <= 0) this.redemptionEffects.splice(index, 1);
+    }
   }
 
   private recordCorpse(enemy: Enemy): void {
@@ -25859,6 +26783,89 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     summon.hp = 0;
     const index = this.enemies.indexOf(summon);
     if (index >= 0) this.enemies.splice(index, 1);
+  }
+
+  /** The body nearest a right-click, undefined when the click lands on none. */
+  private corpseAtPoint(x: number, y: number): Corpse | undefined {
+    let nearest: Corpse | undefined;
+    let nearestDistance = CORPSE_CLICK_RADIUS;
+    for (const corpse of this.corpses) {
+      if (corpse.explodable === false) continue;
+      const distance = Math.hypot(corpse.x - x, corpse.y - y);
+      if (distance > nearestDistance) continue;
+      nearest = corpse;
+      nearestDistance = distance;
+    }
+    return nearest;
+  }
+
+  /**
+   * A corpse spell fires only at a body the player aimed at: the right click
+   * spends that corpse, and either a servant rises out of it or it explodes.
+   */
+  private castCorpseSkillAt(skill: string, world: { x: number; y: number }): void {
+    if (!this.paySkillManaCost(skill)) return;
+    const corpse = this.corpseAtPoint(world.x, world.y);
+    if (!corpse) {
+      this.floatingTexts.push({ x: world.x, y: world.y - 16, text: "NO CORPSE", color: "#b9c7d6", life: 0.9 });
+      return;
+    }
+    const index = this.corpses.indexOf(corpse);
+    if (index >= 0) this.corpses.splice(index, 1);
+    if (skill === "Corpse Explosion") this.detonateCorpse(corpse);
+    else this.raiseSkeletonFromCorpse(skill, corpse);
+    this.triggerAttackAnimation("necromancerCast");
+    this.persistRunProgress(true);
+  }
+
+  /** Corpse Explosion: the body's own life is the blast, as its table says. */
+  private detonateCorpse(corpse: Corpse): void {
+    const rank = Math.max(1, this.skillLevels["Corpse Explosion"] ?? 1);
+    const radius = this.corpseExplosionRadiusForRank(rank);
+    const damage = Math.max(1, Math.round(corpse.maxHp * 0.95));
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      if (Math.hypot(enemy.x - corpse.x, enemy.y - corpse.y) > radius + enemy.r) continue;
+      this.queueEnemyDamage(enemy, damage, "#c9a2ff");
+    }
+    this.floatingTexts.push({ x: corpse.x, y: corpse.y - 20, text: "CORPSE EXPLOSION", color: "#c9a2ff", life: 1 });
+  }
+
+  /** Raise Skeleton and Skeletal Mage: the servant rises where the body lay. */
+  private raiseSkeletonFromCorpse(skill: string, corpse: Corpse): void {
+    this.summonCompanion(skill);
+    const summon = [...this.enemies].reverse().find((enemy) => enemy.summonSkill === skill && enemy.hp > 0);
+    if (!summon) return;
+    summon.x = corpse.x;
+    summon.y = corpse.y;
+  }
+
+  /**
+   * Redemption takes every body lying inside the aura: each one is consumed and
+   * pays the table's recovery, with its own spiral rising where it lay.
+   */
+  private redeemCorpses(): void {
+    const rank = this.activePaladinAuraRank(["Redemption"]);
+    if (rank <= 0 || !this.corpses.length) return;
+    const radius = this.paladinAuraRadius("Redemption", rank);
+    const recovery = this.paladinAuraTablePercent(REDEMPTION_RECOVERY_BY_RANK, rank);
+    let redeemed = 0;
+    for (let index = this.corpses.length - 1; index >= 0; index -= 1) {
+      const corpse = this.corpses[index];
+      if (Math.hypot(corpse.x - this.playerX, corpse.y - this.playerY) > radius) continue;
+      this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + recovery);
+      this.playerMana = Math.min(this.effectivePlayerMaxMana, this.playerMana + recovery);
+      this.redemptionEffects.push({ x: corpse.x, y: corpse.y, remaining: REDEMPTION_OVERLAY_SECONDS });
+      this.corpses.splice(index, 1);
+      redeemed += 1;
+    }
+    if (redeemed > 0) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 44,
+        text: `REDEEMED ${redeemed}`, color: "#ffe9a8", life: 0.9,
+      });
+      this.persistRunProgress(true);
+    }
   }
 
   private nearestCorpse(x: number, y: number, range: number): Corpse | undefined {
@@ -26354,6 +27361,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const elapsedSeconds = dt / 1000;
     this.detourSearchesLeft = ENEMY_DETOUR_SEARCHES_PER_FRAME;
     this.updateCorpses(elapsedSeconds);
+    this.updateWaypointIgnite(elapsedSeconds);
     this.druidFormAnimationTime += elapsedSeconds;
     this.druidFormAttackTime = Math.max(0, this.druidFormAttackTime - elapsedSeconds);
     this.rebuildEnemyGrid();
@@ -26577,6 +27585,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (enemy.frenzyRemaining !== undefined) {
         enemy.frenzyRemaining = Math.max(0, enemy.frenzyRemaining - elapsedSeconds);
         if (enemy.frenzyRemaining === 0) enemy.frenzyRemaining = undefined;
+      }
+      // The amazon's sight marks run their own clocks: the overlay over a
+      // marked monster disappears as soon as the spell's duration is up.
+      if ((enemy.innerSightRemaining ?? 0) > 0) {
+        enemy.innerSightRemaining = Math.max(0, (enemy.innerSightRemaining ?? 0) - elapsedSeconds);
+        if (enemy.innerSightRemaining === 0) enemy.innerSightRemaining = undefined;
+      }
+      if ((enemy.slowMissilesRemaining ?? 0) > 0) {
+        enemy.slowMissilesRemaining = Math.max(0, (enemy.slowMissilesRemaining ?? 0) - elapsedSeconds);
+        if (enemy.slowMissilesRemaining === 0) enemy.slowMissilesRemaining = undefined;
       }
       if (enemy.hitRecoveryRemaining !== undefined && enemy.hitRecoveryRemaining > 0) {
         // Hit Recovery owns the monster's frames: it cannot act until the flinch
@@ -27104,6 +28122,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     let defeatedBossSpecies: string | null = null;
     for (const enemy of this.enemies) {
       if (enemy.summonType || enemy.hp > 0) continue;
+      // A guest keeps a shared body at zero life until the host's removal lands,
+      // so its death is paid out once rather than on every frame it waits.
+      if (this.paidDeaths.has(enemy)) continue;
       // An egg's proxy is destroyed by the egg update, not counted as a kill.
       if (enemy.eggProxy) continue;
       // The effigy is an extension of Baal, not a separate kill or loot pinata.
@@ -27112,6 +28133,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (enemy.nihlathakMinion) continue;
       // Every monster leaves its body behind. Corpse Explosion, Nihlathak's
       // corpse blast, the assassin's Death Sentry and Grim Ward all feed on it.
+      this.paidDeaths.add(enemy);
       this.recordCorpse(enemy);
       defeatedCount += 1;
       this.recordWarcryCorpse(enemy);
@@ -27230,6 +28252,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
       slot.kind = drop.kind;
       drop.collected = true;
+      if (!this.coopIsHost && this.coopZone && drop.coopId) this.coopService.lootTaken(this.coopZone, drop.coopId);
       this.floatingTexts.push({ x: drop.x, y: drop.y - 18, text: `${drop.kind.toUpperCase()} POTION`, color: this.potionColor(drop.kind), life: 2 });
     }
     this.potionDrops = this.potionDrops.filter((drop) => !drop.collected && drop.life > 0);
@@ -27245,6 +28268,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.playerGold = Math.min(1_000_000_000, this.playerGold + drop.amount);
       this.sanctuaryGold = Math.min(1_000_000_000, this.sanctuaryGold + drop.amount);
       drop.life = 0;
+      if (!this.coopIsHost && this.coopZone && drop.coopId) this.coopService.lootTaken(this.coopZone, drop.coopId);
       collectedGold = true;
       this.floatingTexts.push({ x: drop.x, y: drop.y - 20, text: `+${drop.amount} gold`, color: "#ffd45e", life: 1.4 });
     }
@@ -31079,6 +32103,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!this.activePaladinAuras[skill]) {
       this.activePaladinAuras[skill] = { remaining: this.paladinAuraDuration(skill), tick: 0 };
     }
+    // Raising Redemption takes every body already lying in its reach.
+    if (skill === "Redemption") this.redeemCorpses();
   }
 
   private paladinAuraTablePercent(table: number[], rank: number): number {
@@ -32598,8 +33624,20 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       enemy.innerSightDefense = defense;
       marked += 1;
     }
+    this.sightCastArt = "innerSight";
+    this.sightCastUntil = this.runTime + SIGHT_CAST_OVERLAY_SECONDS;
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 46, text: `INNER SIGHT · ${marked}`, color: "#cfe6ff", life: 1.2 });
     this.addSkillVisualEffect("Inner Sight");
+  }
+
+  /** Slow Missiles marks the monsters in reach with the game's slow overlay. */
+  private markSlowMissiles(seconds: number): void {
+    this.rebuildEnemyGrid();
+    for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, INNER_SIGHT_RADIUS + 96)) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > INNER_SIGHT_RADIUS + enemy.r) continue;
+      enemy.slowMissilesRemaining = Math.max(enemy.slowMissilesRemaining ?? 0, seconds);
+    }
   }
 
   /** Power Strike, Charged Strike, Lightning Strike and Fury share four synergies. */
@@ -33766,7 +34804,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    */
   itemStatText(item: D2InventoryItem | null): string[] {
     const lines = this.getItemStatText(item);
-    if (!item || !isTwoHandedWeapon(item)) return lines;
+    if (!item || !isTwoHandedWeapon(item, this.selectedClass)) return lines;
     const damageIndex = lines.findIndex((line) => line.startsWith("Damage:"));
     lines.splice(damageIndex >= 0 ? damageIndex + 1 : 0, 0, "Two-Handed — occupies both hands");
     return lines;
@@ -34068,20 +35106,23 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     const conflict = this.equipmentSlotConflict(slot, drag.item);
     if (conflict) {
-      this.inventoryStatus = conflict;
+      this.refuseEquip(conflict);
       this.clearDragState();
       return;
     }
     if (!isCompatibleWithEquipment(drag.item, slot, this.selectedClass)) {
-      this.inventoryStatus = "That item cannot be equipped there.";
+      this.refuseEquip("That item cannot be equipped there.");
       this.clearDragState();
       return;
     }
     if ((drag.item.requiredLevel ?? 1) > this.playerLevel) {
-      this.inventoryStatus = `${drag.item.name} requires level ${drag.item.requiredLevel}.`;
+      this.refuseEquip(`${drag.item.name} requires level ${drag.item.requiredLevel}.`);
       this.clearDragState();
       return;
     }
+    // Gear the hero is not strong or nimble enough for still goes on (it hangs
+    // inert until the requirement is met), but the hero says they cannot use it.
+    const shortfall = this.itemRequirementsMet(drag.item) ? "" : this.itemRequirementShortfall(drag.item);
     const oldEquipment = this.equipment[slot];
     const previousBeltRows = this.beltRows;
     const sourceAnchor = drag.slotIndex;
@@ -34119,7 +35160,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.selectedItem = drag.item;
     this.selectedSlotIndex = null;
     this.persistRunProgress(true);
-    this.inventoryStatus = `${drag.item.name} equipped.${droppedPotions ? ` ${droppedPotions} potion${droppedPotions === 1 ? "" : "s"} fell to the ground.` : ""}`;
+    if (shortfall) {
+      this.inventoryStatus = `${drag.item.name} equipped, but ${shortfall}`;
+      this.speakHeroVoice("cant", false);
+    } else {
+      this.inventoryStatus = `${drag.item.name} equipped.${droppedPotions ? ` ${droppedPotions} potion${droppedPotions === 1 ? "" : "s"} fell to the ground.` : ""}`;
+    }
     this.clearDragState();
   }
 
@@ -34140,13 +35186,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (target?.id === moving.id) return;
     const movingError = this.canWearInSlot(moving, to);
     if (movingError) {
-      this.inventoryStatus = movingError;
+      this.refuseEquip(movingError);
       return;
     }
     if (target) {
       const targetError = this.canWearInSlot(target, from);
       if (targetError) {
-        this.inventoryStatus = targetError;
+        this.refuseEquip(targetError);
         return;
       }
     }
@@ -34234,6 +35280,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    * piece's class or level restriction is visible where the player clicked,
    * not only in the status line under the grid.
    */
+  /**
+   * Refuse an equip the hero cannot make: the reason stays in the status line
+   * under the grid and the hero barks the game's own "I can't" line for the
+   * class, the same refusal a full-health potion gets.
+   */
+  private refuseEquip(reason: string): void {
+    this.inventoryStatus = reason;
+    this.speakHeroVoice("cant", false);
+  }
+
   equipBlockReason(item: D2InventoryItem, slot?: PaperdollSlot): string | null {
     if ((item.requiredLevel ?? 1) > this.playerLevel) {
       return `${item.name} requires level ${item.requiredLevel}.`;
@@ -34257,7 +35313,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     const blocked = this.equipBlockReason(item, slot);
     if (blocked) {
-      this.inventoryStatus = blocked;
+      this.refuseEquip(blocked);
       return;
     }
     const target = slot ?? this.equipmentSlotFor(item);
@@ -34285,6 +35341,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.dropInventoryItem(slotIndex);
       return;
     }
+    // A picked-up gem, jewel or rune is placed straight into the clicked item.
+    if (this.socketSelectedInto(item, event)) return;
     this.selectInventoryItem(slotIndex, item, event);
   }
 
@@ -34508,6 +35566,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const anchor = this.getItemAnchorAt(slotIndex);
     const item = anchor >= 0 ? this.inventory[anchor] : null;
     if (!item) return;
+    // Right-clicking gear while a socketable is picked up fills its socket
+    // instead of wearing the item; the drag and drop paths do the same.
+    if (this.socketSelectedInto(item, event)) {
+      this.retargetInventoryHover(anchor, event);
+      return;
+    }
     const type = getEquipmentType(item);
     if (type === "belt") {
       this.equipBeltFromInventory(anchor);
@@ -34792,6 +35856,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   /** Fills an area's garrison to full strength without ever exceeding it. */
   private populateAreaGarrison(): void {
+    // The Rogue Encampment is the act's town: it is meant to be walked through
+    // without a garrison, the way the camp is in Diablo II.
+    if (this.currentArea?.safe) return;
     const population = this.areaMonsterPopulation();
     let standing = this.enemies.filter((enemy) => !enemy.summonType && !enemy.eggProxy && enemy.hp > 0).length;
     while (standing < population) {
@@ -35020,6 +36087,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   advanceAct(): void {
     if (!this.actTransitionReady || !this.actPortalOpen || this.campaignVictory) return;
     this.clickedPortalTone = null;
+    // Beat Act V for the first time on this difficulty and the red portal is the
+    // end of the story rather than the door to the Pandemonium levels.
+    if (this.currentAct === 5 && !this.completedDifficulties.includes(this.difficulty)) {
+      this.showBaalVictory();
+      return;
+    }
     if (this.currentAct >= CAMPAIGN_ACTS.length) {
       this.campaignVictory = true;
       this.actPortalOpen = false;
@@ -35106,11 +36179,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   /** Area-level strength scaling shared by every spawn in the current area. */
   private areaHealthScale(): number {
-    return enemyAreaHealthMultiplier(this.currentArea.level);
+    return enemyAreaHealthMultiplier(this.currentArea.level) * D2_DIFFICULTIES[this.difficulty].monsterHealth;
   }
 
   private areaDamageScale(): number {
-    return enemyAreaDamageMultiplier(this.currentArea.level);
+    return enemyAreaDamageMultiplier(this.currentArea.level) * D2_DIFFICULTIES[this.difficulty].monsterDamage;
   }
 
   makeEnemy(
@@ -35357,6 +36430,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   /** Find Potion makes ordinary kills more likely to leave a potion behind. */
   private maybeDropPotion(enemy: Enemy): void {
+    // The zone host rolls the floor's loot so every hero sees the same flasks.
+    if (!this.coopIsHost && this.coopZone) return;
     const baseChance = enemy.kind === "boss" ? 0.35 : enemy.kind === "champion" ? 0.12 : 0.02;
     this.spawnPotionDrops(enemy.x, enemy.y, baseChance, 0.02, enemy.kind === "normal" ? 1 : 2);
   }
@@ -35577,6 +36652,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         break;
       case "lootTaken":
         this.itemDrops = this.itemDrops.filter((drop) => drop.item.id !== event.itemId);
+        this.potionDrops = this.potionDrops.filter((drop) => drop.coopId !== event.itemId);
+        this.goldDrops = this.goldDrops.filter((drop) => drop.coopId !== event.itemId);
         break;
       case "lootDropped":
         this.coopApplyRemoteLoot([event.drop]);
@@ -35734,6 +36811,34 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.coopAnnouncedLoot.add(drop.item.id);
       const world = this.coopZonePointOf(drop.x, drop.y);
       added.push({ itemId: drop.item.id, itemJson: JSON.stringify(drop.item), x: world.x, y: world.y });
+    }
+    // Potions and gold lie on the same floor as the gear, so they travel the same
+    // way: one shared id each, and a pickup or an expiry announces the removal.
+    for (const drop of this.potionDrops) {
+      drop.coopId ??= this.nextCoopLootId("potion");
+      live.add(drop.coopId);
+      if (this.coopAnnouncedLoot.has(drop.coopId)) continue;
+      this.coopAnnouncedLoot.add(drop.coopId);
+      const world = this.coopZonePointOf(drop.x, drop.y);
+      added.push({
+        itemId: drop.coopId,
+        itemJson: JSON.stringify({ floor: "potion", kind: drop.kind }),
+        x: world.x,
+        y: world.y,
+      });
+    }
+    for (const drop of this.goldDrops) {
+      drop.coopId ??= this.nextCoopLootId("gold");
+      live.add(drop.coopId);
+      if (this.coopAnnouncedLoot.has(drop.coopId)) continue;
+      this.coopAnnouncedLoot.add(drop.coopId);
+      const world = this.coopZonePointOf(drop.x, drop.y);
+      added.push({
+        itemId: drop.coopId,
+        itemJson: JSON.stringify({ floor: "gold", amount: drop.amount }),
+        x: world.x,
+        y: world.y,
+      });
     }
     const removed = [...this.coopAnnouncedLoot].filter((id) => !live.has(id));
     for (const id of removed) this.coopAnnouncedLoot.delete(id);
@@ -35982,6 +37087,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (existing) {
         existing.hp = spawn.hp;
         existing.maxHp = spawn.maxHp;
+        // The host still has this one alive, so a provisional kill here is undone
+        // and the next one has to pay out again.
+        if (spawn.hp > 0) this.paidDeaths.delete(existing);
         continue;
       }
       const enemy = this.makeEnemy(
@@ -36240,15 +37348,58 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.coopReportDamage(enemy, amount);
   }
 
+  /** The next id for a pile on the shared floor, unique to this session. */
+  private nextCoopLootId(kind: "potion" | "gold"): string {
+    this.coopLootSeq += 1;
+    return `${this.coopLootToken}:${kind}${this.coopLootSeq}`;
+  }
+
   private coopApplyRemoteLoot(drops: CoopLootAdd[]): void {
     for (const drop of drops) {
-      if (this.itemDrops.some((existing) => existing.item.id === drop.itemId)) continue;
-      let item: D2InventoryItem;
+      let parsed: unknown;
       try {
-        item = JSON.parse(drop.itemJson) as D2InventoryItem;
+        parsed = JSON.parse(drop.itemJson);
       } catch {
         continue;
       }
+      if (!parsed || typeof parsed !== "object") continue;
+      // A flask or a pile of coins is floor loot too, so a neighbour can walk
+      // onto it exactly like a dropped sword.
+      if ((parsed as { floor?: unknown }).floor === "potion") {
+        if (this.potionDrops.some((existing) => existing.coopId === drop.itemId)) continue;
+        const kind = (parsed as { kind?: PotionDrop["kind"] }).kind;
+        const local = this.coopWindowPointOf(drop.x, drop.y);
+        this.potionDrops.push({
+          x: local.x,
+          y: local.y,
+          kind: kind === "mana" || kind === "rejuvenation" ? kind : "health",
+          bob: 0,
+          life: COOP_FLOOR_LOOT_LIFE,
+          pickupDelay: 0.4,
+          notifiedFull: false,
+          collected: false,
+          coopId: drop.itemId,
+        });
+        continue;
+      }
+      if ((parsed as { floor?: unknown }).floor === "gold") {
+        if (this.goldDrops.some((existing) => existing.coopId === drop.itemId)) continue;
+        const amount = (parsed as { amount?: unknown }).amount;
+        if (typeof amount !== "number" || !(amount > 0)) continue;
+        const local = this.coopWindowPointOf(drop.x, drop.y);
+        this.goldDrops.push({
+          x: local.x,
+          y: local.y,
+          amount,
+          bob: 0,
+          life: COOP_FLOOR_LOOT_LIFE,
+          pickupDelay: 0.4,
+          coopId: drop.itemId,
+        });
+        continue;
+      }
+      if (this.itemDrops.some((existing) => existing.item.id === drop.itemId)) continue;
+      const item = parsed as D2InventoryItem;
       if (!item?.id) continue;
       // The host's floor is in the world; this client's copy is drawn in its
       // own window and then scrolls with everything else on the ground.
@@ -36268,6 +37419,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private coopApplyRemoteLootRemoval(itemIds: string[]): void {
     const gone = new Set(itemIds);
     this.itemDrops = this.itemDrops.filter((drop) => !gone.has(drop.item.id));
+    // Whoever grabbed a pile first clears it for everyone else.
+    this.potionDrops = this.potionDrops.filter((drop) => !drop.coopId || !gone.has(drop.coopId));
+    this.goldDrops = this.goldDrops.filter((drop) => !drop.coopId || !gone.has(drop.coopId));
   }
 
   /** The gear neighbours need to dress this hero, as a small JSON payload. */
@@ -36754,6 +37908,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   private maybeDropGold(enemy: Enemy): void {
+    // Gold is floor loot too, so only the host rolls it and the guests mirror it.
+    if (!this.coopIsHost && this.coopZone) return;
     const difficulty = Math.max(1, enemy.maxHp / 18);
     const chance = enemy.kind === "boss" ? 0.9 : enemy.kind === "champion" ? 0.48 : Math.min(0.65, 0.16 + (difficulty - 1) * 0.04);
     if (Math.random() >= chance) return;
@@ -37249,6 +38405,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const playerPoint = this.projectArenaPoint(this.playerX, this.playerY);
       drawOrder.push({ depth: playerPoint.y, order: 0.55, draw: () => this.drawDruidForm(ctx) });
     }
+    if (this.sightCastArt && this.runTime < this.sightCastUntil) {
+      // Inner Sight and Slow Missiles flash over the hero's head as they land.
+      const sightPoint = this.projectArenaPoint(this.playerX, this.playerY);
+      const sightArt = this.sightCastArt;
+      const sightSize = 130;
+      drawOrder.push({
+        depth: sightPoint.y,
+        order: 0.6,
+        draw: () => sightArt === "innerSight"
+          ? this.drawSightOverlay(ctx, "innerSight", this.innerSightOverlayImage, this.innerSightOverlaySprite, sightPoint, sightSize)
+          : this.drawSightOverlay(ctx, "slowMissiles", this.slowMissilesOverlayImage, this.slowMissilesOverlaySprite, sightPoint, sightSize),
+      });
+    }
     for (const entity of this.enemies) {
       if (entity.eggProxy) continue;
       const point = this.projectArenaPoint(entity.x, entity.y);
@@ -37265,6 +38434,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const point = this.projectArenaPoint(egg.x, egg.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
       drawOrder.push({ depth: point.y, draw: () => this.drawMaggotEgg(ctx, egg) });
+    }
+    for (const effect of this.redemptionEffects) {
+      const point = this.projectArenaPoint(effect.x, effect.y);
+      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
+      drawOrder.push({ depth: point.y, order: 0.7, draw: () => this.drawRedemptionEffect(ctx, point, effect.remaining) });
+    }
+    const waypointStone = this.currentWaypointPoint();
+    if (waypointStone) {
+      const stonePoint = this.projectArenaPoint(waypointStone.x, waypointStone.y);
+      if (this.isArenaPointOnScreen(stonePoint, DRAW_CULL_MARGIN)) {
+        drawOrder.push({ depth: stonePoint.y, order: 0.55, draw: () => this.drawWaypoint(ctx, stonePoint) });
+      }
     }
     for (const entity of this.chests) {
       const point = this.projectArenaPoint(entity.x, entity.y);
@@ -37771,17 +38952,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const isPikeOrStaff = /pike|polearm|spear|staff/.test(name);
       const isBow = /bow|crossbow/.test(name);
       if (classId === "amazon" && (isPikeOrStaff || isBow || /weapon|javelin/.test(name))) {
-        const showPike = isPikeOrStaff && !isBow && !this.equipment.weapon;
-        mesh.visible = showPike;
-        mesh.userData["d2sHiddenByWeapon"] = !showPike;
-        if (showPike) {
-          stockWeaponCount += 1;
-          if (!preview) {
-            this.playerWeaponMeshes.push(mesh);
-            this.playerWeaponBaseQuaternions.push(mesh.quaternion.clone());
-            mesh.userData["d2sWeaponSide"] = -1;
-          }
-        }
+        // The pike modelled into her GLB is set dressing, not equipment: leaving
+        // it visible put a spear in her hand with an empty weapon slot.  It stays
+        // hidden, and any spear, pike or javelin she actually wears is mounted
+        // from its own item art below, the way every other class holds a weapon.
+        mesh.visible = false;
+        mesh.userData["d2sHiddenByWeapon"] = true;
         return;
       }
       if (classId === "sorceress" && isPikeOrStaff) {
@@ -37814,7 +38990,6 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     });
     const item = this.equipment.weapon;
     const equippedName = this.equippedWeaponName.toLowerCase();
-    const stockPikeIsUsed = classId === "amazon" && !item;
     const stockStaffIsUsed = classId === "sorceress" && /staff/.test(equippedName) && stockWeaponCount > 0;
     const hand = model.getObjectByName("R_weapon_attach")
       ?? model.getObjectByName("R_Wrist")
@@ -37822,7 +38997,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ?? model.getObjectByName("R_Wrist_JNT")
       ?? model.getObjectByName("R_ForeArm")
       ?? model.getObjectByName("R_lwr_arm_bind_jnt");
-    if (item && hand && !stockPikeIsUsed && !stockStaffIsUsed) {
+    if (item && hand && !stockStaffIsUsed) {
       const visual = this.createEquippedWeaponVisual(item, hand, "weapon");
       if (preview) this.previewEquippedWeaponVisual = visual;
       else this.equippedWeaponVisual = visual;
@@ -39122,6 +40297,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.drawEnemyPaladinAuraHit(ctx, e, ground, size);
     this.drawHpBar(ctx, e, color, size, ground);
     if ((e.stunRemaining ?? 0) > 0) this.drawEnemyStun(ctx, ground, size);
+    if ((e.innerSightRemaining ?? 0) > 0) {
+      this.drawSightOverlay(ctx, "innerSight", this.innerSightOverlayImage, this.innerSightOverlaySprite, ground, size);
+    }
+    if ((e.slowMissilesRemaining ?? 0) > 0) {
+      this.drawSightOverlay(ctx, "slowMissiles", this.slowMissilesOverlayImage, this.slowMissilesOverlaySprite, ground, size);
+    }
     if ((e.staticFieldRemaining ?? 0) > 0) this.drawEnemyStaticField(ctx, e, ground, size);
   }
 
@@ -39215,6 +40396,73 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  /**
+   * The amazon's sight overlays: the game's own Inner Sight flash and its slow
+   * swirl, looped over whatever the spell has marked - a monster's head while it
+   * lasts, or the hero's own head right after the cast.
+   */
+  private drawSightOverlay(
+    ctx: CanvasRenderingContext2D,
+    artKey: "innerSight" | "slowMissiles",
+    image: HTMLImageElement,
+    sprite: HTMLCanvasElement | undefined,
+    ground: { x: number; y: number },
+    size: number,
+  ): void {
+    const art = D2_COMBAT_EFFECT_ART[artKey];
+    if (!sprite && (!image.complete || image.naturalWidth === 0)) return;
+    const frame = Math.floor((this.runTime * art.frameRate + (ground.x + ground.y) * 0.011) % art.columns);
+    const width = Math.max(24, size * 0.42);
+    const height = width * art.cellHeight / art.cellWidth;
+    const centerY = ground.y - size * 0.98;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 0.92;
+    ctx.drawImage(
+      sprite ?? image,
+      frame * art.cellWidth,
+      0,
+      art.cellWidth,
+      art.cellHeight,
+      ground.x - width / 2,
+      centerY - height / 2,
+      width,
+      height,
+    );
+    ctx.restore();
+  }
+
+  /** Redemption's own spiral, rising out of a body the paladin's aura took. */
+  private drawRedemptionEffect(
+    ctx: CanvasRenderingContext2D,
+    point: { x: number; y: number },
+    remaining: number,
+  ): void {
+    const art = D2_COMBAT_EFFECT_ART.redemption;
+    const image = this.redemptionOverlayImage;
+    const sprite = this.redemptionOverlaySprite;
+    if (!sprite && (!image.complete || image.naturalWidth === 0)) return;
+    const age = Math.max(0, REDEMPTION_OVERLAY_SECONDS - remaining);
+    const frame = Math.min(art.columns - 1, Math.floor(age * art.frameRate));
+    const width = 58;
+    const height = width * art.cellHeight / art.cellWidth;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = Math.min(1, remaining / (REDEMPTION_OVERLAY_SECONDS * 0.6));
+    ctx.drawImage(
+      sprite ?? image,
+      frame * art.cellWidth,
+      0,
+      art.cellWidth,
+      art.cellHeight,
+      point.x - width / 2,
+      point.y - 26 - height / 2,
+      width,
+      height,
+    );
     ctx.restore();
   }
 
@@ -40506,8 +41754,20 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 }
 
+interface D2Character {
+  id: string;
+  name: string;
+  classId: string;
+  level: number;
+  updatedAt: number;
+  /** Everything the hero carries: level, attributes, skills, gear and world. */
+  run: D2SavedRun | null;
+}
+
 interface D2SurvivorsSave {
   version: number;
+  characters?: unknown[];
+  activeCharacterId?: string | null;
   selectedClass: string;
   sanctuaryGold?: number;
   sanctuaryBonuses?: { maxLife?: number; attackDamage?: number };
@@ -40544,7 +41804,11 @@ interface D2SavedRun {
   playerGold: number;
   runTime: number;
   runId: string;
+  discoveredWaypoints?: string[];
   currentAct?: number;
+  /** Difficulty the journey was started at, and the ones already beaten. */
+  difficulty?: string;
+  completedDifficulties?: string[];
   actTime?: number;
   actBossSpawned?: boolean;
   miniBossSpawned?: boolean;
@@ -40574,6 +41838,7 @@ interface D2SavedRun {
   secondaryAttackSpell?: string | null;
   /** F1-F8 binds, by key number, to the spell each one equips on the right button. */
   attackSlotKeyBinds?: Record<number, string>;
+  attackSlotKeyHands?: Record<number, "basic" | "secondary">;
   skillOfferSeed?: number;
   ownedSkills: string[];
   druidForm?: DruidForm | null;
@@ -40598,6 +41863,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function sanitizeCharacter(value: unknown): D2Character | null {
+  if (!isRecord(value)) return null;
+  const id = typeof value["id"] === "string" && value["id"] ? value["id"] : "";
+  const name = typeof value["name"] === "string" ? value["name"].trim().slice(0, 16) : "";
+  const classId = typeof value["classId"] === "string" && CLASS_MODEL[value["classId"]] ? value["classId"] : "";
+  if (!id || !name || !classId) return null;
+  const level = typeof value["level"] === "number" && Number.isFinite(value["level"])
+    ? Math.max(1, Math.min(10000, Math.floor(value["level"])))
+    : 1;
+  const updatedAt = typeof value["updatedAt"] === "number" && Number.isFinite(value["updatedAt"]) ? value["updatedAt"] : 0;
+  const run = isRecord(value["run"]) ? value["run"] as unknown as D2SavedRun : null;
+  return { id, name, classId, level, updatedAt, run };
+}
+
 function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterProfile | null {
   if (!isRecord(value)) return null;
   const gold = typeof value["gold"] === "number" && Number.isFinite(value["gold"])
@@ -40611,7 +41890,7 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
     for (const slot of PAPERDOLL_SLOTS) {
       const item = sanitizeInventoryItem(value["equipment"][slot]);
       if (!item) continue;
-      if (isCompatibleWithEquipment(item, slot, classId) && !(slot === "shield" && equipment.weapon && isTwoHandedWeapon(equipment.weapon))) equipment[slot] = item;
+      if (isCompatibleWithEquipment(item, slot, classId) && !(slot === "shield" && equipment.weapon && isTwoHandedWeapon(equipment.weapon, classId))) equipment[slot] = item;
       else {
         const existingIndex = inventory.findIndex((inventoryItem) => inventoryItem?.id === item.id);
         if (existingIndex < 0) {
@@ -40866,7 +42145,9 @@ function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       };
     }).filter((content): content is D2SocketedContent => !!content).slice(0, 6)
     : [];
-  return {
+  // Saved gear comes back with the requirements of the base it was made from,
+  // so old saves also stop wearing plate they never had the Strength for.
+  return withBaseRequirements({
     id: value["id"].slice(0, 100),
     name,
     ...(baseName ? { baseName } : {}),
@@ -40894,7 +42175,7 @@ function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
           : value["desc"].slice(0, 500),
     ...(Object.keys(stats).length ? { stats } : {}),
     ...(affixes?.length ? { affixes } : {}),
-  };
+  });
 }
 
 type BeltQuality = "normal" | "exceptional" | "elite";
@@ -41078,8 +42359,44 @@ function isClassItemAllowed(item: D2InventoryItem, classId: string): boolean {
   return true;
 }
 
-function isBowWeapon(item: D2InventoryItem): boolean {
-  return item.slot === "weapon" && /\bbow\b|crossbow/i.test(`${item.baseName ?? ""} ${item.name}`);
+/** The D2 weapon family of a base (Sword, Javelin, Spear, Bow...), if it is one. */
+function weaponTypeOf(item: D2InventoryItem | null | undefined): string | null {
+  if (!item || item.slot !== "weapon") return null;
+  const direct = d2WeaponType(item.baseName ?? item.name);
+  if (direct) return direct;
+  // An affixed, renamed or legacy item can arrive without a clean base name
+  // ("Cruel Pilum of the Whale"), so fall back to the longest base named inside
+  // the item's own name. Without this a Pilum stops being a javelin and every
+  // javelin and spear skill refuses it.
+  const words = `${item.baseName ?? ""} ${item.name ?? ""}`
+    .toLowerCase()
+    .replace(/[^a-z' ]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  for (let size = Math.min(4, words.length); size >= 1; size -= 1) {
+    for (let start = 0; start + size <= words.length; start += 1) {
+      const family = d2WeaponType(words.slice(start, start + size).join(" "));
+      if (family) return family;
+    }
+  }
+  return null;
+}
+
+/** Javelins — the Amazon's own included — are the only weapons D2 can throw. */
+function isJavelinWeapon(item: D2InventoryItem | null | undefined): boolean {
+  return weaponTypeOf(item) === "Javelin";
+}
+
+/** Spears thrust; D2 never lets them be thrown. */
+function isSpearWeapon(item: D2InventoryItem | null | undefined): boolean {
+  return weaponTypeOf(item) === "Spear";
+}
+
+function isBowWeapon(item: D2InventoryItem | null | undefined): boolean {
+  if (!item || item.slot !== "weapon") return false;
+  const family = weaponTypeOf(item);
+  if (family) return family === "Bow" || family === "Crossbow";
+  return /\bbow\b|crossbow/i.test(`${item.baseName ?? ""} ${item.name}`);
 }
 
 /** Staves are two-handed even though they are not bows; orbs remain one-handed. */
@@ -41123,14 +42440,25 @@ function isPolearmWeapon(item: D2InventoryItem): boolean {
     && POLEARM_NAME_PATTERN.test(`${item.baseName ?? ""} ${item.name}`.toLowerCase());
 }
 
-function isTwoHandedWeapon(item: D2InventoryItem): boolean {
+/**
+ * Whether a weapon fills both hands. D2's own weapons.txt decides it: `2handed`
+ * bases fill both hands for every class, while the `1or2handed` two-handed
+ * swords (Claymore, Great Sword and the rest) only do for classes other than the
+ * Barbarian, who may swing them from one hand. The name patterns stay as a
+ * fallback for bases spelled differently in this game's item list.
+ */
+function isTwoHandedWeapon(item: D2InventoryItem, classId = ""): boolean {
+  if (item.slot !== "weapon") return false;
+  const hands = d2WeaponHands(item.baseName ?? item.name);
+  if (hands === "barbarian") return classId !== "barbarian";
+  if (hands === "both") return true;
   return isBowWeapon(item) || isStaffWeapon(item) || isGreatAxeWeapon(item) || isBattleAxeWeapon(item)
     || isPikeWeapon(item) || isMaulWeapon(item) || isPolearmWeapon(item);
 }
 
 function isCompatibleWithEquipment(item: D2InventoryItem, slot: PaperdollSlot, classId = ""): boolean {
   if (!isClassItemAllowed(item, classId)) return false;
-  if (classId === "barbarian" && slot === "shield" && item.slot === "weapon" && !isTwoHandedWeapon(item)) return true;
+  if (classId === "barbarian" && slot === "shield" && item.slot === "weapon" && !isTwoHandedWeapon(item, classId)) return true;
   const type = getEquipmentType(item);
   if (type === "wand") return slot === "weapon";
   if (type === "claw") return classId === "assassin" && slot === "weapon";
@@ -42535,6 +43863,8 @@ interface Enemy {
   /** Inner Sight: its Defense is lowered for the spell's duration. */
   innerSightRemaining?: number;
   innerSightDefense?: number;
+  /** Slow Missiles: the slow overlay stays over this monster while it runs. */
+  slowMissilesRemaining?: number;
   /** Cloak of Shadows: shrouded monsters only swing at what is in reach. */
   cloakOfShadowsRemaining?: number;
   /** Bone Prison pins its captives while the cage stands. */
@@ -42588,6 +43918,34 @@ interface Enemy {
   /** Base resistances before any aura or curse lowers them. */
   resistances?: EnemyResistances;
 }
+
+/**
+ * D2's own strength, dexterity and level requirements for an item's base,
+ * straight from weapons.txt and armor.txt. They replace whatever a hand-written
+ * base row claimed, so a Great Helm really asks for 63 Strength and a War Pike
+ * for 165 Strength, 106 Dexterity and level 66. A base with no gate loses the
+ * old guess instead of keeping a requirement the game never had.
+ */
+function withBaseRequirements<T extends D2InventoryItem>(item: T): T {
+  const requirements = d2BaseRequirements(item.baseName ?? item.name);
+  if (!requirements) return item;
+  const stats: D2ItemStats = { ...(item.stats ?? {}) };
+  delete stats.requiresStrength;
+  delete stats.requiresDexterity;
+  if (requirements.strength) stats.requiresStrength = requirements.strength;
+  if (requirements.dexterity) stats.requiresDexterity = requirements.dexterity;
+  // A named item carries its own level requirement, which D2 prints instead of
+  // the base's; only gear with none falls back to the base row.
+  const requiredLevel = item.requiredLevel ?? (requirements.level || undefined);
+  return { ...item, stats, ...(requiredLevel ? { requiredLevel } : {}) };
+}
+
+/** Necromancer spells that spend a body the player has to right-click. */
+const CORPSE_SKILLS = new Set(["Raise Skeleton", "Skeletal Mage", "Corpse Explosion"]);
+/** How close a right-click has to land to a body to spend it. */
+const CORPSE_CLICK_RADIUS = 40;
+/** How long Redemption's spiral keeps rising out of a redeemed body. */
+const REDEMPTION_OVERLAY_SECONDS = 0.8;
 
 interface Corpse {
   x: number;
@@ -42692,6 +44050,8 @@ interface PotionDrop {
   landing?: number;
   notifiedFull: boolean;
   collected: boolean;
+  /** Shared id while this flask lies on the co-op floor; the host assigns it. */
+  coopId?: string;
 }
 
 interface BeltDrag {
@@ -42710,6 +44070,8 @@ interface GoldDrop {
   bob: number;
   life: number;
   pickupDelay: number;
+  /** Shared id while this pile lies on the co-op floor; the host assigns it. */
+  coopId?: string;
 }
 
 interface ItemDrop {

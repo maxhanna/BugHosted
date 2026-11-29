@@ -158,7 +158,9 @@ export class WordlerService {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(score),
+        // The server's one-score-a-day guard reads the same local calendar day the
+        // leaderboard groups by, so it needs this browser's offset east of UTC.
+        body: JSON.stringify({ ...score, utcOffsetMinutes: -new Date().getTimezoneOffset() }),
       });
 
       if (!response.ok) {

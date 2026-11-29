@@ -1960,6 +1960,14 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     }
     return this.sessionToken ?? "";
   }
+  /**
+   * True once the cached session mirror says the token has run past its window.
+   * A zero mirror means "not known yet" — right after a reload the cookie token
+   * is re-validated on the next ping — so it is not treated as expired.
+   */
+  get isSessionExpired(): boolean {
+    return !!this.sessionExpiresAt && this.sessionExpiresAt <= Date.now();
+  }
 
   openModal(isModal?: boolean, hasGamingFont?: boolean) {
     this.isModalOpen = true;
@@ -3239,6 +3247,28 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       clearTimeout(this.securityTimeout);
       this.securityTimeout = null;
     }
+    // A dead session is nobody's feature request, so it shows the expired copy
+    // and drops any continuation waiting on the login that just died.
+    this.loginPromptMessage = "";
+    this.loginPromptContinuation = null;
+    this.isShowingLoginPrompt = true;
+    this.showOverlay();
+  }
+
+  /** Message the shared login prompt shows; empty uses the session-expired copy. */
+  loginPromptMessage = "";
+  /** What to do once a login a feature asked for succeeds. */
+  private loginPromptContinuation: (() => void) | null = null;
+
+  /**
+   * Ask the visitor to sign in, for any feature whose work needs an account.
+   * The shared `app-prompt` login panel does the signing in, and `continuation`
+   * runs when it closes with an account, so the action the player asked for is
+   * not lost behind the prompt.
+   */
+  requestLogin(message: string, continuation?: () => void): void {
+    this.loginPromptMessage = message;
+    this.loginPromptContinuation = continuation ?? null;
     this.isShowingLoginPrompt = true;
     this.showOverlay();
   }
@@ -3247,6 +3277,11 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
   closeLoginPrompt() {
     this.isShowingLoginPrompt = false;
     this.closeOverlay();
+    this.loginPromptMessage = "";
+    const continuation = this.loginPromptContinuation;
+    this.loginPromptContinuation = null;
+    // Dismissing the prompt without signing in leaves the request undone.
+    if (continuation && this.user?.id) continuation();
   }
 
   async isServerUp(): Promise<number> {

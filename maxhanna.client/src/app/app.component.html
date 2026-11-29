@@ -190,7 +190,7 @@
 </div>
 <!-- Session Expired Login POPUP PANEL -->
 <app-prompt [type]="'login'"
-  [message]="'Your session has expired. Sign in again to renew your token.'"
+  [message]="loginPromptMessage || 'Your session has expired. Sign in again to renew your token.'"
   [inputtedParentRef]="this"
   [visible]="isShowingLoginPrompt"
   (close)="closeLoginPrompt()">

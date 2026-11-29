@@ -322,6 +322,11 @@
       <div class="optionsStatsHeader">Make Public:</div>
       <div class="optionsStatsDescription">
         <input [(ngModel)]="newChatName" placeholder="Chat name" style="width:100%; margin-bottom:4px;">
+        <label class="smallFont thirdFontColor" style="display:flex; align-items:center; gap:4px; margin-bottom:4px;"
+          title="Off: people who join later only see messages sent from the moment they arrive.">
+          <input type="checkbox" [(ngModel)]="shareChatHistoryOnPublish" />
+          Let new joiners read this chat's earlier messages
+        </label>
         <button (click)="makeChatPublic()" [disabled]="isMakingChatPublic || !newChatName.trim()">
           {{ isMakingChatPublic ? 'Making public...' : '🌐 Make Public' }}
         </button>
