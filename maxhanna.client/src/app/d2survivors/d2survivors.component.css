@@ -1564,6 +1564,54 @@
 .d2s-skill-tree-button:focus-visible { color: #fff0c7; border-color: #d0ab69; outline: 1px solid #d0ab69; }
 .d2s-skill-tree-button.has-points { color: #ffe9b4; border-color: #d0ab69; box-shadow: inset 0 0 6px #000, 0 0 12px #d6a44d66; }
 .d2s-skill-point-badge { position: absolute; top: -7px; right: -7px; display: grid; min-width: 16px; height: 16px; place-items: center; padding: 0 3px; border: 1px solid #8b7045; border-radius: 9px; background: #7a2314; color: #ffe9b4; font: 10px/1 ui-monospace, monospace; box-shadow: 0 1px 4px #000c; }
+/* Unspent attribute points: the red "+" that stands at the bottom of the HUD
+   and opens the character sheet. */
+.d2s-attribute-notice {
+  position: absolute;
+  z-index: 10;
+  right: 0;
+  bottom: 2px;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  padding: 0;
+  border: 2px ridge #b0713a;
+  border-radius: 2px;
+  background:
+    radial-gradient(circle at 50% 42%, #b8351a 0%, #8c2110 52%, #571107 100%);
+  box-shadow:
+    inset 0 0 0 2px #2b0a05,
+    inset 0 2px 6px #ff8c4a33,
+    0 2px 8px #000c,
+    0 0 10px #d6a44d4d;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: d2s-attribute-notice-glow 1.9s ease-in-out infinite;
+}
+.d2s-attribute-notice::before,
+.d2s-attribute-notice::after {
+  content: "";
+  position: absolute;
+  border-radius: 1px;
+  background: linear-gradient(180deg, #fff3bd 0%, #f0c04f 55%, #b3761c 100%);
+  box-shadow: 0 0 6px #ffcf6ba8;
+}
+.d2s-attribute-notice::before { width: 6px; height: 22px; }
+.d2s-attribute-notice::after { width: 22px; height: 6px; }
+.d2s-attribute-notice:hover,
+.d2s-attribute-notice:focus-visible {
+  border-color: #ffd98a;
+  outline: 1px solid #ffd98a;
+  filter: brightness(1.14);
+}
+@keyframes d2s-attribute-notice-glow {
+  0%, 100% { box-shadow: inset 0 0 0 2px #2b0a05, inset 0 2px 6px #ff8c4a33, 0 2px 8px #000c, 0 0 6px #d6a44d33; }
+  50% { box-shadow: inset 0 0 0 2px #2b0a05, inset 0 2px 6px #ff8c4a33, 0 2px 8px #000c, 0 0 16px #ffb554cc; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .d2s-attribute-notice { animation: none; }
+}
 .d2s-skill-tree,
 .d2s-escape-menu,
 .d2s-inv-panel,
@@ -2260,6 +2308,7 @@
   .d2s-menu-skills .d2s-skill { display: grid; gap: 3px; }
   .d2s-menu-skills .d2s-skill strong { flex-basis: auto; }
   .d2s-skill-tree-button { top: 12px; right: 64px; }
+  .d2s-attribute-notice { right: 0; bottom: 0; width: 30px; height: 30px; }
   .d2s-skill-tree,
   .d2s-escape-menu { inset: 0; }
   .d2s-touch-menu { top: 12px; right: 12px; }

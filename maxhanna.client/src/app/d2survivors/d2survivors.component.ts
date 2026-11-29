@@ -12160,6 +12160,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
 
+  /**
+   * The unspent-attribute notice at the bottom of the screen opens the sheet C
+   * opens. It never toggles it shut under the pointer that just opened it.
+   */
+  openCharacterSheet(): void {
+    if (this.activeTab !== "run") return;
+    if (!this.inventoryOpen) this.toggleInventory();
+  }
+
   toggleSkillTree(): void {
     if (this.activeTab !== "run" || !this.runActive || this.escapeMenuOpen || this.inventoryOpen) return;
     if (this.skillTreeOpen) this.closeSkillTree();
@@ -35253,15 +35262,39 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return `A${this.currentAct}:${this.currentArea.name}`;
   }
 
-  /** This hero as the other players see them. */
+  /**
+   * Where this client's arena frame sits in the shared world. The hero stands
+   * in the middle of the arena and the map scrolls under them, so what is drawn
+   * here is window-local while a zone's monsters and heroes live in the world.
+   * Co-op therefore trades in world points and each client reads them back into
+   * its own window; sharing the window instead pinned every hero to the middle
+   * of the arena and left monsters at another player's offset.
+   */
+  private coopWorldOrigin(): { x: number; y: number } {
+    const world = this.playerWorldPosition();
+    return { x: world.x - this.playerX, y: world.y - this.playerY };
+  }
+
+  private coopLocalToWorld(x: number, y: number): { x: number; y: number } {
+    const origin = this.coopWorldOrigin();
+    return { x: x + origin.x, y: y + origin.y };
+  }
+
+  private coopWorldToLocal(x: number, y: number): { x: number; y: number } {
+    const origin = this.coopWorldOrigin();
+    return { x: x - origin.x, y: y - origin.y };
+  }
+
+  /** This hero as the other players see them: a point in the shared world. */
   private coopHeroState(): CoopPlayerState {
+    const world = this.coopLocalToWorld(this.playerX, this.playerY);
     return {
       connectionId: "",
       name: this.getCharacterName(),
       classId: this.selectedClass,
       level: this.playerLevel,
-      x: this.playerX,
-      y: this.playerY,
+      x: world.x,
+      y: world.y,
       facingX: this.playerFacingX,
       facingY: this.playerFacingY,
       hpFraction: this.effectivePlayerMaxHp > 0 ? Math.max(0, this.playerHp / this.effectivePlayerMaxHp) : 1,
@@ -35307,15 +35340,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           this.coopAnnouncedMonsters.clear();
           this.coopAnnouncedLoot.clear();
         }
-        const player: CoopPlayerView = { ...event.player, seenAt: Date.now() };
+        // The report is the hero's world position; this client's window sits
+        // somewhere else in that world, so it is read into the local frame.
+        const world = { x: event.player.x, y: event.player.y };
+        const local = this.coopWorldToLocal(world.x, world.y);
+        const player: CoopPlayerView = { ...event.player, x: local.x, y: local.y, seenAt: Date.now() };
         const index = this.coopPlayers.findIndex((other) => other.connectionId === player.connectionId);
         const target = this.coopPlayerTargets.get(player.connectionId);
         if (!target) {
           // First sighting: the hero appears exactly where the hub says it is.
-          this.coopPlayerTargets.set(player.connectionId, { x: player.x, y: player.y });
+          this.coopPlayerTargets.set(player.connectionId, world);
         } else {
-          target.x = player.x;
-          target.y = player.y;
+          target.x = world.x;
+          target.y = world.y;
           // Keep showing the interpolated spot; the authoritative one is above.
           const shown = index >= 0 ? this.coopPlayers[index] : undefined;
           if (shown) {
@@ -35414,12 +35451,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (enemy.summonType) continue;
       if (enemy.coopId === undefined) enemy.coopId = this.coopNextMonsterId++;
       live.add(enemy.coopId);
+      // The zone shares the world, never this client's scrolling window.
+      const world = this.coopLocalToWorld(enemy.x, enemy.y);
       poses.push({
         id: enemy.coopId,
         hp: enemy.hp,
         maxHp: enemy.maxHp,
-        x: enemy.x,
-        y: enemy.y,
+        x: world.x,
+        y: world.y,
         animation: enemy.animationState ?? "idle",
         facingX: enemy.facingX ?? 0,
         facingY: enemy.facingY ?? 1,
@@ -35433,8 +35472,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         species: enemy.species,
         championType: enemy.championType ?? null,
         level: enemy.championLevel ?? this.currentArea.level,
-        x: enemy.x,
-        y: enemy.y,
+        x: world.x,
+        y: world.y,
         hp: enemy.hp,
         maxHp: enemy.maxHp,
         name: enemy.customName ?? enemy.species,
@@ -35457,7 +35496,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       live.add(drop.item.id);
       if (this.coopAnnouncedLoot.has(drop.item.id)) continue;
       this.coopAnnouncedLoot.add(drop.item.id);
-      added.push({ itemId: drop.item.id, itemJson: JSON.stringify(drop.item), x: drop.x, y: drop.y });
+      const world = this.coopLocalToWorld(drop.x, drop.y);
+      added.push({ itemId: drop.item.id, itemJson: JSON.stringify(drop.item), x: world.x, y: world.y });
     }
     const removed = [...this.coopAnnouncedLoot].filter((id) => !live.has(id));
     for (const id of removed) this.coopAnnouncedLoot.delete(id);
@@ -35471,14 +35511,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     let index = 0;
     for (const enemy of this.enemies) {
       if (!enemy.summonType || enemy.hp <= 0) continue;
+      const world = this.coopLocalToWorld(enemy.x, enemy.y);
       list.push({
         key: index,
         species: enemy.species,
         skill: enemy.summonSkill ?? null,
         element: enemy.summonElement ?? null,
         name: enemy.customName ?? null,
-        x: enemy.x,
-        y: enemy.y,
+        x: world.x,
+        y: world.y,
         hp: enemy.hp,
         maxHp: enemy.maxHp,
         r: enemy.r,
@@ -35522,8 +35563,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         enemy = this.makeEnemy("normal", false, state.species as unknown as EnemySpecies);
         enemy.summonType = this.coopSummonKind(state.skill);
         enemy.r = state.r;
-        enemy.x = state.x;
-        enemy.y = state.y;
+        const local = this.coopWorldToLocal(state.x, state.y);
+        enemy.x = local.x;
+        enemy.y = local.y;
         enemy.hp = state.hp;
         enemy.maxHp = state.maxHp;
         this.remoteSummons.set(key, enemy);
@@ -35568,14 +35610,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     for (const [key, enemy] of this.remoteSummons) {
       const mirror = this.remoteSummonMirrors.get(key);
       if (!mirror) continue;
-      const dx = mirror.x - enemy.x;
-      const dy = mirror.y - enemy.y;
+      // The report is a world point; the body drawn here lives in this window.
+      const local = this.coopWorldToLocal(mirror.x, mirror.y);
+      const dx = local.x - enemy.x;
+      const dy = local.y - enemy.y;
       if (Math.hypot(dx, dy) < 240) {
         enemy.x += dx * blend;
         enemy.y += dy * blend;
       } else {
-        enemy.x = mirror.x;
-        enemy.y = mirror.y;
+        enemy.x = local.x;
+        enemy.y = local.y;
       }
       enemy.hp = mirror.hp;
       enemy.maxHp = mirror.maxHp;
@@ -35600,13 +35644,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (this.coopSentShots.has(projectile)) continue;
       this.coopSentShots.add(projectile);
       if (!this.coopShareableShot(projectile)) continue;
+      const from = this.coopLocalToWorld(projectile.x, projectile.y);
+      const start = this.coopLocalToWorld(projectile.startX, projectile.startY);
+      const target = this.coopLocalToWorld(projectile.targetX, projectile.targetY);
+      const impact = projectile.impactPoint
+        ? this.coopLocalToWorld(projectile.impactPoint.x, projectile.impactPoint.y)
+        : null;
       shots.push({
-        x: projectile.x,
-        y: projectile.y,
-        startX: projectile.startX,
-        startY: projectile.startY,
-        targetX: projectile.targetX,
-        targetY: projectile.targetY,
+        x: from.x,
+        y: from.y,
+        startX: start.x,
+        startY: start.y,
+        targetX: target.x,
+        targetY: target.y,
         missileId: projectile.missileId ?? null,
         skill: projectile.skill ?? null,
         kind: projectile.kind,
@@ -35620,8 +35670,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         cold: !!projectile.cold,
         damageType: projectile.damageType ?? null,
         impactRadius: projectile.impactRadius ?? null,
-        impactX: projectile.impactPoint?.x ?? null,
-        impactY: projectile.impactPoint?.y ?? null,
+        impactX: impact?.x ?? null,
+        impactY: impact?.y ?? null,
         impactDuration: projectile.impactDuration ?? null,
       });
       if (shots.length >= 40) break;
@@ -35655,13 +35705,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const hasImpact = shot.impactRadius !== null && shot.impactRadius !== undefined
         && shot.impactX !== null && shot.impactX !== undefined
         && shot.impactY !== null && shot.impactY !== undefined;
+      const from = this.coopWorldToLocal(shot.x, shot.y);
+      const start = this.coopWorldToLocal(shot.startX, shot.startY);
+      const target = this.coopWorldToLocal(shot.targetX, shot.targetY);
       this.attackProjectiles.push({
-        x: shot.x,
-        y: shot.y,
-        startX: shot.startX,
-        startY: shot.startY,
-        targetX: shot.targetX,
-        targetY: shot.targetY,
+        x: from.x,
+        y: from.y,
+        startX: start.x,
+        startY: start.y,
+        targetX: target.x,
+        targetY: target.y,
         missileId: shot.missileId ?? undefined,
         skill: shot.skill ?? undefined,
         speed: shot.speed,
@@ -35675,7 +35728,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         sourceOnlyArt: shot.sourceOnlyArt,
         cold: shot.cold,
         damageType: (shot.damageType ?? undefined) as EnemyDamageType | undefined,
-        impactPoint: hasImpact ? { x: shot.impactX as number, y: shot.impactY as number } : undefined,
+        impactPoint: hasImpact
+          ? this.coopWorldToLocal(shot.impactX as number, shot.impactY as number)
+          : undefined,
         impactRadius: shot.impactRadius ?? undefined,
         impactDuration: shot.impactDuration ?? undefined,
         coopVisual: true,
@@ -35700,8 +35755,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         (spawn.championType ?? undefined) as unknown as ChampionType | undefined,
       );
       enemy.coopId = spawn.id;
-      enemy.x = spawn.x;
-      enemy.y = spawn.y;
+      const local = this.coopWorldToLocal(spawn.x, spawn.y);
+      enemy.x = local.x;
+      enemy.y = local.y;
       enemy.hp = spawn.hp;
       enemy.maxHp = spawn.maxHp;
       if (spawn.championType) enemy.championType = spawn.championType as unknown as ChampionType;
@@ -35740,8 +35796,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.coopMonsterMirror.set(pose.id, {
         fromX, fromY,
         toX: pose.x, toY: pose.y,
-        vx: teleported ? 0 : stepX / interval,
-        vy: teleported ? 0 : stepY / interval,
+        // Interval is milliseconds and the carry-forward below is in seconds.
+        vx: teleported ? 0 : stepX * 1000 / interval,
+        vy: teleported ? 0 : stepY * 1000 / interval,
         interval,
         sampledAt: now,
         hp: pose.hp, maxHp: pose.maxHp,
@@ -35794,7 +35851,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     for (const player of this.coopPlayers) {
       const target = this.coopPlayerTargets.get(player.connectionId);
       if (!target) continue;
-      this.reconcileRemotePosition(player, target.x, target.y, seconds);
+      // The map scrolls under this hero, so the neighbour's world spot is read
+      // into the current window every frame instead of cached where it joined.
+      const local = this.coopWorldToLocal(target.x, target.y);
+      this.reconcileRemotePosition(player, local.x, local.y, seconds);
     }
   }
 
@@ -35815,8 +35875,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       // Half a report past the newest one covers the gap until the next lands;
       // beyond that the next report is overdue and the last one stands.
       const ahead = Math.min(age, (mirror.interval / 1000) * 1.5);
-      enemy.x = Math.max(enemy.r, Math.min(this.arenaW - enemy.r, mirror.toX + mirror.vx * ahead));
-      enemy.y = Math.max(enemy.r, Math.min(this.arenaH - enemy.r, mirror.toY + mirror.vy * ahead));
+      // The hub's report is a world point and this window scrolls under the
+      // hero, so it is read into the local frame every frame. A monster that is
+      // somewhere else in the zone is simply off this screen, not clamped to it.
+      const local = this.coopWorldToLocal(
+        mirror.toX + mirror.vx * ahead,
+        mirror.toY + mirror.vy * ahead,
+      );
+      enemy.x = local.x;
+      enemy.y = local.y;
       enemy.hp = Math.min(enemy.hp, mirror.hp);
       enemy.maxHp = mirror.maxHp;
       enemy.animationState = mirror.animation as Enemy["animationState"];
@@ -35854,9 +35921,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (enemy.summonType || enemy.coopId === undefined) continue;
       const mirror = this.coopMonsterMirror.get(enemy.coopId);
       if (!mirror) continue;
-      if (Math.hypot(mirror.toX - enemy.x, mirror.toY - enemy.y) > 1) snapped += 1;
-      enemy.x = mirror.toX;
-      enemy.y = mirror.toY;
+      const local = this.coopWorldToLocal(mirror.toX, mirror.toY);
+      if (Math.hypot(local.x - enemy.x, local.y - enemy.y) > 1) snapped += 1;
+      enemy.x = local.x;
+      enemy.y = local.y;
       enemy.hp = Math.min(enemy.hp, mirror.hp);
       enemy.maxHp = mirror.maxHp;
       enemy.facingX = mirror.facingX;
@@ -35866,9 +35934,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     for (const player of this.coopPlayers) {
       const target = this.coopPlayerTargets.get(player.connectionId);
       if (!target) continue;
-      if (Math.hypot(target.x - player.x, target.y - player.y) > 1) snapped += 1;
-      player.x = target.x;
-      player.y = target.y;
+      const local = this.coopWorldToLocal(target.x, target.y);
+      if (Math.hypot(local.x - player.x, local.y - player.y) > 1) snapped += 1;
+      player.x = local.x;
+      player.y = local.y;
     }
     return snapped;
   }
@@ -35919,9 +35988,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         continue;
       }
       if (!item?.id) continue;
+      // The host's floor is in the world; this client's copy is drawn in its
+      // own window and then scrolls with everything else on the ground.
+      const local = this.coopWorldToLocal(drop.x, drop.y);
       this.itemDrops.push({
-        x: Math.max(24, Math.min(this.arenaW - 24, drop.x)),
-        y: Math.max(24, Math.min(this.arenaH - 24, drop.y)),
+        x: local.x,
+        y: local.y,
         item,
         bob: 0,
         life: 45,
@@ -36213,7 +36285,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // A guest's drop reaches the host, whose floor everyone else mirrors.
     if (!this.coopIsHost && this.coopZone) {
       const drop = this.itemDrops[this.itemDrops.length - 1];
-      if (drop) this.coopService.lootDropped(this.coopZone, { itemId: item.id, itemJson: JSON.stringify(item), x: drop.x, y: drop.y });
+      if (drop) {
+        const world = this.coopLocalToWorld(drop.x, drop.y);
+        this.coopService.lootDropped(this.coopZone, { itemId: item.id, itemJson: JSON.stringify(item), x: world.x, y: world.y });
+      }
     }
     this.inventoryStatus = `${item.name} dropped on the ground.`;
     this.persistRunProgress(true);

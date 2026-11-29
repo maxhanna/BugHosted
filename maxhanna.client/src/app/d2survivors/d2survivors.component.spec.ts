@@ -865,6 +865,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const coop = component as any;
     coop.coopIsHost = false;
     coop.coopZone = "A1:Cold Plains";
+    // The window sits at the world origin, so a world point is a local point.
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    coop.currentChunkLocalX = 0;
+    coop.currentChunkLocalY = 0;
+    component.playerX = 0;
+    component.playerY = 0;
     coop.coopApplyMonsterSpawns([{
       id: 7, kind: "normal", species: "fallen", championType: null, level: 1,
       x: 100, y: 100, hp: 10, maxHp: 10, name: "Fallen", elite: false,
@@ -1084,6 +1091,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("sends this hero's summons with their presence", () => {
     const coop = component as any;
+    // The window sits at the world origin, so a world point is a local point.
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    coop.currentChunkLocalX = 0;
+    coop.currentChunkLocalY = 0;
+    component.playerX = 0;
+    component.playerY = 0;
     const skeleton = coop.makeEnemy("normal", false, "skeleton");
     skeleton.summonType = "skeleton";
     skeleton.summonSkill = "Raise Skeleton";
@@ -1153,6 +1167,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const coop = component as any;
     coop.coopZone = "A1:Blood Moor";
     coop.coopIsHost = false;
+    // The window sits at the world origin, so a world point is a local point.
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    coop.currentChunkLocalX = 0;
+    coop.currentChunkLocalY = 0;
+    component.playerX = 0;
+    component.playerY = 0;
     const enemy = coop.makeEnemy("normal", false, "fallen");
     enemy.coopId = 7;
     enemy.x = 0;
@@ -5833,6 +5854,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("snaps every remote body back onto its authoritative spot on a resync", () => {
     const coop = component as any;
+    // The window sits at the world origin, so a world point is a local point.
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    coop.currentChunkLocalX = 0;
+    coop.currentChunkLocalY = 0;
+    component.playerX = 0;
+    component.playerY = 0;
     const monster = {
       kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 300,
       hp: 80, maxHp: 100, speed: 0, r: 14, dmg: 0, coopId: 42,
@@ -14760,6 +14788,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.activateOwnedSkill("Charged Bolt", target);
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     expect(component.playerMana).toBeCloseTo(0.5, 5);
+  });
+
+  it("shows the unspent-points notice at the bottom and opens the character sheet", () => {
+    // ngOnInit drops back to the menu, so the run view is entered afterwards.
+    fixture.detectChanges();
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerLevel = 2;
+    component.spentAttributes = [0, 0, 0, 0];
+    component.inventoryOpen = false;
+    fixture.detectChanges();
+
+    const notice = fixture.nativeElement.querySelector(".d2s-attribute-notice") as HTMLButtonElement;
+    expect(notice).toBeTruthy();
+    notice.click();
+    expect(component.inventoryOpen).toBeTrue();
+
+    // A second click leaves the sheet it opened exactly where it is.
+    notice.click();
+    expect(component.inventoryOpen).toBeTrue();
+
+    // The notice is only there while a point is actually unspent.
+    component.spentAttributes = [5, 0, 0, 0];
+    fixture.detectChanges();
+    expect(component.attributePointsRemaining).toBe(0);
+    expect(fixture.nativeElement.querySelector(".d2s-attribute-notice")).toBeNull();
   });
 
   it("hands out five attribute points per level and spends them on demand", () => {

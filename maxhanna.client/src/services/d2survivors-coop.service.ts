@@ -142,6 +142,10 @@ export type CoopEvent =
  * each monster's latest pose, so every guest stands them in the same place; the
  * host reports those poses and the hub hands them out. It has no
  * player-versus-player message: another hero can only ever be seen.
+ *
+ * Every `x`/`y` in these messages is a point in the shared world, never a
+ * screen position: each client draws the world in a window that scrolls under
+ * its own hero, so it reads a neighbour's world point into its own window.
  */
 @Injectable({ providedIn: 'root' })
 export class D2SurvivorsCoopService implements OnDestroy {

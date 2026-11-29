@@ -396,6 +396,13 @@
               <span *ngIf="skillManaCost(skill) > 0" class="d2s-skill-mana-cost" aria-hidden="true">{{ skillManaCost(skill) }}</span>
             </div>
           </div>
+          <button
+            type="button"
+            class="d2s-attribute-notice"
+            *ngIf="attributePointsRemaining > 0"
+            (click)="openCharacterSheet()"
+            [attr.aria-label]="'Open the character panel, ' + attributePointsRemaining + ' unspent attribute point' + (attributePointsRemaining === 1 ? '' : 's')"
+            [attr.title]="attributePointsRemaining + ' attribute point' + (attributePointsRemaining === 1 ? '' : 's') + ' to spend (C)'"></button>
           <div class="d2s-basic-attack-picker" *ngIf="basicAttackPickerOpen" role="dialog" [attr.aria-label]="'Choose the spell the ' + basicAttackPickerTitle.toLowerCase() + ' casts'">
             <div class="d2s-basic-attack-picker-head">
               <span>{{ basicAttackPickerTitle }}</span>
