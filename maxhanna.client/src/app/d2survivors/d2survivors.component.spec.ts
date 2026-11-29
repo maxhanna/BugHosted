@@ -948,6 +948,128 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(JSON.parse(state.look).weapon.name).toBe("Grief Phase Blade");
   });
 
+  describe("neighbour bodies", () => {
+    const flush = () => new Promise<void>((resolve) => setTimeout(resolve));
+    const playerWithLook = (look: string) => ({
+      connectionId: "c1", name: "Ally", classId: "barbarian", level: 1,
+      x: 250, y: 250, worldX: 100, worldY: 80, facingX: 0, facingY: 1,
+      hpFraction: 1, animation: "idle", look, seenAt: Date.now(),
+    });
+
+    /** A stand-in for the class model builder, so specs control when bodies land. */
+    const stubBuilder = () => {
+      const pending: Array<(value: { group: THREE.Group; rig: unknown }) => void> = [];
+      const builds: string[] = [];
+      (component as any).buildRemoteHeroModel = (classId: string, worn: any) => {
+        builds.push(`${classId}:${worn.weapon?.name ?? "bare"}`);
+        return new Promise<{ group: THREE.Group; rig: unknown }>((resolve) => pending.push(resolve));
+      };
+      return { pending, builds };
+    };
+
+    beforeEach(() => {
+      const coop = component as any;
+      coop.characterScene = new THREE.Scene();
+      coop.remoteHeroes.clear();
+      coop.remoteHeroPending.clear();
+      coop.coopPlayers = [];
+    });
+
+    it("re-dresses a neighbour's gear without ever taking their body out of the scene", async () => {
+      const coop = component as any;
+      const { pending, builds } = stubBuilder();
+
+      coop.coopPlayers = [playerWithLook("")];
+      coop.syncRemoteHeroes();
+      expect(builds.length).toBe(1);
+      pending.shift()!({ group: new THREE.Group(), rig: {} });
+      await flush();
+
+      const hero = coop.remoteHeroes.get("c1");
+      expect(hero).toBeTruthy();
+      const standing = hero.group as THREE.Group;
+      const removed = spyOn(standing, "removeFromParent").and.callThrough();
+      expect(coop.characterScene.children).toContain(standing);
+
+      // The gear changes: the body already standing has to keep standing until
+      // its replacement exists, because the shadow and nameplate never blink.
+      coop.coopPlayers = [playerWithLook(JSON.stringify({ weapon: { id: "w", name: "Grief", baseName: "Phase Blade", slot: "weapon" } }))];
+      coop.syncRemoteHeroes();
+      expect(coop.remoteHeroes.get("c1")).toBe(hero);
+      expect(hero.group).toBe(standing);
+      expect(standing.parent).toBe(coop.characterScene);
+      expect(removed).not.toHaveBeenCalled();
+
+      const replacement = new THREE.Group();
+      pending.shift()!({ group: replacement, rig: {} });
+      await flush();
+
+      expect(hero.group).toBe(replacement);
+      expect(hero.look).toContain("Grief");
+      expect(removed).toHaveBeenCalled();
+      expect(standing.parent).toBeNull();
+      expect(coop.characterScene.children).toContain(replacement);
+      // The body is never rebuilt twice for one gear change.
+      expect(builds.length).toBe(2);
+      coop.syncRemoteHeroes();
+      expect(builds.length).toBe(2);
+    });
+
+    it("treats the same worn gear as the same body however the payload is written", () => {
+      const coop = component as any;
+      const first = coop.lookFingerprint(coop.coopLookItems(
+        '{"weapon":{"id":"w1","name":"Grief","baseName":"Phase Blade","slot":"weapon"},"helmet":null}'));
+      const again = coop.lookFingerprint(coop.coopLookItems(
+        '{ "helmet": null, "weapon": { "slot": "weapon", "baseName": "Phase Blade", "name": "Grief", "id": "w2" } }'));
+      expect(again).toBe(first);
+      // A payload that never arrived is a bare body, and still distinct.
+      expect(coop.lookFingerprint(coop.coopLookItems(undefined))).not.toBe(first);
+    });
+
+    it("retries a class model that failed to load instead of remembering it as missing", async () => {
+      const coop = component as any;
+      let loads = 0;
+      coop.loadRemoteClassModel = async () => { loads += 1; return null; };
+
+      expect(await coop.remoteClassSource("barbarian")).toBeNull();
+      // A null kept in the cache would leave every hero of that class a bare
+      // shadow for the rest of the run, so the failure is forgotten...
+      expect(coop.remoteClassSources.has("barbarian")).toBeFalse();
+      // ...but not retried by every frame that finds the body still missing.
+      expect(coop.remoteClassRetryAt.get("barbarian")).toBeGreaterThan(performance.now());
+      expect(await coop.remoteClassSource("barbarian")).toBeNull();
+      expect(loads).toBe(1);
+    });
+
+    it("keeps dressing a hero that changed gear while their first body was loading", async () => {
+      const coop = component as any;
+      const { pending, builds } = stubBuilder();
+
+      coop.coopPlayers = [playerWithLook("")];
+      coop.syncRemoteHeroes();
+      // The gear arrives before the first model does: the body lands undressed
+      // and the next sync tick re-dresses it in place.
+      coop.coopPlayers = [playerWithLook(JSON.stringify({ weapon: { id: "w", name: "Grief", baseName: "Phase Blade", slot: "weapon" } }))];
+      coop.syncRemoteHeroes();
+      expect(builds.length).toBe(1);
+      pending.shift()!({ group: new THREE.Group(), rig: {} });
+      await flush();
+
+      const hero = coop.remoteHeroes.get("c1");
+      expect(hero).toBeTruthy();
+      const firstBody = hero.group;
+      coop.syncRemoteHeroes();
+      expect(builds.length).toBe(2);
+      expect(coop.remoteHeroes.get("c1")).toBe(hero);
+      expect(hero.group).toBe(firstBody);
+
+      pending.shift()!({ group: new THREE.Group(), rig: {} });
+      await flush();
+      expect(hero.look).toContain("Grief");
+      expect(hero.group).not.toBe(firstBody);
+    });
+  });
+
   it("stands a guest's monsters on the zone's authoritative spot instead of a few steps behind", () => {
     const coop = component as any;
     coop.coopIsHost = false;

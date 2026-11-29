@@ -275,7 +275,7 @@ public class WebCrawler
     // Ensure only one scrape operation runs at a time 
     if (isBackgroundScrapeRunning)
     {
-      //_ = _log.Db("Scrape operation already in progress", null, "CRAWLER", outputToConsole: true);
+      _ = _log.Db("Scrape operation already in progress", null, "CRAWLER", outputToConsole: true);
       return;
     }
     isBackgroundScrapeRunning = true;
@@ -296,7 +296,7 @@ public class WebCrawler
         try
         {
           var tmpDomain = NormalizeUrl(domain);
-          //Console.WriteLine("Background scraping : " + tmpDomain);
+          Console.WriteLine("Background scraping : " + tmpDomain);
           await _dbQueue.EnqueueAsync(async () =>
           {
             await StartScrapingAsync(tmpDomain);

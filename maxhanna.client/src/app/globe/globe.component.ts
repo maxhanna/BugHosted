@@ -19,6 +19,7 @@ import { GlobePingService, GlobeUserPing } from '../../services/globe-ping.servi
 import { FileService } from '../../services/file.service';
 import { User } from '../../services/datacontracts/user/user';
 import { CITY_COORDS, COUNTRY_COORDS, TOWN_COORDS } from './coordinates';
+import { findPlaceMentions, PlaceMention } from './place-mentions';
 
 const VERT_SRC = `
 attribute vec2 a_pos;
@@ -279,7 +280,15 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // ---- story pins ---------------------------------------------------------
   private stories: Story[] = [];
+  /** Every comment that says where it was written; filteredComments is what shows. */
   private locationComments: FileComment[] = [];
+  filteredComments: FileComment[] = [];
+  /** Text search over a post's text, its author and where it was written. */
+  storyKeywordFilter = '';
+  commentKeywordFilter = '';
+  commentDateFilterValue: number = 100;
+  minCommentDate: Date | null = null;
+  maxCommentDate: Date | null = null;
   newsPins: NewsPin[] = [];
   filteredNewsPins: NewsPin[] = [];
   minNewsDate: Date | null = null;
@@ -297,7 +306,7 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
   trackedFlights: TrackedFlight[] = [];
   allFlightStates: any[] = [];
   get userId(): number { return this.inputtedParentRef?.user?.id || 0; }
-  activeDataTab: 'stories' | 'news' | 'flights' | 'users' | 'general' = 'stories';
+  activeDataTab: 'stories' | 'comments' | 'news' | 'flights' | 'users' | 'general' = 'stories';
   usersWithLocations: UserWithLocation[] = [];
   userSearchTerm: string = '';
   private flightsLoaded = false;
@@ -1011,6 +1020,15 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
           return value;
         })
         .filter((comment: FileComment) => !!comment.city || !!comment.country);
+      const dates = this.locationComments
+        .map(comment => comment.date)
+        .filter((date): date is Date => !!date)
+        .sort((a, b) => a.getTime() - b.getTime());
+      if (dates.length) {
+        this.minCommentDate = dates[0];
+        this.maxCommentDate = dates[dates.length - 1];
+      }
+      this.applyCommentFilter();
     } catch { /* non-fatal */ }
   }
 
@@ -1471,13 +1489,74 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.applyDateFilter();
   }
 
+  /** A story matches the search on its text, its author or where it was written. */
+  private matchesStorySearch(story: Story): boolean {
+    const keyword = this.storyKeywordFilter.trim().toLocaleLowerCase();
+    if (!keyword) return true;
+    return [story.storyText, story.user?.username, story.city, story.country]
+      .some(value => typeof value === "string" && value.toLocaleLowerCase().includes(keyword));
+  }
+
   private applyDateFilter(): void {
-    if (!this.minDate || !this.maxDate) { this.filteredStories = this.stories; return; }
+    const stories = this.stories.filter(story => this.matchesStorySearch(story));
+    if (!this.minDate || !this.maxDate) { this.filteredStories = stories; return; }
     const totalDays = (this.maxDate.getTime() - this.minDate.getTime()) / 86400000;
     const cutoff = new Date(
       this.maxDate.getTime() - totalDays * (this.dateFilterValue / 100) * 86400000
     );
-    this.filteredStories = this.stories.filter(s => !s.date || s.date >= cutoff);
+    this.filteredStories = stories.filter(s => !s.date || s.date >= cutoff);
+  }
+
+  onStoryKeywordFilter(event: Event): void {
+    this.storyKeywordFilter = (event.target as HTMLInputElement).value;
+    this.applyDateFilter();
+  }
+
+  clearStoryKeywordFilter(): void {
+    this.storyKeywordFilter = '';
+    this.applyDateFilter();
+  }
+
+  /** A comment matches the search on its text, its author or where it was written. */
+  private matchesCommentSearch(comment: FileComment): boolean {
+    const keyword = this.commentKeywordFilter.trim().toLocaleLowerCase();
+    if (!keyword) return true;
+    return [comment.commentText, comment.user?.username, comment.city, comment.country]
+      .some(value => typeof value === "string" && value.toLocaleLowerCase().includes(keyword));
+  }
+
+  private applyCommentFilter(): void {
+    const comments = this.locationComments.filter(comment => this.matchesCommentSearch(comment));
+    if (!this.minCommentDate || !this.maxCommentDate) { this.filteredComments = comments; return; }
+    const totalDays = (this.maxCommentDate.getTime() - this.minCommentDate.getTime()) / 86400000;
+    const cutoff = new Date(
+      this.maxCommentDate.getTime() - totalDays * (this.commentDateFilterValue / 100) * 86400000
+    );
+    this.filteredComments = comments.filter(comment => !comment.date || comment.date >= cutoff);
+  }
+
+  get commentDateFilterLabel(): string {
+    if (!this.minCommentDate || !this.maxCommentDate) return 'All time';
+    const totalMs = this.maxCommentDate.getTime() - this.minCommentDate.getTime();
+    const days = Math.ceil(totalMs / 86400000);
+    const filtered = Math.floor(days * (this.commentDateFilterValue / 100));
+    const start = new Date(this.maxCommentDate.getTime() - filtered * 86400000);
+    return `${start.toLocaleDateString()} - ${this.maxCommentDate.toLocaleDateString()}`;
+  }
+
+  onCommentDateFilter(event: Event): void {
+    this.commentDateFilterValue = parseInt((event.target as HTMLInputElement).value, 10);
+    this.applyCommentFilter();
+  }
+
+  onCommentKeywordFilter(event: Event): void {
+    this.commentKeywordFilter = (event.target as HTMLInputElement).value;
+    this.applyCommentFilter();
+  }
+
+  clearCommentKeywordFilter(): void {
+    this.commentKeywordFilter = '';
+    this.applyCommentFilter();
   }
 
   get newsDateFilterLabel(): string {
@@ -1533,6 +1612,11 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
       this.showStoryPopup = true;
       this.focusPing(ping);
     }
+  }
+
+  onCommentClick(comment: FileComment): void {
+    const ping = this.commentToPing(comment);
+    if (ping) this.focusPing(ping);
   }
 
   onNewsPinClick(pin: NewsPin): void {
@@ -1601,9 +1685,12 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     const storyPings = this.showStoriesPins ? this.filteredStories
       .map(story => this.storyToPing(story))
       .filter((ping): ping is ResolvedGlobePing => !!ping) : [];
-    const commentPings = this.showStoriesPins ? this.locationComments
+    const commentPings = this.showStoriesPins ? this.filteredComments
       .map(comment => this.commentToPing(comment))
       .filter((ping): ping is ResolvedGlobePing => !!ping) : [];
+    // Places a post's text mentions ride alongside the ping for where it was
+    // written: a story from Toronto saying "something happened in Mexico" pings both.
+    const mentionPings = this.showStoriesPins ? this.getMentionPings() : [];
     const newsPings = this.showNewsPins ? this.filteredNewsPins
       .map(pin => this.newsPinToPing(pin))
       .filter((ping): ping is ResolvedGlobePing => !!ping) : [];
@@ -1682,7 +1769,52 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     const flightPings = this.showFlightsPins ? this.getFlightPings() : [];
-    return [...flightPings, ...storyPings, ...commentPings, ...newsPings, ...customPings, ...savedPings, ...userPings, ...coordPings, ...this.getTomTomPings()];
+    return [...flightPings, ...storyPings, ...commentPings, ...mentionPings, ...newsPings, ...customPings, ...savedPings, ...userPings, ...coordPings, ...this.getTomTomPings()];
+  }
+
+  /**
+   * Pings for places named in story and comment text. Recomputed only when the
+   * posts change (this runs inside the pin render loop, so it must not rescan
+   * every frame).
+   */
+  private mentionPingsCache: { stories: Story[]; comments: FileComment[]; pings: ResolvedGlobePing[] } | null = null;
+
+  private getMentionPings(): ResolvedGlobePing[] {
+    const cache = this.mentionPingsCache;
+    if (cache && cache.stories === this.filteredStories && cache.comments === this.filteredComments) {
+      return cache.pings;
+    }
+
+    const pings: ResolvedGlobePing[] = [];
+    const add = (place: PlaceMention, id: string, label: string, story?: Story, comment?: FileComment) => {
+      pings.push({
+        id,
+        lat: place.lat,
+        lon: place.lon,
+        label,
+        zoom: place.kind === 'city' ? 82 : 58,
+        // Story red like the origin ping: these belong to the post, not to a place list.
+        source: 'story',
+        story,
+        data: { type: 'mention', place: place.name, comment },
+      });
+    };
+
+    for (const story of this.filteredStories) {
+      for (const place of findPlaceMentions(story.storyText)) {
+        add(place, `mention:story:${story.id}:${place.name}`,
+          `${place.name} — mentioned by @${story.user?.username ?? 'a user'}`, story);
+      }
+    }
+    for (const comment of this.filteredComments) {
+      for (const place of findPlaceMentions(comment.commentText)) {
+        add(place, `mention:comment:${comment.id}:${place.name}`,
+          `${place.name} — mentioned in a comment`, undefined, comment);
+      }
+    }
+
+    this.mentionPingsCache = { stories: this.filteredStories, comments: this.filteredComments, pings };
+    return pings;
   }
 
   private tomTomFetchInProgress = false;

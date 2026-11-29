@@ -1320,6 +1320,10 @@ const COOP_ROSTER_REFRESH_MS = 3000;
 // still connecting, a session dropped under it) rejoins on this beat instead of
 // standing alone in an area it thinks it has in common with someone else.
 const COOP_JOIN_RETRY_MS = 1000;
+// A class model that failed to load (a dropped request, a dev server rebuilt
+// under the page) is retried on this cool-down. It must never be remembered as
+// unloadable, or a neighbour is a shadow with no body under it for the run.
+const REMOTE_CLASS_RETRY_MS = 5000;
 // D2 casts a Nova as evenly spaced bolts flying out of the caster, so the
 // damage lands as the ring reaches each monster and a small body at the very
 // edge can pass between two bolts.
@@ -9563,6 +9567,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private remoteHeroes = new Map<string, RemoteHero>();
   /** One loaded, textured class model that every hero of that class clones. */
   private remoteClassSources = new Map<string, Promise<THREE.Group | null>>();
+  /** When a class model that failed to load may be tried again. */
+  private remoteClassRetryAt = new Map<string, number>();
   private remoteHeroPending = new Set<string>();
   /** Neighbours' servants, keyed by owner and slot: drawn, never simulated. */
   private remoteSummons = new Map<string, Enemy>();
@@ -36228,71 +36234,50 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private remoteClassSource(classId: string): Promise<THREE.Group | null> {
     const cached = this.remoteClassSources.get(classId);
     if (cached) return cached;
-    const definition = CLASS_MODEL[classId];
-    const promise = (async (): Promise<THREE.Group | null> => {
-      if (!definition) return null;
-      try {
-        const gltf = await new GLTFLoader().loadAsync(definition.model);
-        const model = gltf.scene;
-        await this.applyClassTextures(model, classId);
-        this.normalizeCharacterModel(model, PLAYER_MODEL_HEIGHT);
-        // Every hero carries the weapon they actually wear, so the class's
-        // stock pike, staff or bow is put away.
-        model.traverse((object) => {
-          const mesh = object as THREE.Mesh;
-          if (!mesh.isMesh) return;
-          if (/pike|polearm|spear|staff|bow|crossbow|javelin|weapon/i.test(`${mesh.name} ${mesh.parent?.name ?? ""}`)) {
-            mesh.visible = false;
-            mesh.userData["d2sHiddenByWeapon"] = true;
-          }
-        });
-        return model;
-      } catch (error) {
-        console.error(`Could not load the ${classId} co-op character model`, error);
-        return null;
-      }
-    })();
+    // A load that just failed waits out its cool-down instead of being retried
+    // by every frame that finds the neighbour still missing a body.
+    if (performance.now() < (this.remoteClassRetryAt.get(classId) ?? 0)) return Promise.resolve(null);
+    const promise = this.loadRemoteClassModel(classId);
     this.remoteClassSources.set(classId, promise);
+    // A model that did not load is not cached as if it had: keeping the null
+    // around would leave every hero of that class standing as a bare shadow
+    // until the page is reloaded.
+    void promise.then((model) => {
+      if (model) return;
+      if (this.remoteClassSources.get(classId) === promise) this.remoteClassSources.delete(classId);
+      this.remoteClassRetryAt.set(classId, performance.now() + REMOTE_CLASS_RETRY_MS);
+    });
     return promise;
   }
 
-  /** Adds models for new heroes, dresses changes, and drops the ones who left. */
-  private syncRemoteHeroes(): void {
-    for (const player of this.coopPlayers) {
-      const hero = this.remoteHeroes.get(player.connectionId);
-      const look = player.look ?? "";
-      if (hero) {
-        if (hero.look === look && hero.classId === player.classId) continue;
-        this.removeRemoteHero(player.connectionId);
-      }
-      void this.spawnRemoteHero(player, look);
-    }
-    for (const connectionId of [...this.remoteHeroes.keys()]) {
-      if (!this.coopPlayers.some((player) => player.connectionId === connectionId)) {
-        this.removeRemoteHero(connectionId);
-      }
-    }
-  }
-
-  /** Builds one hero's own skeleton, helmets and weapon from the shared source. */
-  private async spawnRemoteHero(player: CoopPlayerView, look: string): Promise<void> {
-    if (this.remoteHeroPending.has(player.connectionId)) return;
-    this.remoteHeroPending.add(player.connectionId);
+  /** Fetches, textures and normalizes one class model, or null when it failed. */
+  private async loadRemoteClassModel(classId: string): Promise<THREE.Group | null> {
+    const definition = CLASS_MODEL[classId];
+    if (!definition) return null;
     try {
-      await this.buildRemoteHero(player, look);
-    } finally {
-      this.remoteHeroPending.delete(player.connectionId);
+      const gltf = await new GLTFLoader().loadAsync(definition.model);
+      const model = gltf.scene;
+      await this.applyClassTextures(model, classId);
+      this.normalizeCharacterModel(model, PLAYER_MODEL_HEIGHT);
+      // Every hero carries the weapon they actually wear, so the class's
+      // stock pike, staff or bow is put away.
+      model.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        if (/pike|polearm|spear|staff|bow|crossbow|javelin|weapon/i.test(`${mesh.name} ${mesh.parent?.name ?? ""}`)) {
+          mesh.visible = false;
+          mesh.userData["d2sHiddenByWeapon"] = true;
+        }
+      });
+      return model;
+    } catch (error) {
+      console.error(`Could not load the ${classId} co-op character model`, error);
+      return null;
     }
   }
 
-  private async buildRemoteHero(player: CoopPlayerView, look: string): Promise<void> {
-    const source = await this.remoteClassSource(player.classId);
-    if (!source || !this.characterScene) return;
-    // The hero may have left or re-dressed while the model was loading.
-    if (this.remoteHeroes.has(player.connectionId)) return;
-    if (!this.coopPlayers.some((other) => other.connectionId === player.connectionId)) return;
-
-    const model = cloneSkinnedModel(source) as THREE.Group;
+  /** The gear a look payload describes, or nothing when it is missing or junk. */
+  private coopLookItems(look: string | undefined): CoopLookItems {
     let worn: { weapon?: unknown; helmet?: unknown; shield?: unknown; body?: unknown } = {};
     try {
       worn = JSON.parse(look || "{}") as typeof worn;
@@ -36311,16 +36296,126 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         slot: entry.slot === "helmet" || entry.slot === "shield" || entry.slot === "body" ? entry.slot : "weapon",
       } as D2InventoryItem;
     };
-    const weapon = toItem(worn.weapon);
-    const helmet = toItem(worn.helmet);
-    const shieldItem = toItem(worn.shield);
-    const bodyItem = toItem(worn.body);
+    return {
+      weapon: toItem(worn.weapon),
+      helmet: toItem(worn.helmet),
+      shield: toItem(worn.shield),
+      body: toItem(worn.body),
+    };
+  }
 
-    const rig = buildCharacterRig(model, player.classId);
+  /**
+   * What a neighbour's body actually wears, as one comparable string. Presence
+   * arrives ten times a second, so a body may only be rebuilt when the gear it
+   * describes changes: a re-send with different JSON spacing, a reordered
+   * payload or a dropped one must not tear a standing body down. Item ids are
+   * left out for the same reason — they change nothing a model draws.
+   */
+  private lookFingerprint(items: CoopLookItems): string {
+    const describe = (item: D2InventoryItem | null) =>
+      item ? `${item.name}|${item.baseName}|${item.slot}` : "";
+    return [describe(items.weapon), describe(items.helmet), describe(items.shield), describe(items.body)].join("~");
+  }
+
+  /** Adds bodies for new heroes, re-dresses changed ones, and drops the ones who left. */
+  private syncRemoteHeroes(): void {
+    for (const player of this.coopPlayers) {
+      const items = this.coopLookItems(player.look);
+      const look = this.lookFingerprint(items);
+      const hero = this.remoteHeroes.get(player.connectionId);
+      if (!hero) {
+        void this.spawnRemoteHero(player, items, look);
+        continue;
+      }
+      if (hero.classId === player.classId && hero.look === look) continue;
+      // A changed look is re-dressed onto the body already standing, so a
+      // neighbour picking up a helm is never a shadow with no body over it.
+      void this.redressRemoteHero(hero, player, items, look);
+    }
+    for (const connectionId of [...this.remoteHeroes.keys()]) {
+      if (!this.coopPlayers.some((player) => player.connectionId === connectionId)) {
+        this.removeRemoteHero(connectionId);
+      }
+    }
+  }
+
+  /** Loads a neighbour's first body. Later gear changes re-dress this one. */
+  private async spawnRemoteHero(player: CoopPlayerView, items: CoopLookItems, look: string): Promise<void> {
+    if (this.remoteHeroPending.has(player.connectionId)) return;
+    this.remoteHeroPending.add(player.connectionId);
+    try {
+      const built = await this.buildRemoteHeroModel(player.classId, items);
+      if (!built) return;
+      // The hero may have left while their model was loading.
+      if (this.remoteHeroes.has(player.connectionId)) return;
+      if (!this.coopPlayers.some((other) => other.connectionId === player.connectionId)) return;
+      this.characterScene?.add(built.group);
+      this.remoteHeroes.set(player.connectionId, {
+        connectionId: player.connectionId,
+        classId: player.classId,
+        look,
+        group: built.group,
+        rig: built.rig,
+        time: Math.random() * 4,
+        walkPhase: 0,
+        walk: 0,
+        lastWorldX: player.worldX,
+        lastWorldY: player.worldY,
+        yaw: Math.atan2(player.facingX, player.facingY),
+        repainting: false,
+      });
+    } finally {
+      this.remoteHeroPending.delete(player.connectionId);
+    }
+  }
+
+  /**
+   * Builds a replacement body behind the one already standing and swaps it in
+   * once it is ready, in one frame. If the build fails or the hero leaves, the
+   * old body simply stays; if the gear changes again meanwhile the next sync
+   * tick re-dresses the newest look.
+   */
+  private async redressRemoteHero(hero: RemoteHero, player: CoopPlayerView, items: CoopLookItems, look: string): Promise<void> {
+    if (hero.repainting) return;
+    hero.repainting = true;
+    try {
+      const built = await this.buildRemoteHeroModel(player.classId, items);
+      if (!built) return;
+      if (this.remoteHeroes.get(hero.connectionId) !== hero) {
+        built.group.clear();
+        return;
+      }
+      const previous = hero.group;
+      // The new body takes the old one's place before it is shown, so no frame
+      // draws it at the origin or at the wrong size.
+      built.group.position.copy(previous.position);
+      built.group.rotation.copy(previous.rotation);
+      built.group.scale.copy(previous.scale);
+      built.group.visible = previous.visible;
+      this.characterScene?.add(built.group);
+      previous.removeFromParent();
+      previous.clear();
+      hero.group = built.group;
+      hero.rig = built.rig;
+      hero.classId = player.classId;
+      hero.look = look;
+    } finally {
+      hero.repainting = false;
+    }
+  }
+
+  /** Builds one hero's own skeleton, helmet and weapon from the shared source. */
+  private async buildRemoteHeroModel(classId: string, worn: CoopLookItems): Promise<{ group: THREE.Group; rig: CharacterRig } | null> {
+    const source = await this.remoteClassSource(classId);
+    if (!source || !this.characterScene) return null;
+
+    const model = cloneSkinnedModel(source) as THREE.Group;
+    const { weapon, helmet, shield: shieldItem, body: bodyItem } = worn;
+    const rig = buildCharacterRig(model, classId);
     // The armor set is the piece the player is actually wearing: its tier and
     // material decide the body meshes, exactly as on the local hero.
-    this.configureClassArmor(model, player.classId, true, bodyItem);
-    this.configureEquippedHelmet(model, player.classId, rig, {
+    this.configureClassArmor(model, classId, true, bodyItem);
+    this.configureEquippedHelmet(model, classId, rig, {
       weapon: null, helmet, body: null, shield: null, belt: null,
       gloves: null, boots: null, amulet: null, ringLeft: null, ringRight: null,
     });
@@ -36348,20 +36443,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const group = new THREE.Group();
     group.add(model);
     group.visible = this.runActive;
-    this.characterScene.add(group);
-    this.remoteHeroes.set(player.connectionId, {
-      connectionId: player.connectionId,
-      classId: player.classId,
-      look,
-      group,
-      rig,
-      time: Math.random() * 4,
-      walkPhase: 0,
-      walk: 0,
-      lastWorldX: player.worldX,
-      lastWorldY: player.worldY,
-      yaw: Math.atan2(player.facingX, player.facingY),
-    });
+    return { group, rig };
   }
 
   /** Poses every remote hero from the presence data, once per rendered frame. */
@@ -42441,6 +42523,7 @@ interface CoopPlayerView {
 interface RemoteHero {
   connectionId: string;
   classId: string;
+  /** Fingerprint of the gear this body wears, not the raw payload it came from. */
   look: string;
   group: THREE.Group;
   rig: CharacterRig;
@@ -42451,6 +42534,16 @@ interface RemoteHero {
   lastWorldX: number;
   lastWorldY: number;
   yaw: number;
+  /** True while a replacement body is being built behind the standing one. */
+  repainting: boolean;
+}
+
+/** The four worn pieces a neighbour's look payload can describe. */
+interface CoopLookItems {
+  weapon: D2InventoryItem | null;
+  helmet: D2InventoryItem | null;
+  shield: D2InventoryItem | null;
+  body: D2InventoryItem | null;
 }
 
 interface PotionDrop {

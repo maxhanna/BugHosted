@@ -51,6 +51,8 @@
     <div class="data-tabs">
       <button type="button" class="tab-btn" [class.active]="activeDataTab === 'stories'"
         (click)="activeDataTab = 'stories'">Stories</button>
+      <button type="button" class="tab-btn" [class.active]="activeDataTab === 'comments'"
+        (click)="activeDataTab = 'comments'">Comments</button>
       <button type="button" class="tab-btn" [class.active]="activeDataTab === 'news'"
         (click)="activeDataTab = 'news'">News</button>
       <button type="button" class="tab-btn" [class.active]="activeDataTab === 'flights'"
@@ -75,6 +77,13 @@
         <button type="button" (click)="stopPingTour()">Stop</button>
       </div>
       <div class="stories-filters">
+        <label for="story-keyword-filter">Search stories:</label>
+        <div class="news-keyword-filter">
+          <input id="story-keyword-filter" type="search" [value]="storyKeywordFilter"
+            (input)="onStoryKeywordFilter($event)" placeholder="Search text, author, location..." autocomplete="off">
+          <button type="button" *ngIf="storyKeywordFilter" (click)="clearStoryKeywordFilter()"
+            aria-label="Clear story search">Clear</button>
+        </div>
         <label>Filter by date:</label>
         <input type="range" min="0" max="100" [value]="dateFilterValue" (input)="onDateFilter($event)"
           class="date-slider">
@@ -93,7 +102,40 @@
             location' }}</div>
         </div>
         <div class="no-stories" *ngIf="filteredStories.length === 0">
-          No stories found for the selected date range.
+          No stories match the selected filters.
+        </div>
+      </div>
+    </div>
+
+    <!-- Comments: the same list, search and date filter, for story comments. -->
+    <div class="data-content" *ngIf="activeDataTab === 'comments'">
+      <div class="stories-filters">
+        <label for="comment-keyword-filter">Search comments:</label>
+        <div class="news-keyword-filter">
+          <input id="comment-keyword-filter" type="search" [value]="commentKeywordFilter"
+            (input)="onCommentKeywordFilter($event)" placeholder="Search text, author, location..." autocomplete="off">
+          <button type="button" *ngIf="commentKeywordFilter" (click)="clearCommentKeywordFilter()"
+            aria-label="Clear comment search">Clear</button>
+        </div>
+        <label>Filter by date:</label>
+        <input type="range" min="0" max="100" [value]="commentDateFilterValue" (input)="onCommentDateFilter($event)"
+          class="date-slider">
+        <span class="date-label">{{ commentDateFilterLabel }}</span>
+      </div>
+      <div class="stories-list">
+        <div class="story-item" *ngFor="let comment of filteredComments"
+          (click)="onCommentClick(comment); showDataPanel = false">
+          <div class="story-user" *ngIf="comment.user">
+            <app-user-tag [userId]="comment.user.id" [inputtedParentRef]="inputtedParentRef" [preventOpenProfile]="true"
+              [displayMiniTag]="true"></app-user-tag>
+          </div>
+          <div class="story-preview">{{ comment.commentText | slice:0:50 }}{{ (comment.commentText?.length || 0) > 50 ? '...'
+            : '' }}</div>
+          <div class="story-meta">{{ comment.date | date:'shortDate' }} · {{ comment.city || comment.country || 'Unknown
+            location' }}</div>
+        </div>
+        <div class="no-stories" *ngIf="filteredComments.length === 0">
+          No comments match the selected filters.
         </div>
       </div>
     </div>
