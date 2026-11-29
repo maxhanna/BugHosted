@@ -1713,8 +1713,6 @@
 .d2s-tree-skill.available strong { color: #d0efb8; }
 .d2s-tree-skill.available small { color: #a4c48d; }
 .d2s-tree-skill.locked { opacity: .82; }
-/* The unlock level is the tooltip's job; the socket shows only its icon. */
-.d2s-tree-level { display: none; }
 .d2s-tree-rank {
   position: absolute;
   left: 89.2%;

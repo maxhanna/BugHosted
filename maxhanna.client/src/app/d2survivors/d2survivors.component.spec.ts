@@ -1248,6 +1248,72 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((spawned.calls.mostRecent().args[1] as unknown[]).length).toBe(1);
   });
 
+  it("reports a guest's queued damage so the host can kill what it hits", () => {
+    const coop = component as any;
+    coop.coopIsHost = false;
+    coop.coopZone = "A1:Blood Moor";
+    const monster = coop.makeEnemy("normal", false, "fallen");
+    monster.coopId = 7;
+    monster.hp = 100;
+    monster.maxHp = 100;
+    component.enemies = [monster];
+    const reported = spyOn(coop.coopService, "damageMonster");
+
+    // Spell, aura, poison and missile damage all land through the queued
+    // pipeline. None of it used to reach the host, so the monster died on this
+    // screen and stayed alive on every other one.
+    coop.queueEnemyDamage(monster, 25, "#ffffff");
+    coop.flushPendingDamage();
+
+    expect(monster.hp).toBe(75);
+    expect(reported).toHaveBeenCalledWith("A1:Blood Moor", 7, 25);
+  });
+
+  it("waits for the host's removal before a guest drops a shared monster", () => {
+    const coop = component as any;
+    component.runActive = true;
+    coop.coopIsHost = false;
+    coop.coopZone = "A1:Blood Moor";
+    const monster = coop.makeEnemy("normal", false, "fallen");
+    monster.coopId = 7;
+    monster.hp = 0;
+    component.enemies = [monster];
+
+    coop.updateEnemies(16);
+    // A guest's kill is provisional: the host owns the monster's health, so the
+    // body waits at zero life for the removal instead of vanishing here and
+    // leaving this screen without a monster the rest of the zone still has.
+    expect(component.enemies).toContain(monster);
+
+    coop.coopApplyMonsterRemovals([7]);
+    expect(component.enemies).not.toContain(monster);
+  });
+
+  it("still sends the removal of a monster killed during a roster refresh", () => {
+    const coop = component as any;
+    coop.coopIsHost = true;
+    coop.coopZone = "A1:Blood Moor";
+    coop.coopAnnouncedMonsters.clear();
+    coop.coopRosterAcc = 0;
+    const doomed = coop.makeEnemy("normal", false, "fallen");
+    component.enemies = [doomed];
+    const spawned = spyOn(coop.coopService, "monsterSpawned");
+    const removed = spyOn(coop.coopService, "monsterRemoved");
+
+    coop.coopAnnounceMonsters();
+    expect(spawned).toHaveBeenCalledTimes(1);
+    expect(removed).not.toHaveBeenCalled();
+
+    // The slow beat asks for the whole roster again, and this monster dies before
+    // the tick that would have sent it: its death must still be announced, or the
+    // guests keep the body standing for the rest of the run.
+    coop.coopReconcileRoster(3000);
+    component.enemies = [];
+    coop.coopAnnounceMonsters();
+
+    expect(removed).toHaveBeenCalledWith("A1:Blood Moor", [doomed.coopId!]);
+  });
+
   it("names a monster that appears after a host change with an id no one is using", () => {
     const coop = component as any;
     coop.coopIsHost = true;
@@ -2475,8 +2541,96 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(drawn.stringHand.y).toBeGreaterThan(drawn.shoulder.y - 0.1);
     expect(Math.abs(drawn.stringHand.y - drawn.head.y)).toBeLessThan(0.3);
     expect(drawn.upperArm.dot(drawn.forearm)).toBeLessThan(-0.1);
-    // And the pull lifts the drawing hand instead of dropping it away.
-    expect(drawn.stringHand.y).toBeGreaterThan(nocked.stringHand.y + 0.02);
+    // The string hand starts on the bow itself and stays up at the jaw as it
+    // comes back, instead of rising from a fist cocked at the ribs.
+    expect(Math.abs(nocked.stringHand.z - nocked.bowHand.z)).toBeLessThan(0.12);
+  });
+
+  it("shoots from a bow arm that is already out, for every class", () => {
+    // The shot used to open from the arms-hanging idle and throw the bow hand
+    // forward, which read as a punch with a stick in it - worst on the barbarian,
+    // whose wide, low stance started the arm furthest from the archer's pose.
+    for (const classId of ["amazon", "assassin", "barbarian", "druid", "necromancer", "paladin", "sorceress"]) {
+      const { model, bones } = buildBiped();
+      const rig = buildCharacterRig(model, classId);
+      const sample = (fraction: number) => {
+        poseCharacterRig(rig, {
+          time: 0, walkPhase: 0, walk: 0, attackStyle: "bowShot",
+          attackTime: fraction * ATTACK_CLIP_INFO.bowShot.duration,
+          attackSide: -1, gait: gaitForClass(classId),
+        });
+        return {
+          bowHand: bones["R_hand_bind_jnt"].position.clone(),
+          stringHand: bones["L_hand_bind_jnt"].position.clone(),
+          shoulder: bones["R_upr_arm_bind_jnt"].position.clone(),
+          head: bones["head_bind_jnt"].position.clone(),
+        };
+      };
+
+      const ready = sample(0.08);
+      const nocked = sample(0.13);
+      const drawn = sample(0.46);
+
+      // The bow arm is up and extended within the opening frames and holds
+      // there, so the shot never drives the bow forward like a fist.
+      for (const pose of [ready, nocked, drawn]) {
+        expect(pose.bowHand.z).toBeGreaterThan(0.3);
+        expect(pose.bowHand.y).toBeGreaterThan(pose.shoulder.y - 0.1);
+        expect(pose.bowHand.distanceTo(pose.shoulder)).toBeGreaterThan(0.45);
+      }
+      // The string hand does the travelling: it starts on the bow, comes back
+      // well behind it and stays around jaw height, while the bow hand holds.
+      const stringPull = nocked.stringHand.z - drawn.stringHand.z;
+      expect(stringPull).toBeGreaterThan(0.25);
+      expect(drawn.bowHand.z - ready.bowHand.z).toBeLessThan(stringPull * 0.5);
+      expect(Math.abs(nocked.stringHand.z - nocked.bowHand.z)).toBeLessThan(0.12);
+      expect(drawn.stringHand.z).toBeLessThan(drawn.bowHand.z - 0.2);
+      expect(Math.abs(drawn.stringHand.y - drawn.head.y)).toBeLessThan(0.3);
+    }
+  });
+
+  it("braces the crossbow with both hands for every class", () => {
+    // A crossbow is held out on one line with the fore hand on the stock and the
+    // shot is a short kick, not a swing: the off hand used to sit folded at the
+    // chin and wave through a quarter of the body's height while the weapon hand
+    // held still, which read as firing it one-handed.
+    for (const classId of ["amazon", "assassin", "barbarian", "druid", "necromancer", "paladin", "sorceress"]) {
+      const { model, bones } = buildBiped();
+      const rig = buildCharacterRig(model, classId);
+      const sample = (fraction: number) => {
+        poseCharacterRig(rig, {
+          time: 0, walkPhase: 0, walk: 0, attackStyle: "crossbowShot",
+          attackTime: fraction * ATTACK_CLIP_INFO.crossbowShot.duration,
+          attackSide: -1, gait: gaitForClass(classId),
+        });
+        return {
+          weaponHand: bones["R_hand_bind_jnt"].position.clone(),
+          foreHand: bones["L_hand_bind_jnt"].position.clone(),
+          shoulder: bones["R_upr_arm_bind_jnt"].position.clone(),
+        };
+      };
+
+      const braced = [0.24, 0.36, 0.5, 0.7].map(sample);
+      const raised = sample(0.1);
+      const kick = sample(0.5);
+
+      // Both hands stay up on the stock and close together, so the crossbow is
+      // read as held in two hands for the whole beat.
+      for (const pose of braced) {
+        expect(pose.weaponHand.z).toBeGreaterThan(0.4);
+        expect(pose.foreHand.z).toBeGreaterThan(0.4);
+        expect(pose.weaponHand.y).toBeGreaterThan(pose.shoulder.y - 0.05);
+        expect(pose.foreHand.y).toBeGreaterThan(pose.shoulder.y - 0.05);
+        expect(Math.abs(pose.weaponHand.x - pose.foreHand.x)).toBeLessThan(0.12);
+        expect(Math.abs(pose.weaponHand.y - pose.foreHand.y)).toBeLessThan(0.12);
+        expect(Math.abs(pose.weaponHand.z - pose.foreHand.z)).toBeLessThan(0.15);
+      }
+      // The fore hand does not flap: it rides the stock instead of waving.
+      const foreHands = [raised, ...braced].map((pose) => pose.foreHand.y);
+      expect(Math.max(...foreHands) - Math.min(...foreHands)).toBeLessThan(0.12);
+      // And the weapon hand does not punch forward: the stock kicks back at most.
+      expect(kick.weaponHand.z - raised.weaponHand.z).toBeLessThan(0.08);
+    }
   });
 
   it("keeps a swing playing while a click destination is still pending", () => {
@@ -4728,6 +4882,37 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect((component as any).clickMoveTarget).toBe(far);
     expect(component.attackProjectiles).toHaveSize(0);
+  });
+
+  it("walks a clicked monster into the swing's own reach so the blow lands", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 100;
+    component.playerY = 100;
+    component.basicAttackSpell = null;
+    component.secondaryAttackSpell = null;
+    (component as any).attackCooldown = 0;
+    component.equipment.weapon = { id: "w1", name: "Short Sword", baseName: "Short Sword", slot: "weapon", stats: {} } as any;
+    const monster = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 260, y: 100,
+      hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 0,
+    } as any;
+    component.enemies = [monster];
+    (component as any).heldAttackTarget = { enemy: monster, hand: "basic" };
+    (component as any).clickMoveTarget = monster;
+    const hit = spyOn(component as any, "dealMeleeDamage").and.callThrough();
+
+    for (let frame = 0; frame < 120 && !hit.calls.any(); frame += 1) {
+      component.movePlayer(16);
+      (component as any).updateBasicAttack();
+    }
+
+    // The walk stopped inside the swing's own gate (monster body + hand reach)
+    // and the swing that followed was a real blow rather than a whiff from a
+    // step outside the hero's own range.
+    const distance = Math.hypot(monster.x - component.playerX, monster.y - component.playerY);
+    expect(distance).toBeLessThanOrEqual(monster.r + 28);
+    expect(hit).toHaveBeenCalled();
   });
 
   it("casts the held right hand's spell at the monster it named", () => {
@@ -17364,14 +17549,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // spent. Tracking by name keeps one element per skill.
     expect(component.trackBySkillName(0, { name: "Fire Bolt" })).toBe("Fire Bolt");
     expect(component.trackBySkillName(4, { name: "Ice Bolt" })).toBe("Ice Bolt");
-  });
-
-  it("shows the points spent in the socket badge once a skill is learned", () => {
-    component.skillLevels = {};
-    expect(component.skillSocketBadge("Fire Bolt", 1)).toBe("1");
-    expect(component.skillSocketBadge("Frozen Orb", 30)).toBe("30");
-    component.skillLevels = { "Fire Bolt": 3 };
-    expect(component.skillSocketBadge("Fire Bolt", 1)).toBe("3");
   });
 
   it("tracks skill tree tabs by name so redraws reuse their buttons", () => {

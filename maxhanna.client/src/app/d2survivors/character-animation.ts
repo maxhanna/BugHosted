@@ -136,10 +136,11 @@ export const ATTACK_CLIP_INFO: Record<AttackAnimationStyle, AttackClipInfo> = {
   swordSlash: { duration: 0.46, trail: "#efe2c0", trailArc: 2.4 },
   axeChop: { duration: 0.64, trail: "#ffcf83", trailArc: 1.5 },
   daggerStab: { duration: 0.34, trail: "#cfe8ff", trailArc: 0.7 },
-  // A shot carries no weapon trail: the white arc a swing sweeps from the hand
-  // is what made a bow look like it was being used as a club.
+  // A shot carries no weapon trail: the arc a swing sweeps from the hand is what
+  // made a bow look like it was being used as a club, and a crossbow that lands a
+  // melee impact spark in front of the hero reads as a swing too.
   bowShot: { duration: 0.52 },
-  crossbowShot: { duration: 0.48, trail: "#cfd9e8", trailArc: 0.5 },
+  crossbowShot: { duration: 0.48 },
   // Matches the D2R barbarian leap states: wind-up, a long airborne beat and a
   // planted landing. The actual air height is driven by the arena, not the clip.
   leap: { duration: 1.02 },
@@ -527,25 +528,28 @@ const ATTACK_CLIPS: Record<AttackAnimationStyle, ClipKey[]> = {
     key(0.84, arm(30, -50, 46), arm(18, -56, 50), { chestYaw: 4 }),
     key(1, arm(16, -52, 50), arm(14, -56, 54), {}),
   ],
-  // Drawing a bow, not throwing a punch with one. Both hands are already up on
-  // the shot line when the clip starts, the bow arm locks out and holds while
-  // the string hand comes back to the jaw and the chest turns side-on, then the
-  // string hand snaps away on release. The old clip drove the bow arm straight
-  // out of a fist cocked at the ribs, which read as a jab with a stick in it.
+  // Drawing a bow, not throwing a punch with one. The bow arm is already out on
+  // the shot line on the first frame and stays there — it only takes the recoil
+  // on release — while the whole motion is the string hand coming back to the
+  // jaw and snapping away again. The old clip started from a fist cocked at the
+  // ribs and drove the bow forward, which read as a jab with a stick in it: a
+  // hero with a wide stance (a barbarian's shoulders sit low and far apart) got
+  // a big enough extension out of that thrust to look like a punch.
   bowShot: [
-    key(0, arm(10, -10, 46), arm(12, -22, 78), { chestYaw: -16, headYaw: 8, frontLeg: 8, backLeg: -8, frontKnee: 10 }),
+    // Ready: bow up, string hand at the bow, weight already shifting back.
+    key(0, arm(12, 6, 12), arm(14, 0, 88), { chestYaw: -18, pelvisYaw: -8, spineYaw: -4, headYaw: 12, headPitch: -2, frontLeg: 8, backLeg: -8, frontKnee: 10, backKnee: 6 }),
     // Nocking: the string hand meets the bow and the weight moves to the back foot.
-    key(0.13, arm(12, 6, 18), arm(8, -4, 100), { chestYaw: -30, pelvisYaw: -14, spineYaw: -6, headYaw: 22, chestPitch: -3, lunge: -0.03, frontLeg: 14, backLeg: -14, frontKnee: 17, backKnee: 10 }),
+    key(0.13, arm(12, 6, 10), arm(6, -20, 62), { chestYaw: -30, pelvisYaw: -14, spineYaw: -6, headYaw: 22, chestPitch: -3, lunge: -0.03, frontLeg: 14, backLeg: -14, frontKnee: 17, backKnee: 10 }),
     // Full draw: string hand at the jaw, drawing elbow high behind the shoulder,
     // chest side-on with the head still on the target.
-    key(0.36, arm(14, 8, 8), arm(-40, 15, 152), { chestYaw: -40, pelvisYaw: -20, spineYaw: -9, headYaw: 28, chestPitch: -5, crouch: -0.01, lunge: -0.05, frontLeg: 20, backLeg: -18, frontKnee: 26, backKnee: 16 }),
+    key(0.36, arm(13, 7, 8), arm(-40, 15, 152), { chestYaw: -40, pelvisYaw: -20, spineYaw: -9, headYaw: 28, chestPitch: -5, crouch: -0.01, lunge: -0.05, frontLeg: 20, backLeg: -18, frontKnee: 26, backKnee: 16 }),
     // Hold: an archer aims. Releasing on the same frame as the peak draw reads
     // as a twitch instead of a shot.
-    key(0.46, arm(14, 9, 6), arm(-46, 17, 158), { chestYaw: -42, pelvisYaw: -21, spineYaw: -10, headYaw: 30, chestPitch: -5, crouch: -0.01, lunge: -0.05, frontLeg: 21, backLeg: -19, frontKnee: 27, backKnee: 16 }),
+    key(0.46, arm(13, 8, 6), arm(-46, 17, 158), { chestYaw: -42, pelvisYaw: -21, spineYaw: -10, headYaw: 30, chestPitch: -5, crouch: -0.01, lunge: -0.05, frontLeg: 21, backLeg: -19, frontKnee: 27, backKnee: 16 }),
     // Release: the string hand flies back open and the bow arm takes the recoil.
-    key(0.57, arm(16, 4, 18), arm(-62, 6, 96), { chestYaw: -26, pelvisYaw: -12, spineYaw: -5, headYaw: 20, lunge: -0.02, frontLeg: 14, backLeg: -14, frontKnee: 18, backKnee: 10 }),
+    key(0.57, arm(15, 3, 16), arm(-62, 6, 96), { chestYaw: -26, pelvisYaw: -12, spineYaw: -5, headYaw: 20, lunge: -0.02, frontLeg: 14, backLeg: -14, frontKnee: 18, backKnee: 10 }),
     // Follow-through: the draw hand settles behind the shoulder, the bow drops.
-    key(0.76, arm(14, -14, 26), arm(-30, -26, 74), { chestYaw: -10, pelvisYaw: -4, headYaw: 8, frontLeg: 6, backLeg: -6, frontKnee: 8 }),
+    key(0.76, arm(13, -14, 24), arm(-30, -26, 74), { chestYaw: -10, pelvisYaw: -4, headYaw: 8, frontLeg: 6, backLeg: -6, frontKnee: 8 }),
     key(1, arm(10, -10, 46), arm(12, -22, 78), { chestYaw: -4, headYaw: 2 }),
   ],
   leap: [
@@ -558,12 +562,22 @@ const ATTACK_CLIPS: Record<AttackAnimationStyle, ClipKey[]> = {
     key(0.9, arm(20, -44, 54), arm(18, -46, 68), { chestPitch: 4, crouch: -0.03, frontLeg: 14, backLeg: -10, frontKnee: 28, backKnee: 18 }),
     key(1, arm(24, -48, 52), arm(20, -50, 64), {}),
   ],
+  // A crossbow is braced, not drawn: both hands go out on the same line, the
+  // fore hand reaching across to meet the weapon hand, and the shot is a short
+  // kick into the chest rather than a swing or a pull. The old clip left the
+  // off hand folded at the chin, so it waved through a quarter of the body's
+  // height while the bow hand held still: a crossbow fired one-handed with a
+  // loose fist in front of the face.
   crossbowShot: [
-    key(0, arm(6, -14, 18), arm(10, -20, 46), { chestYaw: -2 }),
-    key(0.24, arm(2, 2, 6), arm(4, -4, 74), { chestYaw: -14, pelvisYaw: -6, frontLeg: 8, backLeg: -8, frontKnee: 12 }),
-    key(0.36, arm(0, 6, 2), arm(2, 2, 66), { chestYaw: -18, chestPitch: -6, crouch: 0.01, frontLeg: 8, backLeg: -8, frontKnee: 12 }),
-    key(0.5, arm(4, -4, 14), arm(6, -12, 54), { chestYaw: -8, chestPitch: 4 }),
-    key(1, arm(6, -14, 18), arm(10, -20, 46), {}),
+    // Raising the stock: both hands are already coming onto it.
+    key(0, arm(2, 0, 14), arm(-24, 0, 26), { chestYaw: -6, headYaw: 4, frontLeg: 6, backLeg: -6, frontKnee: 8, backKnee: 4 }),
+    // Braced: the stock is up and level, both hands on it, weight on the back foot.
+    key(0.24, arm(0, 5, 4), arm(-30, 3, 10), { chestYaw: -14, pelvisYaw: -6, chestPitch: -3, frontLeg: 8, backLeg: -8, frontKnee: 12 }),
+    // Loose: the bolt is away. The chest rocks back over the braced feet.
+    key(0.36, arm(0, 7, 2), arm(-30, 5, 8), { chestYaw: -18, chestPitch: -6, crouch: 0.01, frontLeg: 8, backLeg: -8, frontKnee: 12 }),
+    // Kick: the stock comes back into the chest and starts to drop.
+    key(0.5, arm(2, 0, 12), arm(-26, -2, 18), { chestYaw: -8, chestPitch: 4, lunge: -0.02 }),
+    key(1, arm(2, 0, 14), arm(-24, 0, 26), {}),
   ],
   weaponThrow: [
     key(0, arm(20, -46, 54), arm(16, -54, 44), { chestYaw: -8 }),
@@ -1650,12 +1664,19 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
     ? Math.max(0, Math.min(1, state.attackTime / ATTACK_CLIP_INFO[state.attackStyle].duration))
     : 0;
   const sampled = clip && attackActive ? sampleClip(clip, rawProgress) : undefined;
-  // The leap is a full-body move, so it holds its pose through the airborne beat
-  // instead of fading the arms and legs out halfway like a weapon swing.
+  // A shot opens from the archer's own ready pose: the bow is already up on the
+  // first frames and only the string hand travels. The generic sine held every
+  // early key at half weight, so the hero first hung their arms and then threw
+  // the bow forward, which is what made a shot look like a punch.
+  const isShot = state.attackStyle === "bowShot" || state.attackStyle === "crossbowShot";
   const strike = sampled
     ? state.attackStyle === "leap"
+      // The leap is a full-body move, so it holds its pose through the airborne
+      // beat instead of fading the arms and legs out halfway like a swing.
       ? Math.min(1, Math.sin(Math.PI * rawProgress) * 2.4)
-      : Math.sin(Math.PI * Math.min(1, rawProgress * 1.15))
+      : isShot
+        ? Math.min(1, rawProgress * 10, (1 - rawProgress) * 10)
+        : Math.sin(Math.PI * Math.min(1, rawProgress * 1.15))
     : 0;
 
   const orientations = new Map<RigJoint, THREE.Quaternion>();

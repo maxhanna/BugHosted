@@ -9605,6 +9605,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     animation: string; facingX: number; facingY: number; attack: number;
   }>();
   private coopAnnouncedMonsters = new Set<number>();
+  /** Host: the next roster tick re-sends every living monster, not just new ones. */
+  private coopForceMonsterRoster = false;
   private coopAnnouncedLoot = new Set<string>();
   private readonly itemDropArt = new Map<string, HTMLImageElement>();
   private readonly itemDropAnimationArt = new Map<string, HTMLImageElement>();
@@ -12347,15 +12349,6 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    */
   trackByAttributeKey(_index: number, attribute: { key: string }): string {
     return attribute.key;
-  }
-
-  /**
-   * The socket's corner badge: the points spent once the skill is learned,
-   * otherwise the character level that unlocks it.
-   */
-  skillSocketBadge(name: string, unlockLevel: number): string {
-    const rank = this.getSkillLevel(name);
-    return `${rank > 0 ? rank : unlockLevel}`;
   }
 
   trackBySectionName(_index: number, section: { name: string }): string {
@@ -16641,7 +16634,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         } else {
           const dealt = damage * this.enemyResistanceMultiplier(nearest, this.damageTypeForSkill(skill));
           if (dealt > 0) {
-            nearest.hp -= dealt;
+            this.damageCoopMonster(nearest, dealt);
             this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(dealt), color: attack.color, life: 0.8 });
           }
         }
@@ -18306,9 +18299,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (spellReach > 0) return spellReach - 8;
     }
     const rangedRange = this.rangedBasicAttackRange;
-    // The walk stops exactly at the weapon's sub-tile reach, so the swing that
-    // follows is inside range on its action frame.
-    return rangedRange > 0 ? rangedRange - 8 : this.meleeReachAgainst(target);
+    // The walk stops a little inside the distance the swing itself is gated on,
+    // so the blow that follows on the arrival frame connects. The sub-tile reach
+    // is longer than the swing, and stopping there left the hero just out of range.
+    return rangedRange > 0 ? rangedRange - 8 : this.basicMeleeSwingReach(target) - 4;
   }
 
   /**
@@ -18861,7 +18855,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return this.bowWeaponEquipped ? this.bowWeaponRange
       : this.thrownWeaponKind ? this.thrownWeaponRange
-        : this.meleeReachAgainst(enemy);
+        // A bare weapon lands on the swing's own gate, not the longer sub-tile
+        // reach: the held order must start swinging where the blow connects.
+        : enemy ? this.basicMeleeSwingReach(enemy) : this.meleeReachAgainst();
   }
 
   /**
@@ -19011,14 +19007,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const clickedDistance = clicked ? Math.hypot(clicked.x - this.playerX, clicked.y - this.playerY) : Number.POSITIVE_INFINITY;
     const rangedRange = this.rangedBasicAttackRange;
     const clickedInRange = !!clicked && clicked.hp > 0 && !clicked.summonType
-      && clickedDistance <= (rangedRange > 0 ? rangedRange : clicked.r + 28);
+      && clickedDistance <= (rangedRange > 0 ? rangedRange : this.basicMeleeSwingReach(clicked));
     const thrownWeapon = this.thrownWeaponKind;
     // A javelin is a melee weapon as well as a thrown one. If anything is
     // already in thrust range, hit it instead of throwing at a clicked target.
     // Otherwise the clicked enemy wins, and with no click the nearest enemy is
     // used. Bows skip this branch and keep firing at the selected target.
     const nearestDistance = Math.hypot(nearest.x - this.playerX, nearest.y - this.playerY);
-    const meleeTarget = thrownWeapon === "javelin" && nearestDistance <= nearest.r + 28 ? nearest : undefined;
+    const meleeTarget = thrownWeapon === "javelin" && nearestDistance <= this.basicMeleeSwingReach(nearest) ? nearest : undefined;
     const target = meleeTarget ?? (clickedInRange && clicked ? clicked : nearest);
 
     const attack = this.basicAttackForClass(this.selectedClass);
@@ -19035,7 +19031,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         this.attackCooldown = Math.min(0.12, this.basicAttackCooldown);
         return false;
       }
-      if (thrownWeapon === "javelin" && distance <= target.r + 28) {
+      if (thrownWeapon === "javelin" && distance <= this.basicMeleeSwingReach(target)) {
         // A javelin is still a spear up close: jab with it instead of throwing
         // from point-blank range.
         const javelinDealt = this.dealMeleeDamage(target, meleeDamage);
@@ -19059,7 +19055,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
       return true;
     }
-    if (distance <= target.r + 28) {
+    if (distance <= this.basicMeleeSwingReach(target)) {
       if (this.boneWallStopsMeleeSwing(target.x, target.y, meleeDamage)) return false;
       if (this.druidForm) this.druidFormAttackTime = this.druidForm === "werebear" ? 0.56 : 0.38;
       const meleeDealt = this.dealMeleeDamage(target, meleeDamage);
@@ -19269,7 +19265,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     let landed = false;
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, BASIC_ATTACK_MELEE_REACH + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
-      if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > enemy.r + BASIC_ATTACK_MELEE_REACH) continue;
+      if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > this.basicMeleeSwingReach(enemy)) continue;
       const damage = meleeDamage * this.enemyTypeDamageMultiplier(enemy);
       if (this.boneWallStopsMeleeSwing(enemy.x, enemy.y, damage)) return;
       const swingDealt = this.dealMeleeDamage(enemy, damage);
@@ -19578,8 +19574,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // each element landing against its own resistance.
     this.applyOffensiveAuraAttackDamage(enemy);
     if (!(dealt > 0)) return 0;
-    enemy.hp -= dealt;
-    this.coopReportDamage(enemy, dealt);
+    this.damageCoopMonster(enemy, dealt);
     this.applyMeleeLeech(dealt);
     return dealt;
   }
@@ -19633,6 +19628,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private meleeReachAgainst(enemy?: Enemy): number {
     const monsterSize = enemy ? this.enemyBodySize(enemy) : 2;
     return (PLAYER_BODY_SIZE + monsterSize + this.weaponRangeAdder()) * SUB_TILE_WORLD_SIZE;
+  }
+
+  /**
+   * The distance a plain weapon swing actually lands from, centre to centre: the
+   * monster's body plus the hand's own reach. `performWeaponAttack` gates every
+   * melee swing on exactly this, so a click-to-attack walk (and a held order) has
+   * to stop inside it. Stopping at the longer D2 sub-tile reach above parked the
+   * hero a step outside their own swing: the chase ended and no blow ever landed.
+   */
+  private basicMeleeSwingReach(enemy: Enemy): number {
+    return enemy.r + BASIC_ATTACK_MELEE_REACH;
   }
 
   /** A monster's level: the area's, with D2's champion and boss bonuses. */
@@ -19800,8 +19806,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         damage *= BAAL_EFFIGY_DAMAGE_MULTIPLIER;
         original.hp = Math.max(0, original.hp - damage);
         enemy.hp = Math.max(0, original.hp / original.maxHp * enemy.maxHp);
+        // The effigy's whole hit is the host's to forward to the real Baal.
+        this.coopReportDamage(enemy, damage);
       } else {
-        enemy.hp -= damage;
+        this.damageCoopMonster(enemy, damage);
       }
       if (damage > 0) this.applyMeleeLeech(damage * meleeShare);
       if (enemy.hp > 0) {
@@ -20138,7 +20146,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           this.playProjectileImpactSound(projectile);
           const dealt = projectile.damage * this.enemyResistanceMultiplier(hit, this.damageTypeForProjectile(projectile));
           if (dealt > 0) {
-            hit.hp -= dealt;
+            this.damageCoopMonster(hit, dealt);
             this.floatingTexts.push({ x: hit.x, y: hit.y - hit.r - 8, text: this.floatingDamageText(dealt), color: projectile.color, life: 0.65 });
           }
           projectile.life = 0;
@@ -20347,7 +20355,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
             if (!delayed && !volleyBlocked && dealt > 0) {
               if (missileNextDelay > 0) target.nextDelayUntil = this.runTime + missileNextDelay;
               if (projectile.volleyId !== undefined) this.markVolleyHit(projectile.volleyId, target);
-              target.hp -= dealt;
+              this.damageCoopMonster(target, dealt);
               this.floatingTexts.push({ x: target.x, y: target.y - target.r - 8, text: this.floatingDamageText(dealt), color: projectile.color, life: 0.65 });
             }
           }
@@ -27160,12 +27168,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.endRun(false);
     }
     const keepEnemies = this.playerHp > 0;
+    // A guest's kill of a shared monster is provisional: the host owns the
+    // zone's health and its removal is what takes the body off every screen.
+    // The local body waits at zero life instead of vanishing here, so a blow the
+    // host never heard cannot leave one screen short of a monster the others
+    // still have walking around.
+    const sharedOnGuest = !this.coopIsHost && !!this.coopZone;
     let liveEnemies = 0;
     for (const enemy of this.enemies) {
       // A slain golem or pet leaves the body its sheet's death block draws; the
       // kill loop above skips summons, so this is where their fall is recorded.
       if (enemy.summonType && enemy.hp <= 0) this.recordSummonDeath(enemy);
-      if (keepEnemies && enemy.hp > 0) this.enemies[liveEnemies++] = enemy;
+      const awaitingRemoval = sharedOnGuest && enemy.coopId !== undefined;
+      if (keepEnemies && (enemy.hp > 0 || awaitingRemoval)) this.enemies[liveEnemies++] = enemy;
     }
     this.enemies.length = liveEnemies;
   }
@@ -29560,8 +29575,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (this.isEnemyImmuneTo(enemy, "lightning")) continue;
       const damage = enemy.hp * STATIC_FIELD_HEALTH_FRACTION;
       if (!(damage > 0)) continue;
-      enemy.hp -= damage;
-      this.coopReportDamage(enemy, damage);
+      this.damageCoopMonster(enemy, damage);
       enemy.staticFieldRemaining = STATIC_FIELD_EFFECT_SECONDS;
       if (this.floatingTexts.length < 64) {
         this.floatingTexts.push({
@@ -35625,9 +35639,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.coopRosterAcc += dt;
     if (this.coopRosterAcc < COOP_ROSTER_REFRESH_MS) return;
     this.coopRosterAcc = 0;
-    // The next sync tick sees nothing as announced and sends the whole roster;
-    // guests apply it idempotently, so this only adds what they were missing.
-    this.coopAnnouncedMonsters.clear();
+    // The next sync tick sends the whole roster again; guests apply it
+    // idempotently, so this only adds what they were missing. The announced set
+    // is kept, because it is what the removal pass diffs against.
+    this.coopForceMonsterRoster = true;
   }
 
   /**
@@ -35660,6 +35675,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   /** Host: report the zone's monsters to the hub, which hands them to everyone. */
   private coopAnnounceMonsters(): void {
     if (!this.coopIsHost || !this.coopZone) return;
+    // A forced send repeats the roster without forgetting which ids the guests
+    // already know: that set is also what tells a monster that died apart from
+    // one that was never announced, so clearing it lost the removal.
+    const full = this.coopForceMonsterRoster;
+    this.coopForceMonsterRoster = false;
     const live = new Set<number>();
     const spawned: CoopMonsterSpawn[] = [];
     const poses: CoopMonsterPose[] = [];
@@ -35680,7 +35700,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         facingY: enemy.facingY ?? 1,
         attack: enemy.attackAnimationTime ?? 0,
       });
-      if (this.coopAnnouncedMonsters.has(enemy.coopId)) continue;
+      if (!full && this.coopAnnouncedMonsters.has(enemy.coopId)) continue;
       this.coopAnnouncedMonsters.add(enemy.coopId);
       spawned.push({
         id: enemy.coopId,
@@ -36175,7 +36195,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    *  position immediately; guests apply the spawns idempotently. */
   private coopHandleResyncRequest(): void {
     if (!this.coopIsHost || !this.coopZone) return;
-    this.coopAnnouncedMonsters.clear();
+    this.coopForceMonsterRoster = true;
     this.coopAnnounceMonsters();
   }
 
@@ -36205,6 +36225,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private coopReportDamage(enemy: Enemy, amount: number): void {
     if (this.coopIsHost || !this.coopZone || enemy.coopId === undefined || !(amount > 0)) return;
     this.coopService.damageMonster(this.coopZone, enemy.coopId, amount);
+  }
+
+  /**
+   * Takes life off a monster and tells the zone's host about it, which is the
+   * only way a guest's blow reaches the authority that owns the monster's
+   * health. A hit that skipped that report left the monster alive on the host's
+   * screen while this one already showed it dead, so the death never spread to
+   * the rest of the zone. Every monster hit goes through here.
+   */
+  private damageCoopMonster(enemy: Enemy, amount: number): void {
+    if (!(amount > 0)) return;
+    enemy.hp -= amount;
+    this.coopReportDamage(enemy, amount);
   }
 
   private coopApplyRemoteLoot(drops: CoopLootAdd[]): void {
@@ -39302,8 +39335,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const dealt = totalDamage * percentFor(damageType as "fire" | "cold" | "lightning") / 100
         * this.enemyResistanceMultiplier(enemy, damageType);
       if (!(dealt > 0)) continue;
-      enemy.hp -= dealt;
-      this.coopReportDamage(enemy, dealt);
+      this.damageCoopMonster(enemy, dealt);
       appliedDamage += dealt;
     }
     const coldSeconds = 1.2 + (rank - 1) * 0.6;
