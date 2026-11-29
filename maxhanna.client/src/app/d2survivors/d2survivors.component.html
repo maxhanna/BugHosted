@@ -254,7 +254,8 @@
             <div class="d2s-menu-hero-error" *ngIf="menuHeroLoadError">Hero model unavailable</div>
           </div>
           <div class="d2s-hero-plaque">
-            <span class="d2s-class-gem large" [attr.data-initial]="selectedClassName.charAt(0)"></span>
+            <img class="d2s-hero-plaque-portrait" [src]="coopPortraitPath(selectedClass)"
+              [alt]="selectedClassName + ' portrait'" />
             <div>
               <small>YOUR DESTINY</small><strong>{{ selectedClassName }}</strong><span>{{ selectedClassDescription }}</span>
               <div class="d2s-menu-hero-loadout" *ngIf="menuHeroLoadoutGear.length" aria-label="Equipped weapon and armor">

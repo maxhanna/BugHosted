@@ -950,6 +950,14 @@
 .d2s-class-gem::after { content: attr(data-initial); transform: rotate(-45deg); color: #f4d99e; font: 12px Georgia, serif; }
 .d2s-class-gem.large { flex-basis: 36px; width: 36px; height: 36px; }
 .d2s-class-gem.large::after { font-size: 15px; }
+/* The class portrait already carries its own gold frame. */
+.d2s-hero-plaque-portrait {
+  display: block;
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  object-fit: cover;
+}
 .d2s-hero-plaque > div {
   display: grid;
   gap: 2px;
@@ -1692,41 +1700,21 @@
 .d2s-skill-tree-sockets { position: absolute; inset: 0; z-index: 1; }
 .d2s-tree-skill { position: absolute; z-index: 2; display: grid; width: 29%; height: 14.2%; place-items: center; gap: 1px; transform: translate(-50%, -50%); border: 1px solid transparent; background: none; box-sizing: border-box; overflow: hidden; }
 .d2s-tree-skill strong, .d2s-tree-skill small { display: none; }
-.d2s-tree-skill:hover, .d2s-tree-skill:focus-within {
-  z-index: 4;
-  align-content: center;
-  padding: 3px 4px 3px 15.6cqw;
-  border-color: #4a3c2b;
-  background: rgba(12, 10, 9, .94);
-  box-shadow: 0 3px 12px #000d;
-}
-.d2s-tree-skill:hover strong, .d2s-tree-skill:hover small,
-.d2s-tree-skill:focus-within strong, .d2s-tree-skill:focus-within small { display: block; }
+/* Hovering only brings up the tooltip: the node itself stays the icon, with
+   its rank and level badge left where they sit. */
+.d2s-tree-skill:hover, .d2s-tree-skill:focus-within { z-index: 4; }
 .d2s-tree-skill-art { box-sizing: border-box; width: 15cqw; height: 15cqw; border: 1px solid #5a4327; box-shadow: 0 1px 4px #000b; object-fit: cover; }
-.d2s-tree-skill:hover .d2s-tree-skill-art,
-.d2s-tree-skill:focus-within .d2s-tree-skill-art {
-  position: absolute;
-  top: 50%;
-  left: 4px;
-  width: 12.6cqw;
-  height: 12.6cqw;
-  transform: translateY(-50%);
-}
 .d2s-tree-skill.learned .d2s-tree-skill-art { border-color: #9b773b; filter: brightness(1.12); box-shadow: 0 0 8px #d6a44d4d, 0 1px 4px #000b; }
 .d2s-tree-skill.available .d2s-tree-skill-art { border-color: #60824f; filter: saturate(1.08) brightness(1.05); }
 .d2s-tree-skill.locked .d2s-tree-skill-art { filter: grayscale(.55) brightness(.65); }
 .d2s-tree-skill strong { color: #c5b48e; font: 9px/1.15 Georgia, serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .d2s-tree-skill small { color: #837862; font: 7.5px/1.2 Georgia, serif; }
-.d2s-tree-skill:hover small:last-child, .d2s-tree-skill:focus-within small:last-child { display: -webkit-box; line-clamp: 2; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.d2s-tree-skill.learned:hover, .d2s-tree-skill.learned:focus-within { border-color: #9b773b; background: linear-gradient(120deg, #302719f2, #191512f2); }
 .d2s-tree-skill.learned strong,.d2s-tree-skill.learned small { color: #ead59c; }
-.d2s-tree-skill.available:hover, .d2s-tree-skill.available:focus-within { border-color: #60824f; background: linear-gradient(120deg, #1c291bf2, #151612f2); }
 .d2s-tree-skill.available strong { color: #d0efb8; }
 .d2s-tree-skill.available small { color: #a4c48d; }
 .d2s-tree-skill.locked { opacity: .82; }
-.d2s-tree-level { position: absolute; top: calc(50% - 6.7cqw); left: calc(50% + 3.2cqw); display: grid; width: 3.8cqw; height: 3.8cqw; place-items: center; border: 1px solid #6a5839; background: #0b0b0c; color: #dfc385; font: 2.05cqw ui-monospace, monospace; }
-.d2s-tree-skill:hover .d2s-tree-level,
-.d2s-tree-skill:focus-within .d2s-tree-level { top: 4px; left: 13.5cqw; }
+/* The unlock level is the tooltip's job; the socket shows only its icon. */
+.d2s-tree-level { display: none; }
 .d2s-tree-rank {
   position: absolute;
   left: 89.2%;
@@ -1741,12 +1729,13 @@
   text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 6px #0009;
   pointer-events: none;
 }
-.d2s-tree-skill:hover .d2s-tree-rank,
-.d2s-tree-skill:focus-within .d2s-tree-rank { display: none; }
 .d2s-tree-skill { cursor: help; }
 .d2s-tree-skill.spendable { cursor: pointer; }
 .d2s-tree-skill.spendable .d2s-tree-skill-art { border-color: #d0ab69; box-shadow: 0 0 9px #d6a44d55, 0 1px 4px #000b; }
-.d2s-tree-skill.spendable:hover, .d2s-tree-skill.spendable:focus-within { border-color: #f0ce83; }
+/* The only thing hovering changes is the icon's glow; the tooltip carries the
+   name, rank and reason. */
+.d2s-tree-skill:hover .d2s-tree-skill-art,
+.d2s-tree-skill:focus-within .d2s-tree-skill-art { border-color: #c8a563; box-shadow: 0 0 10px #d6a44dcc, 0 1px 4px #000b; }
 .d2s-skill-tooltip {
   position: fixed;
   z-index: 2147482000;
