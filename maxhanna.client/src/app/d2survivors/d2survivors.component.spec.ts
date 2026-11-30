@@ -20646,6 +20646,49 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(neededSettled).toBeTrue();
   });
 
+  it("keeps Gheed's sockets on an equipped item when the run is resumed", () => {
+    const coop = component as any;
+    component.selectedClass = "barbarian";
+    // A chosen hero stores their gear under their own id, not the class name.
+    coop.activeCharacterId = "hero-1";
+    const sword = {
+      id: "equip-sword",
+      name: "Broad Sword",
+      baseName: "Broad Sword",
+      rarity: "normal",
+      slot: "weapon",
+      desc: "A wide blade that cleaves through armor.",
+      stats: { damageMin: 5, damageMax: 10 },
+    } as any;
+    component.equipment.weapon = sword;
+    component.sanctuaryGold = 10_000;
+    component.playerGold = 10_000;
+    component.hasSavedRun = true;
+    component.runActive = false;
+    component.activeTab = "menu";
+    // The run the hero left to visit Gheed, saved before the drill was ordered.
+    coop.activeRunSnapshot = {
+      hasSavedRun: true,
+      runId: "run-1",
+      selectedClass: "barbarian",
+      playerLevel: 1,
+      equipment: { ...component.equipment, weapon: { ...sword } },
+      inventory: component.inventory,
+      beltSlots: component.beltSlots,
+    };
+
+    component.buySocketQuest(sword);
+    expect(sword.sockets).toBeGreaterThan(0);
+
+    coop.persistRunProgress(true);
+
+    expect(coop.characterProfiles["hero-1"]?.equipment.weapon?.sockets ?? 0).toBe(sword.sockets);
+    // This is the snapshot resumeRun() restores from, so the sockets have to be
+    // in it or the drill's work vanishes on the way back into the game.
+    const resumed = coop.getSavedRunWithCharacterProfile();
+    expect(resumed?.equipment.weapon?.sockets ?? 0).toBe(sword.sockets);
+  });
+
   it("names the act roster, its boss, the super uniques and the hero's summons as the gate's species", () => {
     const coop = component as any;
     component.currentAct = 1;

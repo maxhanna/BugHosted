@@ -8143,7 +8143,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private getSavedRunWithCharacterProfile(): D2SavedRun | null {
     const saved = this.savedRun;
     if (!saved || saved.selectedClass !== this.selectedClass) return saved;
-    const profile = this.characterProfiles[this.selectedClass];
+    // Gear and gold are stored under the hero, not the class: reading the class
+    // key here missed every game with a chosen character, so the run snapshot
+    // kept the gear it had before the shop (Gheed's sockets and imbues, bought
+    // items, stash moves) and resuming the run put the old item back on.
+    const profile = this.characterProfiles[this.characterProfileKey(this.selectedClass)];
     return profile ? {
       ...saved,
       playerGold: profile.gold,
