@@ -35,7 +35,7 @@ import { HYDRA_ART } from "./d2-hydra.generated";
 import { INFERNO_ART } from "./d2-inferno.generated";
 import { POISON_CLOUD_ART } from "./d2-poison-cloud.generated";
 import { getHelmetVisualForItem } from "./d2-helmet-visuals.generated";
-import { helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale } from "./d2-helmet-mount";
+import { browSeatLift, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale } from "./d2-helmet-mount";
 import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
 import type { D2WeaponVisual } from "./d2-weapon-visuals.generated";
 import { ASSASSIN_AURA_ART } from "./d2-assassin-auras.generated";
@@ -3474,9 +3474,6 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private forceMoveBuffer: { x: number; y: number } | null = null;
   /** The pointer over the battlefield, for casting at the cursor by hotkey. */
   private cursorWorldPoint: { x: number; y: number } | null = null;
-  /** The quick-cast hotkey being held, so it repeats at the skill's breakpoint. */
-  private quickCastHeldKey: number | null = null;
-  private quickCastRepeatAcc = 0;
   /** Which mouse button is down over the battlefield: 0 left, 2 right. */
   private heldMouseButton: 0 | 2 | null = null;
   /** A left press that started on bare floor keeps steering while it is held. */
@@ -5002,11 +4999,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     if (lit) {
+      // A rim of light on the stone, not a wash over it: the old halo reached
+      // past the braziers at nearly half opacity and read as a cyan blob on top
+      // of the waypoint art.
       const glowX = box.left + box.width / 2;
-      const glowY = box.top + box.height * 0.55;
-      const radius = box.width * (igniting ? 0.62 : 0.44 + 0.06 * pulse);
+      const glowY = box.top + box.height * 0.62;
+      const radius = box.width * (igniting ? 0.42 : 0.3 + 0.035 * pulse);
       const glow = ctx.createRadialGradient(glowX, glowY, 0, glowX, glowY, Math.max(1, radius));
-      const glowAlpha = igniting ? 0.55 : 0.28 + 0.12 * pulse;
+      const glowAlpha = igniting ? 0.28 : 0.12 + 0.05 * pulse;
       glow.addColorStop(0, `rgba(150, 215, 255, ${glowAlpha.toFixed(3)})`);
       glow.addColorStop(1, "rgba(90, 160, 255, 0)");
       ctx.fillStyle = glow;
@@ -5014,9 +5014,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ctx.ellipse(glowX, glowY, radius, radius * 0.5, 0, 0, Math.PI * 2);
       ctx.fill();
       const coreY = glowY - box.height * 0.2;
-      const coreRadius = box.width * (0.18 + 0.05 * pulse);
+      const coreRadius = box.width * (0.09 + 0.02 * pulse);
       const core = ctx.createRadialGradient(glowX, coreY, 0, glowX, coreY, Math.max(1, coreRadius));
-      core.addColorStop(0, `rgba(215, 240, 255, ${(0.16 + 0.14 * pulse).toFixed(3)})`);
+      core.addColorStop(0, `rgba(215, 240, 255, ${(0.06 + 0.05 * pulse).toFixed(3)})`);
       core.addColorStop(1, "rgba(170, 220, 255, 0)");
       ctx.fillStyle = core;
       ctx.beginPath();
@@ -11052,7 +11052,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       baseName: named.baseName,
       rarity,
       slot: named.slot as D2InventoryItem["slot"],
-      equipmentType: named.equipmentType as EquipmentType,
+      // A named jewel is born a jewel: the data says so, and this keeps a stale
+      // entry from making it a charm that can be worn instead of socketed.
+      equipmentType: isJewelBase(named.baseName) ? "jewel" : named.equipmentType as EquipmentType,
       ...(named.restrictedClass ? { restrictedClass: named.restrictedClass as D2ClassId } : {}),
       width: named.width,
       height: named.height,
@@ -11192,7 +11194,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           const distance = Math.hypot(world.x - this.playerX, world.y - this.playerY) || 1;
           this.playerFacingX = (world.x - this.playerX) / distance;
           this.playerFacingY = (world.y - this.playerY) / distance;
-                    this.clearClickMoveCommands();
+          this.clearClickMoveCommands();
+          // The order is gone, so the walk ends on this click: the cast that
+          // stops it used to be refused for the frame it still counted as
+          // moving, and the player had to click a second time to fire.
+          this.isPlayerMoving = false;
           if (this.secondaryAttackSpell && !event.shiftKey
             && this.attackSlotCastType("secondary") === "melee") {
             this.startClickGroundMove(world.x, world.y);
@@ -11230,6 +11236,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     event.preventDefault();
   }
   /**
+   * The game's right click is its own: over an item it equips, sockets or
+   * selects, and the item window that opens sits right under the pointer. None
+   * of that should bring up the browser's page menu, so the whole panel swallows
+   * it — except in the text fields, where the paste menu is still useful.
+   */
+  onGameContextMenu(event: MouseEvent): void {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+    event.preventDefault();
+  }
+  /**
    * Right-click on the battlefield: D2 casts the skill in the left slot — here the
    * assigned basic-attack spell, or the weapon attack — at the cursor. The press
    * never moves the hero, and a monster under the cursor takes the blow.
@@ -11261,6 +11278,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.playerFacingY = (world.y - this.playerY) / distance;
     }
     this.clearClickMoveCommands();
+    this.isPlayerMoving = false;
     if (this.secondaryAttackSpell && CORPSE_SKILLS.has(this.secondaryAttackSpell) && world) {
       this.castCorpseSkillAt(this.secondaryAttackSpell, world);
       return;
@@ -11471,6 +11489,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       text: heroes > 1 ? `+${taken} gold (${heroes} heroes)` : `+${taken} gold`,
       color: "#ffd45e", life: 1.4,
     });
+    // Gold reaching the purse rattles like a sale: a monster's pile being
+    // picked up is the same coins changing hands.
+    this.playGoldSound();
     this.persistRunProgress(true);
   }
   /** A neighbour picked up a pile in this area, so this hero was paid its cut. */
@@ -11479,6 +11500,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.playerGold = Math.min(1_000_000_000, this.playerGold + amount);
     this.sanctuaryGold = Math.min(1_000_000_000, this.sanctuaryGold + amount);
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: `+${amount} gold (shared)`, color: "#ffd45e", life: 1.4 });
+    this.playGoldSound();
     this.persistRunProgress(true);
   }
   private collectGroundPotion(drop: PotionDrop): void {
@@ -11495,6 +11517,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
   private collectGroundItem(drop: ItemDrop): void {
     if (!this.addInventoryItem(drop.item)) {
+      // The drop stays on the floor and the hero barks the class's own refusal,
+      // the same line a potion gets when there is nothing for it to heal.
+      this.speakHeroVoice("cant", false);
       if (!drop.notifiedFull) {
         this.floatingTexts.push({ x: drop.x, y: drop.y - 22, text: "PACK FULL", color: "#ffcf72", life: 1.8 });
         drop.notifiedFull = true;
@@ -12197,7 +12222,6 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.forceMoveHeld = false;
       this.forceMoveBuffer = null;
     }
-    if (key && /^f([1-8])$/.test(key)) this.quickCastHeldKey = null;
     if (key === "alt") this.altLootLabelsHeld = false;
   }
   @HostListener("window:blur")
@@ -12256,7 +12280,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (functionKey) {
       if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen) return;
       event.preventDefault();
-      this.handleAttackSlotKey(Number(functionKey[1]), event.shiftKey);
+      this.handleAttackSlotKey(Number(functionKey[1]));
       return;
     }
     if (key === "alt") {
@@ -15312,8 +15336,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
   get basicAttackPickerHint(): string {
     return this.basicAttackPickerSlot === "secondary"
-      ? "Casts the chosen spell when the right mouse button attacks. Press F1-F8 on a spell to bind it to that key; the key then casts it and leaves it on the right button."
-      : "Casts the chosen spell instead of the weapon attack whenever it is recharged and castable. Press F1-F8 on a spell to bind it to that key; the key then casts it and keeps it on the left button, and fills an empty right button so a right click casts it too.";
+      ? "Casts the chosen spell when the right mouse button attacks. Press F1-F8 on a spell to bind it to that key; the key then switches the right button to it, and the cast waits for your click."
+      : "Casts the chosen spell instead of the weapon attack whenever it is recharged and castable. Press F1-F8 on a spell to bind it to that key; the key then switches the left button to it without casting, and fills an empty right button so a right click casts it too.";
   }
   /** The spell the open picker would mark as selected. */
   get basicAttackPickerSelected(): string | null {
@@ -15382,9 +15406,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   /**
    * F1-F8. While the picker is open they bind the row the pointer is on, and the
    * hand that picker was assigning becomes the hand the key switches. With it
-   * closed they put that spell in its hand and cast it in the same press.
+   * closed the key only re-assigns the spell in that hand: the cast waits for
+   * the player's click, exactly as clicking the skill onto the button does.
    */
-  private handleAttackSlotKey(keyNumber: number, classic = false): void {
+  private handleAttackSlotKey(keyNumber: number): void {
     if (this.basicAttackPickerOpen) {
       const pointed = this.basicAttackPickerHoveredSkill;
       if (!pointed) return;
@@ -15397,76 +15422,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!bound) return;
     const hand = this.attackSlotHandForKey(keyNumber);
     const skill = bound === this.basicAttackName ? null : bound;
-    if (classic) {
-      this.equipAttackSlotSpell(hand, skill);
-      this.announceAttackSlot(`${skill ?? this.basicAttackName} on ${hand === "secondary" ? "right" : "left"} click`);
-      return;
-    }
-    this.quickCastHeldKey = keyNumber;
-    this.quickCastRepeatAcc = 0;
-    this.quickCastBoundSkill(skill, hand);
-  }
-  /**
-   * Swap the bound spell into its hand, then cast it from there. The switch is
-   * kept rather than handed back, so F1-F8 work like clicking the skill onto the
-   * button. A left-click style binding (the plain weapon attack) is a stand-still
-   * order at the cursor, the Shift flag D2R injects for those skills.
-   */
-  private quickCastBoundSkill(skill: string | null, hand: "basic" | "secondary" = "secondary"): void {
-    const point = this.cursorWorldPoint;
-    if (!point) return;
-    const distance = Math.hypot(point.x - this.playerX, point.y - this.playerY) || 1;
-    this.playerFacingX = (point.x - this.playerX) / distance;
-    this.playerFacingY = (point.y - this.playerY) / distance;
-    const walkTarget = this.clickGroundTarget
-      ? { x: this.clickGroundTarget.x, y: this.clickGroundTarget.y }
-      : null;
-    const walkPath = this.clickGroundPath.map((waypoint) => ({ x: waypoint.x, y: waypoint.y }));
-    this.clearClickMoveCommands();
-    if (this.equipAttackSlotSpell(hand, skill)) {
-      this.announceAttackSlot(`${skill ?? this.basicAttackName} on ${hand === "secondary" ? "right" : "left"} click`);
-    }
+    if (!this.equipAttackSlotSpell(hand, skill)) return;
+    this.announceAttackSlot(`${skill ?? this.basicAttackName} on ${hand === "secondary" ? "right" : "left"} click`);
+    // A left-hand key also fills an empty right button, so the mouse's spell
+    // button is not left swinging a weapon.
     if (skill && hand === "basic" && !this.secondaryAttackSpell) {
       this.equipAttackSlotSpell("secondary", skill);
     }
-    if (!skill) {
-      this.attackTowardPoint(point.x, point.y);
-      this.bufferForceMoveAfterCast();
-      return;
-    }
-    if (this.playerLeapRemaining > 0) return;
-    const fired = this.tryAttackSlotSpell(
-      hand,
-      this.hoveredEnemy ?? undefined,
-      this.hoveredEnemy ? undefined : point,
-    );
-    if (fired) {
-      this.bufferForceMoveAfterCast();
-      return;
-    }
-    if (walkTarget && !this.forceMoveHeld) {
-      this.clickGroundTarget = walkTarget;
-      this.clickGroundPath = walkPath;
-    }
-  }
-  /** Repeats a held quick cast at the skill's breakpoint, as D2R does. */
-  private repeatQuickCast(dt: number): void {
-    if (this.quickCastHeldKey === null) return;
-    this.quickCastRepeatAcc += dt;
-    if (this.quickCastRepeatAcc < 60) return;
-    this.quickCastRepeatAcc = 0;
-    const bound = this.attackSlotKeyBinds[this.quickCastHeldKey];
-    if (!bound) return;
-    this.quickCastBoundSkill(
-      bound === this.basicAttackName ? null : bound,
-      this.attackSlotHandForKey(this.quickCastHeldKey),
-    );
-  }
-  /** Stutter-step: a cast made while Force Move is held resumes the walk. */
-  private bufferForceMoveAfterCast(): void {
-    if (!this.forceMoveHeld) return;
-    const point = this.cursorWorldPoint;
-    if (point) this.forceMoveBuffer = { x: point.x, y: point.y };
   }
   /**
    * Force Move: a raw move to the cursor's sub-tile. Nothing under the pointer
@@ -16544,6 +16506,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       setTimeout(() => {
         this.loadingScreenActive = false;
         this.lastTime = performance.now();
+        // The gate is open, so the rest of the roster streams in behind it.
+        void this.startDeferredEnemySpriteLoads();
       }, remaining);
     });
   }
@@ -16560,6 +16524,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.assetsTotal += 3;
     const world = this.currentWorldEntry();
     if (world) this.ensureCampaignWorld(world);
+    // An act whose sheets were still deferred starts them now, rather than
+    // leaving the gate on a promise that nothing had begun.
+    this.startAreaEnemySpriteLoads();
     await Promise.all([
       this.withTimeout(preload, this.runWorldLoadTimeoutMs),
       this.counted(this.withTimeout(this.currentAreaEnemyArtReady(), this.runWorldLoadTimeoutMs)),
@@ -17125,12 +17092,21 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    * Each species' art from the request to the cleaned per-frame cels, so a
    * loading gate can wait on the sheets it will actually draw: a sheet that is
    * only downloaded still draws nothing, and waiting on every sheet in the game
-   * is what held a phone on the black cel.
+   * is what held a phone on the black cel. An entry exists for every species
+   * from the start; only the current area's downloads before the gate opens.
    */
   private readonly enemySpriteReady = new Map<EnemySpecies, Promise<void>>();
+  /** Resolves one species' entry once its sheet has been cut. */
+  private readonly settleEnemySprite = new Map<EnemySpecies, () => void>();
+  /** Species whose download has been asked for, so no pass asks twice. */
+  private readonly enemySpriteStarted = new Set<EnemySpecies>();
+  /** The sheet-cutting queue: one sheet at a time, in act order. */
+  private enemySpriteCutQueue: Promise<void> = Promise.resolve();
+  /** The whole roster in act order, for the pass that runs after the gate. */
+  private readonly enemySpriteActOrder: EnemySpecies[] = [];
+  private enemySpriteDeferredStarted = false;
   private loadEnemySprites(): void {
     const sentry = this.loadSentrySprite();
-    let prepareQueue: Promise<void> = Promise.resolve();
     const actOrder = new Map<EnemySpecies, number>();
     for (const act of CAMPAIGN_ACTS) {
       for (const species of [...act.enemies, act.boss, ...(act.bosses ?? [])]) {
@@ -17138,28 +17114,65 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
     const ordered = [...ENEMY_SPECIES].sort((a, b) => (actOrder.get(a) ?? 99) - (actOrder.get(b) ?? 99));
-    const loads: Array<Promise<void>> = [];
+    this.enemySpriteActOrder.splice(0, this.enemySpriteActOrder.length, ...ordered);
     for (const species of ordered) {
-      const source = new Image();
-      const loaded = new Promise<void>((resolve) => {
-        source.onload = () => {
-          prepareQueue = prepareQueue
-            .then(() => this.buildEnemySpriteSheet(species, source))
-            .catch((error: unknown) => {
-              console.warn(`Could not prepare enemy sprite sheet for ${species}`, error);
-            });
-          void prepareQueue.then(() => resolve());
-        };
-        source.onerror = () => {
-          console.warn(`Could not load enemy sprite asset: ${ENEMY_SPRITE_PATHS[species]}`);
-          resolve();
-        };
-      });
-      source.src = ENEMY_SPRITE_PATHS[species];
-      this.enemySpriteReady.set(species, loaded);
-      loads.push(loaded);
+      if (this.enemySpriteReady.has(species)) continue;
+      this.enemySpriteReady.set(species, new Promise<void>((resolve) => {
+        this.settleEnemySprite.set(species, resolve);
+      }));
     }
-    void Promise.all([sentry, ...loads]).then(() => prepareQueue.then(() => undefined));
+    // Page load asks for this area's sheets only. Downloading the whole roster
+    // here made it compete with the hero model and the act's map art, which is
+    // what stalled a phone on the loading cel.
+    const loads = this.startAreaEnemySpriteLoads();
+    void Promise.all([sentry, ...loads]).then(() => this.enemySpriteCutQueue);
+  }
+  /** Requests the sheets this area can draw, so the gate never waits on a deferred one. */
+  private startAreaEnemySpriteLoads(): Array<Promise<void>> {
+    return this.currentAreaEnemySpecies().map((species) => this.startEnemySpriteLoad(species));
+  }
+  /**
+   * Fetches one sheet, adds its cut to the act-ordered queue and resolves the
+   * species' entry. Asking twice is free: the second call returns the same
+   * promise without starting another download.
+   */
+  private startEnemySpriteLoad(species: EnemySpecies): Promise<void> {
+    if (this.enemySpriteStarted.has(species)) {
+      return this.enemySpriteReady.get(species) ?? Promise.resolve();
+    }
+    this.enemySpriteStarted.add(species);
+    const settle = (): void => this.settleEnemySprite.get(species)?.();
+    const source = new Image();
+    source.onload = () => {
+      this.enemySpriteCutQueue = this.enemySpriteCutQueue
+        .then(() => this.buildEnemySpriteSheet(species, source))
+        .catch((error: unknown) => {
+          console.warn(`Could not prepare enemy sprite sheet for ${species}`, error);
+        });
+      void this.enemySpriteCutQueue.then(settle);
+    };
+    source.onerror = () => {
+      console.warn(`Could not load enemy sprite asset: ${ENEMY_SPRITE_PATHS[species]}`);
+      settle();
+    };
+    source.src = ENEMY_SPRITE_PATHS[species];
+    return this.enemySpriteReady.get(species) ?? Promise.resolve();
+  }
+  /**
+   * The sheets no area has needed yet, fetched one at a time in act order once
+   * the gate has opened, so the first frames and the act's own art get the
+   * bandwidth to themselves.
+   */
+  private async startDeferredEnemySpriteLoads(): Promise<void> {
+    if (this.enemySpriteDeferredStarted) return;
+    this.enemySpriteDeferredStarted = true;
+    for (const species of this.enemySpriteActOrder) {
+      if (this.enemySpriteStarted.has(species)) continue;
+      await this.startEnemySpriteLoad(species);
+      // A turn of the event loop between sheets keeps the canvas work off the
+      // frames the player is now playing.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
   }
   /**
    * The species a run entering this act can actually meet: the act's roster, its
@@ -17183,9 +17196,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return [...species];
   }
   /**
-   * Resolves once the sheets this area can draw are cut. Every other sheet keeps
-   * loading in the background; none of them can appear before the hero arrives
-   * somewhere that spawns them.
+   * Resolves once the sheets this area can draw are cut. Every other sheet is
+   * deferred until the gate opens (then fetched in act order); none of them can
+   * appear before the hero arrives somewhere that spawns them.
    */
   private currentAreaEnemyArtReady(): Promise<void> {
     const waits: Array<Promise<void>> = [];
@@ -18297,6 +18310,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (this.playerLeapRemaining > 0) return false;
     const skill = slot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
     if (!skill || !this.canBasicAttackCastSpell(skill)) return false;
+    // activateOwnedSkill drops a cast outright while the hero is staggered,
+    // blocking, still carrying movement, or when the cast would do nothing.
+    // Reporting success there started the spell's cooldown for a spell that
+    // never left the hand, so the next press found it recharging and a single
+    // right-click looked lost.
+    if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0
+      || this.playerRunning || this.skillCastIsNoOp(skill) || !this.skillIsAffordable(skill)) return false;
     this.activateOwnedSkill(skill, preferred, groundPoint);
     const interval = this.getSkillCastInterval(skill);
     if (Number.isFinite(interval)) this.skillCastCooldowns[skill] = interval;
@@ -21377,7 +21397,6 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.attackCooldown = Math.max(0, this.attackCooldown - dt / 1000 * attackRate);
     this.playerAttackLockRemaining = Math.max(0, this.playerAttackLockRemaining - dt / 1000);
     this.consumeForceMoveBuffer();
-    this.repeatQuickCast(dt);
     if (this.equipmentStatTotal("freezeLengthReductionPercent") >= 100) this.playerChilledRemaining = 0;
     this.playerChilledRemaining = Math.max(0, this.playerChilledRemaining - dt / 1000);
     this.playerFrozenRemaining = Math.max(0, this.playerFrozenRemaining - dt / 1000);
@@ -36408,7 +36427,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         : 1;
       group.scale.setScalar(baseScale * fit);
       const headBindQuat = rig?.head?.bone === head ? rig.head.bindQuat : new THREE.Quaternion();
-      group.position.copy(helmetSeatOffset(visual, headBindQuat, helmetSeatScale(headFit, classScale[classId] ?? 1)));
+      const seatScale = helmetSeatScale(headFit, classScale[classId] ?? 1);
+      // Bands and the crown are seated on this class's own brow: a fixed lift is
+      // a constant height above the head bone, and the bone sits a different
+      // distance under the skull on each rig, which left the crown family over
+      // the eyes or down across the face.
+      const seatLift = visual.brow === undefined
+        ? visual.lift
+        : browSeatLift(classId, visual.brow, (bounds.min.y - center.y) * baseScale * fit, seatScale, visual.lift);
+      group.position.copy(helmetSeatOffset({ lift: seatLift, hair: visual.hair }, headBindQuat, seatScale));
       group.quaternion.copy(helmetMountQuaternion(headBindQuat, visual.rotation));
       head.add(group);
     }).catch((error: unknown) => {
@@ -38911,7 +38938,7 @@ function sanitizeCharacterProgress(value: unknown): D2CharacterProgress | undefi
     skillLevels,
   };
 }
-function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
+export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
   if (!isRecord(value) || typeof value["id"] !== "string" || typeof value["name"] !== "string" ||
       typeof value["desc"] !== "string" ||
       (value["rarity"] !== "normal" && value["rarity"] !== "magic" && value["rarity"] !== "rare"
@@ -39134,13 +39161,17 @@ function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       };
     }).filter((content): content is D2SocketedContent => !!content).slice(0, 6)
     : [];
+  // Older saves stored the named jewels as charms; their base says otherwise.
+  const jewelBase = isJewelBase(baseName);
   return withBaseRequirements({
     id: value["id"].slice(0, 100),
     name,
     ...(baseName ? { baseName } : {}),
     rarity: value["rarity"],
     slot: value["slot"],
-    ...(equipmentTypes.includes(value["equipmentType"] as EquipmentType) ? { equipmentType: value["equipmentType"] as EquipmentType } : {}),
+    ...(jewelBase
+      ? { equipmentType: "jewel" as EquipmentType }
+      : equipmentTypes.includes(value["equipmentType"] as EquipmentType) ? { equipmentType: value["equipmentType"] as EquipmentType } : {}),
     ...(!legacyBarbarianThrowingAxe && !unrestrictedGreatSword && !unrestrictedBattleAxe && isClassId(value["restrictedClass"]) ? { restrictedClass: value["restrictedClass"] } : {}),
     ...(typeof value["width"] === "number" && Number.isInteger(value["width"]) ? { width: Math.max(1, Math.min(2, value["width"])) } : {}),
     ...(typeof value["height"] === "number" && Number.isInteger(value["height"]) ? { height: Math.max(1, Math.min(4, value["height"])) } : {}),
@@ -39205,6 +39236,15 @@ function socketCountFromAffixes(lines: readonly string[] | undefined): number {
     if (match) return Math.max(0, Math.min(6, Number(match[1])));
   }
   return 0;
+}
+/**
+ * D2's jewel bases. misc.txt files them beside the charms, so a generated or
+ * stored item can carry equipmentType "charm"; a jewel is a socketable and must
+ * say so from the source, without anything downstream having to read its name.
+ */
+const JEWEL_BASE_NAMES: readonly string[] = ["jewel", "colossal jewel"];
+function isJewelBase(baseName: string | undefined): boolean {
+  return !!baseName && JEWEL_BASE_NAMES.includes(baseName.trim().toLowerCase());
 }
 function getEquipmentType(item: D2InventoryItem): EquipmentType {
   const name = `${item.baseName ?? ""} ${item.name}`.toLowerCase();

@@ -3,6 +3,7 @@ using FirebaseAdmin.Messaging;
 using maxhanna.Server.Controllers.DataContracts.Files;
 using maxhanna.Server.Controllers.DataContracts.Social;
 using maxhanna.Server.Controllers.DataContracts.Users;
+using maxhanna.Server.Services;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
 namespace maxhanna.Server.Controllers
@@ -1551,6 +1552,11 @@ namespace maxhanna.Server.Controllers
           : resolution == "approved"
             ? $"✅ Your moderator request for {scopeName} was approved — you're now a moderator!"
             : $"Your moderator request for {scopeName} was denied.";
+        // A new request belongs to the panel's review tab; an outcome belongs to
+        // the requester's own appeals tab. data.url follows the same link.
+        string link = resolution == "new"
+          ? $"{FirebaseNotificationService.SiteUrl}/Moderator?tab=appeals"
+          : $"{FirebaseNotificationService.SiteUrl}/Moderator?tab=myappeals";
         var message = new Message()
         {
           Notification = new FirebaseAdmin.Messaging.Notification()
@@ -1561,7 +1567,7 @@ namespace maxhanna.Server.Controllers
           },
           Data = new Dictionary<string, string>
           {
-            { "url", "https://bughosted.com" },
+            { "url", link },
             { "type", "moderator_request" },
             { "fromUserId", fromUserId.ToString() },
             { "topicId", topicId.ToString() },
@@ -1572,7 +1578,7 @@ namespace maxhanna.Server.Controllers
           // carries fcmOptions.link; data.url alone is never acted on.
           Webpush = new WebpushConfig
           {
-            FcmOptions = new WebpushFcmOptions { Link = "https://bughosted.com" }
+            FcmOptions = new WebpushFcmOptions { Link = link }
           },
           Topic = $"notification{userId}"
         };

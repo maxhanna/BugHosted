@@ -1557,6 +1557,21 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
         } else if (this.router.url.toLowerCase().includes("conversion")) {
           this.checkAndClearRouterOutlet();
           this.createComponent("Conversion");
+        } else if (this.router.url.toLowerCase().includes("moderator")) {
+          // Push and notification links: /Moderator?tab=myappeals opens the
+          // requester's appeals, /Moderator?tab=appeals the review queue.
+          this.checkAndClearRouterOutlet();
+          const tab = new URLSearchParams(
+            this.router.url.split("?")[1] ?? "",
+          ).get("tab") ?? undefined;
+          this.angLocation.replaceState(this.router.url.split("?")[0]);
+          this.createComponent("Moderator", { initialTab: tab });
+        } else if (this.router.url.toLowerCase().includes("notifications")) {
+          this.checkAndClearRouterOutlet();
+          this.createComponent("Notifications");
+        } else if (this.router.url.toLowerCase().includes("calendar")) {
+          this.checkAndClearRouterOutlet();
+          this.createComponent("Calendar");
         } else if (!this.user) {
           this.createComponent("User");
         }

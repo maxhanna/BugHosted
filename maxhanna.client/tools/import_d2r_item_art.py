@@ -100,6 +100,14 @@ JEWEL_CEL_BY_ELEMENT = {
     "cold": "invjw6",
 }
 INVENTORY_CEL_OVERRIDES = {"jewel": "invjw1", "colossal jewel": "invjw3"}
+# misc.txt files the jewel bases in the charm slot, and the type codes are easy
+# to miss; the base names are the part that cannot drift. A jewel is a
+# socketable, so no jewel base may ever be generated as a charm.
+JEWEL_BASE_NAMES = ("jewel", "colossal jewel")
+
+
+def is_jewel_base(base: dict[str, str]) -> bool:
+    return base["type"] in JEWEL_TYPE_CODES or base["name"].strip().lower() in JEWEL_BASE_NAMES
 
 # D2 transform colour code -> the hue its shaded inventory art is rebuilt from.
 TINT_RGB: dict[str, tuple[int, int, int]] = {
@@ -389,6 +397,10 @@ def collect_base_items(source: Path) -> dict[str, dict[str, str]]:
 def classify_base(base: dict[str, str]) -> tuple[str, str, str | None] | None:
     item_type = base["type"]
     restricted = CLASS_RESTRICTED_TYPES.get(item_type)
+    # Jewels sit in the charm slot but are socketables, so they are classified
+    # before any charm base can claim them.
+    if is_jewel_base(base):
+        return "charm", "jewel", None
     if item_type == "tors":
         return "armor", "body", None
     if item_type in ("helm", "circ"):
@@ -840,7 +852,7 @@ def import_named_items(source: Path, palette: list[tuple[int, int, int]],
             slot, equipment_type, restricted = classification
             # Jewels are socketables, not charms: a Rainbow Facet goes into a
             # socket instead of the charm slots.
-            if base["type"] in JEWEL_TYPE_CODES:
+            if is_jewel_base(base):
                 equipment_type = "jewel"
             stats = base_stats(base, slot, base["type"])
             lines: list[str] = []
@@ -858,7 +870,7 @@ def import_named_items(source: Path, palette: list[tuple[int, int, int]],
             required_level = max(1, min(99, integer(cell(row, "lvl req"), integer(base["levelreq"], 1))))
             art, was_tinted = named_art(source, palette, rarity, display_name, base, cell(row, "invtransform").lower(),
                                         cell(row, "invfile").lower(), cels, used_slugs[rarity], root)
-            if base["type"] in JEWEL_TYPE_CODES:
+            if is_jewel_base(base):
                 # Jewel art is never tied to the stats, but the eight Rainbow
                 # Facets read best in their element's jewel cel.
                 element = next((name for name in JEWEL_CEL_BY_ELEMENT if name in display_name.lower()), "")

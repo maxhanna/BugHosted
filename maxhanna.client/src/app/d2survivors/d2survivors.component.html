@@ -1,4 +1,4 @@
-<div class="d2s" [class.d2s-in-menu]="activeTab === 'menu'" [class.d2s-in-character-select]="activeTab === 'menu' && menuPanel === 'characters'" [class.d2s-in-run]="activeTab === 'run'" [class.d2s-custom-cursor]="d2CursorEnabled" (pointerleave)="hideD2Cursor()">
+<div class="d2s" [class.d2s-in-menu]="activeTab === 'menu'" [class.d2s-in-character-select]="activeTab === 'menu' && menuPanel === 'characters'" [class.d2s-in-run]="activeTab === 'run'" [class.d2s-custom-cursor]="d2CursorEnabled" (pointerleave)="hideD2Cursor()" (contextmenu)="onGameContextMenu($event)">
   <!-- Beating Act V for the first time ends the journey and names the hero. -->
   <div class="d2s-baal-victory" *ngIf="baalVictory as victory" role="dialog" aria-modal="true" aria-labelledby="d2s-baal-victory-title">
     <section class="d2s-baal-victory-panel">
@@ -705,7 +705,9 @@
             <h4>Attributes</h4>
             <div class="d2s-stat-line" *ngFor="let attribute of attributeRows; trackBy: trackByAttributeKey" (mouseenter)="showStatTooltip($event, attribute.key)" (mouseleave)="hideStatTooltip()">
               <span>{{ attribute.name }}</span>
-              <b>{{ attribute.value }}<small *ngIf="attribute.gear"> (+{{ attribute.gear }})</small><small class="d2s-stat-preview" *ngIf="getPreviewItemStatDelta(attribute.key) as attributeDelta" [class.negative]="attributeDelta < 0"> {{ formatItemStatDelta(attributeDelta) }} {{ attribute.name.slice(0, 3).toLowerCase() }}</small></b>
+              <!-- The gear bonus lives in the attribute's own popup: printed here it
+                   widened the value and pushed the number off its box. -->
+              <b>{{ attribute.value }}<small class="d2s-stat-preview" *ngIf="getPreviewItemStatDelta(attribute.key) as attributeDelta" [class.negative]="attributeDelta < 0"> {{ formatItemStatDelta(attributeDelta) }} {{ attribute.name.slice(0, 3).toLowerCase() }}</small></b>
               <button *ngIf="attributePointsRemaining > 0" type="button" class="d2s-attribute-spend"
                 (click)="$event.stopPropagation(); spendAttributePoint(attribute.key, $event.ctrlKey || $event.metaKey)"
                 [attr.title]="'Spend 1 of ' + attributePointsRemaining + ' attribute points on ' + attribute.name + ' (Ctrl+click to spend them all here)'"

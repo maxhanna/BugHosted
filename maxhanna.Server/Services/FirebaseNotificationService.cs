@@ -9,6 +9,24 @@ namespace maxhanna.Server.Services
 		private readonly Log _log;
 		private readonly IConfiguration _config;
 
+		/// <summary>The site every push links into.</summary>
+		public const string SiteUrl = "https://bughosted.com";
+
+		/// <summary>
+		/// The page a notification is about: a chat notification opens that chat, a
+		/// story one opens that story, a file one opens the file and a profile one
+		/// opens the profile. Only a notification with no target falls back to the
+		/// notifications list.
+		/// </summary>
+		public static string NotificationLink(int? chatId = null, int? storyId = null, int? fileId = null, int? userProfileId = null)
+		{
+			if (chatId is int chat && chat > 0) return $"{SiteUrl}/Chat/{chat}";
+			if (storyId is int story && story > 0) return $"{SiteUrl}/Social/{story}";
+			if (fileId is int file && file > 0) return $"{SiteUrl}/File/{file}";
+			if (userProfileId is int profile && profile > 0) return $"{SiteUrl}/User/{profile}";
+			return $"{SiteUrl}/Notifications";
+		}
+
 		public FirebaseNotificationService(Log log, IConfiguration config)
 		{
 			_log = log;
@@ -38,6 +56,8 @@ namespace maxhanna.Server.Services
 			var tmpMessage = request.Message ?? $"Notification from {username} at Bughosted.com";
 			tmpMessage = tmpMessage.Replace(request.FromUserId.ToString(), username);
 			var usersWithoutAnon = request.ToUserIds.Where(x => x != 0).ToList();
+			// Every push opens the page it is about, and data.url follows the same link.
+			string link = NotificationLink(request.ChatId, request.StoryId, request.FileId, request.UserProfileId);
 
 			foreach (int tmpUserId in usersWithoutAnon)
 			{
@@ -55,13 +75,13 @@ namespace maxhanna.Server.Services
 						},
 						Data = new Dictionary<string, string>
 						{
-								{ "url", "https://bughosted.com" }
+							{ "url", link }
 						},
 						// The web SDK only opens a tab on notification click when the push
 						// carries fcmOptions.link; data.url alone is never acted on.
 						Webpush = new WebpushConfig
 						{
-							FcmOptions = new WebpushFcmOptions { Link = "https://bughosted.com" }
+							FcmOptions = new WebpushFcmOptions { Link = link }
 						},
 						Topic = "notification" + tmpUserId
 					};
@@ -75,9 +95,11 @@ namespace maxhanna.Server.Services
 			}
 		}
 
-		public async Task SendFirebaseNotification(int userId, string passedMessage)
+		/// <param name="link">The page this push is about; the notifications list when omitted.</param>
+		public async Task SendFirebaseNotification(int userId, string passedMessage, string? link = null)
 		{
 			var tmpMessage = passedMessage ?? "Notification from Bughosted.com";
+			string target = string.IsNullOrWhiteSpace(link) ? NotificationLink() : link;
 			try
 			{
 				var message = new Message()
@@ -90,13 +112,13 @@ namespace maxhanna.Server.Services
 					},
 					Data = new Dictionary<string, string>
 						{
-								{ "url", "https://bughosted.com" }
+								{ "url", target }
 						},
 					// The web SDK only opens a tab on notification click when the push
 					// carries fcmOptions.link; data.url alone is never acted on.
 					Webpush = new WebpushConfig
 					{
-						FcmOptions = new WebpushFcmOptions { Link = "https://bughosted.com" }
+						FcmOptions = new WebpushFcmOptions { Link = target }
 					},
 					Topic = "notification" + userId
 				};

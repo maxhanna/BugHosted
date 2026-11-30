@@ -3542,7 +3542,8 @@ To unsubscribe, visit Settings &gt; About You and uncheck the Weekly Email Diges
                 if (upcoming.Count == 0) continue;
                 var eventList = string.Join(", ", upcoming.Select(e => $"{e.Type} {e.Note} at {FormatLocal(e.Date!.Value, tz)}"));
                 var message = $"Upcoming events: {eventList}";
-                await firebaseService.SendFirebaseNotification(userId, message);
+                // A reminder push belongs to the calendar page.
+                await firebaseService.SendFirebaseNotification(userId, message, $"{FirebaseNotificationService.SiteUrl}/Calendar");
                 await using var conn2 = new MySqlConnection(_connectionString);
                 await conn2.OpenAsync();
                 const string insertNotificationSql = @"INSERT INTO maxhanna.calendar_notifications_sent (user_id, calendar_text, calendar_date, notification_sent) VALUES (@userId, @calendarText, @calendarDate, UTC_TIMESTAMP())";

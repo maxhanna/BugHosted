@@ -80,7 +80,15 @@ namespace maxhanna.Server.Services
 
                     if (wantPush)
                     {
-                        try { await firebaseService.SendFirebaseNotification(followerId, message); pushSent++; }
+                        // Followed comments have no page of their own; a followed
+                        // story or file does, so the push opens it.
+                        string? pushLink = followType switch
+                        {
+                            "story" => FirebaseNotificationService.NotificationLink(storyId: followId),
+                            "file" => FirebaseNotificationService.NotificationLink(fileId: followId),
+                            _ => null
+                        };
+                        try { await firebaseService.SendFirebaseNotification(followerId, message, pushLink); pushSent++; }
                         catch (Exception ex) { _ = _log.Db("Failed push for follow notif (user " + followerId + "): " + ex.Message, followerId, "FOLLOW", outputToConsole: true); }
                     }
 

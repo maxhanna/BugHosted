@@ -2590,7 +2590,8 @@ public class KrakenService
     createNotificationCmd.Parameters.AddWithValue("@UserId", userId);
     createNotificationCmd.Parameters.AddWithValue("@Content", notification);
     await createNotificationCmd.ExecuteNonQueryAsync();
-    _ = _firebaseNotificationService.SendFirebaseNotification(userId, notification);
+    // A trade push is about the crypto hub's trade log.
+    _ = _firebaseNotificationService.SendFirebaseNotification(userId, notification, $"{FirebaseNotificationService.SiteUrl}/Crypto");
   }
 
   private async Task CreateWalletEntriesFromFetchedDictionary(Dictionary<string, decimal>? balanceDictionary, int userId)

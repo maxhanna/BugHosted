@@ -33,6 +33,13 @@ export interface D2HelmetVisual {
   scale: number;
   /** Head-bone local lift, used to seat hats on the skull rather than the jaw. */
   lift: number;
+  /**
+   * Seat the piece's rim this fraction of the skull's height below the skull's
+   * top, measured on the class's own rig, instead of using `lift`. The crown
+   * family carries it: `lift` is a fixed height above the head bone, and the
+   * bone sits a different distance under the skull from class to class.
+   */
+  brow?: number;
   /** Which of the rig's built-in hair layers belongs under this piece. */
   hair: "none" | "half" | "full";
   /** Extra head-local rotation for source meshes authored on another axis. */
@@ -55,6 +62,7 @@ function helmet(
   metalness = 0.12,
   roughness = 0.78,
   rotation: [number, number, number] = [0, 0, 0],
+  brow?: number,
 ): D2HelmetVisual {
   return {
     id,
@@ -62,6 +70,7 @@ function helmet(
     texture: `${HELMET_ROOT}/${id}.png`,
     scale: 0.00305,
     lift,
+    brow,
     hair,
     rotation,
     metalness,
@@ -90,11 +99,14 @@ export const D2_HELMET_VISUALS: Record<D2HelmetVisualId, D2HelmetVisual> = {
   full: helmet("full", "full", 0.0012, 0.6, 0.46),
   great: helmet("great", "full", 0.0012, 0.6, 0.44),
   bone: helmet("bone", "full", 0.0012, 0.08, 0.78),
-  crown: helmet("crown", "none", 0.0012, 0.65, 0.38),
-  circlet: helmet("circlet", "none", 0.0011, 0.6, 0.42),
-  coronet: helmet("coronet", "none", 0.0011, 0.6, 0.42),
-  diadem: helmet("diadem", "none", 0.00115, 0.6, 0.42),
-  tiara: helmet("tiara", "none", 0.0011, 0.6, 0.42),
+  // The crown family is a band (or, for the crown, a tall shell) that has to sit
+  // on the brow: its rim is placed against the class's skull instead of a fixed
+  // lift, which put every band across the eyes and the crown down over the face.
+  crown: helmet("crown", "none", 0.0012, 0.65, 0.38, [0, 0, 0], 0.42),
+  circlet: helmet("circlet", "none", 0.0011, 0.6, 0.42, [0, 0, 0], 0.3),
+  coronet: helmet("coronet", "none", 0.0011, 0.6, 0.42, [0, 0, 0], 0.3),
+  diadem: helmet("diadem", "none", 0.00115, 0.6, 0.42, [0, 0, 0], 0.3),
+  tiara: helmet("tiara", "none", 0.0011, 0.6, 0.42, [0, 0, 0], 0.3),
   mask: helmet("mask", "full", 0.0012, 0.1, 0.76),
   assault: helmet("assault", "full", 0.0012, 0.6, 0.5),
   avenger: helmet("avenger", "full", 0.0018, 0.6, 0.5),

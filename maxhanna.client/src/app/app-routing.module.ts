@@ -62,6 +62,9 @@ const routes: Routes = [
   { path: 'Recipe/:recipeId', component: AppComponent },
   { path: 'Recipe', component: AppComponent },
   { path: 'ResetPassword/:token/:username', component: AppComponent },
+  { path: 'Moderator', component: AppComponent },
+  { path: 'Notifications', component: AppComponent },
+  { path: 'Calendar', component: AppComponent },
   { path: 'Conversion', component: AppComponent },
 ];
 

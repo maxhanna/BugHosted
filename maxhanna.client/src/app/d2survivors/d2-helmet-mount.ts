@@ -38,6 +38,47 @@ export function helmetSeatScale(headFit: number, classScale: number): number {
 const REFERENCE_HEAD_SCALE = 3182;
 
 /**
+ * Where each class's skull actually is, in head-local units relative to its head
+ * bone: the skull's top and its height, measured from the vertices bound to that
+ * rig's head joint at the 72-unit hero height.
+ *
+ * The head bone sits two thirds to three quarters of a skull below its top, and
+ * that fraction differs per rig, so one authored lift cannot seat a band the
+ * same way on every class — on the assassin's skull the shared lift left the
+ * circlet on the crown, on the necromancer's it cut across the eyes.
+ */
+export const D2_SKULL_SEAT: Record<string, { top: number; height: number }> = {
+  amazon: { top: 0.0023423, height: 0.0031250 },
+  assassin: { top: 0.0020703, height: 0.0024413 },
+  barbarian: { top: 0.0018841, height: 0.0028986 },
+  druid: { top: 0.0023841, height: 0.0029027 },
+  necromancer: { top: 0.0020340, height: 0.0030439 },
+  paladin: { top: 0.0022212, height: 0.0028402 },
+  sorceress: { top: 0.0017843, height: 0.0023846 },
+};
+
+/**
+ * The lift that puts a piece's rim `brow` of the skull's height below the skull's
+ * top on this class, in the same head-local units the table's lifts are written
+ * in (the seat multiplies it back up by the seat scale).
+ *
+ * ``rimLocal`` is the piece's rim — its bounding box bottom, or its band for a
+ * thin piece — already scaled into head-local units. ``fallbackLift`` stands in
+ * for a class with no measured skull.
+ */
+export function browSeatLift(
+  classId: string,
+  brow: number,
+  rimLocal: number,
+  seatScale: number,
+  fallbackLift: number,
+): number {
+  const skull = D2_SKULL_SEAT[classId];
+  if (!skull || !(seatScale > 0)) return fallbackLift;
+  return (skull.top - brow * skull.height - rimLocal) / seatScale;
+}
+
+/**
  * Scale a helmet mesh to the head it sits on.
  *
  * Both arguments must be measured at the same scale: a body height in world

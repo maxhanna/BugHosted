@@ -2229,6 +2229,8 @@ namespace maxhanna.Server.Controllers
 
     private async Task SendStoryPushNotifications(int fromUserId, List<int> followerIds, int storyId, string message, string username)
     {
+      // The push is about one story, so it opens that story; data.url follows it.
+      string link = FirebaseNotificationService.NotificationLink(storyId: storyId);
       foreach (var followerId in followerIds)
       {
         try
@@ -2243,6 +2245,7 @@ namespace maxhanna.Server.Controllers
             },
             Data = new Dictionary<string, string>
             {
+              { "url", link },
               { "storyId", storyId.ToString() },
               { "fromUserId", fromUserId.ToString() },
               { "type", "story_post" }
@@ -2251,7 +2254,7 @@ namespace maxhanna.Server.Controllers
             // carries fcmOptions.link; data.url alone is never acted on.
             Webpush = new WebpushConfig
             {
-              FcmOptions = new WebpushFcmOptions { Link = "https://bughosted.com" }
+              FcmOptions = new WebpushFcmOptions { Link = link }
             },
             Topic = $"notification{followerId}"
           };

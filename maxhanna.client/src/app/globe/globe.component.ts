@@ -251,12 +251,24 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
   private dragMoved = false;
   private lastX = 0;
   private lastY = 0;
+  /** A finger held still on the globe drops a pin; a drag, a second finger or a
+   *  lift before the clock runs out cancels it. */
+  private touchLongPressTimer: ReturnType<typeof setTimeout> | null = null;
+  private touchStartX = 0;
+  private touchStartY = 0;
+  private touchLongPressFired = false;
+  /** When a finger last lifted, so the browser's ghost click is not a tap. */
+  private lastTouchEndAt = 0;
 
   // ---- zoom ---------------------------------------------------------------
   private camDist = 3.0;
   private camDistTarget = 3.0;
   private readonly CAM_MIN = 1.00005;
   private readonly CAM_MAX = 8.0;
+  /** How long a finger must rest on the globe before it drops a pin. */
+  private readonly TOUCH_LONG_PRESS_MS = 480;
+  /** Finger travel that makes a touch a globe drag instead of a tap. */
+  private readonly TOUCH_TAP_SLOP = 8;
 
   // ---- animation ----------------------------------------------------------
   private rafId = 0;
@@ -441,6 +453,7 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.clearTouchLongPress();
     this.stopPingTour();
     this.stopPingFeed();
     if (this.tomTomTrafficTileRefreshTimer) clearTimeout(this.tomTomTrafficTileRefreshTimer);
@@ -3553,10 +3566,16 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     gc.addEventListener('touchstart', e => {
       if (e.touches.length === 1) {
         this.isDragging = true;
+        this.dragMoved = false;
+        this.touchLongPressFired = false;
         this.lastX = e.touches[0].clientX;
         this.lastY = e.touches[0].clientY;
+        this.touchStartX = this.lastX;
+        this.touchStartY = this.lastY;
         isZooming = false; // Reset zoom state
+        this.beginTouchLongPress();
       } else if (e.touches.length === 2) {
+        this.clearTouchLongPress();
         lastDist = this.touchDist(e);
         isZooming = true; // Set zoom mode
       }
@@ -3566,6 +3585,12 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
       if (e.touches.length === 1 && this.isDragging && !isZooming) {
         const dx = e.touches[0].clientX - this.lastX;
         const dy = e.touches[0].clientY - this.lastY;
+        // Moving the globe with a finger is a drag, not a tap: without this the
+        // lift at the end of a spin still looked like a tap on bare globe.
+        if (Math.hypot(e.touches[0].clientX - this.touchStartX, e.touches[0].clientY - this.touchStartY) > this.TOUCH_TAP_SLOP) {
+          this.dragMoved = true;
+          this.clearTouchLongPress();
+        }
         this.lastX = e.touches[0].clientX;
         this.lastY = e.touches[0].clientY;
         this.applyDrag(dx, dy);
@@ -3582,9 +3607,18 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     gc.addEventListener('touchend', (e) => {
       this.isDragging = false;
       isZooming = false; // Reset zoom state when touch ends
+      this.lastTouchEndAt = Date.now();
+      this.clearTouchLongPress();
+
+      // A globe drag, or the long press that already opened the pin prompt, is
+      // not a tap on anything.
+      if (this.dragMoved || this.touchLongPressFired) {
+        this.touchLongPressFired = false;
+        return;
+      }
 
       // Handle tap on a pin (if not a drag)
-      if (!this.dragMoved && e.changedTouches.length > 0) {
+      if (e.changedTouches.length > 0) {
         const touch = e.changedTouches[0];
         const rect = gc.getBoundingClientRect();
         const x = touch.clientX - rect.left;
@@ -3602,6 +3636,46 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
         this.handleClickOnPin(mockEvent as any);
       }
     }, { passive: true });
+
+    gc.addEventListener('touchcancel', () => {
+      this.isDragging = false;
+      isZooming = false;
+      this.clearTouchLongPress();
+      this.dragMoved = true; // a cancelled touch is never a tap
+    }, { passive: true });
+  }
+
+  /**
+   * Resting a finger on the globe drops a pin there. A tap or a spin must not:
+   * the clock is cancelled the moment the finger travels past the tap slop, a
+   * second finger lands, or the finger lifts.
+   */
+  private beginTouchLongPress(): void {
+    this.clearTouchLongPress();
+    this.touchLongPressTimer = setTimeout(() => {
+      this.touchLongPressTimer = null;
+      if (!this.isDragging || this.dragMoved) return;
+      const canvas = this.globeCanvasRef?.nativeElement;
+      if (!canvas) return;
+      const clientX = this.touchStartX;
+      const clientY = this.touchStartY;
+      const probe = { clientX, clientY, preventDefault: () => { }, stopPropagation: () => { } };
+      // A pin under the finger has its own tap popup; only bare globe drops one.
+      if (this.findPingAtEvent(probe as any)) return;
+      const rect = canvas.getBoundingClientRect();
+      const loc = this.screenToLatLon(clientX - rect.left, clientY - rect.top);
+      if (!loc) return;
+      this.touchLongPressFired = true;
+      // The place data for this point is shown inside the ping prompt.
+      void this.promptPingSave(loc.lat, loc.lon);
+      void this.lookupTomTomLocation(loc.lat, loc.lon, !this.showPingSavePrompt);
+    }, this.TOUCH_LONG_PRESS_MS);
+  }
+
+  private clearTouchLongPress(): void {
+    if (this.touchLongPressTimer === null) return;
+    clearTimeout(this.touchLongPressTimer);
+    this.touchLongPressTimer = null;
   }
 
   // Handle pin clicks specifically for touch events
@@ -3610,16 +3684,8 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
     const ping = this.findPingAtEvent(e);
     if (!ping) {
       this.flightArcs = [];
-      // Mobile empty-space tap: same ping-save flow as desktop.
-      const canvas = this.globeCanvasRef.nativeElement;
-      const rect = canvas.getBoundingClientRect();
-      const loc = this.screenToLatLon(e.clientX - rect.left, e.clientY - rect.top);
-      if (loc) {
-        // The place data for this point is shown inside the ping prompt, so the
-        // TomTom data panel is only opened when no prompt could be shown.
-        void this.promptPingSave(loc.lat, loc.lon);
-        void this.lookupTomTomLocation(loc.lat, loc.lon, !this.showPingSavePrompt);
-      }
+      // Bare globe: a tap does nothing here. Dropping a pin is the long press
+      // in beginTouchLongPress, so spinning the globe never opens the prompt.
       return;
     }
 
@@ -3750,6 +3816,10 @@ export class GlobeComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private onClick(e: MouseEvent): void {
+    // Touch browsers fire a click after the finger lifts. Taps and long presses
+    // are already handled by the touch listeners, and a drag must not open the
+    // pin prompt, so that ghost click is ignored.
+    if (Date.now() - this.lastTouchEndAt < 800) return;
     if (this.dragMoved) return;
     const ping = this.findPingAtEvent(e);
     if (!ping) {

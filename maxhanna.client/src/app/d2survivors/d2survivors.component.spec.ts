@@ -7,7 +7,7 @@ import {
   BERSERK_SIGIL_SWIRL_CENTRE_X,
   BERSERK_SIGIL_SWIRL_CENTRE_Y,
   BERSERK_SIGIL_SWIRL_RADIUS,
-  D2SurvivorsComponent, characterBodyHeight, enemyD2PixelHeight, enemySpriteDirectionRow, enemySpriteRow, wereformAttackRowScale, wereformRow,
+  D2SurvivorsComponent, characterBodyHeight, enemyD2PixelHeight, enemySpriteDirectionRow, enemySpriteRow, sanitizeInventoryItem, wereformAttackRowScale, wereformRow,
 } from "./d2survivors.component";
 
 import { D2_ITEM_ART, D2_SET_ITEMS, D2_UNIQUE_ITEMS } from "./d2-item-assets.generated";
@@ -16,7 +16,7 @@ import { D2_WORLDS_BY_AREA } from "./d2-worlds.generated";
 import { getD2BaseItemFootprint } from "./d2-item-footprints";
 import { D2_HELMET_VISUALS, getHelmetVisualForItem } from "./d2-helmet-visuals.generated";
 import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
-import { helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale } from "./d2-helmet-mount";
+import { D2_SKULL_SEAT, browSeatLift, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale } from "./d2-helmet-mount";
 import { D2_SKILL_ICON_PATHS } from "./d2-skill-icons.generated";
 import { PALADIN_AURA_ART } from "./d2-paladin-auras.generated";
 import { D2_PALADIN_AURA_HIT_ART } from "./d2-paladin-aura-hits.generated";
@@ -933,6 +933,30 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.floatingTexts).toHaveSize(0);
   });
 
+  it("keeps the browser's own menu out of the game, text fields aside", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    host.addEventListener("contextmenu", (event) => component.onGameContextMenu(event as MouseEvent));
+
+    // The item window the hover preview opens sits under the pointer, so a right
+    // click over an item lands on it rather than on the inventory cell.
+    const preview = document.createElement("div");
+    preview.className = "d2s-item-window";
+    host.appendChild(preview);
+    const overItem = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    preview.dispatchEvent(overItem);
+    expect(overItem.defaultPrevented).toBeTrue();
+
+    // The paste menu in a text field is still the browser's to show.
+    const field = document.createElement("input");
+    host.appendChild(field);
+    const overField = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    field.dispatchEvent(overField);
+    expect(overField.defaultPrevented).toBeFalse();
+
+    host.remove();
+  });
+
   it("lets the basic-attack picker take a press without closing itself", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -1005,6 +1029,64 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.onArenaContextMenu(rightClick());
     expect(component.floatingTexts.length).toBeGreaterThan(0);
     expect((component as any).clickMoveTarget).toBeNull();
+  });
+
+  it("casts on the right-click that stops a walk", () => {
+    component.selectedClass = "sorceress";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Attack", "Charged Bolt"];
+    component.skillLevels = { Attack: 1, "Charged Bolt": 1 };
+    component.selectAttackSpellForSlot("secondary", "Charged Bolt");
+    component.skillCastCooldowns["Charged Bolt"] = 0;
+    (component as any).attackCooldown = 0;
+    component.attackProjectiles = [];
+    // The hero is still walking to a floor spot clicked a moment before.
+    (component as any).clickGroundTarget = { x: 420, y: 420 };
+    (component as any).clickGroundPath = [{ x: 420, y: 420 }];
+    (component as any).isPlayerMoving = true;
+    const arena = document.createElement("canvas");
+    arena.className = "d2s-arena";
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 300, clientY: 300 });
+    Object.defineProperty(event, "target", { value: arena });
+
+    component.onArenaContextMenu(event);
+
+    // One click: the walk is dropped and the bolt flies. Reading last frame's
+    // movement as "still moving" refused the cast, so the player had to click
+    // again to fire.
+    expect((component as any).clickGroundTarget).toBeNull();
+    expect(component.attackProjectiles.length).toBeGreaterThan(0);
+    expect(component.attackProjectiles[0].missileId).toBe("d2-chargedbolt");
+  });
+
+  it("does not start a spell's cooldown for a cast the hero cannot make", () => {
+    component.selectedClass = "sorceress";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Attack", "Charged Bolt"];
+    component.skillLevels = { Attack: 1, "Charged Bolt": 1 };
+    component.selectAttackSpellForSlot("secondary", "Charged Bolt");
+    component.skillCastCooldowns["Charged Bolt"] = 0;
+    (component as any).attackCooldown = 0;
+    component.attackProjectiles = [];
+    // Staggered from a hit: the cast is refused, and refusing it used to charge
+    // the spell's own cooldown anyway, so the next press found it recharging.
+    (component as any).playerHitRecoveryRemaining = 0.3;
+    const arena = document.createElement("canvas");
+    arena.className = "d2s-arena";
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 300, clientY: 300 });
+    Object.defineProperty(event, "target", { value: arena });
+
+    component.onArenaContextMenu(event);
+
+    expect(component.attackProjectiles).toHaveSize(0);
+    expect(component.skillCastCooldowns["Charged Bolt"] ?? 0).toBe(0);
+    expect((component as any).attackCooldown ?? 0).toBe(0);
   });
 
   it("sends the worn gear with a co-op hero so others can dress the model", () => {
@@ -1896,7 +1978,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.forceMoveBuffer).toBeNull();
   });
 
-  it("quick casts the bound skill and leaves it on the right button", () => {
+  it("switches the right button's spell on a hotkey without casting it", () => {
     component.activeTab = "run";
     component.runActive = true;
     component.playerX = 100;
@@ -1905,44 +1987,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const coop = component as any;
     coop.cursorWorldPoint = { x: 260, y: 100 };
     coop.attackSlotKeyBinds = { 1: "Fire Bolt" };
-    let equippedDuringCast = "";
-    const cast = spyOn(coop, "tryAttackSlotSpell").and.callFake(() => {
-      equippedDuringCast = coop.secondaryAttackSpell;
-      return true;
-    });
+    spyOn(coop, "persistRunProgress");
+    const cast = spyOn(coop, "tryAttackSlotSpell").and.returnValue(true);
 
-    coop.handleAttackSlotKey(1, false);
+    coop.handleAttackSlotKey(1);
 
-    // The hotkey's skill fired from the right hand...
-    expect(cast).toHaveBeenCalled();
-    expect(cast.calls.mostRecent().args[0]).toBe("secondary");
-    expect(equippedDuringCast).toBe("Fire Bolt");
-    // ...and that hand now keeps it, so the next click casts it too.
+    // The key only re-assigns the hand...
     expect(component.secondaryAttackSpell).toBe("Fire Bolt");
-    expect(coop.quickCastHeldKey).toBe(1);
-  });
-
-  it("resumes a held force move after a quick cast", () => {
-    component.activeTab = "run";
-    component.runActive = true;
-    component.playerX = 100;
-    component.playerY = 100;
-    const coop = component as any;
-    coop.cursorWorldPoint = { x: 260, y: 100 };
-    coop.forceMoveHeld = true;
-    spyOn(coop, "tryAttackSlotSpell").and.returnValue(true);
-
-    coop.quickCastBoundSkill("Fire Bolt");
-    expect(coop.forceMoveBuffer).toEqual({ x: 260, y: 100 });
-
-    // The cast's own recovery frames own the hero until they run out.
-    coop.playerAttackLockRemaining = 0.3;
-    coop.consumeForceMoveBuffer();
+    expect(coop.attackSlotHandForKey(1)).toBe("secondary");
+    // ...and nothing fires until the mouse does: no cast, no walk order, and no
+    // force-move stutter-step queued from the cursor.
+    expect(cast).not.toHaveBeenCalled();
     expect(coop.clickGroundTarget).toBeNull();
-
-    coop.playerAttackLockRemaining = 0;
-    coop.consumeForceMoveBuffer();
-    expect(coop.clickGroundTarget).toBeTruthy();
     expect(coop.forceMoveBuffer).toBeNull();
   });
 
@@ -2218,17 +2274,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     press("F3");
     expect(component.attackSlotKeyBinds[3]).toBeUndefined();
 
-    // With the list closed a bare key is a Quick Cast: it switches the right
-    // button to the skill and fires it at the cursor.
+    // With the list closed a bare key switches the right button to the skill,
+    // and the cast waits for the next click.
     component.closeBasicAttackPicker();
     (component as any).cursorWorldPoint = { x: 300, y: 250 };
     const quick = spyOn(component as any, "tryAttackSlotSpell").and.returnValue(true);
     expect(component.secondaryAttackSpell).toBeNull();
     press("F2");
-    expect(quick.calls.mostRecent().args[0]).toBe("secondary");
     expect(component.secondaryAttackSpell).toBe("Ice Bolt");
+    expect(quick).not.toHaveBeenCalled();
 
-    // Shift keeps the classic swap: the key only re-assigns the pointer.
+    // Shift makes no difference: every press is a plain pointer re-assign.
     const classic = new KeyboardEvent("keydown", { key: "F2", shiftKey: true, cancelable: true });
     component.onGlobalAttackKey(classic);
     expect(classic.defaultPrevented).toBeTrue();
@@ -2262,8 +2318,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "F1", cancelable: true }));
 
     expect((component as any).attackSlotHandForKey(1)).toBe("basic");
-    expect(cast.calls.mostRecent().args[0]).toBe("basic");
     expect(component.basicAttackSpell).toBe("Ice Bolt");
+    expect(cast).not.toHaveBeenCalled();
     // The right hand the key was not bound from is left alone.
     expect(component.secondaryAttackSpell).toBe("Fire Bolt");
   });
@@ -9790,6 +9846,49 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
   });
 
+  it("plays the sale's coin sound when a pile of gold is picked up", () => {
+    const realAudio = (window as any).Audio;
+    const play = jasmine.createSpy("play").and.returnValue(Promise.resolve());
+    const created: any[] = [];
+    (window as any).Audio = function AudioStub(this: any) {
+      const element = { pause: jasmine.createSpy("pause"), play, volume: 1, src: "" };
+      created.push(element);
+      return element;
+    } as any;
+    try {
+      component.runActive = true;
+      (component as any).menuSoundPreferred = true;
+      spyOn(component as any, "persistRunProgress");
+      component.playerGold = 0;
+      const pile = { x: 300, y: 300, amount: 25, bob: 0, life: 18, pickupDelay: 0 } as any;
+
+      (component as any).collectGroundGold(pile);
+      expect(component.playerGold).toBe(25);
+      expect(play).toHaveBeenCalled();
+      // A monster's pile is the same coins changing hands as a sale, so it plays
+      // sounds.txt's own item_gold take.
+      expect(created[0].src).toContain("assets/d2survivors/audio/ui/item-gold.ogg");
+
+      // The pile pays and rattles once, however often the same object is grabbed.
+      (component as any).collectGroundGold(pile);
+      expect(component.playerGold).toBe(25);
+      expect(play.calls.count()).withContext("a spent pile is silent").toBe(1);
+    } finally {
+      (window as any).Audio = realAudio;
+    }
+  });
+
+  it("rattles the coins for a shared pile's cut as well", () => {
+    const rattle = spyOn(component as any, "playGoldSound");
+    spyOn(component as any, "persistRunProgress");
+    component.playerGold = 10;
+
+    (component as any).applySharedGold(7);
+
+    expect(component.playerGold).toBe(17);
+    expect(rattle).toHaveBeenCalledTimes(1);
+  });
+
   it("makes feared enemies run away and prevents their attacks", () => {
     component.playerX = 250;
     component.playerY = 250;
@@ -10201,6 +10300,51 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.updateItemDrops(16);
     expect(component.itemDrops).toHaveSize(0);
     expect(component.inventory.filter(Boolean)).toHaveSize(1);
+  });
+
+  it("says \"I can't\" when a full pack turns a pickup away", () => {
+    component.selectedClass = "barbarian";
+    component.activeTab = "run";
+    component.runActive = true;
+    // Every cell is taken, so the sword has nowhere to go.
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, (_, index) => ({
+      id: `filler-${index}`, name: "Filler", baseName: "Filler", rarity: "normal", slot: "misc",
+      desc: "", width: 1, height: 1,
+    } as any));
+    const drop = {
+      x: 250,
+      y: 250,
+      item: {
+        id: "cant-drop", name: "Short Sword", baseName: "Short Sword", rarity: "normal",
+        slot: "weapon", desc: "A sword.", stats: { damageMin: 2, damageMax: 5 },
+      } as any,
+      bob: 0,
+      life: 30,
+      pickupDelay: 0,
+      notifiedFull: false,
+    };
+    component.itemDrops = [drop as any];
+    component.floatingTexts = [];
+    expect((component as any).findInventoryPlacement(drop.item)).toBe(-1);
+    const voice = spyOn(component as any, "speakHeroVoice");
+    spyOn(component as any, "persistRunProgress");
+
+    component.hoveredGroundPickup = { text: "Short Sword", x: 10, y: 10, height: 28, radius: 30, source: component.itemDrops[0] };
+    component.grabHoveredGroundPickup();
+
+    // The sword stays on the floor, the warning still shows, and the hero
+    // refuses out loud instead of taking it in silence.
+    expect(component.itemDrops).toHaveSize(1);
+    expect(component.floatingTexts.some((text) => text.text === "PACK FULL")).toBeTrue();
+    expect(voice).toHaveBeenCalledWith("cant", false);
+
+    // With room again the same grab takes it and says nothing.
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.hoveredGroundPickup = { text: "Short Sword", x: 10, y: 10, height: 28, radius: 30, source: component.itemDrops[0] };
+    component.grabHoveredGroundPickup();
+    expect(drop.life).toBe(0);
+    expect(component.inventory.filter(Boolean)).toHaveSize(1);
+    expect(voice.calls.count()).toBe(1);
   });
 
   it("walks to clicked floor loot and takes it on arrival", () => {
@@ -13558,6 +13702,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(idFor("Wolf Head")).toBe("wolf");
     expect(idFor("Sky Spirit")).toBe("falcon");
     expect(idFor("Leather Cap", "Stalwart Leather Cap")).toBe("cap");
+    // The crown family: the base items, the exceptional and elite tiers, and the
+    // uniques that name the piece instead of its base.
+    expect(idFor("Crown")).toBe("crown");
+    expect(idFor("Grand Crown", "Crown of Thieves")).toBe("crown");
+    expect(idFor("Corona", "Crown of Ages")).toBe("crown");
+    expect(idFor("Circlet")).toBe("circlet");
+    expect(idFor("Coronet")).toBe("coronet");
+    expect(idFor("Tiara")).toBe("tiara");
+    expect(idFor("Diadem")).toBe("diadem");
     expect(getHelmetVisualForItem({ baseName: "Chain Hauberk", name: "Chain Hauberk" })).toBeNull();
   });
 
@@ -13592,6 +13745,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(D2_HELMET_VISUALS[id].lift).toBeGreaterThanOrEqual(0.0009);
       expect(D2_HELMET_VISUALS[id].lift).toBeLessThan(D2_HELMET_VISUALS.cap.lift);
     }
+  });
+
+  it("seats the crown family on each class's own brow", () => {
+    // The crown family carries a brow fraction instead of a fixed lift: the rim
+    // of the band (or of the crown's shell) is placed that fraction of the skull
+    // height below the top of *that class's* skull, measured from its rig.
+    for (const id of ["crown", "circlet", "coronet", "tiara", "diadem"] as const) {
+      expect(D2_HELMET_VISUALS[id].brow).withContext(id).toBeGreaterThan(0.2);
+      expect(D2_HELMET_VISUALS[id].brow).withContext(id).toBeLessThan(0.5);
+    }
+    // Every other piece keeps its tuned lift.
+    for (const id of ["cap", "skull", "helm", "full", "great", "bone", "mask", "assault", "avenger", "fanged", "horned", "wolf"] as const) {
+      expect(D2_HELMET_VISUALS[id].brow).withContext(id).toBeUndefined();
+    }
+
+    const classes = ["amazon", "assassin", "barbarian", "druid", "necromancer", "paladin", "sorceress"];
+    expect(Object.keys(D2_SKULL_SEAT).sort()).toEqual(classes);
+
+    for (const classId of classes) {
+      const skull = D2_SKULL_SEAT[classId];
+      // A skull is taller than the head bone sits below its top.
+      expect(skull.height).withContext(classId).toBeGreaterThan(skull.top);
+      for (const id of ["crown", "circlet", "coronet", "tiara", "diadem"] as const) {
+        const visual = D2_HELMET_VISUALS[id];
+        // A thin band's rim sits just under its bounds centre; the crown's rim is
+        // the bottom of its shell.
+        const rimLocal = id === "crown" ? -0.00189 : -0.0002;
+        const lift = browSeatLift(classId, visual.brow!, rimLocal, 1, visual.lift);
+        const rim = lift + rimLocal;
+        expect(rim).withContext(`${classId} ${id}`).toBeCloseTo(skull.top - visual.brow! * skull.height, 9);
+        // On the brow: below the crown of the skull, above its middle, so the
+        // face stays clear.
+        expect(rim).withContext(`${classId} ${id}`).toBeLessThan(skull.top);
+        expect(rim).withContext(`${classId} ${id}`).toBeGreaterThan(skull.top - skull.height * 0.5);
+      }
+    }
+
+    // A class with no measured skull keeps the piece's tuned lift.
+    expect(browSeatLift("unknown", 0.3, 0, 1, 0.0011)).toBe(0.0011);
   });
 
   it("uses the close-cropped hair layer under low caps", () => {
@@ -18384,6 +18576,42 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(rows[1].querySelector("b")!.textContent).toContain(String(component.attributeDexterity));
   });
 
+  it("keeps the dexterity gear bonus in its popup instead of the attribute box", () => {
+    component.runActive = true;
+    component.playerLevel = 2;
+    component.spentAttributes = [0, 0, 0, 0];
+    component.inventoryOpen = true;
+    fixture.detectChanges();
+    // Dressed after the first change detection, which restores the run's own gear.
+    component.equipment = {
+      ...component.equipment,
+      ringLeft: {
+        id: "dex-ring", name: "Ring of Dexterity", baseName: "Ring", slot: "ring",
+        equipmentType: "ring", rarity: "magic", desc: "", stats: { plusDexterity: 10 },
+      } as any,
+    };
+    fixture.detectChanges();
+
+    expect(component.equippedDexterityBonus).toBe(10);
+    // The box shows the total on its own: the "(+10)" that used to be printed
+    // beside it widened the value field and pushed the number off its box.
+    const rows = fixture.nativeElement.querySelectorAll(
+      ".d2s-attribute-stats .d2s-stat-line",
+    ) as NodeListOf<HTMLElement>;
+    const dexterity = rows[1].querySelector("b")!;
+    expect(dexterity.textContent!.trim()).toBe(String(component.attributeDexterity));
+    expect(dexterity.textContent).not.toContain("+");
+    expect(dexterity.querySelector("small")).toBeNull();
+
+    // The attribute's own popup is where the bonus is spelled out.
+    component.showStatTooltip({ clientX: 40, clientY: 40 } as MouseEvent, "dexterity");
+    fixture.detectChanges();
+    const tooltip = fixture.nativeElement.querySelector(".d2s-stat-tooltip") as HTMLElement;
+    expect(tooltip.textContent).toContain("Gear, charms & sets");
+    expect(tooltip.textContent).toContain("+10");
+    expect(tooltip.textContent).toContain(String(component.attributeDexterity));
+  });
+
   it("credits the level-up with both skill and attribute points", () => {
     component.runActive = true;
     component.playerLevel = 1;
@@ -21747,6 +21975,80 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The three sheets that cannot appear here are still pending, yet the gate
     // opens: they keep streaming in behind the cel.
     expect(neededSettled).toBeTrue();
+  });
+
+  it("starts only the area's enemy sheets until the gate opens, then the rest in act order", async () => {
+    const coop = component as any;
+    const started: string[] = [];
+    spyOn(coop, "loadSentrySprite").and.returnValue(Promise.resolve());
+    // Mirrors the real method's own bookkeeping, so the pass after the gate sees
+    // the area's sheets as already asked for.
+    spyOn(coop, "startEnemySpriteLoad").and.callFake((species: string) => {
+      started.push(species);
+      coop.enemySpriteStarted.add(species);
+      return Promise.resolve();
+    });
+
+    coop.loadEnemySprites();
+    const area: string[] = coop.currentAreaEnemySpecies();
+
+    // Page load touches this area's sheets and nothing else, so the hero model
+    // and the act's map art keep the first frame's bandwidth.
+    expect(started).toEqual(area);
+
+    await coop.startDeferredEnemySpriteLoads();
+
+    // The rest follow once the gate is open, each asked for once, still in the
+    // act order the cut queue keeps.
+    expect(started.slice(0, area.length)).toEqual(area);
+    expect(new Set(started).size).toBe(started.length);
+    expect(started.slice(area.length)).toEqual(
+      coop.enemySpriteActOrder.filter((species: string) => !area.includes(species)),
+    );
+  });
+
+  it("starts the arriving area's sheets before the gate waits on them", async () => {
+    const coop = component as any;
+    component.selectedClass = "barbarian";
+    spyOn(coop, "preloadRunAssets").and.returnValue(Promise.resolve());
+    spyOn(coop, "actArtReady").and.returnValue(true);
+    spyOn(coop, "currentWorldEntry").and.returnValue(undefined);
+    spyOn(coop, "currentAreaEnemyArtReady").and.returnValue(Promise.resolve());
+    const startArea = spyOn(coop, "startAreaEnemySpriteLoads").and.returnValue([]);
+    coop.loadedModelClass = "barbarian";
+
+    await coop.awaitWorldReady();
+
+    // A sheet deferred at page load cannot hold the cel: entering the act asks
+    // for it first, and only then does the gate wait.
+    expect(startArea).toHaveBeenCalled();
+  });
+
+  it("builds the named Colossal Jewels as jewels, not charms", () => {
+    const coop = component as any;
+    // A stale catalogue entry still carrying the charm type is corrected by the
+    // generator itself, so nothing downstream has to recognise the name.
+    const generated = coop.createNamedItem({
+      name: "Defender's Bile", baseName: "Colossal Jewel", rarity: "unique", slot: "charm",
+      equipmentType: "charm", width: 1, height: 1, desc: "", requiredLevel: 75,
+      stats: {}, affixes: [],
+    }, "unique");
+    expect(generated.equipmentType).toBe("jewel");
+
+    // A save written before the fix loads as a jewel too.
+    const saved = sanitizeInventoryItem({
+      id: "saved-bile", name: "Defender's Bile", baseName: "Colossal Jewel", rarity: "unique",
+      slot: "charm", equipmentType: "charm", desc: "", stats: {}, affixes: [],
+    }) as any;
+    expect(saved.equipmentType).toBe("jewel");
+
+    // And the shipped data says jewel, so getEquipmentType has nothing to fix up.
+    const jewelEntries = [...D2_UNIQUE_ITEMS, ...D2_SET_ITEMS]
+      .filter((item) => /^(colossal )?jewel$/i.test(item.baseName));
+    expect(jewelEntries.length).toBeGreaterThan(0);
+    for (const item of jewelEntries) {
+      expect(item.equipmentType).withContext(item.name).toBe("jewel");
+    }
   });
 
   it("keeps Gheed's sockets on an equipped item when the run is resumed", () => {

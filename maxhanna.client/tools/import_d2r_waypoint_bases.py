@@ -28,7 +28,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -49,7 +49,17 @@ IGNITE_OUT = ROOT / "src" / "assets" / "d2survivors" / "audio" / "ui" / "waypoin
 TILE_WIDTH = tristram.TILE_WIDTH
 TILE_HEIGHT = tristram.TILE_HEIGHT
 #: Pixels of feather on the diamond's edge, so the pad blends into the ground.
-FEATHER = 7
+#: The cut used to fade over 7px, which the run then drew at about a third of
+#: that size: the pad ended on a hard diamond over the act's own floor tiles.
+FEATHER = 46
+#: Fraction of the crop's width the diamond gives up at its rim. The crop keeps
+#: the room's ground around the stone, and that ground is not the act's campaign
+#: tiles; pulling the rim in keeps the pad's visible footprint near the stone.
+RIM_INSET = 0.13
+#: How much of the pad's surrounding ground stays visible. Below 1 the run's own
+#: floor tiles show through the pad, so a pad cut from one room cannot lay a
+#: diamond of foreign grass, sand or dirt over a different area of the act.
+GROUND_ALPHA = 0.55
 #: Pixels of ground kept above and below the tile diamond, so a raised pad has
 #: room and the cut never clips its own rim.
 HEADROOM = 40
@@ -113,19 +123,43 @@ def diamond_mask(width: int, height: int) -> Image.Image:
     # above and below it so raised pads keep their stone.
     shape = Image.new("L", (width, height), 0)
     draw = ImageDraw.Draw(shape)
-    half_w = width / 2
-    half_h = width / 4
+    half_w = width * (0.5 - RIM_INSET)
+    half_h = width * (0.25 - RIM_INSET / 2)
     centre_y = height / 2
     draw.polygon(
         [
-            (half_w, centre_y - half_h),
-            (half_w + half_w, centre_y),
-            (half_w, centre_y + half_h),
-            (0, centre_y),
+            (width / 2, centre_y - half_h),
+            (width / 2 + half_w, centre_y),
+            (width / 2, centre_y + half_h),
+            (width / 2 - half_w, centre_y),
         ],
         fill=255,
     )
     return shape.filter(ImageFilter.GaussianBlur(FEATHER))
+
+
+def ground_mask(width: int, height: int) -> Image.Image:
+    """Opaque over the pad's stone, GROUND_ALPHA over the ground cut around it.
+
+    The stone is what the object is; the ground in the same crop belongs to the
+    room it was cut from, not to the area the run lays the pad in, so it is let
+    through at a fraction and the run's own tiles complete the blend.
+    """
+    mask = Image.new("L", (width, height), round(GROUND_ALPHA * 255))
+    draw = ImageDraw.Draw(mask)
+    stone = width * 0.16
+    edge = width * 0.24
+    steps = 24
+    for step in range(steps):
+        t = step / (steps - 1)
+        radius = stone + (edge - stone) * t
+        value = round(255 - (255 - GROUND_ALPHA * 255) * t)
+        draw.ellipse(
+            (width / 2 - radius, height / 2 - radius * 0.5,
+             width / 2 + radius, height / 2 + radius * 0.5),
+            fill=value,
+        )
+    return mask.filter(ImageFilter.GaussianBlur(width * 0.02))
 
 
 def crop_base(spec: BaseSpec, image: Image.Image, point: tuple[int, int]) -> Image.Image:
@@ -134,7 +168,9 @@ def crop_base(spec: BaseSpec, image: Image.Image, point: tuple[int, int]) -> Ima
     left = point[0] - width // 2
     top = point[1] - height // 2
     crop = image.crop((left, top, left + width, top + height)).convert("RGBA")
-    crop.putalpha(diamond_mask(width, height))
+    shape = diamond_mask(width, height)
+    alpha = ImageChops.multiply(crop.getchannel("A"), ImageChops.multiply(shape, ground_mask(width, height)))
+    crop.putalpha(alpha)
     return crop
 
 
