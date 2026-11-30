@@ -4375,6 +4375,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private readonly campaignWorldFailures = new Set<string>();
   /** The new area's map owes the hero a centre spawn once its layout arrives. */
   private campaignWorldPendingCentre = false;
+  /** A waypoint travel owes the hero a landing on the destination's own stone. */
+  private campaignWaypointTravelPending = false;
   /**
    * The zone the act clock has moved on to while its DS1 ground, wall layout and
    * collision mask are still decoding.  The hero keeps playing the area they can
@@ -5659,8 +5661,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.waypointPanelOpen = false;
     this.currentAreaIndex = target;
     this.switchCampaignWorld();
-    this.centerPlayerOnCampaignWorld();
-    this.campaignWorldPendingCentre = false;
+    // The panel is the waypoint network, so arriving in an area means standing on
+    // its own stone. A map that still has to decode keeps the request and the
+    // hero lands on the stone the frame its layout and walls are in.
+    this.campaignWaypointTravelPending = true;
+    if (this.teleportPlayerToAreaWaypoint()) this.campaignWorldPendingCentre = false;
     this.clearClickMoveCommands();
     this.itemDrops = [];
     this.goldDrops = [];
@@ -6343,6 +6348,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (isCurrent()) {
         // The mask decides whether the hero can move, so a saved run is only
         // pulled off ground the current map walls over once it has decoded.
+        // A waypoint landing waits for it too: the stone is placed on clear
+        // ground, and its clear ground is what the mask knows.
+        this.settlePlayerOnCampaignWorld();
         this.ensurePlayerInsideCampaignWorld();
         redraw();
       }
@@ -6383,6 +6391,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    * a late load) pull them back inside the tiles now that the edges are solid.
    */
   private settlePlayerOnCampaignWorld(): void {
+    if (this.campaignWaypointTravelPending) {
+      if (!this.teleportPlayerToAreaWaypoint()) return;
+      this.campaignWorldPendingCentre = false;
+      this.pendingSeamEntry = null;
+      this.resetAreaGarrison();
+      return;
+    }
     if (!this.campaignWorldPendingCentre) {
       this.ensurePlayerInsideCampaignWorld();
       return;
@@ -6768,6 +6783,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.zonePortalOpen = false;
     this.clickedPortalTone = null;
     this.pendingSeamEntry = { x: Math.sign(dx), y: Math.sign(dy) };
+    this.campaignWaypointTravelPending = false;
     this.switchCampaignWorld();
     this.campaignWorldPendingCentre = true;
     this.settlePlayerOnCampaignWorld();
@@ -24936,6 +24952,34 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.movePlayerToWorld(clear.x, clear.y);
   }
 
+  /**
+   * Stand the hero on this area's waypoint stone, the way arriving through a
+   * waypoint in the original game does. Returns false while the area's map or
+   * its walls are still arriving, so the travel stays pending instead of
+   * dropping the hero somewhere else.
+   */
+  private teleportPlayerToAreaWaypoint(): boolean {
+    // A hand-drawn area has no DS1 map to wait for; its stone is already placed.
+    if (this.currentWorldEntry()
+      && (!this.campaignWorldWalkable() || !this.campaignWorldCollisionContext())) return false;
+    const stone = this.waypointWorldPoint();
+    if (!stone) return false;
+    this.movePlayerToWorld(stone.x, stone.y);
+    // The stone is placed on clear ground the first time the area is drawn, but a
+    // rebuilt map can leave its cached spot under a wall: take the nearest clear
+    // ground, as an area's spawn does.
+    const context = this.campaignWorldCollisionContext();
+    if (context) {
+      const point = this.projectArenaPoint(stone.x, stone.y);
+      if (this.campaignBlockedAt(context, point.x, point.y)) {
+        const clear = this.campaignClearSpawnPoint(stone.x, stone.y, false);
+        this.movePlayerToWorld(clear.x, clear.y);
+      }
+    }
+    this.campaignWaypointTravelPending = false;
+    return true;
+  }
+
   /** Saved runs from before the maps were fenced could sit outside the tiles. */
   private ensurePlayerInsideCampaignWorld(): void {
     if (!this.campaignWorldWalkable()) return;
@@ -39353,6 +39397,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.lastAttackedTarget = null;
     // The town's own map takes over, and its garrison replaces the monsters of
     // the area the hero died in.
+    this.campaignWaypointTravelPending = false;
     this.switchCampaignWorld();
     this.centerPlayerOnCampaignWorld();
     this.campaignWorldPendingCentre = true;

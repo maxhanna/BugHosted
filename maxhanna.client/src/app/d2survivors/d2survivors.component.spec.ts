@@ -2210,6 +2210,97 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.waypointDiscovered()).toBeTrue();
   });
 
+  it("lands the hero on the destination's own stone when travelling from the panel", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    component.discoveredWaypoints = ["Cold Plains", "Stony Field"];
+    const coop = component as any;
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({ scale: 1, width: 5440, height: 2976, left: 0, top: 0 });
+    spyOn(coop, "ensureCampaignWorld");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "resetAreaGarrison");
+    for (const slug of ["a1-cold-plains", "a1-stony-field"]) {
+      coop.campaignWorlds.set(slug, {
+        ground: { complete: true, naturalWidth: 5440, naturalHeight: 2976 } as any,
+        collision: { width: 5440, height: 2976, blocked: new Uint8Array(5440 * 2976) },
+        layout: {
+          atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976,
+          instances: [],
+          walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+          spawn: { x: 1200, y: 900 },
+        },
+      });
+    }
+    component.waypointPanelOpen = true;
+
+    component.travelToWaypoint("Stony Field");
+
+    expect(component.currentArea.name).toBe("Stony Field");
+    expect(component.waypointPanelOpen).toBeFalse();
+    // Arriving through the waypoint means the stone itself, not the cell the
+    // exporter picked as the area's way in.
+    const stone = coop.waypointWorldPoint();
+    const hero = coop.playerWorldPosition();
+    expect(hero.x).toBeCloseTo(stone.x, 5);
+    expect(hero.y).toBeCloseTo(stone.y, 5);
+    const entry = coop.campaignImagePointToWorld(1200, 900);
+    expect(Math.hypot(hero.x - entry.x, hero.y - entry.y)).toBeGreaterThan(1);
+  });
+
+  it("keeps the waypoint landing pending until the destination's map arrives", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    component.discoveredWaypoints = ["Cold Plains", "Stony Field"];
+    const coop = component as any;
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({ scale: 1, width: 5440, height: 2976, left: 0, top: 0 });
+    spyOn(coop, "ensureCampaignWorld");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "resetAreaGarrison");
+    coop.campaignWorlds.set("a1-cold-plains", {
+      ground: { complete: true, naturalWidth: 5440, naturalHeight: 2976 } as any,
+      collision: { width: 5440, height: 2976, blocked: new Uint8Array(5440 * 2976) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976,
+        instances: [],
+        walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+        spawn: { x: 1200, y: 900 },
+      },
+    });
+
+    component.travelToWaypoint("Stony Field");
+
+    expect(component.currentArea.name).toBe("Stony Field");
+    // Nothing placeable yet: no stone has been worked out for a map that is not
+    // here, so travelling waits instead of dumping the hero on the old coords.
+    expect(coop.campaignWaypointTravelPending).toBeTrue();
+
+    coop.campaignWorlds.set("a1-stony-field", {
+      ground: { complete: true, naturalWidth: 5440, naturalHeight: 2976 } as any,
+      collision: { width: 5440, height: 2976, blocked: new Uint8Array(5440 * 2976) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976,
+        instances: [],
+        walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+        spawn: { x: 2400, y: 1400 },
+      },
+    });
+    coop.settlePlayerOnCampaignWorld();
+
+    const stone = coop.waypointWorldPoint();
+    const hero = coop.playerWorldPosition();
+    expect(hero.x).toBeCloseTo(stone.x, 5);
+    expect(hero.y).toBeCloseTo(stone.y, 5);
+    expect(coop.campaignWaypointTravelPending).toBeFalse();
+  });
+
   it("hit-tests the waypoint stone under the pointer and names it", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
