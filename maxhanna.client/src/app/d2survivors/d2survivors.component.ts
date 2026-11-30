@@ -23,7 +23,7 @@ import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
 import { D2_LOADING_SCREEN } from "./d2-loading-screen.generated";
 import { AppComponent } from "../app.component";
 import { ChildComponent } from "../child.component";
-import { D2_CLASS_SKILL_TREES, D2SkillDefinition, D2SkillVisual, getAvailableClassSkills, getClassSkills, getD2SkillVisual, isPassiveSkill, skillRankCap } from "./d2survivors-skill-tree.data";
+import { D2_CLASS_SKILL_TREES, D2SkillCastType, D2SkillDefinition, D2SkillVisual, getAvailableClassSkills, getClassSkills, getD2SkillCastType, getD2SkillVisual, isPassiveSkill, skillRankCap } from "./d2survivors-skill-tree.data";
 import { PALADIN_AURA_ART } from "./d2-paladin-auras.generated";
 import { ARMOR_AURA_ART } from "./d2-armor-auras.generated";
 import { BONE_ARMOR_ART } from "./d2-bone-armor.generated";
@@ -10956,7 +10956,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private readonly tintedItemDropArt = new Map<string, HTMLCanvasElement>();
   hoveredEnemy: Enemy | null = null;
   /** Name of the gold pile, potion or item under the cursor, drawn next to the pointer. */
-  hoveredGroundPickup: { text: string; x: number; y: number; radius: number; source: GoldDrop | PotionDrop | ItemDrop } | null = null;
+  hoveredGroundPickup: { text: string; x: number; y: number; radius: number; rarity?: string; source: GoldDrop | PotionDrop | ItemDrop } | null = null;
   /** D2's ALT: every potion, pile of gold and item on the floor shows its name. */
   altLootLabelsHeld = false;
   openChestCount = 0;
@@ -12512,6 +12512,22 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         // because a release ends the named order, so a quick right click on a
         // monster sometimes never cast at all. Out of reach the order still
         // walks the hero in before it swings.
+        // Route on the equipped skill, not on the hover: a monster under the
+        // cursor names the target for the right hand, it never holds the cast
+        // back. An instant, ranged or movement skill fires from where the hero
+        // stands — Nova does not walk up to the pack to explode. Only a melee
+        // hand closes the distance first, and the held order walks it in.
+        const castType = this.attackSlotCastType("secondary");
+        if (this.secondaryAttackSpell && castType !== "melee") {
+          this.heldWhirlwindGround = this.secondaryAttackSpell === "Whirlwind"
+            ? { x: named.x, y: named.y }
+            : null;
+          if (this.attackCooldown <= 0 && this.playerChargeRemaining <= 0) {
+            this.executeHeldAttack("secondary", named);
+          }
+          event.preventDefault();
+          return;
+        }
         const reach = this.heldAttackReach("secondary", named)
           + (this.heldAttackIsMelee("secondary") ? 0 : named.r);
         if (distance <= reach && this.attackCooldown <= 0 && this.playerChargeRemaining <= 0) {
@@ -12533,6 +12549,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           this.playerFacingX = (world.x - this.playerX) / distance;
           this.playerFacingY = (world.y - this.playerY) / distance;
                     this.clearClickMoveCommands();
+          // A melee hand on bare floor is a walk order, the way Diablo II moves
+          // the hero: there is nothing at weapon length to swing at. The
+          // stand-still key keeps the swing (or the skill) where he stands.
+          if (this.secondaryAttackSpell && !event.shiftKey
+            && this.attackSlotCastType("secondary") === "melee") {
+            this.startClickGroundMove(world.x, world.y);
+            this.suppressNextArenaContextMenu = true;
+            event.preventDefault();
+            return;
+          }
           // Whirlwind is an order to a place: arm the held spin before the cast
           // so a press that catches the skill on its cooldown still keeps
           // whirling once the button stays down.
@@ -12718,7 +12744,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const x = Math.min(Math.max(halfLabel, closest.x * scaleX), Math.max(halfLabel, wrapRect.width - halfLabel));
     const top = (closest.y - closest.height) * scaleY - 10;
     const y = Math.min(Math.max(24, top), Math.max(24, wrapRect.height - 30));
-    this.hoveredGroundPickup = { text: closest.text, x, y, radius: closest.radius, source: closest.source };
+    // The hovered floor name wears the item's rarity colour the same way the
+    // ALT list and the inventory do. Gold and potions have no rarity, so they
+    // keep the plain label tone.
+    const source = closest.source;
+    const rarity = "item" in source ? source.item.rarity : undefined;
+    this.hoveredGroundPickup = { text: closest.text, x, y, radius: closest.radius, source, ...(rarity ? { rarity } : {}) };
   }
 
   /**
@@ -20641,6 +20672,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
     if (skill && this.attackSlotHoldsSpell(skill)) {
       if (GAP_CLOSER_SKILLS.has(skill)) return Number.POSITIVE_INFINITY;
+      // A right hand that casts (instant, ranged or movement) never walks in:
+      // it fires from where the hero stands, whether the cursor names a monster
+      // or bare floor. Only a melee hand has to close the distance first.
+      if (hand === "secondary" && getD2SkillCastType(skill) !== "melee") return Number.POSITIVE_INFINITY;
       // A melee skill swings from the blade, exactly like a weapon: the held
       // order has to walk in as far as a plain swing does, not stand at D2's
       // longer sub-tile reach and strike across the floor.
@@ -21410,6 +21445,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
     if (skill && this.attackSlotHoldsSpell(skill)) return this.isMeleeDamageSkill(skill);
     return !this.bowWeaponEquipped && !this.thrownWeaponKind;
+  }
+
+  /**
+   * How the hand's skill answers a right click: instant, ranged, melee or
+   * movement. An empty slot falls back to the weapon in hand, so a right click
+   * with nothing bound still swings or shoots like it always did.
+   */
+  private attackSlotCastType(hand: "basic" | "secondary"): D2SkillCastType {
+    const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
+    if (skill && this.attackSlotHoldsSpell(skill)) return getD2SkillCastType(skill);
+    return this.bowWeaponEquipped || this.thrownWeaponKind ? "ranged" : "melee";
   }
 
   /** The equipped weapon's hidden Rangeadder, D2's Range 1 to Range 5. */

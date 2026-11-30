@@ -2679,6 +2679,49 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).playerChasingClickedTarget).toBeTrue();
   });
 
+  it("casts a right-hand spell on a hovered monster without walking to it", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "sorceress";
+    component.ownedSkills = ["Nova"];
+    component.skillLevels = { Nova: 1 };
+    component.secondaryAttackSpell = "Nova";
+    component.playerMana = 200;
+    component.playerMaxMana = 200;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.attackProjectiles = [];
+    component.skillCastCooldowns["Nova"] = 0;
+    (component as any).attackCooldown = 0;
+    (component as any).clickMoveTarget = null;
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    canvas.className = "d2s-arena";
+    Object.defineProperty(canvas, "clientWidth", { value: 500 });
+    Object.defineProperty(canvas, "clientHeight", { value: 500 });
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 500 } as any);
+    (component as any).arenaRef = { nativeElement: canvas };
+    // Well outside the nova's own radius: hovering this hitbox used to turn the
+    // right click into a walk order instead of an instant burst.
+    const monster = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 470, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 0,
+    } as any;
+    component.enemies = [monster];
+    (component as any).updateHoveredEnemy = () => { (component as any).hoveredEnemy = monster; };
+
+    component.onArenaPointerDown({
+      pointerType: "mouse", button: 2, clientX: 470, clientY: 250,
+      target: canvas, pointerId: 1, shiftKey: false,
+      preventDefault: () => undefined,
+    } as any);
+
+    expect((component as any).attackCooldown).toBeGreaterThan(0);
+    expect((component as any).clickMoveTarget).toBeNull();
+    expect((component as any).heldAttackTarget).toBeTruthy();
+  });
+
   it("keeps a recharging right-hand spell at range instead of walking in", () => {
     component.activeTab = "run";
     component.runActive = true;
@@ -2700,7 +2743,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).attackCooldown = 0;
     (component as any).clickMoveTarget = null;
 
-    expect((component as any).heldAttackReach("secondary", target)).toBeCloseTo(520, 5);
+    // A casting hand answers from wherever the hero stands, so it never walks
+    // in — not even after the cast is spent on its cooldown.
+    expect((component as any).attackSlotCastType("secondary")).toBe("ranged");
+    expect((component as any).heldAttackReach("secondary", target)).toBe(Number.POSITIVE_INFINITY);
     (component as any).updateHeldAttackCommand();
 
     // Recharging, the hand waits where it stands; it must not start closing in.
@@ -9219,6 +9265,87 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.itemDrops).toHaveSize(0);
     expect(component.inventory.filter(Boolean)).toHaveSize(1);
     expect(component.inventory.find(Boolean)?.id).toBe("clicked-loot");
+  });
+
+  it("takes a magic, rare, unique and set item off the floor by its name", () => {
+    component.selectedClass = "paladin";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    const canvas = {
+      width: 500,
+      height: 500,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+      getContext: () => null,
+      parentElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 480 }) },
+    };
+    coop.arenaRef = { nativeElement: canvas } as any;
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "persistRunProgress");
+
+    for (const rarity of ["magic", "rare", "unique", "set"] as const) {
+      component.inventory = Array.from({ length: 60 }, () => null);
+      const item = {
+        id: `floor-${rarity}`,
+        name: `Cruel Kris of Quickness (${rarity})`,
+        baseName: "Kris",
+        rarity,
+        slot: "weapon",
+        equipmentType: "weapon",
+        desc: "A wicked blade.",
+        stats: { damageMin: 2, damageMax: 6 },
+      } as any;
+      component.itemDrops = [{ x: 300, y: 250, item, bob: 0, life: 45, pickupDelay: 0, notifiedFull: false }];
+
+      coop.updateHoveredGroundPickup({ clientX: 300, clientY: 230, target: canvas } as any);
+      expect(component.hoveredGroundPickup?.source)
+        .withContext(`${rarity} drop is not hoverable`).toBe(component.itemDrops[0]);
+
+      component.grabHoveredGroundPickup({ preventDefault: () => undefined, stopPropagation: () => undefined } as any);
+      expect(component.inventory.filter(Boolean).some((entry: any) => entry?.id === item.id))
+        .withContext(`${rarity} drop was not taken`).toBeTrue();
+    }
+  });
+
+  it("probe: every rolled magic-or-better drop can be named and taken", () => {
+    component.selectedClass = "paladin";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    const canvas = {
+      width: 500,
+      height: 500,
+      getContext: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+      parentElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 480 }) },
+    };
+    coop.arenaRef = { nativeElement: canvas } as any;
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "persistRunProgress");
+    const failures: string[] = [];
+
+    for (let roll = 0; roll < 500; roll += 1) {
+      const item = coop.randomItem(60);
+      if (item.rarity === "normal") continue;
+      component.inventory = Array.from({ length: 60 }, () => null);
+      const drop = { x: 300, y: 250, item, bob: 0, life: 45, pickupDelay: 0, notifiedFull: false };
+      component.itemDrops = [drop];
+      coop.updateHoveredGroundPickup({ clientX: 300, clientY: 230, target: canvas } as any);
+      if (component.hoveredGroundPickup?.source !== drop) {
+        failures.push(`hover ${item.rarity} ${item.name} (${item.baseName}/${item.slot}/${item.equipmentType})`);
+        continue;
+      }
+      component.grabHoveredGroundPickup({ preventDefault: () => undefined, stopPropagation: () => undefined } as any);
+      if (!component.inventory.filter(Boolean).some((entry: any) => entry?.id === item.id)) {
+        failures.push(`take ${item.rarity} ${item.name}`);
+      }
+    }
+
+    expect(failures.slice(0, 6)).toEqual([]);
   });
 
   it("hangs the floor name over its drop instead of running with the pointer", () => {

@@ -57,6 +57,12 @@ namespace maxhanna.Server.Services
 						{
 								{ "url", "https://bughosted.com" }
 						},
+						// The web SDK only opens a tab on notification click when the push
+						// carries fcmOptions.link; data.url alone is never acted on.
+						Webpush = new WebpushConfig
+						{
+							FcmOptions = new WebpushFcmOptions { Link = "https://bughosted.com" }
+						},
 						Topic = "notification" + tmpUserId
 					};
 
@@ -86,6 +92,12 @@ namespace maxhanna.Server.Services
 						{
 								{ "url", "https://bughosted.com" }
 						},
+					// The web SDK only opens a tab on notification click when the push
+					// carries fcmOptions.link; data.url alone is never acted on.
+					Webpush = new WebpushConfig
+					{
+						FcmOptions = new WebpushFcmOptions { Link = "https://bughosted.com" }
+					},
 					Topic = "notification" + userId
 				};
 

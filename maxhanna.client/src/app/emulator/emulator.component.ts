@@ -1014,6 +1014,9 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     w.EJS_fullscreen = false;           // start in-window, let user choose fullscreen (legacy option)
     const canUseThreads = this.canUseThreads(core, system);
     w.EJS_threads = canUseThreads;
+    // Dreamcast content is .cdi/.gdi/.chd: EmulatorJS would wrap a CDI in a
+    // generated .cue and the core then fails with "Failed to locate bootfile".
+    w.EJS_disableCue = system === 'dreamcast';
     if (system === 'psp' || core === 'psp' || (core as string) === 'ppsspp') {
       // PPSSPP requires threads, which require SharedArrayBuffer, which requires
       // cross-origin isolation. If this logs false, the core cannot run threaded
@@ -3164,7 +3167,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   }
 
   /** Cores EmulatorJS always runs with WebGL2, whatever their core report says. */
-  private readonly webgl2OnlyCores = ['ppsspp', 'azahar'];
+  private readonly webgl2OnlyCores = ['ppsspp', 'azahar', 'flycast'];
 
   /**
    * The core archive EmulatorJS will request for this core, or null when this
@@ -3179,7 +3182,8 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
   private async findLocalCoreFile(core: Core): Promise<string | null> {
     const id = String(core).toLowerCase();
     const name = this.coreFileAliases[id] ?? id;
-    const threads = typeof (window as any).SharedArrayBuffer === 'function';
+    const threads = typeof (window as any).SharedArrayBuffer === 'function'
+      && !this.singleThreadedCores.includes(id as Core);
     const webgl2 = this.browserSupportsWebgl2() && await this.coreUsesWebgl2(name);
     const variant = `${name}${threads ? '-thread' : ''}${webgl2 ? '' : '-legacy'}-wasm.data`;
     return (await this.assetExists(`${this.ejsLocalBase}cores/${variant}`)) ? variant : null;
@@ -4295,11 +4299,19 @@ private onUiAction = async (action: UiAction) => {
   }
 
   private canUseThreads(core: Core, system: System): boolean {
+    // Flycast's WASM build has no pthreads (no PThread/worker glue in it), so
+    // asking EmulatorJS for the threaded archive hands it a non-threaded core
+    // under a `-thread-wasm.data` name. The upstream project ships exactly two
+    // variants: flycast-wasm.data and flycast-legacy-wasm.data.
+    if (this.singleThreadedCores.includes(core)) return false;
     if (system === 'psp' || core === 'psp' || core === 'ppsspp') {
       return true;
     }
     return true;
   }
+
+  /** Cores whose WASM build was linked without pthreads. */
+  private readonly singleThreadedCores: Core[] = ['flycast', 'naomi'];
   // Fetch user details by IDs using userService
   async fetchSharerDetails(userIds: number[]): Promise<User[]> {
     if (!userIds || !userIds.length) return [];

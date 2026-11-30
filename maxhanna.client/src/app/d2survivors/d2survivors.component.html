@@ -400,6 +400,10 @@
         <span class="d2s-enemy-hover-immunities" *ngIf="getEnemyResistanceLabel(enemy)">{{ getEnemyResistanceLabel(enemy) }}</span>
       </div>
       <div class="d2s-ground-pickup-label grab" *ngIf="!altLootLabelsHeld && hoveredGroundPickup as pickup"
+        [class.magic]="pickup.rarity === 'magic'"
+        [class.rare]="pickup.rarity === 'rare'"
+        [class.unique]="pickup.rarity === 'unique'"
+        [class.set]="pickup.rarity === 'set'"
         [style.left.px]="pickup.x" [style.top.px]="pickup.y"
         role="button" [attr.aria-label]="'Pick up ' + pickup.text" [attr.title]="'Click to pick up ' + pickup.text"
         (click)="grabHoveredGroundPickup($event)"

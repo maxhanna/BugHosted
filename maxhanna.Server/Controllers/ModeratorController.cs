@@ -1568,6 +1568,12 @@ namespace maxhanna.Server.Controllers
             { "chatId", chatId.ToString() },
             { "resolution", resolution }
           },
+          // The web SDK only opens a tab on notification click when the push
+          // carries fcmOptions.link; data.url alone is never acted on.
+          Webpush = new WebpushConfig
+          {
+            FcmOptions = new WebpushFcmOptions { Link = "https://bughosted.com" }
+          },
           Topic = $"notification{userId}"
         };
         await FirebaseMessaging.DefaultInstance.SendAsync(message);

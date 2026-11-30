@@ -71,6 +71,87 @@ export function getD2SkillVisual(name: string): D2SkillVisual {
   return "strike";
 }
 
+/**
+ * How a skill answers a right click. The handler routes on this instead of on
+ * whether a monster happens to sit under the cursor: an instant, ranged or
+ * movement hand always fires from where the hero stands, and only a melee hand
+ * walks in before it swings.
+ */
+export type D2SkillCastType = "instant" | "ranged" | "melee" | "movement";
+
+/** Jumps, dashes and spins: the cursor is a destination, not a victim. */
+const MOVEMENT_CAST_SKILLS = new Set([
+  "leap", "leap attack", "charge", "whirlwind", "teleport", "dragon flight",
+]);
+
+/** Swings that need the monster at weapon length before they land. */
+const MELEE_CAST_SKILLS = new Set([
+  "sacrifice", "zeal", "vengeance", "conversion", "smite", "concentrate", "berserk",
+  "bash", "stun", "double swing", "frenzy", "cleave",
+  "jab", "power strike", "impale", "charged strike", "fend", "lightning strike",
+  "tiger strike", "cobra strike", "phoenix strike", "fists of fire", "claws of thunder",
+  "blades of ice", "dragon talon", "dragon claw", "dragon tail",
+  "feral rage", "maul", "fire claws", "rabies", "fury", "hunger", "poison dagger",
+]);
+
+/** Warcries, buffs, summons and novas: cast where the hero stands. */
+const INSTANT_CAST_SKILLS = new Set([
+  "howl", "taunt", "battle cry", "war cry", "shout", "battle orders", "battle command",
+  "find potion", "find item",
+  "nova", "frost nova", "thunder storm", "thunderstorm", "energy shield", "frozen armor",
+  "shiver armor", "chilling armor", "warmth", "enchant", "holy shield", "blessed hammer",
+  "bone armor", "poison nova", "corpse explosion", "raise skeleton", "skeletal mage",
+  "raise skeletal mage", "revive", "clay golem", "blood golem", "iron golem", "fire golem",
+  "burst of speed", "fade", "venom", "shadow warrior", "shadow master", "cloak of shadows",
+  "mind blast", "blade shield",
+  "werewolf", "werebear", "raven", "poison creeper", "oak sage", "summon spirit wolf",
+  "carrion vine", "heart of wolverine", "summon dire wolf", "solar creeper",
+  "spirit of barbs", "summon grizzly", "cyclone armor", "hurricane", "armageddon",
+]);
+
+/** Missiles, curses and placed effects: fire at the cursor without closing in. */
+const RANGED_CAST_SKILLS = new Set([
+  "double throw", "grim ward",
+  "ice bolt", "ice blast", "glacial spike", "blizzard", "frozen orb", "fire bolt", "inferno",
+  "blaze", "fire ball", "fire wall", "meteor", "hydra", "charged bolt", "lightning",
+  "chain lightning", "telekinesis", "static field", "fist of the heavens", "holy bolt",
+  "teeth", "bone spear", "bone spirit", "bone wall", "bone prison",
+  "amplify damage", "dim vision", "weaken", "iron maiden", "terror", "confuse", "life tap",
+  "attract", "decrepify", "lower resist", "poison explosion",
+  "poison javelin", "lightning bolt", "plague javelin",
+  "magic arrow", "fire arrow", "cold arrow", "multiple shot", "exploding arrow", "ice arrow",
+  "guided arrow", "strafe", "immolation arrow", "freezing arrow", "lightning fury",
+  "inner sight", "slow missiles", "decoy", "valkyrie",
+  "fire blast", "shock web", "charged bolt sentry", "wake of fire", "lightning sentry",
+  "death sentry", "blade sentinel", "blade fury",
+  "arctic blast", "firestorm", "molten boulder", "fissure", "volcano", "twister", "tornado",
+]);
+
+/**
+ * The right-click routing for a skill. Every skill resolves to one of the four
+ * cast types: the lists above spell out the ambiguous ones and anything else
+ * follows the animation it casts — missiles fire from the hand, strikes swing,
+ * and the rest lands on the caster.
+ */
+export function getD2SkillCastType(name: string): D2SkillCastType {
+  const key = name.trim().toLowerCase();
+  if (MOVEMENT_CAST_SKILLS.has(key)) return "movement";
+  if (MELEE_CAST_SKILLS.has(key)) return "melee";
+  if (INSTANT_CAST_SKILLS.has(key)) return "instant";
+  if (RANGED_CAST_SKILLS.has(key)) return "ranged";
+  switch (getD2SkillVisual(name)) {
+    case "projectile":
+    case "trap":
+      return "ranged";
+    case "movement":
+      return "movement";
+    case "strike":
+      return "melee";
+    default:
+      return "instant";
+  }
+}
+
 const skill = (name: string, level: number, prerequisites: string[] = []): D2SkillDefinition => ({ name, level, prerequisites, visual: getD2SkillVisual(name) });
 
 export const D2_CLASS_SKILL_TREES: Record<string, D2ClassSkillTree> = {
