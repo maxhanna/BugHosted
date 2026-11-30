@@ -19943,7 +19943,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
     if (skill && this.attackSlotHoldsSpell(skill)) {
       if (GAP_CLOSER_SKILLS.has(skill)) return Number.POSITIVE_INFINITY;
-      if (this.isMeleeDamageSkill(skill)) return this.meleeReachAgainst(enemy);
+      // A melee skill swings from the blade, exactly like a weapon: the held
+      // order has to walk in as far as a plain swing does, not stand at D2's
+      // longer sub-tile reach and strike across the floor.
+      if (this.isMeleeDamageSkill(skill)) return enemy ? this.basicMeleeSwingReach(enemy) : BASIC_ATTACK_MELEE_REACH;
       const spellReach = this.basicAttackSpellReach(skill);
       return spellReach > 0 ? spellReach : Number.POSITIVE_INFINITY;
     }
@@ -19951,7 +19954,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       : this.thrownWeaponKind ? this.thrownWeaponRange
         // A bare weapon lands on the swing's own gate, not the longer sub-tile
         // reach: the held order must start swinging where the blow connects.
-        : enemy ? this.basicMeleeSwingReach(enemy) : this.meleeReachAgainst();
+        : enemy ? this.basicMeleeSwingReach(enemy) : BASIC_ATTACK_MELEE_REACH;
   }
 
   /**
@@ -20286,12 +20289,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    */
   private hasEnemyInSlotReach(skill: string | null): boolean {
     const castable = !!skill && this.canBasicAttackCastSpell(skill);
-    const spellReach = castable ? this.basicAttackSpellReach(skill as string) : 0;
-    if (castable && spellReach <= 0) return true;
-    const reach = castable ? spellReach
-      : this.bowWeaponEquipped ? this.bowWeaponRange
-        : this.thrownWeaponKind ? this.thrownWeaponRange
-          : BASIC_ATTACK_MELEE_REACH;
+    // A melee skill swings from the blade, not from the long default a missile
+    // spell reports, so it only counts a monster it could really hit. Gap
+    // closers keep their own reach: they carry the hero to the target.
+    const meleeSwing = castable && this.isMeleeDamageSkill(skill as string)
+      && !GAP_CLOSER_SKILLS.has(skill as string);
+    const spellReach = castable && !meleeSwing ? this.basicAttackSpellReach(skill as string) : 0;
+    if (castable && !meleeSwing && spellReach <= 0) return true;
+    const reach = meleeSwing ? BASIC_ATTACK_MELEE_REACH
+      : castable ? spellReach
+        : this.bowWeaponEquipped ? this.bowWeaponRange
+          : this.thrownWeaponKind ? this.thrownWeaponRange
+            : BASIC_ATTACK_MELEE_REACH;
     return this.enemies.some((enemy) => enemy.hp > 0 && !enemy.summonType && this.isAutoAttackTarget(enemy)
       && Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= reach + enemy.r);
   }
@@ -38972,13 +38981,6 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const point = this.projectArenaPoint(effect.x, effect.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
       drawOrder.push({ depth: point.y, order: 0.7, draw: () => this.drawRedemptionEffect(ctx, point, effect.remaining) });
-    }
-    const waypointStone = this.currentWaypointPoint();
-    if (waypointStone) {
-      const stonePoint = this.projectArenaPoint(waypointStone.x, waypointStone.y);
-      if (this.isArenaPointOnScreen(stonePoint, DRAW_CULL_MARGIN)) {
-        drawOrder.push({ depth: stonePoint.y, order: 0.55, draw: () => this.drawWaypoint(ctx, stonePoint) });
-      }
     }
     for (const entity of this.chests) {
       const point = this.projectArenaPoint(entity.x, entity.y);

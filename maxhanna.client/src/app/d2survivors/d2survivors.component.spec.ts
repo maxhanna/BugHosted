@@ -5672,6 +5672,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(hit).toHaveBeenCalled();
   });
 
+  it("walks a held melee skill into the blade's own reach instead of striking from afar", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "barbarian";
+    component.playerX = 100;
+    component.playerY = 100;
+    component.ownedSkills = ["Bash"];
+    component.skillLevels = { Bash: 1 };
+    component.basicAttackSpell = "Bash";
+    component.secondaryAttackSpell = null;
+    component.equipment.weapon = { id: "w1", name: "War Pike", baseName: "War Pike", slot: "weapon", stats: {} } as any;
+    const monster = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 180, y: 100,
+      hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 0,
+    } as any;
+    component.enemies = [monster];
+    (component as any).heldAttackTarget = { enemy: monster, hand: "basic" };
+    (component as any).heldMouseButton = 0;
+    (component as any).heldMouseSince = performance.now() - 500;
+    (component as any).attackCooldown = 0;
+    const hit = spyOn(component as any, "dealMeleeDamage").and.returnValue(0);
+
+    // 80 world units is inside D2's sub-tile reach for a pike but well outside
+    // the blade, so the held order has to start a walk instead of swinging.
+    expect((component as any).attackSlotHoldsSpell("Bash")).toBeTrue();
+    expect((component as any).heldAttackReach("basic", monster)).toBe(monster.r + 28);
+    expect((component as any).hasEnemyInSlotReach("Bash")).toBeFalse();
+    (component as any).updateHeldAttackCommand();
+
+    expect(hit).not.toHaveBeenCalled();
+    expect((component as any).clickMoveTarget).toBe(monster);
+  });
+
   it("casts the held right hand's spell at the monster it named", () => {
     component.activeTab = "run";
     component.runActive = true;
@@ -18480,7 +18513,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         "Fire Claws", "Rabies", "Hunger", "Shock Wave", "Fury",
       ]],
       ["sorceress", "Lightning Spells", [
-        "Charged Bolt", "Static Field", "Telekinesis", "Lightning", "Nova",
+        "Charged Bolt", "Static Field", "Telekinesis", "Nova", "Lightning",
         "Chain Lightning", "Teleport", "Thunder Storm", "Energy Shield", "Lightning Mastery",
       ]],
     ];

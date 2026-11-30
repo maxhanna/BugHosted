@@ -148,7 +148,7 @@ export const D2_CLASS_SKILL_TREES: Record<string, D2ClassSkillTree> = {
       skill("Fire Bolt", 1), skill("Warmth", 1), skill("Inferno", 6), skill("Blaze", 12, ["Inferno"]), skill("Fire Ball", 12, ["Fire Bolt"]), skill("Fire Wall", 18, ["Inferno", "Blaze"]), skill("Enchant", 18, ["Fire Bolt", "Warmth", "Fire Ball"]), skill("Meteor", 24, ["Fire Bolt", "Inferno", "Blaze", "Fire Wall", "Fire Ball"]), skill("Fire Mastery", 30), skill("Hydra", 30, ["Fire Bolt", "Warmth", "Fire Ball", "Enchant"]),
     ] },
     { name: "Lightning Spells", skills: [
-      skill("Charged Bolt", 1), skill("Static Field", 6), skill("Telekinesis", 6), skill("Lightning", 12, ["Charged Bolt"]), skill("Nova", 12, ["Static Field"]), skill("Chain Lightning", 18, ["Charged Bolt", "Lightning"]), skill("Teleport", 18, ["Telekinesis"]), skill("Thunder Storm", 24, ["Charged Bolt", "Static Field", "Lightning", "Nova", "Chain Lightning"]), skill("Energy Shield", 24, ["Charged Bolt", "Telekinesis", "Lightning", "Teleport", "Chain Lightning"]), skill("Lightning Mastery", 30),
+      skill("Charged Bolt", 1), skill("Static Field", 6), skill("Telekinesis", 6), skill("Nova", 12, ["Static Field"]), skill("Lightning", 12, ["Charged Bolt"]), skill("Chain Lightning", 18, ["Charged Bolt", "Lightning"]), skill("Teleport", 18, ["Telekinesis"]), skill("Thunder Storm", 24, ["Charged Bolt", "Static Field", "Lightning", "Nova", "Chain Lightning"]), skill("Energy Shield", 24, ["Charged Bolt", "Telekinesis", "Lightning", "Teleport", "Chain Lightning"]), skill("Lightning Mastery", 30),
     ] },
   ] },
 };
