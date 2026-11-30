@@ -18500,7 +18500,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
       for (const area of act.areas ?? []) urls.add(area.floorTiles);
     }
-    for (const sprite of Object.values(ENEMY_SPRITE_PATHS)) urls.add(sprite);
+    // Only this area's sheets are fetched up front. The rest of the roster is
+    // requested by loadEnemySprites in the background; fetching all fifty here
+    // put every enemy in the game on the loading cel's critical path.
+    for (const species of this.currentAreaEnemySpecies()) urls.add(ENEMY_SPRITE_PATHS[species]);
     // Every act's waypoint pad and its ignition sound, so the stone is dressed
     // the moment the gate opens.
     for (const base of Object.values(D2_WAYPOINT_BASES)) urls.add(base.src);
@@ -18631,7 +18634,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (world) this.ensureCampaignWorld(world);
     await Promise.all([
       this.withTimeout(preload, this.runWorldLoadTimeoutMs),
-      this.counted(this.withTimeout(this.enemySpritesReady, this.runWorldLoadTimeoutMs)),
+      // Only the sheets this area can spawn are in the first frame; the rest of
+      // the roster streams in behind the cel instead of blocking a phone.
+      this.counted(this.withTimeout(this.currentAreaEnemyArtReady(), this.runWorldLoadTimeoutMs)),
       this.counted(this.waitFor(
         () => this.loadedModelClass === classId || this.modelLoadError,
         this.runWorldLoadTimeoutMs,
@@ -19261,18 +19266,29 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   /**
-   * Enemy art from the request to the cleaned per-frame cels. A run's loading
-   * cel waits on this: a sheet that is only downloaded still draws nothing.
+   * Each species' art from the request to the cleaned per-frame cels, so a
+   * loading gate can wait on the sheets it will actually draw: a sheet that is
+   * only downloaded still draws nothing, and waiting on every sheet in the game
+   * is what held a phone on the black cel.
    */
-  private enemySpritesReady: Promise<void> = Promise.resolve();
+  private readonly enemySpriteReady = new Map<EnemySpecies, Promise<void>>();
 
   private loadEnemySprites(): void {
     const sentry = this.loadSentrySprite();
     // Cutting a sheet holds a full-resolution RGBA copy of its atlas, so the
-    // sheets are prepared one at a time instead of fifty in parallel.
+    // sheets are prepared one at a time instead of fifty in parallel. The queue
+    // walks the acts in order, so the species a run meets first are cut first
+    // and the rest stream in behind the loading cel.
     let prepareQueue: Promise<void> = Promise.resolve();
+    const actOrder = new Map<EnemySpecies, number>();
+    for (const act of CAMPAIGN_ACTS) {
+      for (const species of [...act.enemies, act.boss, ...(act.bosses ?? [])]) {
+        if (!actOrder.has(species)) actOrder.set(species, act.act);
+      }
+    }
+    const ordered = [...ENEMY_SPECIES].sort((a, b) => (actOrder.get(a) ?? 99) - (actOrder.get(b) ?? 99));
     const loads: Array<Promise<void>> = [];
-    for (const species of ENEMY_SPECIES) {
+    for (const species of ordered) {
       const source = new Image();
       const loaded = new Promise<void>((resolve) => {
         source.onload = () => {
@@ -19290,9 +19306,47 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         };
       });
       source.src = ENEMY_SPRITE_PATHS[species];
+      this.enemySpriteReady.set(species, loaded);
       loads.push(loaded);
     }
-    this.enemySpritesReady = Promise.all([sentry, ...loads]).then(() => prepareQueue.then(() => undefined));
+    void Promise.all([sentry, ...loads]).then(() => prepareQueue.then(() => undefined));
+  }
+
+  /**
+   * The species a run entering this act can actually meet: the act's roster, its
+   * boss and Pandemonium bosses, the mid-act super unique, this area's own super
+   * unique, and the summons the hero already owns.
+   */
+  private currentAreaEnemySpecies(): EnemySpecies[] {
+    const act = this.currentActDetails;
+    const species = new Set<EnemySpecies>([...act.enemies, act.boss, ...(act.bosses ?? [])]);
+    const miniBoss = MINI_BOSSES[act.act];
+    if (miniBoss) species.add(miniBoss.species);
+    const areaUnique = AREA_SUPER_UNIQUES[act.act]?.[this.currentArea.name];
+    if (areaUnique) species.add(areaUnique.species);
+    for (const [skill, summoned] of Object.entries(SUMMON_SPECIES)) {
+      if ((this.skillLevels[skill] ?? 0) <= 0) continue;
+      species.add(summoned);
+      // A skeletal mage wears one of four looks, so all four cels are needed.
+      if (skill === "Skeletal Mage") {
+        for (const look of Object.values(SKELETAL_MAGE_LOOKS)) species.add(look.species);
+      }
+    }
+    return [...species];
+  }
+
+  /**
+   * Resolves once the sheets this area can draw are cut. Every other sheet keeps
+   * loading in the background; none of them can appear before the hero arrives
+   * somewhere that spawns them.
+   */
+  private currentAreaEnemyArtReady(): Promise<void> {
+    const waits: Array<Promise<void>> = [];
+    for (const species of this.currentAreaEnemySpecies()) {
+      const ready = this.enemySpriteReady.get(species);
+      if (ready) waits.push(ready);
+    }
+    return waits.length ? Promise.all(waits).then(() => undefined) : Promise.resolve();
   }
 
   /**

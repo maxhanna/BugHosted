@@ -20626,6 +20626,46 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.loadingScreenActive).toBeFalse();
   });
 
+  it("waits only for the enemy sheets the area can spawn, not the whole roster", async () => {
+    const coop = component as any;
+    const never = new Promise<void>(() => undefined);
+    let neededSettled = false;
+    coop.enemySpriteReady = new Map<string, Promise<void>>([
+      ["fallen", Promise.resolve().then(() => { neededSettled = true; })],
+      ["andariel", Promise.resolve()],
+      ["goatman", never],
+      ["skeleton", never],
+      ["fetish", never],
+    ]);
+    spyOn(coop, "currentAreaEnemySpecies").and.returnValue(["fallen", "andariel"]);
+
+    await coop.currentAreaEnemyArtReady();
+
+    // The three sheets that cannot appear here are still pending, yet the gate
+    // opens: they keep streaming in behind the cel.
+    expect(neededSettled).toBeTrue();
+  });
+
+  it("names the act roster, its boss, the super uniques and the hero's summons as the gate's species", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    const firstAct = coop.currentAreaEnemySpecies();
+    expect(firstAct).toContain("fallen");
+    expect(firstAct).toContain("andariel");
+    // Act I never spawns Act III's fetishes, so their sheet is off the gate.
+    expect(firstAct).not.toContain("fetish");
+
+    // Act II's super unique is not on the act roster, but he spawns here.
+    component.currentAct = 2;
+    component.currentAreaIndex = 0;
+    expect(coop.currentAreaEnemySpecies()).toContain("sandMaggotQueen");
+
+    // Summons the hero already owns are drawn on the first frame too.
+    component.skillLevels = { "Clay Golem": 1 };
+    expect(coop.currentAreaEnemySpecies()).toContain("golem");
+  });
+
   it("keeps the gate shut until the hero's own model is decoded", async () => {
     spyOn(component as any, "preloadRunAssets").and.returnValue(Promise.resolve());
     spyOn(component as any, "actArtReady").and.returnValue(true);
