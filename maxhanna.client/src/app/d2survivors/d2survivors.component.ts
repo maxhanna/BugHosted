@@ -7741,6 +7741,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.persistActiveCharacter(run);
       const serialized = JSON.stringify({
         version: RUN_SAVE_VERSION,
+        savedAt: Date.now(),
         characters: this.characters,
         activeCharacterId: this.activeCharacterId,
         selectedClass: this.selectedClass,
@@ -7776,6 +7777,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       void this.flushServerSave();
     }, wait);
   }
+  /**
+   * Puts the newest payload on the wire now instead of waiting out the upload
+   * beat. A sale is the kind of change a player quits immediately after, and a
+   * ten-second wait is long enough for the account copy to still be the one
+   * with the item in the pack.
+   */
+  private flushServerSaveNow(): void {
+    if (this.saveFlushTimer !== undefined) {
+      window.clearTimeout(this.saveFlushTimer);
+      this.saveFlushTimer = undefined;
+    }
+    void this.flushServerSave();
+  }
   /** Sends the newest payload to the account. Only one request is in flight; a
    *  payload queued meanwhile goes out right after. */
   private async flushServerSave(keepalive = false): Promise<void> {
@@ -7807,6 +7821,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.markAccountSaveFailed();
     } finally {
       this.saveUploadInFlight = false;
+      // A newer payload landed while this one was on the wire: send it rather
+      // than leave the account one save behind.
+      if (this.pendingSavePayload && this.saveFlushTimer === undefined) {
+        this.queueServerSave(this.pendingSavePayload);
+      }
     }
   }
   private markAccountSaveFailed(): void {
@@ -7848,17 +7867,34 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         this.serverSaveState = "offline";
         return;
       }
-      if (remote) {
+      const local = this.readLocalSavePayload();
+      const deviceIsAhead = !!local && this.saveStamp(local) > this.saveStamp(remote);
+      if (remote && !deviceIsAhead) {
         this.applySavePayload(remote);
       }
       this.saveAccountId = session.userId;
       this.serverSaveState = "ready";
       this.setAccountSaveWarning(false);
-      if (!remote && this.readLocalSavePayload()) {
+      if (!remote && local) {
         this.persistRunProgress(true);
+      } else if (deviceIsAhead) {
+        // This device is ahead of the account: a sale, a pickup or a walk made
+        // after the last upload. Applying the older account copy would put the
+        // item back in the pack, so the device copy stands and is sent up.
+        this.queueServerSave(local!);
       }
     } finally {
       this.hydratingSave = false;
+    }
+  }
+  /** The wall-clock stamp a save payload carries; 0 for copies written before stamps. */
+  private saveStamp(raw: string | null): number {
+    if (!raw) return 0;
+    try {
+      const save = JSON.parse(raw) as Partial<D2SurvivorsSave>;
+      return typeof save.savedAt === "number" && Number.isFinite(save.savedAt) ? save.savedAt : 0;
+    } catch {
+      return 0;
     }
   }
   /**
@@ -7899,7 +7935,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
     }
-    void this.flushServerSave();
+    this.flushServerSaveNow();
     this.saveStatus = "Journey saved. You can resume from the title screen.";
     this.activeTab = "menu";
     this.menuPanel = "main";
@@ -10380,6 +10416,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.shopMessage = `${item.name} sold to Gheed for ${value} gold.`;
     this.playGoldSound();
     this.persistRunProgress(true);
+    // The pack changed by one item: put it on the account before the player
+    // can save and quit, instead of leaving it for the next upload beat.
+    this.flushServerSaveNow();
   }
   private randomItem(itemLevel = this.currentArea?.level ?? this.playerLevel): D2InventoryItem {
     const socketable = this.rollSocketableDrop(itemLevel);
@@ -11404,6 +11443,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     else if ((this.itemDrops as unknown[]).includes(source)) this.collectGroundItem(source as ItemDrop);
   }
   private collectGroundGold(drop: GoldDrop): void {
+    // A pile pays once. A second grab on this screen, or the same pile being
+    // taken off the floor twice before it is pruned, must not mint more gold.
+    if (drop.life <= 0) return;
+    if (this.coopZone && drop.coopId && !this.coopIsHost) {
+      // A guest cannot see what the other heroes are grabbing at the same
+      // instant, so it never pays a shared pile itself: it hands the pile to the
+      // zone's host, who owns the shared floor, and the host pays the one payout.
+      drop.life = 0;
+      this.coopService.lootTaken(this.coopZone, drop.coopId);
+      return;
+    }
     const heroes = this.coopZone ? this.coopPlayers.length + 1 : 1;
     const share = heroes > 1 ? Math.floor(drop.amount / heroes) : drop.amount;
     const taken = drop.amount - share * (heroes - 1);
@@ -12175,7 +12225,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (key === "escape") {
       event.preventDefault();
       this.minimapOpen = false;
-      if (this.skillTreeOpen) {
+      // The waypoint list and the escape menu are both dialogs: escape closes
+      // the one that is open instead of opening the menu on top of it.
+      if (this.waypointPanelOpen) {
+        this.closeWaypointPanel();
+      } else if (this.skillTreeOpen) {
         this.closeSkillTree();
       } else if (this.inventoryOpen) {
         this.inventoryOpen = false;
@@ -33947,11 +34001,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       case "lootRemoved":
         this.coopApplyRemoteLootRemoval(event.itemIds);
         break;
-      case "lootTaken":
+      case "lootTaken": {
+        // A guest took a pile from this host's floor. Gold is paid here, on the
+        // zone's owner, so one pile pays the area once: the hero who grabbed it
+        // receives its cut through the share that follows, together with
+        // everyone else standing here.
+        const claimed = this.goldDrops.find((drop) => drop.coopId === event.itemId);
+        if (claimed) this.collectGroundGold(claimed);
         this.itemDrops = this.itemDrops.filter((drop) => drop.item.id !== event.itemId);
         this.potionDrops = this.potionDrops.filter((drop) => drop.coopId !== event.itemId);
         this.goldDrops = this.goldDrops.filter((drop) => drop.coopId !== event.itemId);
         break;
+      }
       case "lootDropped":
         this.coopApplyRemoteLoot([event.drop]);
         break;
@@ -38503,6 +38564,13 @@ interface D2Character {
 }
 interface D2SurvivorsSave {
   version: number;
+  /**
+   * When this copy was written, in wall-clock milliseconds. A device that has
+   * just made a change holds a newer copy than the account row its upload has
+   * not reached yet, so sign-in can tell the two apart instead of assuming the
+   * server is always right.
+   */
+  savedAt?: number;
   characters?: unknown[];
   activeCharacterId?: string | null;
   selectedClass: string;

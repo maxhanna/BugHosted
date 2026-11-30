@@ -1463,6 +1463,49 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(shared).toHaveBeenCalledWith("A1:Cold Plains", 3);
   });
 
+  it("pays a shared pile once when a guest grabs it", () => {
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    coop.coopZone = "A1:Cold Plains";
+    coop.coopIsHost = false;
+    component.coopPlayers = [{ connectionId: "b" }] as any;
+    const taken = spyOn(coop.coopService, "lootTaken");
+    const shared = spyOn(coop.coopService, "shareGold");
+    component.playerGold = 0;
+    const pile = { x: 300, y: 300, amount: 10, bob: 0, life: 18, pickupDelay: 0, coopId: "tok:gold1" };
+    component.goldDrops = [pile];
+
+    coop.collectGroundGold(pile);
+
+    // The guest pays nothing itself: the host owns the shared floor and makes
+    // the one payout for this pile.
+    expect(component.playerGold).toBe(0);
+    expect(shared).not.toHaveBeenCalled();
+    expect(taken).toHaveBeenCalledWith("A1:Cold Plains", "tok:gold1");
+    expect(pile.life).toBe(0);
+  });
+
+  it("pays a pile two heroes grabbed at once only once, on the host", () => {
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    coop.coopZone = "A1:Cold Plains";
+    coop.coopIsHost = true;
+    component.coopPlayers = [{ connectionId: "b" }] as any;
+    const shared = spyOn(coop.coopService, "shareGold");
+    component.playerGold = 0;
+    component.goldDrops = [{ x: 300, y: 300, amount: 10, bob: 0, life: 18, pickupDelay: 0, coopId: "tok:gold1" }];
+
+    // Both heroes grab the same pile in the same moment: the guest's claim
+    // reaches the host twice over, as two claims would.
+    coop.onCoopEvent({ type: "lootTaken", itemId: "tok:gold1" });
+    coop.onCoopEvent({ type: "lootTaken", itemId: "tok:gold1" });
+
+    expect(component.playerGold).toBe(5);
+    expect(shared).toHaveBeenCalledTimes(1);
+    expect(shared).toHaveBeenCalledWith("A1:Cold Plains", 5);
+    expect(component.goldDrops).toHaveSize(0);
+  });
+
   it("pays the hero its cut when a neighbour picks up gold", () => {
     const coop = component as any;
     spyOn(coop, "persistRunProgress");
@@ -5504,6 +5547,69 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.hoveredStatTooltip!.lines.find((line) => line.total)?.value).toBe(`${component.effectiveStamina}`);
   });
 
+  it("keeps the device's newer save over an older account copy", async () => {
+    const coop = component as any;
+    component.hasSavedRun = true;
+    component.activeTab = "run";
+    component.runActive = false;
+    component.selectedClass = "sorceress";
+    component.characters = [{
+      id: "hero-1", name: "Soldia", classId: "sorceress", level: 5, updatedAt: 1, run: null,
+    }] as any;
+    component.activeCharacterId = "hero-1";
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.playerGold = 77;
+    coop.persistRunProgress(true);
+    const localRaw = window.localStorage.getItem(coop.localSaveKey());
+    expect(localRaw).withContext("a save was written").toBeTruthy();
+    const sold = JSON.parse(localRaw!);
+    expect(sold.savedAt).toBeGreaterThan(0);
+
+    // The account still holds the copy written before the sale: its hero, its
+    // pack (with the item still in slot 0) and its gold.
+    const stale = JSON.parse(localRaw!);
+    stale.savedAt = sold.savedAt - 60_000;
+    stale.characters[0].id = "hero-2";
+    stale.run.inventory[0] = { id: "sold-1", name: "Sash", slot: "belt" };
+    spyOn(coop, "getLobbySession").and.returnValue(Promise.resolve({ userId: 76, token: "token" }));
+    spyOn(coop.d2SurvivorsService, "getProgress").and.returnValue(Promise.resolve({
+      ok: true,
+      data: { exists: true, payload: JSON.stringify(stale) },
+    }));
+    const queued = spyOn(coop, "queueServerSave");
+    component.activeTab = "menu";
+
+    await coop.hydrateServerSave();
+
+    // The older account copy is not applied, and the device copy is sent up.
+    expect(component.activeCharacterId).toBe("hero-1");
+    expect(component.characters.map((character) => character.id)).toEqual(["hero-1"]);
+    expect(coop.getSavedRunWithCharacterProfile().inventory[0]).toBeNull();
+    expect(queued).toHaveBeenCalled();
+  });
+
+  it("uploads a sale at once instead of waiting for the upload beat", async () => {
+    const coop = component as any;
+    component.hasSavedRun = true;
+    component.activeTab = "run";
+    component.runActive = false;
+    component.selectedClass = "sorceress";
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    const item = { id: "sold-1", name: "Sash", slot: "belt", beltQuality: "normal", stats: { armor: 2 } } as any;
+    component.inventory[0] = item;
+    component.sanctuaryGold = 0;
+    component.playerGold = 0;
+    coop.serverSaveState = "ready";
+    spyOn(coop, "getLobbySession").and.returnValue(Promise.resolve({ userId: 76, token: "token" }));
+    const saved = spyOn(coop.d2SurvivorsService, "saveProgress").and.returnValue(Promise.resolve({ ok: true, data: null }));
+
+    coop.sellShopItem({ item, source: "Pack", inventoryIndex: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(component.inventory[0]).toBeNull();
+    expect(saved).toHaveBeenCalled();
+  });
+
   it("opens the character sheet with C as well as I", () => {
     component.activeTab = "run";
     component.runActive = true;
@@ -5517,6 +5623,22 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "i" }));
     expect(component.inventoryOpen).toBeTrue();
+  });
+
+  it("closes the waypoint panel with Escape instead of opening the menu", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.waypointPanelOpen = true;
+    component.escapeMenuOpen = false;
+
+    component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "Escape" }));
+
+    expect(component.waypointPanelOpen).toBeFalse();
+    expect(component.escapeMenuOpen).toBeFalse();
+
+    // With no dialog left open, the next Escape opens the menu as usual.
+    component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(component.escapeMenuOpen).toBeTrue();
   });
 
   it("swaps the character sheet for the spell panel with T", () => {
