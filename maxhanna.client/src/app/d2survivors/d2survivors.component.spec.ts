@@ -9139,6 +9139,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.hoveredGroundPickup?.y).toBe(first.y);
   });
 
+  it("takes a floor drop with a tap where a mouse would click its name", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.itemDrops = [{
+      x: 300,
+      y: 260,
+      item: {
+        id: "tapped-loot", name: "Short Sword", baseName: "Short Sword", rarity: "normal",
+        slot: "weapon", desc: "A sword.", stats: { damageMin: 2, damageMax: 5 },
+      } as any,
+      bob: 0,
+      life: 30,
+      pickupDelay: 0,
+      notifiedFull: false,
+    } as any];
+    const canvas = {
+      width: 500,
+      height: 500,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+    } as any;
+    (component as any).arenaRef = { nativeElement: canvas };
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+
+    component.onArenaPointerDown({
+      pointerType: "touch", button: 0, target: canvas, clientX: 300, clientY: 255,
+      preventDefault: () => undefined,
+    } as any);
+    component.updateItemDrops(16);
+
+    expect(component.itemDrops).toHaveSize(0);
+    expect(component.inventory.filter(Boolean)[0]?.id).toBe("tapped-loot");
+  });
+
   it("routes a floor click around a wall instead of stopping at it", () => {
     component.playerX = 250;
     component.playerY = 250;

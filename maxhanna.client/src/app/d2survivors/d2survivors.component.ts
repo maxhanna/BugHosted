@@ -12291,6 +12291,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       event.preventDefault();
       return;
     }
+    // A touch screen has no hover, so a tap on the drop itself is what stands in
+    // for clicking its floor name: nothing is swept up by walking there either.
+    if (this.activeTab === "run" && this.runActive && event.pointerType !== "mouse"
+      && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen && !this.inventoryOpen
+      && !this.skillTreeOpen && !(this.actTransitionReady && !this.actPortalOpen) && !this.campaignVictory) {
+      const tapped = this.groundPickupAt(event.clientX, event.clientY);
+      if (tapped) {
+        this.collectGroundDrop(tapped.source);
+        this.draw();
+        event.preventDefault();
+        return;
+      }
+    }
     if (this.activeTab === "run" && this.runActive && event.pointerType === "mouse" && event.button === 0
       && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen && !this.inventoryOpen
       && !this.skillTreeOpen && !(this.actTransitionReady && !this.actPortalOpen)
@@ -12588,10 +12601,38 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // erase the name before the click could land on it.
     const target = event.target as Node | null;
     if (target && target !== canvas) return;
-    const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
-    const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
-    // The drops are only 25-70 screen pixels tall, so give the hit box a little
-    // slack; without it the cursor has to land almost exactly on the art.
+    const closest = this.groundPickupAt(event.clientX, event.clientY);
+    if (!closest) {
+      this.hoveredGroundPickup = null;
+      return;
+    }
+    // The name hangs over the drop it names and stays put: it is the item's grab
+    // handle, so it must not run away from the item under the pointer. Only the
+    // clamp to the arena edges can move it.
+    const wrapRect = wrap.getBoundingClientRect();
+    const scaleX = rect.width / canvas.width;
+    const scaleY = rect.height / canvas.height;
+    const halfLabel = 92;
+    const x = Math.min(Math.max(halfLabel, closest.x * scaleX), Math.max(halfLabel, wrapRect.width - halfLabel));
+    const top = (closest.y - closest.height) * scaleY - 10;
+    const y = Math.min(Math.max(24, top), Math.max(24, wrapRect.height - 30));
+    this.hoveredGroundPickup = { text: closest.text, x, y, radius: closest.radius, source: closest.source };
+  }
+
+  /**
+   * The drop under a point on the battlefield, measured against its drawn art.
+   * The drops are only 25-70 screen pixels tall, so the hit box carries a little
+   * slack; without it a tap or a hover has to land almost exactly on the cel.
+   */
+  private groundPickupAt(
+    clientX: number,
+    clientY: number,
+  ): { width: number; height: number; x: number; y: number; radius: number; text: string; source: GoldDrop | PotionDrop | ItemDrop } | null {
+    const canvas = this.arenaRef?.nativeElement;
+    const rect = canvas?.getBoundingClientRect();
+    if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return null;
+    const pointerX = (clientX - rect.left) * canvas.width / rect.width;
+    const pointerY = (clientY - rect.top) * canvas.height / rect.height;
     const grab = 9 * canvas.width / rect.width;
     const candidates: Array<{ width: number; height: number; x: number; y: number; radius: number; text: string; source: GoldDrop | PotionDrop | ItemDrop }> = [];
     for (const drop of this.potionDrops) {
@@ -12621,21 +12662,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         closest = candidate;
       }
     }
-    if (!closest) {
-      this.hoveredGroundPickup = null;
-      return;
-    }
-    // The name hangs over the drop it names and stays put: it is the item's grab
-    // handle, so it must not run away from the item under the pointer. Only the
-    // clamp to the arena edges can move it.
-    const wrapRect = wrap.getBoundingClientRect();
-    const scaleX = rect.width / canvas.width;
-    const scaleY = rect.height / canvas.height;
-    const halfLabel = 92;
-    const x = Math.min(Math.max(halfLabel, closest.x * scaleX), Math.max(halfLabel, wrapRect.width - halfLabel));
-    const top = (closest.y - closest.height) * scaleY - 10;
-    const y = Math.min(Math.max(24, top), Math.max(24, wrapRect.height - 30));
-    this.hoveredGroundPickup = { text: closest.text, x, y, radius: closest.radius, source: closest.source };
+    return closest;
   }
 
   /**

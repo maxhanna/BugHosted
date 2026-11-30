@@ -31,6 +31,8 @@ namespace maxhanna.Server.Services
         private int _isRunning10SecTasks = 0; // 0 = false, 1 = true
         private Timer _halfMinuteTimer;
         private int _isRunning30SecTasks = 0;
+        private Timer _minuteTimer;
+        private int _isRunningMinuteTasks = 0;
         private Timer _fiveMinuteTimer;
         private int _isRunningFiveMinuteTasks = 0;
         private Timer _hourlyTimer;
@@ -75,6 +77,7 @@ namespace maxhanna.Server.Services
             _tenSecondTimer = new Timer(async _ => await Run10SecondTasks(), null, Timeout.Infinite, Timeout.Infinite);
             _halfMinuteTimer = new Timer(async _ => await Run30SecondTasks(), null, Timeout.Infinite, Timeout.Infinite);
             _fiveMinuteTimer = new Timer(async _ => await RunFiveMinuteTasks(), null, Timeout.Infinite, Timeout.Infinite);
+            _minuteTimer = new Timer(async _ => await RunMinuteTasks(), null, Timeout.Infinite, Timeout.Infinite);
             _hourlyTimer = new Timer(async _ => await RunHourlyTasks(), null, Timeout.Infinite, Timeout.Infinite);
             _threeHourTimer = new Timer(async _ => await RunThreeHourTasks(), null, Timeout.Infinite, Timeout.Infinite);
             _sixHourTimer = new Timer(async _ => await RunSixHourTasks(), null, Timeout.Infinite, Timeout.Infinite);
@@ -104,6 +107,7 @@ namespace maxhanna.Server.Services
             TimeSpan sixHourDelay = TimeSpan.FromSeconds(rnd.Next(30, 120));  // 30-119s
             _tenSecondTimer.Change(tenSecDelay, TimeSpan.FromSeconds(10));
             _halfMinuteTimer.Change(halfMinDelay, TimeSpan.FromSeconds(30));
+            _minuteTimer.Change(minuteDelay, TimeSpan.FromMinutes(1));
             _fiveMinuteTimer.Change(fiveMinDelay, TimeSpan.FromMinutes(5));
             _hourlyTimer.Change(hourlyDelay, TimeSpan.FromHours(1));
             _threeHourTimer.Change(threeHourDelay, TimeSpan.FromHours(3));
@@ -157,12 +161,26 @@ namespace maxhanna.Server.Services
             {
                 try { await _dbQueue.EnqueueAsync(async () => { await SpawnEncounterMetabots(); }); }
                 catch (Exception ex) { _ = _log.Db($"Error in SpawnEncounterMetabots: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _isRunning30SecTasks, 0);
+            }
+        }
+        private async Task RunMinuteTasks()
+        {
+            if (Interlocked.CompareExchange(ref _isRunningMinuteTasks, 1, 0) != 0)
+            {
+                return;
+            }
+            try
+            {
                 try { await _dbQueue.EnqueueAsync(async () => { await FetchWebsiteMetadata(); }); }
                 catch (Exception ex) { _ = _log.Db($"Error in FetchWebsiteMetadata: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
             }
             finally
             {
-                Interlocked.Exchange(ref _isRunning30SecTasks, 0);
+                Interlocked.Exchange(ref _isRunningMinuteTasks, 0);
             }
         }
         private async Task RunFiveMinuteTasks()
@@ -673,7 +691,7 @@ namespace maxhanna.Server.Services
         public override async Task StopAsync(CancellationToken cancellationToken)
         {
             _halfMinuteTimer?.Change(Timeout.Infinite, Timeout.Infinite);
-            //  _minuteTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+            _minuteTimer?.Change(Timeout.Infinite, Timeout.Infinite);
             _fiveMinuteTimer?.Change(Timeout.Infinite, Timeout.Infinite);
             _hourlyTimer?.Change(Timeout.Infinite, Timeout.Infinite);
             _threeHourTimer?.Change(Timeout.Infinite, Timeout.Infinite);
