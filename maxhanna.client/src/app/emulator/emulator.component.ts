@@ -1016,7 +1016,7 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     w.EJS_threads = canUseThreads;
     // Dreamcast content is .cdi/.gdi/.chd: EmulatorJS would wrap a CDI in a
     // generated .cue and the core then fails with "Failed to locate bootfile".
-    w.EJS_disableCue = system === 'dreamcast';
+    //w.EJS_disableCue = system === 'dreamcast';
     if (system === 'psp' || core === 'psp' || (core as string) === 'ppsspp') {
       // PPSSPP requires threads, which require SharedArrayBuffer, which requires
       // cross-origin isolation. If this logs false, the core cannot run threaded
