@@ -43,7 +43,7 @@ import { DRUID_SPIRIT_AURA_ART } from "./d2-druid-auras.generated";
 import { BARBARIAN_COMBAT_EFFECT_ART, BARBARIAN_WARCRY_AURA_ART, GRIM_WARD_ART } from "./d2-barbarian-auras.generated";
 import { hasWarcryVoice, randomWarcryVoiceLine } from "./d2-warcry-voice";
 import { SKILL_IMPACT_SOUNDS, SKILL_SOUNDS, randomSkillImpactSound, randomSkillSound } from "./d2-skill-sounds.generated";
-import { randomGoldSound } from "./d2-ui-sounds.generated";
+import { LEVEL_UP_SOUND, randomGoldSound } from "./d2-ui-sounds.generated";
 import { D2_COMBAT_EFFECT_ART } from "./d2-combat-effects.generated";
 import { BONE_FETISH_DEATH_ART } from "./d2-enemy-fx.generated";
 import { D2_PALADIN_AURA_HIT_ART } from "./d2-paladin-aura-hits.generated";
@@ -1375,6 +1375,8 @@ const PLAYER_HIT_RECOVERY_SECONDS = 8 / 25;
 // line, shouting the rest of their pack awake at the same time.
 const MONSTER_AGGRO_RADIUS = 320;
 const PACK_ALERT_RADIUS = 200;
+/** A pack answers its own cry, not the whole area's: the alarm stops here. */
+const PACK_ALERT_LIMIT = 16;
 // Pack morale: a Fallen whose neighbour dies usually breaks and runs.
 const FALLEN_MORALE_RADIUS = 200;
 const FALLEN_MORALE_FAIL_CHANCE = 0.6;
@@ -2890,6 +2892,17 @@ const CHARACTER_NAME_PATTERN = /^[A-Za-z][A-Za-z' -]{1,15}$/;
 
 const WAYPOINT_IGNITE_SECONDS = 1.5;
 
+// ------------------------------------------------------------- automap (TAB)
+// The automap's fog is a coarse grid laid over the area's collision image. Every
+// cell is one bit, so a whole area packs into a short hex string the character
+// profile can carry for good.
+const MINIMAP_FOG_COLUMNS = 48;
+const MINIMAP_FOG_ROWS = 48;
+const MINIMAP_FOG_CELLS = MINIMAP_FOG_COLUMNS * MINIMAP_FOG_ROWS;
+const MINIMAP_FOG_PACKED_LENGTH = Math.ceil(MINIMAP_FOG_CELLS / 8) * 2;
+/** Dark enough to read the map over, light enough to keep playing through it. */
+const MINIMAP_VEIL = "rgba(6, 10, 16, 0.55)";
+
 const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   fallen: "assets/d2survivors/enemies/animated/fallen.png?v=2",
   goatman: "assets/d2survivors/enemies/animated/goatman-walk.png?v=2",
@@ -4048,6 +4061,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   @ViewChild("lobbyChatLog") private lobbyChatLogRef?: ElementRef<HTMLDivElement>;
   @ViewChild("arena") arenaRef?: ElementRef<HTMLCanvasElement>;
   @ViewChild("characterCanvas") characterCanvasRef?: ElementRef<HTMLCanvasElement>;
+  @ViewChild("minimap") private minimapRef?: ElementRef<HTMLCanvasElement>;
   @ViewChild("characterOccluderCanvas") private characterOccluderCanvasRef?: ElementRef<HTMLCanvasElement>;
   @ViewChild("skillEffectsCanvas") private skillEffectsCanvasRef?: ElementRef<HTMLCanvasElement>;
 
@@ -4403,6 +4417,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   hoveredPortal: { title: string; lines: string[]; x: number; y: number; tone: "act" | "zone" } | null = null;
   /** Where the waypoint's name card sits while the stone is under the pointer. */
   hoveredWaypoint: { x: number; y: number } | null = null;
+
+  /** TAB's full-screen automap, drawn over the live arena. */
+  minimapOpen = false;
+  /** Revealed fog cells per area key, for the hero currently being played. */
+  private minimapFog = new Map<string, Set<number>>();
+  private minimapRevealAt: { key: string; x: number; y: number } | null = null;
+  private minimapLayer: {
+    key: string;
+    width: number;
+    height: number;
+    canvas: HTMLCanvasElement;
+    painted: Set<number>;
+  } | null = null;
   /** The door the player last clicked to walk through, until another order. */
   private clickedPortalTone: "act" | "zone" | null = null;
   private actPortalX = 0;
@@ -5338,6 +5365,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private gheedVoiceAudio: HTMLAudioElement | null = null;
   /** The coin take every sale rattles; D2 plays it whenever gold changes hands. */
   private goldSoundAudio: HTMLAudioElement | null = null;
+
+  /** The recorded chime `cursor_level_up` plays when a level is gained. */
+  private levelUpAudio: HTMLAudioElement | null = null;
 
   /**
    * The area the hero is standing in. Diablo II's area tables advance the act in
@@ -6327,6 +6357,263 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   trackByZoneTitle(_index: number, title: { id: number }): number {
     return title.id;
+  }
+
+  // ------------------------------------------------------------- automap
+  /** The area the fog belongs to: the exported world, or the area's own name. */
+  private minimapAreaKey(): string {
+    return this.currentWorldEntry()?.slug ?? `area:${this.currentArea?.name ?? ""}`;
+  }
+
+  /** TAB's automap: a full-screen overlay drawn over the still-running arena. */
+  toggleMinimap(open = !this.minimapOpen): void {
+    if (open && (!this.runActive || this.activeTab !== "run")) return;
+    this.minimapOpen = open;
+    if (open) {
+      this.drawMinimap();
+      return;
+    }
+    // What the hero uncovered is theirs for good, so closing the map writes it.
+    this.persistRunProgress(true);
+  }
+
+  /**
+   * The ground the hero can see joins the area's revealed set, cell by cell.
+   * Nothing is known ahead of time: the map starts blank and fills in as the
+   * hero walks, one character's discoveries never carrying to another.
+   */
+  private revealMinimap(): void {
+    const context = this.campaignCollisionContext();
+    if (!context) return;
+    const mask = context.mask;
+    const geometry = context.geometry;
+    if (!mask?.width || !mask.height || !Number.isFinite(geometry.scale) || geometry.scale <= 0) return;
+    const hero = this.projectArenaPoint(this.playerX, this.playerY);
+    const imageX = (hero.x - geometry.left) / geometry.scale;
+    const imageY = (hero.y - geometry.top) / geometry.scale;
+    const radius = Math.max(6, Math.min(mask.width, mask.height) * 0.1);
+    const key = this.minimapAreaKey();
+    const last = this.minimapRevealAt;
+    // A hero who has not moved cannot have uncovered anything new.
+    if (last && last.key === key && Math.hypot(imageX - last.x, imageY - last.y) < radius * 0.2) return;
+    this.minimapRevealAt = { key, x: imageX, y: imageY };
+    const cells = this.minimapFogFor(key);
+    const cellWidth = mask.width / MINIMAP_FOG_COLUMNS;
+    const cellHeight = mask.height / MINIMAP_FOG_ROWS;
+    const firstColumn = Math.max(0, Math.floor((imageX - radius) / cellWidth));
+    const lastColumn = Math.min(MINIMAP_FOG_COLUMNS - 1, Math.floor((imageX + radius) / cellWidth));
+    const firstRow = Math.max(0, Math.floor((imageY - radius) / cellHeight));
+    const lastRow = Math.min(MINIMAP_FOG_ROWS - 1, Math.floor((imageY + radius) / cellHeight));
+    const reach = radius * radius;
+    for (let row = firstRow; row <= lastRow; row += 1) {
+      const centreY = (row + 0.5) * cellHeight - imageY;
+      for (let column = firstColumn; column <= lastColumn; column += 1) {
+        const centreX = (column + 0.5) * cellWidth - imageX;
+        if (centreX * centreX + centreY * centreY > reach) continue;
+        const cell = row * MINIMAP_FOG_COLUMNS + column;
+        if (cells.has(cell)) continue;
+        cells.add(cell);
+      }
+    }
+  }
+
+  private minimapFogFor(key: string): Set<number> {
+    let cells = this.minimapFog.get(key);
+    if (!cells) {
+      cells = new Set<number>();
+      this.minimapFog.set(key, cells);
+    }
+    return cells;
+  }
+
+  /** Whether the ground at an image point has been walked enough to be known. */
+  private minimapRevealedCell(
+    key: string,
+    imageX: number,
+    imageY: number,
+    mask: { width: number; height: number },
+  ): boolean {
+    const cells = this.minimapFog.get(key);
+    if (!cells?.size) return false;
+    const column = Math.floor(imageX / (mask.width / MINIMAP_FOG_COLUMNS));
+    const row = Math.floor(imageY / (mask.height / MINIMAP_FOG_ROWS));
+    if (column < 0 || row < 0 || column >= MINIMAP_FOG_COLUMNS || row >= MINIMAP_FOG_ROWS) return false;
+    return cells.has(row * MINIMAP_FOG_COLUMNS + column);
+  }
+
+  /** The automap itself: the veil, the ground the hero knows, and what is on it. */
+  private drawMinimap(): void {
+    if (!this.minimapOpen) return;
+    const canvas = this.minimapRef?.nativeElement;
+    if (!canvas) return;
+    const wrap = canvas.parentElement;
+    const density = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    const width = Math.max(1, Math.round((wrap?.clientWidth ?? 0) * density));
+    const height = Math.max(1, Math.round((wrap?.clientHeight ?? 0) * density));
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = MINIMAP_VEIL;
+    ctx.fillRect(0, 0, width, height);
+    const context = this.campaignCollisionContext();
+    if (!context || !this.runActive) return;
+    const mask = context.mask;
+    const geometry = context.geometry;
+    if (!mask?.width || !mask.height || !Number.isFinite(geometry.scale) || geometry.scale <= 0) return;
+    const padding = Math.min(width, height) * 0.06;
+    const fit = Math.min((width - padding * 2) / mask.width, (height - padding * 2) / mask.height);
+    if (!Number.isFinite(fit) || fit <= 0) return;
+    const mapWidth = mask.width * fit;
+    const mapHeight = mask.height * fit;
+    const left = (width - mapWidth) / 2;
+    const top = (height - mapHeight) / 2;
+    const layer = this.minimapTerrain(context);
+    if (!layer) return;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(layer, left, top, mapWidth, mapHeight);
+    ctx.restore();
+    ctx.strokeStyle = "rgba(214, 190, 130, 0.5)";
+    ctx.lineWidth = Math.max(1, density);
+    ctx.strokeRect(left - 1, top - 1, mapWidth + 2, mapHeight + 2);
+    const key = this.minimapAreaKey();
+    const arenaToImage = (x: number, y: number): { x: number; y: number } => {
+      const point = this.projectArenaPoint(x, y);
+      return { x: (point.x - geometry.left) / geometry.scale, y: (point.y - geometry.top) / geometry.scale };
+    };
+    const toOverlay = (point: { x: number; y: number }): { x: number; y: number } =>
+      ({ x: left + point.x * fit, y: top + point.y * fit });
+    // The stone only shows once its own ground is known, the way D2's automap
+    // keeps a waypoint hidden until you stand beside it.
+    const waypoint = this.currentWaypointPoint();
+    if (waypoint) {
+      const image = arenaToImage(waypoint.x, waypoint.y);
+      if (this.minimapRevealedCell(key, image.x, image.y, mask)) {
+        const point = toOverlay(image);
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, Math.max(2.6, 3.4 * density), 0, Math.PI * 2);
+        ctx.fillStyle = "#69c8ff";
+        ctx.fill();
+        ctx.strokeStyle = "#d9f4ff";
+        ctx.stroke();
+      }
+    }
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy) continue;
+      const image = arenaToImage(enemy.x, enemy.y);
+      if (!this.minimapRevealedCell(key, image.x, image.y, mask)) continue;
+      const point = toOverlay(image);
+      const boss = enemy.kind === "boss" || !!enemy.campaignBoss;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, Math.max(1.7, (boss ? 3.6 : 2.4) * density), 0, Math.PI * 2);
+      ctx.fillStyle = boss ? "#ff7a3c" : enemy.kind === "champion" ? "#ffc457" : "#ff5b52";
+      ctx.fill();
+    }
+    const hero = toOverlay(arenaToImage(this.playerX, this.playerY));
+    ctx.beginPath();
+    ctx.arc(hero.x, hero.y, Math.max(2.2, 2.6 * density), 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(10, 14, 20, 0.9)";
+    ctx.stroke();
+  }
+
+  /**
+   * The ground the hero has uncovered, painted once per fog cell into a small
+   * cached canvas. Only cells that just became known are painted, so walking
+   * never rebuilds the whole map; walls come from the area's own collision mask.
+   */
+  private minimapTerrain(context: CampaignCollisionContext): HTMLCanvasElement | null {
+    const mask = context.mask;
+    const key = this.minimapAreaKey();
+    const width = Math.max(1, Math.min(640, mask.width));
+    const height = Math.max(1, Math.round(mask.height * (width / mask.width)));
+    let layer = this.minimapLayer;
+    if (!layer || layer.key !== key || layer.width !== width || layer.height !== height) {
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      layer = { key, width, height, canvas, painted: new Set<number>() };
+      this.minimapLayer = layer;
+    }
+    const ctx = layer.canvas.getContext("2d");
+    if (!ctx) return null;
+    const cells = this.minimapFog.get(key);
+    if (!cells?.size) return layer.canvas;
+    const scaleX = width / mask.width;
+    const scaleY = height / mask.height;
+    const cellWidth = mask.width / MINIMAP_FOG_COLUMNS;
+    const cellHeight = mask.height / MINIMAP_FOG_ROWS;
+    for (const cell of cells) {
+      if (layer.painted.has(cell)) continue;
+      layer.painted.add(cell);
+      const column = cell % MINIMAP_FOG_COLUMNS;
+      const row = Math.floor(cell / MINIMAP_FOG_COLUMNS);
+      const x0 = Math.max(0, Math.floor(column * cellWidth * scaleX));
+      const x1 = Math.min(width, Math.max(x0 + 1, Math.ceil((column + 1) * cellWidth * scaleX)));
+      const y0 = Math.max(0, Math.floor(row * cellHeight * scaleY));
+      const y1 = Math.min(height, Math.max(y0 + 1, Math.ceil((row + 1) * cellHeight * scaleY)));
+      const patch = ctx.createImageData(x1 - x0, y1 - y0);
+      const data = patch.data;
+      for (let y = y0; y < y1; y += 1) {
+        const imageY = Math.min(mask.height - 1, Math.floor(y / scaleY));
+        for (let x = x0; x < x1; x += 1) {
+          const imageX = Math.min(mask.width - 1, Math.floor(x / scaleX));
+          const index = imageY * mask.width + imageX;
+          const offset = ((y - y0) * (x1 - x0) + (x - x0)) * 4;
+          if (mask.water?.[index]) {
+            data[offset] = 44; data[offset + 1] = 92; data[offset + 2] = 148; data[offset + 3] = 190;
+          } else if (mask.blocked[index]) {
+            data[offset] = 196; data[offset + 1] = 214; data[offset + 2] = 238; data[offset + 3] = 245;
+          } else {
+            data[offset] = 52; data[offset + 1] = 80; data[offset + 2] = 112; data[offset + 3] = 165;
+          }
+        }
+      }
+      ctx.putImageData(patch, x0, y0);
+    }
+    return layer.canvas;
+  }
+
+  /** Every area's revealed cells, packed to one hex string each. */
+  private minimapSnapshot(): Record<string, string> {
+    const snapshot: Record<string, string> = {};
+    for (const [key, cells] of this.minimapFog) {
+      if (!cells.size) continue;
+      const bytes = new Uint8Array(Math.ceil(MINIMAP_FOG_CELLS / 8));
+      for (const cell of cells) {
+        if (cell < 0 || cell >= MINIMAP_FOG_CELLS) continue;
+        bytes[cell >> 3] |= 1 << (cell & 7);
+      }
+      let packed = "";
+      for (const byte of bytes) packed += byte.toString(16).padStart(2, "0");
+      snapshot[key] = packed;
+    }
+    return snapshot;
+  }
+
+  /** Loads the map this hero has already uncovered; another hero has their own. */
+  private applyCarriedMinimap(classId = this.selectedClass): void {
+    this.minimapFog.clear();
+    this.minimapLayer = null;
+    this.minimapRevealAt = null;
+    const saved = this.characterProfiles[this.characterProfileKey(classId)]?.minimap;
+    if (!saved) return;
+    for (const [key, packed] of Object.entries(saved)) {
+      const cells = new Set<number>();
+      for (let index = 0; index < packed.length; index += 2) {
+        const byte = Number.parseInt(packed.slice(index, index + 2), 16);
+        if (!Number.isFinite(byte)) break;
+        for (let bit = 0; bit < 8; bit += 1) {
+          if (!(byte & (1 << bit))) continue;
+          const cell = (index / 2) * 8 + bit;
+          if (cell < MINIMAP_FOG_CELLS) cells.add(cell);
+        }
+      }
+      if (cells.size) this.minimapFog.set(key, cells);
+    }
   }
 
   /**
@@ -7740,6 +8027,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       // A hero with no journey on the books still shows the permanent sheet their
       // skill and attribute points bought.
       if (!this.hasSavedRun && this.activeCharacter) this.applyCarriedProgress(this.activeCharacter.classId);
+      // A run restored straight into the arena still needs the hero's own map.
+      else this.applyCarriedMinimap(this.selectedClass);
       this.persistRunProgress(true);
     } catch (error) {
       console.warn("Could not restore saved D2 Survivors progress", error);
@@ -7826,6 +8115,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const carried = this.runActive || this.hasSavedRun ? undefined : this.characterProfiles[key]?.progress;
       this.characterProfiles[key] = {
         gold: Math.max(0, Math.min(1_000_000_000, Math.floor(this.playerGold))),
+        minimap: this.minimapSnapshot(),
         inventory: this.inventory.slice(0, this.inventoryColumns * this.inventoryRows).map((item) => item ? sanitizeInventoryItem(item) : null),
         equipment,
         beltSlots: Array.from({ length: 16 }, (_, index) => ({ kind: this.beltSlots[index]?.kind ?? null })),
@@ -7846,6 +8136,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    * the sheet the last one closed, spent points, learned skills and ranks intact.
    */
   private applyCarriedProgress(classId = this.selectedClass): boolean {
+    this.applyCarriedMinimap(classId);
     const progress = this.characterProfiles[this.characterProfileKey(classId)]?.progress;
     if (!progress) return false;
     const basicAttack = this.basicAttackName || this.basicAttackForClass(classId).name;
@@ -8961,6 +9252,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   returnToMainMenu(): void {
+    this.minimapOpen = false;
     this.stopLeaderboardHeroLineup();
     this.menuPanel = "main";
     this.startMenuHeroPreview();
@@ -12082,6 +12374,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         this.playerFacingY = (named.y - this.playerY) / distance;
         this.heldAttackTarget = { enemy: named, hand: "secondary" };
         this.suppressNextArenaContextMenu = true;
+        // The press fires the hand itself, exactly like the floor path. Waiting
+        // for the next frame lost the cast whenever the button came up first,
+        // because a release ends the named order, so a quick right click on a
+        // monster sometimes never cast at all. Out of reach the order still
+        // walks the hero in before it swings.
+        const reach = this.heldAttackReach("secondary", named)
+          + (this.heldAttackIsMelee("secondary") ? 0 : named.r);
+        if (distance <= reach && this.attackCooldown <= 0 && this.playerChargeRemaining <= 0) {
+          this.executeHeldAttack("secondary", named);
+        }
         event.preventDefault();
         return;
       }
@@ -13098,6 +13400,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
     if (key === "escape") {
       event.preventDefault();
+      this.minimapOpen = false;
       if (this.skillTreeOpen) {
         this.closeSkillTree();
       } else if (this.inventoryOpen) {
@@ -13112,6 +13415,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return;
     }
     if (isEditable) return;
+    if (key === "tab") {
+      // TAB is the automap: full screen, over a game that keeps running.
+      event.preventDefault();
+      if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen) return;
+      this.toggleMinimap();
+      return;
+    }
     const functionKey = /^f([1-8])$/.exec(key);
     if (functionKey) {
       // F1-F8 bind a spell in the open picker, or equip its binding on the right
@@ -13140,6 +13450,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // attributes and their tooltips live.
     if (key === "i" || key === "c") {
       event.preventDefault();
+      this.minimapOpen = false;
       this.hideStatTooltip();
       this.inventoryOpen = !this.inventoryOpen;
       this.escapeMenuOpen = false;
@@ -13150,6 +13461,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     if (key === "t") {
       event.preventDefault();
+      this.minimapOpen = false;
       this.toggleSkillTree();
       return;
     }
@@ -15394,6 +15706,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   showEscapeMenu(): void {
+    this.minimapOpen = false;
     this.hideSkillTooltip();
     this.escapeMenuOpen = true;
     this.inventoryOpen = false;
@@ -19216,11 +19529,20 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!this.runActive || amount <= 0) return;
     amount *= 1 + Math.max(0, this.equippedExtraExperiencePercent) / 100;
     this.playerXp += amount;
+    let levelsGained = 0;
     while (this.playerXp >= this.xpToNextLevel) {
       this.playerXp -= this.xpToNextLevel;
       this.playerLevel += 1;
       this.skillPoints += 1;
       this.xpToNextLevel = this.xpForLevel(this.playerLevel);
+      levelsGained += 1;
+    }
+    if (levelsGained > 0) {
+      // D2 heals the hero completely on a level: both orbs refill, and the
+      // chime marks the moment before the run carries on.
+      this.playerHp = this.effectivePlayerMaxHp;
+      this.playerMana = this.effectivePlayerMaxMana;
+      this.playLevelUpSound();
     }
     if (this.skillPoints > 0 || this.attributePointsRemaining > 0) {
       const notices: string[] = [];
@@ -23034,6 +23356,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.draw();
     this.renderCharacter();
     this.drawSkillVisualEffects();
+    this.drawMinimap();
     this.rafId = requestAnimationFrame((t) => this.loop(t));
   }
 
@@ -23051,6 +23374,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // the zone, so time must not run on to the area after next while it stands.
     if (!this.zonePortalOpen) this.actTime = Math.max(0, this.actTime + dt / 1000);
     this.updateCampaignArea();
+    // Walking is what uncovers the automap: there is no other way to learn it.
+    this.revealMinimap();
     this.combatOrbsTime = Math.max(0, this.combatOrbsTime - dt / 1000);
     const attackRate = (this.playerDecrepifyRemaining > 0 ? BAAL_DECREPIFY_ATTACK_SPEED_MULTIPLIER : 1)
       * this.burstOfSpeedAttackMultiplier;
@@ -26036,14 +26361,34 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return false;
   }
 
-  /** Wake one monster and alert the pack standing around it. */
+  /** Wake one monster and cry out to the pack standing around it. */
   private wakeMonster(enemy: Enemy): void {
-    if (enemy.awake || enemy.hp <= 0) return;
+    if (enemy.hp <= 0) return;
+    // An already-awake monster still calls out when it is struck. Walking up to
+    // a pack rouses the one in front, and hitting it has to bring the rest.
+    this.alertPack(enemy);
     enemy.awake = true;
-    for (const other of this.enemies) {
-      if (other === enemy || other.awake || other.hp <= 0 || other.summonType) continue;
-      if (Math.hypot(other.x - enemy.x, other.y - enemy.y) > PACK_ALERT_RADIUS) continue;
-      other.awake = true;
+  }
+
+  /**
+   * The pack's alarm: every monster standing near the one that cried out joins
+   * the fight, and each of those passes the cry on in turn. The alarm carries
+   * PACK_ALERT_RADIUS a hop and stops once PACK_ALERT_LIMIT monsters are roused,
+   * so it brings the pack and never the whole area.
+   */
+  private alertPack(origin: Enemy): void {
+    const called = new Set<Enemy>([origin]);
+    const queue: Enemy[] = [origin];
+    for (let index = 0; index < queue.length && called.size < PACK_ALERT_LIMIT; index += 1) {
+      const caller = queue[index];
+      for (const other of this.enemies) {
+        if (called.has(other) || other.hp <= 0 || other.summonType) continue;
+        if (Math.hypot(other.x - caller.x, other.y - caller.y) > PACK_ALERT_RADIUS) continue;
+        called.add(other);
+        other.awake = true;
+        queue.push(other);
+        if (called.size >= PACK_ALERT_LIMIT) break;
+      }
     }
   }
 
@@ -33227,6 +33572,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   /**
+   * sounds.txt's `cursor_level_up`: the chime Diablo II plays the moment a hero
+   * gains a level. One take, so it never overlaps itself on a fast double level.
+   */
+  private playLevelUpSound(): void {
+    if (!this.menuSoundPreferred) return;
+    const audio = (this.levelUpAudio ??= new Audio());
+    audio.pause();
+    audio.src = LEVEL_UP_SOUND;
+    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    void audio.play().catch(() => undefined);
+  }
+
+  /**
    * The coins from sounds.txt's `item_gold`, which Diablo II plays whenever gold
    * changes hands: a sale is paid out, and a purchase in Gheed's shop is spent,
    * with the same rattle a pickup makes.
@@ -38367,6 +38725,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   endRun(victory: boolean): void {
+    this.minimapOpen = false;
     if (!this.runActive) return;
     if (!victory && this.consumeRejuvenationPotion()) return;
     // A death is a setback, not the end of the run: Diablo II brings a fallen
@@ -42327,6 +42686,8 @@ interface D2CharacterProfile {
   beltSlots: Array<{ kind: BeltPotionKind | null }>;
   /** The hero's permanent sheet: levels, points and everything points bought. */
   progress?: D2CharacterProgress;
+  /** Ground this hero has uncovered on the automap, one packed hex string per area. */
+  minimap?: Record<string, string>;
 }
 
 /**
@@ -42469,7 +42830,27 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
     return { kind };
   });
   const progress = sanitizeCharacterProgress(value["progress"]);
-  return progress ? { gold, inventory, equipment, beltSlots, progress } : { gold, inventory, equipment, beltSlots };
+  const minimap = sanitizeCharacterMinimap(value["minimap"]);
+  return minimap
+    ? { gold, inventory, equipment, beltSlots, progress, minimap }
+    : { gold, inventory, equipment, beltSlots, progress };
+}
+
+/**
+ * The automap's fog is the hero's own discovery, so it is kept as written: a map
+ * of area keys to bit-packed cells, trimmed to the grid the game draws.
+ */
+function sanitizeCharacterMinimap(value: unknown): Record<string, string> | undefined {
+  if (!isRecord(value)) return undefined;
+  const minimap: Record<string, string> = {};
+  for (const [key, packed] of Object.entries(value)) {
+    if (!key || key.length > 120) continue;
+    if (typeof packed !== "string" || packed.length !== MINIMAP_FOG_PACKED_LENGTH) continue;
+    if (!/^[0-9a-fA-F]+$/.test(packed)) continue;
+    minimap[key] = packed.toLowerCase();
+    if (Object.keys(minimap).length >= 400) break;
+  }
+  return Object.keys(minimap).length ? minimap : undefined;
 }
 
 /** A saved sheet: whole numbers only, and never more ranks than the tree allows. */

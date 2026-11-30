@@ -3554,6 +3554,57 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.inventoryStatus).toContain("no open sockets");
   });
 
+  it("sockets a carried jewel dropped on an inventory shield through the rendered grid", async () => {
+    // ngOnInit restores the hero's carried pack, so the grid is only set up once
+    // the component has started.
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const coop = component as any;
+    component.inventory = Array.from({ length: 40 }, () => null);
+    const shield = {
+      id: "aerin-shield", name: "Aerin Shield", baseName: "Aerin Shield", rarity: "normal",
+      slot: "armor", equipmentType: "shield", sockets: 2, desc: "", stats: { armor: 30 },
+    } as any;
+    const jewel = {
+      id: "jewel-dropped", name: "Jewel of Fervor", baseName: "Jewel", rarity: "magic",
+      slot: "charm", equipmentType: "jewel", desc: "",
+      stats: { increasedAttackSpeedPercent: 15 }, affixes: ["+15% Increased Attack Speed"],
+    } as any;
+    // The shield is two by four, so it fills the first two columns of the grid.
+    component.inventory[0] = shield;
+    component.inventory[2] = jewel;
+    component.inventoryOpen = true;
+    component.runActive = true;
+    coop.rebuildInventoryGrid();
+    fixture.detectChanges();
+    fixture.changeDetectorRef.detectChanges();
+
+    const slot = (index: number): HTMLElement => {
+      const found = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(".d2s-inv-slot"))
+        .find((element) => element.dataset["inventorySlot"] === String(index));
+      if (!found) throw new Error(`no inventory slot ${index}`);
+      return found;
+    };
+    const dataTransfer = new DataTransfer();
+    const fire = (type: string, element: HTMLElement): void => {
+      element.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+    };
+
+    console.log("DIAG inv2", component.inventory[2]?.id, "anchor2", coop.getItemAnchorAt(2), "anchor0", coop.getItemAnchorAt(0), "cells", component.inventoryGrid.length);
+    console.log("DIAG dom", "slots", fixture.nativeElement.querySelectorAll(".d2s-inv-slot").length, "draggable", slot(2).getAttribute("draggable"), "html", slot(2).outerHTML.slice(0, 160));
+    slot(2).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    console.log("DIAG click", component.selectedItem?.id ?? null);
+    fire("dragstart", slot(2));
+    console.log("DIAG drag", JSON.stringify(coop.dragState && { s: coop.dragState.source, i: coop.dragState.slotIndex }), "host", !!coop.socketHostAt(coop.dragState, 0));
+    fire("dragover", slot(0));
+    console.log("DIAG over", component.canDropOnSlot(2, 0, jewel), "ghost", coop.dragGhostSlotIndex);
+    fire("drop", slot(0));
+    console.log("DIAG after", component.socketedCount(shield), component.inventoryStatus);
+
+    expect(component.socketedCount(shield)).toBe(1);
+    expect(component.inventory[2]).toBeNull();
+  });
+
   it("keeps a socketed gem's cel in the hole it fills", () => {
     const host = {
       id: "armor-3holes", name: "Ring Mail", baseName: "Ring Mail", rarity: "normal",
@@ -5441,6 +5492,47 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The press is spent: the context menu that follows must not cast again.
     component.onArenaContextMenu(event as any);
     expect(component.attackProjectiles.length).toBe(1);
+  });
+
+  it("casts the right hand on the press itself over a monster, before any frame runs", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "sorceress";
+    component.ownedSkills = ["Ice Bolt"];
+    component.skillLevels = { "Ice Bolt": 1 };
+    component.secondaryAttackSpell = "Ice Bolt";
+    component.playerMana = 200;
+    component.playerMaxMana = 200;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.attackProjectiles = [];
+    component.skillCastCooldowns["Ice Bolt"] = 0;
+    (component as any).attackCooldown = 0;
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    canvas.className = "d2s-arena";
+    Object.defineProperty(canvas, "clientWidth", { value: 500 });
+    Object.defineProperty(canvas, "clientHeight", { value: 500 });
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 500 } as any);
+    (component as any).arenaRef = { nativeElement: canvas };
+    const monster = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 0,
+    } as any;
+    component.enemies = [monster];
+    (component as any).updateHoveredEnemy = () => { (component as any).hoveredEnemy = monster; };
+
+    component.onArenaPointerDown({
+      pointerType: "mouse", button: 2, clientX: 300, clientY: 250,
+      target: canvas, pointerId: 1, shiftKey: false,
+      preventDefault: () => undefined,
+    } as any);
+
+    // A quick click that comes up before the next frame used to end the named
+    // order first, so the spell was lost; the press now casts by itself.
+    expect(component.attackProjectiles.length).toBe(1);
+    expect(component.attackProjectiles[0].target).toBe(monster);
   });
 
   it("leaps a barbarian to bare ground on a right click", () => {
@@ -8040,6 +8132,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).queueEnemyDamage(far, 10, "#fff");
 
     expect(far.awake).toBeTrue();
+  });
+
+  it("calls the whole pack when a monster that was already awake is struck", () => {
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    // The pack stands in a line running away from the hero: only the front one
+    // is close enough to have noticed him on its own.
+    const struck = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 400, y: 250,
+      hp: 100, maxHp: 100, speed: 120, r: 14, dmg: 6, cd: 5, awake: true,
+    } as any;
+    const nearMate = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 580, y: 250,
+      hp: 100, maxHp: 100, speed: 120, r: 14, dmg: 6, cd: 5,
+    } as any;
+    const farMate = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 760, y: 250,
+      hp: 100, maxHp: 100, speed: 120, r: 14, dmg: 6, cd: 5,
+    } as any;
+    component.enemies = [struck, nearMate, farMate];
+    (component as any).rebuildEnemyGrid();
+
+    (component as any).queueEnemyDamage(struck, 10, "#fff");
+
+    // The cry carried past the first neighbour to the monster behind it.
+    expect(nearMate.awake).toBeTrue();
+    expect(farMate.awake).toBeTrue();
+
+    // And they walk in on the hero instead of holding their spawn.
+    component.updateEnemies(16);
+    expect(nearMate.x).toBeLessThan(580);
+    expect(farMate.x).toBeLessThan(760);
   });
 
   it("holds a blinded monster still until the hero is right beside it", () => {
@@ -16799,6 +16924,24 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.levelUpNotice).toContain("attribute point");
   });
 
+  it("heals the hero and plays the level-up chime when a level is gained", () => {
+    component.runActive = true;
+    component.playerLevel = 1;
+    component.playerXp = 0;
+    component.xpToNextLevel = (component as any).xpForLevel(1);
+    component.playerHp = 2;
+    component.playerMana = 1;
+    const chime = spyOn(component as any, "playLevelUpSound");
+
+    (component as any).grantExperience(component.xpToNextLevel);
+
+    expect(component.playerLevel).toBe(2);
+    // Both orbs refill to the level's own maximum, bonuses included.
+    expect(component.playerHp).toBe((component as any).effectivePlayerMaxHp);
+    expect(component.playerMana).toBe((component as any).effectivePlayerMaxMana);
+    expect(chime).toHaveBeenCalledTimes(1);
+  });
+
   it("turns placed points into melee damage, attack rating, life and mana", () => {
     component.selectedClass = "barbarian";
     component.runActive = true;
@@ -24319,6 +24462,87 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         expect(rune.desc).toContain("in a weapon");
         expect(rune.desc).not.toContain("No bonus alone");
       }
+    });
+  });
+
+  describe("automap", () => {
+    const width = 480;
+    const height = 480;
+    const mask = { width, height, blocked: new Uint8Array(width * height) };
+
+    beforeEach(() => {
+      component.activeTab = "run";
+      component.runActive = true;
+      component.playerX = 240;
+      component.playerY = 240;
+      spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+      // One image pixel per arena pixel keeps the fog arithmetic in the spec
+      // the same arithmetic the game uses.
+      spyOn(component as any, "campaignCollisionContext").and.returnValue({
+        mask,
+        geometry: { scale: 1, width, height, left: 0, top: 0 },
+        wraps: false,
+        clearance: 4,
+        blocksSight: true,
+      } as any);
+      (component as any).characterProfiles = {};
+      component.activeCharacterId = null;
+    });
+
+    it("opens the whole-screen map with TAB and only during a run", () => {
+      (component as any).toggleMinimap();
+      expect(component.minimapOpen).toBeTrue();
+      (component as any).toggleMinimap();
+      expect(component.minimapOpen).toBeFalse();
+
+      // The lobby has no map to show.
+      component.activeTab = "menu";
+      (component as any).toggleMinimap(true);
+      expect(component.minimapOpen).toBeFalse();
+    });
+
+    it("starts blank and only uncovers the ground the hero stands on", () => {
+      const coop = component as any;
+      const key = coop.minimapAreaKey();
+      // Nothing is known before the hero walks.
+      expect(coop.minimapRevealedCell(key, 240, 240, mask)).toBeFalse();
+
+      coop.revealMinimap();
+
+      expect(coop.minimapRevealedCell(key, 240, 240, mask)).toBeTrue();
+      // The far corner of the area is still in shadow.
+      expect(coop.minimapRevealedCell(key, 20, 20, mask)).toBeFalse();
+      expect(coop.minimapRevealedCell(key, 460, 460, mask)).toBeFalse();
+      // Walking further along uncovers the next stretch of ground.
+      component.playerX = 380;
+      coop.revealMinimap();
+      expect(coop.minimapRevealedCell(key, 380, 240, mask)).toBeTrue();
+      expect(coop.minimapRevealedCell(key, 20, 20, mask)).toBeFalse();
+    });
+
+    it("keeps the uncovered ground per character, packed into their profile", () => {
+      const coop = component as any;
+      component.selectedClass = "paladin";
+      component.activeCharacterId = "first-hero";
+      const key = coop.minimapAreaKey();
+
+      coop.revealMinimap();
+      coop.saveCharacterProfile("paladin");
+      const stored = coop.characterProfiles[coop.characterProfileKey("paladin")].minimap;
+      expect(typeof stored[key]).toBe("string");
+      // 48 x 48 cells, one bit each, two hex digits a byte.
+      expect(stored[key].length).toBe(576);
+      expect(stored[key]).toMatch(/^[0-9a-f]+$/);
+
+      // A second hero of the same class has to discover their own map.
+      component.activeCharacterId = "second-hero";
+      coop.applyCarriedMinimap("paladin");
+      expect(coop.minimapRevealedCell(key, 240, 240, mask)).toBeFalse();
+
+      // And the first hero still knows theirs.
+      component.activeCharacterId = "first-hero";
+      coop.applyCarriedMinimap("paladin");
+      expect(coop.minimapRevealedCell(key, 240, 240, mask)).toBeTrue();
     });
   });
 });
