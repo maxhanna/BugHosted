@@ -691,6 +691,61 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.basicAttackSlotSkill).toBe("Attack");
   });
 
+  it("offers Teleport in the right attack panel once the sorceress has it", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.ownedSkills = ["Fire Bolt", "Teleport"];
+
+    // Teleport is a cast, not a passive: it has to appear beside the other
+    // spells a hand can be given.
+    expect(component.basicAttackPickerSpells).toContain("Teleport");
+
+    component.selectAttackSpellForSlot("secondary", "Teleport");
+    expect(component.secondaryAttackSpell).toBe("Teleport");
+    expect((component as any).attackSlotHoldsSpell("Teleport")).toBeTrue();
+    expect((component as any).attackSlotCastType("secondary")).toBe("movement");
+
+    // The panel's F1-F8 binding takes it too.
+    const binds = (component as any).sanitizeAttackSlotKeyBinds(
+      { 1: "Teleport", 2: "Warmth" },
+      new Set(["Fire Bolt", "Teleport", "Warmth"]),
+    );
+    expect(binds).toEqual({ 1: "Teleport" });
+
+    // Nothing is offered before it is learned.
+    component.ownedSkills = ["Fire Bolt"];
+    expect(component.basicAttackPickerSpells).not.toContain("Teleport");
+  });
+
+  it("warps the hero where the right hand's Teleport was clicked", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMaxMana = 100;
+    component.playerMana = 100;
+    component.ownedSkills = ["Teleport"];
+    component.skillLevels = { Teleport: 1 };
+    const marker = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 400, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2,
+    } as any;
+    component.enemies = [marker];
+    (component as any).skillCastCooldowns = {};
+    component.attackProjectiles = [];
+    (component as any).rebuildEnemyGrid();
+    component.selectAttackSpellForSlot("secondary", "Teleport");
+
+    expect((component as any).tryAttackSlotSpell("secondary", undefined, { x: 400, y: 250 })).toBeTrue();
+
+    // A warp recentres the camera, so the proof that the hero covered the whole
+    // 150 units is the marker the click named sliding onto his sub-tile.
+    expect(marker.x - component.playerX).toBeCloseTo(0);
+    expect(marker.y - component.playerY).toBeCloseTo(0);
+    expect(component.playerMana).toBe(76);
+  });
+
   it("suppresses spell launches while moving and resumes after stopping", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -4142,6 +4197,61 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.isSocketable(jewel)).toBeTrue();
   });
 
+  it("nudges an item across its own cells instead of refusing the drop", () => {
+    const slab = {
+      id: "slab", name: "Test Relic", baseName: "Test Relic", rarity: "normal",
+      slot: "charm", equipmentType: "charm", desc: "", stats: {}, width: 2, height: 2,
+    } as any;
+    const pebble = {
+      id: "pebble", name: "Test Stone", baseName: "Test Stone", rarity: "normal",
+      slot: "charm", equipmentType: "charm", desc: "", stats: {}, width: 1, height: 1,
+    } as any;
+    component.inventory = Array.from({ length: 40 }, () => null);
+    component.inventory[0] = slab;
+    (component as any).rebuildInventoryGrid();
+
+    // One column right still overlaps the item's own cell 1: the item is not in
+    // its own way, so the nudge is legal.
+    expect(component.canDropOnSlot(0, 1, slab)).toBeTrue();
+    (component as any).dragState = { source: "inventory", slotIndex: 0, item: slab };
+    component.onInventoryDrop(1, { preventDefault: () => undefined } as DragEvent);
+    expect(component.inventory[0]).toBeNull();
+    expect(component.inventory[1]).toBe(slab);
+    // The item must move, not be swapped back onto the slot it came from.
+    expect(component.inventory.filter((entry) => entry?.id === "slab").length).toBe(1);
+
+    // A whole row down is the same story.
+    component.inventory = Array.from({ length: 40 }, () => null);
+    component.inventory[0] = slab;
+    expect(component.canDropOnSlot(0, 10, slab)).toBeTrue();
+    (component as any).dragState = { source: "inventory", slotIndex: 0, item: slab };
+    component.onInventoryDrop(10, { preventDefault: () => undefined } as DragEvent);
+    expect(component.inventory[10]).toBe(slab);
+    expect(component.inventory[0]).toBeNull();
+
+    // The rest of the grid still blocks: a stone in the footprint the nudge
+    // would need keeps the drop refused.
+    component.inventory = Array.from({ length: 40 }, () => null);
+    component.inventory[0] = slab;
+    component.inventory[2] = pebble;
+    (component as any).rebuildInventoryGrid();
+    expect(component.canDropOnSlot(0, 1, slab)).toBeFalse();
+    (component as any).dragState = { source: "inventory", slotIndex: 0, item: slab };
+    component.onInventoryDrop(1, { preventDefault: () => undefined } as DragEvent);
+    expect(component.inventory[0]).toBe(slab);
+    expect(component.inventoryStatus).toContain("cannot be placed there");
+
+    // Dropping onto another item is still the usual swap.
+    component.inventory = Array.from({ length: 40 }, () => null);
+    component.inventory[4] = pebble;
+    component.inventory[5] = { ...pebble, id: "pebble-2" };
+    (component as any).rebuildInventoryGrid();
+    (component as any).dragState = { source: "inventory", slotIndex: 4, item: component.inventory[4] };
+    component.onInventoryDrop(5, { preventDefault: () => undefined } as DragEvent);
+    expect(component.inventory[4]?.id).toBe("pebble-2");
+    expect(component.inventory[5]?.id).toBe("pebble");
+  });
+
   it("sets gems into open sockets and applies the host's gem row", () => {
     const host = {
       id: "host-1", name: "Jeweler's Short Sword", baseName: "Short Sword", rarity: "magic",
@@ -4367,6 +4477,62 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(warPike?.item.requiredLevel).toBe(66);
     const chainMail = component.gheedsShopItems.find((offer) => offer.item.id === "gheeds-socketed-chain-mail");
     expect(chainMail?.item.stats?.requiresStrength).toBe(48);
+  });
+
+  it("sockets a gem into a host whose level and Strength the hero does not meet", () => {
+    component.playerLevel = 5;
+    component.inventory = Array.from({ length: 40 }, () => null);
+    const gem = {
+      id: "high-gem", name: "Perfect Ruby", baseName: "Perfect Ruby", rarity: "normal",
+      slot: "charm", equipmentType: "gem", requiredLevel: 29, desc: "", stats: {},
+    } as any;
+    const armour = {
+      id: "high-armour", name: "Sacred Armor", baseName: "Sacred Armor", rarity: "normal",
+      slot: "armor", equipmentType: "body", sockets: 2, requiredLevel: 66, width: 2, height: 3,
+      desc: "", stats: { armor: 40, requiresStrength: 120 },
+    } as any;
+    component.inventory[0] = gem;
+    component.inventory[10] = armour;
+    (component as any).rebuildInventoryGrid();
+
+    // Socketing is not equipping: the host's own requirements must not matter.
+    expect(component.canDropOnSlot(0, 10, gem)).toBeTrue();
+    (component as any).dragState = { source: "inventory", slotIndex: 0, item: gem };
+    component.onInventoryDragOver(11, { preventDefault: () => undefined } as DragEvent);
+    component.onInventoryDrop(11, { preventDefault: () => undefined } as DragEvent);
+    expect(component.socketedCount(armour)).toBe(1);
+    expect(component.inventory[0]).toBeNull();
+  });
+
+  it("asks for a drop effect the browser will accept over a socket", () => {
+    component.inventory = Array.from({ length: 40 }, () => null);
+    const gem = {
+      id: "drag-gem", name: "Chipped Sapphire", baseName: "Chipped Sapphire", rarity: "normal",
+      slot: "charm", equipmentType: "gem", desc: "", stats: {},
+    } as any;
+    const sword = {
+      id: "drag-sword", name: "Broad Sword", baseName: "Broad Sword", rarity: "normal",
+      slot: "weapon", equipmentType: "weapon", sockets: 2, desc: "", stats: { damageMin: 5, damageMax: 10 },
+    } as any;
+    component.inventory[0] = gem;
+    component.inventory[10] = sword;
+    (component as any).rebuildInventoryGrid();
+
+    const dataTransfer = {
+      effectAllowed: "uninitialized", dropEffect: "none",
+      setData: () => undefined, setDragImage: () => undefined,
+    } as any;
+    (component as any).startDrag(0, {
+      dataTransfer, currentTarget: document.createElement("div"), preventDefault: () => undefined,
+    } as any);
+    expect(dataTransfer.effectAllowed).toBe("move");
+
+    component.onInventoryDragOver(11, { dataTransfer, preventDefault: () => undefined } as any);
+    // A browser only fires `drop` when the effect the target asks for is allowed
+    // by the drag source; a copy over a "move" drag is refused before any of the
+    // component's own code sees the drop, which is why the gem sprang back.
+    expect(dataTransfer.dropEffect).toBe("move");
+    expect((component as any).socketHostAt(component.dragState, 11)).toBe(sword);
   });
 
   it("uses the helm row for armor and refuses gear with no sockets", () => {
@@ -8754,6 +8920,76 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(servant.summonLockedTarget).toBe(monster);
   });
 
+  it("leaves Returned, decoys and hydras behind when the sorceress teleports", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    const monster = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 330, y: 250,
+      hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 0,
+    } as any;
+    const servant = {
+      kind: "normal", species: "skeleton", spriteFrame: 0, summonType: "skeleton",
+      summonSkill: "Raise Skeleton", x: 180, y: 250, hp: 100, maxHp: 100,
+      speed: 60, r: 12, dmg: 10,
+    } as any;
+    const revived = {
+      ...servant, species: "goatman", summonSkill: "Revive", x: 170, y: 260,
+    };
+    const decoy = {
+      ...servant, summonSkill: "Decoy", summonStationary: true, x: 160, y: 270,
+    };
+    const hydra = {
+      ...servant, summonType: "hydra", summonSkill: "Hydra", x: 150, y: 280,
+    };
+    component.enemies = [monster, servant, revived, decoy, hydra];
+    (component as any).rebuildEnemyGrid();
+    // A teleport recentres the camera, so bodies that stay behind keep their
+    // spacing to each other while the whole field slides under the hero.
+    const gapToMonster = (enemy: any) => enemy.x - monster.x;
+    const revivedGap = gapToMonster(revived);
+    const decoyGap = gapToMonster(decoy);
+    const hydraGap = gapToMonster(hydra);
+
+    (component as any).castActiveTeleport({ x: 330, y: 250 }, monster);
+
+    // Only the servant that walks is carried; D2 strands Returned skeletons and
+    // anything nailed to its ground.
+    expect(servant.x).toBe(component.playerX);
+    expect(servant.summonLockedTarget).toBe(monster);
+    expect(gapToMonster(revived)).toBeCloseTo(revivedGap);
+    expect(gapToMonster(decoy)).toBeCloseTo(decoyGap);
+    expect(gapToMonster(hydra)).toBeCloseTo(hydraGap);
+    expect(revived.summonLockedTarget).toBeUndefined();
+  });
+
+  it("carries the army along on the passive Teleport escape as well", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { Teleport: 20 };
+    const attacker = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 4,
+    } as any;
+    const servant = {
+      kind: "normal", species: "skeleton", spriteFrame: 0, summonType: "skeleton",
+      summonSkill: "Raise Skeleton", x: 150, y: 150, hp: 100, maxHp: 100,
+      speed: 60, r: 12, dmg: 10,
+    } as any;
+    component.enemies = [attacker, servant];
+    (component as any).rebuildEnemyGrid();
+
+    (component as any).teleportAwayFromEnemy(attacker);
+
+    expect(servant.x).toBe(component.playerX);
+    expect(servant.y).toBe(component.playerY);
+    // The passive blink is an escape, so nothing is locked onto a target.
+    expect(servant.summonLockedTarget).toBeUndefined();
+  });
+
   it("sizes a block animation by class, Holy Shield and Faster Block Rate", () => {
     component.selectedClass = "sorceress";
     expect(component.playerBlockFrames).toBe(9);
@@ -10788,6 +11024,74 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       // Only four monsters are in reach here, so every one of them is struck.
       expect(enemies.filter((enemy) => enemy.hp < 100).length).toBe(enemies.length);
     }
+  });
+
+  it("casts Chain Lightning as full-length bolts that land in a blink", () => {
+    component.selectedClass = "sorceress";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Chain Lightning"];
+    component.skillLevels = { "Chain Lightning": 5 };
+    const enemies = [310, 370, 430].map((x) => ({
+      kind: "normal", species: "fallen", spriteFrame: 0, x, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2,
+    }) as any);
+    component.enemies = enemies;
+    component.attackProjectiles = [];
+    (component as any).skillCastCooldowns = {};
+    (component as any).skillVisualEffects.length = 0;
+    (component as any).rebuildEnemyGrid();
+
+    component.activateOwnedSkill("Chain Lightning", enemies[0]);
+
+    // The whole first link exists the moment the spell is thrown: it spans the
+    // caster and the monster, not a head crawling along the floor.
+    const links = () => (component as any).skillVisualEffects.filter((effect: any) => effect.chainLink);
+    expect(links().length).toBe(1);
+    expect(links()[0].x).toBeCloseTo(250);
+    expect(links()[0].targetX).toBeCloseTo(310);
+    expect(links()[0].duration).toBeLessThan(0.4);
+
+    const bolt = component.attackProjectiles[0];
+    expect(bolt.skill).toBe("Chain Lightning");
+    // A hop is light, so it crosses its gap in a frame or two however far it is.
+    expect(bolt.speed).toBeGreaterThan(2000);
+
+    // A hop is 50 ms of travel: three 60 fps frames land it.
+    for (let frame = 0; frame < 4; frame += 1) (component as any).updateAttackProjectiles(16);
+    (component as any).flushPendingDamage();
+    expect(enemies[0].hp).toBeLessThan(100);
+
+    // Each monster struck leaves its own full-length bolt between the two bodies.
+    for (let frame = 0; frame < 20; frame += 1) (component as any).updateAttackProjectiles(16);
+    const bounced = links();
+    expect(bounced.length).toBeGreaterThan(1);
+    expect(bounced[1].x).toBeCloseTo(310);
+    expect(bounced[1].targetX).toBeCloseTo(370);
+  });
+
+  it("aims a Chain Lightning cast at the floor at the first monster in the way", () => {
+    component.selectedClass = "sorceress";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Chain Lightning"];
+    component.skillLevels = { "Chain Lightning": 5 };
+    const near = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 400, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2,
+    } as any;
+    const far = { ...near, x: 520 };
+    component.enemies = [near, far];
+    component.attackProjectiles = [];
+    (component as any).skillCastCooldowns = {};
+    (component as any).rebuildEnemyGrid();
+
+    component.activateOwnedSkill("Chain Lightning", undefined, { x: 640, y: 250 });
+
+    const bolt = component.attackProjectiles[0];
+    expect(bolt).toBeDefined();
+    expect(bolt.target).toBe(near);
+    expect(bolt.targetX).toBeCloseTo(400);
   });
 
   it("applies the D2 lightning-tree synergies to Chain Lightning and Lightning", () => {
@@ -17949,9 +18253,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(costAt("Charged Bolt", 9)).toBe(7);
     expect(costAt("Charged Bolt", 10)).toBe(7.5);
     expect(costAt("Charged Bolt", 20)).toBe(12);
-    // Teleport runs the other way: 24 down to 5.
+    // Teleport runs the other way: 24 down to 5 by rank 20, 1 at rank 24, free after.
     expect(costAt("Teleport", 1)).toBe(24);
     expect(costAt("Teleport", 20)).toBe(5);
+    expect(costAt("Teleport", 21)).toBe(4);
+    expect(costAt("Teleport", 24)).toBe(1);
+    expect(costAt("Teleport", 25)).toBe(0);
+    expect(costAt("Teleport", 31)).toBe(0);
     // Lightning adds half a point a rank, Nova and Chain Lightning a whole one.
     expect(costAt("Lightning", 1)).toBe(8);
     expect(costAt("Lightning", 20)).toBe(17);
@@ -19767,6 +20075,50 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       "Bow and Crossbow",
     );
     expect(component.hoveredSkillTooltip?.prerequisites).toEqual([]);
+  });
+
+  it("shows the next rank's Chain Lightning damage, not the current rank's", () => {
+    component.selectedClass = "sorceress";
+    component.playerLevel = 40;
+    component.ownedSkills = ["Chain Lightning"];
+    component.skillLevels = { "Chain Lightning": 5 };
+    const chain = D2_CLASS_SKILL_TREES["sorceress"].sections
+      .flatMap((section) => section.skills)
+      .find((skill) => skill.name === "Chain Lightning")!;
+
+    component.showSkillTooltip(
+      { clientX: 100, clientY: 100 } as MouseEvent,
+      { ...chain, state: "learned" as const, reason: "" },
+    );
+
+    const tooltip = component.hoveredSkillTooltip!;
+    expect(tooltip.rank).toBe(5);
+    const damage = (lines: string[]) => lines.find((line) => line.includes("lightning damage"))!;
+    expect(damage(tooltip.currentStats)).toBeTruthy();
+    expect(damage(tooltip.nextStats)).toBeTruthy();
+    // Rank 6 hits harder than rank 5, so the "Next level" block has to move.
+    expect(damage(tooltip.nextStats)).not.toBe(damage(tooltip.currentStats));
+    expect(tooltip.nextStats).toContain("Jumps to 6 monsters");
+  });
+
+  it("shows the next rank's Teleport mana on the tooltip, not the current one", () => {
+    component.selectedClass = "sorceress";
+    component.playerLevel = 40;
+    component.ownedSkills = ["Teleport"];
+    component.skillLevels = { Teleport: 1 };
+    const teleport = D2_CLASS_SKILL_TREES["sorceress"].sections
+      .flatMap((section) => section.skills)
+      .find((skill) => skill.name === "Teleport")!;
+
+    component.showSkillTooltip(
+      { clientX: 100, clientY: 100 } as MouseEvent,
+      { ...teleport, state: "learned" as const, reason: "" },
+    );
+
+    const tooltip = component.hoveredSkillTooltip!;
+    expect(tooltip.currentStats).toContain("Mana Cost: 24");
+    // Rank 2 asks one point less, the whole reason extra points go into Teleport.
+    expect(tooltip.nextStats).toContain("Mana Cost: 23");
   });
 
   it("orders the barbarian panel with Stun before Double Throw and Taunt before Shout", () => {

@@ -3,7 +3,9 @@ export type D2SkillVisual = "summon" | "aura" | "trap" | "wave" | "burst" | "mov
 /**
  * Diablo II's passive skills: always on, constant effect, nothing to cast.
  * They are never activated, never play a projectile/effect animation and use a
- * plain glyph as their icon instead of a missile frame.
+ * plain glyph as their icon instead of a missile frame. Teleport is deliberately
+ * absent: it is a real cast (mana, cursor target, click-to-warp) and belongs in
+ * the attack slots, so it is a movement skill here.
  */
 const PASSIVE_SKILLS = new Set([
   "avoid",
@@ -31,7 +33,6 @@ const PASSIVE_SKILLS = new Set([
   "spear mastery",
   "summon resist",
   "sword mastery",
-  "teleport",
   "throwing mastery",
   "warmth",
   "weapon block",

@@ -1865,7 +1865,11 @@ const CHAIN_LIGHTNING_BASE_TARGETS = 5;
 const CHAIN_LIGHTNING_SYNERGY_PER_RANK = 0.04;
 const LIGHTNING_SYNERGY_PER_RANK = 0.08;
 const CHAIN_LIGHTNING_JUMP_RADIUS = 240;
-const CHAIN_LIGHTNING_JUMP_SPEED = 720;
+/** A chain link is light, not a missile: the bolt reaches the next monster in a blink. */
+const CHAIN_LIGHTNING_HOP_SECONDS = 0.05;
+const CHAIN_LIGHTNING_MIN_HOP_SPEED = 2600;
+/** How long one link of the chain hangs in the air before it flickers out. */
+const CHAIN_LIGHTNING_LINK_SECONDS = 0.22;
 const AMAZON_BOW_SKILLS = new Set([
   "Magic Arrow", "Fire Arrow", "Cold Arrow", "Multiple Shot", "Exploding Arrow",
   "Ice Arrow", "Guided Arrow", "Immolation Arrow", "Strafe", "Freezing Arrow",
@@ -2568,16 +2572,16 @@ const MANA_COST_BY_SKILL: Record<string, number> = {
  * The Sorceress lightning tree is the one place D2 prices a spell by rank, so
  * its guidebook tables (Arreat Summit, levels 1-20) live here rather than as a
  * single number in MANA_COST_BY_SKILL. Charged Bolt, Lightning, Nova and Chain
- * Lightning climb with every point, Teleport gets cheaper as it is ranked up,
- * and the three flat skills (Static Field, Telekinesis, Thunder Storm) plus
- * Energy Shield charge the same at every rank.
+ * Lightning climb with every point, Teleport gets cheaper as it is ranked up
+ * (it has its own endless curve in sorceressLightningManaCost), and the three
+ * flat skills (Static Field, Telekinesis, Thunder Storm) plus Energy Shield
+ * charge the same at every rank.
  */
 const SORCERESS_LIGHTNING_MANA_COST_BY_RANK: Record<string, readonly number[]> = {
   "Charged Bolt": [3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12],
   "Lightning": [8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12, 13, 13, 14, 14, 15, 15, 16, 16, 17, 17],
   "Nova": Array.from({ length: 20 }, (_, index) => 15 + index),
   "Chain Lightning": Array.from({ length: 20 }, (_, index) => 9 + index),
-  "Teleport": Array.from({ length: 20 }, (_, index) => 24 - index),
   "Static Field": Array.from({ length: 20 }, () => 9),
   "Telekinesis": Array.from({ length: 20 }, () => 7),
   "Thunder Storm": Array.from({ length: 20 }, () => 19),
@@ -12810,15 +12814,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       strike: "Delivers a close-range attack.",
       passive: "Always active passive skill: no cast, no animation.",
     };
-    const manaCost = this.skillManaCost(skill.name);
+    const manaCost = this.skillManaCost(skill.name, rank);
+    const nextManaCost = this.skillManaCost(skill.name, nextRank);
     const manaLine = manaCost > 0 ? [`Mana Cost: ${manaCost}`] : [];
+    const nextManaLine = nextManaCost > 0 ? [`Mana Cost: ${nextManaCost}`] : [];
     this.hoveredSkillTooltip = {
       name: skill.name,
       description: this.getSkillDescription(skill.name) ?? fallbackDescriptions[skill.visual],
       reason: this.getSkillTreeReason(skill),
       rank,
       currentStats: rank > 0 ? [...manaLine, ...this.getSkillRankStats(skill.name, skill.visual, rank)] : ["Not learned"],
-      nextStats: canRankUp ? [...manaLine, ...this.getSkillRankStats(skill.name, skill.visual, nextRank)] : [],
+      nextStats: canRankUp ? [...nextManaLine, ...this.getSkillRankStats(skill.name, skill.visual, nextRank)] : [],
       nextRankLabel: skill.state === "locked"
         ? skill.reason
         : hardRank >= 20 ? "Maximum rank reached"
@@ -13915,7 +13921,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ];
     }
     if (this.selectedClass === "sorceress" && SORCERESS_FIRE_DAMAGE_TABLES.has(name)) {
-      const steps = this.sorceressFireSteps(name);
+      const steps = this.sorceressFireSteps(name, rank);
       const pair = (table: [number, number][]) => `${table[steps][0]}-${table[steps][1]}`;
       const mastery = Math.round((this.fireMasteryMultiplier() - 1) * 100);
       const masteryNote = mastery > 0 ? `, +${mastery}% Fire Mastery` : "";
@@ -13945,7 +13951,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ];
     }
     if (this.selectedClass === "druid" && DRUID_ELEMENTAL_TABLES.has(name)) {
-      const steps = this.druidElementalSteps(name);
+      const steps = this.druidElementalSteps(name, rank);
       const pair = (table: [number, number][]) => `${table[steps][0]}-${table[steps][1]}`;
       const synergy = Math.round((this.druidElementalSynergy(name) - 1) * 100);
       const synergyNote = synergy > 0 ? ` (+${synergy}% synergies)` : "";
@@ -13971,7 +13977,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ];
     }
     if (this.selectedClass === "sorceress" && (SORCERESS_LIGHTNING_DAMAGE_SKILLS.has(name) || name === "Thunder Storm")) {
-      const steps = this.lightningSteps(name);
+      const steps = this.lightningSteps(name, rank);
       const pair = (table: [number, number][]) => `${table[steps][0]}-${table[steps][1]}`;
       const mastery = Math.round((this.lightningMasteryMultiplier() - 1) * 100);
       const masteryNote = mastery > 0 ? `, +${mastery}% Lightning Mastery` : "";
@@ -14151,6 +14157,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return [
         `Instantly rematerialises up to ${TELEPORT_RANGE} units away`,
         `${Math.round(this.teleportChanceForRank(rank) * 100)}% chance to slip away when hit`,
+        "Your summons land with you; Returned stay where they were raised",
         "Casting it with no clicked spot escapes the nearest monster",
       ];
     }
@@ -15834,6 +15841,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         : this.enemies
           .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
           .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0]);
+    // Chain Lightning aimed at the floor still finds the first body standing in
+    // the way, so the bolt ends on a monster instead of on bare stone.
+    if (!nearest && bareGround && skill === "Chain Lightning" && this.selectedClass === "sorceress") {
+      nearest = this.firstEnemyAlongLine(bareGround.x, bareGround.y);
+    }
     if (!nearest) {
       if (skill === "Whirlwind" && this.selectedClass === "barbarian" && bareGround) {
         this.spinWhirlwind(bareGround, this.skillCastDamage(skill),
@@ -16081,6 +16093,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           teethDirectionY: skill === "Teeth" ? this.playerFacingY : undefined,
           volleyId,
           speed: isTornado ? TORNADO_SPEED
+            : skill === "Chain Lightning" ? this.chainLightningHopSpeed(distance)
             : isChargedBolt ? CHARGED_BOLT_PROJECTILE_SPEED
             : skill === "Teeth" ? 700
               : skill === "Bone Spear" ? BONE_SPEAR_PROJECTILE_SPEED
@@ -16088,6 +16101,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
                   : 420,
           damage: damage * (skill === "Teeth" ? 0.55 : 1),
           life: isTornado ? TORNADO_LIFE_SECONDS
+            : skill === "Chain Lightning" ? Math.max(0.6, CHAIN_LIGHTNING_HOP_SECONDS * 6)
             : isChargedBolt ? boltRange * this.worldZoom / CHARGED_BOLT_PROJECTILE_SPEED + 1
             : isWindSkill ? windRange * this.worldZoom / 420 + 1
               : skill === "Shock Web" ? Math.max(4, distance / 420 + 4)
@@ -16130,6 +16144,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
             : undefined,
           damageType: this.damageTypeForSkill(skill, kind),
         });
+      }
+      if (skill === "Chain Lightning") {
+        this.spawnChainLightningLink(
+          { x: this.playerX, y: this.playerY - 8 },
+          { x: nearest.x, y: nearest.y },
+        );
       }
       this.triggerAttackAnimation(castAnimation);
       return;
@@ -19464,12 +19484,76 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return next;
   }
+  /**
+   * How fast one link of the chain crosses its gap. The hop is meant to read as
+   * light: the whole beam appears between the two monsters at once and lands a
+   * frame or two later, so a long gap is crossed in the same blink a short one is.
+   */
+  private chainLightningHopSpeed(distance: number): number {
+    return Math.max(CHAIN_LIGHTNING_MIN_HOP_SPEED, distance * this.worldZoom / CHAIN_LIGHTNING_HOP_SECONDS);
+  }
+  /**
+   * The first monster a bolt would cross on its way to a point on the floor: the
+   * click names the direction, and the lightning stops on the nearest body in it.
+   */
+  private firstEnemyAlongLine(x: number, y: number): Enemy | undefined {
+    const dx = x - this.playerX;
+    const dy = y - this.playerY;
+    const length = Math.hypot(dx, dy);
+    if (length < 1) return undefined;
+    const dirX = dx / length;
+    const dirY = dy / length;
+    let best: Enemy | undefined;
+    let bestAlong = Number.POSITIVE_INFINITY;
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      const relativeX = enemy.x - this.playerX;
+      const relativeY = enemy.y - this.playerY;
+      const along = relativeX * dirX + relativeY * dirY;
+      if (along <= 0 || along > length + enemy.r) continue;
+      const lateral = Math.abs(relativeX * -dirY + relativeY * dirX);
+      if (lateral > LIGHTNING_RAIL_HALF_WIDTH + enemy.r) continue;
+      if (along < bestAlong) {
+        best = enemy;
+        bestAlong = along;
+      }
+    }
+    return best;
+  }
+  /**
+   * Leaves one link of the chain behind as a standalone bolt. The links outlive
+   * the hop that made them, so a cast shows the whole chain hanging in the air.
+   */
+  private spawnChainLightningLink(from: { x: number; y: number }, to: { x: number; y: number }): void {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 1) return;
+    this.skillVisualEffects.push({
+      name: "Chain Lightning",
+      kind: "projectile",
+      chainLink: true,
+      stationary: true,
+      x: from.x,
+      y: from.y,
+      targetX: to.x,
+      targetY: to.y,
+      facingX: dx / length,
+      facingY: dy / length,
+      time: 0,
+      duration: CHAIN_LIGHTNING_LINK_SECONDS,
+      color: LIGHTNING_RAIL_COLOR,
+      seed: hashString(`Chain Lightning:${this.attackSequence}`) % 628,
+    });
+    if (this.skillVisualEffects.length > 24) this.skillVisualEffects.splice(0, this.skillVisualEffects.length - 24);
+  }
   /** Spends one chain jump to arc the same bolt at the next nearby monster. */
   private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
     if ((projectile.chainJumpsRemaining ?? 0) <= 0) return false;
     const next = this.nextChainLightningTarget(from, projectile);
     if (!next) return false;
     const distance = Math.hypot(next.x - from.x, next.y - from.y);
+    this.spawnChainLightningLink({ x: from.x, y: from.y }, { x: next.x, y: next.y });
     projectile.chainJumpsRemaining = Math.max(0, (projectile.chainJumpsRemaining ?? 1) - 1);
     projectile.x = from.x;
     projectile.y = from.y;
@@ -19480,9 +19564,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     projectile.targetX = next.x;
     projectile.targetY = next.y;
     projectile.homing = true;
-    projectile.speed = CHAIN_LIGHTNING_JUMP_SPEED;
+    projectile.speed = this.chainLightningHopSpeed(distance);
     projectile.age = 0;
-    projectile.life = Math.max(0.75, distance * this.worldZoom / CHAIN_LIGHTNING_JUMP_SPEED + 0.45);
+    projectile.life = Math.max(0.6, CHAIN_LIGHTNING_HOP_SECONDS * 6);
     projectile.impactPoint = undefined;
     projectile.impactAge = undefined;
     return true;
@@ -20716,8 +20800,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return;
     }
     const start = this.projectArenaPoint(projectile.startX, projectile.startY);
-    if ((projectile.chainHitEnemies?.length ?? 0) > 0) {
-      this.drawChainLightningHopArc(ctx, start, point, renderAge);
+    if (projectile.chainHitEnemies !== undefined) {
+      // Chain Lightning has no travelling sprite: every hop shows up at once as a
+      // full-length link (see spawnChainLightningLink), from the caster to the
+      // first monster and from monster to monster after that.
+      return;
     }
     const missileId = projectile.missileId ?? ATTACK_KIND_MISSILE_OVERLAYS[projectile.kind];
     const sourceOnlyArt = projectile.sourceOnlyArt === true;
@@ -26507,8 +26594,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const steps = Math.min(19, Math.max(0, (this.skillLevels["Glacial Spike"] ?? 1) - 1));
     return GLACIAL_SPIKE_FREEZE_BY_RANK[steps] * (1 + (this.skillLevels["Blizzard"] ?? 0) * 0.03);
   }
-  private sorceressFireSteps(skill: string): number {
-    return Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
+  /**
+   * The table row a skill's rank reads. `rank` is how the tooltip asks what the
+   * *next* rank would look like; casting passes nothing and reads the rank the
+   * hero actually has.
+   */
+  private sorceressFireSteps(skill: string, rank = this.skillLevels[skill] ?? 1): number {
+    return Math.min(19, Math.max(0, rank - 1));
   }
   private firePairAverage(table: [number, number][], steps: number): number {
     return (table[steps][0] + table[steps][1]) / 2;
@@ -26579,8 +26671,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.addSkillVisualEffect("Enchant");
     this.triggerAttackAnimation("sorceressCast");
   }
-  private lightningSteps(skill: string): number {
-    return Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
+  /** The lightning tables' row for a rank, defaulting to the rank this hero has. */
+  private lightningSteps(skill: string, rank = this.skillLevels[skill] ?? 1): number {
+    return Math.min(19, Math.max(0, rank - 1));
   }
   private lightningPairAverage(table: [number, number][], steps: number): number {
     return (table[steps][0] + table[steps][1]) / 2;
@@ -26670,15 +26763,24 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.playerMoveY = 0;
     this.isPlayerMoving = false;
     this.addAssassinTeleportEffect(this.playerX - moveX, this.playerY - moveY, "Teleport");
-    this.addSkillVisualEffect("Teleport");
     const stompTarget = preferred && preferred.hp > 0 && !preferred.summonType ? preferred : undefined;
+    this.pullSummonsThroughTeleport(stompTarget);
+  }
+  /**
+   * D2's Teleport carries the army: every servant that can walk is dropped on
+   * the caster's sub-tile, which is what lets a summoner telestomp a boss.
+   * Returned skeletons are left where they were raised, and so are servants
+   * nailed to their ground (decoys and hydras).
+   */
+  private pullSummonsThroughTeleport(target?: Enemy): void {
     for (const summon of this.enemies) {
       if (!summon.summonType || summon.hp <= 0) continue;
+      if (summon.summonSkill === "Revive" || summon.summonStationary || summon.summonType === "hydra") continue;
       summon.x = this.playerX;
       summon.y = this.playerY;
       summon.summonAiDelayRemaining = 0;
       summon.summonAttackCooldown = 0;
-      summon.summonLockedTarget = stompTarget;
+      summon.summonLockedTarget = target;
     }
   }
   /**
@@ -26712,8 +26814,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return null;
   }
-  private druidElementalSteps(skill: string): number {
-    return Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
+  private druidElementalSteps(skill: string, rank = this.skillLevels[skill] ?? 1): number {
+    return Math.min(19, Math.max(0, rank - 1));
   }
   private druidPairAverage(table: [number, number][], steps: number): number {
     return (table[steps][0] + table[steps][1]) / 2;
@@ -28673,6 +28775,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     from: { x: number; y: number },
     to: { x: number; y: number },
     time: number,
+    alpha = 0.9,
   ): void {
     const length = Math.hypot(to.x - from.x, to.y - from.y);
     if (length < 6) return;
@@ -28681,7 +28784,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       : 1;
     const tick = Math.floor(Math.max(0, time) * 30);
     const seed = (Math.round(from.x * 13 + from.y * 7 + to.x * 5 + to.y * 3) ^ tick) | 0;
-    this.drawLightningArc(ctx, from, to, { scale: 0.6 * dpr, alpha: 0.9, seed, spurs: 1 });
+    this.drawLightningArc(ctx, from, to, { scale: 0.6 * dpr, alpha, seed, spurs: 1 });
+  }
+  /**
+   * One link of a Chain Lightning cast. The bolt spans its whole gap the moment
+   * it is made and only then drains away, so the chain reads as lightning
+   * jumping between monsters rather than as a missile crawling across the floor.
+   */
+  private drawChainLightningLink(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
+    const from = this.projectArenaPoint(effect.x, effect.y);
+    const to = this.projectArenaPoint(effect.targetX, effect.targetY);
+    const fade = Math.min(1, effect.time * 40, Math.max(0, (effect.duration - effect.time) / 0.14));
+    if (fade <= 0.01) return;
+    this.drawChainLightningHopArc(ctx, from, to, effect.time, 0.95 * fade);
   }
   /**
    * Draws one lightning arc between two screen points: the jagged path stroked
@@ -30019,8 +30134,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    * never reaches here. Teleport is listed as a passive escape but is a real
    * cast, so it is priced like one.
    */
-  skillManaCost(skill: string): number {
-    const lightningCost = this.sorceressLightningManaCost(skill);
+  skillManaCost(skill: string, rank = this.skillLevels[skill] ?? 1): number {
+    const lightningCost = this.sorceressLightningManaCost(skill, rank);
     if (lightningCost !== undefined) return lightningCost;
     if (skill === "Teleport") return MANA_COST_BY_SKILL["Teleport"];
     if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) return 0;
@@ -30034,12 +30149,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    * Costs are whole or half points, so they are returned as-is rather than
    * rounded: a rank 10 Charged Bolt really asks 7.5.
    */
-  private sorceressLightningManaCost(skill: string): number | undefined {
+  private sorceressLightningManaCost(skill: string, rank = this.skillLevels[skill] ?? 1): number | undefined {
     if (this.selectedClass !== "sorceress") return undefined;
+    const level = Math.max(1, rank);
+    // Teleport is the one price D2 lets fall to nothing: 24 at rank 1, one point
+    // cheaper every rank, 1 at rank 24 and free from rank 25 on.
+    if (skill === "Teleport") return Math.max(0, 25 - level);
     const table = SORCERESS_LIGHTNING_MANA_COST_BY_RANK[skill];
     if (!table) return undefined;
-    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
-    return table[Math.min(table.length - 1, rank - 1)];
+    return table[Math.min(table.length - 1, level - 1)];
   }
   /**
    * D2 charges the whole cost up front: with less mana than the spell needs the
@@ -30292,6 +30410,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.playerMoveY = 0;
     this.isPlayerMoving = false;
     this.addAssassinTeleportEffect(this.playerX - moveX, this.playerY - moveY, "Teleport");
+    // A blink is a teleport too: the army comes along whether the hero cast it
+    // or was knocked out of danger by the passive.
+    this.pullSummonsThroughTeleport();
   }
   private updateEquipmentRegeneration(dt: number): void {
     if (!this.runActive) return;
@@ -32118,6 +32239,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.drawLightningRail(ctx, effect);
       return;
     }
+    if (effect.chainLink) {
+      this.drawChainLightningLink(ctx, effect);
+      return;
+    }
     if (effect.poisonNova) {
       this.drawPoisonNovaRing(ctx, effect);
       return;
@@ -32402,7 +32527,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const heldItem = sourceItem ?? source;
     if (!heldItem || source?.id !== heldItem.id) return false;
     const targetAnchor = this.getItemAnchorAt(targetIndex);
-    if (targetAnchor === sourceIndex) return false;
+    // A drop inside the dragged item's own cells is a nudge of its top-left, not
+    // a collision with itself: a 2x2 can step one column across even when the
+    // new footprint still covers some of the old cells. Placing it with the
+    // item itself ignored is what decides whether the nudge is legal.
+    if (targetAnchor === sourceIndex) return this.canPlaceItemAt(heldItem, targetIndex, [sourceIndex]);
     const ignored = targetAnchor >= 0 ? [sourceIndex, targetAnchor] : [sourceIndex];
     if (!this.canPlaceItemAt(heldItem, targetIndex, ignored)) return false;
     if (targetAnchor < 0) return true;
@@ -32487,8 +32616,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!drag || drag.pointerId !== event.pointerId) return;
     event.preventDefault();
     const target = this.inventorySlotAtPoint(event.clientX, event.clientY);
-    const targetAnchor = target >= 0 ? this.getItemAnchorAt(target) : -1;
-    this.dragGhostSlotIndex = targetAnchor === drag.sourceIndex ? null : target;
+    this.dragGhostSlotIndex = target >= 0 && this.canDropOnSlot(drag.sourceIndex, target, drag.item) ? target : null;
   }
   onInventoryPointerUp(event: PointerEvent): void {
     const press = this.mobileInventoryPress;
@@ -32517,7 +32645,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.moveItemPreviewTo(event.clientX, event.clientY, true);
       return;
     }
-    if (targetAnchor === sourceIndex) {
+    if (target === sourceIndex) {
       this.clearDragState();
       this.inventoryStatus = "";
       this.moveItemPreviewTo(event.clientX, event.clientY, true);
@@ -32610,7 +32738,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
   private moveInventoryItemToSlot(sourceIndex: number, targetIndex: number, item: D2InventoryItem): void {
     const targetAnchor = this.getItemAnchorAt(targetIndex);
-    const targetItem = targetAnchor >= 0 ? this.inventory[targetAnchor] : null;
+    // Only another item is displaced: a nudge that lands on the dragged item's
+    // own cells must not swap the item back into the slot it just left.
+    const targetItem = targetAnchor >= 0 && targetAnchor !== sourceIndex ? this.inventory[targetAnchor] : null;
     this.inventory[sourceIndex] = null;
     if (targetItem && targetAnchor >= 0) this.inventory[targetAnchor] = null;
     this.inventory[targetIndex] = item;
@@ -33198,7 +33328,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const socketHost = this.socketHostAt(this.dragState, slotIndex);
     if (socketHost || this.internalCanDrop(this.dragState.slotIndex, slotIndex, this.dragState.item)) {
       event.preventDefault();
-      if (event.dataTransfer) event.dataTransfer.dropEffect = socketHost ? "copy" : "move";
+      // Every inventory drag is a move, including a gem into a socket: the drag
+      // started with effectAllowed "move", and a dropEffect the source does not
+      // allow makes the browser refuse the drop outright - the gem then springs
+      // back and neither the drop nor its status line ever runs.
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
     }
     this.dragGhostSlotIndex = slotIndex;
   }
@@ -39933,6 +40067,7 @@ interface SkillVisualEffect {
   poisonNova?: boolean;
   staticField?: boolean;
   lightningRail?: boolean;
+  chainLink?: boolean;
   inferno?: boolean;
   coneRange?: number;
   coneHalfAngle?: number;
