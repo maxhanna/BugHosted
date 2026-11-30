@@ -5880,6 +5880,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.announceZoneEntry();
     this.speakHeroVoice(area ? AREA_VOICE_EVENTS[area.name] : undefined);
     this.persistRunProgress(true);
+    // The new area gets the run's readiness gate: the cel holds the arena until
+    // its ground, tiles, walls and collision mask are decoded.
+    this.beginAreaLoadingScreen();
   }
 
   get actProgress(): number {
@@ -9327,7 +9330,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.lastTime = performance.now();
     this.runActive = true;
     void this.recordPlayedCharacter();
-    this.beginRunLoadingScreen();
+    this.beginAreaLoadingScreen();
     this.loop(this.lastTime);
   }
 
@@ -10956,7 +10959,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private readonly tintedItemDropArt = new Map<string, HTMLCanvasElement>();
   hoveredEnemy: Enemy | null = null;
   /** Name of the gold pile, potion or item under the cursor, drawn next to the pointer. */
-  hoveredGroundPickup: { text: string; x: number; y: number; radius: number; rarity?: string; source: GoldDrop | PotionDrop | ItemDrop } | null = null;
+  hoveredGroundPickup: { text: string; x: number; y: number; height: number; radius: number; rarity?: string; source: GoldDrop | PotionDrop | ItemDrop } | null = null;
   /** D2's ALT: every potion, pile of gold and item on the floor shows its name. */
   altLootLabelsHeld = false;
   openChestCount = 0;
@@ -12734,22 +12737,46 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.hoveredGroundPickup = null;
       return;
     }
-    // The name hangs over the drop it names and stays put: it is the item's grab
-    // handle, so it must not run away from the item under the pointer. Only the
-    // clamp to the arena edges can move it.
+    // The hovered floor name wears the item's rarity colour the same way the
+    // ALT list and the inventory do. Gold and potions have no rarity, so they
+    // keep the plain label tone. Its screen position is laid out from the drop
+    // itself, here and every frame after, so the camera can scroll underneath a
+    // still pointer without the name drifting off the item.
+    const source = closest.source;
+    const rarity = "item" in source ? source.item.rarity : undefined;
+    this.hoveredGroundPickup = { text: closest.text, x: 0, y: 0, height: closest.height, radius: closest.radius, source, ...(rarity ? { rarity } : {}) };
+    this.layoutHoveredGroundPickup();
+  }
+
+  /**
+   * Pins the hovered floor name over its drop. The label lives in arena pixels
+   * while the drop lives in world units, so a scrolling camera moves the drop
+   * out from under a name that was only placed when the pointer moved. This runs
+   * every frame the hover is up, and leaves the name alone when it is already
+   * where it belongs.
+   */
+  private layoutHoveredGroundPickup(): void {
+    const pickup = this.hoveredGroundPickup;
+    if (!pickup) return;
+    const canvas = this.arenaRef?.nativeElement;
+    const wrap = canvas?.parentElement;
+    const rect = canvas?.getBoundingClientRect();
+    if (!canvas || !wrap || !rect || rect.width <= 0 || rect.height <= 0) {
+      this.hoveredGroundPickup = null;
+      return;
+    }
+    const point = this.projectArenaPoint(pickup.source.x, pickup.source.y);
     const wrapRect = wrap.getBoundingClientRect();
     const scaleX = rect.width / canvas.width;
     const scaleY = rect.height / canvas.height;
+    // The label is centred by the stylesheet, so only the arena-edge clamp can
+    // move it sideways.
     const halfLabel = 92;
-    const x = Math.min(Math.max(halfLabel, closest.x * scaleX), Math.max(halfLabel, wrapRect.width - halfLabel));
-    const top = (closest.y - closest.height) * scaleY - 10;
+    const x = Math.min(Math.max(halfLabel, point.x * scaleX), Math.max(halfLabel, wrapRect.width - halfLabel));
+    const top = (point.y - pickup.height) * scaleY - 10;
     const y = Math.min(Math.max(24, top), Math.max(24, wrapRect.height - 30));
-    // The hovered floor name wears the item's rarity colour the same way the
-    // ALT list and the inventory do. Gold and potions have no rarity, so they
-    // keep the plain label tone.
-    const source = closest.source;
-    const rarity = "item" in source ? source.item.rarity : undefined;
-    this.hoveredGroundPickup = { text: closest.text, x, y, radius: closest.radius, source, ...(rarity ? { rarity } : {}) };
+    if (x === pickup.x && y === pickup.y) return;
+    this.hoveredGroundPickup = { ...pickup, x, y };
   }
 
   /**
@@ -18565,12 +18592,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   /**
-   * Hold the run behind Diablo II's loading cel while its art streams in. The
+   * Hold the arena behind Diablo II's loading cel while its art streams in. The
    * arena is already mounted (startRun/reactivate set the run tab first) but
    * loop() freezes the simulation while the cel is up, so the act clock and
    * the monsters only start once the player can actually see and act.
+   *
+   * A new act and a new zone cross into the same gate as a fresh run: the hero
+   * used to land on the fallback floor with the walls still decoding there.
    */
-  private beginRunLoadingScreen(): void {
+  private beginAreaLoadingScreen(): void {
     this.loadingScreenActive = true;
     const shownAt = performance.now();
     void this.awaitWorldReady().then(() => {
@@ -23710,7 +23740,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.startActivityPing();
     this.restoreSummonsFromOwnedSkills();
     this.persistRunProgress(true);
-    this.beginRunLoadingScreen();
+    this.beginAreaLoadingScreen();
     this.loop(this.lastTime);
   }
 
@@ -23852,6 +23882,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.updatePotionDrops(dt);
     this.updateGoldDrops(dt);
     this.updateItemDrops(dt);
+    // The floor name follows its drop as the camera scrolls, not the pointer.
+    this.layoutHoveredGroundPickup();
     this.updateCoop(dt);
     this.updateFloatingTexts(dt);
     this.updateSkillVisualEffects(dt);
@@ -37380,6 +37412,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.draw();
     this.renderCharacter();
     this.drawSkillVisualEffects();
+    // The act's first area waits behind the same gate a new run uses, instead of
+    // opening on fallback ground while its map and walls are still decoding.
+    this.beginAreaLoadingScreen();
     this.rafId = requestAnimationFrame((time) => this.loop(time));
   }
 

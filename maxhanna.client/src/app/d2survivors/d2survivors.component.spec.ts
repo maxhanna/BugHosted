@@ -1394,7 +1394,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerY = component.potionDrops[0].y;
     component.updatePotionDrops(600);
     expect(component.potionDrops).toHaveSize(1);
-    component.hoveredGroundPickup = { text: "Mana Potion", x: 10, y: 10, radius: 28, source: component.potionDrops[0] };
+    component.hoveredGroundPickup = { text: "Mana Potion", x: 10, y: 10, height: 28, radius: 28, source: component.potionDrops[0] };
     component.grabHoveredGroundPickup();
     component.updatePotionDrops(16);
 
@@ -9057,7 +9057,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.potionDrops).toHaveSize(1);
 
     // Clicking the name puts the blue vial in the belt with a blue cue.
-    component.hoveredGroundPickup = { text: "Mana Potion", x: 10, y: 10, radius: 28, source: component.potionDrops[0] };
+    component.hoveredGroundPickup = { text: "Mana Potion", x: 10, y: 10, height: 28, radius: 28, source: component.potionDrops[0] };
     component.grabHoveredGroundPickup();
     expect(component.beltSlots[0].kind).toBe("mana");
     expect(component.floatingTexts.some((text) => text.text === "MANA POTION")).toBeTrue();
@@ -9209,7 +9209,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.itemDrops).toHaveSize(1);
 
     // Clicking its name is what takes it off the floor.
-    component.hoveredGroundPickup = { text: "Short Sword", x: 10, y: 10, radius: 30, source: component.itemDrops[0] };
+    component.hoveredGroundPickup = { text: "Short Sword", x: 10, y: 10, height: 28, radius: 30, source: component.itemDrops[0] };
     component.grabHoveredGroundPickup();
     component.updateItemDrops(16);
     expect(component.itemDrops).toHaveSize(0);
@@ -9246,7 +9246,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).arenaRef = { nativeElement: arena };
     spyOn(component as any, "updateHoveredEnemy");
     spyOn(component as any, "updateHoveredGroundPickup").and.callFake(() => {
-      component.hoveredGroundPickup = { text: drop.item.name, x: 20, y: 20, radius: 30, source: drop };
+      component.hoveredGroundPickup = { text: drop.item.name, x: 20, y: 20, height: 28, radius: 30, source: drop };
     });
 
     component.onArenaPointerDown({
@@ -9346,6 +9346,60 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
 
     expect(failures.slice(0, 6)).toEqual([]);
+  });
+
+  it("keeps the hovered floor name over its drop while the camera scrolls", () => {
+    component.selectedClass = "paladin";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    const canvas = {
+      width: 500,
+      height: 500,
+      getContext: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+      parentElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 480 }) },
+    };
+    coop.arenaRef = { nativeElement: canvas } as any;
+    // The camera only moves the projection; the drop and the pointer stay put.
+    let scroll = 0;
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({
+      x: x + scroll,
+      y: y + scroll * 0.5,
+    }));
+    const drop = {
+      x: 300,
+      y: 250,
+      item: {
+        id: "floor-scroll",
+        name: "Cruel Kris of Quickness",
+        baseName: "Kris",
+        rarity: "magic",
+        slot: "weapon",
+        equipmentType: "weapon",
+        desc: "A wicked blade.",
+        stats: { damageMin: 2, damageMax: 6 },
+      },
+      bob: 0,
+      life: 45,
+      pickupDelay: 0,
+      notifiedFull: false,
+    } as any;
+    component.itemDrops = [drop];
+
+    coop.updateHoveredGroundPickup({ clientX: 300, clientY: 230, target: canvas } as any);
+    const restingX = component.hoveredGroundPickup!.x;
+    const restingY = component.hoveredGroundPickup!.y;
+
+    // The camera pans the drop 60 pixels right without a pointer event.
+    scroll = 60;
+    coop.layoutHoveredGroundPickup();
+
+    expect(component.hoveredGroundPickup!.source).toBe(drop);
+    expect(component.hoveredGroundPickup!.x).toBeCloseTo(restingX + 60, 5);
+    expect(component.hoveredGroundPickup!.y).toBeCloseTo(restingY + 30, 5);
   });
 
   it("hangs the floor name over its drop instead of running with the pointer", () => {
@@ -10271,6 +10325,33 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.itemDrops.length).toBe(0);
     expect(component.goldDrops.length).toBe(0);
     expect(component.potionDrops.length).toBe(0);
+  });
+
+  it("gates a new act and a new zone behind the run's loading screen", () => {
+    spyOn(component as any, "persistRunProgress");
+    spyOn(component as any, "switchCampaignWorld");
+    // The cel itself is not under test here; only that both transitions raise it.
+    spyOn(component as any, "awaitWorldReady").and.returnValue(Promise.resolve());
+    component.actTransitionReady = true;
+    component.actPortalOpen = true;
+    component.currentAct = 1;
+    component.loadingScreenActive = false;
+
+    component.advanceAct();
+
+    expect(component.loadingScreenActive).toBeTrue();
+
+    component.loadingScreenActive = false;
+    spyOn(component as any, "campaignWorldReady").and.returnValue(true);
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    component.actTime = 45;
+    (component as any).updateCampaignArea();
+    expect(component.zonePortalOpen).toBeTrue();
+
+    (component as any).crossZonePortal();
+
+    expect(component.loadingScreenActive).toBeTrue();
   });
 
   it("opens each difficulty only once the one below it is beaten", () => {
@@ -13944,7 +14025,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     component.activeTab = "run";
     component.runActive = true;
-    component.hoveredGroundPickup = { text: drop.item.name, x: 10, y: 10, radius: 30, source: drop };
+    component.hoveredGroundPickup = { text: drop.item.name, x: 10, y: 10, height: 28, radius: 30, source: drop };
     component.grabHoveredGroundPickup();
     component.updateItemDrops(16);
     expect(component.itemDrops.length).toBe(rolledCount - 1);
@@ -20534,7 +20615,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "barbarian";
     (component as any).loadedModelClass = "barbarian";
 
-    (component as any).beginRunLoadingScreen();
+    (component as any).beginAreaLoadingScreen();
 
     expect(component.loadingScreenActive).toBeTrue();
     expect(preload).toHaveBeenCalledWith("barbarian");
