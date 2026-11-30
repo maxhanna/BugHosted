@@ -399,7 +399,11 @@
         <span class="d2s-enemy-hover-stats" *ngIf="getEnemyChampionStatLabel(enemy)">{{ getEnemyChampionStatLabel(enemy) }}</span>
         <span class="d2s-enemy-hover-immunities" *ngIf="getEnemyResistanceLabel(enemy)">{{ getEnemyResistanceLabel(enemy) }}</span>
       </div>
-      <div class="d2s-ground-pickup-label" *ngIf="!altLootLabelsHeld && hoveredGroundPickup as pickup" [style.left.px]="pickup.x" [style.top.px]="pickup.y" aria-hidden="true">{{ pickup.text }}</div>
+      <div class="d2s-ground-pickup-label grab" *ngIf="!altLootLabelsHeld && hoveredGroundPickup as pickup"
+        [style.left.px]="pickup.x" [style.top.px]="pickup.y"
+        role="button" [attr.aria-label]="'Pick up ' + pickup.text" [attr.title]="'Click to pick up ' + pickup.text"
+        (click)="grabHoveredGroundPickup($event)"
+        (pointerleave)="hoveredGroundPickup = null">{{ pickup.text }}</div>
       <div class="d2s-ground-pickup-label"
         *ngFor="let label of altLootLabels"
         [class.magic]="label.rarity === 'magic'"
@@ -875,7 +879,7 @@
             [class.normal]="previewItem.rarity === 'normal'">{{ previewItem.name }}</h3>
           <p class="d2s-item-window-base" *ngIf="previewItem.baseName && previewItem.baseName !== previewItem.name">Base item: {{ previewItem.baseName }}</p>
           <p class="d2s-item-window-description">{{ previewItem.desc }}</p>
-          <p class="d2s-item-window-description" *ngIf="isSocketable(previewItem)">Drag this {{ itemTypeLabel(previewItem).toLowerCase() }} onto an item with an open socket to set it.</p>
+          <p class="d2s-item-window-description" *ngIf="isSocketable(previewItem)">Drag this {{ itemTypeLabel(previewItem).toLowerCase() }} onto an item with an open socket, or click that item, to set it.</p>
           <p class="d2s-item-window-description" *ngIf="getEquipmentType(previewItem) === 'belt'">{{ previewItem.beltQuality }} belt · {{ getBeltRows(previewItem) }} potion rows</p>
           <button type="button" class="d2s-equip-belt" *ngIf="selectedItem === previewItem && selectedSlotIndex !== null && getEquipmentType(previewItem) !== 'charm' && !isSocketable(previewItem)" (click)="equipSelectedItem(selectedSlotIndex)">Equip {{ getEquipmentType(previewItem) }}</button>
           <p class="d2s-equip-blocked" *ngIf="selectedItem === previewItem && selectedSlotIndex !== null && getEquipmentType(previewItem) !== 'charm' && !isSocketable(previewItem) && equipBlockReason(previewItem) as blockedReason">{{ blockedReason }}</p>

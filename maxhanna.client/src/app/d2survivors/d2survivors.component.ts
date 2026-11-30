@@ -12028,11 +12028,29 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const socketable = this.selectedItem;
     if (!host || !socketable || socketable.id === host.id) return false;
     if (!this.isSocketable(socketable) || this.isSocketable(host)) return false;
-    if (!host.sockets || this.socketedCount(host) >= host.sockets) return false;
     const socketableIndex = this.inventory.findIndex((entry) => entry?.id === socketable.id);
     if (socketableIndex < 0) return false;
+    // A click with a gem in hand always says what happened. Selecting the item
+    // in silence is what made socketing read as broken when the host had no
+    // hole to put the gem in.
+    if (!host.sockets) {
+      this.inventoryStatus = this.socketRefusalReason(host);
+      return false;
+    }
+    if (this.socketedCount(host) >= host.sockets) {
+      this.inventoryStatus = `${host.name} has no open sockets.`;
+      return false;
+    }
     event?.preventDefault();
     return this.socketInventoryItem(socketableIndex, host);
+  }
+
+  /** Why a carried gem stayed in the pack, in the words of the socket reward. */
+  private socketRefusalReason(host: D2InventoryItem): string {
+    const drilled = host.rarity === "normal"
+      ? "its allowance of sockets"
+      : "one socket";
+    return `${host.name} has no sockets. Gheed's socket reward can drill ${drilled} into it.`;
   }
 
   /** Drops hand out a socketable now and then instead of another piece of gear. */
@@ -12516,6 +12534,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   onArenaPointerLeave(): void {
     this.hoveredEnemy = null;
+    // The floor name lives inside the arena wrap, so moving onto it from the
+    // canvas never fires this: leaving the whole battlefield does.
     this.hoveredGroundPickup = null;
     this.hoveredPortal = null;
     this.hoveredWaypoint = null;
@@ -12563,6 +12583,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.hoveredGroundPickup = null;
       return;
     }
+    // A pointer over the arena's own overlays — the floor name it is trying to
+    // click, most of all — is not a hover of the floor. Recomputing here would
+    // erase the name before the click could land on it.
+    const target = event.target as Node | null;
+    if (target && target !== canvas) return;
     const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
     const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
     // The drops are only 25-70 screen pixels tall, so give the hit box a little
@@ -12600,12 +12625,82 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.hoveredGroundPickup = null;
       return;
     }
-    // Placed just under the pointer and clamped so the label cannot hang off the arena.
+    // The name hangs over the drop it names and stays put: it is the item's grab
+    // handle, so it must not run away from the item under the pointer. Only the
+    // clamp to the arena edges can move it.
     const wrapRect = wrap.getBoundingClientRect();
+    const scaleX = rect.width / canvas.width;
+    const scaleY = rect.height / canvas.height;
     const halfLabel = 92;
-    const x = Math.min(Math.max(halfLabel, event.clientX - wrapRect.left + 16), Math.max(halfLabel, wrapRect.width - halfLabel));
-    const y = Math.min(Math.max(24, event.clientY - wrapRect.top + 20), Math.max(24, wrapRect.height - 30));
+    const x = Math.min(Math.max(halfLabel, closest.x * scaleX), Math.max(halfLabel, wrapRect.width - halfLabel));
+    const top = (closest.y - closest.height) * scaleY - 10;
+    const y = Math.min(Math.max(24, top), Math.max(24, wrapRect.height - 30));
     this.hoveredGroundPickup = { text: closest.text, x, y, radius: closest.radius, source: closest.source };
+  }
+
+  /**
+   * The floor name is the grab handle: clicking it takes the drop it names. This
+   * is the only way something leaves the floor on its own, since walking over
+   * loot no longer sweeps it up.
+   */
+  grabHoveredGroundPickup(event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+    const source = this.hoveredGroundPickup?.source ?? null;
+    this.hoveredGroundPickup = null;
+    if (!source || !this.runActive || this.activeTab !== "run" || this.menuOwnsScreen) return;
+    if (!this.groundPickupAlive(source)) return;
+    this.collectGroundDrop(source);
+    this.draw();
+  }
+
+  /** Takes one floor drop: gold to the purse, a potion to the belt, a piece of gear to the pack. */
+  private collectGroundDrop(source: GoldDrop | PotionDrop | ItemDrop): void {
+    if ((this.goldDrops as unknown[]).includes(source)) this.collectGroundGold(source as GoldDrop);
+    else if ((this.potionDrops as unknown[]).includes(source)) this.collectGroundPotion(source as PotionDrop);
+    else if ((this.itemDrops as unknown[]).includes(source)) this.collectGroundItem(source as ItemDrop);
+  }
+
+  private collectGroundGold(drop: GoldDrop): void {
+    this.playerGold = Math.min(1_000_000_000, this.playerGold + drop.amount);
+    this.sanctuaryGold = Math.min(1_000_000_000, this.sanctuaryGold + drop.amount);
+    drop.life = 0;
+    if (!this.coopIsHost && this.coopZone && drop.coopId) this.coopService.lootTaken(this.coopZone, drop.coopId);
+    this.floatingTexts.push({ x: drop.x, y: drop.y - 20, text: `+${drop.amount} gold`, color: "#ffd45e", life: 1.4 });
+    this.persistRunProgress(true);
+  }
+
+  private collectGroundPotion(drop: PotionDrop): void {
+    const emptyIndex = this.firstEmptyBeltSlot();
+    const slot = emptyIndex >= 0 ? this.beltSlots[emptyIndex] : null;
+    if (!slot) {
+      this.floatingTexts.push({ x: drop.x, y: drop.y - 18, text: "BELT FULL", color: "#ffcf72", life: 1.8 });
+      return;
+    }
+    slot.kind = drop.kind;
+    drop.collected = true;
+    if (!this.coopIsHost && this.coopZone && drop.coopId) this.coopService.lootTaken(this.coopZone, drop.coopId);
+    this.floatingTexts.push({ x: drop.x, y: drop.y - 18, text: `${drop.kind.toUpperCase()} POTION`, color: this.potionColor(drop.kind), life: 2 });
+  }
+
+  private collectGroundItem(drop: ItemDrop): void {
+    if (!this.addInventoryItem(drop.item)) {
+      if (!drop.notifiedFull) {
+        this.floatingTexts.push({ x: drop.x, y: drop.y - 22, text: "PACK FULL", color: "#ffcf72", life: 1.8 });
+        drop.notifiedFull = true;
+      }
+      return;
+    }
+    drop.life = 0;
+    if (!this.coopIsHost && this.coopZone) this.coopService.lootTaken(this.coopZone, drop.item.id);
+    this.floatingTexts.push({
+      x: drop.x,
+      y: drop.y - 24,
+      text: drop.item.name,
+      color: drop.item.rarity === "unique" ? "#f0cf70" : drop.item.rarity === "set" ? "#6fe08a" : drop.item.rarity === "rare" ? "#ffd27a" : drop.item.rarity === "magic" ? "#78bbff" : "#ded8cb",
+      life: 2.6,
+    });
+    this.persistRunProgress(true);
   }
 
   /**
@@ -24259,6 +24354,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const step = Math.max(0, Math.min(move, targetDistance - stopDistance));
       dx = targetDx / targetDistance * step;
       dy = targetDy / targetDistance * step;
+      // Standing on a drop grabs nothing by itself; the hero only takes this one
+      // because it was clicked on the floor, and the step counted here is what
+      // closes the last of the distance.
+      if (Math.max(0, targetDistance - step) <= target.radius && this.groundPickupAlive(target.source)) {
+        this.collectGroundDrop(target.source);
+        this.clickLootTarget = null;
+      }
       if (step <= 0) {
         this.playerFacingX = targetDx / targetDistance;
         this.playerFacingY = targetDy / targetDistance;
@@ -28990,7 +29092,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.chests = this.chests.filter((chest) => !chest.open || chest.life > 0);
   }
 
-  /** Telekinesis extends automatic ground pickup reach while it is learned. */
+  /** Telekinesis reaches further for floor loot: the walk to a clicked name stops sooner. */
   private groundPickupRadius(baseRadius: number): number {
     const rank = this.selectedClass === "sorceress" ? (this.skillLevels["Telekinesis"] ?? 0) : 0;
     return baseRadius * (rank > 0 ? TELEKINESIS_PICKUP_MULTIPLIER : 1);
@@ -29001,41 +29103,21 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       drop.life -= dt / 1000;
       drop.landing = Math.max(0, (drop.landing ?? 0) - dt / 1000);
       drop.pickupDelay = Math.max(0, drop.pickupDelay - dt / 1000);
-      if ((drop.landing ?? 0) > 0 || drop.pickupDelay > 0 || Math.hypot(this.playerX - drop.x, this.playerY - drop.y) >= this.groundPickupRadius(28)) continue;
-      const emptyIndex = this.firstEmptyBeltSlot();
-      const slot = emptyIndex >= 0 ? this.beltSlots[emptyIndex] : null;
-      if (!slot) {
-        if (!drop.notifiedFull) {
-          this.floatingTexts.push({ x: drop.x, y: drop.y - 18, text: "BELT FULL", color: "#ffcf72", life: 1.8 });
-          drop.notifiedFull = true;
-        }
-        continue;
-      }
-      slot.kind = drop.kind;
-      drop.collected = true;
-      if (!this.coopIsHost && this.coopZone && drop.coopId) this.coopService.lootTaken(this.coopZone, drop.coopId);
-      this.floatingTexts.push({ x: drop.x, y: drop.y - 18, text: `${drop.kind.toUpperCase()} POTION`, color: this.potionColor(drop.kind), life: 2 });
     }
+    // Nothing is swept up by walking: a potion leaves the floor only when its
+    // name is clicked or the hero walks to it on purpose.
     this.potionDrops = this.potionDrops.filter((drop) => !drop.collected && drop.life > 0);
+    this.pruneHoveredGroundPickup();
   }
 
   updateGoldDrops(dt: number): void {
-    let collectedGold = false;
     for (const drop of this.goldDrops) {
       drop.bob += dt / 1000;
       drop.life -= dt / 1000;
       drop.pickupDelay = Math.max(0, drop.pickupDelay - dt / 1000);
-      if (drop.pickupDelay > 0 || Math.hypot(this.playerX - drop.x, this.playerY - drop.y) >= this.groundPickupRadius(34)) continue;
-      this.playerGold = Math.min(1_000_000_000, this.playerGold + drop.amount);
-      this.sanctuaryGold = Math.min(1_000_000_000, this.sanctuaryGold + drop.amount);
-      drop.life = 0;
-      if (!this.coopIsHost && this.coopZone && drop.coopId) this.coopService.lootTaken(this.coopZone, drop.coopId);
-      collectedGold = true;
-      this.floatingTexts.push({ x: drop.x, y: drop.y - 20, text: `+${drop.amount} gold`, color: "#ffd45e", life: 1.4 });
     }
     this.goldDrops = this.goldDrops.filter((drop) => drop.life > 0);
     this.pruneHoveredGroundPickup();
-    if (collectedGold) this.persistRunProgress(true);
   }
 
   private addBladeSentinelEffect(): void {
@@ -35765,6 +35847,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         this.moveItemPreviewTo(event.clientX, event.clientY, true);
         return;
       }
+      if (host && host.id !== item.id && !this.isSocketable(host)) {
+        this.inventoryStatus = host.sockets
+          ? `${host.name} has no open sockets.`
+          : this.socketRefusalReason(host);
+        this.clearDragState();
+        this.moveItemPreviewTo(event.clientX, event.clientY, true);
+        return;
+      }
     }
     if (!this.internalCanDrop(sourceIndex, target, item)) {
       this.clearDragState();
@@ -36532,12 +36622,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       // move rules, which only said "cannot be placed there" and made socketing
       // look broken. Name the real reason instead.
       if (host && host.id !== drag.item.id && !this.isSocketable(host)) {
-        if (host.sockets) {
-          this.inventoryStatus = `${host.name} has no open sockets.`;
-        } else {
-          const drilled = host.rarity === "normal" ? "its allowance of sockets" : "one socket";
-          this.inventoryStatus = `${host.name} has no sockets. Gheed's socket reward can drill ${drilled} into it.`;
-        }
+        this.inventoryStatus = host.sockets
+          ? `${host.name} has no open sockets.`
+          : this.socketRefusalReason(host);
+        this.clearDragState();
+        return;
+      }
+      // An empty cell is a miss, not a move: say where the gem has to go.
+      if (!host || host.id === drag.item.id) {
+        this.inventoryStatus = `Drop ${drag.item.name} onto the item you want to socket it into.`;
         this.clearDragState();
         return;
       }
@@ -38656,24 +38749,6 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       drop.bob += dt / 1000;
       drop.life -= dt / 1000;
       drop.pickupDelay = Math.max(0, drop.pickupDelay - dt / 1000);
-      if (drop.pickupDelay > 0 || Math.hypot(this.playerX - drop.x, this.playerY - drop.y) >= this.groundPickupRadius(30)) continue;
-      if (!this.addInventoryItem(drop.item)) {
-        if (!drop.notifiedFull) {
-          this.floatingTexts.push({ x: drop.x, y: drop.y - 22, text: "PACK FULL", color: "#ffcf72", life: 1.8 });
-          drop.notifiedFull = true;
-        }
-        continue;
-      }
-      drop.life = 0;
-      if (!this.coopIsHost && this.coopZone) this.coopService.lootTaken(this.coopZone, drop.item.id);
-      this.floatingTexts.push({
-        x: drop.x,
-        y: drop.y - 24,
-        text: drop.item.name,
-        color: drop.item.rarity === "unique" ? "#f0cf70" : drop.item.rarity === "set" ? "#6fe08a" : drop.item.rarity === "rare" ? "#ffd27a" : drop.item.rarity === "magic" ? "#78bbff" : "#ded8cb",
-        life: 2.6,
-      });
-      this.persistRunProgress(true);
     }
     this.itemDrops = this.itemDrops.filter((drop) => drop.life > 0);
     this.pruneHoveredGroundPickup();

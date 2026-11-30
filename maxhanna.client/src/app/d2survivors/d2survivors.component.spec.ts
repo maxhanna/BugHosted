@@ -1389,10 +1389,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.potionDrops).toHaveSize(1);
     expect(component.goldDrops).toHaveSize(1);
 
-    // Walking onto the flask puts it in the belt and clears it for the others.
+    // Standing on the flask takes nothing: the hero has to click its name.
     component.playerX = component.potionDrops[0].x;
     component.playerY = component.potionDrops[0].y;
     component.updatePotionDrops(600);
+    expect(component.potionDrops).toHaveSize(1);
+    component.hoveredGroundPickup = { text: "Mana Potion", x: 10, y: 10, radius: 28, source: component.potionDrops[0] };
+    component.grabHoveredGroundPickup();
+    component.updatePotionDrops(16);
+
+    // The click puts it in the belt and clears it for the others.
     expect(component.potionDrops).toHaveSize(0);
     expect(component.beltSlots.some((slot) => slot.kind === "mana")).toBeTrue();
     expect(taken).toHaveBeenCalledWith("A1:Blood Moor", "tok:potion1");
@@ -3554,11 +3560,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.inventoryStatus).toContain("no open sockets");
   });
 
-  it("sockets a carried jewel dropped on an inventory shield through the rendered grid", async () => {
-    // ngOnInit restores the hero's carried pack, so the grid is only set up once
-    // the component has started.
-    fixture.detectChanges();
-    await fixture.whenStable();
+  it("sets a carried jewel into an inventory shield by clicking the shield", () => {
     const coop = component as any;
     component.inventory = Array.from({ length: 40 }, () => null);
     const shield = {
@@ -3566,43 +3568,40 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       slot: "armor", equipmentType: "shield", sockets: 2, desc: "", stats: { armor: 30 },
     } as any;
     const jewel = {
-      id: "jewel-dropped", name: "Jewel of Fervor", baseName: "Jewel", rarity: "magic",
+      id: "jewel-clicked", name: "Jewel of Fervor", baseName: "Jewel", rarity: "magic",
       slot: "charm", equipmentType: "jewel", desc: "",
       stats: { increasedAttackSpeedPercent: 15 }, affixes: ["+15% Increased Attack Speed"],
     } as any;
-    // The shield is two by four, so it fills the first two columns of the grid.
     component.inventory[0] = shield;
     component.inventory[2] = jewel;
     component.inventoryOpen = true;
     component.runActive = true;
     coop.rebuildInventoryGrid();
-    fixture.detectChanges();
-    fixture.changeDetectorRef.detectChanges();
+    const click = (): MouseEvent => new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 });
 
-    const slot = (index: number): HTMLElement => {
-      const found = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(".d2s-inv-slot"))
-        .find((element) => element.dataset["inventorySlot"] === String(index));
-      if (!found) throw new Error(`no inventory slot ${index}`);
-      return found;
-    };
-    const dataTransfer = new DataTransfer();
-    const fire = (type: string, element: HTMLElement): void => {
-      element.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
-    };
-
-    console.log("DIAG inv2", component.inventory[2]?.id, "anchor2", coop.getItemAnchorAt(2), "anchor0", coop.getItemAnchorAt(0), "cells", component.inventoryGrid.length);
-    console.log("DIAG dom", "slots", fixture.nativeElement.querySelectorAll(".d2s-inv-slot").length, "draggable", slot(2).getAttribute("draggable"), "html", slot(2).outerHTML.slice(0, 160));
-    slot(2).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-    console.log("DIAG click", component.selectedItem?.id ?? null);
-    fire("dragstart", slot(2));
-    console.log("DIAG drag", JSON.stringify(coop.dragState && { s: coop.dragState.source, i: coop.dragState.slotIndex }), "host", !!coop.socketHostAt(coop.dragState, 0));
-    fire("dragover", slot(0));
-    console.log("DIAG over", component.canDropOnSlot(2, 0, jewel), "ghost", coop.dragGhostSlotIndex);
-    fire("drop", slot(0));
-    console.log("DIAG after", component.socketedCount(shield), component.inventoryStatus);
+    component.onInventoryItemClick(2, jewel, click());
+    expect(component.selectedItem?.id).toBe("jewel-clicked");
+    component.onInventoryItemClick(0, shield, click());
 
     expect(component.socketedCount(shield)).toBe(1);
     expect(component.inventory[2]).toBeNull();
+
+    // A plain base has no hole to put the jewel in, and clicking it says so
+    // instead of quietly selecting the shield.
+    const plainShield = {
+      id: "plain-aerin", name: "Aerin Shield", baseName: "Aerin Shield", rarity: "normal",
+      slot: "armor", equipmentType: "shield", desc: "", stats: { armor: 30 },
+    } as any;
+    const secondJewel = { ...jewel, id: "jewel-second" } as any;
+    component.inventory[3] = plainShield;
+    component.inventory[4] = secondJewel;
+    coop.rebuildInventoryGrid();
+    component.onInventoryItemClick(4, secondJewel, click());
+    component.onInventoryItemClick(3, plainShield, click());
+
+    expect(component.socketedCount(plainShield)).toBe(0);
+    expect(component.inventoryStatus).toContain("has no sockets");
+    expect(component.inventoryStatus).toContain("Gheed's socket reward");
   });
 
   it("keeps a socketed gem's cel in the hole it fills", () => {
@@ -8887,13 +8886,20 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.potionDrops[0].kind).toBe("mana");
     expect(component.potionDrops[0].life).toBe(25);
 
-    // Walking over it puts the blue vial in the belt with a blue cue.
+    // Standing on the vial changes nothing; its name is what takes the click.
     component.beltSlots = Array.from({ length: 16 }, () => ({ kind: null as any }));
     component.playerX = 100;
     component.playerY = 100;
     component.floatingTexts = [];
-    // Half a second covers the vial's drop-in fall before it can be grabbed.
+    component.activeTab = "run";
+    component.runActive = true;
     (component as any).updatePotionDrops(500);
+    expect(component.beltSlots[0].kind).toBeNull();
+    expect(component.potionDrops).toHaveSize(1);
+
+    // Clicking the name puts the blue vial in the belt with a blue cue.
+    component.hoveredGroundPickup = { text: "Mana Potion", x: 10, y: 10, radius: 28, source: component.potionDrops[0] };
+    component.grabHoveredGroundPickup();
     expect(component.beltSlots[0].kind).toBe("mana");
     expect(component.floatingTexts.some((text) => text.text === "MANA POTION")).toBeTrue();
   });
@@ -9011,10 +9017,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .toContain("1-2 lightning damage at range");
   });
 
-  it("extends ground pickup reach while Telekinesis is learned", () => {
+  it("measures Telekinesis pickup reach without sweeping loot up", () => {
     component.selectedClass = "sorceress";
     component.playerX = 250;
     component.playerY = 250;
+    component.activeTab = "run";
+    component.runActive = true;
     component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
     component.skillLevels = {};
     expect((component as any).groundPickupRadius(30)).toBe(30);
@@ -9031,18 +9039,25 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       pickupDelay: 0,
       notifiedFull: false,
     }];
+    // Standing on the sword picks nothing up any more.
     component.updateItemDrops(16);
     expect(component.itemDrops).toHaveSize(1);
+    expect(component.inventory.filter(Boolean)).toHaveSize(0);
 
     component.skillLevels = { Telekinesis: 1 };
     expect((component as any).groundPickupRadius(30)).toBeCloseTo(42);
     component.updateItemDrops(16);
+    expect(component.itemDrops).toHaveSize(1);
 
+    // Clicking its name is what takes it off the floor.
+    component.hoveredGroundPickup = { text: "Short Sword", x: 10, y: 10, radius: 30, source: component.itemDrops[0] };
+    component.grabHoveredGroundPickup();
+    component.updateItemDrops(16);
     expect(component.itemDrops).toHaveSize(0);
     expect(component.inventory.filter(Boolean)).toHaveSize(1);
   });
 
-  it("walks to clicked floor loot and lets automatic pickup collect it", () => {
+  it("walks to clicked floor loot and takes it on arrival", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";
     component.runActive = true;
@@ -9091,6 +9106,37 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.itemDrops).toHaveSize(0);
     expect(component.inventory.filter(Boolean)).toHaveSize(1);
     expect(component.inventory.find(Boolean)?.id).toBe("clicked-loot");
+  });
+
+  it("hangs the floor name over its drop instead of running with the pointer", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.potionDrops = [];
+    component.itemDrops = [];
+    const pile = { x: 300, y: 260, amount: 25, bob: 0, life: 18, pickupDelay: 0 };
+    component.goldDrops = [pile as any];
+    const canvas = {
+      width: 500,
+      height: 500,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+      parentElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 480 }) },
+    };
+    (component as any).arenaRef = { nativeElement: canvas };
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const hover = (clientX: number, clientY: number): void =>
+      (component as any).updateHoveredGroundPickup({ clientX, clientY } as PointerEvent);
+
+    hover(296, 256);
+    const first = { ...(component.hoveredGroundPickup as any) };
+    expect(first.source).toBe(pile as any);
+    // The name sits over the pile, not under the cursor.
+    expect(first.x).toBe(300);
+    expect(first.y).toBeLessThan(256);
+
+    // Moving the pointer within the same drop leaves the name where it was.
+    hover(304, 262);
+    expect(component.hoveredGroundPickup?.x).toBe(first.x);
+    expect(component.hoveredGroundPickup?.y).toBe(first.y);
   });
 
   it("routes a floor click around a wall instead of stopping at it", () => {
@@ -13613,6 +13659,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerX = drop.x;
     component.playerY = drop.y;
     component.updateItemDrops(1000);
+    // Standing on the loot changes nothing: only a name click takes it.
+    expect(component.itemDrops.length).toBe(rolledCount);
+    expect(component.inventory.filter(Boolean).length).toBe(0);
+
+    component.activeTab = "run";
+    component.runActive = true;
+    component.hoveredGroundPickup = { text: drop.item.name, x: 10, y: 10, radius: 30, source: drop };
+    component.grabHoveredGroundPickup();
+    component.updateItemDrops(16);
     expect(component.itemDrops.length).toBe(rolledCount - 1);
     expect(component.inventory.filter(Boolean).length).toBe(1);
   });
