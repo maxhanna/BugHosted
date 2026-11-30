@@ -64,6 +64,7 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
   isNicehashHelpPanelShowing = false;
   isDisplayingNSFW = false;
   isPushNotificationsEnabled? = false;
+  private firebaseRegistrationWatched = false;
   socialPostsEncrypted = false;
   followPushEnabled = true;
   followEmailEnabled = false;
@@ -891,7 +892,7 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
       }
     })
   }
-  async requestNotificationPermission() {
+  async requestNotificationPermission(force = false) {
     const parent = this.inputtedParentRef ?? this.parentRef;
     if (!parent?.user || !parent.user.id) {
       return;
@@ -900,7 +901,7 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
       // Firebase is dynamically imported so the messaging SDK stays out of the
       // initial main.js bundle and loads only when push notifications are used.
       const { initializeApp } = await import('firebase/app');
-      const { getMessaging, getToken } = await import('firebase/messaging');
+      const { getMessaging } = await import('firebase/messaging');
       const firebaseConfig = {
         apiKey: "AIzaSyAR5AbDVyw2RmW4MCLL2aLVa2NLmf3W-Xc",
         authDomain: "bughosted.firebaseapp.com",
@@ -913,23 +914,23 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
       this.app = initializeApp(firebaseConfig);
       this.messaging = await getMessaging(this.app);  
       console.log('Current Notification Permission:', Notification.permission);
-      if (this.isPushNotificationsEnabled == undefined) {
+      if (force || this.isPushNotificationsEnabled == undefined) {
         if (Notification.permission === 'default') {
           const permission = await Notification.requestPermission();
           if (permission === "granted") {
-            const token = await getToken(this.messaging, { vapidKey: "BOdqEEb-xWiCvKqILbKr92U6ETC3O0SmpbpAtulpvEqNMMRq79_0JidqqPgrzOLDo_ZnW3Xh7PNMwzP9uBQSCyA" });
-            await this.subscribeToNotificationTopic(token);
+            await this.startFirebaseRegistration();
             this.userService.updateUserSettings(parent.user.id, [{ settingName: 'notifications_enabled', value: true }]);
           } else {
             console.log('User declined notification permission');
+            this.applyPushNotificationsEnabled(false);
             this.userService.updateUserSettings(parent.user.id, [{ settingName: 'notifications_enabled', value: false }]);
           }
         } else if (Notification.permission === 'granted') {
-          const token = await getToken(this.messaging, { vapidKey: "BOdqEEb-xWiCvKqILbKr92U6ETC3O0SmpbpAtulpvEqNMMRq79_0JidqqPgrzOLDo_ZnW3Xh7PNMwzP9uBQSCyA" });
-          await this.subscribeToNotificationTopic(token);
+          await this.startFirebaseRegistration();
           this.userService.updateUserSettings(parent.user.id, [{ settingName: 'notifications_enabled', value: true }]);
         } else {
           console.log('User denied notification permission');
+          this.applyPushNotificationsEnabled(false);
           this.userService.updateUserSettings(parent.user.id, [{ settingName: 'notifications_enabled', value: false }]);
         }
       } else {
@@ -1020,6 +1021,25 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
       parent.showNotification('Verification failed.');
     }
   }
+  /**
+   * Registers this browser with FCM and subscribes its Firebase Installation ID
+   * (FID) to the user's topic. register() + onRegistered() are the FID-based
+   * replacement for the deprecated getToken() API; the two must not be mixed.
+   */
+  private async startFirebaseRegistration() {
+    const { onRegistered, register } = await import('firebase/messaging');
+    if (!this.firebaseRegistrationWatched) {
+      this.firebaseRegistrationWatched = true;
+      // Fires after every register() and again when the FID or the push
+      // subscription changes — the server has to learn the new ID or pushes
+      // stop arriving.
+      onRegistered(this.messaging, (fid: string) => {
+        void this.subscribeToNotificationTopic(fid);
+      });
+    }
+    await register(this.messaging, { vapidKey: "BOdqEEb-xWiCvKqILbKr92U6ETC3O0SmpbpAtulpvEqNMMRq79_0JidqqPgrzOLDo_ZnW3Xh7PNMwzP9uBQSCyA" });
+  }
+
   private async subscribeToNotificationTopic(token: string) {
     const parent = this.inputtedParentRef ?? this.parentRef;
     if (parent?.user?.id) {
@@ -1040,10 +1060,26 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
   closeMenuPanel() { this.isMenuPanelOpen = false; this.parentRef?.closeOverlay(); this.inputtedParentRef?.closeOverlay(); }
   updatePushNotifications() {
     if (!this.parentRef?.user?.id) return;
-    this.isPushNotificationsEnabled = this.pushNotificationsCheckmark.nativeElement.checked;
-    this.userService.updateUserSettings(this.parentRef.user.id, [{ settingName: 'notifications_enabled', value: this.isPushNotificationsEnabled }]).then(res => {
+    const enabled = this.pushNotificationsCheckmark.nativeElement.checked;
+    this.applyPushNotificationsEnabled(enabled);
+    if (enabled) {
+      // Enabling is a user gesture, which is the only moment browsers reliably
+      // show the permission prompt (Chrome on Android ignores prompts raised
+      // from page load). requestNotificationPermission() then saves the setting
+      // based on what the browser actually answered.
+      void this.requestNotificationPermission(true);
+      return;
+    }
+    this.userService.updateUserSettings(this.parentRef.user.id, [{ settingName: 'notifications_enabled', value: false }]).then(res => {
       this.parentRef?.showNotification(res);
     });
+  }
+  /** Keeps the checkbox, the label and the saved setting in step. */
+  private applyPushNotificationsEnabled(enabled: boolean) {
+    this.isPushNotificationsEnabled = enabled;
+    if (this.pushNotificationsCheckmark?.nativeElement) {
+      this.pushNotificationsCheckmark.nativeElement.checked = enabled;
+    }
   }
   updateSocialPostsEncryption(event: Event) {
     const parent = this.inputtedParentRef ?? this.parentRef;

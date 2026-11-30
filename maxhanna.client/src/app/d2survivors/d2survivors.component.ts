@@ -23,7 +23,7 @@ import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
 import { D2_LOADING_SCREEN } from "./d2-loading-screen.generated";
 import { AppComponent } from "../app.component";
 import { ChildComponent } from "../child.component";
-import { D2_CLASS_SKILL_TREES, D2SkillDefinition, D2SkillVisual, getAvailableClassSkills, getClassSkills, getD2SkillVisual, isPassiveSkill } from "./d2survivors-skill-tree.data";
+import { D2_CLASS_SKILL_TREES, D2SkillDefinition, D2SkillVisual, getAvailableClassSkills, getClassSkills, getD2SkillVisual, isPassiveSkill, skillRankCap } from "./d2survivors-skill-tree.data";
 import { PALADIN_AURA_ART } from "./d2-paladin-auras.generated";
 import { ARMOR_AURA_ART } from "./d2-armor-auras.generated";
 import { BONE_ARMOR_ART } from "./d2-bone-armor.generated";
@@ -76,6 +76,7 @@ import { findRuneword, runewordBaseKind, runewordSocketCapacity } from "./d2-run
 import { socketCapacityForBase } from "./d2-socket-caps";
 import { d2BaseRequirements, d2WeaponHands, d2WeaponType } from "./d2-base-requirements.generated";
 import { D2_WAYPOINT_ACT_ICONS, D2_WAYPOINT_ART } from "./d2-waypoint-art.generated";
+import { D2_WAYPOINT_BASES, D2WaypointBase } from "./d2-waypoint-bases.generated";
 import type { D2RunewordTableEntry } from "./d2-runeword-table";
 import { getD2BaseItemFootprint, getD2EquipmentTypeFootprint } from "./d2-item-footprints";
 import { eligibleAffixes, itemAffixTypes, rollAffix, type D2Affix, type D2ItemProc, type D2ItemProcTrigger } from "./d2-item-affixes";
@@ -2891,6 +2892,10 @@ const MAX_CHARACTERS = 15;
 const CHARACTER_NAME_PATTERN = /^[A-Za-z][A-Za-z' -]{1,15}$/;
 
 const WAYPOINT_IGNITE_SECONDS = 1.5;
+/** Frames per second of the burning braziers once the stone is lit. */
+const WAYPOINT_FLAME_FPS = 14;
+/** The waypoint's own ignition recording from the extract. */
+const WAYPOINT_IGNITE_SOUND = "assets/d2survivors/audio/ui/waypoint-ignite.ogg";
 
 // ------------------------------------------------------------- automap (TAB)
 // The automap's fog is a coarse grid laid over the area's collision image. Every
@@ -4393,6 +4398,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private readonly portalArtImages = new Map<string, HTMLImageElement>();
   private campaignTileBitmaps: Partial<Record<number, HTMLCanvasElement[]>> = {};
   private readonly campaignAreaTileBitmaps = new Map<string, HTMLCanvasElement[]>();
+  /**
+   * Act art that failed to download, keyed "map:1", "tiles:1", "backdrop:1" or
+   * "area:<path>". The run's loading cel treats a failed part as settled; without
+   * this a 404 would hold it for the full timeout on every run.
+   */
+  private readonly campaignArtFailures = new Set<string>();
   private readonly campaignTerrainPools = new Map<string, CampaignTerrainPool>();
   private readonly flippedCampaignTiles = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
   private currentChunkCoordX = 0;
@@ -5368,6 +5379,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
 
   /** The recorded chime `cursor_level_up` plays when a level is gained. */
   private levelUpAudio: HTMLAudioElement | null = null;
+  /** The waypoint's own ignition recording, played the first time it is lit. */
+  private waypointIgniteAudio: HTMLAudioElement | null = null;
 
   /**
    * The area the hero is standing in. Diablo II's area tables advance the act in
@@ -5416,6 +5429,45 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private currentWaypointArt(): (typeof D2_WAYPOINT_ART)[string] | null {
     const key = this.currentWaypointArtKey;
     return key ? D2_WAYPOINT_ART[key] ?? null : null;
+  }
+
+  /** The stone pad this act's waypoint stands on, in the act's own masonry. */
+  private currentWaypointBase(): D2WaypointBase | null {
+    return D2_WAYPOINT_BASES[this.currentAct] ?? null;
+  }
+
+  /**
+   * The pad's drawn box: a diamond of whole tiles centred on the stone's ground
+   * point, so its rim lines up with the floor it is laid over.
+   */
+  private waypointBaseBox(
+    point: { x: number; y: number } | null,
+    base: D2WaypointBase | null = this.currentWaypointBase(),
+  ): { left: number; top: number; width: number; height: number } | null {
+    if (!point || !base) return null;
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const width = base.tiles * CAMPAIGN_TILE_WORLD_SIZE * this.worldZoom * 0.7071 * (this.projectionDpr || 1);
+    const height = width * base.height / base.width;
+    return { left: ground.x - width / 2, top: ground.y - height / 2, width, height };
+  }
+
+  /**
+   * The act's waypoint pad, laid on the floor under every body so the hero walks
+   * over it. The flame and the braziers themselves are drawn in the depth-sorted
+   * pass above this.
+   */
+  private drawWaypointBase(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
+    const base = this.currentWaypointBase();
+    const box = this.waypointBaseBox(point, base);
+    if (!base || !box) return;
+    const image = this.waypointImage(base.src);
+    if (!image.complete || !image.naturalWidth) return;
+    ctx.save();
+    // The pad is painted map art, not pixel art: smoothing keeps the cut rim
+    // from reading as a staircase against the floor tiles.
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(image, box.left, box.top, box.width, box.height);
+    ctx.restore();
   }
 
   /** The act an area belongs to, for the per-act stone fallback. */
@@ -5567,6 +5619,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.discoveredWaypoints = [...this.discoveredWaypoints, area];
       this.waypointIgniteArea = area;
       this.waypointIgniteRemaining = WAYPOINT_IGNITE_SECONDS;
+      this.playWaypointIgniteSound();
       this.floatingTexts.push({
         x: this.playerX, y: this.playerY - 48,
         text: "WAYPOINT DISCOVERED", color: "#8fd0ff", life: 2.4,
@@ -5618,6 +5671,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.draw();
   }
 
+  /** The stone's own ignition recording, played the first time it is lit. */
+  private playWaypointIgniteSound(): void {
+    if (!this.menuSoundPreferred) return;
+    const audio = (this.waypointIgniteAudio ??= new Audio());
+    audio.pause();
+    audio.src = WAYPOINT_IGNITE_SOUND;
+    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    void audio.play().catch(() => undefined);
+  }
+
   private updateWaypointIgnite(seconds: number): void {
     if (this.waypointIgniteRemaining <= 0) return;
     this.waypointIgniteRemaining = Math.max(0, this.waypointIgniteRemaining - seconds);
@@ -5635,12 +5698,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const image = this.waypointImage(lit ? art.src : art.unlitSrc);
     if (!image.complete || !image.naturalWidth) return;
     const igniting = this.waypointIgniteRemaining > 0 && this.waypointIgniteArea === this.currentArea.name;
-    const elapsed = WAYPOINT_IGNITE_SECONDS - this.waypointIgniteRemaining;
-    const frame = lit
-      ? igniting
-        ? Math.max(0, Math.min(art.frames - 1, Math.floor(elapsed / WAYPOINT_IGNITE_SECONDS * art.frames)))
-        : art.frames - 1
-      : 0;
+    const frame = lit ? this.waypointFlameFrame(art, igniting) : 0;
+    // The glow breathes with the flicker instead of sitting at one brightness.
+    const pulse = 0.5 + 0.5 * Math.sin(frame / Math.max(1, art.frames) * Math.PI * 2);
     const groundY = box.top + box.height;
     // The braziers stand on the ground, so give them the same contact shadow a
     // portal gets: without it the pair floats over the floor art.
@@ -5652,13 +5712,24 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       // while the fire catches, then a steady halo on the lit stone.
       const glowX = box.left + box.width / 2;
       const glowY = box.top + box.height * 0.55;
-      const radius = box.width * (igniting ? 0.62 : 0.48);
+      const radius = box.width * (igniting ? 0.62 : 0.44 + 0.06 * pulse);
       const glow = ctx.createRadialGradient(glowX, glowY, 0, glowX, glowY, Math.max(1, radius));
-      glow.addColorStop(0, igniting ? "rgba(150, 215, 255, 0.55)" : "rgba(120, 195, 255, 0.34)");
+      const glowAlpha = igniting ? 0.55 : 0.28 + 0.12 * pulse;
+      glow.addColorStop(0, `rgba(150, 215, 255, ${glowAlpha.toFixed(3)})`);
       glow.addColorStop(1, "rgba(90, 160, 255, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
       ctx.ellipse(glowX, glowY, radius, radius * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // A small warm core over the braziers, flickering on the same beat.
+      const coreY = glowY - box.height * 0.2;
+      const coreRadius = box.width * (0.18 + 0.05 * pulse);
+      const core = ctx.createRadialGradient(glowX, coreY, 0, glowX, coreY, Math.max(1, coreRadius));
+      core.addColorStop(0, `rgba(215, 240, 255, ${(0.16 + 0.14 * pulse).toFixed(3)})`);
+      core.addColorStop(1, "rgba(170, 220, 255, 0)");
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(glowX, coreY, Math.max(1, coreRadius), 0, Math.PI * 2);
       ctx.fill();
       ctx.drawImage(
         image,
@@ -5677,6 +5748,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       );
     }
     ctx.restore();
+  }
+
+  /**
+   * The flame frame a lit stone shows: the ignition sweep plays the strip once
+   * while the fire catches, then the same strip loops at 14 fps for good instead
+   * of freezing on its last frame.
+   */
+  private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
+    if (igniting) {
+      const elapsed = WAYPOINT_IGNITE_SECONDS - this.waypointIgniteRemaining;
+      return Math.max(0, Math.min(art.frames - 1, Math.floor(elapsed / WAYPOINT_IGNITE_SECONDS * art.frames)));
+    }
+    return Math.floor(this.runTime * WAYPOINT_FLAME_FPS) % Math.max(1, art.frames);
   }
 
   /**
@@ -5832,7 +5916,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         this.campaignMapImages[act.act] = mapImage;
         redrawWhenReady();
       };
-      mapImage.onerror = () => console.warn(`Could not load Act ${act.act} map art: ${act.map}`);
+      mapImage.onerror = () => {
+        this.campaignArtFailures.add(`map:${act.act}`);
+        console.warn(`Could not load Act ${act.act} map art: ${act.map}`);
+      };
       tileImage.onload = () => {
         this.campaignFloorTileImages[act.act] = tileImage;
         this.campaignFloorTileOverlayCanvases[act.act] = this.createKeyedFloorTileOverlay(tileImage);
@@ -5841,7 +5928,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         );
         redrawWhenReady();
       };
-      tileImage.onerror = () => console.warn(`Could not load Act ${act.act} floor tiles: ${act.floorTiles}`);
+      tileImage.onerror = () => {
+        this.campaignArtFailures.add(`tiles:${act.act}`);
+        console.warn(`Could not load Act ${act.act} floor tiles: ${act.floorTiles}`);
+      };
       mapImage.src = act.map;
       tileImage.src = act.floorTiles;
       for (const area of act.areas ?? []) {
@@ -5862,7 +5952,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
             this.drawSkillVisualEffects();
           }
         };
-        backdropImage.onerror = () => console.warn(`Could not load Act ${act.act} backdrop: ${backdropPath}`);
+        backdropImage.onerror = () => {
+          this.campaignArtFailures.add(`backdrop:${act.act}`);
+          console.warn(`Could not load Act ${act.act} backdrop: ${backdropPath}`);
+        };
         backdropImage.src = backdropPath;
       }
       if (act.act === 3) this.loadCampaignCollisionMask(act.act, A3_COLLISION_MASK, true, false, A3_WATER_MASK);
@@ -7014,7 +7107,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ));
       if (this.activeTab === "run") this.draw();
     };
-    image.onerror = () => console.warn(`Could not load area floor tiles: ${area.floorTiles}`);
+    image.onerror = () => {
+      this.campaignArtFailures.add(`area:${area.floorTiles}`);
+      console.warn(`Could not load area floor tiles: ${area.floorTiles}`);
+    };
     image.src = area.floorTiles;
   }
 
@@ -13802,8 +13898,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           const state = rank > 0 ? "learned" : available.has(entry.name) ? "available" : "locked";
           const missing = entry.prerequisites.filter((name) => !this.ownedSkills.includes(name));
           const canSpend = this.skillPoints > 0 && available.has(entry.name);
+          const rankCap = skillRankCap(entry.level, this.playerLevel);
           const reason = rank > 0
-            ? `Rank ${rank}/20 · character level ${entry.level}+${canSpend ? " · click to spend a point" : ""}`
+            ? canSpend
+              ? `Rank ${rank}/20 · character level ${entry.level}+ · click to spend a point`
+              : rankCap < 20
+                // One rank per level: the next point waits for the next level.
+                ? `Rank ${rank}/20 · next rank at character level ${entry.level + rank}`
+                : `Rank ${rank}/20 · maxed`
             : entry.level > this.playerLevel
               ? `Unlocks at character level ${entry.level}`
               : missing.length ? `Requires ${missing.join(", ")}`
@@ -14147,7 +14249,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   ): void {
     this.skillTooltipSize = undefined;
     const rank = this.getSkillLevel(skill.name);
-    const canRankUp = skill.state !== "locked" && rank < 20 && skill.level <= this.playerLevel;
+    // The level ladder is counted in hard points: a +skill item deepens a skill
+    // but never buys a rank of it.
+    const hardRank = this.baseSkillLevels[skill.name] ?? 0;
+    const levelCap = skillRankCap(skill.level, this.playerLevel);
+    const canRankUp = skill.state !== "locked" && hardRank < levelCap && skill.level <= this.playerLevel;
     const nextRank = canRankUp ? Math.max(1, rank + 1) : rank;
     const fallbackDescriptions: Record<D2SkillVisual, string> = {
       summon: "Summons an ally to fight alongside you.",
@@ -14173,8 +14279,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       nextStats: canRankUp ? [...manaLine, ...this.getSkillRankStats(skill.name, skill.visual, nextRank)] : [],
       nextRankLabel: skill.state === "locked"
         ? skill.reason
-        : rank >= 20 ? "Maximum rank reached"
-        : `Rank ${nextRank}/20`,
+        : hardRank >= 20 ? "Maximum rank reached"
+        : hardRank >= levelCap
+          ? `One rank per level — next rank at character level ${skill.level + hardRank}`
+          : `Rank ${nextRank}/20`,
       prerequisites: [...skill.prerequisites],
       art,
       icon: this.skillIconPath(skill.name),
@@ -18219,6 +18327,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   assetsTotal = 0;
   assetsLoaded = 0;
   assetsReady = false;
+  /**
+   * A ceiling for each part of the world warm-up. It exists only so a request
+   * that never answers cannot strand the player behind the loading cel.
+   */
+  private readonly runWorldLoadTimeoutMs = 25000;
 
   get assetsLoadingProgress(): number {
     return this.assetsTotal === 0 ? 0 : this.assetsLoaded / this.assetsTotal;
@@ -18303,6 +18416,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       for (const area of act.areas ?? []) urls.add(area.floorTiles);
     }
     for (const sprite of Object.values(ENEMY_SPRITE_PATHS)) urls.add(sprite);
+    // Every act's waypoint pad and its ignition sound, so the stone is dressed
+    // the moment the gate opens.
+    for (const base of Object.values(D2_WAYPOINT_BASES)) urls.add(base.src);
+    urls.add(WAYPOINT_IGNITE_SOUND);
     for (const key of Object.keys(D2_LOOT_ART) as Array<keyof typeof D2_LOOT_ART>) urls.add(this.lootArtUrl(key));
     urls.add(this.portalArtUrl(D2_PORTAL_ART));
     urls.add(this.portalArtUrl(D2_BLUE_PORTAL_ART));
@@ -18398,9 +18515,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private beginRunLoadingScreen(): void {
     this.loadingScreenActive = true;
     const shownAt = performance.now();
-    // One stalled file must not strand the player on the cel forever.
-    const budget = new Promise<void>((resolve) => setTimeout(resolve, 12000));
-    void Promise.race([this.preloadRunAssets(this.selectedClass), budget]).then(() => {
+    void this.awaitWorldReady().then(() => {
       // A single-frame flash reads as a glitch; keep the cel up briefly.
       const remaining = Math.max(0, 650 - (performance.now() - shownAt));
       setTimeout(() => {
@@ -18408,6 +18523,95 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         this.lastTime = performance.now();
       }, remaining);
     });
+  }
+
+  /**
+   * Everything the first frame of a run draws, in memory before the gate opens:
+   * the class's model and textures, every enemy sheet cut and cleaned, and the
+   * act's ground, tiles, walls and collision mask. On a phone the fetches finish
+   * long before the decodes and sheet slicing do, so the arena used to open on a
+   * hero-less, monster-less world.
+   */
+  private async awaitWorldReady(): Promise<void> {
+    const classId = this.selectedClass;
+    const preload = this.preloadRunAssets(classId);
+    // The cel's track covers the three decodes below as well as the fetches.
+    this.assetsTotal += 3;
+    // An area's ground is normally requested from draw(); nothing draws behind
+    // the cel, so the run asks for it here or it would never start loading.
+    const world = this.currentWorldEntry();
+    if (world) this.ensureCampaignWorld(world);
+    await Promise.all([
+      this.withTimeout(preload, this.runWorldLoadTimeoutMs),
+      this.counted(this.withTimeout(this.enemySpritesReady, this.runWorldLoadTimeoutMs)),
+      this.counted(this.waitFor(
+        () => this.loadedModelClass === classId || this.modelLoadError,
+        this.runWorldLoadTimeoutMs,
+      )),
+      this.counted(this.waitFor(
+        () => this.actArtReady(this.currentAct),
+        this.runWorldLoadTimeoutMs,
+      )),
+    ]);
+  }
+
+  /** Counts one warm-up part on the loading track. */
+  private counted(work: Promise<unknown>): Promise<unknown> {
+    return work.finally(() => {
+      this.assetsLoaded += 1;
+    });
+  }
+
+  /** Resolves when `predicate` holds, or after `timeoutMs` so nothing can hang. */
+  private waitFor(predicate: () => boolean, timeoutMs: number): Promise<void> {
+    if (predicate()) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const startedAt = performance.now();
+      const tick = (): void => {
+        if (predicate() || performance.now() - startedAt >= timeoutMs) {
+          resolve();
+          return;
+        }
+        setTimeout(tick, 50);
+      };
+      tick();
+    });
+  }
+
+  /** Caps a warm-up part: a request that never answers must not hold the cel. */
+  private withTimeout(work: Promise<unknown>, timeoutMs: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const guard = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs);
+    });
+    return Promise.race([work.then(() => undefined, () => undefined), guard]).then(() => {
+      if (timer) clearTimeout(timer);
+    });
+  }
+
+  /**
+   * Whether the act's ground, its tiles, the area's own atlas and the walls of the
+   * area on screen are decoded. A part that failed to download counts as settled.
+   */
+  private actArtReady(act: number): boolean {
+    const mapOk = !!this.campaignMapImages[act] || this.campaignArtFailures.has(`map:${act}`);
+    const tilesOk = (!!this.campaignFloorTileImages[act] && !!this.campaignTileBitmaps[act])
+      || this.campaignArtFailures.has(`tiles:${act}`);
+    if (!mapOk || !tilesOk) return false;
+    const definition = CAMPAIGN_ACTS.find((entry) => entry.act === act);
+    if (definition?.backdrop && !this.campaignBackdropImages[act]
+      && !this.campaignArtFailures.has(`backdrop:${act}`)) {
+      return false;
+    }
+    const area = this.currentArea;
+    if (area && area.floorTiles !== definition?.floorTiles
+      && !this.campaignAreaTileBitmaps.has(area.floorTiles)
+      && !this.campaignArtFailures.has(`area:${area.floorTiles}`)) {
+      return false;
+    }
+    const world = this.currentWorldEntry();
+    if (!world || this.campaignWorldFailures.has(world.slug)) return true;
+    return this.campaignWorldReady(world);
   }
 
   private resizeRunCanvases(): void {
@@ -18792,33 +18996,40 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   /** Slice the sentry turret sheet imported by tools/import_d2r_summon_atlases.py --sentry. */
-  private loadSentrySprite(): void {
+  private loadSentrySprite(): Promise<void> {
     const image = new Image();
-    image.onload = () => {
-      const columns = 15;
-      const rows = 2;
-      const cellWidth = Math.floor(image.naturalWidth / columns);
-      const cellHeight = Math.floor(image.naturalHeight / rows);
-      const frames: HTMLCanvasElement[][] = [];
-      for (let row = 0; row < rows; row += 1) {
-        const rowFrames: HTMLCanvasElement[] = [];
-        for (let column = 0; column < columns; column += 1) {
-          const cel = document.createElement("canvas");
-          cel.width = cellWidth;
-          cel.height = cellHeight;
-          const context = cel.getContext("2d");
-          if (context) {
-            context.imageSmoothingEnabled = false;
-            context.drawImage(image, column * cellWidth, row * cellHeight, cellWidth, cellHeight, 0, 0, cellWidth, cellHeight);
+    const loaded = new Promise<void>((resolve) => {
+      image.onload = () => {
+        const columns = 15;
+        const rows = 2;
+        const cellWidth = Math.floor(image.naturalWidth / columns);
+        const cellHeight = Math.floor(image.naturalHeight / rows);
+        const frames: HTMLCanvasElement[][] = [];
+        for (let row = 0; row < rows; row += 1) {
+          const rowFrames: HTMLCanvasElement[] = [];
+          for (let column = 0; column < columns; column += 1) {
+            const cel = document.createElement("canvas");
+            cel.width = cellWidth;
+            cel.height = cellHeight;
+            const context = cel.getContext("2d");
+            if (context) {
+              context.imageSmoothingEnabled = false;
+              context.drawImage(image, column * cellWidth, row * cellHeight, cellWidth, cellHeight, 0, 0, cellWidth, cellHeight);
+            }
+            rowFrames.push(cel);
           }
-          rowFrames.push(cel);
+          frames.push(rowFrames);
         }
-        frames.push(rowFrames);
-      }
-      this.sentryFrames = frames;
-    };
-    image.onerror = () => console.warn("Could not load the Assassin sentry art");
+        this.sentryFrames = frames;
+        resolve();
+      };
+      image.onerror = () => {
+        console.warn("Could not load the Assassin sentry art");
+        resolve();
+      };
+    });
     image.src = "assets/d2survivors/enemies/animated/sentry.png";
+    return loaded;
   }
 
   /** Loads the Cyclone Armor overlay sheet imported from the D2R extraction. */
@@ -18961,23 +19172,39 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
   }
 
+  /**
+   * Enemy art from the request to the cleaned per-frame cels. A run's loading
+   * cel waits on this: a sheet that is only downloaded still draws nothing.
+   */
+  private enemySpritesReady: Promise<void> = Promise.resolve();
+
   private loadEnemySprites(): void {
-    this.loadSentrySprite();
+    const sentry = this.loadSentrySprite();
     // Cutting a sheet holds a full-resolution RGBA copy of its atlas, so the
     // sheets are prepared one at a time instead of fifty in parallel.
     let prepareQueue: Promise<void> = Promise.resolve();
+    const loads: Array<Promise<void>> = [];
     for (const species of ENEMY_SPECIES) {
       const source = new Image();
-      source.onload = () => {
-        prepareQueue = prepareQueue
-          .then(() => this.buildEnemySpriteSheet(species, source))
-          .catch((error: unknown) => {
-            console.warn(`Could not prepare enemy sprite sheet for ${species}`, error);
-          });
-      };
-      source.onerror = () => console.warn(`Could not load enemy sprite asset: ${ENEMY_SPRITE_PATHS[species]}`);
+      const loaded = new Promise<void>((resolve) => {
+        source.onload = () => {
+          prepareQueue = prepareQueue
+            .then(() => this.buildEnemySpriteSheet(species, source))
+            .catch((error: unknown) => {
+              console.warn(`Could not prepare enemy sprite sheet for ${species}`, error);
+            });
+          // The cel resolves only after this sheet has been cut.
+          void prepareQueue.then(() => resolve());
+        };
+        source.onerror = () => {
+          console.warn(`Could not load enemy sprite asset: ${ENEMY_SPRITE_PATHS[species]}`);
+          resolve();
+        };
+      });
       source.src = ENEMY_SPRITE_PATHS[species];
+      loads.push(loaded);
     }
+    this.enemySpritesReady = Promise.all([sentry, ...loads]).then(() => prepareQueue.then(() => undefined));
   }
 
   /**
@@ -39240,6 +39467,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ctx.restore();
     }
 
+    // The waypoint's stone pad is floor art: it goes down before the auras, the
+    // corpses and the loot so the hero can walk across it.
+    const waypointPadPoint = this.currentWaypointPoint();
+    if (waypointPadPoint) {
+      const projectedPad = this.projectArenaPoint(waypointPadPoint.x, waypointPadPoint.y);
+      if (this.isArenaPointOnScreen(projectedPad, DRAW_CULL_MARGIN)) {
+        this.drawWaypointBase(ctx, waypointPadPoint);
+      }
+    }
     if (this.runActive && this.isCycloneArmorActive()) this.drawCycloneArmorAura(ctx, "back");
     if (this.runActive && this.selectedClass === "paladin") {
       // Keep the aura under the actor sprites. Drawing the front row on the

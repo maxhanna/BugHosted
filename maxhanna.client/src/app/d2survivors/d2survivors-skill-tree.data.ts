@@ -157,11 +157,23 @@ export function getClassSkills(classId: string): D2SkillDefinition[] {
   return D2_CLASS_SKILL_TREES[classId]?.sections.flatMap((section) => section.skills) ?? [];
 }
 
+/**
+ * Diablo II's rank ladder: the first point in a skill needs the skill's unlock
+ * level, and every point after it needs one more character level. A pile of
+ * banked points therefore cannot be dumped into one spell at once — a level 30
+ * skill at character level 30 takes one point, and its twentieth needs level 49.
+ */
+export function skillRankCap(skillLevel: number, characterLevel: number): number {
+  return Math.max(0, Math.min(20, characterLevel - skillLevel + 1));
+}
+
 export function getAvailableClassSkills(classId: string, characterLevel: number, ownedSkills: readonly string[], ranks: Readonly<Record<string, number>>): D2SkillDefinition[] {
   const owned = new Set(ownedSkills);
   return getClassSkills(classId).filter((definition) =>
     definition.level <= characterLevel &&
-    (ranks[definition.name] ?? 0) < 20 &&
+    // Hard points only: gear bonuses never buy a rank, so the cap counts what
+    // was actually invested.
+    (ranks[definition.name] ?? 0) < skillRankCap(definition.level, characterLevel) &&
     definition.prerequisites.every((prerequisite) => owned.has(prerequisite)),
   );
 }

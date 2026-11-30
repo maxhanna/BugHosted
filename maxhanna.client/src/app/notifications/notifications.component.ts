@@ -40,6 +40,7 @@ export class NotificationsComponent extends ChildComponent implements OnInit, On
 
   private pollingInterval: any;
   private notificationsEnabled?: boolean;
+  private firebaseRegistrationWatched = false;
 
   async ngOnInit() {
     if (this.inputtedParentRef && !this.parentRef) {
@@ -504,7 +505,7 @@ export class NotificationsComponent extends ChildComponent implements OnInit, On
       // Firebase is dynamically imported so the messaging SDK stays out of the
       // initial main.js bundle and loads only when push notifications are used.
       const { initializeApp } = await import('firebase/app');
-      const { getMessaging, getToken } = await import('firebase/messaging');
+      const { getMessaging } = await import('firebase/messaging');
       const firebaseConfig = {
         apiKey: "AIzaSyAR5AbDVyw2RmW4MCLL2aLVa2NLmf3W-Xc",
         authDomain: "bughosted.firebaseapp.com",
@@ -523,23 +524,38 @@ export class NotificationsComponent extends ChildComponent implements OnInit, On
         // Ask for permission
         const permission = await Notification.requestPermission();
         console.log('User responded with:', permission);
-        if (permission === "granted") {
-          const token = await getToken(this.messaging, { vapidKey: "BOdqEEb-xWiCvKqILbKr92U6ETC3O0SmpbpAtulpvEqNMMRq79_0JidqqPgrzOLDo_ZnW3Xh7PNMwzP9uBQSCyA" });
-          console.log('FCM Token:', token);
-          await this.subscribeToNotificationTopic(token);
-        } else {
-          console.log('Notification permission denied');
-          this.notificationsEnabled = false;
-          await this.userService.updateNotificationsEnabled(userId, false);
-        }
-      } else {
-        console.log('Permission already:', Notification.permission);
-        const token = await getToken(this.messaging, { vapidKey: "BOdqEEb-xWiCvKqILbKr92U6ETC3O0SmpbpAtulpvEqNMMRq79_0JidqqPgrzOLDo_ZnW3Xh7PNMwzP9uBQSCyA" });
-        await this.subscribeToNotificationTopic(token);
+      }
+
+      if (Notification.permission === 'granted') {
+        await this.startFirebaseRegistration();
+      } else if (Notification.permission === 'denied') {
+        console.log('Notification permission denied');
+        this.notificationsEnabled = false;
+        await this.userService.updateNotificationsEnabled(userId, false);
       }
     } catch (error) {
       console.log('Error requesting notification permission:', error);
     }
+  }
+
+  /**
+   * Registers this browser with FCM and subscribes its Firebase Installation ID
+   * (FID) to the user's topic. register() + onRegistered() are the FID-based
+   * replacement for the deprecated getToken() API; the two must not be mixed.
+   */
+  private async startFirebaseRegistration() {
+    const { onRegistered, register } = await import('firebase/messaging');
+    if (!this.firebaseRegistrationWatched) {
+      this.firebaseRegistrationWatched = true;
+      // Fires after every register() and again when the FID or the push
+      // subscription changes — the server has to learn the new ID or pushes
+      // stop arriving.
+      onRegistered(this.messaging, (fid: string) => {
+        console.log('FCM Installation ID:', fid);
+        void this.subscribeToNotificationTopic(fid);
+      });
+    }
+    await register(this.messaging, { vapidKey: "BOdqEEb-xWiCvKqILbKr92U6ETC3O0SmpbpAtulpvEqNMMRq79_0JidqqPgrzOLDo_ZnW3Xh7PNMwzP9uBQSCyA" });
   }
 
   private async subscribeToNotificationTopic(token: string) {

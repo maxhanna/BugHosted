@@ -68,6 +68,7 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
   messaging?: any;
   ghostReadEnabled = false;
   notificationsEnabled?: boolean = undefined;
+  private firebaseRegistrationWatched = false;
   firstMessageDetails: { content: string } | null = null;
   quoteMessage = "";
   serverDown = false;
@@ -1147,7 +1148,7 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
       // Firebase is dynamically imported so the messaging SDK stays out of the
       // initial main.js bundle and loads only when push notifications are used.
       const { initializeApp } = await import('firebase/app');
-      const { getMessaging, getToken } = await import('firebase/messaging');
+      const { getMessaging } = await import('firebase/messaging');
       const firebaseConfig = {
         apiKey: "AIzaSyAR5AbDVyw2RmW4MCLL2aLVa2NLmf3W-Xc",
         authDomain: "bughosted.firebaseapp.com",
@@ -1163,16 +1164,14 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
         if (Notification.permission === 'default') {
           const permission = await Notification.requestPermission();
           if (permission === "granted") {
-            const token = await getToken(this.messaging, { vapidKey: "BOdqEEb-xWiCvKqILbKr92U6ETC3O0SmpbpAtulpvEqNMMRq79_0JidqqPgrzOLDo_ZnW3Xh7PNMwzP9uBQSCyA" });
-            await this.subscribeToNotificationTopic(token);
+            await this.startFirebaseRegistration();
             this.userService.updateUserSettings(parent.user.id, [{ settingName: 'notifications_enabled', value: true }]);
           } else {
             //console.log('User declined notification permission');
             this.userService.updateUserSettings(parent.user.id, [{ settingName: 'notifications_enabled', value: false }]);
           }
         } else if (Notification.permission === 'granted') {
-          const token = await getToken(this.messaging, { vapidKey: "BOdqEEb-xWiCvKqILbKr92U6ETC3O0SmpbpAtulpvEqNMMRq79_0JidqqPgrzOLDo_ZnW3Xh7PNMwzP9uBQSCyA" });
-          await this.subscribeToNotificationTopic(token);
+          await this.startFirebaseRegistration();
           this.userService.updateUserSettings(parent.user.id, [{ settingName: 'notifications_enabled', value: true }]);
         } else {
           //console.log('User denied notification permission');
@@ -1540,6 +1539,25 @@ export class ChatComponent extends ChildComponent implements OnInit, OnDestroy {
     if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
   }
+  /**
+   * Registers this browser with FCM and subscribes its Firebase Installation ID
+   * (FID) to the user's topic. register() + onRegistered() are the FID-based
+   * replacement for the deprecated getToken() API; the two must not be mixed.
+   */
+  private async startFirebaseRegistration() {
+    const { onRegistered, register } = await import('firebase/messaging');
+    if (!this.firebaseRegistrationWatched) {
+      this.firebaseRegistrationWatched = true;
+      // Fires after every register() and again when the FID or the push
+      // subscription changes — the server has to learn the new ID or pushes
+      // stop arriving.
+      onRegistered(this.messaging, (fid: string) => {
+        void this.subscribeToNotificationTopic(fid);
+      });
+    }
+    await register(this.messaging, { vapidKey: "BOdqEEb-xWiCvKqILbKr92U6ETC3O0SmpbpAtulpvEqNMMRq79_0JidqqPgrzOLDo_ZnW3Xh7PNMwzP9uBQSCyA" });
+  }
+
   private async subscribeToNotificationTopic(token: string) {
     const parent = this.inputtedParentRef ?? this.parentRef;
     if (parent?.user?.id) {

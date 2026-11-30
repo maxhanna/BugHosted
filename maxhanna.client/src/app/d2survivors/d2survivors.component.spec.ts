@@ -2195,6 +2195,49 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(stone).toHaveBeenCalled();
   });
 
+  it("lays each act's own stone pad under its waypoint", () => {
+    const coop = component as any;
+    const pads = new Set<string>();
+    for (const act of [1, 2, 3, 4, 5]) {
+      component.currentAct = act;
+      const base = coop.currentWaypointBase();
+      expect(base).toBeTruthy();
+      expect(base.tiles).toBeGreaterThan(1);
+      expect(base.src).toContain("assets/d2survivors/world/waypoints/");
+      pads.add(base.src);
+    }
+
+    // One distinct pad per act, cut from that act's own masonry.
+    expect(pads.size).toBe(5);
+  });
+
+  it("centres the pad on the stone's ground point", () => {
+    component.currentAct = 2;
+    const coop = component as any;
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+
+    const box = coop.waypointBaseBox({ x: 100, y: 80 });
+
+    expect(box.left + box.width / 2).toBeCloseTo(100, 5);
+    expect(box.top + box.height / 2).toBeCloseTo(80, 5);
+    // A tile diamond is twice as wide as it is tall, before the crop's headroom.
+    expect(box.width).toBeLessThan(box.height * 2);
+  });
+
+  it("loops the lit braziers at fourteen frames a second instead of freezing", () => {
+    const coop = component as any;
+    const art = { frames: 15 };
+    component.runTime = 0;
+    expect(coop.waypointFlameFrame(art, false)).toBe(0);
+
+    component.runTime = 0.1;
+    expect(coop.waypointFlameFrame(art, false)).toBe(1);
+
+    // The strip wraps instead of holding its last cel.
+    component.runTime = 15 / 14;
+    expect(coop.waypointFlameFrame(art, false)).toBe(0);
+  });
+
   it("carries a hero's skill and attribute points into the next run", () => {
     component.selectedClass = "paladin";
     component.basicAttackName = "Attack";
@@ -9165,6 +9208,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any;
     (component as any).arenaRef = { nativeElement: canvas };
     spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    // The repaint needs a real 2d context; this test is about the tap.
+    spyOn(component, "draw");
 
     component.onArenaPointerDown({
       pointerType: "touch", button: 0, target: canvas, clientX: 300, clientY: 255,
@@ -20285,7 +20330,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("holds the run behind the loading cel until its own class art is in", async () => {
     const preload = spyOn(component as any, "preloadRunAssets").and.returnValue(Promise.resolve());
+    // The cel also waits for the hero model and the act's decoded ground; this
+    // spec is about the class preload, so those two report ready.
+    spyOn(component as any, "actArtReady").and.returnValue(true);
+    spyOn(component as any, "currentWorldEntry").and.returnValue(undefined);
     component.selectedClass = "barbarian";
+    (component as any).loadedModelClass = "barbarian";
 
     (component as any).beginRunLoadingScreen();
 
@@ -20296,6 +20346,25 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     await new Promise((resolve) => setTimeout(resolve, 800));
 
     expect(component.loadingScreenActive).toBeFalse();
+  });
+
+  it("keeps the gate shut until the hero's own model is decoded", async () => {
+    spyOn(component as any, "preloadRunAssets").and.returnValue(Promise.resolve());
+    spyOn(component as any, "actArtReady").and.returnValue(true);
+    spyOn(component as any, "currentWorldEntry").and.returnValue(undefined);
+    component.selectedClass = "amazon";
+    (component as any).loadedModelClass = "";
+
+    const ready = (component as any).awaitWorldReady();
+    const whileWaiting = await Promise.race([
+      ready.then(() => "ready"),
+      new Promise<string>((resolve) => setTimeout(() => resolve("waiting"), 300)),
+    ]);
+
+    expect(whileWaiting).toBe("waiting");
+
+    (component as any).loadedModelClass = "amazon";
+    await ready;
   });
 
   it("gives each sorceress armor spell its own imported aura sheet", () => {
@@ -23285,7 +23354,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("spends a skill point only on a skill the tree has unlocked", () => {
     component.selectedClass = "sorceress";
-    component.playerLevel = 1;
+    // Ice Bolt is a level-1 skill, so a level-6 hero may hold ranks 1 to 6 of it.
+    component.playerLevel = 6;
     component.ownedSkills = ["Ice Bolt"];
     component.skillLevels = { "Ice Bolt": 3 };
     component.skillPoints = 1;
@@ -23304,6 +23374,30 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     component.spendSkillPoint("Ice Bolt");
     expect(component.skillLevels["Ice Bolt"]).toBe(4);
+  });
+
+  it("cannot dump a bank of saved points into Frozen Orb at level 30", () => {
+    component.selectedClass = "sorceress";
+    component.playerLevel = 30;
+    component.ownedSkills = ["Ice Bolt", "Ice Blast", "Frost Nova", "Glacial Spike", "Blizzard"];
+    component.skillLevels = {};
+    component.skillPoints = 20;
+    spyOn(component as any, "persistRunProgress");
+
+    // Unlocking at 30 buys the first rank only, however many points are banked.
+    for (let attempt = 0; attempt < 5; attempt += 1) component.spendSkillPoint("Frozen Orb");
+    expect(component.getSkillLevel("Frozen Orb")).toBe(1);
+    expect(component.skillPoints).toBe(19);
+
+    component.playerLevel = 31;
+    component.spendSkillPoint("Frozen Orb");
+    expect(component.getSkillLevel("Frozen Orb")).toBe(2);
+
+    // Level 49 is where the twentieth point fits: 30 + 19.
+    component.playerLevel = 49;
+    for (let attempt = 0; attempt < 25; attempt += 1) component.spendSkillPoint("Frozen Orb");
+    expect(component.getSkillLevel("Frozen Orb")).toBe(20);
+    expect(component.skillPoints).toBe(0);
   });
 
   it("grants one skill point per level instead of offering upgrade choices", () => {
