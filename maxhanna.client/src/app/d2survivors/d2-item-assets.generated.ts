@@ -29,6 +29,7 @@ export interface D2GeneratedItemStats {
   lifeStealPercent?: number;
   manaStealPercent?: number;
   crushingBlowPercent?: number;
+  knockback?: number;
   deadlyStrikePercent?: number;
   openWoundsPercent?: number;
   magicFindPercent?: number;
@@ -4048,6 +4049,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Long Siege Bow from Diablo II.",
   "requiredLevel": 41,
   "stats": {
+    "knockback": 1,
     "damageMin": 1,
     "damageMax": 2,
     "requiresStrength": 80,
@@ -4446,6 +4448,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Mace from Diablo II.",
   "requiredLevel": 9,
   "stats": {
+    "knockback": 1,
     "damageMin": 3,
     "damageMax": 10,
     "requiresStrength": 27,
@@ -5283,6 +5286,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Battle Hammer from Diablo II.",
   "requiredLevel": 43,
   "stats": {
+    "knockback": 1,
     "damageMin": 35,
     "damageMax": 58,
     "requiresStrength": 100,
@@ -5451,6 +5455,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Club from Diablo II.",
   "requiredLevel": 3,
   "stats": {
+    "knockback": 1,
     "damageMin": 1,
     "damageMax": 6,
     "lightningResistPercent": 60,
@@ -5856,6 +5861,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Bone Visage from Diablo II.",
   "requiredLevel": 65,
   "stats": {
+    "knockback": 1,
     "armor": 448,
     "requiresStrength": 106,
     "plusStrength": 35,
@@ -6354,6 +6360,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Broad Sword from Diablo II.",
   "requiredLevel": 17,
   "stats": {
+    "knockback": 1,
     "damageMin": 7,
     "damageMax": 14,
     "requiresStrength": 48,
@@ -7265,6 +7272,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Great Helm from Diablo II.",
   "requiredLevel": 25,
   "stats": {
+    "knockback": 1,
     "armor": 32,
     "requiresStrength": 63,
     "thorns": 3,
@@ -7828,6 +7836,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Arbalest from Diablo II.",
   "requiredLevel": 32,
   "stats": {
+    "knockback": 1,
     "damageMin": 1,
     "damageMax": 2,
     "requiresStrength": 52,
@@ -9028,6 +9037,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Crowbill from Diablo II.",
   "requiredLevel": 45,
   "stats": {
+    "knockback": 1,
     "damageMin": 14,
     "damageMax": 34,
     "requiresStrength": 94,
@@ -13820,6 +13830,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "A unique Hydra Bow from Diablo II.",
   "requiredLevel": 73,
   "stats": {
+    "knockback": 1,
     "damageMin": 1,
     "damageMax": 2,
     "requiresStrength": 134,
@@ -15195,6 +15206,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "desc": "Part of Cleglaw's Brace.",
   "requiredLevel": 4,
   "stats": {
+    "knockback": 1,
     "armor": 8,
     "requiresStrength": 25
   },

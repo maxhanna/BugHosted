@@ -707,6 +707,9 @@ def apply_property(prop: str, par: str, minimum: str, maximum: str, stats: dict[
         add("manaStealPercent", value)
     elif code == "crush":
         add("crushingBlowPercent", value)
+    elif code == "knock":
+        # Knockback is a flag, not a magnitude: one source is as good as five.
+        add("knockback", 1)
     elif code == "deadly":
         add("deadlyStrikePercent", value)
     elif code in ("openwounds", "bloody"):
@@ -1005,7 +1008,7 @@ def write_generated_map(names: dict[str, str], ground_names: dict[str, str], gro
         "attackSpeedPercent", "fasterCastPercent", "movementSpeedPercent",
         "armorPercent", "armorPerLevel", "enhancedDamagePercent", "plusDamagePerLevel",
         "elementalDamageMin", "elementalDamageMax", "lifeStealPercent", "manaStealPercent",
-        "crushingBlowPercent", "deadlyStrikePercent", "openWoundsPercent",
+        "crushingBlowPercent", "deadlyStrikePercent", "openWoundsPercent", "knockback",
         "magicFindPercent", "goldFindPercent", "damageReductionFlat", "damageReductionPercent",
         "allResistPercent", "fireResistPercent", "coldResistPercent",
         "lightningResistPercent", "poisonResistPercent", "replenishLife", "thorns", "lightRadius",

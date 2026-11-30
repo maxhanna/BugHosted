@@ -519,6 +519,15 @@ const NOVA_RADIUS = 145;
 const NOVA_RADIUS_PER_RANK = 2;
 const NOVA_DURATION_SECONDS = 13 * 0.06;
 const NOVA_COLOR = "#b9e6ff";
+/**
+ * Neither baked ring fills its own square: the Nova cel's bright band tops out
+ * at 0.895 of the cell's half-width, the frost ring at 0.97. Drawing the cell at
+ * the spell's damage diameter leaves the visible edge short of the monsters the
+ * bolts still reach, so the cell is drawn wider by that share and its visible
+ * edge lands exactly on the damage radius.
+ */
+const NOVA_RING_VISIBLE_EDGE = 0.895;
+const FROST_NOVA_VISIBLE_EDGE = 0.97;
 const POISON_NOVA_RADIUS = 230;
 const POISON_NOVA_RAY_COUNT = 32;
 const POISON_NOVA_DURATION_SECONDS = 0.95;
@@ -3288,7 +3297,7 @@ const D2_STAT_TOOLTIPS: Record<D2StatTooltipKey, { title: string; description: s
   },
   defense: {
     title: "Defense",
-    description: "Armor that reduces all incoming damage. Higher Defense has diminishing returns: protection is Defense / (Defense + 100).",
+    description: "Armor that reduces all incoming damage. Higher Defense has diminishing returns: protection is Defense / (Defense + 100). Monsters roll their Attack Rating against this Defense and both levels, and the line below names the last monster that swung at you with the chance it lands.",
   },
   stamina: {
     title: "Stamina",
@@ -3335,6 +3344,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
    * cleared off the arena.
    */
   private lastAttackedTarget: { name: string; defense: number; level: number } | null = null;
+  /**
+   * The last monster that rolled an attack against the hero, kept the way
+   * `lastAttackedTarget` keeps the last monster swung at: the Defense tooltip
+   * names it and shows the chance its next blow lands.
+   */
+  private lastAttacker: { name: string; attackRating: number; level: number } | null = null;
   private skillTooltipHideTimeout?: number;
   private readonly d2SurvivorsService = inject(D2SurvivorsService);
   private readonly coopService = inject(D2SurvivorsCoopService);
@@ -4795,9 +4810,27 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const height = art.cellHeight * scale;
     return { left: ground.x - width / 2, top: ground.y - height, width, height, scale };
   }
+  /**
+   * The stone's whole footprint, pad included. The braziers are a narrow sprite
+   * standing on a much wider stone pad, so clicking the circle around them used
+   * to fall through to the floor; the pad counts as the waypoint too.
+   */
+  private waypointHitBox(
+    point: { x: number; y: number } | null,
+  ): { left: number; top: number; width: number; height: number } | null {
+    const stone = this.waypointSpriteBox(point);
+    const pad = this.waypointBaseBox(point);
+    if (!stone) return pad;
+    if (!pad) return stone;
+    const left = Math.min(stone.left, pad.left);
+    const top = Math.min(stone.top, pad.top);
+    const right = Math.max(stone.left + stone.width, pad.left + pad.width);
+    const bottom = Math.max(stone.top + stone.height, pad.top + pad.height);
+    return { left, top, width: right - left, height: bottom - top };
+  }
   private waypointAtPoint(point: { x: number; y: number } | null): boolean {
     if (!point) return false;
-    const box = this.waypointSpriteBox(this.currentWaypointPoint());
+    const box = this.waypointHitBox(this.currentWaypointPoint());
     if (!box) return false;
     const screen = this.projectArenaPoint(point.x, point.y);
     const pad = 10 * (this.projectionDpr || 1);
@@ -4811,7 +4844,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const canvas = this.arenaRef?.nativeElement;
     const rect = canvas?.getBoundingClientRect();
     if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return;
-    const box = this.waypointSpriteBox(this.currentWaypointPoint());
+    const box = this.waypointHitBox(this.currentWaypointPoint());
     if (!box) return;
     const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
     const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
@@ -4908,6 +4941,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (target < 0 || !this.waypointDiscovered(areaName)) return;
     this.waypointPanelOpen = false;
     this.currentAreaIndex = target;
+    // The act clock picks the area every frame from its own timer. Walking
+    // through a seam rewinds that timer to the area arrived in; a waypoint has
+    // to do the same, or the next frame reads the old tick, decides the hero
+    // belongs in the area they just left and pulls them back - which looks like
+    // the click doing nothing at all.
+    this.actTime = target * this.campaignAreaSeconds();
+    this.pendingCampaignAreaIndex = null;
     this.switchCampaignWorld();
     this.campaignWaypointTravelPending = true;
     if (this.teleportPlayerToAreaWaypoint()) this.campaignWorldPendingCentre = false;
@@ -5020,6 +5060,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!areas?.length || this.actTransitionReady || this.campaignVictory) return;
     if (this.zonePortalOpen) return;
     if (this.actBossSpawned && this.pendingCampaignAreaIndex === null) return;
+    if (this.campaignWaypointTravelPending) {
+      // A waypoint landing is still on its way: the clock waits at the
+      // destination the click chose instead of reading the old tick and opening
+      // a portal back to the area the hero just left.
+      this.actTime = this.currentAreaIndex * this.campaignAreaSeconds();
+      return;
+    }
     if (!Number.isFinite(this.actTime)) this.actTime = 0;
     const target = Math.max(0, Math.min(
       areas.length - 1,
@@ -5076,6 +5123,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.releaseCampaignWorldsExcept(entry?.slug);
     this.clearClickMoveCommands();
     this.lastAttackedTarget = null;
+    this.lastAttacker = null;
     this.itemDrops = [];
     this.goldDrops = [];
     this.potionDrops = [];
@@ -5920,6 +5968,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.potionDrops = [];
     this.chests = [];
     this.lastAttackedTarget = null;
+    this.lastAttacker = null;
     this.actTime = target * this.campaignAreaSeconds();
     this.announceZoneEntry();
     this.speakHeroVoice(AREA_VOICE_EVENTS[area.name]);
@@ -12308,14 +12357,23 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (this.activeTab !== "run") return;
     if (!this.inventoryOpen) this.toggleInventory();
   }
+  /**
+   * T is the mirror of C: the character sheet swaps straight into the skill
+   * tree and the tree swaps back, so a player can flip between them with the
+   * same two keys instead of closing one first.
+   */
   toggleSkillTree(): void {
-    if (this.activeTab !== "run" || !this.runActive || this.escapeMenuOpen || this.inventoryOpen) return;
-    if (this.skillTreeOpen) this.closeSkillTree();
-    else this.skillTreeOpen = true;
+    if (this.activeTab !== "run" || !this.runActive || this.escapeMenuOpen) return;
+    if (this.skillTreeOpen) {
+      this.closeSkillTree();
+    } else {
+      this.skillTreeOpen = true;
+      this.inventoryOpen = false;
+      this.hideStatTooltip();
+    }
     this.hideSkillTooltip();
     if (this.skillTreeOpen) {
       this.escapeMenuOpen = false;
-      this.inventoryOpen = false;
       this.keysDown.clear();
     }
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
@@ -12559,6 +12617,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       lines.push(this.statTooltipLine(`Holy Shield rank ${this.skillLevels["Holy Shield"] ?? 1}`, `+${holyShield}`));
     }
     lines.push(this.statTooltipLine("Total", `${this.equippedArmor}`, true));
+    // The mirror of the Attack Rating tooltip's chance to hit line: the last
+    // monster that swung at the hero, and how likely its next blow is to land.
+    const attacker = this.lastAttacker;
+    if (attacker) {
+      const defense = this.berserkRemaining > 0 || this.playerRunning ? 0 : this.playerDefense;
+      const chance = this.chanceToHitPercent(
+        attacker.attackRating, defense, attacker.level, this.playerLevel,
+      );
+      lines.push(this.statTooltipLine(
+        `Chance ${attacker.name} will successfully land an attack on you`,
+        `${Math.round(chance)}%`,
+      ));
+    }
     const auraRank = this.activePaladinAuraRank(["Defiance", "Resist Fire", "Resist Cold", "Resist Lightning", "Salvation"]);
     if (auraRank > 0) {
       lines.push(this.statTooltipLine("Defensive aura on hit (not shown above)", `${Math.min(65, auraRank * 2.5)}% less damage`));
@@ -21041,6 +21112,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.applyCarriedProgress();
     this.enemies = [];
     this.lastAttackedTarget = null;
+    this.lastAttacker = null;
     if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
     this.chests = [];
     this.potionDrops = [];
@@ -28691,14 +28763,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const radius = effect.fieldRadius ?? FROST_NOVA_RADIUS;
     const fade = Math.min(1, effect.time / 0.03, Math.max(0, (effect.duration - effect.time) / 0.2));
     if (fade <= 0) return;
-    const duration = Math.max(0.001, effect.duration);
-    const progress = Math.max(0, Math.min(1, effect.time / duration));
-    const reach = 1 - Math.pow(1 - Math.min(1, progress / 0.55), 2.2);
+    // The frost bolts sweep out at a fixed speed, so the drawn ring does too: a
+    // monster is touched exactly when the front that chills it arrives, instead
+    // of a quarter of a second after the damage has already landed.
+    const reach = Math.max(0, Math.min(1, (effect.time * NOVA_RING_SPEED) / Math.max(1, radius)));
     if (reach <= 0.001) return;
     const edgeX = this.projectArenaPoint(effect.x + radius * reach, effect.y);
     const edgeY = this.projectArenaPoint(effect.x, effect.y + radius * reach);
-    const width = Math.abs(edgeX.x - center.x) * 2;
-    const height = Math.abs(edgeY.y - center.y) * 2;
+    const width = Math.abs(edgeX.x - center.x) * 2 / FROST_NOVA_VISIBLE_EDGE;
+    const height = Math.abs(edgeY.y - center.y) * 2 / FROST_NOVA_VISIBLE_EDGE;
     if (width < 2 || height < 2) return;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
@@ -28773,16 +28846,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const radius = effect.fieldRadius ?? NOVA_RADIUS;
     const fade = Math.min(1, effect.time / 0.03, Math.max(0, (effect.duration - effect.time) / 0.16));
     if (fade <= 0.01) return;
-    const duration = Math.max(0.001, effect.duration);
-    const progress = Math.max(0, Math.min(1, effect.time / duration));
-    const reach = 1 - Math.pow(1 - Math.min(1, progress / 0.55), 2.2);
+    // The bolts sweep out at a fixed speed, so the drawn ring does too: the
+    // monster is touched exactly when the front that damages it arrives, and
+    // never takes damage from a ring that has not visibly reached its body.
+    const reach = Math.max(0, Math.min(1, (effect.time * NOVA_RING_SPEED) / Math.max(1, radius)));
     if (reach <= 0.001) return;
     const edgeX = this.projectArenaPoint(effect.x + radius * reach, effect.y);
     const edgeY = this.projectArenaPoint(effect.x, effect.y + radius * reach);
-    const width = Math.abs(edgeX.x - center.x) * 2;
-    const height = Math.abs(edgeY.y - center.y) * 2;
+    const width = Math.abs(edgeX.x - center.x) * 2 / NOVA_RING_VISIBLE_EDGE;
+    const height = Math.abs(edgeY.y - center.y) * 2 / NOVA_RING_VISIBLE_EDGE;
     if (width < 2 || height < 2) return;
-    const frame = Math.floor(effect.time * art.frameRate) % art.frames;
+    const frame = Math.min(art.frames - 1, Math.floor(effect.time * art.frameRate));
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     ctx.imageSmoothingEnabled = true;
@@ -30005,8 +30079,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (attacker && damageType === "physical") {
       const running = this.playerRunning;
       const defense = this.berserkRemaining > 0 || running ? 0 : this.playerDefense;
+      const attackRating = this.enemyAttackRating(attacker);
+      const attackerLevel = this.enemyLevel(attacker);
+      this.lastAttacker = {
+        name: this.getEnemyDisplayName(attacker),
+        attackRating,
+        level: attackerLevel,
+      };
       const chance = this.chanceToHitPercent(
-        this.enemyAttackRating(attacker), defense, this.enemyLevel(attacker), this.playerLevel,
+        attackRating, defense, attackerLevel, this.playerLevel,
       );
       if (this.accuracyRoll() >= chance) {
         if (this.floatingTexts.length < 64) {
@@ -33417,6 +33498,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.zonePortalOpen = false;
     this.enemies = [];
     this.lastAttackedTarget = null;
+    this.lastAttacker = null;
     this.maggotEggs.length = 0;
     this.heldBeltPotionSlot = null;
     this.clearMobileBeltPress();
@@ -35099,6 +35181,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.playerMana = this.effectivePlayerMaxMana;
     this.spawnAcc = 0;
     this.lastAttackedTarget = null;
+    this.lastAttacker = null;
     this.campaignWaypointTravelPending = false;
     this.switchCampaignWorld();
     this.centerPlayerOnCampaignWorld();

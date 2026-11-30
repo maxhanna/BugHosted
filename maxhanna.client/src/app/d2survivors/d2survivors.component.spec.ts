@@ -12,6 +12,7 @@ import {
 
 import { D2_ITEM_ART, D2_SET_ITEMS, D2_UNIQUE_ITEMS } from "./d2-item-assets.generated";
 import { d2BaseRequirements } from "./d2-base-requirements.generated";
+import { D2_WORLDS_BY_AREA } from "./d2-worlds.generated";
 import { getD2BaseItemFootprint } from "./d2-item-footprints";
 import { D2_HELMET_VISUALS, getHelmetVisualForItem } from "./d2-helmet-visuals.generated";
 import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
@@ -1676,6 +1677,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(tooltip.textContent).toContain(`${expected}%`);
   });
 
+  it("shows the last monster's chance to land an attack on the defense hover", () => {
+    const coop = component as any;
+    component.playerLevel = 14;
+    component.playerHp = 500;
+    component.playerX = 100;
+    component.playerY = 100;
+    // Nothing has swung at the hero yet, so the hover keeps its own breakdown.
+    expect(coop.defenseStatTooltipLines().some((line: any) => line.label.startsWith("Chance "))).toBeFalse();
+
+    const fallen = coop.makeEnemy("normal", false, "fallen");
+    fallen.x = 130;
+    fallen.y = 100;
+    fallen.hp = 40;
+    fallen.maxHp = 40;
+    component.enemies = [fallen];
+    coop.accuracyRoll = () => 99;
+
+    coop.applyIncomingDamage(10, fallen, "melee", "physical");
+
+    const lines = coop.statTooltipLines("defense") as any[];
+    const chance = lines.find((line: any) => line.label.startsWith("Chance "));
+    expect(chance.label).toBe(`Chance ${coop.getEnemyDisplayName(fallen)} will successfully land an attack on you`);
+    const expected = Math.round(coop.chanceToHitPercent(
+      coop.enemyAttackRating(fallen), component.playerDefense, coop.enemyLevel(fallen), component.playerLevel,
+    ));
+    expect(chance.value).toBe(`${expected}%`);
+
+    // The panel itself wears it, the way the Attack Rating hover does.
+    component.inventoryOpen = true;
+    component.showStatTooltip({ clientX: 40, clientY: 40 } as MouseEvent, "defense");
+    fixture.detectChanges();
+    const tooltip = fixture.nativeElement.querySelector(".d2s-stat-tooltip") as HTMLElement;
+    expect(tooltip).toBeTruthy();
+    expect(tooltip.textContent).toContain(`Chance ${coop.getEnemyDisplayName(fallen)} will successfully land an attack on you`);
+    expect(tooltip.textContent).toContain(`${expected}%`);
+  });
+
   it("wears each class's own D2R portrait with the neighbour's name and life", () => {
     const coop = component as any;
     for (const classId of ["amazon", "assassin", "barbarian", "druid", "necromancer", "paladin", "sorceress"]) {
@@ -2251,6 +2289,110 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(Math.hypot(hero.x - entry.x, hero.y - entry.y)).toBeGreaterThan(1);
   });
 
+  it("keeps the hero in the area a waypoint sent them to", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    const stony = act1AreaIndex(component, "Stony Field");
+    component.currentAreaIndex = stony;
+    component.discoveredWaypoints = ["Rogue Encampment", "Cold Plains", "Stony Field"];
+    const coop = component as any;
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({ scale: 1, width: 5440, height: 2976, left: 0, top: 0 });
+    spyOn(coop, "ensureCampaignWorld");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "resetAreaGarrison");
+    const openPortal = spyOn(coop, "openZonePortal");
+    const world = () => ({
+      ground: { complete: true, naturalWidth: 5440, naturalHeight: 2976 } as any,
+      collision: { width: 5440, height: 2976, blocked: new Uint8Array(5440 * 2976) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976,
+        instances: [],
+        walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+        spawn: { x: 1200, y: 900 },
+      },
+    });
+    for (const name of ["Rogue Encampment", "Cold Plains", "Stony Field"]) {
+      coop.campaignWorlds.set(D2_WORLDS_BY_AREA[name].slug, world());
+    }
+    // The act clock has already carried the hero to the Stony Field.
+    coop.actTime = stony * coop.campaignAreaSeconds() + 1;
+
+    component.waypointPanelOpen = true;
+    component.travelToWaypoint("Rogue Encampment");
+
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    // The next tick of the act clock has to agree with the waypoint instead of
+    // dragging the hero back to the area its timer had chosen, which is what
+    // made a travel click look like it did nothing.
+    coop.updateCampaignArea();
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect(component.zonePortalOpen).toBeFalse();
+    expect(openPortal).not.toHaveBeenCalled();
+  });
+
+  it("holds the act clock while a waypoint landing is still loading", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Stony Field");
+    component.discoveredWaypoints = ["Rogue Encampment", "Cold Plains", "Stony Field"];
+    const coop = component as any;
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "teleportPlayerToAreaWaypoint").and.returnValue(false);
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "resetAreaGarrison");
+    const openPortal = spyOn(coop, "openZonePortal");
+    coop.actTime = act1AreaIndex(component, "Stony Field") * coop.campaignAreaSeconds() + 1;
+
+    component.travelToWaypoint("Cold Plains");
+
+    expect(component.currentArea.name).toBe("Cold Plains");
+    expect(coop.campaignWaypointTravelPending).toBeTrue();
+    // The clock keeps ticking at the destination it was sent to rather than
+    // opening a portal back to the area the timer still pointed at.
+    coop.actTime += 40;
+    coop.updateCampaignArea();
+    expect(component.currentArea.name).toBe("Cold Plains");
+    expect(component.zonePortalOpen).toBeFalse();
+    expect(openPortal).not.toHaveBeenCalled();
+    expect(coop.actTime).toBeCloseTo(act1AreaIndex(component, "Cold Plains") * coop.campaignAreaSeconds(), 5);
+  });
+
+  it("travels when a lit waypoint in the open panel is clicked", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Stony Field");
+    component.discoveredWaypoints = ["Rogue Encampment", "Cold Plains", "Stony Field"];
+    const coop = component as any;
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "teleportPlayerToAreaWaypoint").and.returnValue(true);
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "resetAreaGarrison");
+    component.waypointPanelOpen = true;
+    fixture.detectChanges();
+
+    const rows = Array.from(
+      fixture.nativeElement.querySelectorAll(".d2s-waypoint-list button"),
+    ) as HTMLButtonElement[];
+    expect(rows).toHaveSize(3);
+    const rogue = rows.find((row) => row.textContent?.includes("Rogue Encampment"));
+    expect(rogue).toBeTruthy();
+    expect(rogue!.disabled).toBeFalse();
+    rogue!.click();
+    fixture.detectChanges();
+
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect(component.waypointPanelOpen).toBeFalse();
+  });
+
   it("keeps the waypoint landing pending until the destination's map arrives", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -2334,6 +2476,42 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     });
     expect(component.hoveredWaypoint).toBeTruthy();
     coop.updateHoveredWaypoint({ clientX: 2, clientY: 2 });
+    expect(component.hoveredWaypoint).toBeNull();
+  });
+
+  it("counts the whole stone pad as the waypoint, not just the braziers", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAreaIndex = 2;
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    spyOn(canvas, "getBoundingClientRect").and.returnValue({
+      left: 0, top: 0, right: 500, bottom: 500, width: 500, height: 500, x: 0, y: 0, toJSON: () => ({}),
+    } as any);
+    coop.arenaRef = { nativeElement: canvas } as any;
+
+    const point = coop.currentWaypointPoint();
+    const stone = coop.waypointSpriteBox(point);
+    const pad = coop.waypointBaseBox(point);
+    // The pad is wider than the braziers standing on it.
+    expect(pad.width).toBeGreaterThan(stone.width);
+    // A spot on the pad's outer rim, clear of the brazier sprite.
+    const rim = { x: pad.left + 2, y: pad.top + pad.height / 2 };
+    expect(rim.x > stone.left + stone.width || rim.x < stone.left).toBeTrue();
+
+    expect(coop.waypointAtPoint(rim)).toBeTrue();
+    expect(coop.waypointAtPoint({ x: Math.min(pad.left, stone.left) - 40, y: point.y })).toBeFalse();
+
+    // Hovering the same rim names the stone; the floor beside it does not.
+    coop.updateHoveredWaypoint({ clientX: rim.x, clientY: rim.y } as PointerEvent);
+    expect(component.hoveredWaypoint).toBeTruthy();
+    coop.updateHoveredWaypoint({ clientX: 2, clientY: 2 } as PointerEvent);
     expect(component.hoveredWaypoint).toBeNull();
   });
 
@@ -5341,6 +5519,33 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.inventoryOpen).toBeTrue();
   });
 
+  it("swaps the character sheet for the spell panel with T", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.inventoryOpen = true;
+    component.skillTreeOpen = false;
+
+    component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "t" }));
+
+    expect(component.skillTreeOpen).toBeTrue();
+    expect(component.inventoryOpen).toBeFalse();
+
+    component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "t" }));
+    expect(component.skillTreeOpen).toBeFalse();
+  });
+
+  it("swaps the spell panel for the character sheet with C", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.skillTreeOpen = true;
+    component.inventoryOpen = false;
+
+    component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "c" }));
+
+    expect(component.inventoryOpen).toBeTrue();
+    expect(component.skillTreeOpen).toBeFalse();
+  });
+
   it("shows active spell effects in the Life and Defense tooltips", () => {
     component.selectedClass = "druid";
     component.playerMaxHp = 400;
@@ -8190,6 +8395,74 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(scheduled).toContain(onABolt);
   });
 
+  it("expands the Nova ring out to the monster its bolts reach", () => {
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    spyOn(Math, "random").and.returnValue(0);
+    const radius = 145;
+    const monster = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: 250 + radius, y: 250, hp: 100, maxHp: 100, speed: 0, r: 1, dmg: 0,
+    } as any;
+    component.enemies = [monster];
+    coop.rebuildEnemyGrid();
+    coop.novaRingHits = [];
+    coop.novaRingClock = 0;
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "ensureNovaRingSheet").and.returnValue({ complete: true, naturalWidth: 64, width: 64 } as any);
+
+    coop.castLightningNova(1, 10);
+
+    const hit = coop.novaRingHits[0];
+    expect(hit).toBeTruthy();
+    const effect = coop.skillVisualEffects.find((entry: any) => entry.lightningNova);
+    expect(effect.fieldRadius).toBe(radius);
+    // Draw the instant the monster's own bolt lands on it.
+    effect.time = hit.at;
+    const drawImage = jasmine.createSpy("drawImage");
+    const ctx = { save: () => undefined, restore: () => undefined, drawImage } as any;
+    coop.drawLightningNovaRing(ctx, effect, coop.projectArenaPoint(effect.x, effect.y));
+
+    const [, , , width] = drawImage.calls.mostRecent().args;
+    // The bright band of the cel sits 0.895 of the way out, so the edge a player
+    // sees must still cover the body the bolt just hit.
+    expect(width / 2 * 0.895).toBeGreaterThanOrEqual(radius - 0.5);
+  });
+
+  it("expands the Frost Nova ring out to the monster its bolts chill", () => {
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    spyOn(Math, "random").and.returnValue(0);
+    const radius = 145;
+    const monster = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: 250 + radius, y: 250, hp: 100, maxHp: 100, speed: 0, r: 1, dmg: 0,
+    } as any;
+    component.enemies = [monster];
+    coop.rebuildEnemyGrid();
+    coop.novaRingHits = [];
+    coop.novaRingClock = 0;
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "ensureFrostNovaSheet").and.returnValue({ complete: true, naturalWidth: 64, width: 64 } as any);
+
+    coop.castFrostNova(1, 10);
+
+    const hit = coop.novaRingHits[0];
+    expect(hit).toBeTruthy();
+    const effect = coop.skillVisualEffects.find((entry: any) => entry.frostNova);
+    expect(effect.fieldRadius).toBe(radius);
+    effect.time = hit.at;
+    const drawImage = jasmine.createSpy("drawImage");
+    const ctx = { save: () => undefined, restore: () => undefined, drawImage } as any;
+    coop.drawFrostNovaRing(ctx, effect, coop.projectArenaPoint(effect.x, effect.y));
+
+    const [, , , width, height] = drawImage.calls.mostRecent().args;
+    expect(width / 2 * 0.97).toBeGreaterThanOrEqual(radius - 0.5);
+    expect(height / 2 * 0.97).toBeGreaterThanOrEqual(radius - 0.5);
+  });
+
   it("destroys a Blessed Hammer whose centre touches a wall", () => {
     const coop = component as any;
     const hammer = {
@@ -8378,6 +8651,122 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any;
     expect(component.playerBlockFrames).toBe(1);
     expect((component as any).equipmentStatTotal("fasterBlockRatePercent")).toBe(86);
+  });
+
+  it("knocks a struck monster back by its size and forces hit recovery", () => {
+    component.selectedClass = "barbarian";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    coop.equipmentStatTotal = (key: string) => key === "knockback" ? 1 : 0;
+    const monster = (x: number, y: number, r: number) => ({
+      kind: "normal", species: "fallen", spriteFrame: 0, x, y,
+      hp: 100, maxHp: 100, speed: 0, r, dmg: 0,
+    }) as any;
+
+    // Three sub-tiles is 3 * 12 world units: a small body takes half of it, a
+    // medium body a quarter, and a large one is never moved at all. Each body
+    // stands clear of the others so nothing blocks its own shove.
+    const small = monster(300, 250, 12);
+    const medium = monster(300, 330, 16);
+    const large = monster(300, 430, 24);
+    component.enemies = [small, medium, large];
+    coop.rebuildEnemyGrid();
+
+    coop.applyWeaponKnockback(small);
+    expect(small.x - 300).toBeCloseTo(18, 5);
+    expect(small.hitRecoveryRemaining).toBeGreaterThan(0);
+
+    coop.applyWeaponKnockback(medium);
+    expect(Math.hypot(medium.x - 300, medium.y - 330)).toBeCloseTo(9, 5);
+
+    coop.applyWeaponKnockback(large);
+    expect(large.x).toBe(300);
+    expect(large.hitRecoveryRemaining).toBeUndefined();
+
+    // A body in the way stops the shove where it stands, and the pinned target
+    // still takes the hit recovery.
+    const pinned = monster(300, 250, 12);
+    const blocker = monster(310, 250, 12);
+    component.enemies = [pinned, blocker];
+    coop.rebuildEnemyGrid();
+    coop.applyWeaponKnockback(pinned);
+    expect(pinned.x).toBe(300);
+    expect(pinned.hitRecoveryRemaining).toBeGreaterThan(0);
+
+    // Bosses shrug it off, and a dead target is not pushed.
+    const boss = { ...monster(300, 250, 12), kind: "boss" } as any;
+    const corpse = { ...monster(300, 330, 12), hp: 0 } as any;
+    component.enemies = [boss, corpse];
+    coop.rebuildEnemyGrid();
+    coop.applyWeaponKnockback(boss);
+    expect(boss.x).toBe(300);
+    expect(boss.hitRecoveryRemaining).toBeUndefined();
+    coop.applyWeaponKnockback(corpse);
+    expect(corpse.x).toBe(300);
+  });
+
+  it("carries gear Knockback on weapon hits and shots, never on spells", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    coop.equipmentStatTotal = (key: string) => key === "knockback" ? 1 : 0;
+    const monster = (x: number, r: number) => ({
+      kind: "normal", species: "fallen", spriteFrame: 0, x, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r, dmg: 0,
+    }) as any;
+
+    // Lightning is a spell: a spell never carries item Knockback.
+    const spelled = monster(300, 12);
+    component.enemies = [spelled];
+    coop.rebuildEnemyGrid();
+    component.ownedSkills = ["Lightning"];
+    component.skillLevels = { Lightning: 1 };
+    component.activateOwnedSkill("Lightning", spelled);
+    coop.flushPendingDamage();
+    expect(spelled.hp).toBeLessThan(1000);
+    expect(spelled.x).toBe(300);
+
+    // A landed weapon swing shoves it back (inside the hero's own melee reach).
+    const struck = monster(280, 12);
+    component.enemies = [struck];
+    coop.rebuildEnemyGrid();
+    coop.accuracyRoll = () => 0;
+    coop.blockRoll = () => 99;
+    component.attackProjectiles = [];
+    coop.dealMeleeDamage(struck, 20);
+    expect(struck.x).toBeGreaterThan(280);
+
+    // Arrows and thrown weapons are weapon strikes too, so their hits knock back.
+    const shot = monster(420, 12);
+    component.enemies = [shot];
+    coop.rebuildEnemyGrid();
+    coop.fireBowAt(shot, 10);
+    coop.throwWeaponAt(shot, 10, "javelin", "#d8e6ff");
+    expect(component.attackProjectiles[0].weaponStrike).toBeTrue();
+    expect(component.attackProjectiles[1].weaponStrike).toBeTrue();
+  });
+
+  it("gives every item that lists Knockback the real stat", () => {
+    // The catalogue used to print "Knockback" as a line without writing the
+    // stat, so a helmet or gloves carrying it never armed the push.
+    const pincers = D2_SET_ITEMS.find((item) => item.name === "Cleglaw's Pincers");
+    const howltusk = D2_UNIQUE_ITEMS.find((item) => item.name === "Howltusk");
+    const windforce = D2_UNIQUE_ITEMS.find((item) => item.name === "Windforce");
+    expect(pincers?.stats.knockback).toBe(1);
+    expect(howltusk?.stats.knockback).toBe(1);
+    expect(windforce?.stats.knockback).toBe(1);
+
+    // Equipped and wearable, one source is enough: the stat reaches the totals
+    // the knockback check reads.
+    component.playerLevel = 10;
+    component.spentAttributes[0] = 100;
+    component.equipment.gloves = { ...pincers!, id: "cleglaws-pincers" } as any;
+    expect((component as any).equipmentStatTotal("knockback")).toBeGreaterThan(0);
   });
 
   it("locks the hero out for the block animation when a shield stops the blow", () => {
@@ -22653,18 +23042,22 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const drawImage = jasmine.createSpy("drawImage");
     const ctx = { save: () => undefined, restore: () => undefined, drawImage } as any;
     spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
-    const effect = { frostNova: true, x: 300, y: 300, time: 0.5, duration: art.duration, fieldRadius: 132, seed: 0 } as any;
+    const effect = { frostNova: true, x: 300, y: 300, time: 0.2, duration: art.duration, fieldRadius: 132, seed: 0 } as any;
 
     (component as any).drawFrostNovaRing(ctx, effect, { x: 300, y: 300 });
 
     const calls = drawImage.calls.allArgs() as any[][];
     expect(calls.length).toBe(1);
     const [image, x, y, width, height] = calls[0];
+    // The frost bolts sweep 380 units a second, so at 0.2s the front that chills
+    // is 76 units out; the cel is drawn wider by its own 0.97 inset so that
+    // front is the edge a player sees.
+    const half = (0.2 * 380) / 0.97;
     expect(image).toBe(sheet);
-    expect(x).toBeCloseTo(300 - 132, 5);
-    expect(y).toBeCloseTo(300 - 132, 5);
-    expect(width).toBeCloseTo(264, 5);
-    expect(height).toBeCloseTo(264, 5);
+    expect(x).toBeCloseTo(300 - half, 5);
+    expect(y).toBeCloseTo(300 - half, 5);
+    expect(width).toBeCloseTo(half * 2, 5);
+    expect(height).toBeCloseTo(half * 2, 5);
   });
 
   it("casts Nova as the original ElectricNova ring and damages nearby enemies", () => {
@@ -22793,7 +23186,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(spurReach).toBeLessThan(0.15 * Math.hypot(220, 40));
   });
 
-  it("draws Nova as one animated ring that expands to the field radius", () => {
+  it("draws Nova as one animated ring whose front sweeps at the bolt speed", () => {
     const art = NOVA_RING_ART;
     const sheet = {
       complete: true,
@@ -22811,17 +23204,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const calls = drawImage.calls.allArgs() as any[][];
     expect(calls.length).toBe(1);
     const [image, sourceX, sourceY, sourceWidth, sourceHeight, x, y, width, height] = calls[0];
-    const progress = 0.3 / 0.78;
-    const reach = 1 - Math.pow(1 - Math.min(1, progress / 0.55), 2.2);
+    // The bolts sweep 380 units a second, so at 0.3s the front that damages is
+    // 114 units out; the cel is drawn wider by its own 0.895 inset so that front
+    // is the edge a player sees.
+    const half = (0.3 * 380) / 0.895;
     expect(image).toBe(sheet);
-    expect(sourceX).toBe((Math.floor(0.3 * art.frameRate) % art.frames) * art.cell);
+    expect(sourceX).toBe((art.frames - 1) * art.cell);
     expect(sourceY).toBe(0);
     expect(sourceWidth).toBe(art.cell);
     expect(sourceHeight).toBe(art.cell);
-    expect(x).toBeCloseTo(300 - 132 * reach, 5);
-    expect(y).toBeCloseTo(300 - 132 * reach, 5);
-    expect(width).toBeCloseTo(264 * reach, 5);
-    expect(height).toBeCloseTo(264 * reach, 5);
+    expect(x).toBeCloseTo(300 - half, 5);
+    expect(y).toBeCloseTo(300 - half, 5);
+    expect(width).toBeCloseTo(half * 2, 5);
+    expect(height).toBeCloseTo(half * 2, 5);
   });
 
   it("blocks Act III trees and water while leaving bridge decks walkable", () => {
