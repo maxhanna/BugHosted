@@ -1023,6 +1023,17 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     // Dreamcast content is .cdi/.gdi/.chd: EmulatorJS would wrap a CDI in a
     // generated .cue and the core then fails with "Failed to locate bootfile".
     //w.EJS_disableCue = system === 'dreamcast';
+    if (system === 'dreamcast' || core === 'flycast' || (core as string) === 'naomi') {
+      // Flycast only ships a WebGL2 build. EmulatorJS asks for
+      // flycast-legacy-wasm.data when WebGL2 is considered off, and this server
+      // hosts only flycast-wasm.data: the missing archive is what turns a boot
+      // into "Failed to start game" (Cannot read properties of undefined
+      // (reading 'GLctx')). A saved per-game "WebGL2 disabled" setting would do
+      // exactly that, so the default is forced here and any stored "disabled"
+      // is dropped before EmulatorJS loads its settings (see
+      // installDreamcastBiosBridge); everything else a player saved still applies.
+      w.EJS_defaultOptions = Object.assign({}, w.EJS_defaultOptions || {}, { webgl2Enabled: 'enabled' });
+    }
     if (system === 'psp' || core === 'psp' || (core as string) === 'ppsspp') {
       // PPSSPP requires threads, which require SharedArrayBuffer, which requires
       // cross-origin isolation. If this logs false, the core cannot run threaded
@@ -3185,6 +3196,22 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     const bridge = (emu: any) => {
       if (!emu || typeof emu.startGame !== 'function' || emu.__flycastBiosBridged) return;
       emu.__flycastBiosBridged = true;
+      // Stored settings are read inside startGame, after the globals above, and a
+      // saved "WebGL2 disabled" would make EmulatorJS request the legacy archive
+      // this server does not host. Drop just that setting, then force the build.
+      try {
+        const key = emu.getLocalStorageKey();
+        const raw = window.localStorage?.getItem(key);
+        if (raw) {
+          const saved = JSON.parse(raw);
+          if (saved?.settings && 'webgl2Enabled' in saved.settings) {
+            delete saved.settings.webgl2Enabled;
+            window.localStorage.setItem(key, JSON.stringify(saved));
+          }
+        }
+      } catch { /* a broken saved blob must not stop the boot */ }
+      if (emu.supportsWebgl2) emu.webgl2Enabled = true;
+      console.log(`%c[EMU] flycast: webgl2 support=${emu.supportsWebgl2} build=${emu.webgl2Enabled ? 'flycast-wasm.data' : 'legacy (not hosted!)'}`, 'color:#4af');
       const startGame = emu.startGame.bind(emu);
       emu.startGame = async () => {
         try {

@@ -2337,6 +2337,62 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.hoveredWaypoint).toBeNull();
   });
 
+  it("walks the hero to a stone clicked from across the area, then opens it", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAreaIndex = 2;
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    const far = { x: component.playerX + 400, y: component.playerY };
+    const near = { x: component.playerX + 24, y: component.playerY };
+    const stoneSpy = spyOn(coop, "currentWaypointPoint").and.returnValue(far);
+
+    coop.beginWaypointApproach();
+
+    // Out of arm's length the click is a walk order, not a waypoint panel.
+    expect(component.waypointPanelOpen).toBeFalse();
+    expect(coop.waypointApproachPending).toBeTrue();
+    expect(coop.clickGroundTarget).toBeTruthy();
+    expect(component.waypointDiscovered()).toBeFalse();
+
+    // Reaching the stone opens the same panel the close click would have.
+    stoneSpy.and.returnValue(near);
+    coop.settleWaypointApproach();
+    expect(component.waypointPanelOpen).toBeTrue();
+    expect(component.waypointDiscovered()).toBeTrue();
+    expect(coop.waypointApproachPending).toBeFalse();
+    expect(coop.clickGroundTarget).toBeNull();
+
+    // A different move order mid-walk drops the walk, and the owed panel with it.
+    component.waypointPanelOpen = false;
+    stoneSpy.and.returnValue(far);
+    coop.beginWaypointApproach();
+    expect(coop.waypointApproachPending).toBeTrue();
+    coop.clearClickMoveCommands();
+    expect(coop.waypointApproachPending).toBeFalse();
+    expect(component.waypointPanelOpen).toBeFalse();
+  });
+
+  it("opens the stone straight away when the hero already stands at it", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAreaIndex = 2;
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    spyOn(coop, "currentWaypointPoint").and.returnValue({ x: component.playerX + 20, y: component.playerY });
+
+    coop.beginWaypointApproach();
+
+    expect(component.waypointPanelOpen).toBeTrue();
+    expect(component.waypointDiscovered()).toBeTrue();
+    expect(coop.waypointApproachPending).toBeFalse();
+    expect(coop.clickGroundTarget).toBeNull();
+  });
+
   it("draws the area's waypoint stone in the world pass", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -2813,6 +2869,51 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).heldAttackTarget).toBeTruthy();
   });
 
+  it("swings once for a left click and keeps swinging only while held", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "barbarian";
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    coop.attackCooldown = 0;
+    const monster = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 12, dmg: 0,
+    } as any;
+    component.enemies = [monster];
+    const swings: any[] = [];
+    spyOn(coop, "executeHeldAttack").and.callFake((_hand: string, target: any) => { swings.push(target); });
+
+    // Press on the monster in reach: the click's swing lands on the next frame.
+    coop.heldAttackTarget = { enemy: monster, hand: "basic" };
+    coop.heldMouseButton = 0;
+    coop.heldMouseSince = performance.now() - 500;
+    coop.clickMoveTarget = null;
+    expect(coop.updateHeldAttackCommand()).toBeTrue();
+    expect(swings).toHaveSize(1);
+
+    // Release: that one attack is the whole order, so it does not chase the
+    // monster down and keep swinging until it dies.
+    coop.heldMouseButton = null;
+    coop.endHeldBasicOrder();
+    expect(coop.heldAttackTarget).toBeNull();
+    expect(coop.updateHeldAttackCommand()).toBeFalse();
+    expect(swings).toHaveSize(1);
+
+    // A click released before any frame ran keeps the order for the walk-in
+    // swing only, then drops itself.
+    component.enemies = [monster];
+    coop.heldAttackTarget = { enemy: monster, hand: "basic" };
+    coop.heldMouseButton = null;
+    coop.heldMouseSince = performance.now() - 500;
+    coop.endHeldBasicOrder();
+    expect(coop.heldAttackTarget.oneShot).toBeTrue();
+    expect(coop.updateHeldAttackCommand()).toBeTrue();
+    expect(swings).toHaveSize(2);
+    expect(coop.heldAttackTarget).toBeNull();
+  });
+
   it("keeps a recharging right-hand spell at range instead of walking in", () => {
     component.activeTab = "run";
     component.runActive = true;
@@ -2962,6 +3063,48 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillCastCooldowns = {};
     component.activateOwnedSkill("Fist of the Heavens", undefined, ground);
     expect(component.attackProjectiles).toHaveSize(0);
+  });
+
+  it("aims Lightning where the pointer points, not at the monster beside the hero", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    (component as any).playerFacingX = 1;
+    (component as any).playerFacingY = 0;
+    component.ownedSkills = ["Lightning"];
+    component.skillLevels = { Lightning: 1 };
+    const monster = (x: number, y: number) => ({
+      kind: "normal", species: "fallen", spriteFrame: 0, x, y,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 0,
+    }) as any;
+    // A monster stands just to the hero's right, where the old cast sent the bolt.
+    const beside = monster(300, 250);
+    const underPointer = monster(250, 640);
+    component.enemies = [beside, underPointer];
+    (component as any).rebuildEnemyGrid();
+    const hits: any[] = [];
+    spyOn(component as any, "queueEnemyDamage").and.callFake((enemy: any) => { hits.push(enemy); });
+
+    // A desktop right-click on the floor below the hero casts straight down.
+    component.activateOwnedSkill("Lightning", undefined, { x: 250, y: 900 });
+
+    expect((component as any).playerFacingX).toBeCloseTo(0, 5);
+    expect((component as any).playerFacingY).toBeCloseTo(1, 5);
+    expect(hits).toContain(underPointer);
+    expect(hits).not.toContain(beside);
+    const effect = (component as any).skillVisualEffects.find((entry: any) => entry.lightningRail);
+    expect(effect.facingY).toBeCloseTo(1, 5);
+
+    // A cast with no pointer at all (a held order, or mobile) still reaches for
+    // the closest monster.
+    hits.length = 0;
+    component.enemies = [monster(300, 250)];
+    component.activateOwnedSkill("Lightning");
+    expect((component as any).playerFacingX).toBeCloseTo(1, 5);
+    expect((component as any).playerFacingY).toBeCloseTo(0, 5);
+    expect(hits).toContain(component.enemies[0]);
   });
 
   it("fires Glacial Spike as a flying cold missile, even at empty ground", () => {
@@ -6079,17 +6222,23 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(cast).not.toHaveBeenCalled();
   });
 
-  it("keeps a clicked monster named after the mouse button comes up", () => {
+  it("ends a clicked monster's order when the mouse button comes up", () => {
     const near = { kind: "normal", species: "fallen", x: 120, y: 100, hp: 10, r: 14 } as any;
     (component as any).heldAttackTarget = { enemy: near, hand: "basic" };
     (component as any).heldMouseButton = 0;
 
     component.onArenaPointerEnd({ pointerType: "mouse", buttons: 0, pointerId: 9 } as any);
 
-    // Diablo II: one click chases and attacks that monster until it dies. The
-    // release ends the button hold, not the name-lock.
-    expect((component as any).heldAttackTarget).toEqual({ enemy: near, hand: "basic" });
+    // A left click is one attack, not a chase. A press that has not swung yet
+    // keeps its order for that single walk-in swing and drops itself after it.
+    expect((component as any).heldAttackTarget.oneShot).toBeTrue();
+    expect((component as any).heldAttackTarget.enemy).toBe(near);
     expect((component as any).heldMouseButton).toBeNull();
+
+    // Held past its first swing, the same release ends the order outright.
+    (component as any).heldAttackTarget = { enemy: near, hand: "basic", swung: true };
+    component.onArenaPointerEnd({ pointerType: "mouse", buttons: 0, pointerId: 9 } as any);
+    expect((component as any).heldAttackTarget).toBeNull();
   });
 
   it("ends a right hand's named order when its button comes up", () => {
