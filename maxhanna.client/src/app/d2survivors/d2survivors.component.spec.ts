@@ -1404,6 +1404,76 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(taken).toHaveBeenCalledWith("A1:Blood Moor", "tok:potion1");
   });
 
+  it("sweeps a pile of gold up when the hero walks onto it", () => {
+    spyOn(component as any, "persistRunProgress");
+    component.activeTab = "run";
+    component.runActive = true;
+    (component as any).coopZone = null;
+    component.playerX = 300;
+    component.playerY = 300;
+    component.playerGold = 0;
+    component.goldDrops = [{ x: 312, y: 306, amount: 25, bob: 0, life: 18, pickupDelay: 0 }];
+
+    component.updateGoldDrops(16);
+
+    expect(component.goldDrops).toHaveSize(0);
+    expect(component.playerGold).toBe(25);
+  });
+
+  it("leaves a pile alone until it has landed and the hero is close", () => {
+    spyOn(component as any, "persistRunProgress");
+    component.activeTab = "run";
+    component.runActive = true;
+    (component as any).coopZone = null;
+    component.playerX = 300;
+    component.playerY = 300;
+    component.playerGold = 0;
+    const pile = { x: 340, y: 300, amount: 10, bob: 0, life: 18, pickupDelay: 0.4 };
+    component.goldDrops = [pile];
+
+    // Still in the air over the monster that dropped it.
+    component.updateGoldDrops(16);
+    expect(component.goldDrops).toHaveSize(1);
+
+    // Landed, but the hero is standing well away from it.
+    component.playerX = 100;
+    component.updateGoldDrops(500);
+    expect(component.goldDrops).toHaveSize(1);
+    expect(component.playerGold).toBe(0);
+  });
+
+  it("splits a pile evenly between every hero in the area", () => {
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    coop.coopZone = "A1:Cold Plains";
+    coop.coopIsHost = true;
+    component.coopPlayers = [{ connectionId: "b" }, { connectionId: "c" }] as any;
+    const shared = spyOn(coop.coopService, "shareGold");
+    component.playerX = 300;
+    component.playerY = 300;
+    component.playerGold = 0;
+    component.goldDrops = [{ x: 300, y: 300, amount: 10, bob: 0, life: 18, pickupDelay: 0 }];
+
+    component.updateGoldDrops(16);
+
+    // Ten coins across three heroes: three each, the leftover coin stays with
+    // the hero who picked the pile up.
+    expect(component.playerGold).toBe(4);
+    expect(shared).toHaveBeenCalledWith("A1:Cold Plains", 3);
+  });
+
+  it("pays the hero its cut when a neighbour picks up gold", () => {
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    component.playerGold = 0;
+    component.sanctuaryGold = 0;
+
+    coop.onCoopEvent({ type: "goldShared", amount: 7, from: "neighbour" });
+
+    expect(component.playerGold).toBe(7);
+    expect(component.sanctuaryGold).toBe(7);
+  });
+
   it("rolls the zone's floor loot on the host only", () => {
     const coop = component as any;
     coop.coopZone = "A1:Blood Moor";

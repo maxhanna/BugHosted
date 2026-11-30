@@ -1325,6 +1325,12 @@ const COOP_ROSTER_REFRESH_MS = 3000;
  * only a backstop for a lost message.
  */
 const COOP_FLOOR_LOOT_LIFE = 600;
+/**
+ * How close the hero has to step to a pile of gold for it to be swept up. Gold
+ * is the one thing on the floor that is taken by walking onto it; the name is
+ * still the handle a click can use from further away.
+ */
+const GOLD_AUTO_PICKUP_RADIUS = 38;
 // A hero that believes it shares a zone but whose join never landed (a hub
 // still connecting, a session dropped under it) rejoins on this beat instead of
 // standing alone in an area it thinks it has in common with someone else.
@@ -12785,11 +12791,32 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
 
   private collectGroundGold(drop: GoldDrop): void {
-    this.playerGold = Math.min(1_000_000_000, this.playerGold + drop.amount);
-    this.sanctuaryGold = Math.min(1_000_000_000, this.sanctuaryGold + drop.amount);
+    // Every hero standing in this area shares the pile: the amount is cut evenly
+    // and each of the others is paid its share over the hub, so the zone's purses
+    // grow together instead of the first hero to reach the coins taking them all.
+    const heroes = this.coopZone ? this.coopPlayers.length + 1 : 1;
+    const share = heroes > 1 ? Math.floor(drop.amount / heroes) : drop.amount;
+    // The remainder of an uneven cut stays with the hero who picked the pile up.
+    const taken = drop.amount - share * (heroes - 1);
+    this.playerGold = Math.min(1_000_000_000, this.playerGold + taken);
+    this.sanctuaryGold = Math.min(1_000_000_000, this.sanctuaryGold + taken);
+    if (heroes > 1 && share > 0 && this.coopZone) this.coopService.shareGold(this.coopZone, share);
     drop.life = 0;
     if (!this.coopIsHost && this.coopZone && drop.coopId) this.coopService.lootTaken(this.coopZone, drop.coopId);
-    this.floatingTexts.push({ x: drop.x, y: drop.y - 20, text: `+${drop.amount} gold`, color: "#ffd45e", life: 1.4 });
+    this.floatingTexts.push({
+      x: drop.x, y: drop.y - 20,
+      text: heroes > 1 ? `+${taken} gold (${heroes} heroes)` : `+${taken} gold`,
+      color: "#ffd45e", life: 1.4,
+    });
+    this.persistRunProgress(true);
+  }
+
+  /** A neighbour picked up a pile in this area, so this hero was paid its cut. */
+  private applySharedGold(amount: number): void {
+    if (!(amount > 0)) return;
+    this.playerGold = Math.min(1_000_000_000, this.playerGold + amount);
+    this.sanctuaryGold = Math.min(1_000_000_000, this.sanctuaryGold + amount);
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: `+${amount} gold (shared)`, color: "#ffd45e", life: 1.4 });
     this.persistRunProgress(true);
   }
 
@@ -29369,6 +29396,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       drop.bob += dt / 1000;
       drop.life -= dt / 1000;
       drop.pickupDelay = Math.max(0, drop.pickupDelay - dt / 1000);
+      // Gold is the one floor drop the hero does not have to name: stepping onto
+      // a pile sweeps it up (and pays the zone its shares).
+      if (drop.pickupDelay > 0 || drop.life <= 0) continue;
+      if (Math.hypot(drop.x - this.playerX, drop.y - this.playerY) > GOLD_AUTO_PICKUP_RADIUS) continue;
+      this.collectGroundGold(drop);
     }
     this.goldDrops = this.goldDrops.filter((drop) => drop.life > 0);
     this.pruneHoveredGroundPickup();
@@ -37790,6 +37822,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         break;
       case "lootDropped":
         this.coopApplyRemoteLoot([event.drop]);
+        break;
+      case "goldShared":
+        this.applySharedGold(event.amount);
         break;
       case "castShots":
         this.coopApplyCastShots(event.shots);

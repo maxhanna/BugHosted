@@ -350,6 +350,17 @@ namespace maxhanna.Server.Hubs
     }
 
     /// <summary>
+    /// Any player: a pile of gold was picked up in the zone. The hub forwards the
+    /// per-hero share so every hero standing here is paid the same cut.
+    /// </summary>
+    public async Task GoldShared(string zone, int amount)
+    {
+      if (amount <= 0) return;
+      if (!ConnectionZones.TryGetValue(Context.ConnectionId, out var myZone) || myZone != zone) return;
+      await Clients.OthersInGroup(GroupName(zone)).SendAsync("GoldShared", amount, Context.ConnectionId);
+    }
+
+    /// <summary>
     /// Any player: the missiles a cast launched, forwarded so the rest of the
     /// zone can watch them fly. They carry no damage; every client only
     /// replays the picture, so a shared cast can never hurt anything twice.

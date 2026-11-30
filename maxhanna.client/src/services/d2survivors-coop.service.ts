@@ -133,6 +133,8 @@ export type CoopEvent =
   | { type: 'lootRemoved'; itemIds: string[] }
   | { type: 'lootTaken'; itemId: string }
   | { type: 'lootDropped'; drop: CoopLootAdd }
+  /** A hero in the zone picked up gold, so this hero was paid its cut. */
+  | { type: 'goldShared'; amount: number; from: string }
   | { type: 'castShots'; from: string; shots: CoopCastShot[] };
 
 /**
@@ -203,6 +205,8 @@ export class D2SurvivorsCoopService implements OnDestroy {
         hub.on('LootTakenByGuest', (taken: { itemId: string }) =>
           this.events$.next({ type: 'lootTaken', itemId: taken.itemId }));
         hub.on('LootDroppedByGuest', (drop: CoopLootAdd) => this.events$.next({ type: 'lootDropped', drop }));
+        hub.on('GoldShared', (amount: number, from: string) =>
+          this.events$.next({ type: 'goldShared', amount, from }));
         hub.on('CastShots', (from: string, shots: CoopCastShot[]) =>
           this.events$.next({ type: 'castShots', from, shots }));
         hub.onreconnected(() => {
@@ -314,6 +318,11 @@ export class D2SurvivorsCoopService implements OnDestroy {
 
   lootDropped(zone: string, drop: CoopLootAdd): void {
     this.send('LootDropped', zone, drop);
+  }
+
+  /** Pays every other hero in the zone the share of a pile picked up here. */
+  shareGold(zone: string, amount: number): void {
+    this.send('GoldShared', zone, amount);
   }
 
   castShots(zone: string, shots: CoopCastShot[]): void {
