@@ -675,6 +675,12 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     this.isMenuPanelOpen = false;
     this.parentRef?.closeOverlay();
 
+    // Dreamcast has to be patched before its core asks for a WebGL2 context.
+    if (['flycast', 'naomi', 'dreamcast'].includes(String(core))) {
+      this.installFlycastWebglCompat();
+      this.installDreamcastBiosBridge();
+    }
+
     // 7) Clear existing game container
     const gameContainer = document.getElementById('game');
     if (gameContainer) {
@@ -3166,8 +3172,114 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     }
   }
 
+  /**
+   * EmulatorJS unpacks `EJS_biosUrl` into the wasm filesystem root, but Flycast
+   * asks RetroArch for `system/dc/` and finds the BIOS there (that folder also
+   * holds its VMU and NVRAM files). Staging dc_boot.bin and dc_flash.bin into
+   * /dc just before the core starts is what gets a Dreamcast booting at all.
+   */
+  private installDreamcastBiosBridge(): void {
+    const w = window as any;
+    if (w.__flycastBiosBridge) return;
+    w.__flycastBiosBridge = true;
+    const bridge = (emu: any) => {
+      if (!emu || typeof emu.startGame !== 'function' || emu.__flycastBiosBridged) return;
+      emu.__flycastBiosBridged = true;
+      const startGame = emu.startGame.bind(emu);
+      emu.startGame = async () => {
+        try {
+          const FS = emu.gameManager?.FS;
+          if (FS) {
+            if (!FS.analyzePath('/dc').exists) FS.mkdir('/dc');
+            for (const file of ['dc_boot.bin', 'dc_flash.bin']) {
+              if (FS.analyzePath('/' + file).exists && !FS.analyzePath('/dc/' + file).exists) {
+                FS.writeFile('/dc/' + file, FS.readFile('/' + file));
+              }
+            }
+            if (!FS.analyzePath('/dc/dc_boot.bin').exists) {
+              console.warn('%c[EMU] flycast: the BIOS pack had no dc_boot.bin', 'color:#fa4');
+            }
+          }
+        } catch (error) {
+          console.warn('[EMU] flycast: could not stage the Dreamcast BIOS', error);
+        }
+        return startGame();
+      };
+    };
+    // loader.js assigns window.EJS_emulator the moment the runtime is up, which
+    // can be a single frame before startGame() when the core is already cached,
+    // so hook the assignment instead of polling for it.
+    let current = w.EJS_emulator;
+    try {
+      Object.defineProperty(w, 'EJS_emulator', {
+        configurable: true,
+        get: () => current,
+        set: (value: any) => { current = value; bridge(value); },
+      });
+    } catch {
+      window.setTimeout(() => bridge(w.EJS_emulator), 1000);
+    }
+    bridge(current);
+  }
+
   /** Cores EmulatorJS always runs with WebGL2, whatever their core report says. */
   private readonly webgl2OnlyCores = ['ppsspp', 'azahar', 'flycast'];
+
+  /**
+   * Flycast's WebGL2 build needs three page-side patches installed before the
+   * core starts (they ship with flycast-wasm, the Dreamcast core this app
+   * hosts):
+   *  1. report "OpenGL ES 3.0" for GL_VERSION, because the core reads garbage
+   *     before the context is warm and picks desktop GL3 shaders;
+   *  2. swallow GL_INVALID_ENUM, which WebGL2 raises for FBO calls RetroArch
+   *     makes on desktop GL and then treats as a fatal video init error;
+   *  3. skip texParameteri/f on an unbound texture, which WebGL2 rejects.
+   * Without them RetroArch logs "GL: Invalid enum.", aborts with "Cannot open
+   * video driver" and EmulatorJS keeps going with no core loaded, so the first
+   * frame dies as "RuntimeError: null function or function signature mismatch".
+   */
+  private installFlycastWebglCompat(): void {
+    const w = window as any;
+    if (w.__flycastWebglPatched) return;
+    w.__flycastWebglPatched = true;
+    const proto = HTMLCanvasElement.prototype as any;
+    const getContext = proto.getContext;
+    proto.getContext = function (this: HTMLCanvasElement, type: string, attrs?: any) {
+      const ctx = getContext.call(this, type, attrs);
+      if (!ctx || (type !== 'webgl2' && type !== 'experimental-webgl2') || ctx.__flycastPatched) return ctx;
+      ctx.__flycastPatched = true;
+      const getParameter = ctx.getParameter.bind(ctx);
+      ctx.getParameter = (pname: number) => {
+        if (pname === 0x1f02 || pname === ctx.VERSION) return 'OpenGL ES 3.0 WebGL 2.0';
+        if (pname === 0x8b8c || pname === ctx.SHADING_LANGUAGE_VERSION) return 'OpenGL ES GLSL ES 3.00';
+        return getParameter(pname);
+      };
+      const getError = ctx.getError.bind(ctx);
+      ctx.getError = () => {
+        let err = getError();
+        while (err === 0x500) err = getError();
+        return err;
+      };
+      const bindings: Record<number, number> = {};
+      bindings[ctx.TEXTURE_2D] = ctx.TEXTURE_BINDING_2D;
+      bindings[ctx.TEXTURE_CUBE_MAP] = ctx.TEXTURE_BINDING_CUBE_MAP;
+      if (ctx.TEXTURE_3D) bindings[ctx.TEXTURE_3D] = ctx.TEXTURE_BINDING_3D;
+      if (ctx.TEXTURE_2D_ARRAY) bindings[ctx.TEXTURE_2D_ARRAY] = ctx.TEXTURE_BINDING_2D_ARRAY;
+      const texParameteri = ctx.texParameteri.bind(ctx);
+      ctx.texParameteri = (target: number, pname: number, param: any) => {
+        const bound = bindings[target];
+        if (bound && !getParameter(bound)) return;
+        return texParameteri(target, pname, param);
+      };
+      const texParameterf = ctx.texParameterf.bind(ctx);
+      ctx.texParameterf = (target: number, pname: number, param: any) => {
+        const bound = bindings[target];
+        if (bound && !getParameter(bound)) return;
+        return texParameterf(target, pname, param);
+      };
+      console.log('%c[EMU] flycast: patched the WebGL2 context for the Dreamcast core', 'color:#4af');
+    };
+  }
 
   /**
    * The core archive EmulatorJS will request for this core, or null when this
