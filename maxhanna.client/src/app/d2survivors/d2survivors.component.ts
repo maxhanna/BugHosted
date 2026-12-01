@@ -10799,7 +10799,7 @@ private withinPortalEntry(portalX: number, portalY: number, tone: "act" | "zone"
       && !this.clickGroundTarget
       && !this.isPlayerMoving;
   }
-get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string }> {
+get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string; source: GoldDrop | PotionDrop | ItemDrop }> {
     if (this.menuOwnsScreen) return [];
     if (!this.altLootLabelsHeld || !this.runActive || this.activeTab !== "run") return [];
     const canvas = this.arenaRef?.nativeElement;
@@ -10807,13 +10807,14 @@ get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string
     if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return [];
     const scaleX = rect.width / canvas.width;
     const scaleY = rect.height / canvas.height;
-    const labels: Array<{ text: string; x: number; y: number; rarity?: string }> = [];
-    const add = (x: number, y: number, artHeight: number, text: string, rarity?: string): void => {
-      const point = this.projectArenaPoint(x, y);
+    const labels: Array<{ text: string; x: number; y: number; rarity?: string; source: GoldDrop | PotionDrop | ItemDrop }> = [];
+    const add = (source: GoldDrop | PotionDrop | ItemDrop, artHeight: number, text: string, rarity?: string): void => {
+      const point = this.projectArenaPoint(source.x, source.y);
       if (point.x < 0 || point.y < 0 || point.x > canvas.width || point.y > canvas.height) return;
       labels.push({
         text,
         rarity,
+        source,
         x: point.x * scaleX,
         y: Math.max(12, point.y * scaleY - artHeight * this.worldZoom * scaleY - 4),
       });
@@ -10821,16 +10822,23 @@ get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string
     for (const drop of this.potionDrops) {
       if (drop.collected) continue;
       const size = D2_LOOT_ART_SIZE[this.potionLootArtKey(drop.kind)];
-      add(drop.x, drop.y, size.height, this.potionName(drop.kind));
+      add(drop, size.height, this.potionName(drop.kind));
     }
     for (const drop of this.goldDrops) {
-      add(drop.x, drop.y, D2_LOOT_ART_SIZE.gold.height, `${drop.amount.toLocaleString()} Gold`);
+      add(drop, D2_LOOT_ART_SIZE.gold.height, `${drop.amount.toLocaleString()} Gold`);
     }
     for (const drop of this.itemDrops) {
       const image = this.itemDropImage(drop.item);
-      add(drop.x, drop.y, image.naturalHeight || 14, drop.item.name, drop.item.rarity);
+      add(drop, image.naturalHeight || 14, drop.item.name, drop.item.rarity);
     }
     return labels;
+  }
+  /**
+   * True for the ALT label naming the drop under the cursor, so holding ALT keeps
+   * the border and name colour the hovered name wears on its own.
+   */
+  isHoveredLootLabel(label: { source: GoldDrop | PotionDrop | ItemDrop }): boolean {
+    return !!this.hoveredGroundPickup && this.hoveredGroundPickup.source === label.source;
   }
 get actPortalLead(): string {
     const nextAct = CAMPAIGN_ACTS[this.currentAct];

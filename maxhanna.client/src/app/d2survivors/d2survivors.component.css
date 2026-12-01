@@ -1291,8 +1291,11 @@
   pointer-events: auto;
   cursor: pointer;
 }
+/* The name under the cursor lights up either way: as the grab handle when no
+   ALT list is up, and as the matching ALT label when one is. */
 .d2s-ground-pickup-label.grab:hover,
-.d2s-ground-pickup-label.grab:active {
+.d2s-ground-pickup-label.grab:active,
+.d2s-ground-pickup-label.hovered {
   border-color: #d8b46a;
   /* The rarity hue survives the hover: only labels without one brighten. */
   color: var(--loot-name-color, #fff3d0);

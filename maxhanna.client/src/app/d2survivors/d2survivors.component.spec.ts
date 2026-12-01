@@ -15597,6 +15597,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     ]);
   });
 
+  it("marks the ALT label the cursor is over with the same hover highlight", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    (component as any).worldZoom = 1;
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const canvas = {
+      width: 500,
+      height: 500,
+      focus: () => undefined,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+    } as any;
+    (component as any).arenaRef = { nativeElement: canvas };
+    spyOn(component as any, "itemDropImage").and.returnValue({ naturalHeight: 28 } as HTMLImageElement);
+    const ring = { x: 160, y: 200, item: { name: "Ring of Testing", rarity: "magic" } as any, bob: 0, life: 20, pickupDelay: 0, notifiedFull: false };
+    const amulet = { x: 220, y: 200, item: { name: "Amulet of Testing", rarity: "rare" } as any, bob: 0, life: 20, pickupDelay: 0, notifiedFull: false };
+    component.itemDrops = [ring, amulet];
+    component.altLootLabelsHeld = true;
+    const labels = component.altLootLabels;
+    expect(labels.map((label) => label.text)).toEqual(["Ring of Testing", "Amulet of Testing"]);
+
+    // The cursor is over nothing: every ALT name stays plain.
+    expect(labels.filter((label) => component.isHoveredLootLabel(label))).toEqual([]);
+
+    // The cursor is over the ring: exactly its name takes the hover treatment,
+    // the same border and colour the grab label shows when no ALT list is up.
+    component.hoveredGroundPickup = {
+      text: "Ring of Testing", x: 0, y: 0, height: 28, radius: 18, rarity: "magic", source: ring,
+    };
+    expect(labels.filter((label) => component.isHoveredLootLabel(label)).map((label) => label.text))
+      .toEqual(["Ring of Testing"]);
+
+    // Hovering the other drop moves the mark with the cursor.
+    component.hoveredGroundPickup = {
+      text: "Amulet of Testing", x: 0, y: 0, height: 28, radius: 18, rarity: "rare", source: amulet,
+    };
+    expect(labels.filter((label) => component.isHoveredLootLabel(label)).map((label) => label.text))
+      .toEqual(["Amulet of Testing"]);
+  });
+
   it("keeps the ALT floor labels off the arena while a menu owns the screen", () => {
     component.activeTab = "run";
     component.runActive = true;

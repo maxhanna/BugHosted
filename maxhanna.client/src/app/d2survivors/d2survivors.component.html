@@ -414,6 +414,7 @@
         [class.rare]="label.rarity === 'rare'"
         [class.unique]="label.rarity === 'unique'"
         [class.set]="label.rarity === 'set'"
+        [class.hovered]="isHoveredLootLabel(label)"
         [style.left.px]="label.x" [style.top.px]="label.y" aria-hidden="true">{{ label.text }}</div>
       <div class="d2s-act-portal-tooltip"
         *ngIf="(actPortalOpen || zonePortalOpen) && hoveredPortal as portal"
