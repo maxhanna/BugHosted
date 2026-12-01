@@ -19130,7 +19130,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(placed).toHaveSize(2);
     expect(placed[0].left).toBeCloseTo(10 + 40 * holes[0].left / 100, 5);
     expect(placed[0].top).toBeCloseTo(10 + 30 * holes[0].top / 100, 5);
-    expect(placed[0].size).toBe(9);
+    expect("size" in placed[0]).toBe(false);
     expect(placed[1].left).toBeGreaterThan(placed[0].left);
   });
 

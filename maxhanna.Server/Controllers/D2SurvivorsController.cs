@@ -35,6 +35,12 @@ namespace maxhanna.Server.Controllers
       public int UserId { get; set; }
       public string CharacterName { get; set; } = "";
       public string ClassId { get; set; } = "";
+      /// <summary>
+      /// The title the hero earned by beating a difficulty ("Slayer", "Champion",
+      /// "Matriarch"/"Patriarch"), read from their roster entry. Empty until they
+      /// finish one.
+      /// </summary>
+      public string Title { get; set; } = "";
       public string Username { get; set; } = "Anonymous";
       public int Score { get; set; }
       public int TimeSeconds { get; set; }

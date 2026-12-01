@@ -8,6 +8,12 @@ export interface D2LeaderboardEntry {
   characterName: string;
   classId: string;
   username: string;
+  /**
+   * The title the hero earned by beating a difficulty ("Slayer", "Champion",
+   * "Matriarch"/"Patriarch"), as the roster stores it. Empty for a hero who has
+   * not finished one yet.
+   */
+  title?: string;
   score: number;
   timeSeconds: number;
   kills: number;

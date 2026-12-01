@@ -76,10 +76,10 @@
                       [style.left.px]="i * leaderboardSlotWidth"
                       (mouseenter)="onLeaderboardHeroEnter(hero, i)" (focus)="onLeaderboardHeroEnter(hero, i)"
                       (mouseleave)="onLeaderboardHeroLeave(hero)" (blur)="onLeaderboardHeroLeave(hero)"
-                      [attr.aria-label]="hero.characterName + ', ' + hero.username + ' ' + (hero.classId | titlecase) + ', level ' + hero.level + ', score ' + hero.score">
+                      [attr.aria-label]="(hero.title ? hero.title + ' ' : '') + hero.characterName + ', ' + hero.username + ' ' + classDisplayName(hero.classId) + ', level ' + hero.level + ', score ' + hero.score">
                       <span class="d2s-hero-lineup-rank">{{ (i + 1).toString().padStart(2, '0') }}</span>
-                      <span class="d2s-hero-lineup-name">{{ hero.characterName }}</span>
-                      <span class="d2s-hero-lineup-meta">{{ hero.username }} · {{ hero.classId | titlecase }}</span>
+                      <span class="d2s-hero-lineup-name">{{ hero.title ? hero.title + ' ' : '' }}{{ hero.characterName }}</span>
+                      <span class="d2s-hero-lineup-meta">{{ hero.username }} - {{ classDisplayName(hero.classId) }}</span>
                     </button>
                     </div>
                   </div>
@@ -767,8 +767,7 @@
               <ng-container *ngIf="hoveredEquipmentSlot === slot.slot">
                 <i *ngFor="let hole of equipmentSocketHoles; let holeIndex = index" class="d2s-socket-hole equipment"
                   [class.filled]="!!socketedArt(getEquipmentItem(slot.slot), holeIndex)"
-                  [style.left.px]="hole.left" [style.top.px]="hole.top"
-                  [style.width.px]="hole.size" [style.height.px]="hole.size" aria-hidden="true">
+                  [style.left.px]="hole.left" [style.top.px]="hole.top" aria-hidden="true">
                   <img *ngIf="socketedArt(getEquipmentItem(slot.slot), holeIndex) as socketArt"
                     class="d2s-socket-hole-art" [src]="socketArt" alt="" draggable="false" />
                 </i>

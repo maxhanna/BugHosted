@@ -124,19 +124,22 @@ def outside_cells(covered: bytearray, walls: set[int], width: int, height: int) 
     return outside
 
 
-def fill_ground_holes(layers: list[tristram.Layer], width: int, height: int) -> int:
+def fill_ground_holes(layers: list[tristram.Layer], width: int, height: int,
+                      pave_outside: bool = False) -> int:
     """Pave the void cells a preset leaves *inside* its rooms.
 
     Returns the number of cells filled.  A layer keeps one floor tile per world
     (its most common one), so the filler matches the room floor the preset
     painted around it.  The black rock beyond the rooms is left alone: that is
     the area's edge, and collision keeps the hero off it, so paving it turned
-    every catacomb level into one flat sheet of repeated tiles.
+    every catacomb level into one flat sheet of repeated tiles.  ``pave_outside``
+    is for a level whose rooms leave black cells *inside* the grid as well, where
+    an unpaved cell would be a block the hero can see nothing in.
     """
     count = max(len(layer.cells) for layer in layers)
     covered = floor_cells(layers, count)
     walls = wall_cells(layers, count)
-    outside = outside_cells(covered, walls, width, height)
+    outside = outside_cells(covered, walls, width, height) if not pave_outside else bytearray(count)
     filled = 0
     pave_blank = True
     for layer in layers:
@@ -198,6 +201,18 @@ class WorldSpec:
     #: Moor - and they are what makes one area read as itself instead of as
     #: another square of the same wilderness.
     overlays: tuple[tuple[str, int, int], ...] = ()
+    #: Grid step between chunks, when it is smaller than the chunk itself.  A
+    #: preset's ``LvlPrest`` ``SizeX``/``SizeY`` is that step and is one cell
+    #: short of the DS1, so neighbouring rooms share their boundary cells and the
+    #: walls meet in one line (the sewers are 13x13 rooms laid on a 12x12 grid).
+    #: ``None`` steps by the chunk's own size, which is what every open preset
+    #: wants.
+    step: int | None = None
+    #: Pave the void cells that reach the grid's edge too, not just the ones
+    #: fenced in by the rooms.  A sewers preset leaves its chambers' backfill
+    #: open, and that backfill runs out to the level's edge: unpaved it is black,
+    #: blocked ground the hero walks into and cannot see.
+    pave_outside: bool = False
     #: Build the mask out of the wall art instead of whole cells: every upper
     #: wall's drawn pixels inside its own cell, stamped from the sprites the wall
     #: atlas packs, with no share-of-the-cell threshold and no body margin (the
@@ -302,10 +317,10 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("Lut Gholein", "a2-lut-gholein", 2,
               ("global/tiles/act2/town/lutn.ds1",), 1, 1),
     WorldSpec("Sewers", "a2-sewers", 2,
-              ds1("act2/sewer", "sewnsew", "sewnsew2", "sewnsewtheme",
-                  "sewnsew2", "sewnsew", "sewnsewtheme",
-                  "sewnsew", "sewnsew2", "sewnsewtheme"), 3, 3,
-              wall_footprint=True),
+              ds1("act2/sewer", "sewnsew", "sewsew", "sewsw",
+                  "sewnse", "sewnsewtheme", "sewnsw",
+                  "sewne", "sewnew2", "sewnw2"), 3, 3,
+              step=12, pave_outside=True, wall_footprint=True),
     # Rocky Waste is open dune country ringed by the mesa cliffs that close the
     # real area off: border pieces on the rim, open sand, boulder fields and a
     # bone field inside, with one of the ancient heads standing in the dunes.
@@ -700,15 +715,17 @@ def assemble(spec: WorldSpec, source: Path) -> tuple[tristram.Scene, dict[tuple[
             raise SystemExit(
                 f"{relative} is {scene.width}x{scene.height}; every chunk in {spec.area} "
                 f"must be {chunk_width}x{chunk_height}")
-        grid.append((scene, (index % spec.columns) * chunk_width,
-                     (index // spec.columns) * chunk_height, False))
+        step_x = spec.step or chunk_width
+        step_y = spec.step or chunk_height
+        grid.append((scene, (index % spec.columns) * step_x,
+                     (index // spec.columns) * step_y, False))
 
-    width = chunk_width * spec.columns
-    height = chunk_height * spec.rows
+    width = step_x * (spec.columns - 1) + chunk_width
+    height = step_y * (spec.rows - 1) + chunk_height
     for relative, column, row in spec.overlays:
         scene = load_chunk_tiles(source, relative, catalogue)
-        offset_x = column * chunk_width
-        offset_y = row * chunk_height
+        offset_x = column * step_x
+        offset_y = row * step_y
         if offset_x + scene.width > width or offset_y + scene.height > height:
             raise SystemExit(f"{relative} does not fit in {spec.area} at "
                              f"column {column} row {row}")
@@ -752,7 +769,7 @@ def assemble(spec: WorldSpec, source: Path) -> tuple[tristram.Scene, dict[tuple[
     shadow_cells, _ = copy_layer("shadow", 0, False)
     layers.append(tristram.Layer("shadow", tuple(shadow_cells), None))
 
-    void_cells = fill_ground_holes(layers, width, height)
+    void_cells = fill_ground_holes(layers, width, height, spec.pave_outside)
     scene = tristram.Scene(width, height, layers, [], max(0, spec.act - 1))
     return scene, catalogue, void_cells
 
@@ -1469,6 +1486,31 @@ def seal_exits(scene: tristram.Scene, collision: Image.Image) -> list[dict[str, 
     return seals
 
 
+def drawn_wall_collision(layout: dict, atlas: Image.Image) -> Image.Image:
+    """Solid exactly where the upper walls the client draws have pixels.
+
+    A wall sprite leans away from its cell over the floor behind it, so a mask
+    clipped to the cell lands beside the art on open, thinly-walled terrain: the
+    hero is stopped on grass and walks through the rock.  Stamping the packed
+    strips at their placements instead makes the picture the authority - the hero
+    can only be stopped by, and so always sees, the wall in the way.
+    """
+    mask = Image.new("L", (layout["imageWidth"], layout["imageHeight"]), 0)
+    for instance in layout["instances"]:
+        strip = atlas.crop((instance["sx"], instance["sy"],
+                            instance["sx"] + instance["w"],
+                            instance["sy"] + instance["h"]))
+        drawn = strip.getchannel("A").point(
+            lambda alpha: 255 if alpha > WALL_ART_ALPHA else 0)
+        if drawn.getbbox() is None:
+            continue
+        # The hero's body stops this far short of the art, so it never clips in.
+        if WALL_BODY_MARGIN:
+            drawn = drawn.filter(ImageFilter.MaxFilter(2 * WALL_BODY_MARGIN + 1))
+        mask.paste(Image.new("L", drawn.size, 255), (instance["x"], instance["y"]), drawn)
+    return mask
+
+
 def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     palette = load_palette(source, spec.act)
     scene, catalogue, void_cells = assemble(spec, source)
@@ -1489,6 +1531,14 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         art = wall_footprint_collision(scene, catalogue, palette)
         collision = ImageChops.lighter(art, floor_void_mask(scene))
         audit_floor_collision(art, collision, scene)
+    elif is_open_ground(spec):
+        # Open terrain is scattered props, not built walls: a fence rail or a rock
+        # lip covers a sliver of one cell but is drawn a little off it, so a
+        # cell-shaped stamp put most of the block on grass the picture leaves
+        # empty - in play, walls you cannot see.  Open areas therefore take their
+        # mask from the very strips the client draws.
+        art = drawn_wall_collision(layout, walls)
+        collision = ImageChops.lighter(art, floor_void_mask(scene))
     else:
         collision = export_collision(
             scene, catalogue, palette,

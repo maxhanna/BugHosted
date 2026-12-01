@@ -30240,7 +30240,7 @@ private drawFistOfTheHeavensArt(
   hoveredItem: D2InventoryItem | null = null;
   hoveredSlotIndex: number | null = null;
   hoveredEquipmentSlot: PaperdollSlot | null = null;
-equipmentSocketHoles: Array<{ left: number; top: number; size: number }> = [];
+equipmentSocketHoles: Array<{ left: number; top: number }> = [];
   itemPreviewX = 0;
   itemPreviewY = 0;
   itemPreviewLeft = false;
@@ -30881,7 +30881,7 @@ trackShopOffer(_index: number, offer: { item: D2InventoryItem }): string {
     this.equipmentSocketHoles = this.measureEquipmentSocketHoles(slot);
     this.moveItemPreviewTo(event.clientX, event.clientY);
   }
-private measureEquipmentSocketHoles(slot: PaperdollSlot): Array<{ left: number; top: number; size: number }> {
+private measureEquipmentSocketHoles(slot: PaperdollSlot): Array<{ left: number; top: number }> {
     const holes = this.socketHoles(this.equipment[slot]);
     if (!holes.length || typeof document === "undefined") return [];
     const holder = document.querySelector<HTMLElement>(`.d2s-equipment-slot[data-equipment-slot="${slot}"]`);
@@ -30895,12 +30895,14 @@ private placeEquipmentSocketHoles(
     holes: ReadonlyArray<{ left: number; top: number }>,
     art: { left: number; top: number; width: number; height: number },
     holder: { left: number; top: number },
-  ): Array<{ left: number; top: number; size: number }> {
-    const size = Math.max(7, Math.min(20, Math.round(Math.min(art.width, art.height) * 0.3)));
+  ): Array<{ left: number; top: number }> {
+    // Only the position depends on the worn art's box.  The hole is the same
+    // element the inventory draws over a carried item, so its size comes from
+    // the shared socket rule instead of a second scale: sizing it off the art
+    // made a worn socket a fraction of the one the same item shows in the bag.
     return holes.map((hole) => ({
       left: art.left - holder.left + art.width * hole.left / 100,
       top: art.top - holder.top + art.height * hole.top / 100,
-      size,
     }));
   }
   onItemPreviewMove(event: MouseEvent): void {

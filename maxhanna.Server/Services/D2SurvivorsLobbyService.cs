@@ -108,6 +108,7 @@ namespace maxhanna.Server.Services
             UserId = userId,
             CharacterName = name,
             ClassId = classId,
+            Title = ReadText(character, "title"),
             Username = username,
             Score = tally.Score,
             TimeSeconds = tally.TimeSeconds,

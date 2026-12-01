@@ -3179,7 +3179,8 @@
   filter: drop-shadow(0 0 1px #000000cc);
 }
 @media (max-width: 620px) {
-  .d2s-inv { --d2s-socket-width: 11px; --d2s-socket-height: 9px; }
+  .d2s-inv,
+  .d2s-equipment-slot { --d2s-socket-width: 11px; --d2s-socket-height: 9px; }
 }
 .d2s-inv-name { display: none; }
 .d2s-inv-slot.selected {
