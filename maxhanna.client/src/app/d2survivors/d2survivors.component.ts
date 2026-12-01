@@ -27,7 +27,7 @@ import { D2_CLASS_SKILL_TREES, D2SkillCastType, D2SkillDefinition, D2SkillVisual
 import { PALADIN_AURA_ART } from "./d2-paladin-auras.generated";
 import { ARMOR_AURA_ART } from "./d2-armor-auras.generated";
 import { BONE_ARMOR_ART } from "./d2-bone-armor.generated";
-import { ENERGY_SHIELD_ART } from "./d2-energy-shield.generated";
+import { ENERGY_SHIELD_ART, ENERGY_SHIELD_HIT_ART } from "./d2-energy-shield.generated";
 import { BONE_WALL_ART } from "./d2-bone-wall.generated";
 import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
@@ -77,6 +77,7 @@ import { socketCapacityForBase } from "./d2-socket-caps";
 import { d2BaseRequirements, d2WeaponHands, d2WeaponType } from "./d2-base-requirements.generated";
 import { D2_WAYPOINT_ACT_ICONS, D2_WAYPOINT_ART } from "./d2-waypoint-art.generated";
 import { D2_WAYPOINT_BASES, D2WaypointBase } from "./d2-waypoint-bases.generated";
+import { D2_TOWN_WAYPOINTS, D2TownWaypoint } from "./d2-town-waypoints.generated";
 import type { D2RunewordTableEntry } from "./d2-runeword-table";
 import { getD2BaseItemFootprint, getD2EquipmentTypeFootprint } from "./d2-item-footprints";
 import { eligibleAffixes, itemAffixTypes, rollAffix, type D2Affix, type D2ItemProc, type D2ItemProcTrigger } from "./d2-item-affixes";
@@ -1299,8 +1300,9 @@ const SOCKETED_BASE_CHANCE = 0.35;
 const SOCKETED_BASE_DROP_INTERVAL = 4;
 const PORTAL_FRAME_SECONDS = 0.09;
 const PORTAL_ART_WORLD_SCALE = 0.64;
-const PORTAL_ENTRY_RADIUS = 30;
-const PORTAL_CLICK_TRAVEL_RADIUS = 120;
+// How close the hero has to stand before a click on a portal takes them
+// through it. Walking into the doorway itself does nothing.
+const PORTAL_ENTRY_REACH = 60;
 const PORTAL_OPEN_DISTANCE = 54;
 const PORTAL_CHEST_CLEARANCE = 80;
 const MISSILE_TRAIL_CEL_LIMIT = 140;
@@ -2188,7 +2190,6 @@ const WAYPOINT_ART_BY_ACT: Readonly<Record<number, string>> = {
   7: "a2-wm",
   8: "a1-wn",
 };
-const WAYPOINT_SPRITE_WIDTH = 132;
 const WAYPOINT_SPAWN_OFFSET = 120;
 const WAYPOINT_ART_BY_AREA: Readonly<Record<string, string>> = {
   "Rogue Encampment": "a1-wn",
@@ -2277,7 +2278,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   deathMauler: "assets/d2survivors/enemies/animated/death-mauler.png?v=2",
   wendigo: "assets/d2survivors/enemies/animated/wendigo.png?v=2",
   andariel: "assets/d2survivors/enemies/animated/andariel.png?v=3",
-  duriel: "assets/d2survivors/enemies/animated/duriel.png?v=4",
+  duriel: "assets/d2survivors/enemies/animated/duriel.png?v=5",
   mephisto: "assets/d2survivors/enemies/animated/mephisto.png?v=3",
   diablo: "assets/d2survivors/enemies/animated/diablo.png?v=3",
   baalsMinion: "assets/d2survivors/enemies/animated/baals-minion.png?v=3",
@@ -3268,6 +3269,12 @@ private enchantRemaining = 0;
 private energyShieldRemaining = 0;
   private readonly energyShieldSheet = new Image();
   private energyShieldSheetRequested = false;
+  private readonly energyShieldHitSheet = new Image();
+  private energyShieldHitSheetRequested = false;
+  // overlay.txt's energyshieldhit rows play once when the shield takes a blow.
+  private energyShieldHitRemaining = 0;
+  // The row in play: 0 cracks on the hero's right, then clockwise.
+  private energyShieldHitDirection = 0;
   private energyShieldAbsorbPercent = 0;
 private cycloneArmorAbsorptionRemaining = 0;
 private novaRingHits: Array<{
@@ -3394,8 +3401,6 @@ private detourSearchesLeft = 0;
   actTime = 0;
   actTransitionReady = false;
   actPortalOpen = false;
-hoveredPortal: { title: string; lines: string[]; x: number; y: number; tone: "act" | "zone" } | null = null;
-hoveredWaypoint: { x: number; y: number } | null = null;
 minimapOpen = false;
 private minimapFog = new Map<string, Set<number>>();
   private minimapRevealAt: { key: string; x: number; y: number } | null = null;
@@ -3406,7 +3411,6 @@ private minimapFog = new Map<string, Set<number>>();
     canvas: HTMLCanvasElement;
     painted: Set<number>;
   } | null = null;
-private clickedPortalTone: "act" | "zone" | null = null;
   private actPortalX = 0;
   private actPortalY = 0;
 zonePortalOpen = false;
@@ -4116,6 +4120,11 @@ private classPreviewResizeObserver?: ResizeObserver;
   private lobbySession?: { userId: number; token: string; username: string };
   private lobbyRunId = "";
   private lastRecordedRunId = "";
+  // One finished run is recorded once. The lobby restores a dead
+  // snapshot repeatedly, and every restore used to hand the run a fresh
+  // id, so the run-id guard below let the same death be announced again
+  // and again in the lobby chat.
+  private runRecorded = false;
   private runKillCount = 0;
   private lastLeaderboardRefreshAt = 0;
   private lobbyHeroCache: D2LeaderboardEntry[] = [];
@@ -4307,15 +4316,45 @@ get currentWaypointArtKey(): string | null {
 private currentWaypointBase(): D2WaypointBase | null {
     return D2_WAYPOINT_BASES[this.currentAct] ?? null;
   }
+/** The pad a town's own map paints, which the stone then stands on. */
+  private townWaypoint(): D2TownWaypoint | null {
+    return D2_TOWN_WAYPOINTS[this.currentArea?.name ?? ""] ?? null;
+  }
+/** Screen pixels per pixel of the area's exported ground image. */
+  private campaignGroundScale(): number {
+    return CAMPAIGN_TILE_WORLD_SIZE * this.worldZoom * CAMPAIGN_TILE_RENDER_SCALE
+      * Math.SQRT2 * (this.projectionDpr || 1) / CAMPAIGN_WORLD_TILE_WIDTH;
+  }
 private waypointBaseBox(
     point: { x: number; y: number } | null,
     base: D2WaypointBase | null = this.currentWaypointBase(),
   ): { left: number; top: number; width: number; height: number } | null {
     if (!point || !base) return null;
+    // A town's map already paints the pad under its waypoint; laying this act's
+    // own cut pad over it would stand two pads where the town has one.
+    if (this.townWaypoint()) return null;
     const ground = this.projectArenaPoint(point.x, point.y);
-    const width = base.tiles * CAMPAIGN_TILE_WORLD_SIZE * this.worldZoom * 0.7071 * (this.projectionDpr || 1);
-    const height = width * base.height / base.width;
+    // The pad art is cut at the ground image's own resolution, so it is drawn
+    // a pixel to a pixel with the map it stands on.
+    const scale = this.campaignGroundScale();
+    const width = base.width * scale;
+    const height = base.height * scale;
     return { left: ground.x - width / 2, top: ground.y - height / 2, width, height };
+  }
+/** The footprint of the pad a town's map paints, for clicking the stone through. */
+  private townWaypointPadBox(
+    stone: { left: number; top: number; width: number; height: number; scale: number } | null,
+  ): { left: number; top: number; width: number; height: number } | null {
+    if (!stone || !this.townWaypoint()) return null;
+    // Every town's pad covers two tiles of map; the stone is planted on its middle.
+    const width = 2 * CAMPAIGN_WORLD_TILE_WIDTH * this.campaignGroundScale();
+    const height = width / 2;
+    return {
+      left: stone.left + stone.width / 2 - width / 2,
+      top: stone.top + stone.height - height,
+      width,
+      height,
+    };
   }
 private drawWaypointBase(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
     const base = this.currentWaypointBase();
@@ -4356,6 +4395,16 @@ private waypointAnchor: { key: string; x: number; y: number } | null = null;
     const key = entry ? entry.slug : `area:${this.currentArea?.name ?? ""}`;
     if (this.waypointAnchor?.key === key) {
       return { x: this.waypointAnchor.x, y: this.waypointAnchor.y };
+    }
+    // A town's map already paints its waypoint, so the stone belongs on that
+    // pad instead of a couple of tiles off the cell the hero walks in at.
+    const town = this.townWaypoint();
+    if (town) {
+      const placed = this.campaignImagePointToWorld(town.x, town.y);
+      if (placed) {
+        this.waypointAnchor = { key, x: placed.x, y: placed.y };
+        return { x: placed.x, y: placed.y };
+      }
     }
     if (!entry) {
       const camera = this.playerWorldPosition();
@@ -4403,7 +4452,7 @@ private waypointSpriteBox(
   ): { left: number; top: number; width: number; height: number; scale: number } | null {
     if (!point || !art) return null;
     const ground = this.projectArenaPoint(point.x, point.y);
-    const scale = WAYPOINT_SPRITE_WIDTH / art.cellWidth * (this.projectionDpr || 1);
+    const scale = this.campaignGroundScale();
     const width = art.cellWidth * scale;
     const height = art.cellHeight * scale;
     return { left: ground.x - width / 2, top: ground.y - height, width, height, scale };
@@ -4412,7 +4461,7 @@ private waypointHitBox(
     point: { x: number; y: number } | null,
   ): { left: number; top: number; width: number; height: number } | null {
     const stone = this.waypointSpriteBox(point);
-    const pad = this.waypointBaseBox(point);
+    const pad = this.waypointBaseBox(point) ?? this.townWaypointPadBox(stone);
     if (!stone) return pad;
     if (!pad) return stone;
     const left = Math.min(stone.left, pad.left);
@@ -4429,26 +4478,6 @@ private waypointHitBox(
     const pad = 10 * (this.projectionDpr || 1);
     return screen.x >= box.left - pad && screen.x <= box.left + box.width + pad
       && screen.y >= box.top - pad && screen.y <= box.top + box.height + pad;
-  }
-private updateHoveredWaypoint(event: PointerEvent): void {
-    this.hoveredWaypoint = null;
-    if (!this.runActive || this.activeTab !== "run" || this.menuOwnsScreen || this.waypointPanelOpen) return;
-    const canvas = this.arenaRef?.nativeElement;
-    const rect = canvas?.getBoundingClientRect();
-    if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return;
-    const box = this.waypointHitBox(this.currentWaypointPoint());
-    if (!box) return;
-    const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
-    const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
-    if (pointerX < box.left || pointerX > box.left + box.width
-      || pointerY < box.top || pointerY > box.top + box.height) {
-      return;
-    }
-    const wrapRect = (canvas.parentElement ?? canvas).getBoundingClientRect();
-    const halfWidth = 80;
-    const x = Math.min(Math.max(halfWidth, event.clientX - rect.left), Math.max(halfWidth, wrapRect.width - halfWidth));
-    const y = Math.min(Math.max(30, box.top - 16), Math.max(30, wrapRect.height - 24));
-    this.hoveredWaypoint = { x, y };
   }
 private beginWaypointApproach(): void {
     const stone = this.currentWaypointPoint();
@@ -4744,7 +4773,7 @@ private openZonePortal(areaIndex: number): void {
     this.floatingTexts.push({
       x: this.playerX,
       y: this.playerY - 48,
-      text: "A BLUE PORTAL OPENS · STEP THROUGH IT",
+      text: "A BLUE PORTAL OPENS · CLICK IT TO ENTER",
       color: "#8fd0ff",
       life: 2.8,
     });
@@ -4756,7 +4785,6 @@ private crossZonePortal(): void {
     const area = areas?.[target];
     const entry = area ? D2_WORLDS_BY_AREA[area.name] : undefined;
     this.zonePortalOpen = false;
-    this.clickedPortalTone = null;
     this.currentAreaIndex = target;
     this.switchCampaignWorld();
     this.centerPlayerOnCampaignWorld();
@@ -5534,7 +5562,6 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
     const area = areas[target];
     this.currentAreaIndex = target;
     this.zonePortalOpen = false;
-    this.clickedPortalTone = null;
     this.pendingSeamEntry = { x: Math.sign(dx), y: Math.sign(dy) };
     this.campaignWaypointTravelPending = false;
     this.switchCampaignWorld();
@@ -7781,6 +7808,8 @@ private async warmMenuTheme(): Promise<void> {
       this.loadCharacterModel();
     }
     this.selectedClass = savedRun.selectedClass;
+    // A resumed run has not been recorded yet: its own end still counts.
+    this.runRecorded = false;
     this.persistRunProgress(true);
     this.lastTime = performance.now();
     this.runActive = true;
@@ -8096,7 +8125,8 @@ private archiveRunLevel(): number {
   }
   private async recordCompletedCharacter(victory: boolean): Promise<void> {
     const runId = this.lobbyRunId;
-    if (!runId || this.lastRecordedRunId === runId) return;
+    if (!runId || this.runRecorded || this.lastRecordedRunId === runId) return;
+    this.runRecorded = true;
     this.lastRecordedRunId = runId;
     const level = this.archiveRunLevel();
     const timeSeconds = Math.floor(this.runTime);
@@ -10340,6 +10370,13 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
         event.preventDefault();
         return;
       }
+      const tappedPortal = this.clickedPortalPoint(event);
+      if (tappedPortal) {
+        if (this.portalWithinReach(tappedPortal.x, tappedPortal.y)) this.enterPortal(tappedPortal.tone);
+        else this.startClickGroundMove(tappedPortal.x, tappedPortal.y);
+        event.preventDefault();
+        return;
+      }
     }
     if (this.activeTab === "run" && this.runActive && event.pointerType === "mouse" && event.button === 0
       && event.target === this.arenaRef?.nativeElement && !this.escapeMenuOpen && !this.inventoryOpen
@@ -10392,7 +10429,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             return;
           }
           const portal = this.clickedPortalPoint(event);
-          this.clickedPortalTone = portal?.tone ?? null;
+          if (portal && this.portalWithinReach(portal.x, portal.y)) {
+            this.enterPortal(portal.tone);
+            event.preventDefault();
+            return;
+          }
           const world = portal ?? this.arenaWorldPointAt(event.clientX, event.clientY);
           if (world) {
             this.startClickGroundMove(world.x, world.y);
@@ -10540,8 +10581,6 @@ onArenaContextMenu(event: MouseEvent): void {
     if (event.pointerType === "mouse" && this.activeTab === "run" && this.runActive) {
       this.updateHoveredEnemy(event);
       this.updateHoveredGroundPickup(event);
-      this.updateHoveredPortal(event);
-      this.updateHoveredWaypoint(event);
       const cursor = this.arenaWorldPointAt(event.clientX, event.clientY);
       if (cursor) this.cursorWorldPoint = cursor;
       if (this.heldMouseButton === 0 && this.heldGroundSteer) {
@@ -10562,8 +10601,6 @@ onArenaContextMenu(event: MouseEvent): void {
   onArenaPointerLeave(): void {
     this.hoveredEnemy = null;
     this.hoveredGroundPickup = null;
-    this.hoveredPortal = null;
-    this.hoveredWaypoint = null;
     this.heldWhirlwindGround = null;
     this.groundCastHandled = false;
   }
@@ -10781,57 +10818,6 @@ private applySharedGold(amount: number): void {
     });
     this.persistRunProgress(true);
   }
-private updateHoveredPortal(event: PointerEvent): void {
-    const canvas = this.arenaRef?.nativeElement;
-    const rect = canvas?.getBoundingClientRect();
-    if ((!this.actPortalOpen && !this.zonePortalOpen)
-      || !canvas || !rect || rect.width <= 0 || rect.height <= 0) {
-      this.hoveredPortal = null;
-      return;
-    }
-    const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
-    const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
-    const portals: Array<{
-      x: number; y: number; art: PortalArt; tone: "act" | "zone"; title: string; lines: string[];
-    }> = [];
-    if (this.actPortalOpen) {
-      portals.push({
-        x: this.actPortalX, y: this.actPortalY, art: D2_PORTAL_ART, tone: "act",
-        title: "Red Portal",
-        lines: [`Enter to ${this.actPortalLead}.`, "Walk into the portal to leave this act."],
-      });
-    }
-    if (this.zonePortalOpen) {
-      portals.push({
-        x: this.zonePortalX, y: this.zonePortalY, art: D2_BLUE_PORTAL_ART, tone: "zone",
-        title: "Blue Portal",
-        lines: [`Enter to ${this.zonePortalLead}.`, "Walk into the portal to leave this area."],
-      });
-    }
-    let hovered: (typeof portals)[number] | null = null;
-    let closest = Number.POSITIVE_INFINITY;
-    for (const portal of portals) {
-      const box = this.portalArtBox(portal.x, portal.y, portal.art);
-      if (pointerX < box.left || pointerX > box.left + box.width
-        || pointerY < box.top || pointerY > box.top + box.height) {
-        continue;
-      }
-      const distance = Math.hypot(pointerX - (box.left + box.width / 2), pointerY - (box.top + box.height / 2));
-      if (distance < closest) {
-        closest = distance;
-        hovered = portal;
-      }
-    }
-    if (!hovered) {
-      this.hoveredPortal = null;
-      return;
-    }
-    const wrapRect = (canvas.parentElement ?? canvas).getBoundingClientRect();
-    const halfWidth = 110;
-    const x = Math.min(Math.max(halfWidth, event.clientX - rect.left + 18), Math.max(halfWidth, wrapRect.width - halfWidth));
-    const y = Math.min(Math.max(30, event.clientY - rect.top + 22), Math.max(30, wrapRect.height - 46));
-    this.hoveredPortal = { title: hovered.title, lines: hovered.lines, x, y, tone: hovered.tone };
-  }
 private portalArtBox(
     x: number,
     y: number,
@@ -10868,13 +10854,14 @@ private clickedPortalPoint(event: PointerEvent): { x: number; y: number; tone: "
     }
     return null;
   }
-private withinPortalEntry(portalX: number, portalY: number, tone: "act" | "zone"): boolean {
-    const distance = Math.hypot(this.playerX - portalX, this.playerY - portalY);
-    if (distance <= PORTAL_ENTRY_RADIUS) return true;
-    return this.clickedPortalTone === tone
-      && distance <= PORTAL_CLICK_TRAVEL_RADIUS
-      && !this.clickGroundTarget
-      && !this.isPlayerMoving;
+/** Close enough to a portal for a click on it to take the hero through. */
+  private portalWithinReach(portalX: number, portalY: number): boolean {
+    return Math.hypot(this.playerX - portalX, this.playerY - portalY) <= PORTAL_ENTRY_REACH;
+  }
+/** The click a portal takes: the act door moves the act on, the blue one the area. */
+  private enterPortal(tone: "act" | "zone"): void {
+    if (tone === "act") this.advanceAct();
+    else this.crossZonePortal();
   }
 get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string; source: GoldDrop | PotionDrop | ItemDrop }> {
     if (this.menuOwnsScreen) return [];
@@ -12248,10 +12235,10 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     if (this.selectedClass === "barbarian" && name === "Increased Stamina") {
       return [
-        `+${this.increasedStaminaPercent}% stamina (30% at rank 1, +15% a rank)`,
+        `+${this.increasedStaminaPercent}% stamina (${INCREASED_STAMINA_BASE_PERCENT}% at rank 1, +${INCREASED_STAMINA_PER_RANK_PERCENT}% a rank)`,
         "No stamina bar here, so a tenth of that becomes maximum Life",
         `+${(this.staminaLifeBonusFraction() * 100).toFixed(1)}% maximum Life`,
-        "Each rank also adds 0.4s to Frenzy",
+        `Each rank also adds ${FRENZY_STAMINA_SECONDS_PER_RANK}s to Frenzy`,
       ];
     }
     if (this.selectedClass === "barbarian" && name === "Increased Speed") {
@@ -12941,8 +12928,8 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       const steps = Math.min(19, rank - 1);
       return [
         `Lightning damage: ${Math.round(FOTH_LIGHTNING_BY_RANK[steps] * (1 + (this.skillLevels["Holy Shock"] ?? 0) * 0.07))} (Holy Shock +7% a rank)`,
-        `Four Holy Bolts: ${Math.round(FOTH_BOLT_BY_RANK[steps] * (1 + (this.skillLevels["Holy Bolt"] ?? 0) * 0.15))} magic damage each to Undead and Demons`,
-        `Holy Bolt synergy: +${Math.round(Math.max(0, this.skillLevels["Holy Bolt"] ?? 0) * 15)}% bolt damage from Holy Bolt ranks`,
+        `Four Holy Bolts: ${Math.round(FOTH_BOLT_BY_RANK[steps] * (1 + (this.skillLevels["Holy Bolt"] ?? 0) * FIST_OF_THE_HEAVENS_HOLY_BOLT_SYNERGY))} magic damage each to Undead and Demons`,
+        `Holy Bolt synergy: +${Math.round(Math.max(0, this.skillLevels["Holy Bolt"] ?? 0) * FIST_OF_THE_HEAVENS_HOLY_BOLT_SYNERGY * 100)}% bolt damage from Holy Bolt ranks`,
         "The initial lightning always hits and passes through obstacles.",
         "Fist-created Holy Bolts never heal allies.",
         "Casting delay: 1 second",
@@ -12962,7 +12949,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       const seconds = this.stunSecondsForRank(rank);
       return [
         `+${Math.round(bonus * 100)}% damage and a ${seconds.toFixed(1)}s stun`,
-        `Stun duration: +0.2s a rank, +5% a rank of War Cry`,
+        `Stun duration: +${STUN_SECONDS_PER_RANK}s a rank, +${Math.round(STUN_WARCRY_DURATION_SYNERGY * 100)}% a rank of War Cry`,
         `Bash synergy: +${(this.skillLevels["Bash"] ?? 0) * STUN_BASH_SYNERGY * 100}% damage`,
         `Stunned monsters neither strike back nor flee`,
       ];
@@ -13001,9 +12988,9 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       const bonus = this.barbarianCombatDamageMultiplier(name, rank) - 1;
       return [
         `+${Math.round(bonus * 100)}% damage with both weapons`,
-        `Each hit adds a charge: +7% attack speed and +10% movement a charge`,
+        `Each hit adds a charge: +${Math.round(FRENZY_ATTACK_SPEED_PER_STACK * 100)}% attack speed and +${Math.round(FRENZY_MOVE_PER_STACK * 100)}% movement a charge`,
         `Charges: ${this.frenzyStacks}/${this.frenzyMaxStacks}, each lasting ${this.frenzyDurationSeconds.toFixed(1)}s`,
-        `Double Swing and Taunt add 8% damage a rank; Increased Stamina adds 0.4s`,
+        `Double Swing and Taunt add ${Math.round(FRENZY_DOUBLE_SWING_SYNERGY * 100)}% damage a rank; Increased Stamina adds ${FRENZY_STAMINA_SECONDS_PER_RANK}s`,
         this.frenzyRemaining > 0 ? `Active: ${this.frenzyRemaining.toFixed(1)}s left` : "Requires two weapons",
       ];
     }
@@ -13160,7 +13147,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     if (this.selectedClass === "sorceress" && name === "Energy Shield") {
       const steps = Math.min(19, Math.max(0, rank - 1));
       return [
-        `Absorbs ${ENERGY_SHIELD_ABSORB_BY_RANK[steps]}% of each hit into mana before resistances and damage reduction (95% cap)`,
+        `Absorbs ${ENERGY_SHIELD_ABSORB_BY_RANK[steps]}% of each hit into mana before resistances and damage reduction (${ENERGY_SHIELD_ABSORB_CAP_PERCENT}% cap)`,
         `${this.energyShieldManaRatio().toFixed(2)} mana per point absorbed (Telekinesis lowers it)`,
         `Lasts ${ENERGY_SHIELD_DURATION_BY_RANK[steps]}s, poison bypasses the shield`,
       ];
@@ -14485,7 +14472,6 @@ private forceMoveOrder(worldX: number, worldY: number): void {
     this.clickMoveTarget = null;
     this.clickLootTarget = null;
     this.heldAttackTarget = null;
-    this.clickedPortalTone = null;
     if (this.playerLeapRemaining > 0) return;
     this.cursorWorldPoint = { x: worldX, y: worldY };
     if (this.playerAttackLockRemaining > 0) {
@@ -16429,6 +16415,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     this.enchantAttackRatingPercent = 0;
     this.energyShieldRemaining = 0;
     this.energyShieldAbsorbPercent = 0;
+    this.energyShieldHitRemaining = 0;
     this.cycloneArmorAbsorptionRemaining = 0;
     this.hurricaneRemaining = 0;
     this.hurricaneDamagePerSecond = 0;
@@ -16914,7 +16901,6 @@ private get playerChasingClickedTarget(): boolean {
 private clearClickMoveCommands(): void {
     this.clickMoveTarget = null;
     this.clickLootTarget = null;
-    this.clickedPortalTone = null;
     this.waypointApproachPending = false;
     this.clearClickGroundMove();
   }
@@ -19767,6 +19753,7 @@ private startActiveCharacter(): void {
     this.deathRecovery = false;
     this.deathCount = 0;
     this.lobbyRunId = createRunId();
+    this.runRecorded = false;
     this.runKillCount = 0;
     this.stopLeaderboardHeroLineup();
     this.stopMenuHeroPreview();
@@ -19891,6 +19878,7 @@ private startActiveCharacter(): void {
     this.enchantAttackRatingPercent = 0;
     this.energyShieldRemaining = 0;
     this.energyShieldAbsorbPercent = 0;
+    this.energyShieldHitRemaining = 0;
     this.cycloneArmorAbsorptionRemaining = 0;
     this.hurricaneRemaining = 0;
     this.hurricaneDamagePerSecond = 0;
@@ -19988,17 +19976,12 @@ private startActiveCharacter(): void {
       }
       return;
     }
+    // Both doors are clicks of their own now: the walk may stop in the
+    // doorway without the hero being taken through it.
     if (this.actTransitionReady && this.actPortalOpen && !this.escapeMenuOpen && !this.inventoryOpen && !this.skillTreeOpen) {
       this.update(dt);
-      if (this.withinPortalEntry(this.actPortalX, this.actPortalY, "act")) {
-        this.advanceAct();
-        return;
-      }
     } else if (!this.escapeMenuOpen && !this.inventoryOpen && !this.skillTreeOpen && !this.actTransitionReady && !this.campaignVictory) {
       this.update(dt);
-      if (this.zonePortalOpen && this.withinPortalEntry(this.zonePortalX, this.zonePortalY, "zone")) {
-        this.crossZonePortal();
-      }
     }
     else {
       this.isPlayerMoving = false;
@@ -27427,6 +27410,9 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
         this.skillCastCooldowns["Energy Shield"] = this.getSkillCastInterval("Energy Shield");
       }
     }
+    if (this.energyShieldHitRemaining > 0) {
+      this.energyShieldHitRemaining = Math.max(0, this.energyShieldHitRemaining - seconds);
+    }
     if (this.enchantRemaining > 0) {
       this.enchantRemaining = Math.max(0, this.enchantRemaining - seconds);
       if (this.enchantRemaining === 0) {
@@ -28371,10 +28357,18 @@ damageType: EnemyDamageType = "physical",
     const percentReduction = Math.min(50, this.equippedDamageReductionPercent + this.fadePhysicalPercent) / 100;
     const magicReduction = Math.max(0, this.equipmentStatTotal("magicDamageReductionFlat"));
     const berserkVulnerability = this.berserkRemaining > 0 ? BERSERK_DAMAGE_TAKEN_MULTIPLIER : 1;
-    // Energy Shield takes its share off the top, the way the guidebook
-    // describes: before resistances and damage reduction, capped at 95%, and
-    // poison passes straight through the shield untouched.
     let shieldedDamage = damage * curseVulnerability * berserkVulnerability;
+    // The guidebook orders Cyclone Armor first, then Energy Shield, then
+    // damage reduction and resistances: the wind shield soaks its flat
+    // elemental pool off the raw hit before anything else touches it.
+    if (this.cycloneArmorRemaining > 0 && this.cycloneArmorAbsorptionRemaining > 0
+      && shieldedDamage > 0 && CYCLONE_ARMOR_ABSORBED_TYPES.has(damageType)) {
+      const absorbed = Math.min(this.cycloneArmorAbsorptionRemaining, shieldedDamage);
+      this.cycloneArmorAbsorptionRemaining -= absorbed;
+      shieldedDamage -= absorbed;
+    }
+    // Energy Shield takes its share next, before resistances and damage
+    // reduction, capped at 95%; poison passes straight through both shields.
     if (this.energyShieldRemaining > 0 && this.energyShieldAbsorbPercent > 0 && this.playerMana > 0
       && shieldedDamage > 0 && damageType !== "poison") {
       const ratio = this.energyShieldManaRatio();
@@ -28386,17 +28380,12 @@ damageType: EnemyDamageType = "physical",
         this.playerMana = Math.max(0, this.playerMana - paidMana);
         shieldedDamage = Math.max(0, shieldedDamage - absorbed);
         this.floatingTexts.push({ x: this.playerX, y: this.playerY - 30, text: `-${Math.round(paidMana)} MANA`, color: "#8fdcff", life: 0.6 });
+        this.flashEnergyShieldHit(attacker);
       }
     }
     const mitigated = shieldedDamage * (1 - armorReduction)
       * (1 - resistanceReduction) * (1 - percentReduction) - flatReduction - magicReduction;
     let reducedDamage = Math.max(0, mitigated);
-    if (this.cycloneArmorRemaining > 0 && this.cycloneArmorAbsorptionRemaining > 0
-      && reducedDamage > 0 && CYCLONE_ARMOR_ABSORBED_TYPES.has(damageType)) {
-      const absorbed = Math.min(this.cycloneArmorAbsorptionRemaining, reducedDamage);
-      this.cycloneArmorAbsorptionRemaining -= absorbed;
-      reducedDamage -= absorbed;
-    }
     if (attacker) {
       const weaponBlock = this.weaponBlockChance;
       if (weaponBlock > 0 && this.blockRoll() < this.actualBlockChance(
@@ -30071,16 +30060,36 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     ctx.restore();
   }
   private drawEnergyShieldAura(ctx: CanvasRenderingContext2D): void {
-    if (!this.runActive || this.energyShieldRemaining <= 0) return;
-    const art = ENERGY_SHIELD_ART;
+    if (!this.runActive) return;
+    if (this.energyShieldRemaining > 0 && this.energyShieldHitRemaining > 0) this.drawEnergyShieldHit(ctx);
+    const shieldedNeighbours = this.coopPlayers.filter((player) => player.energyShield);
+    if (this.energyShieldRemaining <= 0 && !shieldedNeighbours.length) return;
     const image = this.ensureEnergyShieldSheet();
     if (!image.complete || image.naturalWidth === 0) return;
-    const ground = this.projectArenaPoint(this.playerX, this.playerY);
+    const frame = Math.floor(this.runTime * ENERGY_SHIELD_ART.frameRate) % ENERGY_SHIELD_ART.columns;
+    if (this.energyShieldRemaining > 0) {
+      this.drawEnergyShieldBall(ctx, image, frame, this.playerX, this.playerY);
+    }
+    // A neighbour's shield is the same ball over the same feet anchor, so the
+    // run shows who is warded without reading the roster.
+    for (const player of shieldedNeighbours) {
+      this.syncCoopPlayerWindowPoint(player);
+      this.drawEnergyShieldBall(ctx, image, frame, player.x, player.y);
+    }
+  }
+  private drawEnergyShieldBall(
+    ctx: CanvasRenderingContext2D,
+    image: HTMLImageElement,
+    frame: number,
+    localX: number,
+    localY: number,
+  ): void {
+    const art = ENERGY_SHIELD_ART;
+    const ground = this.projectArenaPoint(localX, localY);
     if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) return;
     // The overlay's own cel offsets already place the ball over the head, so the
     // feet anchor is all it needs; the world scale keeps it glued to the hero.
     const scale = art.scale * (this.projectionDpr || 1) * this.worldZoom;
-    const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = 0.9;
@@ -30093,6 +30102,55 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
       art.cell * scale,
     );
     ctx.restore();
+  }
+  // overlay.txt flashes one energyshieldhit direction per absorbed blow: row 0
+  // cracks on the hero's right and the rows run clockwise, so the row follows
+  // the angle the blow came from. A blow with no attacker keeps the last row.
+  private flashEnergyShieldHit(attacker?: Enemy): void {
+    const rows = ENERGY_SHIELD_HIT_ART.rows;
+    if (attacker) {
+      const quarter = Math.PI / 4;
+      const row = Math.round(Math.atan2(attacker.y - this.playerY, attacker.x - this.playerX) / quarter);
+      this.energyShieldHitDirection = ((row % rows) + rows) % rows;
+    }
+    this.energyShieldHitRemaining = ENERGY_SHIELD_HIT_ART.columns / ENERGY_SHIELD_HIT_ART.frameRate;
+  }
+  private drawEnergyShieldHit(ctx: CanvasRenderingContext2D): void {
+    const art = ENERGY_SHIELD_HIT_ART;
+    const image = this.ensureEnergyShieldHitSheet();
+    if (!image.complete || image.naturalWidth === 0) return;
+    const elapsed = art.columns / art.frameRate - this.energyShieldHitRemaining;
+    const frame = Math.min(art.columns - 1, Math.max(0, Math.floor(elapsed * art.frameRate)));
+    const ground = this.projectArenaPoint(this.playerX, this.playerY);
+    if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) return;
+    const scale = art.scale * (this.projectionDpr || 1) * this.worldZoom;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    // overlay.txt draws these with Trans 3 over the hero: blending the dark shell
+    // additively keeps the body clear and lets the crack glow like the game's.
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.9;
+    ctx.drawImage(
+      image,
+      frame * art.cell, this.energyShieldHitDirection * art.cell, art.cell, art.cell,
+      ground.x - art.originX * scale,
+      ground.y - art.originY * scale,
+      art.cell * scale,
+      art.cell * scale,
+    );
+    ctx.restore();
+  }
+  private ensureEnergyShieldHitSheet(): HTMLImageElement {
+    if (!this.energyShieldHitSheetRequested) {
+      this.energyShieldHitSheetRequested = true;
+      this.energyShieldHitSheet.decoding = "async";
+      this.energyShieldHitSheet.onload = () => {
+        if (this.activeTab === "run") this.drawSkillVisualEffects();
+      };
+      this.energyShieldHitSheet.onerror = () => console.warn("Could not load the Energy Shield hit asset.");
+      this.energyShieldHitSheet.src = ENERGY_SHIELD_HIT_ART.path;
+    }
+    return this.energyShieldHitSheet;
   }
   private ensureEnergyShieldSheet(): HTMLImageElement {
     if (!this.energyShieldSheetRequested) {
@@ -31586,7 +31644,6 @@ private stopHeroVoice(): void {
   }
   advanceAct(): void {
     if (!this.actTransitionReady || !this.actPortalOpen || this.campaignVictory) return;
-    this.clickedPortalTone = null;
     if (this.currentAct === 5 && !this.completedDifficulties.includes(this.difficulty)) {
       this.showBaalVictory();
       return;
@@ -31636,6 +31693,7 @@ private stopHeroVoice(): void {
     this.enchantAttackRatingPercent = 0;
     this.energyShieldRemaining = 0;
     this.energyShieldAbsorbPercent = 0;
+    this.energyShieldHitRemaining = 0;
     this.cycloneArmorAbsorptionRemaining = 0;
     this.hurricaneRemaining = 0;
     this.hurricaneDamagePerSecond = 0;
@@ -31954,6 +32012,7 @@ private coopHeroState(): CoopPlayerState {
       animation: "idle",
       look: this.coopLookPayload(),
       summons: this.coopOwnSummons(),
+      energyShield: this.energyShieldRemaining > 0,
       sentAt: Date.now(),
     };
   }
@@ -33081,7 +33140,7 @@ dropInventoryItem(slotIndex: number): void {
     this.minimapOpen = false;
     if (!this.runActive) return;
     if (!victory && this.consumeRejuvenationPotion()) return;
-    if (!victory && !this.coopZone && this.respawnInActTown()) return;
+    if (!victory && this.respawnInActTown()) return;
     this.runActive = false;
     this.saveCharacterProfile(this.selectedClass);
     if (!victory) {
@@ -33149,6 +33208,7 @@ private respawnInActTown(): boolean {
     this.blazeDamagePerTick = 0;
     this.energyShieldRemaining = 0;
     this.energyShieldAbsorbPercent = 0;
+    this.energyShieldHitRemaining = 0;
     this.cycloneArmorAbsorptionRemaining = 0;
     this.coldArmorSkill = null;
     this.coldArmorRemaining = 0;
@@ -37464,12 +37524,12 @@ const CLASS_ATTACK_ANIMATION: Record<string, AttackAnimationStyle> = {
 const CLASS_SKILL_DESCRIPTIONS: Record<string, string> = {
   "Oak Sage": `A spirit that cannot attack. While active, it increases the maximum life of the druid and all active summons by ${OAK_SAGE_LIFE_BONUS_BASE_PERCENT}%, plus ${OAK_SAGE_LIFE_BONUS_PER_RANK_PERCENT}% per additional rank.`,
   "Raven": "Each rank adds one raven; cast the skill to summon it.",
-  "Blaze": "Leaves a trail of fire as the Sorceress moves or stands. Each patch burns enemies that touch it for 4.6s at rank 1, one second longer a rank, and burns 18-37 fire damage a second at rank 1.",
+  "Blaze": `Leaves a trail of fire as the Sorceress moves or stands. Each patch burns enemies that touch it for ${BLAZE_DURATION_BY_RANK[0]}s at rank 1, one second longer a rank, and burns ${BLAZE_DAMAGE_BY_RANK[0][0]}-${BLAZE_DAMAGE_BY_RANK[0][1]} fire damage a second at rank 1.`,
   "Fire Bolt": "Level 1 Sorceress fire projectile.",
   "Ice Bolt": "Fires a single cold bolt at the nearest monster, damaging and chilling it.",
   "Ice Blast": `Fires a cold blast that damages every monster in a ${ICE_BLAST_IMPACT_RADIUS}-unit area and freezes them solid for ${ICE_BLAST_FREEZE_SECONDS} seconds. Frozen monsters cannot move, attack or animate.`,
   Teeth: "Level 1 Necromancer bone shards fan out through enemies.",
-  "Frozen Armor": "Passive frost shield: automatically activates when learned and stays active during the run. Adds 30% Defense at rank 1 (+5% a rank) and freezes any monster that strikes you in melee for 1.2s at rank 1 (+0.1s a rank), lasting 120s; only one cold armor can be active.",
+  "Frozen Armor": `Passive frost shield: automatically activates when learned and stays active during the run. Adds ${FROZEN_ARMOR_DEFENSE_BY_RANK[0]}% Defense at rank 1 (+${FROZEN_ARMOR_DEFENSE_BY_RANK[1] - FROZEN_ARMOR_DEFENSE_BY_RANK[0]}% a rank) and freezes any monster that strikes you in melee for ${FROZEN_ARMOR_FREEZE_BY_RANK[0]}s at rank 1 (+${(FROZEN_ARMOR_FREEZE_BY_RANK[1] - FROZEN_ARMOR_FREEZE_BY_RANK[0]).toFixed(1)}s a rank), lasting ${FROZEN_ARMOR_DURATION_BY_RANK[0]}s; only one cold armor can be active.`,
   "Teleport": `Cast it to rematerialise instantly, up to ${TELEPORT_RANGE} units away. Your summons land with you, and casting it with no clicked spot escapes the nearest monster.`,
   "Whirlwind": "Level 30 Barbarian spins through nearby enemies, striking repeatedly.",
   "Find Potion": "Passive: potion drops are more likely. Each rank adds 10 percentage points to the chest potion chance and 2 points to the monster potion chance, and improves rejuvenation potion drops.",
@@ -37478,7 +37538,7 @@ const CLASS_SKILL_DESCRIPTIONS: Record<string, string> = {
   Jab: "A rapid melee thrust with a spear or pike.", Bash: "A forceful melee strike that staggers an enemy.", Smite: "Shield bash that knocks enemies back.", Charge: "Run at an enemy with the shield and slam the small area in front on arrival, dealing damage and stunning enemies caught in the bash. Requires a shield.", "Blessed Hammer": "Summon a spinning hammer that spirals outward around the paladin, damaging each enemy it passes once.",   "Fist of the Heavens": "Call down a lightning bolt on the nearest enemy for heavy Lightning damage, then release four Holy Bolts that spread outward and damage only Undead and Demons. Holy Bolt ranks raise the bolts' damage, the strike always hits and ignores obstacles, and the bolts never heal allies.", Sacrifice: "A powerful melee attack that costs a little life.", Zeal: "A rapid flurry of one melee strike per rank, all in quick succession.", Vengeance: "A melee strike that adds fire, cold and lightning damage to the blow, chilled for the table's duration.",
   "Raise Skeleton": "Raise a fallen monster as a melee skeleton warrior.", "Skeletal Mage": "Raise a skeletal mage that hurls cold, fire, lightning, or poison bolts from a distance. Each cast cycles through the elements.",  "Bone Spear": "A piercing spear of bone strikes enemies in a line.", "Corpse Explosion": "Fire a ranged bone missile at the nearest enemy. On impact it explodes, dealing 35% of the target's maximum life to all enemies caught in the blast. More skill ranks increase blast radius only.",
   "Fire Ball": "Hurl an explosive ball of flame.", "Charged Bolt": "Release a spray of lightning bolts.",  "Frost Nova": "A ring of frost bursts outward and chills nearby enemies.",
-  "Static Field": "A point-blank lightning burst that removes 25% of current life from every nearby enemy. More ranks increase the blast radius.",
+  "Static Field": `A point-blank lightning burst that removes ${Math.round(STATIC_FIELD_HEALTH_FRACTION * 100)}% of current life from every nearby enemy. More ranks increase the blast radius.`,
   "Psychic Hammer": "Fire a mental blast that stuns every enemy caught in a small area. More ranks widen the blast and lengthen the stun.",
 };
 const UPGRADE_DESCRIPTIONS: Record<string, string> = {
@@ -37488,16 +37548,16 @@ const UPGRADE_DESCRIPTIONS: Record<string, string> = {
   Vitality: "Increases maximum life.",
   "Arcane Focus": "Increases maximum mana.",
   "Weapon Mastery": "Basic attacks deal additional damage.",
-  "Axe Mastery": "+28% damage and a 5%+ critical strike while an axe is in hand; every rank adds 5% damage, 8% attack and more critical strike.",
-  "Sword Mastery": "Swords and daggers hit for +28% damage and gain a 5%+ critical strike, growing every rank.",
-  "Mace Mastery": "Maces, clubs, hammers, scepters, wands and staves gain +28% damage and a critical strike that grows with rank.",
-  "Polearm Mastery": "Polearms gain +28% damage and a slightly higher attack bonus than the other masteries.",
-  "Spear Mastery": "Spears and javelins gain +28% damage and the long-weapon attack bonus.",
-  "Throwing Mastery": "Thrown weapons gain +28% damage, a critical strike and a chance to pierce; ammunition is not tracked here.",
-  "Iron Skin": "+30% Defense for good, and +10% a rank.",
-  "Increased Stamina": "+30% stamina a rank; this game turns a tenth of it into maximum Life, and it lengthens Frenzy.",
-  "Increased Speed": "+13% walk and run speed, with diminishing returns up to +43%.",
-  "Natural Resistance": "+12% fire, cold, lightning and poison resistance, climbing steeply to +40% by rank five and +67% at rank twenty.",
+  "Axe Mastery": `${MASTERY_DAMAGE_BASE_PERCENT}% damage and a ${MASTERY_CRIT_PERCENT_BY_RANK[0]}%+ critical strike while an axe is in hand; every rank adds ${MASTERY_DAMAGE_PER_RANK_PERCENT}% damage, ${MASTERY_ATTACK_PER_RANK_PERCENT}% attack and more critical strike.`,
+  "Sword Mastery": `Swords and daggers hit for ${MASTERY_DAMAGE_BASE_PERCENT}% damage and gain a ${MASTERY_CRIT_PERCENT_BY_RANK[0]}%+ critical strike, growing every rank.`,
+  "Mace Mastery": `Maces, clubs, hammers, scepters, wands and staves gain ${MASTERY_DAMAGE_BASE_PERCENT}% damage and a critical strike that grows with rank.`,
+  "Polearm Mastery": `Polearms gain ${MASTERY_DAMAGE_BASE_PERCENT}% damage and a slightly higher attack bonus than the other masteries.`,
+  "Spear Mastery": `Spears and javelins gain ${MASTERY_DAMAGE_BASE_PERCENT}% damage and the long-weapon attack bonus.`,
+  "Throwing Mastery": `Thrown weapons gain ${MASTERY_DAMAGE_BASE_PERCENT}% damage, a critical strike and a chance to pierce; ammunition is not tracked here.`,
+  "Iron Skin": `+${IRON_SKIN_BASE_PERCENT}% Defense for good, and +${IRON_SKIN_PER_RANK_PERCENT}% a rank.`,
+  "Increased Stamina": `+${INCREASED_STAMINA_BASE_PERCENT}% stamina at rank 1, +${INCREASED_STAMINA_PER_RANK_PERCENT}% a rank; this game turns a tenth of it into maximum Life, and it lengthens Frenzy.`,
+  "Increased Speed": `+${INCREASED_SPEED_PERCENT_BY_RANK[0]}% walk and run speed, with diminishing returns up to +${INCREASED_SPEED_PERCENT_BY_RANK[19]}%.`,
+  "Natural Resistance": `+${NATURAL_RESISTANCE_PERCENT_BY_RANK[0]}% fire, cold, lightning and poison resistance, climbing steeply to +${NATURAL_RESISTANCE_PERCENT_BY_RANK[4]}% by rank five and +${NATURAL_RESISTANCE_PERCENT_BY_RANK[19]}% at rank twenty.`,
 };
 function hashString(value: string): number {
   let hash = 0;
@@ -38101,6 +38161,7 @@ worldX: number;
   facingY: number;
   hpFraction: number;
   animation: string;
+energyShield?: boolean;
 look?: string;
 seenAt: number;
 }

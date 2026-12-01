@@ -17,6 +17,13 @@ namespace maxhanna.Server.Services
       _hub = hub;
     }
 
+    /// <summary>The largest page the leaderboard route accepts.</summary>
+    private const int LeaderboardCacheSize = 100;
+    /// <summary>How long the ranked archive is reused before it is rebuilt.</summary>
+    private const long LeaderboardCacheLifetimeMs = 5_000;
+    private readonly System.Threading.SemaphoreSlim _leaderboardCacheLock = new(1, 1);
+    private List<D2SurvivorsController.D2SLeaderboardEntry>? _leaderboardCache;
+    private long _leaderboardCacheAt;
     private long _lastLeaderboardNotice;
     /// <summary>
     /// Tells every lobby client the rankings changed. The rankings are read from
@@ -30,6 +37,9 @@ namespace maxhanna.Server.Services
       var last = System.Threading.Interlocked.Read(ref _lastLeaderboardNotice);
       if (now - last < 10_000) return Task.CompletedTask;
       if (System.Threading.Interlocked.CompareExchange(ref _lastLeaderboardNotice, now, last) != last) return Task.CompletedTask;
+      // The notice says the archive changed, so the next rankings request rebuilds
+      // instead of answering from the cache that predates the save.
+      _leaderboardCache = null;
       return _hub.Clients.Group(D2SurvivorsLobbyHub.GroupName).SendAsync("OnLeaderboardUpdated");
     }
 
@@ -38,9 +48,45 @@ namespace maxhanna.Server.Services
     /// each player's device saves already holds the roster, every character's run
     /// snapshot and the archive of their last finished run, so no separate history
     /// table is needed. Every roster character that has played becomes one row,
-    /// scored with the game's own formula.
+    /// scored with the game's own formula. Rebuilding it parses every player's
+    /// payload while every device asks at least every ten seconds, so the ranked
+    /// top of the archive is reused for a few seconds and a burst of requests
+    /// shares one scan of d2survivors_progress.
     /// </summary>
     public async Task<List<D2SurvivorsController.D2SLeaderboardEntry>> GetLeaderboardAsync(int limit)
+    {
+      var ranked = await CachedLeaderboardAsync();
+      return ranked.Take(Math.Clamp(limit, 1, LeaderboardCacheSize)).ToList();
+    }
+
+    private bool IsLeaderboardCacheFresh()
+    {
+      if (_leaderboardCache is null) return false;
+      var builtAt = System.Threading.Interlocked.Read(ref _leaderboardCacheAt);
+      return Environment.TickCount64 - builtAt < LeaderboardCacheLifetimeMs;
+    }
+
+    private async Task<List<D2SurvivorsController.D2SLeaderboardEntry>> CachedLeaderboardAsync()
+    {
+      if (IsLeaderboardCacheFresh()) return _leaderboardCache!;
+      await _leaderboardCacheLock.WaitAsync();
+      try
+      {
+        // Another request may have rebuilt the rankings while this one waited.
+        if (IsLeaderboardCacheFresh()) return _leaderboardCache!;
+        var ranked = await BuildLeaderboardAsync(LeaderboardCacheSize);
+        _leaderboardCache = ranked;
+        System.Threading.Interlocked.Exchange(ref _leaderboardCacheAt, Environment.TickCount64);
+        return ranked;
+      }
+      finally
+      {
+        _leaderboardCacheLock.Release();
+      }
+    }
+
+    /// <summary>Rebuilds the ranked archive, capped at the largest page anyone can ask for.</summary>
+    private async Task<List<D2SurvivorsController.D2SLeaderboardEntry>> BuildLeaderboardAsync(int limit)
     {
       await using var conn = new MySqlConnection(_connectionString);
       await conn.OpenAsync();

@@ -416,19 +416,6 @@
         [class.set]="label.rarity === 'set'"
         [class.hovered]="isHoveredLootLabel(label)"
         [style.left.px]="label.x" [style.top.px]="label.y" aria-hidden="true">{{ label.text }}</div>
-      <div class="d2s-act-portal-tooltip"
-        *ngIf="(actPortalOpen || zonePortalOpen) && hoveredPortal as portal"
-        [class.zone]="portal.tone === 'zone'"
-        [style.left.px]="portal.x" [style.top.px]="portal.y" role="tooltip">
-        <strong>{{ portal.title }}</strong>
-        <span *ngFor="let line of portal.lines">{{ line }}</span>
-      </div>
-      <div class="d2s-waypoint-tooltip"
-        *ngIf="hoveredWaypoint as waypoint"
-        [style.left.px]="waypoint.x" [style.top.px]="waypoint.y" role="tooltip">
-        <strong>Waypoint</strong>
-        <span>{{ waypointDiscovered() ? 'Click to travel' : 'Click to light it' }}</span>
-      </div>
       <div class="d2s-model-hint" *ngIf="modelLoadError">3D character model could not load.</div>
       <div class="d2s-hero-speech" *ngIf="heroSpeech as speech" role="status" aria-live="polite">
         <span class="d2s-hero-speech-speaker">{{ speech.speaker }}</span>
@@ -571,7 +558,7 @@
           <small>{{ currentArea.name }} · Area level {{ currentArea.level }}</small>
           <small class="d2s-campaign-area-name">{{ currentActDetails.name }}</small>
           <span class="d2s-act-progress" role="progressbar" [attr.aria-valuenow]="actProgress" aria-valuemin="0" aria-valuemax="100" aria-label="Time until the act boss arrives"><i [style.width.%]="actProgress"></i></span>
-          <small class="d2s-act-portal-message" *ngIf="actPortalOpen; else actBossLine" role="status">Walk into the red portal to {{ actPortalLead }}</small>
+          <small class="d2s-act-portal-message" *ngIf="actPortalOpen; else actBossLine" role="status">Click the red portal to {{ actPortalLead }}</small>
           <ng-template #actBossLine><small>{{ actBossSpawned ? 'Boss battle' : (actMinionClearPrompt || ('Area boss in ' + (actSecondsRemaining | number:'1.0-0') + 's')) }}</small></ng-template>
         </div>
         <div class="d2s-party-frames" *ngIf="coopPlayers.length" aria-label="Heroes sharing this area">

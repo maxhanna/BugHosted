@@ -23,3 +23,18 @@ export const ENERGY_SHIELD_ART: EnergyShieldArt = {
   originY: 112,
   scale: 1.0,
 };
+
+// overlay.txt's `energyshieldhit0`..`energyshieldhit7` rows: the flash the
+// shield plays when it absorbs a blow, nine frames per direction. Row 0
+// cracks on the hero's right and the rows run clockwise, so the runtime
+// picks the row from the incoming blow's angle.
+export const ENERGY_SHIELD_HIT_ART: EnergyShieldArt = {
+  path: "assets/d2survivors/auras/sorceress/energy-shield-hit.png?v=1",
+  columns: 9,
+  rows: 8,
+  frameRate: 16,
+  cell: 128,
+  originX: 64,
+  originY: 112,
+  scale: 1.0,
+};

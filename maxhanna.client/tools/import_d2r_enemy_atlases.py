@@ -1112,18 +1112,36 @@ DURIEL_COLUMNS = 16
 DURIEL_CELL_WIDTH = 256
 DURIEL_CELL_HEIGHT = 240
 DURIEL_BORDER = 4
-DURIEL_FRAME_COUNTS = {"wl": 16, "a1": 10}
-DURIEL_BLOCKS = (("wl", 0), ("a1", 8))
+# mode -> (first row of its eight-row band, the columns the runtime plays from
+# it). Duriel is an idle-tail boss with a death band: walk 0-7, attack 8-15,
+# idle 16-23 and the death rows the runtime reads from the sheet's last rows.
+DURIEL_BLOCKS = (("wl", 0, 16), ("a1", 8, 10), ("nu", 16, 12), ("dt", 24, 16))
+
+
+def duriel_block_frames(mode: str, animation: dict) -> list[int]:
+    """The source frame that sits in each of the sheet's sixteen columns."""
+    frames = animation["frames"]
+    if mode == "dt" and frames > DURIEL_COLUMNS:
+        # The runtime plays sixteen columns across the death animation, so sample
+        # the whole fall: Duriel's clip runs twenty-five frames and ends in a
+        # heap, and every one of its frames moves.
+        return [round(column * (frames - 1) / (DURIEL_COLUMNS - 1))
+                for column in range(DURIEL_COLUMNS)]
+    if mode == "a1" and frames < DURIEL_COLUMNS:
+        # Swing, then hold the follow-through instead of blinking out.
+        return [min(column, frames - 1) for column in range(DURIEL_COLUMNS)]
+    return [column % frames for column in range(DURIEL_COLUMNS)]
 
 
 def build_duriel(source: Path) -> str:
-    """Rebuild Duriel from his layered walk and attack COFs.
+    """Rebuild Duriel's whole atlas from his layered COFs.
 
-    The old six-frame sheet was not Duriel at all. His DU COFs keep the
-    four-layer creature - torso, both scythe arms and the pale abdomen - so
-    flatten every frame in the recorded back-to-front order. The walk has
-    sixteen frames and the attack ten, giving the arena the real eight-direction
-    boss animation instead of a generic six-frame strip.
+    Duriel is four drawn parts - torso, both scythe arms and the pale abdomen -
+    flattened by `duwlhth`, `dua1hth`, `dunuhth` and `dudthth`. Importing only
+    the torso DCC left the boss with half a body in his attack, idle and death
+    bands, and packing each band on its own scale made him grow and shrink
+    between them, so all four clips are packed here with one origin and one
+    scale per facing.
     """
     monster_dir = source / "global" / "monsters" / "DU"
     global CURRENT_PALETTE
@@ -1131,7 +1149,7 @@ def build_duriel(source: Path) -> str:
     CURRENT_PALETTE = load_units_palette(source / "global" / "palette" / "units" / "pal.dat")
     try:
         animations = {}
-        for mode in ("wl", "a1"):
+        for mode, _, _ in DURIEL_BLOCKS:
             animation = load_cof_animation(monster_dir, "DU", mode)
             if animation is None:
                 raise ValueError(f"Duriel {mode} COF is incomplete")
@@ -1139,14 +1157,14 @@ def build_duriel(source: Path) -> str:
                 raise ValueError(f"Duriel {mode} COF has {animation['directions']} directions")
             animations[mode] = animation
 
-        # Frame boxes are in DCC space; union each facing across walk and attack
-        # so both blocks share one origin and the boss does not jump on a swing.
+        # Frame boxes are in DCC space; union each facing across all four clips
+        # so the boss keeps one origin whether he walks, swings, waits or falls.
         direction_boxes = []
         for direction in range(8):
             boxes = []
-            for mode, count in DURIEL_FRAME_COUNTS.items():
+            for mode, _, _ in DURIEL_BLOCKS:
                 animation = animations[mode]
-                for frame in range(min(count, animation["frames"])):
+                for frame in range(animation["frames"]):
                     _, box = composite_frame(animation, direction, frame, with_box=True)
                     boxes.append((box[0], box[1], box[0] + box[2], box[1] + box[3]))
             direction_boxes.append((
@@ -1154,6 +1172,9 @@ def build_duriel(source: Path) -> str:
                 max(box[2] for box in boxes), max(box[3] for box in boxes),
             ))
 
+        # One shared scale keeps every facing the same size and every clip the
+        # same boss; the widest view and the tallest view decide how much of the
+        # cell the sprite can use.
         widest = max(box[2] - box[0] for box in direction_boxes)
         tallest = max(box[3] - box[1] for box in direction_boxes)
         scale = min(
@@ -1161,19 +1182,20 @@ def build_duriel(source: Path) -> str:
             (DURIEL_CELL_HEIGHT - DURIEL_BORDER * 2) / tallest,
         )
 
+        rows = max(row_start for _, row_start, _ in DURIEL_BLOCKS) + 8
         sheet = Image.new("RGBA", (DURIEL_COLUMNS * DURIEL_CELL_WIDTH,
-                                   16 * DURIEL_CELL_HEIGHT), (0, 0, 0, 0))
-        for mode, row_start in DURIEL_BLOCKS:
+                                   rows * DURIEL_CELL_HEIGHT), (0, 0, 0, 0))
+        for mode, row_start, _ in DURIEL_BLOCKS:
             animation = animations[mode]
-            frame_count = min(DURIEL_FRAME_COUNTS[mode], animation["frames"], DURIEL_COLUMNS)
+            source_frames = duriel_block_frames(mode, animation)
             for direction, (xmin, ymin, xmax, ymax) in enumerate(direction_boxes):
                 row = row_start + direction
                 # Centre each facing horizontally and stand it on the cell's
-                # baseline so the walk cycle keeps its feet planted.
+                # baseline so the boss keeps his feet planted.
                 offset_x = (DURIEL_CELL_WIDTH - (xmax - xmin) * scale) / 2 - xmin * scale
                 offset_y = (DURIEL_CELL_HEIGHT - DURIEL_BORDER) - ymax * scale
-                for column in range(frame_count):
-                    image, box = composite_frame(animation, direction, column, with_box=True)
+                for column, frame in enumerate(source_frames):
+                    image, box = composite_frame(animation, direction, frame, with_box=True)
                     width = max(1, round(image.width * scale))
                     height = max(1, round(image.height * scale))
                     left = column * DURIEL_CELL_WIDTH + round(box[0] * scale + offset_x)
@@ -1188,7 +1210,8 @@ def build_duriel(source: Path) -> str:
         sheet.save(destination, optimize=True)
         return (f"{'duriel':16s} DU  duriel.png               {sheet.width}x{sheet.height} "
                 f"cell {DURIEL_CELL_WIDTH}x{DURIEL_CELL_HEIGHT} "
-                f"walk {DURIEL_FRAME_COUNTS['wl']}f attack {DURIEL_FRAME_COUNTS['a1']}f "
+                f"walk {animations['wl']['frames']}f attack {animations['a1']['frames']}f "
+                f"idle {animations['nu']['frames']}f death {animations['dt']['frames']}f "
                 f"cof {len(animations['wl']['cof']['layers'])} layers")
     finally:
         CURRENT_PALETTE = previous

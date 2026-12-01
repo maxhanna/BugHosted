@@ -37,7 +37,9 @@ namespace maxhanna.Server.Hubs
       /// <summary>Worn gear as compact JSON, so others can dress the model.</summary>
       string? Look = null,
       /// <summary>This hero's living servants, so neighbours can draw them.</summary>
-      CoopSummonState[]? Summons = null);
+      CoopSummonState[]? Summons = null,
+      /// <summary>Energy Shield is up, so neighbours draw the mana ball over this hero.</summary>
+      bool EnergyShield = false);
 
     /// <summary>One servant of one hero, at the moment of the report.</summary>
     public sealed record CoopSummonState(

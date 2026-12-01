@@ -84,7 +84,6 @@ SPECIES: dict[str, tuple[str, str, int, int, int, int, str | None]] = {
     "wendigo": ("YE", "wendigo.png", 12, 8, 161, 100, None),
     "andariel": ("AN", "andariel.png", 12, 8, 240, 260, None),
     "diablo": ("DI", "diablo.png", 14, 8, 192, 182, "didthth.cof"),
-    "duriel": ("DU", "duriel.png", 16, 24, 256, 240, None),
     "mephisto": ("MP", "mephisto.png", 18, 24, 307, 309, "mpdthth.cof"),
     "baalsMinion": ("43", "baals-minion.png", 16, 24, 94, 106, None),
     "baal": ("42", "baal.png", 14, 24, 184, 179, "42dthth.cof"),

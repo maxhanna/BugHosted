@@ -75,7 +75,6 @@ SPECIES: dict[str, tuple[str, str, int, int, int]] = {
     "bloodGolem": ("G2", "blood-golem.png", 16, 16, 88),
     "fireGolem": ("G3", "fire-golem.png", 17, 16, 104),
     "ironGolem": ("G4", "iron-golem.png", 16, 16, 112),
-    "duriel": ("DU", "duriel.png", 16, 16, 240),
 }
 
 IDLE_BLOCK = 2

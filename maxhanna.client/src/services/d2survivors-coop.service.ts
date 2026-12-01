@@ -19,6 +19,8 @@ export interface CoopPlayerState {
   look?: string;
   /** The servants this hero has raised, so neighbours can draw them too. */
   summons?: CoopSummonState[];
+  /** Energy Shield is up, so neighbours draw the mana ball over this hero too. */
+  energyShield?: boolean;
   sentAt: number;
 }
 
