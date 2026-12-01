@@ -18883,7 +18883,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(entry.desc).toContain("poison bypasses the shield");
   });
 
-  it("shows the Energy Shield icon over the sorceress while the buff runs", () => {
+  it("floats the game's Energy Shield ball over the sorceress while the buff runs", () => {
     component.runActive = true;
     component.playerX = 250;
     component.playerY = 250;
@@ -18891,8 +18891,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).worldZoom = 1;
     spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
     spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
-    spyOn(component as any, "ensureEnergyShieldBadgeImage").and.returnValue(
-      { complete: true, naturalWidth: 132, naturalHeight: 130 } as any,
+    // overlay.txt's ManaShieldBall sheet: 8 frames across one 128px row.
+    const sheetSpy = spyOn(component as any, "ensureEnergyShieldSheet").and.returnValue(
+      { complete: true, naturalWidth: 1024, naturalHeight: 128 } as any,
     );
     const calls: unknown[][] = [];
     const ctx = {
@@ -18902,18 +18903,29 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as unknown as CanvasRenderingContext2D;
 
     (component as any).energyShieldRemaining = 144;
-    (component as any).drawEnergyShieldBadge(ctx);
+    component.runTime = 0;
+    (component as any).drawEnergyShieldAura(ctx);
 
     expect(calls).toHaveSize(1);
-    const [, x, y, width, height] = calls[0] as number[];
-    expect(x + width / 2).toBe(250);
-    expect(width).toBe(22);
-    // Parked above her head: the badge's bottom clears the ~112 px tall body.
-    expect(y + height).toBeLessThanOrEqual(250 - 112);
+    expect(sheetSpy).toHaveBeenCalled();
+    const [, sx, sy, sw, sh, dx, dy, dw, dh] = calls[0] as number[];
+    // The first cel of the row, drawn on the 128px cell the importer baked.
+    expect([sx, sy, sw, sh]).toEqual([0, 0, 128, 128]);
+    expect([dw, dh]).toEqual([128, 128]);
+    // The cel's own offsets lift the ball over the caster's head.
+    expect(dx).toBe(250 - 64);
+    expect(dy).toBe(250 - 112);
 
+    // The sprite animates: a third of the way in, frame three of eight.
+    calls.length = 0;
+    component.runTime = 3 / 8;
+    (component as any).drawEnergyShieldAura(ctx);
+    expect((calls[0] as number[])[1]).toBe(3 * 128);
+
+    // No buff, no ball.
     calls.length = 0;
     (component as any).energyShieldRemaining = 0;
-    (component as any).drawEnergyShieldBadge(ctx);
+    (component as any).drawEnergyShieldAura(ctx);
     expect(calls).toHaveSize(0);
   });
 
