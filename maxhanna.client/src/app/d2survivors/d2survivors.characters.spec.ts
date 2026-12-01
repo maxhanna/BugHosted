@@ -116,6 +116,85 @@ describe("D2SurvivorsComponent characters and waypoints", () => {
     expect(component.activeCharacter?.name).toBe("Ari");
   });
 
+  it("keeps every hero's equipped gear across a page reload", () => {
+    const axe = { id: "hero-axe", name: "Hand Axe", baseName: "Hand Axe", rarity: "normal", slot: "weapon", desc: "An axe." } as any;
+    const sword = { id: "hero-sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal", slot: "weapon", desc: "A blade." } as any;
+
+    component.newCharacterName = "Ari";
+    component.newCharacterClassId = "barbarian";
+    component.createCharacter();
+    const ariId = component.activeCharacterId ?? "";
+    component.equipment.weapon = axe;
+    (component as unknown as { runActive: boolean }).runActive = true;
+    (component as unknown as { hasSavedRun: boolean }).hasSavedRun = true;
+    (component as unknown as { persistRunProgress(quiet: boolean): void }).persistRunProgress(true);
+
+    component.newCharacterName = "Bel";
+    component.newCharacterClassId = "paladin";
+    component.createCharacter();
+    const belId = component.activeCharacterId ?? "";
+    component.equipment.weapon = sword;
+    (component as unknown as { runActive: boolean }).runActive = true;
+    (component as unknown as { hasSavedRun: boolean }).hasSavedRun = true;
+    (component as unknown as { persistRunProgress(quiet: boolean): void }).persistRunProgress(true);
+
+    const saved = savedPayload() as unknown as {
+      characterProfiles: Record<string, { equipment?: Record<string, { id?: string } | null> }>;
+    };
+    // A profile written before the roster (keyed by class) may still be there too.
+    expect(Object.keys(saved.characterProfiles)).toContain(ariId);
+    expect(Object.keys(saved.characterProfiles)).toContain(belId);
+    expect(saved.characterProfiles[ariId]?.equipment?.["weapon"]?.id).toBe("hero-axe");
+    expect(saved.characterProfiles[belId]?.equipment?.["weapon"]?.id).toBe("hero-sword");
+
+    // A refresh: live state is gone, so everything comes back from the save.
+    (component as unknown as { readSavedProgress(): void }).readSavedProgress();
+
+    expect(component.activeCharacter?.name).toBe("Bel");
+    expect(component.equipment.weapon?.id).toBe("hero-sword");
+
+    component.selectCharacter(ariId);
+    expect(component.activeCharacter?.name).toBe("Ari");
+    expect(component.equipment.weapon?.id).toBe("hero-axe");
+  });
+
+  it("repreviews the hero whose roster slot is clicked", () => {
+    component.newCharacterName = "Ari";
+    component.newCharacterClassId = "amazon";
+    component.createCharacter();
+    const ariId = component.activeCharacterId ?? "";
+    component.newCharacterName = "Bel";
+    component.newCharacterClassId = "paladin";
+    component.createCharacter();
+
+    const coop = component as any;
+    coop.menuPanel = "characters";
+    // The preview is still wearing the hero that was picked when the panel opened.
+    coop.previewModelClass = "paladin";
+    const reload = spyOn(coop, "loadPreviewModel");
+
+    component.selectCharacter(ariId);
+
+    expect(component.selectedClass).toBe("amazon");
+    expect(coop.previewAttackPending).toBeTrue();
+    expect(reload).toHaveBeenCalled();
+
+    // A second hero of the same class can carry different gear, which the preview
+    // wears, so that switch rebuilds the model as well.
+    component.newCharacterName = "Cyn";
+    component.newCharacterClassId = "amazon";
+    component.createCharacter();
+    const cynId = component.activeCharacterId ?? "";
+    coop.previewModelClass = "amazon";
+    reload.calls.reset();
+
+    component.selectCharacter(ariId);
+
+    expect(component.activeCharacter?.name).toBe("Ari");
+    expect(reload).toHaveBeenCalled();
+    expect(cynId).not.toBe(ariId);
+  });
+
   it("lights a waypoint on the first click and keeps it lit", () => {
     (component as unknown as { runActive: boolean }).runActive = true;
     component.currentAct = 1;
@@ -212,11 +291,13 @@ describe("D2SurvivorsComponent characters and waypoints", () => {
     expect(component.waypointActIcon).toContain("waypoints/act5.png");
   });
 
-  it("restores the lit waypoints of a saved run", () => {
+  it("restores the lit waypoints of a saved run, town stone included", () => {
     component.discoveredWaypoints = [];
     (component as unknown as { restoreRunState(run: unknown): void })
       .restoreRunState({ selectedClass: "amazon", runId: "waypoint-run", discoveredWaypoints: ["Stony Field", "not an area"] });
 
-    expect(component.discoveredWaypoints).toEqual(["Stony Field"]);
+    // Saves drop names that are not areas, and the act's town stone is lit on
+    // arrival, so a run saved before town stones were lit still has its way home.
+    expect(component.discoveredWaypoints).toEqual(["Stony Field", "Rogue Encampment"]);
   });
 });

@@ -4,6 +4,7 @@ using FirebaseAdmin.Auth;
 using Google.Apis.Auth.OAuth2;
 using maxhanna.Api.Extensions;
 using maxhanna.Server.Controllers;
+using maxhanna.Server.Helpers;
 using maxhanna.Server.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.Features;
@@ -121,7 +122,10 @@ app.MapWhen(context => context.Request.Path.Value != null && context.Request.Pat
 		await context.Response.WriteAsync("Access Denied");
 	});
 });
-app.UseStaticFiles();
+// The game's art, models and sounds only need to reach the browser once: give
+// every static file its own cache lifetime instead of letting each visit
+// revalidate the whole client.
+app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = StaticAssetCache.Apply });
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -164,7 +168,7 @@ app.MapHub<maxhanna.Server.Hubs.D2SurvivorsLobbyHub>("/hubs/d2-survivors-lobby")
 app.MapHub<maxhanna.Server.Hubs.D2SurvivorsCoopHub>("/hubs/d2-survivors-coop");
 app.MapHub<maxhanna.Server.Hubs.MarblesHub>("/hubs/marbles");
 
-app.MapFallbackToFile("/index.html");
+app.MapFallbackToFile("/index.html", new StaticFileOptions { OnPrepareResponse = StaticAssetCache.Apply });
 try
 {
 	app.Run();

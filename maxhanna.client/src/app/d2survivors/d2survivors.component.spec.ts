@@ -18,6 +18,7 @@ import { D2_HELMET_VISUALS, getHelmetVisualForItem } from "./d2-helmet-visuals.g
 import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
 import { D2_SKULL_SEAT, browSeatLift, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale } from "./d2-helmet-mount";
 import { D2_SKILL_ICON_PATHS } from "./d2-skill-icons.generated";
+import { D2_COMBAT_EFFECT_ART } from "./d2-combat-effects.generated";
 import { PALADIN_AURA_ART } from "./d2-paladin-auras.generated";
 import { D2_PALADIN_AURA_HIT_ART } from "./d2-paladin-aura-hits.generated";
 import { ARMOR_AURA_ART } from "./d2-armor-auras.generated";
@@ -717,6 +718,70 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.basicAttackPickerSpells).not.toContain("Teleport");
   });
 
+  it("gives a carried hero back the ranked spells its owned list lost", () => {
+    component.selectedClass = "sorceress";
+    component.basicAttackName = "Attack";
+    component.ownedSkills = ["Attack", "Telekinesis", "Teleport"];
+    component.skillLevels = { Telekinesis: 1, Teleport: 1 };
+    const coop = component as any;
+    coop.saveCharacterProfile("sorceress");
+
+    // The rank survives while the owned entry is gone, which is how a hero ends
+    // up with a teleport the attack-slot picker never offers.
+    const stored = coop.characterProfiles[coop.characterProfileKey("sorceress")];
+    stored.progress.ownedSkills = ["Attack"];
+    component.ownedSkills = ["Attack"];
+    component.skillLevels = {};
+
+    expect(coop.applyCarriedProgress("sorceress")).toBeTrue();
+
+    expect(component.ownedSkills).toContain("Teleport");
+    expect(component.basicAttackPickerSpells).toContain("Teleport");
+    expect((component as any).attackSlotHoldsSpell("Teleport")).toBeTrue();
+  });
+
+  it("puts the ranks a saved run carries back in the owned list before the hands load", () => {
+    component.selectedClass = "sorceress";
+    (component as any).restoreRunState({
+      selectedClass: "sorceress",
+      runId: "rank-only-run",
+      ownedSkills: ["Attack"],
+      skillLevels: { Telekinesis: 1, Teleport: 1, Warmth: 1 },
+      secondaryAttackSpell: "Teleport",
+    });
+
+    expect(component.ownedSkills).toContain("Teleport");
+    expect(component.basicAttackPickerSpells).toContain("Teleport");
+    // Warmth is passive, so it never belongs in a hand.
+    expect(component.basicAttackPickerSpells).not.toContain("Warmth");
+    // The right hand keeps the warp the save gave it.
+    expect(component.secondaryAttackSpell).toBe("Teleport");
+  });
+
+  it("records a right-hand Teleport in the skill row and leaves its slot shade clear", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMaxMana = 100;
+    component.playerMana = 100;
+    component.ownedSkills = ["Teleport"];
+    component.skillLevels = { Teleport: 1 };
+    (component as any).skillCastCooldowns = {};
+    component.attackProjectiles = [];
+    (component as any).rebuildEnemyGrid();
+    component.selectAttackSpellForSlot("secondary", "Teleport");
+
+    expect((component as any).tryAttackSlotSpell("secondary", undefined, { x: 330, y: 250 })).toBeTrue();
+
+    // A warp is a cast like any other, so the row of recently cast skills takes it.
+    expect(component.equippedSkills).toContain("Teleport");
+    // Teleport has no cast delay, so the slot's shade stays hidden rather than
+    // covering the icon for as long as the spell is assigned.
+    expect(component.secondaryAttackSlotCastProgress).toBe(1);
+  });
+
   it("warps the hero where the right hand's Teleport was clicked", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -744,6 +809,26 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(marker.x - component.playerX).toBeCloseTo(0);
     expect(marker.y - component.playerY).toBeCloseTo(0);
     expect(component.playerMana).toBe(76);
+  });
+
+  it("lets the cast gate alone decide whether a slot spends its recharge", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.ownedSkills = ["Fire Wall"];
+    component.skillLevels = { "Fire Wall": 1 };
+    component.basicAttackSpell = "Fire Wall";
+    const coop = component as any;
+    coop.skillCastCooldowns = {};
+
+    // The slot asks the cast itself instead of keeping a second copy of the
+    // refusal checks: a refused cast must not start the spell's recharge.
+    spyOn(coop, "activateOwnedSkill").and.returnValue(false);
+    expect(coop.tryAttackSlotSpell("basic")).toBeFalse();
+    expect(coop.skillCastCooldowns["Fire Wall"] ?? 0).toBe(0);
+
+    (coop.activateOwnedSkill as jasmine.Spy).and.returnValue(true);
+    expect(coop.tryAttackSlotSpell("basic")).toBeTrue();
+    expect(coop.skillCastCooldowns["Fire Wall"]).toBeCloseTo(1.4, 5);
   });
 
   it("suppresses spell launches while moving and resumes after stopping", () => {
@@ -858,7 +943,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const cast = component.activateOwnedSkill.bind(component);
     spyOn(component, "activateOwnedSkill").and.callFake((skill: string, preferred?: any, groundPoint?: any) => {
       casts.push(skill);
-      cast(skill, preferred, groundPoint);
+      return cast(skill, preferred, groundPoint);
     });
 
     for (const hand of ["basic", "secondary", "basic"] as const) {
@@ -889,7 +974,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const cast = component.activateOwnedSkill.bind(component);
     spyOn(component, "activateOwnedSkill").and.callFake((skill: string, preferred?: any, groundPoint?: any) => {
       casts.push(skill);
-      cast(skill, preferred, groundPoint);
+      return cast(skill, preferred, groundPoint);
     });
 
     for (let turn = 0; turn < 3; turn += 1) {
@@ -1894,6 +1979,46 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(tooltip.textContent).toContain(`${expected}%`);
   });
 
+  it("fills the defense hover from a monster's own swing, not just a damage call", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.playerLevel = 14;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 1000;
+    component.playerMaxHp = 1000;
+    // Nothing has swung at the hero yet, so the hover has no attacker line.
+    expect(coop.defenseStatTooltipLines().some((line: any) => line.label.startsWith("Chance "))).toBeFalse();
+
+    // An ordinary fallen in melee reach with its swing ready.
+    const fallen = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: 262, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 30, cd: 0,
+    } as any;
+    component.enemies = [fallen];
+
+    // The monster attacks on its own: no applyIncomingDamage call in this test.
+    component.updateEnemies(16);
+
+    // Its blow landed, and the hover now names it with the same Defense roll.
+    expect(component.playerHp).toBeLessThan(1000);
+    expect(coop.lastAttacker?.name).toBe(coop.getEnemyDisplayName(fallen));
+    const chance = coop.statTooltipLines("defense").find((line: any) => line.label.startsWith("Chance "));
+    expect(chance.label).toBe(`Chance ${coop.getEnemyDisplayName(fallen)} will successfully land an attack on you`);
+    const expected = Math.round(coop.chanceToHitPercent(
+      coop.enemyAttackRating(fallen), component.playerDefense, coop.enemyLevel(fallen), component.playerLevel,
+    ));
+    expect(chance.value).toBe(`${expected}%`);
+
+    // The panel row wears it too, exactly like the Attack Rating hover.
+    component.inventoryOpen = true;
+    component.showStatTooltip({ clientX: 40, clientY: 40 } as MouseEvent, "defense");
+    fixture.detectChanges();
+    const tooltip = fixture.nativeElement.querySelector(".d2s-stat-tooltip") as HTMLElement;
+    expect(tooltip).toBeTruthy();
+    expect(tooltip.textContent).toContain(`Chance ${coop.getEnemyDisplayName(fallen)} will successfully land an attack on you`);
+  });
+
   it("wears each class's own D2R portrait with the neighbour's name and life", () => {
     const coop = component as any;
     for (const classId of ["amazon", "assassin", "barbarian", "druid", "necromancer", "paladin", "sorceress"]) {
@@ -2075,6 +2200,51 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     send.calls.reset();
     coop.coopAnnounceCastShots();
     expect(send).not.toHaveBeenCalled();
+  });
+
+
+  it("relays a Chain Lightning cast as the same full-length bolts", () => {
+    const coop = component as any;
+    coop.coopZone = "A1:Blood Moor";
+    const send = spyOn(coop.coopService, "castShots");
+    component.attackProjectiles = [];
+    (coop.skillVisualEffects as any[]).length = 0;
+
+    // The caster's bolt: a chain projectile that draws links and no sprite.
+    const bolt = {
+      x: 120, y: 120, startX: 120, startY: 120, targetX: 320, targetY: 120,
+      missileId: "d2-lightningstrike", skill: "Chain Lightning", kind: "lightning",
+      color: "#a9dcff", speed: 2400, damage: 0, life: 1, age: 0, radius: 5,
+      chainJumpsRemaining: 2, chainHitEnemies: [],
+    } as any;
+    component.attackProjectiles.push(bolt);
+
+    coop.coopAnnounceCastShots();
+    expect(send).toHaveBeenCalled();
+    const shot = (send.calls.mostRecent().args as any[])[1][0] as any;
+    expect(shot.chain).withContext("the relay carries the bolt, not a sprite").toBe(true);
+
+    // Everyone else draws the whole bolt across the same gap, and nothing is
+    // left to crawl along the floor as the old travelling sprite did.
+    const before = component.attackProjectiles.length;
+    coop.coopApplyCastShots([shot]);
+    expect(component.attackProjectiles.length).withContext("no travelling sprite").toBe(before);
+    const links = () => (coop.skillVisualEffects as any[]).filter((effect: any) => effect.chainLink);
+    expect(links().length).toBe(1);
+    expect(links()[0].targetX - links()[0].x).toBeCloseTo(200);
+
+    // Each hop is its own bolt: the projectile was announced when the cast
+    // started, so the jump has to release it for the next pass to send it.
+    coop.coopSentShots.add(bolt);
+    spyOn(coop, "nextChainLightningTarget").and.returnValue({ x: 420, y: 120, r: 14 } as any);
+    expect(coop.jumpChainLightning(bolt, { x: 320, y: 120 } as any)).toBeTrue();
+    expect(coop.coopSentShots.has(bolt)).withContext("released for the hop").toBeFalse();
+
+    send.calls.reset();
+    coop.coopAnnounceCastShots();
+    const hop = (send.calls.mostRecent().args as any[])[1][0] as any;
+    expect(hop.chain).toBe(true);
+    expect(hop.targetX - hop.x).toBeCloseTo(100);
   });
 
   it("stands a guest's monster on the zone's report and plays its swing", () => {
@@ -2517,6 +2687,88 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.actTime).toBeCloseTo(act1AreaIndex(component, "Cold Plains") * coop.campaignAreaSeconds(), 5);
   });
 
+  it("frames the waypoint list in the game's own window, on the left of the screen", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.discoveredWaypoints = ["Rogue Encampment", "Cold Plains"];
+    component.waypointPanelOpen = true;
+    fixture.detectChanges();
+
+    const panel = fixture.nativeElement.querySelector(".d2s-waypoint-panel") as HTMLElement;
+    const frame = fixture.nativeElement.querySelector(".d2s-waypoint-frame") as HTMLElement;
+    // The window is D2R's waypoint panel art, and the list is stood on the left
+    // of the play area rather than floated in the middle of the screen.
+    // Chrome reports flex-start as flow-start, so match the family of values.
+    expect(getComputedStyle(panel).justifyContent).toMatch(/start/);
+    expect(getComputedStyle(frame).backgroundImage).toContain("waypoint-panel.webp");
+    expect(getComputedStyle(frame).aspectRatio).toBe("1162 / 1507");
+
+    const tab = fixture.nativeElement.querySelector(".d2s-waypoint-tab") as HTMLElement;
+    expect(tab.textContent!.trim()).toBe("I");
+    expect(component.waypointActNumeral).toBe("I");
+  });
+
+  it("lets a hero standing in Stony Field travel back to the Rogue Encampment stone", () => {
+    component.selectedClass = "amazon";
+    const coop = component as any;
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "resetAreaGarrison");
+    component.startRun();
+
+    // A run begins in town, and the town stone is lit from the start the way
+    // the game lights every act's town.
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect(component.discoveredWaypoints).toContain("Rogue Encampment");
+
+    // Walk out to the Stony Field stone and use it.
+    component.currentAreaIndex = act1AreaIndex(component, "Stony Field");
+    component.interactWithWaypoint();
+    fixture.detectChanges();
+    expect(component.waypointPanelOpen).toBeTrue();
+
+    const rows = Array.from(
+      fixture.nativeElement.querySelectorAll(".d2s-waypoint-list button"),
+    ) as HTMLButtonElement[];
+    const town = rows.find((row) => row.textContent?.includes("Rogue Encampment"));
+    expect(town).toBeTruthy();
+    expect(town!.disabled).toBeFalse();
+
+    spyOn(coop, "teleportPlayerToAreaWaypoint").and.returnValue(true);
+    town!.click();
+    fixture.detectChanges();
+
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect(component.waypointPanelOpen).toBeFalse();
+    expect(coop.campaignWaypointTravelPending).toBeTrue();
+  });
+
+  it("lights the new act's town stone when the red portal is taken", () => {
+    component.selectedClass = "amazon";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.actTransitionReady = true;
+    component.actPortalOpen = true;
+    component.discoveredWaypoints = ["Rogue Encampment"];
+    const coop = component as any;
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "resetAreaGarrison");
+
+    component.advanceAct();
+
+    expect(component.currentAct).toBe(2);
+    expect(component.currentArea.name).toBe("Lut Gholein");
+    expect(component.discoveredWaypoints).toContain("Lut Gholein");
+    // The new act's list has a way back to its own town from the first step.
+    expect(component.discoveredWaypointsInAct.map((entry) => entry.area)).toContain("Lut Gholein");
+  });
+
   it("travels when a lit waypoint in the open panel is clicked", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -2595,6 +2847,82 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(hero.x).toBeCloseTo(stone.x, 5);
     expect(hero.y).toBeCloseTo(stone.y, 5);
     expect(coop.campaignWaypointTravelPending).toBeFalse();
+  });
+
+  it("finishes a waypoint landing as soon as the destination's map is here", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    component.discoveredWaypoints = ["Cold Plains", "Stony Field"];
+    const coop = component as any;
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({ scale: 1, width: 5440, height: 2976, left: 0, top: 0 });
+    spyOn(coop, "ensureCampaignWorld");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "resetAreaGarrison");
+    const world = (spawnX: number, spawnY: number) => ({
+      ground: { complete: true, naturalWidth: 5440, naturalHeight: 2976 } as any,
+      collision: { width: 5440, height: 2976, blocked: new Uint8Array(5440 * 2976) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976,
+        instances: [],
+        walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+        spawn: { x: spawnX, y: spawnY },
+      },
+    });
+    coop.campaignWorlds.set("a1-cold-plains", world(1200, 900));
+
+    component.travelToWaypoint("Stony Field");
+    expect(coop.campaignWaypointTravelPending).toBeTrue();
+
+    // The map arrives after the click: the frame loop has to notice on its own
+    // instead of waiting for an image callback that may never come.
+    coop.campaignWorlds.set("a1-stony-field", world(2400, 1400));
+    coop.updateWaypointTravel(0.016);
+
+    const stone = coop.waypointWorldPoint();
+    const hero = coop.playerWorldPosition();
+    expect(hero.x).toBeCloseTo(stone.x, 5);
+    expect(hero.y).toBeCloseTo(stone.y, 5);
+    expect(coop.campaignWaypointTravelPending).toBeFalse();
+  });
+
+  it("lets a waypoint travel through instead of freezing when its map never arrives", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Stony Field");
+    component.discoveredWaypoints = ["Rogue Encampment", "Cold Plains", "Stony Field"];
+    const coop = component as any;
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "ensureCampaignWorld");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "openZonePortal");
+
+    component.travelToWaypoint("Rogue Encampment");
+    expect(coop.campaignWaypointTravelPending).toBeTrue();
+
+    // A second and a bit later the map still is not here: keep waiting.
+    coop.updateWaypointTravel(1);
+    expect(coop.campaignWaypointTravelPending).toBeTrue();
+
+    // Past the wait, the travel goes through so the hero and the act clock are
+    // not stuck on a landing that can never be placed.
+    coop.updateWaypointTravel(2);
+    expect(coop.campaignWaypointTravelPending).toBeFalse();
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect(coop.campaignWorldPendingCentre).toBeTrue();
+
+    // The clock runs again rather than being pinned to the destination's tick.
+    const travelled = coop.actTime;
+    coop.actTime = travelled + 40;
+    coop.updateCampaignArea();
+    expect(coop.actTime).toBeCloseTo(travelled + 40, 5);
   });
 
   it("hit-tests the waypoint stone under the pointer and names it", () => {
@@ -4589,6 +4917,54 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // component's own code sees the drop, which is why the gem sprang back.
     expect(dataTransfer.dropEffect).toBe("move");
     expect((component as any).socketHostAt(component.dragState, 11)).toBe(sword);
+  });
+
+  it("asks for a drop effect the browser will accept over a piece of equipment", () => {
+    // The first render runs ngOnInit, which reloads the save and clears the pack,
+    // so the item is put in the pack afterwards.
+    fixture.detectChanges();
+    component.inventory = Array.from({ length: 40 }, () => null);
+    const sword = {
+      id: "equip-drag", name: "Broad Sword", baseName: "Broad Sword", rarity: "normal",
+      slot: "weapon", equipmentType: "weapon", desc: "", stats: { damageMin: 5, damageMax: 10 },
+    } as any;
+    component.inventory[0] = sword;
+    (component as any).rebuildInventoryGrid();
+    fixture.detectChanges();
+
+    const slot = fixture.nativeElement.querySelector(
+      '.d2s-equipment-slot[data-equipment-slot="weapon"]',
+    ) as HTMLElement;
+    expect(slot).toBeTruthy();
+
+    const dataTransfer = new DataTransfer();
+    (component as any).startDrag(0, {
+      dataTransfer, currentTarget: document.createElement("div"), preventDefault: () => undefined,
+    } as any);
+    expect((component as any).dragState?.item.id).toBe("equip-drag");
+
+    // The template is wired to the handler: a drag over the paperdoll slot is
+    // accepted, which is what makes the browser fire `drop` at all.
+    const handler = spyOn(component, "onEquipmentDragOver").and.callThrough();
+    const dragover = new DragEvent("dragover", { dataTransfer, bubbles: true, cancelable: true });
+    slot.dispatchEvent(dragover);
+    expect(handler).toHaveBeenCalled();
+    expect(dragover.defaultPrevented).toBeTrue();
+
+    // A DataTransfer built in script has read-only effects, so the effect itself
+    // is checked through the handler's contract: the same "move" the source asked
+    // for, never the default "none" that makes the browser refuse the drop.
+    const effect = { effectAllowed: "move", dropEffect: "none" };
+    component.onEquipmentDragOver({ dataTransfer: effect, preventDefault: () => undefined } as any);
+    expect(effect.dropEffect).toBe("move");
+
+    // Text or files dragged in from outside the game are left to the browser.
+    component.onInventoryDragEnd();
+    const foreignEffect = { dropEffect: "copy" };
+    const foreign = { dataTransfer: foreignEffect, preventDefault: jasmine.createSpy("preventDefault") };
+    component.onEquipmentDragOver(foreign as any);
+    expect(foreign.preventDefault).not.toHaveBeenCalled();
+    expect(foreignEffect.dropEffect).toBe("copy");
   });
 
   it("uses the helm row for armor and refuses gear with no sockets", () => {
@@ -9020,7 +9396,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(revived.summonLockedTarget).toBeUndefined();
   });
 
-  it("carries the army along on the passive Teleport escape as well", () => {
+  it("carries the army along on a Teleport escape cast with no clicked spot", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
     component.playerX = 250;
@@ -9042,7 +9418,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(servant.x).toBe(component.playerX);
     expect(servant.y).toBe(component.playerY);
-    // The passive blink is an escape, so nothing is locked onto a target.
+    // An escape blink locks nothing onto a target.
     expect(servant.summonLockedTarget).toBeUndefined();
   });
 
@@ -9065,6 +9441,36 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any;
     expect(component.playerBlockFrames).toBe(1);
     expect((component as any).equipmentStatTotal("fasterBlockRatePercent")).toBe(86);
+  });
+
+  it("plays the original knockback burst over a shoved body, then clears it", () => {
+    component.selectedClass = "barbarian";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    coop.equipmentStatTotal = (key: string) => key === "knockback" ? 1 : 0;
+    const monster = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 12, dmg: 0,
+    } as any;
+    component.enemies = [monster];
+    coop.rebuildEnemyGrid();
+
+    coop.applyWeaponKnockback(monster);
+
+    // The burst runs for exactly as long as the overlay's cels do.
+    const burst = D2_COMBAT_EFFECT_ART.knockback.columns / D2_COMBAT_EFFECT_ART.knockback.frameRate;
+    expect(monster.knockbackRemaining).toBeCloseTo(burst, 5);
+
+    // It ages with the enemies (updateEnemies takes milliseconds) and is spent
+    // when its frames have played.
+    component.updateEnemies(burst * 500);
+    expect(monster.knockbackRemaining).toBeGreaterThan(0);
+    expect(monster.knockbackRemaining).toBeLessThan(burst);
+    component.updateEnemies(burst * 1000);
+    expect(monster.knockbackRemaining).toBe(0);
   });
 
   it("knocks a struck monster back by its size and forces hit recovery", () => {
@@ -9092,6 +9498,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.applyWeaponKnockback(small);
     expect(small.x - 300).toBeCloseTo(18, 5);
     expect(small.hitRecoveryRemaining).toBeGreaterThan(0);
+    // A shove that moved the body flashes the game's own knockback burst.
+    expect(small.knockbackRemaining).toBeGreaterThan(0);
 
     coop.applyWeaponKnockback(medium);
     expect(Math.hypot(medium.x - 300, medium.y - 330)).toBeCloseTo(9, 5);
@@ -9099,6 +9507,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.applyWeaponKnockback(large);
     expect(large.x).toBe(300);
     expect(large.hitRecoveryRemaining).toBeUndefined();
+    // A body that never moves never gets the burst either.
+    expect(large.knockbackRemaining).toBeUndefined();
 
     // A body in the way stops the shove where it stands, and the pinned target
     // still takes the hit recovery.
@@ -9878,6 +10288,54 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
   });
 
+
+  it("rattles when a monster's pile hits the floor and keeps that take for the pickup", () => {
+    const realAudio = (window as any).Audio;
+    const play = jasmine.createSpy("play").and.returnValue(Promise.resolve());
+    const pause = jasmine.createSpy("pause");
+    const created: any[] = [];
+    (window as any).Audio = function AudioStub(this: any) {
+      const element = { pause, play, volume: 1, src: "" };
+      created.push(element);
+      return element;
+    } as any;
+    try {
+      component.runActive = true;
+      (component as any).menuSoundPreferred = true;
+      component.playerGold = 0;
+      spyOn(component as any, "persistRunProgress");
+      spyOn(Math, "random").and.returnValue(0.01);
+
+      // A normal monster dies on the hero's feet: the pile is on the floor the
+      // same frame, so it strikes the coins then, not only on the pickup.
+      (component as any).maybeDropGold({ x: 140, y: 160, kind: "normal", maxHp: 18 } as any);
+      expect(component.goldDrops).toHaveSize(1);
+      expect(play.calls.count()).withContext("the landing").toBe(1);
+      expect(created[0].src).toContain("assets/d2survivors/audio/ui/item-gold.ogg");
+
+      // The pickup comes while that rattle is still sounding: it must not cut
+      // the take off and start it over, or the same coins strike twice.
+      (component as any).collectGroundGold(component.goldDrops[0]);
+      expect(component.playerGold).toBeGreaterThan(0);
+      expect(play.calls.count()).withContext("no second take over the landing").toBe(1);
+
+      // A pile that has sat on the floor rattles when it is finally picked up.
+      component.goldDrops = [{ x: 300, y: 300, amount: 25, bob: 0, life: 18, pickupDelay: 0 } as any];
+      (component as any).goldSoundStartedAt = 0;
+      (component as any).collectGroundGold(component.goldDrops[0]);
+      expect(play.calls.count()).withContext("the pickup").toBe(2);
+
+      // Muted audio stays silent, like every other cast and impact.
+      component.goldDrops = [{ x: 300, y: 300, amount: 25, bob: 0, life: 18, pickupDelay: 0 } as any];
+      (component as any).menuSoundPreferred = false;
+      (component as any).goldSoundStartedAt = 0;
+      (component as any).collectGroundGold(component.goldDrops[0]);
+      expect(play.calls.count()).withContext("muted audio is silent").toBe(2);
+    } finally {
+      (window as any).Audio = realAudio;
+    }
+  });
+
   it("rattles the coins for a shared pile's cut as well", () => {
     const rattle = spyOn(component as any, "playGoldSound");
     spyOn(component as any, "persistRunProgress");
@@ -10398,11 +10856,53 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.inventory.find(Boolean)?.id).toBe("clicked-loot");
   });
 
+  it("walks to a far drop instead of taking it from across the room", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    const drop = {
+      x: 350,
+      y: 250,
+      item: {
+        id: "far-loot", name: "Short Sword", baseName: "Short Sword", rarity: "normal",
+        slot: "weapon", desc: "A sword.", stats: { damageMin: 2, damageMax: 5 },
+      } as any,
+      bob: 0,
+      life: 30,
+      pickupDelay: 0,
+      notifiedFull: false,
+    };
+    component.itemDrops = [drop];
+    const hover = (): void => {
+      component.hoveredGroundPickup = { text: "Short Sword", x: 10, y: 10, height: 28, radius: 30, source: drop };
+    };
+
+    hover();
+    component.grabHoveredGroundPickup({ preventDefault: () => undefined, stopPropagation: () => undefined } as any);
+
+    // A hundred units away nothing changes hands: the hero starts walking.
+    expect(component.itemDrops).toHaveSize(1);
+    expect(component.inventory.filter(Boolean)).toHaveSize(0);
+    expect((component as any).clickLootTarget?.source).toBe(drop);
+    expect((component as any).clickLootTarget?.radius).toBe((component as any).groundPickupReach());
+
+    // In melee reach the very same click takes it.
+    component.playerX = 338;
+    hover();
+    component.grabHoveredGroundPickup({ preventDefault: () => undefined, stopPropagation: () => undefined } as any);
+    expect(drop.life).toBe(0);
+    expect(component.inventory.filter(Boolean).map((entry: any) => entry.id)).toEqual(["far-loot"]);
+  });
+
   it("takes a magic, rare, unique and set item off the floor by its name", () => {
     component.selectedClass = "paladin";
     component.activeTab = "run";
     component.runActive = true;
-    component.playerX = 250;
+    // The hero stands beside the drop: floor loot is taken in melee reach.
+    component.playerX = 295;
     component.playerY = 250;
     const coop = component as any;
     const canvas = {
@@ -10444,7 +10944,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "paladin";
     component.activeTab = "run";
     component.runActive = true;
-    component.playerX = 250;
+    // In reach of the 300/250 drop below, so the name click can take it.
+    component.playerX = 295;
     component.playerY = 250;
     const coop = component as any;
     const canvas = {
@@ -10568,8 +11069,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";
     component.runActive = true;
-    component.playerX = 250;
-    component.playerY = 250;
+    // Beside the tapped drop, since a tap only takes what is in reach.
+    component.playerX = 295;
+    component.playerY = 260;
     component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
     component.itemDrops = [{
       x: 300,
@@ -10845,7 +11347,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).clickGroundPath).toHaveSize(0);
   });
 
-  it("passively teleports away when a Sorceress with Teleport is hit", () => {
+  it("only teleports when it is cast, never when the Sorceress is hit", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
     component.playerHp = 100;
@@ -10856,28 +11358,26 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [attacker];
     spyOn(Math, "random").and.returnValue(0);
 
-    const damage = (component as any).applyIncomingDamage(10, attacker);
+    const blinks = () => ((component as any).skillVisualEffects as any[]).filter((effect) => effect.teleport);
+    (component as any).skillVisualEffects.length = 0;
 
-    expect(damage).toBeGreaterThan(0);
-    expect(attacker.x).toBeGreaterThan(300);
-    expect((component as any).getSkillRankStats("Teleport", "passive", 20)).toContain("48% chance to slip away when hit");
-    expect((component as any).getSkillRankStats("Teleport", "passive", 20)).toContain("Instantly rematerialises up to 320 units away");
-  });
-
-  it("does not teleport when the Teleport passive roll fails", () => {
-    component.selectedClass = "sorceress";
-    component.runActive = true;
-    component.playerHp = 100;
-    component.skillLevels = { Teleport: 1 };
-    const attacker = { kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250, hp: 100, maxHp: 100, speed: 100, r: 14, dmg: 10 } as any;
-    component.enemies = [attacker];
-    spyOn(Math, "random").and.returnValue(0.99);
-
+    // Ranks used to buy a chance to blink away from a hit. Being struck now
+    // leaves the hero standing where she was.
     (component as any).applyIncomingDamage(10, attacker);
-
+    expect(component.playerX).toBe(250);
+    expect(component.playerY).toBe(250);
     expect(attacker.x).toBe(300);
-    expect((component as any).teleportChanceForRank(1)).toBeCloseTo(0.1);
-    expect((component as any).teleportChanceForRank(20)).toBeCloseTo(0.48);
+    expect(blinks().length).withContext("no blink on a hit").toBe(0);
+    expect((component as any).tryPassiveTeleport).withContext("the passive roll is gone").toBeUndefined();
+
+    // The skill still blinks her when she casts it.
+    (component as any).castActiveTeleport({ x: 330, y: 250 }, attacker);
+    expect(blinks().length).withContext("the cast still blinks").toBe(1);
+
+    // And the skill sheet no longer sells a passive.
+    const stats = (component as any).getSkillRankStats("Teleport", "passive", 20) as string[];
+    expect(stats.join(" ")).withContext("no passive on the sheet").not.toContain("slip away");
+    expect(stats).toContain("Instantly rematerialises up to 320 units away");
   });
 
   it("draws the extracted stun overlay above a stunned monster", () => {
@@ -13755,8 +14255,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(D2_HELMET_VISUALS[id].brow).withContext(id).toBeGreaterThan(0.2);
       expect(D2_HELMET_VISUALS[id].brow).withContext(id).toBeLessThan(0.5);
     }
-    // Every other piece keeps its tuned lift.
-    for (const id of ["cap", "skull", "helm", "full", "great", "bone", "mask", "assault", "avenger", "fanged", "horned", "wolf"] as const) {
+    // The pieces still on their tuned lift.
+    for (const id of ["skull", "bone", "mask", "assault", "fanged", "horned"] as const) {
       expect(D2_HELMET_VISUALS[id].brow).withContext(id).toBeUndefined();
     }
 
@@ -13785,6 +14285,44 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // A class with no measured skull keeps the piece's tuned lift.
     expect(browSeatLift("unknown", 0.3, 0, 1, 0.0011)).toBe(0.0011);
   });
+
+  it("seats the cap, helms and beast masks on each class's own brow", () => {
+    // Every worn hat and mask sat a fixed lift above the head bone, so the same
+    // piece landed up to 0.3 skull heights further down the face on one class
+    // than another: the cap's rim ranged from the assassin's jaw line to riding
+    // high on the barbarian, and the hawk and falcon masks were the worst. They
+    // now carry the brow fraction each one holds on the reference head (the
+    // paladin's, where the lifts were authored), with the rim each piece puts
+    // there measured from its D2R bounds at that class's fit.
+    const rims = {
+      cap: -0.001582, helm: -0.001425, full: -0.001582, great: -0.003698,
+      avenger: -0.002041, wolf: -0.001392, hawk: -0.001582, antlers: -0.000968,
+      falcon: -0.001582, spirit: -0.001378,
+    } as const;
+    const classes = Object.keys(D2_SKULL_SEAT);
+
+    for (const id of Object.keys(rims) as Array<keyof typeof rims>) {
+      const visual = D2_HELMET_VISUALS[id];
+      const rim = rims[id];
+      expect(visual.brow).withContext(id).toBeDefined();
+      expect(visual.brow!).withContext(id).toBeGreaterThan(0.8);
+      expect(visual.brow!).withContext(id).toBeLessThan(1.05);
+      // The lift stays the fallback for a rig with no measured skull.
+      expect(visual.lift).withContext(id).toBeGreaterThan(0);
+
+      for (const classId of classes) {
+        const skull = D2_SKULL_SEAT[classId];
+        const lift = browSeatLift(classId, visual.brow!, rim, 1, visual.lift);
+        const seated = lift + rim;
+        // The rim lands at the same fraction of this class's skull as on the
+        // reference, so a piece cannot drift onto the eyes or off the crown.
+        expect(seated).withContext(`${classId} ${id}`).toBeCloseTo(skull.top - visual.brow! * skull.height, 9);
+        expect(seated).withContext(`${classId} ${id}`).toBeLessThan(skull.top);
+        expect(seated).withContext(`${classId} ${id}`).toBeGreaterThan(skull.top - skull.height * 1.1);
+      }
+    }
+  });
+
 
   it("uses the close-cropped hair layer under low caps", () => {
     for (const id of ["cap", "skull"] as const) {
@@ -17256,6 +17794,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.inventoryStatus = "";
       const item = (component as any).createNamedItem(generated, "set");
       component.inventory[0] = item;
+      // Strength and Dexterity gate the equip as well, so a hero of that level is
+      // assumed to have spent its points where the piece needs them.
+      component.spentAttributes = [0, 0, 0, 0];
+      component.spentAttributes[0] = Math.max(0, (item.stats?.requiresStrength ?? 0) - (component as any).classStartingAttribute(0));
+      component.spentAttributes[1] = Math.max(0, (item.stats?.requiresDexterity ?? 0) - (component as any).classStartingAttribute(1));
 
       component.equipSelectedItem(0);
 
@@ -17818,6 +18361,136 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).energyShieldManaRatio()).toBeCloseTo(1.5, 5);
     component.skillLevels = { "Energy Shield": 1, Telekinesis: 16 };
     expect((component as any).energyShieldManaRatio()).toBeCloseTo(1, 5);
+  });
+
+  it("writes a pickup to the account row the moment it happens", () => {
+    component.runActive = true;
+    component.activeTab = "run";
+    (component as any).hasSavedRun = true;
+    (component as any).queueServerSave = () => undefined;
+    const flush = spyOn(component as any, "flushServerSaveNow");
+    const item = { id: "pickup-axe", name: "Hand Axe", baseName: "Hand Axe", rarity: "normal", slot: "weapon", desc: "An axe." } as any;
+
+    (component as any).collectGroundItem({ x: 250, y: 250, item, life: 1, pickupDelay: 0, bob: 0 } as any);
+
+    expect(component.inventory.some((entry) => entry?.id === "pickup-axe")).toBeTrue();
+    expect(flush).toHaveBeenCalledTimes(1);
+  });
+
+  it("persists a potion the moment it is picked up or drunk", () => {
+    component.runActive = true;
+    component.activeTab = "run";
+    (component as any).hasSavedRun = true;
+    (component as any).queueServerSave = () => undefined;
+    component.playerHp = 10;
+    (component as any).playerMaxHp = 100;
+    const flush = spyOn(component as any, "flushServerSaveNow");
+
+    (component as any).collectGroundPotion({ x: 250, y: 250, kind: "health", life: 1, collected: false } as any);
+    expect(flush).toHaveBeenCalledTimes(1);
+    const potionSlot = (component as any).beltSlots.findIndex((slot: any) => slot.kind === "health");
+    expect(potionSlot).toBeGreaterThanOrEqual(0);
+
+    (component as any).drinkBeltPotion(potionSlot);
+    expect(flush).toHaveBeenCalledTimes(2);
+  });
+
+  it("holds a save payload while the account row is still being read", () => {
+    (component as any).serverSaveState = "unknown";
+    (component as any).queueServerSave('{"version":1}');
+    // Kept, not dropped: hydration flushes it once the row has been read.
+    expect((component as any).pendingSavePayload).toBe('{"version":1}');
+  });
+
+  it("keeps a picked-up item and its gold across a page reload", () => {
+    component.selectedClass = "barbarian";
+    component.runActive = true;
+    component.activeTab = "run";
+    (component as any).hasSavedRun = true;
+    (component as any).queueServerSave = () => undefined;
+    const before = component.playerGold;
+    const item = { id: "kept-axe", name: "Hand Axe", baseName: "Hand Axe", rarity: "normal", slot: "weapon", desc: "An axe." } as any;
+
+    (component as any).addInventoryItem(item);
+    (component as any).collectGroundGold({ x: 250, y: 250, amount: 40, life: 1 } as any);
+
+    (component as any).readSavedProgress();
+
+    expect(component.inventory.some((entry) => entry?.id === "kept-axe")).toBeTrue();
+    expect(component.playerGold).toBe(before + 40);
+  });
+
+  it("paints the Nova and Frost Nova rings on the floor, not over the fighters", () => {
+    const draw = spyOn(component as any, "drawSkillVisualEffect");
+    const effects = (component as any).skillVisualEffects as any[];
+    effects.length = 0;
+    const frostNova = { name: "Frost Nova", frostNova: true, x: 250, y: 250, time: 0.1, duration: 0.7, seed: 0 };
+    const nova = { name: "Nova", lightningNova: true, x: 250, y: 250, time: 0.1, duration: 0.78, seed: 0 };
+    const spark = { name: "Static Field", staticField: true, x: 250, y: 250, time: 0.1, duration: 0.5, seed: 0 };
+    effects.push(frostNova as any, nova as any, spark as any);
+
+    (component as any).drawFloorSkillEffects({} as any);
+
+    const drawn = draw.calls.allArgs().map((args) => args[1]);
+    expect(drawn).toEqual([frostNova, nova]);
+
+    draw.calls.reset();
+    const ctx = {
+      clearRect: () => undefined,
+      save: () => undefined,
+      restore: () => undefined,
+      drawImage: () => undefined,
+    } as any;
+    (component as any).skillEffectsCanvasRef = { nativeElement: { width: 64, height: 64, getContext: () => ctx } };
+    (component as any).runActive = false;
+    (component as any).drawSkillVisualEffects();
+
+    const overlay = draw.calls.allArgs().map((args) => args[1]);
+    expect(overlay).toEqual([spark]);
+  });
+
+  it("describes Energy Shield as mana redirection rather than flat damage reduction", () => {
+    component.selectedClass = "sorceress";
+    const entry = (component as any).skills.find((skill: any) => skill.name === "Energy Shield");
+    expect(entry.desc).toContain("into your mana");
+    expect(entry.desc).not.toContain("less damage");
+    const sheet = (component as any).getSkillRankStats("Energy Shield", "cast", 1) as string[];
+    expect(sheet[0]).toContain("Redirects 20% of each hit into mana");
+    expect(sheet[0]).toContain("the rest still hits life");
+  });
+
+  it("shows the Energy Shield icon over the sorceress while the buff runs", () => {
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    (component as any).projectionDpr = 1;
+    (component as any).worldZoom = 1;
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
+    spyOn(component as any, "ensureEnergyShieldBadgeImage").and.returnValue(
+      { complete: true, naturalWidth: 132, naturalHeight: 130 } as any,
+    );
+    const calls: unknown[][] = [];
+    const ctx = {
+      save: () => undefined,
+      restore: () => undefined,
+      drawImage: (...args: unknown[]) => calls.push(args),
+    } as unknown as CanvasRenderingContext2D;
+
+    (component as any).energyShieldRemaining = 144;
+    (component as any).drawEnergyShieldBadge(ctx);
+
+    expect(calls).toHaveSize(1);
+    const [, x, y, width, height] = calls[0] as number[];
+    expect(x + width / 2).toBe(250);
+    expect(width).toBe(22);
+    // Parked above her head: the badge's bottom clears the ~112 px tall body.
+    expect(y + height).toBeLessThanOrEqual(250 - 112);
+
+    calls.length = 0;
+    (component as any).energyShieldRemaining = 0;
+    (component as any).drawEnergyShieldBadge(ctx);
+    expect(calls).toHaveSize(0);
   });
 
   it("teleports to a clicked point and runs Thunder Storm for its table duration", () => {
@@ -18783,6 +19456,44 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     component.equipment.ringLeft = null;
     expect(component.equippedArmor).toBe(0);
+  });
+
+  it("keeps a sword in the pack when the hero is short the Dexterity it needs", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.playerLevel = 1;
+    component.equipment = {
+      weapon: null, helmet: null, shield: null, ringLeft: null, amulet: null,
+      ringRight: null, gloves: null, body: null, boots: null, belt: null,
+    } as any;
+    component.inventory = Array.from({ length: 40 }, () => null);
+    const dexterity = component.attributeDexterity;
+    const sword = {
+      id: "dex-sword", name: "Battle Sword", baseName: "Battle Sword", slot: "weapon",
+      equipmentType: "weapon", requiredLevel: 1,
+      stats: { damageMin: 5, damageMax: 12, requiresDexterity: dexterity + 2 },
+    } as any;
+    component.inventory[0] = sword;
+    (component as any).rebuildInventoryGrid();
+
+    // The preview explains the shortfall, and neither the Equip button nor a
+    // drag onto the paperdoll puts the sword on.
+    expect(component.equipBlockReason(sword)).toContain("2 more Dexterity");
+    component.equipSelectedItem(0);
+    expect(component.equipment.weapon).toBeNull();
+    expect(component.inventory[0]?.id).toBe("dex-sword");
+    expect(component.inventoryStatus).toContain("2 more Dexterity");
+
+    (component as any).dragState = { source: "inventory", slotIndex: 0, item: sword };
+    component.onEquipmentDrop("weapon", { preventDefault: () => undefined } as DragEvent);
+    expect(component.equipment.weapon).toBeNull();
+    expect(component.inventory[0]?.id).toBe("dex-sword");
+
+    // Meeting the requirement exactly is enough to wear it.
+    sword.stats.requiresDexterity = dexterity;
+    expect(component.equipBlockReason(sword)).toBeNull();
+    component.equipSelectedItem(0);
+    expect(component.equipment.weapon?.id).toBe("dex-sword");
   });
 
   it("heals with Carrion Vine's corpses and speeds Solar Creeper's mana", () => {
@@ -22007,6 +22718,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     );
   });
 
+  it("keeps summon, missile, aura and combat-effect art off page load until the gate opens", () => {
+    const coop = component as any;
+    const deferred = [
+      "loadSummonSprites", "loadMissileOverlays", "loadCycloneArmorAura", "loadBladeSentinelAura",
+      "loadCombatEffectImages", "loadBoneFetishDeathArt", "loadPaladinAuraHitImages",
+    ];
+    const artLoads = deferred.map((name) => spyOn(coop, name));
+    spyOn(coop, "loadEnemySprites");
+    spyOn(coop, "loadCampaignMaps");
+    spyOn(coop, "preloadMenuAssets");
+    spyOn(coop, "startMenuHeroPreview");
+
+    coop.ngAfterViewInit();
+
+    // Page load asks for this area's sheets and the act's map art only, so the
+    // hero model and the maps are not queued behind thousands of effect frames.
+    for (const artLoad of artLoads) expect(artLoad).not.toHaveBeenCalled();
+
+    coop.startDeferredEffectArtLoads();
+    coop.startDeferredEffectArtLoads();
+
+    // The gate opening starts each sheet once; a second area does not repeat it.
+    for (const artLoad of artLoads) expect(artLoad).toHaveBeenCalledTimes(1);
+  });
+
+
   it("starts the arriving area's sheets before the gate waits on them", async () => {
     const coop = component as any;
     component.selectedClass = "barbarian";
@@ -22415,6 +23152,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).updateThunderStorm((component as any).thunderStormRemaining + 1);
 
     expect((component as any).thunderStormRemaining).toBe(0);
+  });
+
+  it("drops Thunder Storm's strike as a thin strand of the original lightning pieces", () => {
+    (component as any).runActive = true;
+    (component as any).projectionDpr = 1;
+    (component as any).worldZoom = 1;
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
+    const draw = spyOn(component as any, "drawImportedMissileFrame");
+    const strikes = (component as any).thunderStormStrikes as any[];
+    strikes.length = 0;
+    strikes.push({ x: 250, y: 250, age: 0.1 });
+
+    (component as any).drawThunderStormStrikes({} as any);
+
+    const calls = draw.calls.allArgs();
+    // The old single `lightningboltbig` cel scaled to 300 px tall was ~95 px wide.
+    expect(calls.some((args) => args[1] === "d2-lightningboltbig")).toBeFalse();
+    const strand = calls.filter((args) => args[1] === "d2-lightningpiecevert");
+    expect(strand.length).toBe(18);
+    // Each cel is one short piece of the column, so it keeps its 21 x 35 shape.
+    const widest = Math.max(...strand.map((args) => (args[5] as number) * 21 / 35));
+    expect(widest).toBeLessThan(35);
+    // Pieces run from the ground up into the sky, overlapping into one column.
+    const bottoms = strand.map((args) => args[4] as number);
+    expect(Math.max(...bottoms)).toBe(253);
+    expect(Math.min(...bottoms)).toBeLessThanOrEqual(0);
+    const wobble = strand.map((args) => args[3] as number);
+    expect(Math.max(...wobble) - Math.min(...wobble)).toBeGreaterThan(8);
   });
 
   it("casts Teeth as bone projectiles instead of skipping them as melee", () => {

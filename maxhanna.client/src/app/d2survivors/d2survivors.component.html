@@ -588,29 +588,24 @@
       </div>
       <div class="d2s-waypoint-panel" *ngIf="waypointPanelOpen" role="dialog" aria-modal="true" aria-labelledby="d2s-waypoint-title" (click)="closeWaypointPanel()">
         <section class="d2s-waypoint-frame" (click)="$event.stopPropagation()">
+          <!-- The window, its title plate and the tab rail are the original
+               waypoint panel's own art; only the lettering and rows are drawn. -->
+          <h2 id="d2s-waypoint-title" class="d2s-waypoint-title">Waypoint</h2>
           <button type="button" class="d2s-waypoint-close" aria-label="Close waypoint" title="Close" (click)="closeWaypointPanel()">&#10005;</button>
-          <header class="d2s-waypoint-heading">
-            <img class="d2s-waypoint-act-icon" [src]="waypointActIcon" alt="" aria-hidden="true" />
-            <div>
-              <small>WAYPOINT &middot; ACT {{ currentAct }}</small>
-              <h2 id="d2s-waypoint-title">{{ currentActDetails.region }}</h2>
-              <span>{{ currentWaypointLabel }}</span>
-            </div>
-          </header>
+          <div class="d2s-waypoint-tabs" aria-hidden="true" [attr.title]="'Act ' + currentAct + ' of 5'">
+            <span class="d2s-waypoint-tab">{{ waypointActNumeral }}</span>
+          </div>
           <ul class="d2s-waypoint-list">
             <li *ngFor="let entry of discoveredWaypointsInAct">
-              <button type="button" [class.current]="entry.current" [disabled]="entry.current" (click)="travelToWaypoint(entry.area)">
+              <button type="button" [class.current]="entry.current" [disabled]="entry.current" (click)="travelToWaypoint(entry.area)"
+                [attr.title]="entry.current ? entry.label + ' · you are here' : 'Travel to ' + entry.label"
+                [attr.aria-label]="entry.current ? entry.label + ', you are here' : 'Travel to ' + entry.label">
                 <img class="d2s-waypoint-slot-art" [src]="waypointIconFor(entry.area)" alt="" aria-hidden="true" />
                 <span>{{ entry.label }}</span>
-                <small>{{ entry.current ? 'YOU ARE HERE' : 'TRAVEL' }}</small>
               </button>
             </li>
             <li class="d2s-waypoint-empty" *ngIf="!discoveredWaypointsInAct.length">No other waypoint in this act has been lit.</li>
           </ul>
-          <footer class="d2s-waypoint-lights">
-            <i *ngFor="let entry of discoveredWaypointsInAct"></i>
-            <small>{{ discoveredWaypointsInAct.length }} / {{ currentActDetails.areas.length }} WAYPOINTS LIT</small>
-          </footer>
         </section>
       </div>
       <div class="d2s-act-transition" *ngIf="actTransitionReady && !actPortalOpen" role="dialog" aria-modal="true" aria-labelledby="d2s-act-transition-title">
@@ -760,7 +755,7 @@
               [draggable]="!!getEquipmentItem(slot.slot)"
               (dragstart)="startEquipmentDrag(slot.slot, $event)"
               (dragend)="onInventoryDragEnd()"
-              (dragover)="$event.preventDefault()"
+              (dragover)="onEquipmentDragOver($event)"
               (drop)="onEquipmentDrop(slot.slot, $event)"
               (contextmenu)="unequipEquipmentSlot(slot.slot, $event)"
               (click)="onEquipmentItemClick(slot.slot, $event)"

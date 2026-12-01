@@ -368,7 +368,6 @@ FodyWeavers.xsd
 /maxhanna.Server/Properties/bughosted-firebase-adminsdk-yz2go-c8f6d83bb6.json
 /maxhanna.client/src/assets/Uploads
 /maxhanna.Server/Properties/gen-lang-client-0917682158-bbfe62a207b1.json
-/maxhanna.client/src/firebase-messaging-sw.js
 /maxhanna.client/.editorconfig
 /maxhanna.client/bughosted_com.csr
 /maxhanna.client/bughosted_com.key
@@ -381,3 +380,5 @@ maxhanna.Server/maxhanna.Server.csproj.lscache
 ## Ignore temporary files, build results, diffs
 **/.freebuff/ 
 **/data/undo/*
+## Crash Reports written by the launcher
+Crash Reports/

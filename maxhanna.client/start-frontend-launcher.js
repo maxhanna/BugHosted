@@ -7,15 +7,23 @@ const { spawnSync, spawn } = require('child_process');
 const frontendPath = path.resolve(__dirname);
 const prodServerPath = path.join(frontendPath, 'prod-server.js');
 const distRoot = path.join(frontendPath, 'dist', 'maxhanna.client');
-const browserIndex = path.join(distRoot, 'browser', 'index.html'); 
+const browserIndex = path.join(distRoot, 'browser', 'index.html');
+
+// Everything this window prints is mirrored to a session log, and anything that
+// stops the process unexpectedly leaves a .txt report in <repo root>/Crash Reports.
+const crashReport = require('./crash-report');
+const reporter = crashReport.install({ source: 'start-frontend-launcher', clientDir: frontendPath });
 
 function writeLog(...parts) {
   try {
     const now = new Date();
-    const ts = now.toISOString();
     const localTime = now.toLocaleTimeString();
-    const msg = parts.map(p => (typeof p === 'string' ? p : JSON.stringify(p))).join(' ');
+    const msg = parts.map(p => {
+      if (typeof p === 'string') return p;
+      try { return JSON.stringify(p); } catch (e) { return String(p); }
+    }).join(' ');
     console.log(`[LOG] ${localTime} ${msg}`); // Also log to console
+    reporter.log(msg);
   } catch (e) {
     // ignore logging errors
   }
@@ -49,8 +57,8 @@ function findIndexRecursive(dir) {
 
 if (!fs.existsSync(prodServerPath)) {
   const errorMsg = `ERROR: prod-server.js not found at ${prodServerPath}`;
-  console.error(errorMsg); 
-  process.exit(1);
+  console.error(errorMsg);
+  reporter.fatal(errorMsg);
 }
 
 // If index.html not present, run build using the local Angular CLI binary
@@ -246,7 +254,7 @@ async function runBuildIfNeeded() {
 
     if (!fs.existsSync(indexPath)) {
       writeLog('ERROR: index.html not found under', distRoot);
-      process.exit(1);
+      reporter.fatal(`index.html not found under ${distRoot} after the build.`);
     }
 
     // Start dev server on port 8000 for local network access (hot reload)
@@ -269,6 +277,15 @@ async function runBuildIfNeeded() {
       } catch (err) {
         writeLog('Failed to start dev server:', err.message);
       }
+      try {
+        // Still report the dev server dying while the window stays open.
+        ngProcess.on('exit', (code, signal) => {
+          writeLog('Dev server exited with code:', code, 'signal:', signal);
+          if (code !== 0 && code !== null) {
+            reporter.report('crash', `The ng serve dev server exited with code ${code}.`, null, [`Signal: ${signal}`]);
+          }
+        });
+      } catch (e) { }
     }
 
     // Start the production server in-process to avoid child-process signal and
@@ -287,12 +304,12 @@ async function runBuildIfNeeded() {
       require(prodServerPath);
     } catch (err) {
       const errorMsg = 'Failed to require/start prod server in-process: ' + (err && err.stack ? err.stack : err);
-      writeLog(errorMsg); 
-      process.exit(1);
+      writeLog(errorMsg);
+      reporter.fatal('The production server failed to start in-process.', err);
     }
   } catch (err) {
     const errorMsg = 'Error preparing frontend: ' + (err && err.stack ? err.stack : err);
-    writeLog(errorMsg); 
-    process.exit(1);
+    writeLog(errorMsg);
+    reporter.fatal('The frontend could not be prepared (build or index.html step failed).', err);
   }
 })();

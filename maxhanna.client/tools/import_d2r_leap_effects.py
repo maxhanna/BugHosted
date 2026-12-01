@@ -47,6 +47,10 @@ EFFECTS = (
     # Redemption's own overlay: the white spiral that rises out of a corpse the
     # paladin's aura takes.
     ("redemption", "global/overlays/redemption.dcc", "redemption", 18),
+    # The knockback overlay from overlay.txt (row 113): the burst the game
+    # flashes over a unit it is shoving back, which Sanctuary's aura uses for
+    # the undead it drives off.
+    ("knockback", "global/overlays/sanctuaryknockback.dcc", "knockback", 24),
 )
 
 

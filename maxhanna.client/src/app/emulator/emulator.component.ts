@@ -675,9 +675,9 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     this.isMenuPanelOpen = false;
     this.parentRef?.closeOverlay();
 
-    // Dreamcast has to be patched before its core asks for a WebGL2 context.
+    // Stage the Dreamcast BIOS where Flycast looks for it, and make sure the
+    // runtime asks for the WebGL2 archive this server hosts.
     if (['flycast', 'naomi', 'dreamcast'].includes(String(core))) {
-      this.installFlycastWebglCompat();
       this.installDreamcastBiosBridge();
     }
 
@@ -3193,6 +3193,14 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     const w = window as any;
     if (w.__flycastBiosBridge) return;
     w.__flycastBiosBridge = true;
+    // Belt and braces for the archive name: whatever makes the runtime ask for
+    // the legacy file (a stored setting, a core report with WebGL2 off, the
+    // probe described below), hand it the WebGL2 archive this server hosts
+    // instead of a path that 404s into the SPA's index.html.
+    w.EJS_paths = {
+      ...(w.EJS_paths || {}),
+      'flycast-legacy-wasm.data': `${this.getEjsDataBase()}cores/flycast-wasm.data`,
+    };
     const bridge = (emu: any) => {
       if (!emu || typeof emu.startGame !== 'function' || emu.__flycastBiosBridged) return;
       emu.__flycastBiosBridged = true;
@@ -3210,8 +3218,19 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
           }
         }
       } catch { /* a broken saved blob must not stop the boot */ }
-      if (emu.supportsWebgl2) emu.webgl2Enabled = true;
-      console.log(`%c[EMU] flycast: webgl2 support=${emu.supportsWebgl2} build=${emu.webgl2Enabled ? 'flycast-wasm.data' : 'legacy (not hosted!)'}`, 'color:#4af');
+      // EmulatorJS picks the core archive with a one-off `getContext('webgl2')`
+      // probe of a throwaway canvas and falls back to
+      // `flycast-legacy-wasm.data` when that probe says no. The probe is not a
+      // dependable answer: a page that has already spent its WebGL context
+      // budget is refused new ones even though the context Flycast creates for
+      // itself works, and the legacy name is an archive this server does not
+      // host, so the request came back as the SPA's index.html and the core was
+      // booted from HTML. Only the WebGL2 build ships here, so choose it
+      // outright rather than letting the probe pick a file that does not exist.
+      const probeSupport = !!emu.supportsWebgl2;
+      emu.supportsWebgl2 = true;
+      emu.webgl2Enabled = true;
+      console.log(`%c[EMU] flycast: loading flycast-wasm.data (WebGL2 probe reported ${probeSupport})`, 'color:#4af');
       const startGame = emu.startGame.bind(emu);
       emu.startGame = async () => {
         try {
@@ -3249,64 +3268,8 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
     bridge(current);
   }
 
-  /** Cores EmulatorJS always runs with WebGL2, whatever their core report says. */
+  /** Cores whose only hosted build is the WebGL2 one, whatever their report says. */
   private readonly webgl2OnlyCores = ['ppsspp', 'azahar', 'flycast'];
-
-  /**
-   * Flycast's WebGL2 build needs three page-side patches installed before the
-   * core starts (they ship with flycast-wasm, the Dreamcast core this app
-   * hosts):
-   *  1. report "OpenGL ES 3.0" for GL_VERSION, because the core reads garbage
-   *     before the context is warm and picks desktop GL3 shaders;
-   *  2. swallow GL_INVALID_ENUM, which WebGL2 raises for FBO calls RetroArch
-   *     makes on desktop GL and then treats as a fatal video init error;
-   *  3. skip texParameteri/f on an unbound texture, which WebGL2 rejects.
-   * Without them RetroArch logs "GL: Invalid enum.", aborts with "Cannot open
-   * video driver" and EmulatorJS keeps going with no core loaded, so the first
-   * frame dies as "RuntimeError: null function or function signature mismatch".
-   */
-  private installFlycastWebglCompat(): void {
-    const w = window as any;
-    if (w.__flycastWebglPatched) return;
-    w.__flycastWebglPatched = true;
-    const proto = HTMLCanvasElement.prototype as any;
-    const getContext = proto.getContext;
-    proto.getContext = function (this: HTMLCanvasElement, type: string, attrs?: any) {
-      const ctx = getContext.call(this, type, attrs);
-      if (!ctx || (type !== 'webgl2' && type !== 'experimental-webgl2') || ctx.__flycastPatched) return ctx;
-      ctx.__flycastPatched = true;
-      const getParameter = ctx.getParameter.bind(ctx);
-      ctx.getParameter = (pname: number) => {
-        if (pname === 0x1f02 || pname === ctx.VERSION) return 'OpenGL ES 3.0 WebGL 2.0';
-        if (pname === 0x8b8c || pname === ctx.SHADING_LANGUAGE_VERSION) return 'OpenGL ES GLSL ES 3.00';
-        return getParameter(pname);
-      };
-      const getError = ctx.getError.bind(ctx);
-      ctx.getError = () => {
-        let err = getError();
-        while (err === 0x500) err = getError();
-        return err;
-      };
-      const bindings: Record<number, number> = {};
-      bindings[ctx.TEXTURE_2D] = ctx.TEXTURE_BINDING_2D;
-      bindings[ctx.TEXTURE_CUBE_MAP] = ctx.TEXTURE_BINDING_CUBE_MAP;
-      if (ctx.TEXTURE_3D) bindings[ctx.TEXTURE_3D] = ctx.TEXTURE_BINDING_3D;
-      if (ctx.TEXTURE_2D_ARRAY) bindings[ctx.TEXTURE_2D_ARRAY] = ctx.TEXTURE_BINDING_2D_ARRAY;
-      const texParameteri = ctx.texParameteri.bind(ctx);
-      ctx.texParameteri = (target: number, pname: number, param: any) => {
-        const bound = bindings[target];
-        if (bound && !getParameter(bound)) return;
-        return texParameteri(target, pname, param);
-      };
-      const texParameterf = ctx.texParameterf.bind(ctx);
-      ctx.texParameterf = (target: number, pname: number, param: any) => {
-        const bound = bindings[target];
-        if (bound && !getParameter(bound)) return;
-        return texParameterf(target, pname, param);
-      };
-      console.log('%c[EMU] flycast: patched the WebGL2 context for the Dreamcast core', 'color:#4af');
-    };
-  }
 
   /**
    * The core archive EmulatorJS will request for this core, or null when this

@@ -1369,11 +1369,13 @@ namespace maxhanna.Server.Services
                     using var rdr = await memeCmd.ExecuteReaderAsync();
                     if (await rdr.ReadAsync())
                     {
+                        var memeId = rdr.GetInt32("id");
                         var memeName = rdr.IsDBNull(rdr.GetOrdinal("name")) ? "Meme" : rdr.GetString("name");
                         var rating = rdr.GetDouble("avg_rating").ToString("F1");
                         var reactions = rdr.GetInt32("reaction_count");
                         var comments = rdr.GetInt32("comment_count");
-                        memeHtml = $"<b>{memeName}</b> (avg rating: {rating}/5, {reactions} reactions, {comments} comments)";
+                        // Link straight to the meme in the gallery so the reader can open it from the email.
+                        memeHtml = $"<a href='https://bughosted.com/Memes/{memeId}' style='color:#1a73e8'><b>{memeName}</b></a> (avg rating: {rating}/5, {reactions} reactions, {comments} comments)";
                     }
                 }
                 var songsHtml = new StringBuilder();
@@ -1477,7 +1479,7 @@ namespace maxhanna.Server.Services
                 // comments, recipes).
                 var lastYearHtml = new StringBuilder();
                 using (var lyStoryCmd = new MySqlCommand(@"
-          SELECT s.story_text, s.date
+          SELECT s.id, s.story_text, s.date
           FROM stories s
           WHERE s.user_id = @uid
             AND YEARWEEK(s.date, 1) = YEARWEEK(DATE_SUB(UTC_DATE(), INTERVAL 1 YEAR), 1)
@@ -1490,12 +1492,14 @@ namespace maxhanna.Server.Services
                     {
                         var text = rdr.IsDBNull(rdr.GetOrdinal("story_text")) ? "" : rdr.GetString("story_text");
                         var date = rdr.GetDateTime("date").ToString("MMM dd");
+                        var storyId = rdr.GetInt32("id");
                         var snippet = text.Length > 90 ? text[..90] + "..." : text;
-                        lastYearHtml.Append($"<li><b>Social:</b> {snippet} <span style='color:#999'>({date})</span></li>");
+                        // Link the post so the reader can open the original thread.
+                        lastYearHtml.Append($"<li><b>Social:</b> <a href='https://bughosted.com/Social/{storyId}' style='color:#1a73e8'>{snippet}</a> <span style='color:#999'>({date})</span></li>");
                     }
                 }
                 using (var lyFileCmd = new MySqlCommand(@"
-          SELECT f.file_name, f.upload_date
+          SELECT f.id, f.file_name, f.upload_date
           FROM file_uploads f
           WHERE f.user_id = @uid
             AND f.is_folder = 0
@@ -1507,13 +1511,15 @@ namespace maxhanna.Server.Services
                     using var rdr = await lyFileCmd.ExecuteReaderAsync();
                     while (await rdr.ReadAsync())
                     {
+                        var fileId = rdr.GetInt32("id");
                         var name = rdr.IsDBNull(rdr.GetOrdinal("file_name")) ? "File" : rdr.GetString("file_name");
                         var date = rdr.GetDateTime("upload_date").ToString("MMM dd");
-                        lastYearHtml.Append($"<li><b>File:</b> {name} <span style='color:#999'>({date})</span></li>");
+                        // /Media/{id} opens the file itself, not just the folder it lives in.
+                        lastYearHtml.Append($"<li><b>File:</b> <a href='https://bughosted.com/Media/{fileId}' style='color:#1a73e8'>{name}</a> <span style='color:#999'>({date})</span></li>");
                     }
                 }
                 using (var lyCommentCmd = new MySqlCommand(@"
-          SELECT c.comment, c.date, c.user_id
+          SELECT c.comment, c.date, c.user_id, c.file_id, c.story_id, c.recipe_id
           FROM comments c
           WHERE c.user_id = @uid
             AND YEARWEEK(c.date, 1) = YEARWEEK(DATE_SUB(UTC_DATE(), INTERVAL 1 YEAR), 1)
@@ -1533,11 +1539,21 @@ namespace maxhanna.Server.Services
                         text = _log.DecryptContent(text, commenterId + "");
                         var date = rdr.GetDateTime("date").ToString("MMM dd");
                         var snippet = text.Length > 90 ? text[..90] + "..." : text;
-                        lastYearHtml.Append($"<li><b>Comment:</b> {snippet} <span style='color:#999'>({date})</span></li>");
+                        // A comment has no page of its own: link whatever it hangs off.
+                        int? commentStoryId = rdr.IsDBNull(rdr.GetOrdinal("story_id")) ? null : rdr.GetInt32("story_id");
+                        int? commentFileId = rdr.IsDBNull(rdr.GetOrdinal("file_id")) ? null : rdr.GetInt32("file_id");
+                        int? commentRecipeId = rdr.IsDBNull(rdr.GetOrdinal("recipe_id")) ? null : rdr.GetInt32("recipe_id");
+                        var commentLink = commentStoryId is int commentStory
+                            ? $"https://bughosted.com/Social/{commentStory}"
+                            : commentFileId is int commentFile
+                                ? $"https://bughosted.com/Media/{commentFile}"
+                                : commentRecipeId is int commentRecipe ? $"https://bughosted.com/Recipe/{commentRecipe}" : null;
+                        var commentHtml = commentLink == null ? snippet : $"<a href='{commentLink}' style='color:#1a73e8'>{snippet}</a>";
+                        lastYearHtml.Append($"<li><b>Comment:</b> {commentHtml} <span style='color:#999'>({date})</span></li>");
                     }
                 }
                 using (var lyRecipeCmd = new MySqlCommand(@"
-          SELECT r.name, r.created_at
+          SELECT r.id, r.name, r.created_at
           FROM recipes r
           WHERE r.user_id = @uid
             AND YEARWEEK(r.created_at, 1) = YEARWEEK(DATE_SUB(UTC_DATE(), INTERVAL 1 YEAR), 1)
@@ -1548,9 +1564,10 @@ namespace maxhanna.Server.Services
                     using var rdr = await lyRecipeCmd.ExecuteReaderAsync();
                     while (await rdr.ReadAsync())
                     {
+                        var recipeId = rdr.GetInt32("id");
                         var name = rdr.IsDBNull(rdr.GetOrdinal("name")) ? "Recipe" : rdr.GetString("name");
                         var date = rdr.GetDateTime("created_at").ToString("MMM dd");
-                        lastYearHtml.Append($"<li><b>Recipe:</b> {name} <span style='color:#999'>({date})</span></li>");
+                        lastYearHtml.Append($"<li><b>Recipe:</b> <a href='https://bughosted.com/Recipe/{recipeId}' style='color:#1a73e8'>{name}</a> <span style='color:#999'>({date})</span></li>");
                     }
                 }
                 var body = $@"

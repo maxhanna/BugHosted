@@ -12,10 +12,11 @@ export interface D2CombatEffectArt {
   originY: number;
 }
 
-export const D2_COMBAT_EFFECT_ART: Record<"stun" | "leapLand" | "innerSight" | "slowMissiles" | "redemption", D2CombatEffectArt> = {
+export const D2_COMBAT_EFFECT_ART: Record<"stun" | "leapLand" | "innerSight" | "slowMissiles" | "redemption" | "knockback", D2CombatEffectArt> = {
   stun: { path: "assets/d2survivors/effects/stun.png", columns: 12, frameRate: 16, cellWidth: 69, cellHeight: 49, originX: 34, originY: 87 },
   leapLand: { path: "assets/d2survivors/effects/leap-land.png", columns: 8, frameRate: 18, cellWidth: 126, cellHeight: 88, originX: 66, originY: 63 },
   innerSight: { path: "assets/d2survivors/effects/inner-sight.png", columns: 24, frameRate: 16, cellWidth: 30, cellHeight: 64, originX: 16, originY: 63 },
   slowMissiles: { path: "assets/d2survivors/effects/slow-missiles.png", columns: 10, frameRate: 16, cellWidth: 67, cellHeight: 62, originX: 33, originY: 32 },
   redemption: { path: "assets/d2survivors/effects/redemption.png", columns: 12, frameRate: 18, cellWidth: 104, cellHeight: 60, originX: 53, originY: 27 },
+  knockback: { path: "assets/d2survivors/effects/knockback.png", columns: 13, frameRate: 24, cellWidth: 73, cellHeight: 120, originX: 37, originY: 96 },
 };

@@ -28,6 +28,16 @@ const { createProxyMiddleware } = require('http-proxy-middleware');
 const chalk = require('chalk');
 const netplay = require('./netplay-server');
 
+// Crash reporting. The launcher installs the reporter for this process and adds
+// itself as a source; requiring it here also covers a bare `node prod-server.js`
+// run, which otherwise leaves nothing behind when it dies.
+let crashReport = null;
+try {
+  crashReport = require('./crash-report').install({ source: 'prod-server', clientDir: __dirname });
+} catch (error) {
+  console.warn('[Crash Report] disabled:', error && error.message ? error.message : error);
+}
+
 // Configuration
 const config = {
   port: parseInt(process.env.PROD_PORT || process.env.PORT || 443, 10),
@@ -785,6 +795,7 @@ netplay.attachSocket(server);
 
 // Server event handlers
 server.on('error', (err) => {
+  if (crashReport) crashReport.report('fatal', `The production server could not listen (${err.code || 'unknown error'}).`, err);
   if (err.code === 'EADDRINUSE') {
     console.error(chalk.red(`Port ${config.port} is already in use`));
     console.log(chalk.yellow('Try: netstat -ano | findstr :' + config.port));
@@ -841,6 +852,7 @@ process.on('SIGINT', gracefulShutdown);
 // Uncaught exceptions - log but don't crash
 process.on('uncaughtException', (err) => {
   console.error(chalk.red('[Uncaught Exception]'), err);
+  if (crashReport) crashReport.report('crash', 'Uncaught exception in the production server.', err);
   // In production, you might want to exit here and let PM2 restart
   if (config.nodeEnv === 'production') {
     console.error(chalk.red(`[Critical:${new Date().toLocaleTimeString('en-CA', { hour12: false })}] Exiting after uncaught exception`));
@@ -850,7 +862,9 @@ process.on('uncaughtException', (err) => {
 
 process.on('unhandledRejection', (reason, promise) => {
   console.error(chalk.red('[Unhandled Rejection]'), reason);
-  // Continue running but log the issue
+  // The server keeps running, so file one report per rejection (capped) instead
+  // of losing everything but the console scroll-back.
+  if (crashReport) crashReport.reportAlways('crash', 'Unhandled promise rejection in the production server.', reason);
 });
 
 // ============================================================================

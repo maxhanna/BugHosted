@@ -2105,6 +2105,15 @@
   background: linear-gradient(180deg, #3b3328 0%, #211c17 17%, #0d0d0e 63%, #16120d 100%);
   box-shadow: 0 8px 22px #000d, inset 0 0 0 2px #0a0a0b, inset 0 0 0 4px #403522;
   pointer-events: auto;
+  scrollbar-color: #6b5a3c #0c0c0e;
+}
+/* The spell list can run past the panel, and the last spells a hero learns sit
+   at the bottom of it: a plain thumb says there is more to scroll to. */
+.d2s-basic-attack-picker::-webkit-scrollbar { width: 10px; }
+.d2s-basic-attack-picker::-webkit-scrollbar-track { background: #0c0c0e; }
+.d2s-basic-attack-picker::-webkit-scrollbar-thumb {
+  border: 1px solid #2b2418;
+  background: #6b5a3c;
 }
 .d2s-basic-attack-picker-head {
   display: flex;
@@ -3647,43 +3656,60 @@
 }
 
 /* ------------------------------------------------------------- waypoints */
+/* D2R's own waypoint window. The bead-and-rivet frame, its title plate and the
+   act tab rail are the game's art, so the list only has to lay its rows over
+   the plate. The panel is pinned to the left of the play area, where the game
+   stands it, instead of floating in the middle of the screen. */
 .d2s-waypoint-panel {
   position: absolute;
   inset: 0;
   z-index: 42;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(3, 4, 6, 0.55);
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 8.4% 0 0 4.6%;
 }
 
 .d2s-waypoint-frame {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: min(380px, 92%);
-  min-height: 320px;
-  padding: 30px 20px 18px 62px;
-  background-image: url("../../assets/d2survivors/ui/waygatebackground.png");
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  image-rendering: pixelated;
-  color: #e2d0ab;
+  container-type: inline-size;
+  height: min(72%, 760px);
+  aspect-ratio: 1162 / 1507;
+  background: url("../../assets/d2survivors/ui/waypoint-panel.webp") center / 100% 100% no-repeat;
+  color: #c9ab74;
   font-family: var(--d2s-display-font, Cinzel, Georgia, serif);
-  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.7));
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.7));
+}
+
+.d2s-waypoint-title {
+  position: absolute;
+  top: 5%;
+  left: 6%;
+  width: 88%;
+  margin: 0;
+  color: #c9a86d;
+  font-size: 3.4cqw;
+  line-height: 1;
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  text-align: center;
+  text-transform: uppercase;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8), 0 0 14px rgba(190, 150, 80, 0.22);
 }
 
 .d2s-waypoint-close {
   position: absolute;
-  top: 14px;
-  right: 14px;
-  width: 24px;
-  height: 24px;
-  border: 1px solid rgba(196, 158, 90, 0.45);
-  background: rgba(8, 8, 10, 0.8);
+  top: 0.4%;
+  right: 2.4%;
+  width: 7cqw;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid rgba(196, 158, 90, 0.55);
+  background: linear-gradient(180deg, rgba(28, 24, 18, 0.9), rgba(8, 8, 10, 0.92));
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.6);
   color: #e6d2a8;
-  font-size: 12px;
+  font-size: 2.4cqw;
   line-height: 1;
   cursor: pointer;
 }
@@ -3693,131 +3719,107 @@
   color: #fff1cf;
 }
 
-.d2s-waypoint-heading {
+.d2s-waypoint-tabs {
+  position: absolute;
+  top: 13.2%;
+  left: 13.1%;
+  width: 82.3%;
+  height: 4.6%;
   display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding-right: 26px;
+  align-items: stretch;
+  background: linear-gradient(180deg, rgba(10, 12, 14, 0.62), rgba(10, 12, 14, 0.12));
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.55);
 }
 
-.d2s-waypoint-heading > div {
+.d2s-waypoint-tab {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.d2s-waypoint-act-icon {
-  width: 30px;
-  height: 30px;
-  flex: none;
-  image-rendering: pixelated;
-  filter: drop-shadow(0 0 6px rgba(120, 190, 255, 0.45));
-}
-
-.d2s-waypoint-heading small {
-  font-size: 9px;
-  letter-spacing: 0.24em;
-  color: rgba(196, 172, 128, 0.7);
-}
-
-.d2s-waypoint-heading h2 {
-  margin: 0;
-  font-size: 17px;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  aspect-ratio: 393 / 121;
+  background: url("../../assets/d2survivors/ui/waypoint-tab.webp") 0 0 / 200% 100% no-repeat;
+  color: #f0d9a6;
+  font-size: 2.1cqw;
   letter-spacing: 0.06em;
-  color: #f2ddb2;
-}
-
-.d2s-waypoint-heading span {
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: rgba(150, 196, 236, 0.85);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
 
 .d2s-waypoint-list {
+  position: absolute;
+  top: 19%;
+  left: 13.1%;
+  bottom: 8.4%;
+  width: 82.3%;
   display: flex;
   flex-direction: column;
-  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
   overflow-y: auto;
-  max-height: 220px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(150, 126, 86, 0.5) transparent;
+}
+
+.d2s-waypoint-list li {
+  display: flex;
+  flex: none;
 }
 
 .d2s-waypoint-list button {
   display: flex;
+  flex: 1;
   align-items: center;
-  gap: 8px;
+  gap: 2.6cqw;
   width: 100%;
-  padding: 7px 9px;
-  border: 1px solid rgba(150, 120, 70, 0.34);
-  background: linear-gradient(180deg, rgba(20, 24, 30, 0.86), rgba(8, 10, 13, 0.9));
-  color: #e7d6b4;
+  min-height: 8.9cqw;
+  padding: 0 3.4cqw;
+  border: 0;
+  background: #1b1d21;
+  box-shadow: inset 0 1px 0 rgba(214, 196, 160, 0.07), inset 0 -1px 0 rgba(0, 0, 0, 0.7);
+  color: #bda67c;
   font: inherit;
-  font-size: 12px;
-  letter-spacing: 0.06em;
+  font-size: 2.8cqw;
+  letter-spacing: 0.05em;
   text-align: left;
   cursor: pointer;
 }
 
 .d2s-waypoint-list button:hover:not(:disabled) {
-  border-color: rgba(150, 200, 240, 0.8);
-  box-shadow: 0 0 12px rgba(120, 180, 240, 0.25);
+  background: #26241d;
+  color: #f2ddb2;
 }
 
-.d2s-waypoint-list button:disabled {
+.d2s-waypoint-list button.current,
+.d2s-waypoint-list button.current:disabled {
+  background: #182533;
+  box-shadow: inset 0 1px 0 rgba(120, 160, 210, 0.24), inset 0 -1px 0 rgba(0, 0, 0, 0.7);
+  color: #74b2f2;
+  opacity: 1;
   cursor: default;
-  opacity: 0.72;
 }
 
 .d2s-waypoint-list .d2s-waypoint-slot-art {
-  width: 22px;
-  height: 22px;
+  width: 6.2cqw;
+  height: 6.2cqw;
   flex: none;
   object-fit: contain;
   image-rendering: pixelated;
+  opacity: 0.88;
+}
+
+.d2s-waypoint-list button.current .d2s-waypoint-slot-art {
+  opacity: 1;
+  filter: drop-shadow(0 0 6px rgba(110, 180, 245, 0.55));
 }
 
 .d2s-waypoint-list span {
   flex: 1;
 }
 
-.d2s-waypoint-list small {
-  font-size: 8px;
-  letter-spacing: 0.2em;
-  color: rgba(190, 170, 132, 0.62);
-}
-
-.d2s-waypoint-list button.current small {
-  color: #8fd0ff;
-}
-
 .d2s-waypoint-empty {
-  padding: 10px 2px;
-  font-size: 11px;
+  padding: 3cqw 3.2cqw;
   color: rgba(200, 184, 156, 0.6);
-}
-
-.d2s-waypoint-lights {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: auto;
-}
-
-.d2s-waypoint-lights i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #cfeaff 0%, #6fb6f0 55%, rgba(60, 120, 180, 0.2) 100%);
-  box-shadow: 0 0 8px rgba(120, 200, 255, 0.85);
-}
-
-.d2s-waypoint-lights small {
-  margin-left: 6px;
-  font-size: 9px;
-  letter-spacing: 0.2em;
-  color: rgba(196, 172, 128, 0.68);
+  font-size: 2cqw;
 }
 
 .d2s-create-crest {

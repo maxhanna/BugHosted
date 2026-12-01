@@ -1,0 +1,16 @@
+{
+  "waypoint-panel": {
+    "frameWidth": 1162,
+    "frames": 1,
+    "height": 1507,
+    "source": "hd/global/ui/panel/waypoints/waypoints_base.sprite",
+    "width": 1162
+  },
+  "waypoint-tab": {
+    "frameWidth": 393,
+    "frames": 2,
+    "height": 121,
+    "source": "hd/global/ui/controller/panel/waypoints/v2/waypointstab_classic.sprite",
+    "width": 786
+  }
+}

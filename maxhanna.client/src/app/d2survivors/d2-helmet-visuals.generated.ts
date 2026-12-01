@@ -36,8 +36,9 @@ export interface D2HelmetVisual {
   /**
    * Seat the piece's rim this fraction of the skull's height below the skull's
    * top, measured on the class's own rig, instead of using `lift`. The crown
-   * family carries it: `lift` is a fixed height above the head bone, and the
-   * bone sits a different distance under the skull from class to class.
+   * family and every worn hat and mask carry it: `lift` is a fixed height above
+   * the head bone, and the bone sits a different distance under the skull from
+   * class to class.
    */
   brow?: number;
   /** Which of the rig's built-in hair layers belongs under this piece. */
@@ -89,14 +90,23 @@ function helmet(
 // 9-unit head) rather than per piece. The beast masks (wolf, hawk, antlers,
 // falcon, spirit) keep 0.0009: their eye holes already line up with the eyes, and
 // the Avenger Guard and great helm keep their own corrections below.
+//
+// Every one of those lifts is still a fixed height above the head bone, so each
+// piece drifts from class to class: measured against the seven rigs' skulls, the
+// same lift put the cap 0.29 skull heights apart (lowest on the assassin, highest
+// on the barbarian) and the hawk and falcon 0.30. Each piece now also carries the
+// brow fraction it sits at on the reference head (the paladin's, where the lifts
+// were authored), so the cap, helm, full and great helms, the Avenger Guard and
+// the beast masks all hold their seat on every class's own skull. `lift` stays
+// for a rig with no measured skull.
 export const D2_HELMET_VISUALS: Record<D2HelmetVisualId, D2HelmetVisual> = {
   // Low caps need the close-cropped full-helm hair layer. The half-helm layer
   // is longer than the cap shell and clips through it, especially on the paladin.
-  cap: helmet("cap", "full", 0.0012, 0.02, 0.88),
+  cap: helmet("cap", "full", 0.0012, 0.02, 0.88, [0, 0, 0], 0.9166),
   jawbone: helmet("jawbone", "half", 0.0013, 0.02, 0.86),
   skull: helmet("skull", "full", 0.0012, 0.05, 0.8),
-  helm: helmet("helm", "half", 0.0012, 0.55, 0.48),
-  full: helmet("full", "full", 0.0012, 0.6, 0.46),
+  helm: helmet("helm", "half", 0.0012, 0.55, 0.48, [0, 0, 0], 0.8614),
+  full: helmet("full", "full", 0.0012, 0.6, 0.46, [0, 0, 0], 0.9166),
   great: helmet("great", "full", 0.0012, 0.6, 0.44),
   bone: helmet("bone", "full", 0.0012, 0.08, 0.78),
   // The crown family is a band (or, for the crown, a tall shell) that has to sit
@@ -112,11 +122,11 @@ export const D2_HELMET_VISUALS: Record<D2HelmetVisualId, D2HelmetVisual> = {
   avenger: helmet("avenger", "full", 0.0018, 0.6, 0.5),
   fanged: helmet("fanged", "full", 0.0012, 0.55, 0.52),
   horned: helmet("horned", "full", 0.0012, 0.58, 0.5),
-  wolf: helmet("wolf", "full", 0.0009, 0.02, 0.9),
-  hawk: helmet("hawk", "full", 0.0009, 0.02, 0.9),
-  antlers: helmet("antlers", "full", 0.0009, 0.02, 0.9),
-  falcon: helmet("falcon", "full", 0.0009, 0.02, 0.9),
-  spirit: helmet("spirit", "full", 0.0009, 0.02, 0.9),
+  wolf: helmet("wolf", "full", 0.0009, 0.02, 0.9, [0, 0, 0], 0.9552),
+  hawk: helmet("hawk", "full", 0.0009, 0.02, 0.9, [0, 0, 0], 1.0222),
+  antlers: helmet("antlers", "full", 0.0009, 0.02, 0.9, [0, 0, 0], 0.8059),
+  falcon: helmet("falcon", "full", 0.0009, 0.02, 0.9, [0, 0, 0], 1.0222),
+  spirit: helmet("spirit", "full", 0.0009, 0.02, 0.9, [0, 0, 0], 0.9503),
 };
 
 /**
@@ -139,7 +149,7 @@ export const D2_HELMET_VISUALS: Record<D2HelmetVisualId, D2HelmetVisual> = {
  * the druid, amazon and paladin seats stay where they looked right and the
  * sorceress and assassin drop back onto the skull with them.
  */
-D2_HELMET_VISUALS.great = { ...D2_HELMET_VISUALS.great, scale: 0.0061, lift: 0.003, noFit: true };
+D2_HELMET_VISUALS.great = { ...D2_HELMET_VISUALS.great, scale: 0.0061, lift: 0.003, brow: 1.0279, noFit: true };
 
 /**
  * The Avenger Guard's rip carries tall wings that drag both the mesh bounds and
@@ -155,6 +165,7 @@ D2_HELMET_VISUALS.avenger = {
   // 0.0018 at the barbarian's 0.887 * 1.05 = 0.931 head fit, divided back out
   // like the great helm so the mount can scale it per class.
   lift: 0.00193,
+  brow: 0.8212,
   noFit: true,
 };
 

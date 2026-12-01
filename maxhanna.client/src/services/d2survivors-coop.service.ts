@@ -65,6 +65,12 @@ export interface CoopCastShot {
   impactX?: number | null;
   impactY?: number | null;
   impactDuration?: number | null;
+  /**
+   * Chain Lightning: its bolts are the whole effect, drawn full length at every
+   * hop instead of a missile crawling between the monsters, so the replay has to
+   * draw the same bolt rather than a sprite the caster never shows.
+   */
+  chain?: boolean;
 }
 
 /** A monster the zone's host has placed; guests build the same one. */

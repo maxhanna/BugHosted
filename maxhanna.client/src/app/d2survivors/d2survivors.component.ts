@@ -183,12 +183,6 @@ const RUN_SAVE_VERSION = 1;
 const RUN_SAVE_INTERVAL_MS = 2500;
 const SAVE_UPLOAD_INTERVAL_MS = 10_000;
 const SAVE_HYDRATE_RETRY_MS = 20_000;
-/**
- * D2's fixed pools per class: Life and Mana gained each level, and what a point
- * of Vitality or Energy is worth. The fractions are real (the game tracks
- * 1/256ths, so +1.5 Life a level is +3 every two levels) and only round where
- * the sheet or the orb draws them.
- */
 const CLASS_VITAL_GAINS: Record<string, { lifePerLevel: number; manaPerLevel: number; lifePerVitality: number; manaPerEnergy: number }> = {
   amazon: { lifePerLevel: 2, manaPerLevel: 1.5, lifePerVitality: 3, manaPerEnergy: 1.5 },
   assassin: { lifePerLevel: 2, manaPerLevel: 1.5, lifePerVitality: 3, manaPerEnergy: 1.75 },
@@ -199,11 +193,6 @@ const CLASS_VITAL_GAINS: Record<string, { lifePerLevel: number; manaPerLevel: nu
   sorceress: { lifePerLevel: 1, manaPerLevel: 2, lifePerVitality: 2, manaPerEnergy: 2 },
 };
 const HEALTH_POTION_HEAL = 400;
-/**
- * The standard blue Mana Potion's pool per class, from the guidebook's potion
- * table. It is replenished over 5.12 seconds rather than at once, and an
- * Energy-based critical doubles the whole amount.
- */
 const MANA_POTION_RESTORE_BY_CLASS: Record<string, number> = {
   amazon: 120,
   assassin: 120,
@@ -221,17 +210,10 @@ const POTION_DROP_LANDING_SECONDS = 0.28;
 const POTION_DROP_RANGE = 48;
 const ACT_BOSS_TIME_SECONDS = 135;
 const ACT5_BAAL_WAVE_END_SECONDS = 180;
-/**
- * A zone holds a fixed garrison rather than an endless stream of waves.
- * Once the area is thinned the whole garrison grows back together after a
- * delay, and the area never holds more than this many ordinary monsters.
- */
 const AREA_GARRISON_BASE = 12;
 const AREA_GARRISON_PER_ACT = 2;
 const AREA_GARRISON_MAX = 26;
-/** Seconds a thinned garrison waits before it regenerates to full strength. */
 const AREA_GARRISON_RESPAWN_SECONDS = 30;
-/** How often a refilled slot comes back as a champion instead of a normal. */
 const AREA_GARRISON_CHAMPION_CHANCE = 0.18;
 const DIABLO_CAST_RANGE = 520;
 const DIABLO_CHARGE_RANGE = 560;
@@ -321,7 +303,6 @@ const MEPHISTO_LIGHTNING_COOLDOWN = 2.3;
 const MEPHISTO_SKULL_MISSILE_SPEED = 220;
 const MEPHISTO_MELEE_REACH = 26;
 const BASIC_ATTACK_MELEE_REACH = 28;
-/** How far an untargeted missile travels: the reach of a plain bolt spell. */
 const BASIC_ATTACK_SPELL_RANGE = 520;
 const BASIC_ATTACK_SELF_SPELLS = new Set<string>([
   "Blaze", "Bone Armor", "Cyclone Armor", "Frozen Armor", "Shiver Armor", "Chilling Armor",
@@ -410,9 +391,11 @@ const NIHLATHAK_ARCTIC_FREEZE_CHANCE = 0.3;
 const NIHLATHAK_CORPSE_BLAST_RADIUS = 105;
 const CORPSE_LIFE_SECONDS = 10;
 const CORPSE_LIMIT = 24;
-/** How many landing sounds can overlap before the oldest player is reused. */
 const IMPACT_SOUND_PLAYERS = 4;
-/** How long a fresh corpse plays its sheet's death block before lying still. */
+// item-gold.ogg runs 1.29 s: a rattle asked for again before it has finished
+// would cut the take off mid-jingle and start it over, so the same coins are
+// only struck once per take.
+const GOLD_SOUND_RESTART_MS = 1290;
 const DEATH_ANIMATION_SECONDS = 0.9;
 const NIHLATHAK_CORPSE_DAMAGE_MIN_FRACTION = 0.10;
 const NIHLATHAK_CORPSE_DAMAGE_MAX_FRACTION = 0.20;
@@ -444,12 +427,9 @@ const enemyAreaDamageMultiplier = (level: number): number => {
 };
 interface MiniBossSchedule {
   species: EnemySpecies;
-  /** Name shown for a named super unique; the species label is used without it. */
-  name?: string;
-  /** Fangskin's fixed Lightning Enchanted modifier: charged bolts answer hits. */
-  lightningEnchanted?: boolean;
-  /** Act-clock second the super unique arrives, ahead of the act boss. */
-  time: number;
+name?: string;
+lightningEnchanted?: boolean;
+time: number;
   announcement: string;
   color: string;
   health: number;
@@ -457,18 +437,11 @@ interface MiniBossSchedule {
   radius: number;
   speed: number;
 }
-/** How long the hero's spoken line stays on screen, in seconds. */
 const HERO_SPEECH_SECONDS = 6;
 const MINI_BOSSES: Partial<Record<number, MiniBossSchedule>> = {
   2: { species: "sandMaggotQueen", time: ACT_BOSS_TIME_SECONDS / 2, announcement: "THE SAND MAGGOT QUEEN SURFACES", color: "#e6c168", health: 110, damage: 5, radius: 22, speed: 62 },
   5: { species: "nihlathak", time: 90, announcement: "NIHLATHAK APPEARS", color: "#a9d8ff", health: 90, damage: 5, radius: 20, speed: 74 },
 };
-/**
- * Super uniques that hold one named area rather than the act as a whole.
- * Fangskin guards the Tainted Sun Altar on Claw Viper Temple level 2, so he is
- * only met inside that area. His fixed modifiers are Lightning Enchanted and
- * Extra Fast, which is why a Salamander of his size moves at 92.
- */
 const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBossSchedule>>>> = {
   2: {
     "Claw Viper Temple": {
@@ -491,19 +464,13 @@ const LIGHTNING_ENCHANTED_SPEED = 300;
 const LIGHTNING_ENCHANTED_DAMAGE_SHARE = 0.18;
 const LIGHTNING_ENCHANTED_COOLDOWN_SECONDS = 0.8;
 const DRUID_FORM_DURATION_SECONDS = 15;
-/**
- * "You cannot cast most Elemental Spells while you are in Werewolf or Werebear
- * form." Armageddon is the one the guide calls out as castable in form.
- */
 const DRUID_FORM_LOCKED_SKILLS = new Set([
   "Firestorm", "Molten Boulder", "Arctic Blast", "Cyclone Armor", "Fissure",
   "Twister", "Volcano", "Tornado", "Hurricane",
 ]);
 const DRUID_FORM_COOLDOWN_SECONDS = 30;
 const DRUID_WEREFORM_WALK_FRAMES = 8;
-/** An attack row may be upscaled back to the walk body size, never beyond this. */
 const WEREFORM_ATTACK_MAX_SCALE = 1.6;
-/** "Cyclone Armor absorbs fire, cold and lightning damage" - nothing else. */
 const CYCLONE_ARMOR_ABSORBED_TYPES = new Set<EnemyDamageType>(["fire", "cold", "lightning"]);
 const HOLY_SHIELD_BASE_DURATION_SECONDS = 30;
 const HOLY_SHIELD_DURATION_PER_RANK_SECONDS = 25;
@@ -519,13 +486,6 @@ const NOVA_RADIUS = 145;
 const NOVA_RADIUS_PER_RANK = 2;
 const NOVA_DURATION_SECONDS = 13 * 0.06;
 const NOVA_COLOR = "#b9e6ff";
-/**
- * Neither baked ring fills its own square: the Nova cel's bright band tops out
- * at 0.895 of the cell's half-width, the frost ring at 0.97. Drawing the cell at
- * the spell's damage diameter leaves the visible edge short of the monsters the
- * bolts still reach, so the cell is drawn wider by that share and its visible
- * edge lands exactly on the damage radius.
- */
 const NOVA_RING_VISIBLE_EDGE = 0.895;
 const FROST_NOVA_VISIBLE_EDGE = 0.97;
 const POISON_NOVA_RADIUS = 230;
@@ -741,6 +701,11 @@ const ENERGY_SHIELD_ABSORB_BY_RANK = [
   61, 63, 65, 67, 69, 71, 72, 73, 74, 75,
 ];
 const ENERGY_SHIELD_DURATION_BY_RANK = Array.from({ length: 20 }, (_, index) => 144 + index * 60);
+// The buff badge is the game's own Energy Shield skill icon parked over the
+// sorceress. The armor auras wrap a ~112 px tall body at zoom 1, so the badge
+// clears her head with a little air above it.
+const ENERGY_SHIELD_BADGE_SIZE = 22;
+const ENERGY_SHIELD_BADGE_LIFT = 118;
 const LIGHTNING_MASTERY_BY_RANK = Array.from({ length: 20 }, (_, index) => 50 + index * 12);
 const TELEPORT_RANGE = 320;
 const TELEPORT_SNAP_SEARCH = 180;
@@ -870,7 +835,13 @@ const THUNDER_STORM_RADIUS = 260;
 const THUNDER_STORM_STRIKE_INTERVAL = 0.8;
 const THUNDER_STORM_FIRST_STRIKE_DELAY = 0.35;
 const THUNDER_STORM_BOLT_SECONDS = 0.5;
-const THUNDER_STORM_BOLT_SIZE = 300;
+// The strike is the game's crooked strand: a column of the original vertical
+// lightning pieces threaded from the sky down to the victim. 300 px is the
+// column's height, not the size of one cel, so the strand stays thin.
+const THUNDER_STORM_STRAND_ART = "d2-lightningpiecevert";
+const THUNDER_STORM_STRAND_HEIGHT = 300;
+const THUNDER_STORM_STRAND_SEGMENTS = 18;
+const THUNDER_STORM_STRAND_WOBBLE = 9;
 const THUNDER_STORM_RECAST_SECONDS = 2.5;
 const HYDRA_LIMIT = 6;
 const HYDRA_DURATION_SECONDS = 10;
@@ -906,7 +877,6 @@ const CHARGED_BOLT_SENTRY_DAMAGE_BY_RANK = [4, 5.5, 7, 8.5, 10.5, 12, 13.5, 15, 
 const LIGHTNING_SENTRY_DAMAGE_BY_RANK = [12.5, 19, 25, 31.5, 37.5, 43.5, 50, 56, 66, 76, 86, 95.5, 105.5, 115.5, 125.5, 135.5, 150.5, 165, 180, 195];
 const DEATH_SENTRY_DAMAGE_BY_RANK = [28.5, 32.5, 37, 41.5, 46, 50.5, 55, 59.5, 67.5, 75.5, 83, 91, 99, 106.5, 114.5, 122.5, 134.5, 147, 159.5, 171.5];
 const DEATH_SENTRY_RADIUS_YARDS = [3.3, 3.6, 4, 4.3, 4.6, 5, 5.3, 5.6, 6, 6.3, 6.6, 7, 7.3, 7.6, 8, 8.3, 8.6, 9, 9.3, 9.6];
-/** A detonated body gives up 40-80% of its full life, as the guidebook says. */
 const DEATH_SENTRY_CORPSE_MIN_FRACTION = 0.40;
 const DEATH_SENTRY_CORPSE_MAX_FRACTION = 0.80;
 const WAKE_OF_FIRE_DAMAGE_BY_RANK = [7.5, 9.5, 12, 14, 16.5, 18.5, 20.5, 22.5, 26, 29.5, 32.5, 35.5, 39, 42, 45.5, 48.5, 54.5, 60.5, 66.5, 72.5];
@@ -922,9 +892,7 @@ const SKELETON_LIFE_BY_RANK = [21, 21, 21, 31, 42, 52, 63, 73, 84, 94, 105, 115,
 const SKELETON_DAMAGE_BY_RANK = [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 3, 4.5, 6.5, 8.5, 10.5, 13, 15, 18, 22, 27, 32, 38, 38];
 const SKELETON_MASTERY_LIFE = 8;
 const SKELETON_MASTERY_DAMAGE = 2;
-/** Raise Skeleton: 5% of raised skeletons come up carrying a shield. */
 const SKELETON_SHIELD_CHANCE_PERCENT = 5;
-/** ...and that shield turns away 3% of the blows aimed at it. */
 const SKELETON_SHIELD_BLOCK_PERCENT = 3;
 const SKELETAL_MAGE_BASE_LIFE = 61;
 const CLAY_GOLEM_LIFE_BY_RANK = [100, 135, 170, 205, 240, 275, 310, 345, 380, 415, 450, 485, 520, 555, 590, 625, 660, 695, 730, 765];
@@ -940,22 +908,12 @@ const FIRE_GOLEM_LIFE = 328;
 const FIRE_GOLEM_DAMAGE_BY_RANK = [67, 82.5, 98, 113.5, 129, 144.5, 160, 175.5, 192, 214.5, 231, 253.5, 270, 292.5, 309, 337.5, 361, 390.5, 414, 443.5];
 const FIRE_GOLEM_HOLY_FIRE_BY_RANK = [5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 18, 19, 21, 22, 25, 27, 30, 32, 35];
 const FIRE_GOLEM_ABSORB_BY_RANK = [36, 45, 52, 58, 62, 66, 69, 71, 74, 76, 78, 79, 81, 82, 83, 85, 85, 86, 87, 88];
-/**
- * The Fire Golem carries Holy Fire at level min(7 + rank, 30). Its radius column
- * runs 8 2/3 yards at rank 1 to 21 1/3 at rank 20; the damage column is
- * `FIRE_GOLEM_HOLY_FIRE_BY_RANK`. The aura burns once a second, like the
- * paladin's.
- */
 const FIRE_GOLEM_HOLY_FIRE_RADIUS_YARDS = [8.7, 9.3, 10, 10.7, 11.3, 12, 12.7, 13.3, 14, 14.7, 15.3, 16, 16.7, 17.3, 18, 18.7, 19.3, 20, 20.7, 21.3];
 const FIRE_GOLEM_HOLY_FIRE_INTERVAL = 1;
-/** `% Fire Absorb` is capped at 40% even for summons, so the golem still burns. */
 const FIRE_GOLEM_ABSORB_CAP_PERCENT = 40;
-/** Clay Golem's Slows Target holds for about thirty seconds. */
 const CLAY_GOLEM_SLOW_SECONDS = 30;
-/** Slows Target floors: attack rate at 15%, velocity at 25%. */
 const SLOWS_TARGET_ATTACK_FLOOR = 0.15;
 const SLOWS_TARGET_VELOCITY_FLOOR = 0.25;
-/** The Blood Golem keeps 70% of the life it steals; the necromancer gets 30%. */
 const BLOOD_GOLEM_LEECH_SHARE = 0.7;
 const GOLEM_MASTERY_LIFE_BY_RANK = [20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400];
 const GOLEM_MASTERY_VELOCITY_BY_RANK = [6, 10, 14, 17, 20, 22, 23, 24, 26, 27, 28, 29, 30, 30, 31, 32, 32, 32, 33, 33];
@@ -965,11 +923,8 @@ const TEETH_COUNT_BY_RANK = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
 const BONE_ARMOR_ABSORB_BY_RANK = [20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210];
 const POISON_DAGGER_DAMAGE_BY_RANK = [11, 18, 26, 36.5, 48, 61.5, 76, 92.5, 115, 141, 168, 198.5, 230.5, 265.5, 302.5, 342, 392, 445, 501, 560.5];
 const POISON_DAGGER_SECONDS_BY_RANK = [2, 2.4, 2.8, 3.2, 3.6, 4, 4.4, 4.8, 5.2, 5.6, 6, 6.4, 6.8, 7.2, 7.6, 8, 8.4, 8.8, 9.2, 9.6];
-/** Poison Explosion's poison runs on the same 2s + 0.4 a level table. */
 const POISON_EXPLOSION_SECONDS_BY_RANK = POISON_DAGGER_SECONDS_BY_RANK;
-/** Poison Nova's poison always lasts two seconds, whatever its rank. */
 const POISON_NOVA_POISON_SECONDS = 2;
-/** Guidebook poison is paid out over time, half a second at a tick. */
 const ENEMY_POISON_TICK_SECONDS = 0.5;
 const POISON_EXPLOSION_DAMAGE_BY_RANK = [57, 77.5, 100, 126, 154.5, 186.5, 221, 258, 317, 381.5, 452.5, 528, 610, 697.5, 791.5, 890.5, 1025.5, 1169, 1321.5, 1482.5];
 const POISON_NOVA_DAMAGE_BY_RANK = [72.5, 87.5, 102.5, 117.5, 132.5, 147.5, 162.5, 177.5, 196.5, 215, 233.5, 252.5, 271.5, 290, 308.5, 327.5, 357.5, 387.5, 417.5, 447.5];
@@ -980,7 +935,6 @@ const BONE_WALL_LIFE_BY_RANK = [20, 25, 30, 35, 39, 44, 49, 54, 58, 63, 68, 73, 
 const BONE_PRISON_LIFE_BY_RANK = [22, 26, 31, 36, 41, 45, 50, 55, 60, 64, 69, 74, 79, 83, 88, 93, 98, 102, 107, 112];
 const BONE_WALL_SECONDS = 24;
 const BONE_WALL_LIFE_SCALE = 8;
-/** A pinned monster hammers at its cage once a second for its own damage. */
 const BONE_PRISON_BREAK_INTERVAL = 1;
 const CURSE_RADIUS_YARDS: Record<string, number[]> = {
   "Amplify Damage": [2, 2.6, 3.3, 4, 4.6, 5.3, 6, 6.6, 7.3, 8, 8.6, 9.3, 10, 10.6, 11.3, 12, 12.6, 13.3, 14, 14.6],
@@ -1069,9 +1023,7 @@ const PSYCHIC_HAMMER_BASE_STUN_SECONDS = 1.4;
 const PSYCHIC_HAMMER_STUN_SECONDS_PER_RANK = 0.1;
 const LEAP_BASE_RANGE = 112;
 const LEAP_RANGE_PER_RANK = 7;
-/** Leap Attack carries the barbarian half again as far as Leap itself. */
 const LEAP_ATTACK_RANGE_SHARE = 1.4;
-/** The landing blow shoves what it catches this far from the impact point. */
 const LEAP_ATTACK_KNOCKBACK = 64;
 const LEAP_BASE_STUN_RADIUS = 52;
 const LEAP_STUN_RADIUS_PER_RANK = 2;
@@ -1101,18 +1053,12 @@ const MAX_PIERCE_TARGETS = 5;
 const COOP_PLAYER_BLEND_RATE = 16;
 const COOP_PLAYER_SNAP_DISTANCE = 200;
 const COOP_ROSTER_REFRESH_MS = 3000;
-/**
- * Seconds a mirrored potion or pile of gold stays on this client's floor. The
- * host owns the pile, so its own expiry is what announces the removal; this is
- * only a backstop for a lost message.
- */
 const COOP_FLOOR_LOOT_LIFE = 600;
-/**
- * How close the hero has to step to a pile of gold for it to be swept up. Gold
- * is the one thing on the floor that is taken by walking onto it; the name is
- * still the handle a click can use from further away.
- */
 const GOLD_AUTO_PICKUP_RADIUS = 38;
+// Floor loot is touched, not wished at: a hero can only take a drop that is in
+// melee reach. Anything further away is walked to first (Telekinesis extends
+// the reach, as its "pickup reach" line says).
+const GROUND_PICKUP_REACH = BASIC_ATTACK_MELEE_REACH;
 const COOP_JOIN_RETRY_MS = 1000;
 const REMOTE_CLASS_RETRY_MS = 5000;
 const REMOTE_HERO_RETRY_BASE_MS = 1000;
@@ -1138,7 +1084,6 @@ const PLAYER_HIT_RECOVERY_SHARE = 1 / 16;
 const PLAYER_HIT_RECOVERY_SECONDS = 8 / 25;
 const MONSTER_AGGRO_RADIUS = 320;
 const PACK_ALERT_RADIUS = 200;
-/** A pack answers its own cry, not the whole area's: the alarm stops here. */
 const PACK_ALERT_LIMIT = 16;
 const FALLEN_MORALE_RADIUS = 200;
 const FALLEN_MORALE_FAIL_CHANCE = 0.6;
@@ -1251,24 +1196,12 @@ const BERSERK_ORDERS_SYNERGY = 0.10;
 const BERSERK_MAX_EXPOSURE_SECONDS = 2.7;
 const BERSERK_MIN_EXPOSURE_SECONDS = 1.2;
 const BERSERK_DAMAGE_TAKEN_MULTIPLIER = 1.3;
-/**
- * The Berserk state sigil is a 128px overlay cell whose swirl only fills about a
- * third of the box and drifts upward as it animates. Drawing the cell this many
- * times the hero's screen height makes the swirl itself, not the empty box
- * around it, the size D2 hangs over the head.
- */
 export const BERSERK_SIGIL_CELL_SCALE = 1.45;
 export const BERSERK_SIGIL_SWIRL_CENTRE_X = 0.49;
 export const BERSERK_SIGIL_SWIRL_CENTRE_Y = 0.2;
 export const BERSERK_SIGIL_SWIRL_RADIUS = 0.14;
-/** Screen pixels between the crown and the bottom of the swirl's halo. */
 export const BERSERK_SIGIL_HEAD_CLEARANCE = 2;
 export const BERSERK_SIGIL_MIN_SIZE = 46;
-/**
- * The tinted cel is drawn in one loop over these: a solid ember silhouette,
- * then a light additive pass that gives the same silhouette a glow instead of
- * a flat sticker.
- */
 const BERSERK_SIGIL_PASSES: ReadonlyArray<{ composite: GlobalCompositeOperation; alpha: number }> = [
   { composite: "source-over", alpha: 0.92 },
   { composite: "lighter", alpha: 0.5 },
@@ -1302,11 +1235,8 @@ const NATURAL_RESISTANCE_PERCENT_BY_RANK = [12, 21, 28, 35, 40, 44, 47, 49, 52, 
 const THROWING_MASTERY_PIERCE_BY_RANK = [8, 14, 19, 24, 27, 30, 32, 34, 36, 37, 39, 40, 41, 42, 42, 44, 44, 45, 45, 46];
 const TELEKINESIS_STUN_SECONDS = 1.2;
 const TELEKINESIS_PICKUP_MULTIPLIER = 1.4;
-const PASSIVE_TELEPORT_BASE_CHANCE = 0.1;
-const PASSIVE_TELEPORT_CHANCE_PER_RANK = 0.02;
-const PASSIVE_TELEPORT_MAX_CHANCE = 0.5;
-const PASSIVE_TELEPORT_MIN_DISTANCE = 160;
-const PASSIVE_TELEPORT_MAX_DISTANCE = 280;
+const TELEPORT_ESCAPE_MIN_DISTANCE = 160;
+const TELEPORT_ESCAPE_MAX_DISTANCE = 280;
 const BONE_FETISH_DEATH_BLAST_RADIUS = 54;
 const BONE_FETISH_DEATH_BLAST_MAX_LIFE_FRACTION = 0.2;
 const CHARGED_BOLT_PROJECTILE_SPEED = 360;
@@ -1320,29 +1250,14 @@ const TORNADO_SPEED = 340;
 const TORNADO_ZIGZAG_STRENGTH = 0.55;
 const TORNADO_ZIGZAG_FREQUENCY = 3.2;
 const CAMPAIGN_TILE_WORLD_SIZE = 60;
-/**
- * Melee verification follows Diablo II's sub-tile space: a floor tile is 5x5
- * sub-tiles, every hero body is Size 2, and a weapon's hidden Rangeadder is
- * how many extra sub-tiles its swing reaches.
- */
 const SUB_TILE_WORLD_SIZE = CAMPAIGN_TILE_WORLD_SIZE / 5;
 const PLAYER_BODY_SIZE = 2;
-/** D2 Knockback's full shove, in sub-tiles, before the target's size scales it. */
 const KNOCKBACK_SUB_TILES = 3;
-/**
- * Knockback's push per body size: a small target takes half of the three
- * sub-tiles, a medium one a quarter, and a large body never moves. D2 scales by
- * 100% for tiny, 50% for small, 25% for medium and 0% for large; this game's
- * bodies come in the last three of those buckets.
- */
 const KNOCKBACK_SIZE_SHARE: Record<number, number> = { 1: 0.5, 2: 0.25, 3: 0 };
-/** A blow always lands at least 5% of the time and never more than 95%. */
 const MINIMUM_CHANCE_TO_HIT = 5;
 const MAXIMUM_CHANCE_TO_HIT = 95;
-/** Block caps at 75%, and running divides it by three. */
 const MAXIMUM_BLOCK_CHANCE = 75;
 const RUNNING_BLOCK_DIVISOR = 3;
-/** Innate monster shields: D2's shielded and boss monsters block blows. */
 const MONSTER_BLOCK_CHANCE: Record<string, number> = {
   skeleton: 40,
   skeletonWarrior: 45,
@@ -1354,13 +1269,9 @@ const MONSTER_BLOCK_CHANCE: Record<string, number> = {
   blunderbore: 30,
   nihlathak: 35,
 };
-/** Slots kept warm on each side of the archive's scroll window. */
 const LEADERBOARD_HERO_PRELOAD_MARGIN = 2;
-/** A screen's worth of archive slots before the scroller has been measured. */
 const LEADERBOARD_HERO_FALLBACK_SLOTS = 8;
-/** Scroll handling is debounced so a flick does not churn model loads. */
 const LEADERBOARD_HERO_SCROLL_SYNC_MS = 90;
-/** DS1 tiles are 160x80 pixels; the exported worlds keep that native scale. */
 const CAMPAIGN_WORLD_TILE_WIDTH = 160;
 const CAMPAIGN_TILE_RENDER_SCALE = 1;
 const DRAW_CULL_MARGIN = 320;
@@ -1394,6 +1305,17 @@ const BONE_SPEAR_TRAIL_LIFE = 0.48;
 const BONE_SPEAR_TRAIL_BEHIND = 14;
 const TINTED_ENEMY_FRAME_LIMIT = 1200;
 const MISSILE_OVERLAY_BASE = "assets/d2survivors/missiles";
+
+// Summon and wereform sheets now load behind the loading gate (see
+// startDeferredEffectArtLoads); the gate still warms their bytes so the first
+// shift or Raise Skeleton of a run is not blank.
+const ANIMATED_SKELETON_SHEET = "assets/d2survivors/enemies/animated/skeleton.png";
+const DRUID_ANIMATION_SOURCES: Record<DruidAnimationName, { url: string; columns: number; rows?: number }> = {
+  werewolf: { url: "assets/d2survivors/models/druid/animations/werewolf.png", columns: 13, rows: 16 },
+  werebear: { url: "assets/d2survivors/models/druid/animations/werebear.png", columns: 13, rows: 16 },
+  raven: { url: "assets/d2survivors/models/druid/animations/raven.png", columns: 12 },
+  "poison-creeper": { url: "assets/d2survivors/models/druid/animations/poison-creeper.png", columns: 12 },
+};
 const ENEMY_MISSILE_OVERLAY_IDS = [
   "d2-andarielspell",
   "d2-baalmissile", "d2-baalnova", "d2-baalsummonmissile", "d2-baalsummonmissile2", "d2-baalsummonoverlay",
@@ -1865,10 +1787,8 @@ const CHAIN_LIGHTNING_BASE_TARGETS = 5;
 const CHAIN_LIGHTNING_SYNERGY_PER_RANK = 0.04;
 const LIGHTNING_SYNERGY_PER_RANK = 0.08;
 const CHAIN_LIGHTNING_JUMP_RADIUS = 240;
-/** A chain link is light, not a missile: the bolt reaches the next monster in a blink. */
 const CHAIN_LIGHTNING_HOP_SECONDS = 0.05;
 const CHAIN_LIGHTNING_MIN_HOP_SPEED = 2600;
-/** How long one link of the chain hangs in the air before it flickers out. */
 const CHAIN_LIGHTNING_LINK_SECONDS = 0.22;
 const AMAZON_BOW_SKILLS = new Set([
   "Magic Arrow", "Fire Arrow", "Cold Arrow", "Multiple Shot", "Exploding Arrow",
@@ -1979,38 +1899,24 @@ const ATTACK_KIND_MISSILE_OVERLAYS: Record<AttackProjectile["kind"], string> = {
   "melee": "96",
 };
 interface CampaignArea {
-  /** Area name as it appears in Diablo II's own area tables. */
-  name: string;
-  /** Normal-difficulty area level; drives both difficulty and tile changes. */
-  level: number;
-  /** 4x4 atlas of floor tiles for this area (160x80 or 320x160 cells). */
-  floorTiles: string;
-  /** Atlas cell whose terrain family anchors this zone's ground palette. */
-  baseFloorVariant: number;
-  /** Underground zones are unlit except for the player's light radius. */
-  dark?: boolean;
-  /** Towns are safe ground: no garrison is posted there. */
-  safe?: boolean;
-  /** Visual floor-grid multiplier; it never changes movement or collision. */
-  floorTileScale?: number;
+name: string;
+level: number;
+floorTiles: string;
+baseFloorVariant: number;
+dark?: boolean;
+safe?: boolean;
+floorTileScale?: number;
 }
 type CampaignTerrainStyle = "trail" | "cavern" | "road" | "tomb";
-/** Authored material groups for one floor atlas. */
 interface CampaignTerrainProfile {
-  /** Low-detail cells used for most of the ground. */
-  ground: number[];
-  /** Flatter, contrasting cells used for trails and clearings. */
-  path: number[];
-  /** Intermediate cells along the edge of a trail. */
-  edge: number[];
-  /** Rocks, roots, graves and plants placed in clusters off the walking line. */
-  accents: number[];
-  /** How the trail network is laid out for this kind of zone. */
-  style: CampaignTerrainStyle;
+ground: number[];
+path: number[];
+edge: number[];
+accents: number[];
+style: CampaignTerrainStyle;
 }
 interface CampaignTerrainPool extends CampaignTerrainProfile {
-  /** The atlas cell requested by the area, kept as a load fallback. */
-  base: number;
+base: number;
 }
 interface CampaignAct {
   act: number;
@@ -2019,18 +1925,14 @@ interface CampaignAct {
   levelLabel: string;
   map: string;
   mapAlpha: boolean;
-  /** Authored area scene laid over the floor atlas (Tristram replaces it). */
-  backdrop?: string;
+backdrop?: string;
   floorTiles: string;
   baseFloorVariant: number;
   enemies: EnemySpecies[];
   boss: EnemySpecies;
-  /** Areas walked in order as the act clock advances (area tables). */
-  areas: CampaignArea[];
-  /** Pandemonium areas send every listed boss at once. */
-  bosses?: EnemySpecies[];
-  /** Level-83 event areas: their bosses hit far harder than campaign ones. */
-  uber?: boolean;
+areas: CampaignArea[];
+bosses?: EnemySpecies[];
+uber?: boolean;
 }
 const A1_TILES = "assets/d2survivors/maps/tiles/act1-floor-tiles.png";
 const A2_TILES = "assets/d2survivors/maps/tiles/act2-floor-tiles.png";
@@ -2054,12 +1956,6 @@ const A5_CRYSTALLINE_TILES = "assets/d2survivors/maps/tiles/a5-crystalline-passa
 const A6_FORGOTTEN_TILES = "assets/d2survivors/maps/tiles/a6-forgotten-sands-floor-tiles.png";
 const A7_MATRONS_TILES = "assets/d2survivors/maps/tiles/a7-matrons-den-floor-tiles.png";
 const A8_TILES = "assets/d2survivors/maps/tiles/a8-uber-tristram-floor-tiles.png";
-/**
- * Material groups per floor atlas, read from the authored 4x4 sheets.  Keeping
- * dirt, grass, stone and snow apart lets the renderer build a zone instead of
- * scattering every cell in the atlas over the ground as if they were all the
- * same material.
- */
 const CAMPAIGN_TERRAIN_PROFILES: Record<string, CampaignTerrainProfile> = {
   [A1_TILES]: { ground: [5, 7, 12], path: [1, 10], edge: [12], accents: [3, 4, 8, 9, 13, 14], style: "trail" },
   [A1_CATACOMBS_TILES]: { ground: [8, 7, 14, 5], path: [10, 12, 14], edge: [13, 9, 15], accents: [11, 4, 2, 3], style: "cavern" },
@@ -2134,18 +2030,14 @@ interface TristramWallInstance {
   sy: number;
   order: number;
   depth?: number;
-  /** Set on a DS1 roof strip: the hut its thatch belongs to. */
-  roof?: number;
+roof?: number;
   hut?: number;
-  /** A roof cell with roofs on every side, i.e. the hut's inside. */
-  core?: number;
-  /** Centre of the cell the roof covers, in backdrop pixels. */
-  hx?: number;
+core?: number;
+hx?: number;
   hy?: number;
 }
 interface CampaignWorldDiamond {
-  /** Centre of the walkable diamond, in backdrop pixels. */
-  x: number;
+x: number;
   y: number;
   halfWidth: number;
   halfHeight: number;
@@ -2155,20 +2047,12 @@ interface TristramWallLayout {
   atlasHeight: number;
   backdropWidth: number;
   backdropHeight: number;
-  /** Size of one DS1 cell in backdrop pixels. */
-  tileWidth?: number;
+tileWidth?: number;
   tileHeight?: number;
   instances: TristramWallInstance[];
-  /** The exported DS1 grid's walkable diamond, in backdrop pixels. */
-  walkable?: CampaignWorldDiamond;
-  /**
-   * The cells the exporter sealed on the level's rim: the area's exits.  They
-   * are the only place a world closes itself off, so the collision mask already
-   * holds them and the client only has to draw the rock lip over them.
-   */
-  seals?: CampaignWorldSeal[];
-  /** Middle of a floor cell in the level's largest walkable region, in pixels. */
-  spawn?: { x: number; y: number };
+walkable?: CampaignWorldDiamond;
+seals?: CampaignWorldSeal[];
+spawn?: { x: number; y: number };
 }
 interface CampaignWorldSeal {
   x: number;
@@ -2182,17 +2066,10 @@ interface TristramWallDraw extends TristramWallInstance {
   dw: number;
   dh: number;
   depth: number;
-  /** Alternate atlas for a backdrop-specific wall pass (Chaos Sanctuary). */
-  atlas?: HTMLImageElement;
+atlas?: HTMLImageElement;
 }
-/**
- * D2's three difficulties. A journey picks one before it starts, and each opens
- * only after the one below it has been beaten: Normal, then Nightmare, then Hell,
- * with the Pandemonium levels waiting past Act V on a replay.
- */
 export type D2Difficulty = "normal" | "nightmare" | "hell";
 const D2_DIFFICULTY_ORDER: D2Difficulty[] = ["normal", "nightmare", "hell"];
-/** The classes D2 calls her, so Hell's title is Matriarch rather than Patriarch. */
 const D2_FEMALE_CLASSES = new Set(["amazon", "assassin", "sorceress"]);
 const D2_DIFFICULTIES: Record<D2Difficulty, {
   name: string;
@@ -2209,14 +2086,7 @@ const D2_DIFFICULTIES: Record<D2Difficulty, {
     title: (classId) => (D2_FEMALE_CLASSES.has(classId) ? "Matriarch" : "Patriarch"),
   },
 };
-/** Cleared difficulties outlive the run save, so the picker remembers them. */
 const D2_COMPLETED_DIFFICULTIES_KEY = "d2survivors.completedDifficulties";
-/**
- * The ladder belongs to an account, not to the browser. A shared computer has
- * one device key, so the cleared list is filed under the signed-in account the
- * same way the save is: a second player signing in here starts with Normal only
- * instead of inheriting the first player's Nightmare and Hell.
- */
 function completedDifficultiesKey(userId: number): string {
   return userId > 0 ? `${D2_COMPLETED_DIFFICULTIES_KEY}:u${userId}` : D2_COMPLETED_DIFFICULTIES_KEY;
 }
@@ -2297,16 +2167,9 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Tristram", level: 83, floorTiles: A8_TILES, baseFloorVariant: 0 },
   ] },
 ];
-/** Every area the campaign can drop the hero into, so a waypoint can light there. */
 const CAMPAIGN_AREA_NAMES: ReadonlySet<string> = new Set(
   CAMPAIGN_ACTS.flatMap((act) => (act.areas ?? []).map((area) => area.name)),
 );
-/**
- * Each act's own stone, for the areas whose object the level list does not name.
- * The act 1 wilderness ring, the act 2 desert stone, the Kurast jungle stone,
- * the Pandemonium Fortress stone and the act 5 snow stone all look different,
- * which is why the fallback is per act instead of one shared sprite.
- */
 const WAYPOINT_ART_BY_ACT: Readonly<Record<number, string>> = {
   1: "a1-wn",
   2: "a2-wm",
@@ -2317,16 +2180,8 @@ const WAYPOINT_ART_BY_ACT: Readonly<Record<number, string>> = {
   7: "a2-wm",
   8: "a1-wn",
 };
-/** The stone's width on screen, in device pixels, at a 500px arena. */
 const WAYPOINT_SPRITE_WIDTH = 132;
-/** How far from the exporter's spawn cell the stone stands, in world units. */
 const WAYPOINT_SPAWN_OFFSET = 120;
-/**
- * Every waypoint area keeps the object the original game places there: the act 1
- * fields stone is not the desert stone, and the jungle, Travincal, the sewers,
- * the tombs, the Pandemonium Fortress and the act 5 snows each have their own.
- * Keys are `d2-waypoint-art.generated.ts` entries (act + object token).
- */
 const WAYPOINT_ART_BY_AREA: Readonly<Record<string, string>> = {
   "Rogue Encampment": "a1-wn",
   "Lut Gholein": "a2-qm",
@@ -2363,24 +2218,23 @@ const WAYPOINT_ART_BY_AREA: Readonly<Record<string, string>> = {
   "Ancients' Way": "a5-5o",
   "Worldstone Keep": "a5-8y",
 };
-/** D2 lets one account carry fifteen heroes, so this roster is capped at 15. */
 const MAX_CHARACTERS = 15;
 const CHARACTER_NAME_PATTERN = /^[A-Za-z][A-Za-z' -]{1,15}$/;
 const WAYPOINT_IGNITE_SECONDS = 1.5;
-/** Frames per second of the burning braziers once the stone is lit. */
 const WAYPOINT_FLAME_FPS = 14;
-/** The waypoint's own ignition recording from the extract. */
 const WAYPOINT_IGNITE_SOUND = "assets/d2survivors/audio/ui/waypoint-ignite.ogg";
-/**
- * How close the hero has to stand to work a stone. A click from farther away
- * walks them over first, the way the original game only answers at the stone.
- */
 const WAYPOINT_INTERACT_REACH = 72;
+/**
+ * How long a waypoint landing waits for the destination's map to become
+ * walkable before the travel is let through anyway. The wait is retried every
+ * frame, so a slow map still lands the hero on its stone; this is only the
+ * backstop for a map that never arrives.
+ */
+const WAYPOINT_TRAVEL_WAIT_SECONDS = 2.5;
 const MINIMAP_FOG_COLUMNS = 48;
 const MINIMAP_FOG_ROWS = 48;
 const MINIMAP_FOG_CELLS = MINIMAP_FOG_COLUMNS * MINIMAP_FOG_ROWS;
 const MINIMAP_FOG_PACKED_LENGTH = Math.ceil(MINIMAP_FOG_CELLS / 8) * 2;
-/** Dark enough to read the map over, light enough to keep playing through it. */
 const MINIMAP_VEIL = "rgba(6, 10, 16, 0.55)";
 const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   fallen: "assets/d2survivors/enemies/animated/fallen.png?v=2",
@@ -2481,11 +2335,6 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   hydra2: { columns: HYDRA_ART.hydra2.columns, rows: HYDRA_ART.hydra2.rows, animated: true },
   hydra3: { columns: HYDRA_ART.hydra3.columns, rows: HYDRA_ART.hydra3.rows, animated: true },
 };
-/**
- * Species whose atlas ends in a death block: eight direction rows appended by
- * tools/add_enemy_death_blocks.py. A corpse reads that block, and the facing
- * maths for the living blocks subtracts it.
- */
 export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
   "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "balrog", "vileChild", "vileMother", "bloodLord", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal", "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
 ]);
@@ -2508,17 +2357,8 @@ const PALADIN_AURA_RADIUS_LONG_YARDS = [10.6, 12, 13.3, 14.6, 16, 17.3, 18.6, 20
 const PALADIN_AURA_RADIUS_SHORT_YARDS = [7.3, 8.6, 10, 11.3, 12.6, 14, 15.3, 16.6, 18, 19.3, 20.6, 22, 23.3, 24.6, 26, 27.3, 28.3, 30, 31.3, 32.6];
 const PALADIN_AURA_RADIUS_VIGOR_YARDS = [10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48];
 const PRAYER_HEALING_BY_RANK = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 21, 23, 25];
-/** The one aura enemyMoveSpeed asks about; a shared array keeps that free. */
 const HOLY_FREEZE_AURA_SKILLS: readonly string[] = ["Holy Freeze"];
 const PRAYER_MANA_COST_BY_RANK = [1, 1.1, 1.3, 1.5, 1.7, 1.9, 2.1, 2.3, 2.5, 2.6, 2.8, 3, 3.2, 3.4, 3.6, 3.8, 4, 4.1, 4.3, 4.5];
-/**
- * D2's mana cost for one cast of each skill this port ships. The cost is paid
- * up front, once per cast: channels (Inferno, Arctic Blast) pay when they
- * start rather than per tick, and Prayer's aura keeps paying its own per-second
- * drain while it runs. Passives, auras and the plain weapon attack are free.
- * A skill missing from this table is active but has no D2 row here, so it pays
- * MANA_COST_FALLBACK.
- */
 const MANA_COST_FALLBACK = 8;
 const MANA_COST_BY_SKILL: Record<string, number> = {
   "Magic Arrow": 0, "Fire Arrow": 4, "Cold Arrow": 5, "Multiple Shot": 8,
@@ -2568,15 +2408,6 @@ const MANA_COST_BY_SKILL: Record<string, number> = {
   "Nova": 18, "Chain Lightning": 16, "Teleport": 24, "Thunder Storm": 19,
   "Energy Shield": 20,
 };
-/**
- * The Sorceress lightning tree is the one place D2 prices a spell by rank, so
- * its guidebook tables (Arreat Summit, levels 1-20) live here rather than as a
- * single number in MANA_COST_BY_SKILL. Charged Bolt, Lightning, Nova and Chain
- * Lightning climb with every point, Teleport gets cheaper as it is ranked up
- * (it has its own endless curve in sorceressLightningManaCost), and the three
- * flat skills (Static Field, Telekinesis, Thunder Storm) plus Energy Shield
- * charge the same at every rank.
- */
 const SORCERESS_LIGHTNING_MANA_COST_BY_RANK: Record<string, readonly number[]> = {
   "Charged Bolt": [3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12],
   "Lightning": [8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12, 13, 13, 14, 14, 15, 15, 16, 16, 17, 17],
@@ -2587,17 +2418,8 @@ const SORCERESS_LIGHTNING_MANA_COST_BY_RANK: Record<string, readonly number[]> =
   "Thunder Storm": Array.from({ length: 20 }, () => 19),
   "Energy Shield": Array.from({ length: 20 }, () => 5),
 };
-/**
- * D2 refills an empty orb over two minutes whatever its size, so the natural
- * trickle is a 120th of the maximum a second, multiplied by Regenerate Mana
- * from Warmth, Meditation-style auras and gear.
- */
 const MANA_REGEN_SECONDS_PER_FULL_ORB = 120;
 const NOT_ENOUGH_MANA_REPEAT_MS = 600;
-/**
- * D2 hands out five attribute points per level. Level 1 is the class baseline,
- * so a level 2 character has the first five points to place.
- */
 const ATTRIBUTE_POINTS_PER_LEVEL = 5;
 const ATTRIBUTE_KEYS = ["strength", "dexterity", "vitality", "energy"] as const;
 type AttributeKey = (typeof ATTRIBUTE_KEYS)[number];
@@ -2676,12 +2498,6 @@ const AMAZON_THROWN_COMBAT_SKILLS = new Set(["Poison Javelin", "Plague Javelin",
 const INNER_SIGHT_SECONDS_BY_RANK = [8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84];
 const INNER_SIGHT_DEFENSE_BY_RANK = [40, 65, 90, 115, 140, 165, 190, 215, 260, 305, 350, 395, 440, 485, 530, 575, 635, 695, 755, 815];
 const INNER_SIGHT_RADIUS = 266;
-/**
- * A saved Inner Sight mark comes back with the time it had left, but only when
- * the save knew that time. Marks made before the spell gained a duration carry
- * nothing but the old permanent Defense strip, and those are spent: they resume
- * unmarked instead of lowering Defense for the rest of the journey.
- */
 function savedInnerSightMark(
   enemy: Partial<Enemy>,
 ): { innerSightRemaining: number; innerSightDefense: number } | null {
@@ -2695,7 +2511,6 @@ function savedInnerSightMark(
     innerSightDefense: Math.min(INNER_SIGHT_DEFENSE_BY_RANK[INNER_SIGHT_DEFENSE_BY_RANK.length - 1], defense),
   };
 }
-/** How long Inner Sight and Slow Missiles flash over the caster's own head. */
 const SIGHT_CAST_OVERLAY_SECONDS = 1.4;
 const CRITICAL_STRIKE_BY_RANK = [16, 25, 32, 38, 42, 46, 49, 51, 54, 56, 58, 59, 61, 62, 63, 65, 65, 66, 67, 68];
 const DODGE_CHANCE_BY_RANK = [18, 24, 29, 34, 37, 40, 42, 44, 46, 47, 49, 50, 51, 52, 52, 54, 54, 55, 55, 56];
@@ -2773,7 +2588,6 @@ const KICK_DAMAGE_BY_BOOT_BASE: Array<readonly [string, number, number]> = [
   ["leather boots", 3, 8],
   ["boots", 3, 8],
 ];
-/** Bare feet still kick for the guide's 1-2. */
 const UNARMED_KICK_DAMAGE: readonly [number, number] = [1, 2];
 const MARTIAL_CHARGE_SKILLS = new Set(["Tiger Strike", "Fists of Fire", "Cobra Strike", "Claws of Thunder", "Blades of Ice", "Phoenix Strike"]);
 const MARTIAL_FINISHER_SKILLS = new Set(["Dragon Talon", "Dragon Claw", "Dragon Tail", "Dragon Flight"]);
@@ -2792,12 +2606,7 @@ const FADE_PHYSICAL_BY_RANK = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
 const FADE_DURATION_BY_RANK = BURST_OF_SPEED_DURATION_BY_RANK;
 const SHADOW_LIFE_BY_RANK = [376, 432, 488, 545, 601, 658, 714, 770, 827, 883, 940, 996, 1052, 1109, 1165, 1222, 1278, 1334, 1391, 1447];
 const SHADOW_MASTER_RESIST_BY_RANK = [5, 17, 27, 35, 42, 47, 51, 55, 57, 61, 62, 65, 67, 68, 70, 71, 73, 73, 74, 75];
-/**
- * The assassin skills a shadow throws at monsters. The Shadow Warrior only
- * knows the ones her summoner has readied; the Shadow Master reaches them all.
- */
 const SHADOW_CASTABLE_SKILLS: readonly string[] = ["Mind Blast", "Psychic Hammer", "Fire Blast"];
-/** Seconds a shadow waits between casts, and how fast her missile flies. */
 const SHADOW_SKILL_CAST_SECONDS = 2.2;
 const SHADOW_SKILL_MISSILE_SPEED = 480;
 const MIND_BLAST_DAMAGE_BY_RANK = [15, 17, 19, 21, 23, 25, 27, 29, 34, 39, 44, 49, 54, 59, 64, 69, 77, 85, 93, 101];
@@ -2806,13 +2615,6 @@ const MIND_BLAST_STUN_BY_RANK = [2, 2.2, 2.4, 2.6, 2.8, 3, 3.2, 3.4, 3.6, 3.8, 4
 const VENOM_DAMAGE_BY_RANK = [70, 85, 100, 115, 130, 145, 160, 175, 195, 215, 235, 255, 275, 295, 315, 335, 360, 385, 410, 435];
 const VENOM_DURATION_BY_RANK = [120, 124, 128, 132, 136, 140, 144, 148, 152, 156, 160, 164, 168, 172, 176, 180, 184, 188, 192, 196];
 const PSYCHIC_DAMAGE_BY_RANK = [3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 13.5, 14.5, 16.5, 17.5, 19.5, 20.5, 22.5, 24.5, 26.5, 28.5, 30.5];
-/**
- * Cyclone Armor's six overlay layers, imported by
- * tools/import_d2r_cyclone_armor.py from the D2R extraction. Rows alternate
- * the a/b/c wind bands' back and front halves; every cel shares one 96px cell
- * with the feet at (48, 78), so the bands line up when the runtime draws them
- * at the druid's ground point.
- */
 const CYCLONE_ARMOR_AURA = {
   path: "assets/d2survivors/auras/cyclone-armor.png",
   columns: 11,
@@ -2854,21 +2656,14 @@ const ENEMY_SPRITE_CELLS: Record<EnemySpecies, { width: number; height: number }
   hydra3: { width: HYDRA_ART.hydra3.cellWidth, height: HYDRA_ART.hydra3.cellHeight },
 };
 const ENEMY_SPECIES: EnemySpecies[] = Object.keys(ENEMY_SPRITE_PATHS) as EnemySpecies[];
-/**
- * Species that damage the hero from a distance with a projectile or beam. They
- * need a clear wall line of sight before firing and reposition when one closes.
- */
 const RANGED_ENEMY_SPECIES: ReadonlySet<EnemySpecies> = new Set([
   "andariel", "fetishShaman", "spikeFiend", "sandMaggot", "sandMaggotQueen",
   "sandMaggotYoung", "mephisto", "diablo", "baal", "nihlathak",
 ]);
-/** Skills that themselves close distance, so a click pursuit may still use them. */
 const CLICK_PURSUIT_MOVEMENT_SKILLS = new Set([
   "Charge", "Leap", "Leap Attack", "Teleport", "Dragon Flight", "Whirlwind",
 ]);
-/** The floor-click route is precise but tolerates the final path cell's centre. */
 const CLICK_GROUND_ARRIVAL_DISTANCE = 3;
-/** How long a button must stay down before it repeats as a held attack. */
 const HOLD_SWEEP_DELAY_MS = 220;
 const CLICK_GROUND_REPATH_SECONDS = 0.35;
 const CLICK_GROUND_CELL_SIZE = 8;
@@ -2884,16 +2679,10 @@ const ENEMY_DETOUR_NEIGHBOURS: ReadonlyArray<readonly [number, number]> = [
   [1, 0], [-1, 0], [0, 1], [0, -1],
   [1, 1], [1, -1], [-1, 1], [-1, -1],
 ];
-/** Nine probes (centre plus eight neighbours) used by the wall-mask tests. */
 const CAMPAIGN_COLLISION_PROBES: ReadonlyArray<readonly [number, number]> = [
   [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1],
   [0.707, 0.707], [-0.707, 0.707], [0.707, -0.707], [-0.707, -0.707],
 ];
-/**
- * The four shoulders used by the per-frame straggler check. Two of them inside
- * scenery means a body is genuinely wedged; a single one is a monster squeezing
- * through a doorway and must not be teleported out of it.
- */
 const CAMPAIGN_BODY_OVERLAP_PROBES: ReadonlyArray<readonly [number, number]> = [
   [1, 0], [-1, 0], [0, 1], [0, -1],
 ];
@@ -2902,11 +2691,6 @@ const ENEMY_SPECIES_BY_KIND: Record<EnemyKind, EnemySpecies[]> = {
   champion: ["goatman", "skeleton", "scarab", "spiderDemon", "spikeFiend", "leaper", "blunderbore", "boneFetish", "fetishShaman", "council", "balrog", "vileMother", "bloodLord", "minotaur", "siegeBeast", "deathMauler", "wendigo"],
   boss: ["andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal"],
 };
-/**
- * Skill -> monster art for every summon in the game. The MPQ extracts name no
- * DCCs for the druid wolves, the sages or the assassin's shadows, so each summon
- * is drawn with the closest monster sheet that does exist by name.
- */
 const SUMMON_SPECIES: Record<string, EnemySpecies> = {
   "Raise Skeleton": "skeletonWarrior",
   "Skeletal Mage": "skeletalMageCold",
@@ -2930,26 +2714,13 @@ const SUMMON_SPECIES: Record<string, EnemySpecies> = {
   "Shadow Warrior": "shadowWarrior",
   "Shadow Master": "shadowMaster",
 };
-/** Summons that already have a purpose-built Diablo II sheet in models/druid. */
 const SUMMON_SHEET_SKILLS = new Set<string>([
   "Raven", "Poison Creeper", "Carrion Vine", "Solar Creeper",
 ]);
-/**
- * The spirit cels bake a near-black rim into the art. Cels flagged here clear
- * border-connected dark pixels up to this channel value, removing the hard
- * keyline without touching the bright body or interior shading.
- */
 const SPRITE_OUTLINE_CLEANUP: Partial<Record<EnemySpecies, number>> = {
   oakSage: 80,
   heartOfWolverine: 80,
 };
-/**
- * D2 summon palettes and presentation. The imported summon sheets preserve the
- * original silhouettes, but several are grayscale or share one palette, so each
- * summon gets the colour, ground/flight treatment and relative scale it has in
- * Diablo II. This replaces the old sepia wash that turned the blue Spirit Wolf
- * and the spirit orbs beige.
- */
 interface DruidSummonLook {
   tint: string;
   glow: readonly [number, number, number];
@@ -2958,7 +2729,6 @@ interface DruidSummonLook {
   floating: boolean;
   shadowScale: number;
 }
-/** Warm/brighten the borrowed monster sheets, matching the enemy renderer. */
 const SUMMON_TINT = "brightness(1.24) contrast(1.14) sepia(0.6) saturate(0.95)";
 const DRUID_SUMMON_LOOKS: Record<string, DruidSummonLook> = {
   Raven: {
@@ -3002,10 +2772,8 @@ const DRUID_SUMMON_LOOKS: Record<string, DruidSummonLook> = {
     glow: [255, 191, 76], glowAlpha: 0.22, sizeScale: 0.94, floating: false, shadowScale: 1,
   },
 };
-/** Health, damage, speed and body radius per summon, before masteries. */
 const OAK_SAGE_LIFE_BONUS_BASE_PERCENT = 30;
 const OAK_SAGE_LIFE_BONUS_PER_RANK_PERCENT = 5;
-/** "Radius X Yards", shared by Oak Sage, Heart of Wolverine and Spirit of Barbs. */
 const DRUID_SPIRIT_RADIUS_YARDS = [
   20, 21.3, 22.6, 24, 25.3, 26.6, 28, 29.3, 30.6, 32,
   33.3, 34.6, 36, 37.3, 38.6, 40, 41.3, 42.6, 44, 45.3,
@@ -3023,7 +2791,6 @@ const POISON_CREEPER_POISON_BY_RANK = [
 ] as const;
 const OAK_SAGE_LIFE_BY_RANK = [60, 78, 96, 114, 132, 150, 168, 186, 204, 222, 240, 258, 276, 294, 312, 330, 348, 366, 384, 402] as const;
 const SPIRIT_WOLF_COUNT_BY_RANK = [1, 2, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5] as const;
-/** The wolf family: one of these stands at a time, and all share Spirit Wolf's passive. */
 const WOLF_SUMMON_SKILLS = new Set(["Summon Spirit Wolf", "Summon Dire Wolf", "Summon Grizzly"]);
 const SPIRIT_WOLF_LIFE = 71;
 const SPIRIT_WOLF_DAMAGE_BY_RANK = [
@@ -3101,11 +2868,6 @@ interface SkeletalMageLook {
   color: string;
   glow: string;
 }
-/**
- * The four imported mage composites use the same skeleton body but different
- * s4/s5 spell layers. Keep their label, tint and damage colour together so the
- * summon, its health bar and its projectile always agree on the element.
- */
 const SKELETAL_MAGE_LOOKS: Record<SkeletalMageElement, SkeletalMageLook> = {
   cold: { species: "skeletalMageCold", label: "Cold Mage", tint: "brightness(1.08) contrast(1.06)", color: "#8fd8ff", glow: "rgba(125, 205, 255, 0.9)" },
   fire: { species: "skeletalMageFire", label: "Fire Mage", tint: "brightness(1.08) contrast(1.06)", color: "#ff8a32", glow: "rgba(255, 104, 34, 0.85)" },
@@ -3113,13 +2875,11 @@ const SKELETAL_MAGE_LOOKS: Record<SkeletalMageElement, SkeletalMageLook> = {
   poison: { species: "skeletalMagePoison", label: "Poison Mage", tint: "brightness(1.06) contrast(1.05)", color: "#9bdb56", glow: "rgba(130, 220, 72, 0.85)" },
 };
 type SummonDamageType = "physical" | "poison" | "fire" | "cold" | "lightning";
-/** Vines that sting with an element instead of plain physical damage. */
 const SUMMON_DAMAGE_TYPES: Partial<Record<string, SummonDamageType>> = {
   "Poison Creeper": "poison",
   "Carrion Vine": "poison",
   "Solar Creeper": "fire",
 };
-/** Druid spirits that support the party and never join combat. */
 const SUPPORT_SPIRIT_SKILLS = new Set(["Oak Sage", "Heart of Wolverine", "Spirit of Barbs"]);
 const AUTO_SPIRIT_PRIORITY = ["Spirit of Barbs", "Heart of Wolverine", "Oak Sage"] as const;
 function sanitizeEnemySpecies(value: unknown, kind: EnemyKind): EnemySpecies {
@@ -3134,23 +2894,17 @@ interface EnemySprite {
   animated: boolean;
   contentHeight: number;
   footFraction: number;
-  /** Ground line of the sheet's death block, when it has one. */
-  deathFootFraction?: number;
+deathFootFraction?: number;
 }
-/** Either portal sheet: the red act door or the blue area door. */
 type PortalArt = typeof D2_PORTAL_ART | typeof D2_BLUE_PORTAL_ART;
 interface DruidAnimation {
   frames: HTMLCanvasElement[][];
   columns: number;
-  /** Number of leading columns that belong to the walk.
-   *  The final columns hold the attack pose when it shares the sheet. */
-  walkColumns?: number;
+walkColumns?: number;
   rows: number;
   frameDurationMs: number;
-  /** Per-row scale that keeps every row's body the size of the walk rows. */
-  rowScales?: number[];
-  /** Per-row foot line inside the cel, as a share of the cell height. */
-  rowFootRatios?: number[];
+rowScales?: number[];
+rowFootRatios?: number[];
 }
 type MissileOverlayFrame = HTMLImageElement | HTMLCanvasElement;
 function createRunId(): string {
@@ -3234,12 +2988,6 @@ interface LeaderboardHeroModel {
   weaponless: boolean;
   offhandHeld: boolean;
 }
-/**
- * Fallback kit for archived heroes whose record carries no saved loadout: the
- * gear their class starts Diablo II with. Only the Amazon GLB carries a weapon
- * mesh of its own, so these items are mounted as D2R held-item art on the hand
- * bones exactly like equipped gear in a live run.
- */
 const ARCHIVE_STOCK_GEAR: Record<string, { weapon?: D2InventoryItem; offhand?: D2InventoryItem; shield?: D2InventoryItem }> = {
   amazon: {
     weapon: { id: "archive-amazon-spear", name: "Spear", baseName: "Spear", rarity: "normal", slot: "weapon", desc: "A simple spear with a broad leaf blade." },
@@ -3339,21 +3087,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private skillTooltipAnchorX = 0;
   private skillTooltipAnchorY = 0;
   private skillTooltipLayoutTimer?: number;
-  /** Measured tooltip box, invalidated whenever the panel is rebuilt. */
-  private skillTooltipSize?: { width: number; height: number };
+private skillTooltipSize?: { width: number; height: number };
   hoveredStatTooltip: { title: string; description: string; lines: D2StatTooltipLine[]; x: number; y: number } | null = null;
-  /**
-   * The monster this hero last swung at, kept as a snapshot so the character
-   * sheet's Attack Rating hover can still name it once it has died and been
-   * cleared off the arena.
-   */
-  private lastAttackedTarget: { name: string; defense: number; level: number } | null = null;
-  /**
-   * The last monster that rolled an attack against the hero, kept the way
-   * `lastAttackedTarget` keeps the last monster swung at: the Defense tooltip
-   * names it and shows the chance its next blow lands.
-   */
-  private lastAttacker: { name: string; attackRating: number; level: number } | null = null;
+private lastAttackedTarget: { name: string; defense: number; level: number } | null = null;
+private lastAttacker: { name: string; attackRating: number; level: number } | null = null;
   private skillTooltipHideTimeout?: number;
   private readonly d2SurvivorsService = inject(D2SurvivorsService);
   private readonly coopService = inject(D2SurvivorsCoopService);
@@ -3370,8 +3107,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private characterScene?: THREE.Scene;
   private characterCamera?: THREE.OrthographicCamera;
   private characterModel?: THREE.Group;
-  /** Painted once, then blitted: the hero's shadow costs one drawImage a frame. */
-  private playerShadowTexture?: HTMLCanvasElement;
+private playerShadowTexture?: HTMLCanvasElement;
   private characterRig?: CharacterRig;
   private playerWalkPhase = 0;
   private readonly playerPoseOffset = new THREE.Vector3();
@@ -3379,29 +3115,24 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private playerAnimationDelta = 16;
   private playerMotionBlend = 0;
   private playerMoveX = 0;
-  /** Martial arts: up to three charge-up hits, waiting for a finisher. */
-  private martialCharges: Array<{ skill: string; rank: number }> = [];
+private martialCharges: Array<{ skill: string; rank: number }> = [];
   private martialChargeRemaining = 0;
   private burstOfSpeedRemaining = 0;
   private fadeRemaining = 0;
   private venomRemaining = 0;
   private cloakOfShadowsRemaining = 0;
   private cloakEnemyDefensePercent = 0;
-  /** Blade Shield spins for its duration and cuts whatever comes close. */
-  private bladeShieldRemaining = 0;
+private bladeShieldRemaining = 0;
   private bladeShieldTickRemaining = 0;
-  /** Weapon Block only works while standing still or attacking. */
-  private readonly weaponBlockByRank = WEAPON_BLOCK_BY_RANK;
+private readonly weaponBlockByRank = WEAPON_BLOCK_BY_RANK;
   private readonly shadowLifeByRank = SHADOW_LIFE_BY_RANK;
-  /** Slow Missiles: enemy projectiles crawl while this is running. */
-  /** The sight-skill flash that runs over the hero's own head after a cast. */
+/** The sight-skill flash that runs over the hero's own head after a cast. */
   private sightCastArt?: "innerSight" | "slowMissiles";
   private sightCastUntil = 0;
   private playerMoveY = 0;
   private playerChilledRemaining = 0;
   private playerFrozenRemaining = 0;
-  /** Horror makes the hero flee from Nihlathak until the curse expires. */
-  private playerHorrorRemaining = 0;
+private playerHorrorRemaining = 0;
   private playerBonePrisonRemaining = 0;
   private playerBonePrisonX = 0;
   private playerBonePrisonY = 0;
@@ -3422,16 +3153,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private mephistoBlizzards: MephistoBlizzardEffect[] = [];
   private playerBlizzards: PlayerBlizzardEffect[] = [];
   private readonly rockShowers: RockShowerEffect[] = [];
-  /** Monster corpses left on the floor for Nihlathak's Corpse Explosion. */
-  private corpses: Corpse[] = [];
-  /** One Redemption spiral per body the aura has just taken. */
-  private readonly redemptionEffects: Array<{ x: number; y: number; remaining: number }> = [];
-  /**
-   * Bodies whose death has already been paid out in experience, loot and its
-   * corpse. A guest keeps a shared body at zero life until the host announces
-   * the removal, and without this the same kill was counted every frame.
-   */
-  private paidDeaths = new WeakSet<Enemy>();
+private corpses: Corpse[] = [];
+private readonly redemptionEffects: Array<{ x: number; y: number; remaining: number }> = [];
+private paidDeaths = new WeakSet<Enemy>();
   private playerFacingX = 1;
   private playerFacingY = 0;
   private isPlayerMoving = false;
@@ -3442,8 +3166,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private playerLeapDirectionX = 1;
   private playerLeapDirectionY = 0;
   private playerLeapLift = 0;
-  /** The weapon blow a Leap Attack lands with; null while a plain Leap is in the air. */
-  private leapStrike: { skill: string; damage: number; color: string } | null = null;
+private leapStrike: { skill: string; damage: number; color: string } | null = null;
   private playerChargeRemaining = 0;
   private playerChargeDuration = 0;
   private playerChargeDistance = 0;
@@ -3454,40 +3177,23 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private playerChargeStunSeconds = 0;
   private playerChargeImpactRadius = 0;
   private clickMoveTarget: Enemy | null = null;
-  /**
-   * The monster a held mouse button names. While the button is down the hero
-   * answers that order only: the matching hand walks into reach or casts at
-   * this exact monster, and the other hand and the automatic caster stay out
-   * of it.
-   */
-  private heldAttackTarget: {
+private heldAttackTarget: {
     enemy: Enemy;
     hand: "basic" | "secondary";
-    /** The order has already swung once since it was given. */
-    swung?: boolean;
-    /** A click, not a hold: the next swing it lands ends the order. */
-    oneShot?: boolean;
+swung?: boolean;
+oneShot?: boolean;
   } | null = null;
-  /** D2R's Force Move: while held, a click is a raw coordinate order. */
-  private forceMoveHeld = false;
-  /** A walking order held back until the hero's recovery frames finish. */
-  private forceMoveBuffer: { x: number; y: number } | null = null;
-  /** The pointer over the battlefield, for casting at the cursor by hotkey. */
-  private cursorWorldPoint: { x: number; y: number } | null = null;
-  /** Which mouse button is down over the battlefield: 0 left, 2 right. */
-  private heldMouseButton: 0 | 2 | null = null;
-  /** A left press that started on bare floor keeps steering while it is held. */
-  private heldGroundSteer = false;
+private forceMoveHeld = false;
+private forceMoveBuffer: { x: number; y: number } | null = null;
+private cursorWorldPoint: { x: number; y: number } | null = null;
+private heldMouseButton: 0 | 2 | null = null;
+private heldGroundSteer = false;
   private heldGroundSteerAt = 0;
-  /** When the current button went down, so a click is not read as a hold. */
-  private heldMouseSince = 0;
-  /** True when the right-button press already cast at the floor it hit. */
-  private groundCastHandled = false;
-  /** The right press that just ended cast for itself; its menu must not cast again. */
-  private suppressNextArenaContextMenu = false;
+private heldMouseSince = 0;
+private groundCastHandled = false;
+private suppressNextArenaContextMenu = false;
   private clickLootTarget: { radius: number; source: GoldDrop | PotionDrop | ItemDrop } | null = null;
-  /** A floor click walks only here; it never hands the hero to combat mid-route. */
-  private clickGroundTarget: { x: number; y: number } | null = null;
+private clickGroundTarget: { x: number; y: number } | null = null;
   private clickGroundPath: Array<{ x: number; y: number }> = [];
   private clickGroundStuckTime = 0;
   private clickGroundRepathAt = 0;
@@ -3512,11 +3218,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private loadedArmorAtlases = new Map<string, THREE.Texture>();
   private readonly equippedItemArtTextures = new Map<string, THREE.Texture>();
   private readonly equippedItemArtRequests = new Map<string, Promise<THREE.Texture | null>>();
-  /** D2R held-item meshes and their albedo maps, cached per HD family. */
-  private readonly heldItemMeshes = new Map<string, Promise<{ mesh: THREE.Group; height: number } | null>>();
+private readonly heldItemMeshes = new Map<string, Promise<{ mesh: THREE.Group; height: number } | null>>();
   private readonly heldItemMeshTextures = new Map<string, THREE.Texture>();
-  /** Roll and grip point measured from a cel's own art, cached per texture. */
-  private readonly heldItemCelFrames = new Map<string, { roll: number; gripX: number; gripY: number; pinchX: number; pinchY: number }>();
+private readonly heldItemCelFrames = new Map<string, { roll: number; gripX: number; gripY: number; pinchX: number; pinchY: number }>();
   private readonly meleeTrailEffects: MeleeTrailEffect[] = [];
   private readonly leapDustEffects: LeapDustEffect[] = [];
   private readonly summonAttackEffects: SummonAttackEffect[] = [];
@@ -3525,56 +3229,44 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private readonly warcryAuraEffects: Array<{ skill: string; x: number; y: number; time: number }> = [];
   private readonly warcryAuraImages = new Map<string, HTMLImageElement>();
   private warcryVoiceAudio?: HTMLAudioElement;
-  /** One shared element for the class spell sounds; each cast swaps its src. */
-  private skillSoundAudio?: HTMLAudioElement;
-  /** Remaining seconds of the three timed warcry buffs. */
-  private shoutRemaining = 0;
+private skillSoundAudio?: HTMLAudioElement;
+private shoutRemaining = 0;
   private battleOrdersRemaining = 0;
   private battleCommandRemaining = 0;
-  /** Fresh corpses Grim Ward can spend, and the wards they become. */
-  private readonly warcryCorpses: Array<{ x: number; y: number; time: number }> = [];
+private readonly warcryCorpses: Array<{ x: number; y: number; time: number }> = [];
   private readonly grimWards: Array<{ x: number; y: number; remaining: number; radius: number; slowPercent: number }> = [];
   private grimWardImage?: HTMLImageElement;
-  /** Combat-skill state: Frenzy charges, Berserk exposure, the guard after
-   *  Concentrate and the spin that Whirlwind paints. */
-  private frenzyStacks = 0;
+private frenzyStacks = 0;
   private frenzyRemaining = 0;
   private berserkRemaining = 0;
-  /** Scratch canvas that recolours the dark Berserk cel for the head sigil. */
-  private berserkSigilTint?: HTMLCanvasElement;
+private berserkSigilTint?: HTMLCanvasElement;
   private concentrateDefenseRemaining = 0;
   private whirlwindOverlayRemaining = 0;
-  /** Where the current spin is carrying the barbarian, and what it cuts. */
-  private whirlwindDashTarget: { x: number; y: number } | null = null;
+private whirlwindDashTarget: { x: number; y: number } | null = null;
   private whirlwindDashRemaining = 0;
   private whirlwindDashDamage = 0;
   private whirlwindDashColor = "#ffffff";
   private whirlwindDashHits = new Set<Enemy>();
-  /** The floor spot a held right button keeps spinning at. */
-  private heldWhirlwindGround: { x: number; y: number } | null = null;
+private heldWhirlwindGround: { x: number; y: number } | null = null;
   private whirlwindHoldCooldown = 0;
-  /** Seconds since the spin's last hit-check, and how many have run. */
-  private whirlwindCheckAcc = 0;
+private whirlwindCheckAcc = 0;
   private whirlwindCheckCount = 0;
   private readonly combatEffectImages = new Map<string, HTMLImageElement>();
   private readonly activePaladinAuras: Record<string, { remaining: number; tick: number }> = {};
   private hydraGroupSequence = 0;
   private readonly thunderStormStrikes: ThunderStormStrike[] = [];
   private thunderStormRemaining = 0;
-  /** One cold armor at a time, exactly like the three D2 shields. */
-  private coldArmorSkill: SorceressColdArmor | null = null;
+private coldArmorSkill: SorceressColdArmor | null = null;
   private coldArmorRemaining = 0;
-  /** Enchant is a timed weapon buff, not a permanent passive. */
-  private enchantRemaining = 0;
+private enchantRemaining = 0;
   private enchantFireDamage = 0;
   private enchantAttackRatingPercent = 0;
-  /** Energy Shield's timed mana buffer. */
-  private energyShieldRemaining = 0;
+private energyShieldRemaining = 0;
+  private readonly energyShieldBadgeImage = new Image();
+  private energyShieldBadgeRequested = false;
   private energyShieldAbsorbPercent = 0;
-  /** Cyclone Armor's flat elemental absorb pool. */
-  private cycloneArmorAbsorptionRemaining = 0;
-  /** Hurricane is a storm that follows the druid. */
-  /** Nova/Frost Nova bolts still in flight, each due when its ring reaches it. */
+private cycloneArmorAbsorptionRemaining = 0;
+/** Nova/Frost Nova bolts still in flight, each due when its ring reaches it. */
   private novaRingHits: Array<{
     enemy: Enemy;
     at: number;
@@ -3595,10 +3287,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private boneArmorAbsorptionRemaining = 0;
   private cycloneArmorRemaining = 0;
   private holyShieldRemaining = 0;
-  /** Seconds left in a block animation: the hero cannot act during it. */
-  private playerBlockRemaining = 0;
-  /** Seconds left of a damage-forced hit recovery. */
-  private playerHitRecoveryRemaining = 0;
+private playerBlockRemaining = 0;
+private playerHitRecoveryRemaining = 0;
   private blazeRemaining = 0;
   private blazeDropRemaining = 0;
   private blazeDamagePerTick = 0;
@@ -3617,11 +3307,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private slowMissilesOverlaySprite?: HTMLCanvasElement;
   private readonly redemptionOverlayImage = new Image();
   private redemptionOverlaySprite?: HTMLCanvasElement;
-  /** The stun loop with its baked-in black backdrop keyed out of the alpha. */
-  private stunOverlaySprite?: HTMLCanvasElement;
-  /** D2's own bone spray and dust puff for a dying Bone Fetish. */
-  private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_ART, HTMLImageElement>();
+private stunOverlaySprite?: HTMLCanvasElement;
+private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_ART, HTMLImageElement>();
   private readonly leapLandOverlayImage = new Image();
+  private readonly knockbackOverlayImage = new Image();
+  private knockbackOverlaySprite?: HTMLCanvasElement;
   private readonly paladinAuraImages = new Map<string, HTMLImageElement>();
   private readonly paladinAuraHitImages = new Map<keyof typeof D2_PALADIN_AURA_HIT_ART, HTMLImageElement>();
   private readonly druidSpiritAuraImages = new Map<string, HTMLImageElement>();
@@ -3646,31 +3336,20 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private druidFormAnimationTime = 0;
   private druidFormAttackTime = 0;
   private readonly missileOverlayImages = new Map<string, MissileOverlayFrame[]>();
-  /** Assassin sentry turret cels: row 0 idle, row 1 firing. */
-  private sentryFrames: HTMLCanvasElement[][] = [];
+private sentryFrames: HTMLCanvasElement[][] = [];
   private readonly campaignMapImages: Partial<Record<number, HTMLImageElement>> = {};
   private readonly campaignBackdropImages: Partial<Record<number, HTMLImageElement>> = {};
   private readonly campaignCollisionMasks: Partial<Record<number, {
     width: number; height: number; blocked: Uint8Array; blocksSight?: boolean;
-    /** Low water inside the wall footprint: stops walking, not a leap. */
-    water?: Uint8Array;
+water?: Uint8Array;
   }>> = {};
-  /** Diablo II DS1 worlds, keyed by area slug (tools/build_d2_worlds.py). */
-  private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
+private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
   private readonly campaignWorldLoads = new Set<string>();
-  /** Area slugs whose ground, walls or collision failed to load this run. */
-  private readonly campaignWorldFailures = new Set<string>();
-  /** The new area's map owes the hero a centre spawn once its layout arrives. */
-  private campaignWorldPendingCentre = false;
-  /** A waypoint travel owes the hero a landing on the destination's own stone. */
-  private campaignWaypointTravelPending = false;
-  /**
-   * The zone the act clock has moved on to while its DS1 ground, wall layout and
-   * collision mask are still decoding.  The hero keeps playing the area they can
-   * see until all three are in, so an area change can never leave them standing
-   * in a map that is still a hole in the floor and has no walls yet.
-   */
-  private pendingCampaignAreaIndex: number | null = null;
+private readonly campaignWorldFailures = new Set<string>();
+private campaignWorldPendingCentre = false;
+private campaignWaypointTravelPending = false;
+private waypointTravelWaitSeconds = 0;
+private pendingCampaignAreaIndex: number | null = null;
   private tristramWallAtlas?: HTMLImageElement;
   private tristramWallLayout?: TristramWallLayout;
   private act1WallAtlas?: HTMLImageElement;
@@ -3693,12 +3372,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private readonly portalArtImages = new Map<string, HTMLImageElement>();
   private campaignTileBitmaps: Partial<Record<number, HTMLCanvasElement[]>> = {};
   private readonly campaignAreaTileBitmaps = new Map<string, HTMLCanvasElement[]>();
-  /**
-   * Act art that failed to download, keyed "map:1", "tiles:1", "backdrop:1" or
-   * "area:<path>". The run's loading cel treats a failed part as settled; without
-   * this a 404 would hold it for the full timeout on every run.
-   */
-  private readonly campaignArtFailures = new Set<string>();
+private readonly campaignArtFailures = new Set<string>();
   private readonly campaignTerrainPools = new Map<string, CampaignTerrainPool>();
   private readonly flippedCampaignTiles = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
   private currentChunkCoordX = 0;
@@ -3710,22 +3384,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private readonly bowWeaponRange = 520;
   private readonly act1Gate = { x: 410, y: 240 };
   private readonly playerWorldScale = 1.16;
-  /** Per-frame A* allowance so a wall of monsters cannot stall the loop. */
-  private detourSearchesLeft = 0;
+private detourSearchesLeft = 0;
   private readonly chunkTileColumns = 12;
   private readonly chunkTileRows = 8;
   currentAct = 1;
   actTime = 0;
   actTransitionReady = false;
   actPortalOpen = false;
-  /** The red portal's hover card: where it leads, and where to draw the card. */
-  hoveredPortal: { title: string; lines: string[]; x: number; y: number; tone: "act" | "zone" } | null = null;
-  /** Where the waypoint's name card sits while the stone is under the pointer. */
-  hoveredWaypoint: { x: number; y: number } | null = null;
-  /** TAB's full-screen automap, drawn over the live arena. */
-  minimapOpen = false;
-  /** Revealed fog cells per area key, for the hero currently being played. */
-  private minimapFog = new Map<string, Set<number>>();
+hoveredPortal: { title: string; lines: string[]; x: number; y: number; tone: "act" | "zone" } | null = null;
+hoveredWaypoint: { x: number; y: number } | null = null;
+minimapOpen = false;
+private minimapFog = new Map<string, Set<number>>();
   private minimapRevealAt: { key: string; x: number; y: number } | null = null;
   private minimapLayer: {
     key: string;
@@ -3734,27 +3403,21 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     canvas: HTMLCanvasElement;
     painted: Set<number>;
   } | null = null;
-  /** The door the player last clicked to walk through, until another order. */
-  private clickedPortalTone: "act" | "zone" | null = null;
+private clickedPortalTone: "act" | "zone" | null = null;
   private actPortalX = 0;
   private actPortalY = 0;
-  /** The blue area portal the hero crosses to leave one zone for the next. */
-  zonePortalOpen = false;
+zonePortalOpen = false;
   private zonePortalX = 0;
   private zonePortalY = 0;
   private zonePortalAreaIndex = 0;
   campaignVictory = false;
-  /** Difficulty this journey is played at, and every one already beaten. */
-  difficulty: D2Difficulty = "normal";
+difficulty: D2Difficulty = "normal";
   completedDifficulties: D2Difficulty[] = [];
-  /** The account whose ladder is loaded; null until it is read once. */
-  private completedDifficultiesUserId: number | null = null;
-  /** The congratulations panel Baal's fall opens; null while it is closed. */
-  baalVictory: { name: string; title: string; difficulty: string; unlocked: string } | null = null;
+private completedDifficultiesUserId: number | null = null;
+baalVictory: { name: string; title: string; difficulty: string; unlocked: string } | null = null;
   actBossSpawned = false;
   miniBossSpawned = false;
-  /** Area names whose guarded super unique has already been placed this act. */
-  private areaSuperUniquesSpawned = new Set<string>();
+private areaSuperUniquesSpawned = new Set<string>();
   private uberTristramStatsScaled = false;
   modelLoadError = false;
   @ViewChild("classPreviewCanvas") private classPreviewCanvasRef?: ElementRef<HTMLCanvasElement>;
@@ -3767,8 +3430,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   leaderboardScrollThumbPercent = 100;
   leaderboardScrollThumbOffsetPercent = 0;
   private leaderboardScrollbarSyncTimer?: number;
-  /** Watches the lineup's size so the bar tracks late layout and new records. */
-  private leaderboardScrollResizeObserver?: ResizeObserver;
+private leaderboardScrollResizeObserver?: ResizeObserver;
   private leaderboardScrollDrag?: {
     pointerId: number;
     startX: number;
@@ -3777,16 +3439,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     thumbWidth: number;
     maxScroll: number;
   };
-  /** HD gauntlet cursor assets replaced the OS pointer on precise devices. */
-  readonly d2CursorEnabled = typeof window !== "undefined"
+readonly d2CursorEnabled = typeof window !== "undefined"
     && window.matchMedia("(pointer: fine)").matches;
-  /**
-   * Touch play has no pointer to press a skill with, so it casts from the two
-   * on-screen attack buttons. No scheme lets the hero cast on his own: a mouse
-   * hero casts what he clicks, a touch hero what he taps. Read once at start-up:
-   * the device's pointer does not change mid-run.
-   */
-  mobileSkillButtonsEnabled = typeof window !== "undefined"
+mobileSkillButtonsEnabled = typeof window !== "undefined"
     && !window.matchMedia("(pointer: fine)").matches;
   private readonly d2CursorScale = 0.55;
   private readonly d2CursorHotspots = {
@@ -3819,21 +3474,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private leaderboardHeroLastHeight = 0;
   private readonly leaderboardHeroModels = new Map<string, LeaderboardHeroModel>();
   private readonly leaderboardHeroLoading = new Set<string>();
-  /** First and last archive slot whose model should exist right now. */
-  private leaderboardVisibleSlotStart = 0;
+private leaderboardVisibleSlotStart = 0;
   private leaderboardVisibleSlotEnd = LEADERBOARD_HERO_FALLBACK_SLOTS - 1;
   private leaderboardVisibleModelsTimer?: number;
-  /** Equipped weapon, offhand and shield mounted on the menu portrait. */
-  private menuHeroGearVisuals: THREE.Object3D[] = [];
+private menuHeroGearVisuals: THREE.Object3D[] = [];
   menuHeroZoom = 1.55;
   private menuHeroRotation = 0;
   private menuHeroDragPointer?: number;
   private menuHeroLastPointerX = 0;
   menuHeroDragging = false;
   private previewRenderer?: THREE.WebGLRenderer;
-  /** Keeps the preview's buffer and camera on the panel's real size, not a stale
-   *  measurement taken while the subpanel was still opening. */
-  private classPreviewResizeObserver?: ResizeObserver;
+private classPreviewResizeObserver?: ResizeObserver;
   private previewScene?: THREE.Scene;
   private previewCamera?: THREE.PerspectiveCamera;
   previewModel?: THREE.Group;
@@ -4015,7 +3666,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       name: "Chilling Armor",
       desc: "164s: +45% Defense at rank 1; ranged attackers take 4-6 cold; only one cold armor at a time",
     },
-    { name: "Energy Shield", desc: "take 8% less damage" },
+    {
+      name: "Energy Shield",
+      desc: "redirects a share of every hit into your mana instead of your life - 20% at rank 1, 75% at rank 20 - at 2 mana per point absorbed, less with Telekinesis; lasts 144s",
+    },
     { name: "Fire Mastery", desc: "+30% fire damage at rank 1, +7% each rank after (163% at rank 20)" },
     { name: "Cold Mastery", desc: "-20% enemy cold resistance at rank 1, -5% more each rank; it never breaks a cold immunity" },
     { name: "Lightning Mastery", desc: "+50% lightning damage at rank 1, +12% each rank after" },
@@ -4466,13 +4120,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private lobbyHeroCacheSource?: D2LeaderboardEntry[];
   private attackCooldown = 0;
   private playerAttackLockRemaining = 0;
-  /** The part of the stance lock that belongs to the hero's own swing or cast. */
-  private attackAnimationLockRemaining = 0;
-  /** How fast the running attack clip plays: attack speed, or cast rate for a cast. */
-  private attackAnimationRate = 1;
+private attackAnimationLockRemaining = 0;
+private attackAnimationRate = 1;
   private attackSequence = 0;
-  /** One id per Multiple Shot/Strafe volley; its arrows share a hit list. */
-  private volleySequence = 1;
+private volleySequence = 1;
   private volleyHits = new Map<number, Set<Enemy>>();
   private zealStrikeTarget?: Enemy;
   private zealStrikeRemaining = 0;
@@ -4489,25 +4140,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   xpToNextLevel = 5;
   runActive = false;
   playerLevel = 1;
-  /** Attribute points the player has placed, in Strength, Dexterity, Vitality, Energy order. */
-  spentAttributes: [number, number, number, number] = [0, 0, 0, 0];
+spentAttributes: [number, number, number, number] = [0, 0, 0, 0];
   playerXp = 0;
-  /** Unspent skill points: one per level gained, spent in the skill tree. */
-  skillPoints = 0;
+skillPoints = 0;
   basicAttackName = "Basic Attack";
-  /** Spell the HUD's basic-attack (left button) slot casts instead of the weapon attack. */
-  basicAttackSpell: string | null = null;
-  /** Spell the right mouse button casts instead of the weapon attack. */
-  secondaryAttackSpell: string | null = null;
+basicAttackSpell: string | null = null;
+secondaryAttackSpell: string | null = null;
   basicAttackPickerOpen = false;
-  /** Which button's attack the open spell picker is assigning. */
-  basicAttackPickerSlot: "basic" | "secondary" = "basic";
-  /** Spell row the pointer is on, so F1-F8 knows which spell to bind. */
-  basicAttackPickerHoveredSkill: string | null = null;
-  /** F1-F8 keys, by key number, to the spell each one equips on the right button. */
-  attackSlotKeyBinds: Record<number, string> = {};
-  /** Which hand each F1-F8 bind switches: the hand whose picker bound it. */
-  attackSlotKeyHands: Record<number, "basic" | "secondary"> = {};
+basicAttackPickerSlot: "basic" | "secondary" = "basic";
+basicAttackPickerHoveredSkill: string | null = null;
+attackSlotKeyBinds: Record<number, string> = {};
+attackSlotKeyHands: Record<number, "basic" | "secondary"> = {};
   basicAttackCooldown = 0.55;
   basicAttackDamage = 12;
   attackProjectiles: AttackProjectile[] = [];
@@ -4516,8 +4159,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   playerY = 250;
   playerHp = 20;
   playerMaxHp = 20;
-  /** Seconds of Sand Maggot poison still in the hero's blood. */
-  playerPoisonRemaining = 0;
+playerPoisonRemaining = 0;
   private playerPoisonTickRemaining = 0;
   private playerPoisonDamagePerTick = 0;
   private equipmentRegenTimer = 0;
@@ -4528,26 +4170,19 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   sanctuaryBonuses = { maxLife: 0, attackDamage: 0 };
   sanctuaryStash: D2InventoryItem[] = [];
   private characterProfiles: Record<string, D2CharacterProfile> = {};
-  /** Every hero this account has created, up to MAX_CHARACTERS. */
-  characters: D2Character[] = [];
+characters: D2Character[] = [];
   activeCharacterId: string | null = null;
-  /** The run snapshot of the hero in the roster, preferred over the cached copy. */
-  private activeRunSnapshot: D2SavedRun | null = null;
+private activeRunSnapshot: D2SavedRun | null = null;
   newCharacterName = "";
   newCharacterNameError = "";
-  /** The class chosen on the create screen; it becomes live on creation. */
-  newCharacterClassId = "amazon";
+newCharacterClassId = "amazon";
   readonly maxCharacters = MAX_CHARACTERS;
-  /** Area names whose waypoint this hero has lit. */
-  discoveredWaypoints: string[] = [];
+discoveredWaypoints: string[] = [];
   waypointPanelOpen = false;
-  /** A stone clicked from across the area: the panel waits for the landing. */
-  private waypointApproachPending = false;
-  /** Counts down while a freshly discovered waypoint plays its ignite frames. */
-  private waypointIgniteRemaining = 0;
+private waypointApproachPending = false;
+private waypointIgniteRemaining = 0;
   private waypointIgniteArea = "";
-  /** Decoded per-area waypoint strips, keyed by asset path. */
-  private readonly waypointArtCache = new Map<string, HTMLImageElement>();
+private readonly waypointArtCache = new Map<string, HTMLImageElement>();
   shopMessage = "";
   readonly gheedsShopItems: Array<{ name: string; cost: number; desc: string; item: D2InventoryItem }> = [
     { name: "Stalwart Cap", cost: 180, desc: "A sturdy helm that adds armor.", item: { id: "gheeds-stalwart-cap", name: "Stalwart Leather Cap", baseName: "Leather Cap", rarity: "magic", slot: "armor", equipmentType: "helmet", desc: "Gheed's trustworthy cap, reinforced with old leather.", stats: { armor: 20, requiresStrength: 10 }, affixes: ["+20 Defense"] } },
@@ -4561,11 +4196,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     { name: "Socketed Great Helm", cost: 300, desc: "A plain socketed helm, ready for gems or a runeword.", item: { id: "gheeds-socketed-great-helm", name: "Great Helm", baseName: "Great Helm", rarity: "normal", slot: "armor", equipmentType: "helmet", sockets: 3, desc: "A great helm built for the front rank.", stats: { armor: 20, requiresStrength: 25 } } },
   ];
   ownedSkills: string[] = [];
-  /** Most recently cast skills, oldest first. Drives the HUD skill bar. */
-  private recentSkillNames: string[] = [];
-  /** Base ranks bought with skill points. Equipment bonuses are applied by the
-   *  skillLevels accessor below, so they can never leak into a save or a level-up. */
-  private readonly baseSkillLevels: Record<string, number> = {};
+private recentSkillNames: string[] = [];
+private readonly baseSkillLevels: Record<string, number> = {};
   private readonly skillLevelsProxy = new Proxy(this.baseSkillLevels, {
     get: (target, property, receiver) => {
       if (typeof property !== "string") return Reflect.get(target, property, receiver);
@@ -4590,21 +4222,20 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   hasSavedRun = false;
   saveStatus = "";
   private lastRunSaveAt = 0;
+  // Fingerprint of the pack, doll, belt, stash and purse as last written, so a
+  // pickup or a sale can be spotted and pushed to the account row at once.
+  private savedItemSignature = "";
   private activityPingTimer?: number;
-  /** "unknown" until the account copy has been read. Uploads stay blocked until
-   *  then so a stale device cache can never overwrite the account save. */
-  private serverSaveState: "unknown" | "ready" | "offline" = "unknown";
+private serverSaveState: "unknown" | "ready" | "offline" = "unknown";
   private hydratingSave = false;
-  /** The account whose character is loaded here; 0 while playing as a guest. */
-  private saveAccountId = 0;
+private saveAccountId = 0;
   private pendingSavePayload: string | null = null;
   private saveUploadInFlight = false;
   private saveFlushTimer?: number;
   private saveHydrateRetryTimer?: number;
   private lastServerSaveAt = 0;
   private accountSaveWarning = false;
-  /** Lets readSavedProgress() apply a payload supplied by the server. */
-  private saveCacheOverride: string | null = null;
+private saveCacheOverride: string | null = null;
   private deathRecovery = false;
   private deathCount = 0;
   private readonly classStartingStats: Record<string, { title: string; specialty: string; life: number; mana: number; stamina: number; attributes: [number, number, number, number] }> = {
@@ -4619,45 +4250,29 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   get currentActDetails(): CampaignAct {
     return CAMPAIGN_ACTS[this.currentAct - 1] ?? CAMPAIGN_ACTS[0];
   }
-  /** Index into the current act's area list; the act clock raises it. */
-  currentAreaIndex = 0;
-  /** Campaign bosses defeated this act (Pandemonium areas send three). */
-  campaignBossKills = 0;
-  /** The hero's line for the area or boss just reached, shown as a subtitle. */
-  heroSpeech: { speaker: string; text: string } | null = null;
+currentAreaIndex = 0;
+campaignBossKills = 0;
+heroSpeech: { speaker: string; text: string } | null = null;
   private heroSpeechTimer: number | null = null;
-  /** The area name the top of the screen announces when the hero enters a zone. */
-  zoneTitle: { name: string; level: number; id: number } | null = null;
+zoneTitle: { name: string; level: number; id: number } | null = null;
   private zoneTitleTimer: number | null = null;
   private zoneTitleId = 0;
-  /** The way the hero was walking when they stepped through an area's exit mouth. */
-  private pendingSeamEntry: { x: number; y: number } | null = null;
+private pendingSeamEntry: { x: number; y: number } | null = null;
   private heroVoiceAudio: HTMLAudioElement | null = null;
-  /** Gheed's greeting for this visit to his shop; it stays while the shop is open. */
-  gheedSpeech: string | null = null;
+gheedSpeech: string | null = null;
   private gheedVoiceAudio: HTMLAudioElement | null = null;
-  /** The coin take every sale rattles; D2 plays it whenever gold changes hands. */
-  private goldSoundAudio: HTMLAudioElement | null = null;
-  /** The recorded chime `cursor_level_up` plays when a level is gained. */
-  private levelUpAudio: HTMLAudioElement | null = null;
-  /** The waypoint's own ignition recording, played the first time it is lit. */
-  private waypointIgniteAudio: HTMLAudioElement | null = null;
-  /**
-   * The area the hero is standing in. Diablo II's area tables advance the act in
-   * stages, and each stage gets its own floor atlas and area level.
-   */
-  get currentArea(): CampaignArea {
+private goldSoundAudio: HTMLAudioElement | null = null;
+  private goldSoundStartedAt = Number.NEGATIVE_INFINITY;
+private levelUpAudio: HTMLAudioElement | null = null;
+private waypointIgniteAudio: HTMLAudioElement | null = null;
+get currentArea(): CampaignArea {
     const act = this.currentActDetails;
     const areas = act.areas?.length
       ? act.areas
       : [{ name: act.levelLabel, level: 1, floorTiles: act.floorTiles, baseFloorVariant: act.baseFloorVariant }];
     return areas[Math.max(0, Math.min(areas.length - 1, this.currentAreaIndex))];
   }
-  /**
-   * Walks the act's fixed zone order on the boss clock. The last zone holds
-   * until its boss is defeated, so no tiles change once the red portal opens.
-   */
-  private waypointImage(src: string): HTMLImageElement {
+private waypointImage(src: string): HTMLImageElement {
     const cached = this.waypointArtCache.get(src);
     if (cached) return cached;
     const image = new Image();
@@ -4665,18 +4280,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.waypointArtCache.set(src, image);
     return image;
   }
-  /**
-   * The waypoint this area carries. Every area in the campaign has one, towns
-   * included, so the stone is always there to light and to open the list with.
-   */
-  get currentWaypointLabel(): string | null {
+get currentWaypointLabel(): string | null {
     return this.currentArea?.name ?? null;
   }
-  /**
-   * Which original object stands in this area, e.g. "a2-yi" for a tomb. An area
-   * the level list does not name falls back to its act's own stone.
-   */
-  get currentWaypointArtKey(): string | null {
+get currentWaypointArtKey(): string | null {
     return WAYPOINT_ART_BY_AREA[this.currentArea?.name ?? ""]
       ?? WAYPOINT_ART_BY_ACT[this.currentAct]
       ?? null;
@@ -4685,15 +4292,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const key = this.currentWaypointArtKey;
     return key ? D2_WAYPOINT_ART[key] ?? null : null;
   }
-  /** The stone pad this act's waypoint stands on, in the act's own masonry. */
-  private currentWaypointBase(): D2WaypointBase | null {
+private currentWaypointBase(): D2WaypointBase | null {
     return D2_WAYPOINT_BASES[this.currentAct] ?? null;
   }
-  /**
-   * The pad's drawn box: a diamond of whole tiles centred on the stone's ground
-   * point, so its rim lines up with the floor it is laid over.
-   */
-  private waypointBaseBox(
+private waypointBaseBox(
     point: { x: number; y: number } | null,
     base: D2WaypointBase | null = this.currentWaypointBase(),
   ): { left: number; top: number; width: number; height: number } | null {
@@ -4703,12 +4305,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const height = width * base.height / base.width;
     return { left: ground.x - width / 2, top: ground.y - height / 2, width, height };
   }
-  /**
-   * The act's waypoint pad, laid on the floor under every body so the hero walks
-   * over it. The flame and the braziers themselves are drawn in the depth-sorted
-   * pass above this.
-   */
-  private drawWaypointBase(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
+private drawWaypointBase(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
     const base = this.currentWaypointBase();
     const box = this.waypointBaseBox(point, base);
     if (!base || !box) return;
@@ -4719,35 +4316,29 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ctx.drawImage(image, box.left, box.top, box.width, box.height);
     ctx.restore();
   }
-  /** The act an area belongs to, for the per-act stone fallback. */
-  private actForArea(areaName: string): number | null {
+private actForArea(areaName: string): number | null {
     const act = CAMPAIGN_ACTS.find((entry) => (entry.areas ?? []).some((area) => area.name === areaName));
     return act?.act ?? null;
   }
-  /** The unlit stone of a destination, for the waypoint list's own art. */
-  waypointIconFor(area: string): string {
+waypointIconFor(area: string): string {
     const act = this.actForArea(area);
     const key = WAYPOINT_ART_BY_AREA[area] ?? (act ? WAYPOINT_ART_BY_ACT[act] : undefined);
     return key ? D2_WAYPOINT_ART[key]?.unlitSrc ?? "" : "";
   }
-  /** The act's own crest from the original waypoint menu. */
-  get waypointActIcon(): string {
+get waypointActIcon(): string {
     return D2_WAYPOINT_ACT_ICONS[this.currentAct] ?? D2_WAYPOINT_ACT_ICONS[1] ?? "";
+  }
+get waypointActNumeral(): string {
+    return ["I", "II", "III", "IV", "V"][Math.min(4, Math.max(0, this.currentAct - 1))];
   }
   waypointDiscovered(area = this.currentArea?.name ?? ""): boolean {
     return this.discoveredWaypoints.includes(area);
   }
-  /** An absolute world point as an arena point, the frame the camera scrolls. */
-  private worldToArenaPoint(worldX: number, worldY: number): { x: number; y: number } {
+private worldToArenaPoint(worldX: number, worldY: number): { x: number; y: number } {
     const camera = this.playerWorldPosition();
     return { x: this.playerX + (worldX - camera.x), y: this.playerY + (worldY - camera.y) };
   }
-  /**
-   * Where this area's stone stands, kept as a world point so it stays put while
-   * the hero walks. One stone per area, placed just off the exporter's spawn
-   * cell on clear ground the first time the area is drawn.
-   */
-  private waypointAnchor: { key: string; x: number; y: number } | null = null;
+private waypointAnchor: { key: string; x: number; y: number } | null = null;
   private waypointWorldPoint(): { x: number; y: number } | null {
     const entry = this.currentWorldEntry();
     const key = entry ? entry.slug : `area:${this.currentArea?.name ?? ""}`;
@@ -4789,18 +4380,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.waypointAnchor = { key, x: origin.x, y: origin.y };
     return { x: origin.x, y: origin.y };
   }
-  /** Where this area's waypoint stands in the arena frame the camera scrolls. */
-  private currentWaypointPoint(): { x: number; y: number } | null {
+private currentWaypointPoint(): { x: number; y: number } | null {
     if (!this.runActive || !this.currentWaypointLabel) return null;
     const world = this.waypointWorldPoint();
     return world ? this.worldToArenaPoint(world.x, world.y) : null;
   }
-  /**
-   * The stone's drawn box in canvas pixels. Every act's waypoint is a different
-   * size in the extract, so each one is scaled to the same world width and
-   * anchored by its base, which keeps the pair of braziers on the ground.
-   */
-  private waypointSpriteBox(
+private waypointSpriteBox(
     point: { x: number; y: number } | null,
     art: (typeof D2_WAYPOINT_ART)[string] | null = this.currentWaypointArt(),
   ): { left: number; top: number; width: number; height: number; scale: number } | null {
@@ -4811,12 +4396,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const height = art.cellHeight * scale;
     return { left: ground.x - width / 2, top: ground.y - height, width, height, scale };
   }
-  /**
-   * The stone's whole footprint, pad included. The braziers are a narrow sprite
-   * standing on a much wider stone pad, so clicking the circle around them used
-   * to fall through to the floor; the pad counts as the waypoint too.
-   */
-  private waypointHitBox(
+private waypointHitBox(
     point: { x: number; y: number } | null,
   ): { left: number; top: number; width: number; height: number } | null {
     const stone = this.waypointSpriteBox(point);
@@ -4838,8 +4418,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return screen.x >= box.left - pad && screen.x <= box.left + box.width + pad
       && screen.y >= box.top - pad && screen.y <= box.top + box.height + pad;
   }
-  /** Names the stone under the pointer, the way the portals name themselves. */
-  private updateHoveredWaypoint(event: PointerEvent): void {
+private updateHoveredWaypoint(event: PointerEvent): void {
     this.hoveredWaypoint = null;
     if (!this.runActive || this.activeTab !== "run" || this.menuOwnsScreen || this.waypointPanelOpen) return;
     const canvas = this.arenaRef?.nativeElement;
@@ -4859,12 +4438,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const y = Math.min(Math.max(30, box.top - 16), Math.max(30, wrapRect.height - 24));
     this.hoveredWaypoint = { x, y };
   }
-  /**
-   * A click on the stone only works from arm's length. Standing at the stone
-   * lights it and opens the list; a click made from across the area walks the
-   * hero over first and opens the same panel once they are beside it.
-   */
-  private beginWaypointApproach(): void {
+private beginWaypointApproach(): void {
     const stone = this.currentWaypointPoint();
     if (!stone) return;
     const distance = Math.hypot(stone.x - this.playerX, stone.y - this.playerY);
@@ -4885,8 +4459,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!this.startClickGroundMove(destination.x, destination.y)) return;
     this.waypointApproachPending = true;
   }
-  /** Opens the stone's panel the moment the walk ends beside it. */
-  private settleWaypointApproach(): void {
+private settleWaypointApproach(): void {
     if (!this.waypointApproachPending) return;
     const stone = this.currentWaypointPoint();
     if (!stone) {
@@ -4903,8 +4476,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     // The walk was stopped or blocked on the way: no panel will be owed.
     if (!this.clickGroundTarget) this.waypointApproachPending = false;
   }
-  /** Clicking a stone lights it the first time, then opens its destination list. */
-  interactWithWaypoint(): void {
+interactWithWaypoint(): void {
     this.waypointApproachPending = false;
     const area = this.currentArea.name;
     if (!this.currentWaypointLabel) return;
@@ -4924,8 +4496,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   closeWaypointPanel(): void {
     this.waypointPanelOpen = false;
   }
-  /** Waypoints this hero has lit in the act they are standing in. */
-  get discoveredWaypointsInAct(): Array<{ area: string; label: string; current: boolean }> {
+  /**
+   * Every act's town stone is lit on arrival, as it is in the game. Without it a
+   * hero who never stood on the town's own stone has no way back to town: the
+   * panel only lists lit waypoints, so a later area's list came up empty.
+   */
+  private lightActTownWaypoint(): void {
+    const town = (this.currentActDetails.areas ?? []).find((area) => area.safe);
+    if (!town || this.waypointDiscovered(town.name)) return;
+    this.discoveredWaypoints = [...this.discoveredWaypoints, town.name];
+  }
+get discoveredWaypointsInAct(): Array<{ area: string; label: string; current: boolean }> {
     const areas = this.currentActDetails.areas ?? [];
     return areas
       .filter((area) => this.waypointDiscovered(area.name))
@@ -4935,8 +4516,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         current: area.name === this.currentArea.name,
       }));
   }
-  /** Step through a lit waypoint to another area of the same act. */
-  travelToWaypoint(areaName: string): void {
+travelToWaypoint(areaName: string): void {
     const areas = this.currentActDetails.areas ?? [];
     const target = areas.findIndex((area) => area.name === areaName);
     if (target < 0 || !this.waypointDiscovered(areaName)) return;
@@ -4950,6 +4530,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.actTime = target * this.campaignAreaSeconds();
     this.pendingCampaignAreaIndex = null;
     this.switchCampaignWorld();
+    this.waypointTravelWaitSeconds = 0;
     this.campaignWaypointTravelPending = true;
     if (this.teleportPlayerToAreaWaypoint()) this.campaignWorldPendingCentre = false;
     this.clearClickMoveCommands();
@@ -4967,8 +4548,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.persistRunProgress(true);
     this.draw();
   }
-  /** The stone's own ignition recording, played the first time it is lit. */
-  private playWaypointIgniteSound(): void {
+private playWaypointIgniteSound(): void {
     if (!this.menuSoundPreferred) return;
     const audio = (this.waypointIgniteAudio ??= new Audio());
     audio.pause();
@@ -4980,11 +4560,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (this.waypointIgniteRemaining <= 0) return;
     this.waypointIgniteRemaining = Math.max(0, this.waypointIgniteRemaining - seconds);
   }
-  /**
-   * This area's own stone: the dark braziers until the hero lights them, the
-   * original burning frames while they catch, then the last frame for good.
-   */
-  private drawWaypoint(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
+private drawWaypoint(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
     const art = this.currentWaypointArt();
     const box = this.waypointSpriteBox(point, art);
     if (!art || !box) return;
@@ -4999,14 +4575,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     if (lit) {
-      // A rim of light on the stone, not a wash over it: the old halo reached
-      // past the braziers at nearly half opacity and read as a cyan blob on top
-      // of the waypoint art.
+      // A glow on the stone's pad, not a wash over it. Measured on the Act I pad
+      // at in-game size (356x223 pad, 132px stone) these constants lift the pad
+      // by about 0.9 levels on average with a 28-level peak in the pit: the old
+      // half-opacity halo reached 4.0 average and a 77-level peak and read as a
+      // cyan blob over the art, while the 0.12 one that replaced it lifted the
+      // pad by 0.5 and was invisible on screen.
       const glowX = box.left + box.width / 2;
       const glowY = box.top + box.height * 0.62;
-      const radius = box.width * (igniting ? 0.42 : 0.3 + 0.035 * pulse);
+      const radius = box.width * (igniting ? 0.4 : 0.33 + 0.04 * pulse);
       const glow = ctx.createRadialGradient(glowX, glowY, 0, glowX, glowY, Math.max(1, radius));
-      const glowAlpha = igniting ? 0.28 : 0.12 + 0.05 * pulse;
+      const glowAlpha = igniting ? 0.32 : 0.19 + 0.07 * pulse;
       glow.addColorStop(0, `rgba(150, 215, 255, ${glowAlpha.toFixed(3)})`);
       glow.addColorStop(1, "rgba(90, 160, 255, 0)");
       ctx.fillStyle = glow;
@@ -5014,9 +4593,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ctx.ellipse(glowX, glowY, radius, radius * 0.5, 0, 0, Math.PI * 2);
       ctx.fill();
       const coreY = glowY - box.height * 0.2;
-      const coreRadius = box.width * (0.09 + 0.02 * pulse);
+      const coreRadius = box.width * (0.1 + 0.02 * pulse);
       const core = ctx.createRadialGradient(glowX, coreY, 0, glowX, coreY, Math.max(1, coreRadius));
-      core.addColorStop(0, `rgba(215, 240, 255, ${(0.06 + 0.05 * pulse).toFixed(3)})`);
+      core.addColorStop(0, `rgba(215, 240, 255, ${(0.18 + 0.08 * pulse).toFixed(3)})`);
       core.addColorStop(1, "rgba(170, 220, 255, 0)");
       ctx.fillStyle = core;
       ctx.beginPath();
@@ -5038,23 +4617,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     ctx.restore();
   }
-  /**
-   * The flame frame a lit stone shows: the ignition sweep plays the strip once
-   * while the fire catches, then the same strip loops at 14 fps for good instead
-   * of freezing on its last frame.
-   */
-  private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
+private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (igniting) {
       const elapsed = WAYPOINT_IGNITE_SECONDS - this.waypointIgniteRemaining;
       return Math.max(0, Math.min(art.frames - 1, Math.floor(elapsed / WAYPOINT_IGNITE_SECONDS * art.frames)));
     }
     return Math.floor(this.runTime * WAYPOINT_FLAME_FPS) % Math.max(1, art.frames);
   }
-  /**
-   * Seconds the area clock spends on one area: the act's run is split evenly
-   * across however many areas its schedule lists, town included.
-   */
-  private campaignAreaSeconds(): number {
+private campaignAreaSeconds(): number {
     const bossArrivalTime = this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS;
     const areas = this.currentActDetails.areas ?? [];
     return bossArrivalTime / Math.max(1, areas.length);
@@ -5091,12 +4661,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.pendingCampaignAreaIndex = null;
     this.openZonePortal(target);
   }
-  /**
-   * Opens the blue portal that leaves the current area. The act clock waits
-   * while it stands open, so the zone the hero crosses into is the one the door
-   * was opened for, never two areas further on.
-   */
-  private openZonePortal(areaIndex: number): void {
+private openZonePortal(areaIndex: number): void {
     const spawn = this.actPortalSpawnPoint();
     this.zonePortalX = spawn.x;
     this.zonePortalY = spawn.y;
@@ -5112,8 +4677,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     });
     this.draw();
   }
-  /** Carries the hero through the blue portal into the area it leads to. */
-  private crossZonePortal(): void {
+private crossZonePortal(): void {
     const areas = this.currentActDetails.areas;
     const target = Math.max(0, Math.min((areas?.length ?? 1) - 1, this.zonePortalAreaIndex));
     const area = areas?.[target];
@@ -5154,8 +4718,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const bossArrivalTime = this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS;
     return Math.max(0, bossArrivalTime - this.actTime);
   }
-  /** Act V's wave clock stops at zero while Baal waits on the last minions. */
-  get actMinionClearPrompt(): string {
+get actMinionClearPrompt(): string {
     return this.currentAct === 5 && !this.actBossSpawned && this.actSecondsRemaining <= 0
       ? "Clear the remaining minions"
       : "";
@@ -5227,9 +4790,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (act.act === 2) this.loadCampaignCollisionMask(act.act, A2_LEDGE_COLLISION, false, true);
     }
   }
-  /** Loads an authored wall footprint. Most masks also block sight, but low
-   *  ledges can opt out so ranged enemies can still see and shoot across them. */
-  private loadCampaignCollisionMask(
+private loadCampaignCollisionMask(
     actNumber: number,
     path: string,
     blocksSight = true,
@@ -5258,8 +4819,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     image.onerror = () => console.warn(`Could not load Act ${actNumber} collision map: ${path}`);
     image.src = path;
   }
-  /** Reads a black/white authored mask into one byte per pixel. */
-  private decodeMaskImage(image: HTMLImageElement): { width: number; height: number; blocked: Uint8Array } | undefined {
+private decodeMaskImage(image: HTMLImageElement): { width: number; height: number; blocked: Uint8Array } | undefined {
     const canvas = document.createElement("canvas");
     canvas.width = image.naturalWidth;
     canvas.height = image.naturalHeight;
@@ -5273,12 +4833,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return { width: canvas.width, height: canvas.height, blocked };
   }
-  /**
-   * Clears white scenery that touches the mask border while preserving white
-   * shapes enclosed by walkable cave floor.  Used by Act II, whose backdrop is
-   * a painted cave sitting in the middle of walkable tomb tiles.
-   */
-  private openCollisionMaskExterior(blocked: Uint8Array, width: number, height: number): void {
+private openCollisionMaskExterior(blocked: Uint8Array, width: number, height: number): void {
     const queue: number[] = [];
     const seen = new Uint8Array(blocked.length);
     const enqueue = (x: number, y: number): void => {
@@ -5307,12 +4862,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       enqueue(x, y + 1);
     }
   }
-  /**
-   * The Tristram backdrop has the town's tall walls baked into it.  Those wall
-   * tiles are also loaded as separate sprites so they can be sorted over actors
-   * and used as a cut-out mask for the WebGL hero.
-   */
-  private loadTristramWallAssets(): void {
+private loadTristramWallAssets(): void {
     const atlas = new Image();
     atlas.onload = () => {
       this.tristramWallAtlas = atlas;
@@ -5333,13 +4883,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       .catch((error) => console.warn(`Could not load Tristram wall placements: ${error}`));
     this.loadCampaignCollisionMask(8, A8_WALL_COLLISION);
   }
-  /**
-   * Act I's courtyard is painted as one flat backdrop.  Its walls are also
-   * loaded as depth-sorted strips plus a wall-footprint mask so the hero can
-   * walk behind them and cannot pass through their bases. Matron's Den reuses
-   * the same backdrop, so it shares all three pieces.
-   */
-  private loadAct1WallAssets(): void {
+private loadAct1WallAssets(): void {
     const atlas = new Image();
     atlas.onload = () => {
       this.act1WallAtlas = atlas;
@@ -5360,12 +4904,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       .catch((error) => console.warn(`Could not load Act I wall placements: ${error}`));
     this.loadCampaignCollisionMask(1, A1_WALL_COLLISION);
   }
-  /**
-   * Act IV's catacombs are painted as one backdrop.  Its wall faces are also
-   * loaded as depth-sorted strips plus a wall-footprint mask so the hero can
-   * walk behind them and cannot pass through their bases.
-   */
-  private loadAct4WallAssets(): void {
+private loadAct4WallAssets(): void {
     const atlas = new Image();
     atlas.onload = () => {
       this.act4WallAtlas = atlas;
@@ -5386,12 +4925,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       .catch((error) => console.warn(`Could not load Act IV wall placements: ${error}`));
     this.loadCampaignCollisionMask(4, A4_WALL_COLLISION);
   }
-  /**
-   * Chaos Sanctuary uses the red-graded gothic wall set instead of the small
-   * catacombs preset used by the rest of Act IV.  Backdrop, strips and mask are
-   * one authored space, so depth sorting and the movement footprint line up.
-   */
-  private loadChaosSanctuaryAssets(): void {
+private loadChaosSanctuaryAssets(): void {
     const redraw = (): void => {
       if (this.activeTab === "run" && this.currentAct === 4) {
         this.draw();
@@ -5444,12 +4978,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     collision.onerror = () => console.warn(`Could not load Chaos Sanctuary collision map: ${A4_CHAOS_WALL_COLLISION}`);
     collision.src = A4_CHAOS_WALL_COLLISION;
   }
-  /**
-   * Every Act V zone shares the Worldstone Keep backdrop.  Its courtyard walls
-   * are depth-sorted strips with a wall-footprint mask, so the hero and monsters
-   * cannot walk through the visibly painted stone and can pass behind it.
-   */
-  private loadAct5WallAssets(): void {
+private loadAct5WallAssets(): void {
     const atlas = new Image();
     atlas.onload = () => {
       this.act5WallAtlas = atlas;
@@ -5470,22 +4999,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       .catch((error) => console.warn(`Could not load Act V wall placements: ${error}`));
     this.loadCampaignCollisionMask(5, A5_WALL_COLLISION);
   }
-  /**
-   * Diablo II's own level data for the current area: the DS1 chunks lay out the
-   * ground, and its wall cells become solid.  Areas without a built world keep
-   * the older painted atlas path.
-   */
-  private currentWorldEntry(): D2WorldEntry | undefined {
+private currentWorldEntry(): D2WorldEntry | undefined {
     return D2_WORLDS_BY_AREA[this.currentArea.name];
   }
-  /**
-   * The one exported DS1 world the hero is standing in.  A decoded ground is tens
-   * of megabytes, so areas are not cached: the previous area's world is released
-   * as soon as the new ground is ready, and a load that finishes after the hero
-   * has moved on is thrown away instead of being kept for an area that is no
-   * longer drawn.
-   */
-  private ensureCampaignWorld(entry: D2WorldEntry): CampaignWorldAssets | undefined {
+private ensureCampaignWorld(entry: D2WorldEntry): CampaignWorldAssets | undefined {
     const cached = this.campaignWorlds.get(entry.slug);
     if (cached) return cached;
     if (this.campaignWorldLoads.has(entry.slug)) return undefined;
@@ -5579,11 +5096,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     assets.ground.src = entry.ground;
     return undefined;
   }
-  /**
-   * Point the world cache at the hero's current area: the previous map's decoded
-   * ground must not survive an area change.
-   */
-  private switchCampaignWorld(centreOnLoad = true): void {
+private switchCampaignWorld(centreOnLoad = true): void {
     this.pendingCampaignAreaIndex = null;
     const entry = this.currentWorldEntry();
     if (!entry) {
@@ -5594,11 +5107,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.campaignWorldPendingCentre = centreOnLoad;
     this.ensureCampaignWorld(entry);
   }
-  /**
-   * The new area's map is known: centre the hero in it, or (for a resumed run or
-   * a late load) pull them back inside the tiles now that the edges are solid.
-   */
-  private settlePlayerOnCampaignWorld(): void {
+private settlePlayerOnCampaignWorld(): void {
     if (this.campaignWaypointTravelPending) {
       if (!this.teleportPlayerToAreaWaypoint()) return;
       this.campaignWorldPendingCentre = false;
@@ -5620,11 +5129,38 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.resetAreaGarrison();
   }
-  /**
-   * Put the hero just inside the new area's rim they walked in through, so the
-   * walk carries on from where it was instead of restarting in the map's middle.
+/**
+   * A waypoint landing waits for the destination's map. That wait used to end
+   * only when one of the map's own images called back, so a map that was already
+   * cached, or whose load was dropped, left the travel pending for good: the
+   * hero stood still, the act clock was pinned where it was, and the click on
+   * the waypoint looked like it had done nothing at all.
    */
-  private placePlayerOnSeamEntry(direction: { x: number; y: number }): boolean {
+  private updateWaypointTravel(seconds: number): void {
+    if (!this.campaignWaypointTravelPending) {
+      this.waypointTravelWaitSeconds = 0;
+      return;
+    }
+    this.waypointTravelWaitSeconds += seconds;
+    const entry = this.currentWorldEntry();
+    // A load that was dropped while the hero was somewhere else never calls
+    // back, so ask for the map again; this is a no-op once it is cached or in
+    // flight.
+    if (entry) this.ensureCampaignWorld(entry);
+    this.settlePlayerOnCampaignWorld();
+    if (!this.campaignWaypointTravelPending) {
+      this.waypointTravelWaitSeconds = 0;
+      return;
+    }
+    if (this.waypointTravelWaitSeconds < WAYPOINT_TRAVEL_WAIT_SECONDS) return;
+    // The map never became walkable. Let the area through rather than freezing
+    // the hero and the clock, and leave the settling pass to place the hero once
+    // (and if) the map does arrive.
+    this.campaignWaypointTravelPending = false;
+    this.campaignWorldPendingCentre = true;
+    this.waypointTravelWaitSeconds = 0;
+  }
+private placePlayerOnSeamEntry(direction: { x: number; y: number }): boolean {
     const walkable = this.campaignWorldWalkable();
     if (!walkable) return false;
     const centre = this.campaignImagePointToWorld(walkable.x, walkable.y);
@@ -5659,8 +5195,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.movePlayerToWorld(clear.x, clear.y);
     return true;
   }
-  /** The zone name across the top of the screen, the way Diablo II names a new area. */
-  private announceZoneEntry(): void {
+private announceZoneEntry(): void {
     const area = this.currentArea;
     this.zoneTitleId += 1;
     this.zoneTitle = { name: area.name, level: area.level, id: this.zoneTitleId };
@@ -5673,12 +5208,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   trackByZoneTitle(_index: number, title: { id: number }): number {
     return title.id;
   }
-  /** The area the fog belongs to: the exported world, or the area's own name. */
-  private minimapAreaKey(): string {
+private minimapAreaKey(): string {
     return this.currentWorldEntry()?.slug ?? `area:${this.currentArea?.name ?? ""}`;
   }
-  /** TAB's automap: a full-screen overlay drawn over the still-running arena. */
-  toggleMinimap(open = !this.minimapOpen): void {
+toggleMinimap(open = !this.minimapOpen): void {
     if (open && (!this.runActive || this.activeTab !== "run")) return;
     this.minimapOpen = open;
     if (open) {
@@ -5687,12 +5220,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.persistRunProgress(true);
   }
-  /**
-   * The ground the hero can see joins the area's revealed set, cell by cell.
-   * Nothing is known ahead of time: the map starts blank and fills in as the
-   * hero walks, one character's discoveries never carrying to another.
-   */
-  private revealMinimap(): void {
+private revealMinimap(): void {
     const context = this.campaignCollisionContext();
     if (!context) return;
     const mask = context.mask;
@@ -5733,8 +5261,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return cells;
   }
-  /** Whether the ground at an image point has been walked enough to be known. */
-  private minimapRevealedCell(
+private minimapRevealedCell(
     key: string,
     imageX: number,
     imageY: number,
@@ -5747,8 +5274,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (column < 0 || row < 0 || column >= MINIMAP_FOG_COLUMNS || row >= MINIMAP_FOG_ROWS) return false;
     return cells.has(row * MINIMAP_FOG_COLUMNS + column);
   }
-  /** The automap itself: the veil, the ground the hero knows, and what is on it. */
-  private drawMinimap(): void {
+private drawMinimap(): void {
     if (!this.minimapOpen) return;
     const canvas = this.minimapRef?.nativeElement;
     if (!canvas) return;
@@ -5823,12 +5349,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ctx.strokeStyle = "rgba(10, 14, 20, 0.9)";
     ctx.stroke();
   }
-  /**
-   * The ground the hero has uncovered, painted once per fog cell into a small
-   * cached canvas. Only cells that just became known are painted, so walking
-   * never rebuilds the whole map; walls come from the area's own collision mask.
-   */
-  private minimapTerrain(context: CampaignCollisionContext): HTMLCanvasElement | null {
+private minimapTerrain(context: CampaignCollisionContext): HTMLCanvasElement | null {
     const mask = context.mask;
     const key = this.minimapAreaKey();
     const width = Math.max(1, Math.min(640, mask.width));
@@ -5879,8 +5400,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return layer.canvas;
   }
-  /** Every area's revealed cells, packed to one hex string each. */
-  private minimapSnapshot(): Record<string, string> {
+private minimapSnapshot(): Record<string, string> {
     const snapshot: Record<string, string> = {};
     for (const [key, cells] of this.minimapFog) {
       if (!cells.size) continue;
@@ -5895,8 +5415,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return snapshot;
   }
-  /** Loads the map this hero has already uncovered; another hero has their own. */
-  private applyCarriedMinimap(classId = this.selectedClass): void {
+private applyCarriedMinimap(classId = this.selectedClass): void {
     this.minimapFog.clear();
     this.minimapLayer = null;
     this.minimapRevealAt = null;
@@ -5916,12 +5435,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (cells.size) this.minimapFog.set(key, cells);
     }
   }
-  /**
-   * Every area's DS1 ends in exit mouths sealed with a rock lip. Walking into one
-   * carries the hero through into the neighbouring area of the same act, so an
-   * act is one continuous stretch of ground rather than a row of walled rooms.
-   */
-  private crossCampaignExitMouth(dx: number, dy: number): boolean {
+private crossCampaignExitMouth(dx: number, dy: number): boolean {
     const entry = this.currentWorldEntry();
     const seals = entry ? this.campaignWorlds.get(entry.slug)?.layout?.seals : undefined;
     if (!seals?.length) return false;
@@ -5943,13 +5457,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return false;
   }
-  /**
-   * The neighbours of an area in its act are the areas before and after it in the
-   * act's own order: the way that leaves one map walks into the next. The act
-   * clock follows the hero, picking up at the area they walked into rather than
-   * dragging them back to the one it had chosen.
-   */
-  private crossCampaignSeam(dx: number, dy: number): boolean {
+private crossCampaignSeam(dx: number, dy: number): boolean {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return false;
     if (this.coopZone || this.actBossSpawned) return false;
     const areas = this.currentActDetails.areas ?? [];
@@ -5980,12 +5488,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.draw();
     return true;
   }
-  /**
-   * The area the hero just left, still held while the next area's ground decodes.
-   * The cache keeps one map, so there is at most one of these, and it is released
-   * the moment the incoming ground is ready.
-   */
-  private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: string; ground: HTMLImageElement } | undefined {
+private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: string; ground: HTMLImageElement } | undefined {
     if (!currentEntry) return undefined;
     const current = this.campaignWorlds.get(currentEntry.slug)?.ground;
     if (current?.complete && current.naturalWidth > 0) return undefined;
@@ -5995,21 +5498,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return undefined;
   }
-  /** Whether an area's ground, wall layout and collision mask are all decoded. */
-  private campaignWorldReady(entry: D2WorldEntry): boolean {
+private campaignWorldReady(entry: D2WorldEntry): boolean {
     const assets = this.campaignWorlds.get(entry.slug);
     if (!assets?.collision || !assets.layout) return false;
     return assets.ground.complete && assets.ground.naturalWidth > 0;
   }
-  /** The area the clocks moved to while its map is still loading, if any. */
-  private pendingWorldEntry(): D2WorldEntry | undefined {
+private pendingWorldEntry(): D2WorldEntry | undefined {
     const index = this.pendingCampaignAreaIndex;
     if (index === null) return undefined;
     const area = this.currentActDetails.areas?.[index];
     return area ? D2_WORLDS_BY_AREA[area.name] : undefined;
   }
-  /** The areas whose worlds must stay decoded: the one on screen and the one loading. */
-  private wantedWorldSlugs(): string[] {
+private wantedWorldSlugs(): string[] {
     const slugs: string[] = [];
     const current = this.currentWorldEntry();
     if (current) slugs.push(current.slug);
@@ -6017,8 +5517,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (pending && !slugs.includes(pending.slug)) slugs.push(pending.slug);
     return slugs;
   }
-  /** Drop every loaded area's world except `slug` (or `slugs`); all of them without one. */
-  private releaseCampaignWorldsExcept(slug?: string | readonly string[]): void {
+private releaseCampaignWorldsExcept(slug?: string | readonly string[]): void {
     const keep = new Set(typeof slug === "string" ? [slug] : slug ?? []);
     for (const [key, assets] of [...this.campaignWorlds]) {
       if (keep.has(key)) continue;
@@ -6026,8 +5525,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.disposeCampaignWorldAssets(assets);
     }
   }
-  /** Drop a world's references so the browser can reclaim its decoded bitmaps. */
-  private disposeCampaignWorldAssets(assets: CampaignWorldAssets): void {
+private disposeCampaignWorldAssets(assets: CampaignWorldAssets): void {
     this.releaseWorldImage(assets.ground);
     if (assets.walls) this.releaseWorldImage(assets.walls);
     assets.layout = undefined;
@@ -6038,12 +5536,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     image.onerror = null;
     image.removeAttribute("src");
   }
-  /**
-   * The exported world is drawn at the preset's own scale: one 160x80 DS1 tile
-   * covers one gameplay tile, anchored to the centre of the current chunk so the
-   * hero spawns inside the preset instead of beside it.
-   */
-  /**
+/**
    * Draw width for the area's exported DS1 art, in screen pixels.
    *
    * `floorTileScale` widens the painted-tile grid of a zone so its atlas cells
@@ -6090,12 +5583,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (layout?.seals?.length) this.drawCampaignWorldSeals(ctx, geometry, layout.seals);
     else if (layout?.walkable) this.drawCampaignWorldRim(ctx, geometry, layout.walkable);
   }
-  /**
-   * The area's exits, drawn as a rock lip.  Each sealed cell gets the same
-   * shaded ledge as a map rim, but only where the exporter closed the level, so
-   * the lip is a cliff at the boundary rather than a fence around the floor.
-   */
-  private drawCampaignWorldSeals(
+private drawCampaignWorldSeals(
     ctx: CanvasRenderingContext2D,
     geometry: { scale: number; left: number; top: number },
     seals: CampaignWorldSeal[],
@@ -6117,12 +5605,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     for (const seal of seals) ring(seal, 0.8, 0.94, "rgba(0, 0, 0, 0.32)");
     ctx.restore();
   }
-  /**
-   * The DS1 export is a floating diamond of floor tiles.  Draw the walkable
-   * diamond's rim as a shaded rock lip so the boundary the collision mask
-   * enforces reads as the edge of the map instead of empty void.
-   */
-  private drawCampaignWorldRim(
+private drawCampaignWorldRim(
     ctx: CanvasRenderingContext2D,
     geometry: { scale: number; left: number; top: number },
     walkable: CampaignWorldDiamond,
@@ -6167,8 +5650,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ctx.lineTo(centreX - halfWidth, centreY);
     ctx.closePath();
   }
-  /** Upper walls of the area's DS1 chunks, depth-sorted against the actors. */
-  private campaignWorldWallDraws(tileWidth: number): TristramWallDraw[] {
+private campaignWorldWallDraws(tileWidth: number): TristramWallDraw[] {
     const entry = this.currentWorldEntry();
     if (!entry) return [];
     const world = this.campaignWorlds.get(entry.slug);
@@ -6205,14 +5687,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return draws;
   }
-  /** The hut whose roof is over the hero's head, or null on the open street.
-   *
-   *  The exported roof strips carry the diamond of the cell they cover, so the
-   *  hero's own backdrop pixel decides it.  Only cells with roofs on all four
-   *  sides count: the eaves hang out over the street, and a roof that came off
-   *  every time the hero brushed a wall would flicker.
-   */
-  private campaignWorldRoofedHut(
+private campaignWorldRoofedHut(
     layout: TristramWallLayout,
     geometry: { scale: number; left: number; top: number },
   ): number | null {
@@ -6237,8 +5712,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!atlas?.complete || !atlas.naturalWidth) return;
     ctx.drawImage(atlas, wall.sx, wall.sy, wall.w, wall.h, wall.dx, wall.dy, wall.dw, wall.dh);
   }
-  /** The DS1 wall footprints, in the same pixel space as the drawn world. */
-  /** Whether a decoded DS1 ground is what the player is looking at right now. */
+/** Whether a decoded DS1 ground is what the player is looking at right now. */
   private campaignWorldGroundDrawn(): boolean {
     const entry = this.currentWorldEntry();
     if (!entry) return false;
@@ -6271,8 +5745,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.draw();
     this.renderCharacter();
   }
-  /** Loads one area's floor atlas; the runner draws it once it is decoded. */
-  private loadAreaTileAtlas(actId: number, area: CampaignArea): void {
+private loadAreaTileAtlas(actId: number, area: CampaignArea): void {
     const image = new Image();
     image.onload = () => {
       this.campaignAreaTileBitmaps.set(area.floorTiles, this.extractCampaignTileBitmaps(
@@ -6286,16 +5759,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     };
     image.src = area.floorTiles;
   }
-  /** Bitmaps for an area's atlas, falling back to the act atlas while loading. */
-  private areaTileBitmaps(area: CampaignArea): HTMLCanvasElement[] {
+private areaTileBitmaps(area: CampaignArea): HTMLCanvasElement[] {
     return this.campaignAreaTileBitmaps.get(area.floorTiles) ?? this.campaignTileBitmaps[this.currentAct] ?? [];
   }
-  /**
-   * Looks up the authored material groups for an area's atlas.  Profiles are
-   * explicit so that dirt is never used as grass, and rocks or graves are only
-   * placed as landmarks instead of becoming the floor.
-   */
-  private campaignTerrainForArea(area: CampaignArea, tiles: HTMLCanvasElement[]): CampaignTerrainPool | undefined {
+private campaignTerrainForArea(area: CampaignArea, tiles: HTMLCanvasElement[]): CampaignTerrainPool | undefined {
     if (!tiles.length) return undefined;
     const key = `${area.floorTiles}:${area.baseFloorVariant}`;
     const cached = this.campaignTerrainPools.get(key);
@@ -6331,8 +5798,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.flippedCampaignTiles.set(image, flipped);
     return flipped;
   }
-  /** Stable per-zone seed so each area composes a different landscape. */
-  private campaignAreaSeed(area: CampaignArea): number {
+private campaignAreaSeed(area: CampaignArea): number {
     let nameSeed = 0;
     for (let index = 0; index < area.name.length; index += 1) {
       nameSeed = Math.imul(nameSeed, 31) + area.name.charCodeAt(index);
@@ -6342,12 +5808,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       + Math.imul(area.baseFloorVariant, 17)
       + (nameSeed & 0x7fffffff);
   }
-  /**
-   * Value noise used to make terrain patches and trail edges contiguous rather
-   * than salt-and-pepper.  Coordinates are world tile indices, so the layout is
-   * stable while the camera and chunk scroll over it.
-   */
-  private campaignValueNoise(worldTileX: number, worldTileY: number, seed: number, scale: number): number {
+private campaignValueNoise(worldTileX: number, worldTileY: number, seed: number, scale: number): number {
     const x = worldTileX / scale;
     const y = worldTileY / scale;
     const x0 = Math.floor(x);
@@ -6362,12 +5823,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       + this.campaignHash(x0 + 1, y0 + 1, seed) * smoothX;
     return top * (1 - smoothY) + bottom * smoothY;
   }
-  /**
-   * Builds a floor cell from the zone's material groups: a winding trail with
-   * a softer edge, broad clearings, ground variants selected in contiguous
-   * patches, and clustered props kept off the walking surface.
-   */
-  private campaignGroundTile(
+private campaignGroundTile(
     tiles: HTMLCanvasElement[],
     _terrain: CampaignTerrainPool | undefined,
     fallback: HTMLCanvasElement | undefined,
@@ -6378,12 +5834,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!tiles.length) return fallback;
     return tiles[Math.max(0, Math.min(15, area.baseFloorVariant))] ?? fallback;
   }
-  /**
-   * Unused by the floor now that an area repeats a single authored diamond.
-   * Kept because the trail noise is still the reference for where a zone's
-   * walked line falls if per-cell materials come back.
-   */
-  private campaignTrailTile(
+private campaignTrailTile(
     tiles: HTMLCanvasElement[],
     terrain: CampaignTerrainPool | undefined,
     fallback: HTMLCanvasElement | undefined,
@@ -6459,11 +5910,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return image;
   }
-  /**
-   * Keeps an authored area scene at the tile projection scale while covering
-   * enough of the viewport to read as a level rather than a small map icon.
-   */
-  private campaignAreaBackdropGeometry(tileWidth: number, imageWidth: number, imageHeight: number): {
+private campaignAreaBackdropGeometry(tileWidth: number, imageWidth: number, imageHeight: number): {
     scale: number; width: number; height: number; left: number; top: number;
   } {
     const baseScale = tileWidth * this.projectionDpr / (TRISTRAM_BACKDROP_TILE_WIDTH * 2);
@@ -6532,13 +5979,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     context.putImageData(image, 0, 0);
     return overlay;
   }
-  /**
-   * Draws Act 8's original Tristram preset in world space.  The DS1 render is
-   * already in the same 2:1 projection as the floor, so scaling its 160-pixel
-   * tiles to the current centre spacing keeps roads and buildings aligned with
-   * entity movement while the map scrolls under the fixed camera.
-   */
-  private tristramBackdropGeometry(tileWidth: number, imageWidth: number, imageHeight: number): {
+private tristramBackdropGeometry(tileWidth: number, imageWidth: number, imageHeight: number): {
     scale: number;
     width: number;
     height: number;
@@ -6577,8 +6018,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ctx.drawImage(image, left, top, width, height);
     ctx.restore();
   }
-  /** Screen-space wall sprites for the single Uber Tristram town backdrop. */
-  private tristramWallDraws(tileWidth: number): TristramWallDraw[] {
+private tristramWallDraws(tileWidth: number): TristramWallDraw[] {
     if (this.currentAct !== 8) return [];
     const atlas = this.tristramWallAtlas;
     const layout = this.tristramWallLayout;
@@ -6614,9 +6054,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!atlas?.complete || !atlas.naturalWidth) return;
     ctx.drawImage(atlas, wall.sx, wall.sy, wall.w, wall.h, wall.dx, wall.dy, wall.dw, wall.dh);
   }
-  /** Depth-sorted wall strips for Matron's Den's reuse of the Act I courtyard,
-   *  so its hero can also walk behind those walls. */
-  private act1WallDraws(tileWidth: number): TristramWallDraw[] {
+private act1WallDraws(tileWidth: number): TristramWallDraw[] {
     if (this.currentAct !== 7) return [];
     const atlas = this.act1WallAtlas;
     const layout = this.act1WallLayout;
@@ -6657,18 +6095,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!atlas?.complete || !atlas.naturalWidth) return;
     ctx.drawImage(atlas, wall.sx, wall.sy, wall.w, wall.h, wall.dx, wall.dy, wall.dw, wall.dh);
   }
-  /** True inside the sanctuary, whose walls use a distinct red-graded set. */
-  private usesChaosSanctuaryWalls(): boolean {
+private usesChaosSanctuaryWalls(): boolean {
     return this.currentAct === 4 && this.currentArea.name === "Chaos Sanctuary";
   }
-  /** The backdrop currently behind the arena; area-specific when authored. */
-  private currentAreaBackdrop(): HTMLImageElement | undefined {
+private currentAreaBackdrop(): HTMLImageElement | undefined {
     return this.usesChaosSanctuaryWalls()
       ? this.chaosSanctuaryBackdrop
       : this.campaignBackdropImages[this.currentAct];
   }
-  /** Depth-sorted wall strips for Act IV's catacombs and Chaos Sanctuary. */
-  private act4WallDraws(tileWidth: number): TristramWallDraw[] {
+private act4WallDraws(tileWidth: number): TristramWallDraw[] {
     if (this.currentAct !== 4) return [];
     const entry = this.currentWorldEntry();
     if (entry && this.campaignWorldReady(entry)) return [];
@@ -6713,8 +6148,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!atlas?.complete || !atlas.naturalWidth) return;
     ctx.drawImage(atlas, wall.sx, wall.sy, wall.w, wall.h, wall.dx, wall.dy, wall.dw, wall.dh);
   }
-  /** Depth-sorted wall strips for the shared Act V Worldstone courtyard. */
-  private act5WallDraws(tileWidth: number): TristramWallDraw[] {
+private act5WallDraws(tileWidth: number): TristramWallDraw[] {
     if (this.currentAct !== 5) return [];
     const entry = this.currentWorldEntry();
     if (entry && this.campaignWorldReady(entry)) return [];
@@ -6757,13 +6191,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!atlas?.complete || !atlas.naturalWidth) return;
     ctx.drawImage(atlas, wall.sx, wall.sy, wall.w, wall.h, wall.dx, wall.dy, wall.dw, wall.dh);
   }
-  /**
-   * The hero is a WebGL canvas stacked above the 2D arena, so its own wall
-   * pass cannot hide it.  Copy that canvas through a wall alpha mask and show
-   * the masked copy: pixels covered by a wall in front of the hero are erased,
-   * revealing the wall already painted in the arena underneath.
-   */
-  private renderTristramDepthLayer(): void {
+private renderTristramDepthLayer(): void {
     const occluder = this.characterOccluderCanvasRef?.nativeElement;
     if (occluder) occluder.style.visibility = "hidden";
   }
@@ -6933,14 +6361,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return result;
   }
-  /**
-   * Rebuilds one atlas cell as a floor diamond.  Every cell bakes a dark
-   * elevation lip into its border, and repeating that lip at the floor spacing
-   * reads as a scalloped grid of chevrons rather than ground.  Keep the clean
-   * centre of the cell, stretch it across the authored diamond and clip to that
-   * diamond, so neighbouring cells meet edge to edge on one continuous material.
-   */
-  private cleanCampaignFloorTile(source: HTMLCanvasElement): HTMLCanvasElement {
+private cleanCampaignFloorTile(source: HTMLCanvasElement): HTMLCanvasElement {
     const width = source.width;
     const height = source.height;
     const cleaned = document.createElement("canvas");
@@ -6994,14 +6415,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   get canResumeSelectedRun(): boolean {
     return this.canResumeSavedRun && this.savedRunClass === this.selectedClass;
   }
-  /**
-   * The character-select screen resumes the hero standing on it, never whoever
-   * happened to be saved last: switching from the saved class to another one
-   * must offer only a fresh Act I journey, not someone else's run. The saved
-   * journey itself is still offered from the main menu and the lobby, where it
-   * names its own class.
-   */
-  get canResumeRunFromCharacterSelect(): boolean {
+get canResumeRunFromCharacterSelect(): boolean {
     return this.canResumeSelectedRun;
   }
   get isLobbySignedIn(): boolean {
@@ -7010,36 +6424,20 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private get savedRunClass(): string {
     return this.savedRun?.selectedClass ?? this.selectedClass;
   }
-  /**
-   * Which device cache this hero's progress is filed under. A browser can be
-   * shared by more than one account, and the payload itself carries no owner,
-   * so the cache is filed under the signed-in account: a second hero signing in
-   * here must never be offered the character the last one left behind — or,
-   * worse, upload it as their own first save. Guests keep the device-wide key.
-   */
-  private localSaveKey(): string {
+private localSaveKey(): string {
     const userId = this.accountUserId();
     return userId > 0 ? `${RUN_SAVE_KEY}:u${userId}` : RUN_SAVE_KEY;
   }
-  /** The signed-in account, or 0 for a guest playing on this device. */
-  private accountUserId(): number {
+private accountUserId(): number {
     return Number((this.inputtedParentRef ?? this.parentRef)?.user?.id ?? 0) || 0;
   }
-  /**
-   * Loads the cleared-difficulty ladder of whoever is signed in now. The screen
-   * outlives an in-place sign-in, so the list is re-read whenever the account
-   * behind it changes instead of carrying one player's unlocks into the next
-   * player's picker.
-   */
-  private syncCompletedDifficulties(): void {
+private syncCompletedDifficulties(): void {
     const userId = this.accountUserId();
     if (this.completedDifficultiesUserId === userId) return;
     this.completedDifficultiesUserId = userId;
     this.completedDifficulties = readCompletedDifficulties(userId);
   }
-  /** Payload cached on this device — a fast first paint and an offline
-   *  fallback only; the account copy in MySQL is the save that follows the user. */
-  private readLocalSavePayload(): string | null {
+private readLocalSavePayload(): string | null {
     if (typeof window === "undefined") {
       return null;
     }
@@ -7054,8 +6452,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return null;
     }
   }
-  /** Applies a payload as though it were the cached device copy. */
-  private applySavePayload(raw: string): void {
+private applySavePayload(raw: string): void {
     this.saveCacheOverride = raw;
     try {
       this.readSavedProgress();
@@ -7110,11 +6507,22 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.sanctuaryGold = legacyGold;
       this.characterProfiles = {};
       if (isRecord(save.characterProfiles)) {
-        for (const [classId, profile] of Object.entries(save.characterProfiles)) {
-          if (CLASS_MODEL[classId]) {
-            const sanitized = sanitizeCharacterProfile(profile, classId);
-            if (sanitized) this.characterProfiles[classId] = sanitized;
+        // Once a roster exists, profiles are keyed by character id rather than class
+        // id. Only class ids used to be accepted here, so every roster profile was
+        // dropped on reload and loadCharacterProfile then wiped the gear the run
+        // had just restored. Resolve the key through the roster instead.
+        const rosterClasses = new Map<string, string>();
+        if (Array.isArray(save.characters)) {
+          for (const rawCharacter of save.characters) {
+            const character = sanitizeCharacter(rawCharacter);
+            if (character) rosterClasses.set(character.id, character.classId);
           }
+        }
+        for (const [profileKey, profile] of Object.entries(save.characterProfiles)) {
+          const classId = CLASS_MODEL[profileKey] ? profileKey : rosterClasses.get(profileKey);
+          if (!classId || !CLASS_MODEL[classId]) continue;
+          const sanitized = sanitizeCharacterProfile(profile, classId);
+          if (sanitized) this.characterProfiles[profileKey] = sanitized;
         }
       }
       if (Array.isArray(save.completedDifficulties)) {
@@ -7244,11 +6652,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.rebuildInventoryGrid();
     return !!profile;
   }
-  /**
-   * Attributes are re-earned every run: level 1 starts with nothing placed, so a
-   * save that claims more points than the level paid for is trimmed in order.
-   */
-  private sanitizeSpentAttributes(raw: unknown, level: number): [number, number, number, number] {
+private sanitizeSpentAttributes(raw: unknown, level: number): [number, number, number, number] {
     const values = Array.isArray(raw) ? raw : [];
     let budget = Math.max(0, (Math.max(1, level) - 1) * ATTRIBUTE_POINTS_PER_LEVEL);
     const spent: [number, number, number, number] = [0, 0, 0, 0];
@@ -7288,11 +6692,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       };
     }
   }
-  /**
-   * Skill and attribute progress is the hero's, not the run's: a new journey opens
-   * the sheet the last one closed, spent points, learned skills and ranks intact.
-   */
-  private applyCarriedProgress(classId = this.selectedClass): boolean {
+private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.applyCarriedMinimap(classId);
     const progress = this.characterProfiles[this.characterProfileKey(classId)]?.progress;
     if (!progress) return false;
@@ -7310,6 +6710,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     for (const [name, rank] of Object.entries(progress.skillLevels)) {
       if (typeof rank !== "number" || !Number.isFinite(rank)) continue;
       this.skillLevels[name] = Math.floor(Math.max(1, Math.min(20, rank)));
+    }
+    // A carried profile can hold ranks whose owned entry went missing; a rank
+    // is what the tree shows as learned, so the book keeps it too.
+    const carriedClassSkills = new Set(getClassSkills(classId).map((definition) => definition.name));
+    for (const name of Object.keys(this.baseSkillLevels)) {
+      if (carriedClassSkills.has(name) && !this.ownedSkills.includes(name)) this.ownedSkills.push(name);
     }
     this.playerHp = this.effectivePlayerMaxHp;
     this.playerMana = this.effectivePlayerMaxMana;
@@ -7405,6 +6811,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.currentAct = Math.floor(numberValue(saved.currentAct, 1, 1, CAMPAIGN_ACTS.length));
     this.actTime = numberValue(saved.actTime, 0, 0, 1_000_000_000);
     this.currentAreaIndex = Math.floor(numberValue(saved.currentAreaIndex, 0, 0, 31));
+    // A save written before the town stone was lit on arrival still belongs to a
+    // hero who stands in that town's act, and the town stone has to be usable.
+    this.lightActTownWaypoint();
     this.campaignBossKills = Math.floor(numberValue(saved.campaignBossKills, 0, 0, 7));
     this.actTransitionReady = saved.actTransitionReady === true;
     this.actPortalOpen = false;
@@ -7602,6 +7011,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         }
       }
     }
+    // Ranks are what the tree calls learned, so put a ranked class skill back
+    // into the owned list before the hands are restored; otherwise a saved
+    // Teleport comes back learned in the tree but unusable in the slots.
+    for (const name of Object.keys(this.baseSkillLevels)) {
+      if (classSkills.has(name) && !this.ownedSkills.includes(name)) this.ownedSkills.push(name);
+    }
     if (!this.ownedSkills.includes(this.basicAttackName)) this.ownedSkills.unshift(this.basicAttackName);
     const savedBasicAttackSpell = typeof saved.basicAttackSpell === "string" ? saved.basicAttackSpell : null;
     this.basicAttackSpell = savedBasicAttackSpell && this.ownedSkills.includes(savedBasicAttackSpell)
@@ -7640,13 +7055,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.hasSavedRun = true;
     this.runActive = false;
   }
-  /**
-   * Heartbeat for the "Currently Playing" list. /User/ActiveGamers reports a
-   * d2survivors player only while d2survivors_save.updated_at is under 5 minutes
-   * old, so without this nothing ever
-   * refreshes that row during play.
-   */
-  private startActivityPing(): void {
+private startActivityPing(): void {
     if (this.activityPingTimer !== undefined) return;
     void this.pingActivity();
     this.activityPingTimer = window.setInterval(() => void this.pingActivity(), 60_000);
@@ -7674,6 +7083,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!force && now - this.lastRunSaveAt < RUN_SAVE_INTERVAL_MS) {
       return;
     }
+    // Read once the throttle has passed: pickups, sales and belt changes always
+    // arrive forced, so this only runs when a save is really being written.
+    const itemSignature = this.itemStateSignature();
+    const itemsChanged = itemSignature !== this.savedItemSignature;
     try {
       this.saveCharacterProfile();
       const run: D2SavedRun | null = this.runActive || this.activeTab === "run"
@@ -7758,20 +7171,41 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       } satisfies D2SurvivorsSave);
       window.localStorage.setItem(this.localSaveKey(), serialized);
       this.hasSavedRun = run !== null;
+      this.savedItemSignature = itemSignature;
       this.lastRunSaveAt = now;
       this.queueServerSave(serialized);
+      // Something the player owns changed: put it on the wire now instead of
+      // waiting out SAVE_UPLOAD_INTERVAL_MS, so the account row is always current.
+      if (itemsChanged) this.flushServerSaveNow();
     } catch (error) {
       console.warn("Could not save D2 Survivors progress", error);
       this.saveStatus = "Unable to save progress.";
     }
   }
-  /** Coalesces uploads to at most one per SAVE_UPLOAD_INTERVAL_MS; the newest
-   *  payload always wins. */
-  private queueServerSave(serialized: string): void {
+  /** Everything the pack, doll, belt, stash and purse hold, for change spotting. */
+  private itemStateSignature(): string {
+    const list = (items: Array<D2InventoryItem | null>): string =>
+      items.map((item) => (item ? JSON.stringify(item) : "-")).join(",");
+    const paperdoll = PAPERDOLL_SLOTS
+      .map((slot) => (this.equipment[slot] ? JSON.stringify(this.equipment[slot]) : slot))
+      .join(",");
+    return [
+      list(this.inventory),
+      paperdoll,
+      this.beltSlots.map((slot) => slot.kind ?? "").join(""),
+      this.equippedBelt?.id ?? "",
+      this.playerGold,
+      this.sanctuaryGold,
+      this.sanctuaryStash.map((item) => item.id).join(","),
+    ].join("|");
+  }
+private queueServerSave(serialized: string): void {
+    this.pendingSavePayload = serialized;
     if (this.serverSaveState !== "ready") {
+      // The account row has not been read yet. Hold the newest payload instead
+      // of throwing it away: hydration sends it as soon as the row is known.
       return;
     }
-    this.pendingSavePayload = serialized;
     if (this.saveFlushTimer !== undefined) {
       return;
     }
@@ -7781,22 +7215,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       void this.flushServerSave();
     }, wait);
   }
-  /**
-   * Puts the newest payload on the wire now instead of waiting out the upload
-   * beat. A sale is the kind of change a player quits immediately after, and a
-   * ten-second wait is long enough for the account copy to still be the one
-   * with the item in the pack.
-   */
-  private flushServerSaveNow(): void {
+private flushServerSaveNow(): void {
     if (this.saveFlushTimer !== undefined) {
       window.clearTimeout(this.saveFlushTimer);
       this.saveFlushTimer = undefined;
     }
     void this.flushServerSave();
   }
-  /** Sends the newest payload to the account. Only one request is in flight; a
-   *  payload queued meanwhile goes out right after. */
-  private async flushServerSave(keepalive = false): Promise<void> {
+private async flushServerSave(keepalive = false): Promise<void> {
     if (this.serverSaveState !== "ready" || this.saveUploadInFlight) {
       return;
     }
@@ -7811,6 +7237,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const session = await this.getLobbySession();
       if (!session) {
         this.pendingSavePayload ??= payload;
+        this.scheduleSaveFlush();
         return;
       }
       const result = await this.d2SurvivorsService.saveProgress(session.userId, payload, session.token, keepalive);
@@ -7832,11 +7259,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
   }
-  private markAccountSaveFailed(): void {
-    if (!this.accountSaveWarning) {
-      this.accountSaveWarning = true;
-      this.saveStatus = "Account save failed — progress is kept on this device.";
-    }
+  private scheduleSaveFlush(): void {
     if (this.saveFlushTimer !== undefined) {
       return;
     }
@@ -7845,9 +7268,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       void this.flushServerSave();
     }, SAVE_UPLOAD_INTERVAL_MS);
   }
-  /** Reads the account copy once. No upload is allowed before this resolves, so
-   *  a fresh device can never push a blank character over a real save. */
-  private async hydrateServerSave(): Promise<void> {
+  private markAccountSaveFailed(): void {
+    if (!this.accountSaveWarning) {
+      this.accountSaveWarning = true;
+      this.saveStatus = "Account save failed — progress is kept on this device.";
+    }
+    this.scheduleSaveFlush();
+  }
+private async hydrateServerSave(): Promise<void> {
     if (this.hydratingSave || this.serverSaveState === "ready") {
       return;
     }
@@ -7879,6 +7307,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.saveAccountId = session.userId;
       this.serverSaveState = "ready";
       this.setAccountSaveWarning(false);
+      if (this.pendingSavePayload) this.flushServerSaveNow();
       if (!remote && local) {
         this.persistRunProgress(true);
       } else if (deviceIsAhead) {
@@ -7891,8 +7320,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.hydratingSave = false;
     }
   }
-  /** The wall-clock stamp a save payload carries; 0 for copies written before stamps. */
-  private saveStamp(raw: string | null): number {
+private saveStamp(raw: string | null): number {
     if (!raw) return 0;
     try {
       const save = JSON.parse(raw) as Partial<D2SurvivorsSave>;
@@ -7901,12 +7329,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return 0;
     }
   }
-  /**
-   * True once a different account is signed in than the one whose character is
-   * loaded. The component outlives an in-place sign-in, so without this the
-   * previous hero would stay on screen and be saved into the new account.
-   */
-  private accountSwitched(): boolean {
+private accountSwitched(): boolean {
     const accountId = Number((this.inputtedParentRef ?? this.parentRef)?.user?.id ?? 0);
     return this.saveAccountId > 0 && accountId > 0 && this.saveAccountId !== accountId;
   }
@@ -7945,16 +7368,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.menuPanel = "main";
     this.startMenuHeroPreview();
   }
-  /** The difficulties the character select offers, in ladder order. */
-  get difficulties(): Array<{ id: D2Difficulty; name: string; title: string }> {
+get difficulties(): Array<{ id: D2Difficulty; name: string; title: string }> {
     return D2_DIFFICULTY_ORDER.map((id) => ({
       id,
       name: D2_DIFFICULTIES[id].name,
       title: D2_DIFFICULTIES[id].title(this.selectedClass),
     }));
   }
-  /** Nightmare opens once Normal is beaten, Hell once Nightmare is. */
-  difficultyUnlocked(id: D2Difficulty): boolean {
+difficultyUnlocked(id: D2Difficulty): boolean {
     this.syncCompletedDifficulties();
     const index = D2_DIFFICULTY_ORDER.indexOf(id);
     return index <= 0 || this.completedDifficulties.includes(D2_DIFFICULTY_ORDER[index - 1]);
@@ -7962,13 +7383,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   get difficultyName(): string {
     return D2_DIFFICULTIES[this.difficulty].name;
   }
-  /** The picker's choice for the next journey. Locked difficulties stay put. */
-  chooseDifficulty(id: D2Difficulty): void {
+chooseDifficulty(id: D2Difficulty): void {
     if (!this.difficultyUnlocked(id)) return;
     this.difficulty = id;
   }
-  /** Record a beaten difficulty and say what it opened, once. */
-  private markDifficultyCompleted(): string {
+private markDifficultyCompleted(): string {
     this.syncCompletedDifficulties();
     if (!this.completedDifficulties.includes(this.difficulty)) {
       this.completedDifficulties = [...this.completedDifficulties, this.difficulty];
@@ -7985,13 +7404,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ? `${D2_DIFFICULTIES[next].name} is now open.`
       : "You have walked every difficulty of Sanctuary.";
   }
-  /**
-   * Act V is the end of a difficulty the first time it falls: Baal's defeat
-   * names the hero Slayer, Champion or Patriarch/Matriarch and ends the run,
-   * opening the next difficulty. Replaying a beaten difficulty skips this and
-   * carries the hero through the red portal to the Pandemonium levels instead.
-   */
-  private showBaalVictory(): void {
+private showBaalVictory(): void {
     const unlocked = this.markDifficultyCompleted();
     const title = D2_DIFFICULTIES[this.difficulty].title(this.selectedClass);
     this.grantCharacterTitle(title);
@@ -8015,25 +7428,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.persistRunProgress(true);
     this.draw();
   }
-  /**
-   * Where the cast flash sits. The overlay hangs one hero-height above the feet,
-   * the same way it hangs one monster-height above a monster's feet, so it reads
-   * over the caster's head instead of over their chest when the camera zooms.
-   */
-  private sightCastPlacement(): { point: { x: number; y: number }; size: number } | null {
+private sightCastPlacement(): { point: { x: number; y: number }; size: number } | null {
     const size = this.playerScreenHeight();
     if (size <= 0) return null;
     return { point: this.projectArenaPoint(this.playerX, this.playerY), size };
   }
-  /** Writes a name earned from Baal onto the hero who earned it. */
-  private grantCharacterTitle(title: string): void {
+private grantCharacterTitle(title: string): void {
     const character = this.activeCharacter;
     if (!character || !title || character.title === title) return;
     character.title = title;
     character.updatedAt = Date.now();
   }
-  /** The congratulations panel's way out: the run is over, back to the roster. */
-  returnToCharacterSelect(): void {
+returnToCharacterSelect(): void {
     if (!this.baalVictory) return;
     this.baalVictory = null;
     this.hasSavedRun = false;
@@ -8076,8 +7482,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     void this.startAmbientAudio(requestId);
     this.syncMenuTheme();
   }
-  /** Reads the Sound toggle the player left behind in this browser. */
-  private loadMenuSoundPreference(): void {
+private loadMenuSoundPreference(): void {
     try {
       const stored = window.localStorage.getItem(MENU_SOUND_PREFERENCE_KEY);
       if (stored === "on") this.menuSoundPreferred = true;
@@ -8091,19 +7496,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     } catch {
     }
   }
-  /**
-   * Sound is on by default, so the title theme loads and starts with the menu.
-   * Browsers only allow the ambience graph after a gesture, so the drone waits
-   * for unlockMenuAudio while the theme retries on its own.
-   */
-  private beginMenuAudio(): void {
+private beginMenuAudio(): void {
     if (!this.menuSoundPreferred) return;
     this.ambientAudioEnabled = true;
     this.ambientAudioStatus = "Starting ambient sound";
     this.syncMenuTheme();
   }
-  /** Builds the ambience graph a run (or the autoplay policy) left silent. */
-  private startAmbienceGraph(): void {
+private startAmbienceGraph(): void {
     if (!this.menuSoundPreferred || this.activeTab !== "menu") return;
     if (!window.AudioContext || this.ambientMasterGain) return;
     this.ambientAudioEnabled = true;
@@ -8111,17 +7510,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const requestId = ++this.ambienceRequestId;
     void this.startAmbientAudio(requestId);
   }
-  /** First gesture on the page: the menu may finally make sound. */
-  private readonly unlockMenuAudio = (): void => {
+private readonly unlockMenuAudio = (): void => {
     if (!this.menuSoundPreferred || this.activeTab !== "menu") return;
     this.startAmbienceGraph();
     this.syncMenuTheme();
   };
-  /**
-   * A run mutes the ambience outright, so coming back to a menu has to restart
-   * it instead of waiting for another click on Sound.
-   */
-  private resumeMenuAudio(): void {
+private resumeMenuAudio(): void {
     if (!this.menuSoundPreferred) return;
     this.startAmbienceGraph();
     this.syncMenuTheme();
@@ -8247,8 +7641,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.ambientMasterGain = undefined;
     this.menuThemeAudio?.pause();
   }
-  /** The stored theme element, created on first use. */
-  private ensureMenuThemeAudio(): HTMLAudioElement {
+private ensureMenuThemeAudio(): HTMLAudioElement {
     if (!this.menuThemeAudio) {
       const audio = new Audio(this.menuThemeUrl);
       audio.loop = true;
@@ -8265,8 +7658,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private menuThemeVolume(): number {
     return this.menuThemeGainLevel * this.ambientVolumePercent / 100;
   }
-  /** Plays the title theme on the menu screens and pauses it everywhere else. */
-  private syncMenuTheme(): void {
+private syncMenuTheme(): void {
     if (typeof window === "undefined") return;
     const shouldPlay = this.ambientAudioEnabled && this.activeTab === "menu";
     if (!shouldPlay) {
@@ -8277,11 +7669,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     audio.volume = this.menuThemeVolume();
     void audio.play().catch(() => undefined);
   }
-  /**
-   * Fetches the soundtrack into the HTTP cache, reserved for last place so a
-   * multi-megabyte recording never competes with gameplay art for bandwidth.
-   */
-  private async warmMenuTheme(): Promise<void> {
+private async warmMenuTheme(): Promise<void> {
     try {
       const response = await fetch(this.menuThemeUrl, { cache: "force-cache" });
       await response.arrayBuffer();
@@ -8347,14 +7735,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   returnToLobby(): void {
     this.closeCharacterSelect();
   }
-  /**
-   * One plate per player character, best run first. A player can have many
-   * characters in the archive, but repeated runs with the same character keep
-   * only their best score so the row never shows "Max Assassin" twice. The
-   * lineup scrolls, so every character that has been played keeps its place
-   * instead of only the best twelve.
-   */
-  get lobbyHeroes(): D2LeaderboardEntry[] {
+get lobbyHeroes(): D2LeaderboardEntry[] {
     if (this.lobbyHeroCacheSource === this.lobbyLeaderboard) return this.lobbyHeroCache;
     const bestByHero = new Map<string, D2LeaderboardEntry>();
     for (const hero of this.lobbyLeaderboard) {
@@ -8374,12 +7755,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.syncLeaderboardScrollbar();
     this.scheduleLeaderboardVisibleModels();
   }
-  /**
-   * Every played character stays in the archive row, but a 3D model is built
-   * only for the slots around the visible scroll window.  Building one per
-   * character stalled the lobby once a page of players had been recorded.
-   */
-  private visibleLeaderboardSlotRange(): { start: number; end: number } {
+private visibleLeaderboardSlotRange(): { start: number; end: number } {
     const count = this.lobbyHeroes.length;
     if (!count) return { start: 0, end: -1 };
     const scroller = this.leaderboardScrollRef?.nativeElement;
@@ -8430,12 +7806,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       Math.min(100 - thumbPercent, scroller.scrollLeft / scroller.scrollWidth * 100),
     );
   }
-  /**
-   * The archive row is statically sized, so the bar starts at its real width
-   * instead of waiting for the first scroll: observe the row and the stage so a
-   * late layout, font swap or new leaderboard record re-syncs it.
-   */
-  private observeLeaderboardScrollbar(): void {
+private observeLeaderboardScrollbar(): void {
     if (typeof ResizeObserver === "undefined") {
       this.syncLeaderboardScrollbar();
       return;
@@ -8617,17 +7988,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const accountName = this.lobbySession?.username ?? "Wanderer";
     return `${accountName} ${this.selectedClassName}`.slice(0, 48);
   }
-  /** The archive's level for a run: base level plus every rank it has bought. */
-  private archiveRunLevel(): number {
+private archiveRunLevel(): number {
     return 1 + Object.values(this.baseSkillLevels).reduce((sum, level) => sum + Math.max(0, level - 1), 0);
   }
-  /**
-   * The Immortal Archive lists a character as soon as it is played, not only
-   * once it dies. The first snapshot (score 0, level 1) puts the hero in the
-   * lobby straight away, and the server keeps the best numbers of the run, so
-   * the death record later replaces it with the real score.
-   */
-  private async recordPlayedCharacter(): Promise<void> {
+private async recordPlayedCharacter(): Promise<void> {
     const runId = this.lobbyRunId;
     if (!runId) return;
     const session = await this.getLobbySession();
@@ -8710,6 +8074,25 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.scheduleLeaderboardHeroLineup();
     this.scheduleLeaderboardScrollbarSync();
   }
+  /**
+   * The character-select screen has one 3D preview, so it has to be rebuilt for
+   * whichever hero is now selected. Picking a class inside the panel only needs a
+   * new model when the class changed, but the roster can switch to another hero of
+   * the same class with different gear, which the preview wears too.
+   */
+  private refreshCharacterSelectPreview(rebuildModel = false): void {
+    if (this.menuPanel !== "characters") return;
+    const classId = this.selectedClass;
+    this.previewAttackStyle = CLASS_ATTACK_ANIMATION[classId] ?? "amazonJab";
+    this.previewAttackSide = this.previewAttackSide === -1 ? 1 : -1;
+    if (!rebuildModel && this.previewModel && this.previewModelClass === classId) {
+      this.previewAttackTime = 0;
+      this.previewAttackPending = false;
+      return;
+    }
+    this.previewAttackPending = true;
+    this.loadPreviewModel();
+  }
   selectClass(classId: string): void {
     if (!CLASS_MODEL[classId]) {
       return;
@@ -8720,17 +8103,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.loadCharacterProfile(classId, 0);
       this.persistRunProgress(true);
     }
-    if (this.menuPanel === "characters") {
-      this.previewAttackStyle = CLASS_ATTACK_ANIMATION[classId] ?? "amazonJab";
-      this.previewAttackSide = this.previewAttackSide === -1 ? 1 : -1;
-      if (this.previewModel && this.previewModelClass === classId) {
-        this.previewAttackTime = 0;
-        this.previewAttackPending = false;
-      } else {
-        this.previewAttackPending = true;
-        if (this.previewLoadingClass !== classId) this.loadPreviewModel();
-      }
-    }
+    this.refreshCharacterSelectPreview();
     if (this.activeTab === "menu" && this.menuPanel !== "characters") {
       this.loadMenuHeroModel();
     }
@@ -8804,9 +8177,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.menuHeroModel = undefined;
     this.menuHeroGearVisuals = [];
   }
-  /** Weapon and body armor named beneath the menu portrait. Helmet, shield and
-   *  off-hand gear are mounted on the 3D hero but would not fit the plaque line. */
-  get menuHeroLoadoutGear(): Array<{ slot: PaperdollSlot; label: string; item: D2InventoryItem; icon: string }> {
+get menuHeroLoadoutGear(): Array<{ slot: PaperdollSlot; label: string; item: D2InventoryItem; icon: string }> {
     const slots: PaperdollSlot[] = ["weapon", "body"];
     const gear: Array<{ slot: PaperdollSlot; label: string; item: D2InventoryItem; icon: string }> = [];
     for (const slot of slots) {
@@ -8815,17 +8186,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return gear;
   }
-  /** Class the menu swap controls would show next, used for their labels. */
-  menuHeroSwapClassName(direction: -1 | 1): string {
+menuHeroSwapClassName(direction: -1 | 1): string {
     const ids = this.classes.map((characterClass) => characterClass.id);
     if (!ids.length) return this.selectedClassName;
     const index = Math.max(0, ids.indexOf(this.selectedClass));
     const nextId = ids[(index + direction + ids.length) % ids.length];
     return this.classes.find((characterClass) => characterClass.id === nextId)?.name ?? this.selectedClassName;
   }
-  /** Rotate the hero card through the classes. selectClass keeps each class's own
-   *  pack, gold and worn gear, so Gheed and the portrait follow the selection. */
-  cycleMenuHeroClass(direction: -1 | 1): void {
+cycleMenuHeroClass(direction: -1 | 1): void {
     const ids = this.classes.map((characterClass) => characterClass.id);
     if (!ids.length) return;
     const index = Math.max(0, ids.indexOf(this.selectedClass));
@@ -9127,11 +8495,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       console.warn(`Could not load the ${modelClass} hero archive model`, error);
     });
   }
-  /**
-   * The loadout saved for one archive hero. Records written before loadouts were
-   * shared return an empty set, so those heroes keep the class's stock gear.
-   */
-  private archiveHeroLoadout(hero: D2LeaderboardEntry): Record<PaperdollSlot, D2InventoryItem | null> {
+private archiveHeroLoadout(hero: D2LeaderboardEntry): Record<PaperdollSlot, D2InventoryItem | null> {
     const loadout = createEmptyEquipment();
     if (!hero.equipped) return loadout;
     try {
@@ -9145,8 +8509,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return loadout;
   }
-  /** Hide the armour tiers the hero's body armour does not use. */
-  private applyLeaderboardHeroLoadout(model: THREE.Group, classId: string,
+private applyLeaderboardHeroLoadout(model: THREE.Group, classId: string,
                                       bodyItem: D2InventoryItem | null): void {
     const tier = bodyItem ? this.equippedArmorTier(bodyItem) : classId === "amazon" ? "light" : "medium";
     model.traverse((object) => {
@@ -9177,13 +8540,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (classId === "sorceress" && /pike|polearm|spear|staff/.test(name)) mesh.visible = false;
     });
   }
-  /**
-   * Put the class's starting weapon and off-hand in the archive hero's hands.
-   * The Amazon pike is modelled in her GLB, so it is left alone; every other
-   * class mounts the D2R held-item art that a live run uses for equipped gear.
-   * Returns whether the off hand now holds something.
-   */
-  /** Mount the hero's own weapon and shield, or the class kit when none was saved. */
+/** Mount the hero's own weapon and shield, or the class kit when none was saved. */
   private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
                                     loadout: Record<PaperdollSlot, D2InventoryItem | null>): boolean {
     const offHandSource = loadout.weapon && isTwoHandedWeapon(loadout.weapon, classId) ? null : loadout.shield;
@@ -9604,18 +8961,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private modelLoadRequest = 0;
   beltSlots: Array<{ kind: BeltPotionKind | null }> = Array.from({ length: 16 }, () => ({ kind: null }));
   beltExpanded = false;
-  /** Belt slot currently picked up for moving or throwing. */
-  heldBeltPotionSlot: number | null = null;
-  /** Mouse drag of a belt vial: its ghost follows the pointer until release. */
-  beltDrag: BeltDrag | null = null;
+heldBeltPotionSlot: number | null = null;
+beltDrag: BeltDrag | null = null;
   beltDragGhostX = 0;
   beltDragGhostY = 0;
   private mobileBeltPress?: MobileBeltPress;
   private suppressNextBeltClick = false;
-  /** Life still owed by drunk health potions; paid out by tickHealthPotionHeal. */
-  private potionHealRemaining = 0;
-  /** Mana still owed by drunk potions, spread over the time D2 gives them. */
-  private potionManaRemaining = 0;
+private potionHealRemaining = 0;
+private potionManaRemaining = 0;
   private potionManaDurationRemaining = 0;
   get beltRows(): number {
     return this.getBeltRows(this.equippedBelt);
@@ -9628,15 +8981,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.activeBottleSlot = Math.min(this.activeBottleSlot, this.beltRows * 4 - 1);
     this.packBeltSlots();
   }
-  /**
-   * Belt storage is column-major: one column per belt key, `row` 0 at the top of
-   * the column and `beltRows - 1` in the bottom row the player drinks from.
-   */
-  private beltSlotIndex(column: number, row: number): number {
+private beltSlotIndex(column: number, row: number): number {
     return column * this.beltRows + row;
   }
-  /** Push every potion down its column so the belt always fills bottom up. */
-  private packBeltSlots(): void {
+private packBeltSlots(): void {
     const rows = this.beltRows;
     for (let column = 0; column < 4; column += 1) {
       const kinds: Array<BeltPotionKind> = [];
@@ -9649,8 +8997,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
   }
-  /** Lowest empty slot: bottom row first, left to right, then the row above. */
-  private firstEmptyBeltSlot(): number {
+private firstEmptyBeltSlot(): number {
     for (let row = this.beltRows - 1; row >= 0; row -= 1) {
       for (let column = 0; column < 4; column += 1) {
         const index = this.beltSlotIndex(column, row);
@@ -9659,21 +9006,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return -1;
   }
-  /** Drop the potions above an emptied slot down one row, so the next bottle
-   *  sits in the bottom row and the same key press drinks it immediately. */
-  private compactBeltColumn(column: number, emptiedRow: number): void {
+private compactBeltColumn(column: number, emptiedRow: number): void {
     for (let row = emptiedRow; row > 0; row -= 1) {
       const above = this.beltSlots[this.beltSlotIndex(column, row - 1)]?.kind ?? null;
       this.beltSlots[this.beltSlotIndex(column, row)] = { kind: above };
     }
     this.beltSlots[this.beltSlotIndex(column, 0)] = { kind: null };
   }
-  /**
-   * Rebuild the column-major belt when the equipped belt's row count changes.
-   * Potions keep their column and are packed from the bottom up; anything that
-   * no longer fits is returned so the caller can put it on the ground.
-   */
-  private reflowBeltSlots(previousRows: number, nextRows: number): {
+private reflowBeltSlots(previousRows: number, nextRows: number): {
     slots: Array<{ kind: BeltPotionKind | null }>;
     overflow: Array<BeltPotionKind>;
   } {
@@ -9715,14 +9055,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         : item?.slot === "belt" ? 2
           : 1;
   }
-  /** Belt key (1-4) for a slot: one column per key, so the whole column shares it. */
-  beltKeyForSlot(slotIndex: number): number {
+beltKeyForSlot(slotIndex: number): number {
     return Math.floor(slotIndex / this.beltRows) + 1;
   }
   activeBottleSlot = 0;
   combatOrbsTime = 0;
-  /** Debounce for the "not enough mana" nudge so a held click cannot spam it. */
-  private lastNotEnoughManaAt = Number.NEGATIVE_INFINITY;
+private lastNotEnoughManaAt = Number.NEGATIVE_INFINITY;
   loadedClassTextures: Record<string, HTMLImageElement | null> = {};
   bodyImg: HTMLImageElement | null = null;
   headImg: HTMLImageElement | null = null;
@@ -9731,80 +9069,46 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   weaponImg: HTMLImageElement | null = null;
   textureLoadError = false;
   enemies: Enemy[] = [];
-  /** Incubating Sand Maggot eggs; they hatch into young after a short delay. */
-  maggotEggs: MaggotEgg[] = [];
+maggotEggs: MaggotEgg[] = [];
   chests: Chest[] = [];
   potionDrops: PotionDrop[] = [];
   goldDrops: GoldDrop[] = [];
-  /** Chest loot lying on the ground, picked up only when the hero walks onto it. */
-  itemDrops: ItemDrop[] = [];
-  /** Heroes the hub reports standing in this zone, drawn beside the player. */
-  coopPlayers: CoopPlayerView[] = [];
-  /** The hub's last authoritative spot for each neighbour; the draw walks to it. */
-  private coopPlayerTargets = new Map<string, { x: number; y: number }>();
+itemDrops: ItemDrop[] = [];
+coopPlayers: CoopPlayerView[] = [];
+private coopPlayerTargets = new Map<string, { x: number; y: number }>();
   private coopSubscription: Subscription | null = null;
-  /** The zone this hero currently shares, e.g. `A1:Cold Plains`. */
-  private coopZone: string | null = null;
-  /**
-   * Only the zone's host spawns monsters and rolls the loot on the floor. A
-   * hero is nobody's host until the hub says so: assuming the role makes a
-   * client whose join is still in flight simulate a zone it does not own, and
-   * its monsters then walk with its own camera instead of the shared frame.
-   */
-  private coopIsHost = false;
-  /** The touch attack button a finger is resting on, if any: that hand keeps
-   *  casting until the finger lifts, like a held mouse button. */
-  private mobileHeldAttackHand: "basic" | "secondary" | null = null;
+private coopZone: string | null = null;
+private coopIsHost = false;
+private mobileHeldAttackHand: "basic" | "secondary" | null = null;
   private coopSendAcc = 0;
   private coopSyncAcc = 0;
   private coopRosterAcc = 0;
-  /** When the session may be rejoined again, after a join that did not land. */
-  private coopJoinRetryAt = 0;
+private coopJoinRetryAt = 0;
   private coopNextMonsterId = 1;
-  /** One real character model per hero standing in this zone. */
-  private remoteHeroes = new Map<string, RemoteHero>();
-  /** One loaded, textured class model that every hero of that class clones. */
-  private remoteClassSources = new Map<string, Promise<THREE.Group | null>>();
-  /** When a class model that failed to load may be tried again. */
-  private remoteClassRetryAt = new Map<string, number>();
-  /** Class models whose load failure was already reported, so it is said once. */
-  private remoteClassFailuresReported = new Set<string>();
+private remoteHeroes = new Map<string, RemoteHero>();
+private remoteClassSources = new Map<string, Promise<THREE.Group | null>>();
+private remoteClassRetryAt = new Map<string, number>();
+private remoteClassFailuresReported = new Set<string>();
   private remoteHeroPending = new Set<string>();
-  /** When a neighbour's body that failed to build may be tried again. */
-  private remoteHeroRetryAt = new Map<string, number>();
-  /** The wait the next failed build for that neighbour doubles. */
-  private remoteHeroRetryDelay = new Map<string, number>();
-  /** Neighbours whose build failure was already reported, so it is said once. */
-  private remoteHeroFailuresReported = new Set<string>();
-  /** Neighbours' servants, keyed by owner and slot: drawn, never simulated. */
-  private remoteSummons = new Map<string, Enemy>();
+private remoteHeroRetryAt = new Map<string, number>();
+private remoteHeroRetryDelay = new Map<string, number>();
+private remoteHeroFailuresReported = new Set<string>();
+private remoteSummons = new Map<string, Enemy>();
   private remoteSummonMirrors = new Map<string, {
     x: number; y: number; hp: number; maxHp: number;
     animation: string; facingX: number; facingY: number; attack: number; at: number;
   }>();
-  /** Projectiles already weighed for the cast relay, so none is sent twice. */
-  private coopSentShots = new Set<AttackProjectile>();
-  /**
-   * The zone's last authoritative report on each monster. A guest replays the
-   * newest report and carries it forward with the velocity the previous report
-   * implies, so a monster stands where the server says it does on every screen
-   * instead of easing into place a few steps behind.
-   */
-  private coopMonsterMirror = new Map<number, {
+private coopSentShots = new Set<AttackProjectile>();
+private coopMonsterMirror = new Map<number, {
     fromX: number; fromY: number; toX: number; toY: number;
     vx: number; vy: number; interval: number; sampledAt: number;
     hp: number; maxHp: number;
     animation: string; facingX: number; facingY: number; attack: number;
   }>();
   private coopAnnouncedMonsters = new Set<number>();
-  /** Host: the next roster tick re-sends every living monster, not just new ones. */
-  private coopForceMonsterRoster = false;
+private coopForceMonsterRoster = false;
   private coopAnnouncedLoot = new Set<string>();
-  /**
-   * Ids for the potions and gold on the shared floor. The token keeps this
-   * session's ids apart from the ones a save still holds from an older run.
-   */
-  private readonly coopLootToken = Math.random().toString(36).slice(2, 8);
+private readonly coopLootToken = Math.random().toString(36).slice(2, 8);
   private coopLootSeq = 0;
   private readonly itemDropArt = new Map<string, HTMLImageElement>();
   private readonly itemDropAnimationArt = new Map<string, HTMLImageElement>();
@@ -9812,10 +9116,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private readonly itemDropTintPending = new Set<string>();
   private readonly tintedItemDropArt = new Map<string, HTMLCanvasElement>();
   hoveredEnemy: Enemy | null = null;
-  /** Name of the gold pile, potion or item under the cursor, drawn next to the pointer. */
-  hoveredGroundPickup: { text: string; x: number; y: number; height: number; radius: number; rarity?: string; source: GoldDrop | PotionDrop | ItemDrop } | null = null;
-  /** D2's ALT: every potion, pile of gold and item on the floor shows its name. */
-  altLootLabelsHeld = false;
+hoveredGroundPickup: { text: string; x: number; y: number; height: number; radius: number; rarity?: string; source: GoldDrop | PotionDrop | ItemDrop } | null = null;
+altLootLabelsHeld = false;
   openChestCount = 0;
   floatingTexts: FloatingText[] = [];
   private readonly enemyGridCellSize = 128;
@@ -9832,13 +9134,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private projectionCenterY = 250;
   private projectionWidth = 0;
   private simulationStep = 0;
-  /**
-   * Holy Freeze sampled once per simulation step. Enemy speed asks about the
-   * aura for every monster, and a packed fight is thousands of those a frame,
-   * so the rank, radius and slow are resolved once and read as plain fields.
-   * `-1` means the snapshot has not been taken for the current step.
-   */
-  private holyFreezeAuraStep = -1;
+private holyFreezeAuraStep = -1;
   private holyFreezeAuraRadius = 0;
   private holyFreezeAuraSlow = 1;
   private boneWallQueryStep = -1;
@@ -9861,8 +9157,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private arenaResizeObserver?: ResizeObserver;
   spawnAcc = 0;
   nextChestInterval = 8;
-  /** Gear drops since the last guaranteed socketed white base. */
-  private socketedBaseDropCounter = 0;
+private socketedBaseDropCounter = 0;
   chestTimer = 0;
   inventory: Array<D2InventoryItem | null> = [];
   inventoryGrid: InventoryGridCell[] = [];
@@ -9894,13 +9189,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   getEquipmentType(item: D2InventoryItem): EquipmentType {
     return getEquipmentType(item);
   }
-  /**
-   * D2's item data calls this dagger base "Kriss"; this game's catalogue
-   * spells it "Kris". The catalogue also has a plain "Staff" where D2 starts
-   * at "Short Staff". Resolve both aliases to the original cels so the items
-   * are not drawn with the generic sword fallback in the hand or on the floor.
-   */
-  private itemArtKey(item: D2InventoryItem): string {
+private itemArtKey(item: D2InventoryItem): string {
     const name = (item.baseName ?? item.name ?? "").trim().toLowerCase();
     if (name === "kris") return "kriss";
     if (name === "staff") return "short staff";
@@ -9918,12 +9207,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (type === "charm") return this.charmInventoryImage(item);
     return D2_ITEM_ART[this.itemArtKey(item)] ?? this.equipmentImagePath(type);
   }
-  /**
-   * D2's legacy `invchm` cel reads like a scroll. Use the HD D2R charm icons
-   * by size so small, large and grand charms all read as the correct talisman.
-   * Unique and set art is resolved before this method is reached.
-   */
-  private charmInventoryImage(item: D2InventoryItem): string {
+private charmInventoryImage(item: D2InventoryItem): string {
     const name = `${item.baseName ?? ""} ${item.name}`.toLowerCase();
     const { height } = this.itemSize(item);
     if (height >= 3 || /grand|sunder/.test(name)) return "assets/d2survivors/items/grand-charm.png";
@@ -9936,11 +9220,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   groundItemAnimation(item: D2InventoryItem): D2GroundItemAnimation | null {
     return D2_GROUND_ITEM_ANIMATIONS[this.itemArtKey(item)] ?? null;
   }
-  /**
-   * The flippy cel and named inventory cel for unique/set loot. Items whose
-   * catalogue entry reused the base cel have no separate colour to inherit.
-   */
-  private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath: string } | null {
+private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath: string } | null {
     if (item.rarity !== "unique" && item.rarity !== "set") return null;
     const name = this.itemArtKey(item);
     const groundPath = D2_GROUND_ITEM_ART[name];
@@ -10147,14 +9427,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.playGoldSound();
     this.persistRunProgress(true);
   }
-  /**
-   * Gheed's stand-in for the two socket quests: the player arms a tool, clicks
-   * the piece it should work on, and confirms before anything is spent.
-   */
-  questRewardMode: "imbue" | "socket" | null = null;
+questRewardMode: "imbue" | "socket" | null = null;
   questRewardConfirm: { mode: "imbue" | "socket"; item: D2InventoryItem } | null = null;
-  /** Arms or puts away one of the quest tools; the cursor changes with it. */
-  armQuestReward(mode: "imbue" | "socket"): void {
+armQuestReward(mode: "imbue" | "socket"): void {
     this.questRewardMode = this.questRewardMode === mode ? null : mode;
     this.questRewardConfirm = null;
     this.shopMessage = this.questRewardMode
@@ -10166,11 +9441,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.questRewardConfirm = null;
     this.shopMessage = "Gheed puts his tools away.";
   }
-  /**
-   * Takes a click on an owned item while a tool is armed and opens the
-   * confirmation. Returns true when the click belonged to the tool.
-   */
-  private claimQuestRewardTarget(item: D2InventoryItem | null): boolean {
+private claimQuestRewardTarget(item: D2InventoryItem | null): boolean {
     const mode = this.questRewardMode;
     if (!mode) return false;
     if (!item) return true;
@@ -10191,15 +9462,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.closeItemPreview();
     return true;
   }
-  /** The question the confirmation asks, cost included. */
-  get questRewardConfirmText(): string {
+get questRewardConfirmText(): string {
     const pending = this.questRewardConfirm;
     if (!pending) return "";
     const cost = pending.mode === "imbue" ? this.imbueCost : this.socketQuestCost(pending.item);
     return `Are you sure you want to ${pending.mode} ${pending.item.name} for ${cost} gold?`;
   }
-  /** Runs the armed quest reward once the player answers the confirmation. */
-  confirmQuestReward(): void {
+confirmQuestReward(): void {
     const pending = this.questRewardConfirm;
     if (!pending) return;
     this.questRewardConfirm = null;
@@ -10207,17 +9476,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (pending.mode === "imbue") this.imbueItem(pending.item);
     else this.buySocketQuest(pending.item);
   }
-  /**
-   * What Gheed pays for an item shown beside his stock, or 0 when it is not the
-   * player's to sell. The shop's inventory panel sells straight from the pack,
-   * so the preview needs the same number the in-game window quotes.
-   */
-  shopHoverSellValue(item: D2InventoryItem): number {
+shopHoverSellValue(item: D2InventoryItem): number {
     const forSale = this.shopItemsForSale.some((entry) => entry.item.id === item.id);
     return forSale ? this.getItemSellValue(item) : 0;
   }
-  /** Sell the item under the cursor without leaving Gheed's pack view. */
-  sellHoveredShopItem(): void {
+sellHoveredShopItem(): void {
     const item = this.hoveredItem;
     if (!item) return;
     const entry = this.shopItemsForSale.find((candidate) => candidate.item.id === item.id);
@@ -10228,29 +9491,21 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.sellShopItem(entry);
     this.closeItemPreview();
   }
-  /** The item level the socket work is judged at: the area being played. */
-  private socketQuestItemLevel(): number {
+private socketQuestItemLevel(): number {
     return this.currentArea?.level ?? this.playerLevel;
   }
-  /**
-   * Bases the master socket table does not list (the game's own made-up bases)
-   * keep the family allowance trimmed by item level: 1-29 can take two, 30-59
-   * four, and from 60 the family's own maximum.
-   */
-  private socketQuestLevelCap(capacity: number): number {
+private socketQuestLevelCap(capacity: number): number {
     const itemLevel = this.socketQuestItemLevel();
     return itemLevel >= 60 ? capacity : itemLevel >= 30 ? Math.min(capacity, 4) : Math.min(capacity, 2);
   }
-  /** Sockets the quest reward would give, or 0 when the item cannot take any. */
-  socketQuestCapacity(item: D2InventoryItem | null): number {
+socketQuestCapacity(item: D2InventoryItem | null): number {
     if (!item || (item.sockets ?? 0) > 0 || this.isSocketable(item)) return 0;
     const tableCapacity = socketCapacityForBase(item.baseName ?? item.name, this.socketQuestItemLevel());
     if (tableCapacity) return tableCapacity;
     const kind = runewordBaseKind(item);
     return kind ? this.socketQuestLevelCap(runewordSocketCapacity(kind)) : 0;
   }
-  /** Larzuk's rarity rule, spelled out for the shop panel. */
-  socketQuestSummary(item: D2InventoryItem | null): string {
+socketQuestSummary(item: D2InventoryItem | null): string {
     if (!item) return "Choose an item from your pack, stash or worn gear.";
     if ((item.sockets ?? 0) > 0) return `It already has ${item.sockets} socket${item.sockets === 1 ? "" : "s"}.`;
     const capacity = this.socketQuestCapacity(item);
@@ -10276,22 +9531,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (item.rarity === "magic") return capacity >= 2 && Math.random() < 0.5 ? 2 : 1;
     return 1;
   }
-  /** What Gheed charges for Charsi's one-per-difficulty favour. */
-  get imbueCost(): number {
+get imbueCost(): number {
     return 7000;
   }
-  /**
-   * Charsi's quest reward: a low-quality, normal or superior weapon or armour
-   * with no sockets becomes a rare of the same base. Magic, rare, set, unique
-   * and crafted items, socketed gear, jewellery and charms are all ineligible.
-   */
-  imbueEligible(item: D2InventoryItem | null): boolean {
+imbueEligible(item: D2InventoryItem | null): boolean {
     if (!item || item.rarity !== "normal" || (item.sockets ?? 0) > 0) return false;
     if (this.isSocketable(item)) return false;
     return IMBUE_ELIGIBLE_TYPES.includes(getEquipmentType(item));
   }
-  /** D2 always rolls an imbued item at character level + 4, wherever it dropped. */
-  get imbueItemLevel(): number {
+get imbueItemLevel(): number {
     return Math.max(1, this.playerLevel) + 4;
   }
   imbueItem(item: D2InventoryItem): void {
@@ -10661,11 +9909,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       affixes,
     });
   }
-  /**
-   * Gems and jewels are socketables: they have no paperdoll slot, they never
-   * count while carried, and their magic only applies once set in a socket.
-   */
-  isSocketable(item: D2InventoryItem | null | undefined): boolean {
+isSocketable(item: D2InventoryItem | null | undefined): boolean {
     if (!item) return false;
     const type = getEquipmentType(item);
     return type === "gem" || type === "jewel" || type === "rune";
@@ -10673,33 +9917,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   socketedCount(item: D2InventoryItem | null | undefined): number {
     return item?.socketed?.length ?? 0;
   }
-  /**
-   * A socketed item's art shows its holes while the item is hovered. The cel
-   * files are unpunched, so the holes are drawn over the icon: D2 stacks them
-   * across the face of a wide item, and runs them down the long axis of a
-   * one-cell-wide base. Only the centres are percentages of the slot box; every
-   * hole is the same fixed size (CSS `--d2s-socket-hole`), so a socket on a dirk
-   * is as big as a socket on a body armour.
-   */
-  socketHoles(item: D2InventoryItem | null | undefined): D2SocketHole[] {
+socketHoles(item: D2InventoryItem | null | undefined): D2SocketHole[] {
     const sockets = Math.max(0, Math.min(6, Math.floor(item?.sockets ?? 0)));
     const layouts = item && this.itemSize(item).width < 2 ? SOCKET_HOLE_COLUMN_LAYOUTS : SOCKET_HOLE_LAYOUTS;
     return layouts[sockets] ?? [];
   }
-  /** "Ral + Tir + Tal + Sol": the runes a completed runeword was spelled with. */
-  socketedRuneNames(item: D2InventoryItem | null | undefined): string {
+socketedRuneNames(item: D2InventoryItem | null | undefined): string {
     return (item?.socketed ?? []).map((content) => content.name).join(" + ");
   }
-  /**
-   * The cel of the socketable set into hole `index`, or null while that hole is
-   * still open. Holes fill in the order they were socketed, so index is the
-   * same order the tooltip lists them in.
-   */
-  socketedArt(item: D2InventoryItem | null | undefined, index: number): string | null {
+socketedArt(item: D2InventoryItem | null | undefined, index: number): string | null {
     return item?.socketed?.[index]?.art ?? null;
   }
-  /** Tooltip kicker. D2 names the socketables by type, gear by rarity and slot. */
-  /** The weapon in hand, its family and whether it fills one hand or both. */
+/** The weapon in hand, its family and whether it fills one hand or both. */
   get equippedWeaponSummary(): string {
     const weapon = this.equipment.weapon;
     if (!weapon) return "Empty";
@@ -10709,8 +9938,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ? `${weapon.name} · ${family} · ${hands}`
       : `${weapon.name} · ${hands}`;
   }
-  /** Whatever fills the off hand: a shield, a class head, or a second weapon. */
-  get equippedOffhandSummary(): string {
+get equippedOffhandSummary(): string {
     const item = this.equipment.shield;
     if (!item) return "Empty";
     const family = weaponTypeOf(item);
@@ -10729,9 +9957,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const slot = family ?? (item.slot === "weapon" ? "Weapon" : item.slot === "belt" ? "Belt" : item.slot === "charm" ? "Charm" : "Armor");
     return `${item.rarity} ${slot}`;
   }
-  /** D2 host rule: weapons read a gem's weapon rows, shields its shield rows,
-   *  and helms, body armor, gloves, boots and belts its helm rows. */
-  private socketHostKind(item: D2InventoryItem): "weapon" | "helm" | "shield" {
+private socketHostKind(item: D2InventoryItem): "weapon" | "helm" | "shield" {
     const type = getEquipmentType(item);
     if (item.slot === "weapon" || type === "wand" || type === "claw" || type === "orb") return "weapon";
     if (type === "shield" || type === "paladinShield" || type === "necromancerHead") return "shield";
@@ -10770,14 +9996,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.tryFormRuneword(host);
     return true;
   }
-  /**
-   * A runeword forms the moment its last socket is filled, and only then. The
-   * base has to be a plain white socketed item (D2 never lets a magic or rare
-   * base carry a word), every socket has to hold a rune - one gem or jewel
-   * anywhere in the item breaks the word - the runes have to match the word's
-   * order exactly, and the base has to be one of the families it allows.
-   */
-  private tryFormRuneword(host: D2InventoryItem): string | null {
+private tryFormRuneword(host: D2InventoryItem): string | null {
     if (host.runeword || !host.sockets || host.rarity !== "normal") return null;
     const contents = host.socketed ?? [];
     if (contents.length !== host.sockets) return null;
@@ -10805,8 +10024,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     host.stats = stats;
   }
-  /** Sets the pack's gem or jewel into `host`; the socket is spent for good. */
-  socketInventoryItem(socketableIndex: number, host: D2InventoryItem | null | undefined): boolean {
+socketInventoryItem(socketableIndex: number, host: D2InventoryItem | null | undefined): boolean {
     const socketable = this.inventory[socketableIndex] ?? null;
     if (!socketable || !this.isSocketable(socketable)) return false;
     if (!host) {
@@ -10835,12 +10053,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.persistRunProgress(true);
     return true;
   }
-  /**
-   * A picked-up gem, jewel or rune goes into the clicked item's first open
-   * socket, the way D2 lets you place a carried socketable. Returns false when
-   * the click is an ordinary equip or select, so the caller keeps its own rules.
-   */
-  private socketSelectedInto(host: D2InventoryItem | null | undefined, event?: Event): boolean {
+private socketSelectedInto(host: D2InventoryItem | null | undefined, event?: Event): boolean {
     const socketable = this.selectedItem;
     if (!host || !socketable || socketable.id === host.id) return false;
     if (!this.isSocketable(socketable) || this.isSocketable(host)) return false;
@@ -10857,15 +10070,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     event?.preventDefault();
     return this.socketInventoryItem(socketableIndex, host);
   }
-  /** Why a carried gem stayed in the pack, in the words of the socket reward. */
-  private socketRefusalReason(host: D2InventoryItem): string {
+private socketRefusalReason(host: D2InventoryItem): string {
     const drilled = host.rarity === "normal"
       ? "its allowance of sockets"
       : "one socket";
     return `${host.name} has no sockets. Gheed's socket reward can drill ${drilled} into it.`;
   }
-  /** Drops hand out a socketable now and then instead of another piece of gear. */
-  private rollSocketableDrop(itemLevel: number): D2InventoryItem | null {
+private rollSocketableDrop(itemLevel: number): D2InventoryItem | null {
     const roll = Math.random();
     if (roll < 0.03) return this.createJewelItem(itemLevel);
     if (roll < 0.09) return this.createGemItem(itemLevel);
@@ -10913,14 +10124,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ],
     };
   }
-  /**
-   * Diablo II jewels roll from their own prefix and suffix tables, never from
-   * the host item, and they keep those mods in whatever socket they land in.
-   * A magic jewel carries one prefix and one suffix at most (so one or two
-   * properties); a rare jewel is the only jewel that reaches four. The six jewel
-   * cels are handed out at random and say nothing about the mods.
-   */
-  private createJewelItem(itemLevel: number): D2InventoryItem {
+private createJewelItem(itemLevel: number): D2InventoryItem {
     const baseName = Math.random() < 0.15 ? "Colossal Jewel" : "Jewel";
     const rare = Math.random() < 0.12;
     const socketable = { name: baseName, slot: "charm" as const, equipmentType: "jewel" as const };
@@ -10978,8 +10182,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       affixes,
     };
   }
-  /** Class staffmod family for a base type; shrunken heads count as wands. */
-  private staffmodConfigForBase(equipmentType?: EquipmentType): ClassStaffmodConfig | undefined {
+private staffmodConfigForBase(equipmentType?: EquipmentType): ClassStaffmodConfig | undefined {
     return equipmentType === "wand" || equipmentType === "necromancerHead" ? STAFFMOD_CONFIGS.necromancer
       : equipmentType === "orb" ? STAFFMOD_CONFIGS.sorceress
         : equipmentType === "druidPelt" ? STAFFMOD_CONFIGS.druid
@@ -10988,12 +10191,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private rollWandSkillAffix(itemLevel: number): { stats: D2ItemStats; affix: string } {
     return this.rollClassSkillAffix(STAFFMOD_CONFIGS.necromancer, itemLevel);
   }
-  /**
-   * A Necromancer shrunken head rolls the same three staffmod shapes as a wand,
-   * but at the voodoo-head strengths Diablo II uses: +1-3 to one skill, +1-2 to
-   * one of the three skill trees, or +1-2 to all Necromancer skills.
-   */
-  private rollNecromancerHeadSkillAffix(itemLevel: number): { stats: D2ItemStats; affix: string } {
+private rollNecromancerHeadSkillAffix(itemLevel: number): { stats: D2ItemStats; affix: string } {
     return this.rollClassSkillAffix(STAFFMOD_CONFIGS.necromancer, itemLevel, {
       skillMax: 3, treeMax: 2, classMax: 2,
     });
@@ -11004,8 +10202,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private rollDruidPeltSkillAffix(itemLevel: number): { stats: D2ItemStats; affix: string } {
     return this.rollClassSkillAffix(STAFFMOD_CONFIGS.druid, itemLevel);
   }
-  /** Paladin-only shields use the same three staffmod shapes as wands. */
-  private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; affix: string } {
+private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; affix: string } {
     return this.rollClassSkillAffix(STAFFMOD_CONFIGS.paladin, itemLevel);
   }
   private rollClassSkillAffix(
@@ -11083,7 +10280,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       && !this.skillTreeOpen && !(this.actTransitionReady && !this.actPortalOpen) && !this.campaignVictory) {
       const tapped = this.groundPickupAt(event.clientX, event.clientY);
       if (tapped) {
-        this.collectGroundDrop(tapped.source);
+        this.approachGroundDrop(tapped.source);
         this.draw();
         event.preventDefault();
         return;
@@ -11122,7 +10319,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (pickup || enemy) this.cancelAttackAnimation();
       if (pickup) {
         this.clearClickMoveCommands();
-        this.clickLootTarget = { radius: pickup.radius, source: pickup.source };
+        this.clickLootTarget = { radius: this.groundPickupReach(), source: pickup.source };
       } else {
         this.clearClickMoveCommands();
         this.heldAttackTarget = enemy ? { enemy, hand: "basic" } : null;
@@ -11235,23 +10432,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.updateJoystickDirection(event);
     event.preventDefault();
   }
-  /**
-   * The game's right click is its own: over an item it equips, sockets or
-   * selects, and the item window that opens sits right under the pointer. None
-   * of that should bring up the browser's page menu, so the whole panel swallows
-   * it — except in the text fields, where the paste menu is still useful.
-   */
-  onGameContextMenu(event: MouseEvent): void {
+onGameContextMenu(event: MouseEvent): void {
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
     event.preventDefault();
   }
-  /**
-   * Right-click on the battlefield: D2 casts the skill in the left slot — here the
-   * assigned basic-attack spell, or the weapon attack — at the cursor. The press
-   * never moves the hero, and a monster under the cursor takes the blow.
-   */
-  onArenaContextMenu(event: MouseEvent): void {
+onArenaContextMenu(event: MouseEvent): void {
     const pressed = event.target instanceof Element ? event.target : null;
     if (!pressed?.classList.contains("d2s-arena")) return;
     event.preventDefault();
@@ -11349,8 +10535,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.hoveredEnemy = closest;
   }
-  /** Names the gold pile or potion lying under the cursor, like the original game. */
-  private updateHoveredGroundPickup(event: PointerEvent): void {
+private updateHoveredGroundPickup(event: PointerEvent): void {
     const canvas = this.arenaRef?.nativeElement;
     const wrap = canvas?.parentElement;
     const rect = canvas?.getBoundingClientRect();
@@ -11370,14 +10555,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.hoveredGroundPickup = { text: closest.text, x: 0, y: 0, height: closest.height, radius: closest.radius, source, ...(rarity ? { rarity } : {}) };
     this.layoutHoveredGroundPickup();
   }
-  /**
-   * Pins the hovered floor name over its drop. The label lives in arena pixels
-   * while the drop lives in world units, so a scrolling camera moves the drop
-   * out from under a name that was only placed when the pointer moved. This runs
-   * every frame the hover is up, and leaves the name alone when it is already
-   * where it belongs.
-   */
-  private layoutHoveredGroundPickup(): void {
+private layoutHoveredGroundPickup(): void {
     const pickup = this.hoveredGroundPickup;
     if (!pickup) return;
     const canvas = this.arenaRef?.nativeElement;
@@ -11398,12 +10576,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (x === pickup.x && y === pickup.y) return;
     this.hoveredGroundPickup = { ...pickup, x, y };
   }
-  /**
-   * The drop under a point on the battlefield, measured against its drawn art.
-   * The drops are only 25-70 screen pixels tall, so the hit box carries a little
-   * slack; without it a tap or a hover has to land almost exactly on the cel.
-   */
-  private groundPickupAt(
+private groundPickupAt(
     clientX: number,
     clientY: number,
   ): { width: number; height: number; x: number; y: number; radius: number; text: string; source: GoldDrop | PotionDrop | ItemDrop } | null {
@@ -11443,23 +10616,36 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return closest;
   }
-  /**
-   * The floor name is the grab handle: clicking it takes the drop it names. This
-   * is the only way something leaves the floor on its own, since walking over
-   * loot no longer sweeps it up.
-   */
-  grabHoveredGroundPickup(event?: Event): void {
+grabHoveredGroundPickup(event?: Event): void {
     event?.preventDefault();
     event?.stopPropagation();
     const source = this.hoveredGroundPickup?.source ?? null;
     this.hoveredGroundPickup = null;
     if (!source || !this.runActive || this.activeTab !== "run" || this.menuOwnsScreen) return;
-    if (!this.groundPickupAlive(source)) return;
-    this.collectGroundDrop(source);
+    this.approachGroundDrop(source);
     this.draw();
   }
-  /** Takes one floor drop: gold to the purse, a potion to the belt, a piece of gear to the pack. */
-  private collectGroundDrop(source: GoldDrop | PotionDrop | ItemDrop): void {
+  /** How close the hero must stand before a floor drop comes off the ground. */
+  private groundPickupReach(): number {
+    return this.groundPickupRadius(GROUND_PICKUP_REACH);
+  }
+  /** Clicking or tapping a drop takes it in reach, and walks to it when not. */
+  private approachGroundDrop(source: GoldDrop | PotionDrop | ItemDrop): void {
+    if (!this.groundPickupAlive(source)) return;
+    const dx = source.x - this.playerX;
+    const dy = source.y - this.playerY;
+    const distance = Math.hypot(dx, dy) || 1;
+    const reach = this.groundPickupReach();
+    if (distance <= reach) {
+      this.collectGroundDrop(source);
+      return;
+    }
+    this.clearClickMoveCommands();
+    this.clickLootTarget = { radius: reach, source };
+    this.playerFacingX = dx / distance;
+    this.playerFacingY = dy / distance;
+  }
+private collectGroundDrop(source: GoldDrop | PotionDrop | ItemDrop): void {
     if ((this.goldDrops as unknown[]).includes(source)) this.collectGroundGold(source as GoldDrop);
     else if ((this.potionDrops as unknown[]).includes(source)) this.collectGroundPotion(source as PotionDrop);
     else if ((this.itemDrops as unknown[]).includes(source)) this.collectGroundItem(source as ItemDrop);
@@ -11494,8 +10680,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.playGoldSound();
     this.persistRunProgress(true);
   }
-  /** A neighbour picked up a pile in this area, so this hero was paid its cut. */
-  private applySharedGold(amount: number): void {
+private applySharedGold(amount: number): void {
     if (!(amount > 0)) return;
     this.playerGold = Math.min(1_000_000_000, this.playerGold + amount);
     this.sanctuaryGold = Math.min(1_000_000_000, this.sanctuaryGold + amount);
@@ -11514,6 +10699,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     drop.collected = true;
     if (!this.coopIsHost && this.coopZone && drop.coopId) this.coopService.lootTaken(this.coopZone, drop.coopId);
     this.floatingTexts.push({ x: drop.x, y: drop.y - 18, text: `${drop.kind.toUpperCase()} POTION`, color: this.potionColor(drop.kind), life: 2 });
+    this.persistRunProgress(true);
   }
   private collectGroundItem(drop: ItemDrop): void {
     if (!this.addInventoryItem(drop.item)) {
@@ -11537,14 +10723,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     });
     this.persistRunProgress(true);
   }
-  /**
-   * Both portals are battlefield actors, so their tooltip is driven by the
-   * pointer like a monster's: the sprite's own drawn frame is the hit area (it
-   * is laid down from the exported cel's ground anchor, which is the same box
-   * drawPortal() uses), and hovering one names where it leads — the red portal
-   * to the next act, the blue one to the area the act clock has unlocked.
-   */
-  private updateHoveredPortal(event: PointerEvent): void {
+private updateHoveredPortal(event: PointerEvent): void {
     const canvas = this.arenaRef?.nativeElement;
     const rect = canvas?.getBoundingClientRect();
     if ((!this.actPortalOpen && !this.zonePortalOpen)
@@ -11595,11 +10774,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const y = Math.min(Math.max(30, event.clientY - rect.top + 22), Math.max(30, wrapRect.height - 46));
     this.hoveredPortal = { title: hovered.title, lines: hovered.lines, x, y, tone: hovered.tone };
   }
-  /**
-   * The drawn box of a portal's current frame, in canvas pixels: the sprite is
-   * laid down from its ground anchor, which is the same box drawPortal() uses.
-   */
-  private portalArtBox(
+private portalArtBox(
     x: number,
     y: number,
     art: PortalArt,
@@ -11613,13 +10788,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       height: art.frameHeight * scale,
     };
   }
-  /**
-   * A click on a portal is a walk order to the portal itself. Aiming at the
-   * painted frame instead of its ground point would stop the hero a step short,
-   * so the click is retargeted to the middle of the doorway; the entry check in
-   * the game loop then carries them through the moment they arrive.
-   */
-  private clickedPortalPoint(event: PointerEvent): { x: number; y: number; tone: "act" | "zone" } | null {
+private clickedPortalPoint(event: PointerEvent): { x: number; y: number; tone: "act" | "zone" } | null {
     const canvas = this.arenaRef?.nativeElement;
     const rect = canvas?.getBoundingClientRect?.();
     if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return null;
@@ -11641,14 +10810,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return null;
   }
-  /**
-   * True when the hero belongs inside this door. Walking into it is the normal
-   * way through. A door the player clicked also lets them through once the walk
-   * has run out: a portal can stand right beside the hero with a pillar or a
-   * wall stub between them, and the route then ends outside the entry radius
-   * with no way to close the last stretch on foot.
-   */
-  private withinPortalEntry(portalX: number, portalY: number, tone: "act" | "zone"): boolean {
+private withinPortalEntry(portalX: number, portalY: number, tone: "act" | "zone"): boolean {
     const distance = Math.hypot(this.playerX - portalX, this.playerY - portalY);
     if (distance <= PORTAL_ENTRY_RADIUS) return true;
     return this.clickedPortalTone === tone
@@ -11656,13 +10818,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       && !this.clickGroundTarget
       && !this.isPlayerMoving;
   }
-  /**
-   * Every potion, pile of gold and item lying on the floor, named where it lies.
-   * Holding ALT shows this list instead of only the drop under the cursor, which
-   * is how Diablo II lets a player read the floor without sweeping the mouse
-   * over each piece.
-   */
-  get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string }> {
+get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string }> {
     if (this.menuOwnsScreen) return [];
     if (!this.altLootLabelsHeld || !this.runActive || this.activeTab !== "run") return [];
     const canvas = this.arenaRef?.nativeElement;
@@ -11695,38 +10851,25 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return labels;
   }
-  /**
-   * Where the open red portal leads, worded once so the HUD hint and the portal's
-   * own tooltip always name the same act. The campaign's last act ends the run.
-   */
-  get actPortalLead(): string {
+get actPortalLead(): string {
     const nextAct = CAMPAIGN_ACTS[this.currentAct];
     return nextAct ? `journey to Act ${this.currentAct + 1} — ${nextAct.name}` : "finish the campaign";
   }
-  /**
-   * Where the open blue portal leads, worded like the red portal's lead so the
-   * two tooltips read alike. The index is clamped the way crossZonePortal()
-   * clamps it, so the door can never promise an area it would not carry the
-   * hero into.
-   */
-  get zonePortalLead(): string {
+get zonePortalLead(): string {
     const areas = this.currentActDetails.areas;
     const target = Math.max(0, Math.min((areas?.length ?? 1) - 1, this.zonePortalAreaIndex));
     const area = areas?.[target];
     return area ? `journey on to ${area.name} — level ${area.level}` : "the next area";
   }
-  /** Esc, the inventory or the skill tree, over the arena. */
-  private get menuOwnsScreen(): boolean {
+private get menuOwnsScreen(): boolean {
     return this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen;
   }
-  /** Whether a ground drop is still present in one of the arena loot lists. */
-  private groundPickupAlive(source: GoldDrop | PotionDrop | ItemDrop): boolean {
+private groundPickupAlive(source: GoldDrop | PotionDrop | ItemDrop): boolean {
     return (this.goldDrops as Array<GoldDrop | PotionDrop | ItemDrop>).includes(source)
       || (this.potionDrops as Array<GoldDrop | PotionDrop | ItemDrop>).includes(source)
       || (this.itemDrops as Array<GoldDrop | PotionDrop | ItemDrop>).includes(source);
   }
-  /** Picked up drops vanish from the arena; clear the label with them. */
-  private pruneHoveredGroundPickup(): void {
+private pruneHoveredGroundPickup(): void {
     const source: GoldDrop | PotionDrop | ItemDrop | null = this.hoveredGroundPickup?.source ?? null;
     if (!source) return;
     if (!this.groundPickupAlive(source)) this.hoveredGroundPickup = null;
@@ -11755,25 +10898,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.keysDown.delete("s");
     this.keysDown.delete("d");
   }
-  /**
-   * A right click casts only while its button is down. Once the button comes
-   * up the named order ends with it, so the right hand stops instead of
-   * repeating the skill at a monster the player clicked once.
-   */
-  private endHeldSecondaryOrder(): void {
+private endHeldSecondaryOrder(): void {
     const command = this.heldAttackTarget;
     if (!command || command.hand !== "secondary") return;
     this.heldAttackTarget = null;
     if (this.clickMoveTarget === command.enemy) this.clickMoveTarget = null;
   }
-  /**
-   * A left click is one attack, not a standing order. Releasing the button ends
-   * the target once the swing it was owed has landed; if it has not swung yet
-   * (the hero is still walking in, or the hand is recovering) the order is kept
-   * for exactly that one swing and drops itself afterwards. Holding the button
-   * still swings until it comes up, because the order lives while it is down.
-   */
-  private endHeldBasicOrder(): void {
+private endHeldBasicOrder(): void {
     const command = this.heldAttackTarget;
     if (!command || command.hand !== "basic") return;
     if (command.swung) {
@@ -11855,6 +10986,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.beginHealthPotionHeal();
       slot.kind = null;
       this.combatOrbsTime = 2.5;
+      this.persistRunProgress(true);
     } else if (slot.kind === "health") {
       this.speakHeroVoice("cant", false);
       return;
@@ -11879,8 +11011,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.activeBottleSlot = slotIndex;
     this.arenaRef?.nativeElement.focus();
   }
-  /** Left-click picks a potion up; a second click moves it or throws it. */
-  onBeltSlotClick(slotIndex: number): void {
+onBeltSlotClick(slotIndex: number): void {
     if (this.suppressNextBeltClick) {
       this.suppressNextBeltClick = false;
       return;
@@ -11896,20 +11027,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.moveBeltPotion(this.heldBeltPotionSlot, slotIndex);
   }
-  /** Right-click consumes the potion immediately. */
-  onBeltSlotContextMenu(slotIndex: number, event: MouseEvent): void {
+onBeltSlotContextMenu(slotIndex: number, event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
     this.heldBeltPotionSlot = null;
     this.selectBottle(slotIndex);
     this.drinkBeltPotion(slotIndex);
   }
-  /**
-   * Touch long-press picks a potion up; a normal tap still clicks it. With a
-   * mouse the vial itself is dragged: the ghost follows the pointer until the
-   * player releases it over another belt slot or the arena floor.
-   */
-  onBeltSlotPointerDown(slotIndex: number, event: PointerEvent): void {
+onBeltSlotPointerDown(slotIndex: number, event: PointerEvent): void {
     const kind = this.beltSlots[slotIndex]?.kind;
     if (!kind) return;
     if (event.pointerType !== "touch") {
@@ -11990,16 +11115,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!press || press.pointerId !== event.pointerId) return;
     this.clearMobileBeltPress();
   }
-  /** The pointerup after a real drag must not also count as a belt click. */
-  private suppressNextBeltClickOnce(): void {
+private suppressNextBeltClickOnce(): void {
     this.suppressNextBeltClick = true;
     window.setTimeout(() => { this.suppressNextBeltClick = false; }, 400);
   }
   private clearBeltDrag(): void {
     this.beltDrag = null;
   }
-  /** Finish a mouse drag: another belt slot swaps, open floor drops the vial nearby. */
-  private dropBeltDrag(drag: BeltDrag, clientX: number, clientY: number): void {
+private dropBeltDrag(drag: BeltDrag, clientX: number, clientY: number): void {
     if (this.beltSlots[drag.slotIndex]?.kind !== drag.kind) return;
     const element = typeof document.elementFromPoint === "function"
       ? document.elementFromPoint(clientX, clientY)
@@ -12055,8 +11178,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 28, text: "POTION THROWN", color: "#d9c3a1", life: 0.9 });
     this.persistRunProgress(true);
   }
-  /** Screen coordinates to the arena's square world plane. */
-  private arenaWorldPointAt(clientX: number, clientY: number): { x: number; y: number } | null {
+private arenaWorldPointAt(clientX: number, clientY: number): { x: number; y: number } | null {
     const canvas = this.arenaRef?.nativeElement;
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
@@ -12072,8 +11194,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       y: this.arenaH / 2 + (diagonalY - diagonalX) / 2 / this.worldZoom,
     };
   }
-  /** A held belt potion is thrown toward the arena click, within melee reach. */
-  private throwHeldBeltPotionAt(event: PointerEvent): void {
+private throwHeldBeltPotionAt(event: PointerEvent): void {
     const slotIndex = this.heldBeltPotionSlot;
     if (slotIndex === null) return;
     const world = this.arenaWorldPointAt(event.clientX, event.clientY);
@@ -12083,10 +11204,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.throwBeltPotion(slotIndex, world.x, world.y);
   }
-  /** Queues a health potion's 400 life. Repeated potions stack their remaining
-   *  life, which then trickles in at HEALTH_POTION_HEAL_RATE, so two bottles
-   *  heal twice as much over twice as long. */
-  private beginHealthPotionHeal(): void {
+private beginHealthPotionHeal(): void {
     this.potionHealRemaining += HEALTH_POTION_HEAL;
     this.persistRunProgress(true);
   }
@@ -12102,8 +11220,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + healed);
     this.potionHealRemaining = Math.max(0, this.potionHealRemaining - HEALTH_POTION_HEAL_RATE * dt / 1000);
   }
-  /** The guidebook's odds of a potion crit, from the character's Energy. */
-  get manaPotionCritChancePercent(): number {
+get manaPotionCritChancePercent(): number {
     const energy = Math.max(0, this.attributeEnergy);
     if (energy <= 0) return 0;
     if (energy > 200) return 100 * (energy - 101) / energy;
@@ -12111,8 +11228,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ? (energy - 2) / 4
       : (energy - 1) * (energy - 1) / (energy * 4);
   }
-  /** Queues a blue potion's class pool, doubled on an Energy critical. */
-  private beginManaPotionRestore(): void {
+private beginManaPotionRestore(): void {
     const amount = MANA_POTION_RESTORE_BY_CLASS[this.selectedClass] ?? MANA_POTION_RESTORE_BY_CLASS["amazon"];
     const critical = Math.random() * 100 < this.manaPotionCritChancePercent;
     this.potionManaRemaining += critical ? amount * 2 : amount;
@@ -12151,12 +11267,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.playerPoisonTickRemaining = 0;
     this.playerPoisonDamagePerTick = 0;
   }
-  /**
-   * Sand Maggot goo is poison, not an instant hit: the impact hurts once and
-   * then the venom keeps ticking. A stronger or fresher spit refreshes the
-   * duration and keeps the highest per-tick damage.
-   */
-  private applyPlayerPoison(
+private applyPlayerPoison(
     source?: Enemy,
     duration = SAND_MAGGOT_POISON_DURATION,
     damageFraction = SAND_MAGGOT_POISON_DAMAGE_FRACTION,
@@ -12214,8 +11325,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   onGlobalMovementKeyUp(event: KeyboardEvent): void {
     this.releaseMovementKey(event);
   }
-  /** Some keyup events (IME, synthetic, or unbound virtual keys) carry no `key`. */
-  private releaseMovementKey(event: KeyboardEvent): void {
+private releaseMovementKey(event: KeyboardEvent): void {
     const key = event.key?.toLowerCase();
     if (key) this.keysDown.delete(key);
     if (key === "e") {
@@ -12349,12 +11459,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.leaderboardRefreshTimer = window.setInterval(() => void this.refreshLeaderboard(), 15000);
     this.lobbyRefreshTimer = window.setInterval(() => void this.refreshLobbyHistory(), 5000);
   }
-  /**
-   * The custom cursor tracks the pointer from the capture phase: panels such as
-   * the skill sockets own their own hover handlers, and the pointer must keep
-   * drawing over them instead of freezing at the last spot outside the panel.
-   */
-  private d2CursorPointerMoveHandler?: (event: PointerEvent) => void;
+private d2CursorPointerMoveHandler?: (event: PointerEvent) => void;
   private d2CursorMouseMoveHandler?: (event: MouseEvent) => void;
   private d2CursorLastPoint?: { x: number; y: number };
   trackD2Cursor(event: PointerEvent): void {
@@ -12379,9 +11484,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     cursor.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${this.d2CursorScale})`;
     cursor.style.opacity = this.d2CursorCoversPoint(cursor, event.clientX, event.clientY) ? "1" : "0";
   }
-  /** True while the pointer is inside the game's own box, the only place the
-   *  gauntlet replaces the system cursor. */
-  private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: number): boolean {
+private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: number): boolean {
     const host = cursor.parentElement;
     if (!host || typeof host.getBoundingClientRect !== "function") return true;
     const box = host.getBoundingClientRect();
@@ -12431,20 +11534,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
-  /**
-   * The unspent-attribute notice at the bottom of the screen opens the sheet C
-   * opens. It never toggles it shut under the pointer that just opened it.
-   */
-  openCharacterSheet(): void {
+openCharacterSheet(): void {
     if (this.activeTab !== "run") return;
     if (!this.inventoryOpen) this.toggleInventory();
   }
-  /**
-   * T is the mirror of C: the character sheet swaps straight into the skill
-   * tree and the tree swaps back, so a player can flip between them with the
-   * same two keys instead of closing one first.
-   */
-  toggleSkillTree(): void {
+toggleSkillTree(): void {
     if (this.activeTab !== "run" || !this.runActive || this.escapeMenuOpen) return;
     if (this.skillTreeOpen) {
       this.closeSkillTree();
@@ -12472,13 +11566,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   trackBySkillName(_index: number, skill: { name: string }): string {
     return skill.name;
   }
-  /**
-   * The attribute sheet is redrawn every animation frame, and `attributeRows`
-   * builds fresh objects each time. Without a stable key Angular replaces every
-   * row — and the + button in it — so a real press goes down on one node and
-   * comes up on its replacement, and the browser never delivers a click.
-   */
-  trackByAttributeKey(_index: number, attribute: { key: string }): string {
+trackByAttributeKey(_index: number, attribute: { key: string }): string {
     return attribute.key;
   }
   trackBySectionName(_index: number, section: { name: string }): string {
@@ -12531,8 +11619,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (AMAZON_JAVELIN_SKILLS.has(skill)) return "spearOrJavelin";
     return null;
   }
-  /** Katars and their kin are the only weapons a claw skill accepts. */
-  private isClawWeapon(item: any): boolean {
+private isClawWeapon(item: any): boolean {
     if (!item) return false;
     const type = getEquipmentType(item);
     if (type === "claw") return true;
@@ -12718,8 +11805,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return lines;
   }
-  /** Trims the game's 1/256ths to something a tooltip can show. */
-  private bonusText(value: number): string {
+private bonusText(value: number): string {
     return Number.isInteger(value) ? `${value}` : `${Math.round(value * 100) / 100}`;
   }
   private lifeStatTooltipLines(): D2StatTooltipLine[] {
@@ -12862,13 +11948,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       y: 0,
     };
   }
-  /**
-   * Follow the pointer with the skill tooltip like the inventory item preview:
-   * sit to the right of the cursor, flip to its left when the panel would run
-   * off screen, and use the measured panel height so it never jumps away from
-   * the pointer near the bottom edge.
-   */
-  private positionSkillTooltipAt(anchorX: number, anchorY: number): void {
+private positionSkillTooltipAt(anchorX: number, anchorY: number): void {
     const tooltip = this.hoveredSkillTooltip;
     if (!tooltip) return;
     const viewportWidth = Math.max(1, window.innerWidth);
@@ -12923,8 +12003,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     window.clearTimeout(this.skillTooltipLayoutTimer);
     this.skillTooltipLayoutTimer = undefined;
   }
-  /** Diablo II panel art for one class skill tab, used behind the tree and the tooltip. */
-  skillTreeSectionArt(sectionName: string | undefined): string {
+skillTreeSectionArt(sectionName: string | undefined): string {
     const classId = isClassId(this.selectedClass) ? this.selectedClass : "amazon";
     const file = sectionName ? SKILL_TREE_SECTION_ART[classId]?.[sectionName] : undefined;
     return file ? `assets/d2survivors/skilltree/${file}` : "";
@@ -14014,7 +13093,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (this.selectedClass === "sorceress" && name === "Energy Shield") {
       const steps = Math.min(19, Math.max(0, rank - 1));
       return [
-        `Absorbs ${ENERGY_SHIELD_ABSORB_BY_RANK[steps]}% of damage into mana`,
+        `Redirects ${ENERGY_SHIELD_ABSORB_BY_RANK[steps]}% of each hit into mana; the rest still hits life`,
         `${this.energyShieldManaRatio().toFixed(2)} mana per point absorbed (Telekinesis lowers it)`,
         `Lasts ${ENERGY_SHIELD_DURATION_BY_RANK[steps]}s`,
       ];
@@ -14180,7 +13259,6 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (name === "Teleport" && this.selectedClass === "sorceress") {
       return [
         `Instantly rematerialises up to ${TELEPORT_RANGE} units away`,
-        `${Math.round(this.teleportChanceForRank(rank) * 100)}% chance to slip away when hit`,
         "Your summons land with you; Returned stay where they were raised",
         "Casting it with no clicked spot escapes the nearest monster",
       ];
@@ -14348,18 +13426,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.keysDown.clear();
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
-  /**
-   * Whether the hero can cast a class skill: the ranks they bought with points,
-   * plus any skill an equipped item grants by name. Gear-granted skills stay out
-   * of ownedSkills, so they are never written into a save or bought in the tree.
-   */
-  private canUseSkill(skill: string): boolean {
+private canUseSkill(skill: string): boolean {
     if (this.ownedSkills.includes(skill)) return true;
     if (this.equipmentNamedSkillBonus(skill) <= 0) return false;
     return getClassSkills(this.selectedClass).some((definition) => definition.name === skill);
   }
-  /** Every class skill the hero can cast now, gear-granted ones included. */
-  /**
+/**
    * Whether a spell may cast itself. The two mouse-button slots are the only
    * attack spells that do; the rest of the book has to be assigned to a slot
    * first. Passive upkeep that a build depends on is exempt.
@@ -14381,8 +13453,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       .filter((name) => name !== this.basicAttackName && this.canUseSkill(name))
       .slice(-4);
   }
-  /** Put a cast skill at the front of the four HUD slots without duplicating it. */
-  private recordRecentSkill(skill: string): void {
+private recordRecentSkill(skill: string): void {
     if (skill === this.basicAttackName) return;
     this.recentSkillNames = this.recentSkillNames.filter((name) => name !== skill);
     this.recentSkillNames.push(skill);
@@ -14417,11 +13488,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     const activeAura = this.activePaladinAuras[skill];
     if (activeAura) return Math.max(0, Math.min(1, 1 - activeAura.remaining / this.paladinAuraDuration(skill)));
-    if (!(interval > 0)) return 0;
+    // Nothing to recharge. The slots draw their shade as 1 - progress, so a
+    // spell with no cast delay such as Teleport has to report ready, or its
+    // icon sits under a full shade for as long as the spell is assigned.
+    if (!(interval > 0)) return 1;
     return Number.isFinite(cooldown) ? Math.max(0, Math.min(1, cooldown / interval)) : 0;
   }
-  /** Slot tooltip text: passives are always on, so they have no cast cadence. */
-  getSkillCastDescriptor(skill: string): string {
+getSkillCastDescriptor(skill: string): string {
     if (isPassiveSkill(skill)) return "always active, never cast";
     if (skill === "Holy Shield" && this.selectedClass === "paladin") return "automatically recast after the shield expires";
     if (skill === "Cyclone Armor" && this.selectedClass === "druid") return "automatically recast after the shield expires";
@@ -14496,8 +13569,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private cycloneArmorDurationForRank(rank: number): number {
     return 10 + Math.max(1, rank) * 2;
   }
-  /** Kept as the shield's pool value; the old name reads the same total. */
-  private cycloneArmorDamageReductionForRank(rank: number): number {
+private cycloneArmorDamageReductionForRank(rank: number): number {
     return this.cycloneArmorAbsorbForRank(rank);
   }
   private holyShieldDurationForRank(rank: number): number {
@@ -14507,29 +13579,24 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return HOLY_SHIELD_BASE_DEFENSE + Math.max(0, rank - 1) * HOLY_SHIELD_DEFENSE_PER_RANK
       + Math.max(0, this.skillLevels["Defiance"] ?? 0) * 15;
   }
-  /** Holy Shield's improved blocking, added to the shield's own chance. */
-  get holyShieldBlockBonus(): number {
+get holyShieldBlockBonus(): number {
     if (!this.isHolyShieldActive()) return 0;
     const rank = Math.max(1, this.skillLevels["Holy Shield"] ?? 1);
     return HOLY_SHIELD_BLOCK_BY_RANK[Math.min(19, rank - 1)];
   }
-  /** Strength from gear and charms: each point adds 1% melee damage. */
-  private applyStrengthToMeleeDamage(damage: number): number {
+private applyStrengthToMeleeDamage(damage: number): number {
     return damage * (1 + Math.min(500, Math.max(0, this.equippedStrengthBonus + this.attributePointStrengthBonus)) / 100);
   }
-  /** Energy from gear and charms: each point adds 1% spell damage. */
-  private applyEnergyToSpellDamage(damage: number): number {
+private applyEnergyToSpellDamage(damage: number): number {
     return damage * (1 + Math.min(500, Math.max(0, this.equippedEnergyBonus + this.attributePointEnergyBonus)) / 100);
   }
-  /** D2's "Damage to Demons/Undead" applies to physical weapon hits. */
-  private enemyTypeDamageMultiplier(enemy: Enemy): number {
+private enemyTypeDamageMultiplier(enemy: Enemy): number {
     let bonus = 0;
     if (DEMON_SPECIES.has(enemy.species)) bonus += this.equipmentStatTotal("damageToDemonsPercent");
     if (UNDEAD_SPECIES.has(enemy.species)) bonus += this.equipmentStatTotal("damageToUndeadPercent");
     return 1 + Math.min(1_000, Math.max(0, bonus)) / 100;
   }
-  /** Fire every equipped Chance to Cast affix for this combat event. */
-  private triggerItemProcs(trigger: D2ItemProcTrigger): void {
+private triggerItemProcs(trigger: D2ItemProcTrigger): void {
     if (!this.runActive) return;
     const procs = Object.values(this.equipment)
       .flatMap((item) => item?.procs ?? []);
@@ -14587,12 +13654,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.queueEnemyDamage(nearest, damage * (index === 0 ? 1 : 0.7), elemental.color, elemental.type);
     }
   }
-  /**
-   * D2's druid fire synergies, as a share of the skill's own damage. Molten
-   * Boulder takes Volcano and Firestorm ranks and pays them back to Firestorm,
-   * Volcano, Armageddon and Fire Claws.
-   */
-  private druidFireSynergy(skill: string): number {
+private druidFireSynergy(skill: string): number {
     if (this.selectedClass !== "druid") return 0;
     const rank = (name: string) => Math.max(0, this.skillLevels[name] ?? 0);
     switch (skill) {
@@ -14709,8 +13771,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     for (const text of generated?.partialAffixes ?? []) rows.push({ label: "Set Item", text, active: count >= 2, complete: false });
     return rows;
   }
-  /** The equipment's own "+N to <skill>" lines for one named class skill. */
-  private equipmentNamedSkillBonus(skill: string): number {
+private equipmentNamedSkillBonus(skill: string): number {
     const config = STAFFMOD_CONFIGS[this.selectedClass as StaffmodClassId];
     if (!config || !this.equipment || !config.treeByName.has(skill)) return 0;
     let total = 0;
@@ -14719,9 +13780,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return total;
   }
-  /** Staffmod bonus from equipped gear for a class skill the hero has learned,
-   *  counting its skill-tree and class-wide lines as well as its named ones. */
-  private equipmentSkillBonus(skill: string): number {
+private equipmentSkillBonus(skill: string): number {
     const config = STAFFMOD_CONFIGS[this.selectedClass as StaffmodClassId];
     if (!config || !this.equipment) return 0;
     const tree = config.treeByName.get(skill);
@@ -14736,13 +13795,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return total;
   }
-  /**
-   * Strength and Dexterity a worn item may count on. Other gear's bonuses help
-   * lift an item, but never the item's own bonus, so satisfied items are added
-   * one pass at a time (D2's own rule). Charms are carried, not worn, and always
-   * count.
-   */
-  private settleWearableEquipment(): { wearable: Set<D2InventoryItem>; strength: number; dexterity: number } {
+private settleWearableEquipment(): { wearable: Set<D2InventoryItem>; strength: number; dexterity: number } {
     const worn = Object.values(this.equipment).filter((item): item is D2InventoryItem => !!item);
     const wearable = new Set<D2InventoryItem>();
     let strength = this.attributeBaseValue(0);
@@ -14765,12 +13818,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return { wearable, strength, dexterity };
   }
-  /**
-   * Whether the character meets an item's requirements. Gear that is worn but
-   * not yet wearable keeps every one of its bonuses switched off until the
-   * Strength, Dexterity and level requirements are there.
-   */
-  itemRequirementsMet(item: D2InventoryItem, strength?: number, dexterity?: number): boolean {
+itemRequirementsMet(item: D2InventoryItem, strength?: number, dexterity?: number): boolean {
     const settled = strength === undefined || dexterity === undefined ? this.settleWearableEquipment() : null;
     const availableStrength = strength ?? settled?.strength ?? 0;
     const availableDexterity = dexterity ?? settled?.dexterity ?? 0;
@@ -14778,11 +13826,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const { strength: requiredStrength, dexterity: requiredDexterity } = this.effectiveItemRequirements(item);
     return requiredStrength <= availableStrength && requiredDexterity <= availableDexterity;
   }
-  /**
-   * An item's strength and dexterity gates after its own "Requirements -x%"
-   * property, which D2 rounds down.
-   */
-  private effectiveItemRequirements(item: D2InventoryItem): { strength: number; dexterity: number } {
+private effectiveItemRequirements(item: D2InventoryItem): { strength: number; dexterity: number } {
     const reduction = Math.max(0, Math.min(100, item.stats?.requirementsPercent ?? 0));
     const scale = (value: number): number => reduction ? Math.floor(value * (100 - reduction) / 100) : value;
     return {
@@ -14790,11 +13834,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       dexterity: scale(item.stats?.requiresDexterity ?? 0),
     };
   }
-  /**
-   * What the hero still lacks to use an item, in words for the inventory line:
-   * `itemRequirementsMet` says whether, this one says by how much.
-   */
-  private itemRequirementShortfall(item: D2InventoryItem): string {
+private itemRequirementShortfall(item: D2InventoryItem): string {
     const required = this.effectiveItemRequirements(item);
     const strength = Math.max(0, required.strength - this.attributeStrength);
     const dexterity = Math.max(0, required.dexterity - this.attributeDexterity);
@@ -14806,8 +13846,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ].filter(Boolean);
     return missing.length ? `it needs ${missing.join(" and ")} to be used.` : "it cannot be used yet.";
   }
-  /** A worn item whose requirements are not met: it shows, but grants nothing. */
-  equipmentSlotRequirementsUnmet(slot: PaperdollSlot): boolean {
+equipmentSlotRequirementsUnmet(slot: PaperdollSlot): boolean {
     const item = this.equipment[slot];
     return !!item && !this.settleWearableEquipment().wearable.has(item);
   }
@@ -14834,12 +13873,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (rank <= 0) return 0;
     return table[Math.min(table.length - 1, rank - 1)];
   }
-  /** +28% at rank 1, +5% a rank, capping at the table's 123% at rank 20. */
-  masteryDamagePercentForRank(rank: number): number {
+masteryDamagePercentForRank(rank: number): number {
     return rank <= 0 ? 0 : MASTERY_DAMAGE_BASE_PERCENT + (rank - 1) * MASTERY_DAMAGE_PER_RANK_PERCENT;
   }
-  /** +40% (+44% for long weapons) at rank 1, +8% a rank. */
-  masteryAttackPercentForRank(name: string, rank: number): number {
+masteryAttackPercentForRank(name: string, rank: number): number {
     if (rank <= 0) return 0;
     const base = name === "Polearm Mastery" || name === "Spear Mastery" || name === "Throwing Mastery"
       ? MASTERY_LONG_ATTACK_BASE_PERCENT
@@ -14849,8 +13886,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   masteryCritPercentForRank(rank: number): number {
     return this.masteryTablePercent(MASTERY_CRIT_PERCENT_BY_RANK, rank);
   }
-  /** The best mastery across both hands, which is the one D2 would apply. */
-  get activeWeaponMastery(): { skill: string; rank: number } | null {
+get activeWeaponMastery(): { skill: string; rank: number } | null {
     if (this.selectedClass !== "barbarian") return null;
     const equippedWeapons = [this.equipment.weapon, this.equipment.shield?.slot === "weapon" ? this.equipment.shield : null]
       .filter((item): item is D2InventoryItem => !!item);
@@ -14873,8 +13909,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const mastery = this.activeWeaponMastery;
     return mastery ? this.masteryAttackPercentForRank(mastery.skill, mastery.rank) : 0;
   }
-  /** Critical strike from the mastery table plus the attack-rating conversion. */
-  get criticalStrikeChance(): number {
+get criticalStrikeChance(): number {
     const mastery = this.activeWeaponMastery;
     let crit = this.paladinAuraCriticalBonus + this.amazonCriticalStrikeChance;
     if (mastery) {
@@ -14889,8 +13924,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (percent <= 0) return 0;
     return Math.round((this.basicAttackDamage + this.equippedWeaponDamage) * percent / 100);
   }
-  /** Average damage of one equipped weapon; 0 for an empty or non-weapon slot. */
-  private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
+private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
     if (!item || item.slot !== "weapon") return 0;
     return ((item.stats?.damageMin ?? 0) + (item.stats?.damageMax ?? 0)) / 2;
   }
@@ -14919,11 +13953,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const curseMultiplier = this.playerDefenseCurseRemaining > 0 ? BAAL_DEFENSE_CURSE_ARMOR_MULTIPLIER : 1;
     return Math.max(0, Math.round(flat * (1 + percent / 100) * curseMultiplier) + holyShield);
   }
-  /**
-   * The player's Defense: armor hardened by the defense buffs (Shout, Defiance,
-   * Iron Skin and the cold armors). D2 uses it only as a chance to miss.
-   */
-  get playerDefense(): number {
+get playerDefense(): number {
     const buff = Math.max(
       this.shoutDefensePercent,
       this.concentrateDefensePercent,
@@ -14946,39 +13976,32 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   get attributePointsRemaining(): number {
     return Math.max(0, this.attributePointsEarned - this.attributePointsSpent);
   }
-  /** The class's own starting value for one attribute, before points and gear. */
-  private classStartingAttribute(index: number): number {
+private classStartingAttribute(index: number): number {
     const stats = this.classStartingStats[this.selectedClass] ?? this.classStartingStats["amazon"];
     return stats.attributes[index] ?? 0;
   }
-  /** Class baseline plus the points the player placed: what the sheet calls "base". */
-  attributeBaseValue(index: number): number {
+attributeBaseValue(index: number): number {
     return this.classStartingAttribute(index) + Math.max(0, this.spentAttributes[index] ?? 0);
   }
   get attributeStrength(): number { return this.attributeBaseValue(0) + this.equippedStrengthBonus; }
   get attributeDexterity(): number { return this.attributeBaseValue(1) + this.equippedDexterityBonus; }
   get attributeVitality(): number { return this.attributeBaseValue(2) + this.equippedVitalityBonus; }
   get attributeEnergy(): number { return this.attributeBaseValue(3) + this.equippedEnergyBonus; }
-  /** The class's D2 row: level gains and what Vitality and Energy are worth. */
-  get classVitalGains(): { lifePerLevel: number; manaPerLevel: number; lifePerVitality: number; manaPerEnergy: number } {
+get classVitalGains(): { lifePerLevel: number; manaPerLevel: number; lifePerVitality: number; manaPerEnergy: number } {
     return CLASS_VITAL_GAINS[this.selectedClass] ?? CLASS_VITAL_GAINS["amazon"];
   }
-  /** Life and Mana earned from levels, kept fractional until something draws them. */
-  get levelLifeBonus(): number { return Math.max(0, this.playerLevel - 1) * this.classVitalGains.lifePerLevel; }
+get levelLifeBonus(): number { return Math.max(0, this.playerLevel - 1) * this.classVitalGains.lifePerLevel; }
   get levelManaBonus(): number { return Math.max(0, this.playerLevel - 1) * this.classVitalGains.manaPerLevel; }
-  /** Placed points only: gear already has its own getters and tooltip lines. */
-  get attributePointStrengthBonus(): number { return Math.max(0, this.spentAttributes[0] ?? 0); }
+get attributePointStrengthBonus(): number { return Math.max(0, this.spentAttributes[0] ?? 0); }
   get attributePointVitalityBonus(): number { return Math.max(0, this.spentAttributes[2] ?? 0); }
   get attributePointEnergyBonus(): number { return Math.max(0, this.spentAttributes[3] ?? 0); }
-  /** A Vitality point is worth the class's Life per Vitality, an Energy point its Mana per Energy. */
-  get attributePointLifeBonus(): number {
+get attributePointLifeBonus(): number {
     return this.attributePointVitalityBonus * this.classVitalGains.lifePerVitality;
   }
   get attributePointManaBonus(): number {
     return this.attributePointEnergyBonus * this.classVitalGains.manaPerEnergy;
   }
-  /** One row per attribute for the character sheet, with its + button state. */
-  get attributeRows(): Array<{ key: AttributeKey; name: string; value: number; gear: number; spent: number }> {
+get attributeRows(): Array<{ key: AttributeKey; name: string; value: number; gear: number; spent: number }> {
     return [
       { key: "strength", name: "Strength", value: this.attributeStrength, gear: this.equippedStrengthBonus, spent: this.attributePointStrengthBonus },
       { key: "dexterity", name: "Dexterity", value: this.attributeDexterity, gear: this.equippedDexterityBonus, spent: Math.max(0, this.spentAttributes[1] ?? 0) },
@@ -14986,12 +14009,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       { key: "energy", name: "Energy", value: this.attributeEnergy, gear: this.equippedEnergyBonus, spent: this.attributePointEnergyBonus },
     ];
   }
-  /**
-   * Place one earned point into an attribute, or every point still unspent when
-   * `spendAll` is set (a Ctrl/Cmd-click on the row's + button). Gear requirements
-   * update instantly.
-   */
-  spendAttributePoint(key: AttributeKey, spendAll = false): void {
+spendAttributePoint(key: AttributeKey, spendAll = false): void {
     const index = ATTRIBUTE_KEYS.indexOf(key);
     if (index < 0 || this.attributePointsRemaining <= 0) return;
     const points = spendAll ? this.attributePointsRemaining : 1;
@@ -15015,12 +14033,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   get equippedEnergyBonus(): number {
     return this.equipmentStatTotal("plusEnergy");
   }
-  /** Life from worn Vitality: D2 never lets +% maximum Life inflate it. */
-  get equippedVitalityLifeBonus(): number {
+get equippedVitalityLifeBonus(): number {
     return this.equippedVitalityBonus * this.classVitalGains.lifePerVitality;
   }
-  /** Mana from worn Energy, likewise outside the +% maximum Mana effects. */
-  get equippedEnergyManaBonus(): number {
+get equippedEnergyManaBonus(): number {
     return this.equippedEnergyBonus * this.classVitalGains.manaPerEnergy;
   }
   get equippedLifeBonus(): number {
@@ -15028,13 +14044,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       + this.equipmentStatTotal("lifePerLevel") * this.playerLevel;
     return Math.round(this.playerMaxHp * Math.min(500, this.equipmentStatTotal("lifePercent")) / 100) + flat;
   }
-  /** +Mana and +% maximum Mana: both sit inside every Increase Maximum Mana effect. */
-  get equippedManaBonus(): number {
+get equippedManaBonus(): number {
     return Math.round(this.playerMaxMana * Math.min(500, this.equipmentStatTotal("manaPercent")) / 100)
       + this.equipmentStatTotal("plusMana");
   }
-  /** +Mana (Based on Character Level) is added after the multipliers, never before. */
-  get equippedManaPerLevelBonus(): number {
+get equippedManaPerLevelBonus(): number {
     return this.equipmentStatTotal("manaPerLevel") * this.playerLevel;
   }
   get effectivePlayerMaxHp(): number {
@@ -15043,8 +14057,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       * (1 + this.oakSageLifeBonusFraction()) * (1 + this.battleOrdersLifeFraction())
       + this.attributePointLifeBonus + this.equippedVitalityLifeBonus));
   }
-  /** Increased Stamina's stamina table, converted to Life at a tenth of its value. */
-  get increasedStaminaPercent(): number {
+get increasedStaminaPercent(): number {
     if (this.selectedClass !== "barbarian") return 0;
     const rank = this.skillLevels["Increased Stamina"] ?? 0;
     return rank > 0 ? INCREASED_STAMINA_BASE_PERCENT + (rank - 1) * INCREASED_STAMINA_PER_RANK_PERCENT : 0;
@@ -15052,21 +14065,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private staminaLifeBonusFraction(): number {
     return this.increasedStaminaPercent * INCREASED_STAMINA_LIFE_SHARE / 100;
   }
-  /** Natural Resistance covers fire, cold, lightning and poison, never physical. */
-  get naturalResistancePercent(): number {
+get naturalResistancePercent(): number {
     if (this.selectedClass !== "barbarian") return 0;
     return this.masteryTablePercent(NATURAL_RESISTANCE_PERCENT_BY_RANK, this.skillLevels["Natural Resistance"] ?? 0);
   }
-  /** Increased Speed's walk/run table. */
-  get increasedSpeedPercent(): number {
+get increasedSpeedPercent(): number {
     if (this.selectedClass !== "barbarian") return 0;
     return this.masteryTablePercent(INCREASED_SPEED_PERCENT_BY_RANK, this.skillLevels["Increased Speed"] ?? 0);
   }
   get increasedSpeedMultiplier(): number {
     return 1 + this.increasedSpeedPercent / 100;
   }
-  /** Throwing Mastery's chance to pierce, used by Double Throw. */
-  get throwingMasteryPiercePercent(): number {
+get throwingMasteryPiercePercent(): number {
     if (this.selectedClass !== "barbarian") return 0;
     return this.masteryTablePercent(THROWING_MASTERY_PIERCE_BY_RANK, this.skillLevels["Throwing Mastery"] ?? 0);
   }
@@ -15253,12 +14263,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   get basicAttackMissileOverlay(): string {
     return BASIC_ATTACK_MISSILE_OVERLAYS[this.basicAttackName] ?? ATTACK_KIND_MISSILE_OVERLAYS[this.basicAttackForClass(this.selectedClass).kind];
   }
-  /** The basic slot shows the assigned spell, or the class's weapon attack. */
-  get basicAttackSlotSkill(): string {
+get basicAttackSlotSkill(): string {
     return this.basicAttackSpell ?? this.basicAttackName;
   }
-  /** How a skill cell draws itself: icon image, missile cel, or text glyph. */
-  skillArtFor(skill: string): { kind: "icon" | "overlay" | "glyph"; value: string } {
+skillArtFor(skill: string): { kind: "icon" | "overlay" | "glyph"; value: string } {
     if (this.hasSkillIconImage(skill)) return { kind: "icon", value: this.skillIconPath(skill) };
     const glyph = this.skillIcon(skill);
     if (!glyph) return { kind: "overlay", value: this.missileOverlayPath(this.getSkillMissileOverlay(skill)) };
@@ -15281,22 +14289,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ? `Basic attack casts ${this.basicAttackSpell}${this.skillManaCostLabel(this.basicAttackSpell)} · click to change`
       : `${this.basicAttackName} · click to assign a spell`;
   }
-  /** " · 5 mana" for the HUD titles, empty for free casts. */
-  skillManaCostLabel(skill: string): string {
+skillManaCostLabel(skill: string): string {
     const cost = this.skillManaCost(skill);
     return cost > 0 ? ` · ${cost} mana` : "";
   }
-  /** Whether the orb can cover the next cast of `skill` right now. */
-  skillIsAffordable(skill: string): boolean {
+skillIsAffordable(skill: string): boolean {
     return this.playerMana + 1e-6 >= this.skillManaCost(skill);
   }
-  /** Castable class spells that can stand in for the weapon attack. */
-  get basicAttackPickerSpells(): string[] {
+get basicAttackPickerSpells(): string[] {
     return this.usableClassSkills.filter((skill) => skill !== this.basicAttackName
       && !isPassiveSkill(skill));
   }
-  /** Why a picker row can or cannot cast right now. */
-  basicAttackSpellState(skill: string): string {
+basicAttackSpellState(skill: string): string {
     const requirement = this.getSkillRequirementLabel(skill);
     if (requirement) return requirement;
     const cooldown = this.skillCastCooldowns[skill] ?? 0;
@@ -15314,8 +14318,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.basicAttackPickerOpen = false;
     this.basicAttackPickerHoveredSkill = null;
   }
-  /** Assign the picker's choice to the button that opened it. */
-  selectAttackSpell(skill: string | null): void {
+selectAttackSpell(skill: string | null): void {
     this.selectAttackSpellForSlot(this.basicAttackPickerSlot, skill);
     this.basicAttackPickerOpen = false;
     this.basicAttackPickerHoveredSkill = null;
@@ -15326,8 +14329,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     else this.basicAttackSpell = chosen;
     this.persistRunProgress(true);
   }
-  /** The basic slot's assignment, kept for callers that only ever mean the left button. */
-  selectBasicAttackSpell(skill: string | null): void {
+selectBasicAttackSpell(skill: string | null): void {
     this.basicAttackPickerSlot = "basic";
     this.selectAttackSpell(skill);
   }
@@ -15339,12 +14341,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ? "Casts the chosen spell when the right mouse button attacks. Press F1-F8 on a spell to bind it to that key; the key then switches the right button to it, and the cast waits for your click."
       : "Casts the chosen spell instead of the weapon attack whenever it is recharged and castable. Press F1-F8 on a spell to bind it to that key; the key then switches the left button to it without casting, and fills an empty right button so a right click casts it too.";
   }
-  /** The spell the open picker would mark as selected. */
-  get basicAttackPickerSelected(): string | null {
+get basicAttackPickerSelected(): string | null {
     return this.basicAttackPickerSlot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
   }
-  /** How the right-attack cell draws itself: icon image, missile cel, or glyph. */
-  get secondaryAttackSlotArt(): { kind: "icon" | "overlay" | "glyph"; value: string } {
+get secondaryAttackSlotArt(): { kind: "icon" | "overlay" | "glyph"; value: string } {
     return this.secondaryAttackSpell ? this.skillArtFor(this.secondaryAttackSpell) : this.weaponAttackArt;
   }
   get secondaryAttackSlotSkill(): string {
@@ -15358,24 +14358,20 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ? `Right attack casts ${this.secondaryAttackSpell}${this.skillManaCostLabel(this.secondaryAttackSpell)} · click to change`
       : `${this.basicAttackName} · click to assign a right-attack spell`;
   }
-  /** The F-key a spell is bound to, if any. */
-  attackSlotKeyFor(skill: string): number | null {
+attackSlotKeyFor(skill: string): number | null {
     for (const [rawKey, bound] of Object.entries(this.attackSlotKeyBinds)) {
       if (bound === skill) return Number(rawKey);
     }
     return null;
   }
-  /** "F3" for a spell bound to F3, otherwise empty, as the picker prints it. */
-  attackBindLabel(skill: string): string {
+attackBindLabel(skill: string): string {
     const keyNumber = this.attackSlotKeyFor(skill);
     return keyNumber ? `F${keyNumber}` : "";
   }
-  /** The hand an F-key switches: the one that bound it, right otherwise. */
-  attackSlotHandForKey(keyNumber: number): "basic" | "secondary" {
+attackSlotHandForKey(keyNumber: number): "basic" | "secondary" {
     return this.attackSlotKeyHands[keyNumber] === "basic" ? "basic" : "secondary";
   }
-  /** Put a spell in one hand, the way a hotkey switch does. */
-  private equipAttackSlotSpell(hand: "basic" | "secondary", skill: string | null): boolean {
+private equipAttackSlotSpell(hand: "basic" | "secondary", skill: string | null): boolean {
     const current = hand === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
     if (current === skill) return false;
     if (hand === "secondary") this.secondaryAttackSpell = skill;
@@ -15383,8 +14379,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.persistRunProgress(true);
     return true;
   }
-  /** Bind (or clear) one F-key; a spell only ever carries one of them. */
-  bindAttackSlotKey(keyNumber: number, skill: string | null): void {
+bindAttackSlotKey(keyNumber: number, skill: string | null): void {
     if (!Number.isInteger(keyNumber) || keyNumber < 1 || keyNumber > 8) return;
     for (const [rawKey, bound] of Object.entries(this.attackSlotKeyBinds)) {
       if (skill && bound === skill) {
@@ -15403,13 +14398,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.attackSlotKeyHands = { ...this.attackSlotKeyHands };
     this.persistRunProgress(true);
   }
-  /**
-   * F1-F8. While the picker is open they bind the row the pointer is on, and the
-   * hand that picker was assigning becomes the hand the key switches. With it
-   * closed the key only re-assigns the spell in that hand: the cast waits for
-   * the player's click, exactly as clicking the skill onto the button does.
-   */
-  private handleAttackSlotKey(keyNumber: number): void {
+private handleAttackSlotKey(keyNumber: number): void {
     if (this.basicAttackPickerOpen) {
       const pointed = this.basicAttackPickerHoveredSkill;
       if (!pointed) return;
@@ -15430,12 +14419,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.equipAttackSlotSpell("secondary", skill);
     }
   }
-  /**
-   * Force Move: a raw move to the cursor's sub-tile. Nothing under the pointer
-   * is named or walked to, and an order given mid-swing waits for the recovery
-   * frames instead of cancelling the swing.
-   */
-  private forceMoveOrder(worldX: number, worldY: number): void {
+private forceMoveOrder(worldX: number, worldY: number): void {
     this.clickMoveTarget = null;
     this.clickLootTarget = null;
     this.heldAttackTarget = null;
@@ -15451,8 +14435,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.startClickGroundMove(worldX, worldY);
     this.heldGroundSteer = true;
   }
-  /** Runs the buffered Force Move order once the hero is free again. */
-  private consumeForceMoveBuffer(): void {
+private consumeForceMoveBuffer(): void {
     if (!this.forceMoveBuffer) return;
     if (this.playerAttackLockRemaining > 0 || this.playerLeapRemaining > 0) return;
     const target = this.forceMoveBuffer;
@@ -15462,8 +14445,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private announceAttackSlot(text: string): void {
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 30, text, color: "#ffd27a", life: 1.6 });
   }
-  /** Keep only the hand notes of the F-keys that still carry a bind. */
-  private sanitizeAttackSlotKeyHands(hands: unknown): Record<number, "basic" | "secondary"> {
+private sanitizeAttackSlotKeyHands(hands: unknown): Record<number, "basic" | "secondary"> {
     const clean: Record<number, "basic" | "secondary"> = {};
     if (!hands || typeof hands !== "object") return clean;
     for (const [rawKey, rawHand] of Object.entries(hands as Record<string, unknown>)) {
@@ -15473,8 +14455,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return clean;
   }
-  /** Keep only the F1-F8 binds that still point at a spell this hero can cast. */
-  private sanitizeAttackSlotKeyBinds(binds: unknown, classSkills: Set<string>): Record<number, string> {
+private sanitizeAttackSlotKeyBinds(binds: unknown, classSkills: Set<string>): Record<number, string> {
     const clean: Record<number, string> = {};
     if (!binds || typeof binds !== "object") return clean;
     for (const [rawKey, rawSkill] of Object.entries(binds as Record<string, unknown>)) {
@@ -15510,42 +14491,35 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     };
     return icons[skill] ?? visualIcons[getD2SkillVisual(skill)];
   }
-  /**
-   * Cast an owned skill. `preferred` is the monster the player clicked (the
-   * right-click / left-slot cast); every targeted spell uses it instead of the
-   * nearest monster, and a dead or friendly one quietly falls back to nearest.
-   * `groundPoint` is the floor spot of that same click, so spells that can be
-   * placed (Blizzard, Meteor, Poison Explosion, Lightning) still cast there when
-   * the click landed on empty ground.
-   */
-  /**
+/**
    * `quiet` is for the automatic caster: it re-tries every spell on its own
    * cadence, so a dry orb there must not flash a message at the player.
    */
-  activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; y: number }, quiet = false): void {
-    if (quiet) return;
-    if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0) return;
-    if (!this.canUseSkill(skill)) return;
-    if (this.playerFrozenRemaining > 0) return;
+  activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; y: number }, quiet = false): boolean {
+    if (quiet) return false;
+    if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0) return false;
+    if (!this.canUseSkill(skill)) return false;
+    if (this.playerFrozenRemaining > 0) return false;
     if (skill === "Teleport" && this.selectedClass === "sorceress") {
-      if (!this.paySkillManaCost(skill, quiet)) return;
+      if (!this.paySkillManaCost(skill, quiet)) return false;
       this.castActiveTeleport(groundPoint, preferred);
+      this.recordRecentSkill(skill);
       this.playSkillSound(skill);
       this.triggerAttackAnimation("sorceressCast");
-      return;
+      return true;
     }
-    if (isPassiveSkill(skill)) return;
+    if (isPassiveSkill(skill)) return false;
     if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) this.focusPaladinAura(skill);
-    if (!this.hasRequiredWeaponForSkill(skill)) return;
-    if (this.isArcticBlastChanneling()) return;
-    if (this.playerRunning) return;
+    if (!this.hasRequiredWeaponForSkill(skill)) return false;
+    if (this.isArcticBlastChanneling()) return false;
+    if (this.playerRunning) return false;
     const skillVisual = getClassSkills(this.selectedClass).find((entry) => entry.name === skill)?.visual ?? getD2SkillVisual(skill);
-    if (this.playerChasingClickedTarget && !CLICK_PURSUIT_MOVEMENT_SKILLS.has(skill)) return;
+    if (this.playerChasingClickedTarget && !CLICK_PURSUIT_MOVEMENT_SKILLS.has(skill)) return false;
     if (this.isDruidFormLockedSkill(skill)) {
-      return;
+      return false;
     }
-    if (this.skillCastIsNoOp(skill)) return;
-    if (!this.paySkillManaCost(skill, quiet)) return;
+    if (this.skillCastIsNoOp(skill)) return false;
+    if (!this.paySkillManaCost(skill, quiet)) return false;
     this.recordRecentSkill(skill);
     this.playSkillSound(skill);
     this.payBloodManaCost();
@@ -15558,10 +14532,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.addSkillVisualEffect(skill);
       this.renderCharacter();
       this.draw();
-      return;
+      return true;
     }
     if (this.selectedClass === "amazon" && AMAZON_SIGHT_SKILLS.has(skill)) {
-      if (!this.paySkillManaCost(skill, quiet)) return;
+      if (!this.paySkillManaCost(skill, quiet)) return true;
       const rank = Math.max(1, this.skillLevels[skill] ?? 1);
       const steps = Math.min(19, rank - 1);
       if (skill === "Inner Sight") {
@@ -15574,33 +14548,33 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         this.addSkillVisualEffect(skill);
       }
       this.triggerAttackAnimation("amazonJab");
-      return;
+      return true;
     }
     if (skill === "Hydra" && this.selectedClass === "sorceress") {
       this.summonHydra();
       this.triggerAttackAnimation("sorceressCast");
-      return;
+      return true;
     }
     if (this.isPersistentSummonSkill(skill)) {
       const canSummon = !this.isGolemSkill(skill) || this.highestOwnedGolemSkill() === skill;
-      if (!canSummon) return;
+      if (!canSummon) return true;
       this.summonCompanion(skill);
       this.addSkillVisualEffect(skill);
       this.triggerAttackAnimation(this.selectedClass === "necromancer" ? "necromancerCast" : "cast", true);
-      return;
+      return true;
     }
     if (skill === "Grim Ward" && this.selectedClass === "barbarian") {
       this.castGrimWard();
-      return;
+      return true;
     }
-    if (skill === "Find Potion") return;
+    if (skill === "Find Potion") return true;
     if (skill === "Howl" && this.selectedClass === "barbarian") {
       this.castHowl();
-      return;
+      return true;
     }
     if (skill === "Leap" && this.selectedClass === "barbarian") {
       this.startLeap(groundPoint, preferred);
-      return;
+      return true;
     }
     if (skill === "Leap Attack" && this.selectedClass === "barbarian") {
       this.startLeap(groundPoint, preferred, {
@@ -15608,43 +14582,43 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         damage: this.skillCastDamage(skill),
         color: this.basicAttackForClass(this.selectedClass).color,
       });
-      return;
+      return true;
     }
     if (skill === "Charge" && this.selectedClass === "paladin") {
       this.startCharge();
-      return;
+      return true;
     }
     if (NECROMANCER_CURSE_SKILLS.has(skill as NecromancerCurseName) && this.selectedClass === "necromancer") {
       this.castNecromancerCurse(skill);
-      return;
+      return true;
     }
     if (skill === "Energy Shield" && this.selectedClass === "sorceress") {
       this.castEnergyShield();
-      return;
+      return true;
     }
     if (skill === "Enchant" && this.selectedClass === "sorceress") {
       this.castEnchant();
-      return;
+      return true;
     }
     if (SORCERESS_COLD_ARMORS.has(skill as SorceressColdArmor)) {
       this.castColdArmor(skill as SorceressColdArmor);
-      return;
+      return true;
     }
     if (this.selectedClass === "assassin"
       && (skill === "Burst of Speed" || skill === "Fade" || skill === "Venom" || skill === "Cloak of Shadows")) {
       this.castShadowDiscipline(skill);
       this.triggerAttackAnimation("cast");
-      return;
+      return true;
     }
     if (skill === "Holy Shield" && this.selectedClass === "paladin") {
       const rank = Math.max(1, this.skillLevels[skill] ?? 1);
       const cooldown = this.skillCastCooldowns[skill] ?? 0;
-      if (this.holyShieldRemaining > 0 || (Number.isFinite(cooldown) && cooldown > 0)) return;
+      if (this.holyShieldRemaining > 0 || (Number.isFinite(cooldown) && cooldown > 0)) return true;
       this.holyShieldRemaining = this.holyShieldDurationForRank(rank);
       this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
       this.syncHolyShieldVisual();
       this.triggerAttackAnimation("cast");
-      return;
+      return true;
     }
     if (skill === "Bone Armor" && this.selectedClass === "necromancer") {
       const rank = this.skillLevels[skill] ?? 1;
@@ -15652,39 +14626,39 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.boneArmorAbsorptionRemaining = this.boneArmorAbsorptionForRank(rank);
       this.addBoneArmorEffect();
       this.triggerAttackAnimation("necromancerCast");
-      return;
+      return true;
     }
     if (skill === "Cyclone Armor" && this.selectedClass === "druid") {
       const cooldown = this.skillCastCooldowns[skill] ?? 0;
-      if (this.cycloneArmorRemaining > 0 || (Number.isFinite(cooldown) && cooldown > 0)) return;
+      if (this.cycloneArmorRemaining > 0 || (Number.isFinite(cooldown) && cooldown > 0)) return true;
       this.cycloneArmorRemaining = this.cycloneArmorDurationForRank(this.skillLevels[skill] ?? 1);
       this.cycloneArmorAbsorptionRemaining = this.cycloneArmorAbsorbForRank(this.skillLevels[skill] ?? 1);
       this.addSkillVisualEffect(skill);
       this.triggerAttackAnimation("cast");
-      return;
+      return true;
     }
     if (skill === "Thunder Storm" && this.selectedClass === "sorceress") {
       const cooldown = this.skillCastCooldowns[skill] ?? 0;
-      if (this.thunderStormRemaining > 0 || (Number.isFinite(cooldown) && cooldown > 0)) return;
+      if (this.thunderStormRemaining > 0 || (Number.isFinite(cooldown) && cooldown > 0)) return true;
       this.thunderStormRemaining = THUNDER_STORM_DURATION_BY_RANK[Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1))];
       this.thunderStormStrikeTimer = THUNDER_STORM_FIRST_STRIKE_DELAY;
       this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
       this.triggerAttackAnimation("sorceressCast");
-      return;
+      return true;
     }
     if (skill === "Bone Prison" && this.selectedClass === "necromancer") {
       this.castBonePrison();
       this.triggerAttackAnimation("necromancerCast");
-      return;
+      return true;
     }
     if (skill === "Bone Wall" && this.selectedClass === "necromancer") {
       this.triggerAttackAnimation("necromancerCast");
-      return;
+      return true;
     }
     if (skill === "Fire Wall" && this.selectedClass === "sorceress") {
       this.plantFireWall();
       this.triggerAttackAnimation("sorceressCast");
-      return;
+      return true;
     }
     if (this.selectedClass === "barbarian" && WARCRY_SKILLS.has(skill)) {
       if (skill === "Shout" || skill === "Battle Orders" || skill === "Battle Command") {
@@ -15695,50 +14669,50 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         this.castWarcry(skill);
         this.triggerAttackAnimation("warcryShout");
       }
-      return;
+      return true;
     }
     if (skillVisual === "aura") {
       this.addSkillVisualEffect(skill);
       this.triggerAttackAnimation(this.selectedClass === "sorceress" ? "sorceressCast" : "cast");
-      return;
+      return true;
     }
     if (skill === "Blade Sentinel" && this.selectedClass === "assassin") {
       this.addBladeSentinelEffect();
       this.triggerAttackAnimation("cast");
-      return;
+      return true;
     }
     if (skill === "Blade Fury" && this.selectedClass === "assassin") {
       this.castBladeFury();
       this.triggerAttackAnimation("cast");
-      return;
+      return true;
     }
     if (skill === "Blade Shield" && this.selectedClass === "assassin") {
       this.castBladeShield();
       this.triggerAttackAnimation("cast");
-      return;
+      return true;
     }
     if ((skill === "Charged Bolt Sentry" || skill === "Lightning Sentry" || skill === "Death Sentry")
       && this.selectedClass === "assassin") {
       if (this.plantSentry(skill)) this.triggerAttackAnimation("cast");
-      return;
+      return true;
     }
     if (skill === "Wake of Fire" && this.selectedClass === "assassin") {
       if (this.plantWakeOfFireTrap()) this.triggerAttackAnimation("cast");
-      return;
+      return true;
     }
     if (skill === "Wake of Inferno" && this.selectedClass === "assassin") {
       if (this.plantWakeOfInfernoTrap()) this.triggerAttackAnimation("cast");
-      return;
+      return true;
     }
     const castAnimation: AttackAnimationStyle = this.selectedClass === "sorceress" ? "sorceressCast" : this.selectedClass === "necromancer" ? "necromancerCast" : "cast";
     if (skill === "Blaze" && this.selectedClass === "sorceress") {
       this.castBlaze(Math.max(1, this.skillLevels[skill] ?? 1));
-      return;
+      return true;
     }
     if (skill === "Blessed Hammer" && this.selectedClass === "paladin") {
       this.castBlessedHammer();
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     const visualMissile = this.missileOverlayId(skill) ?? ATTACK_KIND_MISSILE_OVERLAYS[this.basicAttackForClass(this.selectedClass).kind];
     const isAssassinKickSkill = this.selectedClass === "assassin" && (skill === "Dragon Talon" || skill === "Dragon Flight" || skill === "Dragon Tail");
@@ -15756,40 +14730,40 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
       this.castLightningRail(railDamage, railTarget);
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (skill === "Frost Nova" && this.selectedClass === "sorceress") {
       const rank = Math.max(1, this.skillLevels[skill] ?? 1);
       const novaDamage = this.sorceressColdSkillDamage("Frost Nova");
       this.castFrostNova(rank, novaDamage);
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (skill === "Nova" && this.selectedClass === "sorceress") {
       const rank = Math.max(1, this.skillLevels[skill] ?? 1);
       this.castLightningNova(rank, this.sorceressLightningSkillDamage("Nova"));
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (skill === "Poison Nova" && this.selectedClass === "necromancer") {
       const rank = Math.max(1, this.skillLevels[skill] ?? 1);
       const novaDamage = this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(this.necromancerBoneDamage(skill)));
       this.castPoisonNova(novaDamage);
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (skill === "Static Field" && this.selectedClass === "sorceress") {
       const rank = Math.max(1, this.skillLevels[skill] ?? 1);
       this.castStaticField(rank);
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (skill === "Inferno" && this.selectedClass === "sorceress") {
-      if (this.isInfernoChanneling()) return;
+      if (this.isInfernoChanneling()) return true;
       const rank = Math.max(1, this.skillLevels[skill] ?? 1);
       this.castInferno(rank, this.sorceressFireDps("Inferno"));
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     const clickedTarget = preferred && preferred.hp > 0 && !preferred.summonType ? preferred : undefined;
     const autoTarget = !clickedTarget && groundPoint
@@ -15812,36 +14786,36 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (skill === "Whirlwind" && this.selectedClass === "barbarian" && bareGround) {
         this.spinWhirlwind(bareGround, this.skillCastDamage(skill),
           this.basicAttackForClass(this.selectedClass).color);
-        return;
+        return true;
       }
       if (groundPoint && this.castGroundPlacedSkill(skill, groundPoint.x, groundPoint.y)) {
         this.triggerAttackAnimation(castAnimation);
-        return;
+        return true;
       }
       if (skill === "Arctic Blast" && this.selectedClass === "druid") {
         const rank = Math.max(1, this.skillLevels[skill] ?? 1);
         const castDamage = this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(this.basicAttackDamage * 1.5 + (rank - 1) * 3));
         this.castArcticBlast(rank, this.druidElementalSkillDamage("Arctic Blast"));
         this.triggerAttackAnimation(castAnimation);
-        return;
+        return true;
       }
       if (skill === "Armageddon" && this.selectedClass === "druid") {
         this.castArmageddon(this.skillCastDamage(skill), Math.max(1, this.skillLevels[skill] ?? 1));
         this.triggerAttackAnimation(castAnimation);
-        return;
+        return true;
       }
       if (skill === "Fist of the Heavens" && this.selectedClass === "paladin") {
         this.triggerAttackAnimation(castAnimation);
-        return;
+        return true;
       }
       if (this.missileOverlayId(skill)) {
         this.castUntargetedMissile(skill, bareGround);
         this.triggerAttackAnimation(castAnimation);
-        return;
+        return true;
       }
       this.addSkillVisualEffect(skill);
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (skill === "Dragon Flight" && this.selectedClass === "assassin") {
       const canvas = this.arenaRef?.nativeElement;
@@ -15851,7 +14825,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const screenDx = (targetDx - targetDy) * 0.7071 * this.worldZoom * dpr;
       const screenDy = (targetDx + targetDy) * 0.35355 * this.worldZoom * dpr;
       const screenRange = canvas ? Math.max(canvas.width, canvas.height) : Math.max(this.arenaW, this.arenaH);
-      if (Math.hypot(screenDx, screenDy) > screenRange) return;
+      if (Math.hypot(screenDx, screenDy) > screenRange) return true;
       this.teleportNextToEnemy(nearest, skill);
     }
     const distanceToTarget = Math.hypot(nearest.x - this.playerX, nearest.y - this.playerY) || 1;
@@ -15869,36 +14843,36 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (skill === "Fissure" && this.selectedClass === "druid") {
       this.castFissure(nearest);
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (skill === "Hurricane" && this.selectedClass === "druid") {
       this.castHurricane();
-      return;
+      return true;
     }
     if (skill === "Firestorm" && this.selectedClass === "druid") {
       this.castFirestorm(Math.max(1, this.skillLevels[skill] ?? 1));
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (skill === "Fist of the Heavens" && this.selectedClass === "paladin") {
       this.castFistOfTheHeavens(nearest, damage);
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (skill === "Poison Explosion" && this.selectedClass === "necromancer") {
       this.addPoisonExplosionBurst(nearest);
       this.spawnPoisonCloud(nearest.x, nearest.y, multiplier, this.necromancerBoneDamage(skill));
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     const telekinesisStun = skill === "Telekinesis" && this.selectedClass === "sorceress";
     if (telekinesisStun) this.applyEnemyStun(nearest, TELEKINESIS_STUN_SECONDS);
-    if (isAssassinKickSkill && distance > nearest.r + 28) return;
+    if (isAssassinKickSkill && distance > nearest.r + 28) return true;
     if (skill === "Zeal" && this.selectedClass === "paladin") {
       const zealTarget = this.nearestZealTargetInReach();
-      if (!zealTarget) return;
+      if (!zealTarget) return true;
       this.startZealSequence(zealTarget, damage, this.zealHitsForRank, attack.color);
-      return;
+      return true;
     }
     if (skill === "Smite" && this.selectedClass === "paladin") {
       const smiteRange = 112;
@@ -15920,6 +14894,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           const pushY = enemy.y + (enemyDy / enemyDistance) * knockbackDistance;
           enemy.x = Math.max(enemy.r, Math.min(this.arenaW - enemy.r, pushX));
           enemy.y = Math.max(enemy.r, Math.min(this.arenaH - enemy.r, pushY));
+          enemy.knockbackRemaining = KNOCKBACK_OVERLAY_SECONDS;
           this.applyEnemyStun(enemy, stunSeconds);
           this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 6, text: "STUN", color: "#ffe27a", life: 0.7 });
         }
@@ -15928,43 +14903,43 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
       this.addSkillVisualEffect(skill, nearest);
       if (connected) this.triggerAttackAnimation("paladinStrike");
-      return;
+      return true;
     }
     if (skill === "Whirlwind" && this.selectedClass === "barbarian") {
       const aim = groundPoint ?? { x: nearest.x, y: nearest.y };
       this.spinWhirlwind(aim, damage, attack.color);
-      return;
+      return true;
     }
     if (skill === "Arctic Blast" && this.selectedClass === "druid") {
       this.castArcticBlast(multiplier, this.druidElementalSkillDamage("Arctic Blast"));
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (skill === "Molten Boulder" && this.selectedClass === "druid") {
       this.castMoltenBoulder(damage, nearest);
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (skill === "Volcano" && this.selectedClass === "druid") {
       this.castVolcano(damage, nearest, multiplier);
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (skill === "Armageddon" && this.selectedClass === "druid") {
       this.castArmageddon(damage, multiplier);
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (skill === "Blizzard" && this.selectedClass === "sorceress") {
       this.castPlayerBlizzard(nearest, damage);
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (skill === "Frozen Orb" && this.selectedClass === "sorceress") {
       const aim = preferred && preferred.hp > 0 && !preferred.summonType ? preferred : groundPoint;
       this.castPlayerFrozenOrb(aim, damage);
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     const rangedSpell = (skill === "Fire Bolt" && this.selectedClass === "sorceress")
       || (skill === "Teeth" && this.selectedClass === "necromancer")
@@ -15988,12 +14963,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (this.selectedClass === "amazon" && AMAZON_THROWN_COMBAT_SKILLS.has(skill) && distance > nearest.r + 28) {
       this.castAmazonThrownSkill(skill, nearest, multiplier);
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (this.selectedClass === "amazon" && skill === "Strafe") {
       this.castAmazonStrafe(damage, multiplier);
       this.triggerAttackAnimation("bowShot");
-      return;
+      return true;
     }
     const amazonSpearStrike = this.selectedClass === "amazon" && AMAZON_MELEE_COMBAT_SKILLS.has(skill);
     const martialChargeStrike = this.selectedClass === "assassin" && MARTIAL_CHARGE_SKILLS.has(skill);
@@ -16114,7 +15089,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         );
       }
       this.triggerAttackAnimation(castAnimation);
-      return;
+      return true;
     }
     if (distance <= nearest.r + 28) {
       if (COLD_DAMAGE_SKILLS.has(skill)) this.applyEnemyChill(nearest, this.sorceressColdLength(skill));
@@ -16181,7 +15156,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           }
         }
         this.triggerAttackAnimation("amazonJab");
-        return;
+        return true;
       } else if (skill === "Dragon Tail" && this.selectedClass === "assassin") {
         this.releaseMartialCharges(nearest, damage);
         const impactRadius = 82;
@@ -16218,7 +15193,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         if (chargeDealt > 0) this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(chargeDealt), color: attack.color, life: 0.8 });
         this.addMartialCharge(skill, multiplier);
         this.triggerAttackAnimation("clawFlurry");
-        return;
+        return true;
       } else if (this.selectedClass === "assassin" && skill === "Dragon Talon") {
         this.addSkillVisualEffect(skill, nearest);
         const kicks = DRAGON_TALON_KICKS_BY_RANK[Math.min(19, Math.max(0, multiplier - 1))];
@@ -16228,7 +15203,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         }
         this.releaseMartialCharges(nearest, kickDamage);
         this.triggerAttackAnimation("assassinKick");
-        return;
+        return true;
       } else if (this.selectedClass === "assassin" && skill === "Dragon Claw") {
         this.addSkillVisualEffect(skill, nearest);
         let clawDealt = this.dealMeleeDamage(nearest, damage);
@@ -16236,7 +15211,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         if (clawDealt > 0) this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(clawDealt), color: attack.color, life: 0.8 });
         this.releaseMartialCharges(nearest, damage);
         this.triggerAttackAnimation("clawFlurry");
-        return;
+        return true;
       } else if (skill === "Berserk" && this.selectedClass === "barbarian") {
         this.addSkillVisualEffect(skill, nearest);
         this.berserkRemaining = this.berserkExposureSeconds(multiplier);
@@ -16263,7 +15238,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       } else if (skill === "Double Swing" && this.selectedClass === "barbarian") {
         this.addSkillVisualEffect(skill, nearest);
         this.startDoubleSwing(nearest, damage, attack.color);
-        return;
+        return true;
       } else {
         this.addSkillVisualEffect(skill, nearest);
         if (this.isMeleeDamageSkill(skill)) {
@@ -16291,6 +15266,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.addSkillVisualEffect(skill, nearest);
       this.triggerAttackAnimation(castAnimation);
     }
+    return true;
   }
   @HostListener("window:beforeunload")
   saveProgressOnUnload(): void {
@@ -16300,16 +15276,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   @HostListener("window:pagehide")
   saveProgressBeforeLeaving(): void {
     this.persistRunProgress(true);
+    void this.flushServerSave(true);
   }
   ngAfterViewInit(): void {
+    // Only what the loading cel needs: this area's enemy sheets, the act's map
+    // art, and the menu. Summon, missile, aura and combat-effect art waits for
+    // the gate (startDeferredEffectArtLoads) so the hero model and the maps are
+    // not queued behind thousands of effect frames on a phone.
     this.loadEnemySprites();
-    this.loadSummonSprites();
-    this.loadMissileOverlays();
-    this.loadCycloneArmorAura();
-    this.loadBladeSentinelAura();
-    this.loadCombatEffectImages();
-    this.loadBoneFetishDeathArt();
-    this.loadPaladinAuraHitImages();
     this.loadCampaignMaps();
     this.preloadMenuAssets();
     const arenaWrap = this.arenaRef?.nativeElement.parentElement;
@@ -16323,45 +15297,27 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.d2CursorMouseMoveHandler = (event: MouseEvent) => this.trackD2Cursor(event as PointerEvent);
     window.addEventListener("mousemove", this.d2CursorMouseMoveHandler, { capture: true, passive: true });
   }
-  /** Progress of the background asset warm-up shown by the bottom indicator. */
-  assetsTotal = 0;
+assetsTotal = 0;
   assetsLoaded = 0;
   assetsReady = false;
-  /**
-   * A ceiling for each part of the world warm-up. It exists only so a request
-   * that never answers cannot strand the player behind the loading cel.
-   */
-  private readonly runWorldLoadTimeoutMs = 25000;
+private readonly runWorldLoadTimeoutMs = 25000;
   get assetsLoadingProgress(): number {
     return this.assetsTotal === 0 ? 0 : this.assetsLoaded / this.assetsTotal;
   }
-  /** Diablo II's loading cel, played over a run until its art is in cache. */
-  loadingScreenActive = false;
+loadingScreenActive = false;
   readonly loadingScreenArt = D2_LOADING_SCREEN;
-  /**
-   * The cel is a strip of ten cels of a gate opening. It used to loop on a CSS
-   * keyframe; now it is scrubbed by the run's own preload, so a run opens the
-   * gate exactly once, in step with the track filling under it.
-   */
-  get loadingScreenStripOffset(): string {
+get loadingScreenStripOffset(): string {
     const frames = this.loadingScreenArt.frames;
     const frame = Math.min(frames - 1, Math.floor(this.assetsLoadingProgress * frames));
     return `translateX(${-frame * 100 / frames}%)`;
   }
-  /**
-   * Warm only what the front end itself shows. Class models, their textures,
-   * aura sheets, enemy art and the act tiles are run-time art: they are
-   * fetched behind the loading screen instead (preloadRunAssets), so the menu
-   * no longer waits for seven classes and eight acts before it can be used.
-   */
-  private preloadMenuAssets(): void {
+private preloadMenuAssets(): void {
     this.assetsLoaded = 0;
     this.assetsTotal = 0;
     this.assetsReady = true;
     void this.warmMenuTheme();
   }
-  /** The class's model and textures, plus the art every run of it shares. */
-  private runAssetUrls(classId: string): Set<string> {
+private runAssetUrls(classId: string): Set<string> {
     const urls = new Set<string>();
     const definition = CLASS_MODEL[classId];
     if (definition) {
@@ -16407,6 +15363,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       for (const area of act.areas ?? []) urls.add(area.floorTiles);
     }
     for (const species of this.currentAreaEnemySpecies()) urls.add(ENEMY_SPRITE_PATHS[species]);
+    for (const animation of Object.values(DRUID_ANIMATION_SOURCES)) urls.add(animation.url);
+    urls.add(ANIMATED_SKELETON_SHEET);
     for (const base of Object.values(D2_WAYPOINT_BASES)) urls.add(base.src);
     urls.add(WAYPOINT_IGNITE_SOUND);
     for (const key of Object.keys(D2_LOOT_ART) as Array<keyof typeof D2_LOOT_ART>) urls.add(this.lootArtUrl(key));
@@ -16421,6 +15379,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     urls.add(D2_COMBAT_EFFECT_ART.innerSight.path);
     urls.add(D2_COMBAT_EFFECT_ART.slowMissiles.path);
     urls.add(D2_COMBAT_EFFECT_ART.redemption.path);
+    urls.add(D2_COMBAT_EFFECT_ART.knockback.path);
     for (const art of Object.values(BONE_FETISH_DEATH_ART)) urls.add(art.path);
     for (const art of Object.values(BARBARIAN_COMBAT_EFFECT_ART)) urls.add(art.path);
     urls.add(D2_COMBAT_EFFECT_ART.leapLand.path);
@@ -16428,12 +15387,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     for (const animation of Object.values(D2_GROUND_ITEM_ANIMATIONS)) urls.add(animation.path);
     return urls;
   }
-  /**
-   * Stream what this run needs while Diablo II's loading cel plays: the chosen
-   * class's model and textures, the act maps and floor tiles, enemy and loot
-   * art, and only the aura and effect sheets that class can actually cast.
-   */
-  private preloadRunAssets(classId: string): Promise<void> {
+private preloadRunAssets(classId: string): Promise<void> {
     const urls = this.runAssetUrls(classId);
     const paladinAuraEntries = classId === "paladin" ? Object.entries(PALADIN_AURA_ART) : [];
     const druidAuraEntries = classId === "druid" ? Object.entries(DRUID_SPIRIT_AURA_ART) : [];
@@ -16489,16 +15443,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.assetsReady = true;
     });
   }
-  /**
-   * Hold the arena behind Diablo II's loading cel while its art streams in. The
-   * arena is already mounted (startRun/reactivate set the run tab first) but
-   * loop() freezes the simulation while the cel is up, so the act clock and
-   * the monsters only start once the player can actually see and act.
-   *
-   * A new act and a new zone cross into the same gate as a fresh run: the hero
-   * used to land on the fallback floor with the walls still decoding there.
-   */
-  private beginAreaLoadingScreen(): void {
+private beginAreaLoadingScreen(): void {
     this.loadingScreenActive = true;
     const shownAt = performance.now();
     void this.awaitWorldReady().then(() => {
@@ -16507,18 +15452,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         this.loadingScreenActive = false;
         this.lastTime = performance.now();
         // The gate is open, so the rest of the roster streams in behind it.
+        this.startDeferredEffectArtLoads();
         void this.startDeferredEnemySpriteLoads();
       }, remaining);
     });
   }
-  /**
-   * Everything the first frame of a run draws, in memory before the gate opens:
-   * the class's model and textures, every enemy sheet cut and cleaned, and the
-   * act's ground, tiles, walls and collision mask. On a phone the fetches finish
-   * long before the decodes and sheet slicing do, so the arena used to open on a
-   * hero-less, monster-less world.
-   */
-  private async awaitWorldReady(): Promise<void> {
+private async awaitWorldReady(): Promise<void> {
     const classId = this.selectedClass;
     const preload = this.preloadRunAssets(classId);
     this.assetsTotal += 3;
@@ -16540,14 +15479,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       )),
     ]);
   }
-  /** Counts one warm-up part on the loading track. */
-  private counted(work: Promise<unknown>): Promise<unknown> {
+private counted(work: Promise<unknown>): Promise<unknown> {
     return work.finally(() => {
       this.assetsLoaded += 1;
     });
   }
-  /** Resolves when `predicate` holds, or after `timeoutMs` so nothing can hang. */
-  private waitFor(predicate: () => boolean, timeoutMs: number): Promise<void> {
+private waitFor(predicate: () => boolean, timeoutMs: number): Promise<void> {
     if (predicate()) return Promise.resolve();
     return new Promise<void>((resolve) => {
       const startedAt = performance.now();
@@ -16561,8 +15498,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       tick();
     });
   }
-  /** Caps a warm-up part: a request that never answers must not hold the cel. */
-  private withTimeout(work: Promise<unknown>, timeoutMs: number): Promise<void> {
+private withTimeout(work: Promise<unknown>, timeoutMs: number): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const guard = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, timeoutMs);
@@ -16571,11 +15507,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (timer) clearTimeout(timer);
     });
   }
-  /**
-   * Whether the act's ground, its tiles, the area's own atlas and the walls of the
-   * area on screen are decoded. A part that failed to download counts as settled.
-   */
-  private actArtReady(act: number): boolean {
+private actArtReady(act: number): boolean {
     const mapOk = !!this.campaignMapImages[act] || this.campaignArtFailures.has(`map:${act}`);
     const tilesOk = (!!this.campaignFloorTileImages[act] && !!this.campaignTileBitmaps[act])
       || this.campaignArtFailures.has(`tiles:${act}`);
@@ -16685,12 +15617,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     void this.runAssetTasks([...firstFrames, ...remainingFrames]);
   }
-  /**
-   * Run art loaders through a small worker pool. Browsers only keep a handful of
-   * connections per origin open; queueing thousands of image requests or fetches
-   * at once makes the rest fail with net::ERR_INSUFFICIENT_RESOURCES.
-   */
-  private async runAssetTasks(tasks: Array<() => Promise<void>>, limit = 6): Promise<void> {
+private async runAssetTasks(tasks: Array<() => Promise<void>>, limit = 6): Promise<void> {
     let next = 0;
     const worker = async (): Promise<void> => {
       while (next < tasks.length) {
@@ -16792,12 +15719,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ? frame.complete && frame.naturalWidth > 0
       : frame.width > 0 && frame.height > 0;
   }
-  /** Exported frame count for a missile strip: generated DCC counts first, then the legacy numeric table. */
-  private missileFrameCount(id: string): number {
+private missileFrameCount(id: string): number {
     return MISSILE_FRAME_COUNT_OVERRIDES[id] ?? D2_MISSILE_FRAME_COUNTS[id] ?? MISSILE_FRAME_COUNTS[id] ?? 1;
   }
-  /** Imported DCC cels tick every 60 ms; the older hand-made strips used 85. */
-  private missileFrameDuration(id: string): number {
+private missileFrameDuration(id: string): number {
     return MISSILE_FRAME_DURATIONS_MS[id] ?? (D2_MISSILE_FRAME_COUNTS[id] ? 60 : 85);
   }
   private missileOverlayId(skill: string): string | undefined {
@@ -16843,13 +15768,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       image.onerror = () => console.warn(`Could not load summon animation: ${url}`);
       image.src = url;
     };
-    const druidAnimationSources: Record<DruidAnimationName, { url: string; columns: number; rows?: number }> = {
-      werewolf: { url: "assets/d2survivors/models/druid/animations/werewolf.png", columns: 13, rows: 16 },
-      werebear: { url: "assets/d2survivors/models/druid/animations/werebear.png", columns: 13, rows: 16 },
-      raven: { url: "assets/d2survivors/models/druid/animations/raven.png", columns: 12 },
-      "poison-creeper": { url: "assets/d2survivors/models/druid/animations/poison-creeper.png", columns: 12 },
-    };
-    for (const [name, source] of Object.entries(druidAnimationSources) as [DruidAnimationName, typeof druidAnimationSources[DruidAnimationName]][]) {
+    for (const [name, source] of Object.entries(DRUID_ANIMATION_SOURCES) as [DruidAnimationName, (typeof DRUID_ANIMATION_SOURCES)[DruidAnimationName]][]) {
       const image = new Image();
       image.onload = () => {
         const rows = source.rows ?? 8;
@@ -16917,12 +15836,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       image.onerror = () => console.warn(`Could not load Druid animation: ${source.url}`);
       image.src = source.url;
     }
-    loadSheet(this.animatedSkeletonSprite, "assets/d2survivors/enemies/animated/skeleton.png", (sheet) => {
+    loadSheet(this.animatedSkeletonSprite, ANIMATED_SKELETON_SHEET, (sheet) => {
       this.animatedSkeletonFrames = [sheet];
     });
   }
-  /** Slice the sentry turret sheet imported by tools/import_d2r_summon_atlases.py --sentry. */
-  private loadSentrySprite(): Promise<void> {
+private loadSentrySprite(): Promise<void> {
     const image = new Image();
     const loaded = new Promise<void>((resolve) => {
       image.onload = () => {
@@ -16957,8 +15875,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     image.src = "assets/d2survivors/enemies/animated/sentry.png";
     return loaded;
   }
-  /** Loads the Cyclone Armor overlay sheet imported from the D2R extraction. */
-  private loadCycloneArmorAura(): void {
+private loadCycloneArmorAura(): void {
     this.cycloneArmorAuraImage.decoding = "async";
     this.cycloneArmorAuraImage.onload = () => {
       if (this.activeTab === "run") {
@@ -16969,8 +15886,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.cycloneArmorAuraImage.onerror = () => console.warn("Could not load the Cyclone Armor aura asset.");
     this.cycloneArmorAuraImage.src = CYCLONE_ARMOR_AURA.path;
   }
-  /** Loads the original spinning-blade overlay imported for Blade Sentinel. */
-  private loadBladeSentinelAura(): void {
+private loadBladeSentinelAura(): void {
     this.bladeSentinelAuraImage.decoding = "async";
     this.bladeSentinelAuraImage.onload = () => {
       if (this.activeTab === "run") {
@@ -16981,8 +15897,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.bladeSentinelAuraImage.onerror = () => console.warn("Could not load the Blade Sentinel aura asset.");
     this.bladeSentinelAuraImage.src = ASSASSIN_AURA_ART["Blade Sentinel"].path;
   }
-  /** Loads the extracted stun loop and Leap landing dust. */
-  /** Decode the two overlays D2 plays where a Bone Fetish bursts. */
+/** Decode the two overlays D2 plays where a Bone Fetish bursts. */
   private loadBoneFetishDeathArt(): void {
     for (const key of Object.keys(BONE_FETISH_DEATH_ART) as Array<keyof typeof BONE_FETISH_DEATH_ART>) {
       const image = new Image();
@@ -17002,6 +15917,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       [this.innerSightOverlayImage, "innerSight", "Inner Sight"],
       [this.slowMissilesOverlayImage, "slowMissiles", "Slow Missiles"],
       [this.redemptionOverlayImage, "redemption", "Redemption"],
+      [this.knockbackOverlayImage, "knockback", "Knockback"],
     ];
     for (const [image, key, label] of entries) {
       image.decoding = "async";
@@ -17010,6 +15926,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         if (key === "innerSight") this.innerSightOverlaySprite = this.keyOutEffectBackdrop(image);
         if (key === "slowMissiles") this.slowMissilesOverlaySprite = this.keyOutEffectBackdrop(image);
         if (key === "redemption") this.redemptionOverlaySprite = this.keyOutEffectBackdrop(image);
+        if (key === "knockback") this.knockbackOverlaySprite = this.keyOutEffectBackdrop(image);
         if (this.activeTab === "run") {
           this.draw();
           this.drawSkillVisualEffects();
@@ -17019,13 +15936,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       image.src = D2_COMBAT_EFFECT_ART[key].path;
     }
   }
-  /**
-   * The stun loop extracted from D2 carries its dark backdrop as opaque pixels,
-   * so blitting the sheet as-is painted a black disc above the monster. Its
-   * brightness becomes alpha instead: the stars and their glow survive, and the
-   * backdrop they were drawn on disappears. Runs once per load, never per frame.
-   */
-  private keyOutEffectBackdrop(
+private keyOutEffectBackdrop(
     image: CanvasImageSource & { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number },
   ): HTMLCanvasElement | undefined {
     const width = image.naturalWidth ?? image.width ?? 0;
@@ -17048,8 +15959,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     context.putImageData(pixels, 0, 0);
     return canvas;
   }
-  /** Loads the original aura-hit overlays used by Holy Fire, Freeze and Shock. */
-  private loadPaladinAuraHitImages(): void {
+private loadPaladinAuraHitImages(): void {
     for (const key of Object.keys(D2_PALADIN_AURA_HIT_ART) as Array<keyof typeof D2_PALADIN_AURA_HIT_ART>) {
       const art = D2_PALADIN_AURA_HIT_ART[key];
       const image = new Image();
@@ -17088,23 +15998,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ctx.restore();
     }
   }
-  /**
-   * Each species' art from the request to the cleaned per-frame cels, so a
-   * loading gate can wait on the sheets it will actually draw: a sheet that is
-   * only downloaded still draws nothing, and waiting on every sheet in the game
-   * is what held a phone on the black cel. An entry exists for every species
-   * from the start; only the current area's downloads before the gate opens.
-   */
-  private readonly enemySpriteReady = new Map<EnemySpecies, Promise<void>>();
-  /** Resolves one species' entry once its sheet has been cut. */
-  private readonly settleEnemySprite = new Map<EnemySpecies, () => void>();
-  /** Species whose download has been asked for, so no pass asks twice. */
-  private readonly enemySpriteStarted = new Set<EnemySpecies>();
-  /** The sheet-cutting queue: one sheet at a time, in act order. */
-  private enemySpriteCutQueue: Promise<void> = Promise.resolve();
-  /** The whole roster in act order, for the pass that runs after the gate. */
-  private readonly enemySpriteActOrder: EnemySpecies[] = [];
+private readonly enemySpriteReady = new Map<EnemySpecies, Promise<void>>();
+private readonly settleEnemySprite = new Map<EnemySpecies, () => void>();
+private readonly enemySpriteStarted = new Set<EnemySpecies>();
+private enemySpriteCutQueue: Promise<void> = Promise.resolve();
+private readonly enemySpriteActOrder: EnemySpecies[] = [];
   private enemySpriteDeferredStarted = false;
+  private effectArtDeferredStarted = false;
   private loadEnemySprites(): void {
     const sentry = this.loadSentrySprite();
     const actOrder = new Map<EnemySpecies, number>();
@@ -17127,16 +16027,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const loads = this.startAreaEnemySpriteLoads();
     void Promise.all([sentry, ...loads]).then(() => this.enemySpriteCutQueue);
   }
-  /** Requests the sheets this area can draw, so the gate never waits on a deferred one. */
-  private startAreaEnemySpriteLoads(): Array<Promise<void>> {
+private startAreaEnemySpriteLoads(): Array<Promise<void>> {
     return this.currentAreaEnemySpecies().map((species) => this.startEnemySpriteLoad(species));
   }
-  /**
-   * Fetches one sheet, adds its cut to the act-ordered queue and resolves the
-   * species' entry. Asking twice is free: the second call returns the same
-   * promise without starting another download.
-   */
-  private startEnemySpriteLoad(species: EnemySpecies): Promise<void> {
+private startEnemySpriteLoad(species: EnemySpecies): Promise<void> {
     if (this.enemySpriteStarted.has(species)) {
       return this.enemySpriteReady.get(species) ?? Promise.resolve();
     }
@@ -17159,11 +16053,24 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return this.enemySpriteReady.get(species) ?? Promise.resolve();
   }
   /**
-   * The sheets no area has needed yet, fetched one at a time in act order once
-   * the gate has opened, so the first frames and the act's own art get the
-   * bandwidth to themselves.
+   * Summon sheets, missile overlays, aura sheets and combat-effect art are not
+   * on the loading cel, so page load no longer asks for them: the hero model
+   * and the act's map art get the connection first, and these stream in once
+   * the gate opens, the same way the rest of the enemy roster does. Every
+   * drawing path guards on the image being ready, so nothing waits on them.
    */
-  private async startDeferredEnemySpriteLoads(): Promise<void> {
+  private startDeferredEffectArtLoads(): void {
+    if (this.effectArtDeferredStarted) return;
+    this.effectArtDeferredStarted = true;
+    this.loadSummonSprites();
+    this.loadMissileOverlays();
+    this.loadCycloneArmorAura();
+    this.loadBladeSentinelAura();
+    this.loadCombatEffectImages();
+    this.loadBoneFetishDeathArt();
+    this.loadPaladinAuraHitImages();
+  }
+private async startDeferredEnemySpriteLoads(): Promise<void> {
     if (this.enemySpriteDeferredStarted) return;
     this.enemySpriteDeferredStarted = true;
     for (const species of this.enemySpriteActOrder) {
@@ -17174,12 +16081,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
   }
-  /**
-   * The species a run entering this act can actually meet: the act's roster, its
-   * boss and Pandemonium bosses, the mid-act super unique, this area's own super
-   * unique, and the summons the hero already owns.
-   */
-  private currentAreaEnemySpecies(): EnemySpecies[] {
+private currentAreaEnemySpecies(): EnemySpecies[] {
     const act = this.currentActDetails;
     const species = new Set<EnemySpecies>([...act.enemies, act.boss, ...(act.bosses ?? [])]);
     const miniBoss = MINI_BOSSES[act.act];
@@ -17195,12 +16097,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return [...species];
   }
-  /**
-   * Resolves once the sheets this area can draw are cut. Every other sheet is
-   * deferred until the gate opens (then fetched in act order); none of them can
-   * appear before the hero arrives somewhere that spawns them.
-   */
-  private currentAreaEnemyArtReady(): Promise<void> {
+private currentAreaEnemyArtReady(): Promise<void> {
     const waits: Array<Promise<void>> = [];
     for (const species of this.currentAreaEnemySpecies()) {
       const ready = this.enemySpriteReady.get(species);
@@ -17208,13 +16105,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return waits.length ? Promise.all(waits).then(() => undefined) : Promise.resolve();
   }
-  /**
-   * Slice one direction atlas into per-frame canvases. Cleaning the baked
-   * outlines touches every pixel of a multi-megabyte sheet, so the work yields
-   * to the browser between cels: running it inside the image onload froze the
-   * page for the whole warm-up and left D2Survivors uninspectable at startup.
-   */
-  private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElement): Promise<void> {
+private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElement): Promise<void> {
     const layout = ENEMY_SPRITE_LAYOUTS[species];
     const cell = ENEMY_SPRITE_CELLS[species];
     let sliceStartedAt = performance.now();
@@ -17493,13 +16384,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     void this.audioContext?.close();
     this.audioContext = undefined;
   }
-  /**
-   * How fast an animation plays and how long it owns the hero. Swings use
-   * attack speed; the cast clips use Faster Cast Rate, which in D2 shortens
-   * the cast itself — now the only thing that speeds a spell up, since spells
-   * carry no handmade recharge any more.
-   */
-  private animationRateForStyle(style: AttackAnimationStyle): number {
+private animationRateForStyle(style: AttackAnimationStyle): number {
     const isCast = style === "cast" || style === "necromancerCast" || style === "sorceressCast";
     if (!isCast) return this.playerAttackSpeedMultiplier;
     return 1 + Math.min(75, this.equippedFasterCastPercent) / 100;
@@ -17536,12 +16421,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       });
     }
   }
-  /**
-   * One Zeal cast is a short flurry: one blow for every rank. Each blow keeps
-   * the current target while it lives and is still in reach; if that monster
-   * dies, the next blow steps to another monster already in melee reach.
-   */
-  private startZealSequence(target: Enemy, damage: number, strikes: number, color: string): void {
+private startZealSequence(target: Enemy, damage: number, strikes: number, color: string): void {
     this.zealStrikeTarget = target;
     this.zealStrikeDamage = damage;
     this.zealStrikeColor = color;
@@ -17607,14 +16487,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.zealStrikeRemaining = 0;
     this.zealStrikeTimer = 0;
   }
-  /**
-   * Double Swing: two blows, one with each fist. The first lands immediately
-   * and the second follows while the first swing is still playing, so the hero
-   * swings both weapons. Each blow is a share of the skill's damage plus the
-   * weapon in that hand, which is where the dual-wield bonus comes from; the
-   * skill itself is gated on a weapon in each hand.
-   */
-  private startDoubleSwing(target: Enemy, damage: number, color: string): void {
+private startDoubleSwing(target: Enemy, damage: number, color: string): void {
     this.doubleSwingTarget = target;
     this.doubleSwingDamage = damage;
     this.doubleSwingColor = color;
@@ -17735,8 +16608,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!item) return false;
     return /crossbow|arbalest|ballista/i.test(`${item.baseName ?? ""} ${item.name}`);
   }
-  /** Range at which the equipped weapon can make a ranged basic attack; 0 for melee. */
-  private get rangedBasicAttackRange(): number {
+private get rangedBasicAttackRange(): number {
     if (this.bowWeaponEquipped) return this.bowWeaponRange;
     if (this.thrownWeaponKind) return this.thrownWeaponRange;
     return 0;
@@ -17844,19 +16716,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.persistRunProgress(true);
   }
-  /** Advance cast timers while movement or a leap prevents a new spell. */
-  private tickSkillCastCooldowns(seconds: number): void {
+private tickSkillCastCooldowns(seconds: number): void {
     for (const [skill, cooldown] of Object.entries(this.skillCastCooldowns)) {
       if (Number.isFinite(cooldown) && cooldown > 0) this.skillCastCooldowns[skill] = Math.max(0, cooldown - seconds);
     }
   }
-  /**
-   * Upkeep and recharge for the hero's spells. There is no automatic caster any
-   * more: every cast starts from a button, a click or the skill tree. All this
-   * tick does is run the effects that are already up (auras, armours, a druid
-   * form) and let every spell's recharge come back.
-   */
-  private updateAutomaticSkillCasts(dt: number): void {
+private updateAutomaticSkillCasts(dt: number): void {
     const seconds = dt / 1000;
     if (this.heldAttackTarget) {
       this.tickSkillCastCooldowns(seconds);
@@ -17962,19 +16827,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (!activeSkills.includes(skill)) delete this.skillCastCooldowns[skill];
     }
   }
-  /**
-   * Moving suppresses attacks and casts: the player acts only once they have
-   * stopped running. Checked against both the displacement computed this frame
-   * and the held movement keys, so a keypress that lands before the next
-   * movePlayer() tick cannot squeeze an action in while the player is fleeing.
-   */
-  private get playerRunning(): boolean {
+private get playerRunning(): boolean {
     if (this.clickGroundTarget || this.clickLootTarget || this.isPlayerMoving || this.playerChargeRemaining > 0) return true;
     const moveKeys = ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"];
     return moveKeys.some((key) => this.keysDown.has(key));
   }
-  /** The distance at which click-to-move hands the clicked monster to combat. */
-  private clickedTargetStopDistance(target: Enemy): number {
+private clickedTargetStopDistance(target: Enemy): number {
     const spell = this.basicAttackSpell;
     if (spell && this.attackSlotHoldsSpell(spell)
       && !this.isMeleeDamageSkill(spell) && !GAP_CLOSER_SKILLS.has(spell)) {
@@ -17984,31 +16842,20 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const rangedRange = this.rangedBasicAttackRange;
     return rangedRange > 0 ? rangedRange - 8 : this.basicMeleeSwingReach(target) - 4;
   }
-  /**
-   * A click-to-move monster is still being approached. Keep spells planted even
-   * on frames where collision or an attack lock reports no displacement yet;
-   * otherwise an automatic cast can start mid-chase and pin the hero in place.
-   */
-  private get playerChasingClickedTarget(): boolean {
+private get playerChasingClickedTarget(): boolean {
     const target = this.clickMoveTarget;
     if (!target || target.hp <= 0 || target.summonType) return false;
     const distance = Math.hypot(target.x - this.playerX, target.y - this.playerY);
     return distance > this.clickedTargetStopDistance(target) + 0.5;
   }
-  /** Cancel every click destination, including the walk-only floor route. */
-  private clearClickMoveCommands(): void {
+private clearClickMoveCommands(): void {
     this.clickMoveTarget = null;
     this.clickLootTarget = null;
     this.clickedPortalTone = null;
     this.waypointApproachPending = false;
     this.clearClickGroundMove();
   }
-  /**
-   * A move order cancels the hero's own swing or cast: the animation's stance
-   * lock must not hold the walk back until the flourish plays out. A lock raised
-   * from outside (Baal's tentacles stun with the same timer) is left to run.
-   */
-  private cancelAttackAnimation(): void {
+private cancelAttackAnimation(): void {
     if (this.playerLeapRemaining > 0) return;
     if (this.attackAnimationLockRemaining > 0
       && this.playerAttackLockRemaining <= this.attackAnimationLockRemaining + 1e-3) {
@@ -18023,8 +16870,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.clickGroundStuckTime = 0;
     this.clickGroundRepathAt = 0;
   }
-  /** Floor clicks are walk-only: no target hand-off, attack or spell on arrival. */
-  private startClickGroundMove(worldX: number, worldY: number): boolean {
+private startClickGroundMove(worldX: number, worldY: number): boolean {
     this.clearClickGroundMove();
     const distance = Math.hypot(worldX - this.playerX, worldY - this.playerY);
     if (distance <= CLICK_GROUND_ARRIVAL_DISTANCE) return false;
@@ -18040,8 +16886,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.cancelAttackAnimation();
     return true;
   }
-  /** Camera scrolling moves the world under the fixed-camera hero. */
-  private shiftClickGroundMove(dx: number, dy: number): void {
+private shiftClickGroundMove(dx: number, dy: number): void {
     if (!dx && !dy) return;
     if (this.clickGroundTarget) {
       this.clickGroundTarget.x += dx;
@@ -18052,8 +16897,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       point.y += dy;
     }
   }
-  /** Next walk-only step toward the first clear waypoint. */
-  private clickGroundStep(move: number): { x: number; y: number } {
+private clickGroundStep(move: number): { x: number; y: number } {
     const target = this.clickGroundTarget;
     if (!target) return { x: 0, y: 0 };
     const targetDistance = Math.hypot(target.x - this.playerX, target.y - this.playerY);
@@ -18076,11 +16920,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const step = Math.min(move, distance);
     return { x: dx / distance * step, y: dy / distance * step };
   }
-  /**
-   * Local A* over the act's authored wall mask. The grid only spans the click
-   * plus a detour margin, so a floor click never searches the whole campaign.
-   */
-  private planClickGroundPath(
+private planClickGroundPath(
     destinationX: number,
     destinationY: number,
   ): Array<{ x: number; y: number }> | null {
@@ -18281,8 +17121,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return smoothed.length ? smoothed : null;
   }
-  /** Body-clear line test used by the click router and its straight-run pass. */
-  private clickPathSegmentClear(
+private clickPathSegmentClear(
     from: { x: number; y: number },
     to: { x: number; y: number },
     context: CampaignCollisionContext,
@@ -18302,22 +17141,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return !this.campaignLineBlocked(context, from.x, from.y, to.x, to.y);
   }
-  /**
-   * Either attack slot can be pointed at any owned spell. While that spell is
-   * recharged and castable the attack casts it instead of swinging the weapon.
-   */
-  private tryAttackSlotSpell(slot: "basic" | "secondary", preferred?: Enemy, groundPoint?: { x: number; y: number }): boolean {
+private tryAttackSlotSpell(slot: "basic" | "secondary", preferred?: Enemy, groundPoint?: { x: number; y: number }): boolean {
     if (this.playerLeapRemaining > 0) return false;
     const skill = slot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
     if (!skill || !this.canBasicAttackCastSpell(skill)) return false;
-    // activateOwnedSkill drops a cast outright while the hero is staggered,
-    // blocking, still carrying movement, or when the cast would do nothing.
-    // Reporting success there started the spell's cooldown for a spell that
-    // never left the hand, so the next press found it recharging and a single
-    // right-click looked lost.
-    if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0
-      || this.playerRunning || this.skillCastIsNoOp(skill) || !this.skillIsAffordable(skill)) return false;
-    this.activateOwnedSkill(skill, preferred, groundPoint);
+    // activateOwnedSkill owns the cast gate: it refuses a cast while the hero is
+    // staggered, blocking, still carrying movement, out of mana, or when the
+    // cast would do nothing. Its answer alone decides whether the slot spends
+    // its recharge, so a refusal added inside it can never be missed here the
+    // way a second copy of those checks could.
+    if (!this.activateOwnedSkill(skill, preferred, groundPoint)) return false;
     const interval = this.getSkillCastInterval(skill);
     if (Number.isFinite(interval)) this.skillCastCooldowns[skill] = interval;
     this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
@@ -18326,12 +17159,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private tryBasicAttackSpell(preferred?: Enemy, groundPoint?: { x: number; y: number }): boolean {
     return this.tryAttackSlotSpell("basic", preferred, groundPoint);
   }
-  /**
-   * Whether a hand's slot really holds this spell, ready or not. Reach checks
-   * use this: a spell that is merely recharging still gives the hand its range,
-   * so the hero waits at that range instead of walking into weapon length.
-   */
-  private attackSlotHoldsSpell(skill: string): boolean {
+private attackSlotHoldsSpell(skill: string): boolean {
     if (skill === this.basicAttackName || !this.canUseSkill(skill)) return false;
     if (isPassiveSkill(skill)) return false;
     if (this.isDruidFormLockedSkill(skill)) return false;
@@ -18344,14 +17172,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (this.playerChasingClickedTarget && !CLICK_PURSUIT_MOVEMENT_SKILLS.has(skill)) return false;
     return !((this.skillCastCooldowns[skill] ?? 0) > 0);
   }
-  /**
-   * The closest living monster in the half of the field the hero faces. A touch
-   * hero aims with his feet — a tap on the arena turns him — so this is the
-   * direction the attack buttons read. With nothing in front, the closest
-   * monster anywhere is chosen, so a pack at the hero's back cannot make the
-   * buttons dead.
-   */
-  private mobileAttackTarget(): Enemy | undefined {
+private mobileAttackTarget(): Enemy | undefined {
     const facingLength = Math.hypot(this.playerFacingX, this.playerFacingY) || 1;
     const facingX = this.playerFacingX / facingLength;
     const facingY = this.playerFacingY / facingLength;
@@ -18374,13 +17195,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return ahead ?? nearest;
   }
-  /**
-   * A tap on one of the two touch attack buttons. The button belongs to that
-   * hand alone: it casts the hand's slot at the closest monster in front, and a
-   * slot with no spell keeps the plain weapon swing. This exists for touch play
-   * only — a pointer device clicks its own attacks.
-   */
-  castMobileAttackSlot(hand: "basic" | "secondary"): boolean {
+castMobileAttackSlot(hand: "basic" | "secondary"): boolean {
     if (!this.mobileSkillButtonsEnabled) return false;
     if (!this.runActive || this.menuOwnsScreen || this.campaignVictory) return false;
     if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0
@@ -18401,13 +17216,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (this.performSecondaryAttack(target)) return true;
     return !this.secondaryAttackSpell && target ? this.performWeaponAttack(target) : false;
   }
-  /**
-   * A finger goes down on a touch attack button. The hand casts at once and
-   * stays held, so the scheduler keeps that hand working until the finger
-   * lifts — a held button is a held mouse button. The press is captured to the
-   * button, so a finger that slides off still reports where it ended.
-   */
-  onMobileAttackPress(hand: "basic" | "secondary", event: PointerEvent): void {
+onMobileAttackPress(hand: "basic" | "secondary", event: PointerEvent): void {
     event.preventDefault();
     event.stopPropagation();
     const button = event.currentTarget as HTMLElement | null;
@@ -18418,8 +17227,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.mobileHeldAttackHand = hand;
     this.castMobileAttackSlot(hand);
   }
-  /** The finger lifts, slides off or is cancelled: that hand stops casting. */
-  onMobileAttackRelease(hand: "basic" | "secondary", event: Event): void {
+onMobileAttackRelease(hand: "basic" | "secondary", event: Event): void {
     event.stopPropagation();
     if (this.mobileHeldAttackHand === hand) this.mobileHeldAttackHand = null;
     const pointer = event as PointerEvent;
@@ -18428,22 +17236,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       button.releasePointerCapture(pointer.pointerId);
     }
   }
-  /**
-   * The keyboard's own press on one of those buttons. A tap is already handled
-   * on pointerdown and pointerup, so only a click with no pointer behind it
-   * (`detail` 0, Enter or Space) casts here.
-   */
-  onMobileAttackClick(hand: "basic" | "secondary", event: MouseEvent): void {
+onMobileAttackClick(hand: "basic" | "secondary", event: MouseEvent): void {
     if (event.detail !== 0) return;
     this.castMobileAttackSlot(hand);
   }
-  /**
-   * One frame of the attack scheduler. Nothing swings on its own: a pointer
-   * device clicks or holds its buttons, a touch hero taps an attack button, and
-   * a monster that was clicked is the one order the scheduler carries out for
-   * itself.
-   */
-  private updateBasicAttack(): void {
+private updateBasicAttack(): void {
     if (!this.runActive) {
       this.mobileHeldAttackHand = null;
       return;
@@ -18465,13 +17262,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!clicked) return;
     this.performBasicAttack(clicked);
   }
-  /**
-   * The reach at which a hand can act on the monster the player named. A skill
-   * that carries the hero to its target counts as unlimited; a melee skill and
-   * a bare weapon need the monster at arm's length; missiles keep their own
-   * range; a self-buff has no reach to satisfy.
-   */
-  private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
+private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
     if (skill && this.attackSlotHoldsSpell(skill)) {
       if (GAP_CLOSER_SKILLS.has(skill)) return Number.POSITIVE_INFINITY;
@@ -18484,12 +17275,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       : this.thrownWeaponKind ? this.thrownWeaponRange
         : enemy ? this.basicMeleeSwingReach(enemy) : BASIC_ATTACK_MELEE_REACH;
   }
-  /**
-   * One frame of a held attack order. True means the order handled the tick,
-   * whether it walked, cast or is simply waiting on a cooldown. It never lets
-   * anything else fire while a monster is named for it.
-   */
-  private updateHeldAttackCommand(): boolean {
+private updateHeldAttackCommand(): boolean {
     const heldHand: "basic" | "secondary" | null =
       this.heldMouseButton === 2 ? "secondary" : this.heldMouseButton === 0 ? "basic" : null;
     let command = this.heldAttackTarget;
@@ -18542,11 +17328,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return true;
   }
-  /**
-   * The hand a held order swings: the left hand's spell or weapon, or the right
-   * hand's bound skill — including the whirlwind cadence a pack fight needs.
-   */
-  private executeHeldAttack(hand: "basic" | "secondary", enemy: Enemy): void {
+private executeHeldAttack(hand: "basic" | "secondary", enemy: Enemy): void {
     if (hand === "basic") {
       this.performBasicAttack(enemy);
       return;
@@ -18573,8 +17355,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.tryAttackSlotSpell("secondary", enemy);
   }
-  /** Nearest living monster already inside a hand's reach. */
-  private nearestEnemyInReach(hand: "basic" | "secondary"): Enemy | undefined {
+private nearestEnemyInReach(hand: "basic" | "secondary"): Enemy | undefined {
     const reach = this.heldAttackReach(hand);
     if (!Number.isFinite(reach)) return undefined;
     let best: Enemy | undefined;
@@ -18588,20 +17369,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return best;
   }
-  /** One cast of the right hand; false while its slot is empty or recharging. */
-  private performSecondaryAttack(preferred?: Enemy): boolean {
+private performSecondaryAttack(preferred?: Enemy): boolean {
     const spell = this.secondaryAttackSpell;
     if (!spell || !this.hasEnemyInSlotReach(spell)) return false;
     return this.tryAttackSlotSpell("secondary", preferred);
   }
-  /** One swing of the left hand: the spell in the basic slot, else the weapon. */
-  private performBasicAttack(preferred?: Enemy): boolean {
+private performBasicAttack(preferred?: Enemy): boolean {
     const spell = this.basicAttackSpell;
     if (spell && this.tryAttackSlotSpell("basic", preferred)) return true;
     return this.performWeaponAttack(preferred);
   }
-  /** The weapon swing a hand falls back on when its slot holds no spell. */
-  private performWeaponAttack(preferred?: Enemy): boolean {
+private performWeaponAttack(preferred?: Enemy): boolean {
     const nearest = this.enemies
       .filter((enemy) => enemy.hp > 0 && !enemy.summonType && this.isAutoAttackTarget(enemy))
       .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
@@ -18664,12 +17442,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.attackCooldown = Math.min(0.12, this.basicAttackCooldown);
     return false;
   }
-  /**
-   * Spend one unspent skill point on a class skill the tree has unlocked. The
-   * point never lands on a locked socket: character level, prerequisites and the
-   * rank cap are all checked before anything is bought.
-   */
-  spendSkillPoint(skillName: string): void {
+spendSkillPoint(skillName: string): void {
     if (!this.canSpendSkillPoint(skillName)) return;
     const previousRank = this.skillLevels[skillName] ?? 0;
     this.skillLevels[skillName] = Math.min(20, (this.baseSkillLevels[skillName] ?? 0) + 1);
@@ -18762,12 +17535,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (landedMeleeAttack) this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
     else this.attackCooldown = Math.min(0.12, this.basicAttackCooldown);
   }
-  /**
-   * Whether a monster is already inside the basic attack's own reach. The hero
-   * never swings or casts at nothing: melee needs a body at weapon length, while
-   * a bow, a thrown weapon or a spell in the basic slot keep their own range.
-   */
-  /**
+/**
    * The idle auto-attack only picks monsters it could fight anyway. An egg has
    * to be attacked on purpose: walking past one must never crack it open, while
    * clicking it (or shift-clicking through it) targets it like any other enemy.
@@ -18775,12 +17543,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private isAutoAttackTarget(enemy: Enemy): boolean {
     return !enemy.eggProxy || enemy === this.clickMoveTarget;
   }
-  /**
-   * Whether a monster sits inside the reach of one hand's spell, or of the
-   * weapon when that hand holds no spell. A buff, a servant or a placed trap has
-   * no reach of its own, so an empty floor never holds it back.
-   */
-  private hasEnemyInSlotReach(skill: string | null): boolean {
+private hasEnemyInSlotReach(skill: string | null): boolean {
     const castable = !!skill && this.canBasicAttackCastSpell(skill);
     const meleeSwing = castable && this.isMeleeDamageSkill(skill as string)
       && !GAP_CLOSER_SKILLS.has(skill as string);
@@ -18794,17 +17557,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return this.enemies.some((enemy) => enemy.hp > 0 && !enemy.summonType && this.isAutoAttackTarget(enemy)
       && Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= reach + enemy.r);
   }
-  /** Either hand having something in reach is enough to begin a turn. */
-  private hasEnemyInAttackRange(): boolean {
+private hasEnemyInAttackRange(): boolean {
     return this.hasEnemyInSlotReach(this.basicAttackSpell) || this.hasEnemyInSlotReach(this.secondaryAttackSpell);
   }
-  /**
-   * The distance a spell in the basic-attack slot can actually hit. Cones stop at
-   * their own length, rings and storms only touch what already stands inside
-   * them, and anything that acts on the hero reports 0 (no monster needed).
-   * Plain missiles keep their full untargeted travel.
-   */
-  private basicAttackSpellReach(skill: string): number {
+private basicAttackSpellReach(skill: string): number {
     if (BASIC_ATTACK_SELF_SPELLS.has(skill) || PALADIN_AURA_SKILLS.has(skill)
       || this.isCastSummonSkill(skill)) return 0;
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
@@ -18822,12 +17578,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       default: return BASIC_ATTACK_SPELL_RANGE;
     }
   }
-  /**
-   * Shift-click's attack-in-place. The hero turns to the clicked point and
-   * attacks from where he stands: a spell in the basic slot is cast at that
-   * spot, a weapon swings at the bodies already within its reach.
-   */
-  private attackTowardPoint(x: number, y: number): void {
+private attackTowardPoint(x: number, y: number): void {
     if (!this.runActive || this.attackCooldown > 0) return;
     if (this.playerFrozenRemaining > 0 || this.playerRunning
       || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return;
@@ -18877,11 +17628,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       else this.enemyGridCells.set(key, [enemy]);
     }
   }
-  /**
-   * Returns living enemies within `radius` of a point using the cached grid.
-   * The returned array is reused between calls, so consume it immediately.
-   */
-  private collectEnemiesNear(x: number, y: number, radius: number): Enemy[] {
+private collectEnemiesNear(x: number, y: number, radius: number): Enemy[] {
     const out = this.enemyQueryScratch;
     out.length = 0;
     const size = this.enemyGridCellSize;
@@ -18901,14 +17648,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return out;
   }
-  /**
-   * Monsters take up space: two bodies never share a spot, so a pack crowds into
-   * ranks instead of drawing as one stacked figure. Each overlapping pair is
-   * pushed apart by half of the overlap, capped per frame so a spawning wave
-   * settles smoothly instead of snapping. Act bosses hold their ground and let
-   * the crowd give way around them.
-   */
-  private separateEnemyBodies(): void {
+private separateEnemyBodies(): void {
     if (this.enemies.length < 2) return;
     const context = this.campaignCollisionContext();
     this.rebuildEnemyGrid();
@@ -18933,12 +17673,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
   }
-  /**
-   * Ground servants hold sub-tiles of their own, so a doorway packs them into a
-   * queue instead of letting the army walk through itself. Ravens and the
-   * druid's spirits fly over the crush and are exempt.
-   */
-  private separateSummonBodies(): void {
+private separateSummonBodies(): void {
     const summons = this.enemies.filter((enemy) => !!enemy.summonType && enemy.hp > 0
       && !this.summonFliesOverBodies(enemy));
     if (summons.length < 2) return;
@@ -18960,19 +17695,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
   }
-  /** Flying servants and planted turrets ignore unit collision entirely. */
-  private summonFliesOverBodies(summon: Enemy): boolean {
+private summonFliesOverBodies(summon: Enemy): boolean {
     if (summon.summonStationary) return true;
     const skill = summon.summonSkill ?? "";
     return skill === "Raven" || SUPPORT_SPIRIT_SKILLS.has(skill);
   }
-  /**
-   * D2's leash: the moment a servant is further from the hero than the tether
-   * allows, it is warped onto a walkable sub-tile beside them. Revives are
-   * treated like every other servant, which is the D2R fix over legacy D2's
-   * habit of deleting them.
-   */
-  private leashSummons(): void {
+private leashSummons(): void {
     for (const summon of this.enemies) {
       if (!summon.summonType || summon.hp <= 0) continue;
       if (Math.hypot(summon.x - this.playerX, summon.y - this.playerY) <= SUMMON_LEASH_DISTANCE) continue;
@@ -18983,8 +17711,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       summon.summonAiDelayRemaining = 0;
     }
   }
-  /** A random walkable spot beside the hero, as the leash warp describes. */
-  private summonLandingPoint(): { x: number; y: number } {
+private summonLandingPoint(): { x: number; y: number } {
     const context = this.campaignCollisionContext();
     for (let attempt = 0; attempt < 8; attempt += 1) {
       const angle = Math.random() * Math.PI * 2;
@@ -19001,15 +17728,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return { x: this.playerX, y: this.playerY };
   }
-  /**
-   * D2's Knockback from gear: a landed weapon strike shoves the target back up to
-   * three sub-tiles, scaled by its body size, and forces it into hit recovery.
-   * Only physical weapon attacks call this — a spell never carries item
-   * Knockback, and one source of the modifier is enough (the stat is a flag).
-   * Walls, dungeon edges and other bodies stop the shove where it meets them,
-   * and the target still flinches even when it has nowhere to go.
-   */
-  private applyWeaponKnockback(enemy: Enemy): void {
+private applyWeaponKnockback(enemy: Enemy): void {
     if (this.equipmentStatTotal("knockback") <= 0) return;
     if (enemy.hp <= 0 || enemy.summonType) return;
     // Act bosses, bosses and super uniques shrug it off, and a frozen body has
@@ -19042,18 +17761,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       enemy.y = nextY;
       pushed += advance;
     }
+    // Only a shove that actually moved the body flashes the knockback burst.
+    if (pushed > 0) enemy.knockbackRemaining = KNOCKBACK_OVERLAY_SECONDS;
     this.applyHitRecovery(enemy);
   }
-  /** Another monster's body already standing on this point. */
-  private enemyBodyAt(x: number, y: number, ignore: Enemy): boolean {
+private enemyBodyAt(x: number, y: number, ignore: Enemy): boolean {
     for (const other of this.collectEnemiesNear(x, y, ENEMY_BODY_QUERY_RADIUS)) {
       if (other === ignore || other.hp <= 0 || other.summonType || other.eggProxy) continue;
       if (Math.hypot(other.x - x, other.y - y) < other.r + ignore.r) return true;
     }
     return false;
   }
-  /** Slide one monster body by a separation push, never into scenery or off the floor. */
-  private nudgeEnemyBody(
+private nudgeEnemyBody(
     enemy: Enemy,
     dx: number,
     dy: number,
@@ -19069,13 +17788,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     enemy.x = x;
     enemy.y = y;
   }
-  /**
-   * Monsters are solid: the hero cannot walk through one. Only a step that
-   * closes the distance to a body is refused, so a hero already standing inside
-   * one - a spawn on top of them, or a boss's charge - can still walk free. The
-   * hero's own summons never block their master's way.
-   */
-  private enemyBodyBlocksStep(dx: number, dy: number): boolean {
+private enemyBodyBlocksStep(dx: number, dy: number): boolean {
     if (!dx && !dy) return false;
     const targetX = this.playerX + dx;
     const targetY = this.playerY + dy;
@@ -19090,14 +17803,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return false;
   }
-  /**
-   * Queues area/tick damage so every hit that lands during the batch window is
-   * applied in one pass. Multiple hits on the same enemy collapse into a single
-   * total and a single floating number, which keeps packed fights from spamming
-   * per-frame damage text and repeated hp writes. Damage from a melee source is
-   * marked so leech is resolved only against that part of the batch.
-   */
-  /** Whole-number combat text; round up so fractional hits never display as zero. */
+/** Whole-number combat text; round up so fractional hits never display as zero. */
   private floatingDamageText(damage: number): string {
     return `-${Math.ceil(damage)}`;
   }
@@ -19108,8 +17814,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (lifeSteal > 0) this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + lifeSteal);
     if (manaSteal > 0) this.playerMana = Math.min(this.effectivePlayerMaxMana, this.playerMana + manaSteal);
   }
-  /** Applies a contact hit and its melee-only life and mana leech. */
-  /** A weapon mastery's critical strike, rolled once per physical blow. */
+/** A weapon mastery's critical strike, rolled once per physical blow. */
   private rollMasteryCritical(enemy?: Enemy): boolean {
     const sight = enemy && (enemy.innerSightRemaining ?? 0) > 0 ? (enemy.innerSightDefense ?? 0) * 0.02 : 0;
     const cloak = enemy && (enemy.cloakOfShadowsRemaining ?? 0) > 0 ? this.cloakEnemyDefensePercent * 0.02 : 0;
@@ -19119,19 +17824,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const chance = this.criticalStrikeChance + sight + cloak + this.clawMasteryCritChance + enchant;
     return chance > 0 && Math.random() * 100 < chance;
   }
-  /**
-   * Applies one physical blow and returns what it actually took off the
-   * monster's life, critical and resistances included. Callers float that number
-   * as their damage text, so a mastery critical reads as the doubled figure
-   * instead of the pre-crit figure with a separate CRITICAL line stacked on it.
-   */
-  /**
+/**
    * Diablo II's melee verification, in order: the sub-tile range re-check on the
    * action frame, the Attack Rating against Defense roll (skipped by always-hit
    * skills), and the defender's block.
    */
-  /** The two melee rolls, kept separable so a spec can pin their outcomes. */
-  private accuracyRoll: () => number = () => Math.random() * 100;
+private accuracyRoll: () => number = () => Math.random() * 100;
   private blockRoll: () => number = () => Math.random() * 100;
   private dealMeleeDamage(enemy: Enemy, damage: number, autoHit = false): number {
     this.lastAttackedTarget = {
@@ -19179,8 +17877,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.applyWeaponKnockback(enemy);
     return dealt;
   }
-  /** D2's chance to hit: Attack Rating against Defense, scaled by both levels. */
-  private chanceToHitPercent(attackRating: number, defense: number, attackerLevel: number, defenderLevel: number): number {
+private chanceToHitPercent(attackRating: number, defense: number, attackerLevel: number, defenderLevel: number): number {
     const ar = Math.max(1, attackRating);
     const df = Math.max(0, defense);
     const alvl = Math.max(1, attackerLevel);
@@ -19189,36 +17886,27 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const chance = 100 * (ar / (ar + df)) * levelFactor;
     return Math.min(MAXIMUM_CHANCE_TO_HIT, Math.max(MINIMUM_CHANCE_TO_HIT, chance));
   }
-  /** Shield block turned into the real chance, including D2's running penalty. */
-  private actualBlockChance(displayed: number, dexterity: number, level: number, running: boolean): number {
+private actualBlockChance(displayed: number, dexterity: number, level: number, running: boolean): number {
     const scaled = displayed * Math.max(0, dexterity - 15) / (2 * Math.max(1, level));
     const capped = Math.min(MAXIMUM_BLOCK_CHANCE, scaled);
     return running ? capped / RUNNING_BLOCK_DIVISOR : capped;
   }
-  /** D2 body size: small monsters are 1, most are 2, act bosses are 3. */
-  private enemyBodySize(enemy: Enemy): number {
+private enemyBodySize(enemy: Enemy): number {
     if (enemy.campaignBoss || enemy.miniBoss || enemy.r >= 22) return 3;
     if (enemy.r <= 12) return 1;
     return 2;
   }
-  /** True when this hand swings a weapon rather than launching something. */
-  private heldAttackIsMelee(hand: "basic" | "secondary"): boolean {
+private heldAttackIsMelee(hand: "basic" | "secondary"): boolean {
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
     if (skill && this.attackSlotHoldsSpell(skill)) return this.isMeleeDamageSkill(skill);
     return !this.bowWeaponEquipped && !this.thrownWeaponKind;
   }
-  /**
-   * How the hand's skill answers a right click: instant, ranged, melee or
-   * movement. An empty slot falls back to the weapon in hand, so a right click
-   * with nothing bound still swings or shoots like it always did.
-   */
-  private attackSlotCastType(hand: "basic" | "secondary"): D2SkillCastType {
+private attackSlotCastType(hand: "basic" | "secondary"): D2SkillCastType {
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
     if (skill && this.attackSlotHoldsSpell(skill)) return getD2SkillCastType(skill);
     return this.bowWeaponEquipped || this.thrownWeaponKind ? "ranged" : "melee";
   }
-  /** The equipped weapon's hidden Rangeadder, D2's Range 1 to Range 5. */
-  private weaponRangeAdder(): number {
+private weaponRangeAdder(): number {
     const weapon = this.equipment.weapon;
     if (!weapon) return 0;
     const label = `${weapon.baseName ?? ""} ${weapon.name ?? ""}`.toLowerCase();
@@ -19229,28 +17917,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (/dagger|dirk|kris|\bwand\b|\borb\b|katar|\bclaws?\b/.test(label)) return 0;
     return 1;
   }
-  /** Melee reach: (player size + monster size + Rangeadder) sub-tiles, in world units. */
-  private meleeReachAgainst(enemy?: Enemy): number {
+private meleeReachAgainst(enemy?: Enemy): number {
     const monsterSize = enemy ? this.enemyBodySize(enemy) : 2;
     return (PLAYER_BODY_SIZE + monsterSize + this.weaponRangeAdder()) * SUB_TILE_WORLD_SIZE;
   }
-  /**
-   * The distance a plain weapon swing actually lands from, centre to centre: the
-   * monster's body plus the hand's own reach. `performWeaponAttack` gates every
-   * melee swing on exactly this, so a click-to-attack walk (and a held order) has
-   * to stop inside it. Stopping at the longer D2 sub-tile reach above parked the
-   * hero a step outside their own swing: the chase ended and no blow ever landed.
-   */
-  private basicMeleeSwingReach(enemy: Enemy): number {
+private basicMeleeSwingReach(enemy: Enemy): number {
     return enemy.r + BASIC_ATTACK_MELEE_REACH;
   }
-  /** A monster's level: the area's, with D2's champion and boss bonuses. */
-  private enemyLevel(enemy: Enemy): number {
+private enemyLevel(enemy: Enemy): number {
     const base = enemy.championLevel ?? this.currentArea.level;
     return enemy.campaignBoss ? base + 3 : base;
   }
-  /** The Defense the hero's Attack Rating is rolled against. */
-  private enemyDefense(enemy: Enemy): number {
+private enemyDefense(enemy: Enemy): number {
     const areaLevel = this.currentArea.level;
     const size = this.enemyBodySize(enemy);
     let defense = 10 + areaLevel * 8 + size * 12;
@@ -19260,29 +17938,21 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       && !enemy.campaignBoss && !enemy.miniBoss && enemy.championLevel === undefined) return 0;
     return Math.round(defense);
   }
-  /** Attack Rating of a monster swinging at the hero. */
-  private enemyAttackRating(enemy: Enemy): number {
+private enemyAttackRating(enemy: Enemy): number {
     return Math.round(30 + this.enemyLevel(enemy) * 10 + (enemy.campaignBoss ? 150 : 0));
   }
-  /** The monster's innate shield, if it carries one. */
-  private enemyBlockChance(enemy: Enemy): number {
+private enemyBlockChance(enemy: Enemy): number {
     if (enemy.campaignBoss) return 45;
     if (enemy.miniBoss) return 35;
     return MONSTER_BLOCK_CHANCE[enemy.species] ?? 0;
   }
-  /**
-   * Guidebook poison is a packet over time, not an extra blow. The listed damage
-   * is spread across the listed seconds; hitting the same monster again
-   * refreshes the poison rather than stacking a second packet on top of it.
-   */
-  private applyEnemyPoison(enemy: Enemy, totalDamage: number, seconds: number): void {
+private applyEnemyPoison(enemy: Enemy, totalDamage: number, seconds: number): void {
     if (enemy.hp <= 0 || !(totalDamage > 0) || !(seconds > 0)) return;
     enemy.poisonRemaining = seconds;
     enemy.poisonDps = totalDamage / seconds;
     enemy.poisonTickRemaining = Math.min(enemy.poisonTickRemaining ?? ENEMY_POISON_TICK_SECONDS, ENEMY_POISON_TICK_SECONDS);
   }
-  /** Age a monster's poison and pay out the tick that is due. */
-  private updateEnemyPoison(enemy: Enemy, seconds: number): void {
+private updateEnemyPoison(enemy: Enemy, seconds: number): void {
     const remaining = enemy.poisonRemaining ?? 0;
     if (remaining <= 0 || enemy.hp <= 0) return;
     enemy.poisonRemaining = Math.max(0, remaining - seconds);
@@ -19297,8 +17967,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     color: string,
     damageType: EnemyDamageType = "physical",
     meleeLeech = false,
-    /** 0 for skills D2 leaves out of the NextDelay rule. */
-    nextDelaySeconds = 0,
+nextDelaySeconds = 0,
   ): void {
     if (!(damage > 0) || enemy.hp <= 0) return;
     const dealt = damage * this.enemyResistanceMultiplier(enemy, damageType);
@@ -19323,12 +17992,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (this.pendingDamage.size >= 32) this.flushPendingDamage();
     }
   }
-  /**
-   * Lightning Enchanted (Fangskin's fixed modifier): charged bolts burst out of
-   * the monster every time a blow lands on it, so hitting a Salamander that
-   * guards the altar is never free.
-   */
-  private maybeReleaseLightningEnchanted(enemy: Enemy): void {
+private maybeReleaseLightningEnchanted(enemy: Enemy): void {
     if (!enemy.lightningEnchanted) return;
     if (this.runTime < (enemy.nextLightningBoltAt ?? 0)) return;
     enemy.nextLightningBoltAt = this.runTime + LIGHTNING_ENCHANTED_COOLDOWN_SECONDS;
@@ -19426,23 +18090,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.pendingDamageTimer = this.damageBatchInterval;
     this.flushPendingDamage();
   }
-  /**
-   * The zig-zag phase of a Tornado cast. D2's tornadoes wander toward the point
-   * they were cast at, and casting again at the same point replays the same path,
-   * so the phase comes from the aim direction rather than from the cast index.
-   */
-  private tornadoPathSeed(): number {
+private tornadoPathSeed(): number {
     const aimX = Math.round((this.playerFacingX || 1) * 16) / 16;
     const aimY = Math.round((this.playerFacingY || 0) * 16) / 16;
     return Math.round(Math.atan2(aimY, aimX) * 16) * 0.37;
   }
-  /**
-   * D2's Tornado does not hit like a missile: it pulses radial damage on its first
-   * frame and every 15 frames after, and every pulse lands on each monster in
-   * reach again. Several tornadoes therefore stack their pulses, and faster
-   * casting raises the damage rate by putting more of them on the field.
-   */
-  private pulseTornado(projectile: AttackProjectile, seconds: number): void {
+private pulseTornado(projectile: AttackProjectile, seconds: number): void {
     const period = projectile.pulseSeconds ?? TORNADO_PULSE_SECONDS;
     projectile.nextPulseIn = (projectile.nextPulseIn ?? 0) - seconds;
     while (projectile.nextPulseIn <= 0) {
@@ -19450,8 +18103,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.applyTornadoPulse(projectile);
     }
   }
-  /** One radial pulse: every monster in reach takes the tornado's damage again. */
-  private applyTornadoPulse(projectile: AttackProjectile): void {
+private applyTornadoPulse(projectile: AttackProjectile): void {
     const radius = projectile.pulseRadius ?? TORNADO_PULSE_RADIUS;
     const damageType = this.damageTypeForProjectile(projectile);
     for (const enemy of this.collectEnemiesNear(projectile.x, projectile.y, radius + 96)) {
@@ -19460,8 +18112,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.queueEnemyDamage(enemy, projectile.damage, projectile.color, damageType, false, NEXT_DELAY_SHORT_SECONDS);
     }
   }
-  /** A straight wind projectile needs enough range to leave the isometric view. */
-  private windProjectileRange(): number {
+private windProjectileRange(): number {
     const canvas = this.arenaRef?.nativeElement;
     const halfWidth = canvas?.clientWidth
       ? canvas.clientWidth / (2 * this.worldZoom)
@@ -19478,8 +18129,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private chainLightningTargetCount(rank: number): number {
     return Math.max(CHAIN_LIGHTNING_BASE_TARGETS, Math.floor((25 + Math.max(1, rank)) / 5));
   }
-  /** D2's lightning-tree synergies, for the two skills that receive them. */
-  private lightningSynergyMultiplier(skill: "Lightning" | "Chain Lightning"): number {
+private lightningSynergyMultiplier(skill: "Lightning" | "Chain Lightning"): number {
     const ranks = (name: string) => Math.max(0, this.skillLevels[name] ?? 0);
     if (skill === "Chain Lightning") {
       return 1 + CHAIN_LIGHTNING_SYNERGY_PER_RANK
@@ -19488,8 +18138,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return 1 + LIGHTNING_SYNERGY_PER_RANK
       * (ranks("Charged Bolt") + ranks("Nova") + ranks("Chain Lightning"));
   }
-  /** Finds the closest monster the bolt has not already struck. */
-  private nextChainLightningTarget(from: Enemy, projectile: AttackProjectile): Enemy | undefined {
+private nextChainLightningTarget(from: Enemy, projectile: AttackProjectile): Enemy | undefined {
     const struck = projectile.chainHitEnemies ?? (projectile.chainHitEnemies = []);
     if (!struck.includes(from)) struck.push(from);
     this.rebuildEnemyGrid();
@@ -19504,19 +18153,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return next;
   }
-  /**
-   * How fast one link of the chain crosses its gap. The hop is meant to read as
-   * light: the whole beam appears between the two monsters at once and lands a
-   * frame or two later, so a long gap is crossed in the same blink a short one is.
-   */
-  private chainLightningHopSpeed(distance: number): number {
+private chainLightningHopSpeed(distance: number): number {
     return Math.max(CHAIN_LIGHTNING_MIN_HOP_SPEED, distance * this.worldZoom / CHAIN_LIGHTNING_HOP_SECONDS);
   }
-  /**
-   * The first monster a bolt would cross on its way to a point on the floor: the
-   * click names the direction, and the lightning stops on the nearest body in it.
-   */
-  private firstEnemyAlongLine(x: number, y: number): Enemy | undefined {
+private firstEnemyAlongLine(x: number, y: number): Enemy | undefined {
     const dx = x - this.playerX;
     const dy = y - this.playerY;
     const length = Math.hypot(dx, dy);
@@ -19540,11 +18180,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return best;
   }
-  /**
-   * Leaves one link of the chain behind as a standalone bolt. The links outlive
-   * the hop that made them, so a cast shows the whole chain hanging in the air.
-   */
-  private spawnChainLightningLink(from: { x: number; y: number }, to: { x: number; y: number }): void {
+private spawnChainLightningLink(from: { x: number; y: number }, to: { x: number; y: number }): void {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const length = Math.hypot(dx, dy);
@@ -19567,13 +18203,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     });
     if (this.skillVisualEffects.length > 24) this.skillVisualEffects.splice(0, this.skillVisualEffects.length - 24);
   }
-  /** Spends one chain jump to arc the same bolt at the next nearby monster. */
-  private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
+private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
     if ((projectile.chainJumpsRemaining ?? 0) <= 0) return false;
     const next = this.nextChainLightningTarget(from, projectile);
     if (!next) return false;
     const distance = Math.hypot(next.x - from.x, next.y - from.y);
     this.spawnChainLightningLink({ x: from.x, y: from.y }, { x: next.x, y: next.y });
+    // Every hop is a fresh full-length bolt, but this projectile object was
+    // already announced when the cast started: let the next pass send the hop.
+    this.coopSentShots.delete(projectile);
     projectile.chainJumpsRemaining = Math.max(0, (projectile.chainJumpsRemaining ?? 1) - 1);
     projectile.x = from.x;
     projectile.y = from.y;
@@ -19993,8 +18631,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.attackProjectiles.length = liveProjectiles;
   }
-  /** Drops one original `bonespeartrail` puff in the spear's wake. */
-  private spawnBoneSpearTrailPuff(spear: AttackProjectile, seconds: number): void {
+private spawnBoneSpearTrailPuff(spear: AttackProjectile, seconds: number): void {
     if (spear.impactAge !== undefined) return;
     spear.trailCooldown = (spear.trailCooldown ?? 0) - seconds;
     if (spear.trailCooldown > 0) return;
@@ -20017,8 +18654,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       cosmeticTrail: true,
     });
   }
-  /** Ground point where a melee swing lands, which is also its depth key. */
-  private meleeTrailImpact(effect: MeleeTrailEffect): { x: number; y: number; angle: number } {
+private meleeTrailImpact(effect: MeleeTrailEffect): { x: number; y: number; angle: number } {
     const center = this.projectArenaPoint(this.playerX, this.playerY);
     const facing = this.projectArenaPoint(this.playerX + effect.facingX, this.playerY + effect.facingY);
     const angle = Math.atan2(facing.y - center.y, facing.x - center.x);
@@ -20052,8 +18688,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return this.attackProjectiles.filter((projectile) => projectile.life > 0
       && (projectile.wakeOfFireTrap || projectile.wakeOfInfernoTrap || projectile.impactTrap)).length;
   }
-  /** Five traps may stand at once; every trap type counts toward the limit. */
-  private canPlantTrap(): boolean {
+private canPlantTrap(): boolean {
     if (this.activeTrapCount() < TRAP_LIMIT) return true;
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 34, text: `TRAP LIMIT ${TRAP_LIMIT}`, color: "#ffb36b", life: 1.1 });
     return false;
@@ -20091,8 +18726,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.draw();
     return true;
   }
-  /** A planted trap only spends ammunition while a monster is in range. */
-  private updateTrap(trap: AttackProjectile, seconds: number): void {
+private updateTrap(trap: AttackProjectile, seconds: number): void {
     trap.age += seconds;
     trap.life = 3600;
     trap.shotCooldown = Math.max(0, (trap.shotCooldown ?? 0) - seconds);
@@ -20136,12 +18770,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.resetTrapCooldown(trap);
     }
   }
-  /**
-   * Death Sentry's corpse blast: 40-80% of the body's full life, spread over
-   * its own radius column and split fire and physical the way D2 does. Like the
-   * necromancer's Corpse Explosion it spends the corpse, not the sentry's ammo.
-   */
-  private explodeDeathSentryCorpse(trap: AttackProjectile): boolean {
+private explodeDeathSentryCorpse(trap: AttackProjectile): boolean {
     const rank = Math.max(1, trap.sentryRank ?? this.skillLevels["Death Sentry"] ?? 1);
     const radius = DEATH_SENTRY_RADIUS_YARDS[Math.min(19, rank - 1)] * 20;
     const corpse = this.nearestCorpse(trap.x, trap.y, SENTRY_RANGE);
@@ -20186,8 +18815,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           : trap.deathSentryTrap ? "Death Sentry" : "Wake of Fire";
     if (this.ownedSkills.includes(skill)) this.skillCastCooldowns[skill] = this.getSkillCastInterval(skill);
   }
-  /** Blade Fury is a fan of thrown razors, three quarters weapon damage each. */
-  private castBladeFury(): void {
+private castBladeFury(): void {
     const steps = Math.min(19, Math.max(0, (this.skillLevels["Blade Fury"] ?? 1) - 1));
     const target = this.enemies
       .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
@@ -20210,8 +18838,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       });
     }
   }
-  /** Blade Shield spins razors around the assassin and cuts whoever closes in. */
-  private castBladeShield(): void {
+private castBladeShield(): void {
     const steps = Math.min(19, Math.max(0, (this.skillLevels["Blade Shield"] ?? 1) - 1));
     this.bladeShieldRemaining = BLADE_SHIELD_DURATION_BY_RANK[steps];
     this.bladeShieldTickRemaining = 0;
@@ -20262,8 +18889,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.draw();
     return true;
   }
-  /** One sentry volley: five bolts, a single bolt, or the death sentry's shot. */
-  private fireSentryShot(trap: AttackProjectile, target: Enemy): void {
+private fireSentryShot(trap: AttackProjectile, target: Enemy): void {
     if (trap.chargedSentryTrap) {
       const bolts = 5 + Math.floor((this.skillLevels["Shock Web"] ?? 0) / 3);
       const baseAngle = Math.atan2(target.y - trap.y, target.x - trap.x);
@@ -20306,8 +18932,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return target;
   }
-  /** Five fireballs in a Charged-Bolt-style fan that passes through bodies. */
-  private fireWakeOfFireVolley(trap: AttackProjectile, target: Enemy): void {
+private fireWakeOfFireVolley(trap: AttackProjectile, target: Enemy): void {
     const baseAngle = Math.atan2(target.y - trap.y, target.x - trap.x);
     const range = WAKE_OF_FIRE_RANGE + 60;
     for (let index = 0; index < WAKE_OF_FIRE_FIREBALLS; index += 1) {
@@ -20326,8 +18951,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       });
     }
   }
-  /** The sentry's cone stays at the trap and burns everything standing in it. */
-  private fireWakeOfInfernoCone(trap: AttackProjectile, target: Enemy): void {
+private fireWakeOfInfernoCone(trap: AttackProjectile, target: Enemy): void {
     const direction = Math.atan2(target.y - trap.y, target.x - trap.x);
     const facingX = Math.cos(direction);
     const facingY = Math.sin(direction);
@@ -20360,8 +18984,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
   }
-  /** Bone Prison rings the target in bone; prisoners are held where they stand. */
-  private castBonePrison(): void {
+private castBonePrison(): void {
     const target = this.enemies
       .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
       .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
@@ -20410,9 +19033,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     });
     this.draw();
   }
-  /** Age one wall, then burn everything currently standing in its line. The
-   *  wall itself is stationary; only the world around it moves. */
-  private updateFireWall(wall: AttackProjectile, seconds: number): void {
+private updateFireWall(wall: AttackProjectile, seconds: number): void {
     wall.age += seconds;
     wall.life -= seconds;
     if (wall.life <= 0) return;
@@ -20490,12 +19111,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private boneWallLimit(): number {
     return Math.max(1, this.skillLevels["Bone Wall"] ?? 1);
   }
-  /**
-   * Bone walls, gathered once per simulation step. Every monster and projectile
-   * asks whether a wall blocks its move, so rebuilding this list per query meant
-   * hundreds of filtered copies of the whole projectile array each frame.
-   */
-  private activeBoneWalls(): AttackProjectile[] {
+private activeBoneWalls(): AttackProjectile[] {
     if (this.boneWallQueryStep === this.simulationStep) return this.boneWallScratch;
     this.boneWallQueryStep = this.simulationStep;
     const walls = this.boneWallScratch;
@@ -20505,20 +19121,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return walls;
   }
-  /** The hero is a solid body too: bone walls stop the player, not just monsters. */
-  private boneWallBlocksPlayer(dx: number, dy: number): boolean {
+private boneWallBlocksPlayer(dx: number, dy: number): boolean {
     if (!dx && !dy) return false;
     return !!this.boneWallBlockingMove(
       this.playerX, this.playerY, this.playerX + dx, this.playerY + dy, 12,
     );
   }
-  /**
-   * Resolves the bone wall standing between the hero and a melee target. His own
-   * barricade is never a target, so the swing is simply not thrown; a hostile
-   * wall in the way takes the blow instead of the body behind it. Returns true
-   * when the caller must not damage the monster it was aiming at.
-   */
-  private boneWallStopsMeleeSwing(targetX: number, targetY: number, damage: number): boolean {
+private boneWallStopsMeleeSwing(targetX: number, targetY: number, damage: number): boolean {
     const wall = this.boneWallBlockingMove(this.playerX, this.playerY, targetX, targetY, 12);
     if (!wall) return false;
     if (wall.wallOwner === "player") {
@@ -20574,11 +19183,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (this.ownedSkills.includes("Bone Wall")) this.skillCastCooldowns["Bone Wall"] = this.getSkillCastInterval("Bone Wall");
     }
   }
-  /**
-   * A pinned monster strikes the bone that holds it. The cage is a servant with
-   * its own life, so enough blows from inside open it again.
-   */
-  private damageBonePrison(cage: AttackProjectile, enemy: Enemy): void {
+private damageBonePrison(cage: AttackProjectile, enemy: Enemy): void {
     const damage = Math.max(1, enemy.dmg ?? 0);
     cage.wallHealth = Math.max(0, (cage.wallHealth ?? 0) - damage);
     this.floatingTexts.push({ x: enemy.x, y: enemy.y - 20, text: `-${Math.floor(damage)}`, color: "#ded5bd", life: 0.55 });
@@ -20587,8 +19192,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.releaseBonePrison(cage);
     }
   }
-  /** The cage crumbles and everyone it was holding walks free. */
-  private releaseBonePrison(cage: AttackProjectile): void {
+private releaseBonePrison(cage: AttackProjectile): void {
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0 || !enemy.bonePrisonRemaining) continue;
       if (Math.hypot(enemy.x - cage.x, enemy.y - cage.y) > cage.radius + enemy.r + 24) continue;
@@ -20639,11 +19243,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ctx.fillRect(barLeft, barY, barWidth * progress, 3);
     ctx.restore();
   }
-  /**
-   * The cage itself: a ring of bone tiles drawn from the Bone Wall sheet that
-   * thins out as the prisoners break it, with the remaining bone barred over it.
-   */
-  private drawBonePrison(ctx: CanvasRenderingContext2D, cage: AttackProjectile): void {
+private drawBonePrison(ctx: CanvasRenderingContext2D, cage: AttackProjectile): void {
     const center = this.projectArenaPoint(cage.x, cage.y);
     const edge = this.projectArenaPoint(cage.x + cage.radius, cage.y);
     const dpr = this.projectionDpr || 1;
@@ -20898,8 +19498,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return;
     }
   }
-  /** A faint golden halo keeps the dark hammer cel readable while it spins. */
-  private drawBlessedHammerGlow(ctx: CanvasRenderingContext2D, imageWidth: number, imageHeight: number): void {
+private drawBlessedHammerGlow(ctx: CanvasRenderingContext2D, imageWidth: number, imageHeight: number): void {
     const glowRadius = Math.max(18, Math.max(imageWidth, imageHeight) * 0.62);
     const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, glowRadius);
     glow.addColorStop(0, "rgba(255, 226, 148, 0.34)");
@@ -20942,30 +19541,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!userId) return;
     void this.userEventService.insertUserEvent(userId, eventType, eventText, undefined, "D2Survivors");
   }
-  /** Set once this screen is gone; a login prompt can outlive it. */
-  private componentDestroyed = false;
-  /** The app component that owns the shared sign-in prompt. */
-  get accountHost(): AppComponent | undefined {
+private componentDestroyed = false;
+get accountHost(): AppComponent | undefined {
     return this.inputtedParentRef ?? this.parentRef;
   }
-  /**
-   * True only while the account behind the hero still has a live session: a
-   * guest, a token that has run past its window, or a login the app has already
-   * given up on does not count.  A journey is saved to the account, so the
-   * arena waits for this before it opens.
-   */
-  private async hasLiveSession(): Promise<boolean> {
+private async hasLiveSession(): Promise<boolean> {
     const app = this.accountHost;
     if (!app?.user?.id || app.isSessionExpired) return false;
     return !!(await app.getSessionToken());
   }
-  /**
-   * Run the journey the button asked for once the player is signed in.  A
-   * signed-out player gets the app's shared login prompt instead - the one the
-   * whole site signs in through - and the journey starts on its own when that
-   * prompt closes with an account.
-   */
-  private async playAfterLogin(action: () => void): Promise<void> {
+private async playAfterLogin(action: () => void): Promise<void> {
     const app = this.accountHost;
     if (!app) {
       action();
@@ -20982,20 +19567,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       },
     );
   }
-  /** Begin Journey: open the arena once a session is in place. */
-  async requestStartRun(): Promise<void> {
+async requestStartRun(): Promise<void> {
     await this.playAfterLogin(() => this.startActiveCharacter());
   }
-  /** Continue Journey / Resume Saved Journey. */
-  async requestResumeRun(): Promise<void> {
+async requestResumeRun(): Promise<void> {
     await this.playAfterLogin(() => this.resumeRun());
   }
-  /** Resume from Last Save in the escape menu. */
-  async requestRestartRunFromLastSave(): Promise<void> {
+async requestRestartRunFromLastSave(): Promise<void> {
     await this.playAfterLogin(() => this.restartRunFromLastSave());
   }
-  /** The hero the roster has selected, if any. */
-  get activeCharacter(): D2Character | null {
+get activeCharacter(): D2Character | null {
     return this.characters.find((character) => character.id === this.activeCharacterId) ?? null;
   }
   get characterSlotsLeft(): number {
@@ -21004,8 +19585,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   classDisplayName(classId: string): string {
     return this.classes.find((characterClass) => characterClass.id === classId)?.name ?? classId;
   }
-  /** Why a name cannot be used, or "" when it can. Names are unique per account. */
-  characterNameProblem(name: string): string {
+characterNameProblem(name: string): string {
     const trimmed = name.trim();
     if (trimmed.length < 2) return "A hero's name needs at least two letters.";
     if (trimmed.length > 16) return "A hero's name can hold at most sixteen letters.";
@@ -21030,8 +19610,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.newCharacterClassId = this.selectedClass;
     this.menuPanel = "create-character";
   }
-  /** Class choice on the create screen: no gear is loaded until they exist. */
-  chooseNewCharacterClass(classId: string): void {
+chooseNewCharacterClass(classId: string): void {
     if (!CLASS_MODEL[classId]) return;
     this.newCharacterClassId = classId;
   }
@@ -21075,8 +19654,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.persistRunProgress(true);
     this.openCharacterSelect();
   }
-  /** Point the menu at another hero: their level, attributes, skills and gear. */
-  selectCharacter(id: string): void {
+selectCharacter(id: string): void {
     if (id === this.activeCharacterId) return;
     const character = this.characters.find((entry) => entry.id === id);
     if (!character) return;
@@ -21101,9 +19679,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.applyCarriedProgress(character.classId);
       this.runActive = false;
     }
+    // Clicking a roster slot must show that hero, not the one that was previewing.
+    this.refreshCharacterSelectPreview(true);
   }
-  /** Write the live state back into the roster, so progress follows the hero. */
-  private persistActiveCharacter(run: D2SavedRun | null): void {
+private persistActiveCharacter(run: D2SavedRun | null): void {
     this.activeRunSnapshot = run;
     const character = this.activeCharacter;
     if (!character) return;
@@ -21112,12 +19691,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     character.classId = this.selectedClass;
     character.updatedAt = Date.now();
   }
-  /** Gear and gold are kept per hero, not per class: two Amazons stay separate. */
-  private characterProfileKey(classId: string): string {
+private characterProfileKey(classId: string): string {
     return this.activeCharacterId ?? classId;
   }
-  /** Continue the selected hero's own save, or open their first game. */
-  private startActiveCharacter(): void {
+private startActiveCharacter(): void {
     const character = this.activeCharacter;
     if (character?.run && this.canResumeSavedRun) {
       this.resumeRun();
@@ -21156,6 +19733,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
     this.currentAreaIndex = 0;
+    this.lightActTownWaypoint();
     this.campaignBossKills = 0;
     this.switchCampaignWorld();
     this.speakHeroVoice(AREA_VOICE_EVENTS[this.currentArea.name]);
@@ -21389,6 +19967,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.updateManaRegeneration(dt / 1000);
     if (!Number.isFinite(this.actTime)) this.actTime = 0;
     if (!this.zonePortalOpen) this.actTime = Math.max(0, this.actTime + dt / 1000);
+    this.updateWaypointTravel(dt / 1000);
     this.updateCampaignArea();
     this.revealMinimap();
     this.combatOrbsTime = Math.max(0, this.combatOrbsTime - dt / 1000);
@@ -21444,13 +20023,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.spawnChests(dt);
     this.persistRunProgress();
   }
-  /**
-   * The act's wall mask plus the projection used to sample it. Acts without a
-   * mask (or the open monastery interior) return null and skip every wall test.
-   * Matron's Den reuses the monastery courtyard backdrop, so it walks on the
-   * same wall-footprint mask as Act I.
-   */
-  private campaignCollisionContext(): CampaignCollisionContext | null {
+private campaignCollisionContext(): CampaignCollisionContext | null {
     const worldContext = this.campaignWorldCollisionContext();
     if (worldContext) return worldContext;
     if (this.campaignWorldGroundDrawn()) return null;
@@ -21494,8 +20067,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     context: CampaignCollisionContext,
     screenX: number,
     screenY: number,
-    /** A leap clears low hazards such as water; a wall still stops it. */
-    airborne = false,
+airborne = false,
   ): boolean {
     const { mask, geometry, wraps, passages, edgeBlocks, waterPolygons } = context;
     let imageX = Math.round((screenX - geometry.left) / geometry.scale);
@@ -21524,8 +20096,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (airborne && context.blocksSight === false) return false;
     return mask.blocked[imageY * mask.width + imageX] === 1;
   }
-  /** Point-in-polygon test for authored image-space hazards such as water. */
-  private campaignPointInImagePolygon(
+private campaignPointInImagePolygon(
     imageX: number,
     imageY: number,
     width: number,
@@ -21547,8 +20118,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return inside;
   }
-  /** How many of the nine body-radius probes around a point sit inside scenery. */
-  private campaignBlockedSamples(context: CampaignCollisionContext, screenX: number, screenY: number): number {
+private campaignBlockedSamples(context: CampaignCollisionContext, screenX: number, screenY: number): number {
     let count = 0;
     for (const [offsetX, offsetY] of CAMPAIGN_COLLISION_PROBES) {
       if (this.campaignBlockedAt(
@@ -21559,13 +20129,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return count;
   }
-  /**
-   * Whether the straight arc of a leap crosses something it cannot clear: a
-   * sight-blocking wall, or the map's dead space. Water and low ledges are
-   * ignored here, because a river or a rock shelf is exactly what Leap is for.
-   * A hero already stuck inside scenery may still leap out of it.
-   */
-  private campaignLeapPathBlocked(
+private campaignLeapPathBlocked(
     context: CampaignCollisionContext,
     from: { x: number; y: number },
     to: { x: number; y: number },
@@ -21587,14 +20151,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return false;
   }
-  /**
-   * Spawn positions are drawn on a ring around the hero before any wall test,
-   * and the Act III ring often falls in the river, inside a tree canopy or off
-   * the painted map entirely. Pull a blocked spawn toward the hero along its
-   * own spoke, then search nearby, so an enemy never enters play already inside
-   * a barrier (which used to let it slide out through the far side).
-   */
-  private campaignClearSpawnPoint(
+private campaignClearSpawnPoint(
     x: number,
     y: number,
     pullTowardHero = true,
@@ -21632,29 +20189,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return { x, y };
   }
-  /**
-   * Monsters placed relative to a parent (hatchlings, Nihlathak's Ice Spawn,
-   * Vile children, Baal's effigy) choose their own spot near that parent, so
-   * they never pass through the spawn ring's wall test. Snap that spot to clear
-   * ground around the parent instead of pulling it toward the hero.
-   */
-  private placeSpawnedEnemy(enemy: Enemy): Enemy {
+private placeSpawnedEnemy(enemy: Enemy): Enemy {
     const spawn = this.campaignClearSpawnPoint(enemy.x, enemy.y, false);
     enemy.x = spawn.x;
     enemy.y = spawn.y;
     return enemy;
   }
-  /**
-   * Pull an enemy whose body ended up inside scenery back onto clear ground.
-   *
-   * The centre alone is not enough: a monster can stand on walkable ground with
-   * its shoulders through a wall or a tree and read as stuck in it. This stays
-   * cheap: one mask read when the centre is already blocked, and at most five
-   * (centre plus four shoulders, stopping at the second hit) for a monster
-   * standing on clear ground. A single blocked shoulder is a doorway squeeze,
-   * not a wedge, so it is left alone.
-   */
-  private campaignRelocateEnemyOutOfScenery(
+private campaignRelocateEnemyOutOfScenery(
     context: CampaignCollisionContext,
     enemy: Enemy,
   ): void {
@@ -21676,13 +20217,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     enemy.x = clear.x;
     enemy.y = clear.y;
   }
-  /**
-   * True when a step from one world point would enter scenery. The hero may
-   * only step toward clearer ground; enemies that already overlap a wall can
-   * slide along it (`allowSlide`) so they can walk around a house instead of
-   * catching on its corner.
-   */
-  private campaignStepBlocked(
+private campaignStepBlocked(
     context: CampaignCollisionContext,
     fromX: number,
     fromY: number,
@@ -21716,31 +20251,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (candidateBlocked === 0) return false;
     return allowSlide ? candidateBlocked > currentBlocked : candidateBlocked >= currentBlocked;
   }
-  /** True when a walk step would enter terrain walls, trees, or water. */
-  private campaignTerrainBlocks(dx: number, dy: number): boolean {
+private campaignTerrainBlocks(dx: number, dy: number): boolean {
     const context = this.campaignCollisionContext();
     if (!context) return false;
     return this.campaignStepBlocked(context, this.playerX, this.playerY, dx, dy);
   }
-  /**
-   * One wall-aware step for a monster: walk straight when possible, otherwise
-   * slide around the obstacle on the side it already picked. If no detour makes
-   * progress toward the target, keep the least-bad free heading for a moment so
-   * a monster can round a corner instead of pacing against a wall.
-   */
-  /**
+/**
    * Whether a requested step actually went anywhere. A monster boxed in by
    * scenery it cannot path around asks for the same step every frame and never
    * moves; it must stand still with its idle clip instead of walking on the spot
    * into the wall.
    */
-  /**
-   * Did a wall-aware step really carry the monster? The floor used to be half a
-   * world pixel, which is more than a slow monster covers in one frame: a
-   * ghostly champion moves about 0.4 of a pixel in 16 ms, so nearly every step
-   * read as "wedged" and its walk clip was cut back to the idle frame.
-   */
-  private enemyStepMoved(previousX: number, previousY: number, enemy: Enemy, travel: number): boolean {
+private enemyStepMoved(previousX: number, previousY: number, enemy: Enemy, travel: number): boolean {
     return Math.hypot(enemy.x - previousX, enemy.y - previousY) > Math.max(0.01, travel * 0.25);
   }
   private enemyWallAwareStep(
@@ -21784,12 +20306,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return candidate;
   }
-  /**
-   * Next waypoint of the monster's detour, planning one when its cache is
-   * empty, stale or used up. Undefined means "no route": the caller leaves the
-   * monster standing instead of letting it chew on the wall.
-   */
-  private enemyDetourWaypoint(
+private enemyDetourWaypoint(
     context: CampaignCollisionContext,
     enemy: Enemy,
     targetX: number,
@@ -21823,13 +20340,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     enemy.detourRetry = 0;
     return route[0];
   }
-  /**
-   * Short A* across the act's wall mask, from the monster to the hero. The grid
-   * spans only their bounding box plus a detour margin, so rounding a house
-   * never searches the whole act. The result is string-pulled into straight
-   * runs, and null means the destination is walled off inside that box.
-   */
-  private planEnemyDetour(
+private planEnemyDetour(
     context: CampaignCollisionContext,
     start: { x: number; y: number },
     goal: { x: number; y: number },
@@ -21996,12 +20507,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return smoothed.length ? smoothed : null;
   }
-  /**
-   * True when scenery crosses the straight world line between two points. Used
-   * as line of sight for ranged monsters, so a quill or fireball cannot leave
-   * through a wall the shooter is standing behind.
-   */
-  /** Whether a world point lies on ground the hero could stand on. */
+/** Whether a world point lies on ground the hero could stand on. */
   private campaignGroundPassable(x: number, y: number): boolean {
     const context = this.campaignCollisionContext();
     if (!context) return true;
@@ -22033,8 +20539,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return false;
   }
-  /** Whether an enemy currently has an unbroken wall line to the hero. */
-  private enemyHasClearShot(enemy: Enemy): boolean {
+private enemyHasClearShot(enemy: Enemy): boolean {
     const context = this.campaignCollisionContext();
     if (!context) return true;
     return !this.campaignLineBlocked(context, enemy.x, enemy.y, this.playerX, this.playerY);
@@ -22211,28 +20716,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.playerFacingY = this.playerMoveY / Math.hypot(this.playerMoveX, this.playerMoveY);
     }
   }
-  /** Move the camera/world by a world-space delta, wrapping the campaign chunk. */
-  /** The walkable diamond of the current area's exported map, in image pixels. */
+/** The walkable diamond of the current area's exported map, in image pixels. */
   private campaignWorldWalkable(): CampaignWorldDiamond | null {
     const entry = this.currentWorldEntry();
     if (!entry) return null;
     return this.campaignWorlds.get(entry.slug)?.layout?.walkable ?? null;
   }
-  /** The absolute world point the drawn map is centred on. */
-  private campaignWorldCentre(): { x: number; y: number } | null {
+private campaignWorldCentre(): { x: number; y: number } | null {
     const walkable = this.campaignWorldWalkable();
     return walkable ? this.campaignImagePointToWorld(walkable.x, walkable.y) : null;
   }
-  /**
-   * A pixel of the area's exported map, as an absolute world point.
-   *
-   * The exported art is the isometric view of the level, so its axes are the
-   * world's diagonals: one step right in the image is one step right-and-up on
-   * the floor.  Reading imageX as worldX put every area's spawn on a rotated
-   * point several tiles from the floor the exporter chose, which could drop the
-   * hero inside a wall or in a room with no way out.
-   */
-  private campaignImagePointToWorld(imageX: number, imageY: number): { x: number; y: number } | null {
+private campaignImagePointToWorld(imageX: number, imageY: number): { x: number; y: number } | null {
     const entry = this.currentWorldEntry();
     if (!entry) return null;
     const imageToWorld = CAMPAIGN_TILE_WORLD_SIZE / CAMPAIGN_WORLD_TILE_WIDTH;
@@ -22245,8 +20739,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         + (2 * offsetY - offsetX) * imageToWorld,
     };
   }
-  /** The exported map pixel a world point falls on; the inverse of the above. */
-  private campaignWorldPointToImage(worldX: number, worldY: number): { x: number; y: number } | null {
+private campaignWorldPointToImage(worldX: number, worldY: number): { x: number; y: number } | null {
     const entry = this.currentWorldEntry();
     if (!entry) return null;
     const imageToWorld = CAMPAIGN_TILE_WORLD_SIZE / CAMPAIGN_WORLD_TILE_WIDTH;
@@ -22257,23 +20750,20 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       y: entry.imageHeight / 2 + (offsetX + offsetY) / (4 * imageToWorld),
     };
   }
-  /** True when a world point is off the area's exported tiles. */
-  private outsideCampaignWorld(worldX: number, worldY: number): boolean {
+private outsideCampaignWorld(worldX: number, worldY: number): boolean {
     const image = this.campaignWorldPointToImage(worldX, worldY);
     const walkable = this.campaignWorldWalkable();
     if (!image || !walkable) return false;
     return Math.abs(image.x - walkable.x) / Math.max(1, walkable.halfWidth)
       + Math.abs(image.y - walkable.y) / Math.max(1, walkable.halfHeight) > 1;
   }
-  /** Absolute world position of the hero, as the chunk coordinate plus its local offset. */
-  private playerWorldPosition(): { x: number; y: number } {
+private playerWorldPosition(): { x: number; y: number } {
     return {
       x: this.currentChunkCoordX * this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE + this.currentChunkLocalX,
       y: this.currentChunkCoordY * this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE + this.currentChunkLocalY,
     };
   }
-  /** Teleport the hero to an absolute world point, leaving the map in place. */
-  private movePlayerToWorld(worldX: number, worldY: number): void {
+private movePlayerToWorld(worldX: number, worldY: number): void {
     if (!Number.isFinite(worldX) || !Number.isFinite(worldY)) return;
     const chunkWidth = this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE;
     const chunkHeight = this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE;
@@ -22288,13 +20778,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.translateWorldEntities(-dx, -dy);
     this.clearClickMoveCommands();
   }
-  /**
-   * Area changes put the hero in the middle of the area's own DS1 map.  Maps
-   * built from room presets can have a walled-off pocket right there, so the
-   * exporter names a floor cell in the level's largest walkable region and that
-   * is used when it is there.
-   */
-  private centerPlayerOnCampaignWorld(): void {
+private centerPlayerOnCampaignWorld(): void {
     const entry = this.currentWorldEntry();
     const spawn = entry ? this.campaignWorlds.get(entry.slug)?.layout?.spawn : undefined;
     const target = spawn
@@ -22311,13 +20795,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (this.campaignBlockedAt(context, clearPoint.x, clearPoint.y)) return;
     this.movePlayerToWorld(clear.x, clear.y);
   }
-  /**
-   * Stand the hero on this area's waypoint stone, the way arriving through a
-   * waypoint in the original game does. Returns false while the area's map or
-   * its walls are still arriving, so the travel stays pending instead of
-   * dropping the hero somewhere else.
-   */
-  private teleportPlayerToAreaWaypoint(): boolean {
+private teleportPlayerToAreaWaypoint(): boolean {
     if (this.currentWorldEntry()
       && (!this.campaignWorldWalkable() || !this.campaignWorldCollisionContext())) return false;
     const stone = this.waypointWorldPoint();
@@ -22334,8 +20812,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.campaignWaypointTravelPending = false;
     return true;
   }
-  /** Saved runs from before the maps were fenced could sit outside the tiles. */
-  private ensurePlayerInsideCampaignWorld(): void {
+private ensurePlayerInsideCampaignWorld(): void {
     if (!this.campaignWorldWalkable()) return;
     const current = this.playerWorldPosition();
     if (this.outsideCampaignWorld(current.x, current.y)) {
@@ -22345,14 +20822,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.settlePlayerOutOfScenery();
   }
-  /**
-   * A run saved against an older build resumes on the coordinates it was left
-   * at, and a rebuilt map can have put a wall there - the movement rule refuses
-   * to step out of a wall the hero starts inside, so they would be boxed in for
-   * good.  Move them to the nearest clear floor, or to the area's spawn cell if
-   * the mask has no free ground within reach.
-   */
-  private settlePlayerOutOfScenery(): void {
+private settlePlayerOutOfScenery(): void {
     const context = this.campaignWorldCollisionContext();
     if (!context) return;
     const current = this.playerWorldPosition();
@@ -22394,8 +20864,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     while (this.currentChunkLocalY >= chunkHeight) { this.currentChunkLocalY -= chunkHeight; this.currentChunkCoordY += 1; }
     this.translateWorldEntities(-dx, -dy);
   }
-  /** Whether an absolute world point is outside Uber Tristram's town or water. */
-  private tristramPositionBlocked(worldX: number, worldY: number, airborne = false): boolean {
+private tristramPositionBlocked(worldX: number, worldY: number, airborne = false): boolean {
     const mask = this.campaignCollisionMasks[8];
     if (!mask) return false;
     const imageScale = TRISTRAM_BACKDROP_TILE_WIDTH / CAMPAIGN_TILE_WORLD_SIZE;
@@ -22429,12 +20898,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.translateWorldEntities(-moveX, -moveY);
     this.addAssassinTeleportEffect(this.playerX - moveX, this.playerY - moveY, skillName);
   }
-  /**
-   * Poison Explosion's impact uses the original `poisonexplosioncloud` cel,
-   * `PoisonSparks`. It plays once at the target's location; the lingering
-   * poison well is drawn separately underneath.
-   */
-  private addPoisonExplosionBurst(target: { x: number; y: number }): void {
+private addPoisonExplosionBurst(target: { x: number; y: number }): void {
     this.skillVisualEffects.push({
       name: "Poison Explosion",
       kind: "burst",
@@ -22502,8 +20966,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
   }
-  /** Bone Fetishes burst when slain; only a hero beside the corpse is hit. */
-  private explodeBoneFetish(enemy: Enemy): void {
+private explodeBoneFetish(enemy: Enemy): void {
     this.addBoneFetishExplosionEffect(enemy.x, enemy.y);
     if (this.playerHp <= 0) return;
     const wallContext = this.campaignCollisionContext();
@@ -22671,22 +21134,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private isDruidFormSkill(skill: string): skill is "Werewolf" | "Werebear" {
     return this.selectedClass === "druid" && (skill === "Werewolf" || skill === "Werebear");
   }
-  /**
-   * "You cannot cast most Elemental Spells while you are in Werewolf or
-   * Werebear form." Armageddon is the one the guide calls out as castable in
-   * form, so it is deliberately absent from DRUID_FORM_LOCKED_SKILLS.
-   */
-  private isDruidFormLockedSkill(skill: string): boolean {
+private isDruidFormLockedSkill(skill: string): boolean {
     return this.druidForm !== null && DRUID_FORM_LOCKED_SKILLS.has(skill);
   }
-  /**
-   * The wereform the druid shifts into on its own.  Werewolf sits at level 1 and
-   * opens Lycanthropy and Feral Rage, so a shifter usually owns both forms;
-   * always taking Werewolf first meant the druid never once turned into a bear.
-   * The form with the most points wins, and the bear takes a tie because it is
-   * the later, heavier form.
-   */
-  private automaticDruidFormSkill(skills: readonly string[]): "Werewolf" | "Werebear" | undefined {
+private automaticDruidFormSkill(skills: readonly string[]): "Werewolf" | "Werebear" | undefined {
     const werewolf = skills.includes("Werewolf");
     const werebear = skills.includes("Werebear");
     if (!werewolf && !werebear) return undefined;
@@ -22723,11 +21174,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (enemy.summonType === "hydra" && enemy.hydraGroup === group) this.enemies.splice(index, 1);
     }
   }
-  /**
-   * Raise the guide's three-headed Hydra. Each head is a separate original
-   * monster variant (HX/HY/HZ) and cannot be attacked; six casts may stand.
-   */
-  private summonHydra(): void {
+private summonHydra(): void {
     if (this.activeHydraGroups() >= HYDRA_LIMIT) {
       const oldest = this.oldestHydraGroup();
       if (oldest !== undefined) this.removeHydraGroup(oldest);
@@ -22829,8 +21276,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private isPersistentSummonSkill(skill: string): boolean {
     return Object.prototype.hasOwnProperty.call(SUMMON_SPECIES, skill);
   }
-  /** Summoned servants scale with rank only when the skill is cast one at a time. */
-  private isCastSummonSkill(skill: string): boolean {
+private isCastSummonSkill(skill: string): boolean {
     if (this.selectedClass === "necromancer") {
       return skill === "Raise Skeleton" || skill === "Skeletal Mage";
     }
@@ -22855,16 +21301,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private activeSummonCount(skill: string): number {
     return this.enemies.filter((enemy) => enemy.summonSkill === skill && enemy.hp > 0).length;
   }
-  /** The one spirit the automatic caster keeps up: the best one the druid owns. */
-  private autoSpiritSkill(): string {
+private autoSpiritSkill(): string {
     return AUTO_SPIRIT_PRIORITY.find((spirit) => (this.skillLevels[spirit] ?? 0) > 0) ?? "";
   }
   private activeSupportSpirit(): Enemy | undefined {
     return this.enemies.find((enemy) =>
       enemy.hp > 0 && SUPPORT_SPIRIT_SKILLS.has(enemy.summonSkill ?? ""));
   }
-  /** A spirit replaces whichever spirit was out before it; the druid has one. */
-  private replaceActiveSpirit(skill: string): void {
+private replaceActiveSpirit(skill: string): void {
     for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.enemies[index];
       if (enemy.summonSkill === skill) continue;
@@ -22883,24 +21327,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return ["Fire Golem", "Iron Golem", "Blood Golem", "Clay Golem"]
       .find((skill) => skills.includes(skill));
   }
-  /**
-   * A necromancer keeps one golem: raising another kind retires the old one, and
-   * so does recasting the kind already standing — Diablo II replaces the golem
-   * rather than stacking a second, and the old body falls with its death clip.
-   */
-  private replaceActiveGolem(skill: string): void {
+private replaceActiveGolem(skill: string): void {
     if (!this.isGolemSkill(skill)) return;
     for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.enemies[index];
       if (enemy.summonType === "golem") this.retireSummon(enemy);
     }
   }
-  /**
-   * Cast one servant, recycling the oldest of that kind when the pack is full.
-   * The necromancer's bone servants and the druid's raven/wolf summons all use
-   * this path so their count grows by casting, not by learning the skill.
-   */
-  private castSummonedServant(skill: string): void {
+private castSummonedServant(skill: string): void {
     const summonCap = this.summonLimitForSkill(skill);
     const summoned = this.enemies.filter((enemy) => enemy.summonSkill === skill && enemy.hp > 0);
     while (summoned.length >= summonCap) {
@@ -22928,8 +21362,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
   }
-  /** True while a saved run re-raises its servants; their swaps leave no bodies. */
-  private restoringSummons = false;
+private restoringSummons = false;
   private restoreSummonsFromOwnedSkills(): void {
     this.restoringSummons = true;
     try {
@@ -22951,8 +21384,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private druidSummonSteps(rank: number): number {
     return Math.min(19, Math.max(0, Math.floor(rank) - 1));
   }
-  /** Guidebook life and attack damage for one druid summon at a rank. */
-  private druidSummonTableStats(skill: string, rank: number): { health: number; damage: number } | undefined {
+private druidSummonTableStats(skill: string, rank: number): { health: number; damage: number } | undefined {
     const steps = this.druidSummonSteps(rank);
     const pair = DRUID_SUMMON_DAMAGE_BY_SKILL[skill]?.[steps];
     const direRank = this.skillLevels["Summon Dire Wolf"] ?? 0;
@@ -22990,8 +21422,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const rank = this.activeSupportSpiritRank("Spirit of Barbs");
     return rank > 0 ? SPIRIT_OF_BARBS_REFLECT_PERCENT_BY_RANK[this.druidSummonSteps(rank)] : 0;
   }
-  /** One vine, and only one wolf family, at a time. */
-  private enforceDruidSummonFamilies(skill: string): void {
+private enforceDruidSummonFamilies(skill: string): void {
     const vines = ["Poison Creeper", "Carrion Vine", "Solar Creeper"];
     const family = WOLF_SUMMON_SKILLS.has(skill) ? WOLF_SUMMON_SKILLS : vines.includes(skill) ? new Set(vines) : undefined;
     if (!family) return;
@@ -23002,8 +21433,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.retireSummon(enemy);
     }
   }
-  /** Carrion Vine pulls a corpse under and gives its life to the druid. */
-  private applyCarrionVineCorpseHeal(enemy: Enemy): void {
+private applyCarrionVineCorpseHeal(enemy: Enemy): void {
     if (this.selectedClass !== "druid") return;
     const vine = this.enemies.find((summon) =>
       summon.hp > 0 && summon.summonType === "druid" && summon.summonSkill === "Carrion Vine");
@@ -23232,8 +21662,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (companion.summonType === "skeleton") this.addSummonRiseEffect(skill, position.x, position.y);
     this.floatingTexts.push({ x: position.x, y: position.y - 18, text: skill.toUpperCase(), color: "#d7c5aa", life: 1.2 });
   }
-  /** Cycle rather than roll: four casts of the skill show all four D2 mages. */
-  private nextSkeletalMageElement(): SkeletalMageElement {
+private nextSkeletalMageElement(): SkeletalMageElement {
     const element = SKELETAL_MAGE_ELEMENTS[this.skeletalMageElementIndex % SKELETAL_MAGE_ELEMENTS.length];
     this.skeletalMageElementIndex = (this.skeletalMageElementIndex + 1) % SKELETAL_MAGE_ELEMENTS.length;
     return element;
@@ -23254,12 +21683,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const radius = 66 + ring * 30 + (slot % 2) * 14;
     return { x: this.playerX + Math.cos(angle) * radius, y: this.playerY + Math.sin(angle) * radius };
   }
-  /**
-   * Support spirits follow the druid but keep clear of monsters. When a monster
-   * is close, steer to the far side of it at a safe distance instead of
-   * hovering in melee range.
-   */
-  private supportSpiritAvoidanceTarget(summon: Enemy, follow: { x: number; y: number }): { x: number; y: number } {
+private supportSpiritAvoidanceTarget(summon: Enemy, follow: { x: number; y: number }): { x: number; y: number } {
     const avoidRadius = 128;
     const safeDistance = 96;
     let nearest: Enemy | undefined;
@@ -23287,8 +21711,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private leapRangeForRank(rank: number): number {
     return LEAP_BASE_RANGE + Math.max(0, rank - 1) * LEAP_RANGE_PER_RANK;
   }
-  /** Leap's reach read from that skill's own rank; Leap Attack flies farther. */
-  private leapReachForSkill(skill: string): number {
+private leapReachForSkill(skill: string): number {
     const reach = this.leapRangeForRank(this.skillLevels[skill] ?? 1);
     return skill === "Leap Attack" ? reach * LEAP_ATTACK_RANGE_SHARE : reach;
   }
@@ -23298,12 +21721,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private leapStunSecondsForRank(rank: number): number {
     return LEAP_BASE_STUN_SECONDS + Math.max(0, rank - 1) * LEAP_STUN_SECONDS_PER_RANK;
   }
-  /**
-   * Pick the next monster inside Leap's short range. Monsters the barbarian is
-   * facing win over closer monsters behind them; only when the front arc is
-   * empty does the skill fall back to whatever is behind.
-   */
-  private findLeapTarget(skill = "Leap"): Enemy | undefined {
+private findLeapTarget(skill = "Leap"): Enemy | undefined {
     const range = this.leapReachForSkill(skill);
     let frontTarget: Enemy | undefined;
     let frontDistance = Number.POSITIVE_INFINITY;
@@ -23330,8 +21748,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return frontTarget ?? rearTarget;
   }
-  /** Run at the target with the shield up, then bash the arc ahead. */
-  private startCharge(): void {
+private startCharge(): void {
     if (this.playerChargeRemaining > 0 || this.playerLeapRemaining > 0 || this.playerBonePrisonRemaining > 0) return;
     const clicked = this.clickMoveTarget;
     const target = clicked && clicked.hp > 0 && !clicked.summonType
@@ -23376,8 +21793,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.addLeapDust(this.playerX, this.playerY, 0.7);
     this.skillCastCooldowns["Charge"] = this.getSkillCastInterval("Charge");
   }
-  /** Advance the charge at a fixed run speed, then resolve the shield bash. */
-  private updatePlayerCharge(dt: number): void {
+private updatePlayerCharge(dt: number): void {
     if (!(this.playerChargeRemaining > 0)) return;
     const seconds = Math.max(0, dt / 1000);
     this.playerChargeRemaining = Math.max(0, this.playerChargeRemaining - seconds);
@@ -23402,8 +21818,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.isPlayerMoving = false;
     this.resolveChargeImpact();
   }
-  /** Shield bash: damage plus a short stun in a small arc in front. */
-  private resolveChargeImpact(): void {
+private resolveChargeImpact(): void {
     const radius = this.playerChargeImpactRadius;
     this.rebuildEnemyGrid();
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, radius + 96)) {
@@ -23443,13 +21858,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.playerChargeStunSeconds = 0;
     this.playerChargeImpactRadius = 0;
   }
-  /**
-   * Leap to the floor spot the player clicked, or at the monster they clicked
-   * (or the one ahead). A spot may sit beyond a body or across a river, since
-   * crossing ground like that is the skill's job; only the landing has to be
-   * somewhere the barbarian can stand.
-   */
-  private startLeap(
+private startLeap(
     groundPoint?: { x: number; y: number },
     preferred?: Enemy,
     strike: { skill: string; damage: number; color: string } | null = null,
@@ -23491,8 +21900,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.skillCastCooldowns[leapSkill] = this.getSkillCastInterval(leapSkill);
     this.addLeapDust(this.playerX, this.playerY, 0.7);
   }
-  /** Advance the leap arc and world travel, then resolve the landing stun. */
-  private updatePlayerLeap(dt: number): void {
+private updatePlayerLeap(dt: number): void {
     if (!(this.playerLeapRemaining > 0)) return;
     const seconds = dt / 1000;
     this.playerLeapRemaining = Math.max(0, this.playerLeapRemaining - seconds);
@@ -23518,16 +21926,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.playerLeapLift = 0;
     this.resolveLeapLanding();
   }
-  /**
-   * One Whirlwind spin: cut everything inside the reach and carry the barbarian
-   * toward the spot he named.
-   *
-   * D2's Whirlwind is an order to a place as much as to a body. Right-clicking
-   * the floor, or a monster across the room, spins him over to it; the reach cut
-   * lands as the spin starts so a whirl into a pack still bites the bodies
-   * already touching him, and anything he passes through on the way is cut too.
-   */
-  private spinWhirlwind(aim: { x: number; y: number } | undefined, damage: number, color: string): void {
+private spinWhirlwind(aim: { x: number; y: number } | undefined, damage: number, color: string): void {
     if (this.playerFrozenRemaining > 0 || this.playerLeapRemaining > 0) return;
     this.whirlwindOverlayRemaining = WHIRLWIND_SPIN_SECONDS;
     this.whirlwindDashDamage = damage;
@@ -23551,8 +21950,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.whirlwindDashRemaining = WHIRLWIND_DASH_SECONDS;
     this.isPlayerMoving = false;
   }
-  /** Cut every monster the spin touches; `onlyNew` skips this spin's earlier cuts. */
-  /**
+/**
    * One whirlwind hit-check. D2 does not swing a cone every frame: on each
    * check frame it scans weapon reach and rolls the attack against a single
    * random monster, so the wheel cuts one body at a time.
@@ -23566,12 +21964,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.whirlwindDashHits.add(target);
     this.queueEnemyDamage(target, this.whirlwindDashDamage, this.whirlwindDashColor, "physical", true);
   }
-  /** The gap between checks after the two fixed ones: the swing's own speed. */
-  private whirlwindCheckInterval(): number {
+private whirlwindCheckInterval(): number {
     return Math.min(WHIRLWIND_CHECK_CEILING_SECONDS, Math.max(WHIRLWIND_CHECK_FLOOR_SECONDS, this.basicAttackCooldown));
   }
-  /** Frames 4 and 8 at any weapon speed, then every breakpoint of the swing. */
-  private advanceWhirlwindChecks(seconds: number): void {
+private advanceWhirlwindChecks(seconds: number): void {
     this.whirlwindCheckAcc += seconds;
     let due = this.whirlwindCheckCount === 0
       ? WHIRLWIND_CHECK_FIRST_SECONDS
@@ -23587,8 +21983,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       due = this.whirlwindCheckInterval();
     }
   }
-  /** Advance a spin's dash and its passing cuts, and run a held right button. */
-  private updateWhirlwindSpin(dt: number): void {
+private updateWhirlwindSpin(dt: number): void {
     const seconds = dt / 1000;
     this.whirlwindHoldCooldown = Math.max(0, this.whirlwindHoldCooldown - seconds);
     this.updateHeldWhirlwindGround();
@@ -23630,8 +22025,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.whirlwindDashTarget = null;
     }
   }
-  /** Keep the spin's aim and a held button's spot attached to the ground. */
-  private shiftWhirlwindPoints(dx: number, dy: number): void {
+private shiftWhirlwindPoints(dx: number, dy: number): void {
     if (!dx && !dy) return;
     if (this.whirlwindDashTarget) {
       this.whirlwindDashTarget.x += dx;
@@ -23642,14 +22036,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.heldWhirlwindGround.y += dy;
     }
   }
-  /**
-   * One frame of a held right button on the floor with Whirlwind in the slot.
-   *
-   * The order repeats until the orb cannot pay for another spin or the button
-   * comes up. The spot stays where it was clicked, so the barbarian whirls over
-   * to it and then keeps spinning on that ground.
-   */
-  private updateHeldWhirlwindGround(): void {
+private updateHeldWhirlwindGround(): void {
     const aim = this.heldWhirlwindGround;
     if (!aim) return;
     if (!this.runActive || this.secondaryAttackSpell !== "Whirlwind") {
@@ -23667,14 +22054,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.spinWhirlwind(aim, this.skillCastDamage("Whirlwind"),
       this.basicAttackForClass(this.selectedClass).color);
   }
-  /**
-   * Leap normally travels its full range, but the landing itself must be clear.
-   * Act III's river and tree line used to catch the barbarian: the leap would
-   * finish inside scenery, leaving no clear step for normal movement. Scan back
-   * from the intended landing for the farthest clear point instead of dropping
-   * the hero into a wall. A hero already overlapping scenery may still leap out.
-   */
-  private leapClearTravel(distance: number): number {
+private leapClearTravel(distance: number): number {
     if (distance <= 0) return distance;
     const context = this.campaignCollisionContext();
     if (!context) return distance;
@@ -23696,13 +22076,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return 0;
   }
-  /**
-   * Monsters do not all answer a leap the same way. Ranged packs tend to hold
-   * their ground and track the barbarian overhead, while most melee monsters
-   * give chase after a short, varied hesitation. Assigning this once per leap
-   * keeps their reactions stable instead of flickering frame to frame.
-   */
-  private assignLeapReactions(): void {
+private assignLeapReactions(): void {
     for (let index = 0; index < this.enemies.length; index += 1) {
       const enemy = this.enemies[index];
       if (enemy.summonType || enemy.hp <= 0) continue;
@@ -23713,12 +22087,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       enemy.leapReactionDelay = waits ? 0 : index % 4 === 0 ? 0.16 : 0;
     }
   }
-  /**
-   * Keep monsters alive and animated while the hero is airborne. Attacks are
-   * suppressed by the caller, but watchers turn to face the leap and chasers
-   * close the distance toward the hero's current position.
-   */
-  private updateEnemyDuringLeap(enemy: Enemy, seconds: number, wallContext: CampaignCollisionContext | null): void {
+private updateEnemyDuringLeap(enemy: Enemy, seconds: number, wallContext: CampaignCollisionContext | null): void {
     const dx = this.playerX - enemy.x;
     const dy = this.playerY - enemy.y;
     const distance = Math.hypot(dx, dy) || 1;
@@ -23756,13 +22125,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     enemy.x = Math.max(enemy.r, Math.min(this.arenaW - enemy.r, enemy.x + directionX * travel));
     enemy.y = Math.max(enemy.r, Math.min(this.arenaH - enemy.r, enemy.y + directionY * travel));
   }
-  /**
-   * Leap dazes whatever it lands among and nothing more; a Leap Attack instead
-   * lands the weapon on them, for the combat table's damage computed as the
-   * leap left the ground, and shoves them away from the impact the way the
-   * skill description promises.
-   */
-  private resolveLeapLanding(): void {
+private resolveLeapLanding(): void {
     const strike = this.leapStrike;
     this.leapStrike = null;
     if (strike) {
@@ -23814,8 +22177,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private howlFearSecondsForRank(rank: number): number {
     return Math.min(HOWL_MAX_FEAR_SECONDS, HOWL_BASE_FEAR_SECONDS + Math.max(0, rank - 1) * HOWL_FEAR_SECONDS_PER_RANK);
   }
-  /** A point-blank warcry: every nearby monster flees instead of taking damage. */
-  private castHowl(): void {
+private castHowl(): void {
     const rank = Math.max(1, this.skillLevels["Howl"] ?? 1);
     const fearSeconds = this.howlFearSecondsForRank(rank);
     let terrified = 0;
@@ -23838,12 +22200,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       life: 0.9,
     });
   }
-  /**
-   * Sand Maggots dive under the sand when wounded or when the hero is already
-   * in biting range. The `s1` COF supplies both the body and the dirt plume;
-   * halfway through the clip the maggot is moved to a spot nearer the hero.
-   */
-  private tryStartMaggotBurrow(enemy: Enemy, playerDistance: number): boolean {
+private tryStartMaggotBurrow(enemy: Enemy, playerDistance: number): boolean {
     if ((enemy.burrowCooldown ?? 0) > 0 || (enemy.burrowRemaining ?? 0) > 0) return false;
     const wallContext = this.campaignCollisionContext();
     if (wallContext
@@ -24009,8 +22366,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.floatingTexts.push({ x: egg.x, y: egg.y - 18, text: "HATCH!", color: "#d9c3a1", life: 1 });
     }
   }
-  /** Feared monsters run directly away from the barbarian and cannot attack. */
-  private fleeEnemyFromPlayer(enemy: Enemy, seconds: number): void {
+private fleeEnemyFromPlayer(enemy: Enemy, seconds: number): void {
     const awayX = enemy.x - this.playerX;
     const awayY = enemy.y - this.playerY;
     const awayDistance = Math.hypot(awayX, awayY);
@@ -24042,20 +22398,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     enemy.x = Math.max(enemy.r, Math.min(this.arenaW - enemy.r, step.x));
     enemy.y = Math.max(enemy.r, Math.min(this.arenaH - enemy.r, step.y));
   }
-  /** The NextDelay family a missile belongs to, or 0 for skills outside it. */
-  private nextDelayForProjectile(projectile: AttackProjectile): number {
+private nextDelayForProjectile(projectile: AttackProjectile): number {
     const skill = projectile.skill ?? "";
     if (NEXT_DELAY_SHORT_SKILLS.has(skill)) return NEXT_DELAY_SHORT_SECONDS;
     if (NEXT_DELAY_LONG_SKILLS.has(skill)) return NEXT_DELAY_LONG_SECONDS;
     return 0;
   }
-  /**
-   * D2's damage-based Hit Recovery. A blow's share of the target's maximum life
-   * decides whether it can interrupt: under 1/16 never, then 37.5%, 75% and a
-   * guaranteed interruption above a quarter. Act bosses never flinch, and a
-   * swirl-stunned monster is interrupted by every hit, however small.
-   */
-  private maybeForceHitRecovery(enemy: Enemy, damage: number): void {
+private maybeForceHitRecovery(enemy: Enemy, damage: number): void {
     if (!(damage > 0) || enemy.hp <= 0 || enemy.maxHp <= 0) return;
     if (enemy.campaignBoss) return;
     const stunned = (enemy.stunRemaining ?? 0) > 0;
@@ -24067,19 +22416,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.applyHitRecovery(enemy);
   }
-  /** Start (or restart) the flinch. A hit during it traps the target again. */
-  private applyHitRecovery(enemy: Enemy): void {
+private applyHitRecovery(enemy: Enemy): void {
     if (enemy.hp <= 0 || enemy.campaignBoss) return;
     enemy.hitRecoveryRemaining = HIT_RECOVERY_SECONDS;
     enemy.animationState = "idle";
     enemy.attackAnimationTime = 0;
   }
-  /**
-   * D2's activation check. A dormant monster wakes when the hero or one of the
-   * hero's servants comes inside its aggro radius with an unbroken line; bosses,
-   * champions and uniques are always awake, and a blinded one has to be touched.
-   */
-  private monsterWakes(enemy: Enemy): boolean {
+private monsterWakes(enemy: Enemy): boolean {
     if (enemy.kind === "boss" || enemy.campaignBoss || enemy.miniBoss || enemy.championType) return true;
     const radius = enemy.curseName === "Dim Vision" || (enemy.cloakOfShadowsRemaining ?? 0) > 0 ? 30 : MONSTER_AGGRO_RADIUS;
     const noticed = (x: number, y: number): boolean => Math.hypot(x - enemy.x, y - enemy.y) <= radius;
@@ -24090,19 +22433,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return false;
   }
-  /** Wake one monster and cry out to the pack standing around it. */
-  private wakeMonster(enemy: Enemy): void {
+private wakeMonster(enemy: Enemy): void {
     if (enemy.hp <= 0) return;
     this.alertPack(enemy);
     enemy.awake = true;
   }
-  /**
-   * The pack's alarm: every monster standing near the one that cried out joins
-   * the fight, and each of those passes the cry on in turn. The alarm carries
-   * PACK_ALERT_RADIUS a hop and stops once PACK_ALERT_LIMIT monsters are roused,
-   * so it brings the pack and never the whole area.
-   */
-  private alertPack(origin: Enemy): void {
+private alertPack(origin: Enemy): void {
     const called = new Set<Enemy>([origin]);
     const queue: Enemy[] = [origin];
     for (let index = 0; index < queue.length && called.size < PACK_ALERT_LIMIT; index += 1) {
@@ -24117,11 +22453,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
   }
-  /**
-   * D2's pack morale check: when a Fallen, Fetish or Carver goes down, its
-   * neighbours roll morale and usually break for a few seconds.
-   */
-  private rollFallenMorale(dead: Enemy): void {
+private rollFallenMorale(dead: Enemy): void {
     if (!FALLEN_SPECIES.has(dead.species)) return;
     for (const other of this.enemies) {
       if (other === dead || other.hp <= 0 || other.summonType) continue;
@@ -24138,14 +22470,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     enemy.animationState = "idle";
     enemy.attackAnimationTime = 0;
   }
-  /** Cold damage slows the monster drastically for a short, refreshed window. */
-  private applyEnemyChill(enemy: Enemy, seconds = COLD_SLOW_SECONDS): void {
+private applyEnemyChill(enemy: Enemy, seconds = COLD_SLOW_SECONDS): void {
     if (this.isEnemyImmuneTo(enemy, "cold")) return;
     if (enemy.hp <= 0) return;
     enemy.coldRemaining = Math.max(enemy.coldRemaining ?? 0, seconds);
   }
-  /** Ice Blast encases a monster completely: no movement, attack, or animation. */
-  private applyEnemyFreeze(enemy: Enemy, seconds = ICE_BLAST_FREEZE_SECONDS): void {
+private applyEnemyFreeze(enemy: Enemy, seconds = ICE_BLAST_FREEZE_SECONDS): void {
     if (!(seconds > 0) || enemy.hp <= 0 || enemy.campaignBoss === true) return;
     if (this.isEnemyImmuneTo(enemy, "cold")) return;
     if (enemy.kind === "champion") {
@@ -24157,13 +22487,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     enemy.animationState = "idle";
     enemy.attackAnimationTime = 0;
   }
-  /**
-   * Weaken and Decrepify cut melee blows: the guidebook frames both as weaker
-   * physical strikes. This is the only place the curses scale an enemy's own
-   * damage, and it is never consulted by spells, missiles or area effects — a
-   * cursed caster's fireball, bolt, nova or ground fire keeps its full bite.
-   */
-  private meleeCurseMultiplier(enemy: Enemy): number {
+private meleeCurseMultiplier(enemy: Enemy): number {
     if (!((enemy.curseRemaining ?? 0) > 0)) return 1;
     if (enemy.curseName === "Weaken") return WEAKEN_DAMAGE_MULTIPLIER;
     if (enemy.curseName === "Decrepify") return DECREPIFY_CURSE_MULTIPLIER;
@@ -24325,10 +22649,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       life: 1.1,
     });
   }
-  /** Pick the next spell that makes sense at this distance. Red Lightning is
-   *  always available, while Fire Nova is skipped when the hero is beyond the
-   *  ring and Bone Prison is skipped while the current cage is still standing. */
-  private castDiabloRangedSpell(enemy: Enemy, distance: number): void {
+private castDiabloRangedSpell(enemy: Enemy, distance: number): void {
     const cycle = enemy.diabloSpellCycle ?? 0;
     for (let offset = 0; offset < DIABLO_SPELL_CYCLE.length; offset += 1) {
       const spell: DiabloRangedSpell = DIABLO_SPELL_CYCLE[(cycle + offset) % DIABLO_SPELL_CYCLE.length];
@@ -24559,9 +22880,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       life: 1.1,
     });
   }
-  /** A V of cold waves that sweeps the room, hitting several times and shoving
-   *  the hero away from Baal instead of stopping at the first contact. */
-  private castBaalHoarfrost(enemy: Enemy): void {
+private castBaalHoarfrost(enemy: Enemy): void {
     const dx = this.playerX - enemy.x;
     const dy = this.playerY - enemy.y;
     const distance = Math.hypot(dx, dy) || 1;
@@ -24591,8 +22910,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       life: 1.1,
     });
   }
-  /** The room-wide fireball ring from Baal Nova. */
-  private castBaalIncinerationNova(enemy: Enemy): void {
+private castBaalIncinerationNova(enemy: Enemy): void {
     const maxRadius = Math.max(680, Math.min(980, Math.max(this.arenaW, this.arenaH) * 0.54));
     enemy.animationState = "attack";
     enemy.attackAnimationTime = 0.78;
@@ -24616,9 +22934,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       life: 1.2,
     });
   }
-  /** The gold flamethrower beam. It drains half of the hero's current mana the
-   *  instant it lands, even in this survival mode where spells do not spend it. */
-  private castBaalManaRift(enemy: Enemy): void {
+private castBaalManaRift(enemy: Enemy): void {
     const distance = Math.hypot(this.playerX - enemy.x, this.playerY - enemy.y) || 1;
     enemy.animationState = "attack";
     enemy.attackAnimationTime = 0.64;
@@ -24644,9 +22960,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       life: 1.1,
     });
   }
-  /** A full-stat duplicate linked to Baal's health percentage. Damage dealt to
-   *  the effigy is amplified and transferred straight to the original. */
-  private castBaalVileEffigy(enemy: Enemy): void {
+private castBaalVileEffigy(enemy: Enemy): void {
     if (enemy.baalClone) {
       this.castBaalIncinerationNova(enemy);
       return;
@@ -24743,9 +23057,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       });
     }
   }
-  /** Repositions away from a melee attacker; the old and new positions both get
-   *  the original BaalTeleport vortex. */
-  private castBaalTeleport(enemy: Enemy): void {
+private castBaalTeleport(enemy: Enemy): void {
     const oldX = enemy.x;
     const oldY = enemy.y;
     const awayAngle = Math.atan2(enemy.y - this.playerY, enemy.x - this.playerX)
@@ -24770,13 +23082,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 14, text: "TELEPORT", color: "#e7c7ff", life: 1.1 });
   }
-  /**
-   * Nihlathak never enters the generic melee branch. He keeps his distance and
-   * rotates through Corpse Explosion, Summon Minion, Arctic Blast, Minion
-   * Frenzy, Horror and Teleport. A melee attacker who closes the gap forces an
-   * immediate escape teleport before the next spell in the rotation.
-   */
-  private updateNihlathakCombat(enemy: Enemy, distance: number, seconds: number): void {
+private updateNihlathakCombat(enemy: Enemy, distance: number, seconds: number): void {
     enemy.nihlathakTeleportCooldown = Math.max(0, (enemy.nihlathakTeleportCooldown ?? 0) - seconds);
     if ((enemy.cd ?? 0) > 0 || (enemy.attackAnimationTime ?? 0) > 0) return;
     if (distance <= NIHLATHAK_TELEPORT_PRESSURE_RANGE
@@ -24807,8 +23113,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         this.castNihlathakTeleport(enemy);
     }
   }
-  /** Detonate a corpse the hero is standing beside, for 10-20% of its full life. */
-  private castNihlathakCorpseExplosion(enemy: Enemy): boolean {
+private castNihlathakCorpseExplosion(enemy: Enemy): boolean {
     const corpse = this.nearestCorpse(this.playerX, this.playerY, NIHLATHAK_CORPSE_BLAST_RADIUS);
     if (!corpse) return false;
     const wallContext = this.campaignCollisionContext();
@@ -24859,12 +23164,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     });
     return true;
   }
-  /**
-   * A fetish shaman breathes its short cone of flame at anything that gets
-   * inside its fireball range. The shaman is rooted for the breath and the
-   * cone is drawn with the same imported Inferno cels the sorceress uses.
-   */
-  private castShamanInferno(enemy: Enemy): void {
+private castShamanInferno(enemy: Enemy): void {
     const facingX = enemy.facingX ?? 0;
     const facingY = enemy.facingY ?? 1;
     enemy.animationState = "attack";
@@ -24903,8 +23203,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       life: 1,
     });
   }
-  /** A cold cone that damages, chills and occasionally freezes the hero. */
-  private castNihlathakArcticBlast(enemy: Enemy): void {
+private castNihlathakArcticBlast(enemy: Enemy): void {
     enemy.animationState = "attack";
     enemy.attackAnimationTime = 0.72;
     enemy.cd = 1.9;
@@ -24966,8 +23265,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       life: 1.1,
     });
   }
-  /** Raise up to two Ice Spawn, keeping the pack below its cap. */
-  private summonNihlathakMinions(enemy: Enemy): boolean {
+private summonNihlathakMinions(enemy: Enemy): boolean {
     const livingMinions = this.enemies.filter((candidate) => candidate.nihlathakMinion && candidate.hp > 0).length;
     if (livingMinions >= NIHLATHAK_MINION_LIMIT || this.enemies.length >= 220) return false;
     enemy.animationState = "attack";
@@ -25015,8 +23313,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     });
     return true;
   }
-  /** Drive every living Ice Spawn into a damage and attack-speed frenzy. */
-  private castNihlathakFrenzy(enemy: Enemy): boolean {
+private castNihlathakFrenzy(enemy: Enemy): boolean {
     const minions = this.enemies.filter((candidate) => candidate.nihlathakMinion && candidate.hp > 0);
     if (!minions.length) return false;
     enemy.animationState = "attack";
@@ -25049,8 +23346,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     });
     return true;
   }
-  /** Horror flips the hero's movement away from Nihlathak for a few seconds. */
-  private castNihlathakHorror(enemy: Enemy, distance: number): void {
+private castNihlathakHorror(enemy: Enemy, distance: number): void {
     enemy.animationState = "attack";
     enemy.attackAnimationTime = 0.6;
     enemy.cd = 2.7;
@@ -25092,8 +23388,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       });
     }
   }
-  /** Blink a short distance away from the hero, or out of melee pressure. */
-  private castNihlathakTeleport(enemy: Enemy): void {
+private castNihlathakTeleport(enemy: Enemy): void {
     const oldX = enemy.x;
     const oldY = enemy.y;
     const awayAngle = Math.atan2(enemy.y - this.playerY, enemy.x - this.playerX)
@@ -25132,8 +23427,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       life: 1.1,
     });
   }
-  /** A planted Death Sentry feeds on the same corpse pile Nihlathak detonates. */
-  private get deathSentryPlanted(): boolean {
+private get deathSentryPlanted(): boolean {
     return this.attackProjectiles.some((trap) => trap.deathSentryTrap && trap.life > 0);
   }
   private updateCorpses(seconds: number): void {
@@ -25168,14 +23462,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.corpses.splice(0, this.corpses.length - CORPSE_LIMIT);
     }
   }
-  /**
-   * A servant leaves a body when it goes, whether it was slain, replaced by a
-   * recast, dismissed for another servant, or simply out of time. The sheets in
-   * ENEMY_DEATH_SPECIES carry the death block tools/add_enemy_death_blocks.py
-   * appends, so the golem's, wolf's or bear's own fall plays through the corpse
-   * pass instead of the pet blinking out of existence.
-   */
-  private recordSummonDeath(summon: Enemy): void {
+private recordSummonDeath(summon: Enemy): void {
     if (this.restoringSummons) return;
     if (summon.summonSkill === "Raven") return;
     if (!ENEMY_DEATH_SPECIES.has(summon.species)) return;
@@ -25196,15 +23483,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.corpses.splice(0, this.corpses.length - CORPSE_LIMIT);
     }
   }
-  /** Plays a servant's death clip and takes it off the field. */
-  private retireSummon(summon: Enemy): void {
+private retireSummon(summon: Enemy): void {
     this.recordSummonDeath(summon);
     summon.hp = 0;
     const index = this.enemies.indexOf(summon);
     if (index >= 0) this.enemies.splice(index, 1);
   }
-  /** The body nearest a right-click, undefined when the click lands on none. */
-  private corpseAtPoint(x: number, y: number): Corpse | undefined {
+private corpseAtPoint(x: number, y: number): Corpse | undefined {
     let nearest: Corpse | undefined;
     let nearestDistance = CORPSE_CLICK_RADIUS;
     for (const corpse of this.corpses) {
@@ -25216,11 +23501,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return nearest;
   }
-  /**
-   * A corpse spell fires only at a body the player aimed at: the right click
-   * spends that corpse, and either a servant rises out of it or it explodes.
-   */
-  private castCorpseSkillAt(skill: string, world: { x: number; y: number }): void {
+private castCorpseSkillAt(skill: string, world: { x: number; y: number }): void {
     if (!this.paySkillManaCost(skill)) return;
     const corpse = this.corpseAtPoint(world.x, world.y);
     if (!corpse) {
@@ -25234,8 +23515,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.triggerAttackAnimation("necromancerCast");
     this.persistRunProgress(true);
   }
-  /** Corpse Explosion: the body's own life is the blast, as its table says. */
-  private detonateCorpse(corpse: Corpse): void {
+private detonateCorpse(corpse: Corpse): void {
     const rank = Math.max(1, this.skillLevels["Corpse Explosion"] ?? 1);
     const radius = this.corpseExplosionRadiusForRank(rank);
     const damage = Math.max(1, Math.round(corpse.maxHp * 0.95));
@@ -25246,19 +23526,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.floatingTexts.push({ x: corpse.x, y: corpse.y - 20, text: "CORPSE EXPLOSION", color: "#c9a2ff", life: 1 });
   }
-  /** Raise Skeleton and Skeletal Mage: the servant rises where the body lay. */
-  private raiseSkeletonFromCorpse(skill: string, corpse: Corpse): void {
+private raiseSkeletonFromCorpse(skill: string, corpse: Corpse): void {
     this.summonCompanion(skill);
     const summon = [...this.enemies].reverse().find((enemy) => enemy.summonSkill === skill && enemy.hp > 0);
     if (!summon) return;
     summon.x = corpse.x;
     summon.y = corpse.y;
   }
-  /**
-   * Redemption takes every body lying inside the aura: each one is consumed and
-   * pays the table's recovery, with its own spiral rising where it lay.
-   */
-  private redeemCorpses(): void {
+private redeemCorpses(): void {
     const rank = this.activePaladinAuraRank(["Redemption"]);
     if (rank <= 0 || !this.corpses.length) return;
     const radius = this.paladinAuraRadius("Redemption", rank);
@@ -25293,9 +23568,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return nearest;
   }
-  /** Heavy claw slam. From area level 40 onward it alternates fire and cold
-   *  bonus damage, matching the Nightmare/Hell upgrade in D2. */
-  private castBaalDestructiveStrike(enemy: Enemy): void {
+private castBaalDestructiveStrike(enemy: Enemy): void {
     const dx = this.playerX - enemy.x;
     const dy = this.playerY - enemy.y;
     const distance = Math.hypot(dx, dy) || 1;
@@ -25721,9 +23994,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (effect.time >= effect.duration) this.baalCastEffects.splice(index, 1);
     }
   }
-  /** Clone HP is a mirror of the original's percentage. Damage is transferred
-   *  in `flushPendingDamage`, so the effigy acts as a second, vulnerable hitbox. */
-  private updateBaalEffigyLinks(): void {
+private updateBaalEffigyLinks(): void {
     for (const enemy of this.enemies) {
       if (!enemy.baalClone) continue;
       const original = enemy.baalOriginal;
@@ -25864,6 +24135,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (enemy.eggProxy) continue;
       if (!this.coopIsHost && this.coopZone) continue;
       if (wallContext) this.campaignRelocateEnemyOutOfScenery(wallContext, enemy);
+      if ((enemy.knockbackRemaining ?? 0) > 0) {
+        enemy.knockbackRemaining = Math.max(0, (enemy.knockbackRemaining ?? 0) - elapsedSeconds);
+      }
       if ((enemy.freezeRemaining ?? 0) > 0) {
         enemy.freezeRemaining = Math.max(0, (enemy.freezeRemaining ?? 0) - elapsedSeconds);
         if (enemy.freezeRemaining === 0) enemy.freezeRemaining = undefined;
@@ -26493,8 +24767,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.chests = this.chests.filter((chest) => !chest.open || chest.life > 0);
   }
-  /** Telekinesis reaches further for floor loot: the walk to a clicked name stops sooner. */
-  private groundPickupRadius(baseRadius: number): number {
+private groundPickupRadius(baseRadius: number): number {
     const rank = this.selectedClass === "sorceress" ? (this.skillLevels["Telekinesis"] ?? 0) : 0;
     return baseRadius * (rank > 0 ? TELEKINESIS_PICKUP_MULTIPLIER : 1);
   }
@@ -26550,12 +24823,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
   }
-  /**
-   * The damage a cast of `skill` deals, shared by the targeted path and the
-   * ground-placed path so a Blizzard dropped on empty floor hits as hard as one
-   * dropped on a monster.
-   */
-  /** Guidebook damage for the sorceress cold tree, before energy and auras. */
+/** Guidebook damage for the sorceress cold tree, before energy and auras. */
   private sorceressColdBaseDamage(skill: string): number {
     const steps = Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
     const pair = (table: [number, number][]) => table[steps].reduce((sum, value) => sum + value, 0) / 2;
@@ -26571,8 +24839,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       default: return 0;
     }
   }
-  /** Every synergy in the cold tree adds a percentage of this skill's own damage. */
-  private sorceressColdSynergyMultiplier(skill: string): number {
+private sorceressColdSynergyMultiplier(skill: string): number {
     const level = (name: string) => this.skillLevels[name] ?? 0;
     switch (skill) {
       case "Ice Bolt":
@@ -26592,8 +24859,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.applyEnergyToSpellDamage(this.sorceressColdBaseDamage(skill) * this.sorceressColdSynergyMultiplier(skill)),
     );
   }
-  /** Cold length for the skill that caused the hit; other hits keep the default. */
-  private sorceressColdLength(skill: string): number {
+private sorceressColdLength(skill: string): number {
     const steps = Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
     switch (skill) {
       case "Ice Bolt": return ICE_BOLT_COLD_SECONDS[steps];
@@ -26603,35 +24869,26 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       default: return COLD_SLOW_SECONDS;
     }
   }
-  /** Glacial Spike adds 10% freeze length to Ice Blast. */
-  private iceBlastFreezeSeconds(): number {
+private iceBlastFreezeSeconds(): number {
     const steps = Math.min(19, Math.max(0, (this.skillLevels["Ice Blast"] ?? 1) - 1));
     return ICE_BLAST_FREEZE_BY_RANK[steps] * (1 + (this.skillLevels["Glacial Spike"] ?? 0) * 0.1);
   }
-  /** Blizzard adds 3% freeze length to Glacial Spike. */
-  private glacialSpikeFreezeSeconds(): number {
+private glacialSpikeFreezeSeconds(): number {
     const steps = Math.min(19, Math.max(0, (this.skillLevels["Glacial Spike"] ?? 1) - 1));
     return GLACIAL_SPIKE_FREEZE_BY_RANK[steps] * (1 + (this.skillLevels["Blizzard"] ?? 0) * 0.03);
   }
-  /**
-   * The table row a skill's rank reads. `rank` is how the tooltip asks what the
-   * *next* rank would look like; casting passes nothing and reads the rank the
-   * hero actually has.
-   */
-  private sorceressFireSteps(skill: string, rank = this.skillLevels[skill] ?? 1): number {
+private sorceressFireSteps(skill: string, rank = this.skillLevels[skill] ?? 1): number {
     return Math.min(19, Math.max(0, rank - 1));
   }
   private firePairAverage(table: [number, number][], steps: number): number {
     return (table[steps][0] + table[steps][1]) / 2;
   }
-  /** Fire Mastery raises every fire spell the sorceress casts. */
-  private fireMasteryMultiplier(): number {
+private fireMasteryMultiplier(): number {
     const rank = this.skillLevels["Fire Mastery"] ?? 0;
     if (rank <= 0) return 1;
     return 1 + FIRE_MASTERY_BY_RANK[Math.min(19, rank - 1)] / 100;
   }
-  /** Guidebook damage for the fire tree, after synergies but before Energy. */
-  private sorceressFireBaseDamage(skill: string): number {
+private sorceressFireBaseDamage(skill: string): number {
     const steps = this.sorceressFireSteps(skill);
     const level = (name: string) => this.skillLevels[name] ?? 0;
     const pair = (table: [number, number][]) => this.firePairAverage(table, steps);
@@ -26667,8 +24924,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.sorceressFireBaseDamage(skill) * this.fireMasteryMultiplier(),
     ));
   }
-  /** Per-second columns: Inferno, Blaze, Fire Wall and Meteor's burning ground. */
-  private sorceressFireDps(skill: string): number {
+private sorceressFireDps(skill: string): number {
     if (skill === "Meteor") {
       const steps = this.sorceressFireSteps(skill);
       const burn = this.firePairAverage(METEOR_DPS_BY_RANK, steps)
@@ -26680,8 +24936,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private infernoRangeForRank(rank: number): number {
     return INFERNO_RANGE_YARDS[Math.min(19, Math.max(0, rank - 1))] * 20;
   }
-  /** Enchant's fire rides along with the basic weapon attack while it lasts. */
-  private castEnchant(): void {
+private castEnchant(): void {
     const steps = this.sorceressFireSteps("Enchant");
     this.enchantRemaining = ENCHANT_DURATION_BY_RANK[steps];
     this.enchantFireDamage = this.sorceressFireSkillDamage("Enchant");
@@ -26690,15 +24945,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.addSkillVisualEffect("Enchant");
     this.triggerAttackAnimation("sorceressCast");
   }
-  /** The lightning tables' row for a rank, defaulting to the rank this hero has. */
-  private lightningSteps(skill: string, rank = this.skillLevels[skill] ?? 1): number {
+private lightningSteps(skill: string, rank = this.skillLevels[skill] ?? 1): number {
     return Math.min(19, Math.max(0, rank - 1));
   }
   private lightningPairAverage(table: [number, number][], steps: number): number {
     return (table[steps][0] + table[steps][1]) / 2;
   }
-  /** Lightning Mastery raises every lightning spell. */
-  private lightningMasteryMultiplier(): number {
+private lightningMasteryMultiplier(): number {
     const rank = this.skillLevels["Lightning Mastery"] ?? 0;
     if (rank <= 0) return 1;
     return 1 + LIGHTNING_MASTERY_BY_RANK[Math.min(19, rank - 1)] / 100;
@@ -26729,8 +24982,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.sorceressLightningBaseDamage(skill) * this.lightningMasteryMultiplier(),
     ));
   }
-  /** Energy Shield pays 2 mana per damage, less 6.25% for every Telekinesis point. */
-  private energyShieldManaRatio(): number {
+private energyShieldManaRatio(): number {
     return Math.max(1, 2 - Math.max(0, this.skillLevels["Telekinesis"] ?? 0) * 0.0625);
   }
   private castEnergyShield(): void {
@@ -26743,8 +24995,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.addSkillVisualEffect("Energy Shield");
     this.triggerAttackAnimation("sorceressCast");
   }
-  /** Teleport rematerialises at the clicked spot, or away from the nearest threat. */
-  private castActiveTeleport(target?: { x: number; y: number }, preferred?: Enemy): void {
+private castActiveTeleport(target?: { x: number; y: number }, preferred?: Enemy): void {
     if (preferred && preferred.hp > 0 && !preferred.summonType) {
       target = { x: preferred.x, y: preferred.y };
     }
@@ -26785,13 +25036,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const stompTarget = preferred && preferred.hp > 0 && !preferred.summonType ? preferred : undefined;
     this.pullSummonsThroughTeleport(stompTarget);
   }
-  /**
-   * D2's Teleport carries the army: every servant that can walk is dropped on
-   * the caster's sub-tile, which is what lets a summoner telestomp a boss.
-   * Returned skeletons are left where they were raised, and so are servants
-   * nailed to their ground (decoys and hydras).
-   */
-  private pullSummonsThroughTeleport(target?: Enemy): void {
+private pullSummonsThroughTeleport(target?: Enemy): void {
     for (const summon of this.enemies) {
       if (!summon.summonType || summon.hp <= 0) continue;
       if (summon.summonSkill === "Revive" || summon.summonStationary || summon.summonType === "hydra") continue;
@@ -26802,12 +25047,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       summon.summonLockedTarget = target;
     }
   }
-  /**
-   * The nearest walkable sub-tile to a teleport cursor, searched in concentric
-   * rings. Returns null when nothing walkable is close enough, so the warp is
-   * refused rather than dropping the hero into scenery.
-   */
-  private teleportLanding(x: number, y: number): { x: number; y: number } | null {
+private teleportLanding(x: number, y: number): { x: number; y: number } | null {
     if (x < 0 || y < 0 || x > this.arenaW || y > this.arenaH) return null;
     const context = this.campaignCollisionContext();
     if (!context) return { x, y };
@@ -26839,8 +25079,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private druidPairAverage(table: [number, number][], steps: number): number {
     return (table[steps][0] + table[steps][1]) / 2;
   }
-  /** Every elemental synergy in the guidebook's druid tree. */
-  private druidElementalSynergy(skill: string): number {
+private druidElementalSynergy(skill: string): number {
     const rank = (name: string) => Math.max(0, this.skillLevels[name] ?? 0);
     switch (skill) {
       case "Firestorm": return 1 + 0.23 * (rank("Molten Boulder") + rank("Fissure"));
@@ -26855,8 +25094,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       default: return 1;
     }
   }
-  /** Guidebook damage for the druid elemental tree, before Energy and auras. */
-  private druidElementalSkillDamage(skill: string): number {
+private druidElementalSkillDamage(skill: string): number {
     const steps = this.druidElementalSteps(skill);
     const pair = (table: [number, number][]) => this.druidPairAverage(table, steps);
     const base = skill === "Firestorm" ? pair(FIRESTORM_DPS_BY_RANK)
@@ -26878,8 +25116,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private arcticBlastColdSecondsForRank(rank: number): number {
     return ARCTIC_BLAST_COLD_SECONDS_BY_RANK[Math.min(19, Math.max(0, rank - 1))];
   }
-  /** Cyclone Armor's pool grows 7% for every wind skill learned. */
-  private cycloneArmorAbsorbForRank(rank: number): number {
+private cycloneArmorAbsorbForRank(rank: number): number {
     const steps = Math.min(19, Math.max(0, rank - 1));
     const wind = (this.skillLevels["Twister"] ?? 0) + (this.skillLevels["Tornado"] ?? 0)
       + (this.skillLevels["Hurricane"] ?? 0);
@@ -26901,8 +25138,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.addSkillVisualEffect("Hurricane");
     this.triggerAttackAnimation("cast");
   }
-  /** The storm circles the druid: everything in its eye-wall is chilled. */
-  private updateHurricane(seconds: number): void {
+private updateHurricane(seconds: number): void {
     if (this.hurricaneRemaining <= 0) return;
     this.hurricaneRemaining = Math.max(0, this.hurricaneRemaining - seconds);
     if (this.hurricaneRemaining === 0) {
@@ -26920,8 +25156,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.applyEnemyChill(enemy, 2);
     }
   }
-  /** Fissure tears open three vents that burn for the guide's 3.2 seconds. */
-  private castFissure(target: { x: number; y: number }): void {
+private castFissure(target: { x: number; y: number }): void {
     const damagePerTick = this.druidElementalSkillDamage("Fissure") * 0.5;
     for (let index = 0; index < 3; index += 1) {
       const angle = Math.random() * Math.PI * 2;
@@ -26982,11 +25217,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ? weaponDamage + this.enchantFireDamage
       : weaponDamage;
   }
-  /**
-   * Casts a placed spell at a floor position. Returns false for spells that need
-   * a monster, leaving their own empty-ground fallback in charge.
-   */
-  private castGroundPlacedSkill(skill: string, x: number, y: number): boolean {
+private castGroundPlacedSkill(skill: string, x: number, y: number): boolean {
     const distance = Math.hypot(x - this.playerX, y - this.playerY) || 1;
     this.playerFacingX = (x - this.playerX) / distance;
     this.playerFacingY = (y - this.playerY) / distance;
@@ -27033,13 +25264,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return false;
   }
-  /**
-   * Player Blizzard: the original ice-storm spawner. One shard every four
-   * frames, 25 in all, each dropped on a random sub-tile of the 11x11 grid under
-   * the cursor. Because the spots are rolled, a small stationary monster can
-   * stand in the snow untouched while a walker crosses shard after shard.
-   */
-  private castPlayerBlizzard(target: { x: number; y: number }, damage: number): void {
+private castPlayerBlizzard(target: { x: number; y: number }, damage: number): void {
     const seed = Math.random() * Math.PI * 2;
     const shards: PlayerBlizzardShard[] = [];
     for (let index = 0; index < PLAYER_BLIZZARD_SHARDS; index += 1) {
@@ -27081,14 +25306,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (effect.time >= effect.duration) this.playerBlizzards.splice(index, 1);
     }
   }
-  /**
-   * Casts Diablo II's Frozen Orb: a single orb that flies straight through the
-   * pack, shedding rings of small ice bolts as it travels.  Aiming so the orb
-   * ends its flight on top of a monster is what concentrates the spell, exactly
-   * as in the original game: it only bursts at the end of its range or against
-   * a wall, never on the first body it crosses.
-   */
-  private castPlayerFrozenOrb(aim: { x: number; y: number } | undefined, damage: number): void {
+private castPlayerFrozenOrb(aim: { x: number; y: number } | undefined, damage: number): void {
     const aimX = (aim?.x ?? this.playerX + this.playerFacingX * 100) - this.playerX;
     const aimY = (aim?.y ?? this.playerY + this.playerFacingY * 100) - this.playerY;
     const aimLength = Math.hypot(aimX, aimY);
@@ -27120,8 +25338,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     });
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 34, text: "FROZEN ORB", color: "#bfeaff", life: 0.8 });
   }
-  /** Flies the orb and drops a turning ring of ice bolts every spray interval. */
-  private updateFrozenOrb(
+private updateFrozenOrb(
     projectile: AttackProjectile,
     seconds: number,
     wallContext: CampaignCollisionContext | null,
@@ -27177,8 +25394,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     if (projectile.life <= 0 || distance <= step) this.burstFrozenOrb(projectile);
   }
-  /** The rosette: ice bolts thrown out evenly in every direction, plus the burst art. */
-  private burstFrozenOrb(projectile: AttackProjectile): void {
+private burstFrozenOrb(projectile: AttackProjectile): void {
     projectile.life = 0;
     this.playProjectileImpactSound(projectile);
     this.spawnFrozenOrbBolts(
@@ -27200,8 +25416,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       cosmeticTrail: true,
     });
   }
-  /** Small ice bolts thrown out from `count` evenly spaced headings around a point. */
-  private spawnFrozenOrbBolts(
+private spawnFrozenOrbBolts(
     x: number,
     y: number,
     count: number,
@@ -27266,12 +25481,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
   }
-  /**
-   * Molten Boulder rolls one boulder down a fixed line instead of homing on a
-   * single monster. It shoves whatever it catches out of the way and bursts when
-   * its roll ends.
-   */
-  private castMoltenBoulder(damage: number, target: Enemy): void {
+private castMoltenBoulder(damage: number, target: Enemy): void {
     const deltaX = target.x - this.playerX;
     const deltaY = target.y - this.playerY;
     const distance = Math.hypot(deltaX, deltaY);
@@ -27302,13 +25512,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       });
     }
   }
-  /**
-   * Advance a rolling Molten Boulder. D2's rock runs a straight line until it
-   * meets scenery or a monster bulkier than the druid; everything smaller is
-   * thrown away from the druid and hurt again whenever it comes back for more.
-   * The path it rolls over stays on fire, and the roll ends in a fiery blast.
-   */
-  private updateMoltenBoulder(projectile: AttackProjectile, seconds: number): void {
+private updateMoltenBoulder(projectile: AttackProjectile, seconds: number): void {
     projectile.age += seconds;
     projectile.life -= seconds;
     const deltaX = projectile.targetX - projectile.x;
@@ -27371,13 +25575,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.queueEnemyDamage(enemy, projectile.damage, projectile.color, damageType);
     }
   }
-  /** D2's rule of thumb: the rock breaks on anything bulkier than the druid. */
-  private stopsMoltenBoulder(enemy: Enemy): boolean {
+private stopsMoltenBoulder(enemy: Enemy): boolean {
     if (enemy.campaignBoss === true) return true;
     return enemyD2PixelHeight(enemy.species) > BOULDER_HERO_HEIGHT;
   }
-  /** Lay the Blaze the boulder drags behind it, one patch per stretch of path. */
-  private dropMoltenBoulderTrail(projectile: AttackProjectile, seconds: number): void {
+private dropMoltenBoulderTrail(projectile: AttackProjectile, seconds: number): void {
     projectile.boulderTrailIn = (projectile.boulderTrailIn ?? 0) - seconds;
     if (projectile.boulderTrailIn > 0) return;
     projectile.boulderTrailIn += BOULDER_TRAIL_INTERVAL;
@@ -27386,8 +25588,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       Math.max(1, projectile.damage * BOULDER_TRAIL_DAMAGE_FRACTION), BLAZE_FIRE_TICK_INTERVAL,
     );
   }
-  /** Stop a Molten Boulder and leave a fiery blast where it ran out of line. */
-  private explodeMoltenBoulder(projectile: AttackProjectile): void {
+private explodeMoltenBoulder(projectile: AttackProjectile): void {
     projectile.boulder = false;
     projectile.moltenExplosion = true;
     projectile.impactPoint = { x: projectile.x, y: projectile.y };
@@ -27451,9 +25652,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.blazeDamagePerTick = Math.max(1, this.sorceressFireDps("Blaze") * BLAZE_FIRE_TICK_INTERVAL);
     this.addBlazeFirePatch();
   }
-  /** Drop a fresh patch only after the player has actually moved. Standing in
-   *  place refreshes the existing patch instead of stacking dozens of fires. */
-  private updateBlaze(seconds: number): void {
+private updateBlaze(seconds: number): void {
     if (this.blazeRemaining <= 0) return;
     this.blazeRemaining = Math.max(0, this.blazeRemaining - seconds);
     this.blazeDropRemaining -= seconds;
@@ -27495,10 +25694,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       damagePerTick, FIRESTORM_FIRE_TICK_INTERVAL,
     );
   }
-  /** Extend each trail in small steps so a long frame cannot teleport the fire
-   *  across the arena. The sine terms make every path bend from its launch angle
-   *  instead of homing or flying in a straight line. */
-  private updateFirestormTrails(seconds: number): void {
+private updateFirestormTrails(seconds: number): void {
     for (let index = this.firestormTrails.length - 1; index >= 0; index -= 1) {
       const trail = this.firestormTrails[index];
       trail.x -= this.playerMoveX;
@@ -27527,13 +25723,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (trail.traveled >= (trail.length ?? FIRESTORM_TRAIL_LENGTH)) this.firestormTrails.splice(index, 1);
     }
   }
-  /**
-   * Volcano opens a vent on the pack and keeps erupting for five seconds. The
-   * vent itself is D2's three part eruption art (`volcano_base`, `volcano_fire`
-   * and the lava pool), and each rock is the real `volcano_rock` cel bursting
-   * into `rock_lava_explosion`.
-   */
-  private castVolcano(damage: number, target: { x: number; y: number }, rank: number): void {
+private castVolcano(damage: number, target: { x: number; y: number }, rank: number): void {
     const rankSteps = Math.max(0, Math.max(1, rank) - 1);
     this.rockShowers.push(this.makeRockShower(
       "volcano",
@@ -27545,8 +25735,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ));
     this.floatingTexts.push({ x: target.x, y: target.y - 28, text: "VOLCANO", color: "#ff9c50", life: 0.9 });
   }
-  /** Armageddon keeps raining rocks around the druid wherever he runs. */
-  private castArmageddon(damage: number, rank: number): void {
+private castArmageddon(damage: number, rank: number): void {
     const rankSteps = Math.max(0, Math.max(1, rank) - 1);
     this.rockShowers.push(this.makeRockShower(
       "armageddon",
@@ -27595,8 +25784,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       tickRemaining: volcano ? 0 : undefined,
     };
   }
-  /** Land each rock once, and keep the volcano's vent burning the pack above it. */
-  private updateRockShowers(seconds: number): void {
+private updateRockShowers(seconds: number): void {
     for (let index = this.rockShowers.length - 1; index >= 0; index -= 1) {
       const effect = this.rockShowers[index];
       effect.time += seconds;
@@ -27628,11 +25816,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (effect.time >= effect.duration) this.rockShowers.splice(index, 1);
     }
   }
-  /**
-   * Volcano's vent and every falling rock, on the arena canvas beside the other
-   * ground fire so a rock never paints over a monster standing behind it.
-   */
-  private drawRockShowers(ctx: CanvasRenderingContext2D): void {
+private drawRockShowers(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive || !this.rockShowers.length) return;
     const scale = this.projectionDpr || 1;
     for (const effect of this.rockShowers) {
@@ -27678,12 +25862,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
   }
-  /**
-   * The head of each Firestorm line is FirestormEmitter, the flame D2 sends out
-   * ahead of the ground fire. The fires it has already dropped stay on the floor
-   * in `blazeFirePatches`, so only the leading flame is drawn here.
-   */
-  private drawFirestormTrailHeads(ctx: CanvasRenderingContext2D): void {
+private drawFirestormTrailHeads(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive || !this.firestormTrails.length) return;
     const scale = this.projectionDpr || 1;
     for (const trail of this.firestormTrails) {
@@ -27721,9 +25900,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.blazeFirePatches.splice(0, this.blazeFirePatches.length - BLAZE_FIRE_PATCH_LIMIT);
     }
   }
-  /** Age each patch, keep it anchored to the world as the camera moves, and
-   *  burn every enemy whose body overlaps it. */
-  private updateBlazeFirePatches(seconds: number): void {
+private updateBlazeFirePatches(seconds: number): void {
     for (let index = this.blazeFirePatches.length - 1; index >= 0; index -= 1) {
       const patch = this.blazeFirePatches[index];
       patch.x -= this.playerMoveX;
@@ -27759,12 +25936,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private poisonCloudRadiusForRank(rank: number): number {
     return POISON_CLOUD_BASE_RADIUS + Math.max(0, rank - 1) * POISON_CLOUD_RADIUS_PER_RANK;
   }
-  /**
-   * The poison well Poison Explosion opens under its targeted enemy. The well
-   * poisons what it catches for the guidebook's seconds and is otherwise
-   * artwork: the gas is not a second, faster damage source.
-   */
-  private spawnPoisonCloud(x: number, y: number, rank: number, poisonDamage: number): void {
+private spawnPoisonCloud(x: number, y: number, rank: number, poisonDamage: number): void {
     const radius = this.poisonCloudRadiusForRank(rank);
     const seconds = POISON_EXPLOSION_SECONDS_BY_RANK[Math.min(19, Math.max(0, rank - 1))];
     for (const enemy of this.collectEnemiesNear(x, y, radius + 96)) {
@@ -27787,9 +25959,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.ensurePoisonCloudSheet();
   }
-  /** Age each cloud, keep it over its patch of ground, and poison everything
-   *  standing inside it. */
-  private updatePoisonClouds(seconds: number): void {
+private updatePoisonClouds(seconds: number): void {
     for (let index = this.poisonClouds.length - 1; index >= 0; index -= 1) {
       const cloud = this.poisonClouds[index];
       cloud.x -= this.playerMoveX;
@@ -27826,8 +25996,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
   }
-  /** The original D2R gas animation, drawn under the monsters so they stand in it. */
-  private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
+private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     if (!this.poisonClouds.length) return;
     const image = this.ensurePoisonCloudSheet();
     if (!image.complete || image.naturalWidth === 0) return;
@@ -27853,12 +26022,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ctx.restore();
     }
   }
-  /**
-   * Slain monsters now lie where they fell: a fresh corpse plays the death block
-   * from its own sheet, then holds the final pose until the body times out.
-   * Anything without death art keeps the old bone pile instead.
-   */
-  private drawCorpses(ctx: CanvasRenderingContext2D): void {
+private drawCorpses(ctx: CanvasRenderingContext2D): void {
     if (!this.corpses.length) return;
     for (const corpse of this.corpses) {
       const point = this.projectArenaPoint(corpse.x, corpse.y);
@@ -27870,8 +26034,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.drawCorpsePile(ctx, point, corpse, fade);
     }
   }
-  /** One corpse cel, read from the death block of the sheet its monster used. */
-  private drawCorpseSprite(
+private drawCorpseSprite(
     ctx: CanvasRenderingContext2D,
     corpse: Corpse,
     point: { x: number; y: number },
@@ -27907,8 +26070,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ctx.restore();
     return true;
   }
-  /** The old bone pile, kept for bodies whose sheet has no death block. */
-  private drawCorpsePile(
+private drawCorpsePile(
     ctx: CanvasRenderingContext2D,
     point: { x: number; y: number },
     corpse: Corpse,
@@ -27957,8 +26119,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return this.poisonCloudSheet;
   }
-  /** Stop channeled cones immediately when the caster leaves their stance. */
-  private cancelChannelingSpells(): void {
+private cancelChannelingSpells(): void {
     let canceled = false;
     for (let index = this.skillVisualEffects.length - 1; index >= 0; index -= 1) {
       const effect = this.skillVisualEffects[index];
@@ -27974,12 +26135,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private isInfernoChanneling(): boolean {
     return this.skillVisualEffects.some((effect) => effect.inferno && !effect.stationary && effect.time < effect.duration);
   }
-  /**
-   * The reverse of damageInfernoCone: a monster's flame aimed at the hero.
-   * Every tick re-checks where the hero stands, so stepping out of the cone
-   * or behind a wall stops the burn mid-breath.
-   */
-  private damagePlayerInfernoCone(effect: SkillVisualEffect): void {
+private damagePlayerInfernoCone(effect: SkillVisualEffect): void {
     if (this.playerLeapRemaining > 0) return;
     const dx = this.playerX - effect.x;
     const dy = this.playerY - effect.y;
@@ -28051,11 +26207,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
   }
-  /**
-   * The summon cast overlay (`missiles/85`, the swirling blue ring) belongs on
-   * the servant being raised, not on the necromancer who cast the spell.
-   */
-  private addSummonRiseEffect(skill: string, x: number, y: number): void {
+private addSummonRiseEffect(skill: string, x: number, y: number): void {
     if (!this.missileOverlayId(skill)) return;
     this.skillVisualEffects.push({
       name: skill,
@@ -28112,13 +26264,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
   }
-  /**
-   * Fist of the Heavens auto-target. A cast that lands on bare ground still hits
-   * the nearest monster inside the cone the paladin aimed, so clicking in a
-   * monster's direction is enough. With nothing in that direction the closest
-   * monster anywhere is struck instead, so a stray click never wastes the cast.
-   */
-  private fistOfTheHeavensAutoTarget(x: number, y: number): Enemy | undefined {
+private fistOfTheHeavensAutoTarget(x: number, y: number): Enemy | undefined {
     const aimX = x - this.playerX;
     const aimY = y - this.playerY;
     const aimDistance = Math.hypot(aimX, aimY);
@@ -28143,13 +26289,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
       .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
   }
-  /**
-   * Fist of the Heavens: the lightning is applied immediately to the selected
-   * monster, then four Holy Bolts leave the impact in independent directions.
-   * The bolts carry their own magic damage and deliberately do not reuse the
-   * Holy Bolt skill's ally-healing path.
-   */
-  private castFistOfTheHeavens(target: Enemy, damage: number): void {
+private castFistOfTheHeavens(target: Enemy, damage: number): void {
     this.addFistOfTheHeavensStrikeVisual(target);
     const fothRank = Math.max(1, this.skillLevels["Fist of the Heavens"] ?? 1);
     const lightningDamage = FOTH_LIGHTNING_BY_RANK[Math.min(19, fothRank - 1)]
@@ -28184,12 +26324,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       });
     }
   }
-  /**
-   * The skill's srvoverlay is `handofgod`, a single bolt landing on the struck
-   * monster. Diablo II shows that one overlay, so nothing is drawn on the
-   * paladin and no second fork doubles the strike.
-   */
-  private addFistOfTheHeavensStrikeVisual(target: Enemy): void {
+private addFistOfTheHeavensStrikeVisual(target: Enemy): void {
     this.skillVisualEffects.push({
       name: "Fist of the Heavens",
       kind: "burst",
@@ -28210,8 +26345,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.trimSkillVisualEffects();
     this.drawSkillVisualEffects();
   }
-  /** The Holy Bolt's CltHitSubMissile1, teethexplode, at its hit point. */
-  private addFistOfTheHeavensBoltImpact(x: number, y: number): void {
+private addFistOfTheHeavensBoltImpact(x: number, y: number): void {
     this.skillVisualEffects.push({
       name: "Fist of the Heavens",
       kind: "burst",
@@ -28237,12 +26371,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.skillVisualEffects.splice(0, this.skillVisualEffects.length - 24);
     }
   }
-  /** The secondary bolts only damage the undead and demonic targets Holy Bolt favors. */
-  private isFistOfTheHeavensHolyTarget(enemy: Enemy): boolean {
+private isFistOfTheHeavensHolyTarget(enemy: Enemy): boolean {
     return FIST_OF_THE_HEAVENS_HOLY_SPECIES.has(enemy.species);
   }
-  /** Independent flight and one-hit collision for a Fist-created Holy Bolt. */
-  private updateFistOfTheHeavensBolt(projectile: AttackProjectile, seconds: number): void {
+private updateFistOfTheHeavensBolt(projectile: AttackProjectile, seconds: number): void {
     projectile.life -= seconds;
     projectile.age += seconds;
     if (projectile.life <= 0) return;
@@ -28288,8 +26420,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     projectile.x = nextX;
     projectile.y = nextY;
   }
-  /** Blessed Hammer is a physical spiral, not a targeted bolt. */
-  private castBlessedHammer(): void {
+private castBlessedHammer(): void {
     const rank = Math.max(1, this.skillLevels["Blessed Hammer"] ?? 1);
     const synergy = 1 + ((this.skillLevels["Blessed Aim"] ?? 0) + (this.skillLevels["Vigor"] ?? 0)) * BLESSED_HAMMER_SYNERGY;
     const damage = this.applyPaladinAuraDamage(
@@ -28315,11 +26446,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       blessedHammerHitEnemies: [],
     });
   }
-  /**
-   * The thrown half of the amazon line: poison javelins, the lightning javelin
-   * and Lightning Fury's released bolts.
-   */
-  private castAmazonThrownSkill(skill: string, target: Enemy, rank: number): void {
+private castAmazonThrownSkill(skill: string, target: Enemy, rank: number): void {
     const steps = Math.min(19, Math.max(0, rank - 1));
     if (skill === "Poison Javelin" || skill === "Plague Javelin") {
       const poison = skill === "Poison Javelin"
@@ -28380,8 +26507,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       damageType: "lightning", sourceOnlyArt: true, age: 0,
     });
   }
-  /** Strafe: a volley at up to ten targets, with the guidebook's minimum shots. */
-  private castAmazonStrafe(damage: number, rank: number): void {
+private castAmazonStrafe(damage: number, rank: number): void {
     const steps = Math.min(19, Math.max(0, rank - 1));
     const maxTargets = STRAFE_ATTACKS_BY_RANK[steps];
     const minimumShots = 2 + Math.floor(rank / 4);
@@ -28411,8 +26537,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       });
     }
   }
-  /** Arrows of one volley share a hit list so none of them doubles up. */
-  private volleyBlocked(volleyId: number, enemy: Enemy): boolean {
+private volleyBlocked(volleyId: number, enemy: Enemy): boolean {
     return this.volleyHits.get(volleyId)?.has(enemy) ?? false;
   }
   private markVolleyHit(volleyId: number, enemy: Enemy): void {
@@ -28427,19 +26552,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     hits.add(enemy);
   }
-  /**
-   * D2's fan spread: a click near the hero opens the cone wide, one at the
-   * edge of the view squeezes it into a beam.
-   */
-  private castFanScale(distance: number): number {
+private castFanScale(distance: number): number {
     return Math.min(1.8, Math.max(0.45, 300 / Math.max(70, distance)));
   }
   private amazonPierceRoll(): boolean {
     const chance = this.amazonPierceChance;
     return chance > 0 && Math.random() * 100 < chance;
   }
-  /** A cosmetic lightning arc; `damage` is 0 when the hit was already applied. */
-  private spawnAmazonLightningBolt(from: Enemy, toX: number, toY: number, damage: number, angle: number, target?: Enemy): void {
+private spawnAmazonLightningBolt(from: Enemy, toX: number, toY: number, damage: number, angle: number, target?: Enemy): void {
     const startX = from.x + Math.cos(angle) * 12;
     const startY = from.y + Math.sin(angle) * 12;
     this.attackProjectiles.push({
@@ -28451,8 +26571,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       damageType: "lightning", sourceOnlyArt: true, age: 0,
     });
   }
-  /** A poison well that ticks its share of a javelin's poison over its lifetime. */
-  private spawnPoisonWell(x: number, y: number, radius: number, totalDamage: number, seconds: number): void {
+private spawnPoisonWell(x: number, y: number, radius: number, totalDamage: number, seconds: number): void {
     if (!(totalDamage > 0) || !(seconds > 0)) return;
     this.poisonClouds.push({
       x, y, radius,
@@ -28465,8 +26584,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.ensurePoisonCloudSheet();
   }
-  /** The live orbit point, anchored to the spot where the hammer was cast. */
-  private blessedHammerOrbitPoint(projectile: AttackProjectile): { x: number; y: number } {
+private blessedHammerOrbitPoint(projectile: AttackProjectile): { x: number; y: number } {
     const angle = projectile.blessedHammerAngle ?? 0;
     const radius = projectile.blessedHammerRadius ?? BLESSED_HAMMER_START_RADIUS;
     const centerX = projectile.blessedHammerCenterX ?? (projectile.x - Math.cos(angle) * radius);
@@ -28525,14 +26643,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     if (projectile.life <= 0 || radius >= BLESSED_HAMMER_MAX_RADIUS) projectile.life = 0;
   }
-  /**
-   * D2's circular AoEs leave the caster as a ring of separate bolts. Each is
-   * placed 360 degrees / 32 apart and flies at a fixed speed, so damage is
-   * scheduled for the frame the ring front reaches the monster. A body whose
-   * angular width is narrower than the gap between two bolts is missed, which
-   * is why Size 1 monsters can slip through a Nova's outer edge.
-   */
-  private scheduleNovaRing(
+private scheduleNovaRing(
     radius: number,
     damage: number,
     color: string,
@@ -28563,8 +26674,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       });
     }
   }
-  /** Land every Nova bolt whose ring front has caught up with its target. */
-  private updateNovaRingHits(seconds: number): void {
+private updateNovaRingHits(seconds: number): void {
     if (!this.novaRingHits.length) return;
     this.novaRingClock += seconds;
     for (let index = this.novaRingHits.length - 1; index >= 0; index -= 1) {
@@ -28576,8 +26686,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (hit.chillSeconds > 0) this.applyEnemyChill(hit.enemy, hit.chillSeconds);
     }
   }
-  /** Frost Nova erupts around the caster, damaging every monster inside the ring. */
-  private castFrostNova(rank: number, damage: number): void {
+private castFrostNova(rank: number, damage: number): void {
     const radius = FROST_NOVA_RADIUS + Math.max(0, rank - 1) * FROST_NOVA_RADIUS_PER_RANK;
     const color = this.skillVisualColorForName("Frost Nova", "burst");
     this.scheduleNovaRing(radius, damage, color, "cold", 3);
@@ -28604,12 +26713,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
   }
-  /**
-   * D2's Poison Nova is a ring of poison bolts, not a gas projectile aimed at
-   * one monster.  It erupts around the necromancer and poisons everything the
-   * ring reaches.
-   */
-  private castPoisonNova(damage: number): void {
+private castPoisonNova(damage: number): void {
     const radius = POISON_NOVA_RADIUS;
     const color = this.skillVisualColorForName("Poison Nova", "burst");
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, radius + 96)) {
@@ -28642,9 +26746,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
   }
-  /** Static Field is a point-blank lightning pulse: every enemy inside the
-   *  ring loses a fixed fraction of its current life. */
-  private castStaticField(rank: number): void {
+private castStaticField(rank: number): void {
     const radius = this.staticFieldRadiusForRank(rank);
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, radius + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
@@ -28687,8 +26789,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
   }
-  /** Lightning Nova is the sorceress's ring of lightning around the caster. */
-  private castLightningNova(rank: number, damage: number): void {
+private castLightningNova(rank: number, damage: number): void {
     const radius = NOVA_RADIUS + Math.max(0, rank - 1) * NOVA_RADIUS_PER_RANK;
     const color = this.skillVisualColorForName("Nova", "burst") ?? NOVA_COLOR;
     this.scheduleNovaRing(radius, damage, color, "lightning", 0);
@@ -28718,12 +26819,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private staticFieldRadiusForRank(rank: number): number {
     return STATIC_FIELD_RADIUS_YARDS[Math.min(19, Math.max(0, rank - 1))] * 20;
   }
-  /**
-   * The Sorceress's Lightning is a rail, not a projectile. The full-length
-   * line is resolved immediately against every enemy in its forward path; the
-   * short-lived visual then flickers from the caster to the edge of the screen.
-   */
-  private castLightningRail(damage: number, target?: { x: number; y: number }): void {
+private castLightningRail(damage: number, target?: { x: number; y: number }): void {
     let facingX = target ? target.x - this.playerX : this.playerFacingX;
     let facingY = target ? target.y - this.playerY : this.playerFacingY;
     const facingLength = Math.hypot(facingX, facingY);
@@ -28784,12 +26880,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       fade * 0.9,
     );
   }
-  /**
-   * The bolt a Chain Lightning cast leaves behind as it hops from monster to
-   * monster: the same jagged arc as the Lightning skill, thinned for a
-   * one-monster jump so the chain reads as electricity skipping between bodies.
-   */
-  private drawChainLightningHopArc(
+private drawChainLightningHopArc(
     ctx: CanvasRenderingContext2D,
     from: { x: number; y: number },
     to: { x: number; y: number },
@@ -28805,25 +26896,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const seed = (Math.round(from.x * 13 + from.y * 7 + to.x * 5 + to.y * 3) ^ tick) | 0;
     this.drawLightningArc(ctx, from, to, { scale: 0.6 * dpr, alpha, seed, spurs: 1 });
   }
-  /**
-   * One link of a Chain Lightning cast. The bolt spans its whole gap the moment
-   * it is made and only then drains away, so the chain reads as lightning
-   * jumping between monsters rather than as a missile crawling across the floor.
-   */
-  private drawChainLightningLink(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
+private drawChainLightningLink(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
     const from = this.projectArenaPoint(effect.x, effect.y);
     const to = this.projectArenaPoint(effect.targetX, effect.targetY);
     const fade = Math.min(1, effect.time * 40, Math.max(0, (effect.duration - effect.time) / 0.14));
     if (fade <= 0.01) return;
     this.drawChainLightningHopArc(ctx, from, to, effect.time, 0.95 * fade);
   }
-  /**
-   * Draws one lightning arc between two screen points: the jagged path stroked
-   * as a wide blue halo down to a thin white core, with a couple of short spurs
-   * off its far half. The Lightning rail and Chain Lightning's hops share it, so
-   * every bolt in the game reads the same way.
-   */
-  private drawLightningArc(
+private drawLightningArc(
     ctx: CanvasRenderingContext2D,
     from: { x: number; y: number },
     to: { x: number; y: number },
@@ -28892,14 +26972,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const tick = Math.floor(Math.max(0, effect.time) * 30);
     this.drawLightningArc(ctx, from, to, { scale: dpr, alpha: fade, seed: Math.floor(effect.seed) ^ tick, spurs: 2 });
   }
-  /**
-   * One jagged lightning path between two points: a random walk across the aim
-   * line, sampled every ~55 px with the wander pinned to zero at both ends, then
-   * joined with straight segments so every bend is a sharp corner. A bolt is a
-   * single path like this - not a fan of branches - and the walk keeps the kinks
-   * irregular instead of repeating one shape the way a tiled cel does.
-   */
-  private buildLightningPath(
+private buildLightningPath(
     from: { x: number; y: number },
     to: { x: number; y: number },
     spread: number,
@@ -28926,8 +26999,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     points.push(to);
     return points;
   }
-  /** Strokes one lightning polyline; the glow passes reuse the same vertices. */
-  private strokeLightningPath(
+private strokeLightningPath(
     ctx: CanvasRenderingContext2D,
     points: Array<{ x: number; y: number }>,
     width: number,
@@ -28968,12 +27040,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ctx.drawImage(image, center.x - width / 2, center.y - height / 2, width, height);
     ctx.restore();
   }
-  /**
-   * The original poisonNova cel is one green bolt with a bright head and a
-   * trailing tail.  Thirty-two rotated copies form the D2 ring: the heads sit
-   * on the expanding outer edge and the tails stream back to the caster.
-   */
-  private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
+private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
     const frames = this.missileOverlayImages.get("d2-poisonnova") ?? [];
     if (!frames.length) return;
     const canvas = this.skillEffectsCanvasRef?.nativeElement;
@@ -29026,8 +27093,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     ctx.restore();
   }
-  /** The baked original ElectricNova ring, animated while it expands. */
-  private drawLightningNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect, center: { x: number; y: number }): void {
+private drawLightningNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect, center: { x: number; y: number }): void {
     const image = this.ensureNovaRingSheet();
     if (!image.complete || image.naturalWidth === 0) return;
     const art = NOVA_RING_ART;
@@ -29109,7 +27175,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.thunderStormAuraRequested = true;
       this.thunderStormAuraImage.decoding = "async";
       this.thunderStormAuraImage.onload = () => {
-        if (this.activeTab === "run") this.drawSkillVisualEffects();
+        if (this.activeTab === "run") this.draw();
       };
       this.thunderStormAuraImage.onerror = () => console.warn("Could not load the Thunder Storm aura art.");
       this.thunderStormAuraImage.src = THUNDER_STORM_ART.path;
@@ -29233,12 +27299,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     ctx.restore();
   }
-  /**
-   * Blade Sentinel is the Assassin's aura of spinning blades. The original
-   * overlay is a single 20-frame strip; drawing it on the effects canvas keeps
-   * the hero visible in the middle instead of covering them with missile cels.
-   */
-  private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
+private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
     const art = ASSASSIN_AURA_ART["Blade Sentinel"];
     const row = art.frontRow;
     if (row === null) return;
@@ -29428,15 +27489,27 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.drawSkillVisualEffects();
   }
+  /** Nova and Frost Nova ring the caster on the ground, so they draw with the floor. */
+  private isFloorRingEffect(effect: SkillVisualEffect): boolean {
+    return Boolean(effect.frostNova || effect.lightningNova);
+  }
+  private drawFloorSkillEffects(ctx: CanvasRenderingContext2D): void {
+    for (const effect of this.skillVisualEffects) {
+      if (this.isFloorRingEffect(effect)) this.drawSkillVisualEffect(ctx, effect);
+    }
+  }
   private drawSkillVisualEffects(): void {
     const canvas = this.skillEffectsCanvasRef?.nativeElement;
     const ctx = canvas?.getContext("2d", { alpha: true });
     if (!canvas || !ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    this.drawThunderStormAura(ctx);
-    for (const effect of this.skillVisualEffects) this.drawSkillVisualEffect(ctx, effect);
+    for (const effect of this.skillVisualEffects) {
+      if (this.isFloorRingEffect(effect)) continue;
+      this.drawSkillVisualEffect(ctx, effect);
+    }
     this.drawLeapDustEffects(ctx);
     if (this.runActive) this.drawArmorAura(ctx);
+    this.drawEnergyShieldBadge(ctx);
     if (this.runActive && this.isBoneArmorActive()) this.drawBoneArmorAura(ctx, "front");
     if (this.runActive && this.isCycloneArmorActive()) this.drawCycloneArmorAura(ctx, "front");
     this.drawThunderStormStrikes(ctx);
@@ -29833,8 +27906,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.drawBaalCastArt(ctx, worldScale);
     this.drawBaalCurseAuras(ctx, scale, worldScale);
   }
-  /** Draw one imported D2R missile/overlay cel, preserving its aspect ratio. Shared by all three Pandemonium bosses. */
-  private drawImportedMissileFrame(
+private drawImportedMissileFrame(
     ctx: CanvasRenderingContext2D,
     id: string,
     age: number,
@@ -30049,8 +28121,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.drawImportedMissileFrame(ctx, "d2-cursearea", this.runTime, ground.x, ground.y, 50 * worldScale, 0, pulse);
     this.drawImportedMissileFrame(ctx, overlayId, this.runTime, ground.x, ground.y - 38 * scale, 60 * worldScale, 0, pulse + 0.18);
   }
-  /** Only one aura may burn at a time, exactly like D2's paladin. */
-  private focusPaladinAura(skill: string): void {
+private focusPaladinAura(skill: string): void {
     for (const other of Object.keys(this.activePaladinAuras)) {
       if (other !== skill) delete this.activePaladinAuras[other];
     }
@@ -30063,8 +28134,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (rank <= 0) return 0;
     return table[Math.min(table.length - 1, rank - 1)];
   }
-  /** The guidebook's radius column for this aura, in arena units. */
-  paladinAuraRadius(skill: string, rank: number): number {
+paladinAuraRadius(skill: string, rank: number): number {
     const yards = skill === "Vigor"
       ? PALADIN_AURA_RADIUS_VIGOR_YARDS
       : skill === "Fanaticism"
@@ -30079,8 +28149,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (skill === "Conviction") return Math.round(13.3 * PALADIN_AURA_PX_PER_YARD);
     return this.paladinAuraTablePercent(yards, Math.max(1, rank)) * PALADIN_AURA_PX_PER_YARD;
   }
-  /** Resist Fire/Cold/Lightning and Salvation only count while they run. */
-  private activeResistAuraPercent(skill: string): number {
+private activeResistAuraPercent(skill: string): number {
     if (this.selectedClass !== "paladin" || !this.activePaladinAuras[skill]) return 0;
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
     return skill === "Salvation"
@@ -30096,11 +28165,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   get paladinLightningResistanceBonus(): number {
     return Math.max(this.activeResistAuraPercent("Resist Lightning"), this.activeResistAuraPercent("Salvation"));
   }
-  /**
-   * Each point raises the aura's maximum resistance by one; a paladin keeps
-   * half of that, rounded down, while the aura is switched off.
-   */
-  private paladinMaxResistanceBonus(skill: string): number {
+private paladinMaxResistanceBonus(skill: string): number {
     if (this.selectedClass !== "paladin") return 0;
     const rank = Math.max(0, this.skillLevels[skill] ?? 0);
     if (rank <= 0) return 0;
@@ -30147,13 +28212,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private get decrepifyDamageDealtMultiplier(): number {
     return this.playerDecrepifyRemaining > 0 ? BAAL_DECREPIFY_DAMAGE_DEALT_MULTIPLIER : 1;
   }
-  /**
-   * What one cast of `skill` takes from the orb. Passives and auras are free
-   * (Prayer pays its own per-second drain instead), and the plain weapon attack
-   * never reaches here. Teleport is listed as a passive escape but is a real
-   * cast, so it is priced like one.
-   */
-  skillManaCost(skill: string, rank = this.skillLevels[skill] ?? 1): number {
+skillManaCost(skill: string, rank = this.skillLevels[skill] ?? 1): number {
     const lightningCost = this.sorceressLightningManaCost(skill, rank);
     if (lightningCost !== undefined) return lightningCost;
     if (skill === "Teleport") return MANA_COST_BY_SKILL["Teleport"];
@@ -30162,13 +28221,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const listed = MANA_COST_BY_SKILL[skill];
     return listed === undefined ? MANA_COST_FALLBACK : listed;
   }
-  /**
-   * The lightning tree's guidebook price at the rank the sorceress owns, or
-   * undefined for every other skill (and for other classes borrowing Teleport).
-   * Costs are whole or half points, so they are returned as-is rather than
-   * rounded: a rank 10 Charged Bolt really asks 7.5.
-   */
-  private sorceressLightningManaCost(skill: string, rank = this.skillLevels[skill] ?? 1): number | undefined {
+private sorceressLightningManaCost(skill: string, rank = this.skillLevels[skill] ?? 1): number | undefined {
     if (this.selectedClass !== "sorceress") return undefined;
     const level = Math.max(1, rank);
     // Teleport is the one price D2 lets fall to nothing: 24 at rank 1, one point
@@ -30178,12 +28231,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!table) return undefined;
     return table[Math.min(table.length - 1, level - 1)];
   }
-  /**
-   * D2 charges the whole cost up front: with less mana than the spell needs the
-   * cast does not happen at all, and the orb stays where it was. Returns
-   * whether the cast may proceed.
-   */
-  private paySkillManaCost(skill: string, quiet = false): boolean {
+private paySkillManaCost(skill: string, quiet = false): boolean {
     const cost = this.skillManaCost(skill);
     if (cost <= 0) return true;
     if (this.playerMana + 1e-6 < cost) {
@@ -30194,23 +28242,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.combatOrbsTime = Math.max(this.combatOrbsTime, 0.5);
     return true;
   }
-  /**
-   * The hero's refusal is heard, not read: the class's recorded "Not enough
-   * mana." line plays on its own, with no subtitle and nothing floating over
-   * the hero. The throttle keeps a held click from barking every frame.
-   */
-  private showNotEnoughMana(): void {
+private showNotEnoughMana(): void {
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (now - this.lastNotEnoughManaAt < NOT_ENOUGH_MANA_REPEAT_MS) return;
     this.lastNotEnoughManaAt = now;
     this.speakHeroVoice("notenoughmana", false);
   }
-  /**
-   * Casts that the hero's current state turns into nothing (an armor already
-   * raised, a thunder storm already running, a golem weaker than the one in
-   * hand) must not be billed for mana they cannot spend.
-   */
-  private skillCastIsNoOp(skill: string): boolean {
+private skillCastIsNoOp(skill: string): boolean {
     if (skill === "Holy Shield") return this.holyShieldRemaining > 0 || this.skillCastCooldowns[skill] === Number.POSITIVE_INFINITY;
     if (skill === "Cyclone Armor") return this.cycloneArmorRemaining > 0;
     if (skill === "Thunder Storm") return this.thunderStormRemaining > 0;
@@ -30218,12 +28256,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (this.isGolemSkill(skill)) return this.highestOwnedGolemSkill() !== skill;
     return false;
   }
-  /**
-   * D2's own mana trickle: a share of the maximum pool every second, multiplied
-   * by Warmth, "regenerate mana" gear and the Solar Creeper. Spellcasting now
-   * spends mana, so this is what keeps a caster going between fights.
-   */
-  private updateManaRegeneration(seconds: number): void {
+private updateManaRegeneration(seconds: number): void {
     if (!this.runActive || seconds <= 0) return;
     const max = this.effectivePlayerMaxMana;
     if (this.playerMana >= max) return;
@@ -30256,8 +28289,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     damage: number,
     attacker?: Enemy,
     kind: "melee" | "missile" | "area" = "melee",
-    /** What the hit is made of; Cyclone Armor only soaks the elemental three. */
-    damageType: EnemyDamageType = "physical",
+damageType: EnemyDamageType = "physical",
   ): number {
     if (this.playerLeapRemaining > 0) return 0;
     const dodge = this.rollAmazonDodge(kind);
@@ -30348,17 +28380,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.queueEnemyDamage(attacker, reducedDamage * barbsPercent / 100, "#ffd083");
     }
     if (attacker && reducedDamage > 0) this.retaliateWithColdArmor(attacker, kind);
-    if (damage > 0) this.tryPassiveTeleport(attacker);
     const applied = Math.max(0, this.absorbBoneArmorDamage(reducedDamage * (1 - manaShare)));
     if (applied > this.effectivePlayerMaxHp * PLAYER_HIT_RECOVERY_SHARE) this.applyPlayerHitRecovery();
     return applied;
   }
-  /**
-   * The damage-forced stagger. Whirlwind, an airborne Leap, a landed Charge and
-   * the follow-up hits of the timed multi-hit skills are flagged uninterruptible
-   * and keep their animation.
-   */
-  private applyPlayerHitRecovery(): void {
+private applyPlayerHitRecovery(): void {
     if (this.playerActionUninterruptible()) return;
     this.playerHitRecoveryRemaining = PLAYER_HIT_RECOVERY_SECONDS;
     this.playerMoveX = 0;
@@ -30366,30 +28392,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.isPlayerMoving = false;
     this.cancelAttackAnimation();
   }
-  /** Skills whose execution frames cannot be interrupted once they have begun. */
-  private playerActionUninterruptible(): boolean {
+private playerActionUninterruptible(): boolean {
     if (this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
     if (this.whirlwindOverlayRemaining > 0 || this.whirlwindDashRemaining > 0) return true;
     if (this.zealStrikeRemaining > 0) return true;
     return false;
-  }
-  private teleportChanceForRank(rank: number): number {
-    return Math.min(
-      PASSIVE_TELEPORT_MAX_CHANCE,
-      PASSIVE_TELEPORT_BASE_CHANCE + Math.max(0, rank - 1) * PASSIVE_TELEPORT_CHANCE_PER_RANK,
-    );
-  }
-  /** A hit can trigger the passive Teleport escape; the attacker is optional
-   *  for non-monster damage, in which case the nearest hostile is used. */
-  private tryPassiveTeleport(attacker?: Enemy): void {
-    if (!this.runActive || this.playerHp <= 0 || this.selectedClass !== "sorceress") return;
-    const rank = this.skillLevels["Teleport"] ?? 0;
-    if (rank <= 0 || Math.random() >= this.teleportChanceForRank(rank)) return;
-    const source = attacker ?? this.enemies
-      .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
-      .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
-    if (!source) return;
-    this.teleportAwayFromEnemy(source);
   }
   private teleportAwayFromEnemy(attacker: Enemy): void {
     const originX = this.playerX;
@@ -30402,7 +28409,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     let destination: { x: number; y: number } | undefined;
     for (let attempt = 0; attempt < 16; attempt += 1) {
       const angle = awayAngle + (Math.random() - 0.5) * Math.PI * 0.8;
-      const distance = PASSIVE_TELEPORT_MIN_DISTANCE + Math.random() * (PASSIVE_TELEPORT_MAX_DISTANCE - PASSIVE_TELEPORT_MIN_DISTANCE);
+      const distance = TELEPORT_ESCAPE_MIN_DISTANCE + Math.random() * (TELEPORT_ESCAPE_MAX_DISTANCE - TELEPORT_ESCAPE_MIN_DISTANCE);
       const x = Math.max(edge, Math.min(this.arenaW - edge, originX + Math.cos(angle) * distance));
       const y = Math.max(edge, Math.min(this.arenaH - edge, originY + Math.sin(angle) * distance));
       if (Math.hypot(x - attacker.x, y - attacker.y) <= currentDistance + 32) continue;
@@ -30412,8 +28419,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     if (!destination) {
       destination = {
-        x: Math.max(edge, Math.min(this.arenaW - edge, originX + Math.cos(awayAngle) * PASSIVE_TELEPORT_MAX_DISTANCE)),
-        y: Math.max(edge, Math.min(this.arenaH - edge, originY + Math.sin(awayAngle) * PASSIVE_TELEPORT_MAX_DISTANCE)),
+        x: Math.max(edge, Math.min(this.arenaW - edge, originX + Math.cos(awayAngle) * TELEPORT_ESCAPE_MAX_DISTANCE)),
+        y: Math.max(edge, Math.min(this.arenaH - edge, originY + Math.sin(awayAngle) * TELEPORT_ESCAPE_MAX_DISTANCE)),
       };
     }
     const moveX = destination.x - originX;
@@ -30429,8 +28436,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.playerMoveY = 0;
     this.isPlayerMoving = false;
     this.addAssassinTeleportEffect(this.playerX - moveX, this.playerY - moveY, "Teleport");
-    // A blink is a teleport too: the army comes along whether the hero cast it
-    // or was knocked out of danger by the passive.
+    // A blink is a teleport either way: the army comes along to wherever the
+    // hero lands.
     this.pullSummonsThroughTeleport();
   }
   private updateEquipmentRegeneration(dt: number): void {
@@ -30466,8 +28473,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     multiplier *= 1 + this.heartOfWolverineDamageFraction();
     return damage * multiplier;
   }
-  /** Blessed Aim's and Fanaticism's attack rating, read as critical weight. */
-  get paladinAuraCriticalBonus(): number {
+get paladinAuraCriticalBonus(): number {
     let bonus = 0;
     const aim = this.activePaladinAuraRank(["Blessed Aim"]);
     if (aim > 0) bonus += this.paladinAuraTablePercent(BLESSED_AIM_ATTACK_BY_RANK, aim) * MASTERY_ATTACK_RATING_TO_CRIT;
@@ -30481,17 +28487,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return bonus;
   }
-  /** Thorns returns this share of the melee damage back at the attacker. */
-  get thornsDamagePercent(): number {
+get thornsDamagePercent(): number {
     const rank = this.activePaladinAuraRank(["Thorns"]);
     return this.paladinAuraTablePercent(THORNS_DAMAGE_BY_RANK, rank);
   }
-  /**
-   * Resolves Holy Freeze for this simulation step: which rank is running, how
-   * far it reaches and how much it slows. The per-enemy speed check then only
-   * compares one distance against these fields, with no array or table lookups.
-   */
-  private refreshHolyFreezeAura(): void {
+private refreshHolyFreezeAura(): void {
     const rank = this.activePaladinAuraRank(HOLY_FREEZE_AURA_SKILLS);
     this.holyFreezeAuraStep = this.simulationStep;
     if (rank <= 0) {
@@ -30517,11 +28517,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       : 1;
     return Math.max(0.18, this.basicAttackCooldown * auraRate / this.playerAttackSpeedMultiplier);
   }
-  /**
-   * The running offensive auras' damage-added-to-attack columns, each with its
-   * own synergies: the paladin's weapon hits carry all of them, melee or ranged.
-   */
-  private offensiveAuraAttackHits(): Array<{ damage: number; color: string; type: EnemyDamageType }> {
+private offensiveAuraAttackHits(): Array<{ damage: number; color: string; type: EnemyDamageType }> {
     const hits: Array<{ damage: number; color: string; type: EnemyDamageType }> = [];
     const add = (
       skill: string, table: number[], color: string, type: EnemyDamageType,
@@ -30540,18 +28536,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     add("Holy Shock", HOLY_SHOCK_ATTACK_BY_RANK, "#fff27a", "lightning", [["Resist Lightning", 12], ["Salvation", 4]]);
     return hits;
   }
-  /** Rides the auras' elemental damage onto one landed weapon hit. */
-  private applyOffensiveAuraAttackDamage(enemy: Enemy): void {
+private applyOffensiveAuraAttackDamage(enemy: Enemy): void {
     for (const hit of this.offensiveAuraAttackHits()) {
       if (enemy.hp <= 0) break;
       this.queueEnemyDamage(enemy, hit.damage, hit.color, hit.type);
     }
   }
-  /**
-   * Damaging auras keep D2's 50-frame (2.0 s) pulse; the party buffs and the
-   * restorative ones stay on their per-second upkeep here.
-   */
-  private paladinAuraPulseInterval(skill: string): number {
+private paladinAuraPulseInterval(skill: string): number {
     return PALADIN_AURA_DAMAGING_SKILLS.has(skill) ? PALADIN_AURA_PULSE_SECONDS : 1;
   }
   private applyPaladinAuraTick(skill: string): void {
@@ -30621,8 +28612,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
   }
-  /** Heals the paladin and every friendly servant inside the aura. */
-  private healWithinPaladinAura(radius: number, healing: number): void {
+private healWithinPaladinAura(radius: number, healing: number): void {
     if (!(healing > 0)) return;
     this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + healing);
     for (const servant of this.enemies) {
@@ -30631,12 +28621,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       servant.hp = Math.min(this.effectiveSummonMaxHp(servant), servant.hp + healing);
     }
   }
-  /**
-   * Draws the original D2 paladin aura overlays. Both rows are drawn in the
-   * arena's floor pass so monster sprites (and the hero) always remain visible
-   * above the overlay; single-row auras use the side the original table assigned.
-   */
-  /**
+/**
    * Raises the warcry's imported overlay at the barbarian's feet and plays one
    * of the recorded shouts. The ring is one shot: the sheet plays once, then
    * the effect is dropped by updateSkillVisualEffects.
@@ -30649,12 +28634,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.playWarcryVoice(skill);
   }
-  /**
-   * Plays the class's recorded cast sound for a skill. D2 records one take set
-   * per spell, so the game picks one at random; passives have none, and the
-   * barbarian's warcries already shout through playWarcryVoice.
-   */
-  private playSkillSound(skill: string): void {
+private playSkillSound(skill: string): void {
     if (!this.menuSoundPreferred || hasWarcryVoice(skill)) return;
     const path = randomSkillSound(this.selectedClass, skill);
     if (!path) return;
@@ -30664,12 +28644,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
     void audio.play().catch(() => undefined);
   }
-  /**
-   * A landed spell's own recorded impact, over the cast sound it was fired with.
-   * D2 lands one take per hit, so a Fire Ball's blast and its cast are two
-   * different recordings; a skill the tables leave without one stays silent.
-   */
-  private playSkillImpactSound(skill?: string): void {
+private playSkillImpactSound(skill?: string): void {
     if (!skill || !this.menuSoundPreferred) return;
     const path = randomSkillImpactSound(this.selectedClass, skill);
     if (!path) return;
@@ -30681,11 +28656,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
     void audio.play().catch(() => undefined);
   }
-  /**
-   * sounds.txt's `cursor_level_up`: the chime Diablo II plays the moment a hero
-   * gains a level. One take, so it never overlaps itself on a fast double level.
-   */
-  private playLevelUpSound(): void {
+private playLevelUpSound(): void {
     if (!this.menuSoundPreferred) return;
     const audio = (this.levelUpAudio ??= new Audio());
     audio.pause();
@@ -30693,32 +28664,30 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
     void audio.play().catch(() => undefined);
   }
-  /**
-   * The coins from sounds.txt's `item_gold`, which Diablo II plays whenever gold
-   * changes hands: a sale is paid out, and a purchase in Gheed's shop is spent,
-   * with the same rattle a pickup makes.
-   */
-  private playGoldSound(): void {
+private playGoldSound(): void {
     if (!this.menuSoundPreferred) return;
+    // One take at a time: a pile grabbed a moment after it lands, or a wave of
+    // piles dropped together, lets the rattle already sounding finish rather
+    // than cutting it off and starting it again.
+    const now = Date.now();
+    if (now - this.goldSoundStartedAt < GOLD_SOUND_RESTART_MS) return;
     const path = randomGoldSound();
     if (!path) return;
+    this.goldSoundStartedAt = now;
     const audio = (this.goldSoundAudio ??= new Audio());
     audio.pause();
     audio.src = path;
     audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
     void audio.play().catch(() => undefined);
   }
-  /** Plays the missile's landing sound once, however many bodies it touches. */
-  private playProjectileImpactSound(projectile: AttackProjectile): void {
+private playProjectileImpactSound(projectile: AttackProjectile): void {
     if (projectile.impactSoundPlayed) return;
     projectile.impactSoundPlayed = true;
     this.playSkillImpactSound(projectile.skill);
   }
-  /** Landing sounds for projectiles, held separately from the cast player. */
-  private readonly impactSoundAudio: HTMLAudioElement[] = [];
+private readonly impactSoundAudio: HTMLAudioElement[] = [];
   private impactSoundIndex = 0;
-  /** One of the skill's recorded shouts; silent when audio is switched off. */
-  private playWarcryVoice(skill: string): void {
+private playWarcryVoice(skill: string): void {
     if (!this.menuSoundPreferred) return;
     const line = randomWarcryVoiceLine(skill);
     if (!line) return;
@@ -30728,11 +28697,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
     void audio.play().catch(() => undefined);
   }
-  /**
-   * Draws the warcry rings in the arena's floor pass, before the actor sprites,
-   * so monsters and the hero stay on top of the glow the way they do in D2.
-   */
-  private drawWarcryAuras(ctx: CanvasRenderingContext2D): void {
+private drawWarcryAuras(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive || !this.warcryAuraEffects.length) return;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
@@ -30758,12 +28723,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     ctx.restore();
   }
-  /**
-   * The combat skills' own art from the game files: the Frenzy trail that
-   * follows the barbarian and the Whirlwind spin around him. Berserk's lasting
-   * marker is the head sigil, drawn separately by drawBerserkStateOverlay.
-   */
-  private drawBarbarianCombatOverlays(ctx: CanvasRenderingContext2D): void {
+private drawBarbarianCombatOverlays(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive || this.selectedClass !== "barbarian") return;
     const active: Array<[string, number]> = [
       ["Frenzy", this.frenzyRemaining],
@@ -30796,14 +28756,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ctx.restore();
     this.drawBerserkStateOverlay(ctx);
   }
-  /**
-   * D2's Berserk state overlay: `berserkoverlay.dcc` is the small rage sigil
-   * that hangs over the barbarian's head for as long as Berserk has stripped his
-   * Defense. It is the same sheet the body haze used, but the state marker is
-   * drawn at head height, at the game's own sigil size, instead of across the
-   * body. The animation loops while the exposure lasts and fades out with it.
-   */
-  private drawBerserkStateOverlay(ctx: CanvasRenderingContext2D): void {
+private drawBerserkStateOverlay(ctx: CanvasRenderingContext2D): void {
     const placement = this.berserkStateIconPlacement();
     if (!placement) return;
     const art = BARBARIAN_COMBAT_EFFECT_ART["Berserk"];
@@ -30836,13 +28789,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     ctx.restore();
   }
-  /**
-   * Top-left corner and size of the Berserk sigil in screen space, or null when
-   * the rage is over. The swirl sits off-centre inside its cell and rises as it
-   * animates, so the maths works from the swirl's measured centre and halo
-   * radius and only turns into a cell box at the end.
-   */
-  private berserkStateIconPlacement(): { x: number; y: number; size: number } | null {
+private berserkStateIconPlacement(): { x: number; y: number; size: number } | null {
     if (!this.runActive || this.selectedClass !== "barbarian" || this.berserkRemaining <= 0) return null;
     const art = BARBARIAN_COMBAT_EFFECT_ART["Berserk"];
     if (!art) return null;
@@ -30880,16 +28827,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return image;
   }
-  /** Waits for a warcry sheet while the run loads so the first cast draws. */
-  private async preloadWarcryAuraImage(skill: string, path: string): Promise<void> {
+private async preloadWarcryAuraImage(skill: string, path: string): Promise<void> {
     const image = this.ensureWarcryAuraImage(skill, path);
     await this.settleImageDecode(image);
   }
   private warcryRank(skill: string): number {
     return Math.max(1, this.skillLevels[skill] ?? 1);
   }
-  /** 30s at rank 1, +10s a rank, +5s for every rank of the paired warcries. */
-  private warcryBuffDuration(skill: string): number {
+private warcryBuffDuration(skill: string): number {
     const rank = this.warcryRank(skill);
     let seconds = WARCRY_BUFF_BASE_SECONDS + (rank - 1) * WARCRY_BUFF_SECONDS_PER_RANK;
     for (const partner of WARCRY_SYNERGY_PARTNERS[skill] ?? []) {
@@ -30903,12 +28848,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private shoutDefensePercentForRank(rank: number): number {
     return WARCRY_DEFENSE_BASE_PERCENT + Math.max(0, rank - 1) * WARCRY_DEFENSE_PER_RANK;
   }
-  /** The Defense Shout is adding right now, in D2's own percentage. */
-  get shoutDefensePercent(): number {
+get shoutDefensePercent(): number {
     return this.shoutRemaining > 0 ? this.shoutDefensePercentForRank(this.warcryRank("Shout")) : 0;
   }
-  /** D2 Defense is a chance to be missed; the incoming-hit roll uses it here. */
-  get shoutAvoidChance(): number {
+get shoutAvoidChance(): number {
     const defense = this.shoutDefensePercent;
     return defense > 0
       ? Math.min(WARCRY_MAX_AVOID_PERCENT, defense * WARCRY_AVOID_PER_DEFENSE) / 100
@@ -30977,8 +28920,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       life: 1.1,
     });
   }
-  /** Every monster that falls leaves a corpse Grim Ward can spend. */
-  private recordWarcryCorpse(enemy: Enemy): void {
+private recordWarcryCorpse(enemy: Enemy): void {
     this.warcryCorpses.push({ x: enemy.x, y: enemy.y, time: 0 });
     if (this.warcryCorpses.length > 24) this.warcryCorpses.splice(0, this.warcryCorpses.length - 24);
   }
@@ -31019,11 +28961,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.triggerAttackAnimation("warcryGrimWard");
     this.floatingTexts.push({ x: corpse.x, y: corpse.y - 40, text: "GRIM WARD", color: "#d6c28a", life: 1.1 });
   }
-  /**
-   * The poison and bone columns. Poison tables list the whole poison over a
-   * duration; the arena applies that total as one packet.
-   */
-  private necromancerBoneDamage(skill: string): number {
+private necromancerBoneDamage(skill: string): number {
     const steps = Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
     const ranks = (name: string) => Math.max(0, this.skillLevels[name] ?? 0);
     if (skill === "Teeth") {
@@ -31049,8 +28987,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return 0;
   }
-  /** Each trap's own damage column plus the synergies the guidebook lists. */
-  private assassinTrapDamage(skill: string): number {
+private assassinTrapDamage(skill: string): number {
     const steps = Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
     const ranks = (name: string) => Math.max(0, this.skillLevels[name] ?? 0);
     if (skill === "Fire Blast") {
@@ -31080,8 +29017,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return 0;
   }
-  /** Burst of Speed and Fade, Venom's coat and Cloak of Shadows all land here. */
-  private castShadowDiscipline(skill: string): void {
+private castShadowDiscipline(skill: string): void {
     const steps = Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
     if (skill === "Burst of Speed") {
       this.fadeRemaining = 0;
@@ -31138,13 +29074,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const rank = this.skillLevels["Weapon Block"] ?? 0;
     return rank > 0 ? this.weaponBlockByRank[Math.min(19, rank - 1)] : 0;
   }
-  /**
-   * Frames one shield block costs this hero. Faster Block Rate shortens it on
-   * the same ladder as the other breakpoints, and Holy Shield drops a paladin's
-   * animation to two frames on its own, which is why it is the classic
-   * anti-block-lock tool.
-   */
-  get playerBlockFrames(): number {
+get playerBlockFrames(): number {
     const base = this.selectedClass === "sorceress" ? BLOCK_FRAMES_SORCERESS
       : this.selectedClass === "necromancer" ? BLOCK_FRAMES_NECROMANCER
       : this.selectedClass === "amazon" ? BLOCK_FRAMES_AMAZON
@@ -31159,8 +29089,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     for (const threshold of FBR_BREAKPOINTS) if (fbr >= threshold) steps += 1;
     return Math.max(1, base - Math.max(0, steps - 1));
   }
-  /** A blocked blow still costs the block animation, and that is a lockout. */
-  private applyHeroBlock(frames: number): void {
+private applyHeroBlock(frames: number): void {
     this.playerBlockRemaining = Math.max(this.playerBlockRemaining, frames / 25);
     this.playerMoveX = 0;
     this.playerMoveY = 0;
@@ -31194,8 +29123,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         return clawMastery;
     }
   }
-  /** The kick range of the boot on his feet; bare feet use the 1-2 table. */
-  get kickDamageRange(): readonly [number, number] {
+get kickDamageRange(): readonly [number, number] {
     const boots = this.equipment.boots;
     if (!boots) return UNARMED_KICK_DAMAGE;
     const name = `${boots.baseName ?? ""} ${boots.name ?? ""}`.toLowerCase();
@@ -31204,12 +29132,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return UNARMED_KICK_DAMAGE;
   }
-  /**
-   * D2's kicks land with the boot, never with the weapon in the hand: the base
-   * is the boot's own kick range from the guide's table, deepened by Strength
-   * and by the skill's percentage. Claw Mastery never enters a kick.
-   */
-  private kickSkillDamage(skill: string): number {
+private kickSkillDamage(skill: string): number {
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
     const steps = Math.min(19, Math.max(0, rank - 1));
     const percent = skill === "Dragon Talon"
@@ -31221,8 +29144,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       * (1 + percent / 100)
       * this.decrepifyDamageDealtMultiplier;
   }
-  /** A charge-up hit that lands adds one charge (three at most, ten seconds). */
-  private addMartialCharge(skill: string, rank: number): void {
+private addMartialCharge(skill: string, rank: number): void {
     this.martialCharges.push({ skill, rank });
     if (this.martialCharges.length > MARTIAL_MAX_CHARGES) this.martialCharges.shift();
     this.martialChargeRemaining = MARTIAL_CHARGE_SECONDS;
@@ -31239,19 +29161,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.martialCharges = [];
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: "CHARGES LOST", color: "#9c93ad", life: 0.9 });
   }
-  /**
-   * D2's charge-up attacks release on any normal attack, not only on a finisher:
-   * a melee swing that connects spends whatever is banked on the monster it hit.
-   */
-  private releaseChargesOnMeleeSwing(target: Enemy, damage: number): void {
+private releaseChargesOnMeleeSwing(target: Enemy, damage: number): void {
     if (this.selectedClass !== "assassin") return;
     this.releaseMartialCharges(target, damage);
   }
-  /**
-   * A finisher spends every charge. Charges of the same skill stack up to three
-   * and release in order, each at the strength its rank gives.
-   */
-  private releaseMartialCharges(target: Enemy, baseDamage: number): void {
+private releaseMartialCharges(target: Enemy, baseDamage: number): void {
     if (!this.martialCharges.length) return;
     const charges = [...this.martialCharges];
     this.martialCharges = [];
@@ -31333,8 +29247,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.floatingTexts.push({ x: target.x, y: target.y - target.r - 18, text: "RELEASE", color: "#ffe9a8", life: 0.9 });
   }
-  /** Spear damage columns and the lightning synergies for the javelin line. */
-  private amazonCombatDamageMultiplier(skill: string, rank: number): number {
+private amazonCombatDamageMultiplier(skill: string, rank: number): number {
     const steps = Math.min(19, Math.max(0, rank - 1));
     switch (skill) {
       case "Jab":
@@ -31354,8 +29267,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         return 1;
     }
   }
-  /** The elemental/flat damage a bow skill's table adds to the arrow. */
-  private amazonBowFlatDamage(skill: string): number {
+private amazonBowFlatDamage(skill: string): number {
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
     const steps = Math.min(19, rank - 1);
     const synergy = (name: string) => Math.max(0, this.skillLevels[name] ?? 0);
@@ -31382,8 +29294,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private amazonPassiveValue(table: number[], rank: number): number {
     return table[Math.min(19, Math.max(0, rank - 1))];
   }
-  /** Critical Strike's double-damage chance, before Penetrate's attack rating. */
-  get amazonCriticalStrikeChance(): number {
+get amazonCriticalStrikeChance(): number {
     if (this.selectedClass !== "amazon") return 0;
     const critRank = this.skillLevels["Critical Strike"] ?? 0;
     if (!critRank) return 0;
@@ -31396,11 +29307,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (this.selectedClass !== "amazon" || !(this.skillLevels["Pierce"] ?? 0)) return 0;
     return this.amazonPassiveValue(PIERCE_CHANCE_BY_RANK, this.skillLevels["Pierce"] ?? 1);
   }
-  /**
-   * Dodge, Avoid and Evade: standing still the amazon sidesteps melee blows
-   * (Dodge) and missiles (Avoid); while moving only Evade can save her.
-   */
-  private rollAmazonDodge(kind: "melee" | "missile" | "area"): string | null {
+private rollAmazonDodge(kind: "melee" | "missile" | "area"): string | null {
     if (this.selectedClass !== "amazon") return null;
     const moving = Math.hypot(this.playerMoveX, this.playerMoveY) > 0.01;
     const rankOf = (name: string) => this.skillLevels[name] ?? 0;
@@ -31413,8 +29320,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (kind === "missile") return roll("Avoid", AVOID_CHANCE_BY_RANK);
     return null;
   }
-  /** Inner Sight lights a monster up and lowers its Defense (read as crit weight). */
-  private castInnerSight(rank: number): void {
+private castInnerSight(rank: number): void {
     const steps = Math.min(19, Math.max(0, rank - 1));
     const seconds = INNER_SIGHT_SECONDS_BY_RANK[steps];
     const defense = INNER_SIGHT_DEFENSE_BY_RANK[steps];
@@ -31434,8 +29340,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 46, text: `INNER SIGHT · ${marked}`, color: "#cfe6ff", life: 1.2 });
     this.addSkillVisualEffect("Inner Sight");
   }
-  /** Slow Missiles marks the monsters in reach with the game's slow overlay. */
-  private markSlowMissiles(seconds: number): void {
+private markSlowMissiles(seconds: number): void {
     this.rebuildEnemyGrid();
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, INNER_SIGHT_RADIUS + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
@@ -31443,8 +29348,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       enemy.slowMissilesRemaining = Math.max(enemy.slowMissilesRemaining ?? 0, seconds);
     }
   }
-  /** Power Strike, Charged Strike, Lightning Strike and Fury share four synergies. */
-  private amazonLightningSynergy(percentPerRank: number, exclude?: string): number {
+private amazonLightningSynergy(percentPerRank: number, exclude?: string): number {
     const names = ["Power Strike", "Lightning Bolt", "Charged Strike", "Lightning Strike", "Lightning Fury"];
     let ranks = 0;
     for (const name of names) {
@@ -31453,8 +29357,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return 1 + percentPerRank * ranks / 100;
   }
-  /** The guidebook's combat tables, folded into one multiplier per skill. */
-  private paladinCombatDamageMultiplier(skill: string, rank: number): number {
+private paladinCombatDamageMultiplier(skill: string, rank: number): number {
     const steps = Math.max(0, rank - 1);
     const synergy = (name: string): number => Math.max(0, this.skillLevels[name] ?? 0);
     switch (skill) {
@@ -31472,16 +29375,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         return 1;
     }
   }
-  /** Zeal's swing count, and Smite's stun, straight from the tables. */
-  get zealHitsForRank(): number {
+get zealHitsForRank(): number {
     return ZEAL_HITS_BY_RANK[Math.min(19, Math.max(0, (this.skillLevels["Zeal"] ?? 1) - 1))];
   }
   get smiteStunSeconds(): number {
     const rank = Math.max(1, this.skillLevels["Smite"] ?? 1);
     return SMITE_STUN_BY_RANK[Math.min(19, rank - 1)];
   }
-  /** Holy Shield's flat Smite damage bonus, added to every shield bash. */
-  get holyShieldSmiteBonus(): number {
+get holyShieldSmiteBonus(): number {
     if (!this.isHolyShieldActive()) return 0;
     const rank = Math.max(1, this.skillLevels["Holy Shield"] ?? 1);
     return HOLY_SHIELD_SMITE_BY_RANK[Math.min(19, rank - 1)];
@@ -31490,8 +29391,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const rank = Math.max(1, this.skillLevels["Conversion"] ?? 1);
     return CONVERSION_CHANCE_BY_RANK[Math.min(19, rank - 1)];
   }
-  /** The guidebook's damage table, folded into one multiplier per skill. */
-  private barbarianCombatDamageMultiplier(skill: string, rank: number): number {
+private barbarianCombatDamageMultiplier(skill: string, rank: number): number {
     const steps = Math.max(0, rank - 1);
     const synergy = (name: string): number => Math.max(0, this.skillLevels[name] ?? 0);
     switch (skill) {
@@ -31525,25 +29425,21 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         return 1;
     }
   }
-  /** 1.2s at rank 1, +0.2s a rank, +5% for every rank of War Cry. */
-  private stunSecondsForRank(rank: number): number {
+private stunSecondsForRank(rank: number): number {
     const durationBonus = 1 + Math.max(0, this.skillLevels["War Cry"] ?? 0) * STUN_WARCRY_DURATION_SYNERGY;
     return (STUN_BASE_SECONDS + Math.max(0, rank - 1) * STUN_SECONDS_PER_RANK) * durationBonus;
   }
-  /** 100% Defense at rank 1, +10% a rank, for three seconds after the blow. */
-  get concentrateDefensePercent(): number {
+get concentrateDefensePercent(): number {
     return this.concentrateDefenseRemaining > 0
       ? WARCRY_DEFENSE_BASE_PERCENT + (this.warcryRank("Concentrate") - 1) * WARCRY_DEFENSE_PER_RANK
       : 0;
   }
-  /** Iron Skin's permanent Defense, +30% at rank 1 and +10% a rank. */
-  get ironSkinDefensePercent(): number {
+get ironSkinDefensePercent(): number {
     if (this.selectedClass !== "barbarian") return 0;
     const rank = this.skillLevels["Iron Skin"] ?? 0;
     return rank > 0 ? IRON_SKIN_BASE_PERCENT + (rank - 1) * IRON_SKIN_PER_RANK_PERCENT : 0;
   }
-  /** Shout, Concentrate and Iron Skin all raise Defense; the best one rolls. */
-  get combatDefenseAvoidChance(): number {
+get combatDefenseAvoidChance(): number {
     const defense = Math.max(
       this.shoutDefensePercent,
       this.concentrateDefensePercent,
@@ -31556,21 +29452,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ? Math.min(WARCRY_MAX_AVOID_PERCENT, defense * WARCRY_AVOID_PER_DEFENSE) / 100
       : 0;
   }
-  /** 6s at rank 1 plus 0.4s for every rank of Increased Stamina. */
-  get frenzyDurationSeconds(): number {
+get frenzyDurationSeconds(): number {
     return FRENZY_BASE_SECONDS
       + Math.max(0, this.skillLevels["Increased Stamina"] ?? 0) * FRENZY_STAMINA_SECONDS_PER_RANK;
   }
-  /** One charge at rank 1, one more every second rank. */
-  get frenzyMaxStacks(): number {
+get frenzyMaxStacks(): number {
     return 1 + Math.floor(Math.max(0, this.warcryRank("Frenzy") - 1) / 2);
   }
   private addFrenzyCharge(): void {
     this.frenzyStacks = Math.min(this.frenzyMaxStacks, this.frenzyStacks + 1);
     this.frenzyRemaining = this.frenzyDurationSeconds;
   }
-  /** Every charge quickens the swing, up to D2's 43% cap. */
-  get frenzySpeedFraction(): number {
+get frenzySpeedFraction(): number {
     return this.frenzyRemaining > 0
       ? Math.min(FRENZY_MAX_ATTACK_SPEED, this.frenzyStacks * FRENZY_ATTACK_SPEED_PER_STACK)
       : 0;
@@ -31580,15 +29473,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ? 1 + Math.min(FRENZY_MAX_MOVE, this.frenzyStacks * FRENZY_MOVE_PER_STACK)
       : 1;
   }
-  /** 2.7s of lowered guard at rank 1, shrinking to 1.2s at rank 20. */
-  private berserkExposureSeconds(rank: number): number {
+private berserkExposureSeconds(rank: number): number {
     return Math.max(
       BERSERK_MIN_EXPOSURE_SECONDS,
       BERSERK_MAX_EXPOSURE_SECONDS - Math.max(0, rank - 1) * 0.08,
     );
   }
-  /** Conversion's sixteen seconds: the monster turns on its former comrades. */
-  private updateConvertedMonsters(seconds: number): void {
+private updateConvertedMonsters(seconds: number): void {
     for (const enemy of this.enemies) {
       if ((enemy.convertedRemaining ?? 0) <= 0) continue;
       enemy.convertedRemaining = Math.max(0, (enemy.convertedRemaining ?? 0) - seconds);
@@ -31639,12 +29530,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.battleCommandRemaining = Math.max(0, this.battleCommandRemaining - seconds);
     }
   }
-  /**
-   * Battle Orders lapsed: carry each pool down to the size it just fell to, at
-   * the share of the pool the hero was standing at, and never above the cap.
-   * This mirrors the fraction the shout preserves when it is raised.
-   */
-  private settlePoolsAfterBattleOrders(maxLifeBefore: number, maxManaBefore: number): void {
+private settlePoolsAfterBattleOrders(maxLifeBefore: number, maxManaBefore: number): void {
     const maxLife = Math.max(1, this.effectivePlayerMaxHp);
     if (maxLife < maxLifeBefore) {
       const lifeShare = this.playerHp / Math.max(1, maxLifeBefore);
@@ -31683,8 +29569,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private enemyWardSlowPercent(enemy: Enemy): number {
     return (enemy.wardSlowRemaining ?? 0) > 0 ? Math.max(0, enemy.wardSlowPercent ?? 0) : 0;
   }
-  /** The warcry buffs the HUD lists, with the number each one is adding. */
-  get activeWarcryBuffs(): Array<{ name: string; seconds: number; detail: string }> {
+get activeWarcryBuffs(): Array<{ name: string; seconds: number; detail: string }> {
     if (this.selectedClass !== "barbarian") return [];
     const buffs: Array<{ name: string; seconds: number; detail: string }> = [];
     if (this.shoutRemaining > 0) {
@@ -31768,12 +29653,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     ctx.restore();
   }
-  /**
-   * `decode()` resolves once the bitmap is ready, but it can also stay pending
-   * indefinitely (a hidden tab, a request that never answers). The loading cel
-   * waits on these sheets, so settle on load/error as well.
-   */
-  private settleImageDecode(image: HTMLImageElement): Promise<void> {
+private settleImageDecode(image: HTMLImageElement): Promise<void> {
     return Promise.race([
       image.decode().catch(() => undefined),
       new Promise<void>((resolve) => {
@@ -31786,12 +29666,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }),
     ]);
   }
-  /**
-   * Decodes an aura sheet into the resident image cache before the first cast.
-   * `decode()` also waits for the fetch, so a slow start cannot leave the
-   * opening frame blank.
-   */
-  private async preloadPaladinAuraImage(skill: string, path: string): Promise<void> {
+private async preloadPaladinAuraImage(skill: string, path: string): Promise<void> {
     const image = this.ensurePaladinAuraImage(skill, path);
     await this.settleImageDecode(image);
   }
@@ -31816,11 +29691,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const image = this.ensurePaladinAuraImage(skill, path);
     return image.complete && image.naturalWidth > 0 ? image : undefined;
   }
-  /**
-   * Decodes the original Oak Sage and Heart of Wolverine feet overlays before
-   * the first summon, so their first animated frame is never blank.
-   */
-  private async preloadDruidSpiritAuraImage(skill: string, path: string): Promise<void> {
+private async preloadDruidSpiritAuraImage(skill: string, path: string): Promise<void> {
     const image = this.ensureDruidSpiritAuraImage(skill, path);
     await this.settleImageDecode(image);
   }
@@ -31851,12 +29722,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       && (this.skillLevels["Cyclone Armor"] ?? 0) > 0
       && this.cycloneArmorRemaining > 0;
   }
-  /**
-   * The original overlays split the vortex into back and front halves. The back
-   * bands are drawn on the arena beneath the hero and the front bands on the
-   * effects canvas above it, so the wind visibly wraps around the druid.
-   */
-  private drawCycloneArmorAura(ctx: CanvasRenderingContext2D, half: "back" | "front"): void {
+private drawCycloneArmorAura(ctx: CanvasRenderingContext2D, half: "back" | "front"): void {
     const art = this.cycloneArmorAuraImage;
     if (!art.complete || art.naturalWidth === 0) return;
     const ground = this.projectArenaPoint(this.playerX, this.playerY);
@@ -31882,17 +29748,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private isFrozenArmorActive(): boolean {
     return this.coldArmorSkill === "Frozen Armor" && this.coldArmorRemaining > 0;
   }
-  /**
-   * The three armor spells replace one another in Diablo II, so the strongest
-   * learned one supplies the single persistent aura instead of stacking three
-   * overlays on the same body.
-   */
-  private activeArmorAuraSkill(): SorceressColdArmor | null {
+private activeArmorAuraSkill(): SorceressColdArmor | null {
     if (this.selectedClass !== "sorceress" || this.coldArmorRemaining <= 0) return null;
     return this.coldArmorSkill;
   }
-  /** Casting an armor sets its own timer; any other cold armor drops away. */
-  private castColdArmor(skill: SorceressColdArmor): void {
+private castColdArmor(skill: SorceressColdArmor): void {
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
     const steps = Math.min(19, rank - 1);
     this.coldArmorSkill = skill;
@@ -31904,8 +29764,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.addSkillVisualEffect(skill);
     this.triggerAttackAnimation("sorceressCast");
   }
-  /** The two armors that are not up can be cast again; the active one cannot. */
-  private releaseColdArmorCooldowns(): void {
+private releaseColdArmorCooldowns(): void {
     for (const skill of SORCERESS_COLD_ARMORS) {
       if (skill === this.coldArmorSkill && this.coldArmorRemaining > 0) {
         this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
@@ -31914,8 +29773,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
   }
-  /** Shiver and Chilling Armor each add ten seconds to Frozen Armor. */
-  private frozenArmorDurationSeconds(): number {
+private frozenArmorDurationSeconds(): number {
     const steps = Math.min(19, Math.max(0, (this.skillLevels["Frozen Armor"] ?? 1) - 1));
     return FROZEN_ARMOR_DURATION_BY_RANK[steps]
       + ((this.skillLevels["Shiver Armor"] ?? 0) + (this.skillLevels["Chilling Armor"] ?? 0)) * 10;
@@ -31925,8 +29783,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const bonus = 1 + ((this.skillLevels["Shiver Armor"] ?? 0) + (this.skillLevels["Chilling Armor"] ?? 0)) * 0.05;
     return FROZEN_ARMOR_FREEZE_BY_RANK[steps] * bonus;
   }
-  /** Defense from the active cold armor, read by the dodge roll. */
-  get coldArmorDefensePercent(): number {
+get coldArmorDefensePercent(): number {
     const skill = this.activeArmorAuraSkill();
     if (!skill) return 0;
     const steps = Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
@@ -31934,8 +29791,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       : skill === "Shiver Armor" ? SHIVER_ARMOR_DEFENSE_BY_RANK[steps]
         : CHILLING_ARMOR_DEFENSE_BY_RANK[steps];
   }
-  /** Frozen Armor freezes melee, Shiver Armor bites melee, Chilling answers shots. */
-  private retaliateWithColdArmor(attacker: Enemy, kind: "melee" | "missile" | "area"): void {
+private retaliateWithColdArmor(attacker: Enemy, kind: "melee" | "missile" | "area"): void {
     const skill = this.coldArmorSkill;
     if (!skill || this.coldArmorRemaining <= 0 || attacker.hp <= 0) return;
     if (skill === "Chilling Armor") {
@@ -31954,12 +29810,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private addBoneArmorEffect(): void {
     this.drawSkillVisualEffects();
   }
-  /**
-   * The original D2R Bone Armor overlay is split into a back and a front layer,
-   * exactly like a paladin aura: the arena draws the back row beneath monsters
-   * and the effects canvas draws the front row over the hero.
-   */
-  private drawBoneArmorAura(ctx: CanvasRenderingContext2D, half: "back" | "front"): void {
+private drawBoneArmorAura(ctx: CanvasRenderingContext2D, half: "back" | "front"): void {
     const art = BONE_ARMOR_ART;
     const image = this.ensureBoneArmorSheet();
     if (!image.complete || image.naturalWidth === 0) return;
@@ -32008,12 +29859,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return this.boneWallSheet;
   }
-  /**
-   * The original `thunderstormback` overlay loops under the caster for the
-   * duration of the buff. It is drawn before the other effects so the sky
-   * bolts and the hero can sit on top of the electric ring.
-   */
-  private drawThunderStormAura(ctx: CanvasRenderingContext2D): void {
+private drawThunderStormAura(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive || this.thunderStormRemaining <= 0) return;
     const image = this.ensureThunderStormAuraImage();
     if (!image.complete || image.naturalWidth === 0) return;
@@ -32038,26 +29884,34 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     );
     ctx.restore();
   }
-  /** The original LightningboltBig missile cels fall from the sky to the target. */
-  private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
+private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     if (!this.thunderStormStrikes.length) return;
     const scale = this.projectionDpr || 1;
+    const segmentHeight = THUNDER_STORM_STRAND_HEIGHT * this.worldZoom * scale / THUNDER_STORM_STRAND_SEGMENTS;
     for (const strike of this.thunderStormStrikes) {
       const point = this.projectArenaPoint(strike.x, strike.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
       const fade = Math.max(0, Math.min(1, 1 - strike.age / THUNDER_STORM_BOLT_SECONDS));
       if (fade <= 0.01) continue;
-      this.drawImportedMissileFrame(
-        ctx,
-        "d2-lightningboltbig",
-        strike.age,
-        point.x,
-        point.y + 3 * scale,
-        THUNDER_STORM_BOLT_SIZE * this.worldZoom * scale,
-        0,
-        fade,
-        "bottom",
-      );
+      // Thread the pieces from the victim upward, offsetting each one so the
+      // column zig-zags like a bolt instead of standing perfectly straight.
+      const phase = strike.x * 0.08 + strike.y * 0.03;
+      for (let index = 0; index < THUNDER_STORM_STRAND_SEGMENTS; index += 1) {
+        const wobble = Math.sin(phase + index * 1.9) * THUNDER_STORM_STRAND_WOBBLE * scale;
+        this.drawImportedMissileFrame(
+          ctx,
+          THUNDER_STORM_STRAND_ART,
+          strike.age + index * 0.04,
+          point.x + wobble,
+          point.y + 3 * scale - segmentHeight * index,
+          // Overlap the cels so the column reads as one crackling strand rather
+          // than a string of beads, while each cel stays ~17 px wide.
+          segmentHeight * 1.7,
+          0,
+          fade * 0.95,
+          "bottom",
+        );
+      }
     }
   }
   private updateThunderStorm(seconds: number): void {
@@ -32116,6 +29970,33 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     );
     ctx.restore();
   }
+  private drawEnergyShieldBadge(ctx: CanvasRenderingContext2D): void {
+    if (!this.runActive || this.energyShieldRemaining <= 0) return;
+    if (!D2_SKILL_ICON_PATHS["Energy Shield"]) return;
+    const image = this.ensureEnergyShieldBadgeImage();
+    if (!image.complete || image.naturalWidth === 0) return;
+    const ground = this.projectArenaPoint(this.playerX, this.playerY);
+    if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) return;
+    const scale = (this.projectionDpr || 1) * this.worldZoom;
+    const size = ENERGY_SHIELD_BADGE_SIZE * scale;
+    const bottom = ground.y - ENERGY_SHIELD_BADGE_LIFT * scale;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(image, ground.x - size / 2, bottom - size, size, size);
+    ctx.restore();
+  }
+  private ensureEnergyShieldBadgeImage(): HTMLImageElement {
+    if (!this.energyShieldBadgeRequested) {
+      this.energyShieldBadgeRequested = true;
+      this.energyShieldBadgeImage.decoding = "async";
+      this.energyShieldBadgeImage.onload = () => {
+        if (this.activeTab === "run") this.drawSkillVisualEffects();
+      };
+      this.energyShieldBadgeImage.onerror = () => console.warn("Could not load the Energy Shield icon.");
+      this.energyShieldBadgeImage.src = D2_SKILL_ICON_PATHS["Energy Shield"];
+    }
+    return this.energyShieldBadgeImage;
+  }
   private async preloadArmorAuraImage(skill: string, path: string): Promise<void> {
     const image = this.ensureArmorAuraImage(skill, path);
     await this.settleImageDecode(image);
@@ -32163,12 +30044,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       fade * 0.92,
     );
   }
-  /**
-   * The two overlays Diablo II plays where a Bone Fetish bursts: the dust puff
-   * under the ring of bones thrown outward. Both stay anchored on the corpse's
-   * feet, at the 1:1 pixel scale the monster art is authored in.
-   */
-  private drawBoneFetishDeath(
+private drawBoneFetishDeath(
     ctx: CanvasRenderingContext2D,
     origin: { x: number; y: number },
     age: number,
@@ -32193,8 +30069,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ctx.restore();
     }
   }
-  /** Draw one original Fist missile cel, preserving its authored aspect ratio. */
-  private drawFistOfTheHeavensArt(
+private drawFistOfTheHeavensArt(
     ctx: CanvasRenderingContext2D,
     id: string,
     age: number,
@@ -32396,8 +30271,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   hoveredItem: D2InventoryItem | null = null;
   hoveredSlotIndex: number | null = null;
   hoveredEquipmentSlot: PaperdollSlot | null = null;
-  /** Where the worn item's sockets land, in px inside its equipment slot. */
-  equipmentSocketHoles: Array<{ left: number; top: number; size: number }> = [];
+equipmentSocketHoles: Array<{ left: number; top: number; size: number }> = [];
   itemPreviewX = 0;
   itemPreviewY = 0;
   itemPreviewLeft = false;
@@ -32413,8 +30287,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private selectedItemPreviewLeft = false;
   private selectedItemPreviewBelow = false;
   private selectedItemPreviewAbove = false;
-  /** True once the pointer left the item that opened the preview. */
-  private itemPreviewDismissed = false;
+private itemPreviewDismissed = false;
   private itemPreviewHideTimeout?: number;
   @ViewChild("inventoryItemWindow") private inventoryItemWindow?: ElementRef<HTMLElement>;
   @ViewChild("shopItemWindow") private shopItemWindow?: ElementRef<HTMLElement>;
@@ -32424,8 +30297,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
   dragState: DragState | null = null;
   dragGhostSlotIndex: number | null = null;
-  /** Touch-only drag state; desktop keeps using HTML5 drag/drop. */
-  mobileInventoryDrag: { pointerId: number; sourceIndex: number; item: D2InventoryItem } | null = null;
+mobileInventoryDrag: { pointerId: number; sourceIndex: number; item: D2InventoryItem } | null = null;
   mobilePressSlotIndex: number | null = null;
   private mobileInventoryPress?: MobileInventoryPress;
   private lastInventoryTouchAt = Number.NEGATIVE_INFINITY;
@@ -32445,9 +30317,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       allowed: this.canDropOnSlot(this.dragState.slotIndex, this.dragGhostSlotIndex, this.dragState.item),
     };
   }
-  /** Shop rows have no item window above them, so the open sockets a base
-   *  still has must be part of the one-line stats or the offer reads as plain gear. */
-  shopOfferStatText(item: D2InventoryItem): string {
+shopOfferStatText(item: D2InventoryItem): string {
     const lines = this.getItemStatText(item);
     if ((item.sockets ?? 0) > 0) lines.unshift(`Sockets: ${this.socketedCount(item)} / ${item.sockets}`);
     return lines.join(" · ");
@@ -32505,11 +30375,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return lines.length ? lines : ["No additional bonuses"] ;
   }
-  /**
-   * Tooltip lines. Two-handed weapons block the off hand, so their tooltip says
-   * the item has no explicit stats; the compact shop rows keep the raw stats.
-   */
-  itemStatText(item: D2InventoryItem | null): string[] {
+itemStatText(item: D2InventoryItem | null): string[] {
     const lines = this.getItemStatText(item);
     if (!item || !isTwoHandedWeapon(item, this.selectedClass)) return lines;
     const damageIndex = lines.findIndex((line) => line.startsWith("Damage:"));
@@ -32557,12 +30423,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const targetItem = this.inventory[targetAnchor];
     return !!targetItem && this.canPlaceItemAt(targetItem, sourceIndex, ignored);
   }
-  /**
-   * Chrome and Edge can remember a double-click selection and then drag a
-   * composite image of every draggable sibling in the inventory grid. Clearing
-   * the selection on the next press keeps a drag to the slot under the cursor.
-   */
-  onInventoryMouseDown(event: MouseEvent): void {
+onInventoryMouseDown(event: MouseEvent): void {
     if (event.button !== 0) return;
     const selection = window.getSelection();
     if (selection?.rangeCount) selection.removeAllRanges();
@@ -32597,8 +30458,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.dragState = { source: "equipment", slotIndex: -1, equipmentSlot: slot, item };
     if (event.dataTransfer) { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", item.id); }
   }
-  /** Long-press an inventory item on a touch screen to pick it up for dragging. */
-  onInventoryPointerDown(slotIndex: number, event: PointerEvent): void {
+onInventoryPointerDown(slotIndex: number, event: PointerEvent): void {
     if (event.pointerType !== "touch" || !this.inventoryOpen) return;
     this.lastInventoryTouchAt = performance.now();
     if (this.mobileInventoryPress || this.mobileInventoryDrag) return;
@@ -32777,6 +30637,15 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.clearDragState();
     if (this.suppressInventoryTap) this.scheduleInventoryTapSuppressionReset();
   }
+  onEquipmentDragOver(event: DragEvent): void {
+    // A drag from the pack or from another slot: accept it as a move. Without
+    // naming the effect the dataTransfer keeps its default "none", and the
+    // browser then refuses the drop before onEquipmentDrop ever runs - the same
+    // silent refusal the inventory grid and its sockets had.
+    if (!this.dragState) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  }
   onEquipmentDrop(slot: PaperdollSlot, event: DragEvent): void {
     event.preventDefault();
     const drag = this.dragState;
@@ -32810,7 +30679,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.clearDragState();
       return;
     }
-    const shortfall = this.itemRequirementsMet(drag.item) ? "" : this.itemRequirementShortfall(drag.item);
+    // D2 will not let a hero wear a piece while a requirement is short: the
+    // item has to stay in the pack, it does not go on and sit inert.
+    if (!this.itemRequirementsMet(drag.item)) {
+      this.refuseEquip(`${drag.item.name} cannot be equipped — ${this.itemRequirementShortfall(drag.item)}`);
+      this.clearDragState();
+      return;
+    }
     const oldEquipment = this.equipment[slot];
     const previousBeltRows = this.beltRows;
     const sourceAnchor = drag.slotIndex;
@@ -32848,23 +30723,10 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.selectedItem = drag.item;
     this.selectedSlotIndex = null;
     this.persistRunProgress(true);
-    if (shortfall) {
-      this.inventoryStatus = `${drag.item.name} equipped, but ${shortfall}`;
-      this.speakHeroVoice("cant", false);
-    } else {
-      this.inventoryStatus = `${drag.item.name} equipped.${droppedPotions ? ` ${droppedPotions} potion${droppedPotions === 1 ? "" : "s"} fell to the ground.` : ""}`;
-    }
+    this.inventoryStatus = `${drag.item.name} equipped.${droppedPotions ? ` ${droppedPotions} potion${droppedPotions === 1 ? "" : "s"} fell to the ground.` : ""}`;
     this.clearDragState();
   }
-  /**
-   * Trade the items of two worn slots in place. A dual-wielding barbarian can
-   * swing the off-hand weapon over to the main hand (and back) and a ring
-   * wearer can swap fingers without emptying a slot first; nothing passes
-   * through the pack, so a full inventory never blocks the move. Each item is
-   * checked against the slot it would land in with both slots treated as
-   * vacated, because the two items change hands in the same instant.
-   */
-  private swapEquipmentSlots(from: PaperdollSlot | null, to: PaperdollSlot): void {
+private swapEquipmentSlots(from: PaperdollSlot | null, to: PaperdollSlot): void {
     const drag = this.dragState;
     const moving = drag?.source === "equipment" ? drag.item : null;
     this.clearDragState();
@@ -32901,8 +30763,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ? `${moving.name} and ${target.name} swapped.`
       : `${moving.name} moved to the ${this.equipmentSlotLabel(to).toLowerCase()} slot.`;
   }
-  /** Whether a worn item may occupy `slot` on its own, and why not when it may not. */
-  private canWearInSlot(item: D2InventoryItem, slot: PaperdollSlot): string | null {
+private canWearInSlot(item: D2InventoryItem, slot: PaperdollSlot): string | null {
     if (!isCompatibleWithEquipment(item, slot, this.selectedClass)) {
       return `${item.name} cannot go in the ${this.equipmentSlotLabel(slot).toLowerCase()} slot.`;
     }
@@ -32958,13 +30819,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.inventoryStatus = `${item.name} moved to inventory.`;
     this.clearDragState();
   }
-  /**
-   * The exact reason `equipSelectedItem` would refuse `item`, or null when it
-   * can be equipped. The tooltip renders it next to the Equip button so a set
-   * piece's class or level restriction is visible where the player clicked,
-   * not only in the status line under the grid.
-   */
-  /**
+/**
    * Refuse an equip the hero cannot make: the reason stays in the status line
    * under the grid and the hero barks the game's own "I can't" line for the
    * class, the same refusal a full-health potion gets.
@@ -32982,6 +30837,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (conflict) return conflict;
     if (!target || !isCompatibleWithEquipment(item, target, this.selectedClass)) {
       return `${item.name} is restricted to ${item.restrictedClass ? item.restrictedClass + 's' : 'its class'} and cannot be equipped by ${this.selectedClassName}.`;
+    }
+    if (!this.itemRequirementsMet(item)) {
+      return `${item.name} cannot be equipped — ${this.itemRequirementShortfall(item)}`;
     }
     return null;
   }
@@ -33025,14 +30883,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (this.socketSelectedInto(item, event)) return;
     this.selectInventoryItem(slotIndex, item, event);
   }
-  /**
-   * Stable identity for the shop lists. Both getters rebuild their wrapper rows
-   * on every change detection, so without a track key Angular threw away and
-   * re-inserted the article under the pointer on every mousemove: the browser
-   * lost the hover target (and the pointer stream with it), which froze the
-   * gauntlet cursor while only the tooltip kept moving.
-   */
-  trackShopOffer(_index: number, offer: { item: D2InventoryItem }): string {
+trackShopOffer(_index: number, offer: { item: D2InventoryItem }): string {
     return offer.item.id;
   }
   trackPackSlotItem(_index: number, item: D2InventoryItem): string {
@@ -33066,14 +30917,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.equipmentSocketHoles = this.measureEquipmentSocketHoles(slot);
     this.moveItemPreviewTo(event.clientX, event.clientY);
   }
-  /**
-   * D2 draws a socketed item's holes on its art wherever the item is shown, so
-   * the worn copy needs them too. The paperdoll centres the cel inside the slot
-   * at up to 88% of its size, so the holes are measured against the art's own
-   * box instead of the slot's: percentages of the cel would drift on tall slots
-   * like the weapon and shield.
-   */
-  private measureEquipmentSocketHoles(slot: PaperdollSlot): Array<{ left: number; top: number; size: number }> {
+private measureEquipmentSocketHoles(slot: PaperdollSlot): Array<{ left: number; top: number; size: number }> {
     const holes = this.socketHoles(this.equipment[slot]);
     if (!holes.length || typeof document === "undefined") return [];
     const holder = document.querySelector<HTMLElement>(`.d2s-equipment-slot[data-equipment-slot="${slot}"]`);
@@ -33083,8 +30927,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!artBox.width || !artBox.height) return [];
     return this.placeEquipmentSocketHoles(holes, artBox, holder.getBoundingClientRect());
   }
-  /** Pure geometry behind the worn item's holes, so it can be checked directly. */
-  private placeEquipmentSocketHoles(
+private placeEquipmentSocketHoles(
     holes: ReadonlyArray<{ left: number; top: number }>,
     art: { left: number; top: number; width: number; height: number },
     holder: { left: number; top: number },
@@ -33146,13 +30989,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.selectedItemPreviewAbove = this.itemPreviewAbove;
     }
   }
-  /**
-   * A fixed tooltip placed from a cursor point must fit the measured panel, not
-   * an assumed height. A long rare item can otherwise start above the viewport
-   * even though the pointer is fully visible. Keeping the anchor next to the
-   * pointer also keeps the tooltip from jumping to the wrong side of the mouse.
-   */
-  private positionItemPreviewAt(anchorX: number, anchorY: number): void {
+private positionItemPreviewAt(anchorX: number, anchorY: number): void {
     const viewportWidth = Math.max(1, window.innerWidth);
     const viewportHeight = Math.max(1, window.innerHeight);
     const margin = 12;
@@ -33227,13 +31064,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.selectInventoryItem(anchor, item);
     }
   }
-  /**
-   * Right-click equip swaps the old equipment into the slot that was just
-   * under the pointer. The mouseenter handler does not fire again because the
-   * pointer never leaves that cell, so point the preview at whatever now
-   * occupies it (or close it when the slot is empty).
-   */
-  private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
+private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
     const anchor = this.getItemAnchorAt(slotIndex);
     const item = anchor >= 0 ? this.inventory[anchor] ?? null : null;
     this.cancelItemPreviewHide();
@@ -33355,8 +31186,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.dragGhostSlotIndex = slotIndex;
   }
-  /** The item under the drop point that has an open socket for this drag. */
-  private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem | null {
+private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem | null {
     if (!drag || drag.source !== "inventory" || !this.isSocketable(drag.item)) return null;
     const hostIndex = this.getItemAnchorAt(slotIndex);
     if (hostIndex < 0 || hostIndex === drag.slotIndex) return null;
@@ -33460,16 +31290,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (this.socketHostAt(this.dragState, targetIndex)) return true;
     return this.internalCanDrop(sourceIndex, targetIndex, sourceItem);
   }
-  /** The fixed number of ordinary monsters an area is allowed to hold. */
-  private areaMonsterPopulation(): number {
+private areaMonsterPopulation(): number {
     const areaLevel = this.currentArea?.level ?? 1;
     return Math.min(
       AREA_GARRISON_MAX,
       AREA_GARRISON_BASE + (this.currentAct - 1) * AREA_GARRISON_PER_ACT + Math.min(6, Math.floor(areaLevel / 10)),
     );
   }
-  /** Fills an area's garrison to full strength without ever exceeding it. */
-  private populateAreaGarrison(): void {
+private populateAreaGarrison(): void {
     if (this.currentArea?.safe) return;
     const population = this.areaMonsterPopulation();
     let standing = this.enemies.filter((enemy) => !enemy.summonType && !enemy.eggProxy && enemy.hp > 0).length;
@@ -33478,8 +31306,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       standing += 1;
     }
   }
-  /** A new area brings its own garrison; the old area's monsters stay behind. */
-  private resetAreaGarrison(): void {
+private resetAreaGarrison(): void {
     this.enemies = this.enemies.filter((enemy) => !!enemy.summonType);
     this.spawnAcc = 0;
     if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
@@ -33564,21 +31391,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.persistRunProgress(true);
     this.draw();
   }
-  /** True when a door can stand on this world point: floor, never a wall. */
-  private portalSpawnClear(x: number, y: number): boolean {
+private portalSpawnClear(x: number, y: number): boolean {
     const context = this.campaignCollisionContext();
     if (!context) return true;
     const point = this.projectArenaPoint(x, y);
     return !this.campaignBlockedAt(context, point.x, point.y);
   }
-  /**
-   * Opens the portal in front of the hero, stepping sideways if the dropped
-   * boss chest would otherwise crowd the doorway. The clearance is wider than
-   * the chest's kick radius plus the portal's entry radius, so the two never
-   * interact by accident. A spot inside a wall is never used: a door the hero
-   * cannot walk into would hold the act or the zone shut.
-   */
-  private actPortalSpawnPoint(): { x: number; y: number } {
+private actPortalSpawnPoint(): { x: number; y: number } {
     const forwardX = this.playerFacingX || 1;
     const forwardY = this.playerFacingY || 0;
     const baseX = this.playerX + forwardX * PORTAL_OPEN_DISTANCE;
@@ -33614,12 +31433,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return { x: this.playerX, y: this.playerY };
   }
-  /**
-   * Says the class's own line for an area or boss event. The lines are the game's
-   * real voice files, so a class that recorded nothing for an event (most of the
-   * outdoor stretches) simply stays quiet, as it does in Diablo II.
-   */
-  private speakHeroVoice(eventKey: string | undefined, showSubtitle = true): void {
+private speakHeroVoice(eventKey: string | undefined, showSubtitle = true): void {
     const line = heroVoiceLine(this.selectedClass, eventKey);
     if (!line) return;
     if (line.text && showSubtitle) {
@@ -33637,8 +31451,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
     void audio.play().catch(() => undefined);
   }
-  /** Says one of Gheed's own greetings when his shop opens. */
-  private speakGheedVoice(): void {
+private speakGheedVoice(): void {
     const line = randomGheedVoiceLine();
     if (!line) return;
     this.gheedSpeech = line.text;
@@ -33649,13 +31462,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
     void audio.play().catch(() => undefined);
   }
-  /** Cuts Gheed off when his shop closes. */
-  private stopGheedVoice(): void {
+private stopGheedVoice(): void {
     this.gheedSpeech = null;
     this.gheedVoiceAudio?.pause();
   }
-  /** Cuts the hero's line short when the run it belongs to goes away. */
-  private stopHeroVoice(): void {
+private stopHeroVoice(): void {
     if (this.heroSpeechTimer !== null) {
       window.clearTimeout(this.heroSpeechTimer);
       this.heroSpeechTimer = null;
@@ -33697,6 +31508,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
     this.currentAreaIndex = 0;
+    this.lightActTownWaypoint();
     this.campaignBossKills = 0;
     this.switchCampaignWorld();
     this.speakHeroVoice(AREA_VOICE_EVENTS[this.currentArea.name]);
@@ -33754,8 +31566,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   }
   spawnChests(_dt: number): void {
   }
-  /** Area-level strength scaling shared by every spawn in the current area. */
-  private areaHealthScale(): number {
+private areaHealthScale(): number {
     return enemyAreaHealthMultiplier(this.currentArea.level) * D2_DIFFICULTIES[this.difficulty].monsterHealth;
   }
   private areaDamageScale(): number {
@@ -33882,8 +31693,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return base;
   }
-  /** 50% plain champions; the four Lord of Destruction variations share the rest. */
-  private randomChampionType(): ChampionType {
+private randomChampionType(): ChampionType {
     const roll = Math.random();
     if (roll < 0.5) return "champion";
     const variants: ChampionType[] = ["ghostly", "fanatic", "berserker", "possessed"];
@@ -33898,8 +31708,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private championRingColor(enemy: Enemy): string {
     return CHAMPION_RING_COLORS[enemy.championType ?? "champion"];
   }
-  /** An act's super unique: a boss-grade named monster rather than the act boss. */
-  makeMiniBoss(schedule: MiniBossSchedule): Enemy {
+makeMiniBoss(schedule: MiniBossSchedule): Enemy {
     const enemy = this.makeEnemy("boss", false, schedule.species);
     const uberTristram = this.currentActDetails.uber === true && this.currentAct === 8;
     const health = Math.round(schedule.health * this.areaHealthScale()
@@ -33918,8 +31727,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       cd: 1.1,
     };
   }
-  /** Turn the hero toward the chest and spend a beat booting it open. */
-  private startChestKick(chest: Chest): void {
+private startChestKick(chest: Chest): void {
     const dx = chest.x - this.playerX;
     const dy = chest.y - this.playerY;
     const distance = Math.hypot(dx, dy) || 1;
@@ -33967,14 +31775,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.addPotionDrop(x + Math.cos(angle) * distance, y + Math.sin(angle) * distance, kind, 0.9);
     }
   }
-  /** Find Potion makes ordinary kills more likely to leave a potion behind. */
-  private maybeDropPotion(enemy: Enemy): void {
+private maybeDropPotion(enemy: Enemy): void {
     if (!this.coopIsHost && this.coopZone) return;
     const baseChance = enemy.kind === "boss" ? 0.35 : enemy.kind === "champion" ? 0.12 : 0.02;
     this.spawnPotionDrops(enemy.x, enemy.y, baseChance, 0.02, enemy.kind === "normal" ? 1 : 2);
   }
-  /** Scatters one of a chest's items beside it; it must be walked over to be picked up. */
-  private spawnItemDrop(x: number, y: number, item: D2InventoryItem, index = 0, count = 1): void {
+private spawnItemDrop(x: number, y: number, item: D2InventoryItem, index = 0, count = 1): void {
     const angle = Math.random() * Math.PI * 2 + index * (Math.PI * 2 / count);
     const distance = 34 + index % 2 * 8 + Math.random() * 16;
     this.itemDrops.push({
@@ -33987,65 +31793,42 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       notifiedFull: false,
     });
   }
-  /**
-   * The D2R portrait of a class, framed exactly as the party panel frames it.
-   * The extract keeps one 120x120 portrait per class beside the hireling
-   * icons; an unknown class still gets the Amazon's face rather than a gap.
-   */
-  coopPortraitPath(classId: string): string {
+coopPortraitPath(classId: string): string {
     const known = this.classes.some((characterClass) => characterClass.id === classId);
     return `assets/d2survivors/ui/portraits/${known ? classId : "amazon"}.webp`;
   }
-  /** A neighbour's class as their party frame names it. */
-  coopPlayerClassName(classId: string): string {
+coopPlayerClassName(classId: string): string {
     return this.classes.find((characterClass) => characterClass.id === classId)?.name ?? "Hero";
   }
-  /** A neighbour's life, kept inside its bar however stale the report is. */
-  coopPlayerLifeFill(player: CoopPlayerView): number {
+coopPlayerLifeFill(player: CoopPlayerView): number {
     return Math.max(0, Math.min(1, player.hpFraction));
   }
   trackByCoopPlayer(_index: number, player: CoopPlayerView): string {
     return player.connectionId;
   }
-  /** The hub groups heroes by act and area, so one zone is one session. */
-  private coopZoneId(): string {
+private coopZoneId(): string {
     return `A${this.currentAct}:${this.currentArea.name}`;
   }
-  /**
-   * The zone's shared coordinate system: points measured from the centre of the
-   * area's own map, in world pixels, `+x` east and `+y` south.
-   *
-   * Co-op never trades in a client's scrolling window. That window slides under
-   * the hero looking at it, so a window point is a different place for every
-   * player; sharing those made a hero who stood still ride the other hero's
-   * camera instead of standing where they were. A point in the zone is the same
-   * number on every screen, and each client reads it into its own window at the
-   * moment it draws it.
-   */
-  private coopMapCentre(): { x: number; y: number } {
+private coopMapCentre(): { x: number; y: number } {
     return {
       x: this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE / 2,
       y: this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE / 2,
     };
   }
-  /** Where this hero stands in the zone, counted from the centre of the map. */
-  private coopHeroPoint(): { x: number; y: number } {
+private coopHeroPoint(): { x: number; y: number } {
     const world = this.playerWorldPosition();
     const centre = this.coopMapCentre();
     return { x: world.x - centre.x, y: world.y - centre.y };
   }
-  /** A point in this client's window, read into the zone's coordinates. */
-  private coopZonePointOf(localX: number, localY: number): { x: number; y: number } {
+private coopZonePointOf(localX: number, localY: number): { x: number; y: number } {
     const me = this.coopHeroPoint();
     return { x: me.x + (localX - this.playerX), y: me.y + (localY - this.playerY) };
   }
-  /** A point in the zone read back into this client's window, where it is drawn. */
-  private coopWindowPointOf(x: number, y: number): { x: number; y: number } {
+private coopWindowPointOf(x: number, y: number): { x: number; y: number } {
     const me = this.coopHeroPoint();
     return { x: x - me.x + this.playerX, y: y - me.y + this.playerY };
   }
-  /** This hero as the other players see them: a point in the shared world. */
-  private coopHeroState(): CoopPlayerState {
+private coopHeroState(): CoopPlayerState {
     const world = this.coopZonePointOf(this.playerX, this.playerY);
     return {
       connectionId: "",
@@ -34208,33 +31991,18 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.coopAnnounceCastShots();
     }
   }
-  /** Host: the whole roster is announced again on a slow beat, so every guest's
-   *  monster list heals itself instead of drifting away from the host's. */
-  private coopReconcileRoster(dt: number): void {
+private coopReconcileRoster(dt: number): void {
     if (!this.coopIsHost || !this.coopZone) return;
     this.coopRosterAcc += dt;
     if (this.coopRosterAcc < COOP_ROSTER_REFRESH_MS) return;
     this.coopRosterAcc = 0;
     this.coopForceMonsterRoster = true;
   }
-  /**
-   * A guest's enemy list is the zone's roster, not this client's own spawns. A
-   * monster with no shared id is a leftover from before the snapshot (or from a
-   * moment the hero wrongly believed it was the host), and keeping it would put
-   * different monsters on this screen than everyone else sees.
-   */
-  private coopDropLocalMonsters(): void {
+private coopDropLocalMonsters(): void {
     if (!this.enemies.some((enemy) => !enemy.summonType && enemy.coopId === undefined)) return;
     this.enemies = this.enemies.filter((enemy) => !!enemy.summonType || enemy.coopId !== undefined);
   }
-  /**
-   * The id a host hands to a monster that has just appeared. A guest that
-   * inherits the zone already knows every id standing in it, so its own counter
-   * would name the newcomer after a monster that is already there: the other
-   * screens would keep their old body, walk it to the newcomer's spot and the
-   * zone would disagree about what stands where.
-   */
-  private coopNextMonsterIdForSpawn(): number {
+private coopNextMonsterIdForSpawn(): number {
     for (const enemy of this.enemies) {
       if (enemy.coopId !== undefined && enemy.coopId >= this.coopNextMonsterId) {
         this.coopNextMonsterId = enemy.coopId + 1;
@@ -34242,8 +32010,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return this.coopNextMonsterId++;
   }
-  /** Host: report the zone's monsters to the hub, which hands them to everyone. */
-  private coopAnnounceMonsters(): void {
+private coopAnnounceMonsters(): void {
     if (!this.coopIsHost || !this.coopZone) return;
     const full = this.coopForceMonsterRoster;
     this.coopForceMonsterRoster = false;
@@ -34288,8 +32055,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (poses.length) this.coopService.monsterPoses(this.coopZone, poses);
     if (removed.length) this.coopService.monsterRemoved(this.coopZone, removed);
   }
-  /** Host: keep the shared floor equal to this hero's own drops. */
-  private coopAnnounceLoot(): void {
+private coopAnnounceLoot(): void {
     if (!this.coopIsHost || !this.coopZone) return;
     const live = new Set<string>();
     const added: CoopLootAdd[] = [];
@@ -34331,8 +32097,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (added.length) this.coopService.lootAdded(this.coopZone, added);
     if (removed.length) this.coopService.lootRemoved(this.coopZone, removed);
   }
-  /** Every living servant this hero has raised, as neighbours need to draw it. */
-  private coopOwnSummons(): CoopSummonState[] {
+private coopOwnSummons(): CoopSummonState[] {
     const list: CoopSummonState[] = [];
     let index = 0;
     for (const enemy of this.enemies) {
@@ -34358,19 +32123,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return list;
   }
-  /** The servant family, which decides how the sprite is sized and labelled. */
-  private coopSummonKind(skill: string | null | undefined): "skeleton" | "golem" | "druid" | "hydra" {
+private coopSummonKind(skill: string | null | undefined): "skeleton" | "golem" | "druid" | "hydra" {
     if (skill === "Hydra") return "hydra";
     if (skill && /golem/i.test(skill)) return "golem";
     if (skill && /raven|spirit|wolf|bear|vines|creeper|oak|barb/i.test(skill)) return "druid";
     return "skeleton";
   }
-  /**
-   * Someone else's servants. They are copies for the picture: they stand where
-   * their owner has them, play the owner's clip, and are never part of this
-   * client's enemy list, so nothing here can target, hit or block them.
-   */
-  private coopApplyPlayerSummons(ownerId: string, summons: CoopSummonState[]): void {
+private coopApplyPlayerSummons(ownerId: string, summons: CoopSummonState[]): void {
     const now = performance.now();
     const seen = new Set<string>();
     for (const state of summons) {
@@ -34414,16 +32173,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.remoteSummonMirrors.delete(key);
     }
   }
-  /** A hero left the zone: their servants leave with them. */
-  private removeRemoteSummons(ownerId: string): void {
+private removeRemoteSummons(ownerId: string): void {
     for (const key of [...this.remoteSummons.keys()]) {
       if (!key.startsWith(`${ownerId}:`)) continue;
       this.remoteSummons.delete(key);
       this.remoteSummonMirrors.delete(key);
     }
   }
-  /** Walks each neighbour's servant into its reported place and poses it. */
-  private updateRemoteSummons(dt: number): void {
+private updateRemoteSummons(dt: number): void {
     if (!this.remoteSummons.size) return;
     const seconds = dt / 1000;
     const blend = 1 - Math.exp(-seconds * 14);
@@ -34449,12 +32206,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       enemy.attackAnimationTime = Math.max(0, mirror.attack - (now - mirror.at) / 1000);
     }
   }
-  /**
-   * Every hero, host or guest, announces the casts it launches so the others
-   * can watch them fly. Only projectiles that are a plain flight are shared:
-   * see coopShareableShot.
-   */
-  private coopAnnounceCastShots(): void {
+private coopAnnounceCastShots(): void {
     if (!this.coopZone) return;
     const live = new Set(this.attackProjectiles);
     for (const seen of this.coopSentShots) if (!live.has(seen)) this.coopSentShots.delete(seen);
@@ -34492,17 +32244,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
         impactX: impact?.x ?? null,
         impactY: impact?.y ?? null,
         impactDuration: projectile.impactDuration ?? null,
+        chain: projectile.chainHitEnemies !== undefined || undefined,
       });
       if (shots.length >= 40) break;
     }
     if (shots.length) this.coopService.castShots(this.coopZone, shots);
   }
-  /**
-   * A shared cast is a flying picture. Stationary conjurations (walls, traps,
-   * prisons), orbiters and thrown weapons carry their own bespoke state, so
-   * they stay on the caster's screen until each has its own replica.
-   */
-  private coopShareableShot(projectile: AttackProjectile): boolean {
+private coopShareableShot(projectile: AttackProjectile): boolean {
     if (projectile.coopVisual || projectile.cosmeticTrail) return false;
     if (projectile.source || projectile.targetPlayer) return false;
     if (projectile.fireWall || projectile.boneWall || projectile.bonePrison) return false;
@@ -34515,8 +32263,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     return Number.isFinite(projectile.speed) && Number.isFinite(projectile.life)
       && Number.isFinite(projectile.x) && Number.isFinite(projectile.y);
   }
-  /** Replays a neighbour's cast: the same missile, flown with no damage at all. */
-  private coopApplyCastShots(shots: CoopCastShot[]): void {
+private coopApplyCastShots(shots: CoopCastShot[]): void {
     for (const shot of shots) {
       if (!Number.isFinite(shot.speed) || !Number.isFinite(shot.life)) continue;
       const hasImpact = shot.impactRadius !== null && shot.impactRadius !== undefined
@@ -34525,6 +32272,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       const from = this.coopWindowPointOf(shot.x, shot.y);
       const start = this.coopWindowPointOf(shot.startX, shot.startY);
       const target = this.coopWindowPointOf(shot.targetX, shot.targetY);
+      if (shot.chain) {
+        // The caster's screen shows a full-length bolt per hop and no missile at
+        // all, so the rest of the zone gets the same bolt rather than the
+        // travelling sprite this replayed projectile would otherwise draw.
+        this.spawnChainLightningLink(from, target);
+        continue;
+      }
       this.attackProjectiles.push({
         x: from.x,
         y: from.y,
@@ -34554,8 +32308,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       });
     }
   }
-  /** Guest: build the zone's monster where the hub's roster places it. */
-  private coopApplyMonsterSpawns(monsters: CoopMonsterSpawn[]): void {
+private coopApplyMonsterSpawns(monsters: CoopMonsterSpawn[]): void {
     if (this.coopIsHost) return;
     for (const spawn of monsters) {
       const existing = this.enemies.find((enemy) => enemy.coopId === spawn.id);
@@ -34587,12 +32340,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.enemies.push(enemy);
     }
   }
-  /**
-   * Guest: the hub's poses are the real ones. Each report is kept with the
-   * velocity the one before it implies, which is how the next frame puts the
-   * monster where it actually is rather than a tick behind it.
-   */
-  private coopApplyMonsterPoses(poses: CoopMonsterPose[]): void {
+private coopApplyMonsterPoses(poses: CoopMonsterPose[]): void {
     if (this.coopIsHost) return;
     const now = performance.now();
     const byId = new Map<number, Enemy>();
@@ -34624,13 +32372,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       enemy.maxHp = pose.maxHp;
     }
   }
-  /**
-   * Walk one remote body onto its authoritative spot. D2R's renderer smooths
-   * between server ticks and gives up once the two disagree badly, which is
-   * the same tolerance rule the client uses when it reconciles with the server.
-   * Returns true when the position had to be snapped.
-   */
-  private reconcileRemotePosition(
+private reconcileRemotePosition(
     current: { x: number; y: number },
     targetX: number,
     targetY: number,
@@ -34650,9 +32392,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     current.y += dy * blend;
     return false;
   }
-  /** D2R-style interpolation for neighbours, whose snapshots arrive far slower
-   *  than the frame rate. */
-  private updateCoopPlayerInterpolation(dt: number): void {
+private updateCoopPlayerInterpolation(dt: number): void {
     if (!this.coopZone || !this.coopPlayers.length) return;
     const seconds = dt / 1000;
     for (const player of this.coopPlayers) {
@@ -34665,20 +32405,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.syncCoopPlayerWindowPoint(player);
     }
   }
-  /** Reads a neighbour's smoothed world spot into this client's own window. */
-  private syncCoopPlayerWindowPoint(player: CoopPlayerView): void {
+private syncCoopPlayerWindowPoint(player: CoopPlayerView): void {
     if (!Number.isFinite(player.worldX) || !Number.isFinite(player.worldY)) return;
     const local = this.coopWindowPointOf(player.worldX, player.worldY);
     player.x = local.x;
     player.y = local.y;
   }
-  /**
-   * Guest: place, face and animate every monster from the zone's authoritative
-   * reports. A monster walks at a steady speed between two of them, so the
-   * newest report carried forward by the one before it is where it stands now:
-   * every screen shows the same spot instead of its own guess at the motion.
-   */
-  private updateGuestMonsters(dt: number): void {
+private updateGuestMonsters(dt: number): void {
     if (this.coopIsHost || !this.coopZone) return;
     const now = performance.now();
     for (const enemy of this.enemies) {
@@ -34701,12 +32434,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       enemy.attackAnimationTime = Math.max(0, mirror.attack - age);
     }
   }
-  /**
-   * D2's manual resync. A drifted picture is thrown away: every remote body is
-   * put back on its last authoritative sub-tile, and the host is asked for a
-   * fresh dump rather than the next scheduled tick.
-   */
-  coopForceResync(): boolean {
+coopForceResync(): boolean {
     if (!this.coopZone) return false;
     const snapped = this.coopSnapToAuthoritative();
     this.coopService.requestResync(this.coopZone);
@@ -34719,9 +32447,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     });
     return true;
   }
-  /** Snap every mirrored body onto its authoritative spot; returns how many
-   *  were out of place, which is how far the picture had drifted. */
-  private coopSnapToAuthoritative(): number {
+private coopSnapToAuthoritative(): number {
     let snapped = 0;
     for (const enemy of this.enemies) {
       if (enemy.summonType || enemy.coopId === undefined) continue;
@@ -34748,9 +32474,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return snapped;
   }
-  /** Host: a neighbour's screen drifted. Re-announce the whole roster and every
-   *  position immediately; guests apply the spawns idempotently. */
-  private coopHandleResyncRequest(): void {
+private coopHandleResyncRequest(): void {
     if (!this.coopIsHost || !this.coopZone) return;
     this.coopForceMonsterRoster = true;
     this.coopAnnounceMonsters();
@@ -34766,8 +32490,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.enemies = this.enemies.filter((enemy) => enemy.coopId === undefined || !gone.has(enemy.coopId));
   }
-  /** Host: a guest's blow lands through the normal damage pipeline. */
-  private coopApplyRemoteDamage(id: number, amount: number): void {
+private coopApplyRemoteDamage(id: number, amount: number): void {
     if (!this.coopIsHost || !(amount > 0)) return;
     const enemy = this.enemies.find((candidate) => candidate.coopId === id);
     if (!enemy || enemy.hp <= 0) return;
@@ -34775,25 +32498,16 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (pending) pending.damage += amount;
     else this.pendingDamage.set(enemy, { damage: amount, color: "#ffd27a", meleeDamage: 0 });
   }
-  /** Guest: report a blow that bypasses the queued-damage pipeline. */
-  private coopReportDamage(enemy: Enemy, amount: number): void {
+private coopReportDamage(enemy: Enemy, amount: number): void {
     if (this.coopIsHost || !this.coopZone || enemy.coopId === undefined || !(amount > 0)) return;
     this.coopService.damageMonster(this.coopZone, enemy.coopId, amount);
   }
-  /**
-   * Takes life off a monster and tells the zone's host about it, which is the
-   * only way a guest's blow reaches the authority that owns the monster's
-   * health. A hit that skipped that report left the monster alive on the host's
-   * screen while this one already showed it dead, so the death never spread to
-   * the rest of the zone. Every monster hit goes through here.
-   */
-  private damageCoopMonster(enemy: Enemy, amount: number): void {
+private damageCoopMonster(enemy: Enemy, amount: number): void {
     if (!(amount > 0)) return;
     enemy.hp -= amount;
     this.coopReportDamage(enemy, amount);
   }
-  /** The next id for a pile on the shared floor, unique to this session. */
-  private nextCoopLootId(kind: "potion" | "gold"): string {
+private nextCoopLootId(kind: "potion" | "gold"): string {
     this.coopLootSeq += 1;
     return `${this.coopLootToken}:${kind}${this.coopLootSeq}`;
   }
@@ -34837,6 +32551,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
           pickupDelay: 0.4,
           coopId: drop.itemId,
         });
+        // The pile landed on this screen too, and the take coalescing keeps a
+        // whole wave of shared drops to one rattle.
+        this.playGoldSound();
         continue;
       }
       if (this.itemDrops.some((existing) => existing.item.id === drop.itemId)) continue;
@@ -34860,8 +32577,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.potionDrops = this.potionDrops.filter((drop) => !drop.coopId || !gone.has(drop.coopId));
     this.goldDrops = this.goldDrops.filter((drop) => !drop.coopId || !gone.has(drop.coopId));
   }
-  /** The gear neighbours need to dress this hero, as a small JSON payload. */
-  private coopLookPayload(): string {
+private coopLookPayload(): string {
     const describe = (item: D2InventoryItem | null | undefined) => item ? {
       id: item.id,
       name: item.name,
@@ -34875,12 +32591,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       body: describe(this.equipment.body),
     });
   }
-  /**
-   * Loads one class model for all the heroes of that class: the original GLTF,
-   * its class textures, normalized to hero height. Each hero clones it, because
-   * a skinned mesh needs its own skeleton to be posed independently.
-   */
-  private remoteClassSource(classId: string): Promise<THREE.Group | null> {
+private remoteClassSource(classId: string): Promise<THREE.Group | null> {
     const cached = this.remoteClassSources.get(classId);
     if (cached) return cached;
     if (performance.now() < (this.remoteClassRetryAt.get(classId) ?? 0)) return Promise.resolve(null);
@@ -34896,8 +32607,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     });
     return promise;
   }
-  /** Fetches, textures and normalizes one class model, or null when it failed. */
-  private async loadRemoteClassModel(classId: string): Promise<THREE.Group | null> {
+private async loadRemoteClassModel(classId: string): Promise<THREE.Group | null> {
     const definition = CLASS_MODEL[classId];
     if (!definition) return null;
     try {
@@ -34919,8 +32629,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return null;
     }
   }
-  /** The gear a look payload describes, or nothing when it is missing or junk. */
-  private coopLookItems(look: string | undefined): CoopLookItems {
+private coopLookItems(look: string | undefined): CoopLookItems {
     let worn: { weapon?: unknown; helmet?: unknown; shield?: unknown; body?: unknown } = {};
     try {
       worn = JSON.parse(look || "{}") as typeof worn;
@@ -34944,20 +32653,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       body: toItem(worn.body),
     };
   }
-  /**
-   * What a neighbour's body actually wears, as one comparable string. Presence
-   * arrives ten times a second, so a body may only be rebuilt when the gear it
-   * describes changes: a re-send with different JSON spacing, a reordered
-   * payload or a dropped one must not tear a standing body down. Item ids are
-   * left out for the same reason — they change nothing a model draws.
-   */
-  private lookFingerprint(items: CoopLookItems): string {
+private lookFingerprint(items: CoopLookItems): string {
     const describe = (item: D2InventoryItem | null) =>
       item ? `${item.name}|${item.baseName}|${item.slot}` : "";
     return [describe(items.weapon), describe(items.helmet), describe(items.shield), describe(items.body)].join("~");
   }
-  /** Adds bodies for new heroes, re-dresses changed ones, and drops the ones who left. */
-  private syncRemoteHeroes(): void {
+private syncRemoteHeroes(): void {
     const now = performance.now();
     for (const player of this.coopPlayers) {
       const items = this.coopLookItems(player.look);
@@ -34978,12 +32679,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
   }
-  /**
-   * Schedules the next attempt at a neighbour's body. The wait doubles with every
-   * failure so a body that cannot be built yet is not rebuilt on each frame, and
-   * the reason is surfaced once per neighbour rather than once per attempt.
-   */
-  private scheduleRemoteHeroRetry(connectionId: string, reason: unknown): void {
+private scheduleRemoteHeroRetry(connectionId: string, reason: unknown): void {
     const previous = this.remoteHeroRetryDelay.get(connectionId) ?? 0;
     const delay = Math.min(REMOTE_HERO_RETRY_MAX_MS, previous > 0 ? previous * 2 : REMOTE_HERO_RETRY_BASE_MS);
     this.remoteHeroRetryDelay.set(connectionId, delay);
@@ -34992,20 +32688,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.remoteHeroFailuresReported.add(connectionId);
     console.warn("Could not build a neighbour's body; retrying in the background.", reason);
   }
-  /** A body that landed clears the neighbour's pending backoff. */
-  private clearRemoteHeroRetry(connectionId: string): void {
+private clearRemoteHeroRetry(connectionId: string): void {
     this.remoteHeroRetryAt.delete(connectionId);
     this.remoteHeroRetryDelay.delete(connectionId);
     this.remoteHeroFailuresReported.delete(connectionId);
   }
-  /** Reports a class model that could not be loaded, once per class. */
-  private reportRemoteClassFailure(classId: string, reason: unknown): void {
+private reportRemoteClassFailure(classId: string, reason: unknown): void {
     if (this.remoteClassFailuresReported.has(classId)) return;
     this.remoteClassFailuresReported.add(classId);
     console.warn(`Could not load the ${classId} class model for a neighbour.`, reason);
   }
-  /** Loads a neighbour's first body. Later gear changes re-dress this one. */
-  private async spawnRemoteHero(player: CoopPlayerView, items: CoopLookItems, look: string): Promise<void> {
+private async spawnRemoteHero(player: CoopPlayerView, items: CoopLookItems, look: string): Promise<void> {
     if (this.remoteHeroPending.has(player.connectionId)) return;
     this.remoteHeroPending.add(player.connectionId);
     let built: { group: THREE.Group; rig: CharacterRig } | null = null;
@@ -35044,13 +32737,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.remoteHeroPending.delete(player.connectionId);
     }
   }
-  /**
-   * Builds a replacement body behind the one already standing and swaps it in
-   * once it is ready, in one frame. If the build fails or the hero leaves, the
-   * old body simply stays; if the gear changes again meanwhile the next sync
-   * tick re-dresses the newest look.
-   */
-  private async redressRemoteHero(hero: RemoteHero, player: CoopPlayerView, items: CoopLookItems, look: string): Promise<void> {
+private async redressRemoteHero(hero: RemoteHero, player: CoopPlayerView, items: CoopLookItems, look: string): Promise<void> {
     if (hero.repainting) return;
     hero.repainting = true;
     let built: { group: THREE.Group; rig: CharacterRig } | null = null;
@@ -35085,8 +32772,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       hero.repainting = false;
     }
   }
-  /** Builds one hero's own skeleton, helmet and weapon from the shared source. */
-  private async buildRemoteHeroModel(classId: string, worn: CoopLookItems): Promise<{ group: THREE.Group; rig: CharacterRig } | null> {
+private async buildRemoteHeroModel(classId: string, worn: CoopLookItems): Promise<{ group: THREE.Group; rig: CharacterRig } | null> {
     const source = await this.remoteClassSource(classId);
     if (!source || !this.characterScene) return null;
     const model = cloneSkinnedModel(source) as THREE.Group;
@@ -35122,8 +32808,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     group.visible = this.runActive;
     return { group, rig };
   }
-  /** Poses every remote hero from the presence data, once per rendered frame. */
-  private updateRemoteHeroes(dt: number): void {
+private updateRemoteHeroes(dt: number): void {
     if (!this.remoteHeroes.size) return;
     const seconds = dt / 1000;
     for (const player of this.coopPlayers) {
@@ -35157,20 +32842,14 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       hero.group.visible = this.runActive;
     }
   }
-  /** Detaches a neighbour's model. Geometry and materials are shared with the
-   *  class source, so they are only unparented, never disposed here. */
-  private removeRemoteHero(connectionId: string): void {
+private removeRemoteHero(connectionId: string): void {
     const hero = this.remoteHeroes.get(connectionId);
     if (!hero) return;
     this.remoteHeroes.delete(connectionId);
     hero.group.removeFromParent();
     hero.group.clear();
   }
-  /**
-   * Other heroes in the zone. They are drawn, never targeted: the game gives a
-   * player no way to damage another player, so no hero is a combat target.
-   */
-  private drawCoopPlayers(ctx: CanvasRenderingContext2D): void {
+private drawCoopPlayers(ctx: CanvasRenderingContext2D): void {
     if (!this.coopPlayers.length) return;
     for (const player of this.coopPlayers) {
       this.syncCoopPlayerWindowPoint(player);
@@ -35211,8 +32890,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       default: return "#cfc7b4";
     }
   }
-  /** Shift-clicking a pack item sets it down for the other heroes to see. */
-  dropInventoryItem(slotIndex: number): void {
+dropInventoryItem(slotIndex: number): void {
     if (!this.runActive || this.activeTab !== "run") return;
     const anchor = this.getItemAnchorAt(slotIndex);
     const item = anchor >= 0 ? this.inventory[anchor] : null;
@@ -35267,6 +32945,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const monsterScale = enemy.kind === "boss" ? 12 : enemy.kind === "champion" ? 4 : difficulty;
     const gold = Math.max(1, Math.floor((2 + Math.random() * 5) * actScale * monsterScale * (1 + Math.max(0, this.equippedGoldFindPercent) / 100)));
     this.goldDrops.push({ x: enemy.x, y: enemy.y, amount: gold, bob: 0, life: 18, pickupDelay: 0.4 });
+    // A pile sits on the floor the frame it is created (gold has no fall
+    // animation), so the coins strike here as well as when they are picked up.
+    this.playGoldSound();
   }
   private consumeRejuvenationPotion(): boolean {
     for (let row = this.beltRows - 1; row >= 0; row -= 1) {
@@ -35325,13 +33006,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       void this.openLobby();
     }
   }
-  /**
-   * Return a fallen hero to the town of the act they died in, alive and ready,
-   * with the act's own clock reset to its first area so the run goes on. False
-   * for an act with no town (the cow level and the Pandemonium event), where the
-   * death still ends the run the way every death used to.
-   */
-  private respawnInActTown(): boolean {
+private respawnInActTown(): boolean {
     const areas = this.currentActDetails.areas ?? [];
     const townIndex = areas.findIndex((area) => area.safe);
     if (townIndex < 0) return false;
@@ -35414,8 +33089,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.draw();
     return true;
   }
-  /** A point may only go into a skill the class tree has unlocked right now. */
-  canSpendSkillPoint(skillName: string): boolean {
+canSpendSkillPoint(skillName: string): boolean {
     if (this.skillPoints <= 0) return false;
     return this.availableClassSkills.some((entry) => entry.name === skillName);
   }
@@ -35463,20 +33137,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       y: this.projectionCenterY + (dx + dy) * 0.35355 * this.projectionDpr,
     };
   }
-  /**
-   * A window point in the 3D character scene's own world units, so a body's
-   * feet land on the pixel `projectArenaPoint` stamps for that point.
-   *
-   * The orthographic character camera frames CHARACTER_CAMERA_HALF_HEIGHT
-   * units above and below the origin over the whole canvas, and a window point
-   * counts `worldZoom` screen pixels per arena pixel: one arena pixel is
-   * `worldZoom * dpr * 2 * CHARACTER_CAMERA_HALF_HEIGHT / canvasHeight` scene
-   * units. Dividing by the zoom instead (what this used to do) walked a
-   * neighbour's body around a circle 2.46x smaller than the contact shadow
-   * stamped under them. The local hero always stands at the arena centre, where
-   * both readings agree, so only the other player ever showed the mismatch.
-   */
-  private characterScenePoint(x: number, y: number): { x: number; z: number } {
+private characterScenePoint(x: number, y: number): { x: number; z: number } {
     const height = Math.max(1, this.projectionCenterY * 2);
     const scale = this.worldZoom * (this.projectionDpr || 1)
       * (CHARACTER_CAMERA_HALF_HEIGHT * 2) / height;
@@ -35485,8 +33146,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       z: (y - this.arenaH / 2) * scale,
     };
   }
-  /** True when a projected point is close enough to the canvas to be worth drawing. */
-  private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): boolean {
+private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): boolean {
     return point.x > -margin
       && point.y > -margin
       && point.x < this.projectionCenterX * 2 + margin
@@ -35635,6 +33295,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
     if (this.runActive && this.isCycloneArmorActive()) this.drawCycloneArmorAura(ctx, "back");
+    // Thunder Storm's ring is a floor aura: it goes down with the other back
+    // passes, before the walls, monsters and the sorceress are drawn over it.
+    if (this.runActive) this.drawThunderStormAura(ctx);
+    // Nova and Frost Nova are rings painted on the floor: they go down with the
+    // other ground passes, under the monsters and the sorceress.
+    this.drawFloorSkillEffects(ctx);
     if (this.runActive && this.selectedClass === "paladin") {
       this.drawActivePaladinAuras(ctx, "back");
       this.drawActivePaladinAuras(ctx, "front");
@@ -35855,14 +33521,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       ctx.restore();
     }
   }
-  /** The "monsters approaching" line belongs on the field, never in a town. */
-  get monstersApproaching(): boolean {
+get monstersApproaching(): boolean {
     return this.runActive && !this.currentArea.safe && this.enemies.length === 0 && !this.actBossSpawned;
   }
-  /** Cached layer the unlit-area shade is built on so it can be cut locally. */
-  private darknessLayer?: HTMLCanvasElement;
-  /** Underground areas are unlit; Light Radius widens the hole around the player. */
-  private drawAreaDarkness(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
+private darknessLayer?: HTMLCanvasElement;
+private drawAreaDarkness(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
     if (!this.runActive || !this.currentArea.dark) return;
     const layer = (this.darknessLayer ??= document.createElement("canvas"));
     if (layer.width !== canvas.width) layer.width = canvas.width;
@@ -35885,13 +33548,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.liftDarknessForWarcryRings(layerCtx);
     ctx.drawImage(layer, 0, 0);
   }
-  /**
-   * A warcry ring is its own light. The ring itself is drawn in the floor pass
-   * so monsters cover it; this punches the darkness away over the ring's
-   * footprint, which is what makes it read in an unlit area without glowing
-   * over the sprites standing in it.
-   */
-  private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
+private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     if (!this.warcryAuraEffects.length) return;
     ctx.save();
     ctx.globalCompositeOperation = "destination-out";
@@ -36335,15 +33992,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     else this.equippedShieldVisual = shield;
     this.attachHeldItemArt(shield, shieldItem, "shield");
   }
-  /**
-   * Attach the equipped helmet's original D2R mesh to the head bone. The meshes
-   * are authored Y-up with +Z forward, but some class rigs bind the head a
-   * quarter-turn from the model basis, so the mount cancels that bind rotation
-   * and converts the skull seat into it. The rest of the calibration is a
-   * head-local uniform scale and a skull-envelope fit. Hair layers are switched
-   * to the variant the piece was authored against.
-   */
-  private configureEquippedHelmet(model: THREE.Group, classId: string, rig?: CharacterRig,
+private configureEquippedHelmet(model: THREE.Group, classId: string, rig?: CharacterRig,
                                   equipment: Record<PaperdollSlot, D2InventoryItem | null> = this.equipment): void {
     const visual = equipment.helmet ? getHelmetVisualForItem(equipment.helmet) : null;
     this.setHelmetHairState(model, visual?.hair ?? "none");
@@ -36445,12 +34094,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       console.warn(`Could not load the ${visual.id} D2R helmet mesh`, error);
     });
   }
-  /**
-   * Flatten an imported D2R GLB to its mesh parts. Some rips carry their own
-   * display skeleton, whose root transform is not the attachment transform;
-   * using each mesh's bind-pose geometry avoids inheriting that offset.
-   */
-  private staticizeMeshParts(
+private staticizeMeshParts(
     source: THREE.Group,
     material: THREE.Material,
     include: (mesh: THREE.Mesh) => boolean = () => true,
@@ -36470,11 +34114,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     });
     return output;
   }
-  /**
-   * These rips ship every hair layer at once. Show only the layer authored for
-   * the current headgear: bare-headed, under a half helm, or under a full helm.
-   */
-  private setHelmetHairState(model: THREE.Group, state: "none" | "half" | "full"): void {
+private setHelmetHairState(model: THREE.Group, state: "none" | "half" | "full"): void {
     model.traverse((object) => {
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh || !/hair/i.test(mesh.name)) return;
@@ -36494,18 +34134,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       });
     });
   }
-  /**
-   * The Barbarian's pauldrons are skinned to helper pivots left at the scene
-   * root (heavy/medium) or parented to the clavicle (light). This rig's attack
-   * animation drives the upper-arm bones, so those pads otherwise stay frozen
-   * in space and appear to hover while the arms swing. Re-home each pad bone
-   * under the matching upper arm while preserving its bind-pose world transform,
-   * so the pads follow the arm without shifting at rest. The attached bones are
-   * also removed from the rig's satellites: satellite transforms are solved in
-   * model space each frame, so leaving them there would overwrite the new
-   * arm-local transforms and throw the pads off the body.
-   */
-  private attachBarbarianShoulderPads(model: THREE.Group, classId: string, rig: CharacterRig): void {
+private attachBarbarianShoulderPads(model: THREE.Group, classId: string, rig: CharacterRig): void {
     if (classId !== "barbarian") return;
     model.updateMatrixWorld(true);
     const anchors: Array<[string, string]> = [
@@ -36553,12 +34182,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.weaponHandRestQuaternions.set(bone.uuid, modelInverse.clone().multiply(boneWorld));
     }
   }
-  /**
-   * Point the generated weapon along the character's rest-pose up axis instead
-   * of the attach bone's local +Y, which differs per class rig. The weapon then
-   * inherits arm animation naturally because it stays parented to the hand.
-   */
-  private orientWeaponInHand(weapon: THREE.Group, hand: THREE.Object3D, handName: "weapon" | "offhand"): void {
+private orientWeaponInHand(weapon: THREE.Group, hand: THREE.Object3D, handName: "weapon" | "offhand"): void {
     const rest = this.weaponHandRestQuaternions.get(hand.uuid);
     if (!rest) {
       if (handName === "offhand") weapon.rotation.z = Math.PI;
@@ -36582,13 +34206,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.attachHeldItemArt(weapon, item, "weapon");
     return weapon;
   }
-  /**
-   * D2R stores held weapons and shields as Granny .model files, which three.js
-   * cannot read. The extraction also has the original inventory cel for every
-   * item, so mount that cel on the hand attachment instead of drawing our own
-   * geometry. The art follows the hand bone through the whole attack animation.
-   */
-  private attachHeldItemArt(visual: THREE.Group, item: D2InventoryItem, kind: "weapon" | "shield"): void {
+private attachHeldItemArt(visual: THREE.Group, item: D2InventoryItem, kind: "weapon" | "shield"): void {
     const meshVisual = getWeaponVisualForItem(item);
     if (meshVisual) {
       this.attachHeldItemMesh(visual, item, meshVisual, kind);
@@ -36596,8 +34214,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.attachHeldItemCel(visual, item, kind);
   }
-  /** The inventory cel: the fallback for families the extraction has no mesh for. */
-  private attachHeldItemCel(visual: THREE.Group, item: D2InventoryItem, kind: "weapon" | "shield"): void {
+private attachHeldItemCel(visual: THREE.Group, item: D2InventoryItem, kind: "weapon" | "shield"): void {
     const artPath = this.inventoryItemImage(item);
     this.requestEquippedItemArt(artPath, (texture) => {
       if (!visual.parent) return;
@@ -36629,14 +34246,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (texture) apply(texture);
     });
   }
-  /**
-   * Mount the game's own D2R mesh for the equipped weapon or shield in place of
-   * an inventory cel. D2R authors one HD mesh per weapon family, Y-up with the
-   * grip at the origin, which is the same frame the rig already drives for held
-   * items; only the silhouette has to be centred across the grip and sized from
-   * its own height so `d2sHeldItem` can scale it to the hero.
-   */
-  private attachHeldItemMesh(
+private attachHeldItemMesh(
     visual: THREE.Group,
     item: D2InventoryItem,
     meshVisual: D2WeaponVisual,
@@ -36720,13 +34330,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return null;
     });
   }
-  /**
-   * Inventory cels are drawn on the diagonal - the short bow leans a good twenty
-   * degrees inside its frame - so a cel turned upright by its frame still hangs
-   * across the hero. Measure the art's own long axis (alpha-weighted second
-   * moment) and return the roll that stands it on end.
-   */
-  private heldItemCelFrame(texture: THREE.Texture): { roll: number; gripX: number; gripY: number; pinchX: number; pinchY: number } {
+private heldItemCelFrame(texture: THREE.Texture): { roll: number; gripX: number; gripY: number; pinchX: number; pinchY: number } {
     const cached = this.heldItemCelFrames.get(texture.uuid);
     if (cached) return cached;
     const frame = { roll: 0, gripX: 0.5, gripY: 0.5, pinchX: 0.5, pinchY: 0.5 };
@@ -36862,12 +34466,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     addPlate(0, 0, 1, 0xffffff);
   }
-  /**
-   * Mount the original D2R Holy Shield effect art over the equipped shield.
-   * The effect texture is a mask (black albedo, design in alpha), so the shield
-   * front and back get a golden, unlit plane that follows the hand bone.
-   */
-  private addHolyShieldOverlay(visual: THREE.Group, width: number, height: number, centerY: number): void {
+private addHolyShieldOverlay(visual: THREE.Group, width: number, height: number, centerY: number): void {
     this.requestEquippedItemArt(HOLY_SHIELD_ART_PATH, (texture) => {
       if (!visual.parent) return;
       visual.getObjectByName("holy_shield_overlay")?.removeFromParent();
@@ -37000,14 +34599,11 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     const defense = item.stats?.armor ?? 0;
     return defense >= 25 ? "heavy" : defense <= 12 ? "light" : "medium";
   }
-  /** True when there is no equipped or class-supplied weapon in the hero's hands. */
-  private get playerIsWeaponless(): boolean {
+private get playerIsWeaponless(): boolean {
     if (this.equipment.weapon || this.equipment.shield?.slot === "weapon") return false;
     return !this.modelHasVisibleWeapon(this.characterModel);
   }
-  /** Detect visible weapon geometry so bare-hand poses do not run while a weapon
-   *  is actually attached to a preview or the playable model. */
-  private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
+private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
     if (!model) return false;
     let found = false;
     model.traverse((object) => {
@@ -37170,12 +34766,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.characterRenderer.render(this.characterScene, this.characterCamera);
     this.renderTristramDepthLayer();
   }
-  /**
-   * The palette wash a monster cel is drawn through. A corpse stores the very
-   * same filter, so the body on the floor is shaded like the creature that was
-   * standing there a moment ago.
-   */
-  private enemyBaseTint(e: Enemy, championTint?: string): string {
+private enemyBaseTint(e: Enemy, championTint?: string): string {
     return championTint ?? (e.species === "andariel"
           ? "brightness(1.04) contrast(1.06) saturate(1.05)"
           : e.species === "duriel"
@@ -37241,43 +34832,21 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.tintedEnemyFramePixels += pixels;
     return painted;
   }
-  /**
-   * On-screen height of a monster sprite, in arena pixels.
-   *
-   * Act bosses are sized from the hero instead of their D2 unit height. The
-   * sprite refactor replaced the old per-species boss scales with one flat
-   * source scale, which left Diablo only a head taller than the player. The
-   * hero covers HERO_CANVAS_HEIGHT_FRACTION of the character camera's canvas
-   * height, so each boss is drawn a fixed number of hero-heights tall and keeps
-   * scaling with the viewport exactly as the hero does. Ordinary monsters keep
-   * their D2 unit height so the rank and file stay unchanged.
-   */
-  private enemySpriteHeight(e: Enemy): number {
+private enemySpriteHeight(e: Enemy): number {
     return this.enemySpriteHeightFor(e.species, e.kind, !!e.summonType);
   }
-  /** The same measurement for a body that is not an Enemy any more. */
-  private enemySpriteHeightFor(species: EnemySpecies, kind: EnemyKind = "normal", summon = false): number {
+private enemySpriteHeightFor(species: EnemySpecies, kind: EnemyKind = "normal", summon = false): number {
     const base = enemyD2PixelHeight(species) * ENEMY_SOURCE_PIXEL_SCALE * this.worldZoom;
     if (kind !== "boss" || summon) return base;
     const ratio = BOSS_HERO_HEIGHT_RATIOS[species] ?? DEFAULT_BOSS_HERO_HEIGHT_RATIO;
     return Math.max(base, this.playerScreenHeight() * ratio);
   }
-  /**
-   * On-screen height of the 3D hero in arena pixels. The one place the
-   * character-camera projection is resolved: `normalizeCharacterModel` builds
-   * the hero PLAYER_MODEL_HEIGHT units tall, the arena scales it by
-   * playerWorldScale, and the character camera spans 500 world units over the
-   * canvas height while looking down at 30 degrees. Boss sprites are sized in
-   * hero-heights and the hero's contact shadow in fractions of it, so both read
-   * this rather than repeating the arithmetic.
-   */
-  private playerScreenHeight(): number {
+private playerScreenHeight(): number {
     if (!this.projectionCenterY) return 0;
     return this.projectionCenterY * 2 * (PLAYER_MODEL_HEIGHT / (CHARACTER_CAMERA_HALF_HEIGHT * 2))
       * this.playerWorldScale * Math.cos(Math.PI / 6);
   }
-  /** The soft ellipse itself, rasterized once and reused for every frame. */
-  private playerShadowImage(): HTMLCanvasElement | undefined {
+private playerShadowImage(): HTMLCanvasElement | undefined {
     if (this.playerShadowTexture) return this.playerShadowTexture;
     if (typeof document === "undefined") return undefined;
     const sprite = document.createElement("canvas");
@@ -37406,6 +34975,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     this.drawEnemyPaladinAuraHit(ctx, e, ground, size);
     this.drawHpBar(ctx, e, color, size, ground);
+    if ((e.knockbackRemaining ?? 0) > 0) this.drawEnemyKnockback(ctx, e, ground, size);
     if ((e.stunRemaining ?? 0) > 0) this.drawEnemyStun(ctx, ground, size);
     if ((e.innerSightRemaining ?? 0) > 0) {
       this.drawSightOverlay(ctx, "innerSight", this.innerSightOverlayImage, this.innerSightOverlaySprite, ground, size);
@@ -37415,16 +34985,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     if ((e.staticFieldRemaining ?? 0) > 0) this.drawEnemyStaticField(ctx, e, ground, size);
   }
-  /** Playback rate for a damaging aura's hit overlay. */
-  private paladinAuraHitFrameRate(key: keyof typeof D2_PALADIN_AURA_HIT_ART): number {
+private paladinAuraHitFrameRate(key: keyof typeof D2_PALADIN_AURA_HIT_ART): number {
     return D2_PALADIN_AURA_HIT_ART[key].frameRate;
   }
-  /** How long a damaging aura's hit overlay stays on the monster. */
-  private paladinAuraHitDuration(key: keyof typeof D2_PALADIN_AURA_HIT_ART): number {
+private paladinAuraHitDuration(key: keyof typeof D2_PALADIN_AURA_HIT_ART): number {
     return D2_PALADIN_AURA_HIT_ART[key].columns / this.paladinAuraHitFrameRate(key);
   }
-  /** Stamps the original elemental overlay onto a monster hit by an aura tick. */
-  private drawEnemyPaladinAuraHit(
+private drawEnemyPaladinAuraHit(
     ctx: CanvasRenderingContext2D,
     enemy: Enemy,
     ground: { x: number; y: number },
@@ -37456,8 +35023,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     );
     ctx.restore();
   }
-  /** The incubating egg is drawn straight from the original `se` neutral COF. */
-  private drawMaggotEgg(ctx: CanvasRenderingContext2D, egg: MaggotEgg): void {
+private drawMaggotEgg(ctx: CanvasRenderingContext2D, egg: MaggotEgg): void {
     const ground = this.projectArenaPoint(egg.x, egg.y);
     const sprite = this.enemySprites.maggotEgg;
     const frameIndex = Math.floor((egg.age * 7 + egg.x * 0.01) % 10);
@@ -37470,8 +35036,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ctx.drawImage(frame, ground.x - size / 2, ground.y - size * 0.82, size, size);
     ctx.restore();
   }
-  /** Short, flickering lightning arcs over a monster struck by Static Field. */
-  private drawEnemyStaticField(ctx: CanvasRenderingContext2D, enemy: Enemy, ground: { x: number; y: number }, size: number): void {
+private drawEnemyStaticField(ctx: CanvasRenderingContext2D, enemy: Enemy, ground: { x: number; y: number }, size: number): void {
     const remaining = enemy.staticFieldRemaining ?? 0;
     if (remaining <= 0) return;
     const alpha = Math.min(1, remaining / STATIC_FIELD_EFFECT_SECONDS * 1.25);
@@ -37500,12 +35065,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     ctx.restore();
   }
-  /**
-   * The amazon's sight overlays: the game's own Inner Sight flash and its slow
-   * swirl, looped over whatever the spell has marked - a monster's head while it
-   * lasts, or the hero's own head right after the cast.
-   */
-  private drawSightOverlay(
+private drawSightOverlay(
     ctx: CanvasRenderingContext2D,
     artKey: "innerSight" | "slowMissiles",
     image: HTMLImageElement,
@@ -37535,8 +35095,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     );
     ctx.restore();
   }
-  /** Redemption's own spiral, rising out of a body the paladin's aura took. */
-  private drawRedemptionEffect(
+private drawRedemptionEffect(
     ctx: CanvasRenderingContext2D,
     point: { x: number; y: number },
     remaining: number,
@@ -37560,6 +35119,44 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       art.cellHeight,
       point.x - width / 2,
       point.y - 26 - height / 2,
+      width,
+      height,
+    );
+    ctx.restore();
+  }
+  /**
+   * The knockback overlay from the game's own data: the burst that flashes over
+   * a unit while it is being shoved back. It is anchored on the feet like the
+   * original, so the flash rises over the body as the body slides away.
+   */
+  private drawEnemyKnockback(
+    ctx: CanvasRenderingContext2D,
+    enemy: Enemy,
+    ground: { x: number; y: number },
+    size: number,
+  ): void {
+    const art = D2_COMBAT_EFFECT_ART.knockback;
+    const image = this.knockbackOverlayImage;
+    const sprite = this.knockbackOverlaySprite;
+    if (!sprite && (!image.complete || image.naturalWidth === 0)) return;
+    const remaining = Math.max(0, enemy.knockbackRemaining ?? 0);
+    const elapsed = KNOCKBACK_OVERLAY_SECONDS - remaining;
+    const frame = Math.min(art.columns - 1, Math.floor(elapsed * art.frameRate));
+    const width = Math.max(26, size * 1.05);
+    const height = width * art.cellHeight / art.cellWidth;
+    const scale = width / art.cellWidth;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    // Fade the last cels rather than cutting the burst off mid-flare.
+    ctx.globalAlpha = Math.min(1, remaining / 0.16);
+    ctx.drawImage(
+      sprite ?? image,
+      frame * art.cellWidth,
+      0,
+      art.cellWidth,
+      art.cellHeight,
+      ground.x - art.originX * scale,
+      ground.y - art.originY * scale,
       width,
       height,
     );
@@ -37593,21 +35190,12 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private convictionResistanceReduction(rank: number): number {
     return this.paladinAuraTablePercent(CONVICTION_RESIST_BY_RANK, Math.max(1, rank));
   }
-  /**
-   * Base resistance before any lowering effect. Saved monsters that only carry
-   * the older immunity list still read as fully immune to those elements.
-   */
-  private baseEnemyResistance(enemy: Enemy, damageType: EnemyDamageType): number {
+private baseEnemyResistance(enemy: Enemy, damageType: EnemyDamageType): number {
     const listed = enemy.resistances?.[damageType];
     if (typeof listed === "number") return listed;
     return enemy.immunities?.includes(damageType) ? UBER_IMMUNE_RESIST : 0;
   }
-  /**
-   * Conviction's resistance penalty for one monster. Diablo II applies only a
-   * fifth of the reduction while the monster is still immune, which is exactly
-   * what lets deep Conviction shave an immunity below 100% and break it.
-   */
-  private convictionResistancePenalty(enemy: Enemy, damageType: EnemyDamageType): number {
+private convictionResistancePenalty(enemy: Enemy, damageType: EnemyDamageType): number {
     if (!CONVICTION_DAMAGE_TYPES.includes(damageType)) return 0;
     const rank = this.activePaladinAuraRank(["Conviction"]);
     if (rank <= 0) return 0;
@@ -37632,8 +35220,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     }
     return this.baseEnemyResistance(enemy, damageType) - penalty;
   }
-  /** Resistance-scaled damage. An immune element multiplies to zero. */
-  private enemyResistanceMultiplier(enemy: Enemy, damageType: EnemyDamageType): number {
+private enemyResistanceMultiplier(enemy: Enemy, damageType: EnemyDamageType): number {
     const resistance = this.effectiveEnemyResistance(enemy, damageType);
     if (resistance >= ENEMY_IMMUNE_RESIST) return 0;
     const resistanceMultiplier = 1 - Math.max(ENEMY_MIN_RESIST, resistance) / 100;
@@ -37646,12 +35233,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private isEnemyImmuneTo(enemy: Enemy, damageType: EnemyDamageType): boolean {
     return this.effectiveEnemyResistance(enemy, damageType) >= ENEMY_IMMUNE_RESIST;
   }
-  /**
-   * Vengeance lands the physical blow, then adds fire, cold and lightning at the
-   * table's share of that damage. Each element meets its own resistance, so one
-   * immunity only removes its own part of the strike.
-   */
-  private applyVengeanceDamage(enemy: Enemy, totalDamage: number, color: string): void {
+private applyVengeanceDamage(enemy: Enemy, totalDamage: number, color: string): void {
     if (!(totalDamage > 0) || enemy.hp <= 0) return;
     const rank = Math.max(1, this.skillLevels["Vengeance"] ?? 1);
     const basePercent = VENGEANCE_ELEMENT_BY_RANK[Math.min(19, rank - 1)];
@@ -37686,19 +35268,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       .map((type) => ENEMY_DAMAGE_TYPE_LABELS[type])
       .join(" · ");
   }
-  /** Lower-case “Resists ...” wording for the hover card. */
-  getEnemyResistanceLabel(enemy: Enemy): string {
+getEnemyResistanceLabel(enemy: Enemy): string {
     const immunities = (enemy.immunities ?? [])
       .filter((type) => this.isEnemyImmuneTo(enemy, type))
       .map((type) => ENEMY_DAMAGE_TYPE_LABELS[type].toLowerCase());
     return immunities.length ? `Resists ${immunities.join(", ")}` : "";
   }
-  /**
-   * The champion type and its special rules, shown directly under the hover
-   * health bar. Kept separate from the stat line so a narrow phone card can
-   * wrap the two naturally.
-   */
-  getEnemyTraitLabel(enemy: Enemy): string {
+getEnemyTraitLabel(enemy: Enemy): string {
     if (enemy.kind !== "champion") return "";
     const type = enemy.championType ?? "champion";
     const traits = [CHAMPION_TYPE_TRAITS[type]];
@@ -37709,8 +35285,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     traits.push("Cannot be frozen (chilled instead)", "10% stun chance");
     return traits.join(" · ");
   }
-  /** D2's Normal champion stat column, beneath the type line. */
-  getEnemyChampionStatLabel(enemy: Enemy): string {
+getEnemyChampionStatLabel(enemy: Enemy): string {
     if (enemy.kind !== "champion") return "";
     return "+90% damage · +67% attack rating · 300% life · 300% experience · +20% speed · level +2";
   }
@@ -37726,11 +35301,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (kind === "holy" || kind === "bone") return "magic";
     return "physical";
   }
-  /**
-   * Fire a spell's own missile down the facing when the arena has no monster.
-   * D2 casts into empty ground; the spell never becomes a ring around the hero.
-   */
-  private castUntargetedMissile(skill: string, groundPoint?: { x: number; y: number }): void {
+private castUntargetedMissile(skill: string, groundPoint?: { x: number; y: number }): void {
     const missileId = this.missileOverlayId(skill);
     if (!missileId) return;
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
@@ -37759,8 +35330,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       damageType: this.damageTypeForSkill(skill, kind),
     });
   }
-  /** The element a spell's missile should be drawn as when its art has no row. */
-  private spellMissileKind(skill: string): AttackProjectile["kind"] {
+private spellMissileKind(skill: string): AttackProjectile["kind"] {
     const type = this.damageTypeForSkill(skill);
     if (type === "fire") return "fire";
     if (type === "cold") return "cold";
@@ -37890,13 +35460,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private druidSummonLook(skill: string): DruidSummonLook | undefined {
     return DRUID_SUMMON_LOOKS[skill];
   }
-  /**
-   * Oak Sage's life bonus applies to the druid and every living summon, so its
-   * original feet overlay is drawn beneath the whole party instead of following
-   * only the spirit's sprite. This runs before the actor draw order so the
-   * overlay stays on the ground under each character.
-   */
-  private drawOakSageBeneficiaryAuras(ctx: CanvasRenderingContext2D): void {
+private drawOakSageBeneficiaryAuras(ctx: CanvasRenderingContext2D): void {
     if (!this.activeOakSageSummon()) return;
     const points = [
       this.projectArenaPoint(this.playerX, this.playerY),
@@ -37909,12 +35473,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       this.drawDruidSpiritAura(ctx, "Oak Sage", point);
     }
   }
-  /**
-   * Draws an original D2 feet overlay beneath a beneficiary. Oak Sage shares
-   * its overlay across the party; Heart of Wolverine uses it on its own sprite.
-   * The DCC uses Trans 3 (black alpha), already baked into the imported sheet.
-   */
-  private drawDruidSpiritAura(ctx: CanvasRenderingContext2D, skill: string, ground: { x: number; y: number }): void {
+private drawDruidSpiritAura(ctx: CanvasRenderingContext2D, skill: string, ground: { x: number; y: number }): void {
     const art = DRUID_SPIRIT_AURA_ART[skill];
     if (!art) return;
     const image = this.druidSpiritAuraImage(skill, art.path);
@@ -37935,13 +35494,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     );
     ctx.restore();
   }
-  /**
-   * Diablo II recolours the necromancer's minions from one model each: the same
-   * golem body is clay, blood, iron or fire, and the Skeletal Mage is the
-   * skeleton's bones lit by its spell. Druid summons use the dedicated palettes
-   * above instead of the old warm wash applied to borrowed monster sheets.
-   */
-  private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
+private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
     const druidLook = this.druidSummonLook(skill);
     if (druidLook) return druidLook.tint;
     switch (skill) {
@@ -38097,12 +35650,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (summon.summonSkill === "Raise Skeleton") return "#e6d8bb";
     return "#d7e5eb";
   }
-  /**
-   * The assassin skill a shadow would throw next, or undefined when she has
-   * none: the Warrior carries only the skills her summoner has readied, the
-   * Master the whole tree. They rotate so she shows the whole toolbox.
-   */
-  private shadowReadySkill(summon: Enemy): string | undefined {
+private shadowReadySkill(summon: Enemy): string | undefined {
     if (summon.summonSkill !== "Shadow Warrior" && summon.summonSkill !== "Shadow Master") return undefined;
     const known = summon.summonSkill === "Shadow Master"
       ? SHADOW_CASTABLE_SKILLS
@@ -38110,18 +35658,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     if (!known.length) return undefined;
     return known[(summon.summonSkillCasts ?? 0) % known.length];
   }
-  /**
-   * Her rank in the skill: the Shadow Master casts everything at half her own
-   * rank plus one, the Shadow Warrior at the assassin's own rank.
-   */
-  private shadowSkillRank(summon: Enemy, skill: string): number {
+private shadowSkillRank(summon: Enemy, skill: string): number {
     if (summon.summonSkill === "Shadow Master") {
       return Math.floor(Math.max(1, this.skillLevels["Shadow Master"] ?? 1) / 2) + 1;
     }
     return Math.max(1, this.skillLevels[skill] ?? 1);
   }
-  /** A shadow answers a monster with one of the assassin's skills. */
-  private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
+private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const rank = this.shadowSkillRank(summon, skill);
     const steps = Math.min(19, Math.max(0, rank - 1));
     const damage = skill === "Mind Blast" ? MIND_BLAST_DAMAGE_BY_RANK[steps]
@@ -38216,28 +35759,17 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       if (this.summonAttackEffects[index].time >= this.summonAttackEffects[index].duration + 1) this.summonAttackEffects.splice(index, 1);
     }
   }
-  /**
-   * Slows Target: the guidebook has it drag both attack rate and velocity, and
-   * the Clay Golem applies it on its blows *and* to a monster that strikes it.
-   */
-  private applySlowsTarget(enemy: Enemy, percent: number): void {
+private applySlowsTarget(enemy: Enemy, percent: number): void {
     const slow = Math.min(100, Math.max(0, percent));
     if (!(slow > 0) || enemy.hp <= 0 || enemy.summonType) return;
     enemy.golemSlowPercent = Math.max(enemy.golemSlowPercent ?? 0, slow);
     enemy.golemSlowRemaining = Math.max(enemy.golemSlowRemaining ?? 0, CLAY_GOLEM_SLOW_SECONDS);
   }
-  /** Slows Target also stretches every timer that paces a monster's attacks. */
-  private enemyCooldownStep(enemy: Enemy, seconds: number): number {
+private enemyCooldownStep(enemy: Enemy, seconds: number): number {
     const slow = (enemy.golemSlowRemaining ?? 0) > 0 ? Math.max(0, enemy.golemSlowPercent ?? 0) : 0;
     return seconds * Math.max(SLOWS_TARGET_ATTACK_FLOOR, 1 - slow / 100);
   }
-  /**
-   * Fire Golem's Holy Fire. The golem carries the guidebook's Holy Fire at level
-   * min(7 + rank, 30): the radial damage column is what each pulse burns for and
-   * the radius column is how far it reaches. One pulse a second, like the
-   * paladin's aura of the same name.
-   */
-  private updateFireGolemHolyFire(golem: Enemy, seconds: number): void {
+private updateFireGolemHolyFire(golem: Enemy, seconds: number): void {
     golem.summonAuraCooldown = Math.max(0, (golem.summonAuraCooldown ?? 0) - seconds);
     if ((golem.summonAuraCooldown ?? 0) > 0) return;
     golem.summonAuraCooldown = FIRE_GOLEM_HOLY_FIRE_INTERVAL;
@@ -38256,12 +35788,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       }
     }
   }
-  /**
-   * Blood Golem "Heals X% of the damage it deals: 70% to itself, 30% to you".
-   * Stolen life is not taken off the target, and whatever overflows either pool
-   * spills into the other, as the guidebook notes.
-   */
-  private shareBloodGolemLeech(golem: Enemy, damage: number): void {
+private shareBloodGolemLeech(golem: Enemy, damage: number): void {
     const leech = damage * (golem.summonLifeStealPercent ?? 0) / 100;
     if (!(leech > 0)) return;
     const golemMax = this.effectiveSummonMaxHp(golem);
@@ -38284,12 +35811,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       });
     }
   }
-  /**
-   * A blow that lands on a servant. Summon Resist cuts it, the Fire Golem's
-   * absorb column turns part of any fire that reaches it back into life, and a
-   * Clay Golem that is struck in melee answers with Slows Target.
-   */
-  private damageSummon(summon: Enemy, amount: number, damageType: EnemyDamageType = "physical", attacker?: Enemy): number {
+private damageSummon(summon: Enemy, amount: number, damageType: EnemyDamageType = "physical", attacker?: Enemy): number {
     if (!(amount > 0) || summon.hp <= 0) return 0;
     const avoidChance = Math.min(WARCRY_MAX_AVOID_PERCENT, (summon.summonDefensePercent ?? 0) * WARCRY_AVOID_PER_DEFENSE);
     if (avoidChance > 0 && Math.random() * 100 < avoidChance) {
@@ -38443,8 +35965,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ctx.restore();
     ctx.restore();
   }
-  /** A soft, flattened radial shadow that keeps loose art planted on the floor. */
-  private drawGroundShadow(
+private drawGroundShadow(
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
@@ -38467,21 +35988,13 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     ctx.fill();
     ctx.restore();
   }
-  /**
-   * The belt wears the pack art: the imported D2 inventory cels the extract
-   * ships for each potion, scaled to the belt cell. `invrps` is D2's red
-   * Healing Potion, `invbps` its blue Mana Potion and `invvps` its purple
-   * Rejuvenation Potion, so the belt shows the same bottles the game's own
-   * inventory does.
-   */
-  beltPotionArt(kind: BeltPotionKind): string {
+beltPotionArt(kind: BeltPotionKind): string {
     if (kind === "mana") return "assets/d2survivors/items/d2/invbps.png";
     return kind === "health"
       ? "assets/d2survivors/items/d2/invrps.png"
       : "assets/d2survivors/items/d2/invvps.png";
   }
-  /** Which imported ground cel a belt potion lies on the floor as. */
-  private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | "rejuvenationPotion" {
+private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | "rejuvenationPotion" {
     if (kind === "mana") return "manaPotion";
     return kind === "health" ? "healthPotion" : "rejuvenationPotion";
   }
@@ -38583,8 +36096,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     };
     image.src = source.artPath;
   }
-  /** Sample the named inventory cel once; its midtones carry the item's hue. */
-  private dominantCelColor(image: HTMLImageElement): [number, number, number] | null {
+private dominantCelColor(image: HTMLImageElement): [number, number, number] | null {
     if (!image.naturalWidth || !image.naturalHeight) return null;
     const canvas = document.createElement("canvas");
     canvas.width = image.naturalWidth;
@@ -38598,11 +36110,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
       return null;
     }
   }
-  /**
-   * Weight saturated midtones most heavily so black outlines, white highlights
-   * and transparent padding do not wash out a cel's recognizable colour.
-   */
-  private dominantColorFromPixels(pixels: Uint8ClampedArray): [number, number, number] | null {
+private dominantColorFromPixels(pixels: Uint8ClampedArray): [number, number, number] | null {
     let red = 0, green = 0, blue = 0, total = 0;
     let fallbackRed = 0, fallbackGreen = 0, fallbackBlue = 0, fallbackTotal = 0;
     for (let offset = 0; offset + 3 < pixels.length; offset += 4) {
@@ -38654,8 +36162,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     this.tintedItemDropArt.set(key, canvas);
     return canvas;
   }
-  /** The same shaded duotone the item importer uses for unique/set inventory art. */
-  private tintGroundCelPixels(pixels: Uint8ClampedArray, color: [number, number, number]): void {
+private tintGroundCelPixels(pixels: Uint8ClampedArray, color: [number, number, number]): void {
     const shadow = color.map((channel) => Math.round(channel * 0.18));
     const highlight = color.map((channel) => Math.min(255, Math.round(channel * 1.18 + 40)));
     for (let offset = 0; offset + 3 < pixels.length; offset += 4) {
@@ -38717,21 +36224,13 @@ interface D2Character {
   name: string;
   classId: string;
   level: number;
-  /** The name Baal's defeat earned this hero, if any. */
-  title?: string;
+title?: string;
   updatedAt: number;
-  /** Everything the hero carries: level, attributes, skills, gear and world. */
-  run: D2SavedRun | null;
+run: D2SavedRun | null;
 }
 interface D2SurvivorsSave {
   version: number;
-  /**
-   * When this copy was written, in wall-clock milliseconds. A device that has
-   * just made a change holds a newer copy than the account row its upload has
-   * not reached yet, so sign-in can tell the two apart instead of assuming the
-   * server is always right.
-   */
-  savedAt?: number;
+savedAt?: number;
   characters?: unknown[];
   activeCharacterId?: string | null;
   selectedClass: string;
@@ -38739,8 +36238,7 @@ interface D2SurvivorsSave {
   sanctuaryBonuses?: { maxLife?: number; attackDamage?: number };
   sanctuaryStash?: unknown[];
   characterProfiles?: Record<string, unknown>;
-  /** Difficulties cleared on this account, so the ladder follows the player. */
-  completedDifficulties?: string[];
+completedDifficulties?: string[];
   run: D2SavedRun | null;
 }
 interface D2CharacterProfile {
@@ -38748,15 +36246,9 @@ interface D2CharacterProfile {
   inventory: Array<D2InventoryItem | null>;
   equipment: Record<PaperdollSlot, D2InventoryItem | null>;
   beltSlots: Array<{ kind: BeltPotionKind | null }>;
-  /** The hero's permanent sheet: levels, points and everything points bought. */
-  progress?: D2CharacterProgress;
-  /** Ground this hero has uncovered on the automap, one packed hex string per area. */
-  minimap?: Record<string, string>;
+progress?: D2CharacterProgress;
+minimap?: Record<string, string>;
 }
-/**
- * Skill and attribute progress belongs to the hero rather than to the run, so it
- * survives every death, every act and every new journey they set out on.
- */
 interface D2CharacterProgress {
   level: number;
   xp: number;
@@ -38788,38 +36280,29 @@ interface D2SavedRun {
   runId: string;
   discoveredWaypoints?: string[];
   currentAct?: number;
-  /** Difficulty the journey was started at, and the ones already beaten. */
-  difficulty?: string;
+difficulty?: string;
   completedDifficulties?: string[];
   actTime?: number;
   actBossSpawned?: boolean;
   miniBossSpawned?: boolean;
-  /** Areas whose guarded super unique has already arrived in this act. */
-  areaSuperUniquesSpawned?: string[];
-  /** True once this run's Uber Tristram monsters carry its health/damage buff. */
-  uberTristramStatsScaled?: boolean;
+areaSuperUniquesSpawned?: string[];
+uberTristramStatsScaled?: boolean;
   currentAreaIndex?: number;
   campaignBossKills?: number;
-  /** Legacy field: before mini bosses were generalised only Nihlathak was tracked. */
-  nihlathakSpawned?: boolean;
+nihlathakSpawned?: boolean;
   actTransitionReady?: boolean;
   runKillCount: number;
   playerLevel?: number;
   playerXp?: number;
-  /** Unspent skill points, spent by clicking a skill in the tree. */
-  skillPoints?: number;
-  /** Legacy name for the same count, kept so older saves keep their points. */
-  pendingLevelUps?: number;
+skillPoints?: number;
+pendingLevelUps?: number;
   xpToNextLevel?: number;
   basicAttackName?: string;
   basicAttackCooldown?: number;
   basicAttackDamage?: number;
-  /** Spell the basic-attack slot casts instead of the weapon attack, if any. */
-  basicAttackSpell?: string | null;
-  /** Spell the right mouse button casts instead of the weapon attack, if any. */
-  secondaryAttackSpell?: string | null;
-  /** F1-F8 binds, by key number, to the spell each one equips on the right button. */
-  attackSlotKeyBinds?: Record<number, string>;
+basicAttackSpell?: string | null;
+secondaryAttackSpell?: string | null;
+attackSlotKeyBinds?: Record<number, string>;
   attackSlotKeyHands?: Record<number, "basic" | "secondary">;
   skillOfferSeed?: number;
   ownedSkills: string[];
@@ -38894,10 +36377,6 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
     ? { gold, inventory, equipment, beltSlots, progress, minimap }
     : { gold, inventory, equipment, beltSlots, progress };
 }
-/**
- * The automap's fog is the hero's own discovery, so it is kept as written: a map
- * of area keys to bit-packed cells, trimmed to the grid the game draws.
- */
 function sanitizeCharacterMinimap(value: unknown): Record<string, string> | undefined {
   if (!isRecord(value)) return undefined;
   const minimap: Record<string, string> = {};
@@ -38910,7 +36389,6 @@ function sanitizeCharacterMinimap(value: unknown): Record<string, string> | unde
   }
   return Object.keys(minimap).length ? minimap : undefined;
 }
-/** A saved sheet: whole numbers only, and never more ranks than the tree allows. */
 function sanitizeCharacterProgress(value: unknown): D2CharacterProgress | undefined {
   if (!isRecord(value)) return undefined;
   const whole = (raw: unknown, min: number, max: number, fallback: number): number =>
@@ -39197,10 +36675,6 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
 }
 type BeltQuality = "normal" | "exceptional" | "elite";
 type EquipmentType = "weapon" | "wand" | "claw" | "orb" | "gem" | "jewel" | "rune" | "helmet" | "barbarianHelm" | "druidPelt" | "body" | "shield" | "paladinShield" | "necromancerHead" | "gloves" | "boots" | "belt" | "ring" | "amulet" | "charm";
-/**
- * Charsi imbues weapons and armour and nothing else: rings, amulets, charms and
- * socketables are never eligible, whatever their rarity.
- */
 const IMBUE_ELIGIBLE_TYPES: readonly EquipmentType[] = [
   "weapon", "wand", "claw", "orb", "helmet", "barbarianHelm", "druidPelt",
   "body", "shield", "paladinShield", "necromancerHead", "gloves", "boots", "belt",
@@ -39229,7 +36703,6 @@ const NECROMANCER_HEAD_DROP_BASES = [
   { name: "Gargoyle Head", armor: 13, requiresStrength: 20, requiredLevel: 15 },
   { name: "Demon Head", armor: 18, requiresStrength: 25, requiredLevel: 18 },
 ];
-/** "Socketed (N)" in a unique or set item's properties: how many holes it has. */
 function socketCountFromAffixes(lines: readonly string[] | undefined): number {
   for (const line of lines ?? []) {
     const match = /^socketed\s*\((\d+)\)$/i.exec(line.trim());
@@ -39237,11 +36710,6 @@ function socketCountFromAffixes(lines: readonly string[] | undefined): number {
   }
   return 0;
 }
-/**
- * D2's jewel bases. misc.txt files them beside the charms, so a generated or
- * stored item can carry equipmentType "charm"; a jewel is a socketable and must
- * say so from the source, without anything downstream having to read its name.
- */
 const JEWEL_BASE_NAMES: readonly string[] = ["jewel", "colossal jewel"];
 function isJewelBase(baseName: string | undefined): boolean {
   return !!baseName && JEWEL_BASE_NAMES.includes(baseName.trim().toLowerCase());
@@ -39277,11 +36745,6 @@ function getEquipmentType(item: D2InventoryItem): EquipmentType {
   return item.equipmentType ?? "charm";
 }
 type D2ClassId = "amazon" | "assassin" | "barbarian" | "druid" | "necromancer" | "paladin" | "sorceress";
-/**
- * Original Diablo II skill-panel art per class tab, copied from
- * desktop/d2/skilltree into assets/d2survivors/skilltree. Section names match
- * d2survivors-skill-tree.data.ts, which controls the tab order.
- */
 const SKILL_TREE_SOCKET_LAYOUT: Record<string, ReadonlyArray<readonly [number, number]>> = {
   "amazon-bow-and-crossbow.webp": [[50.1, 10.9], [79.3, 10.9], [19.8, 26.7], [50.1, 26.7], [79.3, 42.8], [19.8, 59.1], [50.1, 59.1], [50.1, 75.2], [79.3, 75.2], [19.8, 91.2]],
   "amazon-javelin-and-spear.webp": [[20.4, 10.9], [50.7, 26.7], [79.9, 26.7], [20.4, 42.8], [79.9, 42.8], [50.7, 59.1], [79.9, 59.1], [20.4, 75.1], [50.7, 91.2], [79.9, 91.2]],
@@ -39356,7 +36819,6 @@ function isClassItemAllowed(item: D2InventoryItem, classId: string): boolean {
   if (type === "orb") return classId === "sorceress";
   return true;
 }
-/** The D2 weapon family of a base (Sword, Javelin, Spear, Bow...), if it is one. */
 function weaponTypeOf(item: D2InventoryItem | null | undefined): string | null {
   if (!item || item.slot !== "weapon") return null;
   const direct = d2WeaponType(item.baseName ?? item.name);
@@ -39374,11 +36836,9 @@ function weaponTypeOf(item: D2InventoryItem | null | undefined): string | null {
   }
   return null;
 }
-/** Javelins — the Amazon's own included — are the only weapons D2 can throw. */
 function isJavelinWeapon(item: D2InventoryItem | null | undefined): boolean {
   return weaponTypeOf(item) === "Javelin";
 }
-/** Spears thrust; D2 never lets them be thrown. */
 function isSpearWeapon(item: D2InventoryItem | null | undefined): boolean {
   return weaponTypeOf(item) === "Spear";
 }
@@ -39388,47 +36848,28 @@ function isBowWeapon(item: D2InventoryItem | null | undefined): boolean {
   if (family) return family === "Bow" || family === "Crossbow";
   return /\bbow\b|crossbow/i.test(`${item.baseName ?? ""} ${item.name}`);
 }
-/** Staves are two-handed even though they are not bows; orbs remain one-handed. */
 function isStaffWeapon(item: D2InventoryItem): boolean {
   if (item.slot !== "weapon") return false;
   const name = `${item.baseName ?? ""} ${item.name}`.toLowerCase();
   return /\bstaff\b|quarterstaff|shillelagh|stalagmite|walking stick/.test(name);
 }
-/** Great axes are swung with both hands, so they lock the off hand. */
 function isGreatAxeWeapon(item: D2InventoryItem): boolean {
   return item.slot === "weapon" && /\bgreat axes?\b/.test(`${item.baseName ?? ""} ${item.name}`.toLowerCase());
 }
-/** Battle Axes are two-handed, including exceptional, elite and affixed versions. */
 function isBattleAxeWeapon(item: D2InventoryItem): boolean {
   return item.slot === "weapon" && /\bbattle axe\b/.test(`${item.baseName ?? ""} ${item.name}`.toLowerCase());
 }
-/** Pikes are polearms and require both hands, including exceptional and elite bases. */
 function isPikeWeapon(item: D2InventoryItem): boolean {
   return item.slot === "weapon" && /\bpike\b/.test(`${item.baseName ?? ""} ${item.name}`.toLowerCase());
 }
-/** Mauls are too heavy to hold in one hand, even for a Barbarian. */
 function isMaulWeapon(item: D2InventoryItem): boolean {
   return item.slot === "weapon" && /\bmaul\b/.test(`${item.baseName ?? ""} ${item.name}`.toLowerCase());
 }
-/**
- * Polearm bases from Diablo II, normal through elite. The family is spelled out
- * because its item names do not say so: a Bardiche, Voulge, Scythe, Poleaxe,
- * Halberd, Partizan, Thresher and the elite Ogre Axe and Cryptic Axe are all
- * long-hafted two-handers.
- */
 const POLEARM_NAME_PATTERN = /polearm|bardiche|\bvoulge\b|\bscythe\b|\bpoleaxe\b|\bhalberd\b|partizan|lochaber axe|bec-de-corbin|\bbill\b|thresher|ogre axe|cryptic axe/;
-/** Polearms are swung from the shoulder, so both hands hold the haft. */
 function isPolearmWeapon(item: D2InventoryItem): boolean {
   return item.slot === "weapon"
     && POLEARM_NAME_PATTERN.test(`${item.baseName ?? ""} ${item.name}`.toLowerCase());
 }
-/**
- * Whether a weapon fills both hands. D2's own weapons.txt decides it: `2handed`
- * bases fill both hands for every class, while the `1or2handed` two-handed
- * swords (Claymore, Great Sword and the rest) only do for classes other than the
- * Barbarian, who may swing them from one hand. The name patterns stay as a
- * fallback for bases spelled differently in this game's item list.
- */
 function isTwoHandedWeapon(item: D2InventoryItem, classId = ""): boolean {
   if (item.slot !== "weapon") return false;
   const hands = d2WeaponHands(item.baseName ?? item.name);
@@ -39453,10 +36894,6 @@ function isCompatibleWithEquipment(item: D2InventoryItem, slot: PaperdollSlot, c
 type DruidForm = "werewolf" | "werebear";
 type DruidAnimationName = DruidForm | "raven" | "poison-creeper";
 type EnemyKind = "normal" | "champion" | "boss";
-/**
- * Champion variants from Diablo II: Lord of Destruction. A plain champion is
- * still a champion; the other four are the special champion types.
- */
 type ChampionType = "champion" | "ghostly" | "fanatic" | "berserker" | "possessed";
 const CHAMPION_TYPES: ChampionType[] = ["champion", "ghostly", "fanatic", "berserker", "possessed"];
 const CHAMPION_TYPE_LABELS: Record<ChampionType, string> = {
@@ -39466,7 +36903,6 @@ const CHAMPION_TYPE_LABELS: Record<ChampionType, string> = {
   berserker: "Berserker",
   possessed: "Possessed",
 };
-/** A champion's palette is baked into the atlas cache as a canvas filter. */
 const CHAMPION_BASE_TINTS = [
   "brightness(1.16) contrast(1.16) saturate(1.65) hue-rotate(0deg)",
   "brightness(1.16) contrast(1.16) saturate(1.7) hue-rotate(42deg)",
@@ -39490,7 +36926,6 @@ const CHAMPION_RING_COLORS: Record<ChampionType, string> = {
   berserker: "#ff6a5c",
   possessed: "#c6a0ff",
 };
-/** The short trait blurb shown beneath a champion's hover health bar. */
 const CHAMPION_TYPE_TRAITS: Record<ChampionType, string> = {
   champion: "Champion",
   ghostly: "Ghostly · ethereal · 50% slower · 20% cold attacks",
@@ -39498,7 +36933,6 @@ const CHAMPION_TYPE_TRAITS: Record<ChampionType, string> = {
   berserker: "Berserker · massive damage",
   possessed: "Possessed · massive life",
 };
-/** Normal-difficulty champion bonuses. The game has no selectable difficulty yet. */
 const CHAMPION_DAMAGE_MULTIPLIER = 1.9;
 const CHAMPION_HEALTH_MULTIPLIER = 3;
 const CHAMPION_SPEED_MULTIPLIER = 1.2;
@@ -39511,29 +36945,13 @@ function druidDirection(dx: number, dy: number): number {
   const angle = Math.atan2(dy, dx);
   return (Math.round((angle + Math.PI) / (Math.PI / 4)) + 8) % 8;
 }
-/**
- * Atlas row for a wereform facing vector taken from the gameplay world plane.
- *
- * The wereform sheets are drawn in screen directions (row 0 faces left, row 4
- * faces right), but the hero's facing vector lives on the square world plane,
- * which the arena projects down 45 degrees with a 2:1 squash.  Selecting the row
- * straight from the world vector made walking left play the right-hand row, and
- * the wolf ran away from the player's input.
- */
 export function wereformRow(facingX: number, facingY: number): number {
   return druidDirection(facingX - facingY, (facingX + facingY) * 0.5);
 }
-/**
- * How far to scale one sliced cel up so its body matches the walk rows. Attack
- * rows cut from a smaller export would otherwise make the wereform shrink for
- * the length of the swing. Rows already at (or above) the walk size are left
- * alone, and an empty cel never scales.
- */
 export function wereformAttackRowScale(walkBodyHeight: number, rowBodyHeight: number): number {
   if (!(walkBodyHeight > 0) || !(rowBodyHeight > 0)) return 1;
   return Math.max(1, Math.min(WEREFORM_ATTACK_MAX_SCALE, walkBodyHeight / rowBodyHeight));
 }
-/** Opaque height and lowest pixel of one sliced cel, measured in cell pixels. */
 function sliceCelBody(
   context: CanvasRenderingContext2D,
   width: number,
@@ -39569,7 +36987,6 @@ function druidAttackFrame(columns: number, remainingSeconds: number, durationSec
   const frameOffset = Math.min(frameCount - 1, Math.floor(progress * frameCount));
   return Math.max(0, columns - frameCount + frameOffset);
 }
-/** The wereform attack row contains the whole attack, not just its follow-through. */
 function druidFormAttackFrame(columns: number, remainingSeconds: number, durationSeconds: number): number {
   const progress = 1 - Math.max(0, Math.min(1, remainingSeconds / durationSeconds));
   return Math.min(columns - 1, Math.floor(progress * columns));
@@ -39597,7 +37014,6 @@ function druidAnimationFrame(
 }
 type EnemySpecies = "fallen" | "goatman" | "skeleton" | "sandRaider" | "sandMaggot" | "sandMaggotQueen" | "sandMaggotYoung" | "maggotEgg" | "scarab" | "spiderDemon" | "spikeFiend" | "leaper" | "blunderbore" | "fetish" | "boneFetish" | "fetishShaman" | "council" | "balrog" | "vileChild" | "vileMother" | "bloodLord" | "minotaur" | "nihlathak" | "painWorm" | "regurgitator" | "salamander" | "siegeBeast" | "deathMauler" | "wendigo" | "andariel" | "duriel" | "mephisto" | "diablo" | "baalsMinion" | "baal" | "wolf" | "grizzly" | "bloodGolem" | "fireGolem" | "ironGolem" | "oakSage" | "heartOfWolverine" | "spiritOfBarbs" | "skeletonWarrior" | "skeletalMageCold" | "skeletalMageFire" | "skeletalMageLightning" | "skeletalMagePoison" | "golem" | "shadowWarrior" | "shadowMaster" | "hydra1" | "hydra2" | "hydra3";
 type EnemyDamageType = "physical" | "fire" | "cold" | "lightning" | "poison" | "magic";
-/** Base damage resistance per element, in percent. 100 or more is an immunity. */
 type EnemyResistances = Partial<Record<EnemyDamageType, number>>;
 const ENEMY_DAMAGE_TYPE_LABELS: Record<EnemyDamageType, string> = {
   physical: "Physical", fire: "Fire", cold: "Cold", lightning: "Lightning", poison: "Poison", magic: "Magic",
@@ -39607,71 +37023,17 @@ const UBER_ENEMY_IMMUNITIES: Partial<Record<EnemySpecies, EnemyDamageType[]>> = 
   fallen: ["fire"], goatman: ["cold"], skeleton: ["cold"], fetish: ["lightning"], boneFetish: ["poison"],
   council: ["fire"], andariel: ["poison"], duriel: ["cold"], mephisto: ["lightning"], diablo: ["fire"], baal: ["cold"],
 };
-/** Diablo II's immunity threshold: at 100% resistance or more an element does nothing. */
 const ENEMY_IMMUNE_RESIST = 100;
-/** Resistance cannot amplify or reduce damage past these bounds. */
 const ENEMY_MIN_RESIST = -100;
-/**
- * Signature Pandemonium immunities sit above 100 so they are not cracked by a
- * token Conviction: only deep investment shaves them under the threshold.
- */
 const UBER_IMMUNE_RESIST = 120;
-/** Conviction: -30% at rank 1, -5% per rank after, capped at -150%. */
-/** Conviction only pierces these three; poison, magic and physical are untouched. */
 const CONVICTION_DAMAGE_TYPES: readonly EnemyDamageType[] = ["fire", "cold", "lightning"];
-/** An immunity list becomes the matching base resistances at the Uber value. */
 function enemyResistancesFromImmunities(immunities?: EnemyDamageType[]): EnemyResistances | undefined {
   if (!immunities?.length) return undefined;
   const resistances: EnemyResistances = {};
   for (const damageType of immunities) resistances[damageType] = UBER_IMMUNE_RESIST;
   return resistances;
 }
-/**
- * One screen scale for every monster sprite. No species gets its own height
- * multiplier any more: each imported cel is drawn at this single scale, so the
- * source artwork's own relative sizes survive intact.
- */
 const ENEMY_SOURCE_PIXEL_SCALE = 0.8;
-/**
- * Drawn height of each species in source pixels; 90 here is one hero height
- * (90 * 0.8 = the hero's 72 world units), so 45 is a knee-high monster and 180
- * is twice the player. These are hand-tuned against how the original game
- * frames each monster beside the player: monstats2's pixHeight cannot be used
- * for this, it only sizes the hover/damage bar, which is why several entries
- * were off (the Balrog and Minions of Destruction stood barely taller than the
- * hero, the druid spirits twice his height).
- *
- * The spritesheets do not drive this. Every sheet was fitted into its own cell
- * at import time, so the runtime divides the cel by `sprite.contentHeight` and
- * rescales it to the value here - sheet pixels cancel out completely.
- *
- * The scale is measurable from the game files rather than guessed: the player
- * model's Diablo II cels are composed from the `chars/<class>` layers (head, torso,
- * legs, arms), and the tallest neutral cel of the Amazon measures 77 source
- * pixels from crown to feet. The table's unit is the hero's 90, so a monster
- * entry should read `tallest walk cel * (90 / 77)`. The entries below that were
- * left as old guesses - Death Maulers, spider demons, council members and the
- * Grizzly - sat well under the hero because their cel heights were never
- * converted; they now use that conversion (87/103/105/99 px -> 102/120/123/116).
- *
- * The next batch of guesses was converted the same way, from
- * tools/measure_walk_cels.py: goatman 73, blunderbore 138, sandRaider 123,
- * scarab 89, wendigo 109, salamander 100, painWorm 89, wolf 63, clay golem 64,
- * blood golem 73 and iron golem 95 source pixels -> 85/161/144/104/127/117/104/
- * 74/75/85/111.
- *
- * Four families still cannot use that rule: skeletons, skeletal mages, the
- * minotaur/Blood Lord (L3) and Baal's minions (43) are layered COF composites,
- * and a single walk DCC there is one body part (SK's 1hs arm layer measures 25,
- * L3's body 36, 43's body 49). Their height has to be measured across every COF
- * layer of a frame instead, so they stay on their current values until then.
- *
- * Two entries deviate from the art's own proportions on purpose. The minotaur
- * (L3, the Blood Lord composite) keeps 122 because its 128px atlas preserves
- * the source frame boxes. The leaper is the opposite: its 96 was the height of
- * the whole hop silhouette, and every cel is scaled by content height, so 96
- * made it stand both taller and wider than the hero; 64 sits just under him.
- */
 const ENEMY_D2_PIX_HEIGHTS: Partial<Record<EnemySpecies, number>> = {
   fallen: 64, goatman: 85, skeleton: 80, skeletonWarrior: 80,
   skeletalMageCold: 80, skeletalMageFire: 80, skeletalMageLightning: 80, skeletalMagePoison: 80,
@@ -39690,47 +37052,19 @@ const ENEMY_D2_PIX_HEIGHTS: Partial<Record<EnemySpecies, number>> = {
 export function enemyD2PixelHeight(species: EnemySpecies): number {
   return ENEMY_D2_PIX_HEIGHTS[species] ?? 96;
 }
-/**
- * Height of a normalized hero's *body*, not of whatever gear is on it.
- *
- * `normalizeCharacterModel` records the height it scaled the body to. Weapons
- * and shields stream in asynchronously afterwards and many of them stand taller
- * than the hero (a pike, a sword raised over the head), so re-measuring the
- * model's bounding box when the helmet arrives reports the gear instead: the
- * helmet fit multiplied itself by the same ratio and only the pieces exempt from
- * the skull-envelope clamp - the great helm - visibly ballooned. The preview
- * screens attach gear before the helmet resolves, the arena after it, which is
- * why the same helm looked right in the arena and huge in the character preview.
- */
-/**
- * Body height in the model's own units. Gear that stands over the hero's head
- * must not inflate it, and a recorded value is preferred over the live bounds
- * for exactly that reason.
- */
 export function characterBodyHeight(model: THREE.Object3D): number {
   const recorded = model.userData["d2sBodyHeight"];
   if (typeof recorded === "number" && Number.isFinite(recorded) && recorded > 0) return recorded;
   const worldScale = model.getWorldScale(new THREE.Vector3()).x || 1;
   return new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).y / worldScale;
 }
-/** World-unit height the hero's 3D model is normalized to before arena scaling. */
 const PLAYER_MODEL_HEIGHT = 72;
-/** Half the world height the orthographic character camera frames over its canvas. */
 const CHARACTER_CAMERA_HALF_HEIGHT = 250;
-/**
- * Boss heights in hero-heights. Diablo, Duriel and Baal tower over the player;
- * Mephisto and Andariel are shorter but still clearly boss-sized, and the two
- * super-unique mini bosses stay close to human scale.
- */
 const BOSS_HERO_HEIGHT_RATIOS: Partial<Record<EnemySpecies, number>> = {
   andariel: 2, duriel: 2.5, mephisto: 2.3, diablo: 2.6, baal: 2.5,
   nihlathak: 1.3, sandMaggotQueen: 1.4,
 };
 const DEFAULT_BOSS_HERO_HEIGHT_RATIO = 2.2;
-/**
- * Fresh block atlases: [walk frames per direction, attack frames per direction],
- * or [idle, walk, attack] for the mage sheets that carry a neutral clip.
- */
 const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [number, number, number]>> = {
   skeleton: [8, 16], skeletonWarrior: [8, 16],
   skeletalMageCold: [8, 8, 16], skeletalMageFire: [8, 8, 16],
@@ -39743,23 +37077,10 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   shadowWarrior: [8, 12], shadowMaster: [8, 12],
   hydra1: [12, 12, 12], hydra2: [12, 12, 12], hydra3: [12, 12, 12],
 };
-/** Four-row spirit atlases: one slow drift cycle, one row per direction. */
-/**
- * The druid spirits were imported as four rows of a seven-frame walk and nothing
- * else. `enemySpriteFrame` loops that whole cycle at the rate below instead of
- * the old six-of-seven modulo that stuttered through the roll.
- */
 const ENEMY_WALK_ONLY_FRAMES: Partial<Record<EnemySpecies, number>> = {
   oakSage: 7, heartOfWolverine: 7, spiritOfBarbs: 7,
 };
 const ENEMY_WALK_ONLY_RATE = 11;
-/**
- * Species whose atlas carries a real neutral clip in its third block: walk in
- * rows 0-7, attack in rows 8-15 and the `nu` idle animation in rows 16-23.
- * tools/add_enemy_idle_blocks.py appends that block, and the value here is how
- * many frames of it hold art. Standing still plays it, so a monster waiting for
- * its next order breathes instead of freezing on a single walk cel.
- */
 const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   goatman: 10, skeleton: 8, skeletonWarrior: 8, golem: 4, sandRaider: 15, sandMaggotYoung: 8,
   spiderDemon: 12, spikeFiend: 8, scarab: 8, leaper: 11, blunderbore: 8,
@@ -39768,9 +37089,7 @@ const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   vileMother: 13,
   wolf: 13, grizzly: 12, bloodGolem: 4, fireGolem: 8, ironGolem: 4, duriel: 12,
 };
-/** The same species as a set, for the row maths that must agree with the block. */
 const ENEMY_IDLE_TAIL_SPECIES = new Set<EnemySpecies>(Object.keys(ENEMY_IDLE_TAIL_FRAMES) as EnemySpecies[]);
-/** Frames per second of a neutral idle loop; D2's `nu` clips are slow breaths. */
 const ENEMY_IDLE_RATE = 6;
 function enemySpriteFrame(enemy: Enemy, columns: number, runTime: number): number {
   if (columns <= 1) return 0;
@@ -39957,14 +37276,7 @@ function enemySpriteFrame(enemy: Enemy, columns: number, runTime: number): numbe
   }
   return Math.min(columns - 1, Math.floor(columns * 0.12));
 }
-/** Every imported atlas stacks its animation blocks eight direction rows deep. */
 const ENEMY_BLOCK_ROWS = 8;
-/**
- * The imported atlases stack a few blocks of eight directions on top of each
- * other (idle, walk, attack). Species differ in how many blocks they hold and in
- * their order, so every draw path that renders a monster cel asks this helper for
- * the row instead of open coding the table again.
- */
 export function enemySpriteDirectionRow(
   species: EnemySpecies,
   state: Enemy["animationState"] | "death" | undefined,
@@ -39995,13 +37307,6 @@ export function enemySpriteDirectionRow(
 const ENEMY_MAGE_SPECIES = new Set<EnemySpecies>([
   "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison",
 ]);
-/**
- * Sheets that stack their walk rows directly above their attack rows and carry no
- * idle block. Every other walk-over-attack sheet also has an appended idle tail,
- * which `ENEMY_IDLE_TAIL_SPECIES` (built from `ENEMY_IDLE_TAIL_FRAMES`) handles
- * first, so listing those here again would be dead. `enemySpriteRow` reads the
- * same set for the direction count, so the two stay in step.
- */
 const ENEMY_WALK_ATTACK_BLOCK_SPECIES = new Set<EnemySpecies>([
   "sandMaggot", "sandMaggotQueen",
   "shadowWarrior", "shadowMaster",
@@ -40044,7 +37349,7 @@ const CLASS_SKILL_DESCRIPTIONS: Record<string, string> = {
   "Ice Blast": `Fires a cold blast that damages every monster in a ${ICE_BLAST_IMPACT_RADIUS}-unit area and freezes them solid for ${ICE_BLAST_FREEZE_SECONDS} seconds. Frozen monsters cannot move, attack or animate.`,
   Teeth: "Level 1 Necromancer bone shards fan out through enemies.",
   "Frozen Armor": "Passive frost shield: automatically activates when learned and stays active during the run. Adds 30% Defense at rank 1 (+5% a rank) and freezes any monster that strikes you in melee for 1.2s at rank 1 (+0.1s a rank), lasting 120s; only one cold armor can be active.",
-  "Teleport": "Passive: when the Sorceress is hit, she has a chance to teleport to a random visible location away from the attacker. Chance rises with rank.",
+  "Teleport": "Cast it to rematerialise instantly, up to 320 units away. Your summons land with you, and casting it with no clicked spot escapes the nearest monster.",
   "Whirlwind": "Level 30 Barbarian spins through nearby enemies, striking repeatedly.",
   "Find Potion": "Passive: potion drops are more likely. Each rank adds 10 percentage points to the chest potion chance and 2 points to the monster potion chance, and improves rejuvenation potion drops.",
   Leap: "Leap toward the next enemy in front of the barbarian. If no enemy is inside the short leap range, the spell is cancelled. The barbarian is invulnerable while airborne; on landing, every enemy in a small radius is stunned.",
@@ -40084,24 +37389,19 @@ const NECROMANCER_CURSE_SKILLS = new Set<NecromancerCurseName>([
 ]);
 interface SkillVisualEffect {
   name: string;
-  /** Original missile cel used by a dedicated skill effect, when present. */
-  missileId?: string;
+missileId?: string;
   poisonExplosion?: boolean;
   fistOfTheHeavensStrike?: boolean;
   fistOfTheHeavensBoltImpact?: boolean;
   targetEnemy?: boolean;
   curseField?: boolean;
-  /** A summon's raise overlay, anchored on the servant that was just raised. */
-  summonRise?: boolean;
+summonRise?: boolean;
   fieldRadius?: number;
   arcticBlast?: boolean;
   coldSeconds?: number;
-  /** An enemy-owned cone (Nihlathak's Arctic Blast); it never uses player damage. */
-  enemyCast?: boolean;
-  /** An enemy cone that burns the hero on every tick (the shaman's Inferno). */
-  playerConeDamage?: boolean;
-  /** Who owns a damage-over-time enemy cone, for curse and dodge checks. */
-  sourceEnemy?: Enemy;
+enemyCast?: boolean;
+playerConeDamage?: boolean;
+sourceEnemy?: Enemy;
   frostNova?: boolean;
   lightningNova?: boolean;
   poisonNova?: boolean;
@@ -40296,17 +37596,12 @@ interface SummonAttackEffect {
 }
 interface AttackProjectile {
   target?: Enemy;
-  /** A stationary line of fire that burns enemies standing in it. */
-  fireWall?: boolean;
-  /** The monster that fired this projectile, when it targets the player. */
-  source?: Enemy;
+fireWall?: boolean;
+source?: Enemy;
   homing?: boolean;
-  /** Seeks the nearest living enemy if its current target dies in flight. */
-  retargetOnDeath?: boolean;
-  /** Chain Lightning jumps left before the bolt expires. */
-  chainJumpsRemaining?: number;
-  /** Monsters already hit by this bolt, so a chain never doubles back. */
-  chainHitEnemies?: Enemy[];
+retargetOnDeath?: boolean;
+chainJumpsRemaining?: number;
+chainHitEnemies?: Enemy[];
   x: number;
   y: number;
   startX: number;
@@ -40315,48 +37610,32 @@ interface AttackProjectile {
   targetY: number;
   targetId?: number;
   missileId?: string;
-  /** The class skill that launched it, so its landing can play that hit sound. */
-  skill?: string;
-  /** Its landing sound has played; one projectile never repeats it. */
-  impactSoundPlayed?: boolean;
+skill?: string;
+impactSoundPlayed?: boolean;
   teethFan?: number;
   teethDirectionX?: number;
   teethDirectionY?: number;
-  /** Flies its full line and checks every enemy along the way. */
-  pathHit?: boolean;
-  /** Spends the projectile on the first enemy it crosses. */
-  stopOnFirstHit?: boolean;
-  /** Last travelled direction, used to orient a weaving projectile. */
-  headingX?: number;
+pathHit?: boolean;
+stopOnFirstHit?: boolean;
+headingX?: number;
   headingY?: number;
-  /** Charged Bolt's lateral weave amplitude and per-bolt phase offset. */
-  driftStrength?: number;
+driftStrength?: number;
   driftSeed?: number;
-  /** How fast a weaving projectile swings; Charged Bolt's rate when absent. */
-  driftFrequency?: number;
-  /** A tornado spends itself against campaign scenery instead of crossing it. */
-  stopsAtWalls?: boolean;
-  /** Frozen Orb: a piercing orb that sprays ice bolts and bursts at its end. */
-  frozenOrb?: boolean;
-  /** Seconds until the orb's next ring of ice bolts, and the ring's turn. */
-  orbSprayTimer?: number;
+driftFrequency?: number;
+stopsAtWalls?: boolean;
+frozenOrb?: boolean;
+orbSprayTimer?: number;
   orbSprayPhase?: number;
-  /** Damage each of the orb's ice bolts carries. */
-  orbBoltDamage?: number;
-  /** Seconds between a tornado's radial damage pulses, and the pulse radius. */
-  pulseSeconds?: number;
+orbBoltDamage?: number;
+pulseSeconds?: number;
   pulseRadius?: number;
   nextPulseIn?: number;
   cold?: boolean;
-  /** How long this particular cold hit chills for, from its own skill table. */
-  coldSeconds?: number;
-  /** Leaves Sand Maggot poison on the hero when this projectile lands. */
-  poison?: boolean;
-  /** Element carried by the hit; absent shots infer it from `kind`. */
-  damageType?: EnemyDamageType;
+coldSeconds?: number;
+poison?: boolean;
+damageType?: EnemyDamageType;
   pathHitEnemies?: Enemy[];
-  /** Arrows of one volley may never double up on a single monster. */
-  volleyId?: number;
+volleyId?: number;
   targetPlayer?: boolean;
   speed: number;
   damage: number;
@@ -40365,23 +37644,19 @@ interface AttackProjectile {
   impactPoint?: { x: number; y: number };
   impactAge?: number;
   impactRadius?: number;
-  /** Immolation Arrow's burning ground, spawned once at the impact point. */
-  immolationFire?: { damagePerSecond: number; seconds: number };
+immolationFire?: { damagePerSecond: number; seconds: number };
   immolationSpawned?: boolean;
   impactDuration?: number;
   impactHitEnemies?: Enemy[];
   impactStunSeconds?: number;
   mindBlastConvertPercent?: number;
-  /** Planted sentries: five bolts, a single bolt, or the death sentry's shot. */
-  chargedSentryTrap?: boolean;
+chargedSentryTrap?: boolean;
   lightningSentryTrap?: boolean;
   deathSentryTrap?: boolean;
   trapRange?: number;
-  /** The necromancer's Bone Prison ring. */
-  bonePrison?: boolean;
+bonePrison?: boolean;
   sentryRank?: number;
-  /** Ice Blast's full-freeze duration applied to every enemy in its blast. */
-  freezeSeconds?: number;
+freezeSeconds?: number;
   psychicHammer?: boolean;
   impactTrap?: boolean;
   impactInsideEnemies?: Enemy[];
@@ -40389,25 +37664,18 @@ interface AttackProjectile {
   corpseExplosionDamage?: number;
   wakeOfFireTrap?: boolean;
   wakeOfInfernoTrap?: boolean;
-  /** One of the four independently resolved Holy Bolts from Fist of the Heavens. */
-  fistOfTheHeavensBolt?: boolean;
-  /** The impact target is skipped by the secondary bolts, which spread outward. */
-  fistOfTheHeavensIgnore?: Enemy;
-  /** A Blessed Hammer orbiting its cast point instead of flying at a target. */
-  blessedHammer?: boolean;
+fistOfTheHeavensBolt?: boolean;
+fistOfTheHeavensIgnore?: Enemy;
+blessedHammer?: boolean;
   blessedHammerCenterX?: number;
   blessedHammerCenterY?: number;
   blessedHammerAngle?: number;
   blessedHammerRadius?: number;
   blessedHammerHitEnemies?: Enemy[];
-  /** A Molten Boulder rolls a fixed line and bulldozes monsters instead of tracking one. */
-  boulder?: boolean;
-  /** Monsters this boulder has hit, and the NextDelay left before it may hit them again. */
-  boulderHits?: { enemy: Enemy; cooldown: number }[];
-  /** Seconds until the roll drops its next Blaze patch. */
-  boulderTrailIn?: number;
-  /** Draws the boulder's fiery death blast instead of its rock sprite. */
-  moltenExplosion?: boolean;
+boulder?: boolean;
+boulderHits?: { enemy: Enemy; cooldown: number }[];
+boulderTrailIn?: number;
+moltenExplosion?: boolean;
   boneWall?: boolean;
   fireWallInsideEnemies?: Enemy[];
   wallNormalX?: number;
@@ -40415,29 +37683,21 @@ interface AttackProjectile {
   wallHalfLength?: number;
   wallHealth?: number;
   wallMaxHealth?: number;
-  /** Which side raised this bone wall: the hero's own barricades are never a target. */
-  wallOwner?: "player" | "enemy";
+wallOwner?: "player" | "enemy";
   ammoRemaining?: number;
   trapDamage?: number;
   shotCooldown?: number;
   radius: number;
   color: string;
   kind: "arrow" | "fire" | "lightning" | "cold" | "blade" | "bone" | "holy" | "claw" | "melee";
-  /** Draw only the imported DCC cel; no procedural trail, glow or fallback shape. */
-  sourceOnlyArt?: boolean;
-  /** Per-projectile multiplier for the imported missile art. */
-  artScale?: number;
-  /** A cosmetic puff (Bone Spear's sub-missile) that never moves or deals damage. */
-  cosmeticTrail?: boolean;
-  /** Seconds until the next spawned sub-missile puff. */
-  trailCooldown?: number;
+sourceOnlyArt?: boolean;
+artScale?: number;
+cosmeticTrail?: boolean;
+trailCooldown?: number;
   thrownWeapon?: ThrownWeaponKind;
-  /** A real weapon strike (bow shot, thrown weapon), so gear Knockback rides it. */
-  weaponStrike?: boolean;
-  /** A paladin weapon shot: the offensive auras' attack damage lands with it. */
-  carriesAuraAttack?: boolean;
-  /** A neighbour's cast replayed for its picture: it flies, but never strikes. */
-  coopVisual?: boolean;
+weaponStrike?: boolean;
+carriesAuraAttack?: boolean;
+coopVisual?: boolean;
 }
 interface BlazeFirePatch {
   x: number;
@@ -40455,10 +37715,8 @@ interface FirestormTrail {
   y: number;
   angle: number;
   seed: number;
-  /** 0 for the straight middle line, 1 for the two that weave around it. */
-  weave?: number;
-  /** How far this line runs before it dies out; rank lengthens it. */
-  length?: number;
+weave?: number;
+length?: number;
   traveled: number;
   dropRemaining: number;
   damagePerTick: number;
@@ -40498,11 +37756,9 @@ interface PlayerBlizzardEffect {
   shards: PlayerBlizzardShard[];
 }
 interface FallingRock {
-  /** Position relative to the shower, so Armageddon can follow the druid. */
-  offsetX: number;
+offsetX: number;
   offsetY: number;
-  /** Seconds into the shower before this rock hits the ground. */
-  delay: number;
+delay: number;
   fallArt: string;
   impactArt: string;
   hit: boolean;
@@ -40517,10 +37773,8 @@ interface RockShowerEffect {
   damagePerRock: number;
   seed: number;
   rocks: FallingRock[];
-  /** Armageddon travels with the caster; a volcano's vent stays put. */
-  followsPlayer: boolean;
-  /** Volcano re-lights the lava under the vent on this countdown. */
-  tickRemaining?: number;
+followsPlayer: boolean;
+tickRemaining?: number;
 }
 interface MephistoBlizzardEffect {
   source: Enemy;
@@ -40534,7 +37788,6 @@ interface MephistoBlizzardEffect {
   damagePerTick: number;
   seed: number;
 }
-/** One area's exported DS1 world: ground, depth-sorted walls and wall mask. */
 interface CampaignWorldAssets {
   ground: HTMLImageElement;
   walls?: HTMLImageElement;
@@ -40542,112 +37795,69 @@ interface CampaignWorldAssets {
   collision?: { width: number; height: number; blocked: Uint8Array; blocksSight?: boolean };
 }
 interface CampaignCollisionContext {
-  /** The wall footprint, plus its water layer when the map has one. */
-  mask: { width: number; height: number; blocked: Uint8Array; water?: Uint8Array };
+mask: { width: number; height: number; blocked: Uint8Array; water?: Uint8Array };
   geometry: { scale: number; width: number; height: number; left: number; top: number };
   wraps: boolean;
   clearance: number;
-  /** Treat the outside of the collision image as solid instead of open ground. */
-  edgeBlocks?: boolean;
-  /** Authored image-space polygons that block movement, such as water. */
-  waterPolygons?: readonly CampaignImagePolygon[];
-  /** Painted thresholds that stay walkable despite the generic wall footprint. */
-  passages?: { x0: number; y0: number; x1: number; y1: number }[];
-  /** Low ledges block movement but should not block arrows or monster sight. */
-  blocksSight?: boolean;
-  /** The walkable map diamond, in collision-image pixels; outside it is solid. */
-  bounds?: CampaignWorldDiamond;
+edgeBlocks?: boolean;
+waterPolygons?: readonly CampaignImagePolygon[];
+passages?: { x0: number; y0: number; x1: number; y1: number }[];
+blocksSight?: boolean;
+bounds?: CampaignWorldDiamond;
 }
 type CampaignImagePolygon = readonly (readonly [number, number])[];
 interface Enemy {
   kind: EnemyKind;
-  /**
-   * Roster id shared with the other heroes in the zone. The zone host assigns
-   * it; summons belong to the hero that raised them and never get one.
-   */
-  coopId?: number;
+coopId?: number;
   species: EnemySpecies;
-  /** Diablo's active Red Lightning channel. */
-  diabloChannelRemaining?: number;
-  /** Which way a ranged monster walks around a wall it ran into. */
-  pathSide?: 1 | -1;
-  /** Waypoints of the monster's current detour around scenery. */
-  detourPoints?: Array<{ x: number; y: number }>;
-  /** The target the detour was planned for, so a moving hero invalidates it. */
-  detourGoal?: { x: number; y: number };
-  /** Seconds left before a monster with no route may search again. */
-  detourRetry?: number;
-  /** Rotates Diablo through Red Lightning, Bone Prison and his fire spells. */
-  diabloSpellCycle?: number;
-  /** Alternates Cold Touch with ordinary claw swipes in melee. */
-  diabloMeleeCycle?: number;
-  /** No-damage four-limbed dash used to close distance. */
-  diabloChargeRemaining?: number;
+diabloChannelRemaining?: number;
+pathSide?: 1 | -1;
+detourPoints?: Array<{ x: number; y: number }>;
+detourGoal?: { x: number; y: number };
+detourRetry?: number;
+diabloSpellCycle?: number;
+diabloMeleeCycle?: number;
+diabloChargeRemaining?: number;
   diabloChargeCooldown?: number;
-  /** Rotates Baal through his full Act V spellbook. */
-  baalSpellCycle?: number;
-  /** Alternates Destructive Strike's fire and cold variants. */
-  baalStrikeCycle?: number;
-  /** Vile Effigy: a linked duplicate, not an independent boss. */
-  baalClone?: boolean;
+baalSpellCycle?: number;
+baalStrikeCycle?: number;
+baalClone?: boolean;
   baalOriginal?: Enemy;
-  /** Rotates Mephisto through his cold and lightning spellbook. */
-  mephistoSpellCycle?: number;
-  /** Rotates Nihlathak through Corpse Explosion, summons, frost, frenzy, Horror and Teleport. */
-  nihlathakSpellCycle?: number;
-  /** Prevents Nihlathak from blinking more than once every few seconds. */
-  nihlathakTeleportCooldown?: number;
-  /** One of Nihlathak's summoned Ice Spawn; not a normal kill or loot source. */
-  nihlathakMinion?: boolean;
-  /** Nihlathak's frenzy: doubled damage and 80% faster attacks. */
-  frenzyRemaining?: number;
-  /** Named summons such as Ice Spawn show this instead of their species label. */
-  customName?: string;
+mephistoSpellCycle?: number;
+nihlathakSpellCycle?: number;
+nihlathakTeleportCooldown?: number;
+nihlathakMinion?: boolean;
+frenzyRemaining?: number;
+customName?: string;
   campaignBoss?: boolean;
-  /** A named super unique such as Act V's Nihlathak, not the act boss. */
-  miniBoss?: boolean;
-  /** Lightning Enchanted: charged bolts spray from this monster when it is hit. */
-  lightningEnchanted?: boolean;
-  /** Run-clock second the next Lightning Enchanted volley is allowed. */
-  nextLightningBoltAt?: number;
-  /** Which D2 champion variation rolled when this monster spawned. */
-  championType?: ChampionType;
-  /** Canvas filter that gives this champion its random/unique palette. */
-  championTint?: string;
-  /** Monster level after the champion +2 level bonus. */
-  championLevel?: number;
+miniBoss?: boolean;
+lightningEnchanted?: boolean;
+nextLightningBoltAt?: number;
+championType?: ChampionType;
+championTint?: string;
+championLevel?: number;
   summonType?: "skeleton" | "golem" | "druid" | "hydra";
   summonSkill?: string;
-  /** A Hydra cast owns three heads; this id ties them into one cluster. */
-  hydraGroup?: number;
+hydraGroup?: number;
   hydraHead?: 1 | 2 | 3;
   hydraRemaining?: number;
   hydraStartup?: number;
   hydraVolleysFired?: number;
   hydraVolleyCooldown?: number;
-  /** Targetable stand-in for a Sand Maggot egg; it never acts or yields loot. */
-  eggProxy?: boolean;
-  /** The elemental palette and damage of a raised Skeletal Mage. */
-  summonElement?: SkeletalMageElement;
+eggProxy?: boolean;
+summonElement?: SkeletalMageElement;
   summonAttackCooldown?: number;
-  /** Frames of AI Delay left before this servant decides on its next action. */
-  summonAiDelayRemaining?: number;
-  /** The monster this servant has locked onto until it dies or breaks leash. */
-  summonLockedTarget?: Enemy;
-  /** Seconds before this servant's next skill cast, and how many she has thrown. */
-  summonSkillCooldown?: number;
+summonAiDelayRemaining?: number;
+summonLockedTarget?: Enemy;
+summonSkillCooldown?: number;
   summonSkillCasts?: number;
-  /** Raven pecks left before it flies off; the guidebook's Hits column. */
-  summonHitsRemaining?: number;
-  /** Stable spot in the pack, so a death does not shuffle everyone's target. */
-  summonSlot?: number;
+summonHitsRemaining?: number;
+summonSlot?: number;
   spriteFrame: number;
   animationState?: "idle" | "move" | "attack";
   attackAnimationTime?: number;
-  /** Per-attack duration, so long spit/burrow clips play at the right speed. */
-  attackDuration?: number;
-  /** Animation block in a stacked atlas (Sand Maggot: bite, spit, burrow). */
-  spriteBlock?: number;
+attackDuration?: number;
+spriteBlock?: number;
   facingX?: number;
   facingY?: number;
   x: number;
@@ -40659,8 +37869,7 @@ interface Enemy {
   dmg: number;
   cd?: number;
   hatchCooldown?: number;
-  /** Sand Maggot burrow and egg-laying timers. */
-  burrowRemaining?: number;
+burrowRemaining?: number;
   burrowCooldown?: number;
   burrowTargetX?: number;
   burrowTargetY?: number;
@@ -40668,84 +37877,52 @@ interface Enemy {
   curseName?: NecromancerCurseName;
   curseRemaining?: number;
   stunRemaining?: number;
-  /** D2's awareness flag: false until the monster is roused by a nearby unit. */
-  awake?: boolean;
-  /** Seconds left in a damage-forced Hit Recovery, and the NextDelay deadline. */
-  hitRecoveryRemaining?: number;
+  /** Seconds left of the original knockback burst drawn over a shoved body. */
+  knockbackRemaining?: number;
+awake?: boolean;
+hitRecoveryRemaining?: number;
   nextDelayUntil?: number;
-  /** Seconds of Howl-induced fear remaining; the monster flees from the hero. */
-  fearRemaining?: number;
-  /** A planted decoy takes the blows but never moves or attacks. */
-  summonStationary?: boolean;
-  /** Decoy and timed servants disappear when this runs out. */
-  summonExpireSeconds?: number;
-  /** Converted by the paladin's Conversion: it fights its own kind. */
-  convertedRemaining?: number;
-  /** Inner Sight: its Defense is lowered for the spell's duration. */
-  innerSightRemaining?: number;
+fearRemaining?: number;
+summonStationary?: boolean;
+summonExpireSeconds?: number;
+convertedRemaining?: number;
+innerSightRemaining?: number;
   innerSightDefense?: number;
-  /** Slow Missiles: the slow overlay stays over this monster while it runs. */
-  slowMissilesRemaining?: number;
-  /** Cloak of Shadows: shrouded monsters only swing at what is in reach. */
-  cloakOfShadowsRemaining?: number;
-  /** Bone Prison pins its captives while the cage stands. */
-  bonePrisonRemaining?: number;
-  /** Poison's remaining seconds, its damage a second, and its next tick. */
-  poisonRemaining?: number;
+slowMissilesRemaining?: number;
+cloakOfShadowsRemaining?: number;
+bonePrisonRemaining?: number;
+poisonRemaining?: number;
   poisonDps?: number;
   poisonTickRemaining?: number;
-  /** Seconds until a pinned monster's next blow at its bone cage. */
-  cageStrikeCooldown?: number;
-  /** Shadow Master's resistance to every element. */
-  summonResistPercent?: number;
-  /** Clay Golem's slow, the Iron Golem's thorns and defense, the Fire Golem's gifts. */
-  summonSlowPercent?: number;
+cageStrikeCooldown?: number;
+summonResistPercent?: number;
+summonSlowPercent?: number;
   summonThornsPercent?: number;
   summonDefense?: number;
-  /** Spirit Wolf's passive on the wolves and the bear: critical weight and avoid. */
-  summonAttackRatingPercent?: number;
+summonAttackRatingPercent?: number;
   summonDefensePercent?: number;
   summonFireAbsorbPercent?: number;
   summonHolyFireDamage?: number;
   summonHolyFireRadius?: number;
   summonAuraCooldown?: number;
-  /** Blood Golem: percent of the damage it deals that comes back as life. */
-  summonLifeStealPercent?: number;
-  /** Raised skeletons that rolled a shield on the way up. */
-  summonShield?: boolean;
-  /** Seconds of Slows Target left on a monster struck by the Clay Golem. */
-  golemSlowRemaining?: number;
+summonLifeStealPercent?: number;
+summonShield?: boolean;
+golemSlowRemaining?: number;
   golemSlowPercent?: number;
   conversionAttackTimer?: number;
-  /** Stable reaction assigned when Leap starts: hold position or give chase. */
-  leapReaction?: "chase" | "wait";
-  /** Short hesitation before a chasing monster starts following the leap. */
-  leapReactionDelay?: number;
-  /** Seconds of the short lightning hit flash from Static Field. */
-  staticFieldRemaining?: number;
-  /** Current paladin aura-hit overlay and the seconds left before it fades. */
-  paladinAuraHit?: keyof typeof D2_PALADIN_AURA_HIT_ART;
+leapReaction?: "chase" | "wait";
+leapReactionDelay?: number;
+staticFieldRemaining?: number;
+paladinAuraHit?: keyof typeof D2_PALADIN_AURA_HIT_ART;
   paladinAuraHitRemaining?: number;
-  /** Seconds of cold slow remaining; while set the sprite is tinted blue. */
-  coldRemaining?: number;
-  /** Grim Ward's slow and its damage-taken bonus, refreshed while inside. */
-  wardSlowRemaining?: number;
+coldRemaining?: number;
+wardSlowRemaining?: number;
   wardSlowPercent?: number;
   wardVulnerableRemaining?: number;
-  /** Seconds of Ice Blast's full freeze; the monster cannot act or animate. */
-  freezeRemaining?: number;
-  /** Pandemonium monsters ignore these damage types entirely. */
-  immunities?: EnemyDamageType[];
-  /** Base resistances before any aura or curse lowers them. */
-  resistances?: EnemyResistances;
+freezeRemaining?: number;
+immunities?: EnemyDamageType[];
+resistances?: EnemyResistances;
 }
-/**
- * D2's own strength, dexterity and level requirements for an item's base,
- * straight from weapons.txt and armor.txt. They replace whatever a hand-written
- * base row claimed, so a Great Helm really asks for 63 Strength and a War Pike
- * for 165 Strength, 106 Dexterity and level 66. A base with no gate loses the
- * old guess instead of keeping a requirement the game never had.
- */
 function withBaseRequirements<T extends D2InventoryItem>(item: T): T {
   const requirements = d2BaseRequirements(item.baseName ?? item.name);
   if (!requirements) return item;
@@ -40757,37 +37934,31 @@ function withBaseRequirements<T extends D2InventoryItem>(item: T): T {
   const requiredLevel = item.requiredLevel ?? (requirements.level || undefined);
   return { ...item, stats, ...(requiredLevel ? { requiredLevel } : {}) };
 }
-/** Necromancer spells that spend a body the player has to right-click. */
 const CORPSE_SKILLS = new Set(["Raise Skeleton", "Skeletal Mage", "Corpse Explosion"]);
-/** How close a right-click has to land to a body to spend it. */
 const CORPSE_CLICK_RADIUS = 40;
-/** How long Redemption's spiral keeps rising out of a redeemed body. */
 const REDEMPTION_OVERLAY_SECONDS = 0.8;
+/** The knockback burst's own length: the overlay's cels at the rate it plays. */
+const KNOCKBACK_OVERLAY_SECONDS =
+  D2_COMBAT_EFFECT_ART.knockback.columns / D2_COMBAT_EFFECT_ART.knockback.frameRate;
 interface Corpse {
   x: number;
   y: number;
-  /** Full life of the monster that died here; Corpse Explosion draws from it. */
-  maxHp: number;
+maxHp: number;
   life: number;
   seed: number;
-  /** What fell here, so its own death clip can play on the ground. */
-  species?: EnemySpecies;
+species?: EnemySpecies;
   facingX?: number;
   facingY?: number;
-  /** The palette wash the living monster was drawn with. */
-  tint?: string;
-  /** On-screen body height when it fell, so the corpse matches its monster. */
-  height?: number;
-  /** False for a servant's body, which Corpse Explosion may not spend. */
-  explodable?: boolean;
+tint?: string;
+height?: number;
+explodable?: boolean;
 }
 interface MaggotEgg {
   x: number;
   y: number;
   age: number;
   hatchRemaining: number;
-  /** Enemy-array stand-in so every player attack can target the egg. */
-  proxy: Enemy;
+proxy: Enemy;
 }
 interface Chest {
   x: number;
@@ -40795,53 +37966,39 @@ interface Chest {
   bob: number;
   open: boolean;
   life: number;
-  /** Seconds until the boot lands; only present while the kick is in flight. */
-  kickRemaining?: number;
+kickRemaining?: number;
 }
-/** The three D2 belt potions this port ships. */
 type BeltPotionKind = "health" | "mana" | "rejuvenation";
 interface CoopPlayerView {
   connectionId: string;
   name: string;
   classId: string;
   level: number;
-  /** That hero's spot read into this client's own scrolling window. */
-  x: number;
+x: number;
   y: number;
-  /**
-   * The hero's smoothed spot in the shared world. `x`/`y` are only this point
-   * read into the current window, so they are recomputed whenever the window
-   * moves instead of being cached from the last report.
-   */
-  worldX: number;
+worldX: number;
   worldY: number;
   facingX: number;
   facingY: number;
   hpFraction: number;
   animation: string;
-  /** The hero's worn gear, as JSON, so their model can be dressed. */
-  look?: string;
-  /** Local clock of the last report, so a closed tab stops being drawn. */
-  seenAt: number;
+look?: string;
+seenAt: number;
 }
 interface RemoteHero {
   connectionId: string;
   classId: string;
-  /** Fingerprint of the gear this body wears, not the raw payload it came from. */
-  look: string;
+look: string;
   group: THREE.Group;
   rig: CharacterRig;
   time: number;
   walkPhase: number;
   walk: number;
-  /** The neighbour's own last world spot, which drives the walk clip. */
-  lastWorldX: number;
+lastWorldX: number;
   lastWorldY: number;
   yaw: number;
-  /** True while a replacement body is being built behind the standing one. */
-  repainting: boolean;
+repainting: boolean;
 }
-/** The four worn pieces a neighbour's look payload can describe. */
 interface CoopLookItems {
   weapon: D2InventoryItem | null;
   helmet: D2InventoryItem | null;
@@ -40855,12 +38012,10 @@ interface PotionDrop {
   bob: number;
   life: number;
   pickupDelay: number;
-  /** Seconds left of the drop-in fall; absent on older saves. */
-  landing?: number;
+landing?: number;
   notifiedFull: boolean;
   collected: boolean;
-  /** Shared id while this flask lies on the co-op floor; the host assigns it. */
-  coopId?: string;
+coopId?: string;
 }
 interface BeltDrag {
   pointerId: number;
@@ -40877,8 +38032,7 @@ interface GoldDrop {
   bob: number;
   life: number;
   pickupDelay: number;
-  /** Shared id while this pile lies on the co-op floor; the host assigns it. */
-  coopId?: string;
+coopId?: string;
 }
 interface ItemDrop {
   x: number;
@@ -40896,26 +38050,15 @@ interface FloatingText {
   color: string;
   life: number;
 }
-/** A gem or jewel set into one of an item's sockets. */
 interface D2SocketedContent {
   name: string;
-  /** Inventory cel of the socketable, kept for the socket rows in the tooltip. */
-  art: string;
-  /** What it grants in this host, worded from the gem table / jewel affixes. */
-  lines: string[];
+art: string;
+lines: string[];
 }
 interface D2SocketHole {
-  /** Centre of the hole, as a percentage of the item's slot box. */
-  left: number;
+left: number;
   top: number;
 }
-/**
- * Where the sockets sit on a socketable's inventory art, by socket count. These
- * are the wide two-column layouts D2 punches across a shield or body armour.
- * The holes themselves are one fixed size in CSS (`--d2s-socket-hole`), so a
- * hole is the same size on a kite shield as on a dagger; only the centres are
- * laid out here.
- */
 const SOCKET_HOLE_LAYOUTS: D2SocketHole[][] = [
   [],
   [{ left: 50, top: 50 }],
@@ -40934,12 +38077,6 @@ const SOCKET_HOLE_LAYOUTS: D2SocketHole[][] = [
     { left: 32, top: 67 }, { left: 50, top: 67 }, { left: 68, top: 67 },
   ],
 ];
-/**
- * The same holes down a one-cell-wide base - daggers, dirks, staves, wands.
- * A row of holes has no room in a single column, so they run down the item's
- * long axis instead: centred on its width and spread along its full height, so
- * a 1x2 or 1x3 base uses the whole box rather than a squeezed sliver.
- */
 const SOCKET_HOLE_COLUMN_LAYOUTS: D2SocketHole[][] = [
   [],
   [{ left: 50, top: 50 }],
@@ -40966,19 +38103,15 @@ interface D2InventoryItem {
   slot: "weapon" | "armor" | "charm" | "belt";
   equipmentType?: EquipmentType;
   restrictedClass?: D2ClassId;
-  /** Explicit fallback for legacy/custom items; known D2 bases resolve in d2-item-footprints.ts. */
-  width?: number;
+width?: number;
   height?: number;
   beltQuality?: BeltQuality;
   requiredLevel?: number;
   setName?: string;
   sockets?: number;
-  /** Set once this base's sockets spell a completed runeword. */
-  runeword?: string;
-  /** Inventory cel for socketables that roll art of their own (jewels). */
-  art?: string;
-  /** Contents of the filled sockets, in the order they were set. */
-  socketed?: D2SocketedContent[];
+runeword?: string;
+art?: string;
+socketed?: D2SocketedContent[];
   procs?: D2ItemProc[];
   desc: string;
   stats?: D2ItemStats;
