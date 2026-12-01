@@ -56,17 +56,29 @@ def band_rows(band: int, rows_per_block: int) -> range:
     return range(start, start + rows_per_block)
 
 
-def row_alpha(sheet: Image.Image, row: int, cell_width: int, cell_height: int) -> Image.Image:
-    return sheet.crop((0, row * cell_height, cell_width * (sheet.width // cell_width),
-                       (row + 1) * cell_height)).getchannel("A")
-
-
 def content_box(cel: Image.Image) -> tuple[int, int, int, int] | None:
     return cel.getchannel("A").getbbox()
 
 
 def row_bbox(sheet: Image.Image, row: int, cell_width: int, cell_height: int) -> tuple[int, int, int, int] | None:
-    return row_alpha(sheet, row, cell_width, cell_height).getbbox()
+    """Union of one row's cel content, measured inside each cell.
+
+    The row spans every column of the sheet, so a bbox of the whole strip reports
+    coordinates up to the sheet width; its centre then fell far outside the cell
+    and every normalised cel was clamped against the right edge of its cell.
+    """
+    columns = sheet.width // cell_width
+    boxes = []
+    for column in range(columns):
+        box = content_box(sheet.crop((
+            column * cell_width, row * cell_height,
+            (column + 1) * cell_width, (row + 1) * cell_height)))
+        if box:
+            boxes.append(box)
+    if not boxes:
+        return None
+    return (min(box[0] for box in boxes), min(box[1] for box in boxes),
+            max(box[2] for box in boxes), max(box[3] for box in boxes))
 
 
 def formatted(values: list[int]) -> str:

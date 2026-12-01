@@ -50,6 +50,18 @@
   background: linear-gradient(90deg, #b8452c, #e0b463);
   transition: transform 140ms linear;
 }
+/* Phones and tablets: the art is a square cel, so on a portrait screen 72vh is
+   wider than the glass and the gate spills off both sides. Fit it to the shorter
+   side of the viewport instead, with a gutter, and keep the bar close. */
+@media (any-pointer: coarse) {
+  .d2s-loading-screen {
+    padding: 12px;
+  }
+  .d2s-loading-cel {
+    width: min(100%, calc(100dvh - 96px), 700px);
+    gap: 10px;
+  }
+}
 .d2s-in-menu {
   width: 100%;
   max-width: none;
@@ -1954,6 +1966,37 @@
 .d2s-mobile-attack.unaffordable .d2s-skill-art,
 .d2s-mobile-attack.unaffordable .d2s-skill-overlay,
 .d2s-mobile-attack.unaffordable .d2s-skill-icon { filter: grayscale(0.55) brightness(0.75); }
+/* Appears between the attack buttons only while the hero stands on a door. */
+.d2s-mobile-interact {
+  align-self: center;
+  min-width: 96px;
+  max-width: 132px;
+  height: 44px;
+  padding: 0 12px;
+  color: #ffe9b6;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  text-align: center;
+  white-space: nowrap;
+  border: 3px ridge #b78de0;
+  border-radius: 22px;
+  background: radial-gradient(circle at 40% 20%, #4a3a78, #191333 62%, #08090b);
+  box-shadow: inset 0 0 10px #000, 0 3px 9px #000c, 0 0 16px #8c5cff77;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.d2s-mobile-interact.waypoint {
+  border-color: #7fb0d8;
+  background: radial-gradient(circle at 40% 20%, #2c5570, #0f1a22 62%, #08090b);
+  box-shadow: inset 0 0 10px #000, 0 3px 9px #000c, 0 0 16px #62c6ff66;
+}
+.d2s-mobile-interact:active,
+.d2s-mobile-interact:focus-visible { border-color: #ffe9b6; outline: 1px solid #ffe9b6; }
 @media (max-width: 620px) {
   .d2s-mobile-attacks {
     right: 10px;
@@ -1964,6 +2007,7 @@
   .d2s-mobile-attack .d2s-skill-art { width: 40px; height: 40px; }
   .d2s-mobile-attack .d2s-skill-overlay { width: 38px; height: 38px; }
   .d2s-mobile-attack .d2s-skill-icon { font-size: 26px; }
+  .d2s-mobile-interact { min-width: 82px; max-width: 108px; height: 38px; font-size: 10px; }
 }
 .d2s-skill-slot {
   position: relative;

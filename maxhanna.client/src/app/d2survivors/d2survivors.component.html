@@ -372,6 +372,11 @@
           </ng-container>
           <span *ngIf="basicAttackSpell" class="d2s-skill-cooldown" [style.transform]="'scaleY(' + (1 - basicAttackSlotCastProgress) + ') '" aria-hidden="true"></span>
         </button>
+        <button type="button" class="d2s-mobile-interact" *ngIf="mobileInteractAction as action"
+          [class.waypoint]="action.tone === 'waypoint'"
+          [attr.aria-label]="action.aria"
+          [attr.title]="action.aria"
+          (click)="onMobileInteract()">{{ action.label }}</button>
         <button type="button" class="d2s-mobile-attack secondary-skill"
           [class.unaffordable]="!!secondaryAttackSpell && !skillIsAffordable(secondaryAttackSpell)"
           [attr.aria-label]="'Right attack: ' + secondaryAttackSlotSkill + '. Casts at the closest monster in front.'"

@@ -32,6 +32,7 @@ import { BONE_WALL_ART } from "./d2-bone-wall.generated";
 import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
 import { THUNDER_STORM_ART } from "./d2-thunderstorm.generated";
+import { THUNDER_STORM_BOLT_ART } from "./d2-thunderstorm-bolt.generated";
 import { HYDRA_ART } from "./d2-hydra.generated";
 import { INFERNO_ART } from "./d2-inferno.generated";
 import { POISON_CLOUD_ART } from "./d2-poison-cloud.generated";
@@ -438,6 +439,8 @@ interface MiniBossSchedule {
   species: EnemySpecies;
 name?: string;
 lightningEnchanted?: boolean;
+/** The area's portal waits for this super unique to die. */
+blocksAreaExit?: boolean;
 time: number;
   announcement: string;
   color: string;
@@ -464,6 +467,18 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
       radius: 24,
       speed: 92,
       lightningEnchanted: true,
+    },
+    "Sewers": {
+      name: "Radament",
+      species: "radament",
+      time: 16,
+      announcement: "RADAMENT RISES FROM THE SEWERS",
+      color: "#ffd28a",
+      health: 260,
+      damage: 8,
+      radius: 26,
+      speed: 58,
+      blocksAreaExit: true,
     },
   },
 };
@@ -847,10 +862,6 @@ const THUNDER_STORM_BOLT_SECONDS = 0.5;
 // The strike is the game's crooked strand: a column of the original vertical
 // lightning pieces threaded from the sky down to the victim. 300 px is the
 // column's height, not the size of one cel, so the strand stays thin.
-const THUNDER_STORM_STRAND_ART = "d2-lightningpiecevert";
-const THUNDER_STORM_STRAND_HEIGHT = 300;
-const THUNDER_STORM_STRAND_SEGMENTS = 18;
-const THUNDER_STORM_STRAND_WOBBLE = 9;
 const THUNDER_STORM_RECAST_SECONDS = 2.5;
 const HYDRA_LIMIT = 6;
 const HYDRA_DURATION_SECONDS = 10;
@@ -1129,6 +1140,7 @@ const DEMON_SPECIES = new Set<EnemySpecies>([
 ]);
 const UNDEAD_SPECIES = new Set<EnemySpecies>([
   "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "nihlathak",
+  "radament",
 ]);
 const HOWL_RADIUS = 205;
 const HOWL_BASE_FEAR_SECONDS = 2.4;
@@ -2275,6 +2287,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   regurgitator: "assets/d2survivors/enemies/animated/regurgitator.png?v=2",
   salamander: "assets/d2survivors/enemies/animated/salamander.png?v=4",
   siegeBeast: "assets/d2survivors/enemies/animated/siege-beast.png?v=3",
+  radament: "assets/d2survivors/enemies/animated/radament.png?v=1",
   deathMauler: "assets/d2survivors/enemies/animated/death-mauler.png?v=2",
   wendigo: "assets/d2survivors/enemies/animated/wendigo.png?v=2",
   andariel: "assets/d2survivors/enemies/animated/andariel.png?v=3",
@@ -2323,6 +2336,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   painWorm: { columns: 9, rows: 32, animated: true },
   regurgitator: { columns: 16, rows: 32, animated: true },
   salamander: { columns: 16, rows: 32, animated: true }, siegeBeast: { columns: 18, rows: 32, animated: true },
+  radament: { columns: 18, rows: 32, animated: true },
   deathMauler: { columns: 12, rows: 16, animated: true }, wendigo: { columns: 12, rows: 16, animated: true },
   andariel: { columns: 12, rows: 16, animated: true }, duriel: { columns: 16, rows: 32, animated: true },
   mephisto: { columns: 18, rows: 32, animated: true },
@@ -2339,7 +2353,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   hydra3: { columns: HYDRA_ART.hydra3.columns, rows: HYDRA_ART.hydra3.rows, animated: true },
 };
 export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
-  "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "balrog", "vileChild", "vileMother", "bloodLord", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal", "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
+  "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "balrog", "vileChild", "vileMother", "bloodLord", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "radament", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal", "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
 ]);
 const PALADIN_AURA_SKILLS = new Set([
   "Might", "Holy Fire", "Holy Freeze", "Holy Shock", "Concentration", "Fanaticism", "Conviction", "Thorns",
@@ -2647,6 +2661,7 @@ const ENEMY_SPRITE_CELLS: Record<EnemySpecies, { width: number; height: number }
   blunderbore: { width: 85, height: 117 }, nihlathak: { width: 128, height: 128 },
   shadowWarrior: { width: 156, height: 164 }, shadowMaster: { width: 156, height: 164 },
   painWorm: { width: 120, height: 120 }, regurgitator: { width: 128, height: 128 }, salamander: { width: 128, height: 128 }, siegeBeast: { width: 144, height: 144 },
+  radament: { width: 128, height: 128 },
   wendigo: { width: 161, height: 100 }, andariel: { width: 240, height: 260 }, duriel: { width: 256, height: 240 },
   mephisto: { width: 307, height: 309 }, diablo: { width: 192, height: 182 }, baalsMinion: { width: 115, height: 100 },
   baal: { width: 230, height: 220 },
@@ -3293,6 +3308,8 @@ private novaRingHits: Array<{
   private thunderStormStrikeTimer = 0;
   private readonly thunderStormAuraImage = new Image();
   private thunderStormAuraRequested = false;
+  private readonly thunderStormBoltImage = new Image();
+  private thunderStormBoltRequested = false;
   private boneArmorRemaining = 0;
   private boneArmorAbsorptionRemaining = 0;
   private cycloneArmorRemaining = 0;
@@ -3425,6 +3442,7 @@ baalVictory: { name: string; title: string; difficulty: string; unlocked: string
   actBossSpawned = false;
   miniBossSpawned = false;
 private areaSuperUniquesSpawned = new Set<string>();
+private areaExitBlockHints = new Set<string>();
   private uberTristramStatsScaled = false;
   modelLoadError = false;
   @ViewChild("classPreviewCanvas") private classPreviewCanvasRef?: ElementRef<HTMLCanvasElement>;
@@ -4634,6 +4652,7 @@ private enterActWaypoint(act: number): void {
     this.zonePortalOpen = false;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
+    this.areaExitBlockHints.clear();
     this.campaignBossKills = 0;
     this.enemies = [];
     this.chests = [];
@@ -4731,11 +4750,39 @@ private campaignAreaSeconds(): number {
     const areas = this.currentActDetails.areas ?? [];
     return bossArrivalTime / Math.max(1, areas.length);
   }
+  /** True while the area's super unique still has to die for the portal. */
+  private areaExitBlocked(): boolean {
+    const gate = AREA_SUPER_UNIQUES[this.currentAct]?.[this.currentArea.name];
+    if (!gate?.blocksAreaExit) return false;
+    if (!this.areaSuperUniquesSpawned.has(this.currentArea.name)) return true;
+    return this.enemies.some((enemy) => enemy.species === gate.species && enemy.hp > 0);
+  }
+  private announceAreaExitBlocked(): void {
+    const area = this.currentArea.name;
+    if (this.areaExitBlockHints.has(area)) return;
+    this.areaExitBlockHints.add(area);
+    const gate = AREA_SUPER_UNIQUES[this.currentAct]?.[area];
+    this.floatingTexts.push({
+      x: this.playerX,
+      y: this.playerY - 48,
+      text: `${(gate?.name ?? "THE AREA'S GUARDIAN").toUpperCase()} MUST FALL BEFORE THE WAY OPENS`,
+      color: gate?.color ?? "#ffd28a",
+      life: 3,
+    });
+  }
   private updateCampaignArea(): void {
     const areas = this.currentActDetails.areas;
     if (!areas?.length || this.actTransitionReady || this.campaignVictory) return;
     if (this.zonePortalOpen) return;
     if (this.actBossSpawned && this.pendingCampaignAreaIndex === null) return;
+    if (this.areaExitBlocked()) {
+      // Radament holds the Sewers' way out. Park the clock at the last second of
+      // the area so the portal opens onto the next zone as soon as he falls,
+      // instead of skipping ahead to wherever the clock had run meanwhile.
+      this.actTime = Math.min(this.actTime, (this.currentAreaIndex + 1) * this.campaignAreaSeconds());
+      this.announceAreaExitBlocked();
+      return;
+    }
     if (this.campaignWaypointTravelPending) {
       // A waypoint landing is still on its way: the clock waits at the
       // destination the click chose instead of reading the old tick and opening
@@ -10862,6 +10909,39 @@ private clickedPortalPoint(event: PointerEvent): { x: number; y: number; tone: "
   private enterPortal(tone: "act" | "zone"): void {
     if (tone === "act") this.advanceAct();
     else this.crossZonePortal();
+  }
+  /**
+   * The touch action button: a finger has no cursor to aim a portal frame or a
+   * waypoint stone with, so standing on one raises a button that does what the
+   * click would. It reports the door the hero is inside, nearest first.
+   */
+  get mobileInteractAction(): { label: string; aria: string; tone: "act" | "zone" | "waypoint" } | null {
+    if (!this.mobileSkillButtonsEnabled || !this.runActive || this.activeTab !== "run") return null;
+    if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.waypointPanelOpen) return null;
+    if (this.campaignVictory || !this.currentArea) return null;
+    if (this.actPortalOpen && this.portalWithinReach(this.actPortalX, this.actPortalY)) {
+      return { label: "ENTER PORTAL", aria: "Enter the red portal to the next act", tone: "act" };
+    }
+    if (this.zonePortalOpen && this.portalWithinReach(this.zonePortalX, this.zonePortalY)) {
+      return { label: "ENTER PORTAL", aria: "Enter the blue portal to the next area", tone: "zone" };
+    }
+    const stone = this.currentWaypointPoint();
+    if (stone && this.currentWaypointLabel
+      && Math.hypot(stone.x - this.playerX, stone.y - this.playerY) <= WAYPOINT_INTERACT_REACH) {
+      return this.waypointDiscovered()
+        ? { label: "WAYPOINT", aria: "Open the waypoint to travel between areas", tone: "waypoint" }
+        : { label: "DISCOVER", aria: "Touch the waypoint to light it", tone: "waypoint" };
+    }
+    return null;
+  }
+  onMobileInteract(): void {
+    const action = this.mobileInteractAction;
+    if (!action) return;
+    if (action.tone === "waypoint") {
+      this.interactWithWaypoint();
+      return;
+    }
+    this.enterPortal(action.tone);
   }
 get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string; source: GoldDrop | PotionDrop | ItemDrop }> {
     if (this.menuOwnsScreen) return [];
@@ -19776,6 +19856,7 @@ private startActiveCharacter(): void {
     this.actBossSpawned = false;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
+    this.areaExitBlockHints.clear();
     this.currentAreaIndex = 0;
     this.lightActTownWaypoint();
     this.campaignBossKills = 0;
@@ -27196,8 +27277,21 @@ private drawLightningNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisual
   private async preloadThunderStormAura(): Promise<void> {
     try {
       await this.ensureThunderStormAuraImage().decode();
+      await this.ensureThunderStormBoltImage().decode();
     } catch {
     }
+  }
+  private ensureThunderStormBoltImage(): HTMLImageElement {
+    if (!this.thunderStormBoltRequested) {
+      this.thunderStormBoltRequested = true;
+      this.thunderStormBoltImage.decoding = "async";
+      this.thunderStormBoltImage.onload = () => {
+        if (this.activeTab === "run") this.drawSkillVisualEffects();
+      };
+      this.thunderStormBoltImage.onerror = () => console.warn("Could not load the Thunder Storm bolt art.");
+      this.thunderStormBoltImage.src = THUNDER_STORM_BOLT_ART.path;
+    }
+    return this.thunderStormBoltImage;
   }
   private ensureThunderStormAuraImage(): HTMLImageElement {
     if (!this.thunderStormAuraRequested) {
@@ -29975,32 +30069,33 @@ private drawThunderStormAura(ctx: CanvasRenderingContext2D): void {
   }
 private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     if (!this.thunderStormStrikes.length) return;
-    const scale = this.projectionDpr || 1;
-    const segmentHeight = THUNDER_STORM_STRAND_HEIGHT * this.worldZoom * scale / THUNDER_STORM_STRAND_SEGMENTS;
+    const art = THUNDER_STORM_BOLT_ART;
+    const image = this.ensureThunderStormBoltImage();
+    if (!image.complete || image.naturalWidth === 0) return;
+    const scale = art.scale * (this.projectionDpr || 1) * this.worldZoom;
     for (const strike of this.thunderStormStrikes) {
       const point = this.projectArenaPoint(strike.x, strike.y);
-      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
+      // The cel hangs its bolt from well above the target, so most of it can be
+      // off the top of the screen while the foot of the column still lands.
+      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN * 2)) continue;
       const fade = Math.max(0, Math.min(1, 1 - strike.age / THUNDER_STORM_BOLT_SECONDS));
       if (fade <= 0.01) continue;
-      // Thread the pieces from the victim upward, offsetting each one so the
-      // column zig-zags like a bolt instead of standing perfectly straight.
-      const phase = strike.x * 0.08 + strike.y * 0.03;
-      for (let index = 0; index < THUNDER_STORM_STRAND_SEGMENTS; index += 1) {
-        const wobble = Math.sin(phase + index * 1.9) * THUNDER_STORM_STRAND_WOBBLE * scale;
-        this.drawImportedMissileFrame(
-          ctx,
-          THUNDER_STORM_STRAND_ART,
-          strike.age + index * 0.04,
-          point.x + wobble,
-          point.y + 3 * scale - segmentHeight * index,
-          // Overlap the cels so the column reads as one crackling strand rather
-          // than a string of beads, while each cel stays ~17 px wide.
-          segmentHeight * 1.7,
-          0,
-          fade * 0.95,
-          "bottom",
-        );
-      }
+      // missiles.txt's `thunderstorm1` row: LightningboltBig, eight cels at 16
+      // frames a second, drawn once per strike on the target's feet.
+      const frame = Math.min(art.columns - 1, Math.max(0, Math.floor(strike.age * art.frameRate)));
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = fade * 0.95;
+      ctx.drawImage(
+        image,
+        frame * art.cell, 0, art.cell, art.cell,
+        point.x - art.originX * scale,
+        point.y - art.originY * scale,
+        art.cell * scale,
+        art.cell * scale,
+      );
+      ctx.restore();
     }
   }
   private updateThunderStorm(seconds: number): void {
@@ -30103,9 +30198,9 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     );
     ctx.restore();
   }
-  // overlay.txt flashes one energyshieldhit direction per absorbed blow: row 0
-  // cracks on the hero's right and the rows run clockwise, so the row follows
-  // the angle the blow came from. A blow with no attacker keeps the last row.
+  // overlay.txt flashes one energyshieldhit facing per absorbed blow, so the
+  // row follows the angle the blow came from, clockwise from the hero's right.
+  // A blow with no attacker keeps the last row.
   private flashEnergyShieldHit(attacker?: Enemy): void {
     const rows = ENERGY_SHIELD_HIT_ART.rows;
     if (attacker) {
@@ -31472,6 +31567,9 @@ private populateAreaGarrison(): void {
   }
 private resetAreaGarrison(): void {
     this.enemies = this.enemies.filter((enemy) => !!enemy.summonType);
+    // The dead lie where they fell: leaving an area takes its bodies with it, so
+    // a waypoint or portal landing never opens onto the last area's corpses.
+    this.corpses.length = 0;
     this.spawnAcc = 0;
     if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
   }
@@ -31670,6 +31768,7 @@ private stopHeroVoice(): void {
     this.actBossSpawned = false;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
+    this.areaExitBlockHints.clear();
     this.currentAreaIndex = 0;
     this.lightActTownWaypoint();
     this.campaignBossKills = 0;
@@ -33220,6 +33319,7 @@ private respawnInActTown(): boolean {
     this.actBossSpawned = false;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
+    this.areaExitBlockHints.clear();
     this.pendingCampaignAreaIndex = null;
     this.actTransitionReady = false;
     this.actPortalOpen = false;
@@ -35506,7 +35606,7 @@ private spellMissileKind(skill: string): AttackProjectile["kind"] {
       sandMaggot: "Sand Maggot", sandMaggotQueen: "Sand Maggot Queen", sandMaggotYoung: "Sand Maggot Young", maggotEgg: "Sand Maggot Egg", scarab: "Sand Scarab", spiderDemon: "Spider Demon", spikeFiend: "Spike Fiend", leaper: "Leaper", blunderbore: "Blunderbore", fetish: "Fetish", boneFetish: "Bone Fetish", fetishShaman: "Fetish Shaman",
       council: "Council Member", balrog: "Balrog", vileChild: "Vile Child", vileMother: "Vile Mother",
       bloodLord: "Blood Lord", minotaur: "Minotaur", deathMauler: "Death Mauler", wendigo: "Wendigo",
-      nihlathak: "Nihlathak", painWorm: "Pain Worm", regurgitator: "Regurgitator", salamander: "Salamander", siegeBeast: "Siege Beast", andariel: "Andariel", duriel: "Duriel", mephisto: "Mephisto", diablo: "Diablo",
+      nihlathak: "Nihlathak", painWorm: "Pain Worm", regurgitator: "Regurgitator", salamander: "Salamander", radament: "Radament", siegeBeast: "Siege Beast", andariel: "Andariel", duriel: "Duriel", mephisto: "Mephisto", diablo: "Diablo",
       baalsMinion: "Minion of Destruction", baal: "Baal",
       wolf: "Spirit Wolf", grizzly: "Grizzly", bloodGolem: "Blood Golem", fireGolem: "Fire Golem",
       ironGolem: "Iron Golem", oakSage: "Oak Sage", heartOfWolverine: "Heart of Wolverine",
@@ -37193,7 +37293,7 @@ function druidAnimationFrame(
         : Math.min(animation.columns - 1, Math.floor(animation.columns * 0.12));
   return animation.frames[direction]?.[frameIndex];
 }
-type EnemySpecies = "fallen" | "goatman" | "skeleton" | "sandRaider" | "sandMaggot" | "sandMaggotQueen" | "sandMaggotYoung" | "maggotEgg" | "scarab" | "spiderDemon" | "spikeFiend" | "leaper" | "blunderbore" | "fetish" | "boneFetish" | "fetishShaman" | "council" | "balrog" | "vileChild" | "vileMother" | "bloodLord" | "minotaur" | "nihlathak" | "painWorm" | "regurgitator" | "salamander" | "siegeBeast" | "deathMauler" | "wendigo" | "andariel" | "duriel" | "mephisto" | "diablo" | "baalsMinion" | "baal" | "wolf" | "grizzly" | "bloodGolem" | "fireGolem" | "ironGolem" | "oakSage" | "heartOfWolverine" | "spiritOfBarbs" | "skeletonWarrior" | "skeletalMageCold" | "skeletalMageFire" | "skeletalMageLightning" | "skeletalMagePoison" | "golem" | "shadowWarrior" | "shadowMaster" | "hydra1" | "hydra2" | "hydra3";
+type EnemySpecies = "fallen" | "goatman" | "skeleton" | "sandRaider" | "sandMaggot" | "sandMaggotQueen" | "sandMaggotYoung" | "maggotEgg" | "scarab" | "spiderDemon" | "spikeFiend" | "leaper" | "blunderbore" | "fetish" | "boneFetish" | "fetishShaman" | "council" | "balrog" | "vileChild" | "vileMother" | "bloodLord" | "minotaur" | "nihlathak" | "painWorm" | "regurgitator" | "salamander" | "radament" | "siegeBeast" | "deathMauler" | "wendigo" | "andariel" | "duriel" | "mephisto" | "diablo" | "baalsMinion" | "baal" | "wolf" | "grizzly" | "bloodGolem" | "fireGolem" | "ironGolem" | "oakSage" | "heartOfWolverine" | "spiritOfBarbs" | "skeletonWarrior" | "skeletalMageCold" | "skeletalMageFire" | "skeletalMageLightning" | "skeletalMagePoison" | "golem" | "shadowWarrior" | "shadowMaster" | "hydra1" | "hydra2" | "hydra3";
 type EnemyDamageType = "physical" | "fire" | "cold" | "lightning" | "poison" | "magic";
 type EnemyResistances = Partial<Record<EnemyDamageType, number>>;
 const ENEMY_DAMAGE_TYPE_LABELS: Record<EnemyDamageType, string> = {
@@ -37224,7 +37324,7 @@ const ENEMY_D2_PIX_HEIGHTS: Partial<Record<EnemySpecies, number>> = {
   balrog: 152, baalsMinion: 136, bloodLord: 118,
   vileChild: 48, vileMother: 96, minotaur: 122, nihlathak: 80,
   shadowWarrior: 80, shadowMaster: 88,
-  painWorm: 104, regurgitator: 112, salamander: 117, siegeBeast: 128, deathMauler: 102, wendigo: 127,
+  painWorm: 104, regurgitator: 112, salamander: 117, radament: 126, siegeBeast: 128, deathMauler: 102, wendigo: 127,
   andariel: 96, duriel: 112, mephisto: 112, diablo: 112, baal: 112,
   wolf: 74, grizzly: 116, bloodGolem: 85, fireGolem: 96, ironGolem: 111,
   oakSage: 48, heartOfWolverine: 48, spiritOfBarbs: 48,
@@ -37253,6 +37353,7 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   balrog: [8, 16], bloodLord: [8, 16], spiderDemon: [12, 11],
   spikeFiend: [9, 13], fetishShaman: [14, 17],
   siegeBeast: [8, 9],
+  radament: [12, 18, 16],
   duriel: [16, 10],
   wolf: [8, 13], grizzly: [12, 13], bloodGolem: [8, 16], fireGolem: [8, 17], ironGolem: [8, 16],
   shadowWarrior: [8, 12], shadowMaster: [8, 12],
@@ -37266,7 +37367,7 @@ const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   goatman: 10, skeleton: 8, skeletonWarrior: 8, golem: 4, sandRaider: 15, sandMaggotYoung: 8,
   spiderDemon: 12, spikeFiend: 8, scarab: 8, leaper: 11, blunderbore: 8,
   fetishShaman: 12, balrog: 8, bloodLord: 8, minotaur: 8, nihlathak: 8,
-  painWorm: 5, regurgitator: 9, salamander: 8, siegeBeast: 10, vileChild: 4,
+  painWorm: 5, regurgitator: 9, salamander: 8, radament: 12, siegeBeast: 10, vileChild: 4,
   vileMother: 13,
   wolf: 13, grizzly: 12, bloodGolem: 4, fireGolem: 8, ironGolem: 4, duriel: 12,
 };
@@ -37498,7 +37599,7 @@ const DCC_EIGHT_DIRECTION_SPECIES = new Set<EnemySpecies>([
   "goatman", "regurgitator", "siegeBeast", "minotaur", "baalsMinion", "leaper",
   "scarab", "sandRaider", "sandMaggot", "sandMaggotQueen", "sandMaggotYoung", "spiderDemon", "spikeFiend", "blunderbore",
   "fetish", "boneFetish", "fetishShaman", "council", "balrog", "vileChild", "vileMother", "bloodLord", "nihlathak",
-  "painWorm", "salamander", "deathMauler", "wendigo", "andariel", "duriel", "diablo", "baal", "mephisto",
+  "painWorm", "salamander", "radament", "deathMauler", "wendigo", "andariel", "duriel", "diablo", "baal", "mephisto",
   "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
   "shadowWarrior", "shadowMaster",
 ]);

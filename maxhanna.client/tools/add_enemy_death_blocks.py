@@ -92,6 +92,7 @@ SPECIES: dict[str, tuple[str, str, int, int, int, int, str | None]] = {
     "bloodGolem": ("G2", "blood-golem.png", 16, 24, 112, 88, None),
     "fireGolem": ("G3", "fire-golem.png", 17, 24, 96, 104, None),
     "ironGolem": ("G4", "iron-golem.png", 16, 24, 96, 112, None),
+    "radament": ("RD", "radament.png", 18, 24, 128, 128, None),
 }
 
 

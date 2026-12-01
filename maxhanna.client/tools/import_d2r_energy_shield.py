@@ -14,10 +14,10 @@ sits the ball over the hero without a hand-picked lift.
 
 The same table's ``energyshieldhit0``..``energyshieldhit7`` rows are the flash the
 game plays when the shield absorbs a blow: eight directions of ``ManaShieldDir00``
-..``ManaShieldDir14``, 9 frames each at AnimRate 16. Row 0 cracks on the hero's
-right (east) and the rows run clockwise - south-east, south, south-west, west,
-north-west, north, north-east - which is the order the runtime picks from the
-blow's angle. They bake into one 9x8 sheet on the same 128px cell and origin.
+..``ManaShieldDir14``, 9 frames each at AnimRate 16. The rows are the game's
+eight facings of the same flash, so the runtime picks a row from the angle the
+blow comes from and the flash turns into it. They bake into one 9x8 sheet on the
+same 128px cell and origin.
 
 ``units/pal.dat`` stores BGR triples, so the palette is converted before the
 frames are painted; reading it as RGB swaps red and blue.
@@ -156,9 +156,8 @@ def write_metadata(columns: int, frame_rate: int, hit_columns: int, hit_rows: in
         "};",
         "",
         "// overlay.txt's `energyshieldhit0`..`energyshieldhit7` rows: the flash the",
-        "// shield plays when it absorbs a blow, nine frames per direction. Row 0",
-        "// cracks on the hero's right and the rows run clockwise, so the runtime",
-        "// picks the row from the incoming blow's angle.",
+        "// shield plays when it absorbs a blow, nine frames per facing. The runtime",
+        "// picks the row from the angle the blow comes from.",
         "export const ENERGY_SHIELD_HIT_ART: EnergyShieldArt = {",
         f'  path: "assets/d2survivors/auras/sorceress/energy-shield-hit.png?v={ASSET_VERSION}",',
         f"  columns: {hit_columns},",

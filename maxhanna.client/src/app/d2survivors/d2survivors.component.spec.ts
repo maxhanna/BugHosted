@@ -320,6 +320,74 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.attackProjectiles[0].targetX).toBeGreaterThan(250);
   });
 
+  it("raises a touch action button on a portal and takes the hero through it", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.mobileSkillButtonsEnabled = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.zonePortalOpen = true;
+    (component as any).zonePortalX = 262;
+    (component as any).zonePortalY = 250;
+
+    // Standing in the doorway raises the button, labelled with what it does.
+    expect(component.mobileInteractAction?.tone).toBe("zone");
+    expect(component.mobileInteractAction?.label).toBe("ENTER PORTAL");
+
+    // A portal across the room leaves it hidden: the hero has to walk in.
+    (component as any).zonePortalX = 420;
+    expect(component.mobileInteractAction).toBeNull();
+    (component as any).zonePortalX = 262;
+
+    const cross = spyOn(component as any, "crossZonePortal");
+    component.onMobileInteract();
+    expect(cross).toHaveBeenCalled();
+  });
+
+  it("lights and opens a waypoint from the touch action button", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.mobileSkillButtonsEnabled = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    component.discoveredWaypoints = [];
+    component.waypointPanelOpen = false;
+    const stone = (component as any).currentWaypointPoint();
+    component.playerX = stone.x;
+    component.playerY = stone.y;
+
+    expect(component.mobileInteractAction?.tone).toBe("waypoint");
+    expect(component.mobileInteractAction?.label).toBe("DISCOVER");
+
+    component.onMobileInteract();
+    expect(component.waypointDiscovered()).toBeTrue();
+    expect(component.waypointPanelOpen).toBeTrue();
+
+    // The panel owns the screen, so the button steps aside; once it closes the
+    // stone is lit and the same button names it.
+    expect(component.mobileInteractAction).toBeNull();
+    component.closeWaypointPanel();
+    expect(component.mobileInteractAction?.label).toBe("WAYPOINT");
+
+    // A step away from the stone hides it again.
+    component.playerX = stone.x + 200;
+    expect(component.mobileInteractAction).toBeNull();
+  });
+
+  it("keeps the touch action button off a pointer device's arena", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.mobileSkillButtonsEnabled = false;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.zonePortalOpen = true;
+    (component as any).zonePortalX = 250;
+    (component as any).zonePortalY = 250;
+
+    expect(component.mobileInteractAction).toBeNull();
+    component.onMobileInteract();
+  });
+
   it("raises a servant from a touch attack button instead of doing it on its own", () => {
     component.selectedClass = "necromancer";
     component.runActive = true;
@@ -3021,6 +3089,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(hero.x).toBeCloseTo(stone.x, 5);
     expect(hero.y).toBeCloseTo(stone.y, 5);
     expect(coop.campaignWaypointTravelPending).toBeFalse();
+  });
+
+  it("leaves the fallen behind when a waypoint lands the hero in another area", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    component.discoveredWaypoints = ["Cold Plains", "Stony Field"];
+    const coop = component as any;
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({ scale: 1, width: 5440, height: 2976, left: 0, top: 0 });
+    spyOn(coop, "ensureCampaignWorld");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    // The real resetAreaGarrison runs: it is what sweeps the old area's dead.
+    spyOn(coop, "populateAreaGarrison");
+    const world = () => ({
+      ground: { complete: true, naturalWidth: 5440, naturalHeight: 2976 } as any,
+      collision: { width: 5440, height: 2976, blocked: new Uint8Array(5440 * 2976) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976,
+        instances: [],
+        walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+        spawn: { x: 1200, y: 900 },
+      },
+    });
+    coop.campaignWorlds.set("a1-cold-plains", world());
+    coop.campaignWorlds.set("a1-stony-field", world());
+    coop.corpses = [
+      { x: 270, y: 250, maxHp: 60, life: 30, seed: 0.1 },
+      { x: 330, y: 260, maxHp: 90, life: 30, seed: 0.2 },
+    ];
+
+    component.travelToWaypoint("Stony Field");
+    coop.updateWaypointTravel(0.016);
+
+    // Those bodies belonged to the ground the hero left; the new area is clean.
+    expect(component.currentArea.name).toBe("Stony Field");
+    expect(coop.corpses).toHaveSize(0);
   });
 
   it("lets a waypoint travel through instead of freezing when its map never arrives", () => {
@@ -6942,6 +7049,69 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(component.currentArea.name).toBe("Valley of Snakes");
     expect(component.enemies.some((enemy) => enemy.customName === "Fangskin")).toBeFalse();
+  });
+
+  it("places Radament in the Sewers as Act II's gate boss", () => {
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Sewers");
+    component.actTime = 17;
+    component.miniBossSpawned = true;
+    component.enemies = [];
+
+    component.spawnEnemies(16);
+
+    const radament = component.enemies.find((enemy) => enemy.customName === "Radament");
+    expect(component.currentArea.name).toBe("Sewers");
+    expect(radament).toBeTruthy();
+    expect(radament!.species).toBe("radament");
+    expect(radament!.miniBoss).toBeTrue();
+    expect(radament!.hp).toBeGreaterThan(0);
+    expect(component.getEnemyDisplayName(radament!)).toBe("Radament");
+  });
+
+  it("holds the Sewers portal until Radament falls", () => {
+    spyOn(component as any, "persistRunProgress");
+    spyOn(component as any, "campaignWorldReady").and.returnValue(true);
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Sewers");
+    component.miniBossSpawned = true;
+    component.actTime = 20;
+    component.enemies = [];
+    (component as any).areaSuperUniquesSpawned.clear();
+
+    // The clock runs past the end of the Sewers while Radament still has to
+    // appear: no portal, and the clock parks on the area's last second so the
+    // way out cannot skip ahead to a later zone.
+    component.actTime = 60;
+    (component as any).updateCampaignArea();
+    expect(component.zonePortalOpen).toBeFalse();
+    expect(component.actTime).toBeCloseTo(2 * (component as any).campaignAreaSeconds(), 5);
+
+    // He appears, and the way stays shut while he stands.
+    component.actTime = 17;
+    component.spawnEnemies(16);
+    const radament = component.enemies.find((enemy) => enemy.customName === "Radament")!;
+    expect(radament).toBeTruthy();
+    component.actTime = 60;
+    (component as any).updateCampaignArea();
+    expect(component.zonePortalOpen).toBeFalse();
+
+    // His death opens the blue portal to the next area of Act II.
+    radament.hp = 0;
+    (component as any).updateCampaignArea();
+    expect(component.zonePortalOpen).toBeTrue();
+    expect((component as any).zonePortalAreaIndex).toBe(areaIndexFor(component, "Rocky Waste"));
+  });
+
+  it("draws Radament from his baked RD atlas", () => {
+    // Eighteen columns of RD's own walk (18 cels) and attack (16 cels), with the
+    // neutral idle band below the walk and the death band last.
+    expect(enemySpriteDirectionRow("radament", "move", 32, 3)).toBe(3);
+    expect(enemySpriteDirectionRow("radament", "attack", 32, 3)).toBe(11);
+    expect(enemySpriteDirectionRow("radament", "idle", 32, 3)).toBe(19);
+    expect(enemySpriteDirectionRow("radament", "death", 32, 3)).toBe(27);
+    expect(enemySpriteRow("radament", 1, 0)).toBe(7);
+    expect(enemyD2PixelHeight("radament")).toBe(126);
   });
 
   it("sprays charged bolts from Fangskin whenever he is struck", () => {
@@ -23992,33 +24162,49 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).thunderStormRemaining).toBe(0);
   });
 
-  it("drops Thunder Storm's strike as a thin strand of the original lightning pieces", () => {
+  it("drops Thunder Storm's strike as the game's LightningboltBig column", () => {
     (component as any).runActive = true;
     (component as any).projectionDpr = 1;
     (component as any).worldZoom = 1;
     spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
     spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
-    const draw = spyOn(component as any, "drawImportedMissileFrame");
+    const sheet = spyOn(component as any, "ensureThunderStormBoltImage").and.returnValue(
+      { complete: true, naturalWidth: 1024, naturalHeight: 128 } as any,
+    );
+    const calls: unknown[][] = [];
+    const ctx = {
+      save: () => undefined,
+      restore: () => undefined,
+      drawImage: (...args: unknown[]) => calls.push(args),
+    } as unknown as CanvasRenderingContext2D;
     const strikes = (component as any).thunderStormStrikes as any[];
     strikes.length = 0;
     strikes.push({ x: 250, y: 250, age: 0.1 });
 
-    (component as any).drawThunderStormStrikes({} as any);
+    (component as any).drawThunderStormStrikes(ctx);
 
-    const calls = draw.calls.allArgs();
-    // The old single `lightningboltbig` cel scaled to 300 px tall was ~95 px wide.
-    expect(calls.some((args) => args[1] === "d2-lightningboltbig")).toBeFalse();
-    const strand = calls.filter((args) => args[1] === "d2-lightningpiecevert");
-    expect(strand.length).toBe(18);
-    // Each cel is one short piece of the column, so it keeps its 21 x 35 shape.
-    const widest = Math.max(...strand.map((args) => (args[5] as number) * 21 / 35));
-    expect(widest).toBeLessThan(35);
-    // Pieces run from the ground up into the sky, overlapping into one column.
-    const bottoms = strand.map((args) => args[4] as number);
-    expect(Math.max(...bottoms)).toBe(253);
-    expect(Math.min(...bottoms)).toBeLessThanOrEqual(0);
-    const wobble = strand.map((args) => args[3] as number);
-    expect(Math.max(...wobble) - Math.min(...wobble)).toBeGreaterThan(8);
+    expect(sheet).toHaveBeenCalled();
+    // One cel per strike from the eight-frame bolt, never the old piece strand.
+    expect(calls).toHaveSize(1);
+    const [, sx, sy, sw, sh, dx, dy, dw, dh] = calls[0] as number[];
+    // A tenth of a second into the strike at 16fps is the second cel.
+    expect([sx, sy, sw, sh]).toEqual([1 * 128, 0, 128, 128]);
+    // missiles.txt's Size 3 stretches the 128px cell to 384, so it reaches the sky.
+    expect([dw, dh]).toEqual([384, 384]);
+    expect(dx).toBe(250 - 64 * 3);
+    expect(dy).toBe(250 - 112 * 3);
+
+    // Six frames in, the cel has advanced with the flash.
+    calls.length = 0;
+    strikes[0].age = 0.4;
+    (component as any).drawThunderStormStrikes(ctx);
+    expect((calls[0] as number[])[1]).toBe(6 * 128);
+
+    // Spent, the strike draws nothing.
+    calls.length = 0;
+    strikes[0].age = 0.6;
+    (component as any).drawThunderStormStrikes(ctx);
+    expect(calls).toHaveSize(0);
   });
 
   it("casts Teeth as bone projectiles instead of skipping them as melee", () => {

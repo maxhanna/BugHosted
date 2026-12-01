@@ -101,6 +101,11 @@ NEW_SPECIES: dict[str, tuple[str, str, int, int, int]] = {
     # while VC and VM both have eight-direction walk and attack DCCs.
     "vileChild": ("VC", "vile-child.png", 10, 120, 80),
     "vileMother": ("VM", "vile-mother.png", 17, 152, 112),
+    # Radament's own `radament` monster (RD), not the mummy family it is
+    # spawned from: RD has eight-direction neutral, walk, attack and death
+    # DCCs.  Eighteen columns keep his full eighteen-cel walk, and the
+    # sixteen-cel attack repeats its last pose into the spare columns.
+    "radament": ("RD", "radament.png", 18, 128, 128),
 }
 
 # `composit.txt` row order: component 0 is HD, 1 TR, 2 LG, 3 RA, 4 LA,
@@ -336,7 +341,7 @@ CURRENT_PALETTE: list[tuple[int, int, int]] = []
 # channels corrected. The swap turned Andariel's warm red-and-gold palette into
 # blue; it did the same to the Fetish's brown skin, the Bone Fetish's leather
 # straps and the Council's red robes.
-BGR_FIXED_SPECIES = {"andariel", "duriel", "fetish", "boneFetish", "council", "mephisto"}
+BGR_FIXED_SPECIES = {"andariel", "duriel", "fetish", "boneFetish", "council", "mephisto", "radament"}
 
 
 def fit_into(canvas: Image.Image, width: int, height: int) -> Image.Image:
@@ -1513,7 +1518,9 @@ def main(argv: list[str]) -> int:
     if args.new:
         wanted = sorted(NEW_SPECIES) if not args.only else [name for name in args.only if name in NEW_SPECIES]
         failures = 0
+        units_palette = load_units_palette(palette_path)
         for species in wanted:
+            CURRENT_PALETTE = units_palette if species in BGR_FIXED_SPECIES else legacy_palette
             message = (build_composite_species(args.source, species)
                        if species in COF_SPECIES else build_new_species(args.source, species))
             print(message)
