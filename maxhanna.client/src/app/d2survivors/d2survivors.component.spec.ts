@@ -25,6 +25,7 @@ import { ARMOR_AURA_ART } from "./d2-armor-auras.generated";
 import { BARBARIAN_WARCRY_AURA_ART } from "./d2-barbarian-auras.generated";
 import { WARCRY_VOICE_LINES, hasWarcryVoice } from "./d2-warcry-voice";
 import { SKILL_IMPACT_SOUNDS, SKILL_SOUNDS } from "./d2-skill-sounds.generated";
+import { ITEM_DROP_SOUNDS, POTION_DROP_SOUND } from "./d2-item-drop-sounds.generated";
 import { ITEM_GOLD_SOUNDS } from "./d2-ui-sounds.generated";
 import { BONE_ARMOR_ART } from "./d2-bone-armor.generated";
 import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
@@ -2854,6 +2855,46 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.waypointPanelOpen).toBeFalse();
   });
 
+  it("keeps the tabs of the acts already lit and travels back through them", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 2;
+    component.currentAreaIndex = 0;
+    component.discoveredWaypoints = ["Rogue Encampment", "Cold Plains", "Lut Gholein"];
+    const coop = component as any;
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "teleportPlayerToAreaWaypoint").and.returnValue(true);
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "resetAreaGarrison");
+
+    component.interactWithWaypoint();
+    fixture.detectChanges();
+
+    const tabs = (): HTMLButtonElement[] => Array.from(
+      fixture.nativeElement.querySelectorAll(".d2s-waypoint-tabs .d2s-waypoint-tab"),
+    ) as HTMLButtonElement[];
+    // Act 1 was lit before the hero reached Act 2, so its tab is still there.
+    expect(tabs().map((tab) => tab.textContent?.trim())).toEqual(["I", "II"]);
+    expect(tabs()[1].classList).toContain("selected");
+
+    tabs()[0].click();
+    fixture.detectChanges();
+    expect(tabs()[0].classList).toContain("selected");
+    const rows = Array.from(
+      fixture.nativeElement.querySelectorAll(".d2s-waypoint-list button"),
+    ) as HTMLButtonElement[];
+    expect(rows.map((row) => row.textContent?.trim())).toEqual(["Rogue Encampment", "Cold Plains"]);
+
+    // The list travels across the acts, not just within the one the hero stands in.
+    rows[1].click();
+    fixture.detectChanges();
+    expect(component.currentAct).toBe(1);
+    expect(component.currentArea.name).toBe("Cold Plains");
+    expect(coop.actTime).toBeCloseTo(2 * coop.campaignAreaSeconds());
+  });
+
   it("keeps the waypoint rows alive between frames so the click travels", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -3649,6 +3690,68 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.updateHeldAttackCommand()).toBeTrue();
     expect(swings).toHaveSize(2);
     expect(coop.heldAttackTarget).toBeNull();
+  });
+
+  it("walks to a monster the held floor press is dragged over instead of casting", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "barbarian";
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    coop.attackCooldown = 0;
+    let hovered: any = null;
+    const monster = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 320, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 12, dmg: 0,
+    } as any;
+    component.enemies = [monster];
+    const arena = { width: 500, height: 500 } as any;
+    coop.arenaRef = { nativeElement: arena };
+    spyOn(coop, "updateHoveredEnemy").and.callFake(() => { component.hoveredEnemy = hovered; });
+    spyOn(coop, "updateHoveredGroundPickup").and.callFake(() => { component.hoveredGroundPickup = null; });
+    spyOn(coop, "updateHoveredPortal").and.callFake(() => undefined);
+    spyOn(coop, "updateHoveredWaypoint").and.callFake(() => undefined);
+    spyOn(coop, "arenaWorldPointAt").and.returnValue({ x: 300, y: 250 });
+    spyOn(coop, "planClickGroundPath").and.callFake((x: number, y: number) => [{ x, y }]);
+    const casts = spyOn(coop, "executeHeldAttack");
+
+    // The press lands on bare floor: a walk order for the whole hold.
+    component.onArenaPointerDown({
+      pointerType: "mouse", button: 0, target: arena, clientX: 350, clientY: 250,
+      preventDefault: () => undefined,
+    } as any);
+    expect(coop.heldMoveOrder).toBeTrue();
+    expect(coop.heldAttackTarget).toBeNull();
+
+    // Dragged over the monster, the walk turns to its feet instead of casting.
+    hovered = monster;
+    component.onArenaPointerMove({
+      pointerType: "mouse", pointerId: 1, clientX: 320, clientY: 250,
+      preventDefault: () => undefined,
+    } as any);
+    expect(coop.heldAttackTarget).toBeNull();
+    expect(coop.clickMoveTarget).toBeNull();
+    expect(coop.clickGroundTarget).toEqual({ x: 320, y: 250 });
+
+    // Standing on it with the button still down must not swing at it either.
+    coop.clearClickGroundMove();
+    coop.heldMouseSince = performance.now() - 500;
+    expect(coop.updateHeldAttackCommand()).toBeFalse();
+    expect(casts).not.toHaveBeenCalled();
+
+    // Releasing and pressing on the monster is what casts.
+    component.onArenaPointerEnd({ pointerType: "mouse", button: 0, buttons: 0 } as any);
+    monster.x = 268;
+    component.onArenaPointerDown({
+      pointerType: "mouse", button: 0, target: arena, clientX: 268, clientY: 250,
+      preventDefault: () => undefined,
+    } as any);
+    expect(coop.heldMoveOrder).toBeFalse();
+    expect(coop.heldAttackTarget).toBeTruthy();
+    coop.heldMouseSince = performance.now() - 500;
+    expect(coop.updateHeldAttackCommand()).toBeTrue();
+    expect(casts).toHaveBeenCalledWith("basic", monster);
   });
 
   it("keeps a recharging right-hand spell at range instead of walking in", () => {
@@ -10256,6 +10359,64 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(ITEM_GOLD_SOUNDS.length).toBeGreaterThan(0);
     for (const path of ITEM_GOLD_SOUNDS) {
       expect(path).toMatch(/^assets\/d2survivors\/audio\/ui\/item-gold\.ogg$/);
+    }
+  });
+
+  it("ships Diablo II's own floor impacts for dropped items", () => {
+    expect(POTION_DROP_SOUND).toBe("assets/d2survivors/audio/items/potion.ogg");
+    expect(Object.keys(ITEM_DROP_SOUNDS).length).withContext("one take per item family").toBeGreaterThan(15);
+    for (const path of Object.values(ITEM_DROP_SOUNDS)) {
+      expect(path).toMatch(/^assets\/d2survivors\/audio\/items\/[a-z]+\.ogg$/);
+    }
+  });
+
+  it("thuds when a potion touches the floor, not while it is in the air", () => {
+    const realAudio = (window as any).Audio;
+    const play = jasmine.createSpy("play").and.returnValue(Promise.resolve());
+    const created: any[] = [];
+    (window as any).Audio = function AudioStub(this: any) {
+      const element = { pause: jasmine.createSpy("pause"), play, volume: 1, src: "" };
+      created.push(element);
+      return element;
+    } as any;
+    try {
+      (component as any).menuSoundPreferred = true;
+      (component as any).addPotionDrop(200, 200, "health", 0.8);
+
+      expect(play.calls.count()).withContext("silent while falling").toBe(0);
+      (component as any).updatePotionDrops(300);
+      expect(play.calls.count()).withContext("the landing is heard").toBe(1);
+      expect(created[0].src).toContain("assets/d2survivors/audio/items/potion.ogg");
+
+      (component as any).updatePotionDrops(300);
+      expect(play.calls.count()).withContext("the floor is struck once").toBe(1);
+    } finally {
+      (window as any).Audio = realAudio;
+    }
+  });
+
+  it("thuds with the base's own take when an item lands", () => {
+    const realAudio = (window as any).Audio;
+    const play = jasmine.createSpy("play").and.returnValue(Promise.resolve());
+    const created: any[] = [];
+    (window as any).Audio = function AudioStub(this: any) {
+      const element = { pause: jasmine.createSpy("pause"), play, volume: 1, src: "" };
+      created.push(element);
+      return element;
+    } as any;
+    try {
+      (component as any).menuSoundPreferred = true;
+      const shortSword = {
+        id: "dropped-sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal",
+        slot: "weapon", equipmentType: "weapon", requiredLevel: 1,
+        stats: { damageMin: 3, damageMax: 7 }, desc: "An old sword.", affixes: [],
+      } as any;
+      (component as any).spawnItemDrop(300, 300, shortSword);
+
+      expect(play).toHaveBeenCalled();
+      expect(created[0].src).toContain("assets/d2survivors/audio/items/sword.ogg");
+    } finally {
+      (window as any).Audio = realAudio;
     }
   });
 

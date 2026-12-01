@@ -3735,12 +3735,30 @@
   align-items: center;
   justify-content: center;
   height: 100%;
-  aspect-ratio: 393 / 121;
-  background: url("../../assets/d2survivors/ui/waypoint-tab.webp") 0 0 / 200% 100% no-repeat;
-  color: #f0d9a6;
+  flex: 1 1 0;
+  min-width: 0;
+  /* The sprite's own tab is about four to a rail; up to five share it. */
+  max-width: calc(100% / 4.2);
+  padding: 0;
+  border: 0;
+  background: url("../../assets/d2survivors/ui/waypoint-tab.webp") 100% 0 / 200% 100% no-repeat;
+  color: #cdb587;
+  font: inherit;
   font-size: 2.1cqw;
   letter-spacing: 0.06em;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  cursor: pointer;
+}
+
+.d2s-waypoint-tab:hover {
+  color: #f5e2b6;
+}
+
+/* The lit tab of the sprite: the act whose list is open. */
+.d2s-waypoint-tab.selected {
+  background-position: 0 0;
+  color: #f0d9a6;
+  cursor: default;
 }
 
 .d2s-waypoint-list {

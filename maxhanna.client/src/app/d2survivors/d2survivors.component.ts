@@ -44,6 +44,7 @@ import { DRUID_SPIRIT_AURA_ART } from "./d2-druid-auras.generated";
 import { BARBARIAN_COMBAT_EFFECT_ART, BARBARIAN_WARCRY_AURA_ART, GRIM_WARD_ART } from "./d2-barbarian-auras.generated";
 import { hasWarcryVoice, randomWarcryVoiceLine } from "./d2-warcry-voice";
 import { SKILL_IMPACT_SOUNDS, SKILL_SOUNDS, randomSkillImpactSound, randomSkillSound } from "./d2-skill-sounds.generated";
+import { POTION_DROP_SOUND, itemDropSound } from "./d2-item-drop-sounds.generated";
 import { LEVEL_UP_SOUND, randomGoldSound } from "./d2-ui-sounds.generated";
 import { D2_COMBAT_EFFECT_ART } from "./d2-combat-effects.generated";
 import { BONE_FETISH_DEATH_ART } from "./d2-enemy-fx.generated";
@@ -399,6 +400,10 @@ const IMPACT_SOUND_PLAYERS = 4;
 // would cut the take off mid-jingle and start it over, so the same coins are
 // only struck once per take.
 const GOLD_SOUND_RESTART_MS = 1290;
+// A floor impact is a third of a second long: a chest that bursts several
+// bases on one frame shares a single thud instead of stacking one per item.
+const ITEM_DROP_SOUND_RESTART_MS = 90;
+const ITEM_DROP_SOUND_PLAYERS = 3;
 const DEATH_ANIMATION_SECONDS = 0.9;
 const NIHLATHAK_CORPSE_DAMAGE_MIN_FRACTION = 0.10;
 const NIHLATHAK_CORPSE_DAMAGE_MAX_FRACTION = 0.20;
@@ -2267,7 +2272,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   shadowMaster: "assets/d2survivors/enemies/animated/shadow-master.png",
   painWorm: "assets/d2survivors/enemies/animated/pain-worm.png?v=4",
   regurgitator: "assets/d2survivors/enemies/animated/regurgitator.png?v=2",
-  salamander: "assets/d2survivors/enemies/animated/salamander.png?v=3",
+  salamander: "assets/d2survivors/enemies/animated/salamander.png?v=4",
   siegeBeast: "assets/d2survivors/enemies/animated/siege-beast.png?v=3",
   deathMauler: "assets/d2survivors/enemies/animated/death-mauler.png?v=2",
   wendigo: "assets/d2survivors/enemies/animated/wendigo.png?v=2",
@@ -3184,6 +3189,9 @@ private forceMoveBuffer: { x: number; y: number } | null = null;
 private cursorWorldPoint: { x: number; y: number } | null = null;
 private heldMouseButton: 0 | 2 | null = null;
 private heldGroundSteer = false;
+// A left press that began on the floor stays a walk for the whole hold, so
+// dragging across monsters steers the walk instead of starting a swing.
+private heldMoveOrder = false;
   private heldGroundSteerAt = 0;
 private heldMouseSince = 0;
 private groundCastHandled = false;
@@ -4173,6 +4181,8 @@ newCharacterClassId = "amazon";
   readonly maxCharacters = MAX_CHARACTERS;
 discoveredWaypoints: string[] = [];
   waypointPanelOpen = false;
+  // Which act's tab the waypoint panel is showing; null follows the hero.
+  private waypointPanelAct: number | null = null;
 private waypointApproachPending = false;
 private waypointIgniteRemaining = 0;
   private waypointIgniteArea = "";
@@ -4262,6 +4272,9 @@ gheedSpeech: string | null = null;
   private gheedVoiceAudio: HTMLAudioElement | null = null;
 private goldSoundAudio: HTMLAudioElement | null = null;
   private goldSoundStartedAt = Number.NEGATIVE_INFINITY;
+private readonly itemDropSoundAudio: HTMLAudioElement[] = [];
+private itemDropSoundIndex = 0;
+private itemDropSoundStartedAt = Number.NEGATIVE_INFINITY;
 private levelUpAudio: HTMLAudioElement | null = null;
 private waypointIgniteAudio: HTMLAudioElement | null = null;
 get currentArea(): CampaignArea {
@@ -4490,6 +4503,7 @@ interactWithWaypoint(): void {
       });
       this.persistRunProgress(true);
     }
+    this.waypointPanelAct = this.currentAct;
     this.waypointPanelOpen = true;
   }
   closeWaypointPanel(): void {
@@ -4500,14 +4514,40 @@ private lightActTownWaypoint(): void {
     if (!town || this.waypointDiscovered(town.name)) return;
     this.discoveredWaypoints = [...this.discoveredWaypoints, town.name];
   }
+get waypointPanelActNumber(): number {
+    const act = this.waypointPanelAct;
+    return act !== null && act >= 1 && act <= CAMPAIGN_ACTS.length ? act : this.currentAct;
+  }
+  // Every act the hero has lit a stone in keeps its tab, no matter which act
+  // sent them here: a hero who has reached Act 4 still travels back from Act 2.
+  get waypointActTabs(): Array<{ act: number; numeral: string; selected: boolean }> {
+    return CAMPAIGN_ACTS
+      .filter((act) => act.act <= 5 && (act.areas ?? []).some((area) => this.waypointDiscovered(area.name)))
+      .map((act) => ({
+        act: act.act,
+        numeral: this.waypointActNumeralFor(act.act),
+        selected: act.act === this.waypointPanelActNumber,
+      }));
+  }
+  waypointActNumeralFor(act: number): string {
+    return ["I", "II", "III", "IV", "V"][Math.min(4, Math.max(0, act - 1))];
+  }
+  selectWaypointAct(act: number): void {
+    if (act === this.waypointPanelActNumber) return;
+    this.waypointPanelAct = act;
+  }
+  trackByWaypointAct(_index: number, tab: { act: number }): number {
+    return tab.act;
+  }
 get discoveredWaypointsInAct(): Array<{ area: string; label: string; current: boolean }> {
-    const areas = this.currentActDetails.areas ?? [];
+    const shown = this.waypointPanelActNumber;
+    const areas = (CAMPAIGN_ACTS[shown - 1] ?? this.currentActDetails).areas ?? [];
     return areas
       .filter((area) => this.waypointDiscovered(area.name))
       .map((area) => ({
         area: area.name,
         label: area.name,
-        current: area.name === this.currentArea.name,
+        current: shown === this.currentAct && area.name === this.currentArea.name,
       }));
   }
   // The run's frame loop changes detection every frame, and a fresh row
@@ -4518,9 +4558,15 @@ get discoveredWaypointsInAct(): Array<{ area: string; label: string; current: bo
     return entry.area;
   }
 travelToWaypoint(areaName: string): void {
-    const areas = this.currentActDetails.areas ?? [];
+    const act = this.actForArea(areaName);
+    if (act === null || !this.waypointDiscovered(areaName)) return;
+    const areas = CAMPAIGN_ACTS[act - 1]?.areas ?? [];
     const target = areas.findIndex((area) => area.name === areaName);
-    if (target < 0 || !this.waypointDiscovered(areaName)) return;
+    if (target < 0) return;
+    // The panel's act tabs are travels of their own: a lit stone in an older
+    // act is a door back to it, not just a list to look at.
+    if (act !== this.currentAct) this.enterActWaypoint(act);
+    this.waypointPanelAct = null;
     this.waypointPanelOpen = false;
     this.currentAreaIndex = target;
     // The act clock picks the area every frame from its own timer. Walking
@@ -4549,6 +4595,32 @@ travelToWaypoint(areaName: string): void {
     this.persistRunProgress(true);
     this.draw();
   }
+// Waypoint travel across acts reuses the world switch below, but the act that
+// is left behind leaves its clock, boss and garrison with it.
+private enterActWaypoint(act: number): void {
+    this.currentAct = act;
+    this.actBossSpawned = false;
+    this.actTransitionReady = false;
+    this.actPortalOpen = false;
+    this.zonePortalOpen = false;
+    this.miniBossSpawned = false;
+    this.areaSuperUniquesSpawned.clear();
+    this.campaignBossKills = 0;
+    this.enemies = [];
+    this.chests = [];
+    this.attackProjectiles = [];
+    this.pendingDamage.clear();
+    this.pendingDamageTimer = 0;
+    this.lastAttackedTarget = null;
+    this.lastAttacker = null;
+    this.maggotEggs.length = 0;
+    this.currentChunkCoordX = 0;
+    this.currentChunkCoordY = 0;
+    this.currentChunkLocalX = this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE / 2;
+    this.currentChunkLocalY = this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE / 2;
+    this.playerX = this.arenaW / 2;
+    this.playerY = this.arenaH / 2;
+}
 private playWaypointIgniteSound(): void {
     if (!this.menuSoundPreferred) return;
     const audio = (this.waypointIgniteAudio ??= new Audio());
@@ -10279,6 +10351,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       if (pressCursor) this.cursorWorldPoint = pressCursor;
       this.heldMouseButton = 0;
       this.heldGroundSteer = false;
+      this.heldMoveOrder = false;
       this.heldMouseSince = performance.now();
       if (event.shiftKey) {
         const shiftWorld = this.arenaWorldPointAt(event.clientX, event.clientY);
@@ -10299,6 +10372,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       }
       const enemy = this.hoveredEnemy;
       const pickup = this.hoveredGroundPickup;
+      this.heldMoveOrder = !enemy;
       if (pickup || enemy) this.cancelAttackAnimation();
       if (pickup) {
         this.clearClickMoveCommands();
@@ -10474,9 +10548,12 @@ onArenaContextMenu(event: MouseEvent): void {
         const now = performance.now();
         if (now - this.heldGroundSteerAt >= 80) {
           this.heldGroundSteerAt = now;
-          if (cursor) {
-            if (this.forceMoveHeld) this.forceMoveOrder(cursor.x, cursor.y);
-            else this.startClickGroundMove(cursor.x, cursor.y);
+          // Dragged across a monster, the walk aims at its feet rather than the
+          // bare floor behind it.
+          const steer = this.hoveredEnemy ?? cursor;
+          if (steer) {
+            if (this.forceMoveHeld) this.forceMoveOrder(steer.x, steer.y);
+            else this.startClickGroundMove(steer.x, steer.y);
           }
         }
       }
@@ -10872,6 +10949,7 @@ private pruneHoveredGroundPickup(): void {
       if (event.buttons === 0) {
         this.heldMouseButton = null;
         this.heldGroundSteer = false;
+        this.heldMoveOrder = false;
         this.groundCastHandled = false;
         this.endHeldBasicOrder();
       }
@@ -17267,6 +17345,9 @@ private updateHeldAttackCommand(): boolean {
     if (!command) {
       if (!heldHand || performance.now() - this.heldMouseSince < HOLD_SWEEP_DELAY_MS) return false;
       if (this.clickGroundTarget || this.clickMoveTarget || this.clickLootTarget) return false;
+      // The hold started on the floor, so it never swings at whatever it passes:
+      // only a press that lands on a monster starts an attack order.
+      if (this.heldMoveOrder) return false;
       const reachable = this.nearestEnemyInReach(heldHand);
       if (!reachable) return false;
       if (this.attackCooldown > 0 || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
@@ -24736,7 +24817,11 @@ private groundPickupRadius(baseRadius: number): number {
   updatePotionDrops(dt: number): void {
     for (const drop of this.potionDrops) {
       drop.life -= dt / 1000;
-      drop.landing = Math.max(0, (drop.landing ?? 0) - dt / 1000);
+      const landing = drop.landing ?? 0;
+      drop.landing = Math.max(0, landing - dt / 1000);
+      // The potion is drawn in the air until landing runs out, so its thud is
+      // owed to the frame it touches the floor rather than the one that made it.
+      if (landing > 0 && drop.landing === 0) this.playPotionDropSound();
       drop.pickupDelay = Math.max(0, drop.pickupDelay - dt / 1000);
     }
     this.potionDrops = this.potionDrops.filter((drop) => !drop.collected && drop.life > 0);
@@ -28640,6 +28725,61 @@ private playGoldSound(): void {
     audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
     void audio.play().catch(() => undefined);
   }
+private playDropSound(path: string | undefined): void {
+    if (!this.menuSoundPreferred || !path) return;
+    const now = Date.now();
+    if (now - this.itemDropSoundStartedAt < ITEM_DROP_SOUND_RESTART_MS) return;
+    this.itemDropSoundStartedAt = now;
+    const index = this.itemDropSoundIndex % ITEM_DROP_SOUND_PLAYERS;
+    this.itemDropSoundIndex = (this.itemDropSoundIndex + 1) % ITEM_DROP_SOUND_PLAYERS;
+    const audio = this.itemDropSoundAudio[index] ?? (this.itemDropSoundAudio[index] = new Audio());
+    audio.pause();
+    audio.src = path;
+    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    void audio.play().catch(() => undefined);
+}
+private playItemDropSound(item: D2InventoryItem): void {
+    this.playDropSound(itemDropSound(this.itemDropSoundKey(item)));
+}
+private playPotionDropSound(): void {
+    this.playDropSound(POTION_DROP_SOUND);
+}
+// The take Diablo II gives a base as it hits the floor, one per item family.
+private itemDropSoundKey(item: D2InventoryItem): string {
+    const type = getEquipmentType(item);
+    switch (type) {
+      case "weapon":
+      case "claw":
+      case "wand":
+      case "orb": {
+        const family = weaponTypeOf(item);
+        if (family === "Bow") return "bow";
+        if (family === "Crossbow") return "xbow";
+        if (family === "Staff") return "staff";
+        if (family === "Wand" || type === "wand" || type === "orb") return "wand";
+        if (family === "Spear" || family === "Javelin") return "javelins";
+        if (family === "Polearm") return "largemetalweapon";
+        if (family === "Sword") return "sword";
+        return "smallmetalweapon";
+      }
+      case "helmet":
+      case "barbarianHelm":
+      case "druidPelt": return "helm";
+      case "necromancerHead": return "head";
+      case "body": return "platearmor";
+      case "shield":
+      case "paladinShield": return "metalshield";
+      case "gloves": return "gloves";
+      case "boots": return "boots";
+      case "belt": return "belt";
+      case "ring": return "ring";
+      case "amulet": return "amulet";
+      case "gem":
+      case "jewel": return "gem";
+      case "rune": return "rune";
+      default: return "charm";
+    }
+}
 private playProjectileImpactSound(projectile: AttackProjectile): void {
     if (projectile.impactSoundPlayed) return;
     projectile.impactSoundPlayed = true;
@@ -31762,6 +31902,7 @@ private spawnItemDrop(x: number, y: number, item: D2InventoryItem, index = 0, co
       pickupDelay: 0.8,
       notifiedFull: false,
     });
+    this.playItemDropSound(item);
   }
 coopPortraitPath(classId: string): string {
     const known = this.classes.some((characterClass) => characterClass.id === classId);

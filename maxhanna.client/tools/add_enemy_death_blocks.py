@@ -42,6 +42,9 @@ DEFAULT_SOURCE = tool.DEFAULT_SOURCE
 
 DIRECTIONS = 8
 BORDER = 2
+# How late in a death clip the body has to reach the floor before the frames
+# after it are treated as the clip rearing back up rather than a short crouch.
+DEATH_SETTLE_EARLIEST = 0.4
 
 # species -> (monster code, atlas, columns, rows before this tool, cell width,
 #             cell height, death COF when the extraction has no flat dt DCC)
@@ -178,6 +181,31 @@ def choose_palette(species: str, sheet: Image.Image, cell_width: int, cell_heigh
     return units if species in tool.BGR_FIXED_SPECIES else legacy
 
 
+def settle_frame(images: list[Image.Image]) -> int:
+    """The frame the corpse rests on.
+
+    A death clip normally ends on the floor, and its last frame is the pose the
+    corpse keeps for the whole life it leaves behind. The salamander's `dthth`
+    lifts its head and tail again in its closing frames, which leaves a dead
+    monster looking alive, so the frames after the pose that lies lowest to the
+    ground borrow that pose instead.
+    """
+    tops = []
+    for image in images:
+        bbox = image.split()[3].getbbox()
+        tops.append(0 if bbox is None else bbox[1])
+    last = len(images) - 1
+    if not tops:
+        return last
+    settled = 0
+    for index, top in enumerate(tops):
+        if top >= tops[settled]:
+            settled = index
+    if settled >= last or settled < last * DEATH_SETTLE_EARLIEST:
+        return last
+    return settled
+
+
 def build(source: Path, species: str) -> str:
     code, out_name, columns, rows, cell_width, cell_height, cof_name = SPECIES[species]
     sheet_path = ASSET_ROOT / out_name
@@ -204,10 +232,12 @@ def build(source: Path, species: str) -> str:
     # per facing keep the body planted while it collapses.
     packed: dict[int, tuple[tuple[int, int, int, int], float, list[tuple[int, Image.Image, tuple[int, int, int, int]]]]] = {}
     for direction in range(directions):
+        clip_cels = [direction_frame(kind, clip, direction, index) for index in range(frames)]
+        settle = settle_frame([cel[0] for cel in clip_cels])
         cels = []
         bounds = []
         for column in range(columns):
-            image, box = direction_frame(kind, clip, direction, min(frames - 1, column))
+            image, box = clip_cels[settle if column > settle else min(frames - 1, column)]
             cels.append((column, image, box))
             bounds.append((box[0], box[1], box[0] + box[2], box[1] + box[3]))
         union = (min(b[0] for b in bounds), min(b[1] for b in bounds),
