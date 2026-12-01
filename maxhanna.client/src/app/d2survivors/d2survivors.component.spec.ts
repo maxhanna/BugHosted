@@ -352,9 +352,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAreaIndex = 1;
     component.discoveredWaypoints = [];
     component.waypointPanelOpen = false;
-    const stone = (component as any).currentWaypointPoint();
-    component.playerX = stone.x;
-    component.playerY = stone.y;
+    component.playerX = 250;
+    component.playerY = 250;
+    // The stone is projected from the camera the hero stands at, so it is pinned
+    // onto the hero's own spot instead of walking the camera after it.
+    spyOn(component as any, "currentWaypointPoint").and.returnValue({ x: 250, y: 250 });
 
     expect(component.mobileInteractAction?.tone).toBe("waypoint");
     expect(component.mobileInteractAction?.label).toBe("DISCOVER");
@@ -370,7 +372,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.mobileInteractAction?.label).toBe("WAYPOINT");
 
     // A step away from the stone hides it again.
-    component.playerX = stone.x + 200;
+    component.playerX = 450;
     expect(component.mobileInteractAction).toBeNull();
   });
 
@@ -2505,6 +2507,70 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.attackProjectiles[0].target).toBe(near);
   });
 
+  it("casts a nova the moment an enemy is right-clicked", () => {
+    const arena = document.createElement("canvas");
+    arena.className = "d2s-arena";
+    arena.width = 500;
+    arena.height = 500;
+    spyOn(arena, "getBoundingClientRect").and.returnValue({
+      left: 0, top: 0, right: 500, bottom: 500, width: 500, height: 500, x: 0, y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    (component as any).arenaRef = { nativeElement: arena };
+    const cases = [
+      { spell: "Frost Nova", classId: "sorceress" },
+      { spell: "Nova", classId: "sorceress" },
+      { spell: "Poison Nova", classId: "necromancer" },
+    ];
+    for (const testCase of cases) {
+      (component as any).clearClickMoveCommands();
+      (component as any).isPlayerMoving = false;
+      component.selectedClass = testCase.classId;
+      component.activeTab = "run";
+      component.runActive = true;
+      component.playerX = 250;
+      component.playerY = 250;
+      component.playerMana = 500;
+      component.playerMaxMana = 500;
+      component.ownedSkills = ["Attack", testCase.spell];
+      component.skillLevels = { Attack: 1, [testCase.spell]: 1 };
+      component.selectAttackSpellForSlot("secondary", testCase.spell);
+      component.skillCastCooldowns[testCase.spell] = 0;
+      (component as any).attackCooldown = 0;
+      (component as any).playerChargeRemaining = 0;
+      (component as any).skillVisualEffects = [];
+      const monster = {
+        kind: "normal", species: "fallen", spriteFrame: 0, x: 330, y: 250,
+        hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 0,
+      } as any;
+      component.enemies = [monster];
+      (component as any).updateHoveredEnemy = () => { (component as any).hoveredEnemy = monster; };
+      const event = {
+        pointerType: "mouse", button: 2, pointerId: 3, clientX: 330, clientY: 250,
+        target: arena, preventDefault: jasmine.createSpy("preventDefault"),
+      } as any;
+
+      expect(component.secondaryAttackSpell).withContext(`${testCase.spell} in the slot`).toBe(testCase.spell);
+      expect((component as any).canBasicAttackCastSpell(testCase.spell))
+        .withContext(`${testCase.spell} castable`).toBeTrue();
+
+      component.onArenaPointerDown(event);
+
+      const cast = (component as any).skillVisualEffects.some((effect: any) => effect.name === testCase.spell);
+      expect(cast).withContext(`${testCase.spell} from a far right-click`).toBeTrue();
+
+      // A walk order that is still being chased must not swallow the cast.
+      (component as any).skillVisualEffects = [];
+      (component as any).attackCooldown = 0;
+      component.skillCastCooldowns[testCase.spell] = 0;
+      (component as any).clickMoveTarget = monster;
+      (component as any).hoveredEnemy = monster;
+      component.onArenaPointerDown(event);
+      const chasedCast = (component as any).skillVisualEffects.some((effect: any) => effect.name === testCase.spell);
+      expect(chasedCast).withContext(`${testCase.spell} while chasing`).toBeTrue();
+    }
+  });
+
   it("keeps a spell on each mouse button from the picker that is open", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -3354,6 +3420,211 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The stone is still clicked through the pad it stands on, not its own cels.
     expect(coop.waypointHitBox(stone).width)
       .toBeGreaterThan(coop.waypointSpriteBox(stone).width * 1.5);
+  });
+
+  it("puts each act's healer in that act's town and nowhere else", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    expect(component.townHealerName).toBe("Akara");
+
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    expect(component.townHealerName).toBeNull();
+
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Lut Gholein");
+    expect(component.townHealerName).toBe("Fara");
+
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Kurast Docks");
+    expect(component.townHealerName).toBe("Ormus");
+
+    component.currentAct = 4;
+    component.currentAreaIndex = areaIndexFor(component, "Pandemonium Fortress");
+    expect(component.townHealerName).toBe("Jamella");
+
+    component.currentAct = 5;
+    component.currentAreaIndex = areaIndexFor(component, "Harrogath");
+    expect(component.townHealerName).toBe("Malah");
+  });
+
+  it("opens the healer's choices only while the hero stands beside her", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    spyOn(coop, "currentHealerPoint").and.returnValue({ x: 250, y: 290 });
+
+    coop.beginHealerApproach();
+    expect(component.healerDialogOpen).toBeTrue();
+
+    // Step away from her: the choices close by themselves.
+    component.playerY = 520;
+    coop.settleHealerApproach();
+    expect(component.healerDialogOpen).toBeFalse();
+  });
+
+  it("walks the hero over when the healer is clicked from across the town", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    spyOn(coop, "currentHealerPoint").and.returnValue({ x: 250, y: 620 });
+    spyOn(coop, "startClickGroundMove").and.returnValue(true);
+
+    coop.beginHealerApproach();
+
+    expect(coop.healerApproachPending).toBeTrue();
+    expect(component.healerDialogOpen).toBeFalse();
+  });
+
+  it("sells potions beside the hero's own gear and pack", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.playerGold = 1000;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null }));
+    const coop = component as any;
+    spyOn(coop, "playGoldSound");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "randomItem").and.returnValue({
+      id: "healer-spec-item", name: "Spec Blade", slot: "weapon", rarity: "magic",
+      desc: "A blade rolled for the test.", stats: { damageMin: 4, damageMax: 8 },
+    } as any);
+
+    component.openHealerShop();
+    fixture.detectChanges();
+
+    // The merchant's wares sit in the column beside the hero's paperdoll.
+    expect(component.healerShopOpen).toBeTrue();
+    expect(component.inventoryOpen).toBeTrue();
+    expect(fixture.nativeElement.querySelector(".d2s-healer-shop")).toBeTruthy();
+    expect(component.healerStock.filter((offer) => offer.kind === "item").length).toBe(4);
+
+    const potion = component.healerStock.find((offer) => offer.potion === "health")!;
+    const goldBefore = component.playerGold;
+    component.buyHealerOffer(potion);
+
+    expect(component.playerGold).toBe(goldBefore - potion.price);
+    expect(component.beltSlots.some((slot) => slot.kind === "health")).toBeTrue();
+    expect(component.healerStock.includes(potion)).toBeFalse();
+    expect(component.healerMessage).toContain("bought");
+  });
+
+  it("sells potions into the pack when the belt has no room left", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.playerGold = 1000;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: "health" as const }));
+    component.inventory = [];
+    const coop = component as any;
+    spyOn(coop, "playGoldSound");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "randomItem").and.returnValue({
+      id: "healer-spec-item", name: "Spec Blade", slot: "weapon", rarity: "magic",
+      desc: "A blade rolled for the test.", stats: { damageMin: 4, damageMax: 8 },
+    } as any);
+
+    component.openHealerShop();
+    const potion = component.healerStock.find((offer) => offer.potion === "mana")!;
+    const goldBefore = component.playerGold;
+    component.buyHealerOffer(potion);
+
+    const carried = component.inventory.find((item) => item?.potion === "mana");
+    expect(carried).toBeTruthy();
+    expect(component.playerGold).toBe(goldBefore - potion.price);
+    expect(component.healerMessage).toContain("bought");
+    expect(component.inventoryItemImage(carried!)).toContain("invbps");
+    expect(component.itemTypeLabel(carried!)).toBe("Potion");
+  });
+
+  it("drinks a potion carried in the pack", () => {
+    component.runActive = true;
+    component.playerMaxHp = 400;
+    component.playerHp = 100;
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    const potion = coop.createInventoryPotion("health");
+    component.inventory = [potion, null];
+
+    component.drinkInventoryPotion(potion);
+
+    expect(component.inventory[0]).toBeNull();
+    expect(coop.potionHealRemaining).toBeGreaterThan(0);
+  });
+
+  it("only unlocks deleting a character after ten seconds of holding", () => {
+    component.characters = [{ id: "hero-1", name: "Ashe", classId: "amazon", level: 3, updatedAt: 1, run: null }];
+    component.activeCharacterId = "hero-1";
+    const coop = component as any;
+    const press = { pointerId: 1, currentTarget: null, preventDefault: () => undefined } as any;
+
+    coop.beginDeleteCharacterHold(press);
+    expect(component.deleteCharacterHoldRemaining).toBe(10);
+    expect(component.deleteCharacterConfirmOpen).toBeFalse();
+
+    // Letting go early gives nothing away.
+    coop.cancelDeleteCharacterHold();
+    expect(component.deleteCharacterHoldRemaining).toBe(0);
+    expect(component.deleteCharacterConfirmOpen).toBeFalse();
+
+    coop.beginDeleteCharacterHold(press);
+    coop.deleteCharacterHoldEndsAt = performance.now() - 1;
+    coop.tickDeleteCharacterHold();
+    expect(component.deleteCharacterConfirmOpen).toBeTrue();
+    expect(component.deleteCharacterHoldRemaining).toBe(0);
+  });
+
+  it("deletes the hero and hands the roster to the next character", () => {
+    component.characters = [
+      { id: "hero-1", name: "Ashe", classId: "amazon", level: 3, updatedAt: 1, run: null },
+      { id: "hero-2", name: "Borin", classId: "barbarian", level: 1, updatedAt: 1, run: null },
+    ];
+    component.activeCharacterId = "hero-1";
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "refreshCharacterSelectPreview");
+    spyOn(coop, "loadCharacterProfile");
+    spyOn(coop, "applyCarriedProgress");
+
+    component.deleteCharacterConfirmOpen = true;
+    component.confirmDeleteCharacter();
+
+    expect(component.characters.map((hero) => hero.id)).toEqual(["hero-2"]);
+    expect(component.activeCharacterId).toBe("hero-2");
+    expect(component.activeCharacter?.name).toBe("Borin");
+    expect(component.deleteCharacterConfirmOpen).toBeFalse();
+    expect(coop.persistRunProgress).toHaveBeenCalled();
+  });
+
+  it("puts the delete button beside Continue Journey and asks before erasing", () => {
+    component.characters = [{
+      id: "hero-1", name: "Ashe", classId: "amazon", level: 3, updatedAt: 1, run: { playerHp: 30 } as any,
+    }];
+    component.activeCharacterId = "hero-1";
+    component.activeTab = "menu";
+    component.menuPanel = "characters";
+    fixture.detectChanges();
+
+    const row = fixture.nativeElement.querySelector(".d2s-begin-row") as HTMLElement;
+    expect(row.textContent).toContain("Continue Journey");
+    const deleteButton = row.querySelector(".d2s-delete-character-button") as HTMLButtonElement;
+    expect(deleteButton).toBeTruthy();
+    expect(deleteButton.textContent).toContain("Hold 10 seconds to delete");
+
+    component.deleteCharacterConfirmOpen = true;
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector(".d2s-delete-confirm") as HTMLElement;
+    expect(dialog.textContent).toContain("Do you really want to delete the character?");
+
+    component.cancelDeleteCharacterConfirm();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector(".d2s-delete-confirm")).toBeNull();
   });
 
   it("loops the lit braziers at fourteen frames a second instead of freezing", () => {
@@ -6470,7 +6741,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       activeCharacterId: "hero-2",
       selectedClass: "sorceress",
       sanctuaryGold: 12,
-      sanctuaryBonuses: { maxLife: 0, attackDamage: 0 },
       sanctuaryStash: [],
       characterProfiles: {},
       completedDifficulties: [],
@@ -6994,7 +7264,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).leapDustEffects.length).toBeGreaterThan(0);
   });
 
-  it("regenerates a thinned area's garrison thirty seconds later", () => {
+  it("regenerates a thinned area's garrison on its own timer", () => {
     component.currentAct = 1;
     // Garrisons belong to the field; the town keeps none.
     component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
@@ -7003,13 +7273,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.miniBossSpawned = true;
     component.enemies = [];
     const population = (component as any).areaMonsterPopulation();
-    expect(population).toBeGreaterThan(1);
+    // A field map opens with a warband, not a handful of stragglers.
+    expect(population).toBeGreaterThanOrEqual(30);
 
-    // Twenty-nine seconds of standing in an emptied area brings nothing back.
-    for (let second = 0; second < 29; second += 1) component.spawnEnemies(1000);
+    // Eleven seconds of standing in an emptied area brings nothing back.
+    for (let second = 0; second < 11; second += 1) component.spawnEnemies(1000);
     expect(component.enemies.length).toBe(0);
 
-    // The thirtieth second restores the whole garrison in one go.
+    // The twelfth second restores the whole garrison in one go.
     component.spawnEnemies(1000);
     expect(component.enemies.filter((enemy) => !enemy.summonType).length).toBe(population);
 
@@ -19039,7 +19310,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       version: 1,
       selectedClass: "barbarian",
       sanctuaryGold: 0,
-      sanctuaryBonuses: { maxLife: 0, attackDamage: 0 },
       sanctuaryStash: [],
       characters: [{
         id: "hero-1", name: "Gearless", classId: "barbarian", level: 4, updatedAt: 1, run: null,
@@ -19143,7 +19413,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       data: {
         exists: true,
         payload: JSON.stringify({
-          version: 1, selectedClass: "barbarian", sanctuaryGold: 0, sanctuaryBonuses: {}, sanctuaryStash: [],
+          version: 1, selectedClass: "barbarian", sanctuaryGold: 0, sanctuaryStash: [],
           characters: [], characterProfiles: {}, completedDifficulties: [], run: null,
         }),
       },
@@ -19198,7 +19468,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       version: 1,
       selectedClass: "barbarian",
       sanctuaryGold: 0,
-      sanctuaryBonuses: { maxLife: 0, attackDamage: 0 },
       sanctuaryStash: [],
       characters: [{ id: "hero-1", name: "Gearless", classId: "barbarian", level: 12, updatedAt: 1, run }],
       activeCharacterId: "hero-1",

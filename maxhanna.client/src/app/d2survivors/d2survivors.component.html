@@ -180,7 +180,26 @@
                 <small>{{ !difficultyUnlocked(option.id) ? 'Locked' : completedDifficulties.includes(option.id) ? 'Cleared' : option.title }}</small>
               </button>
             </div>
-            <button type="button" class="d2s-menu-button primary d2s-begin-button" [disabled]="!activeCharacter" (click)="requestStartRun()"><span>{{ activeCharacter?.run ? 'Continue Journey' : 'Begin Journey' }}</span><small>{{ activeCharacter ? 'Play as ' + activeCharacter.name + ' the ' + classDisplayName(activeCharacter.classId) : 'Create a character to set out' }}</small></button>
+            <div class="d2s-begin-row">
+              <button type="button" class="d2s-menu-button primary d2s-begin-button" [disabled]="!activeCharacter" (click)="requestStartRun()"><span>{{ activeCharacter?.run ? 'Continue Journey' : 'Begin Journey' }}</span><small>{{ activeCharacter ? 'Play as ' + activeCharacter.name + ' the ' + classDisplayName(activeCharacter.classId) : 'Create a character to set out' }}</small></button>
+              <button type="button" class="d2s-menu-button d2s-delete-character-button" [class.is-holding]="deleteCharacterHoldRemaining > 0" [disabled]="!activeCharacter"
+                (pointerdown)="beginDeleteCharacterHold($event)" (pointerup)="cancelDeleteCharacterHold()" (pointerleave)="cancelDeleteCharacterHold()" (pointercancel)="cancelDeleteCharacterHold()">
+                <span>Delete Character</span>
+                <small>{{ deleteCharacterHoldLabel }}</small>
+                <i class="d2s-delete-character-meter" *ngIf="deleteCharacterHoldRemaining > 0" [style.width.%]="deleteCharacterHoldProgress * 100" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="d2s-delete-confirm" *ngIf="deleteCharacterConfirmOpen" role="dialog" aria-modal="true" aria-labelledby="d2s-delete-confirm-title">
+              <div class="d2s-delete-confirm-card">
+                <h2 id="d2s-delete-confirm-title">Do you really want to delete the character?</h2>
+                <p>{{ activeCharacter?.name }} · {{ classDisplayName(activeCharacter?.classId ?? '') }} · Level {{ activeCharacter?.level }}</p>
+                <p class="d2s-delete-confirm-warning">The hero, their gear and every saved run are erased for good.</p>
+                <div class="d2s-delete-confirm-actions">
+                  <button type="button" class="danger" (click)="confirmDeleteCharacter()">Delete Character</button>
+                  <button type="button" (click)="cancelDeleteCharacterConfirm()">Keep Hero</button>
+                </div>
+              </div>
+            </div>
           </div>
           <div class="d2s-class-preview" [class.loading]="!previewModel && !previewLoadError">
             <canvas #classPreviewCanvas class="d2s-class-preview-canvas" [class.dragging]="previewDragging" [attr.aria-label]="selectedClassName + ' 3D hero preview. Drag to rotate, click to replay the attack, or use the zoom buttons and mouse wheel to change zoom.'" (pointerdown)="onClassPreviewPointerDown($event)" (pointermove)="onClassPreviewPointerMove($event)" (pointerup)="onClassPreviewPointerUp($event)" (pointercancel)="onClassPreviewPointerUp($event)" (wheel)="onClassPreviewWheel($event)" role="img"></canvas>
@@ -250,10 +269,6 @@
                   <div><strong>{{ offer.name }}</strong><small>{{ offer.desc }}</small><span>{{ shopOfferStatText(offer.item) }}</span></div>
                   <button type="button" [disabled]="sanctuaryGold < offer.cost" (click)="buyGheedsItem(offer)">✦ {{ offer.cost }}</button>
                 </article>
-              </div>
-              <div class="d2s-shop-upgrades">
-                <article><div><strong>Vitality Training</strong><small>Start every new run with +50 maximum life · rank {{ sanctuaryBonuses.maxLife }}/20</small></div><button type="button" [disabled]="sanctuaryBonuses.maxLife >= 20 || sanctuaryGold < getSanctuaryUpgradeCost('maxLife')" (click)="buySanctuaryUpgrade('maxLife')">{{ sanctuaryBonuses.maxLife >= 20 ? 'MAX' : '✦ ' + getSanctuaryUpgradeCost('maxLife') }}</button></article>
-                <article><div><strong>Weapon Drills</strong><small>Start every new run with +2 attack damage · rank {{ sanctuaryBonuses.attackDamage }}/20</small></div><button type="button" [disabled]="sanctuaryBonuses.attackDamage >= 20 || sanctuaryGold < getSanctuaryUpgradeCost('attackDamage')" (click)="buySanctuaryUpgrade('attackDamage')">{{ sanctuaryBonuses.attackDamage >= 20 ? 'MAX' : '✦ ' + getSanctuaryUpgradeCost('attackDamage') }}</button></article>
               </div>
             <section class="d2s-shop-quest" aria-labelledby="d2s-shop-socket-title">
               <div class="d2s-shop-section-heading"><h2 id="d2s-shop-socket-title">Quest rewards</h2><small>{{ questRewardMode ? 'CLICK AN ITEM' : 'IMBUE · SOCKET' }}</small></div>
@@ -351,11 +366,22 @@
   <section class="d2s-run" [hidden]="activeTab !== 'run'">
     <div class="d2s-arena-wrap" (contextmenu)="onArenaContextMenu($event)" (pointerdown)="onArenaPointerDown($event)" (pointermove)="onArenaPointerMove($event)" (pointerleave)="onArenaPointerLeave()" (pointerup)="onArenaPointerEnd($event)" (pointercancel)="onArenaPointerEnd($event)" (lostpointercapture)="onArenaPointerEnd($event)">
       <canvas #arena class="d2s-arena" width="500" height="500" (keydown)="onKeyDown($event)" (keyup)="onKeyUp($event)" tabindex="0"></canvas>
+      <div class="d2s-healer-dialog" *ngIf="healerDialogOpen && !inventoryOpen && !escapeMenuOpen"
+        [style.left.px]="healerDialogScreenX" [style.top.px]="healerDialogScreenY"
+        (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()"
+        role="dialog" aria-label="Talk to the healer">
+        <p class="d2s-healer-dialog-name">{{ townHealerName }}</p>
+        <p class="d2s-healer-dialog-speech" *ngIf="healerSpeech">{{ healerSpeech }}</p>
+        <div class="d2s-healer-dialog-actions">
+          <button type="button" (click)="openHealerShop()">Buy / Sell</button>
+          <button type="button" (click)="hearHealerGossip()">Gossip</button>
+        </div>
+      </div>
       <canvas #minimap class="d2s-minimap" *ngIf="minimapOpen" aria-hidden="true"></canvas>
       <div class="d2s-virtual-joystick" *ngIf="virtualJoystickVisible" [style.left.px]="joystickX" [style.top.px]="joystickY" aria-hidden="true"><span [style.transform]="'translate(-50%, -50%) translate(' + joystickKnobX + 'px, ' + joystickKnobY + 'px)' "></span></div>
       <button type="button" class="d2s-touch-menu" (click)="showEscapeMenu()" aria-label="Open game menu" title="Game menu (Esc)">☰</button>
       <button type="button" class="d2s-skill-tree-button" [class.has-points]="skillPoints > 0" (click)="toggleSkillTree()" [attr.aria-label]="skillPoints > 0 ? 'Open skill tree, ' + skillPoints + ' unspent skill points' : 'Open skill tree'" [attr.title]="skillPoints > 0 ? skillPoints + ' skill point' + (skillPoints === 1 ? '' : 's') + ' to spend (T)' : 'Skill tree (T)'">T<span *ngIf="skillPoints > 0" class="d2s-skill-point-badge" aria-hidden="true">{{ skillPoints }}</span></button>
-      <div class="d2s-mobile-attacks" *ngIf="mobileSkillButtonsEnabled && !escapeMenuOpen && !inventoryOpen && !skillTreeOpen" role="group" aria-label="Touch attack buttons">
+      <div class="d2s-mobile-attacks" *ngIf="mobileSkillButtonsEnabled && !escapeMenuOpen && !inventoryOpen && !skillTreeOpen" role="group" aria-label="Touch attack and action buttons">
         <button type="button" class="d2s-mobile-attack basic-skill"
           [class.unaffordable]="!!basicAttackSpell && !skillIsAffordable(basicAttackSpell)"
           [attr.aria-label]="'Left attack: ' + basicAttackSlotSkill + '. Casts at the closest monster in front.'"
@@ -689,7 +715,24 @@
       <div class="d2s-inventory-layout">
         <!-- Gheed's shop only needs the pack itself; the arena's inventory
              overlay still carries the attribute sheet beside it. -->
-        <section class="d2s-character-stats" *ngIf="!shop" aria-label="Character stats">
+        <section class="d2s-healer-shop" *ngIf="!shop && healerShopOpen" aria-label="Merchant wares">
+          <h3 class="d2s-inventory-heading">{{ townHealerName }}</h3>
+          <p class="d2s-healer-shop-kicker">Potions &amp; wares</p>
+          <p class="d2s-inventory-gold"><span aria-hidden="true">✦</span> {{ playerGold | number:'1.0-0' }} <small>GOLD</small></p>
+          <div class="d2s-healer-shop-offers">
+            <article class="d2s-healer-offer" *ngFor="let offer of healerStock; trackBy: trackHealerOffer">
+              <span class="d2s-healer-offer-icon" aria-hidden="true"><img [src]="healerOfferImage(offer)" alt="" /></span>
+              <span class="d2s-healer-offer-name">{{ offer.name }}<small>{{ offer.price }} gold</small></span>
+              <button type="button" class="d2s-healer-offer-buy" (click)="buyHealerOffer(offer)"
+                [disabled]="playerGold < offer.price" [attr.aria-label]="'Buy ' + offer.name + ' for ' + offer.price + ' gold'">Buy</button>
+            </article>
+          </div>
+          <p class="d2s-healer-shop-empty" *ngIf="!healerStock.length">Sold out.</p>
+          <p class="d2s-healer-shop-message" role="status">{{ healerMessage }}</p>
+          <p class="d2s-healer-shop-hint">Sell from your pack on the right: click an item, then Sell.</p>
+          <button type="button" class="d2s-healer-shop-leave" (click)="closeHealerShop()">Leave</button>
+        </section>
+        <section class="d2s-character-stats" *ngIf="!shop && !healerShopOpen" aria-label="Character stats">
           <h3 class="d2s-inventory-heading">{{ selectedClassName }}</h3>
           <p class="d2s-stats-level">Level {{ playerLevel }}<span *ngIf="attributePointsRemaining > 0" class="d2s-attribute-points"> · {{ attributePointsRemaining }} pts</span></p>
           <div class="d2s-stats-block d2s-attribute-stats">
@@ -879,6 +922,7 @@
           <p class="d2s-item-window-description" *ngIf="getEquipmentType(previewItem) === 'belt'">{{ previewItem.beltQuality }} belt · {{ getBeltRows(previewItem) }} potion rows</p>
           <button type="button" class="d2s-equip-belt" *ngIf="selectedItem === previewItem && selectedSlotIndex !== null && getEquipmentType(previewItem) !== 'charm' && !isSocketable(previewItem)" (click)="equipSelectedItem(selectedSlotIndex)">Equip {{ getEquipmentType(previewItem) }}</button>
           <p class="d2s-equip-blocked" *ngIf="selectedItem === previewItem && selectedSlotIndex !== null && getEquipmentType(previewItem) !== 'charm' && !isSocketable(previewItem) && equipBlockReason(previewItem) as blockedReason">{{ blockedReason }}</p>
+          <button type="button" class="d2s-equip-belt" *ngIf="selectedItem === previewItem && isPotionItem(previewItem)" (click)="drinkInventoryPotion(previewItem)">Drink {{ previewItem.name }}</button>
           <button type="button" class="d2s-equip-belt" *ngIf="selectedItem === previewItem" (click)="sellSelectedItem()">Sell for {{ getItemSellValue(previewItem) }} gold</button>
           <button type="button" class="d2s-equip-belt" *ngIf="selectedItem === previewItem && selectedEquipmentSlot" (click)="unequipItem(selectedEquipmentSlot)">Unequip</button>
           <div class="d2s-item-window-stats">

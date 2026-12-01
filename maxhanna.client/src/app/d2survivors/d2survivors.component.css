@@ -522,13 +522,8 @@
 .d2s-shop-offer strong { overflow: hidden; color: #e5d09d; text-overflow: ellipsis; white-space: nowrap; font: 12px Georgia, serif; }
 .d2s-shop-offer small { overflow: hidden; color: #988970; text-overflow: ellipsis; white-space: nowrap; font: 9px Georgia, serif; }
 .d2s-shop-offer > div > span { overflow: hidden; color: #b7a276; text-overflow: ellipsis; white-space: nowrap; font: 9px Georgia, serif; }
-.d2s-shop-offer > button, .d2s-shop-upgrades button { padding: 6px 8px; color: #f0d7a2; border: 1px solid #80643c; background: linear-gradient(#49351e, #1c140f); cursor: pointer; font: 10px ui-monospace, monospace; white-space: nowrap; }
-.d2s-shop-offer > button:disabled, .d2s-shop-upgrades button:disabled { opacity: .48; cursor: default; }
-.d2s-shop-upgrades { display: grid; gap: 5px; margin-top: auto; padding-top: 6px; }
-.d2s-shop-upgrades article { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px; border: 1px solid #493a27; background: #100e0d; }
-.d2s-shop-upgrades article > div { display: grid; gap: 3px; }
-.d2s-shop-upgrades strong { color: #ddc38b; font: 11px Georgia, serif; }
-.d2s-shop-upgrades small { color: #8c7a5e; font: 9px Georgia, serif; }
+.d2s-shop-offer > button { padding: 6px 8px; color: #f0d7a2; border: 1px solid #80643c; background: linear-gradient(#49351e, #1c140f); cursor: pointer; font: 10px ui-monospace, monospace; white-space: nowrap; }
+.d2s-shop-offer > button:disabled { opacity: .48; cursor: default; }
 .d2s-shop-empty { display: grid; flex: 1; place-items: center; padding: 20px; color: #8d8068; text-align: center; font: italic 12px/1.5 Georgia, serif; }
 .d2s-shop-quest-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 2px; }
 .d2s-quest-tool { display: grid; justify-items: center; gap: 2px; padding: 8px 6px; color: #f0d7a2; border: 1px solid #80643c; background: linear-gradient(#49351e, #1c140f); cursor: pointer; }
@@ -1026,7 +1021,8 @@
 .d2s-class-choice:hover,
 .d2s-class-choice.chosen { color: #f0d7a2; border-color: #ceaa67; background: #2a1c16; box-shadow: inset 0 0 12px #a65d2133; }
 .d2s-class-description { min-height: 32px; margin: 0; color: #b7a683; text-align: center; font: 13px Georgia, serif; }
-.d2s-begin-button { width: 100%; }
+.d2s-begin-row { display: flex; align-items: stretch; gap: 8px; }
+.d2s-begin-row .d2s-begin-button { flex: 1 1 auto; width: auto; }
 .d2s-credits-panel p { color: #b7a683; font: 13px/1.6 Georgia, serif; }
 @media (max-width: 650px) {
   .d2s-menu-scene { --d2s-menu-pad-y: 18px; padding: var(--d2s-menu-pad-y) 20px; }
@@ -3864,3 +3860,195 @@
 .d2s-lobby-hero small { color: #81704e; font: 8px Georgia, serif; letter-spacing: .14em; }
 .d2s-lobby-hero strong { color: #e1c17e; font: 11px Georgia, serif; letter-spacing: .06em; }
 .d2s-lobby-hero > span { margin-left: auto; color: #9c855e; font: 9px Georgia, serif; letter-spacing: .08em; }
+
+/* The healer's overhead choices and her two-panel shop. */
+.d2s-healer-dialog {
+  position: fixed;
+  z-index: 24;
+  display: grid;
+  gap: 4px;
+  min-width: 132px;
+  padding: 7px 8px 8px;
+  transform: translate(-50%, -100%);
+  border: 1px solid #8a6a3c;
+  background: linear-gradient(160deg, #1a1512f2, #0a0908f7);
+  box-shadow: inset 0 0 0 2px #08070a, 0 8px 18px #000b;
+  color: #e6d6b4;
+  font: 11px/1.25 Georgia, serif;
+  pointer-events: auto;
+}
+.d2s-healer-dialog-name {
+  margin: 0;
+  color: #f0d9a4;
+  font-size: 12px;
+  letter-spacing: .04em;
+  text-align: center;
+  text-shadow: 0 1px 2px #000;
+}
+.d2s-healer-dialog-speech {
+  margin: 0 0 2px;
+  max-width: 220px;
+  color: #cbb894;
+  font-size: 10px;
+  font-style: italic;
+  line-height: 1.35;
+}
+.d2s-healer-dialog-actions { display: grid; gap: 4px; }
+.d2s-healer-dialog-actions button {
+  padding: 3px 8px;
+  border: 1px solid #6a5330;
+  background: linear-gradient(180deg, #2b2118, #14100d);
+  color: #e8d5a8;
+  font: 11px Georgia, serif;
+  letter-spacing: .04em;
+  cursor: pointer;
+}
+.d2s-healer-dialog-actions button:hover,
+.d2s-healer-dialog-actions button:focus-visible {
+  border-color: #c9a865;
+  background: linear-gradient(180deg, #3a2c1d, #1c1611);
+  color: #ffe9b8;
+  outline: none;
+}
+.d2s-healer-shop {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(100%, 320px);
+  max-height: 100%;
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid #57452e;
+  background: linear-gradient(150deg, #151214ee, #09090cf7);
+  box-shadow: inset 0 0 0 2px #090809, 0 5px 14px #0009;
+  color: #e0c99b;
+  scrollbar-color: #655034 #100e0e;
+  scrollbar-width: thin;
+}
+.d2s-healer-shop-kicker {
+  margin: -2px 0 0;
+  color: #98764d;
+  font: 9px Georgia, serif;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.d2s-healer-shop-offers { display: grid; gap: 5px; }
+.d2s-healer-offer {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border: 1px solid #32291f;
+  background: linear-gradient(90deg, #171515, #100f11);
+}
+.d2s-healer-offer-icon {
+  display: grid;
+  width: 28px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid #5d4b31;
+  background: radial-gradient(ellipse, #40301d, #100d0c);
+}
+.d2s-healer-offer-icon img { max-width: 24px; max-height: 26px; image-rendering: pixelated; }
+.d2s-healer-offer-name { display: grid; min-width: 0; color: #e4d3ac; font: 12px Georgia, serif; }
+.d2s-healer-offer-name small { color: #b99b62; font-size: 10px; }
+.d2s-healer-offer-buy {
+  padding: 3px 9px;
+  border: 1px solid #6a5330;
+  background: linear-gradient(180deg, #2b2118, #14100d);
+  color: #e8d5a8;
+  font: 11px Georgia, serif;
+  cursor: pointer;
+}
+.d2s-healer-offer-buy:disabled { opacity: .45; cursor: not-allowed; }
+.d2s-healer-offer-buy:not(:disabled):hover { border-color: #c9a865; color: #ffe9b8; }
+.d2s-healer-shop-empty,
+.d2s-healer-shop-message { margin: 0; color: #cbb894; font: 11px Georgia, serif; }
+.d2s-healer-shop-message:empty { display: none; }
+.d2s-healer-shop-hint { margin: 0; color: #8f7a56; font: 10px/1.35 Georgia, serif; }
+.d2s-healer-shop-leave {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 4px 12px;
+  border: 1px solid #5c472c;
+  background: linear-gradient(180deg, #241c14, #120f0c);
+  color: #d7c39a;
+  font: 11px Georgia, serif;
+  cursor: pointer;
+}
+.d2s-healer-shop-leave:hover { border-color: #b3935c; color: #ffe9b8; }
+
+.d2s-delete-character-button {
+  flex: 0 0 auto;
+  overflow: hidden;
+  min-width: 150px;
+  border-color: #6b3a33;
+  background: linear-gradient(180deg, #2a1714, #170f0e 60%, #241412);
+}
+.d2s-delete-character-button span { font-size: 13px; color: #d9a79c; }
+.d2s-delete-character-button small { color: #a08779; font-variant-numeric: tabular-nums; }
+.d2s-delete-character-button:disabled { opacity: .5; cursor: default; transform: none; }
+.d2s-delete-character-button.is-holding {
+  border-color: #b8483c;
+  background: linear-gradient(180deg, #4a1c17, #24100e 60%, #3a1713);
+}
+.d2s-delete-character-button.is-holding span,
+.d2s-delete-character-button.is-holding small { color: #ffd9d2; }
+.d2s-delete-character-meter {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #8e2b22, #e0563f);
+  box-shadow: 0 0 8px #e0563f88;
+  transition: width .08s linear;
+  pointer-events: none;
+}
+.d2s-delete-confirm {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: #06050ad8;
+  backdrop-filter: blur(2px);
+}
+.d2s-delete-confirm-card {
+  display: grid;
+  gap: 10px;
+  width: min(420px, 100%);
+  padding: 20px 22px;
+  border: 1px solid #7c3a30;
+  background: linear-gradient(160deg, #1b1210, #0a0708 70%);
+  box-shadow: inset 0 0 0 2px #08070a, 0 18px 40px #000c;
+  color: #e6d6b4;
+  text-align: center;
+}
+.d2s-delete-confirm-card h2 {
+  margin: 0;
+  color: #f0d0c4;
+  font: 18px Georgia, "Times New Roman", serif;
+  letter-spacing: .02em;
+}
+.d2s-delete-confirm-card p { margin: 0; color: #bda98c; font: 12px/1.5 Georgia, serif; }
+.d2s-delete-confirm-warning { color: #c98f7f; }
+.d2s-delete-confirm-actions { display: flex; justify-content: center; gap: 10px; margin-top: 6px; }
+.d2s-delete-confirm-actions button {
+  min-width: 130px;
+  padding: 8px 14px;
+  border: 1px solid #6b5334;
+  background: linear-gradient(180deg, #2a2118, #14100d);
+  color: #e2cfa4;
+  font: 12px Georgia, serif;
+  letter-spacing: .04em;
+  cursor: pointer;
+}
+.d2s-delete-confirm-actions button.danger {
+  border-color: #a3453a;
+  background: linear-gradient(180deg, #4c1d18, #1d100e);
+  color: #ffd7cf;
+}
+.d2s-delete-confirm-actions button:hover,
+.d2s-delete-confirm-actions button:focus-visible { filter: brightness(1.25); outline: none; }

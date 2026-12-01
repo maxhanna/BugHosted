@@ -79,6 +79,7 @@ import { d2BaseRequirements, d2WeaponHands, d2WeaponType } from "./d2-base-requi
 import { D2_WAYPOINT_ACT_ICONS, D2_WAYPOINT_ART } from "./d2-waypoint-art.generated";
 import { D2_WAYPOINT_BASES, D2WaypointBase } from "./d2-waypoint-bases.generated";
 import { D2_TOWN_WAYPOINTS, D2TownWaypoint } from "./d2-town-waypoints.generated";
+import { D2_TOWN_HEALER_ART } from "./d2-town-healers.generated";
 import type { D2RunewordTableEntry } from "./d2-runeword-table";
 import { getD2BaseItemFootprint, getD2EquipmentTypeFootprint } from "./d2-item-footprints";
 import { eligibleAffixes, itemAffixTypes, rollAffix, type D2Affix, type D2ItemProc, type D2ItemProcTrigger } from "./d2-item-affixes";
@@ -216,10 +217,12 @@ const POTION_DROP_LANDING_SECONDS = 0.28;
 const POTION_DROP_RANGE = 48;
 const ACT_BOSS_TIME_SECONDS = 135;
 const ACT5_BAAL_WAVE_END_SECONDS = 180;
-const AREA_GARRISON_BASE = 12;
-const AREA_GARRISON_PER_ACT = 2;
-const AREA_GARRISON_MAX = 26;
-const AREA_GARRISON_RESPAWN_SECONDS = 30;
+// Every field map is meant to feel occupied: a garrison starts at a full
+// warband and refills quickly, so cleared ground never stays quiet for long.
+const AREA_GARRISON_BASE = 34;
+const AREA_GARRISON_PER_ACT = 6;
+const AREA_GARRISON_MAX = 64;
+const AREA_GARRISON_RESPAWN_SECONDS = 12;
 const AREA_GARRISON_CHAMPION_CHANCE = 0.18;
 const DIABLO_CAST_RANGE = 520;
 const DIABLO_CHARGE_RANGE = 560;
@@ -1315,8 +1318,74 @@ const PORTAL_ART_WORLD_SCALE = 0.64;
 // How close the hero has to stand before a click on a portal takes them
 // through it. Walking into the doorway itself does nothing.
 const PORTAL_ENTRY_REACH = 60;
+// A town's healer only talks while the hero stands at arm's length, and
+// stands far enough from the arrival cell that the walk over is deliberate.
+const HEALER_INTERACT_REACH = 78;
+// A character is only deleted after its button has been held this long, so a
+// stray click on the title screen can never erase a hero.
+const DELETE_CHARACTER_HOLD_SECONDS = 10;
+const HEALER_SPAWN_OFFSET = 96;
 const PORTAL_OPEN_DISTANCE = 54;
 const PORTAL_CHEST_CLEARANCE = 80;
+/** The potion seller who keeps each act's town. */
+interface TownHealerConfig {
+  readonly slug: string;
+  readonly name: string;
+  /** Where the NPC stands, as a bearing from the hero's arrival cell. */
+  readonly angle: number;
+  readonly gossip: readonly string[];
+}
+const TOWN_HEALERS: Readonly<Record<number, TownHealerConfig>> = {
+  1: {
+    slug: "akara", name: "Akara", angle: 2.45,
+    gossip: [
+      "The Sisters still hold the pass, but the Rogue who fell in the Den will not rise again.",
+      "Blood Moor stirs with the walking dead. Steel yourself before you leave these walls.",
+      "I can mend flesh and pour a potion, but the darkness out there wants more than either.",
+    ],
+  },
+  2: {
+    slug: "fara", name: "Fara", angle: 2.6,
+    gossip: [
+      "Radament sits in the sewers below us, hoarding the dead like coin.",
+      "The Palace is sealed, and the man who sealed it will not say why.",
+      "Keep your water clean. The plague in this city does not announce itself.",
+    ],
+  },
+  3: {
+    slug: "ormus", name: "Ormus", angle: 2.35,
+    gossip: [
+      "The Black Book speaks of a blade that drinks the light. I would not read it aloud.",
+      "Kurast drowns in its own rivers, and the drowned keep walking.",
+      "The Travincal zealots pray to something that answers. That is the trouble.",
+    ],
+  },
+  4: {
+    slug: "jamella", name: "Jamella", angle: 2.5,
+    gossip: [
+      "Izual fell here, and the Fortress has never forgiven the weight of him.",
+      "The Hells forge their champions in the same fire they send against us.",
+      "Diablo walks the River of Flame. I have seen it in the smoke.",
+    ],
+  },
+  5: {
+    slug: "malah", name: "Malah", angle: 2.55,
+    gossip: [
+      "The Ancients guard the summit, and they do not bargain.",
+      "Shenk's catapults have not stopped since the gates closed.",
+      "Baal wears the mountain like a cloak. Do not trust the snow.",
+    ],
+  },
+};
+/** One row of a healer's stock: a belt potion, or a rolled piece of gear. */
+interface HealerOffer {
+  readonly id: string;
+  readonly kind: "potion" | "item";
+  readonly potion?: BeltPotionKind;
+  readonly item?: D2InventoryItem;
+  readonly name: string;
+  readonly price: number;
+}
 const MISSILE_TRAIL_CEL_LIMIT = 140;
 const MISSILE_GLOW_LIMIT = 90;
 const BONE_SPEAR_TRAIL_MISSILE_ID = "d2-bonespeartrail";
@@ -4196,11 +4265,15 @@ playerPoisonRemaining = 0;
   playerMaxMana = 20;
   playerGold = 0;
   sanctuaryGold = 0;
-  sanctuaryBonuses = { maxLife: 0, attackDamage: 0 };
   sanctuaryStash: D2InventoryItem[] = [];
   private characterProfiles: Record<string, D2CharacterProfile> = {};
 characters: D2Character[] = [];
   activeCharacterId: string | null = null;
+  /** Seconds still to hold before the delete confirmation unlocks. */
+  deleteCharacterHoldRemaining = 0;
+  deleteCharacterConfirmOpen = false;
+  private deleteCharacterHoldEndsAt = 0;
+  private deleteCharacterHoldFrame = 0;
 private activeRunSnapshot: D2SavedRun | null = null;
   newCharacterName = "";
   newCharacterNameError = "";
@@ -4283,6 +4356,19 @@ private saveCacheOverride: string | null = null;
     paladin: { title: "Holy Warrior", specialty: "Melee · Auras & Defense", life: 25, mana: 15, stamina: 90, attributes: [25, 15, 25, 15] },
     sorceress: { title: "Elemental Adept", specialty: "Spellcaster · Fire, Cold & Lightning", life: 10, mana: 35, stamina: 74, attributes: [10, 25, 10, 35] },
   };
+  healerDialogOpen = false;
+  healerSpeech: string | null = null;
+  healerShopOpen = false;
+  healerStock: HealerOffer[] = [];
+  healerMessage = "";
+  /** Where the overhead dialog is pinned, in client pixels. */
+  healerDialogScreenX = 0;
+  healerDialogScreenY = 0;
+  private healerSpeechTimer: number | null = null;
+  private healerStockAct = 0;
+  private healerApproachPending = false;
+  private healerAnchor: { key: string; x: number; y: number } | null = null;
+  private readonly healerArtCache = new Map<string, HTMLImageElement>();
   get currentActDetails(): CampaignAct {
     return CAMPAIGN_ACTS[this.currentAct - 1] ?? CAMPAIGN_ACTS[0];
   }
@@ -4534,6 +4620,225 @@ private settleWaypointApproach(): void {
     }
     // The walk was stopped or blocked on the way: no panel will be owed.
     if (!this.clickGroundTarget) this.waypointApproachPending = false;
+  }
+  /** The healer who keeps this act's town, while the hero stands in it. */
+  get currentHealerConfig(): TownHealerConfig | null {
+    if (!this.currentArea?.safe) return null;
+    return TOWN_HEALERS[this.currentAct] ?? null;
+  }
+  get townHealerName(): string | null {
+    return this.currentHealerConfig?.name ?? null;
+  }
+  private healerImage(slug: string, src: string): HTMLImageElement {
+    const cached = this.healerArtCache.get(slug);
+    if (cached) return cached;
+    const image = new Image();
+    image.src = src;
+    this.healerArtCache.set(slug, image);
+    return image;
+  }
+  private healerWorldPoint(): { x: number; y: number } | null {
+    const config = this.currentHealerConfig;
+    if (!config) return null;
+    const entry = this.currentWorldEntry();
+    const key = entry ? entry.slug : `area:${this.currentArea?.name ?? ""}`;
+    if (this.healerAnchor?.key === key) return { x: this.healerAnchor.x, y: this.healerAnchor.y };
+    const spawn = entry ? this.campaignWorlds.get(entry.slug)?.layout?.spawn : null;
+    const origin = (spawn ? this.campaignImagePointToWorld(spawn.x, spawn.y) : this.campaignWorldCentre())
+      ?? {
+        x: this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE / 2,
+        y: this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE / 2,
+      };
+    // Each town paints its own houses, so the healer walks out along her own
+    // bearing until the floor under her is clear instead of trusting one spot.
+    if (this.campaignCollisionContext()) {
+      for (const reach of [HEALER_SPAWN_OFFSET, HEALER_SPAWN_OFFSET * 1.35, HEALER_SPAWN_OFFSET * 0.7, HEALER_SPAWN_OFFSET * 1.7]) {
+        for (const slide of [0, Math.PI / 8, -Math.PI / 8, Math.PI / 4, -Math.PI / 4]) {
+          const angle = config.angle + slide;
+          const x = origin.x + Math.cos(angle) * reach;
+          const y = origin.y + Math.sin(angle) * reach * 0.62;
+          if (this.outsideCampaignWorld(x, y)) continue;
+          const point = this.worldToArenaPoint(x, y);
+          const cleared = this.campaignClearSpawnPoint(point.x, point.y, false);
+          if (Math.hypot(cleared.x - point.x, cleared.y - point.y) > 18) continue;
+          this.healerAnchor = { key, x, y };
+          return { x, y };
+        }
+      }
+    }
+    this.healerAnchor = { key, x: origin.x, y: origin.y };
+    return { x: origin.x, y: origin.y };
+  }
+  private currentHealerPoint(): { x: number; y: number } | null {
+    if (!this.runActive || !this.currentHealerConfig) return null;
+    const world = this.healerWorldPoint();
+    return world ? this.worldToArenaPoint(world.x, world.y) : null;
+  }
+  private healerSpriteBox(): { left: number; top: number; width: number; height: number } | null {
+    const point = this.currentHealerPoint();
+    const config = this.currentHealerConfig;
+    const art = config ? D2_TOWN_HEALER_ART[config.slug] : null;
+    if (!point || !art) return null;
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const unit = ENEMY_SOURCE_PIXEL_SCALE * this.worldZoom;
+    return {
+      left: ground.x - art.originX * unit,
+      top: ground.y - art.originY * unit,
+      width: art.cellWidth * unit,
+      height: art.cellHeight * unit,
+    };
+  }
+  private healerAtClientPoint(clientX: number, clientY: number): boolean {
+    const box = this.healerSpriteBox();
+    const canvas = this.arenaRef?.nativeElement;
+    if (!box || !canvas || typeof canvas.getBoundingClientRect !== "function") return false;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    const screenX = (clientX - rect.left) * canvas.width / rect.width;
+    const screenY = (clientY - rect.top) * canvas.height / rect.height;
+    const pad = 6 * (this.projectionDpr || 1);
+    return screenX >= box.left - pad && screenX <= box.left + box.width + pad
+      && screenY >= box.top - pad && screenY <= box.top + box.height + pad;
+  }
+  private beginHealerApproach(): void {
+    const healer = this.currentHealerPoint();
+    if (!healer) return;
+    if (Math.hypot(healer.x - this.playerX, healer.y - this.playerY) <= HEALER_INTERACT_REACH) {
+      this.openHealerDialog();
+      return;
+    }
+    let destination = healer;
+    const context = this.campaignWorldCollisionContext();
+    if (context) {
+      const screen = this.projectArenaPoint(healer.x, healer.y);
+      if (this.campaignBlockedAt(context, screen.x, screen.y)) {
+        destination = this.campaignClearSpawnPoint(healer.x, healer.y, false);
+      }
+    }
+    if (!this.startClickGroundMove(destination.x, destination.y)) return;
+    this.healerApproachPending = true;
+  }
+  private openHealerDialog(): void {
+    if (!this.currentHealerPoint()) return;
+    this.healerDialogOpen = true;
+    this.healerShopOpen = false;
+  }
+  closeHealerDialog(): void {
+    this.healerDialogOpen = false;
+  }
+  private settleHealerApproach(): void {
+    const healer = this.currentHealerPoint();
+    if (!healer) {
+      this.healerApproachPending = false;
+      this.healerDialogOpen = false;
+      this.healerShopOpen = false;
+      return;
+    }
+    const distance = Math.hypot(healer.x - this.playerX, healer.y - this.playerY);
+    if (this.healerApproachPending) {
+      if (distance <= HEALER_INTERACT_REACH) {
+        this.healerApproachPending = false;
+        this.clearClickGroundMove();
+        this.openHealerDialog();
+        return;
+      }
+      if (!this.clickGroundTarget) this.healerApproachPending = false;
+    }
+    // Talking only works at arm's length: step away and the choices close.
+    if (this.healerDialogOpen && distance > HEALER_INTERACT_REACH + 24) this.healerDialogOpen = false;
+  }
+  hearHealerGossip(): void {
+    const config = this.currentHealerConfig;
+    if (!config) return;
+    const line = config.gossip[Math.floor(Math.random() * config.gossip.length)] ?? "";
+    this.healerSpeech = `${config.name}: “${line}”`;
+    if (this.healerSpeechTimer !== null) window.clearTimeout(this.healerSpeechTimer);
+    this.healerSpeechTimer = window.setTimeout(() => {
+      this.healerSpeech = null;
+      this.healerSpeechTimer = null;
+    }, 7000);
+  }
+  private ensureHealerStock(): void {
+    const config = this.currentHealerConfig;
+    if (!config) return;
+    if (this.healerStockAct === this.currentAct && this.healerStock.length > 0) return;
+    const level = this.currentArea?.level ?? this.playerLevel;
+    const offers: HealerOffer[] = [
+      { id: `healer-${config.slug}-health-1`, kind: "potion", potion: "health", name: "Healing Potion", price: 45 },
+      { id: `healer-${config.slug}-health-2`, kind: "potion", potion: "health", name: "Healing Potion", price: 45 },
+      { id: `healer-${config.slug}-health-3`, kind: "potion", potion: "health", name: "Healing Potion", price: 45 },
+      { id: `healer-${config.slug}-mana-1`, kind: "potion", potion: "mana", name: "Mana Potion", price: 60 },
+      { id: `healer-${config.slug}-mana-2`, kind: "potion", potion: "mana", name: "Mana Potion", price: 60 },
+      { id: `healer-${config.slug}-rejuv`, kind: "potion", potion: "rejuvenation", name: "Rejuvenation Potion", price: 120 },
+    ];
+    // Her wares beyond the potions are rolled fresh each act, at its level.
+    for (let index = 0; index < 4; index += 1) {
+      const item = this.randomItem(level);
+      offers.push({
+        id: `healer-${config.slug}-item-${index}`,
+        kind: "item",
+        item,
+        name: item.name,
+        price: Math.max(80, this.getItemSellValue(item) * 3),
+      });
+    }
+    this.healerStock = offers;
+    this.healerStockAct = this.currentAct;
+    this.healerMessage = "";
+  }
+  private fillBeltPotion(kind: BeltPotionKind): boolean {
+    const empty = this.visibleBeltSlots.findIndex((slot) => slot.kind === null);
+    if (empty < 0) return false;
+    this.beltSlots[empty] = { kind };
+    this.packBeltSlots();
+    return true;
+  }
+  openHealerShop(): void {
+    if (!this.currentHealerConfig) return;
+    this.ensureHealerStock();
+    this.healerShopOpen = true;
+    this.healerDialogOpen = false;
+    if (!this.inventoryOpen) this.toggleInventory();
+  }
+  closeHealerShop(): void {
+    this.healerShopOpen = false;
+    this.healerMessage = "";
+    if (this.inventoryOpen) this.toggleInventory();
+  }
+  buyHealerOffer(offer: HealerOffer): void {
+    if (!this.healerStock.includes(offer)) return;
+    if (this.playerGold < offer.price) {
+      this.healerMessage = `You need ${offer.price - this.playerGold} more gold for ${offer.name}.`;
+      return;
+    }
+    if (offer.kind === "potion") {
+      const kind = offer.potion ?? "health";
+      // A full belt is no problem: the potion rides home in the pack.
+      if (!this.fillBeltPotion(kind) && !this.addInventoryItem(this.createInventoryPotion(kind))) {
+        this.healerMessage = "Your belt and pack are both full.";
+        return;
+      }
+    } else {
+      const item = offer.item;
+      if (!item || !this.addInventoryItem({ ...item, id: createRunId(), stats: item.stats ? { ...item.stats } : undefined })) {
+        this.healerMessage = "Your pack is full.";
+        return;
+      }
+    }
+    this.playerGold = Math.max(0, this.playerGold - offer.price);
+    this.sanctuaryGold = this.playerGold;
+    this.healerStock = this.healerStock.filter((entry) => entry !== offer);
+    this.healerMessage = `${offer.name} bought for ${offer.price} gold.`;
+    this.playGoldSound();
+    this.persistRunProgress(true);
+  }
+  healerOfferImage(offer: HealerOffer): string {
+    return offer.kind === "potion"
+      ? this.beltPotionArt(offer.potion ?? "health")
+      : this.inventoryItemImage(offer.item!);
+  }
+  trackHealerOffer(_index: number, offer: HealerOffer): string {
+    return offer.id;
   }
 interactWithWaypoint(): void {
     this.waypointApproachPending = false;
@@ -6611,7 +6916,6 @@ private applySavePayload(raw: string): void {
       }
       const preferredClass = this.selectedClass;
       const savedRun = isRecord(save.run) ? save.run : null;
-      const savedBonuses = isRecord(save.sanctuaryBonuses) ? save.sanctuaryBonuses : {};
       const boundedInteger = (value: unknown, fallback: number, max: number): number =>
         typeof value === "number" && Number.isFinite(value) ? Math.floor(Math.max(0, Math.min(max, value))) : fallback;
         const legacyGold = boundedInteger(save.sanctuaryGold, boundedInteger(savedRun?.["playerGold"], 0, 1_000_000_000), 1_000_000_000);
@@ -6690,10 +6994,6 @@ private applySavePayload(raw: string): void {
           && (typeof rosterCharacter.run.playerHp !== "number" || rosterCharacter.run.playerHp > 0);
       }
       const restoredFromRoster = !!rosterCharacter;
-      this.sanctuaryBonuses = {
-        maxLife: boundedInteger(savedBonuses["maxLife"], 0, 20),
-        attackDamage: boundedInteger(savedBonuses["attackDamage"], 0, 20),
-      };
       this.sanctuaryStash = Array.isArray(save.sanctuaryStash)
         ? save.sanctuaryStash.slice(0, 200).map((item) => sanitizeInventoryItem(item)).filter((item): item is D2InventoryItem => !!item)
         : [];
@@ -7289,7 +7589,6 @@ private startActivityPing(): void {
         activeCharacterId: this.activeCharacterId,
         selectedClass: this.selectedClass,
         sanctuaryGold: this.sanctuaryGold,
-        sanctuaryBonuses: this.sanctuaryBonuses,
         sanctuaryStash: this.sanctuaryStash,
         characterProfiles: this.characterProfiles,
         completedDifficulties: [...this.completedDifficulties],
@@ -9333,6 +9632,7 @@ private itemArtKey(item: D2InventoryItem): string {
     return name;
   }
   inventoryItemImage(item: D2InventoryItem): string {
+    if (item.potion) return this.beltPotionArt(item.potion);
     const named = item.rarity === "unique" ? D2_UNIQUE_ITEM_BY_NAME[item.name]
       : item.rarity === "set" ? D2_SET_ITEM_BY_NAME[item.name] : undefined;
     const type = getEquipmentType(item);
@@ -9742,9 +10042,6 @@ get imbueItemLevel(): number {
     this.shopMessage = `Gheed drills ${sockets} socket${sockets === 1 ? "" : "s"} into ${item.name} for ${cost} gold.`;
     this.persistRunProgress(true);
   }
-  getSanctuaryUpgradeCost(upgrade: "maxLife" | "attackDamage"): number {
-    return 250 + this.sanctuaryBonuses[upgrade] * 175;
-  }
   get canCollectShopItem(): boolean {
     return this.sanctuaryStash.length > 0;
   }
@@ -9758,26 +10055,6 @@ get imbueItemLevel(): number {
     }
     this.sanctuaryStash = this.sanctuaryStash.filter((owned) => owned.id !== item.id);
     this.shopMessage = `${item.name} moved into your hero's pack.`;
-    this.persistRunProgress(true);
-  }
-  buySanctuaryUpgrade(upgrade: "maxLife" | "attackDamage"): void {
-    if (upgrade !== "maxLife" && upgrade !== "attackDamage") return;
-    const level = this.sanctuaryBonuses[upgrade];
-    const maxLevel = 20;
-    if (level >= maxLevel) {
-      this.shopMessage = "Gheed has no further improvement to offer.";
-      return;
-    }
-    const cost = this.getSanctuaryUpgradeCost(upgrade);
-    if (this.sanctuaryGold < cost) {
-      this.shopMessage = `You need ${cost - this.sanctuaryGold} more gold.`;
-      return;
-    }
-    this.sanctuaryGold -= cost;
-    this.playerGold = Math.max(0, this.playerGold - cost);
-    this.sanctuaryBonuses[upgrade] += 1;
-    const bonus = upgrade === "maxLife" ? "+50 starting life" : "+2 starting attack damage";
-    this.shopMessage = `${bonus} permanently acquired · rank ${this.sanctuaryBonuses[upgrade]}/${maxLevel}.`;
     this.persistRunProgress(true);
   }
   sellShopItem(entry: { item: D2InventoryItem; source: string; inventoryIndex?: number }): void {
@@ -10080,6 +10357,7 @@ get equippedOffhandSummary(): string {
   }
   itemTypeLabel(item: D2InventoryItem | null): string {
     if (!item) return "";
+    if (item.potion) return "Potion";
     const type = getEquipmentType(item);
     if (type === "gem") return "Gem";
     if (type === "jewel") return "Jewel";
@@ -10470,6 +10748,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
           this.playerFacingY = (enemy.y - this.playerY) / distance;
           this.clickMoveTarget = enemy;
         } else {
+          if (this.healerAtClientPoint(event.clientX, event.clientY)) {
+            this.beginHealerApproach();
+            event.preventDefault();
+            return;
+          }
           if (this.waypointAtPoint(this.arenaWorldPointAt(event.clientX, event.clientY))) {
             this.beginWaypointApproach();
             event.preventDefault();
@@ -10511,6 +10794,10 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
         this.suppressNextArenaContextMenu = true;
         const castType = this.attackSlotCastType("secondary");
         if (this.secondaryAttackSpell && castType !== "melee") {
+          // A right-click on a monster is an order to cast now: the walk it
+          // interrupts never starts a cast, so nothing would fire otherwise.
+          this.clearClickMoveCommands();
+          this.isPlayerMoving = false;
           this.heldWhirlwindGround = this.secondaryAttackSpell === "Whirlwind"
             ? { x: named.x, y: named.y }
             : null;
@@ -10564,6 +10851,14 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
     if (!(target instanceof Element) || target.closest("button, a, input, textarea, select, [role='button'], [role='dialog'], .d2s-classic-hud, .d2s-act-banner, .d2s-experience-progress")) return;
     if (this.joystickPointerId !== null) return;
     this.updateHoveredEnemy(event);
+    // A finger on the town healer opens her choices instead of the joystick;
+    // a monster under the same finger still wins.
+    if (!this.hoveredEnemy && this.healerAtClientPoint(event.clientX, event.clientY)) {
+      this.beginHealerApproach();
+      this.draw();
+      event.preventDefault();
+      return;
+    }
     const rect = this.arenaRef?.nativeElement.getBoundingClientRect();
     if (!rect) return;
     this.joystickPointerId = event.pointerId;
@@ -11106,6 +11401,66 @@ private endHeldBasicOrder(): void {
       }
     }
   }
+  private applyPotionEffect(kind: BeltPotionKind): boolean {
+    if (kind === "health") {
+      if (this.playerHp >= this.effectivePlayerMaxHp) {
+        this.speakHeroVoice("cant", false);
+        return false;
+      }
+      this.beginHealthPotionHeal();
+      this.combatOrbsTime = 2.5;
+      return true;
+    }
+    if (kind === "mana") {
+      if (this.playerMana >= this.effectivePlayerMaxMana) return false;
+      this.beginManaPotionRestore();
+      this.combatOrbsTime = 2.5;
+      return true;
+    }
+    this.playerHp = this.effectivePlayerMaxHp;
+    this.playerMana = this.effectivePlayerMaxMana;
+    this.combatOrbsTime = 2.5;
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 28, text: "FULL REJUVENATION", color: "#d68cff", life: 1.8 });
+    return true;
+  }
+  isPotionItem(item: D2InventoryItem | null | undefined): boolean {
+    return !!item?.potion;
+  }
+  /** A potion the healer sold when the belt had no room left. */
+  private createInventoryPotion(kind: BeltPotionKind): D2InventoryItem {
+    const desc = kind === "health"
+      ? "A vial of red potion. Drink it to restore life."
+      : kind === "mana"
+        ? "A vial of blue potion. Drink it to restore mana."
+        : "A violet draught that fills both life and mana.";
+    return {
+      id: createRunId(),
+      name: this.potionName(kind),
+      rarity: "normal",
+      slot: "charm",
+      width: 1,
+      height: 1,
+      potion: kind,
+      desc,
+    };
+  }
+  drinkInventoryPotion(item: D2InventoryItem): void {
+    const kind = item.potion;
+    if (!kind) return;
+    const index = this.inventory.findIndex((carried) => carried?.id === item.id);
+    if (index < 0) return;
+    if (!this.applyPotionEffect(kind)) {
+      this.inventoryStatus = kind === "health" ? "Life is already full." : kind === "mana" ? "Mana is already full." : "";
+      return;
+    }
+    this.inventory[index] = null;
+    this.rebuildInventoryGrid();
+    this.selectedItem = null;
+    this.selectedSlotIndex = null;
+    this.closeItemPreview();
+    this.inventoryStatus = `${this.potionName(kind)} drunk.`;
+    this.persistRunProgress(true);
+  }
   drinkBeltPotion(slotIndex: number): void {
     if (slotIndex < 0 || slotIndex >= this.beltRows * 4) {
       return;
@@ -11116,29 +11471,10 @@ private endHeldBasicOrder(): void {
     }
     const column = Math.floor(slotIndex / this.beltRows);
     const row = slotIndex % this.beltRows;
-    if (slot.kind === "health" && this.playerHp < this.effectivePlayerMaxHp) {
-      this.beginHealthPotionHeal();
-      slot.kind = null;
-      this.combatOrbsTime = 2.5;
-      this.persistRunProgress(true);
-    } else if (slot.kind === "health") {
-      this.speakHeroVoice("cant", false);
-      return;
-    } else if (slot.kind === "mana" && this.playerMana < this.effectivePlayerMaxMana) {
-      this.beginManaPotionRestore();
-      slot.kind = null;
-      this.combatOrbsTime = 2.5;
-      this.persistRunProgress(true);
-    } else if (slot.kind === "rejuvenation") {
-      this.playerHp = this.effectivePlayerMaxHp;
-      this.playerMana = this.effectivePlayerMaxMana;
-      slot.kind = null;
-      this.combatOrbsTime = 2.5;
-      this.floatingTexts.push({ x: this.playerX, y: this.playerY - 28, text: "FULL REJUVENATION", color: "#d68cff", life: 1.8 });
-      this.persistRunProgress(true);
-    } else {
-      return;
-    }
+    const kind = slot.kind;
+    if (!this.applyPotionEffect(kind)) return;
+    slot.kind = null;
+    this.persistRunProgress(true);
     this.compactBeltColumn(column, row);
   }
   selectBottle(slotIndex: number): void {
@@ -11658,6 +11994,11 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
     this.d2CursorLastPoint = undefined;
   }
   toggleInventory(): void {
+    // Closing the pack also ends a visit to the healer's counter.
+    if (this.inventoryOpen && this.healerShopOpen) {
+      this.healerShopOpen = false;
+      this.healerMessage = "";
+    }
     this.cancelMobileInventoryInteraction();
     this.hideStatTooltip();
     this.inventoryOpen = !this.inventoryOpen;
@@ -19774,6 +20115,98 @@ chooseNewCharacterClass(classId: string): void {
     this.persistRunProgress(true);
     this.openCharacterSelect();
   }
+  /** The delete button only pays out after a deliberate ten-second hold. */
+  beginDeleteCharacterHold(event: PointerEvent): void {
+    if (!this.activeCharacter || this.deleteCharacterConfirmOpen) return;
+    event.preventDefault();
+    const target = event.currentTarget;
+    if (target instanceof HTMLElement) {
+      try {
+        target.setPointerCapture(event.pointerId);
+      } catch {
+      }
+    }
+    this.cancelDeleteCharacterHold();
+    this.deleteCharacterHoldEndsAt = performance.now() + DELETE_CHARACTER_HOLD_SECONDS * 1000;
+    this.deleteCharacterHoldRemaining = DELETE_CHARACTER_HOLD_SECONDS;
+    this.tickDeleteCharacterHold();
+  }
+  cancelDeleteCharacterHold(): void {
+    if (this.deleteCharacterHoldFrame) {
+      cancelAnimationFrame(this.deleteCharacterHoldFrame);
+      this.deleteCharacterHoldFrame = 0;
+    }
+    this.deleteCharacterHoldEndsAt = 0;
+    this.deleteCharacterHoldRemaining = 0;
+  }
+  get deleteCharacterHoldProgress(): number {
+    if (this.deleteCharacterHoldRemaining <= 0) return 0;
+    return 1 - this.deleteCharacterHoldRemaining / DELETE_CHARACTER_HOLD_SECONDS;
+  }
+  /** The countdown printed on the button while it is held. */
+  get deleteCharacterHoldLabel(): string {
+    if (this.deleteCharacterHoldRemaining > 0) {
+      return `Keep holding… ${this.deleteCharacterHoldRemaining.toFixed(1)}s`;
+    }
+    return `Hold ${DELETE_CHARACTER_HOLD_SECONDS} seconds to delete`;
+  }
+  private tickDeleteCharacterHold(): void {
+    this.deleteCharacterHoldFrame = 0;
+    const remaining = Math.max(0, (this.deleteCharacterHoldEndsAt - performance.now()) / 1000);
+    this.deleteCharacterHoldRemaining = remaining > 0 ? Math.ceil(remaining * 10) / 10 : 0;
+    if (remaining <= 0) {
+      this.deleteCharacterHoldEndsAt = 0;
+      this.deleteCharacterConfirmOpen = true;
+      return;
+    }
+    this.deleteCharacterHoldFrame = requestAnimationFrame(() => this.tickDeleteCharacterHold());
+  }
+  cancelDeleteCharacterConfirm(): void {
+    this.deleteCharacterConfirmOpen = false;
+  }
+  confirmDeleteCharacter(): void {
+    const character = this.activeCharacter;
+    this.deleteCharacterConfirmOpen = false;
+    this.cancelDeleteCharacterHold();
+    if (!character) return;
+    this.characters = this.characters.filter((entry) => entry.id !== character.id);
+    delete this.characterProfiles[character.id];
+    this.runActive = false;
+    this.activeRunSnapshot = null;
+    this.hasSavedRun = false;
+    const next = this.characters[0] ?? null;
+    this.activeCharacterId = next?.id ?? null;
+    if (next) {
+      this.selectedClass = next.classId;
+      this.activeRunSnapshot = next.run;
+      this.hasSavedRun = !!next.run;
+      this.deathRecovery = false;
+      if (next.run) {
+        this.restoreRunState(next.run);
+        this.loadCharacterProfile(next.classId);
+        this.runActive = false;
+      } else {
+        this.playerLevel = 1;
+        this.playerXp = 0;
+        this.spentAttributes = [0, 0, 0, 0];
+        this.skillPoints = 0;
+        this.ownedSkills = [];
+        this.skillLevels = {};
+        this.loadCharacterProfile(next.classId, 0);
+        this.applyCarriedProgress(next.classId);
+      }
+    } else {
+      this.playerLevel = 1;
+      this.playerXp = 0;
+      this.spentAttributes = [0, 0, 0, 0];
+      this.skillPoints = 0;
+      this.ownedSkills = [];
+      this.skillLevels = {};
+    }
+    this.saveStatus = `${character.name} was deleted.`;
+    this.persistRunProgress(true);
+    this.refreshCharacterSelectPreview(true);
+  }
 selectCharacter(id: string): void {
     if (id === this.activeCharacterId) return;
     const character = this.characters.find((entry) => entry.id === id);
@@ -19875,7 +20308,7 @@ private startActiveCharacter(): void {
     this.playerY = this.arenaH / 2;
     this.centerPlayerOnCampaignWorld();
     const startingStats = this.classStartingStats[this.selectedClass] ?? this.classStartingStats["amazon"];
-    this.playerMaxHp = Math.max(400, startingStats.life) + this.sanctuaryBonuses.maxLife * 50;
+    this.playerMaxHp = Math.max(400, startingStats.life);
     this.playerMaxMana = startingStats.mana;
     this.playerHp = this.effectivePlayerMaxHp;
     this.playerMana = this.effectivePlayerMaxMana;
@@ -19893,7 +20326,7 @@ private startActiveCharacter(): void {
     this.basicAttackPickerOpen = false;
     this.basicAttackPickerHoveredSkill = null;
     this.basicAttackCooldown = basicAttack.cooldown;
-    this.basicAttackDamage = basicAttack.damage + this.sanctuaryBonuses.attackDamage * 2;
+    this.basicAttackDamage = basicAttack.damage;
     this.attackCooldown = 0;
     this.playerAttackLockRemaining = 0;
     this.playerLeapRemaining = 0;
@@ -20824,6 +21257,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
       }
     }
     this.settleWaypointApproach();
+    this.settleHealerApproach();
     if (this.isPlayerMoving) {
       this.playerFacingX = this.playerMoveX / Math.hypot(this.playerMoveX, this.playerMoveY);
       this.playerFacingY = this.playerMoveY / Math.hypot(this.playerMoveX, this.playerMoveY);
@@ -33742,6 +34176,13 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
       drawOrder.push({ depth: point.y, draw: () => this.drawChest(ctx, entity) });
     }
+    const healer = this.currentHealerPoint();
+    if (healer) {
+      const healerPoint = this.projectArenaPoint(healer.x, healer.y);
+      if (this.isArenaPointOnScreen(healerPoint, DRAW_CULL_MARGIN)) {
+        drawOrder.push({ depth: healerPoint.y, draw: () => this.drawTownHealer(ctx) });
+      }
+    }
     if (this.actPortalOpen) {
       const point = this.projectArenaPoint(this.actPortalX, this.actPortalY);
       drawOrder.push({ depth: point.y, order: 0.4, draw: () => this.drawActPortal(ctx) });
@@ -36298,6 +36739,46 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     ctx.drawImage(image, point.x - size.width * scale / 2, point.y - size.height * scale, size.width * scale, size.height * scale);
     ctx.restore();
   }
+  private drawTownHealer(ctx: CanvasRenderingContext2D): void {
+    const point = this.currentHealerPoint();
+    const config = this.currentHealerConfig;
+    const art = config ? D2_TOWN_HEALER_ART[config.slug] : null;
+    if (!point || !config || !art) return;
+    const image = this.healerImage(config.slug, art.path);
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const unit = ENEMY_SOURCE_PIXEL_SCALE * this.worldZoom;
+    const box = this.healerSpriteBox();
+    if (box) {
+      const shadowWidth = Math.max(10, box.width * 0.42);
+      this.drawGroundShadow(ctx, ground.x, ground.y + this.worldZoom, shadowWidth, shadowWidth * 0.32, 0.42);
+      if (image.complete && image.naturalWidth > 0) {
+        // She turns to face whoever is doing the asking.
+        const angle = Math.atan2(this.playerY - point.y, this.playerX - point.x);
+        const facing = (Math.round((angle + Math.PI) / (Math.PI / 4)) + 8) % 8;
+        const row = DCC_EIGHT_DIRECTION_ROWS[facing];
+        const frame = Math.floor(this.runTime * art.frameRate + Math.abs(point.x) * 0.017) % art.columns;
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(
+          image,
+          frame * art.cellWidth, row * art.cellHeight, art.cellWidth, art.cellHeight,
+          box.left, box.top, box.width, box.height,
+        );
+        ctx.restore();
+      }
+      this.pinHealerDialog(box);
+    }
+  }
+  /** Keep the overhead choices glued to her head, in client pixels. */
+  private pinHealerDialog(box: { left: number; top: number; width: number; height: number }): void {
+    if (!this.healerDialogOpen) return;
+    const canvas = this.arenaRef?.nativeElement;
+    if (!canvas || typeof canvas.getBoundingClientRect !== "function") return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    this.healerDialogScreenX = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
+    this.healerDialogScreenY = rect.top + box.top * rect.height / canvas.height;
+  }
   drawChest(ctx: CanvasRenderingContext2D, c: Chest): void {
     const point = this.projectArenaPoint(c.x, c.y);
     const scale = this.worldZoom;
@@ -36500,7 +36981,6 @@ savedAt?: number;
   activeCharacterId?: string | null;
   selectedClass: string;
   sanctuaryGold?: number;
-  sanctuaryBonuses?: { maxLife?: number; attackDamage?: number };
   sanctuaryStash?: unknown[];
   characterProfiles?: Record<string, unknown>;
 completedDifficulties?: string[];
@@ -36934,6 +37414,9 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
     ...(!legacyBarbarianThrowingAxe && !unrestrictedGreatSword && !unrestrictedBattleAxe && isClassId(value["restrictedClass"]) ? { restrictedClass: value["restrictedClass"] } : {}),
     ...(typeof value["width"] === "number" && Number.isInteger(value["width"]) ? { width: Math.max(1, Math.min(2, value["width"])) } : {}),
     ...(typeof value["height"] === "number" && Number.isInteger(value["height"]) ? { height: Math.max(1, Math.min(4, value["height"])) } : {}),
+    ...(value["potion"] === "health" || value["potion"] === "mana" || value["potion"] === "rejuvenation"
+      ? { potion: value["potion"] }
+      : {}),
     ...(value["beltQuality"] === "normal" || value["beltQuality"] === "exceptional" || value["beltQuality"] === "elite"
       ? { beltQuality: value["beltQuality"] }
       : {}),
@@ -38387,6 +38870,8 @@ interface D2InventoryItem {
 width?: number;
   height?: number;
   beltQuality?: BeltQuality;
+  /** A potion carried in the pack instead of the belt. */
+  potion?: BeltPotionKind;
   requiredLevel?: number;
   setName?: string;
   sockets?: number;

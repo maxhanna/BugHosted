@@ -470,6 +470,28 @@ app.get('/metrics', (req, res) => {
 // ============================================================================
 const AI_PROXY_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes for AI endpoints
 
+// http-proxy hands an error handler either an Express response or, for a failed
+// WebSocket upgrade, the raw socket being upgraded. Calling res.status() on that
+// socket threw inside the proxy's 'error' emitter and took the whole process
+// down, so every proxy error goes through this one guarded reply.
+const respondProxyError = (res, payload) => {
+  try {
+    if (res && typeof res.status === "function") {
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      res.status(502).json(payload);
+      return;
+    }
+    // A WebSocket upgrade never had a response object: hang up the socket.
+    if (res && typeof res.destroy === "function" && !res.destroyed) res.destroy();
+  } catch (error) {
+    console.error(chalk.red(`[Proxy] Could not send the 502 reply: ${error.message}`));
+    if (res && typeof res.destroy === "function" && !res.destroyed) res.destroy();
+  }
+};
+
 const setLongResponseTimeout = (req, res, next) => {
   // Applies only to /ai – leaves other routes at default
   res.setTimeout(AI_PROXY_TIMEOUT_MS);
@@ -513,8 +535,8 @@ app.use(
       res.setHeader('Connection', 'keep-alive');
     },
     onError: (err, req, res) => {
-      console.error(`[Proxy Error /ai] ${req.method} ${req.path}: ${err.message}`);
-      res.status(502).json({
+      console.error(`[Proxy Error /ai] ${req.method || 'GET'} ${req.url || req.path}: ${err.message}`);
+      respondProxyError(res, {
         error: 'Bad Gateway',
         message: 'AI backend temporarily unavailable',
         timestamp: new Date().toISOString(),
@@ -551,8 +573,8 @@ app.use(
       proxyRes.headers['X-Response-Time'] = Date.now() - req._startTime;
     },
     onError: (err, req, res) => {
-      console.error(chalk.red(`[Proxy Error /rom] ${req.method} ${req.path}: ${err.message}`));
-      res.status(502).json({
+      console.error(chalk.red(`[Proxy Error /rom] ${req.method || 'GET'} ${req.url || req.path}: ${err.message}`));
+      respondProxyError(res, {
         error: 'Bad Gateway',
         message: 'ROM backend temporarily unavailable',
         timestamp: new Date().toISOString(),
@@ -588,7 +610,8 @@ const proxyOptions = {
   
   // Retry logic
   onError: (err, req, res) => {
-    const errorMsg = `[Proxy Error] ${req.method} ${req.path}: ${err.message}`;
+    // A WebSocket upgrade arrives here with the raw socket, not a response.
+    const errorMsg = `[Proxy Error] ${req.method || 'GET'} ${req.url || req.path}: ${err.message}`;
     console.error(chalk.red(errorMsg));
     
     // Attempt retry for specific errors
@@ -597,10 +620,10 @@ const proxyOptions = {
       // In production, you might implement actual retry logic here
     }
     
-    res.status(502).json({
+    respondProxyError(res, {
       error: 'Bad Gateway',
       message: 'Backend service temporarily unavailable',
-      requestId: req.id || 'unknown',
+      requestId: (req && req.id) || 'unknown',
       timestamp: new Date().toISOString(),
     });
   },
