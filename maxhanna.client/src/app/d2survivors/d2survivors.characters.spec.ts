@@ -35,7 +35,9 @@ describe("D2SurvivorsComponent characters and waypoints", () => {
     characters: Array<{ id: string; name: string; level: number; run: { playerLevel?: number; discoveredWaypoints?: string[] } | null }>;
     activeCharacterId: string | null;
   } => {
-    const raw = window.localStorage.getItem((component as unknown as { localSaveKey(): string }).localSaveKey());
+    // Progress is only written to the account row now: the newest payload
+    // waiting for the upload beat is what a reload would read back.
+    const raw = (component as unknown as { pendingSavePayload: string | null }).pendingSavePayload;
     return JSON.parse(raw ?? "{}");
   };
 
@@ -147,8 +149,10 @@ describe("D2SurvivorsComponent characters and waypoints", () => {
     expect(saved.characterProfiles[ariId]?.equipment?.["weapon"]?.id).toBe("hero-axe");
     expect(saved.characterProfiles[belId]?.equipment?.["weapon"]?.id).toBe("hero-sword");
 
-    // A refresh: live state is gone, so everything comes back from the save.
-    (component as unknown as { readSavedProgress(): void }).readSavedProgress();
+    // A refresh: live state is gone, so everything comes back from the account
+    // payload, which is the only copy there is.
+    const accountPayload = (component as unknown as { pendingSavePayload: string | null }).pendingSavePayload;
+    (component as unknown as { applySavePayload(raw: string): void }).applySavePayload(accountPayload ?? "{}");
 
     expect(component.activeCharacter?.name).toBe("Bel");
     expect(component.equipment.weapon?.id).toBe("hero-sword");

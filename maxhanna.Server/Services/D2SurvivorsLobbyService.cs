@@ -17,139 +17,165 @@ namespace maxhanna.Server.Services
       _hub = hub;
     }
 
-    public async Task RecordCharacterAsync(D2SurvivorsController.D2SRecordCharacterRequest request)
+    private long _lastLeaderboardNotice;
+    /// <summary>
+    /// Tells every lobby client the rankings changed. The rankings are read from
+    /// d2survivors_progress, so a progress save is the only thing that writes them.
+    /// Every device saves every few seconds and a rankings rebuild reads every
+    /// player's payload, so at most one notice goes out per ten seconds.
+    /// </summary>
+    public Task NotifyLeaderboardUpdatedAsync()
     {
-      await using var conn = new MySqlConnection(_connectionString);
-      await conn.OpenAsync();
-      const string sql = @"INSERT INTO maxhanna.d2survivors_character_history
-          (run_id, user_id, character_name, class_id, score, time_seconds, kills, level, victory, died, created_at)
-          VALUES (@RunId, @UserId, @CharacterName, @ClassId, @Score, @Time, @Kills, @Level, @Victory, @Died, UTC_TIMESTAMP())
-          ON DUPLICATE KEY UPDATE
-            score = GREATEST(score, VALUES(score)),
-            time_seconds = GREATEST(time_seconds, VALUES(time_seconds)),
-            kills = GREATEST(kills, VALUES(kills)),
-            level = GREATEST(level, VALUES(level)),
-            victory = GREATEST(victory, VALUES(victory)),
-            died = GREATEST(died, VALUES(died));";
-      await using var cmd = new MySqlCommand(sql, conn);
-      cmd.Parameters.AddWithValue("@RunId", request.RunId);
-      cmd.Parameters.AddWithValue("@UserId", request.UserId);
-      cmd.Parameters.AddWithValue("@CharacterName", request.CharacterName);
-      cmd.Parameters.AddWithValue("@ClassId", request.ClassId);
-      cmd.Parameters.AddWithValue("@Score", request.Score);
-      cmd.Parameters.AddWithValue("@Time", request.TimeSeconds);
-      cmd.Parameters.AddWithValue("@Kills", request.Kills);
-      cmd.Parameters.AddWithValue("@Level", request.Level);
-      cmd.Parameters.AddWithValue("@Victory", request.Victory ? 1 : 0);
-      // A first snapshot (run started) is not a death; only a finished
-      // non-victory run marks the hero fallen.
-      cmd.Parameters.AddWithValue("@Died", request.Completed && !request.Victory ? 1 : 0);
-      await cmd.ExecuteNonQueryAsync();
-      await _hub.Clients.Group(D2SurvivorsLobbyHub.GroupName).SendAsync("OnLeaderboardUpdated");
+      var now = Environment.TickCount64;
+      var last = System.Threading.Interlocked.Read(ref _lastLeaderboardNotice);
+      if (now - last < 10_000) return Task.CompletedTask;
+      if (System.Threading.Interlocked.CompareExchange(ref _lastLeaderboardNotice, now, last) != last) return Task.CompletedTask;
+      return _hub.Clients.Group(D2SurvivorsLobbyHub.GroupName).SendAsync("OnLeaderboardUpdated");
     }
 
+    /// <summary>
+    /// The Immortal Archive, read straight from d2survivors_progress. The payload
+    /// each player's device saves already holds the roster, every character's run
+    /// snapshot and the archive of their last finished run, so no separate history
+    /// table is needed. Every roster character that has played becomes one row,
+    /// scored with the game's own formula.
+    /// </summary>
     public async Task<List<D2SurvivorsController.D2SLeaderboardEntry>> GetLeaderboardAsync(int limit)
     {
       await using var conn = new MySqlConnection(_connectionString);
       await conn.OpenAsync();
-      const string sql = @"SELECT h.id, h.user_id, h.character_name, h.class_id,
-              COALESCE(u.username, 'Anonymous') AS username,
-              h.score, h.time_seconds, h.kills, h.level, h.victory, h.died, h.created_at
-          FROM maxhanna.d2survivors_character_history h
-          LEFT JOIN maxhanna.users u ON u.id = h.user_id
-          ORDER BY h.score DESC, h.created_at ASC, h.id ASC
-          LIMIT @Limit;";
+      const string sql = @"SELECT p.user_id, COALESCE(u.username, 'Anonymous') AS username,
+              p.payload, p.updated_at
+          FROM maxhanna.d2survivors_progress p
+          LEFT JOIN maxhanna.users u ON u.id = p.user_id;";
       await using var cmd = new MySqlCommand(sql, conn);
-      cmd.Parameters.AddWithValue("@Limit", limit);
       var entries = new List<D2SurvivorsController.D2SLeaderboardEntry>();
       await using (var rdr = await cmd.ExecuteReaderAsync())
       {
         while (await rdr.ReadAsync())
         {
+          AppendRosterEntries(entries, rdr.GetString("payload"), rdr.GetInt32("user_id"),
+            rdr.GetString("username"), rdr.GetDateTime("updated_at"));
+        }
+      }
+      var ranked = entries
+        .OrderByDescending(entry => entry.Score)
+        .ThenBy(entry => entry.CreatedAt)
+        .ThenBy(entry => entry.CharacterName, StringComparer.Ordinal)
+        .Take(limit)
+        .ToList();
+      // ids are only DOM keys on the client, so the ranked position is enough.
+      for (var index = 0; index < ranked.Count; index += 1) ranked[index].Id = index + 1;
+      return ranked;
+    }
+
+    private readonly record struct RunTally(int Score, int TimeSeconds, int Kills, int Level, bool Victory, bool Died);
+
+    private static void AppendRosterEntries(List<D2SurvivorsController.D2SLeaderboardEntry> entries,
+        string payload, int userId, string username, DateTime updatedAt)
+    {
+      JsonDocument document;
+      try { document = JsonDocument.Parse(payload); }
+      catch (JsonException) { return; }
+      using (document)
+      {
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+          || !root.TryGetProperty("characters", out var characters)
+          || characters.ValueKind != JsonValueKind.Array) return;
+        var profiles = root.TryGetProperty("characterProfiles", out var profileElement)
+          && profileElement.ValueKind == JsonValueKind.Object ? profileElement : default;
+        foreach (var character in characters.EnumerateArray())
+        {
+          if (character.ValueKind != JsonValueKind.Object) continue;
+          var name = ReadText(character, "name").Trim();
+          var classId = ReadText(character, "classId").Trim().ToLowerInvariant();
+          if (name.Length == 0 || classId.Length == 0) continue;
+          var level = ReadWhole(character, "level") ?? 1;
+          var liveRun = ReadRun(character, "run", level);
+          var finishedRun = ReadRun(character, "archive", level);
+          // The hero is ranked on whichever of the run in flight and the last
+          // finished run scores higher.
+          var best = liveRun is null ? finishedRun
+            : finishedRun is null ? liveRun
+            : finishedRun.Value.Score > liveRun.Value.Score ? finishedRun : liveRun;
+          if (best is not RunTally tally) continue;
+          var createdAt = ReadWhole(character, "updatedAt") is int stamp
+            ? DateTimeOffset.FromUnixTimeMilliseconds(stamp).UtcDateTime
+            : updatedAt;
           entries.Add(new D2SurvivorsController.D2SLeaderboardEntry
           {
-            Id = rdr.GetInt64("id"), UserId = rdr.GetInt32("user_id"),
-            CharacterName = rdr.GetString("character_name"), ClassId = rdr.GetString("class_id"),
-            Username = rdr.GetString("username"), Score = rdr.GetInt32("score"),
-            TimeSeconds = rdr.GetInt32("time_seconds"), Kills = rdr.GetInt32("kills"),
-            Level = rdr.GetInt32("level"), Victory = rdr.GetBoolean("victory"),
-            Died = rdr.GetBoolean("died"), CreatedAt = rdr.GetDateTime("created_at")
+            UserId = userId,
+            CharacterName = name,
+            ClassId = classId,
+            Username = username,
+            Score = tally.Score,
+            TimeSeconds = tally.TimeSeconds,
+            Kills = tally.Kills,
+            Level = tally.Level,
+            Victory = tally.Victory,
+            Died = tally.Died,
+            Equipped = ReadEquippedGear(profiles, ReadText(character, "id"), classId),
+            CreatedAt = createdAt,
           });
         }
       }
-      await AttachEquippedGearAsync(conn, entries);
-      return entries;
     }
 
-    /// <summary>
-    /// The archive stores runs, not paperdolls, so each hero's loadout comes from
-    /// the player's saved character profile: characterProfiles[class].equipment is
-    /// exactly what that character has equipped, and one payload row per player
-    /// keeps this to a single extra query per leaderboard page.
-    /// </summary>
-    private static async Task AttachEquippedGearAsync(MySqlConnection conn,
-        List<D2SurvivorsController.D2SLeaderboardEntry> entries)
+    /// <summary>One saved run (or the archived last run) as the archive scores it.</summary>
+    private static RunTally? ReadRun(JsonElement character, string property, int fallbackLevel)
     {
-      if (entries.Count == 0) return;
-      var userIds = entries.Select(entry => entry.UserId).Distinct().ToList();
-      var placeholders = string.Join(", ", userIds.Select((_, index) => "@User" + index));
-      var sql = $"SELECT user_id, payload FROM maxhanna.d2survivors_progress WHERE user_id IN ({placeholders});";
-      await using var cmd = new MySqlCommand(sql, conn);
-      for (var index = 0; index < userIds.Count; index += 1)
-      {
-        cmd.Parameters.AddWithValue("@User" + index, userIds[index]);
-      }
-      var payloads = new Dictionary<int, string>();
-      await using (var rdr = await cmd.ExecuteReaderAsync())
-      {
-        while (await rdr.ReadAsync())
-        {
-          payloads[rdr.GetInt32("user_id")] = rdr.GetString("payload");
-        }
-      }
-      foreach (var entry in entries)
-      {
-        entry.Equipped = payloads.TryGetValue(entry.UserId, out var payload)
-          ? ExtractEquippedGear(payload, entry.ClassId)
-          : "{}";
-      }
+      if (!character.TryGetProperty(property, out var run) || run.ValueKind != JsonValueKind.Object) return null;
+      var time = Math.Clamp(ReadWhole(run, "runTime") ?? ReadWhole(run, "timeSeconds") ?? 0, 0, 31_536_000);
+      var kills = Math.Clamp(ReadWhole(run, "runKillCount") ?? ReadWhole(run, "kills") ?? 0, 0, 10_000_000);
+      var level = Math.Clamp(ReadWhole(run, "playerLevel") ?? ReadWhole(run, "level") ?? fallbackLevel, 1, 200);
+      var victory = run.TryGetProperty("victory", out var won) && won.ValueKind == JsonValueKind.True;
+      var died = (run.TryGetProperty("died", out var dead) && dead.ValueKind == JsonValueKind.True)
+        || (run.TryGetProperty("deathRecovery", out var recovery) && recovery.ValueKind == JsonValueKind.True)
+        || ReadWhole(run, "playerHp") is int hp && hp <= 0;
+      var score = time + kills * 5 + level * 20 + (victory ? 500 : 0);
+      return new RunTally(score, time, kills, level, victory, died);
     }
 
-    /// <summary>The equipment object saved for one class, or "{}" when unknown.</summary>
-    private static string ExtractEquippedGear(string payload, string classId)
+    /// <summary>The equipment object saved for this hero, or "{}" when unknown.</summary>
+    private static string ReadEquippedGear(JsonElement profiles, string characterId, string classId)
     {
-      try
+      if (profiles.ValueKind != JsonValueKind.Object) return "{}";
+      // Profiles are keyed by character id on a roster save; older saves keyed them
+      // by class id, so both are tried.
+      foreach (var key in new[] { characterId, classId })
       {
-        using var document = JsonDocument.Parse(payload);
-        if (document.RootElement.ValueKind != JsonValueKind.Object
-          || !document.RootElement.TryGetProperty("characterProfiles", out var profiles)
-          || profiles.ValueKind != JsonValueKind.Object)
-        {
-          return "{}";
-        }
+        if (string.IsNullOrEmpty(key)) continue;
         string? profileName = null;
         foreach (var property in profiles.EnumerateObject())
         {
-          if (string.Equals(property.Name, classId, StringComparison.OrdinalIgnoreCase))
-          {
-            profileName = property.Name;
-            break;
-          }
+          if (!string.Equals(property.Name, key, StringComparison.OrdinalIgnoreCase)) continue;
+          profileName = property.Name;
+          break;
         }
-        if (profileName is null
-          || !profiles.TryGetProperty(profileName, out var profile)
-          || profile.ValueKind != JsonValueKind.Object
-          || !profile.TryGetProperty("equipment", out var equipment)
-          || equipment.ValueKind != JsonValueKind.Object)
+        if (profileName is null) continue;
+        if (profiles.TryGetProperty(profileName, out var profile)
+          && profile.ValueKind == JsonValueKind.Object
+          && profile.TryGetProperty("equipment", out var equipment)
+          && equipment.ValueKind == JsonValueKind.Object)
         {
-          return "{}";
+          return equipment.GetRawText();
         }
-        return equipment.GetRawText();
       }
-      catch (JsonException)
-      {
-        return "{}";
-      }
+      return "{}";
+    }
+
+    private static string ReadText(JsonElement element, string property)
+    {
+      if (!element.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.String) return "";
+      return value.GetString() ?? "";
+    }
+
+    private static int? ReadWhole(JsonElement element, string property)
+    {
+      if (!element.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.Number) return null;
+      if (value.TryGetInt32(out var whole)) return whole;
+      return (int)Math.Round(value.GetDouble());
     }
 
     public async Task<List<D2SurvivorsController.D2SLobbyMessage>> GetChatHistoryAsync(int limit)

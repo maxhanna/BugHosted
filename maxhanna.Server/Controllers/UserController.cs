@@ -1506,7 +1506,7 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
     	UNION
     	SELECT u.id AS userId, u.username AS username, 'd2survivors' AS game, MAX(d2s.updated_at) AS lastActivity
     	FROM maxhanna.users u
-    	JOIN maxhanna.d2survivors_save d2s ON d2s.user_id = u.id
+    	JOIN maxhanna.d2survivors_progress d2s ON d2s.user_id = u.id
     	WHERE d2s.updated_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE)
     	GROUP BY u.id
     	UNION

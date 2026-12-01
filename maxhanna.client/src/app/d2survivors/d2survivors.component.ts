@@ -15,7 +15,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { Subscription } from "rxjs";
-import { D2LeaderboardEntry, D2LobbyMessage, D2RecordCharacterRequest, D2SurvivorsService } from "../../services/d2survivors.service";
+import { D2LeaderboardEntry, D2LobbyMessage, D2SurvivorsService } from "../../services/d2survivors.service";
 import { User } from "../../services/datacontracts/user/user";
 import { CoopCastShot, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
 import { UserEventService } from "../../services/user-event.service";
@@ -27,6 +27,7 @@ import { D2_CLASS_SKILL_TREES, D2SkillCastType, D2SkillDefinition, D2SkillVisual
 import { PALADIN_AURA_ART } from "./d2-paladin-auras.generated";
 import { ARMOR_AURA_ART } from "./d2-armor-auras.generated";
 import { BONE_ARMOR_ART } from "./d2-bone-armor.generated";
+import { ENERGY_SHIELD_ART } from "./d2-energy-shield.generated";
 import { BONE_WALL_ART } from "./d2-bone-wall.generated";
 import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
@@ -177,7 +178,6 @@ const STAFFMOD_CONFIGS: Record<StaffmodClassId, ClassStaffmodConfig> = {
   },
 };
 const MODEL_BASE = "assets/d2survivors/models";
-const RUN_SAVE_KEY = "d2survivors.run.v1";
 const MENU_SOUND_PREFERENCE_KEY = "d2survivors.menu-sound.v1";
 const RUN_SAVE_VERSION = 1;
 const RUN_SAVE_INTERVAL_MS = 2500;
@@ -706,11 +706,9 @@ const ENERGY_SHIELD_ABSORB_BY_RANK = [
 const ENERGY_SHIELD_DURATION_BY_RANK = Array.from({ length: 20 }, (_, index) => 144 + index * 60);
 // The guidebook caps the shield's share at 95%: a hit always costs some life.
 const ENERGY_SHIELD_ABSORB_CAP_PERCENT = 95;
-// The buff badge is the game's own Energy Shield skill icon parked over the
-// sorceress. The armor auras wrap a ~112 px tall body at zoom 1, so the badge
-// clears her head with a little air above it.
-const ENERGY_SHIELD_BADGE_SIZE = 22;
-const ENERGY_SHIELD_BADGE_LIFT = 118;
+// overlay.txt maps `energyshield` to the ManaShieldBall sprite: an 8-frame ball
+// the game floats just over the caster's head (its cels sit ~93px above the
+// feet). tools/import_d2r_energy_shield.py bakes it as ENERGY_SHIELD_ART.
 const LIGHTNING_MASTERY_BY_RANK = Array.from({ length: 20 }, (_, index) => 50 + index * 12);
 const TELEPORT_RANGE = 320;
 const TELEPORT_SNAP_SEARCH = 180;
@@ -3260,8 +3258,8 @@ private enchantRemaining = 0;
   private enchantFireDamage = 0;
   private enchantAttackRatingPercent = 0;
 private energyShieldRemaining = 0;
-  private readonly energyShieldBadgeImage = new Image();
-  private energyShieldBadgeRequested = false;
+  private readonly energyShieldSheet = new Image();
+  private energyShieldSheetRequested = false;
   private energyShieldAbsorbPercent = 0;
 private cycloneArmorAbsorptionRemaining = 0;
 private novaRingHits: Array<{
@@ -4110,7 +4108,6 @@ private classPreviewResizeObserver?: ResizeObserver;
   private lobbySession?: { userId: number; token: string; username: string };
   private lobbyRunId = "";
   private lastRecordedRunId = "";
-  private recordRetryTimer?: number;
   private runKillCount = 0;
   private lastLeaderboardRefreshAt = 0;
   private lobbyHeroCache: D2LeaderboardEntry[] = [];
@@ -4234,6 +4231,10 @@ private saveAccountId = 0;
   private lastServerSaveAt = 0;
   private accountSaveWarning = false;
 private saveCacheOverride: string | null = null;
+  /** True once this session has read the account row, or learned it is empty. */
+  private progressRestored = false;
+  /** The start or resume the player asked for before the account row arrived. */
+  private deferredStart: (() => void) | null = null;
   private deathRecovery = false;
   private deathCount = 0;
   private readonly classStartingStats: Record<string, { title: string; specialty: string; life: number; mana: number; stamina: number; attributes: [number, number, number, number] }> = {
@@ -6407,10 +6408,6 @@ get canResumeRunFromCharacterSelect(): boolean {
   private get savedRunClass(): string {
     return this.savedRun?.selectedClass ?? this.selectedClass;
   }
-private localSaveKey(): string {
-    const userId = this.accountUserId();
-    return userId > 0 ? `${RUN_SAVE_KEY}:u${userId}` : RUN_SAVE_KEY;
-  }
 private accountUserId(): number {
     return Number((this.inputtedParentRef ?? this.parentRef)?.user?.id ?? 0) || 0;
   }
@@ -6419,21 +6416,6 @@ private syncCompletedDifficulties(): void {
     if (this.completedDifficultiesUserId === userId) return;
     this.completedDifficultiesUserId = userId;
     this.completedDifficulties = readCompletedDifficulties(userId);
-  }
-private readLocalSavePayload(): string | null {
-    if (typeof window === "undefined") {
-      return null;
-    }
-    try {
-      const raw = this.saveCacheOverride ?? window.localStorage.getItem(this.localSaveKey());
-      if (!raw) {
-        return null;
-      }
-      const save = JSON.parse(raw) as Partial<D2SurvivorsSave>;
-      return save.version === RUN_SAVE_VERSION ? raw : null;
-    } catch {
-      return null;
-    }
   }
 private applySavePayload(raw: string): void {
     this.saveCacheOverride = raw;
@@ -6451,11 +6433,11 @@ private applySavePayload(raw: string): void {
       return null;
     }
     if (this.activeRunSnapshot) return this.activeRunSnapshot;
+    // The pack, the gold and the paperdoll live in the account row. With no
+    // payload being handed in, the roster in memory is their only other home.
+    const raw = this.saveCacheOverride;
+    if (!raw) return this.activeCharacter?.run ?? null;
     try {
-      const raw = this.saveCacheOverride ?? window.localStorage.getItem(this.localSaveKey());
-      if (!raw) {
-        return null;
-      }
       const save = JSON.parse(raw) as Partial<D2SurvivorsSave>;
       return save.version === RUN_SAVE_VERSION && save.run && typeof save.run === "object" && !Array.isArray(save.run)
         ? save.run as D2SavedRun
@@ -6469,11 +6451,11 @@ private applySavePayload(raw: string): void {
       return;
     }
     this.syncCompletedDifficulties();
+    // The account row is the only copy of the hero, and it arrives through
+    // applySavePayload: there is no device save to fall back on.
+    const raw = this.saveCacheOverride;
+    if (!raw) return;
     try {
-      const raw = this.saveCacheOverride ?? window.localStorage.getItem(this.localSaveKey());
-      if (!raw) {
-        return;
-      }
       const save = JSON.parse(raw) as Partial<D2SurvivorsSave>;
       if (save.version !== RUN_SAVE_VERSION) {
         return;
@@ -6542,7 +6524,22 @@ private applySavePayload(raw: string): void {
         this.selectedClass = rosterCharacter.classId;
         this.activeRunSnapshot = rosterCharacter.run;
         this.restoreRunState(rosterCharacter.run);
+        // restoreRunState has already dressed the hero from the run snapshot, and
+        // the profile load clears the paperdoll before filling it: a profile that
+        // stores no gear (written before equipment lived there) used to leave the
+        // hero bare on reload. Keep the snapshot's piece in any slot the profile
+        // does not fill.
+        const snapshotEquipment = { ...this.equipment };
         this.loadCharacterProfile(rosterCharacter.classId);
+        for (const slot of PAPERDOLL_SLOTS) {
+          const item = snapshotEquipment[slot];
+          if (!item || this.equipment[slot]) continue;
+          if (!isCompatibleWithEquipment(item, slot, rosterCharacter.classId)) continue;
+          if (slot === "shield" && this.equipment.weapon
+            && isTwoHandedWeapon(this.equipment.weapon, rosterCharacter.classId)) continue;
+          if (this.inventory.some((carried) => carried?.id === item.id)) continue;
+          this.equipment[slot] = item;
+        }
         this.hasSavedRun = rosterCharacter.run.deathRecovery !== true
           && (typeof rosterCharacter.run.playerHp !== "number" || rosterCharacter.run.playerHp > 0);
       }
@@ -7152,7 +7149,6 @@ private startActivityPing(): void {
         completedDifficulties: [...this.completedDifficulties],
         run,
       } satisfies D2SurvivorsSave);
-      window.localStorage.setItem(this.localSaveKey(), serialized);
       this.hasSavedRun = run !== null;
       this.savedItemSignature = itemSignature;
       this.lastRunSaveAt = now;
@@ -7269,7 +7265,7 @@ private async flushServerSave(keepalive = false): Promise<void> {
   private markAccountSaveFailed(): void {
     if (!this.accountSaveWarning) {
       this.accountSaveWarning = true;
-      this.saveStatus = "Account save failed — progress is kept on this device.";
+      this.saveStatus = "Account save failed — retrying.";
     }
     this.scheduleSaveFlush();
   }
@@ -7287,45 +7283,56 @@ private async hydrateServerSave(): Promise<void> {
       }
       const result = await this.d2SurvivorsService.getProgress(session.userId, session.token);
       if (!result.ok) {
-        this.setAccountSaveWarning(true, "Account save unavailable — progress is kept on this device.");
+        this.setAccountSaveWarning(true, "Account save unavailable — retrying.");
         this.serverSaveState = "offline";
         this.scheduleHydrateRetry();
         return;
       }
       const remote = result.data?.exists ? result.data.payload ?? null : null;
-      if (remote && this.runActive) {
-        this.serverSaveState = "offline";
-        return;
-      }
-      const local = this.readLocalSavePayload();
-      const deviceIsAhead = !!local && this.saveStamp(local) > this.saveStamp(remote);
-      if (remote && !deviceIsAhead) {
-        this.applySavePayload(remote);
-      }
       this.saveAccountId = session.userId;
+      // Everything the player owns — the hero, the pack, the paperdoll — is read
+      // from the account row, so the row is applied before anything else. A run
+      // that is already live keeps its own state: applying the row mid-fight
+      // would reset it. What the run picks up is uploaded below either way,
+      // which is why a live run must never leave this method offline.
       this.serverSaveState = "ready";
+      if (remote && !this.runActive) this.applySavePayload(remote);
+      this.progressRestored = true;
       this.setAccountSaveWarning(false);
+      if (!remote) this.persistRunProgress(true);
       if (this.pendingSavePayload) this.flushServerSaveNow();
-      if (!remote && local) {
-        this.persistRunProgress(true);
-      } else if (deviceIsAhead) {
-        // This device is ahead of the account: a sale, a pickup or a walk made
-        // after the last upload. Applying the older account copy would put the
-        // item back in the pack, so the device copy stands and is sent up.
-        this.queueServerSave(local!);
-      }
     } finally {
       this.hydratingSave = false;
     }
+    this.replayDeferredStart();
   }
-private saveStamp(raw: string | null): number {
-    if (!raw) return 0;
-    try {
-      const save = JSON.parse(raw) as Partial<D2SurvivorsSave>;
-      return typeof save.savedAt === "number" && Number.isFinite(save.savedAt) ? save.savedAt : 0;
-    } catch {
-      return 0;
+  /** Runs the start the player asked for once the account row is in hand. */
+  private replayDeferredStart(): void {
+    if (this.hydratingSave || !this.progressRestored) {
+      return;
     }
+    const start = this.deferredStart;
+    this.deferredStart = null;
+    if (!start) {
+      return;
+    }
+    this.saveStatus = "";
+    start();
+  }
+  /**
+   * Holds a start or a resume until the account row has been read. A run begun
+   * before the row arrived used to upload an empty pack and paperdoll over the
+   * loadout the row already held, which is how heroes came back bare after the
+   * server restarted.
+   */
+  private awaitAccountProgress(start: () => void): boolean {
+    if (this.progressRestored || !this.isLobbySignedIn) {
+      return false;
+    }
+    this.deferredStart = start;
+    this.saveStatus = "Restoring your hero from the account…";
+    void this.hydrateServerSave().then(() => this.replayDeferredStart()).catch(() => undefined);
+    return true;
   }
 private accountSwitched(): boolean {
     const accountId = Number((this.inputtedParentRef ?? this.parentRef)?.user?.id ?? 0);
@@ -7675,6 +7682,9 @@ private async warmMenuTheme(): Promise<void> {
     }
   }
   resumeRun(): void {
+    if (this.awaitAccountProgress(() => this.resumeRun())) {
+      return;
+    }
     if (!this.canResumeSavedRun || this.runActive) {
       return;
     }
@@ -7702,7 +7712,6 @@ private async warmMenuTheme(): Promise<void> {
     this.persistRunProgress(true);
     this.lastTime = performance.now();
     this.runActive = true;
-    void this.recordPlayedCharacter();
     this.beginAreaLoadingScreen();
     this.loop(this.lastTime);
   }
@@ -7722,7 +7731,6 @@ private async warmMenuTheme(): Promise<void> {
     this.scheduleLeaderboardHeroLineup();
     this.scheduleLeaderboardScrollbarSync();
     if (this.lobbyRunId && !this.runActive && this.playerHp <= 0) void this.recordCompletedCharacter(false);
-    else void this.recordPlayedCharacter();
   }
   returnToMainMenu(): void {
     this.minimapOpen = false;
@@ -7989,72 +7997,59 @@ private observeLeaderboardScrollbar(): void {
 private archiveRunLevel(): number {
     return 1 + Object.values(this.baseSkillLevels).reduce((sum, level) => sum + Math.max(0, level - 1), 0);
   }
-private async recordPlayedCharacter(): Promise<void> {
-    const runId = this.lobbyRunId;
-    if (!runId) return;
-    const session = await this.getLobbySession();
-    if (!session) return;
-    if (this.lobbyRunId !== runId) return;
-    await this.d2SurvivorsService.recordCharacter({
-      runId,
-      userId: session.userId,
-      characterName: this.getCharacterName(),
-      classId: this.selectedClass,
-      timeSeconds: Math.floor(this.runTime),
-      kills: this.runKillCount,
-      level: this.archiveRunLevel(),
-      victory: false,
-      completed: false,
-    }, session.token);
-  }
-  private async recordCompletedCharacter(victory: boolean, retry = false): Promise<void> {
-    const runId = this.lobbyRunId;
-    if (!runId || (!retry && this.lastRecordedRunId === runId)) return;
-    this.lastRecordedRunId = runId;
-    const session = await this.getLobbySession();
-    if (!session) {        this.lastRecordedRunId = "";
-        this.saveStatus = "Sign in and return to the lobby to archive this completed hero.";
-      if (this.recordRetryTimer !== undefined) window.clearTimeout(this.recordRetryTimer);
-      this.recordRetryTimer = window.setTimeout(() => {
-        this.recordRetryTimer = undefined;
-        if (this.lobbyRunId === runId && !this.runActive) void this.recordCompletedCharacter(victory, true);
-      }, 15000);
-      return;
-    }
-    const request: D2RecordCharacterRequest = {
-      runId,
-      userId: session.userId,
-      characterName: this.getCharacterName(),
-      classId: this.selectedClass,
-      timeSeconds: Math.floor(this.runTime),
-      kills: this.runKillCount,
-      level: this.archiveRunLevel(),
+  /**
+   * The lobby's "greatest heroes" is read from this account's progress payload,
+   * so a finished run is kept on the character itself: the live snapshot is
+   * cleared as soon as the run ends, and the archived run is what the lobby has
+   * left to rank.
+   */
+  private archiveFinishedRun(victory: boolean): void {
+    const character = this.activeCharacter;
+    if (!character) return;
+    const finished: D2ArchivedRun = {
+      timeSeconds: Math.max(0, Math.floor(this.runTime)),
+      kills: Math.max(0, Math.floor(this.runKillCount)),
+      level: Math.max(1, Math.floor(this.archiveRunLevel())),
       victory,
-      completed: true,
+      died: !victory,
+      at: Date.now(),
     };
-    if (!victory) {
-      const minutes = Math.floor(request.timeSeconds / 60);
-      const seconds = request.timeSeconds % 60;
-      const runMessage = `☠ ${request.characterName} fell in Act ${this.currentAct} (${this.currentArea.name}) — Level ${request.level}, ${request.kills} kills, ${minutes}:${seconds.toString().padStart(2, "0")} survived.`;
+    const scoreOf = (run: D2ArchivedRun): number =>
+      run.timeSeconds + run.kills * 5 + run.level * 20 + (run.victory ? 500 : 0);
+    const previous = character.archive;
+    // Only a better attempt replaces the archived one.
+    if (previous && scoreOf(previous) > scoreOf(finished)) return;
+    character.archive = finished;
+    character.updatedAt = Date.now();
+  }
+  private async recordCompletedCharacter(victory: boolean): Promise<void> {
+    const runId = this.lobbyRunId;
+    if (!runId || this.lastRecordedRunId === runId) return;
+    this.lastRecordedRunId = runId;
+    const level = this.archiveRunLevel();
+    const timeSeconds = Math.floor(this.runTime);
+    const kills = this.runKillCount;
+    const characterName = this.getCharacterName();
+    const act = this.currentAct;
+    const area = this.currentArea.name;
+    this.archiveFinishedRun(victory);
+    this.hasSavedRun = false;
+    this.lobbyRunId = "";
+    this.persistRunProgress(true);
+    // There is no archive table any more: the finished run rides the progress
+    // upload the lobby rankings are read from, so wait for it to land.
+    await this.flushServerSave();
+    const session = await this.getLobbySession();
+    if (session && !victory) {
+      const minutes = Math.floor(timeSeconds / 60);
+      const seconds = timeSeconds % 60;
+      const runMessage = `☠ ${characterName} fell in Act ${act} (${area}) — Level ${level}, ${kills} kills, ${minutes}:${seconds.toString().padStart(2, "0")} survived.`;
       const chatResult = await this.d2SurvivorsService.sendLobbyMessage(session.userId, runMessage, session.token);
       if (chatResult.ok && chatResult.data) this.addLobbyMessage(chatResult.data);
     }
-    const result = await this.d2SurvivorsService.recordCharacter(request, session.token);
-    if (result.ok) {
-      this.hasSavedRun = false;
-      this.lobbyRunId = "";
-      this.persistRunProgress(true);
-      this.activeTab = "menu";
-      this.menuPanel = "lobby";
-      await this.refreshLeaderboard();
-    } else {
-      if (this.recordRetryTimer !== undefined) window.clearTimeout(this.recordRetryTimer);
-      this.recordRetryTimer = window.setTimeout(() => {
-        this.recordRetryTimer = undefined;
-        if (this.lobbyRunId === runId) void this.recordCompletedCharacter(victory, true);
-      }, 5000);
-      this.saveStatus = "Character record could not reach the server. Retrying…";
-    }
+    this.activeTab = "menu";
+    this.menuPanel = "lobby";
+    await this.refreshLeaderboard();
   }
   openCharacterSelect(): void {
     this.stopLeaderboardHeroLineup();
@@ -16249,7 +16244,6 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     if (this.leaderboardRefreshTimer !== undefined) window.clearInterval(this.leaderboardRefreshTimer);
     if (this.lobbyRefreshTimer !== undefined) window.clearInterval(this.lobbyRefreshTimer);
     this.stopActivityPing();
-    if (this.recordRetryTimer !== undefined) window.clearTimeout(this.recordRetryTimer);
     if (this.itemPreviewLayoutTimer !== undefined) {
       window.clearTimeout(this.itemPreviewLayoutTimer);
       this.itemPreviewLayoutTimer = undefined;
@@ -19674,6 +19668,9 @@ private startActiveCharacter(): void {
     this.startRun();
   }
   startRun(): void {
+    if (this.awaitAccountProgress(() => this.startRun())) {
+      return;
+    }
     this.runActive = false;
     this.persistRunProgress(true);
     this.hasSavedRun = true;
@@ -19859,7 +19856,6 @@ private startActiveCharacter(): void {
     }
     this.runActive = true;
     this.trackUserEvent("d2survivors_start", `Started a run as the ${this.selectedClassName}`);
-    void this.recordPlayedCharacter();
     this.startActivityPing();
     this.restoreSummonsFromOwnedSkills();
     this.persistRunProgress(true);
@@ -27465,7 +27461,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
     }
     this.drawLeapDustEffects(ctx);
     if (this.runActive) this.drawArmorAura(ctx);
-    this.drawEnergyShieldBadge(ctx);
+    this.drawEnergyShieldAura(ctx);
     if (this.runActive && this.isBoneArmorActive()) this.drawBoneArmorAura(ctx, "front");
     if (this.runActive && this.isCycloneArmorActive()) this.drawCycloneArmorAura(ctx, "front");
     this.drawThunderStormStrikes(ctx);
@@ -29926,32 +29922,41 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     );
     ctx.restore();
   }
-  private drawEnergyShieldBadge(ctx: CanvasRenderingContext2D): void {
+  private drawEnergyShieldAura(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive || this.energyShieldRemaining <= 0) return;
-    if (!D2_SKILL_ICON_PATHS["Energy Shield"]) return;
-    const image = this.ensureEnergyShieldBadgeImage();
+    const art = ENERGY_SHIELD_ART;
+    const image = this.ensureEnergyShieldSheet();
     if (!image.complete || image.naturalWidth === 0) return;
     const ground = this.projectArenaPoint(this.playerX, this.playerY);
     if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) return;
-    const scale = (this.projectionDpr || 1) * this.worldZoom;
-    const size = ENERGY_SHIELD_BADGE_SIZE * scale;
-    const bottom = ground.y - ENERGY_SHIELD_BADGE_LIFT * scale;
+    // The overlay's own cel offsets already place the ball over the head, so the
+    // feet anchor is all it needs; the world scale keeps it glued to the hero.
+    const scale = art.scale * (this.projectionDpr || 1) * this.worldZoom;
+    const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(image, ground.x - size / 2, bottom - size, size, size);
+    ctx.globalAlpha = 0.9;
+    ctx.drawImage(
+      image,
+      frame * art.cell, 0, art.cell, art.cell,
+      ground.x - art.originX * scale,
+      ground.y - art.originY * scale,
+      art.cell * scale,
+      art.cell * scale,
+    );
     ctx.restore();
   }
-  private ensureEnergyShieldBadgeImage(): HTMLImageElement {
-    if (!this.energyShieldBadgeRequested) {
-      this.energyShieldBadgeRequested = true;
-      this.energyShieldBadgeImage.decoding = "async";
-      this.energyShieldBadgeImage.onload = () => {
+  private ensureEnergyShieldSheet(): HTMLImageElement {
+    if (!this.energyShieldSheetRequested) {
+      this.energyShieldSheetRequested = true;
+      this.energyShieldSheet.decoding = "async";
+      this.energyShieldSheet.onload = () => {
         if (this.activeTab === "run") this.drawSkillVisualEffects();
       };
-      this.energyShieldBadgeImage.onerror = () => console.warn("Could not load the Energy Shield icon.");
-      this.energyShieldBadgeImage.src = D2_SKILL_ICON_PATHS["Energy Shield"];
+      this.energyShieldSheet.onerror = () => console.warn("Could not load the Energy Shield aura asset.");
+      this.energyShieldSheet.src = ENERGY_SHIELD_ART.path;
     }
-    return this.energyShieldBadgeImage;
+    return this.energyShieldSheet;
   }
   private async preloadArmorAuraImage(skill: string, path: string): Promise<void> {
     const image = this.ensureArmorAuraImage(skill, path);
@@ -33467,17 +33472,6 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       ctx.textAlign = "center";
       ctx.fillText(floatingText.text, point.x, point.y);
     }
-    if (this.monstersApproaching) {
-      ctx.save();
-      ctx.fillStyle = "#d4c49b";
-      ctx.textAlign = "center";
-      ctx.font = "bold 14px Georgia, serif";
-      ctx.fillText("Monsters approaching…", canvas.width / 2, canvas.height / 2);
-      ctx.restore();
-    }
-  }
-get monstersApproaching(): boolean {
-    return this.runActive && !this.currentArea.safe && this.enemies.length === 0 && !this.actBossSpawned;
   }
 private darknessLayer?: HTMLCanvasElement;
 private drawAreaDarkness(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
@@ -36169,6 +36163,14 @@ private tintGroundCelPixels(pixels: Uint8ClampedArray, color: [number, number, n
     ctx.restore();
   }
 }
+interface D2ArchivedRun {
+  timeSeconds: number;
+  kills: number;
+  level: number;
+  victory: boolean;
+  died: boolean;
+  at: number;
+}
 interface D2Character {
   id: string;
   name: string;
@@ -36177,6 +36179,8 @@ interface D2Character {
 title?: string;
   updatedAt: number;
 run: D2SavedRun | null;
+  /** The hero's best finished run, which the lobby's archive ranks. */
+  archive?: D2ArchivedRun;
 }
 interface D2SurvivorsSave {
   version: number;
@@ -36288,7 +36292,23 @@ function sanitizeCharacter(value: unknown): D2Character | null {
   const updatedAt = typeof value["updatedAt"] === "number" && Number.isFinite(value["updatedAt"]) ? value["updatedAt"] : 0;
   const run = isRecord(value["run"]) ? value["run"] as unknown as D2SavedRun : null;
   const title = typeof value["title"] === "string" ? value["title"].trim().slice(0, 24) : "";
-  return title ? { id, name, classId, level, title, updatedAt, run } : { id, name, classId, level, updatedAt, run };
+  const archive = sanitizeCharacterArchive(value["archive"]);
+  return title
+    ? { id, name, classId, level, title, updatedAt, run, archive }
+    : { id, name, classId, level, updatedAt, run, archive };
+}
+function sanitizeCharacterArchive(value: unknown): D2ArchivedRun | undefined {
+  if (!isRecord(value)) return undefined;
+  const whole = (raw: unknown, min: number, max: number, fallback: number): number =>
+    typeof raw === "number" && Number.isFinite(raw) ? Math.floor(Math.max(min, Math.min(max, raw))) : fallback;
+  return {
+    timeSeconds: whole(value["timeSeconds"], 0, 31_536_000, 0),
+    kills: whole(value["kills"], 0, 10_000_000, 0),
+    level: whole(value["level"], 1, 200, 1),
+    victory: value["victory"] === true,
+    died: value["died"] === true,
+    at: whole(value["at"], 0, 8_640_000_000_000, 0),
+  };
 }
 function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterProfile | null {
   if (!isRecord(value)) return null;

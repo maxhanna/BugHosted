@@ -2017,6 +2017,61 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const tooltip = fixture.nativeElement.querySelector(".d2s-stat-tooltip") as HTMLElement;
     expect(tooltip).toBeTruthy();
     expect(tooltip.textContent).toContain(`Chance ${coop.getEnemyDisplayName(fallen)} will successfully land an attack on you`);
+
+    // A boss's own strike and a species's own melee take their own branches in
+    // updateEnemies, so each has to fill the same line rather than only the
+    // generic swing above.
+    const ownSwing = (enemy: any): any => {
+      component.playerHp = component.playerMaxHp;
+      component.enemies = [enemy];
+      component.updateEnemies(16);
+      // The blow really came from that monster's branch, not from a leftover.
+      expect(component.playerHp).toBeLessThan(component.playerMaxHp);
+      expect(coop.lastAttacker?.name).toBe(coop.getEnemyDisplayName(enemy));
+      const line = coop.statTooltipLines("defense").find((entry: any) => entry.label.startsWith("Chance "));
+      expect(line.label).toBe(`Chance ${coop.getEnemyDisplayName(enemy)} will successfully land an attack on you`);
+      const chance = Math.round(coop.chanceToHitPercent(
+        coop.enemyAttackRating(enemy), component.playerDefense, coop.enemyLevel(enemy), component.playerLevel,
+      ));
+      expect(line.value).toBe(`${chance}%`);
+      return enemy;
+    };
+    coop.accuracyRoll = () => 0;
+    coop.rollAmazonDodge = () => null;
+
+    // Baal's destructive strike.
+    const baal = ownSwing({
+      kind: "boss", species: "baal", spriteFrame: 0,
+      x: 280, y: 250, hp: 4000, maxHp: 4000, speed: 0, r: 20, dmg: 40, cd: 0,
+    });
+    expect(coop.baalCastEffects.some((effect: any) => effect.kind === "strike" && effect.source === baal)).toBeTrue();
+
+    // Andariel's own melee, inside her reach so her ranged fan is not the blow.
+    const andariel = ownSwing({
+      kind: "boss", species: "andariel", spriteFrame: 0,
+      x: 262, y: 250, hp: 4000, maxHp: 4000, speed: 0, r: 14, dmg: 30, cd: 0,
+    });
+    // Her melee sets the boss's melee cooldown; the venom fan would set 1.45.
+    expect(andariel.cd).toBeCloseTo(1.1, 5);
+
+    // A Sand Maggot's bite: its burrow is held off so the bite is the path taken.
+    const maggot = ownSwing({
+      kind: "normal", species: "sandMaggot", spriteFrame: 0,
+      x: 262, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 20, cd: 0,
+      burrowCooldown: 5,
+    });
+    // Sprite block 1 is the bite: the goo spit is 2 and a burrow is 3.
+    expect(maggot.spriteBlock).toBe(1);
+    expect(maggot.burrowRemaining).toBeUndefined();
+
+    // And the panel row wears the latest attacker's line too.
+    component.showStatTooltip({ clientX: 40, clientY: 40 } as MouseEvent, "defense");
+    fixture.detectChanges();
+    const ownSwingTooltip = fixture.nativeElement.querySelector(".d2s-stat-tooltip") as HTMLElement;
+    expect(ownSwingTooltip).toBeTruthy();
+    expect(ownSwingTooltip.textContent).toContain(
+      `Chance ${coop.getEnemyDisplayName(maggot)} will successfully land an attack on you`,
+    );
   });
 
   it("wears each class's own D2R portrait with the neighbour's name and life", () => {
@@ -3218,21 +3273,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(component.enemies.length).toBe(0);
     expect(coop.actBossSpawned).toBeFalse();
-    // No wave notice in town either.
-    expect(component.monstersApproaching).toBeFalse();
-  });
-
-  it("still warns that monsters are approaching on the field", () => {
-    component.selectedClass = "amazon";
-    component.activeTab = "run";
-    component.runActive = true;
-    component.currentAct = 1;
-    component.currentAreaIndex = 1;
-    component.enemies = [];
-    (component as any).actBossSpawned = false;
-
-    expect(component.currentArea.safe).toBeFalsy();
-    expect(component.monstersApproaching).toBeTrue();
   });
 
   it("walks from Blood Moor into Cold Plains instead of hitting a wall", () => {
@@ -6182,45 +6222,40 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.hoveredStatTooltip!.lines.find((line) => line.total)?.value).toBe(`${component.effectiveStamina}`);
   });
 
-  it("keeps the device's newer save over an older account copy", async () => {
+  it("restores the account row on load and never lets leftovers in memory replace it", async () => {
     const coop = component as any;
-    component.hasSavedRun = true;
-    component.activeTab = "run";
+    component.hasSavedRun = false;
     component.runActive = false;
+    component.activeTab = "menu";
     component.selectedClass = "sorceress";
-    component.characters = [{
-      id: "hero-1", name: "Soldia", classId: "sorceress", level: 5, updatedAt: 1, run: null,
-    }] as any;
-    component.activeCharacterId = "hero-1";
-    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
-    component.playerGold = 77;
-    coop.persistRunProgress(true);
-    const localRaw = window.localStorage.getItem(coop.localSaveKey());
-    expect(localRaw).withContext("a save was written").toBeTruthy();
-    const sold = JSON.parse(localRaw!);
-    expect(sold.savedAt).toBeGreaterThan(0);
+    component.characters = [{ id: "local-hero", name: "Left Over", classId: "sorceress", level: 3, updatedAt: 1, run: null }] as any;
+    component.activeCharacterId = "local-hero";
 
-    // The account still holds the copy written before the sale: its hero, its
-    // pack (with the item still in slot 0) and its gold.
-    const stale = JSON.parse(localRaw!);
-    stale.savedAt = sold.savedAt - 60_000;
-    stale.characters[0].id = "hero-2";
-    stale.run.inventory[0] = { id: "sold-1", name: "Sash", slot: "belt" };
+    const account = {
+      version: 1,
+      savedAt: Date.now(),
+      characters: [{ id: "hero-2", name: "Soldia", classId: "sorceress", level: 5, updatedAt: 1, run: null }],
+      activeCharacterId: "hero-2",
+      selectedClass: "sorceress",
+      sanctuaryGold: 12,
+      sanctuaryBonuses: { maxLife: 0, attackDamage: 0 },
+      sanctuaryStash: [],
+      characterProfiles: {},
+      completedDifficulties: [],
+      run: null,
+    };
     spyOn(coop, "getLobbySession").and.returnValue(Promise.resolve({ userId: 76, token: "token" }));
     spyOn(coop.d2SurvivorsService, "getProgress").and.returnValue(Promise.resolve({
       ok: true,
-      data: { exists: true, payload: JSON.stringify(stale) },
+      data: { exists: true, payload: JSON.stringify(account) },
     }));
-    const queued = spyOn(coop, "queueServerSave");
-    component.activeTab = "menu";
 
     await coop.hydrateServerSave();
 
-    // The older account copy is not applied, and the device copy is sent up.
-    expect(component.activeCharacterId).toBe("hero-1");
-    expect(component.characters.map((character) => character.id)).toEqual(["hero-1"]);
-    expect(coop.getSavedRunWithCharacterProfile().inventory[0]).toBeNull();
-    expect(queued).toHaveBeenCalled();
+    expect(component.activeCharacterId).toBe("hero-2");
+    expect(component.characters.map((character) => character.id)).toEqual(["hero-2"]);
+    expect(component.sanctuaryGold).toBe(12);
+    expect(coop.serverSaveState).toBe("ready");
   });
 
   it("uploads a sale at once instead of waiting for the upload beat", async () => {
@@ -6235,11 +6270,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.sanctuaryGold = 0;
     component.playerGold = 0;
     coop.serverSaveState = "ready";
+    coop.lastServerSaveAt = performance.now() - 60_000;
     spyOn(coop, "getLobbySession").and.returnValue(Promise.resolve({ userId: 76, token: "token" }));
     const saved = spyOn(coop.d2SurvivorsService, "saveProgress").and.returnValue(Promise.resolve({ ok: true, data: null }));
 
     coop.sellShopItem({ item, source: "Pack", inventoryIndex: 0 });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(component.inventory[0]).toBeNull();
     expect(saved).toHaveBeenCalled();
@@ -10045,34 +10081,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).heldAttackTarget).toBeNull();
   });
 
-  it("files the device cache under the signed-in account, never the last hero's", () => {
+  it("treats a different account signing in mid-visit as a switch", () => {
     const coop = component as any;
-    const legacyKey = "d2survivors.run.v1";
-    const payload = (selectedClass: string) => JSON.stringify({
-      version: 1,
-      selectedClass,
-      sanctuaryGold: 0,
-      sanctuaryBonuses: { maxLife: 0, attackDamage: 0 },
-      sanctuaryStash: [],
-      characterProfiles: {},
-      run: null,
-    });
     try {
-      // The last hero on this browser left a barbarian in the device cache.
-      window.localStorage.setItem(legacyKey, payload("barbarian"));
-      component.inputtedParentRef = { user: { id: 76, username: "second" } } as any;
-
-      // A different account starts from its own save, never that barbarian.
-      expect(coop.localSaveKey()).toBe(`${legacyKey}:u76`);
-      expect(coop.readLocalSavePayload()).toBeNull();
-
-      window.localStorage.setItem(`${legacyKey}:u76`, payload("sorceress"));
-      expect(JSON.parse(coop.readLocalSavePayload()).selectedClass).toBe("sorceress");
-
-      // A guest still plays the device-wide cache.
-      component.inputtedParentRef = undefined;
-      expect(coop.readLocalSavePayload()).toBe(payload("barbarian"));
-
       // The page survives an in-place sign-in, so a different account signing
       // in mid-visit is noticed instead of inheriting this hero.
       coop.saveAccountId = 76;
@@ -10083,10 +10094,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       coop.saveAccountId = 0;
       expect(coop.accountSwitched()).toBeFalse();
     } finally {
-      window.localStorage.removeItem(`${legacyKey}:u76`);
-      window.localStorage.removeItem(legacyKey);
       component.inputtedParentRef = undefined;
-      (component as any).saveAccountId = 0;
+      coop.saveAccountId = 0;
     }
   });
 
@@ -18602,6 +18611,233 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(component.inventory.some((entry) => entry?.id === "kept-axe")).toBeTrue();
     expect(component.playerGold).toBe(before + 40);
+  });
+
+  it("keeps a hero's best finished run in the progress payload", async () => {
+    const coop = component as any;
+    component.selectedClass = "barbarian";
+    component.characters = [{ id: "hero-1", name: "Gearless", classId: "barbarian", level: 4, updatedAt: 1, run: null }];
+    coop.activeCharacterId = "hero-1";
+    coop.lastRecordedRunId = "";
+    coop.lobbyRunId = "run-1";
+    component.runTime = 90;
+    coop.runKillCount = 10;
+    spyOn(coop, "archiveRunLevel").and.returnValue(4);
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "flushServerSave").and.returnValue(Promise.resolve());
+    spyOn(coop, "refreshLeaderboard").and.returnValue(Promise.resolve());
+    spyOn(coop, "getLobbySession").and.returnValue(Promise.resolve(null));
+
+    // The lobby's rankings are read from this payload, so a finished run has to
+    // survive the moment its live snapshot is cleared.
+    await coop.recordCompletedCharacter(false);
+
+    expect(coop.activeCharacter.archive.timeSeconds).toBe(90);
+    expect(coop.activeCharacter.archive.kills).toBe(10);
+    expect(coop.activeCharacter.archive.died).toBeTrue();
+    expect(coop.activeCharacter.run).toBeNull();
+    expect(coop.persistRunProgress).toHaveBeenCalled();
+
+    // A weaker later attempt never replaces the archived best.
+    coop.activeCharacter.archive = {
+      timeSeconds: 500, kills: 50, level: 20, victory: true, died: false, at: 1,
+    };
+    component.runTime = 5;
+    coop.runKillCount = 0;
+    coop.archiveFinishedRun(false);
+    expect(coop.activeCharacter.archive.timeSeconds).toBe(500);
+    expect(coop.activeCharacter.archive.victory).toBeTrue();
+
+    // And the archive rides a reload, or the next save would drop it.
+    const previousCache = coop.saveCacheOverride;
+    coop.saveCacheOverride = JSON.stringify({
+      version: 1,
+      selectedClass: "barbarian",
+      sanctuaryGold: 0,
+      sanctuaryBonuses: { maxLife: 0, attackDamage: 0 },
+      sanctuaryStash: [],
+      characters: [{
+        id: "hero-1", name: "Gearless", classId: "barbarian", level: 4, updatedAt: 1, run: null,
+        archive: { timeSeconds: 500, kills: 50, level: 20, victory: true, died: false, at: 1 },
+      }],
+      activeCharacterId: "hero-1",
+      characterProfiles: {},
+      completedDifficulties: [],
+      run: null,
+    });
+    spyOn(coop, "queueServerSave").and.returnValue(undefined);
+    spyOn(coop, "scheduleItemSaveFlush").and.returnValue(undefined);
+    try {
+      component.characters = [];
+      coop.readSavedProgress();
+
+      expect(coop.activeCharacter.archive.timeSeconds).toBe(500);
+      expect(coop.activeCharacter.archive.victory).toBeTrue();
+    } finally {
+      coop.saveCacheOverride = previousCache;
+    }
+  });
+
+  it("carries the pack and the paperdoll in the account payload, never on this device", () => {
+    const coop = component as any;
+    const setItem = spyOn(Storage.prototype, "setItem");
+    component.selectedClass = "barbarian";
+    coop.activeCharacterId = null;
+    coop.characters = [];
+    component.equipment.weapon = {
+      id: "acct-sword", name: "Broad Sword", baseName: "Broad Sword",
+      rarity: "normal", slot: "weapon", desc: "A wide blade that cleaves through armor.",
+    } as any;
+    component.inventory = Array.from({ length: coop.inventoryColumns * coop.inventoryRows }, () => null);
+    component.inventory[3] = {
+      id: "acct-charm", name: "Charm of Testing", rarity: "magic", slot: "charm",
+      desc: "A charm carried for testing.",
+    } as any;
+
+    coop.persistRunProgress(true);
+
+    // What the hero wears and carries is on its way to the account row...
+    const payload = coop.pendingSavePayload as string;
+    expect(payload).toContain("acct-sword");
+    expect(payload).toContain("acct-charm");
+    // ...and nothing about it is written to this device.
+    const deviceKeys = setItem.calls.allArgs().map(([key]) => String(key))
+      .filter((key) => key.startsWith("d2survivors"));
+    expect(deviceKeys).toEqual([]);
+  });
+
+  it("restores the pack and the paperdoll from the account payload on a fresh visit", () => {
+    const coop = component as any;
+    component.selectedClass = "barbarian";
+    coop.activeCharacterId = null;
+    coop.characters = [];
+    component.equipment.weapon = {
+      id: "acct-sword", name: "Broad Sword", baseName: "Broad Sword",
+      rarity: "normal", slot: "weapon", desc: "A wide blade that cleaves through armor.",
+    } as any;
+    component.inventory = Array.from({ length: coop.inventoryColumns * coop.inventoryRows }, () => null);
+    component.inventory[3] = {
+      id: "acct-charm", name: "Charm of Testing", rarity: "magic", slot: "charm",
+      desc: "A charm carried for testing.",
+    } as any;
+    coop.persistRunProgress(true);
+    const payload = coop.pendingSavePayload as string;
+
+    // A visit with nothing on the device: the account row is all there is.
+    const fresh = TestBed.createComponent(D2SurvivorsComponent).componentInstance as any;
+    fresh.applySavePayload(payload);
+
+    expect(fresh.selectedClass).toBe("barbarian");
+    expect(fresh.equipment.weapon?.id).toBe("acct-sword");
+    expect(fresh.inventory.some((item: any) => item?.id === "acct-charm")).toBeTrue();
+  });
+
+  it("holds a start until the account row has been read", () => {
+    const coop = component as any;
+    spyOnProperty(component, "isLobbySignedIn", "get").and.returnValue(true);
+    spyOn(coop, "hydrateServerSave").and.returnValue(Promise.resolve());
+    let starts = 0;
+    const start = () => { starts += 1; };
+
+    coop.progressRestored = false;
+    expect(coop.awaitAccountProgress(start)).toBeTrue();
+    // The click is remembered instead of starting from an unread loadout.
+    expect(coop.deferredStart).toBe(start);
+    expect(starts).toBe(0);
+
+    coop.progressRestored = true;
+    expect(coop.awaitAccountProgress(start)).toBeFalse();
+  });
+
+  it("keeps the live hero and keeps uploading when the row arrives mid-run", async () => {
+    const coop = component as any;
+    const service = TestBed.inject(D2SurvivorsService) as any;
+    spyOn(coop, "getLobbySession").and.returnValue(Promise.resolve({ userId: 7, token: "t", username: "Hero" }));
+    service.getProgress = async () => ({
+      ok: true,
+      data: {
+        exists: true,
+        payload: JSON.stringify({
+          version: 1, selectedClass: "barbarian", sanctuaryGold: 0, sanctuaryBonuses: {}, sanctuaryStash: [],
+          characters: [], characterProfiles: {}, completedDifficulties: [], run: null,
+        }),
+      },
+    });
+    component.selectedClass = "barbarian";
+    component.equipment.weapon = {
+      id: "run-sword", name: "Broad Sword", baseName: "Broad Sword",
+      rarity: "normal", slot: "weapon", desc: "A wide blade that cleaves through armor.",
+    } as any;
+    coop.serverSaveState = "unknown";
+    coop.runActive = true;
+
+    await coop.hydrateServerSave();
+
+    // The account row is read, so what the run picks up is uploaded...
+    expect(coop.serverSaveState).toBe("ready");
+    expect(coop.progressRestored).toBeTrue();
+    // ...without resetting the fight in progress.
+    expect(component.equipment.weapon?.id).toBe("run-sword");
+  });
+
+  it("keeps the gear the run snapshot restored when the profile stores none", () => {
+    const coop = component as any;
+    const sword = {
+      id: "snap-sword",
+      name: "Broad Sword",
+      baseName: "Broad Sword",
+      rarity: "normal",
+      slot: "weapon",
+      desc: "A wide blade that cleaves through armor.",
+      stats: { damageMin: 5, damageMax: 10 },
+    };
+    // A hero whose run snapshot still has the blade, saved before the profile
+    // ever stored equipment: the profile row exists but carries no gear.
+    const run = {
+      hasSavedRun: true,
+      runId: "run-1",
+      selectedClass: "barbarian",
+      playerLevel: 12,
+      playerHp: 200,
+      playerMaxHp: 200,
+      playerGold: 700,
+      playerX: 250,
+      playerY: 250,
+      equipment: { weapon: sword },
+      inventory: [],
+      beltSlots: [],
+    };
+    const previousCache = coop.saveCacheOverride;
+    const previousStash = component.sanctuaryStash;
+    coop.saveCacheOverride = JSON.stringify({
+      version: 1,
+      selectedClass: "barbarian",
+      sanctuaryGold: 0,
+      sanctuaryBonuses: { maxLife: 0, attackDamage: 0 },
+      sanctuaryStash: [],
+      characters: [{ id: "hero-1", name: "Gearless", classId: "barbarian", level: 12, updatedAt: 1, run }],
+      activeCharacterId: "hero-1",
+      characterProfiles: {
+        "hero-1": { gold: 700, inventory: [], equipment: {}, beltSlots: [] },
+      },
+      completedDifficulties: [],
+      run,
+    });
+    spyOn(coop, "queueServerSave").and.returnValue(undefined);
+    spyOn(coop, "scheduleItemSaveFlush").and.returnValue(undefined);
+    try {
+      coop.characterProfiles = {};
+      (component.equipment as any).weapon = null;
+
+      coop.readSavedProgress();
+
+      expect((component.equipment.weapon as any)?.id).toBe("snap-sword");
+      // And the load writes it back into the profile, so the next reload has it.
+      expect(coop.characterProfiles["hero-1"].equipment.weapon?.id).toBe("snap-sword");
+    } finally {
+      coop.saveCacheOverride = previousCache;
+      component.sanctuaryStash = previousStash;
+    }
   });
 
   it("paints the Nova and Frost Nova rings on the floor, not over the fighters", () => {

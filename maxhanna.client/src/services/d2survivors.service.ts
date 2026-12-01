@@ -2,40 +2,6 @@ import { Injectable, OnDestroy } from '@angular/core';
 import * as signalR from '@microsoft/signalr';
 import { Subject } from 'rxjs';
 
-export interface D2SaveData {
-  exists: boolean;
-  gold?: number;
-  potions?: number;
-  inventory?: string;
-  equipped?: string;
-  runSnapshot?: string | null;
-}
-
-export interface D2SaveRequest {
-  userId: number;
-  gold: number;
-  potions: number;
-  inventory: string;
-  equipped: string;
-  runSnapshot: string | null;
-}
-
-export interface D2RecordRunRequest {
-  userId: number;
-  timeSeconds: number;
-  kills: number;
-  level: number;
-  victory: boolean;
-}
-
-export interface D2RecordCharacterRequest extends D2RecordRunRequest {
-  runId: string;
-  characterName: string;
-  classId: string;
-  /** False for the snapshot sent when a run starts, true once it ends. */
-  completed?: boolean;
-}
-
 export interface D2LeaderboardEntry {
   id: number;
   userId: number;
@@ -62,18 +28,6 @@ export interface D2LobbyMessage {
   userId: number;
   username: string;
   message: string;
-  createdAt: string;
-}
-
-export interface D2HighScore {
-  id: number;
-  userId: number;
-  username: string;
-  score: number;
-  timeSeconds: number;
-  kills: number;
-  level: number;
-  victory: boolean;
   createdAt: string;
 }
 
@@ -214,29 +168,9 @@ export class D2SurvivorsService implements OnDestroy {
     return this.post<unknown>('/d2survivors/saveprogress', { userId, payload }, sessionToken, keepalive);
   }
 
-  getSave(userId: number, sessionToken: string) {
-    return this.post<D2SaveData>('/d2survivors/getsave', { userId }, sessionToken);
-  }
-
-  save(request: D2SaveRequest, sessionToken: string, keepalive = false) {
-    return this.post<unknown>('/d2survivors/save', request, sessionToken, keepalive);
-  }
-
   /** Activity heartbeat so a live run shows in Currently Playing. */
   touchActivity(userId: number, sessionToken: string) {
     return this.post<{ ok: boolean }>('/d2survivors/touch', { userId }, sessionToken);
-  }
-
-  recordRun(request: D2RecordRunRequest, sessionToken: string) {
-    return this.post<{ score: number }>('/d2survivors/recordrun', request, sessionToken);
-  }
-
-  getHighScores(limit = 10) {
-    return this.post<D2HighScore[]>('/d2survivors/highscores', limit);
-  }
-
-  recordCharacter(request: D2RecordCharacterRequest, sessionToken: string) {
-    return this.post<{ score: number }>('/d2survivors/recordcharacter', request, sessionToken);
   }
 
   getLeaderboard(limit = 12) {
