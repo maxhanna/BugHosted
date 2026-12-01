@@ -220,7 +220,7 @@ export const D2_ITEM_ART: Readonly<Record<string, string>> = {
   "conquest sword": "assets/d2survivors/items/d2/invbsd.png",
   "corona": "assets/d2survivors/items/d2/invcrn.png",
   "coronet": "assets/d2survivors/items/d2/invci1.png",
-  "crafted sunder charm": "assets/d2survivors/items/d2/invsst.png",
+  "crafted sunder charm": "assets/d2survivors/items/d2/invch3.png",
   "crimson small charm": "assets/d2survivors/items/d2/invchm.png",
   "crossbow": "assets/d2survivors/items/d2/invmxb.png",
   "crowbill": "assets/d2survivors/items/d2/invmpi.png",
@@ -356,7 +356,7 @@ export const D2_ITEM_ART: Readonly<Record<string, string>> = {
   "gothic shield": "assets/d2survivors/items/d2/invgts.png",
   "gothic staff": "assets/d2survivors/items/d2/invbst.png",
   "gothic sword": "assets/d2survivors/items/d2/invbsw.png",
-  "grand charm": "assets/d2survivors/items/d2/invsst.png",
+  "grand charm": "assets/d2survivors/items/d2/invch3.png",
   "grand crown": "assets/d2survivors/items/d2/invcrn.png",
   "grand matron bow": "assets/d2survivors/items/d2/invam2.png",
   "grand scepter": "assets/d2survivors/items/d2/invgsc.png",
@@ -457,7 +457,7 @@ export const D2_ITEM_ART: Readonly<Record<string, string>> = {
   "lance": "assets/d2survivors/items/d2/invpik.png",
   "large axe": "assets/d2survivors/items/d2/invlax.png",
   "large blue potion": "assets/d2survivors/items/d2/invbpl.png",
-  "large charm": "assets/d2survivors/items/d2/invwnd.png",
+  "large charm": "assets/d2survivors/items/d2/invch2.png",
   "large red potion": "assets/d2survivors/items/d2/invrpl.png",
   "large shield": "assets/d2survivors/items/d2/invlrg.png",
   "leather armor": "assets/d2survivors/items/d2/invlea.png",
@@ -5760,7 +5760,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "160% Extra Gold from Monsters",
     "+15 Cheap"
   ],
-  "art": "assets/d2survivors/items/d2/invsst.png"
+  "art": "assets/d2survivors/items/d2/invch3.png"
 },
 {
   "name": "Gheed's Wager",

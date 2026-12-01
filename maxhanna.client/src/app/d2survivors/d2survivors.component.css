@@ -352,7 +352,6 @@
 }
 .d2s-menu-title {
   position: relative;
-  padding: clamp(14px, 2.8vh, 28px) 20px 8px;
   text-align: center;
 }
 .d2s-audio-control {
@@ -484,10 +483,8 @@
 }
 .d2s-gheeds-shop { width: 100%; min-width: 0; gap: 10px; }
 .d2s-gheeds-shop > .d2s-panel-heading { gap: 12px; font-size: 17px; }
-.d2s-shop-wallet { margin-left: auto; color: #f1cf80; font: 12px ui-monospace, monospace; white-space: nowrap; }
 .d2s-gheeds-shop > .d2s-panel-heading > small { color: #a99572; font: 10px ui-monospace, monospace; white-space: nowrap; }
-.d2s-shop-greeting { display: flex; align-items: baseline; justify-content: center; gap: 7px; margin: 0; color: #e6cf9c; text-align: center; font: italic 12px Georgia, serif; }
-.d2s-shop-greeting strong { color: #c9a45f; font: 700 9px Georgia, serif; letter-spacing: .14em; text-transform: uppercase; }
+.d2s-shop-greeting { color: #e6cf9c; margin-left: auto; font-family: 'D2 Exocet'; white-space: nowrap; }
 .d2s-shop-columns { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr); gap: 12px; min-height: 325px; align-items: start; }
 .d2s-shop-quest, .d2s-shop-stash { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #4b3925; }
 .d2s-shop-stash-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); gap: 6px; }
@@ -521,7 +518,6 @@
 .d2s-shop-upgrades strong { color: #ddc38b; font: 11px Georgia, serif; }
 .d2s-shop-upgrades small { color: #8c7a5e; font: 9px Georgia, serif; }
 .d2s-shop-empty { display: grid; flex: 1; place-items: center; padding: 20px; color: #8d8068; text-align: center; font: italic 12px/1.5 Georgia, serif; }
-.d2s-shop-lock-hint { margin: 6px 0 0; color: #b49a6b; text-align: center; font: 10px Georgia, serif; }
 .d2s-shop-quest-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 2px; }
 .d2s-quest-tool { display: grid; justify-items: center; gap: 2px; padding: 8px 6px; color: #f0d7a2; border: 1px solid #80643c; background: linear-gradient(#49351e, #1c140f); cursor: pointer; }
 .d2s-quest-tool strong { font: 13px Georgia, serif; letter-spacing: .04em; }
@@ -641,7 +637,6 @@
   .d2s-shop-columns { grid-template-columns: 1fr; }
   .d2s-shop-sell { min-height: 200px; }
   .d2s-gheeds-shop > .d2s-panel-heading { flex-wrap: wrap; justify-content: center; }
-  .d2s-shop-wallet { margin-left: 0; }
   .d2s-shop-section-heading small { font-size: 7px; }
   .d2s-shop-sell-list .d2s-shop-offer { grid-template-columns: 26px minmax(0, 1fr) auto; }
   .d2s-shop-sell-list .d2s-shop-offer > button { grid-column: 3; }
@@ -3749,7 +3744,7 @@
   top: 19%;
   left: 13.1%;
   bottom: 8.4%;
-  width: 82.3%;
+  width: 73.8%;
   display: flex;
   flex-direction: column;
   margin: 0;

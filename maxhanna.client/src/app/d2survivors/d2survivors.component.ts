@@ -182,6 +182,9 @@ const MENU_SOUND_PREFERENCE_KEY = "d2survivors.menu-sound.v1";
 const RUN_SAVE_VERSION = 1;
 const RUN_SAVE_INTERVAL_MS = 2500;
 const SAVE_UPLOAD_INTERVAL_MS = 10_000;
+// A run of pickups, sales or belt changes arrives as one change per item. Wait
+// out this short quiet gap so the whole burst goes up as a single upload.
+const ITEM_SAVE_DEBOUNCE_MS = 250;
 const SAVE_HYDRATE_RETRY_MS = 20_000;
 const CLASS_VITAL_GAINS: Record<string, { lifePerLevel: number; manaPerLevel: number; lifePerVitality: number; manaPerEnergy: number }> = {
   amazon: { lifePerLevel: 2, manaPerLevel: 1.5, lifePerVitality: 3, manaPerEnergy: 1.5 },
@@ -701,6 +704,8 @@ const ENERGY_SHIELD_ABSORB_BY_RANK = [
   61, 63, 65, 67, 69, 71, 72, 73, 74, 75,
 ];
 const ENERGY_SHIELD_DURATION_BY_RANK = Array.from({ length: 20 }, (_, index) => 144 + index * 60);
+// The guidebook caps the shield's share at 95%: a hit always costs some life.
+const ENERGY_SHIELD_ABSORB_CAP_PERCENT = 95;
 // The buff badge is the game's own Energy Shield skill icon parked over the
 // sorceress. The armor auras wrap a ~112 px tall body at zoom 1, so the badge
 // clears her head with a little air above it.
@@ -1742,7 +1747,7 @@ const D2_SPELL_MISSILE_OVERLAYS: Record<string, string> = {
   "Lightning Sentry": "d2-lightningbolt", "Death Sentry": "d2-lightningbolt",
   "Lightning Fury": "d2-lightningjavelin", "Lightning Strike": "d2-lightningstrike",
   "Charged Strike": "d2-chargedbolt", "Phoenix Strike": "d2-lightningstrike",
-  "Thunder Storm": "d2-lightningboltbig", "Static Field": "d2-elecnovaa",
+  "Static Field": "d2-elecnovaa",
   "Poison Javelin": "d2-javelin", "Plague Javelin": "d2-javelin", "Poison Dagger": "d2-poisonleft",
   "Poison Nova": "d2-poisonnova", "Poison Explosion": "d2-poisonsparks",
   "Corpse Explosion": "d2-corpseexplodeguts",
@@ -2224,12 +2229,6 @@ const WAYPOINT_IGNITE_SECONDS = 1.5;
 const WAYPOINT_FLAME_FPS = 14;
 const WAYPOINT_IGNITE_SOUND = "assets/d2survivors/audio/ui/waypoint-ignite.ogg";
 const WAYPOINT_INTERACT_REACH = 72;
-/**
- * How long a waypoint landing waits for the destination's map to become
- * walkable before the travel is let through anyway. The wait is retried every
- * frame, so a slow map still lands the hero on its stone; this is only the
- * backstop for a map that never arrives.
- */
 const WAYPOINT_TRAVEL_WAIT_SECONDS = 2.5;
 const MINIMAP_FOG_COLUMNS = 48;
 const MINIMAP_FOG_ROWS = 48;
@@ -3126,8 +3125,7 @@ private bladeShieldRemaining = 0;
   private bladeShieldTickRemaining = 0;
 private readonly weaponBlockByRank = WEAPON_BLOCK_BY_RANK;
   private readonly shadowLifeByRank = SHADOW_LIFE_BY_RANK;
-/** The sight-skill flash that runs over the hero's own head after a cast. */
-  private sightCastArt?: "innerSight" | "slowMissiles";
+private sightCastArt?: "innerSight" | "slowMissiles";
   private sightCastUntil = 0;
   private playerMoveY = 0;
   private playerChilledRemaining = 0;
@@ -3266,8 +3264,7 @@ private energyShieldRemaining = 0;
   private energyShieldBadgeRequested = false;
   private energyShieldAbsorbPercent = 0;
 private cycloneArmorAbsorptionRemaining = 0;
-/** Nova/Frost Nova bolts still in flight, each due when its ring reaches it. */
-  private novaRingHits: Array<{
+private novaRingHits: Array<{
     enemy: Enemy;
     at: number;
     damage: number;
@@ -3668,7 +3665,7 @@ private classPreviewResizeObserver?: ResizeObserver;
     },
     {
       name: "Energy Shield",
-      desc: "redirects a share of every hit into your mana instead of your life - 20% at rank 1, 75% at rank 20 - at 2 mana per point absorbed, less with Telekinesis; lasts 144s",
+      desc: "absorbs a share of every hit into your mana before resistances and damage reduction, capped at 95% - 20% at rank 1, 75% at rank 20 - at 2 mana per point absorbed, less with Telekinesis; poison bypasses the shield; lasts 144s",
     },
     { name: "Fire Mastery", desc: "+30% fire damage at rank 1, +7% each rank after (163% at rank 20)" },
     { name: "Cold Mastery", desc: "-20% enemy cold resistance at rank 1, -5% more each rank; it never breaks a cold immunity" },
@@ -4232,6 +4229,7 @@ private saveAccountId = 0;
   private pendingSavePayload: string | null = null;
   private saveUploadInFlight = false;
   private saveFlushTimer?: number;
+  private itemSaveTimer?: number;
   private saveHydrateRetryTimer?: number;
   private lastServerSaveAt = 0;
   private accountSaveWarning = false;
@@ -4496,12 +4494,7 @@ interactWithWaypoint(): void {
   closeWaypointPanel(): void {
     this.waypointPanelOpen = false;
   }
-  /**
-   * Every act's town stone is lit on arrival, as it is in the game. Without it a
-   * hero who never stood on the town's own stone has no way back to town: the
-   * panel only lists lit waypoints, so a later area's list came up empty.
-   */
-  private lightActTownWaypoint(): void {
+private lightActTownWaypoint(): void {
     const town = (this.currentActDetails.areas ?? []).find((area) => area.safe);
     if (!town || this.waypointDiscovered(town.name)) return;
     this.discoveredWaypoints = [...this.discoveredWaypoints, town.name];
@@ -4515,6 +4508,13 @@ get discoveredWaypointsInAct(): Array<{ area: string; label: string; current: bo
         label: area.name,
         current: area.name === this.currentArea.name,
       }));
+  }
+  // The run's frame loop changes detection every frame, and a fresh row
+  // object each pass made Angular rebuild the button under the pointer:
+  // the press and the release landed on two different buttons, so no click
+  // was ever fired and a travel click did nothing at all.
+  trackByWaypointArea(_index: number, entry: { area: string }): string {
+    return entry.area;
   }
 travelToWaypoint(areaName: string): void {
     const areas = this.currentActDetails.areas ?? [];
@@ -5129,14 +5129,7 @@ private settlePlayerOnCampaignWorld(): void {
     }
     this.resetAreaGarrison();
   }
-/**
-   * A waypoint landing waits for the destination's map. That wait used to end
-   * only when one of the map's own images called back, so a map that was already
-   * cached, or whose load was dropped, left the travel pending for good: the
-   * hero stood still, the act clock was pinned where it was, and the click on
-   * the waypoint looked like it had done nothing at all.
-   */
-  private updateWaypointTravel(seconds: number): void {
+private updateWaypointTravel(seconds: number): void {
     if (!this.campaignWaypointTravelPending) {
       this.waypointTravelWaitSeconds = 0;
       return;
@@ -5536,16 +5529,7 @@ private disposeCampaignWorldAssets(assets: CampaignWorldAssets): void {
     image.onerror = null;
     image.removeAttribute("src");
   }
-/**
-   * Draw width for the area's exported DS1 art, in screen pixels.
-   *
-   * `floorTileScale` widens the painted-tile grid of a zone so its atlas cells
-   * keep their detail.  A DS1 map is not painted from that atlas - its image,
-   * collision mask and spawn cell are all authored on the world's own 160x80
-   * cells - so the art must be drawn at the unscaled width or it slides off the
-   * floor the hero is actually standing on.
-   */
-  private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
+private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     return tileWidth / Math.max(1, area.floorTileScale ?? 1);
   }
   private campaignWorldGeometry(tileWidth: number, imageWidth: number, imageHeight: number): {
@@ -5712,8 +5696,7 @@ private campaignWorldRoofedHut(
     if (!atlas?.complete || !atlas.naturalWidth) return;
     ctx.drawImage(atlas, wall.sx, wall.sy, wall.w, wall.h, wall.dx, wall.dy, wall.dw, wall.dh);
   }
-/** Whether a decoded DS1 ground is what the player is looking at right now. */
-  private campaignWorldGroundDrawn(): boolean {
+private campaignWorldGroundDrawn(): boolean {
     const entry = this.currentWorldEntry();
     if (!entry) return false;
     const ground = this.campaignWorlds.get(entry.slug)?.ground;
@@ -7174,16 +7157,17 @@ private startActivityPing(): void {
       this.savedItemSignature = itemSignature;
       this.lastRunSaveAt = now;
       this.queueServerSave(serialized);
-      // Something the player owns changed: put it on the wire now instead of
-      // waiting out SAVE_UPLOAD_INTERVAL_MS, so the account row is always current.
-      if (itemsChanged) this.flushServerSaveNow();
+      // Something the player owns changed: put it on the wire a fraction of a
+      // second after the last change instead of waiting out
+      // SAVE_UPLOAD_INTERVAL_MS, so a handful of pickups is one upload rather
+      // than one POST each.
+      if (itemsChanged) this.scheduleItemSaveFlush();
     } catch (error) {
       console.warn("Could not save D2 Survivors progress", error);
       this.saveStatus = "Unable to save progress.";
     }
   }
-  /** Everything the pack, doll, belt, stash and purse hold, for change spotting. */
-  private itemStateSignature(): string {
+private itemStateSignature(): string {
     const list = (items: Array<D2InventoryItem | null>): string =>
       items.map((item) => (item ? JSON.stringify(item) : "-")).join(",");
     const paperdoll = PAPERDOLL_SLOTS
@@ -7215,11 +7199,25 @@ private queueServerSave(serialized: string): void {
       void this.flushServerSave();
     }, wait);
   }
+private scheduleItemSaveFlush(): void {
+    this.cancelItemSaveFlush();
+    this.itemSaveTimer = window.setTimeout(() => {
+      this.itemSaveTimer = undefined;
+      this.flushServerSaveNow();
+    }, ITEM_SAVE_DEBOUNCE_MS);
+  }
+private cancelItemSaveFlush(): void {
+    if (this.itemSaveTimer !== undefined) {
+      window.clearTimeout(this.itemSaveTimer);
+      this.itemSaveTimer = undefined;
+    }
+  }
 private flushServerSaveNow(): void {
     if (this.saveFlushTimer !== undefined) {
       window.clearTimeout(this.saveFlushTimer);
       this.saveFlushTimer = undefined;
     }
+    this.cancelItemSaveFlush();
     void this.flushServerSave();
   }
 private async flushServerSave(keepalive = false): Promise<void> {
@@ -8074,13 +8072,7 @@ private async recordPlayedCharacter(): Promise<void> {
     this.scheduleLeaderboardHeroLineup();
     this.scheduleLeaderboardScrollbarSync();
   }
-  /**
-   * The character-select screen has one 3D preview, so it has to be rebuilt for
-   * whichever hero is now selected. Picking a class inside the panel only needs a
-   * new model when the class changed, but the roster can switch to another hero of
-   * the same class with different gear, which the preview wears too.
-   */
-  private refreshCharacterSelectPreview(rebuildModel = false): void {
+private refreshCharacterSelectPreview(rebuildModel = false): void {
     if (this.menuPanel !== "characters") return;
     const classId = this.selectedClass;
     this.previewAttackStyle = CLASS_ATTACK_ANIMATION[classId] ?? "amazonJab";
@@ -8540,8 +8532,7 @@ private applyLeaderboardHeroLoadout(model: THREE.Group, classId: string,
       if (classId === "sorceress" && /pike|polearm|spear|staff/.test(name)) mesh.visible = false;
     });
   }
-/** Mount the hero's own weapon and shield, or the class kit when none was saved. */
-  private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
+private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
                                     loadout: Record<PaperdollSlot, D2InventoryItem | null>): boolean {
     const offHandSource = loadout.weapon && isTwoHandedWeapon(loadout.weapon, classId) ? null : loadout.shield;
     const offhandItem = offHandSource?.slot === "weapon" ? offHandSource : undefined;
@@ -9201,7 +9192,6 @@ private itemArtKey(item: D2InventoryItem): string {
     const named = item.rarity === "unique" ? D2_UNIQUE_ITEM_BY_NAME[item.name]
       : item.rarity === "set" ? D2_SET_ITEM_BY_NAME[item.name] : undefined;
     const type = getEquipmentType(item);
-    if (type === "charm" && item.name === "Gheed's Fortune") return this.charmInventoryImage(item);
     if (named?.art) return named.art;
     if (item.art) return item.art;
     if (type === "charm") return this.charmInventoryImage(item);
@@ -9667,10 +9657,9 @@ get imbueItemLevel(): number {
     this.rebuildInventoryGrid();
     this.shopMessage = `${item.name} sold to Gheed for ${value} gold.`;
     this.playGoldSound();
+    // The pack changed by one item: persistRunProgress schedules the coalesced
+    // upload, so a selling spree is still one POST.
     this.persistRunProgress(true);
-    // The pack changed by one item: put it on the account before the player
-    // can save and quit, instead of leaving it for the next upload beat.
-    this.flushServerSaveNow();
   }
   private randomItem(itemLevel = this.currentArea?.level ?? this.playerLevel): D2InventoryItem {
     const socketable = this.rollSocketableDrop(itemLevel);
@@ -9928,8 +9917,7 @@ socketedRuneNames(item: D2InventoryItem | null | undefined): string {
 socketedArt(item: D2InventoryItem | null | undefined, index: number): string | null {
     return item?.socketed?.[index]?.art ?? null;
   }
-/** The weapon in hand, its family and whether it fills one hand or both. */
-  get equippedWeaponSummary(): string {
+get equippedWeaponSummary(): string {
     const weapon = this.equipment.weapon;
     if (!weapon) return "Empty";
     const family = weaponTypeOf(weapon);
@@ -10625,12 +10613,10 @@ grabHoveredGroundPickup(event?: Event): void {
     this.approachGroundDrop(source);
     this.draw();
   }
-  /** How close the hero must stand before a floor drop comes off the ground. */
-  private groundPickupReach(): number {
+private groundPickupReach(): number {
     return this.groundPickupRadius(GROUND_PICKUP_REACH);
   }
-  /** Clicking or tapping a drop takes it in reach, and walks to it when not. */
-  private approachGroundDrop(source: GoldDrop | PotionDrop | ItemDrop): void {
+private approachGroundDrop(source: GoldDrop | PotionDrop | ItemDrop): void {
     if (!this.groundPickupAlive(source)) return;
     const dx = source.x - this.playerX;
     const dy = source.y - this.playerY;
@@ -13093,9 +13079,9 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     if (this.selectedClass === "sorceress" && name === "Energy Shield") {
       const steps = Math.min(19, Math.max(0, rank - 1));
       return [
-        `Redirects ${ENERGY_SHIELD_ABSORB_BY_RANK[steps]}% of each hit into mana; the rest still hits life`,
+        `Absorbs ${ENERGY_SHIELD_ABSORB_BY_RANK[steps]}% of each hit into mana before resistances and damage reduction (95% cap)`,
         `${this.energyShieldManaRatio().toFixed(2)} mana per point absorbed (Telekinesis lowers it)`,
-        `Lasts ${ENERGY_SHIELD_DURATION_BY_RANK[steps]}s`,
+        `Lasts ${ENERGY_SHIELD_DURATION_BY_RANK[steps]}s, poison bypasses the shield`,
       ];
     }
     if (this.selectedClass === "sorceress" && name === "Lightning Mastery") {
@@ -13431,12 +13417,7 @@ private canUseSkill(skill: string): boolean {
     if (this.equipmentNamedSkillBonus(skill) <= 0) return false;
     return getClassSkills(this.selectedClass).some((definition) => definition.name === skill);
   }
-/**
-   * Whether a spell may cast itself. The two mouse-button slots are the only
-   * attack spells that do; the rest of the book has to be assigned to a slot
-   * first. Passive upkeep that a build depends on is exempt.
-   */
-  private isAutomaticCastSkill(skill: string): boolean {
+private isAutomaticCastSkill(skill: string): boolean {
     if (skill === this.basicAttackSpell || skill === this.secondaryAttackSpell) return true;
     if (this.isPersistentSummonSkill(skill)) return true;
     if (skill === "Bone Armor" || skill === "Cyclone Armor" || skill === "Holy Shield") return true;
@@ -14491,11 +14472,7 @@ private sanitizeAttackSlotKeyBinds(binds: unknown, classSkills: Set<string>): Re
     };
     return icons[skill] ?? visualIcons[getD2SkillVisual(skill)];
   }
-/**
-   * `quiet` is for the automatic caster: it re-tries every spell on its own
-   * cadence, so a dry orb there must not flash a message at the player.
-   */
-  activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; y: number }, quiet = false): boolean {
+activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; y: number }, quiet = false): boolean {
     if (quiet) return false;
     if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0) return false;
     if (!this.canUseSkill(skill)) return false;
@@ -15363,8 +15340,13 @@ private runAssetUrls(classId: string): Set<string> {
       for (const area of act.areas ?? []) urls.add(area.floorTiles);
     }
     for (const species of this.currentAreaEnemySpecies()) urls.add(ENEMY_SPRITE_PATHS[species]);
-    for (const animation of Object.values(DRUID_ANIMATION_SOURCES)) urls.add(animation.url);
-    urls.add(ANIMATED_SKELETON_SHEET);
+    // Only the class that can wear or summon them warms these sheets: the four
+    // Druid wereform and summon atlases are ~1.9 MB that every other hero would
+    // otherwise wait on during the loading cel for art it can never use.
+    if (classId === "druid") {
+      for (const animation of Object.values(DRUID_ANIMATION_SOURCES)) urls.add(animation.url);
+    }
+    if (classId === "necromancer") urls.add(ANIMATED_SKELETON_SHEET);
     for (const base of Object.values(D2_WAYPOINT_BASES)) urls.add(base.src);
     urls.add(WAYPOINT_IGNITE_SOUND);
     for (const key of Object.keys(D2_LOOT_ART) as Array<keyof typeof D2_LOOT_ART>) urls.add(this.lootArtUrl(key));
@@ -15374,7 +15356,7 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(BONE_ARMOR_ART.path);
     urls.add(BONE_WALL_ART.path);
     urls.add(GRIM_WARD_ART.path);
-    urls.add(ASSASSIN_AURA_ART["Blade Sentinel"].path);
+    if (classId === "assassin") urls.add(ASSASSIN_AURA_ART["Blade Sentinel"].path);
     urls.add(D2_COMBAT_EFFECT_ART.stun.path);
     urls.add(D2_COMBAT_EFFECT_ART.innerSight.path);
     urls.add(D2_COMBAT_EFFECT_ART.slowMissiles.path);
@@ -15768,7 +15750,10 @@ private missileFrameDuration(id: string): number {
       image.onerror = () => console.warn(`Could not load summon animation: ${url}`);
       image.src = url;
     };
-    for (const [name, source] of Object.entries(DRUID_ANIMATION_SOURCES) as [DruidAnimationName, (typeof DRUID_ANIMATION_SOURCES)[DruidAnimationName]][]) {
+    const atlases = this.selectedClass === "druid"
+      ? Object.entries(DRUID_ANIMATION_SOURCES) as [DruidAnimationName, (typeof DRUID_ANIMATION_SOURCES)[DruidAnimationName]][]
+      : [];
+    for (const [name, source] of atlases) {
       const image = new Image();
       image.onload = () => {
         const rows = source.rows ?? 8;
@@ -15836,9 +15821,11 @@ private missileFrameDuration(id: string): number {
       image.onerror = () => console.warn(`Could not load Druid animation: ${source.url}`);
       image.src = source.url;
     }
-    loadSheet(this.animatedSkeletonSprite, ANIMATED_SKELETON_SHEET, (sheet) => {
-      this.animatedSkeletonFrames = [sheet];
-    });
+    if (this.selectedClass === "necromancer") {
+      loadSheet(this.animatedSkeletonSprite, ANIMATED_SKELETON_SHEET, (sheet) => {
+        this.animatedSkeletonFrames = [sheet];
+      });
+    }
   }
 private loadSentrySprite(): Promise<void> {
     const image = new Image();
@@ -15897,8 +15884,7 @@ private loadBladeSentinelAura(): void {
     this.bladeSentinelAuraImage.onerror = () => console.warn("Could not load the Blade Sentinel aura asset.");
     this.bladeSentinelAuraImage.src = ASSASSIN_AURA_ART["Blade Sentinel"].path;
   }
-/** Decode the two overlays D2 plays where a Bone Fetish bursts. */
-  private loadBoneFetishDeathArt(): void {
+private loadBoneFetishDeathArt(): void {
     for (const key of Object.keys(BONE_FETISH_DEATH_ART) as Array<keyof typeof BONE_FETISH_DEATH_ART>) {
       const image = new Image();
       image.decoding = "async";
@@ -16052,20 +16038,16 @@ private startEnemySpriteLoad(species: EnemySpecies): Promise<void> {
     source.src = ENEMY_SPRITE_PATHS[species];
     return this.enemySpriteReady.get(species) ?? Promise.resolve();
   }
-  /**
-   * Summon sheets, missile overlays, aura sheets and combat-effect art are not
-   * on the loading cel, so page load no longer asks for them: the hero model
-   * and the act's map art get the connection first, and these stream in once
-   * the gate opens, the same way the rest of the enemy roster does. Every
-   * drawing path guards on the image being ready, so nothing waits on them.
-   */
-  private startDeferredEffectArtLoads(): void {
+private startDeferredEffectArtLoads(): void {
     if (this.effectArtDeferredStarted) return;
     this.effectArtDeferredStarted = true;
-    this.loadSummonSprites();
+    const classId = this.selectedClass;
+    // Each of these belongs to one class's skills: a barbarian has no wereform
+    // atlas, Cyclone Armor or Blade Sentinel to draw.
+    if (classId === "druid" || classId === "necromancer") this.loadSummonSprites();
     this.loadMissileOverlays();
-    this.loadCycloneArmorAura();
-    this.loadBladeSentinelAura();
+    if (classId === "druid") this.loadCycloneArmorAura();
+    if (classId === "assassin") this.loadBladeSentinelAura();
     this.loadCombatEffectImages();
     this.loadBoneFetishDeathArt();
     this.loadPaladinAuraHitImages();
@@ -16275,6 +16257,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     this.cancelItemPreviewHide();
     this.cancelSkillTooltipHide();
     if (this.saveFlushTimer !== undefined) window.clearTimeout(this.saveFlushTimer);
+    this.cancelItemSaveFlush();
     if (this.saveHydrateRetryTimer !== undefined) window.clearTimeout(this.saveHydrateRetryTimer);
     if (this.leaderboardScrollbarSyncTimer !== undefined) {
       window.clearTimeout(this.leaderboardScrollbarSyncTimer);
@@ -17535,12 +17518,7 @@ spendSkillPoint(skillName: string): void {
     if (landedMeleeAttack) this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
     else this.attackCooldown = Math.min(0.12, this.basicAttackCooldown);
   }
-/**
-   * The idle auto-attack only picks monsters it could fight anyway. An egg has
-   * to be attacked on purpose: walking past one must never crack it open, while
-   * clicking it (or shift-clicking through it) targets it like any other enemy.
-   */
-  private isAutoAttackTarget(enemy: Enemy): boolean {
+private isAutoAttackTarget(enemy: Enemy): boolean {
     return !enemy.eggProxy || enemy === this.clickMoveTarget;
   }
 private hasEnemyInSlotReach(skill: string | null): boolean {
@@ -17803,8 +17781,7 @@ private enemyBodyBlocksStep(dx: number, dy: number): boolean {
     }
     return false;
   }
-/** Whole-number combat text; round up so fractional hits never display as zero. */
-  private floatingDamageText(damage: number): string {
+private floatingDamageText(damage: number): string {
     return `-${Math.ceil(damage)}`;
   }
   private applyMeleeLeech(damage: number): void {
@@ -17814,8 +17791,7 @@ private enemyBodyBlocksStep(dx: number, dy: number): boolean {
     if (lifeSteal > 0) this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + lifeSteal);
     if (manaSteal > 0) this.playerMana = Math.min(this.effectivePlayerMaxMana, this.playerMana + manaSteal);
   }
-/** A weapon mastery's critical strike, rolled once per physical blow. */
-  private rollMasteryCritical(enemy?: Enemy): boolean {
+private rollMasteryCritical(enemy?: Enemy): boolean {
     const sight = enemy && (enemy.innerSightRemaining ?? 0) > 0 ? (enemy.innerSightDefense ?? 0) * 0.02 : 0;
     const cloak = enemy && (enemy.cloakOfShadowsRemaining ?? 0) > 0 ? this.cloakEnemyDefensePercent * 0.02 : 0;
     const enchant = this.enchantRemaining > 0
@@ -17824,11 +17800,6 @@ private enemyBodyBlocksStep(dx: number, dy: number): boolean {
     const chance = this.criticalStrikeChance + sight + cloak + this.clawMasteryCritChance + enchant;
     return chance > 0 && Math.random() * 100 < chance;
   }
-/**
-   * Diablo II's melee verification, in order: the sub-tile range re-check on the
-   * action frame, the Attack Rating against Defense roll (skipped by always-hit
-   * skills), and the defender's block.
-   */
 private accuracyRoll: () => number = () => Math.random() * 100;
   private blockRoll: () => number = () => Math.random() * 100;
   private dealMeleeDamage(enemy: Enemy, damage: number, autoHit = false): number {
@@ -20256,12 +20227,6 @@ private campaignTerrainBlocks(dx: number, dy: number): boolean {
     if (!context) return false;
     return this.campaignStepBlocked(context, this.playerX, this.playerY, dx, dy);
   }
-/**
-   * Whether a requested step actually went anywhere. A monster boxed in by
-   * scenery it cannot path around asks for the same step every frame and never
-   * moves; it must stand still with its idle clip instead of walking on the spot
-   * into the wall.
-   */
 private enemyStepMoved(previousX: number, previousY: number, enemy: Enemy, travel: number): boolean {
     return Math.hypot(enemy.x - previousX, enemy.y - previousY) > Math.max(0.01, travel * 0.25);
   }
@@ -20507,8 +20472,7 @@ private planEnemyDetour(
     }
     return smoothed.length ? smoothed : null;
   }
-/** Whether a world point lies on ground the hero could stand on. */
-  private campaignGroundPassable(x: number, y: number): boolean {
+private campaignGroundPassable(x: number, y: number): boolean {
     const context = this.campaignCollisionContext();
     if (!context) return true;
     const point = this.projectArenaPoint(x, y);
@@ -20716,8 +20680,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
       this.playerFacingY = this.playerMoveY / Math.hypot(this.playerMoveX, this.playerMoveY);
     }
   }
-/** The walkable diamond of the current area's exported map, in image pixels. */
-  private campaignWorldWalkable(): CampaignWorldDiamond | null {
+private campaignWorldWalkable(): CampaignWorldDiamond | null {
     const entry = this.currentWorldEntry();
     if (!entry) return null;
     return this.campaignWorlds.get(entry.slug)?.layout?.walkable ?? null;
@@ -21950,12 +21913,7 @@ private spinWhirlwind(aim: { x: number; y: number } | undefined, damage: number,
     this.whirlwindDashRemaining = WHIRLWIND_DASH_SECONDS;
     this.isPlayerMoving = false;
   }
-/**
-   * One whirlwind hit-check. D2 does not swing a cone every frame: on each
-   * check frame it scans weapon reach and rolls the attack against a single
-   * random monster, so the wheel cuts one body at a time.
-   */
-  private whirlwindCutOnce(): void {
+private whirlwindCutOnce(): void {
     const candidates = this.enemies.filter((target) => target.hp > 0 && !target.summonType
       && !this.whirlwindDashHits.has(target)
       && Math.hypot(target.x - this.playerX, target.y - this.playerY) <= WHIRLWIND_REACH + target.r);
@@ -24823,8 +24781,7 @@ private groundPickupRadius(baseRadius: number): number {
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
   }
-/** Guidebook damage for the sorceress cold tree, before energy and auras. */
-  private sorceressColdBaseDamage(skill: string): number {
+private sorceressColdBaseDamage(skill: string): number {
     const steps = Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
     const pair = (table: [number, number][]) => table[steps].reduce((sum, value) => sum + value, 0) / 2;
     switch (skill) {
@@ -27489,8 +27446,7 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
     }
     this.drawSkillVisualEffects();
   }
-  /** Nova and Frost Nova ring the caster on the ground, so they draw with the floor. */
-  private isFloorRingEffect(effect: SkillVisualEffect): boolean {
+private isFloorRingEffect(effect: SkillVisualEffect): boolean {
     return Boolean(effect.frostNova || effect.lightningNova);
   }
   private drawFloorSkillEffects(ctx: CanvasRenderingContext2D): void {
@@ -28326,7 +28282,24 @@ damageType: EnemyDamageType = "physical",
     const percentReduction = Math.min(50, this.equippedDamageReductionPercent + this.fadePhysicalPercent) / 100;
     const magicReduction = Math.max(0, this.equipmentStatTotal("magicDamageReductionFlat"));
     const berserkVulnerability = this.berserkRemaining > 0 ? BERSERK_DAMAGE_TAKEN_MULTIPLIER : 1;
-    const mitigated = damage * curseVulnerability * berserkVulnerability * (1 - armorReduction)
+    // Energy Shield takes its share off the top, the way the guidebook
+    // describes: before resistances and damage reduction, capped at 95%, and
+    // poison passes straight through the shield untouched.
+    let shieldedDamage = damage * curseVulnerability * berserkVulnerability;
+    if (this.energyShieldRemaining > 0 && this.energyShieldAbsorbPercent > 0 && this.playerMana > 0
+      && shieldedDamage > 0 && damageType !== "poison") {
+      const ratio = this.energyShieldManaRatio();
+      const absorb = Math.min(ENERGY_SHIELD_ABSORB_CAP_PERCENT, this.energyShieldAbsorbPercent) / 100;
+      const wanted = shieldedDamage * absorb;
+      const paidMana = Math.min(this.playerMana, wanted * ratio);
+      const absorbed = paidMana / ratio;
+      if (absorbed > 0) {
+        this.playerMana = Math.max(0, this.playerMana - paidMana);
+        shieldedDamage = Math.max(0, shieldedDamage - absorbed);
+        this.floatingTexts.push({ x: this.playerX, y: this.playerY - 30, text: `-${Math.round(paidMana)} MANA`, color: "#8fdcff", life: 0.6 });
+      }
+    }
+    const mitigated = shieldedDamage * (1 - armorReduction)
       * (1 - resistanceReduction) * (1 - percentReduction) - flatReduction - magicReduction;
     let reducedDamage = Math.max(0, mitigated);
     if (this.cycloneArmorRemaining > 0 && this.cycloneArmorAbsorptionRemaining > 0
@@ -28334,18 +28307,6 @@ damageType: EnemyDamageType = "physical",
       const absorbed = Math.min(this.cycloneArmorAbsorptionRemaining, reducedDamage);
       this.cycloneArmorAbsorptionRemaining -= absorbed;
       reducedDamage -= absorbed;
-    }
-    if (this.energyShieldRemaining > 0 && this.energyShieldAbsorbPercent > 0 && this.playerMana > 0 && reducedDamage > 0) {
-      const ratio = this.energyShieldManaRatio();
-      const absorb = Math.min(1, this.energyShieldAbsorbPercent / 100);
-      const wanted = reducedDamage * absorb;
-      const paidMana = Math.min(this.playerMana, wanted * ratio);
-      const absorbed = paidMana / ratio;
-      if (absorbed > 0) {
-        this.playerMana = Math.max(0, this.playerMana - paidMana);
-        reducedDamage = Math.max(0, reducedDamage - absorbed);
-        this.floatingTexts.push({ x: this.playerX, y: this.playerY - 30, text: `-${Math.round(paidMana)} MANA`, color: "#8fdcff", life: 0.6 });
-      }
     }
     if (attacker) {
       const weaponBlock = this.weaponBlockChance;
@@ -28621,12 +28582,7 @@ private healWithinPaladinAura(radius: number, healing: number): void {
       servant.hp = Math.min(this.effectiveSummonMaxHp(servant), servant.hp + healing);
     }
   }
-/**
-   * Raises the warcry's imported overlay at the barbarian's feet and plays one
-   * of the recorded shouts. The ring is one shot: the sheet plays once, then
-   * the effect is dropped by updateSkillVisualEffects.
-   */
-  private castWarcry(skill: string): void {
+private castWarcry(skill: string): void {
     if (!BARBARIAN_WARCRY_AURA_ART[skill]) return;
     this.warcryAuraEffects.push({ skill, x: this.playerX, y: this.playerY, time: 0 });
     if (this.warcryAuraEffects.length > 6) {
@@ -30819,12 +30775,7 @@ private canWearInSlot(item: D2InventoryItem, slot: PaperdollSlot): string | null
     this.inventoryStatus = `${item.name} moved to inventory.`;
     this.clearDragState();
   }
-/**
-   * Refuse an equip the hero cannot make: the reason stays in the status line
-   * under the grid and the hero barks the game's own "I can't" line for the
-   * class, the same refusal a full-health potion gets.
-   */
-  private refuseEquip(reason: string): void {
+private refuseEquip(reason: string): void {
     this.inventoryStatus = reason;
     this.speakHeroVoice("cant", false);
   }
@@ -31747,6 +31698,10 @@ private startChestKick(chest: Chest): void {
     this.spawnPotionDrops(c.x, c.y);
     const chestGold = Math.floor((8 + Math.random() * 9) * (1 + (this.currentAct - 1) * 0.75) * (1 + Math.max(0, this.equippedGoldFindPercent) / 100));
     this.goldDrops.push({ x: c.x, y: c.y, amount: chestGold, bob: 0, life: 18, pickupDelay: 0.4 });
+    // The chest's pile sits on the floor the frame the lid opens, exactly like a
+    // monster's, so it strikes the coins on landing too; playGoldSound's own
+    // guard keeps a chest to one rattle.
+    this.playGoldSound();
     const itemCount = 2 + Math.floor(Math.random() * 3);
     for (let index = 0; index < itemCount; index += 1) {
       this.spawnItemDrop(c.x, c.y, this.randomItem(), index, itemCount);
@@ -35124,12 +35079,7 @@ private drawRedemptionEffect(
     );
     ctx.restore();
   }
-  /**
-   * The knockback overlay from the game's own data: the burst that flashes over
-   * a unit while it is being shoved back. It is anchored on the feet like the
-   * original, so the flash rises over the body as the body slides away.
-   */
-  private drawEnemyKnockback(
+private drawEnemyKnockback(
     ctx: CanvasRenderingContext2D,
     enemy: Enemy,
     ground: { x: number; y: number },
@@ -37349,7 +37299,7 @@ const CLASS_SKILL_DESCRIPTIONS: Record<string, string> = {
   "Ice Blast": `Fires a cold blast that damages every monster in a ${ICE_BLAST_IMPACT_RADIUS}-unit area and freezes them solid for ${ICE_BLAST_FREEZE_SECONDS} seconds. Frozen monsters cannot move, attack or animate.`,
   Teeth: "Level 1 Necromancer bone shards fan out through enemies.",
   "Frozen Armor": "Passive frost shield: automatically activates when learned and stays active during the run. Adds 30% Defense at rank 1 (+5% a rank) and freezes any monster that strikes you in melee for 1.2s at rank 1 (+0.1s a rank), lasting 120s; only one cold armor can be active.",
-  "Teleport": "Cast it to rematerialise instantly, up to 320 units away. Your summons land with you, and casting it with no clicked spot escapes the nearest monster.",
+  "Teleport": `Cast it to rematerialise instantly, up to ${TELEPORT_RANGE} units away. Your summons land with you, and casting it with no clicked spot escapes the nearest monster.`,
   "Whirlwind": "Level 30 Barbarian spins through nearby enemies, striking repeatedly.",
   "Find Potion": "Passive: potion drops are more likely. Each rank adds 10 percentage points to the chest potion chance and 2 points to the monster potion chance, and improves rejuvenation potion drops.",
   Leap: "Leap toward the next enemy in front of the barbarian. If no enemy is inside the short leap range, the spell is cancelled. The barbarian is invulnerable while airborne; on landing, every enemy in a small radius is stunned.",
@@ -37877,8 +37827,7 @@ burrowRemaining?: number;
   curseName?: NecromancerCurseName;
   curseRemaining?: number;
   stunRemaining?: number;
-  /** Seconds left of the original knockback burst drawn over a shoved body. */
-  knockbackRemaining?: number;
+knockbackRemaining?: number;
 awake?: boolean;
 hitRecoveryRemaining?: number;
   nextDelayUntil?: number;
@@ -37937,7 +37886,6 @@ function withBaseRequirements<T extends D2InventoryItem>(item: T): T {
 const CORPSE_SKILLS = new Set(["Raise Skeleton", "Skeletal Mage", "Corpse Explosion"]);
 const CORPSE_CLICK_RADIUS = 40;
 const REDEMPTION_OVERLAY_SECONDS = 0.8;
-/** The knockback burst's own length: the overlay's cels at the rate it plays. */
 const KNOCKBACK_OVERLAY_SECONDS =
   D2_COMBAT_EFFECT_ART.knockback.columns / D2_COMBAT_EFFECT_ART.knockback.frameRate;
 interface Corpse {

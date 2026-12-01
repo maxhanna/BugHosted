@@ -234,11 +234,13 @@
         </section>
 
         <section class="d2s-menu-subpanel d2s-gheeds-shop" *ngIf="menuPanel === 'shop'" [attr.data-quest-tool]="questRewardConfirm ? null : questRewardMode">
-          <div class="d2s-panel-heading"><button type="button" class="d2s-back-button" (click)="closeGheedsShop()">‹ Main menu</button><span>Gheed's Shop</span><strong class="d2s-shop-wallet">✦ {{ sanctuaryGold | number:'1.0-0' }} GOLD</strong><small *ngIf="hasSavedRun">Saved pack {{ playerGold | number:'1.0-0' }} G</small></div>
-          <p class="d2s-shop-greeting" *ngIf="gheedSpeech as greeting" role="status" aria-live="polite"><strong>Gheed</strong>“{{ greeting }}”</p>
+          <div class="d2s-panel-heading">
+            <button type="button" class="d2s-back-button" (click)="closeGheedsShop()">‹ Main menu</button>
+            <span>Gheed's Shop</span>
+            <span class="d2s-shop-greeting" *ngIf="gheedSpeech as greeting" role="status" aria-live="polite">“{{ greeting }}”</span>
+          </div>
           <div class="d2s-shop-columns">
             <section class="d2s-shop-section" aria-labelledby="d2s-shop-stock-title">
-              <div class="d2s-shop-section-heading"><h2 id="d2s-shop-stock-title">Goods &amp; services</h2><small>PERMANENT UPGRADES · GEAR GOES TO PACK OR STASH</small></div>
               <div class="d2s-shop-stock">
                 <article class="d2s-shop-offer" *ngFor="let offer of gheedsShopItems; trackBy: trackShopOffer"
                   (mouseenter)="onShopItemHover(offer.item, $event)"
@@ -255,7 +257,6 @@
               </div>
             <section class="d2s-shop-quest" aria-labelledby="d2s-shop-socket-title">
               <div class="d2s-shop-section-heading"><h2 id="d2s-shop-socket-title">Quest rewards</h2><small>{{ questRewardMode ? 'CLICK AN ITEM' : 'IMBUE · SOCKET' }}</small></div>
-              <p class="d2s-shop-lock-hint">Two quest rewards, without the quests. Imbue: a white weapon or armour without sockets becomes rare at item level {{ imbueItemLevel }}. Socket: a base with no sockets gets its allowance drilled in.</p>
               <div class="d2s-shop-quest-tools">
                 <button type="button" class="d2s-quest-tool" [class.armed]="questRewardMode === 'imbue'" (click)="armQuestReward('imbue')">
                   <strong>Imbue</strong><small>Charsi's art · ✦ {{ imbueCost | number:'1.0-0' }}</small>
@@ -285,7 +286,6 @@
               </div>
             </section>
             <section class="d2s-shop-section d2s-shop-inventory" aria-labelledby="d2s-shop-inventory-title">
-              <div class="d2s-shop-section-heading"><h2 id="d2s-shop-inventory-title">Inventory</h2><small>DRAG TO REARRANGE · CTRL-CLICK AN ITEM TO SELL</small></div>
               <ng-container *ngTemplateOutlet="inventoryPanel; context: { shop: true }"></ng-container>
             </section>
           </div>
@@ -596,7 +596,7 @@
             <span class="d2s-waypoint-tab">{{ waypointActNumeral }}</span>
           </div>
           <ul class="d2s-waypoint-list">
-            <li *ngFor="let entry of discoveredWaypointsInAct">
+            <li *ngFor="let entry of discoveredWaypointsInAct; trackBy: trackByWaypointArea">
               <button type="button" [class.current]="entry.current" [disabled]="entry.current" (click)="travelToWaypoint(entry.area)"
                 [attr.title]="entry.current ? entry.label + ' · you are here' : 'Travel to ' + entry.label"
                 [attr.aria-label]="entry.current ? entry.label + ', you are here' : 'Travel to ' + entry.label">

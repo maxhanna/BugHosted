@@ -109,6 +109,20 @@ JEWEL_BASE_NAMES = ("jewel", "colossal jewel")
 def is_jewel_base(base: dict[str, str]) -> bool:
     return base["type"] in JEWEL_TYPE_CODES or base["name"].strip().lower() in JEWEL_BASE_NAMES
 
+
+# misc.txt's own charm rows point at weapon cels: the large charm at the wand
+# cel and the grand and sunder charms at the short staff cel. Those invfiles are
+# what every charm base drew in the pack, and what every tinted unique charm was
+# built from, so a Gheed's Fortune or a sunder charm looked like a staff. The
+# charm's type is the part that cannot drift, and it carries the piece's height:
+# D2 ships one cel per charm size.
+CHARM_CEL_BY_TYPE = {"scha": "invchm", "mcha": "invch2", "lcha": "invch3", "csch": "invch3"}
+
+
+def inventory_cel(item_type: str, invfile: str) -> str:
+    """The pack cel for a base row, taken from its charm size when it is a charm."""
+    return CHARM_CEL_BY_TYPE.get((item_type or "").strip().lower(), invfile)
+
 # D2 transform colour code -> the hue its shaded inventory art is rebuilt from.
 TINT_RGB: dict[str, tuple[int, int, int]] = {
     "whit": (232, 232, 224),
@@ -781,7 +795,7 @@ def named_art(source: Path, palette: list[tuple[int, int, int]], rarity: str, na
               used_slugs: set[str], root: Path) -> tuple[str, int]:
     if invfile and invfile in cels:
         return f"assets/d2survivors/items/d2/{invfile}.png", 0
-    base_cel = base["invfile"]
+    base_cel = inventory_cel(base["type"], base["invfile"])
     if base_cel not in cels:
         return "", 0
     art = f"assets/d2survivors/items/d2/{base_cel}.png"
@@ -959,7 +973,7 @@ def collect_item_names(source: Path, cels: dict[str, dict]) -> dict[str, str]:
     for filename in EXCEL_FILES:
         for row in read_excel(source, filename):
             name = cell(row, "name")
-            invfile = cell(row, "invfile").lower()
+            invfile = inventory_cel(cell(row, "type"), cell(row, "invfile").lower())
             invfile = INVENTORY_CEL_OVERRIDES.get(name.lower(), invfile)
             if name and invfile and invfile in cels:
                 names.setdefault(name.lower(), invfile)

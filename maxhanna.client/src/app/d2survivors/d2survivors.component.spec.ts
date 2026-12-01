@@ -2799,6 +2799,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.waypointPanelOpen).toBeFalse();
   });
 
+  it("keeps the waypoint rows alive between frames so the click travels", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Stony Field");
+    component.discoveredWaypoints = ["Rogue Encampment", "Cold Plains", "Stony Field"];
+    const coop = component as any;
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "teleportPlayerToAreaWaypoint").and.returnValue(true);
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "resetAreaGarrison");
+    component.waypointPanelOpen = true;
+    fixture.detectChanges();
+
+    const rows = (): HTMLButtonElement[] => Array.from(
+      fixture.nativeElement.querySelectorAll(".d2s-waypoint-list button"),
+    ) as HTMLButtonElement[];
+    const rogue = rows().find((row) => row.textContent?.includes("Rogue Encampment"));
+    expect(rogue).toBeTruthy();
+
+    // The frame loop re-runs change detection while the window is open. A row
+    // that is rebuilt on those passes swaps the button out from under the
+    // pointer, the browser then fires no click on it, and the panel closes as if
+    // the player had clicked the frame instead of travelling.
+    fixture.detectChanges();
+    fixture.detectChanges();
+    const stillThere = rows().find((row) => row.textContent?.includes("Rogue Encampment"));
+    expect(stillThere).toBe(rogue);
+
+    stillThere!.click();
+    fixture.detectChanges();
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect(component.waypointPanelOpen).toBeFalse();
+  });
+
   it("keeps the waypoint landing pending until the destination's map arrives", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -14183,6 +14220,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(imageFor("Crimson Small Charm", "charm", "charm")).toBe("assets/d2survivors/items/small-charm.png");
     expect(imageFor("Large Charm", "charm", "charm")).toBe("assets/d2survivors/items/large-charm.png");
     expect(imageFor("Grand Charm", "charm", "charm")).toBe("assets/d2survivors/items/grand-charm.png");
+    // misc.txt points the charm rows at weapon cels (the large charm at the
+    // wand cel, the grand and sunder charms at the short staff cel), so the base
+    // map takes each charm's cel from its type and size instead.
+    expect(D2_ITEM_ART["small charm"]).toBe("assets/d2survivors/items/d2/invchm.png");
+    expect(D2_ITEM_ART["large charm"]).toBe("assets/d2survivors/items/d2/invch2.png");
+    expect(D2_ITEM_ART["grand charm"]).toBe("assets/d2survivors/items/d2/invch3.png");
+    expect(D2_ITEM_ART["crafted sunder charm"]).toBe("assets/d2survivors/items/d2/invch3.png");
     expect(D2_ITEM_ART["quill of the fates"]).toBeUndefined();
   });
 
@@ -14255,9 +14299,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(D2_HELMET_VISUALS[id].brow).withContext(id).toBeGreaterThan(0.2);
       expect(D2_HELMET_VISUALS[id].brow).withContext(id).toBeLessThan(0.5);
     }
-    // The pieces still on their tuned lift.
-    for (const id of ["skull", "bone", "mask", "assault", "fanged", "horned"] as const) {
-      expect(D2_HELMET_VISUALS[id].brow).withContext(id).toBeUndefined();
+    // The face-covering helmets carry a brow fraction too (their own spec below).
+    for (const id of ["skull", "bone", "mask", "assault", "fanged", "horned", "jawbone"] as const) {
+      expect(D2_HELMET_VISUALS[id].brow).withContext(id).toBeDefined();
     }
 
     const classes = ["amazon", "assassin", "barbarian", "druid", "necromancer", "paladin", "sorceress"];
@@ -14323,6 +14367,57 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
   });
 
+
+  it("seats the face-covering helmets on each class's own brow", () => {
+    // These pieces still took a fixed lift above the head bone, so the skull
+    // cap, bone visage, death mask, assault, fanged and horned helmets drifted
+    // from class to class the way the caps did. Each now carries the brow
+    // fraction its rim held on the reference head, measured from its D2R bounds
+    // at that head's fit (the jawbone plate is the same fix).
+    const rims = {
+      // The mask and the bone visage skip the skull-envelope clamp (their horns
+      // inflate the bounds it measures), so their rims are measured at a fit of 1.
+      skull: -0.000977, bone: -0.001371, mask: -0.001425,
+      assault: -0.001925, fanged: -0.001528, horned: -0.001829,
+      jawbone: -0.001482,
+    } as const;
+    const classes = Object.keys(D2_SKULL_SEAT);
+
+    for (const id of Object.keys(rims) as Array<keyof typeof rims>) {
+      const visual = D2_HELMET_VISUALS[id];
+      const rim = rims[id];
+      expect(visual.brow).withContext(id).toBeDefined();
+      expect(visual.brow!).withContext(id).toBeGreaterThan(0.5);
+      expect(visual.brow!).withContext(id).toBeLessThan(1.05);
+
+      for (const classId of classes) {
+        const skull = D2_SKULL_SEAT[classId];
+        const lift = browSeatLift(classId, visual.brow!, rim, 1, visual.lift);
+        const seated = lift + rim;
+        // The rim lands the same fraction of this class's skull below its top,
+        // so a visage cannot drop onto the jaw of one rig and ride the crown of
+        // another.
+        expect(seated).withContext(`${classId} ${id}`).toBeCloseTo(skull.top - visual.brow! * skull.height, 9);
+        expect(seated).withContext(`${classId} ${id}`).toBeLessThan(skull.top);
+        expect(seated).withContext(`${classId} ${id}`).toBeGreaterThan(skull.top - skull.height * 1.1);
+      }
+    }
+  });
+
+  it("keeps the death mask's plate on the face and out of the skull-envelope clamp", () => {
+    // Rendered on all seven rigs, the mask floated a skull height above the
+    // crown: its bounds bottom is a plate that reaches half a skull below the
+    // face, so the seat solved back from the bounds put the plate over the hair
+    // rather than over the eyes. 1.02 brings the plate onto the face.
+    // Its horns also inflate the bounds the clamp measures, so the clamp shrank
+    // it to 0.44 and buried it inside the head on the barbarian, druid,
+    // necromancer and paladin; the bone helm's horns did the same to it on the
+    // druid and paladin. Both skip the clamp, as the great helm and Avenger do.
+    expect(D2_HELMET_VISUALS.mask.brow).toBeGreaterThan(0.95);
+    expect(D2_HELMET_VISUALS.mask.brow).toBeLessThan(1.1);
+    expect(D2_HELMET_VISUALS.mask.noFit).toBe(true);
+    expect(D2_HELMET_VISUALS.bone.noFit).toBe(true);
+  });
 
   it("uses the close-cropped hair layer under low caps", () => {
     for (const id of ["cap", "skull"] as const) {
@@ -15145,7 +15240,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(imageFor("Rixot's Keen", "Short Sword", "unique")).toBe("assets/d2survivors/items/unique/rixot-s-keen.png");
     expect(imageFor("Hsarus' Iron Fist", "Buckler", "set", "armor", "shield")).toBe("assets/d2survivors/items/set/hsarus-iron-fist.png");
     expect(imageFor("Annihilus", "Small Charm", "unique", "charm", "charm")).toBe("assets/d2survivors/items/d2/invmss.png");
-    expect(imageFor("Gheed's Fortune", "Grand Charm", "unique", "charm", "charm")).toBe("assets/d2survivors/items/grand-charm.png");
+    expect(imageFor("Gheed's Fortune", "Grand Charm", "unique", "charm", "charm")).toBe("assets/d2survivors/items/d2/invch3.png");
   });
 
   it("purges retired quill items from saved profiles", () => {
@@ -15779,6 +15874,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.updateChests(400);
 
     expect(open).toHaveBeenCalled();
+  });
+
+  it("rattles the coins when a chest spills its pile", () => {
+    const rattle = spyOn(component as any, "playGoldSound");
+    spyOn(Math, "random").and.returnValue(0.5);
+    spyOn(component as any, "persistRunProgress");
+    component.goldDrops = [];
+
+    component.openChest({ x: 200, y: 200, bob: 0, open: false, life: 30 } as any);
+
+    // Same coin strike as a monster's pile: the gold is already on the floor.
+    expect(component.goldDrops).toHaveSize(1);
+    expect(rattle).toHaveBeenCalledTimes(1);
   });
 
   it("spills several rolled chest items on the ground and picks them up one at a time", () => {
@@ -18363,36 +18471,112 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).energyShieldManaRatio()).toBeCloseTo(1, 5);
   });
 
-  it("writes a pickup to the account row the moment it happens", () => {
+  it("absorbs Energy Shield before resistances and lets poison pass through", () => {
+    component.selectedClass = "sorceress";
     component.runActive = true;
-    component.activeTab = "run";
-    (component as any).hasSavedRun = true;
-    (component as any).queueServerSave = () => undefined;
-    const flush = spyOn(component as any, "flushServerSaveNow");
-    const item = { id: "pickup-axe", name: "Hand Axe", baseName: "Hand Axe", rarity: "normal", slot: "weapon", desc: "An axe." } as any;
+    component.enemies = [];
+    component.playerHp = 1000;
+    (component as any).playerMaxHp = 1000;
+    (component as any).energyShieldRemaining = 100;
+    (component as any).energyShieldAbsorbPercent = 20;
+    spyOnProperty(component, "equippedArmor", "get").and.returnValue(0);
+    spyOnProperty(component, "equippedResistancePercent", "get").and.returnValue(50);
+    spyOnProperty(component, "equippedDamageReductionPercent", "get").and.returnValue(0);
+    spyOnProperty(component, "equippedDamageReductionFlat", "get").and.returnValue(0);
+    component.skillLevels = { "Energy Shield": 1, Telekinesis: 0 };
+    component.floatingTexts = [];
 
-    (component as any).collectGroundItem({ x: 250, y: 250, item, life: 1, pickupDelay: 0, bob: 0 } as any);
+    // 20 of the raw 100 is absorbed (20 x 2 mana) and only the remaining 80
+    // meets the 50% resistance: 40 to life, not the 20 the old order left.
+    component.playerMana = 500;
+    const taken = (component as any).applyIncomingDamage(100, undefined, "melee", "fire");
+    expect(component.playerMana).toBe(460);
+    expect(taken).toBeCloseTo(40, 5);
 
-    expect(component.inventory.some((entry) => entry?.id === "pickup-axe")).toBeTrue();
-    expect(flush).toHaveBeenCalledTimes(1);
+    // Poison bypasses the shield: no mana is spent on it.
+    component.playerMana = 500;
+    (component as any).applyIncomingDamage(100, undefined, "melee", "poison");
+    expect(component.playerMana).toBe(500);
   });
 
-  it("persists a potion the moment it is picked up or drunk", () => {
+  it("caps Energy Shield absorption at 95%", () => {
+    component.selectedClass = "sorceress";
     component.runActive = true;
-    component.activeTab = "run";
-    (component as any).hasSavedRun = true;
-    (component as any).queueServerSave = () => undefined;
-    component.playerHp = 10;
-    (component as any).playerMaxHp = 100;
-    const flush = spyOn(component as any, "flushServerSaveNow");
+    component.enemies = [];
+    component.playerHp = 1000;
+    (component as any).playerMaxHp = 1000;
+    (component as any).energyShieldRemaining = 100;
+    // Past the cap on purpose: the guidebook never lets the shield take all of it.
+    (component as any).energyShieldAbsorbPercent = 120;
+    spyOnProperty(component, "equippedArmor", "get").and.returnValue(0);
+    spyOnProperty(component, "equippedResistancePercent", "get").and.returnValue(0);
+    spyOnProperty(component, "equippedDamageReductionPercent", "get").and.returnValue(0);
+    spyOnProperty(component, "equippedDamageReductionFlat", "get").and.returnValue(0);
+    component.skillLevels = { "Energy Shield": 1, Telekinesis: 0 };
+    component.playerMana = 1000;
+    component.floatingTexts = [];
 
-    (component as any).collectGroundPotion({ x: 250, y: 250, kind: "health", life: 1, collected: false } as any);
-    expect(flush).toHaveBeenCalledTimes(1);
-    const potionSlot = (component as any).beltSlots.findIndex((slot: any) => slot.kind === "health");
-    expect(potionSlot).toBeGreaterThanOrEqual(0);
+    const taken = (component as any).applyIncomingDamage(100);
 
-    (component as any).drinkBeltPotion(potionSlot);
-    expect(flush).toHaveBeenCalledTimes(2);
+    // 120% would have eaten the whole hit; the cap leaves 5 for life.
+    expect(component.playerMana).toBe(810);
+    expect(taken).toBeCloseTo(5, 5);
+  });
+
+  it("coalesces a run of pickups into one upload", () => {
+    jasmine.clock().install();
+    try {
+      component.runActive = true;
+      component.activeTab = "run";
+      (component as any).hasSavedRun = true;
+      (component as any).queueServerSave = () => undefined;
+      const flush = spyOn(component as any, "flushServerSave").and.returnValue(Promise.resolve());
+      const axe = (id: string) => ({ id, name: "Hand Axe", baseName: "Hand Axe", rarity: "normal", slot: "weapon", desc: "An axe." } as any);
+
+      for (const id of ["axe-1", "axe-2", "axe-3"]) {
+        (component as any).collectGroundItem({ x: 250, y: 250, item: axe(id), life: 1, pickupDelay: 0, bob: 0 } as any);
+        if (id !== "axe-3") jasmine.clock().tick(100);
+      }
+
+      // Three axes in a row: nothing goes up while the burst is still running.
+      expect(component.inventory.filter(Boolean)).toHaveSize(3);
+      expect(flush).not.toHaveBeenCalled();
+
+      jasmine.clock().tick(200);
+      expect(flush).not.toHaveBeenCalled();
+      jasmine.clock().tick(50);
+
+      // One upload carries all three once the pack goes quiet.
+      expect(flush).toHaveBeenCalledTimes(1);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it("coalesces a potion pickup and drink into one upload", () => {
+    jasmine.clock().install();
+    try {
+      component.runActive = true;
+      component.activeTab = "run";
+      (component as any).hasSavedRun = true;
+      (component as any).queueServerSave = () => undefined;
+      component.playerHp = 10;
+      (component as any).playerMaxHp = 100;
+      const flush = spyOn(component as any, "flushServerSave").and.returnValue(Promise.resolve());
+
+      (component as any).collectGroundPotion({ x: 250, y: 250, kind: "health", life: 1, collected: false } as any);
+      const potionSlot = (component as any).beltSlots.findIndex((slot: any) => slot.kind === "health");
+      expect(potionSlot).toBeGreaterThanOrEqual(0);
+
+      (component as any).drinkBeltPotion(potionSlot);
+
+      // Belt changed twice: both changes ride the one upload that follows.
+      expect(flush).not.toHaveBeenCalled();
+      jasmine.clock().tick(250);
+      expect(flush).toHaveBeenCalledTimes(1);
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it("holds a save payload while the account row is still being read", () => {
@@ -18455,8 +18639,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(entry.desc).toContain("into your mana");
     expect(entry.desc).not.toContain("less damage");
     const sheet = (component as any).getSkillRankStats("Energy Shield", "cast", 1) as string[];
-    expect(sheet[0]).toContain("Redirects 20% of each hit into mana");
-    expect(sheet[0]).toContain("the rest still hits life");
+    expect(sheet[0]).toContain("Absorbs 20% of each hit into mana before resistances and damage reduction");
+    expect(sheet[0]).toContain("95% cap");
+    expect(sheet[2]).toContain("poison bypasses the shield");
+    expect(entry.desc).toContain("before resistances and damage reduction");
+    expect(entry.desc).toContain("capped at 95%");
+    expect(entry.desc).toContain("poison bypasses the shield");
   });
 
   it("shows the Energy Shield icon over the sorceress while the buff runs", () => {
@@ -22720,6 +22908,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("keeps summon, missile, aura and combat-effect art off page load until the gate opens", () => {
     const coop = component as any;
+    component.selectedClass = "druid";
     const deferred = [
       "loadSummonSprites", "loadMissileOverlays", "loadCycloneArmorAura", "loadBladeSentinelAura",
       "loadCombatEffectImages", "loadBoneFetishDeathArt", "loadPaladinAuraHitImages",
@@ -22740,9 +22929,63 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.startDeferredEffectArtLoads();
 
     // The gate opening starts each sheet once; a second area does not repeat it.
-    for (const artLoad of artLoads) expect(artLoad).toHaveBeenCalledTimes(1);
+    // Each sheet this class casts starts once, and the Assassin's aura is not
+    // warmed for a Druid at all.
+    for (const [index, name] of deferred.entries()) {
+      if (name === "loadBladeSentinelAura") expect(artLoads[index]).not.toHaveBeenCalled();
+      else expect(artLoads[index]).toHaveBeenCalledTimes(1);
+    }
   });
 
+
+  it("warms the summon, wereform and aura art only for the class that can cast it", () => {
+    const coop = component as any;
+    const summon = spyOn(coop, "loadSummonSprites");
+    const cyclone = spyOn(coop, "loadCycloneArmorAura");
+    const blade = spyOn(coop, "loadBladeSentinelAura");
+    const gate = (classId: string): void => {
+      summon.calls.reset();
+      cyclone.calls.reset();
+      blade.calls.reset();
+      coop.effectArtDeferredStarted = false;
+      component.selectedClass = classId;
+      coop.startDeferredEffectArtLoads();
+    };
+
+    // The Druid's own wereform and creeper atlases and its Cyclone Armor.
+    gate("druid");
+    expect(summon).toHaveBeenCalledTimes(1);
+    expect(cyclone).toHaveBeenCalledTimes(1);
+    expect(blade).not.toHaveBeenCalled();
+
+    // The Necromancer still needs its skeleton sheet, but not the Druid atlases.
+    gate("necromancer");
+    expect(summon).toHaveBeenCalledTimes(1);
+    expect(cyclone).not.toHaveBeenCalled();
+
+    gate("assassin");
+    expect(summon).not.toHaveBeenCalled();
+    expect(blade).toHaveBeenCalledTimes(1);
+
+    gate("barbarian");
+    expect(summon).not.toHaveBeenCalled();
+    expect(cyclone).not.toHaveBeenCalled();
+    expect(blade).not.toHaveBeenCalled();
+
+    // The loading cel's warm list follows the same rule: a barbarian no longer
+    // waits on ~1.9 MB of Druid wereform atlases or an aura it cannot cast.
+    const werewolf = "assets/d2survivors/models/druid/animations/werewolf.png";
+    const bladeSentinel = "assets/d2survivors/auras/assassin/blade-sentinel.png";
+    const skeleton = "assets/d2survivors/enemies/animated/skeleton.png";
+    const druidUrls = coop.runAssetUrls("druid") as Set<string>;
+    const barbarianUrls = coop.runAssetUrls("barbarian") as Set<string>;
+    expect(druidUrls.has(werewolf)).toBe(true);
+    expect(barbarianUrls.has(werewolf)).toBe(false);
+    expect(druidUrls.has(bladeSentinel)).toBe(false);
+    expect((coop.runAssetUrls("assassin") as Set<string>).has(bladeSentinel)).toBe(true);
+    expect((coop.runAssetUrls("necromancer") as Set<string>).has(skeleton)).toBe(true);
+    expect(barbarianUrls.has(skeleton)).toBe(false);
+  });
 
   it("starts the arriving area's sheets before the gate waits on them", async () => {
     const coop = component as any;

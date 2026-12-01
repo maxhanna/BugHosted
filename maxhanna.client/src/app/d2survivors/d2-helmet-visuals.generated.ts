@@ -99,16 +99,25 @@ function helmet(
 // were authored), so the cap, helm, full and great helms, the Avenger Guard and
 // the beast masks all hold their seat on every class's own skull. `lift` stays
 // for a rig with no measured skull.
+//
+// The face-covering pieces were measured the same way: each carries the brow
+// fraction its own rim holds on the reference head (its rim, from the mesh
+// bounds at that head's fit, solved back through the lift), so the skull cap,
+// bone visage, mask, assault, fanged and horned helmets and the jawbone plate
+// land their rim that fraction of the class's own skull height below its top.
+// Their fractions sit lower than the caps' — a bone visage or death mask runs
+// down over the eyes and an assault's crest reaches its neck guard — but the
+// seat they held on the paladin is the same on every rig.
 export const D2_HELMET_VISUALS: Record<D2HelmetVisualId, D2HelmetVisual> = {
   // Low caps need the close-cropped full-helm hair layer. The half-helm layer
   // is longer than the cap shell and clips through it, especially on the paladin.
   cap: helmet("cap", "full", 0.0012, 0.02, 0.88, [0, 0, 0], 0.9166),
-  jawbone: helmet("jawbone", "half", 0.0013, 0.02, 0.86),
-  skull: helmet("skull", "full", 0.0012, 0.05, 0.8),
+  jawbone: helmet("jawbone", "half", 0.0013, 0.02, 0.86, [0, 0, 0], 0.8461),
+  skull: helmet("skull", "full", 0.0012, 0.05, 0.8, [0, 0, 0], 0.7036),
   helm: helmet("helm", "half", 0.0012, 0.55, 0.48, [0, 0, 0], 0.8614),
   full: helmet("full", "full", 0.0012, 0.6, 0.46, [0, 0, 0], 0.9166),
   great: helmet("great", "full", 0.0012, 0.6, 0.44),
-  bone: helmet("bone", "full", 0.0012, 0.08, 0.78),
+  bone: helmet("bone", "full", 0.0012, 0.08, 0.78, [0, 0, 0], 0.574),
   // The crown family is a band (or, for the crown, a tall shell) that has to sit
   // on the brow: its rim is placed against the class's skull instead of a fixed
   // lift, which put every band across the eyes and the crown down over the face.
@@ -117,11 +126,11 @@ export const D2_HELMET_VISUALS: Record<D2HelmetVisualId, D2HelmetVisual> = {
   coronet: helmet("coronet", "none", 0.0011, 0.6, 0.42, [0, 0, 0], 0.3),
   diadem: helmet("diadem", "none", 0.00115, 0.6, 0.42, [0, 0, 0], 0.3),
   tiara: helmet("tiara", "none", 0.0011, 0.6, 0.42, [0, 0, 0], 0.3),
-  mask: helmet("mask", "full", 0.0012, 0.1, 0.76),
-  assault: helmet("assault", "full", 0.0012, 0.6, 0.5),
+  mask: helmet("mask", "full", 0.0012, 0.1, 0.76, [0, 0, 0], 0.5816),
+  assault: helmet("assault", "full", 0.0012, 0.6, 0.5, [0, 0, 0], 1.0371),
   avenger: helmet("avenger", "full", 0.0018, 0.6, 0.5),
-  fanged: helmet("fanged", "full", 0.0012, 0.55, 0.52),
-  horned: helmet("horned", "full", 0.0012, 0.58, 0.5),
+  fanged: helmet("fanged", "full", 0.0012, 0.55, 0.52, [0, 0, 0], 0.8974),
+  horned: helmet("horned", "full", 0.0012, 0.58, 0.5, [0, 0, 0], 1.0034),
   wolf: helmet("wolf", "full", 0.0009, 0.02, 0.9, [0, 0, 0], 0.9552),
   hawk: helmet("hawk", "full", 0.0009, 0.02, 0.9, [0, 0, 0], 1.0222),
   antlers: helmet("antlers", "full", 0.0009, 0.02, 0.9, [0, 0, 0], 0.8059),
@@ -168,6 +177,21 @@ D2_HELMET_VISUALS.avenger = {
   brow: 0.8212,
   noFit: true,
 };
+
+/**
+ * Rendered on the seven class rigs, the death mask's gold plate floated a full
+ * skull height above the crown. Its bounds bottom is not its face: the plate
+ * reaches about half a skull below the brow, so the seat solved back from the
+ * bounds put the plate over the hair instead of over the eyes. At 1.02 the
+ * plate sits on the face on the six rigs whose skull matches the reference; the
+ * amazon's longer face leaves it a little low, at the mouth. Its horns also
+ * inflate the bounds the envelope clamp measures, and there the clamp shrank the
+ * piece to 0.44 on the barbarian, druid, necromancer and paladin and buried it
+ * inside the skull — so, like the great helm and the Avenger Guard, it now skips
+ * the clamp. The bone helm's horns did the same on the druid and paladin.
+ */
+D2_HELMET_VISUALS.mask = { ...D2_HELMET_VISUALS.mask, brow: 1.02, noFit: true };
+D2_HELMET_VISUALS.bone = { ...D2_HELMET_VISUALS.bone, noFit: true };
 
 /** Base item names in D2's armor.txt, including exceptional and elite tiers. */
 export const D2_HELMET_BASE_VISUALS: Record<string, D2HelmetVisualId> = {
