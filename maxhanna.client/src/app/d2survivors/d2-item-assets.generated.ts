@@ -2403,12 +2403,12 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "fasterCastPercent": 10
   },
   "affixes": [
-    "+2 to Skill Tab 8",
+    "+2 to Necromancer Curses",
     "10% Chance to Cast Level 5 Bone Spirit when Struck",
     "+10 to Mana per Level",
     "2% Chance to Cast Level 10 Bone Prison when Struck",
     "+10% Faster Cast Rate",
-    "+2 to Skill Tab 7",
+    "+2 to Necromancer Poison and Bone Skills",
     "+2 to Terror",
     "+2 to Raise Skeletal Mage",
     "+3 to Skeleton Mastery",
@@ -2437,7 +2437,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+2 to Barbarian Skill Levels",
-    "+2 to Skill Tab 12",
+    "+2 to Barbarian Combat Skills",
     "+200% Enhanced Defense",
     "+30% Faster Hit Recovery",
     "20% Bonus to Attack Rating",
@@ -2468,7 +2468,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "fireResistPercent": 30
   },
   "affixes": [
-    "+2 to Skill Tab 23",
+    "+2 to Warlock Chaos Skills",
     "1% Chance to Cast Level 15 Terror when Struck",
     "+25% Faster Cast Rate",
     "+200% Enhanced Defense",
@@ -2531,7 +2531,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageReductionPercent": 10
   },
   "affixes": [
-    "+2 to Skill Tab 21",
+    "+2 to Warlock Demon Skills",
     "1% Chance to Cast Level 15 Decrepify when Struck",
     "+3 to Demonic Mastery",
     "+4 to Blood Boil",
@@ -2575,7 +2575,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 80-240 Magic Damage",
     "Damage Reduced by 7",
     "+85 Dmg",
-    "+4 to Skill Tab 9",
+    "+4 to Sorceress Fire Skills",
     "33% Chance of Crushing Blow"
   ],
   "art": "assets/d2survivors/items/unique/astreon-s-iron-ward.png"
@@ -2855,7 +2855,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+2 to Assassin Skill Levels",
-    "+1 to Skill Tab 20",
+    "+1 to Assassin Martial Arts",
     "+200% Enhanced Damage",
     "+30% Faster Hit Recovery",
     "20% Bonus to Attack Rating",
@@ -3019,7 +3019,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "fireResistPercent": 37
   },
   "affixes": [
-    "+1 to Skill Tab 6",
+    "+1 to Necromancer Summoning Skills",
     "20% Damage Taken Goes to Mana",
     "+50 to Life",
     "+-2 to Light Radius",
@@ -3344,7 +3344,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+230% Enhanced Damage",
     "300% Bonus to Attack Rating",
     "Fires Explosive Arrows or Bolts",
-    "+4 to Skill Tab 0",
+    "+4 to Amazon Bow and Crossbow Skills",
     "Level 30 Revive (5 Charges)"
   ],
   "art": "assets/d2survivors/items/d2/invswbu.png",
@@ -3556,7 +3556,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+220% Enhanced Damage",
     "All Resistances +20%",
     "+25 to Strength",
-    "+2 to Skill Tab 13",
+    "+2 to Barbarian Combat Masteries",
     "+3 to Mace Mastery",
     "+40 Durability"
   ],
@@ -3922,7 +3922,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30% Faster Hit Recovery",
     "Replenish Life +5",
     "+1 to Necromancer Skill Levels",
-    "+2 to Skill Tab 8"
+    "+2 to Necromancer Curses"
   ],
   "art": "assets/d2survivors/items/unique/carin-shard.png"
 },
@@ -3970,7 +3970,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+140% Enhanced Defense",
-    "+4 to Skill Tab 16",
+    "+4 to Druid Shape Shifting Skills",
     "10% Life Stolen per Hit",
     "120% Bonus to Attack Rating",
     "33% Chance of Open Wounds",
@@ -4099,8 +4099,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10% to Maximum Lightning Resist",
     "+200% Enhanced Damage",
     "+15 to Light Radius",
-    "+2 to Skill Tab 10",
-    "+2 to Skill Tab 11"
+    "+2 to Sorceress Lightning Skills",
+    "+2 to Sorceress Cold Skills"
   ],
   "art": "assets/d2survivors/items/d2/invbswu.png"
 },
@@ -4543,9 +4543,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+180% Enhanced Defense",
     "+30% Faster Cast Rate",
     "+10% to Maximum Mana",
-    "+3 to Skill Tab 6",
-    "+3 to Skill Tab 7",
-    "+3 to Skill Tab 8"
+    "+3 to Necromancer Summoning Skills",
+    "+3 to Necromancer Poison and Bone Skills",
+    "+3 to Necromancer Curses"
   ],
   "art": "assets/d2survivors/items/unique/darkforce-spawn.png",
   "restrictedClass": "necromancer"
@@ -4681,7 +4681,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "-50% to Enemy Poison Resistance",
     "+12 to Life after Each Kill",
     "+12 to Mana after Each Kill",
-    "+2 to Skill Tab 7"
+    "+2 to Necromancer Poison and Bone Skills"
   ],
   "art": "assets/d2survivors/items/unique/death-s-web.png"
 },
@@ -4913,9 +4913,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10% Increased Attack Speed",
     "6% Life Stolen per Hit",
     "Attacker Takes Damage of 77",
-    "+3 to Skill Tab 12",
-    "+3 to Skill Tab 13",
-    "+3 to Skill Tab 14"
+    "+3 to Barbarian Combat Skills",
+    "+3 to Barbarian Combat Masteries",
+    "+3 to Barbarian Warcries"
   ],
   "art": "assets/d2survivors/items/unique/demonhorn-s-edge.png",
   "restrictedClass": "barbarian"
@@ -5270,7 +5270,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "33% Chance of Crushing Blow",
     "+10% Increased Attack Speed",
     "Level 30 Volcano (14 Charges)",
-    "+7 to Skill Tab 17",
+    "+7 to Druid Elemental Skills",
     "+10% Faster Cast Rate"
   ],
   "art": "assets/d2survivors/items/d2/invgma.png"
@@ -5299,7 +5299,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30% Increased Attack Speed",
     "+180% Enhanced Damage",
     "1% Chance to Cast Dim Vision when Struck",
-    "+3 to Skill Tab 17",
+    "+3 to Druid Elemental Skills",
     "+50 Durability"
   ],
   "art": "assets/d2survivors/items/d2/invwhm.png"
@@ -5498,7 +5498,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "affixes": [
     "+270% Enhanced Damage",
     "+15% Increased Attack Speed",
-    "+3 to Skill Tab 20",
+    "+3 to Assassin Martial Arts",
     "Adds 236-480 Fire Damage",
     "Fire Resist +70%",
     "+2 to Wake of Fire Sentry",
@@ -5588,7 +5588,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 35-50 Damage",
     "+200% Enhanced Damage",
     "+1 to Druid Skill Levels",
-    "+2 to Skill Tab 16",
+    "+2 to Druid Shape Shifting Skills",
     "+20 Durability"
   ],
   "art": "assets/d2survivors/items/d2/invspcu.png"
@@ -6567,7 +6567,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+170% Enhanced Defense",
-    "+1 to Skill Tab 13",
+    "+1 to Barbarian Combat Masteries",
     "+2 to Barbarian Skill Levels",
     "+20% Faster Hit Recovery",
     "Replenish Life +23",
@@ -7077,7 +7077,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+2 to Paladin Skill Levels",
-    "+2 to Skill Tab 9",
+    "+2 to Sorceress Fire Skills",
     "+200% Enhanced Defense",
     "+30% Faster Block Rate",
     "30% Increased Chance of Blocking",
@@ -7166,7 +7166,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+2 to Necromancer Skill Levels",
-    "+2 to Skill Tab 6",
+    "+2 to Necromancer Summoning Skills",
     "+200% Enhanced Defense",
     "+30% Faster Block Rate",
     "40% Increased Chance of Blocking",
@@ -7556,8 +7556,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "15% Mana Stolen per Hit",
     "All Resistances +50%",
     "+30% Faster Hit Recovery",
-    "+2 to Skill Tab 19",
-    "+2 to Skill Tab 20"
+    "+2 to Assassin Shadow Disciplines",
+    "+2 to Assassin Martial Arts"
   ],
   "art": "assets/d2survivors/items/unique/jade-talon.png",
   "restrictedClass": "assassin"
@@ -7582,7 +7582,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+2 to Druid Skill Levels",
-    "+2 to Skill Tab 16",
+    "+2 to Druid Shape Shifting Skills",
     "+200% Enhanced Defense",
     "+30% Faster Hit Recovery",
     "20% Bonus to Attack Rating",
@@ -7733,7 +7733,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+180% Enhanced Damage",
     "50% Piercing Attack",
     "Adds 40-180 Fire Damage",
-    "+3 to Skill Tab 0"
+    "+3 to Amazon Bow and Crossbow Skills"
   ],
   "art": "assets/d2survivors/items/d2/inv8lbu.png"
 },
@@ -8177,7 +8177,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+2 to Amazon Skill Levels",
-    "+2 to Skill Tab 0",
+    "+2 to Amazon Bow and Crossbow Skills",
     "+200% Enhanced Damage",
     "+20% Increased Attack Speed",
     "+20% Enhanced Defense",
@@ -8215,7 +8215,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+2 to Amazon Skill Levels",
-    "+2 to Skill Tab 2",
+    "+2 to Amazon Javelin and Spear Skills",
     "+200% Enhanced Damage",
     "+30% Increased Attack Speed",
     "+20% Enhanced Defense",
@@ -9505,7 +9505,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "affixes": [
     "+150% Enhanced Defense",
     "All Resistances +25%",
-    "+3 to Skill Tab 17",
+    "+3 to Druid Elemental Skills",
     "+30 to Energy",
     "-20% to Enemy Fire Resistance",
     "+7 to Raven"
@@ -10173,7 +10173,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+2 to All Skills",
-    "+2 to Skill Tab 11",
+    "+2 to Sorceress Cold Skills",
     "+50% Damage to Demons",
     "+50% Damage to Undead",
     "+250 Attack Rating Against Demons",
@@ -10236,7 +10236,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30% Faster Run/Walk",
     "+30% Faster Hit Recovery",
     "+25 to Dexterity",
-    "+2 to Skill Tab 19",
+    "+2 to Assassin Shadow Disciplines",
     "Requirements -20%"
   ],
   "art": "assets/d2survivors/items/unique/shadow-dancer.png"
@@ -10951,7 +10951,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 20-40 Damage",
     "+12 Dmg Dem Per Lvl",
     "+200% Enhanced Damage",
-    "+3 to Skill Tab 9",
+    "+3 to Sorceress Fire Skills",
     "+25% Enhanced Defense"
   ],
   "art": "assets/d2survivors/items/unique/spire-of-honor.png"
@@ -11350,7 +11350,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Adds 101-187 Magic Damage",
     "All Resistances +50%",
     "+600 Defense",
-    "+3 to Skill Tab 2"
+    "+3 to Amazon Javelin and Spear Skills"
   ],
   "art": "assets/d2survivors/items/d2/invam3.png",
   "restrictedClass": "amazon"
@@ -11892,7 +11892,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50 to Stamina",
     "+15 to Strength",
     "+15 to Vitality",
-    "+2 to Skill Tab 10"
+    "+2 to Sorceress Lightning Skills"
   ],
   "art": "assets/d2survivors/items/d2/invaaru.png"
 },
@@ -12573,7 +12573,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "10% Life Stolen per Hit",
     "50% Chance of Open Wounds",
     "25% Better Chance of Getting Magic Items",
-    "+3 to Skill Tab 13"
+    "+3 to Barbarian Combat Masteries"
   ],
   "art": "assets/d2survivors/items/unique/the-meat-scraper.png"
 },
@@ -13021,7 +13021,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+15% Increased Attack Speed",
     "-15% to Enemy Lightning Resistance",
     "+3 to Lightning Bolt",
-    "+4 to Skill Tab 2"
+    "+4 to Amazon Javelin and Spear Skills"
   ],
   "art": "assets/d2survivors/items/unique/thunderstroke.png",
   "restrictedClass": "amazon"
@@ -13082,7 +13082,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+2 to Amazon Skill Levels",
-    "+2 to Skill Tab 2",
+    "+2 to Amazon Javelin and Spear Skills",
     "+200% Enhanced Damage",
     "+30% Faster Run/Walk",
     "Replenishes Quantity",
@@ -14074,7 +14074,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+150% Enhanced Defense",
-    "+3 to Skill Tab 14",
+    "+3 to Barbarian Warcries",
     "+15 to Strength",
     "+15 to Dexterity",
     "+15 to Vitality",
@@ -14260,12 +14260,12 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+300 Defense",
-    "+1 to Skill Tab 16",
+    "+1 to Druid Shape Shifting Skills",
     "+20 to Strength",
     "+15 to Dexterity",
     "Lightning Resist +50%",
     "Requirements -50%",
-    "+1 to Skill Tab 17"
+    "+1 to Druid Elemental Skills"
   ],
   "art": "assets/d2survivors/items/set/aldur-s-deception.png",
   "setName": "Aldur's Watchtower",
@@ -15489,7 +15489,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "affixes": [
     "+500 Defense",
-    "+2 to Skill Tab 11",
+    "+2 to Sorceress Cold Skills",
     "Socketed (3)",
     "+20 to Strength",
     "Requirements -40%"
@@ -15552,7 +15552,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "setName": "Griswold's Legacy",
   "partialStats": {},
   "partialAffixes": [
-    "+2 to Skill Tab 10"
+    "+2 to Sorceress Lightning Skills"
   ]
 },
 {
@@ -15587,7 +15587,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusDamage": 40
   },
   "partialAffixes": [
-    "+2 to Skill Tab 9",
+    "+2 to Sorceress Fire Skills",
     "Adds 10-20 Damage"
   ]
 },
@@ -15725,7 +15725,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "lightningResistPercent": 25
   },
   "affixes": [
-    "+2 to Skill Tab 21",
+    "+2 to Warlock Demon Skills",
     "+100% Enhanced Defense",
     "+100 to Mana",
     "Cold Resist +25%",
@@ -15835,7 +15835,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusLife": 50
   },
   "affixes": [
-    "+2 to Skill Tab 22",
+    "+2 to Warlock Eldritch Skills",
     "+30% Faster Hit Recovery",
     "20% Increased Chance of Blocking",
     "+30 to Vitality",
@@ -16081,7 +16081,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+25% Faster Hit Recovery",
     "+100% Enhanced Defense",
     "Damage Reduced by 20%",
-    "+2 to Skill Tab 13"
+    "+2 to Barbarian Combat Masteries"
   ]
 },
 {
@@ -16152,7 +16152,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   },
   "partialAffixes": [
     "25% Better Chance of Getting Magic Items",
-    "+2 to Skill Tab 12",
+    "+2 to Barbarian Combat Skills",
     "+160 Defense",
     "Half Freeze Duration"
   ]
@@ -16175,7 +16175,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "affixes": [
     "+400 Defense",
     "5% Chance to Cast Level 5 Enchant when Struck",
-    "+2 to Skill Tab 12",
+    "+2 to Barbarian Combat Skills",
     "Poison Resist +50%"
   ],
   "art": "assets/d2survivors/items/set/immortal-king-s-soul-cage.png",
@@ -16255,7 +16255,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "affixes": [
     "+125 Defense",
     "37% Extra Gold from Monsters",
-    "+2 to Skill Tab 14",
+    "+2 to Barbarian Warcries",
     "+4 to Light Radius",
     "40% Better Chance of Getting Magic Items",
     "Socketed (2)"
@@ -16631,7 +16631,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "partialAffixes": [
     "Adds 114-377 Magic Damage",
     "15% Chance to Cast Level 10 Nova on Striking",
-    "+2 to Skill Tab 0"
+    "+2 to Amazon Bow and Crossbow Skills"
   ]
 },
 {
@@ -16653,7 +16653,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "3% Chance to Cast Level 10 Glacial Spike when Struck",
     "Requirements -30%",
     "Magic Damage Reduced by 12",
-    "+2 to Skill Tab 1",
+    "+2 to Amazon Passive and Magic Skills",
     "+32 Defense per Level",
     "+350 Defense"
   ],
@@ -17155,7 +17155,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "affixes": [
     "+225 Defense",
     "+8 to Life per Level",
-    "+2 to Skill Tab 19",
+    "+2 to Assassin Shadow Disciplines",
     "+75 Res Pois Len",
     "Poison Resist +25%",
     "Socketed (3)"
@@ -17904,7 +17904,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+30 Defense",
     "+20% Faster Cast Rate",
     "Cold Resist +30%",
-    "+2 to Skill Tab 6"
+    "+2 to Necromancer Summoning Skills"
   ],
   "art": "assets/d2survivors/items/set/trang-oul-s-claws.png",
   "setName": "Trang-Oul's Avatar",
@@ -17997,7 +17997,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Requirements -40%",
     "+100 Defense vs. Missile",
     "Poison Resist +40%",
-    "+2 to Skill Tab 8",
+    "+2 to Necromancer Curses",
     "+40% Faster Run/Walk",
     "+150% Enhanced Defense"
   ],
@@ -18037,7 +18037,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Fire Resist +45%",
     "30% Increased Chance of Blocking",
     "Poison Resist +40%",
-    "+2 to Skill Tab 7"
+    "+2 to Necromancer Poison and Bone Skills"
   ],
   "art": "assets/d2survivors/items/set/trang-oul-s-wing.png",
   "restrictedClass": "necromancer",

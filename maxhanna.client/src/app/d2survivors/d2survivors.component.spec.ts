@@ -36,6 +36,7 @@ import { THUNDER_STORM_ART } from "./d2-thunderstorm.generated";
 import { HYDRA_ART } from "./d2-hydra.generated";
 import { INFERNO_ART } from "./d2-inferno.generated";
 import { ASSASSIN_AURA_ART } from "./d2-assassin-auras.generated";
+import { CHARGE_ORB_ART } from "./d2-charge-orbs.generated";
 import { DRUID_SPIRIT_AURA_ART } from "./d2-druid-auras.generated";
 import { D2_CLASS_SKILL_TREES, getClassSkills, isPassiveSkill } from "./d2survivors-skill-tree.data";
 import { ATTACK_CLIP_INFO, buildCharacterRig, gaitForClass, heldItemShare, heldMeshLength, poseCharacterRig } from "./character-animation";
@@ -3707,6 +3708,26 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.beltSlots.filter((slot) => slot.kind === "health").length).toBe(1);
   });
 
+  it("swaps a packed potion with the one already on the belt slot", () => {
+    component.runActive = true;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    component.beltSlots[2] = { kind: "health" as any };
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    const potion = coop.createInventoryPotion("mana");
+    component.inventory = [null, potion];
+    coop.dragState = { source: "inventory", slotIndex: 1, item: potion };
+
+    expect(component.canDropPotionOnBelt(2)).toBeTrue();
+    coop.onBeltDrop(2, { preventDefault() {} } as DragEvent);
+
+    // The mana potion takes the slot; the health potion drops into the pack cell.
+    expect(component.beltSlots[2].kind).toBe("mana");
+    expect(component.beltSlots.filter((slot: any) => slot.kind === "health")).toHaveSize(0);
+    expect(component.inventory[1]?.potion).toBe("health");
+    expect(component.inventoryStatus).toContain("swapped");
+  });
+
   it("refuses a packed potion when the belt has no room left", () => {
     component.runActive = true;
     component.beltSlots = component.beltSlots.map(() => ({ kind: "health" as const }));
@@ -6316,6 +6337,49 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(body.runeword).toBeUndefined();
     expect(body.name).toBe("Quilted Armor");
     expect(component.inventoryStatus).toContain("Steel only works in swords, axes, maces");
+  });
+
+  it("blames the white-base rule when a magic base holds the right runes", () => {
+    const body = {
+      id: "magic-body", name: "Quilted Armor", baseName: "Quilted Armor", rarity: "magic",
+      slot: "armor", equipmentType: "body", sockets: 2, desc: "", stats: { armor: 40 },
+    } as any;
+    component.inventory[20] = body;
+    ["Tal", "Eth"].forEach((name, index) => {
+      component.inventory[index] = {
+        id: `magic-${name}`, name, baseName: name, rarity: "normal", slot: "charm",
+        equipmentType: "rune", desc: "", stats: {},
+      } as any;
+      expect(component.socketInventoryItem(index, body)).toBeTrue();
+    });
+
+    // Stealth's runes in Stealth's family: only the blue name stands in the way.
+    expect(body.runeword).toBeUndefined();
+    expect(component.inventoryStatus).toContain("A runeword needs a plain white base");
+    expect(component.inventoryStatus).not.toContain("only works in");
+  });
+
+  it("keeps the refusal on the item's tooltip once every socket is full", () => {
+    const body = {
+      id: "hint-body", name: "Quilted Armor", baseName: "Quilted Armor", rarity: "normal",
+      slot: "armor", equipmentType: "body", sockets: 2, desc: "", stats: { armor: 40 },
+    } as any;
+    component.inventory[20] = body;
+    component.inventory[0] = {
+      id: "hint-tir", name: "Tir", baseName: "Tir", rarity: "normal", slot: "charm",
+      equipmentType: "rune", desc: "", stats: {},
+    } as any;
+    expect(component.socketedHint(body)).toBe("");
+    expect(component.socketInventoryItem(0, body)).toBeTrue();
+    expect(component.socketedHint(body)).toBe("");
+    component.inventory[1] = {
+      id: "hint-el", name: "El", baseName: "El", rarity: "normal", slot: "charm",
+      equipmentType: "rune", desc: "", stats: {},
+    } as any;
+    expect(component.socketInventoryItem(1, body)).toBeTrue();
+
+    // The item itself now carries the reason, not just the one-line status.
+    expect(component.socketedHint(body)).toBe("Steel only works in swords, axes, maces.");
   });
 
   it("tells the player a runeword needs its exact socket count", () => {
@@ -11160,10 +11224,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(far.x).toBe(900);
 
     // Stepping inside the radius rouses it and it comes for the hero.
-    far.x = 500;
+    const edge = 250 + (component as any).monsterSightRadius() - 20;
+    far.x = edge;
     component.updateEnemies(500);
     expect(far.awake).toBeTrue();
-    expect(far.x).toBeLessThan(500);
+    expect(far.x).toBeLessThan(edge);
   });
 
   it("alerts the rest of the pack when one monster wakes", () => {
@@ -11202,7 +11267,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(far.awake).toBeTrue();
   });
 
-  it("calls the whole pack when a monster that was already awake is struck", () => {
+  it("calls the pack around a struck monster but not the whole line behind it", () => {
     component.runActive = true;
     component.playerX = 250;
     component.playerY = 250;
@@ -11225,14 +11290,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     (component as any).queueEnemyDamage(struck, 10, "#fff");
 
-    // The cry carried past the first neighbour to the monster behind it.
+    // The cry reaches the monsters around the one that raised it, and stops:
+    // passing it further would rouse the whole floor from one sighting.
     expect(nearMate.awake).toBeTrue();
-    expect(farMate.awake).toBeTrue();
+    expect(farMate.awake).toBeFalsy();
 
-    // And they walk in on the hero instead of holding their spawn.
+    // The roused neighbour walks in on the hero; the one behind holds its post.
     component.updateEnemies(16);
     expect(nearMate.x).toBeLessThan(580);
-    expect(farMate.x).toBeLessThan(760);
+    expect(farMate.x).toBe(760);
   });
 
   it("holds a blinded monster still until the hero is right beside it", () => {
@@ -13068,7 +13134,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // Blood Moor (area level 1) keeps the untouched base block.
     expect(sample(1, 1)).toEqual({ hp: 18, dmg: 2, championHp: 54, championDmg: 4 });
     // Catacombs: area level 11. Edge: 2 * 6 = 12 damage, 48 life.
-    expect(sample(1, 6)).toEqual({ hp: 48, dmg: 12, championHp: 144, championDmg: 23 });
+    expect(sample(1, areaIndexFor(component, "Catacombs")))
+      .toEqual({ hp: 48, dmg: 12, championHp: 144, championDmg: 23 });
     // Throne of Destruction: area level 43, where the hero's armour and
     // resistances are the only thing keeping a pack from three-shotting them.
     component.currentAct = 5;
@@ -17330,6 +17397,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.itemDrops[0].y).toBe(207);
   });
 
+  it("keeps a town portal scroll on the floor as the world recentres", () => {
+    component.townPortalScrolls = [{ x: 150, y: 260, bob: 0, life: 40, pickupDelay: 0 }];
+
+    (component as any).translateWorldEntities(-20, 10);
+
+    expect(component.townPortalScrolls[0].x).toBe(130);
+    expect(component.townPortalScrolls[0].y).toBe(270);
+  });
+
   it("rolls a rarity for every item released by a chest", () => {
     component.itemDrops = [];
     const rolled = [
@@ -19937,6 +20013,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
   });
 
+  it("packs a potion the belt has no room for", () => {
+    component.beltSlots = component.beltSlots.map(() => ({ kind: "health" } as any));
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    spyOn(component as any, "persistRunProgress");
+    const drop = { x: 250, y: 250, kind: "mana", life: 1, collected: false } as any;
+
+    (component as any).collectGroundPotion(drop);
+
+    // The belt is full, so the vial goes in the pack instead of staying put.
+    expect(drop.collected).toBeTrue();
+    const packed = component.inventory.filter(Boolean) as any[];
+    expect(packed).toHaveSize(1);
+    expect(packed[0].potion).toBe("mana");
+    expect(packed[0].equipmentType).toBe("potion");
+
+    // With both full there is nowhere for it to go, so it stays on the floor.
+    component.inventory = component.inventory.map((_, index) => ({
+      id: `filler-${index}`, name: "Filler", baseName: "Filler", rarity: "normal", slot: "misc",
+      desc: "", width: 1, height: 1,
+    } as any));
+    component.floatingTexts = [];
+    const refused = { x: 250, y: 250, kind: "health", life: 1, collected: false } as any;
+
+    (component as any).collectGroundPotion(refused);
+
+    expect(refused.collected).toBeFalse();
+    expect(component.floatingTexts.some((text) => text.text === "PACK FULL")).toBeTrue();
+  });
+
   it("coalesces a potion pickup and drink into one upload", () => {
     jasmine.clock().install();
     try {
@@ -21978,6 +22083,40 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .toContain("Spins for 20s, cutting anything within two yards");
   });
 
+  it("fires the sentries' bolts as the sorceress's lightning arc", () => {
+    component.selectedClass = "assassin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.ownedSkills = ["Lightning Sentry", "Death Sentry"];
+    component.skillLevels = { "Lightning Sentry": 1, "Death Sentry": 1 };
+    component.enemies = [{
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 380, y: 250,
+      hp: 100_000, maxHp: 100_000, speed: 0, r: 14, dmg: 2,
+    } as any];
+    // A sentry asks the enemy grid what is in range, so the test must fill it.
+    (component as any).rebuildEnemyGrid();
+
+    for (const skill of ["Lightning Sentry", "Death Sentry"]) {
+      for (const key of Object.keys(component.skillCastCooldowns)) delete component.skillCastCooldowns[key];
+      component.attackProjectiles = [];
+      component.activateOwnedSkill(skill);
+      const trap = component.attackProjectiles
+        .find((projectile: any) => projectile.lightningSentryTrap || projectile.deathSentryTrap) as any;
+      expect(trap).withContext(`${skill} plants a sentry`).toBeTruthy();
+      (component as any).updateTrap(trap, 0.5);
+
+      // The bolt is the sorceress's Lightning: an arc from trap to target, not a sprite.
+      const bolt = component.attackProjectiles.find((projectile: any) => projectile.lightningArc) as any;
+      expect(bolt).withContext(`${skill} fires an arc`).toBeTruthy();
+      expect(bolt.kind).withContext(skill).toBe("lightning");
+      expect(bolt.damageType).withContext(skill).toBe("lightning");
+      expect(bolt.damage).withContext(skill).toBeGreaterThan(0);
+      expect(bolt.targetX - bolt.startX).withContext(`${skill} aims at the monster`).toBeGreaterThan(0);
+    }
+  });
+
   it("blows corpses up with the Death Sentry across its radius column", () => {
     component.selectedClass = "assassin";
     component.runActive = true;
@@ -23746,7 +23885,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerX = 250;
     component.playerY = 250;
     const maggot = {
-      kind: "normal", species: "sandMaggot", spriteFrame: 0, x: 470, y: 250,
+      kind: "normal", species: "sandMaggot", spriteFrame: 0, x: 470, y: 250, awake: true,
       hp: 20, maxHp: 100, speed: 80, r: 14, dmg: 6, cd: 2,
       burrowCooldown: 0, eggCooldown: 99, animationState: "move", facingX: -1, facingY: 0,
     } as any;
@@ -23826,7 +23965,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     component.attackProjectiles = [];
     const young = {
-      kind: "normal", species: "sandMaggotYoung", spriteFrame: 0, x: 450, y: 250,
+      kind: "normal", species: "sandMaggotYoung", spriteFrame: 0, x: 450, y: 250, awake: true,
       hp: 30, maxHp: 30, speed: 60, r: 10, dmg: 4, cd: 0,
       animationState: "idle", facingX: -1, facingY: 0,
     } as any;
@@ -24196,6 +24335,78 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(art.backRow).toBeNull();
   });
 
+  it("imports the original rings Fade and Burst of Speed wear", () => {
+    const fade = ASSASSIN_AURA_ART["Fade"];
+    expect(fade.path).toContain("assets/d2survivors/auras/assassin/fade.png");
+    expect(fade.columns).toBe(15);
+    expect(fade.frameRate).toBe(16);
+    const speed = ASSASSIN_AURA_ART["Burst of Speed"];
+    expect(speed.path).toContain("assets/d2survivors/auras/assassin/quickness.png");
+    expect(speed.columns).toBe(15);
+    expect(speed.frameRate).toBe(16);
+  });
+
+  it("paints the speed ring under her feet only while Burst of Speed runs", () => {
+    const coop = component as any;
+    const art = ASSASSIN_AURA_ART["Burst of Speed"];
+    coop.worldZoom = 1;
+    coop.runTime = 0.5;
+    coop.runActive = true;
+    coop.fadeRemaining = 0;
+    coop.burstOfSpeedRemaining = 10;
+    coop.shadowDisciplineAuraImages.set("Burst of Speed", {
+      complete: true,
+      naturalWidth: art.columns * art.cell,
+      naturalHeight: art.cell,
+    });
+    const drawImage = jasmine.createSpy("drawImage");
+    const ctx = { save() {}, restore() {}, drawImage } as any;
+    spyOn(coop, "projectArenaPoint").and.returnValue({ x: 420, y: 360 });
+
+    coop.drawShadowDisciplineAuras(ctx);
+
+    const frame = Math.floor(0.5 * art.frameRate) % art.columns;
+    expect(drawImage).toHaveBeenCalledWith(
+      jasmine.any(Object),
+      frame * art.cell, (art.frontRow ?? 0) * art.cell, art.cell, art.cell,
+      420 - art.originX * art.scale, 360 - art.originY * art.scale,
+      art.cell * art.scale, art.cell * art.scale,
+    );
+
+    // Ended: no ring on the floor at all.
+    drawImage.calls.reset();
+    coop.burstOfSpeedRemaining = 0;
+    coop.drawShadowDisciplineAuras(ctx);
+    expect(drawImage).not.toHaveBeenCalled();
+  });
+
+  it("leaves the assassin half-there while Fade runs", () => {
+    const coop = component as any;
+    const material = { transparent: false, opacity: 1, depthWrite: true, needsUpdate: false } as any;
+    const mesh = { isMesh: true, material };
+    const model = { traverse: (visit: (node: unknown) => void) => visit(mesh) } as any;
+    coop.characterModel = model;
+    coop.fadeOpacityApplied = 1;
+    coop.fadeOpacityModel = null;
+    coop.runActive = true;
+
+    coop.fadeRemaining = 40;
+    coop.syncFadeOpacity();
+    expect(material.transparent).withContext("she shows through").toBeTrue();
+    expect(material.opacity).toBe(0.55);
+    expect(material.depthWrite).toBeFalse();
+
+    // Fade ends and she is solid again.
+    coop.fadeRemaining = 0;
+    coop.syncFadeOpacity();
+    expect(material.transparent).toBeFalse();
+    expect(material.opacity).toBe(1);
+    expect(material.depthWrite).toBeTrue();
+    // The stand-in is not a real model; teardown must not walk it.
+    coop.characterModel = undefined;
+    coop.fadeOpacityModel = null;
+  });
+
   it("draws Blade Sentinel as a centered aura frame from the imported sheet", () => {
     const art = ASSASSIN_AURA_ART["Blade Sentinel"];
     (component as any).worldZoom = 1;
@@ -24232,6 +24443,65 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(fetchSpy.calls.allArgs().map((args) => args[0]))
       .toContain(ASSASSIN_AURA_ART["Blade Sentinel"].path);
+    expect(fetchSpy.calls.allArgs().map((args) => args[0]))
+      .toContain(CHARGE_ORB_ART["Fists of Fire"].path);
+  });
+
+  it("gives every charge-up skill the charge orb it wears in Diablo II", () => {
+    const skills = [
+      "Tiger Strike", "Fists of Fire", "Cobra Strike", "Claws of Thunder", "Blades of Ice", "Phoenix Strike",
+    ];
+    for (const skill of skills) {
+      const art = CHARGE_ORB_ART[skill];
+      expect(art).withContext(skill).toBeDefined();
+      expect(art.columns).withContext(skill).toBe(9 as number);
+      expect(art.frameRate).withContext(skill).toBe(16 as number);
+      expect(art.path).withContext(skill).toContain("assets/d2survivors/auras/assassin/charge-orb-");
+    }
+    // The charge-up table gives these pairs the same orb colour.
+    expect(CHARGE_ORB_ART["Tiger Strike"].path).toBe(CHARGE_ORB_ART["Claws of Thunder"].path);
+    expect(CHARGE_ORB_ART["Blades of Ice"].path).toBe(CHARGE_ORB_ART["Phoenix Strike"].path);
+    expect(CHARGE_ORB_ART["Fists of Fire"].path).not.toBe(CHARGE_ORB_ART["Cobra Strike"].path);
+  });
+
+  it("orbits one charge orb per banked charge", () => {
+    const coop = component as any;
+    const art = CHARGE_ORB_ART["Fists of Fire"];
+    coop.worldZoom = 1;
+    coop.runTime = 0;
+    coop.runActive = true;
+    coop.martialChargeRemaining = 10;
+    coop.martialCharges = [
+      { skill: "Fists of Fire", rank: 1 },
+      { skill: "Cobra Strike", rank: 1 },
+    ];
+    const image = {
+      complete: true,
+      naturalWidth: art.columns * art.cell,
+      naturalHeight: art.cell,
+    };
+    coop.chargeOrbImages.set(art.path, image);
+    coop.chargeOrbImages.set(CHARGE_ORB_ART["Cobra Strike"].path, image);
+    const drawImage = jasmine.createSpy("drawImage");
+    const ctx = { save() {}, restore() {}, drawImage } as any;
+    spyOn(coop, "projectArenaPoint").and.returnValue({ x: 400, y: 300 });
+
+    coop.drawMartialChargeOrbs(ctx);
+
+    const size = 13;
+    expect(drawImage.calls.count()).toBe(2);
+    expect(drawImage.calls.argsFor(0)).toEqual([
+      image, 0, 0, art.cell, art.cell,
+      400 + 16 - size / 2, 300 - 26 - size / 2, size, size,
+    ]);
+    // The second globe trails a third of the circle behind, shimmering later.
+    expect(drawImage.calls.argsFor(1)[1]).toBe(3 * art.cell);
+
+    // Nothing banked: nothing circles her.
+    drawImage.calls.reset();
+    coop.martialCharges = [];
+    coop.drawMartialChargeOrbs(ctx);
+    expect(drawImage).not.toHaveBeenCalled();
   });
 
   it("uses original overlay art for every paladin aura", () => {
@@ -25514,7 +25784,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.floatingTexts.some((entry: any) => entry.text === "THE PORTAL CLOSES BEHIND YOU")).toBeTrue();
   });
 
-  it("keeps a town portal open only for the hero who raised it", () => {
+  it("lets any hero take a portal raised by someone else", () => {
     component.runActive = true;
     component.currentAct = 1;
     component.currentAreaIndex = 1;
@@ -25527,16 +25797,21 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(coop.activateOwnedSkill("Town Portal")).toBeTrue();
     coop.townPortalOrigin.owner = "999:someone-else";
+    coop.townPortalOrigin.name = "Charsi";
     component.currentAreaIndex = 0;
     coop.updateTownPortalTrip();
     expect(coop.townReturnOpen).toBeTrue();
+    expect(coop.townPortalMouths[0].name).toBe("Charsi");
+    expect(coop.portalHits()[0].name).toBe("Charsi's Portal");
 
-    coop.enterPortal("town");
+    coop.enterPortal("town", "999:someone-else");
 
-    expect(coop.townReturnOpen).toBeTrue();
+    // It carries the hero to the other hero's field spot and stays open for them.
+    expect(component.currentAreaIndex).toBe(1);
+    expect(coop.townPortalMouths).toHaveSize(1);
     expect(coop.townPortalOrigin).not.toBeNull();
-    expect(component.currentAreaIndex).toBe(0);
-    expect(component.floatingTexts.some((entry: any) => entry.text === "THIS TOWN PORTAL IS NOT YOURS")).toBeTrue();
+    expect(coop.townPortalOrigin.owner).toBe("999:someone-else");
+    expect(component.floatingTexts.some((entry: any) => entry.text === "YOU STEP THROUGH CHARSI'S PORTAL")).toBeTrue();
   });
 
   it("ends the trip when the hero walks away from the portal's area", () => {
@@ -25631,6 +25906,58 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(saved?.equipmentType).toBe("tome");
     expect(saved?.tomeScrolls).withContext("its scrolls survive the move").toBe(5);
     expect(saved?.art).toBe("assets/d2survivors/items/d2/invbbk.png");
+  });
+
+  it("keeps a packed potion out of every charm path", () => {
+    const coop = component as any;
+    component.selectedClass = "assassin";
+    component.spentAttributes = [0, 0, 0, 0];
+    component.equipment = { weapon: null, helmet: null, shield: null, body: null, gloves: null, boots: null, belt: null, amulet: null, ringLeft: null, ringRight: null };
+    component.inventory = new Array(40).fill(null);
+    spyOn(coop, "persistRunProgress");
+
+    const potion = coop.createInventoryPotion("health") as any;
+    expect(potion.slot).withContext("its own kind, not charm").toBe("potion");
+    expect(potion.equipmentType).toBe("potion");
+    expect(component.getEquipmentType(potion)).withContext("no charm art or charm sums").toBe("potion");
+    // The vial art, type label and floor sound are unchanged by the new kind.
+    expect(component.inventoryItemImage(potion)).toBe("assets/d2survivors/items/d2/invrps.png");
+    expect(component.itemTypeLabel(potion)).toBe("Potion");
+    expect(coop.itemDropSoundKey(potion)).toBe("charm");
+    // It is not gear: no Equip button.
+    expect(component.isEquipableFromPack(potion)).toBeFalse();
+
+    // Nothing it carries reaches the sheet through the charm sum.
+    potion.stats = { plusStrength: 10, plusDexterity: 10 };
+    component.inventory[0] = potion;
+    expect(component.attributeStrength).withContext("a potion is not a worn charm").toBe(20);
+    expect(coop.settleWearableEquipment().strength).withContext("nor a charm in the pack").toBe(20);
+    expect(coop.settleWearableEquipment().dexterity).toBe(20);
+
+    // It still goes onto the belt and still goes down the throat.
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null }));
+    expect(coop.moveInventoryPotionToBelt(potion)).toBeTrue();
+    expect(component.beltSlots.filter((slot: any) => slot.kind === "health")).toHaveSize(1);
+    const draught = coop.createInventoryPotion("health") as any;
+    component.inventory[1] = draught;
+    component.selectedItem = draught;
+    component.selectedSlotIndex = 1;
+    component.playerHp = 1;
+    coop.drinkInventoryPotion(draught);
+    expect(component.inventory[1]).toBeNull();
+    expect(coop.potionHealRemaining).toBeGreaterThan(0);
+    expect(component.inventoryStatus).toContain("drunk");
+  });
+
+  it("reads a potion saved in the charm slot back as a potion", () => {
+    const saved = sanitizeInventoryItem({
+      id: "old-potion", name: "Healing Potion", rarity: "normal", slot: "charm",
+      desc: "", width: 1, height: 1, potion: "health",
+    });
+    expect(saved).withContext("the old item still loads").not.toBeNull();
+    expect(saved?.slot).withContext("migrated off the charm slot").toBe("potion");
+    expect(saved?.equipmentType).toBe("potion");
+    expect(saved?.potion).withContext("its kind survives the move").toBe("health");
   });
 
   it("sells a Tome of Town Portal from every act's healer", () => {
@@ -30215,5 +30542,285 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       coop.applyCarriedMinimap("paladin");
       expect(coop.minimapRevealedCell(key, 240, 240, mask)).toBeTrue();
     });
+  });
+
+  it("opens the advanced stats sheet beside the character panel", () => {
+    expect(component.advancedStatsOpen).toBeFalse();
+    component.toggleAdvancedStats();
+    expect(component.advancedStatsOpen).toBeTrue();
+    const labels = component.advancedStatRows.map((row) => row.label);
+    expect(labels).toContain("Maximum Life");
+    expect(labels).toContain("Fire Resistance");
+    expect(component.advancedStatRows.every((row) => row.value.length > 0)).toBeTrue();
+    expect(component.trackByAdvancedStat(0, component.advancedStatRows[0])).toBe("Maximum Life");
+  });
+
+  it("shows each attack slot's spell and what it hits for", () => {
+    component.selectedClass = "sorceress";
+    component.basicAttackSpell = "Fire Bolt";
+    component.secondaryAttackSpell = "Teleport";
+    component.skillLevels = { "Fire Bolt": 3, Teleport: 1 };
+
+    expect(component.basicAttackSlotSkill).toBe("Fire Bolt");
+    expect(component.secondaryAttackSlotSkill).toBe("Teleport");
+    expect(component.attackSlotDamageLabel("basic")).toMatch(/damage/i);
+    // Teleport hits nothing, so its cell stays free of a made-up number.
+    expect(component.attackSlotDamageLabel("secondary")).toBe("");
+  });
+
+  it("leaves both attack cells bare when no spell is assigned", () => {
+    component.basicAttackSpell = null;
+    component.secondaryAttackSpell = null;
+    expect(component.attackSlotDamageLabel("basic")).toBe("");
+    expect(component.attackSlotDamageLabel("secondary")).toBe("");
+  });
+
+  it("names the skill tab a unique boosts instead of its data index", () => {
+    const fleshrender = D2_UNIQUE_ITEMS.find((item) => item.name === "Fleshrender")!;
+    expect(fleshrender.affixes).toContain("+2 to Druid Shape Shifting Skills");
+
+    // No imported item may reach the tooltip with a raw skilltab parameter.
+    const shipped = [...D2_UNIQUE_ITEMS, ...D2_SET_ITEMS] as Array<{ affixes?: string[]; bonuses?: string[] }>;
+    const lines = shipped.flatMap((item) => [...(item.affixes ?? []), ...(item.bonuses ?? [])]);
+    expect(lines.filter((line) => /Skill Tab \d/.test(line))).toEqual([]);
+    expect(lines).toContain("+2 to Warlock Chaos Skills");
+  });
+
+  it("lets an assassin wear a claw in each hand", () => {
+    const claw = (id: string, name: string, baseName: string) => ({
+      id, name, baseName, rarity: "normal", slot: "weapon", equipmentType: "claw",
+      restrictedClass: "assassin", width: 1, height: 3, desc: "An Assassin-only claw weapon.",
+      stats: { damageMin: 4, damageMax: 7 },
+    } as any);
+    component.selectedClass = "assassin";
+    component.playerLevel = 40;
+    const main = claw("main", "Katar", "Katar");
+    component.equipment.weapon = main;
+    component.inventory[5] = claw("off", "Wrist Blade", "Wrist Blade");
+
+    expect((component as any).equipmentSlotFor(component.inventory[5])).toBe("shield");
+    expect(component.equipBlockReason(component.inventory[5]!)).toBeNull();
+
+    component.equipSelectedItem(5);
+    expect(component.equipment.shield?.baseName).toBe("Wrist Blade");
+    expect(component.equipment.weapon?.baseName).toBe("Katar");
+    expect(component.inventory[5]).toBeNull();
+  });
+
+  it("reads a claw by its base even when the item is stored as a plain weapon", () => {
+    component.selectedClass = "assassin";
+    component.playerLevel = 40;
+    // Older saves and imported data keep weapons.txt's own type: "weapon".
+    const main = {
+      id: "old-main", name: "Bartuc's Cut-Throat", baseName: "Greater Talons", rarity: "unique",
+      slot: "weapon", equipmentType: "weapon", width: 1, height: 3, desc: "", stats: {},
+    } as any;
+    const off = {
+      id: "old-off", name: "Suwayyah", baseName: "Suwayyah", rarity: "normal",
+      slot: "weapon", equipmentType: "weapon", width: 1, height: 3, desc: "", stats: {},
+    } as any;
+    component.equipment.weapon = main;
+    component.inventory[6] = off;
+
+    expect((component as any).equipmentSlotFor(off)).toBe("shield");
+    component.equipSelectedItem(6);
+    expect(component.equipment.shield?.baseName).toBe("Suwayyah");
+    expect(component.equipment.weapon?.baseName).toBe("Greater Talons");
+  });
+
+  it("counts both claws for an assassin's weapon damage", () => {
+    component.selectedClass = "assassin";
+    component.playerLevel = 40;
+    const claw = (id: string, min: number, max: number) => ({
+      id, name: "Katar", baseName: "Katar", rarity: "normal", slot: "weapon", equipmentType: "claw",
+      restrictedClass: "assassin", width: 1, height: 3, desc: "", stats: { damageMin: min, damageMax: max },
+    } as any);
+    component.equipment.weapon = claw("a", 10, 20);
+    expect(component.equippedWeaponDamage).toBe(15);
+
+    component.equipment.shield = claw("b", 6, 10);
+    expect(component.equippedWeaponDamage).toBe(23);
+
+    component.equipment.shield = {
+      id: "buckler", name: "Buckler", baseName: "Buckler", slot: "armor", equipmentType: "shield",
+      width: 2, height: 2, desc: "", stats: { armor: 12 },
+    } as any;
+    expect(component.equippedWeaponDamage).toBe(15);
+  });
+
+  it("names each portal after the hero who raised it", () => {
+    const coop = component as any;
+    coop.runActive = true;
+    spyOn(coop, "getCharacterName").and.returnValue("Leyla");
+    coop.townPortalOpen = false;
+    coop.townPortalOrigin = null;
+    coop.townPortalMouths = [
+      { owner: coop.townPortalOwnerKey(), name: "Leyla", slot: 0, x: 260, y: 250, act: 1, areaIndex: 1, destX: 400, destY: 400 },
+      { owner: "999:other", name: "Charsi", slot: 1, x: 316, y: 250, act: 1, areaIndex: 1, destX: 500, destY: 380 },
+    ];
+
+    expect(coop.portalHits().map((hit: any) => hit.name)).toEqual(["Leyla's Portal", "Charsi's Portal"]);
+  });
+
+  it("stands each hero's town portal in its own slot on the town pad", () => {
+    const coop = component as any;
+    coop.runActive = true;
+    coop.arenaW = 500;
+    coop.arenaH = 500;
+    coop.playerX = 250;
+    coop.playerY = 250;
+    spyOn(coop, "townPortalZonePoint").and.returnValue({ x: 250, y: 250 });
+    spyOn(coop, "townPortalSlotClear").and.returnValue(true);
+    coop.townPortalSlotHolders.fill(null);
+    coop.townPortalMouths = [];
+
+    const firstSlot = coop.reserveTownPortalSlot("1:hero");
+    const first = coop.townPortalMouthSpot({ owner: "1:hero", slot: firstSlot });
+    coop.placeTownPortalMouth({ act: 1, areaIndex: 1, x: 400, y: 420, owner: "1:hero", slot: firstSlot });
+    const secondSlot = coop.reserveTownPortalSlot("2:ally");
+    const second = coop.townPortalMouthSpot({ owner: "2:ally", slot: secondSlot });
+
+    expect(firstSlot).toBe(0);
+    expect(secondSlot).toBe(1);
+    expect(Math.hypot(first.x - second.x, first.y - second.y)).toBeGreaterThan(40);
+    // The town mouth carries its own copy of the field spot it belongs to.
+    expect(coop.townPortalMouths).toHaveSize(1);
+    expect(coop.townPortalMouths[0].destX).toBe(400);
+    expect(coop.townPortalMouths[0].destY).toBe(420);
+    expect(coop.townReturnX).toBe(first.x);
+    expect(coop.townReturnY).toBe(first.y);
+  });
+
+  it("stands the town portal pad on the spot the town map spawns a hero", () => {
+    const coop = component as any;
+    coop.playerX = 250;
+    coop.playerY = 250;
+    spyOn(coop, "currentWorldEntry").and.returnValue({ slug: "a2-lut-gholein" });
+    coop.campaignWorlds.set("a2-lut-gholein", { layout: { spawn: { x: 6560, y: 2416 } } });
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 800, y: 1300 });
+    const image = spyOn(coop, "campaignImagePointToWorld").and.returnValue({ x: 900, y: 1400 });
+    // Furniture somewhere else on the map must not pull the pad off the entrance.
+    spyOn(coop, "currentWaypointPoint").and.returnValue({ x: 120, y: 120 });
+    spyOn(coop, "townStashPoint").and.returnValue({ x: 150, y: 120 });
+
+    expect(coop.townPortalZonePoint()).toEqual({ x: 350, y: 350 });
+    expect(image).toHaveBeenCalledWith(6560, 2416);
+  });
+
+  it("takes the next slot when the reserved one's ground is blocked", () => {
+    const coop = component as any;
+    coop.arenaW = 500;
+    coop.arenaH = 500;
+    spyOn(coop, "townPortalZonePoint").and.returnValue({ x: 250, y: 250 });
+    const slots = coop.townPortalSlotPoints();
+    expect(slots).toHaveSize(8);
+    spyOn(coop, "townPortalSlotClear").and.callFake((point: { x: number; y: number }) =>
+      Math.hypot(point.x - slots[0].x, point.y - slots[0].y) > 1);
+    coop.townPortalSlotHolders.fill(null);
+    coop.townPortalMouths = [];
+
+    const slot = coop.reserveTownPortalSlot("1:hero");
+    const spot = coop.townPortalMouthSpot({ owner: "1:hero", slot });
+    expect(slot).toBe(0);
+    expect(spot.slot).toBe(1);
+  });
+
+  it("keeps a town mouth clear of another hero's portal and of the town's furniture", () => {
+    const coop = component as any;
+    coop.arenaW = 500;
+    coop.arenaH = 500;
+    spyOn(coop, "currentWaypointPoint").and.returnValue(null);
+    spyOn(coop, "townStashPoint").and.returnValue(null);
+    spyOn(coop, "currentHealerPoint").and.returnValue(null);
+    coop.townPortalMouths = [
+      { owner: "2:ally", slot: 3, x: 250, y: 250, act: 1, areaIndex: 1, destX: 0, destY: 0 },
+    ];
+
+    expect(coop.townPortalSlotClear({ x: 250, y: 262 }, "1:hero")).toBeFalse();
+    expect(coop.townPortalSlotClear({ x: 400, y: 250 }, "1:hero")).toBeTrue();
+  });
+
+  it("reserves the town slot when the field door is raised and frees it when the trip ends", () => {
+    const coop = component as any;
+    coop.runActive = true;
+    coop.currentAct = 1;
+    coop.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    coop.playerX = 400;
+    coop.playerY = 400;
+    coop.townPortalSlotHolders.fill(null);
+    coop.townPortalMouths = [];
+
+    expect(coop.openTownPortalAtHero()).toBeTrue();
+    expect(coop.townPortalOrigin.slot).toBe(0);
+    expect(coop.townPortalSlotHolders[0]).toBe(coop.townPortalOrigin.owner);
+
+    coop.clearTownPortalTrip();
+    expect(coop.townPortalSlotHolders[0]).toBeNull();
+    expect(coop.townPortalMouths).toHaveSize(0);
+  });
+
+  it("posts the area's monsters across the whole map instead of around the hero", () => {
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    component.arenaW = 1600;
+    component.arenaH = 1200;
+    component.playerX = 800;
+    component.playerY = 600;
+    component.enemies = [];
+    (component as any).populateAreaGarrison();
+
+    const guards = component.enemies.filter((enemy) => !enemy.summonType && enemy.hp > 0);
+    const sight: number = (component as any).monsterSightRadius();
+    expect(guards.length).toBeGreaterThan(20);
+    for (const guard of guards) {
+      // Nothing is posted already in sight of the landing spot.
+      expect(Math.hypot(guard.x - 800, guard.y - 600)).toBeGreaterThanOrEqual(sight + 24);
+    }
+    const xs = guards.map((guard) => guard.x);
+    const ys = guards.map((guard) => guard.y);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(800);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(600);
+  });
+
+  it("keeps a monster asleep until the hero comes near, champions included", () => {
+    component.arenaW = 500;
+    component.arenaH = 500;
+    component.playerX = 250;
+    component.playerY = 250;
+    const sight: number = (component as any).monsterSightRadius();
+    expect(sight).toBeLessThan(320);
+
+    const enemy = (component as any).makeEnemy("normal", false, "fallen");
+    enemy.x = 250 + sight + 40;
+    enemy.y = 250;
+    expect((component as any).monsterWakes(enemy)).toBeFalse();
+
+    enemy.x = 250 + sight - 10;
+    expect((component as any).monsterWakes(enemy)).toBeTrue();
+
+    enemy.championType = "champion";
+    enemy.x = 250 + sight + 40;
+    expect((component as any).monsterWakes(enemy)).toBeFalse();
+  });
+
+  it("still lets the act boss come for the hero from anywhere", () => {
+    component.arenaW = 500;
+    component.arenaH = 500;
+    component.playerX = 250;
+    component.playerY = 250;
+    const boss = (component as any).makeEnemy("boss", true, "andariel");
+    boss.x = 20;
+    boss.y = 20;
+    expect((component as any).monsterWakes(boss)).toBeTrue();
+  });
+
+  it("still refuses a claw for a hero who is not an assassin", () => {
+    component.selectedClass = "barbarian";
+    component.playerLevel = 40;
+    const claw = {
+      id: "nope", name: "Katar", baseName: "Katar", rarity: "normal", slot: "weapon",
+      equipmentType: "claw", restrictedClass: "assassin", width: 1, height: 3, desc: "", stats: {},
+    } as any;
+    expect((component as any).equipmentSlotFor(claw)).toBeNull();
+    expect(component.equipBlockReason(claw)).toContain("cannot be equipped");
   });
 });

@@ -1,0 +1,71 @@
+{
+  "advanced-stats-arrow": {
+    "height": 68,
+    "index": 0,
+    "source": "character_sheet/advancedstatsbutton.sprite",
+    "width": 50
+  },
+  "advanced-stats-arrow-open": {
+    "height": 68,
+    "index": 3,
+    "source": "character_sheet/advancedstatsbutton.sprite",
+    "width": 50
+  },
+  "advanced-stats-panel": {
+    "height": 1507,
+    "index": 0,
+    "source": "advancedcharactersheet/advancedcharactersheet_bg.sprite",
+    "width": 876
+  },
+  "advanced-stats-statistic": {
+    "height": 87,
+    "index": 0,
+    "source": "advancedcharactersheet/advancedcharactersheet_statisticbox.sprite",
+    "width": 284
+  },
+  "advanced-stats-value": {
+    "height": 87,
+    "index": 0,
+    "source": "advancedcharactersheet/advancedcharactersheet_valuebox.sprite",
+    "width": 235
+  },
+  "hud-bar": {
+    "height": 415,
+    "of": [
+      2822,
+      415
+    ],
+    "source": "hud_02/front_panel.sprite",
+    "width": 1653
+  },
+  "hud-experience-bar": {
+    "height": 20,
+    "index": 0,
+    "source": "hud_02/experience_bar.sprite",
+    "width": 1528
+  },
+  "hud-left-orb": {
+    "height": 415,
+    "of": [
+      2822,
+      415
+    ],
+    "source": "hud_02/front_panel.sprite",
+    "width": 596
+  },
+  "hud-right-orb": {
+    "height": 415,
+    "of": [
+      2822,
+      415
+    ],
+    "source": "hud_02/front_panel.sprite",
+    "width": 573
+  },
+  "hud-stamina-bar": {
+    "height": 17,
+    "index": 0,
+    "source": "hud_02/stamina_bar.sprite",
+    "width": 433
+  }
+}

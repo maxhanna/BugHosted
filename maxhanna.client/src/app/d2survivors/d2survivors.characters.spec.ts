@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { Subject } from "rxjs";
 import { D2SurvivorsService } from "../../services/d2survivors.service";
 import { D2SurvivorsComponent } from "./d2survivors.component";
+import { D2_WORLDS_BY_AREA } from "./d2-worlds.generated";
 
 describe("D2SurvivorsComponent characters and waypoints", () => {
   let fixture: ComponentFixture<D2SurvivorsComponent>;
@@ -30,6 +31,37 @@ describe("D2SurvivorsComponent characters and waypoints", () => {
   });
 
   const areaIndex = (name: string): number => component.currentActDetails.areas.findIndex((area) => area.name === name);
+  const openAct = (act: number): void => {
+    (component as unknown as { currentAct: number }).currentAct = act;
+  };
+
+  it("walks every act through all of its areas in Diablo II's order", () => {
+    openAct(1);
+    expect(component.currentActDetails.areas.map((area) => area.name)).toEqual([
+      "Rogue Encampment", "Blood Moor", "Cold Plains", "Stony Field", "Dark Wood",
+      "Black Marsh", "Tamoe Highland", "Monastery Gate", "Outer Cloister", "Barracks",
+      "Jail", "Inner Cloister", "Cathedral", "Catacombs",
+    ]);
+    openAct(2);
+    expect(component.currentActDetails.areas.map((area) => area.name)).toEqual([
+      "Lut Gholein", "Sewers", "Rocky Waste", "Dry Hills", "Far Oasis", "Lost City",
+      "Valley of Snakes", "Claw Viper Temple", "Harem", "Palace Cellar",
+      "Arcane Sanctuary", "Canyon of the Magi", "Tal Rasha's Tomb",
+    ]);
+  });
+
+  it("gives every area the hero walks through a built world to leave", () => {
+    for (const act of [1, 2, 3, 4, 5]) {
+      openAct(act);
+      const areas = component.currentActDetails.areas ?? [];
+      for (const [index, area] of areas.entries()) {
+        // The last area ends at the act boss and the town has no way on.
+        if (area.safe || index === areas.length - 1) continue;
+        expect(D2_WORLDS_BY_AREA[area.name]).withContext(`${act}: ${area.name}`).toBeDefined();
+      }
+    }
+  });
+
 
   const savedPayload = (): {
     characters: Array<{ id: string; name: string; level: number; run: { playerLevel?: number; discoveredWaypoints?: string[] } | null }>;
@@ -293,6 +325,49 @@ describe("D2SurvivorsComponent characters and waypoints", () => {
     expect(component.waypointActIcon).toContain("waypoints/act3.png");
     component.currentAct = 5;
     expect(component.waypointActIcon).toContain("waypoints/act5.png");
+  });
+
+  it("keeps every hero's lit waypoints to themselves", () => {
+    component.newCharacterName = "Ari";
+    component.createCharacter();
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndex("Cold Plains");
+    (component as unknown as { runActive: boolean }).runActive = true;
+    (component as unknown as { hasSavedRun: boolean }).hasSavedRun = true;
+    component.discoveredWaypoints = ["Cold Plains"];
+    (component as unknown as { persistRunProgress(quiet: boolean): void }).persistRunProgress(true);
+    const ariId = component.activeCharacterId ?? "";
+
+    component.newCharacterName = "Bel";
+    component.newCharacterClassId = "paladin";
+    component.createCharacter();
+    const belId = component.activeCharacterId ?? "";
+    expect(component.discoveredWaypoints).toEqual([]);
+
+    // Ari's stone is hers alone, and Bel must not inherit it on the way back.
+    component.selectCharacter(ariId);
+    expect(component.discoveredWaypoints).toContain("Cold Plains");
+    component.selectCharacter(belId);
+    expect(component.discoveredWaypoints).toEqual([]);
+  });
+
+  it("starts a fresh run on nothing but that act's town stone", () => {
+    component.inputtedParentRef = {
+      user: { id: 5, username: "tester" }, isSessionExpired: false,
+      getSessionToken: () => Promise.resolve("token"),
+    } as any;
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "draw");
+    coop.progressRestored = true;
+    // A previous run's chart must not follow a hero into a new run.
+    component.discoveredWaypoints = ["Cold Plains", "Stony Field"];
+
+    component.startRun();
+
+    expect(component.discoveredWaypoints).toEqual(["Rogue Encampment"]);
   });
 
   it("restores the lit waypoints of a saved run, town stone included", () => {

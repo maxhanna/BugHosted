@@ -4089,3 +4089,196 @@
   line-height: 1.35;
 }
 .d2s-stash .d2s-healer-shop-leave { align-self: flex-start; }
+
+/* The character window is D2R's sheet: a name over the level and experience
+   lines, the two mouse-button slots above the derived stats, and the advanced
+   sheet sliding out from the arrow on the panel's right border. */
+.d2s-character-stats > .d2s-inventory-heading { top: 4.8%; letter-spacing: 0.2em; text-transform: uppercase; }
+.d2s-stats-name {
+  position: absolute;
+  top: 8.6%;
+  left: 8%;
+  right: 8%;
+  margin: 0;
+  overflow: hidden;
+  color: #e7d3a1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #000;
+  font: 400 clamp(13px, 2.6cqw, 19px) / 1.1 var(--d2s-ui-font);
+  letter-spacing: 0.04em;
+}
+.d2s-character-stats > .d2s-stats-level {
+  top: 12.6%;
+  left: 8%;
+  right: 8%;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+.d2s-stats-xp {
+  position: absolute;
+  top: 15.9%;
+  left: 8%;
+  right: 8%;
+  margin: 0;
+  overflow: hidden;
+  color: #8fb7cf;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 clamp(8px, 1.55cqw, 11px) / 1 var(--d2s-ui-font);
+  letter-spacing: 0.05em;
+}
+.d2s-attack-cells {
+  position: absolute;
+  z-index: 3;
+  top: 19.2%;
+  left: 44.5%;
+  width: 45%;
+  display: grid;
+  gap: 2px;
+}
+.d2s-attack-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 3px 2.2%;
+  color: #d8c39a;
+  border: 1px solid #57452e;
+  background: linear-gradient(180deg, #1d1a16f2, #0b0b0cf2);
+  box-shadow: inset 0 0 0 1px #080808;
+  text-align: left;
+  cursor: pointer;
+  font: 400 clamp(9px, 1.8cqw, 12px) / 1.15 var(--d2s-ui-font);
+}
+.d2s-attack-cell .d2s-attack-cell-name {
+  color: #f0d6a0;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.d2s-attack-cell b { color: #e0563f; font-weight: 400; }
+.d2s-attack-cell:hover,
+.d2s-attack-cell:focus-visible { border-color: #d6a44d; outline: 1px solid #b98a3f; }
+.d2s-advanced-stats-button {
+  position: absolute;
+  z-index: 4;
+  left: 7.2%;
+  bottom: 4.6%;
+  padding: 4px 10px;
+  color: #d8c39a;
+  border: 1px solid #5d4b31;
+  background: linear-gradient(180deg, #201b15f2, #0b0b0cf2);
+  box-shadow: inset 0 0 0 1px #080808, 0 2px 6px #000a;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  font: 400 clamp(9px, 1.8cqw, 12px) / 1 var(--d2s-ui-font);
+}
+.d2s-advanced-stats-button:hover,
+.d2s-advanced-stats-button:focus-visible { border-color: #d6a44d; color: #ffe2a8; }
+.d2s-advanced-stats-arrow {
+  position: absolute;
+  z-index: 4;
+  top: 46%;
+  right: 1.4%;
+  width: clamp(18px, 4.4cqw, 34px);
+  aspect-ratio: 50 / 68;
+  padding: 0;
+  border: 0;
+  background: url('../../assets/d2survivors/ui/advanced-stats-arrow.webp') center / 100% 100% no-repeat;
+  cursor: pointer;
+}
+.d2s-advanced-stats-arrow:hover,
+.d2s-advanced-stats-arrow:focus-visible,
+.d2s-advanced-stats-arrow.open {
+  background-image: url('../../assets/d2survivors/ui/advanced-stats-arrow-open.webp');
+}
+.d2s-advanced-stats-arrow:focus-visible { outline: 1px solid #ffd98a; }
+.d2s-advanced-stats {
+  container-type: inline-size;
+  position: relative;
+  flex: 0 0 auto;
+  width: min(26vw, calc((100dvh - 20px) * 0.5812));
+  min-width: 0;
+  aspect-ratio: 876 / 1507;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: url('../../assets/d2survivors/ui/advanced-stats-panel.webp') center / 100% 100% no-repeat;
+  filter: drop-shadow(0 10px 24px #000d);
+  color: #b7a888;
+  text-shadow: 0 1px 2px #000;
+  font-family: var(--d2s-ui-font);
+}
+.d2s-advanced-stats > .d2s-inventory-heading {
+  position: absolute;
+  top: 4.6%;
+  left: 8%;
+  right: 8%;
+  margin: 0;
+  color: #e2c88f;
+  text-align: center;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font: 400 clamp(12px, 2.4cqw, 18px) / 1.1 var(--d2s-ui-font);
+}
+.d2s-advanced-stats-list {
+  position: absolute;
+  top: 9.4%;
+  left: 7%;
+  right: 7%;
+  bottom: 5.6%;
+  margin: 0;
+  padding: 2px 4px;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+  font: 400 clamp(9px, 1.75cqw, 12px) / 1.4 var(--d2s-ui-font);
+}
+.d2s-advanced-stats-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px;
+  border-bottom: 1px solid #2e2a22;
+}
+.d2s-advanced-stats-list li:nth-child(odd) { background: #ffffff05; }
+.d2s-advanced-stats-list li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.d2s-advanced-stats-list li b { color: #f0d6a0; font-weight: 400; white-space: nowrap; }
+/* Two slots push the derived rows down into the sheet's lower wells. */
+.d2s-derived-stats .d2s-stat-line:nth-of-type(1) { top: 31%; }
+.d2s-derived-stats .d2s-stat-line:nth-of-type(2) { top: 37.4%; }
+.d2s-derived-stats .d2s-stat-line:nth-of-type(3) { top: 43.8%; }
+.d2s-derived-stats .d2s-stat-line:nth-of-type(4) { top: 50.2%; }
+.d2s-resource-stats .d2s-stat-line:nth-of-type(1) { top: 56.6%; }
+.d2s-resource-stats .d2s-stat-line:nth-of-type(2) { top: 63%; }
+.d2s-resistance-grid { top: 70%; left: 44.5%; width: 45%; height: 9.4%; padding: 0 1%; }
+.d2s-character-stats .d2s-set-summary { top: 80%; bottom: 9.4%; }
+
+/* The portal's hover label: the item tooltip's frame, sized to one name and hung
+   under the arch of the portal it belongs to. */
+.d2s-portal-tooltip {
+  position: fixed;
+  z-index: 126;
+  transform: translateX(-50%);
+  padding: 4px 10px 5px;
+  color: #d8c49b;
+  border: 1px solid #8b7045;
+  background: linear-gradient(145deg, #211a14f7, #09090af7 78%);
+  box-shadow: inset 0 0 0 2px #080809, 0 5px 18px #000c;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.d2s-portal-tooltip strong {
+  color: #f0d6a0;
+  font: 13px Georgia, serif;
+  letter-spacing: .06em;
+  text-shadow: 0 0 9px #6a4a1f;
+}

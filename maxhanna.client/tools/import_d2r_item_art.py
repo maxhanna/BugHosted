@@ -338,6 +338,43 @@ def read_excel(source: Path, filename: str) -> list[dict[str, str]]:
 
 SKILL_NAMES: dict[int, str] = {}
 
+# item_skilltab's parameter, in the order the character sheet lists the tabs.
+# 0-20 are the seven original classes; 21-23 arrived with the Warlock.
+SKILL_TABS: dict[int, str] = {
+    0: "Amazon Bow and Crossbow Skills",
+    1: "Amazon Passive and Magic Skills",
+    2: "Amazon Javelin and Spear Skills",
+    3: "Paladin Offensive Auras",
+    4: "Paladin Defensive Auras",
+    5: "Paladin Combat Skills",
+    6: "Necromancer Summoning Skills",
+    7: "Necromancer Poison and Bone Skills",
+    8: "Necromancer Curses",
+    9: "Sorceress Fire Skills",
+    10: "Sorceress Lightning Skills",
+    11: "Sorceress Cold Skills",
+    12: "Barbarian Combat Skills",
+    13: "Barbarian Combat Masteries",
+    14: "Barbarian Warcries",
+    15: "Druid Summoning Skills",
+    16: "Druid Shape Shifting Skills",
+    17: "Druid Elemental Skills",
+    18: "Assassin Traps",
+    19: "Assassin Shadow Disciplines",
+    20: "Assassin Martial Arts",
+    21: "Warlock Demon Skills",
+    22: "Warlock Eldritch Skills",
+    23: "Warlock Chaos Skills",
+}
+
+
+def skill_tab_name(value: str) -> str:
+    """The tab a ``skilltab`` property boosts, never its data index."""
+    raw_tab = (value or "").strip()
+    if raw_tab.isdigit():
+        return SKILL_TABS.get(int(raw_tab), f"Skill Tab {raw_tab}")
+    return raw_tab or "Skill Tab"
+
 
 def load_skill_names(source: Path) -> dict[int, str]:
     """Skill id -> display name, so numeric hit-skill/charged params read correctly."""
@@ -647,7 +684,7 @@ def format_property(code: str, par: str, low: int, high: int, value: int) -> str
     if code in ("skill", "oskill"):
         return f"+{value} to {skill_name(par) or 'Skill'}"
     if code == "skilltab":
-        return f"+{value} to Skill Tab {par}".strip()
+        return f"+{value} to {skill_tab_name(par)}".strip()
     if code == "charged":
         return f"Level {low or 1} {skill_name(par) or 'Skill'} ({high or 1} Charges)"
     if code in ("hit-skill", "gethit-skill", "death-skill", "kill-skill", "levelup-skill"):

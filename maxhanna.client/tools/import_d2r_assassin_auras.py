@@ -42,6 +42,11 @@ DRAW_SCALE = SOURCE_CELL / OUTPUT_CELL
 # aura name, output slug, frame rate, overlay DCC stems in draw order.
 AURAS = (
     ("Blade Sentinel", "blade-sentinel", 16, ("blade_shield",)),
+    # overlay.txt 272: Expansion\fade.dcc, the dark veil Fade wears, and 257:
+    # Expansion\quickness.dcc, the speed ring Burst of Speed wears. Both are
+    # assassin overlays with PreDraw set, so the run draws them behind her feet.
+    ("Fade", "fade", 16, ("fade",)),
+    ("Burst of Speed", "quickness", 16, ("quickness",)),
 )
 
 # overlay.txt names a single animation for both skills: id 218 "bladeshield"

@@ -638,7 +638,7 @@ export class FileUploadComponent implements AfterViewInit {
     ));
   }
   /**
-   * "(12.3/44.5 MB)" — bytes still to send, then the size being sent, printed
+   * "(12.3/44.5 MB)" — bytes sent so far, then the size being sent, printed
    * beside the percentage while a file uploads. Empty before the first progress
    * event, and once the file is finished or failed.
    */
@@ -658,8 +658,7 @@ export class FileUploadComponent implements AfterViewInit {
       unit >= 2
         ? (bytes / scale).toFixed(1)
         : String(Math.round(bytes / scale));
-    const remaining = Math.max(sent.total - sent.loaded, 0);
-    return `(${show(remaining)}/${show(sent.total)} ${units[unit]})`;
+    return `(${show(sent.loaded)}/${show(sent.total)} ${units[unit]})`;
   }
   onTopicAdded(topics: Topic[]) {
     this.fileUploadTopics = topics;

@@ -297,6 +297,39 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               ds1("act1/catacomb", "catnsew", "catnsew2", "catnsew3",
                   "catnsew4", "cate", "catnsewtheme1",
                   "catnsew", "catnsew3", "catnsew2"), 3, 3),
+    # Black Marsh is the waterlogged wood before the monastery wall: the same
+    # open wilderness pieces as the Cold Plains, laid in their own order.
+    WorldSpec("Black Marsh", "a1-black-marsh", 1,
+              ds1("act1/outdoors", "bord4", "bord1b", "bord7", "bord2c", "bord6",
+                  "4rock", "bord3o", "bord1c", "bord2oe", "cairn2",
+                  "bord1oe", "pond1", "bord3b", "bord2o", "ruin1",
+                  "bord3oe", "bord4o", "bord1", "xrock", "bord2b",
+                  "bord4oe", "bord1o", "bord3", "bord2", "bord4c"), 5, 5),
+    # The Monastery Gate is the facade the hero walks through to reach the
+    # cloister, and it is one authored piece on the monastery wall.
+    WorldSpec("Monastery Gate", "a1-monastery-gate", 1,
+              ds1("act1/monastry", "facade1"), 1, 1),
+    # The Outer Cloister stands behind the gate: its 25-cell court pieces join
+    # on the grid the way the cloister's own two rooms meet.
+    WorldSpec("Outer Cloister", "a1-outer-cloister", 1,
+              ds1("act1/court", "court1a", "court1c", "court1c", "court1a"), 2, 2),
+    # The Barracks are the monastery's own halls: the four 11x15 rooms open on
+    # their neighbours, with the forge hall in the middle of the layout.
+    WorldSpec("Barracks", "a1-barracks", 1,
+              ds1("act1/barracks", "bare", "barn", "bars", "barw"), 2, 2),
+    # The Jail is the 13-cell dungeon under the barracks, joined the way the
+    # catacombs are: four-way rooms in a 3x3 grid.
+    WorldSpec("Jail", "a1-jail", 1,
+              ds1("act1/barracks", "jailnsew", "jailnsew2", "jailnsew3",
+                  "jailnsew4", "jailnsewtheme", "jailnsew",
+                  "jailnsew2", "jailnsew3", "jailnsew4"), 3, 3),
+    # The Inner Cloister is the cathedral's own court, the walled yard the
+    # monastery's waypoint stands in.
+    WorldSpec("Inner Cloister", "a1-inner-cloister", 1,
+              ds1("act1/court", "cat_court"), 1, 1),
+    # The Cathedral's nave is one authored 29x35 preset.
+    WorldSpec("Cathedral", "a1-cathedral", 1,
+              ds1("act1/cathedrl", "cathy3"), 1, 1),
 )
 
 # Act II: the desert and city chunks are 9-cell squares, so their areas are 5x5;
@@ -321,6 +354,16 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                   "sewnse", "sewnsewtheme", "sewnsw",
                   "sewne", "sewnew2", "sewnw2"), 3, 3,
               step=12, pave_outside=True, wall_footprint=True),
+    # The Harem is the palace's back rooms: 17-cell quarters opening onto the
+    # stair the hero takes down into the cellars.
+    WorldSpec("Harem", "a2-harem", 2,
+              ds1("act2/palace", "subne", "subnw", "subse", "subsw"), 2, 2,
+              wall_footprint=True),
+    # The Palace Cellar is the way down under the palace, its junction rooms
+    # joined like the sanctuary's.
+    WorldSpec("Palace Cellar", "a2-palace-cellar", 2,
+              ds1("act2/palace", "celne", "celnw", "celse", "celsw"), 2, 2,
+              wall_footprint=True),
     # Rocky Waste is open dune country ringed by the mesa cliffs that close the
     # real area off: border pieces on the rim, open sand, boulder fields and a
     # bone field inside, with one of the ancient heads standing in the dunes.
@@ -382,6 +425,15 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
               ds1("act2/arcane", "sanctnsew", "sanctnsew1", "sanctnsew2",
                   "sanctnsew3", "sanctnsew4", "sanctnsew1",
                   "sanctnsew2", "sanctnsew3", "sanctnsew4"), 3, 3),
+    # The Canyon of the Magi is the valley of the seven tombs: desert country
+    # walled by the canyon's mesa edges, with the tomb entrances cut into it.
+    WorldSpec("Canyon of the Magi", "a2-canyon-of-the-magi", 2,
+              ds1("act2/outdoors", "edge9", "edge10", "edge11", "edge12", "edge3", "edge5",
+                  "edge1", "oasis3", "burm1", "burm7", "bone1", "edge6",
+                  "burm3", "bone1", "bone2", "burm4", "burm5", "bone2",
+                  "desert6", "oasis1", "oasis4", "head1", "bone1", "burm6",
+                  "edge7", "oasis3", "burm2", "burm6", "oasis2", "edge4",
+                  "edge8", "edge2", "burm4", "desert10", "burm7", "edge3"), 6, 6),
     WorldSpec("Tal Rasha's Tomb", "a2-tal-rashas-tomb", 2,
               ds1("act2/tomb", "tombnsew", "tombnsew2", "tombnsew3",
                   "tombnsewtheme", "tombnsew2", "tombnsew",
@@ -1022,7 +1074,9 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
             if orientation >= 16:
                 continue
             key = tristram.cell_key(cell, orientation)
-            if key not in catalogue:
+            # An invisible-wall tile carries no blocks, so it has no sprite to
+            # pack; the barrier it stands for is already in the collision mask.
+            if not catalogue.get(key) or not catalogue[key].blocks:
                 continue
             column, row = index % scene.width, index // scene.width
             placements_by_cell.append((float(row + column), float(column), key, column, row,

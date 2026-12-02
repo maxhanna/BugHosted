@@ -44,9 +44,37 @@ describe('FileUploadComponent', () => {
     fixture.detectChanges();
   });
 
+  /** Let every pending microtask and timer settle before the next check. */
+  const settleTasks = async (): Promise<void> => {
+    for (let tick = 0; tick < 8; tick += 1) {
+      await new Promise<void>((resolve) => setTimeout(resolve));
+    }
+  };
+
+  /** Wait for the queue to start the given numbered upload. */
+  const waitForUpload = async (count: number): Promise<void> => {
+    for (let tick = 0; tick < 40; tick += 1) {
+      if (fileService.uploadFileWithProgress.calls.count() >= count) return;
+      await new Promise<void>((resolve) => setTimeout(resolve));
+    }
+    fail(`the queue never started upload ${count}`);
+  };
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+  it('prints the bytes uploaded so far, not the bytes left', () => {
+    const file = new File(['x'], 'guide.pdf', { type: 'application/pdf' });
+    component.uploadFileList = [file];
+    component.uploadProgress[file.name] = 48;
+    component.uploadBytes[file.name] = { loaded: 322122547, total: 1181116006 };
+
+    expect(component.progressBytes(file)).toBe('(0.3/1.1 GB)');
+
+    component.uploadBytes[file.name] = { loaded: 13107200, total: 46661632 };
+    expect(component.progressBytes(file)).toBe('(12.5/44.5 MB)');
+  });
+
 
   it('starts the next upload only after the previous request completes', async () => {
     const requests: Subject<any>[] = [];
@@ -57,21 +85,20 @@ describe('FileUploadComponent', () => {
     });
 
     const uploadRun = (component as any).upload();
-    await Promise.resolve();
-    await Promise.resolve();
+    await waitForUpload(1);
+    await settleTasks();
+    // The first request is still open: the queue must not fire another.
     expect(fileService.uploadFileWithProgress).toHaveBeenCalledTimes(1);
 
-    requests[0].next({ type: HttpEventType.Response, body: '[]' });
-    await Promise.resolve();
-    await Promise.resolve();
+    requests[0].next({ type: HttpEventType.Response, body: JSON.stringify([{ id: 1, fileName: 'one.txt' }]) });
+    await waitForUpload(2);
     expect(fileService.uploadFileWithProgress).toHaveBeenCalledTimes(2);
 
-    requests[1].next({ type: HttpEventType.Response, body: '[]' });
-    await Promise.resolve();
-    await Promise.resolve();
+    requests[1].next({ type: HttpEventType.Response, body: JSON.stringify([{ id: 2, fileName: 'two.txt' }]) });
+    await waitForUpload(3);
     expect(fileService.uploadFileWithProgress).toHaveBeenCalledTimes(3);
 
-    requests[2].next({ type: HttpEventType.Response, body: '[]' });
+    requests[2].next({ type: HttpEventType.Response, body: JSON.stringify([{ id: 3, fileName: 'three.txt' }]) });
     await uploadRun;
     expect(fileService.uploadFileWithProgress).toHaveBeenCalledTimes(3);
     expect(component.isUploading).toBeFalse();
@@ -87,21 +114,20 @@ describe('FileUploadComponent', () => {
     spyOn(console, 'error');
 
     const uploadRun = (component as any).upload();
-    await Promise.resolve();
-    await Promise.resolve();
+    await waitForUpload(1);
+    await settleTasks();
     expect(fileService.uploadFileWithProgress).toHaveBeenCalledTimes(1);
 
     requests[0].error(new Error('network error'));
-    await Promise.resolve();
-    await Promise.resolve();
+    await waitForUpload(2);
     expect(fileService.uploadFileWithProgress).toHaveBeenCalledTimes(2);
     expect(component.uploadErrors['one.txt']).toBe('network error');
 
-    requests[1].next({ type: HttpEventType.Response, body: '[]' });
-    await Promise.resolve();
-    await Promise.resolve();
+    requests[1].next({ type: HttpEventType.Response, body: JSON.stringify([{ id: 2, fileName: 'two.txt' }]) });
+    await waitForUpload(3);
     expect(fileService.uploadFileWithProgress).toHaveBeenCalledTimes(3);
-    requests[2].next({ type: HttpEventType.Response, body: '[]' });
+
+    requests[2].next({ type: HttpEventType.Response, body: JSON.stringify([{ id: 3, fileName: 'three.txt' }]) });
     await uploadRun;
     expect(component.isUploading).toBeFalse();
   });

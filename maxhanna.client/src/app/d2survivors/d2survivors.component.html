@@ -766,8 +766,13 @@
           <button type="button" class="d2s-healer-shop-leave" (click)="closeStashChest()">Leave the stash</button>
         </section>
         <section class="d2s-character-stats" *ngIf="!shop && !healerShopOpen && !stashChestOpen" aria-label="Character stats">
-          <h3 class="d2s-inventory-heading">{{ selectedClassName }}</h3>
-          <p class="d2s-stats-level">Level {{ playerLevel }}<span *ngIf="attributePointsRemaining > 0" class="d2s-attribute-points"> · {{ attributePointsRemaining }} pts</span></p>
+          <h3 class="d2s-inventory-heading">Character</h3>
+          <p class="d2s-stats-name">{{ activeCharacter?.name || selectedClassName }}</p>
+          <p class="d2s-stats-level">
+            <span>Level {{ playerLevel }}</span>
+            <span *ngIf="attributePointsRemaining > 0" class="d2s-attribute-points">{{ attributePointsRemaining }} pts</span>
+          </p>
+          <p class="d2s-stats-xp">{{ playerXp | number:'1.0-0' }} of {{ xpToNextLevel | number:'1.0-0' }} experience</p>
           <div class="d2s-stats-block d2s-attribute-stats">
             <h4>Attributes</h4>
             <div class="d2s-stat-line" *ngFor="let attribute of sheetAttributeRows; trackBy: trackByAttributeKey" (mouseenter)="showStatTooltip($event, attribute.key)" (mouseleave)="hideStatTooltip()">
@@ -780,6 +785,18 @@
                 [attr.title]="'Spend 1 of ' + attributePointsRemaining + ' attribute points on ' + attribute.name + ' (Ctrl+click to spend them all here)'"
                 [attr.aria-label]="'Spend an attribute point on ' + attribute.name"></button>
             </div>
+          </div>
+          <div class="d2s-attack-cells" aria-label="Left and right attack slots">
+            <button type="button" class="d2s-attack-cell" (click)="toggleBasicAttackPicker('basic')"
+              [attr.title]="basicAttackSlotTitle" [attr.aria-label]="'Left attack slot: ' + basicAttackSlotTitle">
+              <span class="d2s-attack-cell-name">{{ basicAttackSlotSkill }}</span>
+              <b *ngIf="attackSlotDamageLabel('basic') as basicDamage">{{ basicDamage }}</b>
+            </button>
+            <button type="button" class="d2s-attack-cell" (click)="toggleBasicAttackPicker('secondary')"
+              [attr.title]="secondaryAttackSlotTitle" [attr.aria-label]="'Right attack slot: ' + secondaryAttackSlotTitle">
+              <span class="d2s-attack-cell-name">{{ secondaryAttackSlotSkill }}</span>
+              <b *ngIf="attackSlotDamageLabel('secondary') as secondaryDamage">{{ secondaryDamage }}</b>
+            </button>
           </div>
           <div class="d2s-stats-block d2s-derived-stats">
             <h4>Combat</h4>
@@ -805,6 +822,18 @@
               <p *ngFor="let line of setSummary.lines">{{ line }}</p>
             </div>
           </div>
+          <button type="button" class="d2s-advanced-stats-button" (click)="toggleAdvancedStats()"
+            [attr.aria-expanded]="advancedStatsOpen">Advanced stats</button>
+          <button type="button" class="d2s-advanced-stats-arrow" [class.open]="advancedStatsOpen"
+            (click)="toggleAdvancedStats()" [attr.aria-expanded]="advancedStatsOpen" aria-label="Advanced stats"></button>
+        </section>
+        <section class="d2s-advanced-stats" *ngIf="advancedStatsOpen" aria-label="Advanced stats">
+          <h3 class="d2s-inventory-heading">Advanced Stats</h3>
+          <ul class="d2s-advanced-stats-list">
+            <li *ngFor="let row of advancedStatRows; trackBy: trackByAdvancedStat">
+              <span>{{ row.label }}</span><b>{{ row.value }}</b>
+            </li>
+          </ul>
         </section>
         <div class="d2s-inventory-right">
         <section class="d2s-paperdoll" aria-label="Character equipment">
@@ -918,7 +947,7 @@
         <button type="button" class="d2s-inventory-close" (click)="toggleInventory()" aria-label="Close inventory">Close</button>
       </header>
       <ng-container *ngTemplateOutlet="inventoryPanel"></ng-container>
-      <p class="d2s-hint">Drag gear to equip · the + beside an attribute spends a point · touch: long-press an item, then drag to move it · right-click a weapon or armor to equip or swap · drag a gem or jewel onto an item with an open socket to set it · Ctrl-click or use the item preview to sell · right-click equipped gear to unequip</p>
+      <p class="d2s-hint">Drag gear to equip · the + beside an attribute spends a point · touch: long-press an item, then drag to move it · right-click a weapon or armor to equip or swap · drag a gem, jewel or rune onto an item with an open socket to set it · Ctrl-click or use the item preview to sell · right-click equipped gear to unequip</p>
     </section>
     <aside class="d2s-stat-tooltip" *ngIf="visibleStatTooltip as statTooltip" [style.left.px]="statTooltip.x" [style.top.px]="statTooltip.y" role="tooltip">
       <strong>{{ statTooltip.title }}</strong>
@@ -928,6 +957,9 @@
         </li>
       </ul>
       <p>{{ statTooltip.description }}</p>
+    </aside>
+    <aside class="d2s-portal-tooltip" *ngIf="hoveredPortalTooltip as portalTooltip" [style.left.px]="portalTooltip.x" [style.top.px]="portalTooltip.y" role="tooltip">
+      <strong>{{ portalTooltip.name }}</strong>
     </aside>
     <div #inventoryItemWindow class="d2s-item-window" *ngIf="inventoryOpen && itemPreviewItem"
       [class.is-hover-preview]="!!hoveredItem"
@@ -969,6 +1001,7 @@
             <ng-container *ngIf="!previewItem.runeword">
               <p>Sockets: {{ socketedCount(previewItem) }} / {{ previewItem.sockets }}</p>
               <p *ngFor="let socket of previewItem.socketed">{{ socket.name }} — {{ socket.lines.join(', ') }}</p>
+              <p class="d2s-item-window-description" *ngIf="socketedHint(previewItem) as runewordWhy">{{ runewordWhy }}</p>
             </ng-container>
           </div>
           <div class="d2s-item-set" *ngIf="previewItem.setName">

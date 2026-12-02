@@ -1223,6 +1223,8 @@ export function itemAffixTypes(item: {
   if (type === "ring" || /\bring\b/.test(name)) return ["ring"];
   if (type === "amulet" || /amulet/.test(name)) return ["amulet"];
   if (type === "jewel" || /\bjewel\b/.test(name)) return ["jewel"];
+  // A potion is its own kind: it is not a charm and rolls no charm affixes.
+  if (item.slot === "potion" || type === "potion") return [];
   if (item.slot === "charm") {
     result.add("charm");
     if (/grand charm/.test(name)) result.add("grandCharm");
