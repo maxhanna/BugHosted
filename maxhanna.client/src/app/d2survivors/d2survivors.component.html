@@ -454,11 +454,15 @@
       </div>
       <div class="d2s-classic-hud" aria-label="Life and mana orbs, potion belt, skill icons and experience">
         <div class="d2s-orb d2s-health-orb" [class.poisoned]="playerPoisonRemaining > 0" [style.--orb-fill]="healthOrbFill">
-          <div class="d2s-orb-liquid" [style.height.%]="healthOrbFill * 100"></div>
-          <div class="d2s-orb-gloss"></div>
+          <div class="d2s-orb-well">
+            <div class="d2s-orb-liquid" [style.height.%]="healthOrbFill * 100"></div>
+            <div class="d2s-orb-gloss"></div>
+          </div>
+          <img class="d2s-orb-chrome" src="assets/d2survivors/ui/hud-left-orb.webp" alt="" aria-hidden="true" />
           <div class="d2s-orb-text"><strong>Life</strong><span>{{ playerHp | number:'1.0-0' }} / {{ sheetMaxLife }}</span></div>
         </div>
         <div class="d2s-hud-center">
+          <img class="d2s-hud-bar" src="assets/d2survivors/ui/hud-bar.webp" alt="" aria-hidden="true" />
           <div class="d2s-warcry-buffs" *ngIf="activeWarcryBuffs.length" aria-label="Active warcries">
             <div class="d2s-warcry-buff" *ngFor="let buff of activeWarcryBuffs" [attr.title]="buff.detail">
               <span class="d2s-warcry-buff-name">{{ buff.name }}</span>
@@ -531,11 +535,13 @@
               <span *ngIf="secondaryAttackSpell" class="d2s-skill-cooldown" [style.transform]="'scaleY(' + (1 - secondaryAttackSlotCastProgress) + ') '" aria-hidden="true"></span>
               <span *ngIf="attackBindLabel(secondaryAttackSlotSkill) as bind" class="d2s-skill-bind" aria-hidden="true">{{ bind }}</span>
             </button>
-            <div class="d2s-skill-slot" *ngFor="let skill of equippedSkills" [class.unaffordable]="!skillIsAffordable(skill)" [attr.title]="skill + ' · ' + getSkillCastDescriptor(skill) + skillManaCostLabel(skill) + (getSkillRequirementLabel(skill) ? ' · ' + getSkillRequirementLabel(skill) : '')" [attr.aria-label]="skill + ', ' + getSkillCastDescriptor(skill) + (skillManaCost(skill) > 0 ? ', ' + skillManaCost(skill) + ' mana' : '') + (getSkillRequirementLabel(skill) ? '. ' + getSkillRequirementLabel(skill) : '')">
-              <img *ngIf="hasSkillIconImage(skill); else skillMissile" class="d2s-skill-art" [src]="skillIconPath(skill)" alt="" />
-              <ng-template #skillMissile><img *ngIf="skillIcon(skill) === ''; else skillIconFallback" class="d2s-skill-overlay" [src]="missileOverlayPath(getSkillMissileOverlay(skill))" alt="" /></ng-template><ng-template #skillIconFallback><span class="d2s-skill-icon">{{ skillIcon(skill) }}</span></ng-template>
-              <span class="d2s-skill-cooldown" [style.transform]="'scaleY(' + (1 - skillCastProgress(skill)) + ') '" aria-hidden="true"></span>
-              <span *ngIf="skillManaCost(skill) > 0" class="d2s-skill-mana-cost" aria-hidden="true">{{ skillManaCost(skill) }}</span>
+            <div class="d2s-skill-recent">
+              <div class="d2s-skill-slot" *ngFor="let skill of equippedSkills" [class.unaffordable]="!skillIsAffordable(skill)" [attr.title]="skill + ' · ' + getSkillCastDescriptor(skill) + skillManaCostLabel(skill) + (getSkillRequirementLabel(skill) ? ' · ' + getSkillRequirementLabel(skill) : '')" [attr.aria-label]="skill + ', ' + getSkillCastDescriptor(skill) + (skillManaCost(skill) > 0 ? ', ' + skillManaCost(skill) + ' mana' : '') + (getSkillRequirementLabel(skill) ? '. ' + getSkillRequirementLabel(skill) : '')">
+                <img *ngIf="hasSkillIconImage(skill); else skillMissile" class="d2s-skill-art" [src]="skillIconPath(skill)" alt="" />
+                <ng-template #skillMissile><img *ngIf="skillIcon(skill) === ''; else skillIconFallback" class="d2s-skill-overlay" [src]="missileOverlayPath(getSkillMissileOverlay(skill))" alt="" /></ng-template><ng-template #skillIconFallback><span class="d2s-skill-icon">{{ skillIcon(skill) }}</span></ng-template>
+                <span class="d2s-skill-cooldown" [style.transform]="'scaleY(' + (1 - skillCastProgress(skill)) + ') '" aria-hidden="true"></span>
+                <span *ngIf="skillManaCost(skill) > 0" class="d2s-skill-mana-cost" aria-hidden="true">{{ skillManaCost(skill) }}</span>
+              </div>
             </div>
           </div>
           <button
@@ -573,8 +579,11 @@
           </div>
         </div>
         <div class="d2s-orb d2s-mana-orb" [style.--orb-fill]="manaOrbFill">
-          <div class="d2s-orb-liquid" [style.height.%]="manaOrbFill * 100"></div>
-          <div class="d2s-orb-gloss"></div>
+          <div class="d2s-orb-well">
+            <div class="d2s-orb-liquid" [style.height.%]="manaOrbFill * 100"></div>
+            <div class="d2s-orb-gloss"></div>
+          </div>
+          <img class="d2s-orb-chrome" src="assets/d2survivors/ui/hud-right-orb.webp" alt="" aria-hidden="true" />
           <div class="d2s-orb-text"><strong>Mana</strong><span>{{ playerMana | number:'1.0-0' }} / {{ sheetMaxMana }}</span></div>
         </div>
       </div>
@@ -686,29 +695,13 @@
         <small>{{ tooltip.reason }}</small>
       </aside>
       <section class="d2s-escape-menu" *ngIf="escapeMenuOpen" role="dialog" aria-modal="true" aria-label="Game menu" (click)="$event.stopPropagation()">
-        <header class="d2s-escape-title"><span>THE WORLDSTONE CHAMBER</span><h2>Game Menu</h2><small>Paused · {{ selectedClassName }} · Level {{ playerLevel }}</small></header>
-        <div class="d2s-run-details" aria-label="Character and run statistics">
-          <span><b>Class</b>{{ selectedClassName }}</span>
-          <span><b>Level</b>{{ playerLevel }}</span>
-          <span><b>Attack</b>{{ basicAttackDamage }} damage</span>
-          <span><b>Gold</b>{{ playerGold }}</span>
-          <span><b>Time</b>{{ runTime.toFixed(0) }}s</span>
-          <span><b>Enemies</b>{{ enemies.length }}</span>
-          <span><b>Chests</b>{{ openChestCount }}</span>
-          <span><b>Skills</b>{{ ownedSkills.length }}</span>
-          <span><b>Experience</b>{{ playerXp }} / {{ xpToNextLevel }}</span>
-        </div>
+        <header class="d2s-escape-title"><span>{{ currentArea.name | uppercase }}</span><h2>Game Menu</h2><small>Paused · {{ selectedClassName }} · Level {{ playerLevel }}</small></header>
         <p class="d2s-menu-status" role="status" *ngIf="saveStatus || levelUpNotice">{{ saveStatus || levelUpNotice }}</p>
         <div class="d2s-escape-menu-items">
           <button type="button" (click)="closeEscapeMenu()">Return to Game</button>
           <button type="button" (click)="toggleInventory()">Inventory</button>
           <button type="button" *ngIf="canResumeSavedRun && !campaignVictory" (click)="requestRestartRunFromLastSave()">Resume from Last Save</button>
           <button type="button" (click)="saveRunNow()">{{ campaignVictory ? 'Return to Sanctuary' : 'Save and Exit Game' }}</button>
-        </div>          <p class="d2s-escape-hint">Press ESC to return to the fight · T opens the skill tree</p>
-
-        <div class="d2s-menu-skills" *ngIf="ownedSkills.length">
-          <h3>Skills &amp; Upgrades</h3>
-          <ul class="d2s-list"><li *ngFor="let name of ownedSkills" class="d2s-skill"><strong>{{ name }}</strong><span class="d2s-desc">Level {{ getSkillLevel(name) }} — {{ getSkillDescription(name) }}</span></li></ul>
         </div>
       </section>
     </div>
@@ -822,8 +815,6 @@
               <p *ngFor="let line of setSummary.lines">{{ line }}</p>
             </div>
           </div>
-          <button type="button" class="d2s-advanced-stats-button" (click)="toggleAdvancedStats()"
-            [attr.aria-expanded]="advancedStatsOpen">Advanced stats</button>
           <button type="button" class="d2s-advanced-stats-arrow" [class.open]="advancedStatsOpen"
             (click)="toggleAdvancedStats()" [attr.aria-expanded]="advancedStatsOpen" aria-label="Advanced stats"></button>
         </section>

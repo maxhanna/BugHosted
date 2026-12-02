@@ -47,6 +47,9 @@ AURAS = (
     # assassin overlays with PreDraw set, so the run draws them behind her feet.
     ("Fade", "fade", 16, ("fade",)),
     ("Burst of Speed", "quickness", 16, ("quickness",)),
+    # overlay.txt 254: Expansion\\cloakofshadows.dcc, the swirl of shadow the
+    # skill leaves on the ground under the assassin for its whole duration.
+    ("Cloak of Shadows", "cloak-of-shadows", 16, ("cloakofshadows",)),
 )
 
 # overlay.txt names a single animation for both skills: id 218 "bladeshield"

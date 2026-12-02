@@ -30,6 +30,20 @@ export interface CoopPlayerState {
   sentAt: number;
 }
 
+/**
+ * A town portal standing in an act: the field area below its door and the door's
+ * spot in that area's world coordinates, so any hero in the act can find it.
+ */
+export interface CoopPortalState {
+  /** Filled in by the hub from the sender's connection. */
+  owner: string;
+  name: string;
+  act: number;
+  areaIndex: number;
+  x: number;
+  y: number;
+}
+
 /** One servant of one hero, reported with that hero's presence. */
 export interface CoopSummonState {
   /** Stable slot on the owner's side, so a neighbour can tell servants apart. */
@@ -149,7 +163,11 @@ export type CoopEvent =
   | { type: 'lootDropped'; drop: CoopLootAdd }
   /** A hero in the zone picked up gold, so this hero was paid its cut. */
   | { type: 'goldShared'; amount: number; from: string }
-  | { type: 'castShots'; from: string; shots: CoopCastShot[] };
+  | { type: 'castShots'; from: string; shots: CoopCastShot[] }
+  /** Every portal standing in the act this hero is listening to. */
+  | { type: 'portals'; act: number; portals: CoopPortalState[] }
+  /** A hero raised a portal, or closed it: null means it is gone. */
+  | { type: 'portalSynced'; owner: string; portal: CoopPortalState | null };
 
 /**
  * The co-op session for Diablo II: Survivors. Every hero in the same zone joins
@@ -180,7 +198,13 @@ export class D2SurvivorsCoopService implements OnDestroy {
     return this.hostConnectionId !== '' && this.hostConnectionId === this.connectionId;
   }
 
+  /** This tab's own connection, so it never draws its own portal twice. */
+  get selfConnectionId(): string {
+    return this.connectionId;
+  }
+
   private hostConnectionId = '';
+  private watchedPortalAct = 0;
 
   ngOnDestroy(): void {
     void this.disconnect();
@@ -223,10 +247,15 @@ export class D2SurvivorsCoopService implements OnDestroy {
           this.events$.next({ type: 'goldShared', amount, from }));
         hub.on('CastShots', (from: string, shots: CoopCastShot[]) =>
           this.events$.next({ type: 'castShots', from, shots }));
+        hub.on('PortalSynced', (owner: string, portal: CoopPortalState | null) =>
+          this.events$.next({ type: 'portalSynced', owner, portal }));
         hub.onreconnected(() => {
           this.connectionId = hub.connectionId ?? '';
           // Rejoining re-syncs presence and hands back whatever the zone holds.
           if (this.zone) void this.rejoin();
+          // The old connection's portal subscription died with it, so listen
+          // again and take the act's roster as it now stands.
+          if (this.watchedPortalAct) void this.watchPortals(this.watchedPortalAct);
         });
 
         await hub.start();
@@ -341,6 +370,27 @@ export class D2SurvivorsCoopService implements OnDestroy {
 
   castShots(zone: string, shots: CoopCastShot[]): void {
     this.send('CastShots', zone, shots);
+  }
+
+  /**
+   * Listens to one act's portals and hands back the doors already standing in
+   * it. Portals are shared per act because a door in the field and its mouth in
+   * town belong to the same trip, and heroes standing in either place see them.
+   */
+  async watchPortals(act: number): Promise<void> {
+    this.watchedPortalAct = act;
+    if (!(await this.connect()) || !this.hub) return;
+    try {
+      const portals = await this.hub.invoke<CoopPortalState[]>('WatchPortals', act);
+      this.events$.next({ type: 'portals', act, portals });
+    } catch {
+      // The next act change or reconnect asks again.
+    }
+  }
+
+  /** Tells the act which portal this hero has standing, or null when it closed. */
+  syncPortal(act: number, portal: CoopPortalState | null): void {
+    this.send('SyncPortal', act, portal);
   }
 
   private send(method: string, ...args: unknown[]): void {

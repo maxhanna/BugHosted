@@ -122,6 +122,20 @@ namespace maxhanna.Server.Hubs
     /// <summary>An item lying on the zone floor, shared by everyone.</summary>
     public sealed record CoopLootAdd(string ItemId, string ItemJson, double X, double Y);
 
+    /// <summary>
+    /// A town portal raised in this act: the hero it belongs to, the field area
+    /// below its door and the door's spot in that area's world coordinates. A
+    /// portal links a field area to the act's town, so heroes standing in either
+    /// place must see it; the hub shares portals per act for that reason.
+    /// </summary>
+    public sealed record CoopPortalState(
+      string Owner,
+      string Name,
+      int Act,
+      int AreaIndex,
+      double X,
+      double Y);
+
     public sealed record CoopZoneSnapshot(
       string Zone,
       string HostConnectionId,
@@ -143,8 +157,13 @@ namespace maxhanna.Server.Hubs
 
     private static readonly ConcurrentDictionary<string, ZoneState> Zones = new();
     private static readonly ConcurrentDictionary<string, string> ConnectionZones = new();
+    /// <summary>The portals standing in each act, keyed by their owner's connection.</summary>
+    private static readonly ConcurrentDictionary<int, ConcurrentDictionary<string, CoopPortalState>> ActPortals = new();
+    /// <summary>The act whose portal channel each connection is listening to.</summary>
+    private static readonly ConcurrentDictionary<string, int> ConnectionPortalActs = new();
 
     private static string GroupName(string zone) => $"d2_coop:{zone}";
+    private static string PortalGroup(int act) => $"d2_coop_portals:{act}";
 
     /// <summary>A monotonically increasing stamp, so a client can order reports.</summary>
     private static long NowMs() => Environment.TickCount64;
@@ -380,6 +399,41 @@ namespace maxhanna.Server.Hubs
       await Clients.OthersInGroup(GroupName(zone)).SendAsync("CastShots", Context.ConnectionId, shots);
     }
 
+    /// <summary>
+    /// Enters an act's portal channel and hands back every portal standing in it.
+    /// Portals outlive the hero standing in one area: a door raised in the field
+    /// stays while its owner shops in town, so it cannot ride on zone presence.
+    /// </summary>
+    public async Task<CoopPortalState[]> WatchPortals(int act)
+    {
+      if (ConnectionPortalActs.TryGetValue(Context.ConnectionId, out var previous) && previous != act)
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, PortalGroup(previous));
+      ConnectionPortalActs[Context.ConnectionId] = act;
+      await Groups.AddToGroupAsync(Context.ConnectionId, PortalGroup(act));
+      return ActPortals.TryGetValue(act, out var portals) ? portals.Values.ToArray() : Array.Empty<CoopPortalState>();
+    }
+
+    /// <summary>
+    /// A hero raised or closed their portal. One portal per hero, so the latest
+    /// report wins, and everyone else in the act is told whose portal it is.
+    /// </summary>
+    public async Task SyncPortal(int act, CoopPortalState? portal)
+    {
+      if (portal is not null && portal.Act != act) return;
+      var portals = ActPortals.GetOrAdd(act, _ => new ConcurrentDictionary<string, CoopPortalState>());
+      if (portal is null)
+      {
+        portals.TryRemove(Context.ConnectionId, out _);
+        if (portals.IsEmpty) ActPortals.TryRemove(act, out _);
+        await Clients.OthersInGroup(PortalGroup(act))
+          .SendAsync("PortalSynced", Context.ConnectionId, (CoopPortalState?)null);
+        return;
+      }
+      var stamped = portal with { Owner = Context.ConnectionId };
+      portals[Context.ConnectionId] = stamped;
+      await Clients.OthersInGroup(PortalGroup(act)).SendAsync("PortalSynced", Context.ConnectionId, stamped);
+    }
+
     private bool IsHost(string zone) =>
       Zones.TryGetValue(zone, out var state) && state.HostConnectionId == Context.ConnectionId;
 
@@ -398,6 +452,16 @@ namespace maxhanna.Server.Hubs
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
+      if (ConnectionPortalActs.TryRemove(Context.ConnectionId, out var act))
+      {
+        if (ActPortals.TryGetValue(act, out var portals))
+        {
+          portals.TryRemove(Context.ConnectionId, out _);
+          if (portals.IsEmpty) ActPortals.TryRemove(act, out _);
+        }
+        await Clients.OthersInGroup(PortalGroup(act))
+          .SendAsync("PortalSynced", Context.ConnectionId, (CoopPortalState?)null);
+      }
       await LeaveZone();
       await base.OnDisconnectedAsync(exception);
     }

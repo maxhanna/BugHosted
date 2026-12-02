@@ -17,5 +17,6 @@ export const ASSASSIN_AURA_ART: Record<string, AssassinAuraArt> = {
   "Blade Sentinel": { path: "assets/d2survivors/auras/assassin/blade-sentinel.png", columns: 20, rows: 1, frameRate: 16, cell: 128, originX: 64, originY: 80, scale: 1.25, backRow: null, frontRow: 0 },
   "Blade Shield": { path: "assets/d2survivors/auras/assassin/blade-sentinel.png", columns: 20, rows: 1, frameRate: 16, cell: 128, originX: 64, originY: 80, scale: 1.25, backRow: null, frontRow: 0 },
   "Burst of Speed": { path: "assets/d2survivors/auras/assassin/quickness.png", columns: 15, rows: 1, frameRate: 16, cell: 128, originX: 64, originY: 80, scale: 1.25, backRow: null, frontRow: 0 },
+  "Cloak of Shadows": { path: "assets/d2survivors/auras/assassin/cloak-of-shadows.png", columns: 16, rows: 1, frameRate: 16, cell: 128, originX: 64, originY: 80, scale: 1.25, backRow: null, frontRow: 0 },
   "Fade": { path: "assets/d2survivors/auras/assassin/fade.png", columns: 15, rows: 1, frameRate: 16, cell: 128, originX: 64, originY: 80, scale: 1.25, backRow: null, frontRow: 0 },
 };

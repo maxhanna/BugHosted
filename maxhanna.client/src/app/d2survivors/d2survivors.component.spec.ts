@@ -16760,7 +16760,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     // The town portal is the same loop from its own blue sheet.
     draws.length = 0;
-    (component as any).drawTownPortal(ctx);
+    (component as any).drawTownReturnPortal(ctx, component.playerX, component.playerY);
 
     const townDraw = draws[0]!;
     expect(townDraw.source ?? "").toContain("assets/d2survivors/objects/blue-portal.png?v=2");
@@ -16921,6 +16921,27 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.altLootLabelsHeld = true;
     component.onWindowBlur();
     expect(component.altLootLabelsHeld).toBe(false);
+  });
+
+  it("hangs the Scroll of Town Portal's ALT name over the parchment, not its flipper frame", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    (component as any).worldZoom = 1;
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const canvas = {
+      width: 500,
+      height: 500,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+    } as any;
+    (component as any).arenaRef = { nativeElement: canvas };
+    component.townPortalScrolls = [{ x: 200, y: 300, bob: 9, life: 20, pickupDelay: 0 }];
+    component.altLootLabelsHeld = true;
+
+    const label = component.altLootLabels.find((entry) => entry.text === "Scroll of Town Portal")!;
+    // The flippy's frames are 161 tall with the parchment resting in the bottom
+    // fourteen; hanging the name off the frame floated it far over the floor.
+    expect(label.y).toBe(300 - 14 - 4);
+    expect(label.rarity).toBe("magic");
   });
 
   it("names each floor item with its own rarity so the label can wear its colour", () => {
@@ -22213,6 +22234,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).canWearInSlot(claw("claw-x"), "shield")).toContain("cannot go in the off-hand slot");
   });
 
+  it("reads the off-hand claw for Claw Mastery, Weapon Block and Dragon Claw", () => {
+    const empty = { weapon: null, helmet: null, shield: null, body: null, gloves: null, boots: null, belt: null, amulet: null, ringLeft: null, ringRight: null } as any;
+    const claw = (id: string) => ({
+      id, name: "Katar", baseName: "Katar", rarity: "normal", slot: "weapon", equipmentType: "claw",
+      desc: "", requiredLevel: 1, stats: {},
+    }) as any;
+    const sword = {
+      id: "sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal", slot: "weapon",
+      equipmentType: "sword", desc: "", requiredLevel: 1, stats: {},
+    } as any;
+    component.selectedClass = "assassin";
+    component.playerLevel = 20;
+    (component as any).isPlayerMoving = false;
+    component.ownedSkills = ["Claw Mastery", "Weapon Block", "Dragon Claw"];
+    component.skillLevels = { "Claw Mastery": 1, "Weapon Block": 1, "Dragon Claw": 1 };
+
+    // The main hand holds a sword and the claw is off hand: the claw still counts.
+    component.equipment = { ...empty, weapon: sword, shield: claw("claw-off") };
+    expect((component as any).clawMasteryDamagePercent).withContext("off-hand claw feeds Claw Mastery").toBe(35);
+    expect((component as any).clawMasteryCritChance).withContext("off-hand claw feeds its critical strike").toBe(3);
+    // Blocking needs both hands and Dragon Claw needs two claws, so neither fires.
+    expect((component as any).weaponBlockChance).toBe(0);
+    expect((component as any).hasRequiredWeaponForSkill("Dragon Claw")).toBeFalse();
+
+    // A claw in each hand: the off hand is read by all three.
+    component.equipment = { ...empty, weapon: claw("claw-main"), shield: claw("claw-off") };
+    expect((component as any).clawMasteryDamagePercent).toBe(35);
+    expect((component as any).clawMasteryCritChance).toBe(3);
+    expect((component as any).weaponBlockChance).withContext("two claws block").toBe(26);
+    expect((component as any).hasRequiredWeaponForSkill("Dragon Claw")).withContext("the off-hand claw counts for Dragon Claw").toBeTrue();
+
+    // No claws at all: Claw Mastery gives nothing back.
+    component.equipment = { ...empty, weapon: sword };
+    expect((component as any).clawMasteryDamagePercent).toBe(0);
+    expect((component as any).clawMasteryCritChance).toBe(0);
+  });
+
   it("paints an unmet requirement red and says why the item stays in the pack", () => {
     component.selectedClass = "assassin";
     component.playerLevel = 17;
@@ -22273,6 +22331,47 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(enemyD2PixelHeight("shadowWarrior")).toBe(80);
     expect(enemySpriteDirectionRow("shadowWarrior", "move", 16, 3)).toBe(3);
     expect(enemySpriteDirectionRow("shadowWarrior", "attack", 16, 3)).toBe(11);
+  });
+
+  it("draws the cloak's own aura under the assassin and pulls the light in while it runs", () => {
+    component.selectedClass = "assassin";
+    component.runActive = true;
+    component.playerMana = 500;
+    component.ownedSkills = ["Cloak of Shadows"];
+    component.skillLevels = { "Cloak of Shadows": 1 };
+    expect(ASSASSIN_AURA_ART["Cloak of Shadows"].path).toContain("cloak-of-shadows");
+
+    const lit = (component as any).lightRadiusPixels(1);
+    component.activateOwnedSkill("Cloak of Shadows");
+    expect((component as any).cloakOfShadowsRemaining).toBe(8);
+    // The shroud closes the far dark in: her own light reaches half as far.
+    expect((component as any).lightRadiusPixels(1)).toBeCloseTo(lit * 0.5, 4);
+  });
+
+  it("dyes the claws green while Venom runs and gives the steel back after", () => {
+    const empty = { weapon: null, helmet: null, shield: null, body: null, gloves: null, boots: null, belt: null, amulet: null, ringLeft: null, ringRight: null } as any;
+    component.selectedClass = "assassin";
+    component.runActive = true;
+    component.playerMana = 500;
+    component.equipment = { ...empty };
+    component.equipment.weapon = {
+      id: "claw-main", name: "Claws", baseName: "Claws", rarity: "normal", slot: "weapon",
+      equipmentType: "claw", desc: "", requiredLevel: 1, stats: {},
+    } as any;
+    component.ownedSkills = ["Venom"];
+    component.skillLevels = { Venom: 1 };
+    const steel = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const visual = new THREE.Group();
+    visual.add(steel);
+    (component as any).equippedWeaponVisual = visual;
+
+    component.activateOwnedSkill("Venom");
+    (component as any).syncVenomClaws();
+    expect((steel.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0x9be36b);
+
+    (component as any).venomRemaining = 0;
+    (component as any).syncVenomClaws();
+    expect((steel.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xffffff);
   });
 
   it("lets the shadows cast assassin skills, the Master at half her rank plus one", () => {
@@ -25657,6 +25756,46 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).townPortalOpen).toBeFalse();
   });
 
+  it("draws the hero's own field door where it was raised, not under the camera", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor, outside town
+    component.playerX = 400;
+    component.playerY = 400;
+    const coop = component as any;
+    const hero = spyOn(coop, "playerWorldPosition").and.returnValue({ x: 1000, y: 1000 });
+    spyOn(coop, "persistRunProgress");
+    const tome = { id: "t", name: "Tome of Town Portal", rarity: "normal", slot: "charm", desc: "", tomeScrolls: 2 } as any;
+    coop.inventory = [tome];
+
+    // The scroll burns on world ground, and the door stands there.
+    expect(coop.activateOwnedSkill("Town Portal")).toBeTrue();
+    expect(coop.townPortalOrigin.worldX).toBe(1000);
+    expect(coop.townPortalOrigin.worldY).toBe(1000);
+    expect(coop.ownTownPortalFieldPoint()).toEqual({ x: 400, y: 400 });
+
+    // Two hundred paces east: the arena moves with the camera, so a door
+    // pinned to the arena would ride along; this one keeps its ground.
+    hero.and.returnValue({ x: 1200, y: 1000 });
+    expect(coop.ownTownPortalFieldPoint()).toEqual({ x: 200, y: 400 });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    coop.arenaRef = { nativeElement: canvas } as any;
+    const door = spyOn(coop, "drawTownReturnPortal");
+    component.draw();
+    expect(door).toHaveBeenCalledWith(jasmine.anything(), 200, 400);
+
+    // Clicking and the touch button read the same spot, not the stale arena one.
+    const hit = coop.portalHits().find((entry: any) => entry.tone === "town");
+    expect(hit.x).toBe(200);
+    expect(hit.y).toBe(400);
+    coop.updateTownPortalTrip();
+    expect(coop.townPortalX).toBe(200);
+    expect(coop.townPortalY).toBe(400);
+  });
+
   it("walks the hero over to a distant town portal scroll before burning it", () => {
     component.runActive = true;
     component.currentAct = 1;
@@ -25770,18 +25909,69 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerX = 300;
     component.playerY = 300;
     coop.updateTownPortalTrip();
-    expect(coop.townReturnOpen).toBeTrue();
-    expect(coop.townReturnX).toBe(368);
+    const townMouth = coop.townPortalMouths.find((entry: any) => entry.owner === coop.townPortalOwnerKey());
+    expect(townMouth).withContext("the town mouth stands on the pad").toBeTruthy();
+    // It stands somewhere on the town's own portal pad, not beside the hero.
+    const pad = coop.townPortalZonePoint();
+    expect(pad).toBeTruthy();
+    expect(Math.hypot(townMouth.x - pad.x, townMouth.y - pad.y)).toBeLessThanOrEqual(160);
 
     // Taking it comes back to the field spot and closes the portal behind him.
     coop.enterPortal("town");
     expect(component.currentAreaIndex).toBe(1);
     expect(coop.movePlayerToWorld).toHaveBeenCalledWith(420, 380);
     expect(coop.townPortalOpen).toBeFalse();
-    expect(coop.townReturnOpen).toBeFalse();
+    expect(coop.townPortalMouths).toHaveSize(0);
     expect(coop.townPortalOrigin).toBeNull();
+    // Both ends are gone: no door left standing where it was raised, either.
+    expect(coop.ownTownPortalFieldPoint()).toBeNull();
+    expect(coop.portalHits().filter((entry: any) => entry.tone === "town")).toHaveSize(0);
     expect(component.townPortalTomeScrolls(tome)).toBe(1);
     expect(component.floatingTexts.some((entry: any) => entry.text === "THE PORTAL CLOSES BEHIND YOU")).toBeTrue();
+  });
+
+  it("keeps a hero to one town portal: a second cast closes the first", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor
+    component.playerX = 420;
+    component.playerY = 380;
+    const coop = component as any;
+    coop.inventory = [{ id: "t", name: "Tome of Town Portal", rarity: "normal", slot: "charm", desc: "", tomeScrolls: 3 } as any];
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "settlePlayerOnCampaignWorld");
+    spyOn(coop, "announceZoneEntry");
+    spyOn(coop, "movePlayerToWorld");
+    const world = spyOn(coop, "playerWorldPosition").and.returnValue({ x: 3020, y: 3060 });
+
+    expect(coop.activateOwnedSkill("Town Portal")).toBeTrue();
+    const first = coop.townPortalOrigin;
+    // In town the trip has one mouth, standing where the pad is.
+    component.currentAreaIndex = 0;
+    coop.updateTownPortalTrip();
+    expect(coop.townPortalMouths).toHaveSize(1);
+
+    // Out in the field again, a second scroll replaces the first door and its
+    // town mouth: the hero never holds two portals at once.
+    component.currentAreaIndex = 1;
+    component.playerX = 460;
+    component.playerY = 400;
+    world.and.returnValue({ x: 3100, y: 3120 });
+    expect(coop.activateOwnedSkill("Town Portal")).toBeTrue();
+    expect(coop.townPortalOrigin).not.toBe(first);
+    expect(coop.townPortalOrigin.worldX).toBe(3100);
+    expect(coop.townPortalOrigin.worldY).toBe(3120);
+
+    component.currentAreaIndex = 0;
+    coop.updateTownPortalTrip();
+    expect(coop.townPortalMouths).toHaveSize(1);
+    expect(coop.townPortalMouths[0].owner).toBe(coop.townPortalOrigin.owner);
+    expect(coop.townPortalMouths[0].destX).toBe(460);
+    expect(coop.townPortalMouths[0].destY).toBe(400);
+    // Only one slot is held: the first trip handed its own back.
+    expect(coop.townPortalSlotHolders.filter(Boolean)).toHaveSize(1);
   });
 
   it("lets any hero take a portal raised by someone else", () => {
@@ -25800,7 +25990,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.townPortalOrigin.name = "Charsi";
     component.currentAreaIndex = 0;
     coop.updateTownPortalTrip();
-    expect(coop.townReturnOpen).toBeTrue();
+    expect(coop.townPortalMouths).toHaveSize(1);
     expect(coop.townPortalMouths[0].name).toBe("Charsi");
     expect(coop.portalHits()[0].name).toBe("Charsi's Portal");
 
@@ -25812,6 +26002,90 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.townPortalOrigin).not.toBeNull();
     expect(coop.townPortalOrigin.owner).toBe("999:someone-else");
     expect(component.floatingTexts.some((entry: any) => entry.text === "YOU STEP THROUGH CHARSI'S PORTAL")).toBeTrue();
+  });
+
+  it("publishes the portal this hero raises so the rest of the act sees it", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor
+    component.playerX = 420;
+    component.playerY = 380;
+    const coop = component as any;
+    coop.inventory = [{ id: "t", name: "Tome of Town Portal", rarity: "normal", slot: "charm", desc: "", tomeScrolls: 1 } as any];
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 1234, y: 567 });
+    const send = spyOn(coop.coopService, "syncPortal");
+
+    expect(coop.activateOwnedSkill("Town Portal")).toBeTrue();
+    // The act is told where the door stands in world coordinates, not in this window.
+    const raised = send.calls.mostRecent().args;
+    expect(raised[0]).toBe(1);
+    expect(raised[1]).toEqual(jasmine.objectContaining({ act: 1, areaIndex: 1, x: 1234, y: 567 }));
+
+    // Closing it takes the door away for everyone else too.
+    coop.clearTownPortalTrip();
+    expect(send.calls.mostRecent().args[1]).toBeNull();
+  });
+
+  it("shows another hero's field portal under their name and lets this hero take it", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    spyOn(coop, "draw");
+
+    coop.applyCoopPortals(1, [
+      { owner: "other-1", name: "Charsi", act: 1, areaIndex: 1, x: 900, y: 700 },
+    ]);
+
+    const hit = coop.portalHits().find((entry: any) => entry.name === "Charsi's Portal");
+    expect(hit).withContext("the neighbour's door is on the floor").toBeTruthy();
+    expect(hit.tone).toBe("town");
+    expect(hit.owner).toBe("coop:other-1");
+
+    // A portal raised elsewhere in the act does not stand in this area.
+    coop.applyCoopPortals(1, [
+      { owner: "other-2", name: "Deckard Cain", act: 1, areaIndex: 2, x: 900, y: 700 },
+    ]);
+    expect(coop.coopPortalFieldPoint(coop.coopPortals.get("other-2"))).toBeNull();
+  });
+
+  it("puts another hero's portal on the town pad and lands the hero at its field spot", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 0; // Rogue Encampment
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "settlePlayerOnCampaignWorld");
+    spyOn(coop, "announceZoneEntry");
+
+    coop.applyCoopPortals(1, [
+      { owner: "other-1", name: "Charsi", act: 1, areaIndex: 1, x: 3020, y: 3060 },
+    ]);
+
+    const mouth = coop.townPortalMouths.find((entry: any) => entry.owner === "coop:other-1");
+    expect(mouth).withContext("the mouth stands on the town pad").toBeTruthy();
+    expect(mouth.name).toBe("Charsi");
+    expect(coop.portalHits().some((entry: any) => entry.name === "Charsi's Portal")).toBeTrue();
+
+    // Taking it lands the hero where the door stands in the field, not at the pad.
+    coop.useTownPortalReturn(mouth);
+    expect(component.currentAreaIndex).toBe(1);
+    expect(coop.pendingPortalLanding).toEqual({ x: 3020, y: 3060 });
+    expect(coop.townPortalMouths).toHaveSize(1);
+    expect(component.floatingTexts.some((entry: any) => entry.text === "YOU STEP THROUGH CHARSI'S PORTAL")).toBeTrue();
+
+    // Stepping out of the town takes the mouth with it: the door stays in the field.
+    component.currentAreaIndex = 1;
+    coop.syncCoopPortalMouths();
+    expect(coop.townPortalMouths).toHaveSize(0);
   });
 
   it("ends the trip when the hero walks away from the portal's area", () => {
@@ -25829,7 +26103,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(coop.townPortalOrigin).toBeNull();
     expect(coop.townPortalOpen).toBeFalse();
-    expect(coop.townReturnOpen).toBeFalse();
+    expect(coop.townPortalMouths).toHaveSize(0);
   });
 
   it("raises the town portal from the touch button with no monster to aim at", () => {
@@ -30687,14 +30961,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.townPortalMouths).toHaveSize(1);
     expect(coop.townPortalMouths[0].destX).toBe(400);
     expect(coop.townPortalMouths[0].destY).toBe(420);
-    expect(coop.townReturnX).toBe(first.x);
-    expect(coop.townReturnY).toBe(first.y);
+    expect(coop.townPortalMouths[0].x).toBe(first.x);
+    expect(coop.townPortalMouths[0].y).toBe(first.y);
   });
 
   it("stands the town portal pad on the spot the town map spawns a hero", () => {
     const coop = component as any;
     coop.playerX = 250;
     coop.playerY = 250;
+    spyOnProperty(coop, "currentArea", "get").and.returnValue({ name: "Harrogath" } as any);
     spyOn(coop, "currentWorldEntry").and.returnValue({ slug: "a2-lut-gholein" });
     coop.campaignWorlds.set("a2-lut-gholein", { layout: { spawn: { x: 6560, y: 2416 } } });
     spyOn(coop, "playerWorldPosition").and.returnValue({ x: 800, y: 1300 });
@@ -30705,6 +30980,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(coop.townPortalZonePoint()).toEqual({ x: 350, y: 350 });
     expect(image).toHaveBeenCalledWith(6560, 2416);
+  });
+
+  it("stands Acts I and II's portals on the fixed pad each of their maps paints", () => {
+    const coop = component as any;
+    coop.arenaW = 500;
+    coop.arenaH = 500;
+    const area = spyOnProperty(coop, "currentArea", "get");
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 800, y: 1300 });
+    const image = spyOn(coop, "campaignImagePointToWorld").and.returnValue({ x: 900, y: 1400 });
+
+    // The campfire clearing in the Rogue Encampment, and the pavers in front of
+    // Lut Gholein's balconied house: one pad per town, the same every visit.
+    area.and.returnValue({ name: "Rogue Encampment" } as any);
+    expect(coop.townPortalZonePoint()).toEqual({ x: 350, y: 350 });
+    expect(image).toHaveBeenCalledWith(4394, 2415);
+
+    area.and.returnValue({ name: "Lut Gholein" } as any);
+    expect(coop.townPortalZonePoint()).toEqual({ x: 350, y: 350 });
+    expect(image).toHaveBeenCalledWith(6598, 2009);
+  });
+
+  it("paints Kurast Docks' portal pad out on the dock, past the arena rim", () => {
+    const coop = component as any;
+    coop.arenaW = 500;
+    coop.arenaH = 500;
+    spyOnProperty(coop, "currentArea", "get").and.returnValue({ name: "Kurast Docks" } as any);
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 800, y: 1300 });
+    const image = spyOn(coop, "campaignImagePointToWorld").and.returnValue({ x: 900, y: 1400 });
+    spyOn(coop, "currentWaypointPoint").and.returnValue(null);
+    spyOn(coop, "townStashPoint").and.returnValue(null);
+    spyOn(coop, "currentHealerPoint").and.returnValue(null);
+    spyOn(coop, "portalSpawnClear").and.returnValue(true);
+    spyOn(coop, "campaignCollisionContext").and.returnValue(null);
+    coop.townPortalMouths = [];
+
+    expect(coop.townPortalZonePoint()).toEqual({ x: 350, y: 350 });
+    expect(image).toHaveBeenCalledWith(6000, 2700);
+    // The pad stands on the outward dock, so its mouths may sit past the rim.
+    expect(coop.townPortalSlotClear({ x: 900, y: 700 }, "1:hero")).toBeTrue();
   });
 
   it("takes the next slot when the reserved one's ground is blocked", () => {

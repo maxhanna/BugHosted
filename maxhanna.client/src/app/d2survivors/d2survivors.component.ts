@@ -17,7 +17,7 @@ import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUti
 import { Subscription } from "rxjs";
 import { D2LeaderboardEntry, D2LobbyMessage, D2SurvivorsService } from "../../services/d2survivors.service";
 import { User } from "../../services/datacontracts/user/user";
-import { CoopCastShot, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
+import { CoopCastShot, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
 import { UserEventService } from "../../services/user-event.service";
 import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
 import { D2_LOADING_SCREEN } from "./d2-loading-screen.generated";
@@ -1343,6 +1343,8 @@ const DRAW_CULL_MARGIN = 320;
 const BASE_LIGHT_RADIUS = 160;
 const LIGHT_RADIUS_PER_POINT = 5;
 const MAX_LIGHT_RADIUS = 560;
+/** Cloak of Shadows shuts out the far dark: the light reaches half as far. */
+const CLOAK_OF_SHADOWS_LIGHT_RADIUS_SCALE = 0.5;
 const GROUND_ITEM_TUMBLE_SECONDS = 0.75;
 const MOBILE_INVENTORY_LONG_PRESS_MS = 420;
 const MOBILE_INVENTORY_LONG_PRESS_TOLERANCE = 10;
@@ -1397,6 +1399,25 @@ const TOWN_PORTAL_SLOT_COUNT = TOWN_PORTAL_SLOT_COLUMNS * TOWN_PORTAL_SLOT_ROWS;
 const TOWN_PORTAL_SLOT_SPACING = 56;
 /** Ground kept around a mouth: waypoint stone, stash chest, healer, other mouths. */
 const TOWN_PORTAL_CLEARANCE = 44;
+/**
+ * How tall the scroll sits over its ground point, for the ALT label: its flippy
+ * frames are 161 tall, but the parchment rests in the bottom fourteen pixels,
+ * so a name hung off the frame floats a hundred pixels over the floor.
+ */
+const TOWN_PORTAL_SCROLL_LABEL_HEIGHT = 14;
+/**
+ * A town whose portal pad is painted on the ground instead of being taken from
+ * the cell its map spawns a hero on. Diablo II opens a town's portals in one
+ * fixed spot: the clearing south of the Rogue Encampment's fire, the pavers
+ * before Lut Gholein's balconied house, the lower dock the piers leave Kurast
+ * Docks by. Those are ground points on each town map, off the arrival cell the
+ * map spawns a hero on, so each pad is painted here instead.
+ */
+const TOWN_PORTAL_PAD_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
+  "Rogue Encampment": { x: 4394, y: 2415 },
+  "Lut Gholein": { x: 6598, y: 2009 },
+  "Kurast Docks": { x: 6000, y: 2700 },
+};
 /** The potion seller who keeps each act's town. */
 interface TownHealerConfig {
   readonly slug: string;
@@ -2791,6 +2812,9 @@ const MIND_BLAST_CONVERT_BY_RANK = [18, 21, 24, 26, 27, 28, 29, 30, 31, 32, 32, 
 const MIND_BLAST_STUN_BY_RANK = [2, 2.2, 2.4, 2.6, 2.8, 3, 3.2, 3.4, 3.6, 3.8, 4, 4.2, 4.4, 4.6, 4.8, 5, 5.2, 5.4, 5.6, 5.8];
 const VENOM_DAMAGE_BY_RANK = [70, 85, 100, 115, 130, 145, 160, 175, 195, 215, 235, 255, 275, 295, 315, 335, 360, 385, 410, 435];
 const VENOM_DURATION_BY_RANK = [120, 124, 128, 132, 136, 140, 144, 148, 152, 156, 160, 164, 168, 172, 176, 180, 184, 188, 192, 196];
+/** Venom's coat: the poison green its damage text uses, and the glow under it. */
+const VENOM_CLAW_TINT = 0x9be36b;
+const VENOM_CLAW_GLOW = 0x2f7a20;
 const PSYCHIC_DAMAGE_BY_RANK = [3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 13.5, 14.5, 16.5, 17.5, 19.5, 20.5, 22.5, 24.5, 26.5, 28.5, 30.5];
 const CYCLONE_ARMOR_AURA = {
   path: "assets/d2survivors/auras/cyclone-armor.png",
@@ -3622,9 +3646,6 @@ private minimapFog = new Map<string, Set<number>>();
   private townPortalSlotHolders: Array<string | null> = Array.from(
     { length: TOWN_PORTAL_SLOT_COUNT }, () => null,
   );
-  private townReturnOpen = false;
-  private townReturnX = 0;
-  private townReturnY = 0;
   private pendingPortalLanding: { x: number; y: number } | null = null;
   // The far end of the area, where walking on takes the hero to the next one.
   private areaExit: { x: number; y: number } | null = null;
@@ -10171,7 +10192,13 @@ maggotEggs: MaggotEgg[] = [];
   goldDrops: GoldDrop[] = [];
 itemDrops: ItemDrop[] = [];
 coopPlayers: CoopPlayerView[] = [];
-private coopPlayerTargets = new Map<string, { x: number; y: number }>();
+  private coopPlayerTargets = new Map<string, { x: number; y: number }>();
+  /** Other heroes' town portals in this act, keyed by their connection id. */
+  private coopPortals = new Map<string, CoopPortalView>();
+  /** The act whose portal channel this hero is listening to. */
+  private coopPortalAct = 0;
+  /** The act the open portal was published to, so closing sends the news there. */
+  private coopPortalPublishedAct = 0;
   private coopSubscription: Subscription | null = null;
 private coopZone: string | null = null;
 private coopIsHost = false;
@@ -11884,9 +11911,12 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
       return false;
     }
     const owner = this.townPortalOwnerKey();
-    // One portal per hero: raising a new one closes the old and frees its slot.
+    // One portal per hero: raising a new one closes the last one, town mouth and
+    // slot included, before this door is placed.
     if (this.townPortalOrigin) this.clearTownPortalTrip();
+    this.removeTownPortalMouth(owner);
     const slot = this.reserveTownPortalSlot(owner);
+    const world = this.playerWorldPosition();
     this.townPortalX = this.playerX;
     this.townPortalY = this.playerY;
     this.townPortalOpen = true;
@@ -11895,10 +11925,14 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
       areaIndex: this.currentAreaIndex,
       x: this.playerX,
       y: this.playerY,
+      worldX: world.x,
+      worldY: world.y,
       owner,
       name: this.getCharacterName(),
       slot,
     };
+    // Everyone else in the act sees the same blue door from now on.
+    this.publishCoopPortal();
     this.floatingTexts.push({
       x: this.playerX, y: this.playerY - 48,
       text: `${town.name.toUpperCase()} PORTAL OPENS · CLICK IT TO ENTER`,
@@ -11963,13 +11997,20 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
   private townPortalOwnerKey(): string {
     return `${this.accountUserId()}:${this.activeCharacterId ?? this.selectedClass}`;
   }
+  /** The mouth belonging to one trip, wherever this hero happens to stand. */
+  private townPortalMouthFor(owner: string): TownPortalMouth | null {
+    return this.townPortalMouths.find((mouth) => mouth.owner === owner) ?? null;
+  }
+  /** The mouth this hero's own portal stands on: the town end's only record. */
+  private ownTownPortalMouth(): TownPortalMouth | null {
+    return this.townPortalMouthFor(this.townPortalOwnerKey());
+  }
   /**
    * Stepping into a town mouth: back to the field spot it links to. Any hero may
    * take any mouth; only the hero who raised it closes it behind them.
    */
   private useTownPortalReturn(mouth?: TownPortalMouth): void {
-    const target = mouth
-      ?? this.townPortalMouths.find((entry) => entry.owner === this.townPortalOwnerKey());
+    const target = mouth ?? this.ownTownPortalMouth();
     if (!target) return;
     this.hoveredPortalTooltip = null;
     if (target.act !== this.currentAct) {
@@ -11983,7 +12024,11 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     const ownerName = this.townPortalOwnerName(target.owner);
     if (mine) this.clearTownPortalTrip();
     this.currentAreaIndex = target.areaIndex;
-    this.pendingPortalLanding = { x: target.destX, y: target.destY };
+    // Another hero's door publishes its field spot in world coordinates; that is
+    // where the hero steps out. Our own trip already keeps the spot it stood on.
+    this.pendingPortalLanding = target.worldX !== undefined && target.worldY !== undefined
+      ? { x: target.worldX, y: target.worldY }
+      : { x: target.destX, y: target.destY };
     this.campaignWaypointTravelPending = false;
     this.campaignWorldPendingCentre = true;
     this.switchCampaignWorld();
@@ -12005,9 +12050,10 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
       this.townPortalMouths = this.townPortalMouths.filter((mouth) => mouth.owner !== origin.owner);
     }
     this.townPortalOrigin = null;
-    this.townReturnOpen = false;
     this.pendingPortalLanding = null;
     this.townPortalOpen = false;
+    // The rest of the act hears the door close with it.
+    this.publishCoopPortal();
   }
   /**
    * Keeps the two mouths honest: the field door while the hero stands where it
@@ -12015,39 +12061,57 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
    */
   private updateTownPortalTrip(): void {
     const origin = this.townPortalOrigin;
-    if (!origin) {
-      this.townReturnOpen = false;
-      return;
-    }
+    if (!origin) return;
     if (this.currentArea?.safe) {
       if (origin.act !== this.currentAct) {
         this.clearTownPortalTrip();
         return;
       }
-      if (this.townReturnOpen) return;
-      this.placeTownPortalMouth(origin);
-      this.townReturnOpen = true;
+      // The mouth standing on the pad is the town end's only record; while it
+      // is there, there is nothing left to place.
+      if (!this.townPortalMouthFor(origin.owner)) this.placeTownPortalMouth(origin);
       return;
     }
-    this.townReturnOpen = false;
+    // The town mouth belongs to the town: out in the field it is not standing
+    // in this window, so it is gone until the hero walks back onto the pad.
+    this.removeTownPortalMouth(origin.owner);
     if (origin.act !== this.currentAct || this.currentAreaIndex !== origin.areaIndex) {
       // Left behind in another field: the trip ends with the door.
       this.clearTownPortalTrip();
       return;
     }
     this.townPortalOpen = true;
-    this.townPortalX = origin.x;
-    this.townPortalY = origin.y;
+    const field = this.ownTownPortalFieldPoint();
+    if (field) {
+      this.townPortalX = field.x;
+      this.townPortalY = field.y;
+    }
+  }
+  /**
+   * The field door's spot, read from the world coordinates the trip was raised
+   * at: an arena snapshot belongs to the window it was taken in and would ride
+   * the camera, so the door is placed fresh each frame, like a neighbour's.
+   */
+  private ownTownPortalFieldPoint(): { x: number; y: number } | null {
+    const origin = this.townPortalOrigin;
+    if (!origin) return null;
+    if (this.currentArea?.safe || origin.act !== this.currentAct || origin.areaIndex !== this.currentAreaIndex) {
+      return null;
+    }
+    return this.worldToArenaPoint(origin.worldX, origin.worldY);
   }
   /**
    * The town's portal pad. Diablo II opens a town's portals in one fixed spot:
    * the fire at the middle of the Rogue Encampment, the wall by the desert road
-   * in Lut Gholein, the docks the road leaves Kurast Docks from, and the
-   * courtyards the fortress and Harrogath put a hero in. Each of those is ground
+   * in Lut Gholein, the dock the piers leave Kurast Docks from, and the
+   * courtyards the fortress and Harrogath put a hero in. Most of those are ground
    * the town map already spawns the hero on, so the pad follows the map's own
-   * spawn instead of a coordinate written into the code.
+   * spawn; a town in TOWN_PORTAL_PAD_IMAGE_POINTS paints its pad itself.
    */
   private townPortalZonePoint(): { x: number; y: number } | null {
+    const painted = TOWN_PORTAL_PAD_IMAGE_POINTS[this.currentArea.name];
+    const paintedWorld = painted ? this.campaignImagePointToWorld(painted.x, painted.y) : null;
+    if (paintedWorld) return this.worldToArenaPoint(paintedWorld.x, paintedWorld.y);
     const entry = this.currentWorldEntry();
     const spawn = entry ? this.campaignWorlds.get(entry.slug)?.layout?.spawn : undefined;
     const world = spawn ? this.campaignImagePointToWorld(spawn.x, spawn.y) : null;
@@ -12077,7 +12141,11 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
    * of the pad so a wall or fence can never hide it from a click.
    */
   private townPortalSlotClear(point: { x: number; y: number }, owner: string): boolean {
-    if (point.x < 24 || point.y < 24 || point.x > this.arenaW - 24 || point.y > this.arenaH - 24) return false;
+    // A painted pad (Kurast Docks' outward dock) sits a walk away from the
+    // waypoint, so its mouths may stand past the arena's rim; the walk over is
+    // the point. Towns whose pad follows the arrival cell keep it in plain sight.
+    const painted = TOWN_PORTAL_PAD_IMAGE_POINTS[this.currentArea.name];
+    if (!painted && (point.x < 24 || point.y < 24 || point.x > this.arenaW - 24 || point.y > this.arenaH - 24)) return false;
     if (!this.portalSpawnClear(point.x, point.y)) return false;
     const neighbours: Array<{ x: number; y: number }> = [];
     for (const other of [this.currentWaypointPoint(), this.townStashPoint(), this.currentHealerPoint()]) {
@@ -12155,8 +12223,6 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
       this.townPortalSlotHolders[spot.slot] = origin.owner;
       origin.slot = spot.slot;
     }
-    origin.townX = spot.x;
-    origin.townY = spot.y;
     this.townPortalMouths = this.townPortalMouths.filter((mouth) => mouth.owner !== origin.owner);
     this.townPortalMouths.push({
       owner: origin.owner,
@@ -12169,8 +12235,6 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
       destX: origin.x,
       destY: origin.y,
     });
-    this.townReturnX = spot.x;
-    this.townReturnY = spot.y;
   }
   private townReturnPortalSpot(): { x: number; y: number } {
     const context = this.campaignWorldCollisionContext();
@@ -12317,10 +12381,11 @@ private portalArtBox(
     if (this.actPortalOpen) {
       hits.push({ x: this.actPortalX, y: this.actPortalY, tone: "act", name: "", art: D2_PORTAL_ART });
     }
-    if (this.townPortalOpen && this.townPortalOrigin) {
+    const ownTownPortal = this.ownTownPortalFieldPoint();
+    if (this.townPortalOpen && this.townPortalOrigin && ownTownPortal) {
       hits.push({
-        x: this.townPortalX,
-        y: this.townPortalY,
+        x: ownTownPortal.x,
+        y: ownTownPortal.y,
         tone: "town",
         owner: this.townPortalOrigin.owner,
         name: `${this.townPortalOwnerName(this.townPortalOrigin.owner)}'s Portal`,
@@ -12334,6 +12399,20 @@ private portalArtBox(
         tone: "town",
         owner: mouth.owner,
         name: `${this.townPortalOwnerName(mouth.owner)}'s Portal`,
+        art: D2_BLUE_PORTAL_ART,
+      });
+    }
+    // Neighbours' doors stand in the field while the trip is open, whoever's
+    // window they were raised in.
+    for (const portal of this.coopPortals.values()) {
+      const field = this.coopPortalFieldPoint(portal);
+      if (!field) continue;
+      hits.push({
+        x: field.x,
+        y: field.y,
+        tone: "town",
+        owner: `coop:${portal.owner}`,
+        name: `${portal.name}'s Portal`,
         art: D2_BLUE_PORTAL_ART,
       });
     }
@@ -12391,7 +12470,7 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
         ? this.townPortalMouths.find((entry) => entry.owner === owner)
         : this.townPortalMouths.find((entry) => entry.owner === this.townPortalOwnerKey());
       if (mouth) this.useTownPortalReturn(mouth);
-      else if (this.townReturnOpen) this.useTownPortalReturn();
+      else if (this.ownTownPortalMouth()) this.useTownPortalReturn();
       else this.travelToTown();
       return;
     }
@@ -12420,7 +12499,8 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     if (this.townPortalOpen && this.portalWithinReach(this.townPortalX, this.townPortalY)) {
       return { label: "ENTER PORTAL", aria: "Enter the blue portal back to town", tone: "town" };
     }
-    if (this.townReturnOpen && this.portalWithinReach(this.townReturnX, this.townReturnY)) {
+    const townMouth = this.ownTownPortalMouth();
+    if (townMouth && this.portalWithinReach(townMouth.x, townMouth.y)) {
       return { label: "ENTER PORTAL", aria: "Step back through the blue portal to where it was opened", tone: "town" };
     }
     const stone = this.currentWaypointPoint();
@@ -12467,7 +12547,7 @@ get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string
       add(drop, size.height, this.potionName(drop.kind));
     }
     for (const drop of this.townPortalScrolls) {
-      add(drop, D2_GROUND_ITEM_ANIMATIONS[TOWN_PORTAL_SCROLL_ART_KEY].height, "Scroll of Town Portal", "magic");
+      add(drop, TOWN_PORTAL_SCROLL_LABEL_HEIGHT, "Scroll of Town Portal", "magic");
     }
     for (const drop of this.goldDrops) {
       add(drop, D2_LOOT_ART_SIZE.gold.height, `${drop.amount.toLocaleString()} Gold`);
@@ -17326,6 +17406,7 @@ private runAssetUrls(classId: string): Set<string> {
       urls.add(ASSASSIN_AURA_ART["Blade Sentinel"].path);
       urls.add(ASSASSIN_AURA_ART["Fade"].path);
       urls.add(ASSASSIN_AURA_ART["Burst of Speed"].path);
+      urls.add(ASSASSIN_AURA_ART["Cloak of Shadows"].path);
       for (const orb of Object.values(CHARGE_ORB_ART)) urls.add(orb.path);
     }
     urls.add(D2_COMBAT_EFFECT_ART.stun.path);
@@ -17860,7 +17941,7 @@ private loadBladeSentinelAura(): void {
    * "fade" and "quickness": small rings the game paints under her feet.
    */
   private loadShadowDisciplineAuras(): void {
-    for (const skill of ["Fade", "Burst of Speed"]) {
+    for (const skill of ["Fade", "Burst of Speed", "Cloak of Shadows"]) {
       const art = ASSASSIN_AURA_ART[skill];
       if (!art) continue;
       const image = new Image();
@@ -23217,10 +23298,6 @@ private explodeBoneFetish(enemy: Enemy): void {
     if (this.townPortalOpen) {
       this.townPortalX += offsetX;
       this.townPortalY += offsetY;
-    }
-    if (this.townReturnOpen) {
-      this.townReturnX += offsetX;
-      this.townReturnY += offsetY;
     }
     for (const mouth of this.townPortalMouths) {
       mouth.x += offsetX;
@@ -31353,13 +31430,17 @@ private applyHeroBlock(frames: number): void {
     this.clearClickMoveCommands();
     this.cancelAttackAnimation();
   }
+  /** A claw in either hand is a claw in use: an Assassin may wear one off hand. */
+  private get wieldingClaw(): boolean {
+    return this.isClawWeapon(this.equipment.weapon) || this.isClawWeapon(this.equipment.shield);
+  }
   private get clawMasteryDamagePercent(): number {
-    if (this.selectedClass !== "assassin" || !this.isClawWeapon(this.equipment.weapon)) return 0;
+    if (this.selectedClass !== "assassin" || !this.wieldingClaw) return 0;
     const rank = this.skillLevels["Claw Mastery"] ?? 0;
     return rank > 0 ? CLAW_MASTERY_DAMAGE_BY_RANK[Math.min(19, rank - 1)] : 0;
   }
   private get clawMasteryCritChance(): number {
-    if (this.selectedClass !== "assassin" || !this.isClawWeapon(this.equipment.weapon)) return 0;
+    if (this.selectedClass !== "assassin" || !this.wieldingClaw) return 0;
     const rank = this.skillLevels["Claw Mastery"] ?? 0;
     return rank > 0 ? CLAW_MASTERY_CRIT_BY_RANK[Math.min(19, rank - 1)] : 0;
   }
@@ -32325,6 +32406,10 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     if (this.fadeRemaining > 0) {
       this.drawShadowDisciplineAura(ctx, "Fade", this.fadeRemaining, 0.55);
     }
+    // Cloak of Shadows keeps its own swirl of shadow on the ground under her.
+    if (this.cloakOfShadowsRemaining > 0) {
+      this.drawShadowDisciplineAura(ctx, "Cloak of Shadows", this.cloakOfShadowsRemaining, 0.8);
+    }
   }
   private drawShadowDisciplineAura(
     ctx: CanvasRenderingContext2D,
@@ -32375,6 +32460,51 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
         material.depthWrite = target >= 1;
         material.needsUpdate = true;
       }
+    });
+  }
+  /**
+   * Venom's other half: for as long as it runs, every claw in the assassin's
+   * hands wears the poison's green. The claw meshes are shared with the armoury
+   * and with other heroes, so a coated claw swaps in materials of its own for
+   * the dye and hands the originals back when the poison wears off.
+   */
+  private syncVenomClaws(): void {
+    const coated = this.runActive && this.venomRemaining > 0 && this.selectedClass === "assassin";
+    const isClaw = (item: D2InventoryItem | null): boolean => !!item && getEquipmentType(item) === "claw";
+    this.tintVenomClaw(this.equippedWeaponVisual, coated && isClaw(this.equipment.weapon));
+    this.tintVenomClaw(this.equippedOffhandWeaponVisual, coated && isClaw(this.equipment.shield));
+    this.tintVenomClaw(this.equippedShieldVisual, coated && isClaw(this.equipment.shield));
+  }
+  private tintVenomClaw(visual: THREE.Group | undefined, coated: boolean): void {
+    if (!visual) return;
+    visual.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const swapped = mesh.userData["d2sVenomClaw"] as
+        { originals: THREE.Material[]; copies: THREE.Material[] } | undefined;
+      if (!coated) {
+        if (!swapped) return;
+        mesh.material = Array.isArray(mesh.material) ? swapped.originals : swapped.originals[0];
+        mesh.userData["d2sVenomClaw"] = undefined;
+        for (const copy of swapped.copies) copy.dispose();
+        return;
+      }
+      if (swapped) return;
+      const many = Array.isArray(mesh.material);
+      const originals = many ? (mesh.material as THREE.Material[]) : [mesh.material as THREE.Material];
+      const copies = originals.map((material) => {
+        const copy = material.clone();
+        if (copy instanceof THREE.MeshStandardMaterial || copy instanceof THREE.MeshPhongMaterial
+          || copy instanceof THREE.MeshBasicMaterial) {
+          copy.color.set(VENOM_CLAW_TINT);
+        }
+        if (copy instanceof THREE.MeshStandardMaterial || copy instanceof THREE.MeshPhongMaterial) {
+          copy.emissive.set(VENOM_CLAW_GLOW);
+        }
+        return copy;
+      });
+      mesh.material = many ? copies : copies[0];
+      mesh.userData["d2sVenomClaw"] = { originals, copies };
     });
   }
   /**
@@ -34633,6 +34763,11 @@ private coopHeroState(): CoopPlayerState {
     this.coopSentShots.clear();
     this.coopZone = null;
     this.coopPlayers = [];
+    this.coopPortals.clear();
+    for (const mouth of [...this.townPortalMouths]) {
+      if (mouth.owner.startsWith("coop:")) this.releaseTownPortalSlot(mouth.owner);
+    }
+    this.townPortalMouths = this.townPortalMouths.filter((mouth) => !mouth.owner.startsWith("coop:"));
     this.coopAnnouncedMonsters.clear();
     this.coopAnnouncedLoot.clear();
     void this.coopService.leaveZone();
@@ -34687,6 +34822,7 @@ private coopHeroState(): CoopPlayerState {
         this.coopPlayerTargets.delete(event.connectionId);
         this.coopPlayers = this.coopPlayers.filter((other) => other.connectionId !== event.connectionId);
         this.removeRemoteSummons(event.connectionId);
+        this.removeCoopPortal(event.connectionId);
         break;
       case "host":
         this.coopIsHost = this.coopService.isHost;
@@ -34739,6 +34875,16 @@ private coopHeroState(): CoopPlayerState {
       case "castShots":
         this.coopApplyCastShots(event.shots);
         break;
+      case "portals":
+        this.applyCoopPortals(event.act, event.portals);
+        // The roster arrives when this hero starts listening to the act, so this
+        // is also the moment to tell everyone which portal this hero has open.
+        this.publishCoopPortal();
+        break;
+      case "portalSynced":
+        if (event.portal) this.setCoopPortal(event.owner, event.portal);
+        else this.removeCoopPortal(event.owner);
+        break;
     }
   }
   private updateCoop(dt: number): void {
@@ -34755,6 +34901,7 @@ private coopHeroState(): CoopPlayerState {
     const now = Date.now();
     this.coopPlayers = this.coopPlayers.filter((player) => now - player.seenAt < 6000);
     this.syncRemoteHeroes();
+    this.syncCoopPortals();
     if (!this.coopIsHost && this.coopZone && this.coopService.currentZone === this.coopZone) {
       this.coopDropLocalMonsters();
     }
@@ -34782,6 +34929,127 @@ private coopReconcileRoster(dt: number): void {
 private coopDropLocalMonsters(): void {
     if (!this.enemies.some((enemy) => !enemy.summonType && enemy.coopId === undefined)) return;
     this.enemies = this.enemies.filter((enemy) => !!enemy.summonType || enemy.coopId !== undefined);
+  }
+  /**
+   * Neighbours' town portals ride their own act channel rather than the zone's
+   * presence: a door raised in the field must stay visible while its owner is
+   * in town, and its town mouth must stand on the pad for heroes who walk in.
+   */
+  private syncCoopPortals(): void {
+    if (this.coopPortalAct !== this.currentAct) {
+      this.coopPortalAct = this.currentAct;
+      this.coopPortals.clear();
+      for (const mouth of [...this.townPortalMouths]) {
+        if (mouth.owner.startsWith("coop:")) this.releaseTownPortalSlot(mouth.owner);
+      }
+      this.townPortalMouths = this.townPortalMouths.filter((mouth) => !mouth.owner.startsWith("coop:"));
+      void this.coopService.watchPortals(this.currentAct);
+    }
+    this.syncCoopPortalMouths();
+  }
+  /** The act's roster, handed over when this hero starts listening to it. */
+  private applyCoopPortals(act: number, portals: CoopPortalState[]): void {
+    if (act !== this.currentAct) return;
+    this.coopPortals.clear();
+    for (const portal of portals ?? []) {
+      if (!portal) continue;
+      this.setCoopPortal(portal.owner, portal);
+    }
+  }
+  private setCoopPortal(owner: string, portal: CoopPortalState): void {
+    if (portal.act !== this.currentAct) return;
+    if (owner === this.coopService.selfConnectionId) return;
+    this.coopPortals.set(owner, {
+      owner,
+      name: portal.name,
+      act: portal.act,
+      areaIndex: portal.areaIndex,
+      worldX: portal.x,
+      worldY: portal.y,
+    });
+    this.syncCoopPortalMouths();
+  }
+  private removeCoopPortal(owner: string): void {
+    if (!this.coopPortals.delete(owner)) return;
+    this.removeTownPortalMouth(`coop:${owner}`);
+  }
+  /**
+   * The town pad, for a portal another hero raised: the mouth stands here while
+   * this hero is in the field area's town, and it is taken like any other.
+   */
+  private syncCoopPortalMouths(): void {
+    const inTown = !!this.currentArea?.safe;
+    for (const portal of this.coopPortals.values()) {
+      const owner = `coop:${portal.owner}`;
+      // In town the mouth belongs to this act's pad, whatever field area the
+      // trip leads back to; the field index is only where it lands.
+      const belongs = inTown && portal.act === this.currentAct;
+      const mouth = this.townPortalMouths.find((entry) => entry.owner === owner);
+      if (!belongs) {
+        if (mouth) this.removeTownPortalMouth(owner);
+        continue;
+      }
+      if (mouth) {
+        mouth.name = portal.name;
+        mouth.worldX = portal.worldX;
+        mouth.worldY = portal.worldY;
+        continue;
+      }
+      this.placeCoopPortalMouth(owner, portal);
+    }
+    // A mouth whose hero's portal is gone must not linger on the pad.
+    for (const mouth of [...this.townPortalMouths]) {
+      if (!mouth.owner.startsWith("coop:")) continue;
+      if (this.coopPortals.has(mouth.owner.slice(5))) continue;
+      this.removeTownPortalMouth(mouth.owner);
+    }
+  }
+  private placeCoopPortalMouth(owner: string, portal: CoopPortalView): void {
+    const spot = this.townPortalMouthSpot({ owner, slot: this.reserveTownPortalSlot(owner) });
+    this.releaseTownPortalSlot(owner);
+    if (spot.slot >= 0) this.townPortalSlotHolders[spot.slot] = owner;
+    this.townPortalMouths = this.townPortalMouths.filter((mouth) => mouth.owner !== owner);
+    this.townPortalMouths.push({
+      owner,
+      name: portal.name,
+      slot: spot.slot,
+      x: spot.x,
+      y: spot.y,
+      act: portal.act,
+      areaIndex: portal.areaIndex,
+      destX: spot.x,
+      destY: spot.y,
+      worldX: portal.worldX,
+      worldY: portal.worldY,
+    });
+  }
+  /** Takes one mouth off the pad, whichever hero it belonged to. */
+  private removeTownPortalMouth(owner: string): void {
+    if (!this.townPortalMouths.some((mouth) => mouth.owner === owner)) return;
+    this.townPortalMouths = this.townPortalMouths.filter((mouth) => mouth.owner !== owner);
+    this.releaseTownPortalSlot(owner);
+  }
+  /** Tells the act which portal this hero has standing; null closes it there too. */
+  private publishCoopPortal(): void {
+    const origin = this.townPortalOrigin;
+    const act = origin ? origin.act : this.coopPortalPublishedAct;
+    if (!act) return;
+    this.coopPortalPublishedAct = origin ? origin.act : 0;
+    this.coopService.syncPortal(act, origin ? {
+      owner: "",
+      name: origin.name,
+      act: origin.act,
+      areaIndex: origin.areaIndex,
+      x: origin.worldX,
+      y: origin.worldY,
+    } : null);
+  }
+  /** Where a neighbour's field door stands in this window, if it belongs here. */
+  private coopPortalFieldPoint(portal: CoopPortalView): { x: number; y: number } | null {
+    if (this.currentArea?.safe || portal.act !== this.currentAct || portal.areaIndex !== this.currentAreaIndex) {
+      return null;
+    }
+    return this.worldToArenaPoint(portal.worldX, portal.worldY);
   }
 private coopNextMonsterIdForSpawn(): number {
     for (const enemy of this.enemies) {
@@ -36262,16 +36530,41 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       const point = this.projectArenaPoint(this.areaExit.x, this.areaExit.y);
       drawOrder.push({ depth: point.y, order: 0.3, draw: () => this.drawAreaExit(ctx) });
     }
-    if (this.townPortalOpen) {
-      const point = this.projectArenaPoint(this.townPortalX, this.townPortalY);
-      drawOrder.push({ depth: point.y, order: 0.4, draw: () => this.drawTownPortal(ctx) });
+    const ownTownPortal = this.ownTownPortalFieldPoint();
+    if (this.townPortalOpen && ownTownPortal) {
+      const point = this.projectArenaPoint(ownTownPortal.x, ownTownPortal.y);
+      drawOrder.push({
+        depth: point.y,
+        order: 0.4,
+        draw: () => this.drawTownReturnPortal(ctx, ownTownPortal.x, ownTownPortal.y),
+      });
+    }
+    for (const portal of this.coopPortals.values()) {
+      const field = this.coopPortalFieldPoint(portal);
+      if (!field) continue;
+      const point = this.projectArenaPoint(field.x, field.y);
+      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
+      drawOrder.push({
+        depth: point.y,
+        order: 0.4,
+        draw: () => {
+          this.drawTownReturnPortal(ctx, field.x, field.y);
+          // Every neighbour's door wears the name of whoever raised it.
+          this.drawPortalOwnerName(ctx, field.x, field.y, portal.name);
+        },
+      });
     }
     for (const mouth of this.townPortalMouths) {
       const point = this.projectArenaPoint(mouth.x, mouth.y);
       drawOrder.push({
         depth: point.y,
         order: 0.4,
-        draw: () => this.drawTownReturnPortal(ctx, mouth.x, mouth.y),
+        draw: () => {
+          this.drawTownReturnPortal(ctx, mouth.x, mouth.y);
+          if (mouth.owner.startsWith("coop:")) {
+            this.drawPortalOwnerName(ctx, mouth.x, mouth.y, mouth.name ?? "");
+          }
+        },
       });
     }
     for (const effect of this.meleeTrailEffects) {
@@ -36309,8 +36602,20 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     }
   }
 private darknessLayer?: HTMLCanvasElement;
+/**
+   * How far the player's own light reaches, in arena pixels. Cloak of Shadows
+   * shortens it while the shroud holds, so the far dark closes in on her.
+   */
+  private lightRadiusPixels(scale: number): number {
+    const radius = Math.min(MAX_LIGHT_RADIUS, BASE_LIGHT_RADIUS + this.equippedLightRadius * LIGHT_RADIUS_PER_POINT);
+    const cloaked = this.runActive && this.cloakOfShadowsRemaining > 0;
+    return radius * (cloaked ? CLOAK_OF_SHADOWS_LIGHT_RADIUS_SCALE : 1) * scale;
+  }
 private drawAreaDarkness(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
-    if (!this.runActive || !this.currentArea.dark) return;
+    // Cloak of Shadows is the assassin's own darkness: it shrouds even a lit
+    // area, and only the caster sees how little of it she can see through.
+    const cloaked = this.runActive && this.cloakOfShadowsRemaining > 0;
+    if (!this.runActive || (!this.currentArea.dark && !cloaked)) return;
     const layer = (this.darknessLayer ??= document.createElement("canvas"));
     if (layer.width !== canvas.width) layer.width = canvas.width;
     if (layer.height !== canvas.height) layer.height = canvas.height;
@@ -36318,8 +36623,7 @@ private drawAreaDarkness(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElemen
     if (!layerCtx) return;
     layerCtx.clearRect(0, 0, layer.width, layer.height);
     const point = this.projectArenaPoint(this.playerX, this.playerY);
-    const radius = Math.min(MAX_LIGHT_RADIUS, BASE_LIGHT_RADIUS + this.equippedLightRadius * LIGHT_RADIUS_PER_POINT)
-      * this.worldZoom * this.projectionDpr;
+    const radius = this.lightRadiusPixels(this.worldZoom * this.projectionDpr);
     const darkness = layerCtx.createRadialGradient(point.x, point.y, radius * 0.2, point.x, point.y, radius);
     darkness.addColorStop(0, "rgba(0, 0, 0, 0)");
     darkness.addColorStop(0.5, "rgba(3, 5, 9, 0.12)");
@@ -36370,15 +36674,25 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
   private drawActPortal(ctx: CanvasRenderingContext2D): void {
     this.drawPortal(ctx, this.actPortalX, this.actPortalY, D2_PORTAL_ART);
   }
-  private drawTownPortal(ctx: CanvasRenderingContext2D): void {
-    this.drawPortal(ctx, this.townPortalX, this.townPortalY, D2_BLUE_PORTAL_ART);
-  }
-  private drawTownReturnPortal(
-    ctx: CanvasRenderingContext2D,
-    x = this.townReturnX,
-    y = this.townReturnY,
-  ): void {
+  private drawTownReturnPortal(ctx: CanvasRenderingContext2D, x: number, y: number): void {
     this.drawPortal(ctx, x, y, D2_BLUE_PORTAL_ART);
+  }
+  /** The raising hero's name under a neighbour's door, so the floor says whose it is. */
+  private drawPortalOwnerName(ctx: CanvasRenderingContext2D, x: number, y: number, name: string): void {
+    if (!name) return;
+    const ground = this.projectArenaPoint(x, y);
+    const scale = this.worldZoom;
+    ctx.save();
+    ctx.font = "600 10px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const width = ctx.measureText(name).width + 10;
+    const top = ground.y + 4 * scale;
+    ctx.fillStyle = "rgba(5, 10, 16, 0.62)";
+    ctx.fillRect(ground.x - width / 2, top, width, 13);
+    ctx.fillStyle = "#9ad4ff";
+    ctx.fillText(name, ground.x, top + 1.5);
+    ctx.restore();
   }
   private drawPortal(ctx: CanvasRenderingContext2D, x: number, y: number, art: PortalArt): void {
     const ground = this.projectArenaPoint(x, y);
@@ -37545,6 +37859,7 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
       return;
     }
     this.syncFadeOpacity();
+    this.syncVenomClaws();
     if (this.characterModel) {
       this.animatePlayerModel(this.playerAnimationDelta);
       const anchor = this.characterScenePoint(this.playerX, this.playerY);
@@ -40899,8 +41214,18 @@ energyShieldHits?: number;
 energyShieldHitDirection?: number;
 /** This client's countdown for that flash, kept locally. */
 energyShieldHitRemaining?: number;
-look?: string;
+  look?: string;
 seenAt: number;
+}
+/** Another hero's town portal, kept in this window's own coordinates. */
+interface CoopPortalView {
+  owner: string;
+  name: string;
+  act: number;
+  areaIndex: number;
+  /** The field door's spot in the field area's world coordinates. */
+  worldX: number;
+  worldY: number;
 }
 interface RemoteHero {
   connectionId: string;
@@ -40954,6 +41279,9 @@ interface TownPortalMouth {
   areaIndex: number;
   destX: number;
   destY: number;
+  /** For another hero's mouth: the field door's world spot, so taking it lands there. */
+  worldX?: number;
+  worldY?: number;
 }
 /** The field end of a trip: where it was raised and the town slot reserved for it. */
 interface TownPortalTrip {
@@ -40961,12 +41289,13 @@ interface TownPortalTrip {
   areaIndex: number;
   x: number;
   y: number;
+  /** The door's spot in the field area's world coordinates, shared with neighbours. */
+  worldX: number;
+  worldY: number;
   owner: string;
   /** The raising hero's character name, so the label survives a trip. */
   name: string;
   slot: number;
-  townX?: number;
-  townY?: number;
 }
 /** A portal frame standing on the floor, with the hero whose portal it is. */
 interface PortalHit {
