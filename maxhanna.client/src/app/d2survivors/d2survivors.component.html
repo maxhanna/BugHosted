@@ -260,16 +260,26 @@
           </div>
           <div class="d2s-shop-columns">
             <section class="d2s-shop-section" aria-labelledby="d2s-shop-stock-title">
-              <div class="d2s-shop-stock">
-                <article class="d2s-shop-offer" *ngFor="let offer of gheedsShopItems; trackBy: trackShopOffer"
-                  (mouseenter)="onShopItemHover(offer.item, $event)"
-                  (mousemove)="onItemPreviewMove($event)"
-                  (mouseleave)="onItemPreviewLeave()">
-                  <span class="d2s-shop-offer-icon" aria-hidden="true"><img class="d2s-shop-offer-art" [src]="inventoryItemImage(offer.item)" alt="" /></span>
-                  <div><strong>{{ offer.name }}</strong><small>{{ offer.desc }}</small><span>{{ shopOfferStatText(offer.item) }}</span></div>
-                  <button type="button" [disabled]="sanctuaryGold < offer.cost" (click)="buyGheedsItem(offer)">✦ {{ offer.cost }}</button>
-                </article>
+              <div class="d2s-stock-scroll">
+                <div class="d2s-stock-grid" role="grid" aria-label="Gheed's stock" [style.--stock-columns]="shopStockColumns">
+                  <button type="button" class="d2s-stock-cell" *ngFor="let cell of gheedsStockCells; trackBy: trackStockCell"
+                    role="gridcell"
+                    [class.selected]="selectedGheedsOffer === cell.offer"
+                    [ngStyle]="shopStockStyle(cell)"
+                    [attr.aria-label]="cell.offer.name + ', ' + cell.offer.cost + ' gold'"
+                    (click)="selectGheedsOffer(cell.offer)"
+                    (mouseenter)="cell.item && onShopItemHover(cell.item, $event)"
+                    (mousemove)="onItemPreviewMove($event)"
+                    (mouseleave)="onItemPreviewLeave()">
+                    <img *ngIf="cell.item as ware" class="d2s-inv-art" [src]="inventoryItemImage(ware)" alt="" draggable="false" />
+                  </button>
+                </div>
               </div>
+              <div class="d2s-stock-buybar" *ngIf="selectedGheedsOffer as offer">
+                <div><strong>{{ offer.name }}</strong><small>{{ shopOfferStatText(offer.item) }}</small></div>
+                <button type="button" [disabled]="sanctuaryGold < offer.cost" (click)="buyGheedsItem(offer)">✦ {{ offer.cost }}</button>
+              </div>
+              <p class="d2s-stock-hint" *ngIf="!selectedGheedsOffer">Click a ware to see its price, then buy it.</p>
             <section class="d2s-shop-quest" aria-labelledby="d2s-shop-socket-title">
               <div class="d2s-shop-section-heading"><h2 id="d2s-shop-socket-title">Quest rewards</h2><small>{{ questRewardMode ? 'CLICK AN ITEM' : 'IMBUE · SOCKET' }}</small></div>
               <div class="d2s-shop-quest-tools">
@@ -287,16 +297,19 @@
             </section>
               <div class="d2s-shop-stash" *ngIf="sanctuaryStash.length">
                 <div class="d2s-shop-section-heading"><h2 id="d2s-shop-stash-title">Stash</h2><small>{{ sanctuaryStash.length }} ITEMS · COLLECT INTO THE PACK</small></div>
-                <div class="d2s-shop-stash-list">
-                  <button type="button" class="d2s-shop-stash-item" *ngFor="let item of sanctuaryStash; trackBy: trackPackSlotItem"
-                    (click)="takeItemFromSanctuaryStash(item)"
-                    (mouseenter)="onShopItemHover(item, $event)"
-                    (mousemove)="onItemPreviewMove($event)"
-                    (mouseleave)="onItemPreviewLeave()">
-                    <img [src]="inventoryItemImage(item)" alt="" />
-                    <span>{{ item.name }}</span>
-                    <small>Collect</small>
-                  </button>
+                <div class="d2s-stock-scroll">
+                  <div class="d2s-stock-grid" role="grid" aria-label="Stashed items" [style.--stock-columns]="sanctuaryStashColumns">
+                    <button type="button" class="d2s-stock-cell" *ngFor="let cell of sanctuaryStashCells; trackBy: trackStockCell"
+                      role="gridcell"
+                      [ngStyle]="shopStockStyle(cell)"
+                      [attr.aria-label]="'Collect ' + cell.offer.name"
+                      (click)="takeItemFromSanctuaryStash(cell.offer)"
+                      (mouseenter)="onShopItemHover(cell.offer, $event)"
+                      (mousemove)="onItemPreviewMove($event)"
+                      (mouseleave)="onItemPreviewLeave()">
+                      <img class="d2s-inv-art" [src]="inventoryItemImage(cell.offer)" alt="" draggable="false" />
+                    </button>
+                  </div>
                 </div>
               </div>
             </section>
@@ -715,15 +728,25 @@
           <h3 class="d2s-inventory-heading">{{ townHealerName }}</h3>
           <p class="d2s-healer-shop-kicker">Potions &amp; wares</p>
           <p class="d2s-inventory-gold"><span aria-hidden="true">✦</span> {{ playerGold | number:'1.0-0' }} <small>GOLD</small></p>
-          <div class="d2s-healer-shop-offers">
-            <article class="d2s-healer-offer" *ngFor="let offer of healerStock; trackBy: trackHealerOffer">
-              <span class="d2s-healer-offer-icon" aria-hidden="true"><img [src]="healerOfferImage(offer)" alt="" /></span>
-              <span class="d2s-healer-offer-name">{{ offer.name }}<small>{{ offer.price }} gold</small></span>
-              <button type="button" class="d2s-healer-offer-buy" (click)="buyHealerOffer(offer)"
-                [disabled]="playerGold < offer.price" [attr.aria-label]="'Buy ' + offer.name + ' for ' + offer.price + ' gold'">Buy</button>
-            </article>
+          <div class="d2s-stock-scroll">
+            <div class="d2s-stock-grid" role="grid" aria-label="Merchant wares" [style.--stock-columns]="shopStockColumns">
+              <button type="button" class="d2s-stock-cell" *ngFor="let cell of healerStockCells; trackBy: trackStockCell"
+                role="gridcell"
+                [class.selected]="selectedHealerOffer === cell.offer"
+                [ngStyle]="shopStockStyle(cell)"
+                [attr.aria-label]="cell.offer.name + ', ' + cell.offer.price + ' gold'"
+                (click)="selectHealerOffer(cell.offer)"
+                (mouseenter)="onHealerOfferHover(cell.offer, $event)">
+                <img class="d2s-inv-art" [src]="healerOfferImage(cell.offer)" alt="" draggable="false" />
+              </button>
+            </div>
           </div>
           <p class="d2s-healer-shop-empty" *ngIf="!healerStock.length">Sold out.</p>
+          <div class="d2s-stock-buybar" *ngIf="selectedHealerOffer as offer">
+            <div><strong>{{ offer.name }}</strong><small>{{ offer.price }} gold</small></div>
+            <button type="button" (click)="buyHealerOffer(offer)" [disabled]="playerGold < offer.price">Buy</button>
+          </div>
+          <p class="d2s-stock-hint" *ngIf="!selectedHealerOffer && healerStock.length">Click a ware to see its price, then buy it.</p>
           <p class="d2s-healer-shop-message" role="status">{{ healerMessage }}</p>
           <p class="d2s-healer-shop-hint">Sell from your pack on the right: click an item, then Sell.</p>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeHealerShop()">Leave</button>
@@ -731,31 +754,41 @@
         <!-- The town chest takes the sheet's place while it is open: the stash
              on the left, the pack and the paperdoll on the right. -->
         <section class="d2s-stash" *ngIf="!shop && !healerShopOpen && stashChestOpen" aria-label="Personal stash">
-          <h3 class="d2s-inventory-heading">Stash</h3>
-          <p class="d2s-stash-kicker">{{ stashUsed }} / {{ stashSlotCount }} pockets &middot; yours alone</p>
+          <header class="d2s-stash-heading">
+            <h3 class="d2s-inventory-heading">Stash</h3>
+            <p class="d2s-stash-kicker">{{ stashUsed }} items &middot; {{ stashSlotCount }} cells &middot; shared by every hero on this account</p>
+          </header>
           <div class="d2s-stash-grid" role="grid" [attr.aria-label]="stashColumns + ' by ' + stashRows + ' personal stash'"
+            [style.--stash-columns]="stashColumns" [style.--stash-rows]="stashRows"
             (mousedown)="onInventoryMouseDown($event)" (selectstart)="$event.preventDefault()">
             <div
-              *ngFor="let pocket of stashPockets; trackBy: trackStashPocket"
-              class="d2s-stash-slot"
+              *ngFor="let cell of stashPockets; trackBy: trackStashPocket"
+              class="d2s-stash-cell d2s-inv-slot"
               role="gridcell"
-              [attr.data-stash-slot]="pocket.slotIndex"
-              [attr.title]="pocket.item?.name || null"
-              [attr.aria-label]="pocket.item ? pocket.item.name + ', ' + pocket.item.rarity : 'Empty stash pocket'"
-              [draggable]="!!pocket.item"
-              [class.filled]="!!pocket.item"
-              [class.rare]="pocket.item?.rarity === 'rare'"
-              [class.unique]="pocket.item?.rarity === 'unique'"
-              [class.set]="pocket.item?.rarity === 'set'"
-              [class.magic]="pocket.item?.rarity === 'magic'"
-              (dragstart)="startStashDrag(pocket.slotIndex, $event)"
-              (dragover)="onStashDragOver(pocket.slotIndex, $event)"
-              (drop)="onStashDrop(pocket.slotIndex, $event)"
-              (dragend)="onInventoryDragEnd()">
-              <img *ngIf="pocket.item as stashItem" class="d2s-stash-art" [src]="inventoryItemImage(stashItem)" alt="" draggable="false" />
+              [attr.data-stash-slot]="cell.slotIndex"
+              [attr.title]="cell.item?.name || null"
+              [attr.aria-label]="cell.item ? cell.item.name + ', ' + cell.item.rarity : 'Empty stash cell'"
+              [draggable]="!!cell.item"
+              [class.filled]="!!cell.item"
+              [class.empty]="!cell.item"
+              [class.rare]="cell.item?.rarity === 'rare'"
+              [class.unique]="cell.item?.rarity === 'unique'"
+              [class.set]="cell.item?.rarity === 'set'"
+              [class.magic]="cell.item?.rarity === 'magic'"
+              [class.normal]="cell.item?.rarity === 'normal'"
+              [ngStyle]="stashGridStyle(cell)"
+              (dragstart)="startStashDrag(cell.slotIndex, $event)"
+              (dragover)="onStashDragOver(cell.slotIndex, $event)"
+              (drop)="onStashDrop(cell.slotIndex, $event)"
+              (dragend)="onInventoryDragEnd()"
+              (click)="selectStashItem(cell.item ?? null, $event)"
+              (mouseenter)="cell.item && onShopItemHover(cell.item, $event)"
+              (mousemove)="onItemPreviewMove($event)"
+              (mouseleave)="onItemPreviewLeave()">
+              <img *ngIf="cell.item as stashItem" class="d2s-inv-art" [src]="inventoryItemImage(stashItem)" alt="" draggable="false" />
             </div>
           </div>
-          <p class="d2s-stash-hint">Drag an item between the chest and the pack on the right. Kept items stay with this character between games.</p>
+          <p class="d2s-stash-hint">The chest is shared by every hero on this account: what one leaves here, another can take. Drag between it and the pack on the right; armour covers its whole footprint here as it does there.</p>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeStashChest()">Leave the stash</button>
         </section>
         <section class="d2s-character-stats" *ngIf="!shop && !healerShopOpen && !stashChestOpen" aria-label="Character stats">

@@ -1361,8 +1361,14 @@ const PORTAL_ART_WORLD_SCALE = 0.64;
 // How close the hero has to stand before a click on a portal takes them
 // through it. Walking into the doorway itself does nothing.
 const PORTAL_ENTRY_REACH = 60;
-// How close the hero must walk to the far end of an area to step into the next.
-const AREA_EXIT_REACH = 56;
+/** How near the walkable rim the hero is at the area's edge, 1 at the wall. */
+const AREA_EDGE_DOOR_SHARE = 0.9;
+// Rock lips and walled towns stop their floor short of the diamond's rim, so an
+// area's door follows the outermost floor the hero can reach instead of the rim.
+const AREA_EDGE_DOOR_SLACK = 0.06;
+const AREA_DOOR_MIN_SHARE = 0.35;
+// A body's width on the collision mask, and so the stride its floor is read at.
+const AREA_EDGE_CLEARANCE = 12;
 // The floor cel the extract ships for a Scroll of Town Portal.
 const TOWN_PORTAL_SCROLL_ART_KEY = "scroll of town portal";
 /** The tome of town portals: twenty scrolls, the blue book from the original. */
@@ -1380,6 +1386,9 @@ const HEALER_INTERACT_REACH = 78;
 const STASH_INTERACT_REACH = 78;
 const STASH_COLUMNS = 8;
 const STASH_ROWS = 6;
+/** Every shop shelf is drawn as a pack: this many cells across. */
+const SHOP_STOCK_COLUMNS = 6;
+const SANCTUARY_STOCK_COLUMNS = 8;
 const STASH_CHEST_ART = "chestClosed" as const;
 const STASH_CHEST_SCALE = 1.7;
 // A character is only deleted after its button has been held this long, so a
@@ -1469,6 +1478,21 @@ const TOWN_HEALERS: Readonly<Record<number, TownHealerConfig>> = {
   },
 };
 /** One row of a healer's stock: a belt potion, or a rolled piece of gear. */
+/** One ware on a shop shelf, placed over the cells its footprint covers. */
+interface StockCell<T> {
+  readonly offer: T;
+  readonly item: D2InventoryItem | null;
+  readonly width: number;
+  readonly height: number;
+  readonly column: number;
+  readonly row: number;
+}
+interface GheedsOffer {
+  readonly name: string;
+  readonly cost: number;
+  readonly desc: string;
+  readonly item: D2InventoryItem;
+}
 interface HealerOffer {
   readonly id: string;
   readonly kind: "potion" | "item";
@@ -3285,6 +3309,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
     for (const offer of this.gheedsShopItems) {
       offer.item = withBaseRequirements(offer.item);
     }
+    this.rebuildStashGrid();
   }
   escapeMenuOpen = false;
   inventoryOpen = false;
@@ -3577,6 +3602,7 @@ water?: Uint8Array;
   }>> = {};
 private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
   private readonly campaignWorldLoads = new Set<string>();
+  private readonly campaignDoorShares = new Map<string, number>();
 private readonly campaignWorldFailures = new Set<string>();
 private campaignWorldPendingCentre = false;
 private campaignWaypointTravelPending = false;
@@ -3648,7 +3674,6 @@ private minimapFog = new Map<string, Set<number>>();
   );
   private pendingPortalLanding: { x: number; y: number } | null = null;
   // The far end of the area, where walking on takes the hero to the next one.
-  private areaExit: { x: number; y: number } | null = null;
   campaignVictory = false;
 difficulty: D2Difficulty = "normal";
   completedDifficulties: D2Difficulty[] = [];
@@ -4444,6 +4469,8 @@ private waypointIgniteRemaining = 0;
   private waypointIgniteArea = "";
 private readonly waypointArtCache = new Map<string, HTMLImageElement>();
   shopMessage = "";
+  /** The ware a hero is appraising in a shop grid, or null while none is. */
+  selectedGheedsOffer: { name: string; cost: number; desc: string; item: D2InventoryItem } | null = null;
   readonly gheedsShopItems: Array<{ name: string; cost: number; desc: string; item: D2InventoryItem }> = [
     { name: "Stalwart Cap", cost: 180, desc: "A sturdy helm that adds armor.", item: { id: "gheeds-stalwart-cap", name: "Stalwart Leather Cap", baseName: "Leather Cap", rarity: "magic", slot: "armor", equipmentType: "helmet", desc: "Gheed's trustworthy cap, reinforced with old leather.", stats: { armor: 20, requiresStrength: 10 }, affixes: ["+20 Defense"] } },
     { name: "War Pike", cost: 260, desc: "A heavy reach weapon with a powerful opening strike.", item: { id: "gheeds-war-pike", name: "Savage War Pike", baseName: "War Pike", rarity: "magic", slot: "weapon", desc: "A long, heavy spear with excellent reach.", stats: { damageMin: 14, damageMax: 24, plusDamage: 5 }, affixes: ["14–24 Damage", "+5 Maximum Damage"] } },
@@ -4515,10 +4542,18 @@ private saveCacheOverride: string | null = null;
   healerDialogOpen = false;
   healerSpeech: string | null = null;
   healerShopOpen = false;
-  /** The town chest's storage: one item per pocket, kept with the account. */
+  /**
+   * The town chest's storage: a second pack of STASH_COLUMNS by STASH_ROWS
+   * cells, kept with the account. An item sits at its top-left cell and covers
+   * the rest of its footprint, exactly as it does in the pack.
+   */
   stash: Array<D2InventoryItem | null> = Array.from({ length: STASH_COLUMNS * STASH_ROWS }, () => null);
+  /** The chest's cells, drawn the way the pack draws its own. */
+  stashGrid: InventoryGridCell[] = [];
   stashChestOpen = false;
   readonly stashColumns = STASH_COLUMNS;
+  readonly shopStockColumns = SHOP_STOCK_COLUMNS;
+  readonly sanctuaryStashColumns = SANCTUARY_STOCK_COLUMNS;
   readonly stashRows = STASH_ROWS;
   private stashApproachPending = false;
   get stashSlotCount(): number {
@@ -5178,6 +5213,7 @@ private settleWaypointApproach(): void {
     }
     this.healerStock = offers;
     this.healerStockAct = this.currentAct;
+    this.selectedHealerOffer = null;
     this.healerMessage = "";
   }
   private fillBeltPotion(kind: BeltPotionKind): boolean {
@@ -5197,6 +5233,7 @@ private settleWaypointApproach(): void {
   closeHealerShop(): void {
     this.healerShopOpen = false;
     this.healerMessage = "";
+    this.selectedHealerOffer = null;
     if (this.inventoryOpen) this.toggleInventory();
   }
   buyHealerOffer(offer: HealerOffer): void {
@@ -5222,6 +5259,7 @@ private settleWaypointApproach(): void {
     this.playerGold = Math.max(0, this.playerGold - offer.price);
     this.sanctuaryGold = this.playerGold;
     this.healerStock = this.healerStock.filter((entry) => entry !== offer);
+    if (this.selectedHealerOffer === offer) this.selectedHealerOffer = null;
     this.healerMessage = `${offer.name} bought for ${offer.price} gold.`;
     this.playGoldSound();
     this.persistRunProgress(true);
@@ -5233,6 +5271,101 @@ private settleWaypointApproach(): void {
   }
   trackHealerOffer(_index: number, offer: HealerOffer): string {
     return offer.id;
+  }
+  /** The ware the hero has picked out on a shelf, rung up in the buy bar. */
+  selectedHealerOffer: HealerOffer | null = null;
+  private healerCells: StockCell<HealerOffer>[] | null = null;
+  private healerCellsStock: HealerOffer[] | null = null;
+  get healerStockCells(): StockCell<HealerOffer>[] {
+    if (!this.healerCells || this.healerCellsStock !== this.healerStock) {
+      this.healerCellsStock = this.healerStock;
+      this.healerCells = this.packStockCells(
+        this.healerStock,
+        (offer) => offer.item ? this.itemSize(offer.item) : { width: 1, height: 1 },
+        SHOP_STOCK_COLUMNS,
+      );
+    }
+    return this.healerCells;
+  }
+  selectHealerOffer(offer: HealerOffer): void {
+    this.selectedHealerOffer = this.selectedHealerOffer === offer ? null : offer;
+  }
+  onHealerOfferHover(offer: HealerOffer, event: MouseEvent): void {
+    if (offer.item) this.onShopItemHover(offer.item, event);
+  }
+  private gheedsCells: StockCell<GheedsOffer>[] | null = null;
+  get gheedsStockCells(): StockCell<GheedsOffer>[] {
+    if (!this.gheedsCells) {
+      this.gheedsCells = this.packStockCells(this.gheedsShopItems, (offer) => this.itemSize(offer.item), SHOP_STOCK_COLUMNS);
+    }
+    return this.gheedsCells;
+  }
+  selectGheedsOffer(offer: GheedsOffer): void {
+    this.selectedGheedsOffer = this.selectedGheedsOffer === offer ? null : offer;
+  }
+  private sanctuaryCells: StockCell<D2InventoryItem>[] | null = null;
+  private sanctuaryCellsStock: D2InventoryItem[] | null = null;
+  get sanctuaryStashCells(): StockCell<D2InventoryItem>[] {
+    if (!this.sanctuaryCells || this.sanctuaryCellsStock !== this.sanctuaryStash) {
+      this.sanctuaryCellsStock = this.sanctuaryStash;
+      this.sanctuaryCells = this.packStockCells(this.sanctuaryStash, (item) => this.itemSize(item), SANCTUARY_STOCK_COLUMNS);
+    }
+    return this.sanctuaryCells;
+  }
+  /**
+   * A shelf is a pack: each ware covers the cells of its footprint, packed in
+   * reading order, so a polearm reaches down three cells and a ring one.
+   */
+  private packStockCells<T>(
+    offers: readonly T[],
+    sizeOf: (offer: T) => { width: number; height: number },
+    columns: number,
+  ): StockCell<T>[] {
+    const taken = new Set<number>();
+    const fits = (row: number, column: number, width: number, height: number): boolean => {
+      for (let y = row; y < row + height; y += 1) {
+        for (let x = column; x < column + width; x += 1) {
+          if (taken.has(y * columns + x)) return false;
+        }
+      }
+      return true;
+    };
+    const cells: StockCell<T>[] = [];
+    for (const offer of offers) {
+      const size = sizeOf(offer);
+      const width = Math.max(1, Math.min(size.width, columns));
+      const height = Math.max(1, size.height);
+      for (let row = 0; row < 64; row += 1) {
+        let placed = false;
+        for (let column = 0; column + width <= columns; column += 1) {
+          if (!fits(row, column, width, height)) continue;
+          for (let y = row; y < row + height; y += 1) {
+            for (let x = column; x < column + width; x += 1) taken.add(y * columns + x);
+          }
+          cells.push({
+            offer,
+            item: (offer as { item?: D2InventoryItem }).item ?? null,
+            width,
+            height,
+            column: column + 1,
+            row: row + 1,
+          });
+          placed = true;
+          break;
+        }
+        if (placed) break;
+      }
+    }
+    return cells;
+  }
+  shopStockStyle(cell: StockCell<unknown>): Record<string, string> {
+    return {
+      gridColumn: `${cell.column} / span ${cell.width}`,
+      gridRow: `${cell.row} / span ${cell.height}`,
+    };
+  }
+  trackStockCell(index: number, cell: StockCell<unknown>): string {
+    return `${index}:${cell.item?.id ?? ""}:${cell.row}:${cell.column}`;
   }
 interactWithWaypoint(): void {
     this.waypointApproachPending = false;
@@ -5332,7 +5465,6 @@ travelToWaypoint(areaName: string): void {
     this.townPortalScrolls = [];
     this.resetAreaGarrison();
     this.townPortalOpen = false;
-    this.areaExit = null;
     this.floatingTexts.push({
       x: this.playerX, y: this.playerY - 48,
       text: `${areaName.toUpperCase()} · AREA LEVEL ${this.currentArea.level}`,
@@ -5350,7 +5482,6 @@ private enterActWaypoint(act: number): void {
     this.actTransitionReady = false;
     this.actPortalOpen = false;
     this.townPortalOpen = false;
-    this.areaExit = null;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
     this.areaExitBlockHints.clear();
@@ -5469,275 +5600,112 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     this.ensureCampaignWorld(entry);
   }
   /**
-   * The far rim of the area's walkable ground, measured from where the hero was
-   * put down, is the end of the area. Walking there and through it hands the
-   * hero to the next area of the act. A town has no way on to walk to, and the
-   * act's last area ends at its boss instead.
+   * The edge of the area's floor is its way on. Walking into it — into the
+   * far rim of the map, or into the wall where the floor ends — hands the
+   * hero to the next area of the act, so areas are joined by ground alone
+   * and nothing is drawn to step on. Only the act's last area ends the
+   * chain, at its boss.
    */
-  private settleAreaExit(): void {
-    const walkable = this.campaignWorldWalkable();
-    if (!walkable || this.isCampaignBossArea() || this.currentArea?.safe) {
-      this.areaExit = null;
-      return;
-    }
-    const hero = this.playerWorldPosition();
-    const rims = [
-      { x: 0.92 * walkable.halfWidth, y: 0 },
-      { x: -0.92 * walkable.halfWidth, y: 0 },
-      { x: 0, y: 0.92 * walkable.halfHeight },
-      { x: 0, y: -0.92 * walkable.halfHeight },
-    ];
-    const floor = this.campaignReachableFloor();
-    let best: { x: number; y: number } | null = null;
-    let bestDistance = Number.NEGATIVE_INFINITY;
-    for (const rim of rims) {
-      const imageX = walkable.x + rim.x;
-      const imageY = walkable.y + rim.y;
-      const point = this.campaignImagePointToWorld(imageX, imageY);
-      if (!point) continue;
-      // The rim can sit on the lip the map seals, or on ground a wall cuts the
-      // hero off from, so the ring only counts where he can actually walk.
-      const landing = floor
-        ? this.campaignReachablePointNear(floor, imageX, imageY, AREA_EXIT_REACH)
-        : point;
-      if (!landing) continue;
-      const distance = Math.hypot(point.x - hero.x, point.y - hero.y);
-      if (distance > bestDistance) {
-        bestDistance = distance;
-        best = landing;
-      }
-    }
-    if (!best) {
-      // No rim is walkable from where he stands: fall back to the map's own
-      // sealed doorway, marked on the floor just inside it.
-      best = this.campaignSealExitPoint(floor);
-    }
-    if (!best) {
-      best = floor
-        ? this.campaignFarthestReachablePoint(floor)
-        : this.campaignFarthestRimPoint(walkable);
-    }
-    this.areaExit = best;
-  }
-  /** The farthest rim of the walkable diamond from the hero, map still loading. */
-  private campaignFarthestRimPoint(walkable: CampaignWorldDiamond): { x: number; y: number } | null {
-    const hero = this.playerWorldPosition();
-    const rims = [
-      { x: 0.92 * walkable.halfWidth, y: 0 },
-      { x: -0.92 * walkable.halfWidth, y: 0 },
-      { x: 0, y: 0.92 * walkable.halfHeight },
-      { x: 0, y: -0.92 * walkable.halfHeight },
-    ];
-    let best: { x: number; y: number } | null = null;
-    let bestDistance = Number.NEGATIVE_INFINITY;
-    for (const rim of rims) {
-      const point = this.campaignImagePointToWorld(walkable.x + rim.x, walkable.y + rim.y);
-      if (!point) continue;
-      const distance = Math.hypot(point.x - hero.x, point.y - hero.y);
-      if (distance > bestDistance) {
-        bestDistance = distance;
-        best = point;
-      }
-    }
-    return best;
-  }
   /**
-   * The floor the hero can actually walk to, sampled on a coarse grid. A rim can
-   * be open ground that a wall cuts off from him, so the exit is settled on the
-   * region he is standing in rather than on any clear pixel.
+   * How far out the hero has to stand before a blocked step is the way on: the
+   * outermost floor this area's own mask lets him reach, less a stride, so the
+   * door is the wall he can actually walk into and not a rim he can never touch.
    */
-  private campaignReachableFloor(): CampaignReachableFloor | null {
-    const context = this.campaignWorldCollisionContext();
-    const walkable = this.campaignWorldWalkable();
-    if (!context || !walkable) return null;
-    const { mask } = context;
-    const hero = this.playerWorldPosition();
-    const seed = this.campaignWorldPointToImage(hero.x, hero.y);
-    if (!seed) return null;
-    const body = context.clearance / Math.max(1e-6, context.geometry.scale);
-    const stride = Math.max(4, Math.ceil(Math.max(mask.width, mask.height) / 1200));
-    const columns = Math.ceil(mask.width / stride);
-    const rows = Math.ceil(mask.height / stride);
-    const clear = (imageX: number, imageY: number): boolean => {
-      if (Math.abs(imageX - walkable.x) / Math.max(1, walkable.halfWidth)
-        + Math.abs(imageY - walkable.y) / Math.max(1, walkable.halfHeight) > 1) return false;
+  private campaignAreaDoorShare(): number {
+    const entry = this.currentWorldEntry();
+    if (!entry) return AREA_EDGE_DOOR_SHARE;
+    const cached = this.campaignDoorShares.get(entry.slug);
+    if (cached !== undefined) return cached;
+    const assets = this.campaignWorlds.get(entry.slug);
+    const mask = assets?.collision;
+    const walkable = assets?.layout?.walkable;
+    if (!mask || !walkable) return AREA_EDGE_DOOR_SHARE;
+    const halfWidth = Math.max(1, walkable.halfWidth);
+    const halfHeight = Math.max(1, walkable.halfHeight);
+    const share = (x: number, y: number): number => Math.abs(x - walkable.x) / halfWidth
+      + Math.abs(y - walkable.y) / halfHeight;
+    const floor = (x: number, y: number): boolean => {
+      if (share(x, y) > 1) return false;
       for (const [offsetX, offsetY] of CAMPAIGN_COLLISION_PROBES) {
-        const x = Math.round(imageX + offsetX * body);
-        const y = Math.round(imageY + offsetY * body);
-        if (x < 0 || y < 0 || x >= mask.width || y >= mask.height) return false;
-        if (mask.blocked[y * mask.width + x] === 1) return false;
+        const probeX = Math.round(x + offsetX * AREA_EDGE_CLEARANCE);
+        const probeY = Math.round(y + offsetY * AREA_EDGE_CLEARANCE);
+        if (probeX < 0 || probeY < 0 || probeX >= mask.width || probeY >= mask.height) return false;
+        if (mask.blocked[probeY * mask.width + probeX] === 1) return false;
       }
       return true;
     };
-    const reached = new Uint8Array(columns * rows);
-    const queue = new Int32Array(columns * rows);
-    const seedColumn = Math.floor(seed.x / stride);
-    const seedRow = Math.floor(seed.y / stride);
-    let start = -1;
-    for (let radius = 0; radius <= 6 && start < 0; radius += 1) {
-      for (let row = seedRow - radius; row <= seedRow + radius && start < 0; row += 1) {
-        for (let column = seedColumn - radius; column <= seedColumn + radius; column += 1) {
-          if (row < 0 || column < 0 || row >= rows || column >= columns) continue;
-          if (Math.max(Math.abs(row - seedRow), Math.abs(column - seedColumn)) !== radius) continue;
-          if (!clear(column * stride + stride / 2, row * stride + stride / 2)) continue;
-          start = row * columns + column;
-          break;
+    const step = Math.max(AREA_EDGE_CLEARANCE * 2, Math.ceil(Math.max(mask.width, mask.height) / 420));
+    const columns = Math.floor(mask.width / step) + 1;
+    const rows = Math.floor(mask.height / step) + 1;
+    const spawn = assets?.layout?.spawn;
+    let startColumn = Math.min(Math.max(spawn ? Math.round(spawn.x / step) : columns >> 1, 0), columns - 1);
+    let startRow = Math.min(Math.max(spawn ? Math.round(spawn.y / step) : rows >> 1, 0), rows - 1);
+    if (!floor(startColumn * step, startRow * step)) {
+      // The arrival cell can straddle a wall at this stride: walk out to the
+      // nearest floor cell rather than giving up on the whole map.
+      let found = false;
+      for (let radius = 1; radius <= 8 && !found; radius += 1) {
+        for (let offsetY = -radius; offsetY <= radius && !found; offsetY += 1) {
+          for (let offsetX = -radius; offsetX <= radius && !found; offsetX += 1) {
+            const column = startColumn + offsetX;
+            const row = startRow + offsetY;
+            if (column < 0 || row < 0 || column >= columns || row >= rows) continue;
+            if (!floor(column * step, row * step)) continue;
+            startColumn = column;
+            startRow = row;
+            found = true;
+          }
         }
       }
+      if (!found) return AREA_EDGE_DOOR_SHARE;
     }
-    if (start < 0) return null;
-    let tail = 0;
-    reached[start] = 1;
-    queue[tail++] = start;
-    for (let head = 0; head < tail; head += 1) {
-      const current = queue[head];
-      const column = current % columns;
-      const row = (current - column) / columns;
-      const neighbours = [
-        column > 0 ? current - 1 : -1,
-        column + 1 < columns ? current + 1 : -1,
-        row > 0 ? current - columns : -1,
-        row + 1 < rows ? current + columns : -1,
-      ];
-      for (const neighbour of neighbours) {
-        if (neighbour < 0 || reached[neighbour]) continue;
-        const nextColumn = neighbour % columns;
-        const nextRow = (neighbour - nextColumn) / columns;
-        if (!clear(nextColumn * stride + stride / 2, nextRow * stride + stride / 2)) continue;
-        reached[neighbour] = 1;
-        queue[tail++] = neighbour;
+    const seen = new Uint8Array(columns * rows);
+    const queue: number[] = [startRow * columns + startColumn];
+    seen[startRow * columns + startColumn] = 1;
+    let rim = 0;
+    while (queue.length) {
+      const cell = queue.pop() as number;
+      const column = cell % columns;
+      const row = (cell - column) / columns;
+      rim = Math.max(rim, share(column * step, row * step));
+      for (const [offsetX, offsetY] of CAMPAIGN_BODY_OVERLAP_PROBES) {
+        const nextColumn = column + offsetX;
+        const nextRow = row + offsetY;
+        if (nextColumn < 0 || nextRow < 0 || nextColumn >= columns || nextRow >= rows) continue;
+        const next = nextRow * columns + nextColumn;
+        if (seen[next]) continue;
+        seen[next] = 1;
+        if (!floor(nextColumn * step, nextRow * step)) continue;
+        queue.push(next);
       }
     }
-    return { columns, rows, stride, reached };
+    if (!rim) return AREA_EDGE_DOOR_SHARE;
+    const door = Math.min(1, Math.max(AREA_DOOR_MIN_SHARE, rim - AREA_EDGE_DOOR_SLACK));
+    this.campaignDoorShares.set(entry.slug, door);
+    return door;
   }
-  private campaignImageDistance(ax: number, ay: number, bx: number, by: number): number {
-    const from = this.campaignImagePointToWorld(ax, ay);
-    const to = this.campaignImagePointToWorld(bx, by);
-    if (!from || !to) return Number.POSITIVE_INFINITY;
-    return Math.hypot(to.x - from.x, to.y - from.y);
-  }
-  /** The nearest reachable floor to a point, if the hero can stand there. */
-  private campaignReachablePointNear(
-    floor: CampaignReachableFloor,
-    imageX: number,
-    imageY: number,
-    maxWorldDistance: number,
-  ): { x: number; y: number } | null {
-    const cellWorld = this.campaignImageDistance(0, 0, floor.stride, 0);
-    const maxCells = Math.max(1, Math.ceil(maxWorldDistance / Math.max(1, cellWorld)));
-    const centreColumn = Math.floor(imageX / floor.stride);
-    const centreRow = Math.floor(imageY / floor.stride);
-    for (let radius = 0; radius <= maxCells; radius += 1) {
-      let best: { x: number; y: number } | null = null;
-      let bestDistance = Number.POSITIVE_INFINITY;
-      for (let row = centreRow - radius; row <= centreRow + radius; row += 1) {
-        for (let column = centreColumn - radius; column <= centreColumn + radius; column += 1) {
-          if (Math.max(Math.abs(row - centreRow), Math.abs(column - centreColumn)) !== radius) continue;
-          if (row < 0 || column < 0 || row >= floor.rows || column >= floor.columns) continue;
-          if (!floor.reached[row * floor.columns + column]) continue;
-          const pointX = column * floor.stride + floor.stride / 2;
-          const pointY = row * floor.stride + floor.stride / 2;
-          const distance = this.campaignImageDistance(imageX, imageY, pointX, pointY);
-          if (distance > maxWorldDistance || distance >= bestDistance) continue;
-          bestDistance = distance;
-          best = this.campaignImagePointToWorld(pointX, pointY);
-        }
-      }
-      if (best) return best;
-    }
-    return null;
-  }
-  private campaignFarthestReachablePoint(floor: CampaignReachableFloor): { x: number; y: number } | null {
+  private crossCampaignEdge(dx: number, dy: number): boolean {
+    if (!dx && !dy) return false;
+    if (!this.runActive || this.campaignVictory || this.actTransitionReady) return false;
+    if (this.coopZone && !this.coopIsHost) return false;
+    if (this.campaignWorldPendingCentre || this.campaignWaypointTravelPending) return false;
+    if (this.actBossSpawned) return false;
+    const walkable = this.campaignWorldWalkable();
     const hero = this.playerWorldPosition();
-    let best: { x: number; y: number } | null = null;
-    let bestDistance = Number.NEGATIVE_INFINITY;
-    for (let row = 0; row < floor.rows; row += 1) {
-      for (let column = 0; column < floor.columns; column += 1) {
-        if (!floor.reached[row * floor.columns + column]) continue;
-        const point = this.campaignImagePointToWorld(
-          column * floor.stride + floor.stride / 2,
-          row * floor.stride + floor.stride / 2,
-        );
-        if (!point) continue;
-        const distance = Math.hypot(point.x - hero.x, point.y - hero.y);
-        if (distance > bestDistance) {
-          bestDistance = distance;
-          best = point;
-        }
-      }
-    }
-    return best;
-  }
-  /**
-   * Diablo II's own exits are the doorways at the map's edge, sealed shut behind
-   * the rock lip. The ring marks the floor just inside the farthest one.
-   */
-  private campaignSealExitPoint(floor: CampaignReachableFloor | null): { x: number; y: number } | null {
-    const entry = this.currentWorldEntry();
-    const seals = entry ? this.campaignWorlds.get(entry.slug)?.layout?.seals : undefined;
-    if (!seals?.length) return null;
-    const hero = this.playerWorldPosition();
-    let farthest: CampaignWorldSeal | null = null;
-    let farthestDistance = Number.NEGATIVE_INFINITY;
-    for (const seal of seals) {
-      const point = this.campaignImagePointToWorld(seal.x + seal.w / 2, seal.y + seal.h / 2);
-      if (!point) continue;
-      const distance = Math.hypot(point.x - hero.x, point.y - hero.y);
-      if (distance > farthestDistance) {
-        farthestDistance = distance;
-        farthest = seal;
-      }
-    }
-    if (!farthest) return null;
-    const mouthX = farthest.x + farthest.w / 2;
-    const mouthY = farthest.y + farthest.h / 2;
-    if (!floor) return this.campaignImagePointToWorld(mouthX, mouthY);
-    return this.campaignReachablePointNear(floor, mouthX, mouthY, AREA_EXIT_REACH * 3);
-  }
-  private updateAreaExit(): void {
-    if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
-    if (this.coopZone && !this.coopIsHost) return;
-    if (this.campaignWorldPendingCentre || this.campaignWaypointTravelPending) return;
-    if (!this.areaExit) {
-      // An area assembled from DS1 chunks waits for its collision mask: the floor
-      // the hero can walk to is what puts the ring somewhere he can get to.
-      if (this.currentWorldEntry() && !this.campaignWorldCollisionContext()) return;
-      this.settleAreaExit();
-      return;
-    }
-    const hero = this.playerWorldPosition();
-    const exit = this.areaExit;
-    if (Math.hypot(hero.x - exit.x, hero.y - exit.y) > AREA_EXIT_REACH) return;
-    this.leaveAreaThroughExit(exit);
-  }
-  private leaveAreaThroughExit(exit: { x: number; y: number }): void {
-    if (this.actBossSpawned) return;
-    if (this.areaExitBlocked()) {
-      this.announceAreaExitBlocked();
-      return;
-    }
-    const hero = this.playerWorldPosition();
-    const dx = exit.x - hero.x;
-    const dy = exit.y - hero.y;
-    const stepX = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) || 1 : 0;
-    const stepY = Math.abs(dy) > Math.abs(dx) ? Math.sign(dy) || 1 : 0;
-    this.crossCampaignSeam(stepX, stepY, true);
-  }
-  private drawAreaExit(ctx: CanvasRenderingContext2D): void {
-    const exit = this.areaExit;
-    if (!exit) return;
-    const arena = this.worldToArenaPoint(exit.x, exit.y);
-    const point = this.projectArenaPoint(arena.x, arena.y);
-    const scale = this.worldZoom * this.projectionDpr;
-    const pulse = 0.45 + 0.25 * Math.sin(performance.now() / 300);
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    ctx.strokeStyle = `rgba(143, 208, 255, ${pulse.toFixed(3)})`;
-    ctx.lineWidth = 2.5 * scale;
-    ctx.beginPath();
-    ctx.ellipse(point.x, point.y, 30 * scale, 13 * scale, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+    const image = this.campaignWorldPointToImage(hero.x, hero.y);
+    const ahead = this.campaignWorldPointToImage(hero.x + dx, hero.y + dy);
+    if (!walkable || !image || !ahead) return false;
+    const halfWidth = Math.max(1, walkable.halfWidth);
+    const halfHeight = Math.max(1, walkable.halfHeight);
+    const edge = Math.abs(image.x - walkable.x) / halfWidth
+      + Math.abs(image.y - walkable.y) / halfHeight;
+    if (edge < this.campaignAreaDoorShare()) return false;
+    // Only a push out of the area is a way on: turning back toward its
+    // middle is walking back into it, not out of it.
+    const outward = (image.x - walkable.x) / halfWidth * (ahead.x - image.x)
+      + (image.y - walkable.y) / halfHeight * (ahead.y - image.y);
+    if (outward <= 0) return false;
+    return this.crossCampaignSeam(dx, dy, true);
   }
   /** The bar is the boss area's own clock, so it belongs to that area only. */
   get actBossTimerVisible(): boolean {
@@ -6549,6 +6517,10 @@ private crossCampaignExitMouth(dx: number, dy: number): boolean {
 private crossCampaignSeam(dx: number, dy: number, forwardOnly = false): boolean {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return false;
     if (this.coopZone || this.actBossSpawned) return false;
+    if (this.areaExitBlocked()) {
+      this.announceAreaExitBlocked();
+      return false;
+    }
     const areas = this.currentActDetails.areas ?? [];
     if (this.currentAct === 8 || areas.length < 2 || !this.currentWorldEntry()) return false;
     this.speakHeroVoice(AREA_COMPLETE_VOICE_EVENTS[this.currentArea.name]);
@@ -6558,13 +6530,11 @@ private crossCampaignSeam(dx: number, dy: number, forwardOnly = false): boolean 
     const area = areas[target];
     this.currentAreaIndex = target;
     this.townPortalOpen = false;
-    this.areaExit = null;
     this.pendingSeamEntry = { x: Math.sign(dx), y: Math.sign(dy) };
     this.campaignWaypointTravelPending = false;
     this.switchCampaignWorld();
     this.campaignWorldPendingCentre = true;
     this.settlePlayerOnCampaignWorld();
-    this.areaExit = null;
     this.clearClickMoveCommands();
     this.itemDrops = [];
     this.goldDrops = [];
@@ -7663,7 +7633,7 @@ private applySavePayload(raw: string): void {
         ? save.sanctuaryStash.slice(0, 200).map((item) => sanitizeInventoryItem(item)).filter((item): item is D2InventoryItem => !!item)
         : [];
       const savedStash = Array.isArray(save.stash) ? save.stash : [];
-      this.stash = Array.from({ length: this.stashSlotCount }, (_, index) => sanitizeInventoryItem(savedStash[index]));
+      this.normalizeStashLayout(savedStash.map((entry: unknown) => sanitizeInventoryItem(entry)));
       if (!restoredFromRoster && savedRun && typeof save.run === "object" && !Array.isArray(save.run)) {
         const legacyRun = save.run as Partial<D2SavedRun>;
         this.restoreRunState(legacyRun);
@@ -7727,7 +7697,7 @@ private applySavePayload(raw: string): void {
           ? index
           : this.findInventoryPlacement(item);
         if (targetIndex >= 0) this.inventory[targetIndex] = item;
-        else if (!this.sanctuaryStash.some((stashed) => stashed.id === item.id)) this.sanctuaryStash.push(item);
+        else this.addItemToSharedStash(item);
       }
       for (const slot of PAPERDOLL_SLOTS) {
         const item = profile.equipment[slot];
@@ -7735,7 +7705,7 @@ private applySavePayload(raw: string): void {
         if (slot === "shield" && this.equipment.weapon && isTwoHandedWeapon(this.equipment.weapon, this.selectedClass)) {
           const targetIndex = this.findInventoryPlacement(item);
           if (targetIndex >= 0) this.inventory[targetIndex] = item;
-          else if (!this.sanctuaryStash.some((stashed) => stashed.id === item.id)) this.sanctuaryStash.push(item);
+          else this.addItemToSharedStash(item);
           continue;
         }
         this.equipment[slot] = item;
@@ -7911,7 +7881,6 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.actTransitionReady = saved.actTransitionReady === true;
     this.actPortalOpen = false;
     this.townPortalOpen = false;
-    this.areaExit = null;
     this.campaignVictory = false;
     this.syncCompletedDifficulties();
     const savedCompletions: unknown[] = Array.isArray(saved.completedDifficulties) ? saved.completedDifficulties : [];
@@ -8146,7 +8115,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
       if (!item) continue;
       const index = this.canPlaceItemAt(item, oldIndex) ? oldIndex : this.findInventoryPlacement(item);
       if (index >= 0) this.inventory[index] = item;
-      else if (!this.sanctuaryStash.some((stashed) => stashed.id === item.id)) this.sanctuaryStash.push(item);
+      else this.addItemToSharedStash(item);
     }
     this.rebuildInventoryGrid();
     this.openChestCount = this.chests.filter((chest) => !chest.open).length;
@@ -10426,20 +10395,31 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
     return getD2EquipmentTypeFootprint(getEquipmentType(item));
   }
   private canPlaceItemAt(item: D2InventoryItem, index: number, ignoredAnchors: number[] = []): boolean {
-    if (index < 0 || index >= this.inventoryColumns * this.inventoryRows) return false;
+    return this.canPlaceInGrid(this.inventory, this.inventoryColumns, this.inventoryRows, item, index, ignoredAnchors);
+  }
+  /** Whether an item's whole footprint fits at this anchor in any grid. */
+  private canPlaceInGrid(
+    grid: Array<D2InventoryItem | null>,
+    columns: number,
+    rows: number,
+    item: D2InventoryItem,
+    index: number,
+    ignoredAnchors: number[] = [],
+  ): boolean {
+    if (index < 0 || index >= columns * rows) return false;
     const { width, height } = this.itemSize(item);
-    const column = index % this.inventoryColumns;
-    const row = Math.floor(index / this.inventoryColumns);
-    if (column + width > this.inventoryColumns || row + height > this.inventoryRows) return false;
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    if (column + width > columns || row + height > rows) return false;
     const ignored = new Set(ignoredAnchors);
     for (let y = row; y < row + height; y += 1) {
       for (let x = column; x < column + width; x += 1) {
-        for (let anchor = 0; anchor < this.inventory.length; anchor += 1) {
-          const existing = this.inventory[anchor];
+        for (let anchor = 0; anchor < grid.length; anchor += 1) {
+          const existing = grid[anchor];
           if (!existing || ignored.has(anchor)) continue;
           const existingSize = this.itemSize(existing);
-          const existingColumn = anchor % this.inventoryColumns;
-          const existingRow = Math.floor(anchor / this.inventoryColumns);
+          const existingColumn = anchor % columns;
+          const existingRow = Math.floor(anchor / columns);
           if (x >= existingColumn && x < existingColumn + existingSize.width && y >= existingRow && y < existingRow + existingSize.height) return false;
         }
       }
@@ -10517,6 +10497,7 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
   }
   openGheedsShop(): void {
     this.stopMenuHeroPreview();
+    this.selectedGheedsOffer = null;
     this.questRewardMode = null;
     this.questRewardConfirm = null;
     this.shopMessage = "Gheed eyes your purse with a knowing grin.";
@@ -21947,7 +21928,6 @@ private startActiveCharacter(): void {
     this.actTransitionReady = false;
     this.actPortalOpen = false;
     this.clearTownPortalTrip();
-    this.areaExit = null;
     this.campaignVictory = false;
     this.baalVictory = null;
     if (!this.difficultyUnlocked(this.difficulty)) this.difficulty = "normal";
@@ -22198,7 +22178,6 @@ private startActiveCharacter(): void {
     this.updateWaypointTravel(dt / 1000);
     this.updateCampaignArea();
     this.updateTownPortalTrip();
-    this.updateAreaExit();
     this.revealMinimap();
     this.combatOrbsTime = Math.max(0, this.combatOrbsTime - dt / 1000);
     const attackRate = (this.playerDecrepifyRemaining > 0 ? BAAL_DECREPIFY_ATTACK_SPEED_MULTIPLIER : 1)
@@ -22912,6 +22891,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
     const movedY = dy && !this.campaignTerrainBlocks(0, dy) && !this.boneWallBlocksPlayer(0, dy)
       && !this.enemyBodyBlocksStep(0, dy) ? dy : 0;
     if (movedY) this.shiftWorldBy(0, movedY);
+    if (!movedX && !movedY && (dx || dy) && this.crossCampaignEdge(dx, dy)) return;
     this.playerX = this.arenaW / 2;
     this.playerY = this.arenaH / 2;
     this.playerMoveX = movedX;
@@ -23070,6 +23050,10 @@ private settlePlayerOutOfScenery(): void {
       const current = this.playerWorldPosition();
       if (!this.outsideCampaignWorld(current.x, current.y)
         && this.outsideCampaignWorld(current.x + dx, current.y + dy)) {
+        // The rim of the walkable floor is the area's doorway: the step that
+        // would leave the map walks on into the next area of the act, and
+        // only the act's last area has nothing beyond it.
+        if (!airborne) this.crossCampaignSeam(dx, dy, true);
         return;
       }
     }
@@ -33070,14 +33054,18 @@ itemStatText(item: D2InventoryItem | null): string[] {
     return Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < this.inventory.length ? slotIndex : -1;
   }
   private getItemAnchorAt(index: number): number {
-    for (let anchor = 0; anchor < this.inventory.length; anchor += 1) {
-      const item = this.inventory[anchor];
+    return this.gridAnchorAt(this.inventory, this.inventoryColumns, index);
+  }
+  /** The top-left cell of the item covering this cell, or -1 for bare ground. */
+  private gridAnchorAt(grid: Array<D2InventoryItem | null>, columns: number, index: number): number {
+    for (let anchor = 0; anchor < grid.length; anchor += 1) {
+      const item = grid[anchor];
       if (!item) continue;
       const size = this.itemSize(item);
-      const column = index % this.inventoryColumns;
-      const row = Math.floor(index / this.inventoryColumns);
-      const itemColumn = anchor % this.inventoryColumns;
-      const itemRow = Math.floor(anchor / this.inventoryColumns);
+      const column = index % columns;
+      const row = Math.floor(index / columns);
+      const itemColumn = anchor % columns;
+      const itemRow = Math.floor(anchor / columns);
       if (column >= itemColumn && column < itemColumn + size.width && row >= itemRow && row < itemRow + size.height) return anchor;
     }
     return -1;
@@ -33332,6 +33320,10 @@ onInventoryPointerDown(slotIndex: number, event: PointerEvent): void {
       this.swapEquipmentSlots(drag.equipmentSlot ?? null, slot);
       return;
     }
+    if (drag?.source === "stash") {
+      this.equipItemFromStash(drag.slotIndex, slot);
+      return;
+    }
     if (!drag || drag.source !== "inventory") {
       this.inventoryStatus = "That item cannot be equipped there.";
       this.clearDragState();
@@ -33403,6 +33395,71 @@ onInventoryPointerDown(slotIndex: number, event: PointerEvent): void {
     this.selectedSlotIndex = null;
     this.persistRunProgress(true);
     this.inventoryStatus = `${drag.item.name} equipped.${droppedPotions ? ` ${droppedPotions} potion${droppedPotions === 1 ? "" : "s"} fell to the ground.` : ""}`;
+    this.clearDragState();
+  }
+  /**
+   * The paperdoll takes a drag from the chest exactly as it takes one from the
+   * pack: the pack's own checks and the pack's own named refusal, and whatever
+   * was worn goes back into the chest cell the new piece left (or the pack when
+   * its footprint will not fit there).
+   */
+  private equipItemFromStash(stashIndex: number, slot: PaperdollSlot): void {
+    const item = this.stash[stashIndex] ?? null;
+    if (!item) {
+      this.clearDragState();
+      return;
+    }
+    if (this.isSocketable(item)) {
+      this.refuseEquip(`${item.name} is a socketable: move it to the pack and drag it onto gear with an open socket.`);
+      this.clearDragState();
+      return;
+    }
+    const blocked = this.equipBlockReason(item, slot);
+    if (blocked) {
+      this.refuseEquip(blocked);
+      this.clearDragState();
+      return;
+    }
+    const oldEquipment = this.equipment[slot];
+    const previousBeltRows = this.beltRows;
+    this.stash[stashIndex] = null;
+    let oldWentToPack = false;
+    if (oldEquipment && !this.canPlaceInStash(oldEquipment, stashIndex)) {
+      const replacement = this.findInventoryPlacement(oldEquipment);
+      if (replacement < 0) {
+        this.stash[stashIndex] = item;
+        this.inventoryStatus = "Inventory full — make room for the equipped item first.";
+        this.clearDragState();
+        return;
+      }
+      this.inventory[replacement] = oldEquipment;
+      oldWentToPack = true;
+    } else if (oldEquipment) {
+      this.stash[stashIndex] = oldEquipment;
+    }
+    const beltReflow = slot === "belt"
+      ? this.reflowBeltSlots(previousBeltRows, this.getBeltRows(item))
+      : null;
+    this.equipment[slot] = item;
+    this.clampPlayerVitals();
+    if ((slot === "weapon" || slot === "body" || slot === "shield" || slot === "helmet") && this.characterModel) {
+      this.configureClassMeleeWeapon(this.characterModel, this.selectedClass);
+      this.configureEquippedHelmet(this.characterModel, this.selectedClass, this.characterRig);
+    }
+    if (beltReflow) {
+      this.beltSlots = beltReflow.slots;
+      this.activeBottleSlot = Math.min(this.activeBottleSlot, this.beltRows * 4 - 1);
+    } else {
+      this.normalizeBeltSlots();
+    }
+    const droppedPotions = beltReflow ? this.dropBeltOverflowPotions(beltReflow.overflow) : 0;
+    this.rebuildStashGrid();
+    this.rebuildInventoryGrid();
+    this.selectedEquipmentSlot = slot;
+    this.selectedItem = item;
+    this.selectedSlotIndex = null;
+    this.persistRunProgress(true);
+    this.inventoryStatus = `${item.name} equipped.${oldWentToPack ? ` ${oldEquipment?.name} went to the pack.` : ""}${droppedPotions ? ` ${droppedPotions} potion${droppedPotions === 1 ? "" : "s"} fell to the ground.` : ""}`;
     this.clearDragState();
   }
 private swapEquipmentSlots(from: PaperdollSlot | null, to: PaperdollSlot): void {
@@ -33924,11 +33981,84 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   onInventoryDragEnd(): void {
     this.clearDragState();
   }
-  get stashPockets(): Array<{ slotIndex: number; item: D2InventoryItem | null }> {
-    return this.stash.map((item, slotIndex) => ({ slotIndex, item }));
+  get stashPockets(): InventoryGridCell[] {
+    return this.stashGrid;
   }
-  trackStashPocket(index: number, pocket: { item: D2InventoryItem | null }): string {
-    return `${index}:${pocket.item?.id ?? ""}`;
+  trackStashPocket(index: number, cell: InventoryGridCell): string {
+    return `${index}:${cell.item?.id ?? ""}`;
+  }
+  stashGridStyle(cell: InventoryGridCell): Record<string, string> {
+    return {
+      gridColumn: `${(cell.slotIndex % this.stashColumns) + 1} / span ${cell.width}`,
+      gridRow: `${Math.floor(cell.slotIndex / this.stashColumns) + 1} / span ${cell.height}`,
+    };
+  }
+  /** Rebuilds the chest's cells from its anchors, the way the pack does. */
+  private rebuildStashGrid(): void {
+    const cells: InventoryGridCell[] = [];
+    for (let index = 0; index < this.stashSlotCount; index += 1) {
+      const item = this.stash[index];
+      if (item) {
+        const { width, height } = this.itemSize(item);
+        cells.push({ slotIndex: index, item, width, height });
+      } else if (this.stashAnchorAt(index) < 0) {
+        cells.push({ slotIndex: index, width: 1, height: 1 });
+      }
+    }
+    this.stashGrid = cells;
+  }
+  private stashAnchorAt(index: number): number {
+    return this.gridAnchorAt(this.stash, this.stashColumns, index);
+  }
+  /**
+   * The chest belongs to the account, not to the hero standing at it: a piece
+   * that this hero's pack cannot take waits here for any hero on the account,
+   * and only spills to the shop's shelf when the chest is full too.
+   */
+  private addItemToSharedStash(item: D2InventoryItem): void {
+    if (this.stash.some((stored) => stored?.id === item.id)) return;
+    const index = this.findStashPlacement(item);
+    if (index >= 0) {
+      this.stash[index] = item;
+      this.rebuildStashGrid();
+      return;
+    }
+    if (!this.sanctuaryStash.some((stashed) => stashed.id === item.id)) this.sanctuaryStash.push(item);
+  }
+  private canPlaceInStash(item: D2InventoryItem, index: number, ignoredAnchors: number[] = []): boolean {
+    return this.canPlaceInGrid(this.stash, this.stashColumns, this.stashRows, item, index, ignoredAnchors);
+  }
+  private findStashPlacement(item: D2InventoryItem, startAt = 0, ignoredAnchors: number[] = []): number {
+    for (let index = startAt; index < this.stashSlotCount; index += 1) {
+      if (this.canPlaceInStash(item, index, ignoredAnchors)) return index;
+    }
+    for (let index = 0; index < startAt; index += 1) {
+      if (this.canPlaceInStash(item, index, ignoredAnchors)) return index;
+    }
+    return -1;
+  }
+  /**
+   * Saved chests were written one item per pocket. Placing every item again by
+   * its footprint opens those saves without overlap; anything that no longer
+   * fits is left out rather than dropped on top of a neighbour.
+   */
+  private normalizeStashLayout(items: Array<D2InventoryItem | null>): void {
+    this.stash = Array.from({ length: this.stashSlotCount }, () => null);
+    for (const item of items) {
+      if (!item) continue;
+      const index = this.findStashPlacement(item);
+      if (index >= 0) this.stash[index] = item;
+    }
+    this.rebuildStashGrid();
+  }
+  selectStashItem(item: D2InventoryItem | null, event?: MouseEvent): void {
+    if (!item) return;
+    if (this.claimQuestRewardTarget(item)) return;
+    this.selectedItem = item;
+    this.selectedSlotIndex = null;
+    this.selectedEquipmentSlot = null;
+    this.itemPreviewDismissed = false;
+    if (event) this.moveItemPreviewTo(event.clientX, event.clientY, true);
   }
   startStashDrag(slotIndex: number, event: DragEvent): void {
     const item = this.stash[slotIndex] ?? null;
@@ -33943,7 +34073,7 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("text/plain", item.id);
       const source = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-      const art = source?.querySelector<HTMLImageElement>(".d2s-stash-art");
+      const art = source?.querySelector<HTMLImageElement>(".d2s-inv-art");
       if (art?.complete && art.naturalWidth > 0 && art.naturalHeight > 0) {
         event.dataTransfer.setDragImage(art, art.naturalWidth / 2, art.naturalHeight / 2);
       }
@@ -33953,11 +34083,15 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     if (slotIndex < 0 || slotIndex >= this.stashSlotCount) return false;
     // A worn piece comes off first; the stash only trades with the pack.
     if (drag.source === "equipment") return false;
-    const target = this.stash[slotIndex];
+    const targetAnchor = this.stashAnchorAt(slotIndex);
+    const target = targetAnchor >= 0 ? this.stash[targetAnchor] : null;
     if (target?.id === drag.item.id) return false;
-    // Two pockets hold one item each, so a stash item swaps with its neighbour;
-    // a pack item needs an empty pocket to land in.
-    return drag.source === "stash" || !target;
+    // A pack item needs its whole footprint free. Two chest items trade places
+    // when each lands with the other out of the way, the way pack items swap.
+    if (drag.source !== "stash") return this.canPlaceInStash(drag.item, slotIndex);
+    const ignored = targetAnchor >= 0 ? [drag.slotIndex, targetAnchor] : [drag.slotIndex];
+    if (!this.canPlaceInStash(drag.item, slotIndex, ignored)) return false;
+    return !target || this.canPlaceInStash(target, drag.slotIndex, ignored);
   }
   onStashDragOver(slotIndex: number, event: DragEvent): void {
     const drag = this.dragState;
@@ -33975,20 +34109,24 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
       return;
     }
     if (!this.canDropInStash(drag, slotIndex)) {
-      this.inventoryStatus = "That stash pocket is taken.";
+      this.inventoryStatus = "That item does not fit in the stash there.";
       this.clearDragState();
       return;
     }
-    const target = this.stash[slotIndex] ?? null;
+    const targetAnchor = this.stashAnchorAt(slotIndex);
+    const target = targetAnchor >= 0 && targetAnchor !== drag.slotIndex ? this.stash[targetAnchor] : null;
+    this.stash[drag.slotIndex] = null;
+    if (target && targetAnchor >= 0) this.stash[targetAnchor] = null;
     this.stash[slotIndex] = drag.item;
+    if (target && targetAnchor >= 0) this.stash[drag.slotIndex] = target;
     if (drag.source === "stash") {
-      this.stash[drag.slotIndex] = target;
       this.inventoryStatus = `${drag.item.name} moved in the stash.`;
     } else {
       if (this.inventory[drag.slotIndex]?.id === drag.item.id) this.inventory[drag.slotIndex] = null;
       this.rebuildInventoryGrid();
       this.inventoryStatus = `${drag.item.name} stashed.`;
     }
+    this.rebuildStashGrid();
     this.selectedItem = null;
     this.selectedSlotIndex = null;
     this.persistRunProgress(true);
@@ -34011,6 +34149,7 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     this.stash[stashIndex] = null;
     this.inventory[targetIndex] = item;
     this.rebuildInventoryGrid();
+    this.rebuildStashGrid();
     this.selectedItem = item;
     this.selectedSlotIndex = targetIndex;
     this.persistRunProgress(true);
@@ -34246,7 +34385,6 @@ private resetAreaGarrison(): void {
   openActPortal(): void {
     if (!this.actTransitionReady || this.actPortalOpen || this.campaignVictory) return;
     this.clearTownPortalTrip();
-    this.areaExit = null;
     const spawn = this.actPortalSpawnPoint();
     this.actPortalX = spawn.x;
     this.actPortalY = spawn.y;
@@ -34379,7 +34517,6 @@ private stopHeroVoice(): void {
     this.actTransitionReady = false;
     this.actPortalOpen = false;
     this.clearTownPortalTrip();
-    this.areaExit = null;
     this.enemies = [];
     this.lastAttackedTarget = null;
     this.lastAttacker = null;
@@ -36082,7 +36219,6 @@ private respawnInActTown(): boolean {
     this.actTransitionReady = false;
     this.actPortalOpen = false;
     this.clearTownPortalTrip();
-    this.areaExit = null;
     this.heldAttackTarget = null;
     this.heldMouseButton = null;
     this.heldGroundSteer = false;
@@ -36525,10 +36661,6 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     if (this.actPortalOpen) {
       const point = this.projectArenaPoint(this.actPortalX, this.actPortalY);
       drawOrder.push({ depth: point.y, order: 0.4, draw: () => this.drawActPortal(ctx) });
-    }
-    if (this.areaExit) {
-      const point = this.projectArenaPoint(this.areaExit.x, this.areaExit.y);
-      drawOrder.push({ depth: point.y, order: 0.3, draw: () => this.drawAreaExit(ctx) });
     }
     const ownTownPortal = this.ownTownPortalFieldPoint();
     if (this.townPortalOpen && ownTownPortal) {
@@ -39933,6 +40065,9 @@ function isJewelBase(baseName: string | undefined): boolean {
   return !!baseName && JEWEL_BASE_NAMES.includes(baseName.trim().toLowerCase());
 }
 function getEquipmentType(item: D2InventoryItem): EquipmentType {
+  // A potion's kind comes from the vial itself, so a save that lost its stored
+  // type still reads as a potion and never falls back to the charm default.
+  if (item.potion) return "potion";
   const name = `${item.baseName ?? ""} ${item.name}`.toLowerCase();
   const hasBase = (bases: string[]): boolean => bases.some((base) => name.includes(base.toLowerCase()));
   if (hasBase(NECROMANCER_HEAD_BASE_NAMES)) return "necromancerHead";

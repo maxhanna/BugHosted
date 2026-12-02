@@ -1099,7 +1099,10 @@ export function itemAffixTypes(item: {
   equipmentType?: string;
   width?: number;
   height?: number;
+  potion?: string;
 }): D2AffixItemType[] {
+  // A vial is never a charm, whatever an older save wrote for its slot.
+  if (item.potion) return [];
   const name = `${item.baseName ?? ""} ${item.name}`.toLowerCase();
   const type = String(item.equipmentType ?? "").toLowerCase();
   const result = new Set<D2AffixItemType>();

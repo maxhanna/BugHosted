@@ -5928,6 +5928,79 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.stashUsed).toBe(0);
   });
 
+  it("equips a claw dragged out of the chest, in either hand", () => {
+    component.selectedClass = "assassin";
+    component.playerLevel = 40;
+    component.inventory = Array.from({ length: 40 }, () => null);
+    component.stash = Array.from({ length: 48 }, () => null);
+    const claw = (id: string, name: string) => ({
+      id, name, baseName: name, rarity: "normal", slot: "weapon", equipmentType: "claw",
+      restrictedClass: "assassin", width: 1, height: 3, desc: "", stats: {},
+    } as any);
+    component.stash[3] = claw("chest-main", "Katar");
+    component.stash[9] = claw("chest-off", "Wrist Blade");
+    (component as any).rebuildStashGrid();
+    const dragEvent = () => ({ preventDefault: () => undefined }) as any;
+
+    component.startStashDrag(3, dragEvent());
+    component.onEquipmentDrop("weapon", dragEvent());
+    expect(component.equipment.weapon?.id).toBe("chest-main");
+    expect(component.stash[3]).toBeNull();
+    expect(component.inventoryStatus).toContain("equipped");
+
+    // The off hand takes the second claw the same way the pack's drag does.
+    component.startStashDrag(9, dragEvent());
+    component.onEquipmentDrop("shield", dragEvent());
+    expect(component.equipment.shield?.id).toBe("chest-off");
+    expect(component.stash[9]).toBeNull();
+    expect(component.equippedWeaponDamage).toBe(0);
+  });
+
+  it("refuses a chest drag with the pack's own named reason", () => {
+    component.selectedClass = "assassin";
+    component.playerLevel = 40;
+    component.inventory = Array.from({ length: 40 }, () => null);
+    component.stash = Array.from({ length: 48 }, () => null);
+    const barbarianHelm = {
+      id: "chest-helm", name: "Fanged Helm", baseName: "Fanged Helm", rarity: "normal",
+      slot: "armor", equipmentType: "barbarianHelm", restrictedClass: "barbarian",
+      width: 2, height: 2, desc: "", stats: {},
+    } as any;
+    component.stash[5] = barbarianHelm;
+    (component as any).rebuildStashGrid();
+    const dragEvent = () => ({ preventDefault: () => undefined }) as any;
+
+    component.startStashDrag(5, dragEvent());
+    component.onEquipmentDrop("helmet", dragEvent());
+
+    expect(component.stash[5]?.id).toBe("chest-helm");
+    expect(component.equipment.helmet).toBeNull();
+    expect(component.inventoryStatus).toBe(component.equipBlockReason(barbarianHelm, "helmet")!);
+    expect(component.inventoryStatus).toContain("restricted to barbarians");
+  });
+
+  it("puts the piece the chest drag replaced back in the chest cell it left", () => {
+    component.selectedClass = "assassin";
+    component.playerLevel = 40;
+    component.inventory = Array.from({ length: 40 }, () => null);
+    component.stash = Array.from({ length: 48 }, () => null);
+    const claw = (id: string, name: string) => ({
+      id, name, baseName: name, rarity: "normal", slot: "weapon", equipmentType: "claw",
+      restrictedClass: "assassin", width: 1, height: 3, desc: "", stats: {},
+    } as any);
+    component.equipment.weapon = claw("worn", "Katar");
+    component.stash[7] = claw("chest", "Wrist Blade");
+    (component as any).rebuildStashGrid();
+    const dragEvent = () => ({ preventDefault: () => undefined }) as any;
+
+    component.startStashDrag(7, dragEvent());
+    component.onEquipmentDrop("weapon", dragEvent());
+
+    expect(component.equipment.weapon?.id).toBe("chest");
+    expect(component.stash[7]?.id).toBe("worn");
+    expect(component.stashUsed).toBe(1);
+  });
+
   it("keeps a full stash pocket shut to a dragged pack item", () => {
     component.inventory = Array.from({ length: 40 }, () => null);
     component.stash = Array.from({ length: 48 }, () => null);
@@ -5948,7 +6021,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.onStashDrop(2, dragEvent());
     expect(component.stash[2]?.id).toBe("stash-amulet");
     expect(component.inventory[0]?.id).toBe("stash-ring");
-    expect(component.inventoryStatus).toContain("taken");
+    expect(component.inventoryStatus).toContain("fit in the stash");
   });
 
   it("loads the stash back out of the account's save", () => {
@@ -5968,6 +6041,155 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.stash[0]?.id).toBe("stashed-helm");
     expect(component.stash.length).toBe(component.stashSlotCount);
     expect(component.stash[1]).toBeNull();
+  });
+
+  it("keeps the chest shared between the heroes on one account", () => {
+    const coop = component as any;
+    const armor = {
+      id: "shared-armor", name: "Ancient Armor", baseName: "Ancient Armor", rarity: "magic",
+      slot: "armor", equipmentType: "body", desc: "", stats: { armor: 40 },
+    };
+    const account = {
+      version: 1,
+      characters: [
+        { id: "hero-1", name: "Aria", classId: "sorceress", level: 3, updatedAt: 1, run: null },
+        { id: "hero-2", name: "Bran", classId: "barbarian", level: 2, updatedAt: 2, run: null },
+      ],
+      activeCharacterId: "hero-1",
+      selectedClass: "sorceress",
+      sanctuaryGold: 0,
+      sanctuaryStash: [],
+      stash: [armor],
+      characterProfiles: {},
+      completedDifficulties: [],
+      run: null,
+    };
+    coop.applySavePayload(JSON.stringify(account));
+    expect(component.activeCharacterId).toBe("hero-1");
+    expect(component.stash[0]?.id).toBe("shared-armor");
+
+    // The other hero on the account stands at the same chest and takes it.
+    component.selectCharacter("hero-2");
+    expect(component.activeCharacterId).toBe("hero-2");
+    expect(component.stash[0]?.id).toBe("shared-armor");
+    component.inventory = Array.from({ length: 40 }, () => null);
+    (coop as any).rebuildInventoryGrid();
+    const dataTransfer = {
+      effectAllowed: "uninitialized", dropEffect: "none",
+      setData: () => undefined, setDragImage: () => undefined,
+    } as any;
+    const dragEvent = () => ({
+      dataTransfer, currentTarget: document.createElement("div"), preventDefault: () => undefined,
+    }) as any;
+    component.startStashDrag(0, dragEvent());
+    component.onInventoryDrop(6, { preventDefault: () => undefined } as any);
+    expect(component.inventory[6]?.id).toBe("shared-armor");
+    expect(component.stash[0]).toBeNull();
+  });
+
+  it("leaves a hero's overflow in the shared chest, not only in the shop", () => {
+    const coop = component as any;
+    component.characters = [];
+    component.activeCharacterId = null;
+    component.selectedClass = "barbarian";
+    component.stash = Array.from({ length: 48 }, () => null);
+    component.sanctuaryStash = [];
+    // Forty rings fill the pack, so the three-tall sword that follows them
+    // has no column left and must land in the account's chest instead.
+    coop.characterProfiles["barbarian"] = {
+      gold: 0,
+      inventory: [
+        ...Array.from({ length: 40 }, (_, index) => ({
+          id: `pack-${index}`, name: "Ring", baseName: "Ring", rarity: "magic",
+          slot: "ring", equipmentType: "ring", desc: "", stats: {},
+        })),
+        {
+          id: "overflow-sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal",
+          slot: "weapon", equipmentType: "weapon", desc: "", stats: {},
+        },
+      ] as any,
+      equipment: {},
+      beltSlots: Array.from({ length: 16 }, () => ({ kind: null })),
+    };
+    expect(coop.loadCharacterProfile("barbarian")).toBeTrue();
+    // Three tall and one wide: the full pack has no column for it, so the
+    // account's chest holds it where any hero can collect it.
+    expect(component.stash[0]?.id).toBe("overflow-sword");
+    expect(component.sanctuaryStash.length).toBe(0);
+  });
+
+  it("gives a chest item its whole footprint, as the pack does", () => {
+    component.inventory = Array.from({ length: 40 }, () => null);
+    component.stash = Array.from({ length: 48 }, () => null);
+    const armor = {
+      id: "stash-armor", name: "Ancient Armor", baseName: "Ancient Armor", rarity: "magic",
+      slot: "body", equipmentType: "body", desc: "", stats: { armor: 40 },
+    } as any;
+    component.inventory[0] = armor;
+    (component as any).rebuildInventoryGrid();
+    (component as any).rebuildStashGrid();
+    const dataTransfer = {
+      effectAllowed: "uninitialized", dropEffect: "none",
+      setData: () => undefined, setDragImage: () => undefined,
+    } as any;
+    const dragEvent = () => ({
+      dataTransfer, currentTarget: document.createElement("div"), preventDefault: () => undefined,
+    }) as any;
+
+    component.startDrag(0, dragEvent());
+    component.onStashDrop(8, dragEvent());
+    expect(component.stash[8]?.id).toBe("stash-armor");
+    // Two wide and three tall: the cells beneath the art are covered, not pockets.
+    expect(component.stash.filter((item) => !!item).length).toBe(1);
+    const armorCell = component.stashGrid.find((cell) => cell.item)!;
+    expect(armorCell.width).toBe(2);
+    expect(armorCell.height).toBe(3);
+    expect(component.stashGrid.some((cell) => cell.slotIndex === 9)).toBeFalse();
+    expect(component.stashGrid.length).toBe(48 - 5);
+    expect(component.stashGridStyle(armorCell)).toEqual({ gridColumn: "1 / span 2", gridRow: "2 / span 3" });
+
+    // A ring aimed at a cell the armour covers is refused, as in the pack.
+    component.inventory[0] = {
+      id: "stash-ring-2", name: "Ring", baseName: "Ring", rarity: "magic",
+      slot: "ring", equipmentType: "ring", desc: "", stats: {},
+    } as any;
+    (component as any).rebuildInventoryGrid();
+    component.startDrag(0, dragEvent());
+    component.onStashDrop(9, dragEvent());
+    expect(component.stash.some((item) => item?.id === "stash-ring-2")).toBeFalse();
+    expect(component.inventory[0]?.id).toBe("stash-ring-2");
+  });
+
+  it("draws Gheed's shelf and the shared stash as pack grids", () => {
+    const occupied = new Set<string>();
+    for (const cell of component.gheedsStockCells) {
+      for (let y = cell.row; y < cell.row + cell.height; y += 1) {
+        for (let x = cell.column; x < cell.column + cell.width; x += 1) {
+          const key = `${x}:${y}`;
+          expect(occupied.has(key)).toBeFalse();
+          occupied.add(key);
+        }
+      }
+    }
+    expect(component.gheedsStockCells.length).toBe(component.gheedsShopItems.length);
+    const pike = component.gheedsStockCells.find((cell) => cell.offer.item.name === "Savage War Pike")!;
+    const pikeSize = (component as any).itemSize(pike.offer.item);
+    expect(pike.height).toBe(pikeSize.height);
+    expect(pike.width).toBe(pikeSize.width);
+    expect(pike.height).toBeGreaterThan(1);
+    expect(component.shopStockStyle(pike)).toEqual({
+      gridColumn: `${pike.column} / span ${pikeSize.width}`,
+      gridRow: `${pike.row} / span ${pikeSize.height}`,
+    });
+
+    component.sanctuaryStash = [
+      { id: "s1", name: "Ancient Armor", baseName: "Ancient Armor", rarity: "magic", slot: "body", equipmentType: "body", desc: "", stats: {} } as any,
+      { id: "s2", name: "Ring", baseName: "Ring", rarity: "magic", slot: "ring", equipmentType: "ring", desc: "", stats: {} } as any,
+    ];
+    const cells = component.sanctuaryStashCells;
+    expect(cells.length).toBe(2);
+    expect(cells[0].height).toBe(3);
+    expect(cells[1].column).toBe(3);
   });
 
   it("drops the life and mana orbs' maximum to a dragged item's preview", () => {
@@ -8058,7 +8280,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect((component as any).areaExitBlocked()).toBeTrue();
 
       // Walking onto the way out is refused while the guardian still owes a death.
-      (component as any).leaveAreaThroughExit({ x: component.playerX, y: component.playerY });
+      (component as any).crossCampaignSeam(10, 0, true);
       expect(component.currentArea.name).toBe("Sewers");
       expect(component.floatingTexts.some((entry: any) => entry.text === "RADAMENT MUST FALL BEFORE THE WAY OPENS")).toBeTrue();
 
@@ -8199,7 +8421,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       const index = component.currentAreaIndex;
       component.playerX = 640;
       component.playerY = 360;
-      (component as any).leaveAreaThroughExit({ x: component.playerX, y: component.playerY });
+      (component as any).crossCampaignSeam(10, 0, true);
 
       expect(component.currentAreaIndex).toBe(index + 1);
       expect(component.currentArea.name).toBe("Rocky Waste");
@@ -8239,7 +8461,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       (component as any).flushPendingDamage();
       expect((component as any).areaExitBlocked()).toBeFalse();
 
-      (component as any).leaveAreaThroughExit({ x: component.playerX, y: component.playerY });
+      (component as any).crossCampaignSeam(10, 0, true);
       expect(component.currentArea.name).toBe("Rocky Waste");
     });
 
@@ -12039,6 +12261,36 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.beltPotionArt("rejuvenation")).toBe("assets/d2survivors/items/d2/invvps.png");
     // The blue Mana Potion is D2's invbps cel.
     expect(component.beltPotionArt("mana")).toBe("assets/d2survivors/items/d2/invbps.png");
+  });
+
+  it("carries a potion as its own kind, clear of every charm path", () => {
+    spyOn(component as any, "persistRunProgress");
+    const potion = (component as any).createInventoryPotion("health");
+    // Its own kind, so nothing that reads a charm can claim the vial.
+    expect(potion.slot).toBe("potion");
+    expect(potion.equipmentType).toBe("potion");
+    expect(potion.potion).toBe("health");
+    expect((component as any).itemSize(potion)).toEqual({ width: 1, height: 1 });
+    expect(itemAffixTypes(potion)).toEqual([]);
+    // Even a save that wrote a charm's slot on the vial reads as a potion.
+    const stale = { id: "stale-vial", name: "Health Potion", rarity: "normal", slot: "charm", potion: "health", desc: "" } as any;
+    expect(itemAffixTypes(stale)).toEqual([]);
+    expect((component as any).getEquipmentType(stale)).toBe("potion");
+    // The art, the label and the take it lands with are still the vial's own.
+    expect(component.inventoryItemImage(potion)).toBe("assets/d2survivors/items/d2/invrps.png");
+    expect(component.itemTypeLabel(potion)).toBe("Potion");
+    expect((component as any).itemDropSoundKey(potion)).toBe("charm");
+    // A potion carried in the pack adds nothing to the charm stat sums.
+    component.inventory = component.inventory.map(() => null);
+    component.inventory[0] = potion;
+    expect((component as any).equipmentStatTotal("plusVitality")).toBe(0);
+
+    // And a potion still fills a belt row before it ever reaches the pack.
+    component.inventory = component.inventory.map(() => null);
+    component.beltSlots = Array.from({ length: 16 }, () => ({ kind: null as any }));
+    expect((component as any).fillBeltPotion("mana")).toBeTrue();
+    expect(component.beltSlots.filter((slot) => slot.kind === "mana").length).toBe(1);
+    expect(component.inventory.every((item) => !item)).toBeTrue();
   });
 
   it("pours a blue mana potion's class pool back over 5.12 seconds", () => {
@@ -17096,97 +17348,151 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.actBossSpawned = false;
   });
 
-  it("walks to the far end of an area to reach the next one", () => {
-    const coop = component as any;
-    component.currentAct = 1;
-    component.currentAreaIndex = 1;
-    component.runActive = true;
-    coop.campaignWorldPendingCentre = false;
-    coop.campaignWaypointTravelPending = false;
-    spyOn(coop, "campaignWorldWalkable").and.returnValue({ x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 });
-    spyOn(coop, "currentWorldEntry").and.returnValue(undefined);
-    spyOn(coop, "campaignImagePointToWorld").and.callFake((x: number, y: number) => ({ x, y }));
-    const hero = spyOn(coop, "playerWorldPosition").and.returnValue({ x: 120, y: 260 });
-    const cross = spyOn(coop, "crossCampaignSeam").and.returnValue(true);
-
-    coop.updateAreaExit();
-    const exit = coop.areaExit as { x: number; y: number };
-    expect(exit).toBeTruthy();
-    // The way out is the rim furthest from where the hero came in, never the
-    // patch they are standing on.
-    expect(Math.hypot(exit.x - 120, exit.y - 260)).toBeGreaterThan(2000);
-    expect(cross).not.toHaveBeenCalled();
-
-    // The ring is a world point. Standing on its screen position is not enough:
-    // only the hero's own world position can cross the seam.
-    component.playerX = exit.x;
-    component.playerY = exit.y;
-    coop.updateAreaExit();
-    expect(cross).not.toHaveBeenCalled();
-
-    hero.and.returnValue(exit);
-    coop.updateAreaExit();
-    expect(cross).toHaveBeenCalledWith(jasmine.any(Number), jasmine.any(Number), true);
-  });
-
-  it("settles the exit ring on floor the hero can walk to", () => {
+  it("follows the floor's own outer wall when the map stops short of its rim", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = 1; // Blood Moor
     component.runActive = true;
     coop.campaignWorldPendingCentre = false;
     coop.campaignWaypointTravelPending = false;
-    const size = 400;
-    const blocked = new Uint8Array(size * size);
-    for (let y = 0; y < size; y += 1) {
-      for (let x = 300; x < size; x += 1) blocked[y * size + x] = 1; // the map's east lip
-    }
-    spyOn(coop, "campaignWorldWalkable").and.returnValue({ x: 200, y: 200, halfWidth: 200, halfHeight: 100 });
-    spyOn(coop, "campaignWorldCollisionContext").and.returnValue({
-      mask: { width: size, height: size, blocked },
-      geometry: { scale: 1, width: size, height: size, left: 0, top: 0 },
-      wraps: false,
-      clearance: 12,
-    });
-    spyOn(coop, "campaignImagePointToWorld").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "campaignWorldWalkable").and.returnValue(
+      { x: 100, y: 100, halfWidth: 100, halfHeight: 100 },
+    );
     spyOn(coop, "campaignWorldPointToImage").and.callFake((x: number, y: number) => ({ x, y }));
-    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 200, y: 200 });
+    const cross = spyOn(coop, "crossCampaignSeam").and.returnValue(true);
+    // A walled map: a ring of rock stops the floor at 55% of the way to the rim.
+    const blocked = new Uint8Array(200 * 200);
+    for (let y = 0; y < 200; y += 1) {
+      for (let x = 0; x < 200; x += 1) {
+        if (Math.abs(x - 100) + Math.abs(y - 100) > 55) blocked[y * 200 + x] = 1;
+      }
+    }
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: new Image(),
+      collision: { width: 200, height: 200, blocked },
+      layout: { walkable: { x: 100, y: 100, halfWidth: 100, halfHeight: 100 }, spawn: { x: 100, y: 100 } },
+    });
+    coop.campaignDoorShares.clear();
 
-    coop.settleAreaExit();
+    // Standing at the wall is the way on, even though the rim is far away.
+    const hero = spyOn(coop, "playerWorldPosition").and.returnValue({ x: 152, y: 100 });
+    expect(coop.crossCampaignEdge(10, 0)).toBeTrue();
+    expect(cross).toHaveBeenCalledWith(10, 0, true);
 
-    // The furthest rim (east) is behind the lip and out of his reach; the west
-    // one is the furthest rim he can actually walk to.
-    const exit = coop.areaExit as { x: number; y: number };
-    expect(exit).toBeTruthy();
-    expect(exit.x).toBeLessThan(100);
-    expect(Math.hypot(exit.x - 200, exit.y - 200)).toBeGreaterThan(100);
+    // Halfway out is still inside the area.
+    cross.calls.reset();
+    hero.and.returnValue({ x: 120, y: 100 });
+    expect(coop.crossCampaignEdge(10, 0)).toBeFalse();
+    expect(cross).not.toHaveBeenCalled();
   });
 
-  it("keeps the way out out of towns", () => {
+  it("walks out of an area's edge into the next one", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor
+    component.runActive = true;
+    coop.campaignWorldPendingCentre = false;
+    coop.campaignWaypointTravelPending = false;
+    spyOn(coop, "campaignWorldWalkable").and.returnValue(
+      { x: 100, y: 100, halfWidth: 100, halfHeight: 100 },
+    );
+    spyOn(coop, "campaignWorldPointToImage").and.callFake((x: number, y: number) => ({ x, y }));
+    const cross = spyOn(coop, "crossCampaignSeam").and.returnValue(true);
+
+    // At the far rim, walking on out of the area is the way to the next.
+    const hero = spyOn(coop, "playerWorldPosition").and.returnValue({ x: 195, y: 100 });
+    expect(coop.crossCampaignEdge(10, 0)).toBeTrue();
+    expect(cross).toHaveBeenCalledWith(10, 0, true);
+
+    // The middle of the area is no door, and walking back in is not one.
+    cross.calls.reset();
+    hero.and.returnValue({ x: 100, y: 100 });
+    expect(coop.crossCampaignEdge(10, 0)).toBeFalse();
+    hero.and.returnValue({ x: 195, y: 100 });
+    expect(coop.crossCampaignEdge(-10, 0)).toBeFalse();
+    expect(cross).not.toHaveBeenCalled();
+  });
+
+  it("lets the town's own edge lead out to the field", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = 0; // Rogue Encampment
-    coop.areaExit = { x: 10, y: 20 };
-    spyOn(coop, "campaignWorldWalkable").and.returnValue({ x: 200, y: 200, halfWidth: 200, halfHeight: 100 });
+    component.runActive = true;
+    coop.campaignWorldPendingCentre = false;
+    coop.campaignWaypointTravelPending = false;
+    spyOn(coop, "campaignWorldWalkable").and.returnValue(
+      { x: 100, y: 100, halfWidth: 100, halfHeight: 100 },
+    );
+    spyOn(coop, "campaignWorldPointToImage").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 100, y: 195 });
+    const cross = spyOn(coop, "crossCampaignSeam").and.returnValue(true);
 
-    coop.settleAreaExit();
-
-    expect(coop.areaExit).toBeNull();
+    expect(coop.crossCampaignEdge(0, 10)).toBeTrue();
+    expect(cross).toHaveBeenCalledWith(0, 10, true);
   });
 
-  it("leaves the act's last area without an exit to walk through", () => {
+  it("walks the last step off the map into the next area", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor
+    component.runActive = true;
+    coop.campaignWorldPendingCentre = false;
+    coop.campaignWaypointTravelPending = false;
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    coop.currentChunkLocalX = 640;
+    coop.currentChunkLocalY = 384;
+    spyOn(coop, "campaignWorldPointToImage").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "campaignWorldWalkable").and.returnValue(
+      { x: 640, y: 384, halfWidth: 40, halfHeight: 40 },
+    );
+    spyOn(coop, "outsideCampaignWorld").and.callFake((x: number, y: number) => x > 680);
+    const cross = spyOn(coop, "crossCampaignSeam").and.returnValue(true);
+
+    // The step that would leave the walkable floor is the step through.
+    coop.shiftWorldBy(48, 0);
+    expect(cross).toHaveBeenCalledWith(48, 0, true);
+    expect(coop.currentChunkLocalX).toBe(640);
+  });
+
+  it("holds an area's edge until its guardian falls", () => {
+    const coop = component as any;
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Sewers");
+    component.runActive = true;
+    coop.campaignWorldPendingCentre = false;
+    coop.campaignWaypointTravelPending = false;
+    coop.areaSuperUniquesSpawned.clear();
+    coop.areaExitBlockHints.clear();
+    component.enemies = [];
+    spyOn(coop, "campaignWorldWalkable").and.returnValue(
+      { x: 100, y: 100, halfWidth: 100, halfHeight: 100 },
+    );
+    spyOn(coop, "campaignWorldPointToImage").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 195, y: 100 });
+
+    // The way on is ground, but the area's guardian still stands on it.
+    expect(coop.crossCampaignEdge(10, 0)).toBeFalse();
+    expect(coop.areaExitBlockHints.size).toBe(1);
+  });
+
+  it("leaves the act's last area with no edge to walk through", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = component.currentActDetails.areas.length - 1;
-    spyOn(coop, "campaignWorldWalkable").and.returnValue({ x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 });
+    component.runActive = true;
+    coop.campaignWorldPendingCentre = false;
+    coop.campaignWaypointTravelPending = false;
+    spyOn(coop, "campaignWorldWalkable").and.returnValue(
+      { x: 100, y: 100, halfWidth: 100, halfHeight: 100 },
+    );
+    spyOn(coop, "campaignWorldPointToImage").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 195, y: 100 });
 
-    coop.settleAreaExit();
-
-    // The boss area ends the act: its way on is the red portal, not a rim.
-    expect(coop.areaExit).toBeNull();
+    // The boss area ends the act: its way on is the red portal, not its rim.
+    expect(coop.crossCampaignEdge(10, 0)).toBeFalse();
     expect(component.actBossTimerVisible).toBeTrue();
   });
-
   it("holds the area's way out until its guardian falls", () => {
     component.currentAct = 2;
     component.currentAreaIndex = areaIndexFor(component, "Sewers");
@@ -30920,6 +31226,41 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       width: 2, height: 2, desc: "", stats: { armor: 12 },
     } as any;
     expect(component.equippedWeaponDamage).toBe(15);
+  });
+
+  it("adds the off-hand claw to the damage her swing deals", () => {
+    component.selectedClass = "assassin";
+    component.playerLevel = 40;
+    component.runActive = true;
+    const claw = (id: string, damage: number) => ({
+      id, name: "Katar", baseName: "Katar", rarity: "normal", slot: "weapon", equipmentType: "claw",
+      restrictedClass: "assassin", width: 1, height: 3, desc: "", stats: { damageMin: damage, damageMax: damage },
+    } as any);
+    component.equipment.weapon = claw("main", 0);
+    component.equipment.shield = null;
+    component.playerX = 250;
+    component.playerY = 250;
+    (component as any).isPlayerMoving = false;
+    (component as any).attackCooldown = 0;
+    const enemy = { kind: "normal", species: "fallen", spriteFrame: 0, x: 262, y: 250, hp: 5000, maxHp: 5000, speed: 0, r: 14, dmg: 0 } as any;
+    component.enemies = [enemy];
+    const dealt: number[] = [];
+    spyOn(component as any, "dealMeleeDamage").and.callFake((_target: any, damage: number) => {
+      dealt.push(damage);
+      return damage;
+    });
+
+    component.attackNearestEnemy(enemy);
+    const mainOnly = dealt[0];
+    expect(mainOnly).toBeGreaterThan(0);
+
+    // The second claw is in the off hand now, and her swing must carry it.
+    dealt.length = 0;
+    (component as any).attackCooldown = 0;
+    component.equipment.shield = claw("off", 10);
+    expect(component.equippedWeaponDamage).toBe(10);
+    component.attackNearestEnemy(enemy);
+    expect(dealt[0] - mainOnly).toBeGreaterThanOrEqual(10);
   });
 
   it("names each portal after the hero who raised it", () => {
