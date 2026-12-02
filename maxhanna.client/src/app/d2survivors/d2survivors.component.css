@@ -1426,30 +1426,27 @@
 .d2s-act-banner > .d2s-campaign-area-name { color: #c1a77c; font-size: 8px; letter-spacing: .08em; }
 .d2s-act-progress { display: block; height: 4px; overflow: hidden; border: 1px solid #665033; background: #080808; }
 .d2s-act-progress i { display: block; height: 100%; background: linear-gradient(90deg, #8a301c, #e6ad58); transition: width 200ms linear; }
-/* Co-op: the heroes standing in this area, worn at the top left the way D2R's
-   party panel wears them. Each portrait arrives already inside its gold frame. */
+/* Co-op: one portrait for each hero sharing this area, their life read off the
+   bar under it. A neighbour is never named on the field; the map overlay is. */
 .d2s-party-frames {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  width: 100%;
 }
 .d2s-party-frame {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px 4px 4px;
+  gap: 3px;
+  justify-items: center;
+  width: 48px;
+  padding: 3px;
   border: 1px solid #3c5f7e;
   background: linear-gradient(110deg, #0a1016ef, #0d141bd9 60%, #080c11d4);
   box-shadow: inset 0 0 0 1px #04070a, 0 2px 9px #000b;
 }
-.d2s-party-portrait { position: relative; display: block; width: 46px; height: 46px; }
-.d2s-party-portrait img { display: block; width: 100%; height: 100%; }
+.d2s-party-portrait { display: block; width: 40px; height: 40px; }
 .d2s-party-life {
-  position: absolute;
-  right: 13%;
-  bottom: 12%;
-  left: 13%;
+  display: block;
+  width: 100%;
   height: 3px;
   overflow: hidden;
   background: #23090a;
@@ -1461,25 +1458,6 @@
   background: linear-gradient(90deg, #8b1d12, #d8442c);
   transform-origin: left center;
   transition: transform 140ms linear;
-}
-.d2s-party-name { display: grid; min-width: 0; gap: 2px; }
-.d2s-party-name strong {
-  overflow: hidden;
-  color: #f0d6a0;
-  font: 13px/1.2 Georgia, serif;
-  letter-spacing: 0.02em;
-  text-overflow: ellipsis;
-  text-shadow: 0 1px 2px #000;
-  white-space: nowrap;
-}
-.d2s-party-name small {
-  overflow: hidden;
-  color: #9fb8cc;
-  font: 10px/1.2 Georgia, serif;
-  letter-spacing: 0.06em;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
 }
 .d2s-act-transition,
 .d2s-campaign-victory {
@@ -1537,8 +1515,8 @@
 }
 .d2s-touch-menu:hover,
 .d2s-touch-menu:focus-visible { color: #fff0c7; border-color: #d0ab69; outline: 1px solid #d0ab69; }
-/* TAB's automap: a full-screen overlay over the live game. It never takes a
-   click, only covers the arena with a veil thin enough to play through. */
+/* TAB's automap: a full-screen canvas over the live game. It never takes a
+   click, and it paints only the map itself, so the field around it is untouched. */
 .d2s-minimap {
   position: absolute;
   inset: 0;
@@ -1820,6 +1798,9 @@
 .d2s-skill-tooltip strong { display: block; margin-bottom: 5px; padding-right: 20px; color: #f0d6a0; font: 15px Georgia, serif; }
 .d2s-skill-tooltip strong span { color: #d3b36f; font-size: 11px; }
 .d2s-skill-tooltip p { margin: 0 0 8px; color: #d0c3a7; font: 12px/1.4 Georgia, serif; }
+.d2s-skill-tooltip-lore { margin: 0 0 8px; padding: 6px 8px; border-left: 2px solid #806843; background: #ffffff08; }
+.d2s-skill-tooltip-lore b { display: block; color: #d3b36f; font: 11px/1.2 Georgia, serif; letter-spacing: 0.08em; text-transform: uppercase; }
+.d2s-skill-tooltip-lore p { margin: 3px 0 0; color: #c9bb9e; font-style: italic; }
 .d2s-skill-tooltip-stats { display: grid; gap: 7px; margin: 0 0 8px; }
 .d2s-skill-tooltip-stats section { padding: 6px 8px; border-left: 2px solid #806843; background: #ffffff08; }
 .d2s-skill-tooltip-stats b { color: #d9bd82; font: 10px Georgia, serif; }
@@ -2221,6 +2202,16 @@
 .d2s-escape-menu-items button:focus-visible { color: #fff0c7; border-color: #c7a467; background: linear-gradient(180deg, #45321c, #1a120d); outline: 1px solid #d2ac68; }
 .d2s-escape-hint { margin: 0; color: #75664d; font: 10px Georgia, serif; }
 .d2s-menu-status { margin: 0; color: #b9a477; font: 11px Georgia, serif; text-align: center; }
+.d2s-signin-notice {
+  margin: 0 0 2px;
+  padding: 7px 10px;
+  color: #e4c98d;
+  border: 1px solid #6d5632;
+  background: linear-gradient(180deg, #2a1f12cc, #14100acc);
+  font: 11px Georgia, serif;
+  line-height: 1.4;
+  text-align: center;
+}
 .d2s-menu-skills { width: min(490px, 100%); }
 .d2s-menu-skills h3 { margin: 0 0 6px; color: #c6a46c; text-align: center; font: 14px Georgia, serif; }
 .d2s-menu-skills .d2s-list { max-height: 115px; overflow-y: auto; padding: 4px 10px; background: #09090bd9; }
@@ -2434,9 +2425,8 @@
   .d2s-top-left { top: 12px; left: 12px; width: min(176px, 45%); gap: 6px; }
   .d2s-act-banner { padding: 7px 8px; }
   .d2s-party-frames { gap: 4px; }
-  .d2s-party-portrait { width: 38px; height: 38px; }
-  .d2s-party-name strong { font-size: 11px; }
-  .d2s-party-name small { font-size: 9px; }
+  .d2s-party-frame { width: 40px; }
+  .d2s-party-portrait { width: 32px; height: 32px; }
   .d2s-enemy-hover-card { top: 10px; width: min(210px, 52vw); padding: 6px 9px; font-size: 13px; }
   .d2s-act-banner > strong { font-size: 12px; }
   .d2s-orb {
@@ -2559,9 +2549,10 @@
 }
 .d2s-equip-blocked {
   margin: 0.35rem 0 0;
-  color: #e3a08b;
+  color: #e0563f;
   font: italic 11px/1.35 Georgia, serif;
 }
+.d2s-item-window-stats p.unmet { color: #e0563f; }
 .d2s-inventory-layout {
   display: flex;
   align-items: center;
@@ -3823,38 +3814,11 @@
   font-size: 2cqw;
 }
 
-.d2s-create-crest {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 220px;
-  border: 1px solid rgba(150, 120, 70, 0.28);
-  background:
-    radial-gradient(circle at 50% 34%, rgba(120, 170, 220, 0.16), transparent 62%),
-    linear-gradient(180deg, rgba(18, 20, 24, 0.9), rgba(8, 9, 11, 0.95));
+.d2s-create-character .d2s-class-preview {
+  grid-column: 2;
+  grid-row: 2 / span 2;
+  min-height: 320px;
 }
-
-.d2s-create-crest small {
-  font-size: 9px;
-  letter-spacing: 0.24em;
-  color: rgba(196, 172, 128, 0.7);
-}
-
-.d2s-create-crest strong {
-  font-family: var(--d2s-display-font, Cinzel, Georgia, serif);
-  font-size: 18px;
-  letter-spacing: 0.06em;
-  color: #f2ddb2;
-}
-
-.d2s-create-crest span:last-child {
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  color: rgba(150, 196, 236, 0.85);
-}
-
 .d2s-roster-title { color: #d8b467; letter-spacing: .1em; text-transform: uppercase; }
 .d2s-lobby-hero { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; padding: 6px 9px; border: 1px solid #403321; background: rgba(28, 20, 12, .55); }
 .d2s-lobby-hero small { color: #81704e; font: 8px Georgia, serif; letter-spacing: .14em; }
@@ -4052,3 +4016,76 @@
 }
 .d2s-delete-confirm-actions button:hover,
 .d2s-delete-confirm-actions button:focus-visible { filter: brightness(1.25); outline: none; }
+
+/* The town stash sheet: the character sheet's slot, holding the chest's pockets. */
+.d2s-stash {
+  container-type: inline-size;
+  flex: 0 0 auto;
+  width: min(33vw, calc((100dvh - 20px) * 0.771));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55em;
+  padding: 0.9em 1em;
+  box-sizing: border-box;
+  border: 1px solid #3d3120;
+  background: linear-gradient(180deg, #17120ddd, #0b0806ee);
+  box-shadow: inset 0 0 24px #000000aa, 0 10px 24px #000d;
+  color: #c9b78d;
+  font-size: clamp(10px, 1.1cqw, 15px);
+}
+.d2s-stash .d2s-inventory-heading {
+  margin: 0;
+  color: #d9c290;
+  font-size: 1.25em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.d2s-stash-kicker {
+  margin: 0;
+  color: #8c7a55;
+  font-size: 0.85em;
+}
+.d2s-stash-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+  padding: 0.35em;
+  background: #0a07049a;
+  box-shadow: inset 0 0 0 1px #4a3a2344;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.d2s-stash-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  min-width: 0;
+  overflow: hidden;
+  background: #120d0873;
+  box-shadow: inset 0 0 0 1px #3b2f1e55;
+  cursor: grab;
+}
+.d2s-stash-slot:active { cursor: grabbing; }
+.d2s-stash-slot.filled { background: #1d150ecc; }
+.d2s-stash-slot:hover,
+.d2s-stash-slot:focus-visible {
+  background: radial-gradient(ellipse at 50% 50%, #d1ad5c1c, transparent 72%);
+  box-shadow: inset 0 0 0 1px #c7a75e66;
+}
+.d2s-stash-art {
+  max-width: 94%;
+  max-height: 94%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.d2s-stash-hint {
+  margin: 0;
+  color: #8c7a55;
+  font-size: 0.8em;
+  line-height: 1.35;
+}
+.d2s-stash .d2s-healer-shop-leave { align-self: flex-start; }

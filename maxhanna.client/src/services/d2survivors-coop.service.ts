@@ -21,6 +21,12 @@ export interface CoopPlayerState {
   summons?: CoopSummonState[];
   /** Energy Shield is up, so neighbours draw the mana ball over this hero too. */
   energyShield?: boolean;
+  /** The timed shield this hero is showing: Bone Armor, Cyclone Armor or a cold armour. */
+  armorAura?: string | null;
+  /** Blows the shield has absorbed: a rise makes neighbours flash theirs too. */
+  energyShieldHits?: number;
+  /** Facing row of the last absorbed blow, clockwise from the hero's right. */
+  energyShieldHitDirection?: number;
   sentAt: number;
 }
 

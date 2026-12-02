@@ -1170,6 +1170,12 @@ export function heldItemShare(item: HeldItem): number {
   // the one-handed sword default, which carried a Partizan like a short sword.
   if (LONG_HAFTED_WEAPON.test(name)) return 0.85 * offhandScale;
   if (/dagger|kris/i.test(item.name)) return 0.17 * offhandScale;
+  // A claw is a fist blade: it ends around the forearm. Without its own share
+  // every katar fell through to the sword default and read as a broadsword
+  // growing out of the assassin's hand.
+  if (/katar|claw|talons|wrist (blade|spike|sword)|hatchet hands|cestus|fascia|quhab|suwayyah|war fist/i.test(name)) {
+    return 0.2 * offhandScale;
+  }
   // A hand axe is a one-handed hatchet, not a battle axe; it matches the axe
   // test below, so it has to be named first. 0.3 keeps the haft a hand's length
   // shorter than the battle axe's 0.4: at 0.4 its head clears the shoulder and

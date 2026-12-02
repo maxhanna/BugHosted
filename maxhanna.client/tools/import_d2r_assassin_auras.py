@@ -44,6 +44,13 @@ AURAS = (
     ("Blade Sentinel", "blade-sentinel", 16, ("blade_shield",)),
 )
 
+# overlay.txt names a single animation for both skills: id 218 "bladeshield"
+# points at Expansion\blade_shield.dcc, the ring of blades that circles the
+# assassin. Blade Shield wears it for its whole duration and Blade Sentinel
+# sends it spinning across the floor, so the second key is an alias of the same
+# strip rather than a second sheet of identical pixels.
+AURAS_ALIASES = (("Blade Shield", "Blade Sentinel"),)
+
 # Blade Shield is an expansion overlay; keep the base path as a fallback for
 # extractions that flatten the global overlay directories.
 OVERLAY_DIRS = ("global/overlays/expansion", "global/overlays")
@@ -151,6 +158,9 @@ def build(source: Path) -> None:
             "frontRow": 0,
         })
         print(f"{slug:16} {sheet.width:4}x{sheet.height:<4} {columns:2} frames x {len(layers)} layer(s)")
+    for skill, source_skill in AURAS_ALIASES:
+        source = next(entry for entry in records if entry["skill"] == source_skill)
+        records.append({**source, "skill": skill})
     write_metadata(records)
     print(f"wrote {METADATA.relative_to(PROJECT_ROOT)}")
 

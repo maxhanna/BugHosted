@@ -33,6 +33,7 @@ import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
 import { THUNDER_STORM_ART } from "./d2-thunderstorm.generated";
 import { THUNDER_STORM_BOLT_ART } from "./d2-thunderstorm-bolt.generated";
+import { D2_SKILL_LORE } from "./d2-skill-lore.generated";
 import { HYDRA_ART } from "./d2-hydra.generated";
 import { INFERNO_ART } from "./d2-inferno.generated";
 import { POISON_CLOUD_ART } from "./d2-poison-cloud.generated";
@@ -73,14 +74,14 @@ import {
 import type { D2ItemStats } from "./d2-item-stats";
 import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
 import { d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
-import { findRuneword, runewordBaseKind, runewordSocketCapacity } from "./d2-runewords";
+import { findRuneword, runewordAcceptsBase, runewordBaseKind, runewordSocketCapacity } from "./d2-runewords";
 import { socketCapacityForBase } from "./d2-socket-caps";
 import { d2BaseRequirements, d2WeaponHands, d2WeaponType } from "./d2-base-requirements.generated";
 import { D2_WAYPOINT_ACT_ICONS, D2_WAYPOINT_ART } from "./d2-waypoint-art.generated";
 import { D2_WAYPOINT_BASES, D2WaypointBase } from "./d2-waypoint-bases.generated";
 import { D2_TOWN_WAYPOINTS, D2TownWaypoint } from "./d2-town-waypoints.generated";
 import { D2_TOWN_HEALER_ART } from "./d2-town-healers.generated";
-import type { D2RunewordTableEntry } from "./d2-runeword-table";
+import { D2_RUNEWORD_TABLE, type D2RunewordTableEntry } from "./d2-runeword-table";
 import { getD2BaseItemFootprint, getD2EquipmentTypeFootprint } from "./d2-item-footprints";
 import { eligibleAffixes, itemAffixTypes, rollAffix, type D2Affix, type D2ItemProc, type D2ItemProcTrigger } from "./d2-item-affixes";
 import {
@@ -218,11 +219,13 @@ const POTION_DROP_RANGE = 48;
 const ACT_BOSS_TIME_SECONDS = 135;
 const ACT5_BAAL_WAVE_END_SECONDS = 180;
 // Every field map is meant to feel occupied: a garrison starts at a full
-// warband and refills quickly, so cleared ground never stays quiet for long.
+// warband and refills at a trickle, so a wipe never lands back in one frame.
 const AREA_GARRISON_BASE = 34;
 const AREA_GARRISON_PER_ACT = 6;
 const AREA_GARRISON_MAX = 64;
-const AREA_GARRISON_RESPAWN_SECONDS = 12;
+const AREA_GARRISON_RESPAWN_SECONDS = 36;
+/** The most monsters one trickle step puts back. */
+const AREA_GARRISON_REFILL_GROUP = 4;
 const AREA_GARRISON_CHAMPION_CHANCE = 0.18;
 const DIABLO_CAST_RANGE = 520;
 const DIABLO_CHARGE_RANGE = 560;
@@ -716,13 +719,33 @@ const CHAIN_LIGHTNING_DAMAGE_BY_RANK: [number, number][] = [
   [1, 117], [1, 130], [1, 143], [1, 156], [1, 169], [1, 182], [1, 195],
   [1, 208], [1, 221], [1, 236], [1, 251], [1, 266], [1, 281],
 ];
-const THUNDER_STORM_DAMAGE_BY_RANK: [number, number][] = [
-  [1, 100], [11, 110], [21, 120], [31, 130], [41, 140], [51, 150],
-  [61, 160], [71, 170], [81, 180], [91, 190], [101, 200], [111, 210],
-  [121, 220], [131, 230], [141, 240], [151, 250], [162, 261], [173, 272],
-  [184, 283], [195, 294],
-];
-const THUNDER_STORM_DURATION_BY_RANK = Array.from({ length: 20 }, (_, index) => 32 + index * 8);
+// The guidebook's own ladder: a storm's damage, cadence and duration all come
+// from the skill level it was cast at, never from Faster Cast Rate.
+const thunderStormDamageBounds = (rank: number): [number, number] => {
+  const slvl = Math.max(1, Math.round(rank));
+  return slvl <= 16 ? [10 * slvl - 9, 10 * slvl + 90] : [11 * slvl - 25, 11 * slvl + 74];
+};
+const THUNDER_STORM_DAMAGE_BY_RANK: [number, number][] = Array.from(
+  { length: 20 },
+  (_, index) => thunderStormDamageBounds(index + 1),
+);
+const thunderStormDurationForRank = (rank: number): number => 24 + 8 * Math.max(1, rank);
+const THUNDER_STORM_DURATION_BY_RANK = Array.from(
+  { length: 20 },
+  (_, index) => thunderStormDurationForRank(index + 1),
+);
+// Strike interval: 125 - [(110*slvl)/(slvl+6)] frames at 25 frames a second,
+// with a 25-frame floor, so rank 1 strikes every 4.4s and rank 20 every 1.64s.
+const THUNDER_STORM_FRAMES_PER_SECOND = 25;
+const THUNDER_STORM_MIN_STRIKE_FRAMES = 25;
+const thunderStormStrikeIntervalForRank = (rank: number): number => {
+  const slvl = Math.max(1, rank);
+  const frames = Math.max(
+    THUNDER_STORM_MIN_STRIKE_FRAMES,
+    125 - Math.floor((110 * slvl) / (slvl + 6)),
+  );
+  return frames / THUNDER_STORM_FRAMES_PER_SECOND;
+};
 const ENERGY_SHIELD_ABSORB_BY_RANK = [
   20, 25, 30, 35, 40, 45, 50, 55, 57, 59,
   61, 63, 65, 67, 69, 71, 72, 73, 74, 75,
@@ -857,11 +880,17 @@ const INFERNO_TICK_INTERVAL = 0.1;
 const INFERNO_RANGE = INFERNO_RANGE_YARDS[0] * 20;
 const INFERNO_HALF_ANGLE = Math.PI / 5;
 const INFERNO_COLOR = "#ff9c50";
-const THUNDER_STORM_DURATION = 15;
-const THUNDER_STORM_RADIUS = 260;
-const THUNDER_STORM_STRIKE_INTERVAL = 0.8;
+// The canopy is 11 1/3 yards across and never widens with rank.
+const THUNDER_STORM_RADIUS_YARDS = 11 + 1 / 3;
+const THUNDER_STORM_RADIUS = THUNDER_STORM_RADIUS_YARDS * 20;
 const THUNDER_STORM_FIRST_STRIKE_DELAY = 0.35;
-const THUNDER_STORM_BOLT_SECONDS = 0.5;
+const THUNDER_STORM_BOLT_SECONDS = 0.5; // eight cels at 16 frames a second
+// The sheet's own last cel gets a full cel of hold before the bolt is gone, so
+// the eighth frame is never stretched under a fade that starts at 0.5s.
+const THUNDER_STORM_BOLT_FADE_SECONDS = 1 / 16;
+// The exported sheet's alpha starts six rows into each 128px cel, so the bolt's
+// visible head is that much nearer the target than the cel's top edge.
+const THUNDER_STORM_BOLT_HEAD_ROW = 6;
 // The strike is the game's crooked strand: a column of the original vertical
 // lightning pieces threaded from the sky down to the victim. 300 px is the
 // column's height, not the size of one cel, so the strand stays thin.
@@ -1318,9 +1347,27 @@ const PORTAL_ART_WORLD_SCALE = 0.64;
 // How close the hero has to stand before a click on a portal takes them
 // through it. Walking into the doorway itself does nothing.
 const PORTAL_ENTRY_REACH = 60;
+// How close the hero must walk to the far end of an area to step into the next.
+const AREA_EXIT_REACH = 56;
+// The floor cel the extract ships for a Scroll of Town Portal.
+const TOWN_PORTAL_SCROLL_ART_KEY = "scroll of town portal";
+/** The tome of town portals: twenty scrolls, the blue book from the original. */
+const TOWN_PORTAL_TOME_NAME = "Tome of Town Portal";
+const TOWN_PORTAL_TOME_CAP = 20;
+const TOWN_PORTAL_TOME_PRICE = 200;
+const TOWN_PORTAL_TOME_ART = "assets/d2survivors/items/d2/invbbk.png";
+/** The scroll trick every hero knows: right-hand cast, one scroll, one portal. */
+const TOWN_PORTAL_SKILL = "Town Portal";
 // A town's healer only talks while the hero stands at arm's length, and
 // stands far enough from the arrival cell that the walk over is deliberate.
 const HEALER_INTERACT_REACH = 78;
+// Each town keeps a personal stash chest pinned beside its waypoint pad: the
+// same spot for every player, holding only that player's own pockets.
+const STASH_INTERACT_REACH = 78;
+const STASH_COLUMNS = 8;
+const STASH_ROWS = 6;
+const STASH_CHEST_ART = "chestClosed" as const;
+const STASH_CHEST_SCALE = 1.7;
 // A character is only deleted after its button has been held this long, so a
 // stray click on the title screen can never erase a hero.
 const DELETE_CHARACTER_HOLD_SECONDS = 10;
@@ -2151,6 +2198,13 @@ interface CampaignWorldSeal {
   w: number;
   h: number;
 }
+/** Coarse samples of the floor the hero can walk to in the loaded area. */
+interface CampaignReachableFloor {
+  columns: number;
+  rows: number;
+  stride: number;
+  reached: Uint8Array;
+}
 interface TristramWallDraw extends TristramWallInstance {
   dx: number;
   dy: number;
@@ -2272,6 +2326,9 @@ const WAYPOINT_ART_BY_ACT: Readonly<Record<number, string>> = {
   8: "a1-wn",
 };
 const WAYPOINT_SPAWN_OFFSET = 120;
+// A town paints its own waypoint pad; ours is laid over it, and this share of
+// extra covers the painted rim so none of it shows around our stone.
+const TOWN_PAD_COVER = 1.12;
 const WAYPOINT_ART_BY_AREA: Readonly<Record<string, string>> = {
   "Rogue Encampment": "a1-wn",
   "Lut Gholein": "a2-qm",
@@ -2319,7 +2376,6 @@ const MINIMAP_FOG_COLUMNS = 48;
 const MINIMAP_FOG_ROWS = 48;
 const MINIMAP_FOG_CELLS = MINIMAP_FOG_COLUMNS * MINIMAP_FOG_ROWS;
 const MINIMAP_FOG_PACKED_LENGTH = Math.ceil(MINIMAP_FOG_CELLS / 8) * 2;
-const MINIMAP_VEIL = "rgba(6, 10, 16, 0.55)";
 const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   fallen: "assets/d2survivors/enemies/animated/fallen.png?v=2",
   goatman: "assets/d2survivors/enemies/animated/goatman-walk.png?v=2",
@@ -2332,13 +2388,13 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   golem: "assets/d2survivors/enemies/animated/golem.png?v=2",
   sandRaider: "assets/d2survivors/enemies/animated/raider.png?v=2",
   sandMaggot: "assets/d2survivors/enemies/animated/maggot.png?v=3",
-  sandMaggotYoung: "assets/d2survivors/enemies/animated/sand-maggot-young.png?v=3",
+  sandMaggotYoung: "assets/d2survivors/enemies/animated/sand-maggot-young.png?v=4",
   sandMaggotQueen: "assets/d2survivors/enemies/animated/maggot.png?v=3",
   maggotEgg: "assets/d2survivors/enemies/animated/maggot-egg.png",
   spiderDemon: "assets/d2survivors/enemies/animated/spider-demon.png?v=3",
-  spikeFiend: "assets/d2survivors/enemies/animated/spike-fiend.png?v=3",
-  scarab: "assets/d2survivors/enemies/animated/scarab.png?v=3",
-  leaper: "assets/d2survivors/enemies/animated/leaper.png?v=3",
+  spikeFiend: "assets/d2survivors/enemies/animated/spike-fiend.png?v=4",
+  scarab: "assets/d2survivors/enemies/animated/scarab.png?v=4",
+  leaper: "assets/d2survivors/enemies/animated/leaper.png?v=4",
   blunderbore: "assets/d2survivors/enemies/animated/blunderbore.png?v=2",
   fetish: "assets/d2survivors/enemies/animated/fetish.png?v=2",
   boneFetish: "assets/d2survivors/enemies/animated/bone-fetish.png?v=2",
@@ -2352,9 +2408,9 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   nihlathak: "assets/d2survivors/enemies/animated/nihlathak.png?v=2",
   shadowWarrior: "assets/d2survivors/enemies/animated/shadow-warrior.png",
   shadowMaster: "assets/d2survivors/enemies/animated/shadow-master.png",
-  painWorm: "assets/d2survivors/enemies/animated/pain-worm.png?v=4",
+  painWorm: "assets/d2survivors/enemies/animated/pain-worm.png?v=5",
   regurgitator: "assets/d2survivors/enemies/animated/regurgitator.png?v=2",
-  salamander: "assets/d2survivors/enemies/animated/salamander.png?v=4",
+  salamander: "assets/d2survivors/enemies/animated/salamander.png?v=5",
   siegeBeast: "assets/d2survivors/enemies/animated/siege-beast.png?v=3",
   radament: "assets/d2survivors/enemies/animated/radament.png?v=1",
   deathMauler: "assets/d2survivors/enemies/animated/death-mauler.png?v=2",
@@ -2363,7 +2419,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   duriel: "assets/d2survivors/enemies/animated/duriel.png?v=5",
   mephisto: "assets/d2survivors/enemies/animated/mephisto.png?v=3",
   diablo: "assets/d2survivors/enemies/animated/diablo.png?v=3",
-  baalsMinion: "assets/d2survivors/enemies/animated/baals-minion.png?v=3",
+  baalsMinion: "assets/d2survivors/enemies/animated/baals-minion.png?v=4",
   baal: "assets/d2survivors/enemies/animated/baal.png?v=2",
   wolf: "assets/d2survivors/enemies/animated/wolf.png?v=2",
   grizzly: "assets/d2survivors/enemies/animated/grizzly.png?v=2",
@@ -2750,6 +2806,9 @@ const RANGED_ENEMY_SPECIES: ReadonlySet<EnemySpecies> = new Set([
 const CLICK_PURSUIT_MOVEMENT_SKILLS = new Set([
   "Charge", "Leap", "Leap Attack", "Teleport", "Dragon Flight", "Whirlwind",
 ]);
+// A nova bursts from the hero's own feet, so the walk it lands in the middle of
+// costs it nothing: these are the skills a running hero can still let off.
+const RUNNING_CAST_SKILLS: ReadonlySet<string> = new Set(["Nova", "Frost Nova", "Poison Nova"]);
 const CLICK_GROUND_ARRIVAL_DISTANCE = 3;
 const HOLD_SWEEP_DELAY_MS = 220;
 const CLICK_GROUND_REPATH_SECONDS = 0.35;
@@ -2984,6 +3043,8 @@ interface EnemySprite {
 deathFootFraction?: number;
 }
 type PortalArt = typeof D2_PORTAL_ART | typeof D2_BLUE_PORTAL_ART;
+/** Every pile the arena's cursor can find on the floor. */
+type GroundDropSource = GoldDrop | PotionDrop | ItemDrop | TownPortalScrollDrop;
 interface DruidAnimation {
   frames: HTMLCanvasElement[][];
   columns: number;
@@ -3170,7 +3231,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   inventoryOpen = false;
   skillTreeOpen = false;
   selectedSkillTreeTab = "";
-  hoveredSkillTooltip: { name: string; description: string; reason: string; rank: number; currentStats: string[]; nextStats: string[]; nextRankLabel: string; prerequisites: string[]; art: string; icon: string; x: number; y: number } | null = null;
+  hoveredSkillTooltip: { name: string; description: string; lore: string; reason: string; rank: number; currentStats: string[]; nextStats: string[]; nextRankLabel: string; prerequisites: string[]; art: string; icon: string; x: number; y: number } | null = null;
   private skillTooltipAnchorX = 0;
   private skillTooltipAnchorY = 0;
   private skillTooltipLayoutTimer?: number;
@@ -3281,7 +3342,7 @@ private heldMoveOrder = false;
 private heldMouseSince = 0;
 private groundCastHandled = false;
 private suppressNextArenaContextMenu = false;
-  private clickLootTarget: { radius: number; source: GoldDrop | PotionDrop | ItemDrop } | null = null;
+  private clickLootTarget: { radius: number; source: GroundDropSource } | null = null;
 private clickGroundTarget: { x: number; y: number } | null = null;
   private clickGroundPath: Array<{ x: number; y: number }> = [];
   private clickGroundStuckTime = 0;
@@ -3345,6 +3406,13 @@ private whirlwindCheckAcc = 0;
   private hydraGroupSequence = 0;
   private readonly thunderStormStrikes: ThunderStormStrike[] = [];
   private thunderStormRemaining = 0;
+  // Damage, cadence and duration are fixed when the storm is cast; Lightning
+  // Mastery still scales every bolt that lands.
+  private thunderStormDuration = 0;
+  private thunderStormStrikeInterval = 0;
+  private thunderStormBaseDamage = 0;
+  private thunderStormRank = 0;
+  private thunderStormLastTarget: Enemy | null = null;
 private coldArmorSkill: SorceressColdArmor | null = null;
   private coldArmorRemaining = 0;
 private enchantRemaining = 0;
@@ -3359,6 +3427,8 @@ private energyShieldRemaining = 0;
   private energyShieldHitRemaining = 0;
   // The row in play: 0 cracks on the hero's right, then clockwise.
   private energyShieldHitDirection = 0;
+  /** Absorbed blows so far: a rise is what a neighbour flashes from. */
+  private energyShieldHitCount = 0;
   private energyShieldAbsorbPercent = 0;
 private cycloneArmorAbsorptionRemaining = 0;
 private novaRingHits: Array<{
@@ -3499,10 +3569,17 @@ private minimapFog = new Map<string, Set<number>>();
   } | null = null;
   private actPortalX = 0;
   private actPortalY = 0;
-zonePortalOpen = false;
-  private zonePortalX = 0;
-  private zonePortalY = 0;
-  private zonePortalAreaIndex = 0;
+  townPortalOpen = false;
+  private townPortalX = 0;
+  private townPortalY = 0;
+  /** Where a town portal was raised, so its town mouth can send the hero back. */
+  private townPortalOrigin: { act: number; areaIndex: number; x: number; y: number; owner: string } | null = null;
+  private townReturnOpen = false;
+  private townReturnX = 0;
+  private townReturnY = 0;
+  private pendingPortalLanding: { x: number; y: number } | null = null;
+  // The far end of the area, where walking on takes the hero to the next one.
+  private areaExit: { x: number; y: number } | null = null;
   campaignVictory = false;
 difficulty: D2Difficulty = "normal";
   completedDifficulties: D2Difficulty[] = [];
@@ -4359,6 +4436,18 @@ private saveCacheOverride: string | null = null;
   healerDialogOpen = false;
   healerSpeech: string | null = null;
   healerShopOpen = false;
+  /** The town chest's storage: one item per pocket, kept with the account. */
+  stash: Array<D2InventoryItem | null> = Array.from({ length: STASH_COLUMNS * STASH_ROWS }, () => null);
+  stashChestOpen = false;
+  readonly stashColumns = STASH_COLUMNS;
+  readonly stashRows = STASH_ROWS;
+  private stashApproachPending = false;
+  get stashSlotCount(): number {
+    return this.stashColumns * this.stashRows;
+  }
+  get stashUsed(): number {
+    return this.stash.filter((item) => !!item).length;
+  }
   healerStock: HealerOffer[] = [];
   healerMessage = "";
   /** Where the overhead dialog is pinned, in client pixels. */
@@ -4397,6 +4486,8 @@ get currentArea(): CampaignArea {
       : [{ name: act.levelLabel, level: 1, floorTiles: act.floorTiles, baseFloorVariant: act.baseFloorVariant }];
     return areas[Math.max(0, Math.min(areas.length - 1, this.currentAreaIndex))];
   }
+/** Stone core of each act's cut pad, measured from its art once loaded. */
+  private readonly waypointBaseStone = new Map<string, { width: number; height: number }>();
 private waypointImage(src: string): HTMLImageElement {
     const cached = this.waypointArtCache.get(src);
     if (cached) return cached;
@@ -4434,31 +4525,73 @@ private waypointBaseBox(
     base: D2WaypointBase | null = this.currentWaypointBase(),
   ): { left: number; top: number; width: number; height: number } | null {
     if (!point || !base) return null;
-    // A town's map already paints the pad under its waypoint; laying this act's
-    // own cut pad over it would stand two pads where the town has one.
-    if (this.townWaypoint()) return null;
     const ground = this.projectArenaPoint(point.x, point.y);
     // The pad art is cut at the ground image's own resolution, so it is drawn
-    // a pixel to a pixel with the map it stands on.
+    // a pixel to a pixel with the map it stands on, scaled in a town to the pad
+    // that town paints.
     const scale = this.campaignGroundScale();
-    const width = base.width * scale;
-    const height = base.height * scale;
+    const town = this.townWaypoint();
+    const cover = town ? this.townPadCover(base, town) : 1;
+    const width = base.width * cover * scale;
+    const height = base.height * cover * scale;
     return { left: ground.x - width / 2, top: ground.y - height / 2, width, height };
   }
-/** The footprint of the pad a town's map paints, for clicking the stone through. */
-  private townWaypointPadBox(
-    stone: { left: number; top: number; width: number; height: number; scale: number } | null,
-  ): { left: number; top: number; width: number; height: number } | null {
-    if (!stone || !this.townWaypoint()) return null;
-    // Every town's pad covers two tiles of map; the stone is planted on its middle.
-    const width = 2 * CAMPAIGN_WORLD_TILE_WIDTH * this.campaignGroundScale();
-    const height = width / 2;
-    return {
-      left: stone.left + stone.width / 2 - width / 2,
-      top: stone.top + stone.height - height,
-      width,
-      height,
-    };
+  /**
+   * How far the act's pad has to grow or shrink to cover the pad a town paints.
+   *
+   * A town's map draws its own pad under the waypoint, so the run lays its cut
+   * pad over that footprint instead of a couple of tiles beside it: the stone
+   * inside the cut is scaled onto the painted pad, which leaves no rim of the
+   * baked art showing around ours.
+   */
+  private townPadCover(base: D2WaypointBase, town: D2TownWaypoint): number {
+    if (!town.padWidth || !town.padHeight) return 1;
+    const image = this.waypointImage(base.src);
+    const stone = image.complete && image.naturalWidth > 0
+      ? this.waypointBaseStoneSize(base.src, image)
+      : { width: base.width, height: base.height };
+    return Math.max(town.padWidth / Math.max(1, stone.width),
+      town.padHeight / Math.max(1, stone.height)) * TOWN_PAD_COVER;
+  }
+  /**
+   * The stone inside a pad's cut, in the art's own pixels.
+   *
+   * The cut carries a feathered ring of the room's ground around the stone, so
+   * the part that has to cover a town's painted pad is the opaque stone core,
+   * not the whole canvas. It is measured once per act from the art itself.
+   */
+  private waypointBaseStoneSize(
+    src: string,
+    image: HTMLImageElement,
+  ): { width: number; height: number } {
+    const cached = this.waypointBaseStone.get(src);
+    if (cached) return cached;
+    const whole = { width: image.naturalWidth, height: image.naturalHeight };
+    const canvas = document.createElement("canvas");
+    canvas.width = whole.width;
+    canvas.height = whole.height;
+    const context = canvas.getContext("2d");
+    if (!context) return whole;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, whole.width, whole.height).data;
+    let left = whole.width;
+    let top = whole.height;
+    let right = 0;
+    let bottom = 0;
+    for (let y = 0; y < whole.height; y += 1) {
+      for (let x = 0; x < whole.width; x += 1) {
+        if (pixels[(y * whole.width + x) * 4 + 3] < 100) continue;
+        if (x < left) left = x;
+        if (x + 1 > right) right = x + 1;
+        if (y < top) top = y;
+        if (y + 1 > bottom) bottom = y + 1;
+      }
+    }
+    const stone = right > left && bottom > top
+      ? { width: right - left, height: bottom - top }
+      : whole;
+    this.waypointBaseStone.set(src, stone);
+    return stone;
   }
 private drawWaypointBase(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
     const base = this.currentWaypointBase();
@@ -4564,15 +4697,10 @@ private waypointSpriteBox(
 private waypointHitBox(
     point: { x: number; y: number } | null,
   ): { left: number; top: number; width: number; height: number } | null {
-    const stone = this.waypointSpriteBox(point);
-    const pad = this.waypointBaseBox(point) ?? this.townWaypointPadBox(stone);
-    if (!stone) return pad;
-    if (!pad) return stone;
-    const left = Math.min(stone.left, pad.left);
-    const top = Math.min(stone.top, pad.top);
-    const right = Math.max(stone.left + stone.width, pad.left + pad.width);
-    const bottom = Math.max(stone.top + stone.height, pad.top + pad.height);
-    return { left, top, width: right - left, height: bottom - top };
+    // Only the stone takes the click. The pad it stands on is scenery several
+    // times the stone's size, and letting it into the hit box swallowed clicks
+    // on the ground, and on monsters, well beyond the waypoint.
+    return this.waypointSpriteBox(point) ?? this.waypointBaseBox(point);
   }
   private waypointAtPoint(point: { x: number; y: number } | null): boolean {
     if (!point) return false;
@@ -4649,25 +4777,99 @@ private settleWaypointApproach(): void {
         x: this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE / 2,
         y: this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE / 2,
       };
-    // Each town paints its own houses, so the healer walks out along her own
-    // bearing until the floor under her is clear instead of trusting one spot.
-    if (this.campaignCollisionContext()) {
-      for (const reach of [HEALER_SPAWN_OFFSET, HEALER_SPAWN_OFFSET * 1.35, HEALER_SPAWN_OFFSET * 0.7, HEALER_SPAWN_OFFSET * 1.7]) {
-        for (const slide of [0, Math.PI / 8, -Math.PI / 8, Math.PI / 4, -Math.PI / 4]) {
-          const angle = config.angle + slide;
-          const x = origin.x + Math.cos(angle) * reach;
-          const y = origin.y + Math.sin(angle) * reach * 0.62;
-          if (this.outsideCampaignWorld(x, y)) continue;
-          const point = this.worldToArenaPoint(x, y);
-          const cleared = this.campaignClearSpawnPoint(point.x, point.y, false);
-          if (Math.hypot(cleared.x - point.x, cleared.y - point.y) > 18) continue;
-          this.healerAnchor = { key, x, y };
-          return { x, y };
-        }
+    // A town's own floor has to be loaded before any of it can be trusted: the
+    // act's dungeon mask would be clearing spots on a completely different map.
+    const context = entry ? this.campaignWorldCollisionContext() : this.campaignCollisionContext();
+    // Nothing could be checked yet, so nothing is remembered. The next frame
+    // asks again with real collision instead of keeping a spot that may be a wall.
+    if (!context) return { x: origin.x, y: origin.y };
+    const placed = this.healerStandPoint(origin, config, context);
+    if (!placed) return { x: origin.x, y: origin.y };
+    this.healerAnchor = { key, x: placed.x, y: placed.y };
+    return { x: placed.x, y: placed.y };
+  }
+  /**
+   * Where this town's healer can actually stand: out along her own bearing, and
+   * failing that, on the nearest floor the town paints. Every spot is checked
+   * before it is taken, so she can never be left inside a wall or off the map.
+   */
+  private healerStandPoint(
+    origin: { x: number; y: number },
+    config: TownHealerConfig,
+    context: CampaignCollisionContext,
+  ): { x: number; y: number } | null {
+    for (const reach of [HEALER_SPAWN_OFFSET, HEALER_SPAWN_OFFSET * 1.35, HEALER_SPAWN_OFFSET * 0.7, HEALER_SPAWN_OFFSET * 1.7]) {
+      for (const slide of [0, Math.PI / 8, -Math.PI / 8, Math.PI / 4, -Math.PI / 4]) {
+        const angle = config.angle + slide;
+        const placed = this.healerClearedSpot({
+          x: origin.x + Math.cos(angle) * reach,
+          y: origin.y + Math.sin(angle) * reach * 0.62,
+        }, context);
+        if (placed) return placed;
       }
     }
-    this.healerAnchor = { key, x: origin.x, y: origin.y };
-    return { x: origin.x, y: origin.y };
+    // No bearing works: walk the collision mask outward from the arrival cell
+    // and take the closest open floor, so the town always has its healer.
+    const image = this.campaignWorldPointToImage(origin.x, origin.y);
+    if (!image) return this.healerClearedSpot(origin, context);
+    const mask = context.mask;
+    const reach = Math.min(720, Math.max(mask.width, mask.height));
+    for (let radius = 4; radius <= reach; radius += 8) {
+      const steps = Math.max(8, Math.round(radius / 2));
+      for (let index = 0; index < steps; index += 1) {
+        const angle = Math.PI * 2 * index / steps;
+        const imageX = Math.round(image.x + Math.cos(angle) * radius);
+        const imageY = Math.round(image.y + Math.sin(angle) * radius * 0.5);
+        if (imageX < 0 || imageY < 0 || imageX >= mask.width || imageY >= mask.height) continue;
+        const world = this.campaignImagePointToWorld(imageX, imageY);
+        if (!world) continue;
+        const placed = this.healerClearedSpot(world, context);
+        if (placed) return placed;
+      }
+    }
+    return this.healerClearedSpot(origin, context);
+  }
+  /** The asked-for spot, or the closest open one, but only a spot that was checked. */
+  private healerClearedSpot(
+    world: { x: number; y: number },
+    context: CampaignCollisionContext,
+  ): { x: number; y: number } | null {
+    if (this.townStandClear(world, context)) return world;
+    const step = Math.max(8, context.clearance * 2);
+    for (let radius = step; radius <= step * 12; radius += step) {
+      for (let index = 0; index < 16; index += 1) {
+        const angle = Math.PI * 2 * index / 16;
+        const near = {
+          x: world.x + Math.cos(angle) * radius,
+          y: world.y + Math.sin(angle) * radius * 0.62,
+        };
+        if (this.townStandClear(near, context)) return near;
+      }
+    }
+    return null;
+  }
+  /** True when the town's floor under a world point is open, with room for her feet. */
+  private townStandClear(
+    world: { x: number; y: number },
+    context: CampaignCollisionContext,
+  ): boolean {
+    if (!Number.isFinite(world.x) || !Number.isFinite(world.y)) return false;
+    if (this.outsideCampaignWorld(world.x, world.y)) return false;
+    const arena = this.worldToArenaPoint(world.x, world.y);
+    const screen = this.projectArenaPoint(arena.x, arena.y);
+    const { mask, geometry } = context;
+    const imageX = Math.round((screen.x - geometry.left) / geometry.scale);
+    const imageY = Math.round((screen.y - geometry.top) / geometry.scale);
+    if (imageX < 0 || imageY < 0 || imageX >= mask.width || imageY >= mask.height) return false;
+    // Her sprite stands wider than a hero's feet, so the probes reach out twice
+    // as far as a spawn's do.
+    const clearance = context.clearance * 2;
+    for (const [offsetX, offsetY] of CAMPAIGN_COLLISION_PROBES) {
+      if (this.campaignBlockedAt(context, screen.x + offsetX * clearance, screen.y + offsetY * clearance)) {
+        return false;
+      }
+    }
+    return true;
   }
   private currentHealerPoint(): { x: number; y: number } | null {
     if (!this.runActive || !this.currentHealerConfig) return null;
@@ -4747,6 +4949,111 @@ private settleWaypointApproach(): void {
     // Talking only works at arm's length: step away and the choices close.
     if (this.healerDialogOpen && distance > HEALER_INTERACT_REACH + 24) this.healerDialogOpen = false;
   }
+  /**
+   * Where the town's stash chest stands: a step off its waypoint pad, in the
+   * town's own ground-image pixels, so every player sees it in one place.
+   */
+  private townStashWorldPoint(): { x: number; y: number } | null {
+    const town = this.townWaypoint();
+    if (!town) return null;
+    return this.campaignImagePointToWorld(town.x + town.padWidth / 2 + 44, town.y + 10);
+  }
+  private townStashPoint(): { x: number; y: number } | null {
+    if (!this.runActive) return null;
+    const world = this.townStashWorldPoint();
+    return world ? this.worldToArenaPoint(world.x, world.y) : null;
+  }
+  private stashSpriteBox(): { left: number; top: number; width: number; height: number } | null {
+    const point = this.townStashPoint();
+    if (!point) return null;
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const scale = this.worldZoom * STASH_CHEST_SCALE;
+    const size = D2_LOOT_ART_SIZE[STASH_CHEST_ART];
+    return {
+      left: ground.x - size.width * scale / 2,
+      top: ground.y - size.height * scale,
+      width: size.width * scale,
+      height: size.height * scale,
+    };
+  }
+  private stashAtClientPoint(clientX: number, clientY: number): boolean {
+    const box = this.stashSpriteBox();
+    const canvas = this.arenaRef?.nativeElement;
+    if (!box || !canvas || typeof canvas.getBoundingClientRect !== "function") return false;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    const screenX = (clientX - rect.left) * canvas.width / rect.width;
+    const screenY = (clientY - rect.top) * canvas.height / rect.height;
+    const pad = 6 * (this.projectionDpr || 1);
+    return screenX >= box.left - pad && screenX <= box.left + box.width + pad
+      && screenY >= box.top - pad && screenY <= box.top + box.height + pad;
+  }
+  private drawTownStash(ctx: CanvasRenderingContext2D): void {
+    const box = this.stashSpriteBox();
+    if (!box) return;
+    const image = this.lootArtImage(STASH_CHEST_ART);
+    if (!image.complete || image.naturalWidth <= 0) return;
+    this.drawGroundShadow(ctx, box.left + box.width / 2, box.top + box.height + this.worldZoom,
+      box.width * 0.42, box.width * 0.14, 0.4);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(image, box.left, box.top, box.width, box.height);
+    ctx.restore();
+  }
+  private beginStashApproach(): void {
+    const chest = this.townStashPoint();
+    if (!chest) return;
+    if (Math.hypot(chest.x - this.playerX, chest.y - this.playerY) <= STASH_INTERACT_REACH) {
+      this.openStashChest();
+      return;
+    }
+    let destination = chest;
+    const context = this.campaignWorldCollisionContext();
+    if (context) {
+      const screen = this.projectArenaPoint(chest.x, chest.y);
+      if (this.campaignBlockedAt(context, screen.x, screen.y)) {
+        destination = this.campaignClearSpawnPoint(chest.x, chest.y, false);
+      }
+    }
+    if (!this.startClickGroundMove(destination.x, destination.y)) return;
+    this.stashApproachPending = true;
+  }
+  /** Clicking the chest opens the pack with the stash sheet on its left. */
+  openStashChest(): void {
+    if (!this.townStashPoint()) return;
+    this.stashChestOpen = true;
+    this.healerShopOpen = false;
+    this.healerMessage = "";
+    this.healerDialogOpen = false;
+    this.escapeMenuOpen = false;
+    this.inventoryOpen = true;
+    this.keysDown.clear();
+    requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
+  }
+  closeStashChest(): void {
+    this.stashChestOpen = false;
+    if (this.inventoryOpen) this.toggleInventory();
+  }
+  private settleStashApproach(): void {
+    const chest = this.townStashPoint();
+    if (!chest) {
+      this.stashApproachPending = false;
+      this.stashChestOpen = false;
+      return;
+    }
+    const distance = Math.hypot(chest.x - this.playerX, chest.y - this.playerY);
+    if (this.stashApproachPending) {
+      if (distance <= STASH_INTERACT_REACH) {
+        this.stashApproachPending = false;
+        this.clearClickGroundMove();
+        this.openStashChest();
+        return;
+      }
+      if (!this.clickGroundTarget) this.stashApproachPending = false;
+    }
+    // Walking off closes the chest, the way leaving the healer closes her dialog.
+    if (this.stashChestOpen && distance > STASH_INTERACT_REACH + 24) this.stashChestOpen = false;
+  }
   hearHealerGossip(): void {
     const config = this.currentHealerConfig;
     if (!config) return;
@@ -4770,6 +5077,14 @@ private settleWaypointApproach(): void {
       { id: `healer-${config.slug}-mana-1`, kind: "potion", potion: "mana", name: "Mana Potion", price: 60 },
       { id: `healer-${config.slug}-mana-2`, kind: "potion", potion: "mana", name: "Mana Potion", price: 60 },
       { id: `healer-${config.slug}-rejuv`, kind: "potion", potion: "rejuvenation", name: "Rejuvenation Potion", price: 120 },
+      // The tome itself: every town's healer keeps one by her potions.
+      {
+        id: `healer-${config.slug}-tome`,
+        kind: "item",
+        item: this.createTownPortalTome(),
+        name: TOWN_PORTAL_TOME_NAME,
+        price: TOWN_PORTAL_TOME_PRICE,
+      },
     ];
     // Her wares beyond the potions are rolled fresh each act, at its level.
     for (let index = 0; index < 4; index += 1) {
@@ -4921,12 +5236,11 @@ travelToWaypoint(areaName: string): void {
     this.waypointPanelAct = null;
     this.waypointPanelOpen = false;
     this.currentAreaIndex = target;
-    // The act clock picks the area every frame from its own timer. Walking
-    // through a seam rewinds that timer to the area arrived in; a waypoint has
-    // to do the same, or the next frame reads the old tick, decides the hero
-    // belongs in the area they just left and pulls them back - which looks like
-    // the click doing nothing at all.
-    this.actTime = target * this.campaignAreaSeconds();
+    // The area keeps its own clock: its boss countdown and its timed spawns
+    // start from the moment the hero arrives. A travel restarts it exactly as
+    // walking through a seam does, so the area just entered never runs on the
+    // time spent in the one they left.
+    this.actTime = 0;
     this.pendingCampaignAreaIndex = null;
     this.switchCampaignWorld();
     this.waypointTravelWaitSeconds = 0;
@@ -4936,8 +5250,10 @@ travelToWaypoint(areaName: string): void {
     this.itemDrops = [];
     this.goldDrops = [];
     this.potionDrops = [];
+    this.townPortalScrolls = [];
     this.resetAreaGarrison();
-    this.zonePortalOpen = false;
+    this.townPortalOpen = false;
+    this.areaExit = null;
     this.floatingTexts.push({
       x: this.playerX, y: this.playerY - 48,
       text: `${areaName.toUpperCase()} · AREA LEVEL ${this.currentArea.level}`,
@@ -4954,7 +5270,8 @@ private enterActWaypoint(act: number): void {
     this.actBossSpawned = false;
     this.actTransitionReady = false;
     this.actPortalOpen = false;
-    this.zonePortalOpen = false;
+    this.townPortalOpen = false;
+    this.areaExit = null;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
     this.areaExitBlockHints.clear();
@@ -4995,38 +5312,13 @@ private drawWaypoint(ctx: CanvasRenderingContext2D, point: { x: number; y: numbe
     if (!image.complete || !image.naturalWidth) return;
     const igniting = this.waypointIgniteRemaining > 0 && this.waypointIgniteArea === this.currentArea.name;
     const frame = lit ? this.waypointFlameFrame(art, igniting) : 0;
-    const pulse = 0.5 + 0.5 * Math.sin(frame / Math.max(1, art.frames) * Math.PI * 2);
     const groundY = box.top + box.height;
     this.drawGroundShadow(ctx, box.left + box.width / 2, groundY + 1, box.width * 0.42, box.width * 0.13, 0.38);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     if (lit) {
-      // A glow on the stone's pad, not a wash over it. Measured on the Act I pad
-      // at in-game size (356x223 pad, 132px stone) these constants lift the pad
-      // by about 0.9 levels on average with a 28-level peak in the pit: the old
-      // half-opacity halo reached 4.0 average and a 77-level peak and read as a
-      // cyan blob over the art, while the 0.12 one that replaced it lifted the
-      // pad by 0.5 and was invisible on screen.
-      const glowX = box.left + box.width / 2;
-      const glowY = box.top + box.height * 0.62;
-      const radius = box.width * (igniting ? 0.4 : 0.33 + 0.04 * pulse);
-      const glow = ctx.createRadialGradient(glowX, glowY, 0, glowX, glowY, Math.max(1, radius));
-      const glowAlpha = igniting ? 0.32 : 0.19 + 0.07 * pulse;
-      glow.addColorStop(0, `rgba(150, 215, 255, ${glowAlpha.toFixed(3)})`);
-      glow.addColorStop(1, "rgba(90, 160, 255, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.ellipse(glowX, glowY, radius, radius * 0.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      const coreY = glowY - box.height * 0.2;
-      const coreRadius = box.width * (0.1 + 0.02 * pulse);
-      const core = ctx.createRadialGradient(glowX, coreY, 0, glowX, coreY, Math.max(1, coreRadius));
-      core.addColorStop(0, `rgba(215, 240, 255, ${(0.18 + 0.08 * pulse).toFixed(3)})`);
-      core.addColorStop(1, "rgba(170, 220, 255, 0)");
-      ctx.fillStyle = core;
-      ctx.beginPath();
-      ctx.arc(glowX, coreY, Math.max(1, coreRadius), 0, Math.PI * 2);
-      ctx.fill();
+      // The lit sheet is the whole tell: its flames and the light painted around
+      // them say the waypoint is active, with no gradient laid over the pad.
       ctx.drawImage(
         image,
         frame * art.cellWidth, 0, art.cellWidth, art.cellHeight,
@@ -5050,12 +5342,12 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     }
     return Math.floor(this.runTime * WAYPOINT_FLAME_FPS) % Math.max(1, art.frames);
   }
-private campaignAreaSeconds(): number {
-    const bossArrivalTime = this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS;
+  /** The act's last area is the one whose boss holds the act's exit. */
+  private isCampaignBossArea(): boolean {
     const areas = this.currentActDetails.areas ?? [];
-    return bossArrivalTime / Math.max(1, areas.length);
+    return areas.length > 0 && this.currentAreaIndex >= areas.length - 1;
   }
-  /** True while the area's super unique still has to die for the portal. */
+  /** True while the area's super unique still has to die for the way out. */
   private areaExitBlocked(): boolean {
     const gate = AREA_SUPER_UNIQUES[this.currentAct]?.[this.currentArea.name];
     if (!gate?.blocksAreaExit) return false;
@@ -5075,101 +5367,320 @@ private campaignAreaSeconds(): number {
       life: 3,
     });
   }
+  /**
+   * Areas are walked end to end, so the only thing left to do for the clock is
+   * keep the next area's map warming while the hero crosses this one.
+   */
   private updateCampaignArea(): void {
-    const areas = this.currentActDetails.areas;
-    if (!areas?.length || this.actTransitionReady || this.campaignVictory) return;
-    if (this.zonePortalOpen) return;
-    if (this.actBossSpawned && this.pendingCampaignAreaIndex === null) return;
-    if (this.areaExitBlocked()) {
-      // Radament holds the Sewers' way out. Park the clock at the last second of
-      // the area so the portal opens onto the next zone as soon as he falls,
-      // instead of skipping ahead to wherever the clock had run meanwhile.
-      this.actTime = Math.min(this.actTime, (this.currentAreaIndex + 1) * this.campaignAreaSeconds());
-      this.announceAreaExitBlocked();
-      return;
-    }
-    if (this.campaignWaypointTravelPending) {
-      // A waypoint landing is still on its way: the clock waits at the
-      // destination the click chose instead of reading the old tick and opening
-      // a portal back to the area the hero just left.
-      this.actTime = this.currentAreaIndex * this.campaignAreaSeconds();
-      return;
-    }
     if (!Number.isFinite(this.actTime)) this.actTime = 0;
-    const target = Math.max(0, Math.min(
-      areas.length - 1,
-      Math.floor(this.actTime / this.campaignAreaSeconds()),
-    ));
-    if (target === this.currentAreaIndex) {
+    this.actTime = Math.max(0, this.actTime);
+    const areas = this.currentActDetails.areas;
+    if (!areas?.length || this.actTransitionReady || this.campaignVictory || this.actBossSpawned) {
       this.pendingCampaignAreaIndex = null;
       return;
     }
-    const area = areas[target];
-    if (!area) return;
-    const entry = D2_WORLDS_BY_AREA[area.name];
-    if (entry && !this.campaignWorldReady(entry) && !this.campaignWorldFailures.has(entry.slug)) {
-      this.pendingCampaignAreaIndex = target;
-      this.ensureCampaignWorld(entry);
+    const next = this.currentAreaIndex + 1;
+    const area = next < areas.length ? areas[next] : undefined;
+    const entry = area ? D2_WORLDS_BY_AREA[area.name] : undefined;
+    if (!entry || this.campaignWorldReady(entry)) {
+      this.pendingCampaignAreaIndex = null;
       return;
     }
-    this.pendingCampaignAreaIndex = null;
-    this.openZonePortal(target);
+    this.pendingCampaignAreaIndex = next;
+    this.ensureCampaignWorld(entry);
   }
-private openZonePortal(areaIndex: number): void {
-    const spawn = this.actPortalSpawnPoint();
-    this.zonePortalX = spawn.x;
-    this.zonePortalY = spawn.y;
-    this.zonePortalAreaIndex = areaIndex;
-    this.zonePortalOpen = true;
-    this.speakHeroVoice(AREA_COMPLETE_VOICE_EVENTS[this.currentArea.name]);
-    this.floatingTexts.push({
-      x: this.playerX,
-      y: this.playerY - 48,
-      text: "A BLUE PORTAL OPENS · CLICK IT TO ENTER",
-      color: "#8fd0ff",
-      life: 2.8,
-    });
-    this.draw();
-  }
-private crossZonePortal(): void {
-    const areas = this.currentActDetails.areas;
-    const target = Math.max(0, Math.min((areas?.length ?? 1) - 1, this.zonePortalAreaIndex));
-    const area = areas?.[target];
-    const entry = area ? D2_WORLDS_BY_AREA[area.name] : undefined;
-    this.zonePortalOpen = false;
-    this.currentAreaIndex = target;
-    this.switchCampaignWorld();
-    this.centerPlayerOnCampaignWorld();
-    this.campaignWorldPendingCentre = false;
-    this.releaseCampaignWorldsExcept(entry?.slug);
-    this.clearClickMoveCommands();
-    this.lastAttackedTarget = null;
-    this.lastAttacker = null;
-    this.itemDrops = [];
-    this.goldDrops = [];
-    this.potionDrops = [];
-    this.resetAreaGarrison();
-    if (area) {
-      this.floatingTexts.push({
-        x: this.playerX,
-        y: this.playerY - 48,
-        text: `${area.name.toUpperCase()} · AREA LEVEL ${area.level}`,
-        color: "#ffd27a",
-        life: 2.6,
-      });
+  /**
+   * The far rim of the area's walkable ground, measured from where the hero was
+   * put down, is the end of the area. Walking there and through it hands the
+   * hero to the next area of the act. A town has no way on to walk to, and the
+   * act's last area ends at its boss instead.
+   */
+  private settleAreaExit(): void {
+    const walkable = this.campaignWorldWalkable();
+    if (!walkable || this.isCampaignBossArea() || this.currentArea?.safe) {
+      this.areaExit = null;
+      return;
     }
-    this.announceZoneEntry();
-    this.speakHeroVoice(area ? AREA_VOICE_EVENTS[area.name] : undefined);
-    this.persistRunProgress(true);
-    this.beginAreaLoadingScreen();
+    const hero = this.playerWorldPosition();
+    const rims = [
+      { x: 0.92 * walkable.halfWidth, y: 0 },
+      { x: -0.92 * walkable.halfWidth, y: 0 },
+      { x: 0, y: 0.92 * walkable.halfHeight },
+      { x: 0, y: -0.92 * walkable.halfHeight },
+    ];
+    const floor = this.campaignReachableFloor();
+    let best: { x: number; y: number } | null = null;
+    let bestDistance = Number.NEGATIVE_INFINITY;
+    for (const rim of rims) {
+      const imageX = walkable.x + rim.x;
+      const imageY = walkable.y + rim.y;
+      const point = this.campaignImagePointToWorld(imageX, imageY);
+      if (!point) continue;
+      // The rim can sit on the lip the map seals, or on ground a wall cuts the
+      // hero off from, so the ring only counts where he can actually walk.
+      const landing = floor
+        ? this.campaignReachablePointNear(floor, imageX, imageY, AREA_EXIT_REACH)
+        : point;
+      if (!landing) continue;
+      const distance = Math.hypot(point.x - hero.x, point.y - hero.y);
+      if (distance > bestDistance) {
+        bestDistance = distance;
+        best = landing;
+      }
+    }
+    if (!best) {
+      // No rim is walkable from where he stands: fall back to the map's own
+      // sealed doorway, marked on the floor just inside it.
+      best = this.campaignSealExitPoint(floor);
+    }
+    if (!best) {
+      best = floor
+        ? this.campaignFarthestReachablePoint(floor)
+        : this.campaignFarthestRimPoint(walkable);
+    }
+    this.areaExit = best;
+  }
+  /** The farthest rim of the walkable diamond from the hero, map still loading. */
+  private campaignFarthestRimPoint(walkable: CampaignWorldDiamond): { x: number; y: number } | null {
+    const hero = this.playerWorldPosition();
+    const rims = [
+      { x: 0.92 * walkable.halfWidth, y: 0 },
+      { x: -0.92 * walkable.halfWidth, y: 0 },
+      { x: 0, y: 0.92 * walkable.halfHeight },
+      { x: 0, y: -0.92 * walkable.halfHeight },
+    ];
+    let best: { x: number; y: number } | null = null;
+    let bestDistance = Number.NEGATIVE_INFINITY;
+    for (const rim of rims) {
+      const point = this.campaignImagePointToWorld(walkable.x + rim.x, walkable.y + rim.y);
+      if (!point) continue;
+      const distance = Math.hypot(point.x - hero.x, point.y - hero.y);
+      if (distance > bestDistance) {
+        bestDistance = distance;
+        best = point;
+      }
+    }
+    return best;
+  }
+  /**
+   * The floor the hero can actually walk to, sampled on a coarse grid. A rim can
+   * be open ground that a wall cuts off from him, so the exit is settled on the
+   * region he is standing in rather than on any clear pixel.
+   */
+  private campaignReachableFloor(): CampaignReachableFloor | null {
+    const context = this.campaignWorldCollisionContext();
+    const walkable = this.campaignWorldWalkable();
+    if (!context || !walkable) return null;
+    const { mask } = context;
+    const hero = this.playerWorldPosition();
+    const seed = this.campaignWorldPointToImage(hero.x, hero.y);
+    if (!seed) return null;
+    const body = context.clearance / Math.max(1e-6, context.geometry.scale);
+    const stride = Math.max(4, Math.ceil(Math.max(mask.width, mask.height) / 1200));
+    const columns = Math.ceil(mask.width / stride);
+    const rows = Math.ceil(mask.height / stride);
+    const clear = (imageX: number, imageY: number): boolean => {
+      if (Math.abs(imageX - walkable.x) / Math.max(1, walkable.halfWidth)
+        + Math.abs(imageY - walkable.y) / Math.max(1, walkable.halfHeight) > 1) return false;
+      for (const [offsetX, offsetY] of CAMPAIGN_COLLISION_PROBES) {
+        const x = Math.round(imageX + offsetX * body);
+        const y = Math.round(imageY + offsetY * body);
+        if (x < 0 || y < 0 || x >= mask.width || y >= mask.height) return false;
+        if (mask.blocked[y * mask.width + x] === 1) return false;
+      }
+      return true;
+    };
+    const reached = new Uint8Array(columns * rows);
+    const queue = new Int32Array(columns * rows);
+    const seedColumn = Math.floor(seed.x / stride);
+    const seedRow = Math.floor(seed.y / stride);
+    let start = -1;
+    for (let radius = 0; radius <= 6 && start < 0; radius += 1) {
+      for (let row = seedRow - radius; row <= seedRow + radius && start < 0; row += 1) {
+        for (let column = seedColumn - radius; column <= seedColumn + radius; column += 1) {
+          if (row < 0 || column < 0 || row >= rows || column >= columns) continue;
+          if (Math.max(Math.abs(row - seedRow), Math.abs(column - seedColumn)) !== radius) continue;
+          if (!clear(column * stride + stride / 2, row * stride + stride / 2)) continue;
+          start = row * columns + column;
+          break;
+        }
+      }
+    }
+    if (start < 0) return null;
+    let tail = 0;
+    reached[start] = 1;
+    queue[tail++] = start;
+    for (let head = 0; head < tail; head += 1) {
+      const current = queue[head];
+      const column = current % columns;
+      const row = (current - column) / columns;
+      const neighbours = [
+        column > 0 ? current - 1 : -1,
+        column + 1 < columns ? current + 1 : -1,
+        row > 0 ? current - columns : -1,
+        row + 1 < rows ? current + columns : -1,
+      ];
+      for (const neighbour of neighbours) {
+        if (neighbour < 0 || reached[neighbour]) continue;
+        const nextColumn = neighbour % columns;
+        const nextRow = (neighbour - nextColumn) / columns;
+        if (!clear(nextColumn * stride + stride / 2, nextRow * stride + stride / 2)) continue;
+        reached[neighbour] = 1;
+        queue[tail++] = neighbour;
+      }
+    }
+    return { columns, rows, stride, reached };
+  }
+  private campaignImageDistance(ax: number, ay: number, bx: number, by: number): number {
+    const from = this.campaignImagePointToWorld(ax, ay);
+    const to = this.campaignImagePointToWorld(bx, by);
+    if (!from || !to) return Number.POSITIVE_INFINITY;
+    return Math.hypot(to.x - from.x, to.y - from.y);
+  }
+  /** The nearest reachable floor to a point, if the hero can stand there. */
+  private campaignReachablePointNear(
+    floor: CampaignReachableFloor,
+    imageX: number,
+    imageY: number,
+    maxWorldDistance: number,
+  ): { x: number; y: number } | null {
+    const cellWorld = this.campaignImageDistance(0, 0, floor.stride, 0);
+    const maxCells = Math.max(1, Math.ceil(maxWorldDistance / Math.max(1, cellWorld)));
+    const centreColumn = Math.floor(imageX / floor.stride);
+    const centreRow = Math.floor(imageY / floor.stride);
+    for (let radius = 0; radius <= maxCells; radius += 1) {
+      let best: { x: number; y: number } | null = null;
+      let bestDistance = Number.POSITIVE_INFINITY;
+      for (let row = centreRow - radius; row <= centreRow + radius; row += 1) {
+        for (let column = centreColumn - radius; column <= centreColumn + radius; column += 1) {
+          if (Math.max(Math.abs(row - centreRow), Math.abs(column - centreColumn)) !== radius) continue;
+          if (row < 0 || column < 0 || row >= floor.rows || column >= floor.columns) continue;
+          if (!floor.reached[row * floor.columns + column]) continue;
+          const pointX = column * floor.stride + floor.stride / 2;
+          const pointY = row * floor.stride + floor.stride / 2;
+          const distance = this.campaignImageDistance(imageX, imageY, pointX, pointY);
+          if (distance > maxWorldDistance || distance >= bestDistance) continue;
+          bestDistance = distance;
+          best = this.campaignImagePointToWorld(pointX, pointY);
+        }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  private campaignFarthestReachablePoint(floor: CampaignReachableFloor): { x: number; y: number } | null {
+    const hero = this.playerWorldPosition();
+    let best: { x: number; y: number } | null = null;
+    let bestDistance = Number.NEGATIVE_INFINITY;
+    for (let row = 0; row < floor.rows; row += 1) {
+      for (let column = 0; column < floor.columns; column += 1) {
+        if (!floor.reached[row * floor.columns + column]) continue;
+        const point = this.campaignImagePointToWorld(
+          column * floor.stride + floor.stride / 2,
+          row * floor.stride + floor.stride / 2,
+        );
+        if (!point) continue;
+        const distance = Math.hypot(point.x - hero.x, point.y - hero.y);
+        if (distance > bestDistance) {
+          bestDistance = distance;
+          best = point;
+        }
+      }
+    }
+    return best;
+  }
+  /**
+   * Diablo II's own exits are the doorways at the map's edge, sealed shut behind
+   * the rock lip. The ring marks the floor just inside the farthest one.
+   */
+  private campaignSealExitPoint(floor: CampaignReachableFloor | null): { x: number; y: number } | null {
+    const entry = this.currentWorldEntry();
+    const seals = entry ? this.campaignWorlds.get(entry.slug)?.layout?.seals : undefined;
+    if (!seals?.length) return null;
+    const hero = this.playerWorldPosition();
+    let farthest: CampaignWorldSeal | null = null;
+    let farthestDistance = Number.NEGATIVE_INFINITY;
+    for (const seal of seals) {
+      const point = this.campaignImagePointToWorld(seal.x + seal.w / 2, seal.y + seal.h / 2);
+      if (!point) continue;
+      const distance = Math.hypot(point.x - hero.x, point.y - hero.y);
+      if (distance > farthestDistance) {
+        farthestDistance = distance;
+        farthest = seal;
+      }
+    }
+    if (!farthest) return null;
+    const mouthX = farthest.x + farthest.w / 2;
+    const mouthY = farthest.y + farthest.h / 2;
+    if (!floor) return this.campaignImagePointToWorld(mouthX, mouthY);
+    return this.campaignReachablePointNear(floor, mouthX, mouthY, AREA_EXIT_REACH * 3);
+  }
+  private updateAreaExit(): void {
+    if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
+    if (this.coopZone && !this.coopIsHost) return;
+    if (this.campaignWorldPendingCentre || this.campaignWaypointTravelPending) return;
+    if (!this.areaExit) {
+      // An area assembled from DS1 chunks waits for its collision mask: the floor
+      // the hero can walk to is what puts the ring somewhere he can get to.
+      if (this.currentWorldEntry() && !this.campaignWorldCollisionContext()) return;
+      this.settleAreaExit();
+      return;
+    }
+    const hero = this.playerWorldPosition();
+    const exit = this.areaExit;
+    if (Math.hypot(hero.x - exit.x, hero.y - exit.y) > AREA_EXIT_REACH) return;
+    this.leaveAreaThroughExit(exit);
+  }
+  private leaveAreaThroughExit(exit: { x: number; y: number }): void {
+    if (this.actBossSpawned) return;
+    if (this.areaExitBlocked()) {
+      this.announceAreaExitBlocked();
+      return;
+    }
+    const hero = this.playerWorldPosition();
+    const dx = exit.x - hero.x;
+    const dy = exit.y - hero.y;
+    const stepX = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) || 1 : 0;
+    const stepY = Math.abs(dy) > Math.abs(dx) ? Math.sign(dy) || 1 : 0;
+    this.crossCampaignSeam(stepX, stepY, true);
+  }
+  private drawAreaExit(ctx: CanvasRenderingContext2D): void {
+    const exit = this.areaExit;
+    if (!exit) return;
+    const arena = this.worldToArenaPoint(exit.x, exit.y);
+    const point = this.projectArenaPoint(arena.x, arena.y);
+    const scale = this.worldZoom * this.projectionDpr;
+    const pulse = 0.45 + 0.25 * Math.sin(performance.now() / 300);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = `rgba(143, 208, 255, ${pulse.toFixed(3)})`;
+    ctx.lineWidth = 2.5 * scale;
+    ctx.beginPath();
+    ctx.ellipse(point.x, point.y, 30 * scale, 13 * scale, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  /** The bar is the boss area's own clock, so it belongs to that area only. */
+  get actBossTimerVisible(): boolean {
+    return this.isCampaignBossArea();
   }
   get actProgress(): number {
+    if (!this.actBossTimerVisible) return 0;
     const bossArrivalTime = this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS;
     return this.actBossSpawned ? 100 : Math.min(100, this.actTime / bossArrivalTime * 100);
   }
   get actSecondsRemaining(): number {
     const bossArrivalTime = this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS;
     return Math.max(0, bossArrivalTime - this.actTime);
+  }
+  /** The act banner's one line: the way on, or the boss area's own countdown. */
+  get actObjectiveLine(): string {
+    if (!this.isCampaignBossArea()) {
+      const next = this.currentActDetails.areas?.[this.currentAreaIndex + 1];
+      return next ? `Walk to the far end of the area · ${next.name}` : "";
+    }
+    if (this.actBossSpawned) return "Boss battle";
+    return this.actMinionClearPrompt || `Area boss in ${Math.ceil(this.actSecondsRemaining)}s`;
   }
 get actMinionClearPrompt(): string {
     return this.currentAct === 5 && !this.actBossSpawned && this.actSecondsRemaining <= 0
@@ -5574,6 +6085,21 @@ private settlePlayerOnCampaignWorld(): void {
     }
     if (!this.campaignWorldWalkable()) return;
     this.campaignWorldPendingCentre = false;
+    const landing = this.pendingPortalLanding;
+    if (landing) {
+      this.pendingPortalLanding = null;
+      this.movePlayerToWorld(landing.x, landing.y);
+      const context = this.campaignWorldCollisionContext();
+      if (context) {
+        const point = this.projectArenaPoint(landing.x, landing.y);
+        if (this.campaignBlockedAt(context, point.x, point.y)) {
+          const clear = this.campaignClearSpawnPoint(landing.x, landing.y, false);
+          this.movePlayerToWorld(clear.x, clear.y);
+        }
+      }
+      this.resetAreaGarrison();
+      return;
+    }
     const seam = this.pendingSeamEntry;
     this.pendingSeamEntry = null;
     if (!seam || !this.placePlayerOnSeamEntry(seam)) {
@@ -5733,8 +6259,6 @@ private drawMinimap(): void {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = MINIMAP_VEIL;
-    ctx.fillRect(0, 0, width, height);
     const context = this.campaignCollisionContext();
     if (!context || !this.runActive) return;
     const mask = context.mask;
@@ -5787,6 +6311,7 @@ private drawMinimap(): void {
       ctx.fillStyle = boss ? "#ff7a3c" : enemy.kind === "champion" ? "#ffc457" : "#ff5b52";
       ctx.fill();
     }
+    this.drawMinimapCoopPlayers(ctx, arenaToImage, toOverlay, density, width);
     const hero = toOverlay(arenaToImage(this.playerX, this.playerY));
     ctx.beginPath();
     ctx.arc(hero.x, hero.y, Math.max(2.2, 2.6 * density), 0, Math.PI * 2);
@@ -5794,6 +6319,45 @@ private drawMinimap(): void {
     ctx.fill();
     ctx.strokeStyle = "rgba(10, 14, 20, 0.9)";
     ctx.stroke();
+  }
+  /**
+   * The heroes sharing this area: one green pin each, and their name written
+   * under it. The map is the only place a neighbour is named, so the field
+   * keeps nothing but the life bar over their head.
+   */
+  private drawMinimapCoopPlayers(
+    ctx: CanvasRenderingContext2D,
+    arenaToImage: (x: number, y: number) => { x: number; y: number },
+    toOverlay: (point: { x: number; y: number }) => { x: number; y: number },
+    density: number,
+    width: number,
+  ): void {
+    if (!this.coopPlayers.length) return;
+    const radius = Math.max(2.2, 3.2 * density);
+    const nameOffset = radius + Math.max(2, 2.4 * density);
+    ctx.font = `${Math.max(9, 9.5 * density)}px Georgia, serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (const player of this.coopPlayers) {
+      const point = toOverlay(arenaToImage(player.x, player.y));
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = "#7fe0a0";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(10, 14, 20, 0.9)";
+      ctx.stroke();
+      const label = player.name.replace(/\s+/g, " ").trim();
+      if (!label) continue;
+      const text = label.length > 18 ? `${label.slice(0, 17)}…` : label;
+      const half = ctx.measureText(text).width / 2;
+      const labelX = Math.min(Math.max(point.x, half + 2), width - half - 2);
+      const labelY = point.y + nameOffset;
+      ctx.lineWidth = Math.max(2, 2.5 * density);
+      ctx.strokeStyle = "rgba(4, 6, 9, 0.85)";
+      ctx.strokeText(text, labelX, labelY);
+      ctx.fillStyle = "#dcf7e4";
+      ctx.fillText(text, labelX, labelY);
+    }
   }
 private minimapTerrain(context: CampaignCollisionContext): HTMLCanvasElement | null {
     const mask = context.mask;
@@ -5903,30 +6467,34 @@ private crossCampaignExitMouth(dx: number, dy: number): boolean {
     }
     return false;
   }
-private crossCampaignSeam(dx: number, dy: number): boolean {
+private crossCampaignSeam(dx: number, dy: number, forwardOnly = false): boolean {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return false;
     if (this.coopZone || this.actBossSpawned) return false;
     const areas = this.currentActDetails.areas ?? [];
     if (this.currentAct === 8 || areas.length < 2 || !this.currentWorldEntry()) return false;
-    const forward = Math.abs(dx) >= Math.abs(dy) ? dx > 0 : dy > 0;
+    this.speakHeroVoice(AREA_COMPLETE_VOICE_EVENTS[this.currentArea.name]);
+    const forward = forwardOnly || (Math.abs(dx) >= Math.abs(dy) ? dx > 0 : dy > 0);
     const target = this.currentAreaIndex + (forward ? 1 : -1);
     if (target < 0 || target >= areas.length) return false;
     const area = areas[target];
     this.currentAreaIndex = target;
-    this.zonePortalOpen = false;
+    this.townPortalOpen = false;
+    this.areaExit = null;
     this.pendingSeamEntry = { x: Math.sign(dx), y: Math.sign(dy) };
     this.campaignWaypointTravelPending = false;
     this.switchCampaignWorld();
     this.campaignWorldPendingCentre = true;
     this.settlePlayerOnCampaignWorld();
+    this.areaExit = null;
     this.clearClickMoveCommands();
     this.itemDrops = [];
     this.goldDrops = [];
     this.potionDrops = [];
+    this.townPortalScrolls = [];
     this.chests = [];
     this.lastAttackedTarget = null;
     this.lastAttacker = null;
-    this.actTime = target * this.campaignAreaSeconds();
+    this.actTime = 0;
     this.announceZoneEntry();
     this.speakHeroVoice(AREA_VOICE_EVENTS[area.name]);
     this.persistRunProgress(true);
@@ -6832,6 +7400,24 @@ private cleanCampaignFloorTile(source: HTMLCanvasElement): HTMLCanvasElement {
   get selectedClassName(): string {
     return this.classes.find((characterClass) => characterClass.id === this.selectedClass)?.name ?? "Amazon";
   }
+  /**
+   * The class the 3D hero preview shows: the hero being looked at on the roster,
+   * or the class being weighed up on the create screen.
+   */
+  private previewClassId(): string {
+    return this.menuPanel === "create-character" ? this.newCharacterClassId : this.selectedClass;
+  }
+  get previewClassName(): string {
+    const classId = this.previewClassId();
+    return this.classes.find((characterClass) => characterClass.id === classId)?.name ?? "Amazon";
+  }
+  get previewClassStats(): { title: string; specialty: string; life: number; mana: number; stamina: number } {
+    const classId = this.previewClassId();
+    return this.classStartingStats[classId] ?? this.classStartingStats["amazon"];
+  }
+  get previewClassTitle(): string {
+    return this.previewClassStats.title;
+  }
   get selectedClassDescription(): string {
     return this.classes.find((characterClass) => characterClass.id === this.selectedClass)?.desc ?? "Choose a hero to begin.";
   }
@@ -6997,6 +7583,8 @@ private applySavePayload(raw: string): void {
       this.sanctuaryStash = Array.isArray(save.sanctuaryStash)
         ? save.sanctuaryStash.slice(0, 200).map((item) => sanitizeInventoryItem(item)).filter((item): item is D2InventoryItem => !!item)
         : [];
+      const savedStash = Array.isArray(save.stash) ? save.stash : [];
+      this.stash = Array.from({ length: this.stashSlotCount }, (_, index) => sanitizeInventoryItem(savedStash[index]));
       if (!restoredFromRoster && savedRun && typeof save.run === "object" && !Array.isArray(save.run)) {
         const legacyRun = save.run as Partial<D2SavedRun>;
         this.restoreRunState(legacyRun);
@@ -7243,7 +7831,8 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.campaignBossKills = Math.floor(numberValue(saved.campaignBossKills, 0, 0, 7));
     this.actTransitionReady = saved.actTransitionReady === true;
     this.actPortalOpen = false;
-    this.zonePortalOpen = false;
+    this.townPortalOpen = false;
+    this.areaExit = null;
     this.campaignVictory = false;
     this.syncCompletedDifficulties();
     const savedCompletions: unknown[] = Array.isArray(saved.completedDifficulties) ? saved.completedDifficulties : [];
@@ -7254,7 +7843,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.difficulty = savedDifficulty && this.difficultyUnlocked(savedDifficulty) ? savedDifficulty : "normal";
     const hasSavedCampaignBoss = Boolean(saved.enemies?.some((enemy) => isRecord(enemy) && enemy["campaignBoss"] === true));
     this.actBossSpawned = saved.actBossSpawned === true && (this.currentAct !== 5 || hasSavedCampaignBoss || saved.actTransitionReady === true)
-      || this.currentAct !== 5 && this.actTime >= ACT_BOSS_TIME_SECONDS;
+      || this.isCampaignBossArea() && this.currentAct !== 5 && this.actTime >= ACT_BOSS_TIME_SECONDS;
     if (this.actBossSpawned && !this.actTransitionReady && !hasSavedCampaignBoss) {
       this.actTransitionReady = true;
     }
@@ -7445,12 +8034,16 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     }
     if (!this.ownedSkills.includes(this.basicAttackName)) this.ownedSkills.unshift(this.basicAttackName);
     const savedBasicAttackSpell = typeof saved.basicAttackSpell === "string" ? saved.basicAttackSpell : null;
-    this.basicAttackSpell = savedBasicAttackSpell && this.ownedSkills.includes(savedBasicAttackSpell)
-      && classSkills.has(savedBasicAttackSpell) && !isPassiveSkill(savedBasicAttackSpell)
+    this.basicAttackSpell = savedBasicAttackSpell
+      && (savedBasicAttackSpell === TOWN_PORTAL_SKILL
+        || (this.ownedSkills.includes(savedBasicAttackSpell) && classSkills.has(savedBasicAttackSpell)))
+      && !isPassiveSkill(savedBasicAttackSpell)
       ? savedBasicAttackSpell : null;
     const savedSecondaryAttackSpell = typeof saved.secondaryAttackSpell === "string" ? saved.secondaryAttackSpell : null;
-    this.secondaryAttackSpell = savedSecondaryAttackSpell && this.ownedSkills.includes(savedSecondaryAttackSpell)
-      && classSkills.has(savedSecondaryAttackSpell) && !isPassiveSkill(savedSecondaryAttackSpell)
+    this.secondaryAttackSpell = savedSecondaryAttackSpell
+      && (savedSecondaryAttackSpell === TOWN_PORTAL_SKILL
+        || (this.ownedSkills.includes(savedSecondaryAttackSpell) && classSkills.has(savedSecondaryAttackSpell)))
+      && !isPassiveSkill(savedSecondaryAttackSpell)
       ? savedSecondaryAttackSpell : null;
     this.attackSlotKeyBinds = this.sanitizeAttackSlotKeyBinds(saved.attackSlotKeyBinds, classSkills);
     this.attackSlotKeyHands = this.sanitizeAttackSlotKeyHands(saved.attackSlotKeyHands);
@@ -7590,6 +8183,7 @@ private startActivityPing(): void {
         selectedClass: this.selectedClass,
         sanctuaryGold: this.sanctuaryGold,
         sanctuaryStash: this.sanctuaryStash,
+        stash: this.stash,
         characterProfiles: this.characterProfiles,
         completedDifficulties: [...this.completedDifficulties],
         run,
@@ -7622,6 +8216,7 @@ private itemStateSignature(): string {
       this.playerGold,
       this.sanctuaryGold,
       this.sanctuaryStash.map((item) => item.id).join(","),
+      this.stash.map((item) => item?.id ?? "-").join(","),
     ].join("|");
   }
 private queueServerSave(serialized: string): void {
@@ -8127,6 +8722,7 @@ private async warmMenuTheme(): Promise<void> {
     }
   }
   resumeRun(): void {
+    if (this.loginBlocksPlay(() => this.resumeRun())) return;
     if (this.awaitAccountProgress(() => this.resumeRun())) {
       return;
     }
@@ -8503,10 +9099,13 @@ private archiveRunLevel(): number {
     this.stopLeaderboardHeroLineup();
     this.menuPanel = "characters";
     this.stopMenuHeroPreview();
-    this.startClassPreview();
-    if (this.previewRenderer && this.previewModelClass === this.selectedClass) {
+    // The create screen tears its canvas down with its panel, so the preview is
+    // built again on this screen's own canvas once Angular has put it in place.
+    this.stopClassPreview();
+    requestAnimationFrame(() => {
+      this.startClassPreview();
       this.loadPreviewModel();
-    }
+    });
   }
   closeCharacterSelect(): void {
     this.menuPanel = "lobby";
@@ -8516,8 +9115,8 @@ private archiveRunLevel(): number {
     this.scheduleLeaderboardScrollbarSync();
   }
 private refreshCharacterSelectPreview(rebuildModel = false): void {
-    if (this.menuPanel !== "characters") return;
-    const classId = this.selectedClass;
+    if (this.menuPanel !== "characters" && this.menuPanel !== "create-character") return;
+    const classId = this.previewClassId();
     this.previewAttackStyle = CLASS_ATTACK_ANIMATION[classId] ?? "amazonJab";
     this.previewAttackSide = this.previewAttackSide === -1 ? 1 : -1;
     if (!rebuildModel && this.previewModel && this.previewModelClass === classId) {
@@ -9271,18 +9870,20 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     if (!this.previewScene || !this.previewCamera || !this.previewRenderer) {
       return;
     }
-    const definition = CLASS_MODEL[this.selectedClass];
+    const definition = CLASS_MODEL[this.previewClassId()];
     if (!definition) {
       return;
     }
     const requestId = ++this.previewModelRequest;
-    const modelClass = this.selectedClass;
+    const modelClass = this.previewClassId();
     this.previewLoadingClass = modelClass;
     this.previewLoadError = false;
     this.disposePreviewModel();
     new GLTFLoader().load(definition.model, async (gltf) => {
       const model = gltf.scene;
-      const isStale = (): boolean => !this.previewScene || requestId !== this.previewModelRequest || modelClass !== this.selectedClass || this.menuPanel !== "characters";
+      const isStale = (): boolean => !this.previewScene || requestId !== this.previewModelRequest
+        || modelClass !== this.previewClassId()
+        || (this.menuPanel !== "characters" && this.menuPanel !== "create-character");
       const disposeModel = (): void => model.traverse((object) => {
         const mesh = object as THREE.Mesh;
         if (!mesh.isMesh) return;
@@ -9506,6 +10107,9 @@ private lastNotEnoughManaAt = Number.NEGATIVE_INFINITY;
 maggotEggs: MaggotEgg[] = [];
   chests: Chest[] = [];
   potionDrops: PotionDrop[] = [];
+  // A Scroll of Town Portal found on the floor: right-clicking it raises a blue
+  // portal where the hero stands, and that portal walks them to the act's town.
+  townPortalScrolls: TownPortalScrollDrop[] = [];
   goldDrops: GoldDrop[] = [];
 itemDrops: ItemDrop[] = [];
 coopPlayers: CoopPlayerView[] = [];
@@ -9550,7 +10154,7 @@ private readonly coopLootToken = Math.random().toString(36).slice(2, 8);
   private readonly itemDropTintPending = new Set<string>();
   private readonly tintedItemDropArt = new Map<string, HTMLCanvasElement>();
   hoveredEnemy: Enemy | null = null;
-hoveredGroundPickup: { text: string; x: number; y: number; height: number; radius: number; rarity?: string; source: GoldDrop | PotionDrop | ItemDrop } | null = null;
+hoveredGroundPickup: { text: string; x: number; y: number; height: number; radius: number; rarity?: string; source: GroundDropSource } | null = null;
 altLootLabelsHeld = false;
   openChestCount = 0;
   floatingTexts: FloatingText[] = [];
@@ -9590,6 +10194,7 @@ private holyFreezeAuraStep = -1;
   private readonly joystickRadius = 54;
   private arenaResizeObserver?: ResizeObserver;
   spawnAcc = 0;
+  private areaGarrisonRefillInterval: number | null = null;
   nextChestInterval = 8;
 private socketedBaseDropCounter = 0;
   chestTimer = 0;
@@ -9633,6 +10238,9 @@ private itemArtKey(item: D2InventoryItem): string {
   }
   inventoryItemImage(item: D2InventoryItem): string {
     if (item.potion) return this.beltPotionArt(item.potion);
+    // The blue tome is drawn from its own art, never from the charm sheets a
+    // pack item used to fall back to once its stored art was gone.
+    if (this.isTownPortalTome(item)) return item.art ?? TOWN_PORTAL_TOME_ART;
     const named = item.rarity === "unique" ? D2_UNIQUE_ITEM_BY_NAME[item.name]
       : item.rarity === "set" ? D2_SET_ITEM_BY_NAME[item.name] : undefined;
     const type = getEquipmentType(item);
@@ -9667,7 +10275,8 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
   }
   equipmentSlotLabel(slot: PaperdollSlot): string {
     return slot === "shield" && this.selectedClass === "barbarian" ? "Off-hand"
-      : slot === "shield" && this.selectedClass === "necromancer" ? "Head"
+      : slot === "shield" && this.selectedClass === "assassin" ? "Off-hand"
+        : slot === "shield" && this.selectedClass === "necromancer" ? "Head"
         : this.paperdollLayout.find((entry) => entry.slot === slot)?.label ?? slot;
   }
   equipmentSlotImage(slot: PaperdollSlot): string {
@@ -9690,7 +10299,7 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
       weapon: "weapon", wand: "wand", claw: "claw", orb: "orb", gem: "jewel", jewel: "jewel", rune: "jewel", helmet: "helmet",
       barbarianHelm: "barbarian-helm", druidPelt: "druid-pelt", body: "body", shield: "shield",
       paladinShield: "paladin-shield", necromancerHead: "necromancer-head", gloves: "gloves", boots: "boots", belt: "belt",
-      ring: "ring", amulet: "amulet", charm: "charm",
+      ring: "ring", amulet: "amulet", charm: "charm", tome: "d2/invbbk",
     };
     return `assets/d2survivors/items/${images[type]}.png`;
   }
@@ -10358,6 +10967,7 @@ get equippedOffhandSummary(): string {
   itemTypeLabel(item: D2InventoryItem | null): string {
     if (!item) return "";
     if (item.potion) return "Potion";
+    if (this.isTownPortalTome(item)) return "Tome";
     const type = getEquipmentType(item);
     if (type === "gem") return "Gem";
     if (type === "jewel") return "Jewel";
@@ -10421,6 +11031,54 @@ private tryFormRuneword(host: D2InventoryItem): string | null {
     this.applyRuneword(host, word);
     return word.name;
   }
+  /** The families a runeword takes, said the way the runeword list says them. */
+  private static readonly RUNEWORD_BASE_LABELS: Readonly<Record<string, string>> = {
+    weapons: "weapons", melee: "melee weapons",
+    sword: "swords", axe: "axes", mace: "maces", hammer: "hammers", scepter: "scepters",
+    staff: "staves", polearm: "polearms", spear: "spears", javelin: "javelins",
+    dagger: "daggers", katar: "katars", missile: "bows and crossbows", wand: "wands",
+    orb: "orbs", helm: "helms", body: "body armor", shield: "shields",
+    paladinShield: "paladin shields", shrunkenHead: "shrunken heads", grimoire: "grimoires",
+  };
+  /**
+   * Why the runes sitting in a base did not spell a runeword, in the player's
+   * terms: D2 refuses a word for a reason, and a silent refusal reads as a bug.
+   */
+  private runewordMissNote(host: D2InventoryItem): string {
+    const socketed = host.socketed ?? [];
+    if (!socketed.length || host.runeword) return "";
+    const runes = socketed.map((entry) => d2Rune(entry.name)?.name ?? null);
+    if (runes.some((name) => !name)) {
+      return host.sockets && socketed.length === host.sockets
+        ? " A gem or jewel in the sockets breaks every runeword."
+        : "";
+    }
+    const wanted = runes as string[];
+    const kind = runewordBaseKind(host);
+    const baseList = (word: D2RunewordTableEntry): string => word.bases
+      .map((base) => D2SurvivorsComponent.RUNEWORD_BASE_LABELS[base] ?? base)
+      .join(", ");
+    const inOrder = D2_RUNEWORD_TABLE.find((word) => wanted.every(
+      (rune, index) => (word.runes[index] ?? "").toLowerCase() === rune.toLowerCase()));
+    if (inOrder && inOrder.runes.length !== host.sockets) {
+      const needed: number = inOrder.runes.length;
+      return ` ${inOrder.name} needs exactly ${needed} socket${needed === 1 ? "" : "s"} — this base has ${host.sockets ?? 0}.`;
+    }
+    if (inOrder && !runewordAcceptsBase(inOrder, kind)) {
+      return ` ${inOrder.name} only works in ${baseList(inOrder)}.`;
+    }
+    if (!inOrder) {
+      const shuffled = D2_RUNEWORD_TABLE.find((word) => word.runes.length === wanted.length
+        && [...word.runes].map((rune) => rune.toLowerCase()).sort().join(",")
+          === [...wanted].map((rune) => rune.toLowerCase()).sort().join(",")
+        && runewordAcceptsBase(word, kind));
+      if (shuffled) return ` ${shuffled.name} wants them in the order ${shuffled.runes.join(" + ")}.`;
+    }
+    if (!host.sockets || socketed.length < host.sockets) return "";
+    return host.rarity === "normal"
+      ? " Those runes do not spell a runeword in this base."
+      : " A runeword needs a plain white base.";
+  }
   private applyRuneword(host: D2InventoryItem, word: D2RunewordTableEntry): void {
     host.runeword = word.name;
     host.name = word.name;
@@ -10459,7 +11117,7 @@ socketInventoryItem(socketableIndex: number, host: D2InventoryItem | null | unde
     const formed = host.runeword;
     this.inventoryStatus = formed
       ? `${socketable.name} completed ${formed} in the ${host.baseName ?? "base"}!`
-      : `${socketable.name} set into ${host.name} (${this.socketedCount(host)}/${host.sockets} sockets).`;
+      : `${socketable.name} set into ${host.name} (${this.socketedCount(host)}/${host.sockets} sockets).${this.runewordMissNote(host)}`;
     this.persistRunProgress(true);
     return true;
   }
@@ -10753,6 +11411,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             event.preventDefault();
             return;
           }
+          if (this.stashAtClientPoint(event.clientX, event.clientY)) {
+            this.beginStashApproach();
+            event.preventDefault();
+            return;
+          }
           if (this.waypointAtPoint(this.arenaWorldPointAt(event.clientX, event.clientY))) {
             this.beginWaypointApproach();
             event.preventDefault();
@@ -10785,6 +11448,15 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       this.heldMouseButton = 2;
       this.heldGroundSteer = false;
       this.heldMouseSince = performance.now();
+      const scroll = this.townPortalScrollAt(event.clientX, event.clientY);
+      if (scroll) {
+        this.approachTownPortalScroll(scroll);
+        this.suppressNextArenaContextMenu = true;
+        // The press was about the scroll, not a held attack sweep.
+        this.heldMouseButton = null;
+        event.preventDefault();
+        return;
+      }
       const named = this.hoveredEnemy;
       if (named) {
         const distance = Math.hypot(named.x - this.playerX, named.y - this.playerY) || 1;
@@ -11018,19 +11690,24 @@ private layoutHoveredGroundPickup(): void {
 private groundPickupAt(
     clientX: number,
     clientY: number,
-  ): { width: number; height: number; x: number; y: number; radius: number; text: string; source: GoldDrop | PotionDrop | ItemDrop } | null {
+  ): { width: number; height: number; x: number; y: number; radius: number; text: string; source: GroundDropSource } | null {
     const canvas = this.arenaRef?.nativeElement;
     const rect = canvas?.getBoundingClientRect();
     if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return null;
     const pointerX = (clientX - rect.left) * canvas.width / rect.width;
     const pointerY = (clientY - rect.top) * canvas.height / rect.height;
     const grab = 9 * canvas.width / rect.width;
-    const candidates: Array<{ width: number; height: number; x: number; y: number; radius: number; text: string; source: GoldDrop | PotionDrop | ItemDrop }> = [];
+    const candidates: Array<{ width: number; height: number; x: number; y: number; radius: number; text: string; source: GroundDropSource }> = [];
     for (const drop of this.potionDrops) {
       if (drop.collected) continue;
       const point = this.projectArenaPoint(drop.x, drop.y);
       const size = D2_LOOT_ART_SIZE[this.potionLootArtKey(drop.kind)];
       candidates.push({ width: size.width * this.worldZoom, height: size.height * this.worldZoom, x: point.x, y: point.y, radius: this.groundPickupRadius(28), text: this.potionName(drop.kind), source: drop });
+    }
+    for (const drop of this.townPortalScrolls) {
+      const point = this.projectArenaPoint(drop.x, drop.y);
+      const art = D2_GROUND_ITEM_ANIMATIONS[TOWN_PORTAL_SCROLL_ART_KEY];
+      candidates.push({ width: art.width * this.worldZoom, height: art.height * this.worldZoom, x: point.x, y: point.y, radius: this.groundPickupRadius(26), text: "Scroll of Town Portal", source: drop });
     }
     for (const drop of this.goldDrops) {
       const point = this.projectArenaPoint(drop.x, drop.y);
@@ -11067,7 +11744,7 @@ grabHoveredGroundPickup(event?: Event): void {
 private groundPickupReach(): number {
     return this.groundPickupRadius(GROUND_PICKUP_REACH);
   }
-private approachGroundDrop(source: GoldDrop | PotionDrop | ItemDrop): void {
+private approachGroundDrop(source: GroundDropSource): void {
     if (!this.groundPickupAlive(source)) return;
     const dx = source.x - this.playerX;
     const dy = source.y - this.playerY;
@@ -11082,10 +11759,246 @@ private approachGroundDrop(source: GoldDrop | PotionDrop | ItemDrop): void {
     this.playerFacingX = dx / distance;
     this.playerFacingY = dy / distance;
   }
-private collectGroundDrop(source: GoldDrop | PotionDrop | ItemDrop): void {
+private collectGroundDrop(source: GroundDropSource): void {
     if ((this.goldDrops as unknown[]).includes(source)) this.collectGroundGold(source as GoldDrop);
     else if ((this.potionDrops as unknown[]).includes(source)) this.collectGroundPotion(source as PotionDrop);
     else if ((this.itemDrops as unknown[]).includes(source)) this.collectGroundItem(source as ItemDrop);
+    else if ((this.townPortalScrolls as unknown[]).includes(source)) this.collectTownPortalScroll(source as TownPortalScrollDrop);
+  }
+/** The Scroll of Town Portal the cursor is over, if it is a scroll at all. */
+  private townPortalScrollAt(clientX: number, clientY: number): TownPortalScrollDrop | null {
+    const tapped = this.groundPickupAt(clientX, clientY);
+    if (!tapped) return null;
+    return (this.townPortalScrolls as unknown[]).includes(tapped.source)
+      ? tapped.source as TownPortalScrollDrop
+      : null;
+  }
+private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
+    if (!this.groundPickupAlive(drop)) return;
+    const dx = drop.x - this.playerX;
+    const dy = drop.y - this.playerY;
+    const distance = Math.hypot(dx, dy) || 1;
+    const reach = this.groundPickupReach();
+    if (distance <= reach) {
+      this.openTownPortalFromScroll(drop);
+      return;
+    }
+    this.clearClickMoveCommands();
+    this.clickLootTarget = { radius: reach, source: drop };
+    this.playerFacingX = dx / distance;
+    this.playerFacingY = dy / distance;
+  }
+  /**
+   * A scroll burns where the hero stands: the portal belongs where it is used,
+   * not where the parchment fell, and it walks them to this act's town.
+   */
+  private openTownPortalFromScroll(drop: TownPortalScrollDrop): void {
+    if (!this.openTownPortalAtHero()) return;
+    this.townPortalScrolls = this.townPortalScrolls.filter((entry) => entry !== drop);
+    if (this.clickLootTarget?.source === drop) this.clickLootTarget = null;
+    this.draw();
+  }
+  /** A blue portal under the hero, bound for this act's own town. */
+  private openTownPortalAtHero(): boolean {
+    const town = (this.currentActDetails.areas ?? []).find((area) => area.safe);
+    if (!town) {
+      this.floatingTexts.push({ x: this.playerX, y: this.playerY - 48, text: "NO TOWN TO RETURN TO", color: "#ff9c6b", life: 2.2 });
+      return false;
+    }
+    if (this.currentArea?.safe) {
+      this.floatingTexts.push({ x: this.playerX, y: this.playerY - 48, text: "YOU ARE ALREADY IN TOWN", color: "#8fd0ff", life: 2.2 });
+      return false;
+    }
+    this.townPortalX = this.playerX;
+    this.townPortalY = this.playerY;
+    this.townPortalOpen = true;
+    this.townPortalOrigin = {
+      act: this.currentAct,
+      areaIndex: this.currentAreaIndex,
+      x: this.playerX,
+      y: this.playerY,
+      owner: this.townPortalOwnerKey(),
+    };
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: `${town.name.toUpperCase()} PORTAL OPENS · CLICK IT TO ENTER`,
+      color: "#8fd0ff", life: 2.8,
+    });
+    return true;
+  }
+  /** The Town Portal skill: one scroll from the pack, one blue door here. */
+  private castTownPortalSkill(): boolean {
+    if (!this.runActive || !this.currentArea) return false;
+    if (this.currentArea.safe) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: "YOU ARE ALREADY IN TOWN", color: "#8fd0ff", life: 2.2,
+      });
+      this.draw();
+      return false;
+    }
+    if (!this.consumeTownPortalScroll()) {
+      this.inventoryStatus = "A town portal needs a Scroll of Town Portal.";
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: "NO SCROLLS OF TOWN PORTAL", color: "#ffb066", life: 2.2,
+      });
+      this.draw();
+      return false;
+    }
+    if (!this.openTownPortalAtHero()) return false;
+    this.recordRecentSkill(TOWN_PORTAL_SKILL);
+    this.persistRunProgress(true);
+    this.draw();
+    return true;
+  }
+  /** The scrolls a cast can spend: loose scrolls first, then the carried tome. */
+  townPortalScrollCount(): number {
+    let count = 0;
+    for (const item of this.inventory) {
+      if (!item) continue;
+      if (this.isTownPortalTome(item)) count += this.townPortalTomeScrolls(item);
+      else if (this.isLooseTownPortalScroll(item)) count += 1;
+    }
+    return count;
+  }
+  private isLooseTownPortalScroll(item: D2InventoryItem): boolean {
+    if (item.potion) return false;
+    return `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase() === "scroll of town portal";
+  }
+  private consumeTownPortalScroll(): boolean {
+    const loose = this.inventory.findIndex((item) => !!item && this.isLooseTownPortalScroll(item));
+    if (loose >= 0) {
+      this.inventory[loose] = null;
+      this.rebuildInventoryGrid();
+      return true;
+    }
+    const tome = this.inventory.find((item) => !!item && this.isTownPortalTome(item));
+    if (tome && this.townPortalTomeScrolls(tome) > 0) {
+      tome.tomeScrolls = this.townPortalTomeScrolls(tome) - 1;
+      return true;
+    }
+    return false;
+  }
+  private townPortalOwnerKey(): string {
+    return `${this.accountUserId()}:${this.activeCharacterId ?? this.selectedClass}`;
+  }
+  /** Stepping into the town mouth: back to where the portal was raised. */
+  private useTownPortalReturn(): void {
+    const origin = this.townPortalOrigin;
+    if (!origin) return;
+    if (origin.owner !== this.townPortalOwnerKey()) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: "THIS TOWN PORTAL IS NOT YOURS", color: "#ffb066", life: 2.2,
+      });
+      return;
+    }
+    // The same hero who opened it takes the way back: the portal closes.
+    this.clearTownPortalTrip();
+    if (origin.act !== this.currentAct) return;
+    this.currentAreaIndex = origin.areaIndex;
+    this.pendingPortalLanding = { x: origin.x, y: origin.y };
+    this.campaignWaypointTravelPending = false;
+    this.campaignWorldPendingCentre = true;
+    this.switchCampaignWorld();
+    this.settlePlayerOnCampaignWorld();
+    this.actTime = 0;
+    this.announceZoneEntry();
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: "THE PORTAL CLOSES BEHIND YOU", color: "#8fd0ff", life: 2.6,
+    });
+    this.persistRunProgress(true);
+    this.draw();
+  }
+  private clearTownPortalTrip(): void {
+    this.townPortalOrigin = null;
+    this.townReturnOpen = false;
+    this.pendingPortalLanding = null;
+    this.townPortalOpen = false;
+  }
+  /**
+   * Keeps the two mouths honest: the field door while the hero stands where it
+   * was raised, and its town mouth while the hero is in that act's town.
+   */
+  private updateTownPortalTrip(): void {
+    const origin = this.townPortalOrigin;
+    if (!origin) {
+      this.townReturnOpen = false;
+      return;
+    }
+    if (this.currentArea?.safe) {
+      if (origin.act !== this.currentAct) {
+        this.clearTownPortalTrip();
+        return;
+      }
+      if (this.townReturnOpen) return;
+      const spot = this.townReturnPortalSpot();
+      this.townReturnX = spot.x;
+      this.townReturnY = spot.y;
+      this.townReturnOpen = true;
+      return;
+    }
+    this.townReturnOpen = false;
+    if (origin.act !== this.currentAct || this.currentAreaIndex !== origin.areaIndex) {
+      // Left behind in another field: the trip ends with the door.
+      this.clearTownPortalTrip();
+      return;
+    }
+    this.townPortalOpen = true;
+    this.townPortalX = origin.x;
+    this.townPortalY = origin.y;
+  }
+  private townReturnPortalSpot(): { x: number; y: number } {
+    const context = this.campaignWorldCollisionContext();
+    const candidates = [
+      { x: this.playerX + 68, y: this.playerY },
+      { x: this.playerX - 68, y: this.playerY },
+      { x: this.playerX, y: this.playerY + 68 },
+      { x: this.playerX, y: this.playerY - 68 },
+    ];
+    for (const point of candidates) {
+      if (!context) return point;
+      const projected = this.projectArenaPoint(point.x, point.y);
+      if (!this.campaignBlockedAt(context, projected.x, projected.y)) return point;
+    }
+    return { x: this.playerX, y: this.playerY };
+  }
+  /** Picking a scroll up, not burning it: the tome takes it when there is one. */
+  private collectTownPortalScroll(drop: TownPortalScrollDrop): void {
+    if (!this.groundPickupAlive(drop)) return;
+    const stored = this.storeScrollInTome();
+    if (stored === "full") return;
+    if (stored === "stored") {
+      this.townPortalScrolls = this.townPortalScrolls.filter((entry) => entry !== drop);
+      if (this.clickLootTarget?.source === drop) this.clickLootTarget = null;
+      this.draw();
+      this.persistRunProgress(true);
+      return;
+    }
+    this.openTownPortalFromScroll(drop);
+  }
+  /** The tome takes the scroll, refuses it full, or is not carried at all. */
+  private storeScrollInTome(): "stored" | "full" | "none" {
+    const tome = this.inventory.find((carried) => !!carried && this.isTownPortalTome(carried));
+    if (!tome) return "none";
+    const held = this.townPortalTomeScrolls(tome);
+    if (held >= TOWN_PORTAL_TOME_CAP) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: `TOME FULL · ${TOWN_PORTAL_TOME_CAP} SCROLLS`,
+        color: "#ffb066", life: 2.2,
+      });
+      return "full";
+    }
+    tome.tomeScrolls = held + 1;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: `SCROLL OF TOWN PORTAL · TOME ${tome.tomeScrolls}/${TOWN_PORTAL_TOME_CAP}`,
+      color: "#8fd0ff", life: 2.2,
+    });
+    return "stored";
   }
   private collectGroundGold(drop: GoldDrop): void {
     // A pile pays once. A second grab on this screen, or the same pile being
@@ -11174,18 +12087,21 @@ private portalArtBox(
       height: art.frameHeight * scale,
     };
   }
-private clickedPortalPoint(event: PointerEvent): { x: number; y: number; tone: "act" | "zone" } | null {
+private clickedPortalPoint(event: PointerEvent): { x: number; y: number; tone: "act" | "town" } | null {
     const canvas = this.arenaRef?.nativeElement;
     const rect = canvas?.getBoundingClientRect?.();
     if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return null;
     const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
     const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
-    const portals: Array<{ x: number; y: number; art: PortalArt; tone: "act" | "zone" }> = [];
+    const portals: Array<{ x: number; y: number; art: PortalArt; tone: "act" | "town" }> = [];
     if (this.actPortalOpen) {
       portals.push({ x: this.actPortalX, y: this.actPortalY, art: D2_PORTAL_ART, tone: "act" });
     }
-    if (this.zonePortalOpen) {
-      portals.push({ x: this.zonePortalX, y: this.zonePortalY, art: D2_BLUE_PORTAL_ART, tone: "zone" });
+    if (this.townPortalOpen) {
+      portals.push({ x: this.townPortalX, y: this.townPortalY, art: D2_BLUE_PORTAL_ART, tone: "town" });
+    }
+    if (this.townReturnOpen) {
+      portals.push({ x: this.townReturnX, y: this.townReturnY, art: D2_BLUE_PORTAL_ART, tone: "town" });
     }
     for (const portal of portals) {
       const box = this.portalArtBox(portal.x, portal.y, portal.art);
@@ -11200,25 +12116,37 @@ private clickedPortalPoint(event: PointerEvent): { x: number; y: number; tone: "
   private portalWithinReach(portalX: number, portalY: number): boolean {
     return Math.hypot(this.playerX - portalX, this.playerY - portalY) <= PORTAL_ENTRY_REACH;
   }
-/** The click a portal takes: the act door moves the act on, the blue one the area. */
-  private enterPortal(tone: "act" | "zone"): void {
+/** The click a portal takes: the red door moves the act on, the blue one the town. */
+  private enterPortal(tone: "act" | "town"): void {
     if (tone === "act") this.advanceAct();
-    else this.crossZonePortal();
+    else if (this.townReturnOpen && this.currentArea?.safe) this.useTownPortalReturn();
+    else this.travelToTown();
+  }
+/** Step through the blue portal to the act's own town, as the scroll promises. */
+  private travelToTown(): void {
+    const town = (this.currentActDetails.areas ?? []).find((area) => area.safe);
+    this.townPortalOpen = false;
+    if (!town) return;
+    if (!this.waypointDiscovered(town.name)) this.lightActTownWaypoint();
+    this.travelToWaypoint(town.name);
   }
   /**
    * The touch action button: a finger has no cursor to aim a portal frame or a
    * waypoint stone with, so standing on one raises a button that does what the
    * click would. It reports the door the hero is inside, nearest first.
    */
-  get mobileInteractAction(): { label: string; aria: string; tone: "act" | "zone" | "waypoint" } | null {
+  get mobileInteractAction(): { label: string; aria: string; tone: "act" | "town" | "waypoint" } | null {
     if (!this.mobileSkillButtonsEnabled || !this.runActive || this.activeTab !== "run") return null;
     if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.waypointPanelOpen) return null;
     if (this.campaignVictory || !this.currentArea) return null;
     if (this.actPortalOpen && this.portalWithinReach(this.actPortalX, this.actPortalY)) {
       return { label: "ENTER PORTAL", aria: "Enter the red portal to the next act", tone: "act" };
     }
-    if (this.zonePortalOpen && this.portalWithinReach(this.zonePortalX, this.zonePortalY)) {
-      return { label: "ENTER PORTAL", aria: "Enter the blue portal to the next area", tone: "zone" };
+    if (this.townPortalOpen && this.portalWithinReach(this.townPortalX, this.townPortalY)) {
+      return { label: "ENTER PORTAL", aria: "Enter the blue portal back to town", tone: "town" };
+    }
+    if (this.townReturnOpen && this.portalWithinReach(this.townReturnX, this.townReturnY)) {
+      return { label: "ENTER PORTAL", aria: "Step back through the blue portal to where it was opened", tone: "town" };
     }
     const stone = this.currentWaypointPoint();
     if (stone && this.currentWaypointLabel
@@ -11238,7 +12166,7 @@ private clickedPortalPoint(event: PointerEvent): { x: number; y: number; tone: "
     }
     this.enterPortal(action.tone);
   }
-get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string; source: GoldDrop | PotionDrop | ItemDrop }> {
+get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string; source: GroundDropSource }> {
     if (this.menuOwnsScreen) return [];
     if (!this.altLootLabelsHeld || !this.runActive || this.activeTab !== "run") return [];
     const canvas = this.arenaRef?.nativeElement;
@@ -11246,8 +12174,8 @@ get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string
     if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return [];
     const scaleX = rect.width / canvas.width;
     const scaleY = rect.height / canvas.height;
-    const labels: Array<{ text: string; x: number; y: number; rarity?: string; source: GoldDrop | PotionDrop | ItemDrop }> = [];
-    const add = (source: GoldDrop | PotionDrop | ItemDrop, artHeight: number, text: string, rarity?: string): void => {
+    const labels: Array<{ text: string; x: number; y: number; rarity?: string; source: GroundDropSource }> = [];
+    const add = (source: GroundDropSource, artHeight: number, text: string, rarity?: string): void => {
       const point = this.projectArenaPoint(source.x, source.y);
       if (point.x < 0 || point.y < 0 || point.x > canvas.width || point.y > canvas.height) return;
       labels.push({
@@ -11263,6 +12191,9 @@ get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string
       const size = D2_LOOT_ART_SIZE[this.potionLootArtKey(drop.kind)];
       add(drop, size.height, this.potionName(drop.kind));
     }
+    for (const drop of this.townPortalScrolls) {
+      add(drop, D2_GROUND_ITEM_ANIMATIONS[TOWN_PORTAL_SCROLL_ART_KEY].height, "Scroll of Town Portal", "magic");
+    }
     for (const drop of this.goldDrops) {
       add(drop, D2_LOOT_ART_SIZE.gold.height, `${drop.amount.toLocaleString()} Gold`);
     }
@@ -11276,29 +12207,24 @@ get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string
    * True for the ALT label naming the drop under the cursor, so holding ALT keeps
    * the border and name colour the hovered name wears on its own.
    */
-  isHoveredLootLabel(label: { source: GoldDrop | PotionDrop | ItemDrop }): boolean {
+  isHoveredLootLabel(label: { source: GroundDropSource }): boolean {
     return !!this.hoveredGroundPickup && this.hoveredGroundPickup.source === label.source;
   }
 get actPortalLead(): string {
     const nextAct = CAMPAIGN_ACTS[this.currentAct];
     return nextAct ? `journey to Act ${this.currentAct + 1} — ${nextAct.name}` : "finish the campaign";
   }
-get zonePortalLead(): string {
-    const areas = this.currentActDetails.areas;
-    const target = Math.max(0, Math.min((areas?.length ?? 1) - 1, this.zonePortalAreaIndex));
-    const area = areas?.[target];
-    return area ? `journey on to ${area.name} — level ${area.level}` : "the next area";
-  }
 private get menuOwnsScreen(): boolean {
     return this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen;
   }
-private groundPickupAlive(source: GoldDrop | PotionDrop | ItemDrop): boolean {
-    return (this.goldDrops as Array<GoldDrop | PotionDrop | ItemDrop>).includes(source)
-      || (this.potionDrops as Array<GoldDrop | PotionDrop | ItemDrop>).includes(source)
-      || (this.itemDrops as Array<GoldDrop | PotionDrop | ItemDrop>).includes(source);
+private groundPickupAlive(source: GroundDropSource): boolean {
+    return (this.goldDrops as Array<GroundDropSource>).includes(source)
+      || (this.potionDrops as Array<GroundDropSource>).includes(source)
+      || (this.itemDrops as Array<GroundDropSource>).includes(source)
+      || (this.townPortalScrolls as Array<GroundDropSource>).includes(source);
   }
 private pruneHoveredGroundPickup(): void {
-    const source: GoldDrop | PotionDrop | ItemDrop | null = this.hoveredGroundPickup?.source ?? null;
+    const source: GroundDropSource | null = this.hoveredGroundPickup?.source ?? null;
     if (!source) return;
     if (!this.groundPickupAlive(source)) this.hoveredGroundPickup = null;
   }
@@ -11427,6 +12353,51 @@ private endHeldBasicOrder(): void {
     return !!item?.potion;
   }
   /** A potion the healer sold when the belt had no room left. */
+  private createTownPortalTome(): D2InventoryItem {
+    return {
+      id: createRunId(),
+      name: TOWN_PORTAL_TOME_NAME,
+      rarity: "normal",
+      // Not a charm: the tome is its own kind, so charm art, charm stat sums and
+      // the charm half of every pack rule stay clear of it.
+      slot: "tome",
+      equipmentType: "tome",
+      width: 1,
+      height: 2,
+      art: TOWN_PORTAL_TOME_ART,
+      tomeScrolls: 0,
+      desc: "A blue-bound tome of town portal scrolls. Right-click it to tear one out and open a portal back to this act's town.",
+    };
+  }
+  isTownPortalTome(item: D2InventoryItem | null): boolean {
+    if (!item) return false;
+    return `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase() === TOWN_PORTAL_TOME_NAME.toLowerCase();
+  }
+  /** How many scrolls the tome still holds, never past its twenty. */
+  townPortalTomeScrolls(item: D2InventoryItem | null): number {
+    if (!item || !this.isTownPortalTome(item)) return 0;
+    const held = item.tomeScrolls ?? 0;
+    return Number.isFinite(held) ? Math.max(0, Math.min(TOWN_PORTAL_TOME_CAP, Math.floor(held))) : 0;
+  }
+  useTownPortalTome(item: D2InventoryItem): void {
+    if (!this.isTownPortalTome(item)) return;
+    const held = this.townPortalTomeScrolls(item);
+    if (held <= 0) {
+      this.inventoryStatus = "The tome holds no scrolls.";
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: "THE TOME IS EMPTY", color: "#ffb066", life: 2,
+      });
+      this.draw();
+      return;
+    }
+    if (!this.openTownPortalAtHero()) return;
+    item.tomeScrolls = held - 1;
+    this.inventoryStatus = `${TOWN_PORTAL_TOME_NAME}: ${item.tomeScrolls} of ${TOWN_PORTAL_TOME_CAP} scrolls left.`;
+    this.rebuildInventoryGrid();
+    this.persistRunProgress(true);
+    this.draw();
+  }
   private createInventoryPotion(kind: BeltPotionKind): D2InventoryItem {
     const desc = kind === "health"
       ? "A vial of red potion. Drink it to restore life."
@@ -11461,6 +12432,60 @@ private endHeldBasicOrder(): void {
     this.inventoryStatus = `${this.potionName(kind)} drunk.`;
     this.persistRunProgress(true);
   }
+  /** True when a packed potion could be put on the belt right now. */
+  canStorePotionInBelt(item: D2InventoryItem | null | undefined): boolean {
+    return !!item?.potion && this.firstEmptyBeltSlot() >= 0
+      && this.inventory.some((carried) => carried?.id === item.id);
+  }
+  moveSelectedPotionToBelt(): void {
+    if (this.selectedItem) this.moveInventoryPotionToBelt(this.selectedItem);
+  }
+  /**
+   * Puts a packed potion on the belt, on the slot a pickup would have used. A
+   * potion picked up while the belt was full lands in the pack; this is the way
+   * back onto the belt, so it is never stranded there.
+   */
+  moveInventoryPotionToBelt(item: D2InventoryItem, slotIndex?: number): boolean {
+    const kind = item.potion;
+    if (!kind) return false;
+    const index = this.inventory.findIndex((carried) => carried?.id === item.id);
+    if (index < 0) return false;
+    const target = slotIndex !== undefined && slotIndex >= 0 && slotIndex < this.visibleBeltSlots.length
+      ? slotIndex
+      : this.firstEmptyBeltSlot();
+    if (target < 0 || this.beltSlots[target]?.kind) return false;
+    this.beltSlots[target] = { kind };
+    this.inventory[index] = null;
+    this.packBeltSlots();
+    this.rebuildInventoryGrid();
+    this.activeBottleSlot = target;
+    this.selectedItem = null;
+    this.selectedSlotIndex = null;
+    this.heldBeltPotionSlot = null;
+    this.closeItemPreview();
+    this.inventoryStatus = `${this.potionName(kind)} placed in the belt.`;
+    this.persistRunProgress(true);
+    return true;
+  }
+  /** True when the potion being dragged out of the pack can land on this slot. */
+  canDropPotionOnBelt(slotIndex: number): boolean {
+    const drag = this.dragState;
+    return !!drag && drag.source === "inventory" && !!drag.item.potion
+      && slotIndex >= 0 && slotIndex < this.visibleBeltSlots.length
+      && !this.beltSlots[slotIndex]?.kind;
+  }
+  onBeltDragOver(slotIndex: number, event: DragEvent): void {
+    if (!this.canDropPotionOnBelt(slotIndex)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  }
+  onBeltDrop(slotIndex: number, event: DragEvent): void {
+    const drag = this.dragState;
+    if (!drag || !this.canDropPotionOnBelt(slotIndex)) return;
+    event.preventDefault();
+    this.moveInventoryPotionToBelt(drag.item, slotIndex);
+    this.clearDragState();
+  }
   drinkBeltPotion(slotIndex: number): void {
     if (slotIndex < 0 || slotIndex >= this.beltRows * 4) {
       return;
@@ -11484,6 +12509,13 @@ private endHeldBasicOrder(): void {
 onBeltSlotClick(slotIndex: number): void {
     if (this.suppressNextBeltClick) {
       this.suppressNextBeltClick = false;
+      return;
+    }
+    // A potion picked out of the pack goes onto the belt when its slot is free.
+    const packed = this.selectedItem;
+    if (this.heldBeltPotionSlot === null && packed?.potion
+      && this.selectedSlotIndex !== null && this.inventory[this.selectedSlotIndex]?.id === packed.id
+      && this.moveInventoryPotionToBelt(packed, slotIndex)) {
       return;
     }
     this.selectBottle(slotIndex);
@@ -11782,11 +12814,13 @@ private applyPlayerPoison(
       });
     }
   }
+  // The orbs read the same previewed maximum the sheet under them does, so a
+  // charm or worn piece hanging off a drag empties the orb's headroom with it.
   get healthOrbFill(): number {
-    return Math.max(0, Math.min(1, this.playerHp / this.effectivePlayerMaxHp));
+    return Math.max(0, Math.min(1, this.playerHp / Math.max(1, this.sheetMaxLife)));
   }
   get manaOrbFill(): number {
-    return Math.max(0, Math.min(1, this.playerMana / this.effectivePlayerMaxMana));
+    return Math.max(0, Math.min(1, this.playerMana / Math.max(1, this.sheetMaxMana)));
   }
   onKeyUp(event: KeyboardEvent): void {
     this.releaseMovementKey(event);
@@ -11999,6 +13033,7 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
       this.healerShopOpen = false;
       this.healerMessage = "";
     }
+    if (this.inventoryOpen && this.stashChestOpen) this.stashChestOpen = false;
     this.cancelMobileInventoryInteraction();
     this.hideStatTooltip();
     this.inventoryOpen = !this.inventoryOpen;
@@ -12406,6 +13441,8 @@ private bonusText(value: number): string {
     this.hoveredSkillTooltip = {
       name: skill.name,
       description: this.getSkillDescription(skill.name) ?? fallbackDescriptions[skill.visual],
+      // The guidebook's own paragraph for the skill, printed under the summary.
+      lore: D2_SKILL_LORE[skill.name] ?? "",
       reason: this.getSkillTreeReason(skill),
       rank,
       currentStats: rank > 0 ? [...manaLine, ...this.getSkillRankStats(skill.name, skill.visual, rank)] : ["Not learned"],
@@ -13563,7 +14600,11 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       if (name === "Lightning") return [`${pair(LIGHTNING_DAMAGE_BY_RANK)} lightning damage${masteryNote}`, "+8% per Charged Bolt, Nova and Chain Lightning rank"];
       if (name === "Nova") return [`${pair(NOVA_DAMAGE_BY_RANK)} lightning damage in the ring${masteryNote}`];
       if (name === "Chain Lightning") return [`${pair(CHAIN_LIGHTNING_DAMAGE_BY_RANK)} lightning damage${masteryNote}`, `Jumps to ${this.chainLightningTargetCount(rank)} monsters`, "+4% per Charged Bolt, Lightning and Nova rank"];
-      if (name === "Thunder Storm") return [`${pair(THUNDER_STORM_DAMAGE_BY_RANK)} lightning damage per bolt${masteryNote}`, `Lasts ${THUNDER_STORM_DURATION_BY_RANK[steps]}s, strikes every ${THUNDER_STORM_STRIKE_INTERVAL}s`, "Automatically aims at a monster inside the storm"];
+      if (name === "Thunder Storm") return [
+        `${pair(THUNDER_STORM_DAMAGE_BY_RANK)} lightning damage per bolt${masteryNote}`,
+        `Lasts ${THUNDER_STORM_DURATION_BY_RANK[steps]}s, strikes every ${thunderStormStrikeIntervalForRank(rank).toFixed(2)}s`,
+        "Strike rate comes from the skill level, not cast rate",
+      ];
     }
     if (this.selectedClass === "sorceress" && name === "Energy Shield") {
       const steps = Math.min(19, Math.max(0, rank - 1));
@@ -13767,13 +14808,11 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       }
     }
     if (name === "Thunder Storm" && this.selectedClass === "sorceress") {
-      const hitDamage = this.applyPaladinAuraDamage(
-        this.applyEnergyToSpellDamage(this.basicAttackDamage * 1.5 + (rank - 1) * 3),
-      );
+      const [minDamage, maxDamage] = thunderStormDamageBounds(rank);
       return [
-        `${THUNDER_STORM_DURATION}s aura follows the sorceress`,
-        `A bolt strikes a random monster within ${THUNDER_STORM_RADIUS} units every ${THUNDER_STORM_STRIKE_INTERVAL}s`,
-        `${Math.floor(hitDamage)} lightning damage per bolt`,
+        `A storm cloud follows the sorceress, striking one monster within ${THUNDER_STORM_RADIUS_YARDS.toFixed(1)} yards`,
+        `Strikes every ${thunderStormStrikeIntervalForRank(rank).toFixed(2)}s at rank ${rank} for ${thunderStormDurationForRank(rank)}s`,
+        `${minDamage}-${maxDamage} lightning damage per bolt`,
       ];
     }
     if (name === "Hydra" && this.selectedClass === "sorceress") {
@@ -13902,6 +14941,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
   }
 private canUseSkill(skill: string): boolean {
+    if (skill === TOWN_PORTAL_SKILL) return true;
     if (this.ownedSkills.includes(skill)) return true;
     if (this.equipmentNamedSkillBonus(skill) <= 0) return false;
     return getClassSkills(this.selectedClass).some((definition) => definition.name === skill);
@@ -13914,9 +14954,11 @@ private isAutomaticCastSkill(skill: string): boolean {
     return false;
   }
   private get usableClassSkills(): string[] {
-    return getClassSkills(this.selectedClass)
+    const skills = getClassSkills(this.selectedClass)
       .map((definition) => definition.name)
       .filter((name) => this.canUseSkill(name));
+    // The town portal is no class spell: every hero carries the scroll trick.
+    return skills.includes(TOWN_PORTAL_SKILL) ? skills : [...skills, TOWN_PORTAL_SKILL];
   }
   get equippedSkills(): string[] {
     return this.recentSkillNames
@@ -13948,7 +14990,8 @@ private recordRecentSkill(skill: string): void {
       return Math.max(0, Math.min(1, 1 - this.holyShieldRemaining / duration));
     }
     if (skill === "Thunder Storm" && this.thunderStormRemaining > 0) {
-      return Math.max(0, Math.min(1, 1 - this.thunderStormRemaining / THUNDER_STORM_DURATION));
+      const duration = this.thunderStormDuration || thunderStormDurationForRank(1);
+      return Math.max(0, Math.min(1, 1 - this.thunderStormRemaining / duration));
     }
     const interval = this.getSkillCastInterval(skill);
     const cooldown = this.skillCastCooldowns[skill] ?? 0;
@@ -13968,7 +15011,10 @@ getSkillCastDescriptor(skill: string): string {
     if (isPassiveSkill(skill)) return "always active, never cast";
     if (skill === "Holy Shield" && this.selectedClass === "paladin") return "automatically recast after the shield expires";
     if (skill === "Cyclone Armor" && this.selectedClass === "druid") return "automatically recast after the shield expires";
-    if (skill === "Thunder Storm" && this.selectedClass === "sorceress") return "aura lasts 15s, then recasts";
+    if (skill === "Thunder Storm" && this.selectedClass === "sorceress") {
+      const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+      return `aura lasts ${thunderStormDurationForRank(rank)}s at rank ${rank}, then recasts`;
+    }
     if (!this.isAutomaticCastSkill(skill)) return "assign it to the left or right mouse slot to cast it";
     const castDelay = this.getSkillCastInterval(skill);
     return castDelay > 0
@@ -14289,9 +15335,8 @@ private settleWearableEquipment(): { wearable: Set<D2InventoryItem>; strength: n
     return { wearable, strength, dexterity };
   }
 itemRequirementsMet(item: D2InventoryItem, strength?: number, dexterity?: number): boolean {
-    const settled = strength === undefined || dexterity === undefined ? this.settleWearableEquipment() : null;
-    const availableStrength = strength ?? settled?.strength ?? 0;
-    const availableDexterity = dexterity ?? settled?.dexterity ?? 0;
+    const availableStrength = strength ?? this.attributeStrength;
+    const availableDexterity = dexterity ?? this.attributeDexterity;
     if ((item.requiredLevel ?? 1) > this.playerLevel) return false;
     const { strength: requiredStrength, dexterity: requiredDexterity } = this.effectiveItemRequirements(item);
     return requiredStrength <= availableStrength && requiredDexterity <= availableDexterity;
@@ -14658,6 +15703,8 @@ get throwingMasteryPiercePercent(): number {
       ? !this.equipment.ringLeft ? "ringLeft" : !this.equipment.ringRight ? "ringRight" : "ringLeft"
       : this.selectedClass === "barbarian" && item.slot === "weapon" && !isTwoHandedWeapon(item, this.selectedClass) && this.equipment.weapon
         ? "shield"
+        : this.selectedClass === "assassin" && type === "claw" && this.equipment.weapon
+          ? "shield"
         : PAPERDOLL_SLOTS.find((candidate) => isCompatibleWithEquipment(item, candidate, this.selectedClass));
     return target && isCompatibleWithEquipment(item, target, this.selectedClass) ? target : null;
   }
@@ -14676,32 +15723,110 @@ get throwingMasteryPiercePercent(): number {
     if (!slot) return null;
     const current = this.equipment[slot];
     if (current?.id === item.id) return null;
-    const read = (): number => {
-      switch (stat) {
-        case "strength": return this.attributeStrength;
-        case "dexterity": return this.attributeDexterity;
-        case "vitality": return this.attributeVitality;
-        case "energy": return this.attributeEnergy;
-        case "damage": return this.inventoryAttackDamage;
-        case "defense": return this.equippedArmor;
-        case "life": return this.effectivePlayerMaxHp;
-        case "mana": return this.effectivePlayerMaxMana;
-        default: return 0;
-      }
-    };
-    const before = read();
+    const before = this.previewStatValue(stat);
     this.equipment[slot] = item;
     try {
-      return read() - before;
+      return this.previewStatValue(stat) - before;
     } finally {
       this.equipment[slot] = current;
     }
   }
+  private previewStatValue(stat: D2PreviewStat): number {
+    switch (stat) {
+      case "strength": return this.attributeStrength;
+      case "dexterity": return this.attributeDexterity;
+      case "vitality": return this.attributeVitality;
+      case "energy": return this.attributeEnergy;
+      case "damage": return this.inventoryAttackDamage;
+      case "defense": return this.equippedArmor;
+      case "life": return this.effectivePlayerMaxHp;
+      case "mana": return this.effectivePlayerMaxMana;
+      default: return 0;
+    }
+  }
+  /** The pack item or worn piece a drag has lifted, if it still sits where it came from. */
+  private heldDragItem(): D2InventoryItem | null {
+    const drag = this.dragState;
+    if (!drag) return null;
+    if (drag.source === "equipment") {
+      const slot = drag.equipmentSlot;
+      return slot && this.equipment[slot]?.id === drag.item.id ? drag.item : null;
+    }
+    return this.inventory.some((item) => item?.id === drag.item.id) ? drag.item : null;
+  }
+  /**
+   * Reads as though the dragged item were already gone: a charm held in the air
+   * is not carried and a lifted piece is not worn. The item is put back before
+   * the caller sees the result, so drops and cancels are untouched.
+   */
+  private withoutHeldItem<T>(read: () => T): T {
+    const drag = this.dragState;
+    const held = this.heldDragItem();
+    if (!drag || !held) return read();
+    if (drag.source === "equipment" && drag.equipmentSlot) {
+      const slot = drag.equipmentSlot;
+      this.equipment[slot] = null;
+      try {
+        return read();
+      } finally {
+        this.equipment[slot] = held;
+      }
+    }
+    const index = this.inventory.findIndex((item) => item?.id === held.id);
+    if (index < 0) return read();
+    this.inventory[index] = null;
+    try {
+      return read();
+    } finally {
+      this.inventory[index] = held;
+    }
+  }
   getPreviewItemStatDelta(stat: D2PreviewStat): number | null {
+    if (this.heldDragItem()) {
+      const carried = this.previewStatValue(stat);
+      return this.withoutHeldItem(() => this.previewStatValue(stat)) - carried;
+    }
     const item = this.hoveredItem
       ? (this.hoveredSlotIndex !== null ? this.hoveredItem : null)
       : (this.selectedSlotIndex !== null ? this.selectedItem : null);
     return item ? this.getItemStatDelta(item, stat) : null;
+  }
+  // The character sheet reads as though an item in the air were already gone.
+  get sheetAttributeRows(): Array<{ key: AttributeKey; name: string; value: number; gear: number; spent: number }> {
+    return this.withoutHeldItem(() => this.attributeRows);
+  }
+  get sheetAttackDamage(): number {
+    return this.withoutHeldItem(() => this.inventoryAttackDamage);
+  }
+  get sheetAttackRating(): number {
+    return this.withoutHeldItem(() => this.inventoryAttackRating);
+  }
+  get sheetDefense(): number {
+    return this.withoutHeldItem(() => this.equippedArmor);
+  }
+  get sheetStamina(): number {
+    return this.withoutHeldItem(() => this.effectiveStamina);
+  }
+  get sheetMaxLife(): number {
+    return this.withoutHeldItem(() => this.effectivePlayerMaxHp);
+  }
+  get sheetMaxMana(): number {
+    return this.withoutHeldItem(() => this.effectivePlayerMaxMana);
+  }
+  get sheetFireResistance(): number {
+    return this.withoutHeldItem(() => this.equippedFireResistance);
+  }
+  get sheetLightningResistance(): number {
+    return this.withoutHeldItem(() => this.equippedLightningResistance);
+  }
+  get sheetColdResistance(): number {
+    return this.withoutHeldItem(() => this.equippedColdResistance);
+  }
+  get sheetPoisonResistance(): number {
+    return this.withoutHeldItem(() => this.equippedPoisonResistance);
+  }
+  get sheetSetSummaries(): Array<{ name: string; count: number; total: number; lines: string[] }> {
+    return this.withoutHeldItem(() => this.equippedSetSummaries);
   }
   formatItemStatDelta(delta: number): string {
     return `${delta > 0 ? "+" : ""}${delta}`;
@@ -14764,6 +15889,8 @@ skillManaCostLabel(skill: string): string {
     return cost > 0 ? ` · ${cost} mana` : "";
   }
 skillIsAffordable(skill: string): boolean {
+    // A town portal is affordable only while a scroll is left to spend.
+    if (skill === TOWN_PORTAL_SKILL) return this.townPortalScrollCount() > 0;
     return this.playerMana + 1e-6 >= this.skillManaCost(skill);
   }
 get basicAttackPickerSpells(): string[] {
@@ -14771,6 +15898,9 @@ get basicAttackPickerSpells(): string[] {
       && !isPassiveSkill(skill));
   }
 basicAttackSpellState(skill: string): string {
+    if (skill === TOWN_PORTAL_SKILL && this.townPortalScrollCount() <= 0) {
+      return "No scrolls of town portal in the pack";
+    }
     const requirement = this.getSkillRequirementLabel(skill);
     if (requirement) return requirement;
     const cooldown = this.skillCastCooldowns[skill] ?? 0;
@@ -14931,7 +16061,7 @@ private sanitizeAttackSlotKeyBinds(binds: unknown, classSkills: Set<string>): Re
       const keyNumber = Number(rawKey);
       if (!Number.isInteger(keyNumber) || keyNumber < 1 || keyNumber > 8) continue;
       if (typeof rawSkill !== "string") continue;
-      const usable = rawSkill === this.basicAttackName
+      const usable = rawSkill === this.basicAttackName || rawSkill === TOWN_PORTAL_SKILL
         || (this.ownedSkills.includes(rawSkill) && classSkills.has(rawSkill) && !isPassiveSkill(rawSkill));
       if (usable) clean[keyNumber] = rawSkill;
     }
@@ -14944,9 +16074,11 @@ private sanitizeAttackSlotKeyBinds(binds: unknown, classSkills: Set<string>): Re
     return this.missileOverlayId(skill) ?? ATTACK_KIND_MISSILE_OVERLAYS[this.basicAttackForClass(this.selectedClass).kind];
   }
   hasSkillIconImage(skill: string): boolean {
+    if (skill === TOWN_PORTAL_SKILL) return true;
     return Boolean(D2_SKILL_ICON_PATHS[skill]);
   }
   skillIconPath(skill: string): string {
+    if (skill === TOWN_PORTAL_SKILL) return TOWN_PORTAL_TOME_ART;
     return D2_SKILL_ICON_PATHS[skill] ?? "";
   }
   skillIcon(skill: string): string {
@@ -14965,6 +16097,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0) return false;
     if (!this.canUseSkill(skill)) return false;
     if (this.playerFrozenRemaining > 0) return false;
+    if (skill === TOWN_PORTAL_SKILL) return this.castTownPortalSkill();
     if (skill === "Teleport" && this.selectedClass === "sorceress") {
       if (!this.paySkillManaCost(skill, quiet)) return false;
       this.castActiveTeleport(groundPoint, preferred);
@@ -14977,7 +16110,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) this.focusPaladinAura(skill);
     if (!this.hasRequiredWeaponForSkill(skill)) return false;
     if (this.isArcticBlastChanneling()) return false;
-    if (this.playerRunning) return false;
+    if (this.playerRunning && !RUNNING_CAST_SKILLS.has(skill)) return false;
     const skillVisual = getClassSkills(this.selectedClass).find((entry) => entry.name === skill)?.visual ?? getD2SkillVisual(skill);
     if (this.playerChasingClickedTarget && !CLICK_PURSUIT_MOVEMENT_SKILLS.has(skill)) return false;
     if (this.isDruidFormLockedSkill(skill)) {
@@ -15103,9 +16236,24 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       return true;
     }
     if (skill === "Thunder Storm" && this.selectedClass === "sorceress") {
+      const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+      // A weaker storm never displaces the one already overhead.
+      if (this.thunderStormRemaining > 0 && rank < this.thunderStormRank) return true;
+      if (this.thunderStormRemaining > 0) {
+        // An equal cast only renews the clock; cadence and damage stay as cast.
+        this.thunderStormRemaining = this.thunderStormDuration;
+        this.thunderStormStrikeTimer = THUNDER_STORM_FIRST_STRIKE_DELAY;
+        this.triggerAttackAnimation("sorceressCast");
+        return true;
+      }
       const cooldown = this.skillCastCooldowns[skill] ?? 0;
-      if (this.thunderStormRemaining > 0 || (Number.isFinite(cooldown) && cooldown > 0)) return true;
-      this.thunderStormRemaining = THUNDER_STORM_DURATION_BY_RANK[Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1))];
+      if (Number.isFinite(cooldown) && cooldown > 0) return true;
+      this.thunderStormRank = rank;
+      this.thunderStormDuration = thunderStormDurationForRank(rank);
+      this.thunderStormRemaining = this.thunderStormDuration;
+      this.thunderStormStrikeInterval = thunderStormStrikeIntervalForRank(rank);
+      this.thunderStormBaseDamage = this.sorceressLightningBaseDamage(skill);
+      this.thunderStormLastTarget = null;
       this.thunderStormStrikeTimer = THUNDER_STORM_FIRST_STRIKE_DELAY;
       this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
       this.triggerAttackAnimation("sorceressCast");
@@ -15158,15 +16306,15 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     }
     if ((skill === "Charged Bolt Sentry" || skill === "Lightning Sentry" || skill === "Death Sentry")
       && this.selectedClass === "assassin") {
-      if (this.plantSentry(skill)) this.triggerAttackAnimation("cast");
+      if (this.plantSentry(skill, groundPoint)) this.triggerAttackAnimation("cast");
       return true;
     }
     if (skill === "Wake of Fire" && this.selectedClass === "assassin") {
-      if (this.plantWakeOfFireTrap()) this.triggerAttackAnimation("cast");
+      if (this.plantWakeOfFireTrap(groundPoint)) this.triggerAttackAnimation("cast");
       return true;
     }
     if (skill === "Wake of Inferno" && this.selectedClass === "assassin") {
-      if (this.plantWakeOfInfernoTrap()) this.triggerAttackAnimation("cast");
+      if (this.plantWakeOfInfernoTrap(groundPoint)) this.triggerAttackAnimation("cast");
       return true;
     }
     const castAnimation: AttackAnimationStyle = this.selectedClass === "sorceress" ? "sorceressCast" : this.selectedClass === "necromancer" ? "necromancerCast" : "cast";
@@ -16829,6 +17977,11 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     this.playerBlizzards.length = 0;
     this.rockShowers.length = 0;
     this.thunderStormRemaining = 0;
+    this.thunderStormDuration = 0;
+    this.thunderStormStrikeInterval = 0;
+    this.thunderStormBaseDamage = 0;
+    this.thunderStormRank = 0;
+    this.thunderStormLastTarget = null;
     this.coldArmorSkill = null;
     this.coldArmorRemaining = 0;
     this.enchantRemaining = 0;
@@ -17668,9 +18821,12 @@ private mobileAttackTarget(): Enemy | undefined {
 castMobileAttackSlot(hand: "basic" | "secondary"): boolean {
     if (!this.mobileSkillButtonsEnabled) return false;
     if (!this.runActive || this.menuOwnsScreen || this.campaignVictory) return false;
+    const slotSkill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
+    const runningCast = !!slotSkill && RUNNING_CAST_SKILLS.has(slotSkill);
     if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0
       || this.playerFrozenRemaining > 0 || this.playerLeapRemaining > 0
-      || this.playerChargeRemaining > 0 || this.playerRunning || this.attackCooldown > 0) return false;
+      || this.playerChargeRemaining > 0 || (this.playerRunning && !runningCast)
+      || this.attackCooldown > 0) return false;
     const target = this.mobileAttackTarget();
     if (target) {
       const dx = target.x - this.playerX;
@@ -17844,6 +19000,7 @@ private nearestEnemyInReach(hand: "basic" | "secondary"): Enemy | undefined {
   }
 private performSecondaryAttack(preferred?: Enemy): boolean {
     const spell = this.secondaryAttackSpell;
+    if (spell === TOWN_PORTAL_SKILL) return this.tryAttackSlotSpell("secondary");
     if (!spell || !this.hasEnemyInSlotReach(spell)) return false;
     return this.tryAttackSlotSpell("secondary", preferred);
   }
@@ -18048,7 +19205,8 @@ private basicAttackSpellReach(skill: string): number {
   }
 private attackTowardPoint(x: number, y: number): void {
     if (!this.runActive || this.attackCooldown > 0) return;
-    if (this.playerFrozenRemaining > 0 || this.playerRunning
+    const nova = !!this.basicAttackSpell && RUNNING_CAST_SKILLS.has(this.basicAttackSpell);
+    if (this.playerFrozenRemaining > 0 || (this.playerRunning && !nova)
       || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return;
     const distance = Math.hypot(x - this.playerX, y - this.playerY) || 1;
     this.playerFacingX = (x - this.playerX) / distance;
@@ -18364,6 +19522,7 @@ private heldAttackIsMelee(hand: "basic" | "secondary"): boolean {
   }
 private attackSlotCastType(hand: "basic" | "secondary"): D2SkillCastType {
     const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
+    if (skill === TOWN_PORTAL_SKILL) return "instant";
     if (skill && this.attackSlotHoldsSpell(skill)) return getD2SkillCastType(skill);
     return this.bowWeaponEquipped || this.thrownWeaponKind ? "ranged" : "melee";
   }
@@ -19154,12 +20313,13 @@ private canPlantTrap(): boolean {
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 34, text: `TRAP LIMIT ${TRAP_LIMIT}`, color: "#ffb36b", life: 1.1 });
     return false;
   }
-  private plantWakeOfFireTrap(): boolean {
+  private plantWakeOfFireTrap(point?: { x: number; y: number }): boolean {
     if (!this.canPlantTrap()) return false;
     const rank = Math.max(1, this.skillLevels["Wake of Fire"] ?? 1);
+    const { x, y } = this.trapPlacement(point);
     this.attackProjectiles.push({
-      x: this.playerX, y: this.playerY, startX: this.playerX, startY: this.playerY,
-      targetX: this.playerX, targetY: this.playerY,
+      x, y, startX: x, startY: y,
+      targetX: x, targetY: y,
       speed: 0, damage: 0, life: 3600, age: 0,
       radius: 16, color: "#ff8a32", kind: "fire",
       wakeOfFireTrap: true,
@@ -19170,12 +20330,13 @@ private canPlantTrap(): boolean {
     this.draw();
     return true;
   }
-  private plantWakeOfInfernoTrap(): boolean {
+  private plantWakeOfInfernoTrap(point?: { x: number; y: number }): boolean {
     if (!this.canPlantTrap()) return false;
     const rank = Math.max(1, this.skillLevels["Wake of Inferno"] ?? 1);
+    const { x, y } = this.trapPlacement(point);
     this.attackProjectiles.push({
-      x: this.playerX, y: this.playerY, startX: this.playerX, startY: this.playerY,
-      targetX: this.playerX, targetY: this.playerY,
+      x, y, startX: x, startY: y,
+      targetX: x, targetY: y,
       speed: 0, damage: 0, life: 3600, age: 0,
       radius: 16, color: INFERNO_COLOR, kind: "fire",
       wakeOfInfernoTrap: true,
@@ -19303,7 +20464,7 @@ private castBladeShield(): void {
     const steps = Math.min(19, Math.max(0, (this.skillLevels["Blade Shield"] ?? 1) - 1));
     this.bladeShieldRemaining = BLADE_SHIELD_DURATION_BY_RANK[steps];
     this.bladeShieldTickRemaining = 0;
-    this.addSkillVisualEffect("Blade Shield");
+    this.drawSkillVisualEffects();
   }
   private updateBladeShield(seconds: number): void {
     if (this.bladeShieldRemaining <= 0) return;
@@ -19324,16 +20485,20 @@ private castBladeShield(): void {
     const weapon = this.equipment.weapon;
     return !!weapon && isTwoHandedWeapon(weapon, this.selectedClass);
   }
-  private plantSentry(skill: string): boolean {
+  private trapPlacement(point?: { x: number; y: number }): { x: number; y: number } {
+    return point ? { x: point.x, y: point.y } : { x: this.playerX, y: this.playerY };
+  }
+  private plantSentry(skill: string, point?: { x: number; y: number }): boolean {
     if (!this.canPlantTrap()) return false;
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
     const shots = skill === "Charged Bolt Sentry"
       ? 5 + Math.floor((this.skillLevels["Lightning Sentry"] ?? 0) / 4)
       : skill === "Lightning Sentry" ? 10
         : 5 + Math.floor((this.skillLevels["Fire Blast"] ?? 0) / 3);
+    const { x, y } = this.trapPlacement(point);
     this.attackProjectiles.push({
-      x: this.playerX, y: this.playerY, startX: this.playerX, startY: this.playerY,
-      targetX: this.playerX, targetY: this.playerY,
+      x, y, startX: x, startY: y,
+      targetX: x, targetY: y,
       speed: 0, damage: 0, life: 3600, age: 0,
       radius: 16,
       color: skill === "Charged Bolt Sentry" ? "#a9dcff" : "#c9e8ff",
@@ -20014,7 +21179,9 @@ private async hasLiveSession(): Promise<boolean> {
 private async playAfterLogin(action: () => void): Promise<void> {
     const app = this.accountHost;
     if (!app) {
-      action();
+      // There is no shell to sign in through, and no account to carry a hero:
+      // the run stays shut instead of opening as a guest.
+      this.saveStatus = "Sign in to play D2 Survivors.";
       return;
     }
     if (await this.hasLiveSession()) {
@@ -20027,6 +21194,22 @@ private async playAfterLogin(action: () => void): Promise<void> {
         if (!this.componentDestroyed) action();
       },
     );
+  }
+/**
+ * A run belongs to an account: the hero, their gear and their progress are saved
+ * to it, so nothing starts for a visitor who is not signed in. Returns true when
+ * the caller has to stop, because the sign-in prompt now stands between the
+ * player and the run, and the run starts through it once they are in.
+ */
+private loginBlocksPlay(action: () => void): boolean {
+    const app = this.accountHost;
+    if (!app) {
+      this.saveStatus = "Sign in to play D2 Survivors.";
+      return true;
+    }
+    if (this.isLobbySignedIn && !app.isSessionExpired) return false;
+    void this.playAfterLogin(action);
+    return true;
   }
 async requestStartRun(): Promise<void> {
     await this.playAfterLogin(() => this.startActiveCharacter());
@@ -20070,10 +21253,15 @@ characterNameProblem(name: string): string {
     this.newCharacterNameError = "";
     this.newCharacterClassId = this.selectedClass;
     this.menuPanel = "create-character";
+    // Same as the roster: the new panel brings its own canvas, so wait for it.
+    this.stopClassPreview();
+    requestAnimationFrame(() => this.startClassPreview());
   }
 chooseNewCharacterClass(classId: string): void {
     if (!CLASS_MODEL[classId]) return;
+    if (classId === this.newCharacterClassId) return;
     this.newCharacterClassId = classId;
+    this.refreshCharacterSelectPreview();
   }
   createCharacter(): void {
     if (this.characterSlotsLeft <= 0) {
@@ -20256,6 +21444,7 @@ private startActiveCharacter(): void {
     this.startRun();
   }
   startRun(): void {
+    if (this.loginBlocksPlay(() => this.startRun())) return;
     if (this.awaitAccountProgress(() => this.startRun())) {
       return;
     }
@@ -20282,7 +21471,8 @@ private startActiveCharacter(): void {
     this.actTime = 0;
     this.actTransitionReady = false;
     this.actPortalOpen = false;
-    this.zonePortalOpen = false;
+    this.clearTownPortalTrip();
+    this.areaExit = null;
     this.campaignVictory = false;
     this.baalVictory = null;
     if (!this.difficultyUnlocked(this.difficulty)) this.difficulty = "normal";
@@ -20385,6 +21575,11 @@ private startActiveCharacter(): void {
     this.holyShieldRemaining = 0;
     this.hydraGroupSequence = 0;
     this.thunderStormRemaining = 0;
+    this.thunderStormDuration = 0;
+    this.thunderStormStrikeInterval = 0;
+    this.thunderStormBaseDamage = 0;
+    this.thunderStormRank = 0;
+    this.thunderStormLastTarget = null;
     this.coldArmorSkill = null;
     this.coldArmorRemaining = 0;
     this.enchantRemaining = 0;
@@ -20414,6 +21609,7 @@ private startActiveCharacter(): void {
     if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
     this.chests = [];
     this.potionDrops = [];
+    this.townPortalScrolls = [];
     this.goldDrops = [];
     this.itemDrops = [];
     this.floatingTexts = [];
@@ -20436,6 +21632,7 @@ private startActiveCharacter(): void {
     this.selectedEquipmentSlot = null;
     this.runTime = 0;
     this.spawnAcc = 0;
+    this.areaGarrisonRefillInterval = null;
     this.chestTimer = 0;
     this.lastTime = performance.now();
     this.lastRunSaveAt = 0;
@@ -20519,9 +21716,11 @@ private startActiveCharacter(): void {
     this.updateEquipmentRegeneration(dt);
     this.updateManaRegeneration(dt / 1000);
     if (!Number.isFinite(this.actTime)) this.actTime = 0;
-    if (!this.zonePortalOpen) this.actTime = Math.max(0, this.actTime + dt / 1000);
+    this.actTime = Math.max(0, this.actTime + dt / 1000);
     this.updateWaypointTravel(dt / 1000);
     this.updateCampaignArea();
+    this.updateTownPortalTrip();
+    this.updateAreaExit();
     this.revealMinimap();
     this.combatOrbsTime = Math.max(0, this.combatOrbsTime - dt / 1000);
     const attackRate = (this.playerDecrepifyRemaining > 0 ? BAAL_DECREPIFY_ATTACK_SPEED_MULTIPLIER : 1)
@@ -20565,6 +21764,7 @@ private startActiveCharacter(): void {
     this.updateBaalEffects(dt / 1000);
     this.updateChests(dt);
     this.updatePotionDrops(dt);
+    this.updateTownPortalScrolls(dt);
     this.updateGoldDrops(dt);
     this.updateItemDrops(dt);
     this.layoutHoveredGroundPickup();
@@ -21258,6 +22458,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
     }
     this.settleWaypointApproach();
     this.settleHealerApproach();
+    this.settleStashApproach();
     if (this.isPlayerMoving) {
       this.playerFacingX = this.playerMoveX / Math.hypot(this.playerMoveX, this.playerMoveY);
       this.playerFacingY = this.playerMoveY / Math.hypot(this.playerMoveX, this.playerMoveY);
@@ -21609,10 +22810,6 @@ private explodeBoneFetish(enemy: Enemy): void {
     if (this.actPortalOpen) {
       this.actPortalX += offsetX;
       this.actPortalY += offsetY;
-    }
-    if (this.zonePortalOpen) {
-      this.zonePortalX += offsetX;
-      this.zonePortalY += offsetY;
     }
     for (const text of this.floatingTexts) {
       text.x += offsetX;
@@ -25325,6 +26522,15 @@ private groundPickupRadius(baseRadius: number): number {
     this.potionDrops = this.potionDrops.filter((drop) => !drop.collected && drop.life > 0);
     this.pruneHoveredGroundPickup();
   }
+  updateTownPortalScrolls(dt: number): void {
+    for (const drop of this.townPortalScrolls) {
+      drop.bob += dt / 1000;
+      drop.life -= dt / 1000;
+      drop.pickupDelay = Math.max(0, drop.pickupDelay - dt / 1000);
+    }
+    this.townPortalScrolls = this.townPortalScrolls.filter((drop) => drop.life > 0);
+    this.pruneHoveredGroundPickup();
+  }
   updateGoldDrops(dt: number): void {
     for (const drop of this.goldDrops) {
       drop.bob += dt / 1000;
@@ -27941,6 +29147,13 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
     if (this.energyShieldHitRemaining > 0) {
       this.energyShieldHitRemaining = Math.max(0, this.energyShieldHitRemaining - seconds);
     }
+    // A neighbour's flash runs on this client's clock from the report that
+    // raised their hit count, so a slow report cannot hold the frame open.
+    for (const player of this.coopPlayers) {
+      if (player.energyShieldHitRemaining && player.energyShieldHitRemaining > 0) {
+        player.energyShieldHitRemaining = Math.max(0, player.energyShieldHitRemaining - seconds);
+      }
+    }
     if (this.enchantRemaining > 0) {
       this.enchantRemaining = Math.max(0, this.enchantRemaining - seconds);
       if (this.enchantRemaining === 0) {
@@ -28068,9 +29281,11 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
     }
     this.drawLeapDustEffects(ctx);
     if (this.runActive) this.drawArmorAura(ctx);
+    this.drawBladeShieldAura(ctx);
     this.drawEnergyShieldAura(ctx);
     if (this.runActive && this.isBoneArmorActive()) this.drawBoneArmorAura(ctx, "front");
     if (this.runActive && this.isCycloneArmorActive()) this.drawCycloneArmorAura(ctx, "front");
+    this.drawCoopShieldAuras(ctx, "front");
     this.drawThunderStormStrikes(ctx);
     this.drawDiabloEffects(ctx);
     this.drawBaalEffects(ctx);
@@ -28774,6 +29989,8 @@ private paladinMaxResistanceBonus(skill: string): number {
 skillManaCost(skill: string, rank = this.skillLevels[skill] ?? 1): number {
     const lightningCost = this.sorceressLightningManaCost(skill, rank);
     if (lightningCost !== undefined) return lightningCost;
+    // The scroll is the price, never mana.
+    if (skill === TOWN_PORTAL_SKILL) return 0;
     if (skill === "Teleport") return MANA_COST_BY_SKILL["Teleport"];
     if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) return 0;
     if (isPassiveSkill(skill)) return 0;
@@ -28810,7 +30027,8 @@ private showNotEnoughMana(): void {
 private skillCastIsNoOp(skill: string): boolean {
     if (skill === "Holy Shield") return this.holyShieldRemaining > 0 || this.skillCastCooldowns[skill] === Number.POSITIVE_INFINITY;
     if (skill === "Cyclone Armor") return this.cycloneArmorRemaining > 0;
-    if (skill === "Thunder Storm") return this.thunderStormRemaining > 0;
+    // A live storm must still accept a cast: a higher rank replaces it and an equal
+    // rank renews it, which the Thunder Storm cast handles itself.
     if (skill === "Inferno") return this.isInfernoChanneling();
     if (this.isGolemSkill(skill)) return this.highestOwnedGolemSkill() !== skill;
     return false;
@@ -30339,10 +31557,15 @@ private async preloadDruidSpiritAuraImage(skill: string, path: string): Promise<
       && (this.skillLevels["Cyclone Armor"] ?? 0) > 0
       && this.cycloneArmorRemaining > 0;
   }
-private drawCycloneArmorAura(ctx: CanvasRenderingContext2D, half: "back" | "front"): void {
+private drawCycloneArmorAura(
+    ctx: CanvasRenderingContext2D,
+    half: "back" | "front",
+    localX: number = this.playerX,
+    localY: number = this.playerY,
+  ): void {
     const art = this.cycloneArmorAuraImage;
     if (!art.complete || art.naturalWidth === 0) return;
-    const ground = this.projectArenaPoint(this.playerX, this.playerY);
+    const ground = this.projectArenaPoint(localX, localY);
     const scale = CYCLONE_ARMOR_AURA.scale * this.worldZoom;
     const frame = Math.floor(this.runTime * CYCLONE_ARMOR_AURA.frameRate) % CYCLONE_ARMOR_AURA.columns;
     const cell = CYCLONE_ARMOR_AURA.cell;
@@ -30361,6 +31584,28 @@ private drawCycloneArmorAura(ctx: CanvasRenderingContext2D, half: "back" | "fron
       );
     }
     ctx.restore();
+  }
+  /** The timed shield this hero is showing, as the coop state reports it. */
+  private activeTimedShieldAura(): string | null {
+    if (this.isBoneArmorActive()) return "Bone Armor";
+    if (this.isCycloneArmorActive()) return "Cyclone Armor";
+    return this.activeArmorAuraSkill();
+  }
+  /** Every neighbour's timed shield, in the same back/front halves as the hero's. */
+  private drawCoopShieldAuras(ctx: CanvasRenderingContext2D, half: "back" | "front"): void {
+    if (!this.runActive) return;
+    for (const player of this.coopPlayers) {
+      const aura = player.armorAura;
+      if (!aura) continue;
+      this.syncCoopPlayerWindowPoint(player);
+      if (aura === "Bone Armor") {
+        this.drawBoneArmorAura(ctx, half, player.x, player.y);
+      } else if (aura === "Cyclone Armor") {
+        this.drawCycloneArmorAura(ctx, half, player.x, player.y);
+      } else if (SORCERESS_COLD_ARMORS.has(aura as SorceressColdArmor)) {
+        this.drawArmorAura(ctx, aura as SorceressColdArmor, player.x, player.y);
+      }
+    }
   }
   private isFrozenArmorActive(): boolean {
     return this.coldArmorSkill === "Frozen Armor" && this.coldArmorRemaining > 0;
@@ -30427,11 +31672,16 @@ private retaliateWithColdArmor(attacker: Enemy, kind: "melee" | "missile" | "are
   private addBoneArmorEffect(): void {
     this.drawSkillVisualEffects();
   }
-private drawBoneArmorAura(ctx: CanvasRenderingContext2D, half: "back" | "front"): void {
+private drawBoneArmorAura(
+    ctx: CanvasRenderingContext2D,
+    half: "back" | "front",
+    localX: number = this.playerX,
+    localY: number = this.playerY,
+  ): void {
     const art = BONE_ARMOR_ART;
     const image = this.ensureBoneArmorSheet();
     if (!image.complete || image.naturalWidth === 0) return;
-    const ground = this.projectArenaPoint(this.playerX, this.playerY);
+    const ground = this.projectArenaPoint(localX, localY);
     const scale = art.scale * this.worldZoom;
     const row = half === "back" ? art.backRow : art.frontRow;
     const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
@@ -30506,17 +31756,30 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     const art = THUNDER_STORM_BOLT_ART;
     const image = this.ensureThunderStormBoltImage();
     if (!image.complete || image.naturalWidth === 0) return;
-    const scale = art.scale * (this.projectionDpr || 1) * this.worldZoom;
+    const dpr = this.projectionDpr || 1;
+    const scale = art.scale * dpr * this.worldZoom;
+    const width = art.cell * scale;
+    // The cel is authored around its own origin, not its bottom edge: originY is
+    // the foot the bolt lands on, and the cels hang above it.
+    const foot = art.originY / art.cell;
+    const head = (art.originY - THUNDER_STORM_BOLT_HEAD_ROW) / art.cell;
+    const skyMargin = 24 * dpr;
     for (const strike of this.thunderStormStrikes) {
       const point = this.projectArenaPoint(strike.x, strike.y);
       // The cel hangs its bolt from well above the target, so most of it can be
       // off the top of the screen while the foot of the column still lands.
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN * 2)) continue;
-      const fade = Math.max(0, Math.min(1, 1 - strike.age / THUNDER_STORM_BOLT_SECONDS));
+      const fade = Math.max(0, Math.min(1,
+        (THUNDER_STORM_BOLT_SECONDS + THUNDER_STORM_BOLT_FADE_SECONDS - strike.age) / THUNDER_STORM_BOLT_FADE_SECONDS));
       if (fade <= 0.01) continue;
       // missiles.txt's `thunderstorm1` row: LightningboltBig, eight cels at 16
       // frames a second, drawn once per strike on the target's feet.
       const frame = Math.min(art.columns - 1, Math.max(0, Math.floor(strike.age * art.frameRate)));
+      // Size 3 is a 384px cel, barely a third of a tall arena's height, so the
+      // bolt stopped in mid-air above the target. Stretch the column until its
+      // head clears the top of the screen, keeping its foot on the target; the
+      // width stays Size 3 so the bolt keeps its shape.
+      const height = Math.max(art.cell * scale, (point.y + skyMargin) / head);
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.globalCompositeOperation = "lighter";
@@ -30524,10 +31787,10 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
       ctx.drawImage(
         image,
         frame * art.cell, 0, art.cell, art.cell,
-        point.x - art.originX * scale,
-        point.y - art.originY * scale,
-        art.cell * scale,
-        art.cell * scale,
+        point.x - width * (art.originX / art.cell),
+        point.y - height * foot,
+        width,
+        height,
       );
       ctx.restore();
     }
@@ -30536,7 +31799,9 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     for (let index = this.thunderStormStrikes.length - 1; index >= 0; index -= 1) {
       const strike = this.thunderStormStrikes[index];
       strike.age += seconds;
-      if (strike.age >= THUNDER_STORM_BOLT_SECONDS) this.thunderStormStrikes.splice(index, 1);
+      if (strike.age >= THUNDER_STORM_BOLT_SECONDS + THUNDER_STORM_BOLT_FADE_SECONDS) {
+        this.thunderStormStrikes.splice(index, 1);
+      }
     }
     if (this.thunderStormRemaining <= 0) return;
     this.thunderStormRemaining = Math.max(0, this.thunderStormRemaining - seconds);
@@ -30549,27 +31814,39 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     if (this.thunderStormStrikeTimer > 0) return;
     const targets = this.collectEnemiesNear(this.playerX, this.playerY, THUNDER_STORM_RADIUS + 96)
       .filter((enemy) => enemy.hp > 0 && !enemy.summonType
-        && Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= THUNDER_STORM_RADIUS + enemy.r);
+        && Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= THUNDER_STORM_RADIUS)
+      // The storm walks its victims in turn; distance keeps that order steady.
+      .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY)
+        - Math.hypot(b.x - this.playerX, b.y - this.playerY));
     if (!targets.length) {
       this.thunderStormStrikeTimer = 0.25;
       return;
     }
-    const target = targets[Math.floor(Math.random() * targets.length)];
+    const previous = this.thunderStormLastTarget ? targets.indexOf(this.thunderStormLastTarget) : -1;
+    const target = targets[(previous + 1) % targets.length];
+    this.thunderStormLastTarget = target;
     this.strikeThunderStorm(target);
-    this.thunderStormStrikeTimer = THUNDER_STORM_STRIKE_INTERVAL;
+    this.thunderStormStrikeTimer = this.thunderStormStrikeInterval;
   }
   private strikeThunderStorm(target: Enemy): void {
-    const damage = this.sorceressLightningSkillDamage("Thunder Storm");
+    // Base damage is the cast level's; mastery and +% lightning land with the bolt.
+    const damage = this.applyPaladinAuraDamage(
+      this.applyEnergyToSpellDamage(this.thunderStormBaseDamage * this.lightningMasteryMultiplier()),
+    );
     this.thunderStormStrikes.push({ x: target.x, y: target.y, age: 0 });
     this.queueEnemyDamage(target, damage, "#a9dcff", "lightning");
   }
-  private drawArmorAura(ctx: CanvasRenderingContext2D): void {
-    const skill = this.activeArmorAuraSkill();
+  private drawArmorAura(
+    ctx: CanvasRenderingContext2D,
+    skill: SorceressColdArmor | null = this.activeArmorAuraSkill(),
+    localX: number = this.playerX,
+    localY: number = this.playerY,
+  ): void {
     if (!skill) return;
     const art = ARMOR_AURA_ART[skill];
     const image = art ? this.armorAuraImage(skill, art.path) : undefined;
     if (!art || !image) return;
-    const ground = this.projectArenaPoint(this.playerX, this.playerY);
+    const ground = this.projectArenaPoint(localX, localY);
     const scale = art.scale * this.worldZoom;
     const frame = Math.floor(this.runTime * art.frameRate) % (art.columns * art.rows);
     const column = frame % art.columns;
@@ -30588,9 +31865,44 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     );
     ctx.restore();
   }
+  /**
+   * Blade Shield in D2 wears the "bladeshield" overlay for its whole duration:
+   * a ring of blades circling the assassin with the body's own shadow showing
+   * through the gaps. The imported sheet is overlay.txt id 218
+   * (Expansionlade_shield.dcc), the same strip Blade Sentinel throws, drawn
+   * over the hero's feet for as long as the skill has left.
+   */
+  private drawBladeShieldAura(ctx: CanvasRenderingContext2D): void {
+    if (!this.runActive || this.bladeShieldRemaining <= 0) return;
+    const art = ASSASSIN_AURA_ART["Blade Shield"];
+    if (!art || art.frontRow === null) return;
+    const image = this.bladeSentinelAuraImage;
+    if (!image.complete || image.naturalWidth === 0) return;
+    const ground = this.projectArenaPoint(this.playerX, this.playerY);
+    const scale = art.scale * this.worldZoom;
+    const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
+    // Fade out over the last half second so the ring does not snap away.
+    const fade = Math.min(1, this.bladeShieldRemaining * 2.5);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 0.95 * fade;
+    ctx.drawImage(
+      image,
+      frame * art.cell, art.frontRow * art.cell, art.cell, art.cell,
+      ground.x - art.originX * scale,
+      ground.y - art.originY * scale,
+      art.cell * scale,
+      art.cell * scale,
+    );
+    ctx.restore();
+  }
   private drawEnergyShieldAura(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive) return;
-    if (this.energyShieldRemaining > 0 && this.energyShieldHitRemaining > 0) this.drawEnergyShieldHit(ctx);
+    if (this.energyShieldRemaining > 0 && this.energyShieldHitRemaining > 0) {
+      this.drawEnergyShieldHit(ctx, this.playerX, this.playerY, this.energyShieldHitDirection,
+        this.energyShieldHitRemaining);
+    }
     const shieldedNeighbours = this.coopPlayers.filter((player) => player.energyShield);
     if (this.energyShieldRemaining <= 0 && !shieldedNeighbours.length) return;
     const image = this.ensureEnergyShieldSheet();
@@ -30603,6 +31915,12 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     // run shows who is warded without reading the roster.
     for (const player of shieldedNeighbours) {
       this.syncCoopPlayerWindowPoint(player);
+      // The same absorbed-blow overlay they see, over the same feet anchor, and
+      // under the ball exactly as the local one is drawn.
+      if (player.energyShieldHitRemaining && player.energyShieldHitRemaining > 0) {
+        this.drawEnergyShieldHit(ctx, player.x, player.y, player.energyShieldHitDirection ?? 0,
+          player.energyShieldHitRemaining);
+      }
       this.drawEnergyShieldBall(ctx, image, frame, player.x, player.y);
     }
   }
@@ -30642,15 +31960,24 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
       const row = Math.round(Math.atan2(attacker.y - this.playerY, attacker.x - this.playerX) / quarter);
       this.energyShieldHitDirection = ((row % rows) + rows) % rows;
     }
+    // The count travels with the facing row, so neighbours can tell a new blow
+    // from the report that carried the last one.
+    this.energyShieldHitCount += 1;
     this.energyShieldHitRemaining = ENERGY_SHIELD_HIT_ART.columns / ENERGY_SHIELD_HIT_ART.frameRate;
   }
-  private drawEnergyShieldHit(ctx: CanvasRenderingContext2D): void {
+  private drawEnergyShieldHit(
+    ctx: CanvasRenderingContext2D,
+    localX: number,
+    localY: number,
+    direction: number,
+    remaining: number,
+  ): void {
     const art = ENERGY_SHIELD_HIT_ART;
     const image = this.ensureEnergyShieldHitSheet();
     if (!image.complete || image.naturalWidth === 0) return;
-    const elapsed = art.columns / art.frameRate - this.energyShieldHitRemaining;
+    const elapsed = art.columns / art.frameRate - remaining;
     const frame = Math.min(art.columns - 1, Math.max(0, Math.floor(elapsed * art.frameRate)));
-    const ground = this.projectArenaPoint(this.playerX, this.playerY);
+    const ground = this.projectArenaPoint(localX, localY);
     if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) return;
     const scale = art.scale * (this.projectionDpr || 1) * this.worldZoom;
     ctx.save();
@@ -30661,7 +31988,7 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     ctx.globalAlpha = 0.9;
     ctx.drawImage(
       image,
-      frame * art.cell, this.energyShieldHitDirection * art.cell, art.cell, art.cell,
+      frame * art.cell, direction * art.cell, art.cell, art.cell,
       ground.x - art.originX * scale,
       ground.y - art.originY * scale,
       art.cell * scale,
@@ -31071,6 +32398,16 @@ shopOfferStatText(item: D2InventoryItem): string {
     }
     return lines.length ? lines : ["No additional bonuses"] ;
   }
+requirementLineUnmet(item: D2InventoryItem | null, line: string): boolean {
+    if (!item) return false;
+    if (line === "Requirements not met — this piece grants no bonuses") return true;
+    if (line.startsWith("Required Level")) return (item.requiredLevel ?? 1) > this.playerLevel;
+    const required = this.effectiveItemRequirements(item);
+    if (!line.startsWith("Requires ")) return false;
+    if (/Strength$/.test(line)) return required.strength > this.attributeStrength;
+    if (/Dexterity$/.test(line)) return required.dexterity > this.attributeDexterity;
+    return false;
+  }
 itemStatText(item: D2InventoryItem | null): string[] {
     const lines = this.getItemStatText(item);
     if (!item || !isTwoHandedWeapon(item, this.selectedClass)) return lines;
@@ -31102,6 +32439,7 @@ itemStatText(item: D2InventoryItem | null): string[] {
   }
   internalCanDrop(sourceIndex: number, targetIndex: number, sourceItem?: D2InventoryItem): boolean {
     if (targetIndex < 0 || targetIndex >= this.inventory.length) return false;
+    if (this.dragState?.source === "stash") return this.canPlaceItemAt(this.dragState.item, targetIndex);
     if (this.dragState?.source === "equipment") return this.canPlaceItemAt(this.dragState.item, targetIndex);
     if (sourceIndex < 0 || sourceIndex >= this.inventory.length || sourceIndex === targetIndex) return false;
     const source = this.inventory[sourceIndex];
@@ -31534,6 +32872,12 @@ private refuseEquip(reason: string): void {
     }
     return null;
   }
+  /** Whether the pack's Equip button and its blocked reason speak for this item. */
+  isEquipableFromPack(item: D2InventoryItem | null): boolean {
+    if (!item) return false;
+    const type = getEquipmentType(item);
+    return type !== "charm" && type !== "tome";
+  }
   equipSelectedItem(slotIndex: number, slot?: PaperdollSlot): void {
     const anchor = this.getItemAnchorAt(slotIndex);
     const item = anchor >= 0 ? this.inventory[anchor] : null;
@@ -31746,6 +33090,11 @@ private positionItemPreviewAt(anchorX: number, anchorY: number): void {
       this.retargetInventoryHover(anchor, event);
       return;
     }
+    if (this.isTownPortalTome(item)) {
+      this.useTownPortalTome(item);
+      this.retargetInventoryHover(anchor, event);
+      return;
+    }
     const type = getEquipmentType(item);
     if (type === "belt") {
       this.equipBeltFromInventory(anchor);
@@ -31890,26 +33239,30 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   onInventoryDrop(slotIndex: number, event: DragEvent): void {
     event.preventDefault();
     const drag = this.dragState;
+    if (drag?.source === "stash") {
+      this.dropStashItemToInventory(drag.slotIndex, slotIndex, event);
+      return;
+    }
     if (drag && drag.source === "inventory" && this.isSocketable(drag.item)) {
       const hostIndex = this.getItemAnchorAt(slotIndex);
       const host = hostIndex >= 0 ? this.inventory[hostIndex] : null;
-      if (host && host.id !== drag.item.id && host.sockets && this.socketedCount(host) < host.sockets
-        && this.socketInventoryItem(drag.slotIndex, host)) {
-        this.clearDragState();
-        return;
-      }
       if (host && host.id !== drag.item.id && !this.isSocketable(host)) {
+        // Only a piece of gear is a socket host. A socketable dropped on one is
+        // socketed, or refused when it has no open socket.
+        if (host.sockets && this.socketedCount(host) < host.sockets
+          && this.socketInventoryItem(drag.slotIndex, host)) {
+          this.clearDragState();
+          return;
+        }
         this.inventoryStatus = host.sockets
           ? `${host.name} has no open sockets.`
           : this.socketRefusalReason(host);
         this.clearDragState();
         return;
       }
-      if (!host || host.id === drag.item.id) {
-        this.inventoryStatus = `Drop ${drag.item.name} onto the item you want to socket it into.`;
-        this.clearDragState();
-        return;
-      }
+      // Empty ground or another socketable: a rune or gem is simply carried to
+      // the new cell (or swapped with the rune already there), so it falls
+      // through to the ordinary inventory move below.
     }
     if (!drag || !this.internalCanDrop(drag.slotIndex, slotIndex, drag.item)) {
       this.inventoryStatus = "That item cannot be placed there.";
@@ -31924,6 +33277,99 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     this.clearDragState();
   }
   onInventoryDragEnd(): void {
+    this.clearDragState();
+  }
+  get stashPockets(): Array<{ slotIndex: number; item: D2InventoryItem | null }> {
+    return this.stash.map((item, slotIndex) => ({ slotIndex, item }));
+  }
+  trackStashPocket(index: number, pocket: { item: D2InventoryItem | null }): string {
+    return `${index}:${pocket.item?.id ?? ""}`;
+  }
+  startStashDrag(slotIndex: number, event: DragEvent): void {
+    const item = this.stash[slotIndex] ?? null;
+    if (!item) {
+      event.preventDefault();
+      return;
+    }
+    this.dragState = { source: "stash", slotIndex, item };
+    this.selectedItem = item;
+    this.selectedSlotIndex = null;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", item.id);
+      const source = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+      const art = source?.querySelector<HTMLImageElement>(".d2s-stash-art");
+      if (art?.complete && art.naturalWidth > 0 && art.naturalHeight > 0) {
+        event.dataTransfer.setDragImage(art, art.naturalWidth / 2, art.naturalHeight / 2);
+      }
+    }
+  }
+  private canDropInStash(drag: DragState, slotIndex: number): boolean {
+    if (slotIndex < 0 || slotIndex >= this.stashSlotCount) return false;
+    // A worn piece comes off first; the stash only trades with the pack.
+    if (drag.source === "equipment") return false;
+    const target = this.stash[slotIndex];
+    if (target?.id === drag.item.id) return false;
+    // Two pockets hold one item each, so a stash item swaps with its neighbour;
+    // a pack item needs an empty pocket to land in.
+    return drag.source === "stash" || !target;
+  }
+  onStashDragOver(slotIndex: number, event: DragEvent): void {
+    const drag = this.dragState;
+    if (!drag || !this.canDropInStash(drag, slotIndex)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  }
+  onStashDrop(slotIndex: number, event: DragEvent): void {
+    event.preventDefault();
+    const drag = this.dragState;
+    if (!drag) return;
+    if (drag.source === "equipment") {
+      this.inventoryStatus = "Take a worn piece off before stashing it.";
+      this.clearDragState();
+      return;
+    }
+    if (!this.canDropInStash(drag, slotIndex)) {
+      this.inventoryStatus = "That stash pocket is taken.";
+      this.clearDragState();
+      return;
+    }
+    const target = this.stash[slotIndex] ?? null;
+    this.stash[slotIndex] = drag.item;
+    if (drag.source === "stash") {
+      this.stash[drag.slotIndex] = target;
+      this.inventoryStatus = `${drag.item.name} moved in the stash.`;
+    } else {
+      if (this.inventory[drag.slotIndex]?.id === drag.item.id) this.inventory[drag.slotIndex] = null;
+      this.rebuildInventoryGrid();
+      this.inventoryStatus = `${drag.item.name} stashed.`;
+    }
+    this.selectedItem = null;
+    this.selectedSlotIndex = null;
+    this.persistRunProgress(true);
+    this.clearDragState();
+  }
+  private dropStashItemToInventory(stashIndex: number, targetIndex: number, event: DragEvent): void {
+    event.preventDefault();
+    const item = this.stash[stashIndex] ?? null;
+    if (!item) {
+      this.clearDragState();
+      return;
+    }
+    if (!this.canPlaceItemAt(item, targetIndex)) {
+      this.inventoryStatus = this.findInventoryPlacement(item) >= 0
+        ? "That item does not fit there — pick an empty spot."
+        : "Inventory full — make room for this item's footprint.";
+      this.clearDragState();
+      return;
+    }
+    this.stash[stashIndex] = null;
+    this.inventory[targetIndex] = item;
+    this.rebuildInventoryGrid();
+    this.selectedItem = item;
+    this.selectedSlotIndex = targetIndex;
+    this.persistRunProgress(true);
+    this.inventoryStatus = `${item.name} taken from the stash.`;
     this.clearDragState();
   }
   private clearDragState(): void {
@@ -31990,6 +33436,15 @@ private areaMonsterPopulation(): number {
       AREA_GARRISON_BASE + (this.currentAct - 1) * AREA_GARRISON_PER_ACT + Math.min(6, Math.floor(areaLevel / 10)),
     );
   }
+/**
+ * How long one trickle step waits: the missing monsters come back in groups of
+ * AREA_GARRISON_REFILL_GROUP, spread across one whole respawn window, so a lone
+ * straggler waits out the window and a wiped warband refills by its end.
+ */
+private garrisonRefillInterval(missing: number): number {
+    const groups = Math.max(1, Math.ceil(missing / AREA_GARRISON_REFILL_GROUP));
+    return AREA_GARRISON_RESPAWN_SECONDS / groups;
+  }
 private populateAreaGarrison(): void {
     if (this.currentArea?.safe) return;
     const population = this.areaMonsterPopulation();
@@ -32005,13 +33460,18 @@ private resetAreaGarrison(): void {
     // a waypoint or portal landing never opens onto the last area's corpses.
     this.corpses.length = 0;
     this.spawnAcc = 0;
+    this.areaGarrisonRefillInterval = null;
     if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
   }
   spawnEnemies(dt: number): void {
     if (!this.coopIsHost && this.coopZone) return;
     if (this.currentArea?.safe) return;
-    const act5MinionPhaseEnded = this.currentAct === 5 && this.actTime >= ACT5_BAAL_WAVE_END_SECONDS;
-    if (!this.actBossSpawned && this.actTime >= (this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS)) {
+    // Only the act's last area summons its boss; every earlier area is walked on
+    // through instead, so the timer belongs to the boss area alone.
+    const bossArea = this.isCampaignBossArea();
+    const act5MinionPhaseEnded = this.currentAct === 5 && bossArea && this.actTime >= ACT5_BAAL_WAVE_END_SECONDS;
+    if (bossArea && !this.actBossSpawned
+      && this.actTime >= (this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS)) {
       this.spawnAcc = 0;
       const remainingMonsters = this.enemies.some((enemy) => !enemy.summonType && enemy.hp > 0);
       if (!act5MinionPhaseEnded || !remainingMonsters) {
@@ -32040,7 +33500,16 @@ private resetAreaGarrison(): void {
     const areaSuperUnique = AREA_SUPER_UNIQUES[this.currentAct]?.[this.currentArea.name];
     if (areaSuperUnique && !this.areaSuperUniquesSpawned.has(this.currentArea.name)
       && !act5MinionPhaseEnded && !this.actBossSpawned
-      && this.actTime >= areaSuperUnique.time && this.enemies.length < 220) {
+      && this.actTime >= areaSuperUnique.time) {
+      // The gate waits on this death, so he always gets a slot: a floor held at
+      // the crowd cap gives up a plain monster rather than keep him away.
+      while (this.enemies.length >= 220) {
+        const plain = this.enemies.findIndex(
+          (enemy) => enemy.kind === "normal" && !enemy.summonType && !enemy.eggProxy && !enemy.miniBoss,
+        );
+        if (plain < 0) break;
+        this.enemies.splice(plain, 1);
+      }
       this.areaSuperUniquesSpawned.add(this.currentArea.name);
       this.enemies.push(this.makeMiniBoss(areaSuperUnique));
       this.floatingTexts.push({
@@ -32058,27 +33527,45 @@ private resetAreaGarrison(): void {
       }
       if (standing < population) {
         this.spawnAcc += dt / 1000;
-        if (this.spawnAcc >= AREA_GARRISON_RESPAWN_SECONDS) {
-          this.spawnAcc = 0;
-          let restored = standing;
-          while (restored < population && this.enemies.length < 220) {
+        // The spacing is fixed for this refill: one group per slice of the
+        // window, so the whole warband is back only once the window is over.
+        const interval = this.areaGarrisonRefillInterval
+          ?? (this.areaGarrisonRefillInterval = this.garrisonRefillInterval(population - standing));
+        let groups = 0;
+        while (this.spawnAcc >= interval && standing < population
+          && this.enemies.length < 220 && groups < 2) {
+          this.spawnAcc -= interval;
+          const group = Math.max(1, Math.min(
+            AREA_GARRISON_REFILL_GROUP, population - standing, 220 - this.enemies.length,
+          ));
+          for (let index = 0; index < group; index += 1) {
             const champion = Math.random() < AREA_GARRISON_CHAMPION_CHANCE;
             const species = champion
               ? this.currentActDetails.enemies[Math.floor(Math.random() * this.currentActDetails.enemies.length)]
               : undefined;
             this.enemies.push(this.makeEnemy(champion ? "champion" : "normal", false, species));
-            restored += 1;
           }
+          standing += group;
+          groups += 1;
+        }
+        if (standing >= population) {
+          this.spawnAcc = 0;
+          this.areaGarrisonRefillInterval = null;
+        } else {
+          // A refill stalled at the crowd cap must not bank groups for later.
+          this.spawnAcc = Math.min(this.spawnAcc, interval);
         }
       } else {
         this.spawnAcc = 0;
+        this.areaGarrisonRefillInterval = null;
       }
     }
     if (this.enemies.length > 220) this.enemies.length = 220;
   }
   openActPortal(): void {
     if (!this.actTransitionReady || this.actPortalOpen || this.campaignVictory) return;
-    this.zonePortalOpen = false;
+    this.clearTownPortalTrip();
+    this.areaExit = null;
     const spawn = this.actPortalSpawnPoint();
     this.actPortalX = spawn.x;
     this.actPortalY = spawn.y;
@@ -32210,7 +33697,8 @@ private stopHeroVoice(): void {
     this.speakHeroVoice(AREA_VOICE_EVENTS[this.currentArea.name]);
     this.actTransitionReady = false;
     this.actPortalOpen = false;
-    this.zonePortalOpen = false;
+    this.clearTownPortalTrip();
+    this.areaExit = null;
     this.enemies = [];
     this.lastAttackedTarget = null;
     this.lastAttacker = null;
@@ -32219,6 +33707,11 @@ private stopHeroVoice(): void {
     this.clearMobileBeltPress();
     this.clearPlayerPoison();
     this.thunderStormRemaining = 0;
+    this.thunderStormDuration = 0;
+    this.thunderStormStrikeInterval = 0;
+    this.thunderStormBaseDamage = 0;
+    this.thunderStormRank = 0;
+    this.thunderStormLastTarget = null;
     this.coldArmorSkill = null;
     this.coldArmorRemaining = 0;
     this.enchantRemaining = 0;
@@ -32244,6 +33737,7 @@ private stopHeroVoice(): void {
     this.pendingDamageTimer = 0;
     this.chests = [];
     this.potionDrops = [];
+    this.townPortalScrolls = [];
     this.goldDrops = [];
     this.itemDrops = [];
     this.clearClickMoveCommands();
@@ -32442,6 +33936,7 @@ private startChestKick(chest: Chest): void {
     this.basicAttackDamage += 2;
     this.floatingTexts.push({ x: c.x, y: c.y - 20, text: `+1 ${this.basicAttackName}`, color: "#ffd27a", life: 2.4 });
     this.spawnPotionDrops(c.x, c.y);
+    this.spawnTownPortalScroll(c.x, c.y, 0.3);
     const chestGold = Math.floor((8 + Math.random() * 9) * (1 + (this.currentAct - 1) * 0.75) * (1 + Math.max(0, this.equippedGoldFindPercent) / 100));
     this.goldDrops.push({ x: c.x, y: c.y, amount: chestGold, bob: 0, life: 18, pickupDelay: 0.4 });
     // The chest's pile sits on the floor the frame the lid opens, exactly like a
@@ -32480,6 +33975,23 @@ private maybeDropPotion(enemy: Enemy): void {
     if (!this.coopIsHost && this.coopZone) return;
     const baseChance = enemy.kind === "boss" ? 0.35 : enemy.kind === "champion" ? 0.12 : 0.02;
     this.spawnPotionDrops(enemy.x, enemy.y, baseChance, 0.02, enemy.kind === "normal" ? 1 : 2);
+    this.spawnTownPortalScroll(
+      enemy.x,
+      enemy.y,
+      enemy.kind === "boss" ? 0.3 : enemy.kind === "champion" ? 0.08 : 0.012,
+    );
+  }
+  private spawnTownPortalScroll(x: number, y: number, chance: number): void {
+    if (Math.random() >= chance) return;
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 24 + Math.random() * 20;
+    this.townPortalScrolls.push({
+      x: Math.max(24, Math.min(this.arenaW - 24, x + Math.cos(angle) * distance)),
+      y: Math.max(24, Math.min(this.arenaH - 24, y + Math.sin(angle) * distance)),
+      bob: 0,
+      life: 60,
+      pickupDelay: 0.6,
+    });
   }
 private spawnItemDrop(x: number, y: number, item: D2InventoryItem, index = 0, count = 1): void {
     const angle = Math.random() * Math.PI * 2 + index * (Math.PI * 2 / count);
@@ -32498,9 +34010,6 @@ private spawnItemDrop(x: number, y: number, item: D2InventoryItem, index = 0, co
 coopPortraitPath(classId: string): string {
     const known = this.classes.some((characterClass) => characterClass.id === classId);
     return `assets/d2survivors/ui/portraits/${known ? classId : "amazon"}.webp`;
-  }
-coopPlayerClassName(classId: string): string {
-    return this.classes.find((characterClass) => characterClass.id === classId)?.name ?? "Hero";
   }
 coopPlayerLifeFill(player: CoopPlayerView): number {
     return Math.max(0, Math.min(1, player.hpFraction));
@@ -32546,6 +34055,9 @@ private coopHeroState(): CoopPlayerState {
       look: this.coopLookPayload(),
       summons: this.coopOwnSummons(),
       energyShield: this.energyShieldRemaining > 0,
+      armorAura: this.activeTimedShieldAura(),
+      energyShieldHits: this.energyShieldHitCount,
+      energyShieldHitDirection: this.energyShieldHitDirection,
       sentAt: Date.now(),
     };
   }
@@ -32599,6 +34111,18 @@ private coopHeroState(): CoopPlayerState {
             player.x = shown.x;
             player.y = shown.y;
           }
+        }
+        // A neighbour's shield swallowed a blow when their count rises: start
+        // the same overlay over them here, or carry on a flash already running.
+        if (index >= 0) {
+          const carried = this.coopPlayers[index];
+          const fresh = (event.player.energyShieldHits ?? 0) > (carried.energyShieldHits ?? 0);
+          player.energyShieldHitDirection = fresh
+            ? event.player.energyShieldHitDirection ?? 0
+            : carried.energyShieldHitDirection;
+          player.energyShieldHitRemaining = fresh
+            ? ENERGY_SHIELD_HIT_ART.columns / ENERGY_SHIELD_HIT_ART.frameRate
+            : carried.energyShieldHitRemaining;
         }
         if (index >= 0) this.coopPlayers[index] = player;
         else this.coopPlayers.push(player);
@@ -33552,35 +35076,6 @@ private removeRemoteHero(connectionId: string): void {
     hero.group.removeFromParent();
     hero.group.clear();
   }
-private drawCoopPlayers(ctx: CanvasRenderingContext2D): void {
-    if (!this.coopPlayers.length) return;
-    for (const player of this.coopPlayers) {
-      this.syncCoopPlayerWindowPoint(player);
-      const point = this.projectArenaPoint(player.x, player.y);
-      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
-      const radius = 16 * this.worldZoom;
-      ctx.save();
-      ctx.globalAlpha = 0.35;
-      ctx.fillStyle = "#000";
-      ctx.beginPath();
-      ctx.ellipse(point.x, point.y + radius * 0.45, radius * 0.85, radius * 0.36, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      const barWidth = radius * 2.1;
-      const barY = point.y - radius * 1.95;
-      ctx.fillStyle = "rgba(0,0,0,0.6)";
-      ctx.fillRect(point.x - barWidth / 2, barY, barWidth, 4 * this.worldZoom);
-      ctx.fillStyle = player.hpFraction > 0.35 ? "#63c96a" : "#d4574f";
-      ctx.fillRect(point.x - barWidth / 2, barY, barWidth * Math.max(0, Math.min(1, player.hpFraction)), 4 * this.worldZoom);
-      ctx.font = `${Math.max(10, 11 * this.worldZoom)}px sans-serif`;
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#f3e7c8";
-      ctx.shadowColor = "rgba(0,0,0,0.9)";
-      ctx.shadowBlur = 4;
-      ctx.fillText(`${player.name} (${player.level})`, point.x, barY - 4);
-      ctx.restore();
-    }
-  }
   private coopClassColor(classId: string): string {
     switch (classId) {
       case "barbarian": return "#c9603c";
@@ -33684,6 +35179,7 @@ dropInventoryItem(slotIndex: number): void {
         `Died as the ${this.selectedClassName} in Act ${this.currentAct} after ${Math.floor(this.runTime)} seconds`,
       );
       this.potionDrops = [];
+    this.townPortalScrolls = [];
       this.goldDrops = [];
       this.itemDrops = [];
       this.playerHp = 0;
@@ -33722,6 +35218,7 @@ private respawnInActTown(): boolean {
     this.itemDrops = [];
     this.goldDrops = [];
     this.potionDrops = [];
+    this.townPortalScrolls = [];
     this.chests = [];
     this.maggotEggs.length = 0;
     this.attackProjectiles = [];
@@ -33732,6 +35229,11 @@ private respawnInActTown(): boolean {
     this.pendingDamageTimer = 0;
     this.clearPlayerPoison();
     this.thunderStormRemaining = 0;
+    this.thunderStormDuration = 0;
+    this.thunderStormStrikeInterval = 0;
+    this.thunderStormBaseDamage = 0;
+    this.thunderStormRank = 0;
+    this.thunderStormLastTarget = null;
     this.thunderStormStrikes.length = 0;
     this.thunderStormStrikeTimer = 0;
     this.hurricaneRemaining = 0;
@@ -33757,7 +35259,8 @@ private respawnInActTown(): boolean {
     this.pendingCampaignAreaIndex = null;
     this.actTransitionReady = false;
     this.actPortalOpen = false;
-    this.zonePortalOpen = false;
+    this.clearTownPortalTrip();
+    this.areaExit = null;
     this.heldAttackTarget = null;
     this.heldMouseButton = null;
     this.heldGroundSteer = false;
@@ -34011,13 +35514,13 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       this.drawActivePaladinAuras(ctx, "front");
     }
     if (this.runActive && this.isBoneArmorActive()) this.drawBoneArmorAura(ctx, "back");
+    this.drawCoopShieldAuras(ctx, "back");
     this.drawGrimWards(ctx);
     this.drawPoisonClouds(ctx);
     this.drawBlazeFirePatches(ctx);
     this.drawFirestormTrailHeads(ctx);
     this.drawRockShowers(ctx);
     this.drawCorpses(ctx);
-    this.drawCoopPlayers(ctx);
     if (this.runActive && this.activeOakSageSummon()) this.drawOakSageBeneficiaryAuras(ctx);
     const floorLoot: Array<{ y: number; draw: () => void }> = [];
     const addFloorLoot = (x: number, y: number, draw: () => void): void => {
@@ -34026,6 +35529,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     };
     for (const drop of this.itemDrops) addFloorLoot(drop.x, drop.y, () => this.drawItemDrop(ctx, drop));
     for (const drop of this.potionDrops) addFloorLoot(drop.x, drop.y, () => this.drawPotionDrop(ctx, drop));
+    for (const drop of this.townPortalScrolls) addFloorLoot(drop.x, drop.y, () => this.drawTownPortalScroll(ctx, drop));
     for (const drop of this.goldDrops) addFloorLoot(drop.x, drop.y, () => this.drawGoldDrop(ctx, drop));
     floorLoot.sort((a, b) => a.y - b.y);
     for (const loot of floorLoot) loot.draw();
@@ -34183,13 +35687,28 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         drawOrder.push({ depth: healerPoint.y, draw: () => this.drawTownHealer(ctx) });
       }
     }
+    const stashChest = this.townStashPoint();
+    if (stashChest) {
+      const stashChestPoint = this.projectArenaPoint(stashChest.x, stashChest.y);
+      if (this.isArenaPointOnScreen(stashChestPoint, DRAW_CULL_MARGIN)) {
+        drawOrder.push({ depth: stashChestPoint.y, draw: () => this.drawTownStash(ctx) });
+      }
+    }
     if (this.actPortalOpen) {
       const point = this.projectArenaPoint(this.actPortalX, this.actPortalY);
       drawOrder.push({ depth: point.y, order: 0.4, draw: () => this.drawActPortal(ctx) });
     }
-    if (this.zonePortalOpen) {
-      const point = this.projectArenaPoint(this.zonePortalX, this.zonePortalY);
-      drawOrder.push({ depth: point.y, order: 0.4, draw: () => this.drawZonePortal(ctx) });
+    if (this.areaExit) {
+      const point = this.projectArenaPoint(this.areaExit.x, this.areaExit.y);
+      drawOrder.push({ depth: point.y, order: 0.3, draw: () => this.drawAreaExit(ctx) });
+    }
+    if (this.townPortalOpen) {
+      const point = this.projectArenaPoint(this.townPortalX, this.townPortalY);
+      drawOrder.push({ depth: point.y, order: 0.4, draw: () => this.drawTownPortal(ctx) });
+    }
+    if (this.townReturnOpen) {
+      const point = this.projectArenaPoint(this.townReturnX, this.townReturnY);
+      drawOrder.push({ depth: point.y, order: 0.4, draw: () => this.drawTownReturnPortal(ctx) });
     }
     for (const effect of this.meleeTrailEffects) {
       if (effect.time > effect.duration) continue;
@@ -34287,8 +35806,11 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
   private drawActPortal(ctx: CanvasRenderingContext2D): void {
     this.drawPortal(ctx, this.actPortalX, this.actPortalY, D2_PORTAL_ART);
   }
-  private drawZonePortal(ctx: CanvasRenderingContext2D): void {
-    this.drawPortal(ctx, this.zonePortalX, this.zonePortalY, D2_BLUE_PORTAL_ART);
+  private drawTownPortal(ctx: CanvasRenderingContext2D): void {
+    this.drawPortal(ctx, this.townPortalX, this.townPortalY, D2_BLUE_PORTAL_ART);
+  }
+  private drawTownReturnPortal(ctx: CanvasRenderingContext2D): void {
+    this.drawPortal(ctx, this.townReturnX, this.townReturnY, D2_BLUE_PORTAL_ART);
   }
   private drawPortal(ctx: CanvasRenderingContext2D, x: number, y: number, art: PortalArt): void {
     const ground = this.projectArenaPoint(x, y);
@@ -35534,11 +37056,19 @@ private enemyBaseTint(e: Enemy, championTint?: string): string {
     return painted;
   }
 private enemySpriteHeight(e: Enemy): number {
-    return this.enemySpriteHeightFor(e.species, e.kind, !!e.summonType);
+    return this.enemySpriteHeightFor(e.species, e.kind, !!e.summonType, !!e.miniBoss);
   }
-private enemySpriteHeightFor(species: EnemySpecies, kind: EnemyKind = "normal", summon = false): number {
+private enemySpriteHeightFor(
+    species: EnemySpecies,
+    kind: EnemyKind = "normal",
+    summon = false,
+    miniBoss = false,
+  ): number {
     const base = enemyD2PixelHeight(species) * ENEMY_SOURCE_PIXEL_SCALE * this.worldZoom;
     if (kind !== "boss" || summon) return base;
+    // An area's super unique is drawn at the height its own cels were painted
+    // for (Radament's 126 D2 pixels), not stretched to an act boss's frame.
+    if (miniBoss && BOSS_HERO_HEIGHT_RATIOS[species] === undefined) return base;
     const ratio = BOSS_HERO_HEIGHT_RATIOS[species] ?? DEFAULT_BOSS_HERO_HEIGHT_RATIO;
     return Math.max(base, this.playerScreenHeight() * ratio);
   }
@@ -36917,6 +38447,32 @@ private tintGroundCelPixels(pixels: Uint8ClampedArray, color: [number, number, n
     const progress = Math.max(0, Math.min(1, elapsedSeconds / GROUND_ITEM_TUMBLE_SECONDS));
     return Math.min(frameCount - 1, Math.floor(progress * frameCount));
   }
+  /** The scroll's own 17-frame flippy, so it lands and rests like real loot. */
+  drawTownPortalScroll(ctx: CanvasRenderingContext2D, drop: TownPortalScrollDrop): void {
+    const art = D2_GROUND_ITEM_ANIMATIONS[TOWN_PORTAL_SCROLL_ART_KEY];
+    const image = this.itemDropAnimationImage(art);
+    const loaded = image.complete && image.naturalWidth > 0;
+    const point = this.projectArenaPoint(drop.x, drop.y);
+    const scale = this.worldZoom;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    this.drawGroundShadow(ctx, point.x, point.y + 2 * scale, 13 * scale, 5 * scale, 0.34);
+    if (loaded) {
+      const frame = this.itemDropFrame(drop.bob, art.frames);
+      ctx.drawImage(
+        image,
+        frame * art.width, 0, art.width, art.height,
+        point.x - art.anchorX * scale, point.y - art.anchorY * scale,
+        art.width * scale, art.height * scale,
+      );
+    } else {
+      ctx.fillStyle = "#8fd0ff";
+      ctx.beginPath();
+      ctx.arc(point.x, point.y - 10 * scale, 5 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   drawItemDrop(ctx: CanvasRenderingContext2D, drop: ItemDrop): void {
     const point = this.projectArenaPoint(drop.x, drop.y);
     const scale = this.worldZoom;
@@ -36982,6 +38538,7 @@ savedAt?: number;
   selectedClass: string;
   sanctuaryGold?: number;
   sanctuaryStash?: unknown[];
+  stash?: unknown[];
   characterProfiles?: Record<string, unknown>;
 completedDifficulties?: string[];
   run: D2SavedRun | null;
@@ -37182,7 +38739,8 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       typeof value["desc"] !== "string" ||
       (value["rarity"] !== "normal" && value["rarity"] !== "magic" && value["rarity"] !== "rare"
         && value["rarity"] !== "unique" && value["rarity"] !== "set") ||
-      (value["slot"] !== "weapon" && value["slot"] !== "armor" && value["slot"] !== "charm" && value["slot"] !== "belt") ||
+      (value["slot"] !== "weapon" && value["slot"] !== "armor" && value["slot"] !== "charm"
+        && value["slot"] !== "belt" && value["slot"] !== "tome") ||
       (value["slot"] === "belt" && value["beltQuality"] !== "normal" && value["beltQuality"] !== "exceptional" && value["beltQuality"] !== "elite")) {
     return null;
   }
@@ -37334,7 +38892,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
   const affixes = Array.isArray(value["affixes"])
     ? value["affixes"].filter((affix): affix is string => typeof affix === "string").slice(0, 40)
     : undefined;
-  const equipmentTypes: EquipmentType[] = ["weapon", "wand", "claw", "orb", "gem", "jewel", "rune", "helmet", "barbarianHelm", "druidPelt", "body", "shield", "paladinShield", "necromancerHead", "gloves", "boots", "belt", "ring", "amulet", "charm"];
+  const equipmentTypes: EquipmentType[] = ["tome", "weapon", "wand", "claw", "orb", "gem", "jewel", "rune", "helmet", "barbarianHelm", "druidPelt", "body", "shield", "paladinShield", "necromancerHead", "gloves", "boots", "belt", "ring", "amulet", "charm"];
   let name = value["name"].slice(0, 160);
   let baseName = typeof value["baseName"] === "string" ? value["baseName"].slice(0, 160) : undefined;
   const legacyBarbarianThrowingAxe = baseName?.toLowerCase() === "barbarian throwing axe"
@@ -37400,6 +38958,8 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       };
     }).filter((content): content is D2SocketedContent => !!content).slice(0, 6)
     : [];
+  // Saves written before the tome had a kind of its own carry it as a charm.
+  const isTome = `${baseName ?? ""} ${name}`.trim().toLowerCase() === TOWN_PORTAL_TOME_NAME.toLowerCase();
   // Older saves stored the named jewels as charms; their base says otherwise.
   const jewelBase = isJewelBase(baseName);
   return withBaseRequirements({
@@ -37407,8 +38967,10 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
     name,
     ...(baseName ? { baseName } : {}),
     rarity: value["rarity"],
-    slot: value["slot"],
-    ...(jewelBase
+    slot: isTome ? "tome" : value["slot"],
+    ...(isTome
+      ? { equipmentType: "tome" as EquipmentType }
+      : jewelBase
       ? { equipmentType: "jewel" as EquipmentType }
       : equipmentTypes.includes(value["equipmentType"] as EquipmentType) ? { equipmentType: value["equipmentType"] as EquipmentType } : {}),
     ...(!legacyBarbarianThrowingAxe && !unrestrictedGreatSword && !unrestrictedBattleAxe && isClassId(value["restrictedClass"]) ? { restrictedClass: value["restrictedClass"] } : {}),
@@ -37417,12 +38979,16 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
     ...(value["potion"] === "health" || value["potion"] === "mana" || value["potion"] === "rejuvenation"
       ? { potion: value["potion"] }
       : {}),
+    ...(typeof value["tomeScrolls"] === "number" && Number.isFinite(value["tomeScrolls"])
+      ? { tomeScrolls: Math.max(0, Math.min(TOWN_PORTAL_TOME_CAP, Math.floor(value["tomeScrolls"]))) }
+      : {}),
     ...(value["beltQuality"] === "normal" || value["beltQuality"] === "exceptional" || value["beltQuality"] === "elite"
       ? { beltQuality: value["beltQuality"] }
       : {}),
     ...(requiredLevel ? { requiredLevel } : {}),
     ...(setName ? { setName } : {}),
     ...(sockets ? { sockets } : {}),
+    ...(isTome ? { art: TOWN_PORTAL_TOME_ART } : {}),
     ...(typeof value["runeword"] === "string" && value["runeword"].trim() ? { runeword: value["runeword"].slice(0, 80) } : {}),
     ...(socketed.length ? { socketed } : {}),
     ...(procs?.length ? { procs } : {}),
@@ -37438,7 +39004,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
   });
 }
 type BeltQuality = "normal" | "exceptional" | "elite";
-type EquipmentType = "weapon" | "wand" | "claw" | "orb" | "gem" | "jewel" | "rune" | "helmet" | "barbarianHelm" | "druidPelt" | "body" | "shield" | "paladinShield" | "necromancerHead" | "gloves" | "boots" | "belt" | "ring" | "amulet" | "charm";
+type EquipmentType = "weapon" | "wand" | "claw" | "orb" | "gem" | "jewel" | "rune" | "helmet" | "barbarianHelm" | "druidPelt" | "body" | "shield" | "paladinShield" | "necromancerHead" | "gloves" | "boots" | "belt" | "ring" | "amulet" | "charm" | "tome";
 const IMBUE_ELIGIBLE_TYPES: readonly EquipmentType[] = [
   "weapon", "wand", "claw", "orb", "helmet", "barbarianHelm", "druidPelt",
   "body", "shield", "paladinShield", "necromancerHead", "gloves", "boots", "belt",
@@ -37647,7 +39213,7 @@ function isCompatibleWithEquipment(item: D2InventoryItem, slot: PaperdollSlot, c
   if (classId === "barbarian" && slot === "shield" && item.slot === "weapon" && !isTwoHandedWeapon(item, classId)) return true;
   const type = getEquipmentType(item);
   if (type === "wand") return slot === "weapon";
-  if (type === "claw") return classId === "assassin" && slot === "weapon";
+  if (type === "claw") return classId === "assassin" && (slot === "weapon" || slot === "shield");
   if (type === "orb") return classId === "sorceress" && slot === "weapon";
   if (type === "barbarianHelm") return classId === "barbarian" && slot === "helmet";
   if (type === "druidPelt") return classId === "druid" && slot === "helmet";
@@ -38746,6 +40312,14 @@ worldX: number;
   hpFraction: number;
   animation: string;
 energyShield?: boolean;
+/** The timed shield that hero is showing (Bone, Cyclone or a cold armour). */
+armorAura?: string | null;
+/** Absorbed blows reported by that hero; a rise flashes their shield here. */
+energyShieldHits?: number;
+/** Facing row of their last absorbed blow, clockwise from their right. */
+energyShieldHitDirection?: number;
+/** This client's countdown for that flash, kept locally. */
+energyShieldHitRemaining?: number;
 look?: string;
 seenAt: number;
 }
@@ -38788,6 +40362,14 @@ interface BeltDrag {
   startX: number;
   startY: number;
   moved: boolean;
+}
+interface TownPortalScrollDrop {
+  x: number;
+  y: number;
+  /** Runs the flippy's drop frames once, then holds the resting cel. */
+  bob: number;
+  life: number;
+  pickupDelay: number;
 }
 interface GoldDrop {
   x: number;
@@ -38864,7 +40446,7 @@ interface D2InventoryItem {
   name: string;
   baseName?: string;
   rarity: "normal" | "magic" | "rare" | "unique" | "set";
-  slot: "weapon" | "armor" | "charm" | "belt";
+  slot: "weapon" | "armor" | "charm" | "belt" | "tome";
   equipmentType?: EquipmentType;
   restrictedClass?: D2ClassId;
 width?: number;
@@ -38872,6 +40454,8 @@ width?: number;
   beltQuality?: BeltQuality;
   /** A potion carried in the pack instead of the belt. */
   potion?: BeltPotionKind;
+  /** Scrolls of Town Portal left inside a tome. */
+  tomeScrolls?: number;
   requiredLevel?: number;
   setName?: string;
   sockets?: number;
@@ -38898,7 +40482,7 @@ interface InventoryDropPreview {
   allowed: boolean;
 }
 interface DragState {
-  source: "inventory" | "equipment";
+  source: "inventory" | "equipment" | "stash";
   slotIndex: number;
   equipmentSlot?: PaperdollSlot;
   item: D2InventoryItem;

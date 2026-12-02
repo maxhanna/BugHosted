@@ -39,7 +39,13 @@ namespace maxhanna.Server.Hubs
       /// <summary>This hero's living servants, so neighbours can draw them.</summary>
       CoopSummonState[]? Summons = null,
       /// <summary>Energy Shield is up, so neighbours draw the mana ball over this hero.</summary>
-      bool EnergyShield = false);
+      bool EnergyShield = false,
+      /// <summary>The timed shield this hero is showing (Bone Armor, Cyclone Armor or a cold armour).</summary>
+      string? ArmorAura = null,
+      /// <summary>Blows the shield has absorbed: a rise makes neighbours flash theirs.</summary>
+      int EnergyShieldHits = 0,
+      /// <summary>Facing row of the last absorbed blow, clockwise from the hero's right.</summary>
+      int EnergyShieldHitDirection = 0);
 
     /// <summary>One servant of one hero, at the moment of the report.</summary>
     public sealed record CoopSummonState(

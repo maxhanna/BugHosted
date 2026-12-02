@@ -85,7 +85,7 @@ SPECIES: dict[str, tuple[str, str, int, int, int, int, str | None]] = {
     "andariel": ("AN", "andariel.png", 12, 8, 240, 260, None),
     "diablo": ("DI", "diablo.png", 14, 8, 192, 182, "didthth.cof"),
     "mephisto": ("MP", "mephisto.png", 18, 24, 307, 309, "mpdthth.cof"),
-    "baalsMinion": ("43", "baals-minion.png", 16, 24, 94, 106, None),
+    "baalsMinion": ("43", "baals-minion.png", 16, 24, 94, 106, "43dthth.cof"),
     "baal": ("42", "baal.png", 14, 24, 184, 179, "42dthth.cof"),
     "wolf": ("WF", "wolf.png", 13, 24, 96, 80, None),
     "grizzly": ("B7", "grizzly.png", 13, 24, 128, 104, None),
@@ -112,23 +112,28 @@ def find_dc6(monster_dir: Path, sequence: str) -> Path | None:
 def load_clip(source: Path, code: str, cof_name: str | None):
     """Return (kind, clip) for the monster's death animation.
 
-    The flat `dt` DCC is preferred, but several families only ship the animation
-    as a layered COF (the golems' flat cel is one-directional) or as DC6 cels
-    (Diablo, Mephisto and Baal), so those are the fallbacks in that order.
+    A named COF is the whole corpse laid out in layers and comes first. The
+    Minions of Destruction also carry a flat `dt` DCC beside it, but that file is
+    only the torso layer: on its own it decodes to a black lump rather than the
+    body. The flat `dt` DCC is preferred next (the golems' flat cel is
+    one-directional), then a discovered COF and finally DC6 cels (Diablo,
+    Mephisto and Baal).
     """
     monster_dir = source / "global" / "monsters" / code
+    cof = tool.load_cof_animation(monster_dir, code, "dt", cof_name) if cof_name else None
+    if cof is not None:
+        return "cof", cof
+
     path = tool.find_animation(monster_dir, "dt")
     flat = dcc.parse(path.read_bytes()) if path is not None else None
     if flat is not None and flat["directions"] >= DIRECTIONS:
         return "dcc", flat
 
-    cof = tool.load_cof_animation(monster_dir, code, "dt", cof_name) if cof_name else None
-    if cof is None:
-        cof_dir = monster_dir / "cof"
-        for candidate in sorted(cof_dir.glob("*dt*.cof")) if cof_dir.is_dir() else []:
-            cof = tool.load_cof_animation(monster_dir, code, "dt", candidate.name)
-            if cof is not None:
-                break
+    cof_dir = monster_dir / "cof"
+    for candidate in sorted(cof_dir.glob("*dt*.cof")) if cof_dir.is_dir() else []:
+        cof = tool.load_cof_animation(monster_dir, code, "dt", candidate.name)
+        if cof is not None:
+            break
     if cof is not None:
         return "cof", cof
 

@@ -4,13 +4,16 @@ export interface D2TownWaypoint {
   /** The painted waypoint pad's middle, in the town's ground-image pixels. */
   x: number;
   y: number;
+  /** The painted pad's footprint there, so the run can cover it with its own. */
+  padWidth: number;
+  padHeight: number;
 }
 
 /** The waypoint every town map already paints, by area name. */
 export const D2_TOWN_WAYPOINTS: Readonly<Record<string, D2TownWaypoint>> = {
-  "Rogue Encampment": { x: 5335, y: 2070 },
-  "Lut Gholein": { x: 4307, y: 1482 },
-  "Kurast Docks": { x: 5670, y: 1950 },
-  "Pandemonium Fortress": { x: 2405, y: 765 },
-  "Harrogath": { x: 3987, y: 1730 },
+  "Rogue Encampment": { x: 5349, y: 2096, padWidth: 220, padHeight: 120 },
+  "Lut Gholein": { x: 4330, y: 1487, padWidth: 160, padHeight: 100 },
+  "Kurast Docks": { x: 5664, y: 1944, padWidth: 120, padHeight: 90 },
+  "Pandemonium Fortress": { x: 2385, y: 770, padWidth: 160, padHeight: 130 },
+  "Harrogath": { x: 3992, y: 1715, padWidth: 160, padHeight: 95 },
 };

@@ -6,10 +6,11 @@ tiles off the hero's spawn instead, so a town showed two waypoints: the painted
 one the map carries and the run's own small one beside it.
 
 The object's placement is read from the town's DS1 exactly the way the world
-builder reads it, then moved off the object's anchor onto the middle of the pad
-it stands on (the braziers flank the pad, so the anchor sits a little off its
-centre).  The result is in the town's exported ground-image pixels, which is
-what the client maps back into world space.
+builder reads it.  The pad's own middle and footprint sit a little off that
+anchor, because the braziers flank the pad, so both were measured on each
+town's exported ground art and are stored here beside the area: the client
+stands its stone on that middle and sizes its own cut pad over the painted one,
+so the map's pad never shows around the run's.
 
 Usage:
     python tools/import_d2r_town_waypoints.py
@@ -36,21 +37,28 @@ class TownSpec:
     area: str
     chunk: str
     act: int
-    #: Pixels between the town waypoint object's anchor and the middle of the pad
-    #: it stands on, measured on the town's own exported art.
-    offset: tuple[int, int]
+    #: Middle of the painted pad, in the town's exported ground-image pixels,
+    #: measured on that art (the DS1 anchor sits a little off it).
+    centre: tuple[int, int]
+    #: The painted pad's footprint in those same pixels, so the run can size its
+    #: own pad to cover it instead of leaving the baked one showing around it.
+    pad: tuple[int, int]
 
 
 TOWNS: tuple[TownSpec, ...] = (
-    TownSpec("Rogue Encampment", "global/tiles/act1/town/towne1.ds1", 1, (55, -10)),
-    TownSpec("Lut Gholein", "global/tiles/act2/town/lutn.ds1", 2, (67, 2)),
-    TownSpec("Kurast Docks", "global/tiles/act3/docktown/docktown3.ds1", 3, (70, 30)),
-    TownSpec("Pandemonium Fortress", "global/tiles/act4/fort/fortress.ds1", 4, (85, 5)),
-    TownSpec("Harrogath", "global/tiles/expansion/town/townwest.ds1", 5, (67, 10)),
+    TownSpec("Rogue Encampment", "global/tiles/act1/town/towne1.ds1", 1, (5349, 2096), (220, 120)),
+    TownSpec("Lut Gholein", "global/tiles/act2/town/lutn.ds1", 2, (4330, 1487), (160, 100)),
+    TownSpec("Kurast Docks", "global/tiles/act3/docktown/docktown3.ds1", 3, (5664, 1944), (120, 90)),
+    TownSpec("Pandemonium Fortress", "global/tiles/act4/fort/fortress.ds1", 4, (2385, 770), (160, 130)),
+    TownSpec("Harrogath", "global/tiles/expansion/town/townwest.ds1", 5, (3992, 1715), (160, 95)),
 )
+#: How far the DS1 anchor may sit from the measured pad middle before the two
+#: disagree about which pad the town paints.
+MAX_DRIFT = 160
 
 
 def town_waypoint(spec: TownSpec) -> tuple[int, int]:
+    """The measured pad middle, checked against the object the town places."""
     scene = tristram.read_scene(SOURCE / spec.chunk)
     left, top, _width, _height = worlds.crop_origin(scene)
     presets, _tokens = tristram.load_object_mappings(SOURCE)
@@ -59,8 +67,12 @@ def town_waypoint(spec: TownSpec) -> tuple[int, int]:
             continue
         if presets.get((spec.act, obj.object_id), "").lower().startswith("waypoint"):
             position = tristram.object_screen_position(scene, obj)
-            return (position[0] - left + spec.offset[0],
-                    position[1] - top + spec.offset[1])
+            anchor = (position[0] - left, position[1] - top)
+            drift = max(abs(anchor[0] - spec.centre[0]), abs(anchor[1] - spec.centre[1]))
+            if drift > MAX_DRIFT:
+                raise SystemExit(
+                    f"{spec.area}'s waypoint object is {drift}px from the measured pad")
+            return spec.centre
     raise SystemExit(f"{spec.area} has no waypoint object in {spec.chunk}")
 
 
@@ -72,6 +84,9 @@ def main() -> int:
         "  /** The painted waypoint pad's middle, in the town's ground-image pixels. */",
         "  x: number;",
         "  y: number;",
+        "  /** The painted pad's footprint there, so the run can cover it with its own. */",
+        "  padWidth: number;",
+        "  padHeight: number;",
         "}",
         "",
         "/** The waypoint every town map already paints, by area name. */",
@@ -79,7 +94,9 @@ def main() -> int:
     ]
     for spec in TOWNS:
         x, y = town_waypoint(spec)
-        lines.append(f'  {spec.area!r}: {{ x: {x}, y: {y} }},'.replace("'", '"'))
+        pad_width, pad_height = spec.pad
+        lines.append(f'  {spec.area!r}: {{ x: {x}, y: {y}, padWidth: {pad_width}, padHeight: {pad_height} }},'
+                     .replace("'", '"'))
         print(f"{spec.area}: ({x}, {y})")
     lines.extend(["};", ""])
     MANIFEST.write_text("\n".join(lines), encoding="utf-8")
