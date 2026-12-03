@@ -6623,11 +6623,13 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     }
     const exitWorld = exitImage ? this.campaignImagePointToWorldFor(current, exitImage.x, exitImage.y) : null;
     if (!exitImage || !exitWorld) return;
-    // The middle of the next map's opposite rim edge is what meets this map's
-    // floor: the two walkable diamonds line up edge to edge, and their black
-    // corners fall under the other's grass instead of into view.
     const targetWalkable = assets.layout.walkable;
-    const entryImage = this.campaignSeamEdgeImage(targetWalkable, { x: -direction.x, y: -direction.y });
+    // A bridge seam crosses the water well past this map's floor edge, so it
+    // still joins at the next map's rim corner: packing its whole edge there
+    // would pull its ground and trees up over the town behind the bridge.
+    const entryImage = bridge
+      ? this.campaignSeamRimImage(targetWalkable, bridge.direction)
+      : this.campaignSeamEdgeImage(targetWalkable, { x: -direction.x, y: -direction.y });
     const entryWorld = this.campaignImagePointToWorldFor(target, entryImage.x, entryImage.y);
     if (!entryWorld) return;
     this.campaignWorldOffsets.set(target.slug, { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y });
@@ -6640,6 +6642,31 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     this.campaignCutSeamGate(current, exitImage);
     this.campaignCutSeamGate(target, entryImage);
     this.draw();
+  }
+  /**
+   * The rim corner of a walkable diamond that faces back down a direction, in
+   * map pixels. A bridge seam is the one join that meets the next map at a
+   * corner: the deck crosses water past the floor's edge, so its far end is
+   * where the next map starts, not the floor's own rim middle.
+   */
+  private campaignSeamRimImage(
+    walkable: CampaignWorldDiamond,
+    direction: { x: number; y: number },
+  ): { x: number; y: number } {
+    let best = { x: walkable.x + walkable.halfWidth * 0.995, y: walkable.y };
+    let bestScore = Number.NEGATIVE_INFINITY;
+    for (const rim of [
+      { x: walkable.halfWidth * 0.995, y: 0 },
+      { x: -walkable.halfWidth * 0.995, y: 0 },
+      { x: 0, y: walkable.halfHeight * 0.995 },
+      { x: 0, y: -walkable.halfHeight * 0.995 },
+    ]) {
+      const score = -(rim.x * direction.x + rim.y * direction.y);
+      if (score <= bestScore) continue;
+      bestScore = score;
+      best = { x: walkable.x + rim.x, y: walkable.y + rim.y };
+    }
+    return best;
   }
   /**
    * The middle of the walkable diamond's edge facing a direction, in map

@@ -80,10 +80,11 @@ const LEGS: ReadonlyArray<[string, CampaignAreaLink, string, CampaignAreaLink]> 
   pair("Rogue Encampment", "Blood Moor", "walk", "Town exit bridge", { main: true }),
   pair("Blood Moor", "Cold Plains", "walk", "The trail east", { main: true }),
   pair("Cold Plains", "Stony Field", "walk", "The road past the stones", { main: true }),
-  // The original route dives through the Underground Passage and comes out in
-  // the Dark Wood; the passage itself has no map here, so it is one cave mouth.
-  pair("Stony Field", "Dark Wood", "interact", "Cave through the Underground Passage", {
-    main: true, back: "Cave back through the Underground Passage", via: "Underground Passage",
+  // The original route dives through the Underground Passage; the passage
+  // itself has no map here, so the fields are joined by the road instead, and
+  // its trees are cut open along the way on the hero walks.
+  pair("Stony Field", "Dark Wood", "walk", "The path from the stones into the wood", {
+    main: true, back: "The path back to the stones", via: "Underground Passage",
   }),
   pair("Dark Wood", "Black Marsh", "walk", "The marsh road", { main: true }),
   pair("Black Marsh", "Tamoe Highland", "walk", "The highland path", { main: true }),
