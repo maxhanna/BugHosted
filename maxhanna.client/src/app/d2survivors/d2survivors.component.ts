@@ -6462,6 +6462,10 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     }
     if (!entryWorld) return;
     this.campaignWorldOffsets.set(target.slug, { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y });
+    // Keep the town side in the placed set too. Once the hero is standing in
+    // the moor, this is what lets the bridge and its water stay painted behind
+    // him instead of leaving a hard black edge at the seam.
+    if (bridge) this.campaignWorldOffsets.set(current.slug, { x: 0, y: 0 });
     this.draw();
   }
   /** Where a map's own edge sits along a direction from its middle. */
@@ -7091,6 +7095,10 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
     const backward = this.campaignWalkSeamBack();
     const currentEntry = this.currentWorldEntry();
     const targetEntry = walk ? D2_WORLDS_BY_AREA[walk.to] : undefined;
+    // The map may have finished loading after the last frame's seam pass. Lay
+    // it down now so a step onto the bridge is recognized as shared ground,
+    // before the transition decides whether to recentre the hero.
+    if (walk === forward) this.placeCampaignSeams();
     const targetPlaced = !!targetEntry && this.campaignWorldOffsets.has(targetEntry.slug);
     const currentPlaced = !!currentEntry && this.campaignWorldOffsets.has(currentEntry.slug);
     // Walking on into ground already placed, or back out of it, crosses at the
@@ -7125,7 +7133,9 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
       this.campaignSeamGraceUntil = performance.now() + 750;
       this.switchCampaignWorld(false);
       this.campaignWorldPendingCentre = false;
-      this.placePlayerOnSeamEdge(seam);
+      // Keep the exact shared world point: both maps are laid against the same
+      // seam, so stepping onto the next one is a walk, not a teleport to a rim.
+      this.settlePlayerOutOfScenery();
       this.resetAreaGarrison();
       this.clearClickMoveCommands();
       this.lastAttackedTarget = null;
@@ -24434,7 +24444,10 @@ private campaignWorldCentre(): { x: number; y: number } | null {
     return walkable ? this.campaignImagePointToWorld(walkable.x, walkable.y) : null;
   }
 private campaignImagePointToWorld(imageX: number, imageY: number): { x: number; y: number } | null {
-    return this.campaignImagePointToWorldAt(imageX, imageY, this.campaignWorldOffset());
+    const entry = this.currentWorldEntry();
+    return entry
+      ? this.campaignImagePointToWorldAt(entry, imageX, imageY, this.campaignWorldOffset())
+      : null;
   }
   /** An area's own map pixels as they stand in the act's shared ground. */
   private campaignImagePointToWorldFor(
@@ -24442,15 +24455,14 @@ private campaignImagePointToWorld(imageX: number, imageY: number): { x: number; 
     imageX: number,
     imageY: number,
   ): { x: number; y: number } | null {
-    return this.campaignImagePointToWorldAt(imageX, imageY, this.campaignWorldOffset(entry.slug));
+    return this.campaignImagePointToWorldAt(entry, imageX, imageY, this.campaignWorldOffset(entry.slug));
   }
   private campaignImagePointToWorldAt(
+    entry: D2WorldEntry,
     imageX: number,
     imageY: number,
     shift: { x: number; y: number } | undefined,
   ): { x: number; y: number } | null {
-    const entry = this.currentWorldEntry();
-    if (!entry) return null;
     const imageToWorld = CAMPAIGN_TILE_WORLD_SIZE / CAMPAIGN_WORLD_TILE_WIDTH;
     const offsetX = imageX - entry.imageWidth / 2;
     const offsetY = imageY - entry.imageHeight / 2;
@@ -43486,12 +43498,12 @@ const SOCKET_HOLE_LAYOUTS: D2SocketHole[][] = [
     { left: 34, top: 65 }, { left: 66, top: 65 },
   ],
   [
-    { left: 34, top: 33 }, { left: 66, top: 33 }, { left: 50, top: 50 },
-    { left: 34, top: 67 }, { left: 66, top: 67 },
+    { left: 34, top: 26 }, { left: 66, top: 26 }, { left: 50, top: 50 },
+    { left: 34, top: 74 }, { left: 66, top: 74 },
   ],
   [
-    { left: 32, top: 33 }, { left: 50, top: 33 }, { left: 68, top: 33 },
-    { left: 32, top: 67 }, { left: 50, top: 67 }, { left: 68, top: 67 },
+    { left: 24, top: 33 }, { left: 50, top: 33 }, { left: 76, top: 33 },
+    { left: 24, top: 67 }, { left: 50, top: 67 }, { left: 76, top: 67 },
   ],
 ];
 const SOCKET_HOLE_COLUMN_LAYOUTS: D2SocketHole[][] = [

@@ -3127,6 +3127,13 @@
   background: radial-gradient(ellipse at 50% 38%,
     #000 0%, #05060a 58%, #4a4c56 88%, #16171d 95%, transparent 98%);
 }
+/* A carried item's sockets share its cell: shrink the fixed hole just enough
+   that neighbouring holes keep a gap and the outer holes stay inside the art. */
+.d2s-inv-slot .d2s-socket-hole {
+  width: min(var(--d2s-socket-width, 24px), 22%);
+  height: auto;
+  aspect-ratio: 1;
+}
 .d2s-socket-hole-art {
   position: absolute;
   inset: 0;

@@ -4403,6 +4403,88 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.zoneTitle?.name).toBe("Cold Plains");
   });
 
+  it("steps across the town bridge onto placed ground without recentring", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    const coop = component as any;
+    // The moor is already laid beside the town's bridge, so this is a walk over
+    // shared ground rather than a door into a fresh map.
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 320, y: -160 });
+    const switchWorld = spyOn(coop, "switchCampaignWorld");
+    const settle = spyOn(coop, "settlePlayerOnCampaignWorld");
+    const scenery = spyOn(coop, "settlePlayerOutOfScenery");
+    const move = spyOn(coop, "movePlayerToWorld");
+    spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "clearClickMoveCommands");
+    spyOn(coop, "announceZoneEntry");
+    spyOn(coop, "speakHeroVoice");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+
+    expect(coop.crossCampaignSeam(0, -1)).toBeTrue();
+
+    expect(component.currentArea.name).toBe("Blood Moor");
+    // The map is switched without centring the hero or moving him to a rim:
+    // the shared world point is already on the next map's floor.
+    expect(switchWorld).toHaveBeenCalledWith(false);
+    expect(settle).not.toHaveBeenCalled();
+    expect(scenery).toHaveBeenCalled();
+    expect(move).not.toHaveBeenCalled();
+    expect(coop.campaignWorldPendingCentre).toBeFalse();
+    // The placed neighbour and its offset survive the crossing.
+    expect(coop.campaignWorldOffsets.has("a1-blood-moor")).toBeTrue();
+  });
+
+  it("draws the town bridge and Blood Moor ground in the same pass", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    const coop = component as any;
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    coop.arenaRef = { nativeElement: canvas } as any;
+    const townGround = { complete: true, naturalWidth: 5440, naturalHeight: 2976 } as any;
+    const moorGround = { complete: true, naturalWidth: 5440, naturalHeight: 2976 } as any;
+    const walkable = { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 };
+    coop.campaignWorlds.set("a1-rogue-encampment", {
+      ground: townGround,
+      collision: { width: 1, height: 1, blocked: new Uint8Array(1) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976,
+        instances: [], walkable, spawn: { x: 1200, y: 900 },
+      },
+    });
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: moorGround,
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976,
+        instances: [], walkable,
+      },
+    });
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 320, y: -160 });
+    const ground = spyOn(coop, "drawCampaignWorldGround");
+    const bridge = spyOn(coop, "drawCampaignBridgeTarget");
+
+    component.draw();
+
+    // The town's own floor is painted, then the moor over the far side of its
+    // bridge deck, with no load or recentred map between them.
+    expect(ground.calls.allArgs().some((args) => args[1] === townGround)).toBeTrue();
+    const moorDraw = bridge.calls.mostRecent();
+    expect(moorDraw).toBeTruthy();
+    const args = moorDraw.args as any[];
+    expect(args[1]).toBe(moorGround);
+    expect(args[3].slug).toBe("a1-rogue-encampment");
+    expect(args[4].start).toEqual({ x: 5736, y: 2920 });
+    expect(args[4].end).toEqual({ x: 6396, y: 3176 });
+  });
+
   it("lets the hero walk back the way they came", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";
@@ -4424,6 +4506,48 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(crossed).toBeTrue();
     expect(component.currentArea.name).toBe("Blood Moor");
     expect(component.zoneTitle?.name).toBe("Blood Moor");
+  });
+
+  it("walks back into town over placed ground without loading or recentring", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    expect(component.currentArea.name).toBe("Blood Moor");
+    const coop = component as any;
+    // The hero walked in from the town to the north; both maps are already laid
+    // together, so the southern rim is the town and the way back is a walk.
+    coop.campaignSeamEntry = { x: 0, y: -1 };
+    coop.campaignSeamGraceUntil = 0;
+    coop.campaignWorldOffsets.set("a1-rogue-encampment", { x: -320, y: 160 });
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 320, y: -160 });
+    const switchWorld = spyOn(coop, "switchCampaignWorld");
+    const settle = spyOn(coop, "settlePlayerOnCampaignWorld");
+    const scenery = spyOn(coop, "settlePlayerOutOfScenery");
+    const move = spyOn(coop, "movePlayerToWorld");
+    spyOn(coop, "travelToTown");
+    spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "clearClickMoveCommands");
+    spyOn(coop, "announceZoneEntry");
+    spyOn(coop, "speakHeroVoice");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+
+    expect(coop.crossCampaignSeam(0, 1)).toBeTrue();
+
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect(component.currentArea.safe).toBeTrue();
+    // No waypoint or load: the shared ground is switched in place and the hero
+    // is stepped onto its seam.
+    expect(switchWorld).toHaveBeenCalledWith(false);
+    expect(settle).not.toHaveBeenCalled();
+    expect(scenery).toHaveBeenCalled();
+    expect(move).not.toHaveBeenCalled();
+    expect(coop.travelToTown).not.toHaveBeenCalled();
+    expect(coop.campaignWorldPendingCentre).toBeFalse();
+    expect(coop.campaignWorldOffsets.has("a1-rogue-encampment")).toBeTrue();
+    expect(coop.campaignWorldOffsets.has("a1-blood-moor")).toBeTrue();
   });
 
   it("walks out of the town's own rim onto the field whatever way that rim points", () => {
@@ -7380,6 +7504,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         expect(Object.keys(hole).sort()).toEqual(["left", "top"]);
       }
       expect(new Set(holes.map((hole) => `${hole.left},${hole.top}`)).size).toBe(sockets);
+      // The CSS hole is 22% of the item's width; keeping every pair of centres
+      // at least 24% apart leaves a visible gap instead of touching rings.
+      for (const a of holes) {
+        for (const b of holes) {
+          if (a === b) continue;
+          expect(Math.hypot(a.left - b.left, a.top - b.top)).toBeGreaterThanOrEqual(26);
+        }
+      }
     }
   });
 
