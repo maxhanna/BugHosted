@@ -258,11 +258,11 @@ const AREA_GARRISON_CHAMPION_CHANCE = 0.18;
 const AREA_GUARD_STEP_X = 0.7548776662466927;
 const AREA_GUARD_STEP_Y = 0.5698402909980532;
 /**
- * A town's gate opens on ground already laid beside it. If that map is still
- * coming in, the hero waits on the rim this long before the old load fallback
- * takes him instead.
+ * The fewest maps of an act's walk chain fetched ahead: every map joined to
+ * the hero's by walk legs, so both sides of the ground around him are already
+ * painted when he steps onto it and an act is walked as one field.
  */
-const CAMPAIGN_SEAM_HOLD_MS = 1200;
+const CAMPAIGN_WALK_PREBAKE_MAPS = 4;
 /** A monster notices the hero within a share of the floor, never the whole map. */
 const MONSTER_SIGHT_SHARE = 0.36;
 const MONSTER_SIGHT_MINIMUM = 140;
@@ -4721,8 +4721,10 @@ private pendingSeamEntry: { x: number; y: number } | null = null;
   private campaignSeamEntry: { x: number; y: number } | null = null;
   /** No second crossing until the hero has taken a step away from the rim. */
   private campaignSeamGraceUntil = 0;
-  /** When the far map of a rim was first found still coming in. */
-  private campaignSeamHoldStart = 0;
+  /** The maps of this act already fetched, to be walked between without a load. */
+  private campaignPrebakeSlugs = new Set<string>();
+  /** The area whose walk chain is baked around the hero. */
+  private campaignPrebakeArea = "";
   /** The last post handed to the warband standing past a town's gate. */
   private seamGuardStep = 0;
   private heroVoiceAudio: HTMLAudioElement | null = null;
@@ -5216,6 +5218,17 @@ private settleWaypointApproach(): void {
     // Talking to a town's healer closes every wound and fills the pool.
     this.playerHp = this.effectivePlayerMaxHp;
     this.playerMana = this.effectivePlayerMaxMana;
+    this.healPlayerSummons();
+  }
+  /**
+   * Her care reaches the hero's servants: every summon he owns that still
+   * stands comes back to full health, while the monsters around him do not.
+   */
+  private healPlayerSummons(): void {
+    for (const summon of this.enemies) {
+      if (!summon.summonType || summon.hp <= 0) continue;
+      summon.hp = Math.max(1, summon.maxHp);
+    }
   }
   closeHealerDialog(): void {
     this.healerDialogOpen = false;
@@ -5873,6 +5886,9 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       this.pendingCampaignAreaIndex = null;
       return;
     }
+    // Both sides of the act's walk are baked ahead, so a crossing is always a
+    // step over ground already painted, never a load that drops the hero in.
+    this.prebakeCampaignWalkChain();
     // The walk seam's own next area is warmed first, so crossing the bridge
     // never opens a load: its map is already painted on the far side.
     const seam = this.campaignWalkSeamForward();
@@ -6565,6 +6581,48 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const perpendicular = Math.abs((imageX - bridge.start.x) * alongY - (imageY - bridge.start.y) * alongX) / length;
     return perpendicular <= 56;
   }
+  /**
+   * The maps an act's walk legs join are one field, so the maps around the
+   * hero are fetched while he is still on this one: both sides of every seam
+   * he can reach are baked ahead, and the crossing that follows is a step over
+   * ground already painted. Every walk leg of every act is paved this way, so
+   * an act can be walked end to end as one static field, without a load.
+   */
+  private prebakeCampaignWalkChain(): void {
+    if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
+    if (this.campaignPrebakeArea === (this.currentArea?.name ?? "") && this.campaignPrebakeSlugs.size) return;
+    this.campaignPrebakeArea = this.currentArea?.name ?? "";
+    const slugs = new Set<string>();
+    const current = this.currentWorldEntry();
+    if (current) slugs.add(current.slug);
+    const seen = new Set<string>([this.campaignPrebakeArea]);
+    // Every area of the act joined by walk legs is baked, so the whole act can
+    // be walked through, and the few nearest stay warm at the very least.
+    const cap = Math.max(CAMPAIGN_WALK_PREBAKE_MAPS, this.currentActDetails.areas?.length ?? 0);
+    let frontier = [this.campaignPrebakeArea];
+    while (frontier.length && seen.size < cap) {
+      const next: string[] = [];
+      for (const name of frontier) {
+        const forward = campaignMainNext(name);
+        const back = campaignWalkBack(name);
+        for (const link of [forward, back]) {
+          if (!link || link.method !== "walk" || seen.has(link.to)) continue;
+          seen.add(link.to);
+          next.push(link.to);
+        }
+      }
+      frontier = next;
+    }
+    const entries: D2WorldEntry[] = [];
+    for (const name of seen) {
+      const entry = D2_WORLDS_BY_AREA[name];
+      if (!entry) continue;
+      slugs.add(entry.slug);
+      entries.push(entry);
+    }
+    this.campaignPrebakeSlugs = slugs;
+    for (const entry of entries) this.ensureCampaignWorld(entry);
+  }
   private warmCampaignSeamForward(): void {
     const link = this.campaignWalkSeamForward();
     if (link) this.warmCampaignSeam(link.to);
@@ -7156,21 +7214,21 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
     // before the transition decides whether to recentre the hero.
     if (walk === this.campaignWalkSeamForward()) this.placeCampaignSeams();
     const targetPlaced = !!targetEntry && this.campaignWorldOffsets.has(targetEntry.slug);
-    // A town's gate opens on ground already laid beside it, so walking out of
-    // town is a step over shared ground and never a load: while that map is
-    // still coming in, hold the hero on the rim instead of dropping him in
-    // blind. Any other walk still falls back to the old load once the hold is
-    // spent or the map is known to be missing.
-    if (!targetPlaced && this.currentArea?.safe && targetEntry
-      && !this.campaignWorldFailures.has(targetEntry.slug)) {
-      if (!this.campaignSeamHoldStart) this.campaignSeamHoldStart = performance.now();
-      this.warmCampaignSeam(walk.to);
-      if (performance.now() - this.campaignSeamHoldStart < CAMPAIGN_SEAM_HOLD_MS) return false;
+    // A walk leg lays both maps into the one field, so the far map is fetched
+    // long before the hero reaches the rim. Should it still be coming in, he
+    // waits on the rim for it and the step becomes shared ground: a walk never
+    // falls back to the old load, because a load drops him in at another point.
+    if (!targetPlaced && targetEntry) {
+      if (!this.campaignWorldFailures.has(targetEntry.slug)
+        && this.campaignPrebakeSlugs.has(targetEntry.slug)) {
+        this.warmCampaignSeam(walk.to);
+        return false;
+      }
+      return this.transitionCampaignArea(target, { x: stepX, y: stepY }, false);
     }
-    this.campaignSeamHoldStart = 0;
     // Placed ground is shared ground: both maps are drawn together, so the hero
     // keeps the exact point he stands on and the warband already in sight.
-    return this.transitionCampaignArea(target, { x: stepX, y: stepY }, targetPlaced);
+    return this.transitionCampaignArea(target, { x: stepX, y: stepY }, true);
   }
   /**
    * Move the hero to another area of the act. A walk seam remembers the
@@ -7198,8 +7256,9 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
       this.switchCampaignWorld(false);
       this.campaignWorldPendingCentre = false;
       // Keep the exact shared world point: both maps are laid against the same
-      // seam, so stepping onto the next one is a walk, not a teleport to a rim.
-      this.settlePlayerOutOfScenery();
+      // seam, so stepping onto the next one is a walk, not a teleport to a rim,
+      // and the step past it must not push the hero off the ground he chose.
+      this.prebakeCampaignWalkChain();
       // The warband stands on the shared ground already, so a seam is walked
       // through and not reloaded: clearing it would empty the field past the
       // gate until the hero was standing on it, which is what made the moor
@@ -7264,7 +7323,11 @@ private wantedWorldSlugs(): string[] {
     const slugs: string[] = [];
     const current = this.currentWorldEntry();
     if (current) slugs.push(current.slug);
-    for (const slug of [...this.campaignSeamNeighbourSlugs(), ...this.campaignWorldOffsets.keys()]) {
+    for (const slug of [
+      ...this.campaignSeamNeighbourSlugs(),
+      ...this.campaignWorldOffsets.keys(),
+      ...this.campaignPrebakeSlugs,
+    ]) {
       if (!slugs.includes(slug)) slugs.push(slug);
     }
     return slugs;
@@ -7274,6 +7337,8 @@ private releaseCampaignWorldsExcept(slug?: string | readonly string[]): void {
     for (const [key, assets] of [...this.campaignWorlds]) {
       if (keep.has(key)) continue;
       this.campaignWorlds.delete(key);
+      // A map whose load was dropped must be fetchable again later.
+      this.campaignWorldLoads.delete(key);
       this.disposeCampaignWorldAssets(assets);
     }
   }
@@ -24766,12 +24831,30 @@ private ensurePlayerInsideCampaignWorld(): void {
       this.settlePlayerOutOfScenery();
       return;
     }
-    if (this.outsideCampaignWorld(current.x, current.y)) {
+    // Standing on the floor of any map of the field is shared ground: the hero
+    // is not falling out of the world, so he is never pulled to the middle.
+    if (this.outsideCampaignWorld(current.x, current.y)
+      && !this.onPlacedCampaignFloor(current.x, current.y)) {
       this.centerPlayerOnCampaignWorld();
       this.settlePlayerOutOfScenery();
       return;
     }
     this.settlePlayerOutOfScenery();
+  }
+  /** True while a point stands on the placed floor of any map of the field. */
+  private onPlacedCampaignFloor(worldX: number, worldY: number): boolean {
+    for (const area of this.currentActDetails.areas ?? []) {
+      const entry = D2_WORLDS_BY_AREA[area.name];
+      const shift = entry ? this.campaignWorldOffsets.get(entry.slug) : undefined;
+      const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
+      if (!entry || !shift || !walkable) continue;
+      const image = this.campaignWorldPointToImageFor(entry, worldX - shift.x, worldY - shift.y);
+      if (!image) continue;
+      if (Math.abs(image.x - walkable.x) / Math.max(1, walkable.halfWidth)
+        + Math.abs(image.y - walkable.y) / Math.max(1, walkable.halfHeight) > 1) continue;
+      return true;
+    }
+    return false;
   }
 private settlePlayerOutOfScenery(): void {
     const context = this.campaignWorldCollisionContext();
@@ -36226,7 +36309,7 @@ private areaGuardPoint(): { x: number; y: number } {
     const limit = Math.max(MONSTER_AGGRO_RADIUS + 96, Math.min(this.arenaW, this.arenaH) * 0.7);
     for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.enemies[index];
-      if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy
+      if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy || enemy.seamArea
         || enemy.kind === "boss" || enemy.campaignBoss || enemy.miniBoss) continue;
       if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= limit) continue;
       this.enemies.splice(index, 1);
@@ -36248,7 +36331,9 @@ private areaGuardPoint(): { x: number; y: number } {
 private populateAreaGarrison(): void {
     if (this.currentArea?.safe) return;
     const population = this.areaMonsterPopulation();
-    let standing = this.enemies.filter((enemy) => !enemy.summonType && !enemy.eggProxy && enemy.hp > 0).length;
+    let standing = this.enemies
+      .filter((enemy) => !enemy.summonType && !enemy.eggProxy && enemy.hp > 0 && !this.garrisonElsewhere(enemy))
+      .length;
     while (standing < population) {
       this.enemies.push(this.makeEnemy("normal", false, undefined, undefined, this.areaGuardPoint()));
       standing += 1;
@@ -36276,16 +36361,28 @@ private resetAreaGarrison(): void {
    * already standing there while the hero is still in town. Walking out is a
    * short step through them; nothing arrives late.
    */
-  private maintainSeamNeighbourGarrison(): void {
-    const link = this.campaignWalkSeamForward();
-    const target = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+  /**
+   * The warbands of the ground past every seam around this one. Both maps are
+   * drawn in the same pass, so the monsters either side of the walk are posted
+   * on their own floor and already stand there while the hero is still on this
+   * side: the seam is a short step through them, never a load on arrival.
+   */
+  private maintainSeamNeighbourGarrisons(): void {
+    for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
+      if (link) this.maintainSeamNeighbourGarrison(link);
+    }
+  }
+  private maintainSeamNeighbourGarrison(link: CampaignAreaLink): void {
+    const target = D2_WORLDS_BY_AREA[link.to];
     const placed = target ? this.campaignWorldOffsets.get(target.slug) : undefined;
     const walkable = target ? this.campaignWorlds.get(target.slug)?.layout?.walkable : undefined;
     if (!target || !placed || !walkable) return;
+    // A town holds no monsters, so its floor is never posted from here.
+    if (this.currentActDetails.areas?.find((entry) => entry.name === link.to)?.safe) return;
     const population = this.areaMonsterPopulation();
     let standing = 0;
     for (const enemy of this.enemies) {
-      if (enemy.summonType || enemy.eggProxy || enemy.hp <= 0) continue;
+      if (enemy.seamArea !== target.slug || enemy.hp <= 0) continue;
       standing += 1;
     }
     if (standing >= population) return;
@@ -36314,22 +36411,30 @@ private resetAreaGarrison(): void {
       if (Math.hypot(arena.x - this.playerX, arena.y - this.playerY) > standoff) continue;
       const screen = this.projectArenaPoint(arena.x, arena.y);
       if (this.campaignBlockedSamples(context, screen.x, screen.y) > 0) continue;
-      this.enemies.push(this.makeEnemy("normal", false, undefined, undefined, arena, false));
+      const guard = this.makeEnemy("normal", false, undefined, undefined, arena, false);
+      guard.seamArea = target.slug;
+      this.enemies.push(guard);
       standing += 1;
     }
   }
-  /** True while a point stands on the placed floor of the map past a town's gate. */
+  /** True while a point stands on the placed floor of a map past a seam. */
   private onSeamNeighbourGround(x: number, y: number): boolean {
-    const link = this.campaignWalkSeamForward();
-    const entry = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
-    const placed = entry ? this.campaignWorldOffsets.get(entry.slug) : undefined;
-    const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
-    if (!entry || !placed || !walkable) return false;
     const world = this.arenaToWorldPoint(x, y);
-    const image = this.campaignWorldPointToImageFor(entry, world.x - placed.x, world.y - placed.y);
-    if (!image) return false;
-    return Math.abs(image.x - walkable.x) / Math.max(1, walkable.halfWidth)
-      + Math.abs(image.y - walkable.y) / Math.max(1, walkable.halfHeight) <= 1;
+    for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
+      const entry = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+      const placed = entry ? this.campaignWorldOffsets.get(entry.slug) : undefined;
+      const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
+      if (!entry || !placed || !walkable) continue;
+      const image = this.campaignWorldPointToImageFor(entry, world.x - placed.x, world.y - placed.y);
+      if (!image) continue;
+      if (Math.abs(image.x - walkable.x) / Math.max(1, walkable.halfWidth)
+        + Math.abs(image.y - walkable.y) / Math.max(1, walkable.halfHeight) <= 1) return true;
+    }
+    return false;
+  }
+  /** A monster posted on another map's floor, not this area's own warband. */
+  private garrisonElsewhere(enemy: Enemy): boolean {
+    return !!enemy.seamArea && enemy.seamArea !== this.currentWorldEntry()?.slug;
   }
   spawnEnemies(dt: number): void {
     if (!this.coopIsHost && this.coopZone) return;
@@ -36337,7 +36442,7 @@ private resetAreaGarrison(): void {
       // A town keeps its own floor clear, but the ground past its gate is laid
       // beside it: its warband is posted in plain sight, so stepping out of the
       // gate walks into a field already in view instead of loading one.
-      this.maintainSeamNeighbourGarrison();
+      this.maintainSeamNeighbourGarrisons();
       return;
     }
     this.despawnDistantEnemies();
@@ -36348,7 +36453,8 @@ private resetAreaGarrison(): void {
     if (bossArea && !this.actBossSpawned
       && this.actTime >= (this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS)) {
       this.spawnAcc = 0;
-      const remainingMonsters = this.enemies.some((enemy) => !enemy.summonType && enemy.hp > 0);
+      const remainingMonsters = this.enemies.some((enemy) => !enemy.summonType && enemy.hp > 0
+        && !this.garrisonElsewhere(enemy));
       if (!act5MinionPhaseEnded || !remainingMonsters) {
         this.actBossSpawned = true;
         if (this.enemies.length >= 220) this.enemies.splice(0, this.enemies.length - 219);
@@ -36396,6 +36502,7 @@ private resetAreaGarrison(): void {
       let standing = 0;
       for (const enemy of this.enemies) {
         if (enemy.summonType || enemy.eggProxy || enemy.hp <= 0) continue;
+        if (this.garrisonElsewhere(enemy)) continue;
         if (enemy.kind === "boss" || enemy.campaignBoss || enemy.miniBoss) continue;
         standing += 1;
       }
@@ -36434,6 +36541,9 @@ private resetAreaGarrison(): void {
         this.areaGarrisonRefillInterval = null;
       }
     }
+    // The warband past the seam behind the hero stands too, so the ground he
+    // walked from is never empty when he looks or steps back across it.
+    this.maintainSeamNeighbourGarrisons();
     if (this.enemies.length > 220) this.enemies.length = 220;
   }
   openActPortal(): void {
@@ -43484,6 +43594,8 @@ nihlathakMinion?: boolean;
 frenzyRemaining?: number;
 customName?: string;
   campaignBoss?: boolean;
+  /** The map whose floor the monster was posted on, when it is not this area's. */
+  seamArea?: string;
 miniBoss?: boolean;
 lightningEnchanted?: boolean;
 nextLightningBoltAt?: number;

@@ -4003,6 +4003,29 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.playerMana).toBe(component.effectivePlayerMaxMana);
   });
 
+  it("has the healer patch up the hero's summons as well", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.playerX = 250;
+    component.playerY = 250;
+    component.enemies = [
+      { summonType: "skeleton", summonSkill: "Raise Skeleton", hp: 12, maxHp: 90 } as any,
+      { summonType: "golem", summonSkill: "Clay Golem", hp: 0, maxHp: 300 } as any,
+      { kind: "normal", species: "fallen", hp: 5, maxHp: 20 } as any,
+    ];
+    const coop = component as any;
+    spyOn(coop, "currentHealerPoint").and.returnValue({ x: 250, y: 290 });
+
+    coop.beginHealerApproach();
+
+    // Her care reaches the hero's servants, and only them: a summon that has
+    // already fallen stays dead and the monsters around him keep their wounds.
+    expect(component.enemies[0].hp).toBe(90);
+    expect(component.enemies[1].hp).toBe(0);
+    expect(component.enemies[2].hp).toBe(5);
+  });
+
   it("walks the hero over when the healer is clicked from across the town", () => {
     component.runActive = true;
     component.currentAct = 1;
@@ -4472,6 +4495,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const switchWorld = spyOn(coop, "switchCampaignWorld");
     const settle = spyOn(coop, "settlePlayerOnCampaignWorld");
     const scenery = spyOn(coop, "settlePlayerOutOfScenery");
+    spyOn(coop, "prebakeCampaignWalkChain");
     const move = spyOn(coop, "movePlayerToWorld");
     spyOn(coop, "resetAreaGarrison");
     spyOn(coop, "clearClickMoveCommands");
@@ -4487,7 +4511,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // the shared world point is already on the next map's floor.
     expect(switchWorld).toHaveBeenCalledWith(false);
     expect(settle).not.toHaveBeenCalled();
-    expect(scenery).toHaveBeenCalled();
+    // Not one step of the crossing pushes the hero off the ground he chose.
+    expect(scenery).not.toHaveBeenCalled();
     expect(move).not.toHaveBeenCalled();
     expect(coop.campaignWorldPendingCentre).toBeFalse();
     // The placed neighbour and its offset survive the crossing.
@@ -4581,6 +4606,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const switchWorld = spyOn(coop, "switchCampaignWorld");
     const settle = spyOn(coop, "settlePlayerOnCampaignWorld");
     const scenery = spyOn(coop, "settlePlayerOutOfScenery");
+    spyOn(coop, "prebakeCampaignWalkChain");
     const move = spyOn(coop, "movePlayerToWorld");
     spyOn(coop, "travelToTown");
     spyOn(coop, "resetAreaGarrison");
@@ -4598,7 +4624,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // is stepped onto its seam.
     expect(switchWorld).toHaveBeenCalledWith(false);
     expect(settle).not.toHaveBeenCalled();
-    expect(scenery).toHaveBeenCalled();
+    // Not one step of the crossing pushes the hero off the ground he chose.
+    expect(scenery).not.toHaveBeenCalled();
     expect(move).not.toHaveBeenCalled();
     expect(coop.travelToTown).not.toHaveBeenCalled();
     expect(coop.campaignWorldPendingCentre).toBeFalse();
@@ -4626,6 +4653,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "switchCampaignWorld");
     spyOn(coop, "settlePlayerOnCampaignWorld");
     spyOn(coop, "settlePlayerOutOfScenery");
+    spyOn(coop, "prebakeCampaignWalkChain");
     spyOn(coop, "draw");
     spyOn(coop, "persistRunProgress");
 
@@ -4648,6 +4676,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "draw");
     spyOn(coop, "persistRunProgress");
 
+    // The run bakes the ground past the gate before the hero reaches the rim.
+    coop.campaignPrebakeSlugs = new Set(["a1-rogue-encampment", "a1-blood-moor"]);
     // The town's gate opens on ground already laid beside it: while that map is
     // still coming in the hero waits on the rim instead of being dropped in.
     expect(coop.crossCampaignSeam(0, -1)).toBeFalse();
@@ -4685,6 +4715,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const settle = spyOn(coop, "settlePlayerOnCampaignWorld");
     const move = spyOn(coop, "movePlayerToWorld");
     spyOn(coop, "settlePlayerOutOfScenery");
+    spyOn(coop, "prebakeCampaignWalkChain");
     spyOn(coop, "clearClickMoveCommands");
     spyOn(coop, "announceZoneEntry");
     spyOn(coop, "speakHeroVoice");
@@ -4721,6 +4752,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "switchCampaignWorld");
     spyOn(coop, "settlePlayerOnCampaignWorld");
     spyOn(coop, "settlePlayerOutOfScenery");
+    spyOn(coop, "prebakeCampaignWalkChain");
     spyOn(coop, "clearClickMoveCommands");
     spyOn(coop, "announceZoneEntry");
     spyOn(coop, "speakHeroVoice");
@@ -4763,6 +4795,82 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.currentArea.safe).toBeTrue();
     expect(component.enemies.length).toBeGreaterThan(0);
     expect(coop.actBossSpawned).toBeFalse();
+  });
+
+  it("bakes the maps either side of the act's walk legs", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    const coop = component as any;
+    const load = spyOn(coop, "ensureCampaignWorld");
+
+    coop.prebakeCampaignWalkChain();
+
+    // Walk legs join an act's maps, so both sides of every walk leg the hero
+    // can reach are fetched while he is still on this side: nothing loads at a
+    // rim, and an act can be walked end to end as one field.
+    const slugs = load.calls.allArgs().map((args: any[]) => args[0].slug);
+    expect(slugs).toContain("a1-blood-moor");
+    expect(slugs).toContain("a1-cold-plains");
+    expect(coop.campaignPrebakeSlugs.has("a1-blood-moor")).toBeTrue();
+  });
+
+  it("never pulls the hero to the middle while he stands on a laid map", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    const coop = component as any;
+    const centre = spyOn(coop, "centerPlayerOnCampaignWorld");
+    spyOn(coop, "settlePlayerOutOfScenery");
+    spyOn(coop, "campaignWorldWalkable").and.returnValue({
+      x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360,
+    } as any);
+    spyOn(coop, "outsideCampaignWorld").and.returnValue(true);
+    const floor = spyOn(coop, "onPlacedCampaignFloor").and.returnValue(true);
+    coop.campaignSeamGraceUntil = 0;
+
+    coop.ensurePlayerInsideCampaignWorld();
+
+    // Halfway over a seam the hero's point is past his own map's diamond, but
+    // he is standing on the map laid beside it: a walk, not a fall out of the
+    // world, so the middle must not take him.
+    expect(centre).not.toHaveBeenCalled();
+
+    floor.and.returnValue(false);
+    coop.ensurePlayerInsideCampaignWorld();
+    expect(centre).toHaveBeenCalled();
+  });
+
+  it("posts the warband behind the hero as well as ahead", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    component.enemies = [];
+    const coop = component as any;
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: {} as any,
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976, instances: [],
+        walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+      },
+    });
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 900, y: 0 });
+    spyOn(coop, "campaignWorldCollisionContext").and.returnValue({} as any);
+    spyOn(coop, "campaignBlockedSamples").and.returnValue(0);
+    spyOn(coop, "outsideCampaignWorld").and.returnValue(true);
+    spyOn(coop, "worldToArenaPoint").and.returnValue({ x: component.playerX + 120, y: component.playerY });
+
+    coop.maintainSeamNeighbourGarrisons();
+
+    // Walking on into Cold Plains leaves the moor behind, and its warband is
+    // standing there: stepping back over the seam finds the field as he left it.
+    expect(component.enemies.some((enemy) => enemy.seamArea === "a1-blood-moor")).toBeTrue();
   });
 
   it("only lets the rim the hero walked in by lead back", () => {
@@ -4821,6 +4929,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "switchCampaignWorld");
     spyOn(coop, "settlePlayerOnCampaignWorld");
     spyOn(coop, "settlePlayerOutOfScenery");
+    spyOn(coop, "prebakeCampaignWalkChain");
     spyOn(coop, "draw");
     spyOn(coop, "persistRunProgress");
 
@@ -19504,6 +19613,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.itemDrops = [];
     const item = { id: "champion-drop", name: "Sash", rarity: "magic", slot: "belt", desc: "A sash." } as any;
     spyOn(component as any, "randomItem").and.returnValue(item);
+    // A kill also rolls the random potion, gold and utility drops. This spec is
+    // about the drop the kill hands over directly, so no roll may add one.
+    spyOn(Math, "random").and.returnValue(0.99);
 
     const champion = {
       kind: "champion",
