@@ -572,29 +572,6 @@
   outline: none;
 }
 .d2s-stock-cell.selected { box-shadow: inset 0 0 0 2px #e2c176; }
-.d2s-stock-buybar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 6px;
-  padding: 6px 8px;
-  border: 1px solid #4a4433;
-  background: linear-gradient(#141416, #0a0a0c);
-}
-.d2s-stock-buybar > div { display: grid; min-width: 0; gap: 2px; }
-.d2s-stock-buybar strong { overflow: hidden; color: #e8d6a9; text-overflow: ellipsis; white-space: nowrap; font: 12px Georgia, serif; }
-.d2s-stock-buybar small { overflow: hidden; color: #9a8d74; text-overflow: ellipsis; white-space: nowrap; font: 9px Georgia, serif; }
-.d2s-stock-buybar > button {
-  padding: 6px 10px;
-  color: #f0d7a2;
-  border: 1px solid #80643c;
-  background: linear-gradient(#49351e, #1c140f);
-  cursor: pointer;
-  font: 10px ui-monospace, monospace;
-  white-space: nowrap;
-}
-.d2s-stock-buybar > button:disabled { opacity: .45; cursor: not-allowed; }
 .d2s-stock-hint { margin: 6px 0 0; color: #8c8168; font: 9px Georgia, serif; }
 .d2s-shop-quest-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 2px; }
 .d2s-quest-tool { display: grid; justify-items: center; gap: 2px; padding: 8px 6px; color: #f0d7a2; border: 1px solid #80643c; background: linear-gradient(#49351e, #1c140f); cursor: pointer; }
@@ -930,19 +907,38 @@
   box-shadow: inset 0 0 0 2px #100d0c, 0 3px 8px #000;
 }
 .d2s-class-gem {
+  position: relative;
   display: inline-grid;
   flex: 0 0 27px;
   width: 27px;
   height: 27px;
   place-items: center;
+  overflow: hidden;
   transform: rotate(45deg);
   border: 1px solid #c1a26b;
   background: radial-gradient(circle, #cf8a3d, #6c281c 65%, #151114);
   box-shadow: 0 0 8px #b94c2680, inset 0 0 0 3px #160f0d;
 }
-.d2s-class-gem::after { content: attr(data-initial); transform: rotate(-45deg); color: #f4d99e; font: 12px Georgia, serif; }
+/* The class's own portrait fills the diamond, turned back upright. */
+.d2s-class-gem .d2s-class-portrait {
+  position: absolute;
+  top: -22%;
+  left: -22%;
+  width: 144%;
+  height: 144%;
+  object-fit: cover;
+  transform: rotate(-45deg);
+  pointer-events: none;
+}
+.d2s-class-gem::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid #160f0d;
+  box-shadow: inset 0 0 5px #000;
+  pointer-events: none;
+}
 .d2s-class-gem.large { flex-basis: 36px; width: 36px; height: 36px; }
-.d2s-class-gem.large::after { font-size: 15px; }
 /* The class portrait already carries its own gold frame. */
 .d2s-hero-plaque-portrait {
   display: block;

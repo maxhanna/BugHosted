@@ -1841,6 +1841,81 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.playerGold).toBe(25);
   });
 
+  it("creates keys, arrows, bolts and Identify scrolls as real pack drops", () => {
+    const coop = component as any;
+
+    const key = coop.createUtilityItem("key");
+    expect(key.name).toBe("Key");
+    expect(key.slot).toBe("charm");
+    expect(key.art).toContain("invkey");
+    expect(component.itemTypeLabel(key)).toBe("Key");
+
+    const arrows = coop.createUtilityItem("arrows");
+    expect(arrows.name).toBe("Arrows");
+    expect(arrows.art).toContain("invqvr");
+    expect(component.itemTypeLabel(arrows)).toBe("Quiver");
+
+    const bolts = coop.createUtilityItem("bolts");
+    expect(bolts.name).toBe("Bolts");
+    expect(bolts.art).toContain("invcqv");
+    expect(component.itemTypeLabel(bolts)).toBe("Quiver");
+
+    const scroll = coop.createUtilityItem("identify");
+    expect(scroll.name).toBe("Scroll of Identify");
+    expect(scroll.slot).toBe("tome");
+    expect(scroll.art).toContain("invrsc");
+    expect(component.itemTypeLabel(scroll)).toBe("Scroll");
+  });
+
+  it("drops keys, quivers and Identify scrolls from monsters", () => {
+    const coop = component as any;
+    spyOn(Math, "random").and.returnValue(0);
+    component.itemDrops = [];
+
+    coop.maybeDropUtility({ kind: "champion", x: 200, y: 200 });
+
+    expect(component.itemDrops.map((drop) => drop.item.name))
+      .toEqual(["Key", "Arrows", "Bolts", "Scroll of Identify"]);
+  });
+
+  it("pulls Telekinesis goods to the hero's feet when the pack is full", () => {
+    spyOn(component as any, "persistRunProgress");
+    spyOn(component as any, "draw");
+    const coop = component as any;
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "sorceress";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.secondaryAttackSpell = "Telekinesis";
+    component.inventory = Array.from(
+      { length: component.inventoryColumns * component.inventoryRows },
+      (_, index) => ({
+        id: `full-${index}`, name: "Full Slot", rarity: "normal", slot: "charm",
+        width: 1, height: 1, desc: "",
+      } as any),
+    );
+    component.beltSlots = component.beltSlots.map(() => ({ kind: "health" as const }));
+    const keyDrop = {
+      x: 900, y: 250, item: coop.createUtilityItem("key"),
+      bob: 0, life: 30, pickupDelay: 0, notifiedFull: false,
+    } as any;
+    component.itemDrops = [keyDrop];
+    const tapped = { width: 10, height: 10, x: 300, y: 300, radius: 34, text: "Key", source: keyDrop };
+    spyOn(coop, "groundPickupAt").and.returnValue(tapped);
+    const cast = spyOn(coop, "tryAttackSlotSpell").and.returnValue(true);
+    const take = spyOn(coop, "collectGroundDrop");
+
+    expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeTrue();
+
+    // The pack is full, so the spell pulls the key in rather than refuse it.
+    expect(cast).toHaveBeenCalled();
+    expect(take).not.toHaveBeenCalled();
+    expect(component.itemDrops).toHaveSize(1);
+    expect(keyDrop.x).toBeLessThan(900);
+    expect(Math.hypot(keyDrop.x - component.playerX, keyDrop.y - component.playerY)).toBeLessThan(40);
+  });
+
   it("pulls a far pile of gold to the sorceress when Telekinesis is cast on it", () => {
     spyOn(component as any, "persistRunProgress");
     spyOn(component as any, "draw");
@@ -4076,6 +4151,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(component.beltSlots[bottom].kind).toBe("health");
     expect(component.inventory[0]?.potion).toBe("rejuvenation");
+  });
+
+  it("lifts the belt rows while a packed potion is dragged over them", () => {
+    component.runActive = true;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    const coop = component as any;
+    const potion = coop.createInventoryPotion("health");
+    component.inventory = [potion];
+    component.dragState = { source: "inventory", slotIndex: 0, item: potion };
+    const over = {
+      defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; },
+      dataTransfer: null,
+    } as any;
+
+    component.onBeltFrameDragOver(over);
+    expect(component.beltDragExpanded).toBeTrue();
+
+    component.onBeltFrameDragLeave({ currentTarget: null, relatedTarget: null } as any);
+    expect(component.beltDragExpanded).toBeFalse();
+
+    component.onBeltDragOver(0, { preventDefault() {} } as any);
+    expect(component.beltDragExpanded).toBeTrue();
+
+    component.onInventoryDragEnd();
+    expect(component.beltDragExpanded).toBeFalse();
   });
 
   it("takes a packed potion dragged onto a belt slot", () => {
@@ -31567,6 +31668,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.runActive = true;
     component.beltExpanded = false;
 
+    component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "~", code: "Backquote" }));
+    expect(component.beltExpanded).toBeTrue();
+
+    component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "`", code: "Backquote" }));
+    expect(component.beltExpanded).toBeFalse();
+
+    // The pack is open: the belt still expands and collapses from its key.
+    component.inventoryOpen = true;
     component.onGlobalAttackKey(new KeyboardEvent("keydown", { key: "~", code: "Backquote" }));
     expect(component.beltExpanded).toBeTrue();
 

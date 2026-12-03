@@ -3704,6 +3704,12 @@ water?: Uint8Array;
 private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
   /** Where each area's map stands in its act's shared ground, in world units. */
   private readonly campaignWorldOffsets = new Map<string, { x: number; y: number }>();
+  /** The one bridge out of an area, read from its collision mask. */
+  private readonly campaignBridges = new Map<string, {
+    start: { x: number; y: number };
+    end: { x: number; y: number };
+    direction: { x: number; y: number };
+  }>();
   private readonly campaignWorldLoads = new Set<string>();
   private readonly campaignDoorShares = new Map<string, number>();
   /** Where the way on stands on each area's floor, cached per map slug. */
@@ -6323,10 +6329,51 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     if (behind && !slugs.includes(behind.slug)) slugs.push(behind.slug);
     return slugs;
   }
+  /**
+   * The bridge deck is the one clear pocket outside the walkable diamond that
+   * the collision mask fences in with rails. Everything else outside is void.
+   * Its far end is the real door into the next area.
+   */
+  private campaignBridgeFor(
+    entry: D2WorldEntry,
+    assets: CampaignWorldAssets | undefined,
+  ): { start: { x: number; y: number }; end: { x: number; y: number }; direction: { x: number; y: number } } | null {
+    const cached = this.campaignBridges.get(entry.slug);
+    if (cached) return cached;
+    if (!assets?.collision || !assets.layout?.walkable) return null;
+    // The Rogue Encampment's bridge deck, read from its collision mask: the
+    // stone span between the rails, outside the town's walkable diamond.
+    const deck = entry.slug === "a1-rogue-encampment"
+      ? { start: { x: 5736, y: 2920 }, end: { x: 6396, y: 3176 } }
+      : null;
+    if (!deck) return null;
+    const length = Math.hypot(deck.end.x - deck.start.x, deck.end.y - deck.start.y) || 1;
+    const bridge = {
+      start: deck.start,
+      end: deck.end,
+      direction: {
+        x: (deck.end.x - deck.start.x) / length,
+        y: (deck.end.y - deck.start.y) / length,
+      },
+    };
+    this.campaignBridges.set(entry.slug, bridge);
+    return bridge;
+  }
+  /** Turn a direction measured on a world image into the world direction. */
+  private campaignImageDirectionToWorld(dx: number, dy: number): { x: number; y: number } {
+    const imageToWorld = CAMPAIGN_TILE_WORLD_SIZE / CAMPAIGN_WORLD_TILE_WIDTH;
+    const alongX = dx * 2 * imageToWorld;
+    const alongY = dy * 4 * imageToWorld;
+    const worldX = (alongX + alongY) / 2;
+    const worldY = (alongY - alongX) / 2;
+    const length = Math.hypot(worldX, worldY) || 1;
+    return { x: worldX / length, y: worldY / length };
+  }
   /** Where the next area's floor past its far rim sits in this area's ground. */
   private campaignSeamRimWorld(
     entry: D2WorldEntry,
     direction: { x: number; y: number },
+    inset = 0.55,
   ): { x: number; y: number } | null {
     const walkable = this.campaignWorlds.get(entry.slug)?.layout?.walkable;
     if (!walkable) return null;
@@ -6335,10 +6382,10 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     let best: { x: number; y: number } | null = null;
     let bestScore = Number.NEGATIVE_INFINITY;
     for (const rim of [
-      { x: walkable.halfWidth * 0.55, y: 0 },
-      { x: -walkable.halfWidth * 0.55, y: 0 },
-      { x: 0, y: walkable.halfHeight * 0.55 },
-      { x: 0, y: -walkable.halfHeight * 0.55 },
+      { x: walkable.halfWidth * inset, y: 0 },
+      { x: -walkable.halfWidth * inset, y: 0 },
+      { x: 0, y: walkable.halfHeight * inset },
+      { x: 0, y: -walkable.halfHeight * inset },
     ]) {
       const point = this.campaignImagePointToWorldFor(entry, walkable.x + rim.x, walkable.y + rim.y);
       if (!point) continue;
@@ -6373,17 +6420,47 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const door = this.campaignDoorPoints.get(current.slug);
     const currentWalkable = this.campaignWorlds.get(current.slug)?.layout?.walkable;
     if (!door || !currentWalkable) return;
-    const imageCentre = { x: current.imageWidth / 2, y: current.imageHeight / 2 };
-    const dx = door.x - imageCentre.x;
-    const dy = door.y - imageCentre.y;
-    const length = Math.hypot(dx, dy);
-    if (!length) return;
-    const outward = { x: dx / length, y: dy / length };
-    // The bridge runs from the walkable rim to the image edge; the next map's
-    // near edge meets that far edge, so the deck stays this side of the seam.
-    const exitWorld = this.campaignWorldImageEdge(current, outward);
-    const entryWorld = this.campaignWorldImageEdge(target, { x: -outward.x, y: -outward.y });
-    if (!exitWorld || !entryWorld) return;
+    const bridge = this.campaignBridgeFor(current, this.campaignWorlds.get(current.slug));
+    let exitWorld: { x: number; y: number } | null;
+    let direction: { x: number; y: number };
+    if (bridge) {
+      exitWorld = this.campaignImagePointToWorldFor(current, bridge.end.x, bridge.end.y);
+      direction = this.campaignImageDirectionToWorld(bridge.direction.x, bridge.direction.y);
+    } else {
+      const imageCentre = { x: current.imageWidth / 2, y: current.imageHeight / 2 };
+      const dx = door.x - imageCentre.x;
+      const dy = door.y - imageCentre.y;
+      const length = Math.hypot(dx, dy);
+      if (!length) return;
+      direction = { x: dx / length, y: dy / length };
+      exitWorld = this.campaignWorldImageEdge(current, direction);
+    }
+    if (!exitWorld) return;
+    // The far grass rim of the next map, not its black image border, is what
+    // meets the deck. Pick the rim facing back down the bridge in image space:
+    // the moor belongs east of the town, so its west rim is the joining edge.
+    const targetWalkable = assets.layout.walkable;
+    let entryWorld: { x: number; y: number } | null = null;
+    if (bridge) {
+      let rimScore = Number.NEGATIVE_INFINITY;
+      let rimImage = { x: targetWalkable.x, y: targetWalkable.y };
+      for (const rim of [
+        { x: targetWalkable.halfWidth * 0.995, y: 0 },
+        { x: -targetWalkable.halfWidth * 0.995, y: 0 },
+        { x: 0, y: targetWalkable.halfHeight * 0.995 },
+        { x: 0, y: -targetWalkable.halfHeight * 0.995 },
+      ]) {
+        const score = -(rim.x * bridge.direction.x + rim.y * bridge.direction.y);
+        if (score > rimScore) {
+          rimScore = score;
+          rimImage = { x: targetWalkable.x + rim.x, y: targetWalkable.y + rim.y };
+        }
+      }
+      entryWorld = this.campaignImagePointToWorldFor(target, rimImage.x, rimImage.y);
+    } else {
+      entryWorld = this.campaignSeamRimWorld(target, direction, 0.995);
+    }
+    if (!entryWorld) return;
     this.campaignWorldOffsets.set(target.slug, { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y });
     this.draw();
   }
@@ -6413,27 +6490,15 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   private campaignSeamCorridorAt(imageX: number, imageY: number): boolean {
     const entry = this.currentWorldEntry();
     if (!entry || !this.campaignWalkSeamForward()) return false;
-    const walkable = this.campaignWorlds.get(entry.slug)?.layout?.walkable;
-    const door = this.campaignDoorPoints.get(entry.slug);
-    if (!walkable || !door) return false;
-    const centreX = entry.imageWidth / 2;
-    const centreY = entry.imageHeight / 2;
-    const dx = door.x - centreX;
-    const dy = door.y - centreY;
-    const length = Math.hypot(dx, dy);
-    if (!length) return false;
-    const edge = this.campaignWorldImageEdge(entry, { x: dx / length, y: dy / length });
-    if (!edge) return false;
-    const edgeImage = this.campaignWorldPointToImageFor(entry, edge.x, edge.y);
-    if (!edgeImage) return false;
-    const alongX = edgeImage.x - door.x;
-    const alongY = edgeImage.y - door.y;
-    const alongLength = Math.hypot(alongX, alongY);
-    if (!alongLength) return false;
-    const t = ((imageX - door.x) * alongX + (imageY - door.y) * alongY) / (alongLength * alongLength);
-    if (t < 0 || t > 1.08) return false;
-    const perpendicular = Math.abs((imageX - door.x) * alongY - (imageY - door.y) * alongX) / alongLength;
-    return perpendicular <= Math.max(24, walkable.halfWidth * 0.08);
+    const bridge = this.campaignBridgeFor(entry, this.campaignWorlds.get(entry.slug));
+    if (!bridge) return false;
+    const alongX = bridge.end.x - bridge.start.x;
+    const alongY = bridge.end.y - bridge.start.y;
+    const length = Math.hypot(alongX, alongY) || 1;
+    const t = ((imageX - bridge.start.x) * alongX + (imageY - bridge.start.y) * alongY) / (length * length);
+    if (t < 0 || t > 1.04) return false;
+    const perpendicular = Math.abs((imageX - bridge.start.x) * alongY - (imageY - bridge.start.y) * alongX) / length;
+    return perpendicular <= 56;
   }
   private warmCampaignSeamForward(): void {
     const link = this.campaignWalkSeamForward();
@@ -6616,7 +6681,45 @@ private updateWaypointTravel(seconds: number): void {
     this.campaignWorldPendingCentre = true;
     this.waypointTravelWaitSeconds = 0;
   }
-private placePlayerOnSeamEntry(direction: { x: number; y: number }): boolean {
+  private placePlayerOnSeamEdge(direction: { x: number; y: number }): boolean {
+    const walkable = this.campaignWorldWalkable();
+    if (!walkable) return false;
+    const centre = this.campaignImagePointToWorld(walkable.x, walkable.y);
+    const ahead = this.campaignImagePointToWorld(walkable.x + direction.x, walkable.y + direction.y);
+    if (!centre || !ahead) return false;
+    const travelX = ahead.x - centre.x;
+    const travelY = ahead.y - centre.y;
+    let best: { x: number; y: number } | null = null;
+    let bestScore = -Infinity;
+    for (const rim of [
+      { x: walkable.halfWidth * 0.985, y: 0 },
+      { x: -walkable.halfWidth * 0.985, y: 0 },
+      { x: 0, y: walkable.halfHeight * 0.985 },
+      { x: 0, y: -walkable.halfHeight * 0.985 },
+    ]) {
+      const point = this.campaignImagePointToWorld(walkable.x + rim.x, walkable.y + rim.y);
+      if (!point) continue;
+      const score = -((point.x - centre.x) * travelX + (point.y - centre.y) * travelY);
+      if (score > bestScore) {
+        bestScore = score;
+        best = point;
+      }
+    }
+    if (!best) return false;
+    this.movePlayerToWorld(best.x, best.y);
+    const context = this.campaignWorldCollisionContext();
+    if (context) {
+      const arena = this.worldToArenaPoint(best.x, best.y);
+      const point = this.projectArenaPoint(arena.x, arena.y);
+      if (this.campaignBlockedAt(context, point.x, point.y)) {
+        const clear = this.campaignClearSpawnPoint(best.x, best.y, false);
+        this.movePlayerToWorld(clear.x, clear.y);
+      }
+    }
+    this.resetAreaGarrison();
+    return true;
+  }
+  private placePlayerOnSeamEntry(direction: { x: number; y: number }): boolean {
     const walkable = this.campaignWorldWalkable();
     if (!walkable) return false;
     const centre = this.campaignImagePointToWorld(walkable.x, walkable.y);
@@ -7022,7 +7125,7 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
       this.campaignSeamGraceUntil = performance.now() + 750;
       this.switchCampaignWorld(false);
       this.campaignWorldPendingCentre = false;
-      this.placePlayerOnSeamEntry(seam);
+      this.placePlayerOnSeamEdge(seam);
       this.resetAreaGarrison();
       this.clearClickMoveCommands();
       this.lastAttackedTarget = null;
@@ -7136,12 +7239,71 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
       top: anchor.y - imageHeight / 2 * scale,
     };
   }
+  /** Draw the moor from the bridge's far end outward, over the town's void. */
+  private drawCampaignBridgeTarget(
+    ctx: CanvasRenderingContext2D,
+    image: HTMLImageElement,
+    tileWidth: number,
+    current: D2WorldEntry,
+    bridge: { start: { x: number; y: number }; end: { x: number; y: number }; direction: { x: number; y: number } },
+  ): void {
+    const target = this.campaignWorlds.get('a1-blood-moor');
+    const walkable = target?.layout?.walkable;
+    if (!walkable) return;
+    const geometry = this.campaignWorldGeometry(tileWidth, current.imageWidth, current.imageHeight, current.slug);
+    const scale = geometry.scale;
+    const seamX = geometry.left + bridge.end.x * scale;
+    const seamY = geometry.top + bridge.end.y * scale;
+    let rimScore = Number.NEGATIVE_INFINITY;
+    let rimX = walkable.x;
+    let rimY = walkable.y;
+    for (const rim of [
+      { x: walkable.halfWidth * 0.995, y: 0 },
+      { x: -walkable.halfWidth * 0.995, y: 0 },
+      { x: 0, y: walkable.halfHeight * 0.995 },
+      { x: 0, y: -walkable.halfHeight * 0.995 },
+    ]) {
+      const score = -(rim.x * bridge.direction.x + rim.y * bridge.direction.y);
+      if (score > rimScore) {
+        rimScore = score;
+        rimX = walkable.x + rim.x;
+        rimY = walkable.y + rim.y;
+      }
+    }
+    // Pull the moor's grass edge a little way back over the last of the deck,
+    // so the two isometric edges overlap instead of meeting at a single corner.
+    const overlap = 160;
+    const centreX = seamX + (walkable.x - rimX) * scale - bridge.direction.x * overlap;
+    const centreY = seamY + (walkable.y - rimY) * scale - bridge.direction.y * overlap;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    // Clip to the moor's own floor diamond: its black image border can never
+    // cover the bridge or leave a dark wedge between the two areas.
+    ctx.beginPath();
+    this.traceCampaignWorldDiamond(
+      ctx,
+      centreX,
+      centreY,
+      walkable.halfWidth * scale,
+      walkable.halfHeight * scale,
+    );
+    ctx.clip();
+    ctx.drawImage(
+      image,
+      centreX - walkable.x * scale,
+      centreY - walkable.y * scale,
+      image.naturalWidth * scale,
+      image.naturalHeight * scale,
+    );
+    ctx.restore();
+  }
   private drawCampaignWorldGround(
     ctx: CanvasRenderingContext2D,
     image: HTMLImageElement,
     tileWidth: number,
     slug = this.currentWorldEntry()?.slug,
     rims = true,
+    clipAhead?: { x: number; y: number; dx: number; dy: number },
   ): void {
     const geometry = this.campaignWorldGeometry(
       tileWidth,
@@ -7151,6 +7313,36 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     );
     ctx.save();
     ctx.imageSmoothingEnabled = false;
+    if (clipAhead) {
+      // Only the far side of the seam is drawn: the next map's black border
+      // is hidden under this bridge, and its floor starts at the deck's end.
+      const seamArena = this.worldToArenaPoint(clipAhead.x, clipAhead.y);
+      const aheadArena = this.worldToArenaPoint(
+        clipAhead.x + clipAhead.dx * 1000,
+        clipAhead.y + clipAhead.dy * 1000,
+      );
+      const seam = this.projectArenaPoint(seamArena.x, seamArena.y);
+      const ahead = this.projectArenaPoint(aheadArena.x, aheadArena.y);
+      const length = Math.hypot(ahead.x - seam.x, ahead.y - seam.y) || 1;
+      const moveX = (ahead.x - seam.x) / length;
+      const moveY = (ahead.y - seam.y) / length;
+      const sideX = -moveY;
+      const sideY = moveX;
+      const reach = ctx.canvas.width + ctx.canvas.height;
+      ctx.beginPath();
+      ctx.moveTo(seam.x - sideX * reach, seam.y - sideY * reach);
+      ctx.lineTo(seam.x + sideX * reach, seam.y + sideY * reach);
+      ctx.lineTo(
+        seam.x + sideX * reach + moveX * reach,
+        seam.y + sideY * reach + moveY * reach,
+      );
+      ctx.lineTo(
+        seam.x - sideX * reach + moveX * reach,
+        seam.y - sideY * reach + moveY * reach,
+      );
+      ctx.closePath();
+      ctx.clip();
+    }
     ctx.drawImage(image, geometry.left, geometry.top, geometry.width, geometry.height);
     ctx.restore();
     if (!rims) return;
@@ -7172,7 +7364,9 @@ private drawCampaignWorldSeals(
     slug?: string,
   ): void {
     const door = slug ? this.campaignDoorPoints.get(slug) : undefined;
+    const bridge = slug ? this.campaignBridges.get(slug) : undefined;
     const nearDoor = (seal: CampaignWorldSeal): boolean => {
+      if (bridge && Math.hypot(seal.x + seal.w / 2 - bridge.end.x, seal.y + seal.h / 2 - bridge.end.y) <= 220) return true;
       if (!door) return false;
       return Math.abs(seal.x + seal.w / 2 - door.x) <= seal.w * 0.75
         && Math.abs(seal.y + seal.h / 2 - door.y) <= seal.h * 0.75;
@@ -7253,10 +7447,14 @@ private campaignWorldWallDraws(tileWidth: number): TristramWallDraw[] {
     const geometry = this.campaignWorldGeometry(tileWidth, layout.backdropWidth, layout.backdropHeight);
     const { left, top, scale } = geometry;
     const insideHut = this.campaignWorldRoofedHut(layout, geometry);
+    const bridge = this.campaignBridgeFor(entry, world);
     const margin = 96 * this.projectionDpr;
     const draws: TristramWallDraw[] = [];
     for (const instance of layout.instances) {
       if (instance.roof && instance.hut === insideHut) continue;
+      // The rock lip at the bridge's far end is a wall instance; the far area
+      // starts there, so it must not be painted across the way on.
+      if (bridge && Math.hypot(instance.x + instance.w / 2 - bridge.end.x, instance.y + instance.h / 2 - bridge.end.y) <= 220) continue;
       const dx = left + instance.x * scale;
       const dy = top + instance.y * scale;
       const dw = instance.w * scale;
@@ -7995,6 +8193,9 @@ private cleanCampaignFloorTile(source: HTMLCanvasElement): HTMLCanvasElement {
   get previewClassName(): string {
     const classId = this.previewClassId();
     return this.classes.find((characterClass) => characterClass.id === classId)?.name ?? "Amazon";
+  }
+  get previewPortraitPath(): string {
+    return this.coopPortraitPath(this.previewClassId());
   }
   get previewClassStats(): { title: string; specialty: string; life: number; mana: number; stamina: number } {
     const classId = this.previewClassId();
@@ -10677,6 +10878,8 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
   private modelLoadRequest = 0;
   beltSlots: Array<{ kind: BeltPotionKind | null }> = Array.from({ length: 16 }, () => ({ kind: null }));
   beltExpanded = false;
+  /** The belt lifts its rows while a packed potion is dragged over it. */
+  beltDragExpanded = false;
 heldBeltPotionSlot: number | null = null;
 beltDrag: BeltDrag | null = null;
   beltDragGhostX = 0;
@@ -11685,6 +11888,10 @@ get equippedOffhandSummary(): string {
     if (!item) return "";
     if (item.potion) return "Potion";
     if (this.isTownPortalTome(item)) return "Tome";
+    const utility = this.utilityItemKind(item);
+    if (utility === "key") return "Key";
+    if (utility === "arrows" || utility === "bolts") return "Quiver";
+    if (utility === "identify") return "Scroll";
     const type = getEquipmentType(item);
     if (type === "gem") return "Gem";
     if (type === "jewel") return "Jewel";
@@ -12524,6 +12731,32 @@ private groundPickupReach(): number {
    * the hand simply takes it; farther off the spell pays to reach, and what it
    * touched comes back to her: a far pile of gold costs a cast, not a walk.
    */
+  /** Whether a full pack is the only reason this lift cannot be carried. */
+  private telekinesisPackFull(source: GroundDropSource): boolean {
+    if ((this.goldDrops as unknown[]).includes(source)) return false;
+    if ((this.townPortalScrolls as unknown[]).includes(source)) return false;
+    if ((this.potionDrops as unknown[]).includes(source)) {
+      if (this.firstEmptyBeltSlot() >= 0) return false;
+      return this.findInventoryPlacement(this.createInventoryPotion((source as PotionDrop).kind)) < 0;
+    }
+    if ((this.itemDrops as unknown[]).includes(source)) {
+      return this.findInventoryPlacement((source as ItemDrop).item) < 0;
+    }
+    return false;
+  }
+  /** D2 drags the goods to the hero's feet when there is no room to carry them. */
+  private pullTelekinesisDrop(source: GroundDropSource): void {
+    const dx = source.x - this.playerX;
+    const dy = source.y - this.playerY;
+    const distance = Math.hypot(dx, dy) || 1;
+    const target = 22;
+    if (distance > target) {
+      source.x = Math.max(24, Math.min(this.arenaW - 24, this.playerX + dx / distance * target));
+      source.y = Math.max(24, Math.min(this.arenaH - 24, this.playerY + dy / distance * target));
+    }
+    source.pickupDelay = Math.max(source.pickupDelay ?? 0, 0.2);
+    this.floatingTexts.push({ x: source.x, y: source.y - 18, text: "PACK FULL · PULLED IN", color: "#ffcf72", life: 1.8 });
+  }
   private telekinesisGroundPickup(hand: "basic" | "secondary", clientX: number, clientY: number): boolean {
     if (this.selectedClass !== "sorceress") return false;
     const spell = hand === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
@@ -12544,6 +12777,11 @@ private groundPickupReach(): number {
     if (distance > this.groundPickupReach()) {
       // The cast is the reach: refused (recharging, no mana) means no grab.
       if (!this.tryAttackSlotSpell(hand, undefined, { x: source.x, y: source.y })) return false;
+    }
+    if (this.telekinesisPackFull(source)) {
+      this.pullTelekinesisDrop(source);
+      this.draw();
+      return true;
     }
     this.collectGroundDrop(source);
     this.draw();
@@ -13527,6 +13765,36 @@ private endHeldBasicOrder(): void {
     this.persistRunProgress(true);
     this.draw();
   }
+  private utilityItemKind(item: D2InventoryItem | null | undefined): "key" | "arrows" | "bolts" | "identify" | null {
+    if (!item) return null;
+    const name = `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase();
+    if (name === "key") return "key";
+    if (name === "arrows") return "arrows";
+    if (name === "bolts") return "bolts";
+    if (name === "scroll of identify") return "identify";
+    return null;
+  }
+  /** A key, a quiver or an Identify scroll as it lies in the pack. */
+  private createUtilityItem(kind: "key" | "arrows" | "bolts" | "identify"): D2InventoryItem {
+    const defs = {
+      key: { name: "Key", art: "assets/d2survivors/items/d2/invkey.png", desc: "A small iron key. It opens a locked chest or door." },
+      arrows: { name: "Arrows", art: "assets/d2survivors/items/d2/invqvr.png", desc: "A quiver of arrows for a bow." },
+      bolts: { name: "Bolts", art: "assets/d2survivors/items/d2/invcqv.png", desc: "A quiver of bolts for a crossbow." },
+      identify: { name: "Scroll of Identify", art: "assets/d2survivors/items/d2/invrsc.png", desc: "A scroll that reveals an item's secrets." },
+    } as const;
+    const def = defs[kind];
+    return {
+      id: createRunId(),
+      name: def.name,
+      rarity: "normal",
+      slot: kind === "identify" ? "tome" : "charm",
+      width: 1,
+      height: 1,
+      art: def.art,
+      desc: def.desc,
+      stats: {},
+    };
+  }
   private createInventoryPotion(kind: BeltPotionKind): D2InventoryItem {
     const desc = kind === "health"
       ? "A vial of red potion. Drink it to restore life."
@@ -13614,11 +13882,19 @@ private endHeldBasicOrder(): void {
   }
   /** A potion dropped anywhere on the belt takes the slot under it, or the next free one. */
   onBeltFrameDragOver(event: DragEvent): void {
-    if (event.defaultPrevented) return;
     const drag = this.dragState;
     if (!drag || drag.source !== "inventory" || !drag.item.potion) return;
+    this.beltDragExpanded = true;
+    if (event.defaultPrevented) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  }
+  onBeltFrameDragLeave(event: DragEvent): void {
+    const frame = event.currentTarget;
+    const next = event.relatedTarget;
+    // dragleave also fires while crossing the belt's own slots and border.
+    if (frame instanceof Node && next instanceof Node && frame.contains(next)) return;
+    this.beltDragExpanded = false;
   }
   onBeltFrameDrop(event: DragEvent): void {
     if (event.defaultPrevented) return;
@@ -13663,6 +13939,7 @@ private endHeldBasicOrder(): void {
   }
   onBeltDragOver(slotIndex: number, event: DragEvent): void {
     if (!this.canDropPotionOnBelt(slotIndex)) return;
+    this.beltDragExpanded = true;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
   }
@@ -14119,12 +14396,15 @@ private releaseMovementKey(event: KeyboardEvent): void {
       this.toggleSkillTree();
       return;
     }
-    if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen) return;
+    // The belt is part of the pack: its key works with the inventory open
+    // too, the same as hovering the belt frame does.
     if (key === "`" || key === "~" || event.code === "Backquote") {
+      if (this.escapeMenuOpen || this.skillTreeOpen) return;
       event.preventDefault();
       this.beltExpanded = !this.beltExpanded;
       return;
     }
+    if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen) return;
     if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
       event.preventDefault();
       this.keysDown.add(key);
@@ -35623,6 +35903,7 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     this.dragState = null;
     this.dragGhostSlotIndex = null;
     this.dragGhostStashSlotIndex = null;
+    this.beltDragExpanded = false;
   }
   selectInventoryItem(slotIndex: number, item: D2InventoryItem | null, event?: MouseEvent): void {
     this.selectedItem = item;
@@ -36278,6 +36559,15 @@ private maybeDropPotion(enemy: Enemy): void {
       enemy.y,
       enemy.kind === "boss" ? 0.3 : enemy.kind === "champion" ? 0.08 : 0.012,
     );
+    this.maybeDropUtility(enemy);
+  }
+  /** Keys, quivers and Identify scrolls: the goods Telekinesis is for. */
+  private maybeDropUtility(enemy: Enemy): void {
+    const scale = enemy.kind === "boss" ? 4 : enemy.kind === "champion" ? 2 : 1;
+    if (Math.random() < 0.02 * scale) this.spawnItemDrop(enemy.x, enemy.y, this.createUtilityItem("key"));
+    if (Math.random() < 0.035 * scale) this.spawnItemDrop(enemy.x, enemy.y, this.createUtilityItem("arrows"));
+    if (Math.random() < 0.035 * scale) this.spawnItemDrop(enemy.x, enemy.y, this.createUtilityItem("bolts"));
+    if (Math.random() < 0.025 * scale) this.spawnItemDrop(enemy.x, enemy.y, this.createUtilityItem("identify"));
   }
   private spawnTownPortalScroll(x: number, y: number, chance: number): void {
     if (Math.random() >= chance) return;
@@ -37886,11 +38176,14 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       ctx.fillStyle = "#2b2419";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
+    const forward = !heldWorld && worldEntry ? this.campaignWalkSeamForward() : undefined;
+    const forwardEntry = forward ? D2_WORLDS_BY_AREA[forward.to] : undefined;
     if (!heldWorld && worldEntry) {
-      // Every map already placed around this one is painted first, so the
-      // hero sees the moor across the bridge instead of an empty backdrop.
+      // The map behind this one is painted first, so this area's own floor
+      // and bridge cover its black border and the hero comes from it.
       for (const [side, assets] of this.campaignWorlds) {
-        if (side === worldEntry.slug || !this.campaignWorldOffsets.has(side)) continue;
+        if (side === worldEntry.slug || side === forwardEntry?.slug) continue;
+        if (!this.campaignWorldOffsets.has(side)) continue;
         const sideGround = assets.ground;
         if (!sideGround.complete || !sideGround.naturalWidth) continue;
         this.drawCampaignWorldGround(ctx, sideGround, worldTileWidth, side, false);
@@ -37898,6 +38191,20 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     }
     if (groundImage) {
       this.drawCampaignWorldGround(ctx, groundImage, worldTileWidth, worldGround ? worldEntry?.slug : heldWorld?.slug);
+    }
+    if (forwardEntry) {
+      // The next map is painted over this one's black void, clipped to the
+      // far side of the seam: its floor begins where the bridge deck ends,
+      // with no rock lip or border between them. Both maps are the same
+      // isometric scale, so the target is pinned to the bridge's own screen
+      // point; its world offset is only for collision and transitions.
+      const forwardAssets = this.campaignWorlds.get(forwardEntry.slug);
+      const bridge = worldEntry
+        ? this.campaignBridgeFor(worldEntry, this.campaignWorlds.get(worldEntry.slug))
+        : null;
+      if (bridge && worldEntry && forwardAssets?.ground.complete && forwardAssets.ground.naturalWidth) {
+        this.drawCampaignBridgeTarget(ctx, forwardAssets.ground, worldTileWidth, worldEntry, bridge);
+      }
     }
     const tristramBackdrop = act.act === 8 ? this.campaignBackdropImages[act.act] : undefined;
     const hasTristramBackdrop = !!tristramBackdrop?.complete && tristramBackdrop.naturalWidth > 0;
@@ -37944,7 +38251,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     }
     ctx.restore();
     if (hasAreaBackdrop) this.drawCampaignAreaBackdrop(ctx, areaBackdrop!, tileWidth);
-    if (!this.areaTileBitmaps(this.currentArea).length) {
+    if (!hasWorldGround && !this.areaTileBitmaps(this.currentArea).length) {
       const tile = CAMPAIGN_TILE_WORLD_SIZE;
       const first = this.projectArenaPoint(0, 0);
       const last = this.projectArenaPoint(this.arenaW, this.arenaH);
