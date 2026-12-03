@@ -259,6 +259,16 @@ const AREA_GARRISON_CHAMPION_CHANCE = 0.18;
  */
 const AREA_GUARD_STEP_X = 0.7548776662466927;
 const AREA_GUARD_STEP_Y = 0.5698402909980532;
+/** Fixed guard stands per map: the warband is prebaked onto the floor. */
+const CAMPAIGN_GUARD_POST_COUNT = 64;
+/** Stands keep this far apart, so the warband spreads over the floor (map pixels). */
+const CAMPAIGN_GUARD_POST_SPACING = 420;
+/** Stands stay this far inside the walkable diamond, as a share of it. */
+const CAMPAIGN_GUARD_POST_RIM_SHARE = 0.92;
+/** Stands keep clear of the hero's arrival point (map pixels). */
+const CAMPAIGN_GUARD_POST_SPAWN_CLEAR = 350;
+/** A living monster holds its stand: nothing else posts within this reach (world units). */
+const CAMPAIGN_GUARD_POST_OCCUPANCY = 40;
 /**
  * The fewest maps of an act's walk chain fetched ahead: every map joined to
  * the hero's by walk legs, so both sides of the ground around him are already
@@ -277,10 +287,11 @@ const CAMPAIGN_SEAM_GATE_CLEARANCE = 13;
 /** How near the mouth the next map is fetched, so it is painted before it matters. */
 const CAMPAIGN_SEAM_WARM_RADIUS = 900;
 /**
- * A bridge deck lands centred on the next map's floor, not at its diamond
- * corner: the joining rim corner is set this far straight back from the
- * deck's end (map pixels), down the diamond's own middle line, so the deck's
- * tip sits equidistant from the rim edges running off either side of it.
+ * A bridge deck lands centred on the next map's floor, down the deck's own
+ * middle: the joining rim corner is set this far back from the deck's end
+ * (map pixels), along the deck's own line, so the deck's centreline runs
+ * through the rim corner and the deck lands on the bridge instead of in the
+ * water beside it.
  */
 const CAMPAIGN_BRIDGE_LANDING_DEPTH = 200;
 /**
@@ -3833,6 +3844,14 @@ private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
    */
   private readonly campaignSeamCorridors =
     new Map<string, { pair: string; corridor: CampaignSeamCorridor }[]>();
+  /**
+   * The warband's fixed stands on each laid map, in that map's own pixels:
+   * prebaked once its collision mask is in, so guards take their posts on the
+   * floor instead of ringing the hero wherever he happens to stand.
+   */
+  private readonly campaignGuardPosts = new Map<string, { x: number; y: number }[]>();
+  /** Where the next posted guard starts looking for an empty stand. */
+  private campaignGuardPostCursor = 0;
   /** An area only says once that its door, and not the rim, is the way on. */
   private readonly campaignDoorHints = new Set<string>();
 private readonly campaignWorldFailures = new Set<string>();
@@ -6694,19 +6713,17 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   }
   /**
    * The bridge deck ends inside the town's water band. The next map's rim
-   * corner is set straight back from the deck's end, down the diamond's own
-   * middle line, so the deck's tip sits equidistant from the rim edges
-   * running off either side of it and the deck lands centred on open floor
-   * instead of at the diamond's corner.
+   * corner is set back from the deck's end along the deck's own line, so the
+   * deck's centreline runs through the rim corner and the way on stays on
+   * the bridge instead of stepping into the water beside it.
    */
   private campaignBridgeSeamPoint(bridge: {
     end: { x: number; y: number };
     direction: { x: number; y: number };
   }): { x: number; y: number } {
-    void bridge.direction;
     return {
-      x: bridge.end.x - CAMPAIGN_BRIDGE_LANDING_DEPTH,
-      y: bridge.end.y,
+      x: bridge.end.x - bridge.direction.x * CAMPAIGN_BRIDGE_LANDING_DEPTH,
+      y: bridge.end.y - bridge.direction.y * CAMPAIGN_BRIDGE_LANDING_DEPTH,
     };
   }
   /**
@@ -6739,9 +6756,9 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       const direction = this.campaignImageDirectionToWorld(bridge.direction.x, bridge.direction.y);
       const walkable = this.campaignWorlds.get(target.slug)?.layout?.walkable;
       if (!walkable) continue;
-      // The joining corner sits straight back from the deck's end down the
-      // diamond's middle line, so the deck's tip in this map's frame is the
-      // corner plus the landing depth along image x.
+      // The joining corner sits back from the deck's end along the deck's own
+      // line, so the deck's tip in this map's frame is the corner plus the
+      // landing depth down that same line: the deck's end lands on the tip.
       const cornerX = walkable.x - walkable.halfWidth * 0.995;
       return {
         anchorX: anchor.x,
@@ -6750,8 +6767,8 @@ private currentWorldEntry(): D2WorldEntry | undefined {
         dy: direction.y,
         cornerX,
         cornerY: walkable.y,
-        tipX: cornerX + CAMPAIGN_BRIDGE_LANDING_DEPTH,
-        tipY: walkable.y,
+        tipX: cornerX + bridge.direction.x * CAMPAIGN_BRIDGE_LANDING_DEPTH,
+        tipY: walkable.y + bridge.direction.y * CAMPAIGN_BRIDGE_LANDING_DEPTH,
         dirX: bridge.direction.x,
         dirY: bridge.direction.y,
       };
@@ -6856,8 +6873,8 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     if (bridge) {
       const dirX = bridge.direction.x;
       const dirY = bridge.direction.y;
-      const tipX = entryImage.x + CAMPAIGN_BRIDGE_LANDING_DEPTH;
-      const tipY = entryImage.y;
+      const tipX = entryImage.x + dirX * CAMPAIGN_BRIDGE_LANDING_DEPTH;
+      const tipY = entryImage.y + dirY * CAMPAIGN_BRIDGE_LANDING_DEPTH;
       this.campaignSetSeamCorridor(target.slug, pair, {
         ax: tipX - dirX * CAMPAIGN_BRIDGE_LANDING_RUN_IN,
         ay: tipY - dirY * CAMPAIGN_BRIDGE_LANDING_RUN_IN,
@@ -36804,16 +36821,142 @@ private garrisonRefillInterval(missing: number): number {
     const groups = Math.max(1, Math.ceil(missing / AREA_GARRISON_REFILL_GROUP));
     return AREA_GARRISON_RESPAWN_SECONDS / groups;
   }
+/** Deterministic stand picker: the same map always prebakes the same warband. */
+private campaignGuardPostRandom(seed: number): () => number {
+  let state = seed >>> 0 || 1;
+  return () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 4294967296;
+  };
+}
+/**
+ * The fixed stands of a map's warband, in that map's own pixels: a spread of
+ * open-floor points over the walkable diamond, kept off the rim, off the
+ * hero's arrival point and off each other. Prebaked once per map, so every
+ * visit finds the same guards on the same ground.
+ */
+private campaignGuardPostsFor(entry: D2WorldEntry): { x: number; y: number }[] {
+  const cached = this.campaignGuardPosts.get(entry.slug);
+  if (cached) return cached;
+  const posts: { x: number; y: number }[] = [];
+  const assets = this.campaignWorlds.get(entry.slug);
+  const mask = assets?.collision;
+  const walkable = assets?.layout?.walkable;
+  if (mask && walkable && mask.width > 0 && mask.height > 0) {
+    let seed = 0;
+    for (let index = 0; index < entry.slug.length; index += 1) {
+      seed = Math.imul(seed, 31) + entry.slug.charCodeAt(index);
+    }
+    const random = this.campaignGuardPostRandom(seed);
+    const step = Math.min(
+      700,
+      Math.max(300, Math.min(walkable.halfWidth, walkable.halfHeight) * 2 / 9),
+    );
+    const candidates: { x: number; y: number }[] = [];
+    for (let gx = walkable.x - walkable.halfWidth * 0.95; gx <= walkable.x + walkable.halfWidth * 0.95; gx += step) {
+      for (let gy = walkable.y - walkable.halfHeight * 0.95; gy <= walkable.y + walkable.halfHeight * 0.95; gy += step) {
+        const jx = gx + (random() * 2 - 1) * step * 0.22;
+        const jy = gy + (random() * 2 - 1) * step * 0.22;
+        if (Math.abs(jx - walkable.x) / Math.max(1, walkable.halfWidth)
+          + Math.abs(jy - walkable.y) / Math.max(1, walkable.halfHeight) > CAMPAIGN_GUARD_POST_RIM_SHARE) continue;
+        if (jx < 2 || jy < 2 || jx > mask.width - 3 || jy > mask.height - 3) continue;
+        candidates.push({ x: jx, y: jy });
+      }
+    }
+    for (let index = candidates.length - 1; index > 0; index -= 1) {
+      const swap = Math.floor(random() * (index + 1));
+      [candidates[index], candidates[swap]] = [candidates[swap], candidates[index]];
+    }
+    const spawn = assets?.layout?.spawn;
+    const clear = (x: number, y: number): boolean => {
+      for (const [offsetX, offsetY] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const pixelX = Math.round(x + offsetX * 48);
+        const pixelY = Math.round(y + offsetY * 48);
+        if (pixelX < 0 || pixelY < 0 || pixelX >= mask.width || pixelY >= mask.height) return false;
+        if (mask.blocked[pixelY * mask.width + pixelX] === 1) return false;
+      }
+      return true;
+    };
+    for (const candidate of candidates) {
+      if (posts.length >= CAMPAIGN_GUARD_POST_COUNT) break;
+      if (spawn && Math.hypot(candidate.x - spawn.x, candidate.y - spawn.y) < CAMPAIGN_GUARD_POST_SPAWN_CLEAR) continue;
+      if (posts.some((post) => Math.hypot(post.x - candidate.x, post.y - candidate.y) < CAMPAIGN_GUARD_POST_SPACING)) continue;
+      if (!clear(candidate.x, candidate.y)) continue;
+      posts.push(candidate);
+    }
+  }
+  this.campaignGuardPosts.set(entry.slug, posts);
+  return posts;
+}
+/**
+ * The next empty stand on a map: the warband's prebaked post nearest the
+ * cursor's turn that is off the hero's sight, off the seam's ramp and mouth,
+ * off the scenery and off every living guard's post. In the entry's own
+ * pixels, so both maps share the one picker.
+ */
+private campaignPostedGuardImage(
+  entry: D2WorldEntry,
+  context: CampaignCollisionContext | null,
+  requireInView: boolean,
+  minDistance: number,
+): { x: number; y: number } | null {
+  const posts = this.campaignGuardPostsFor(entry);
+  if (!posts.length) return null;
+  const start = this.campaignGuardPostCursor % posts.length;
+  this.campaignGuardPostCursor += 1;
+  for (let scanned = 0; scanned < posts.length; scanned += 1) {
+    const post = posts[(start + scanned) % posts.length];
+    const world = this.campaignImagePointToWorldFor(entry, post.x, post.y);
+    if (!world) continue;
+    const arena = this.worldToArenaPoint(world.x, world.y);
+    if (requireInView
+      && (arena.x < -80 || arena.y < -80 || arena.x > this.arenaW + 80 || arena.y > this.arenaH + 80)) continue;
+    if (Math.hypot(arena.x - this.playerX, arena.y - this.playerY) < minDistance) continue;
+    if (this.nearCampaignSeamEntry(entry, world.x, world.y)) continue;
+    const shift = this.campaignWorldOffset(entry.slug) ?? { x: 0, y: 0 };
+    const image = this.campaignWorldPointToImageFor(entry, world.x - shift.x, world.y - shift.y);
+    if (!image) continue;
+    if (this.campaignImageInSeamCorridor(entry.slug, image.x, image.y)) continue;
+    let occupied = false;
+    for (const enemy of this.enemies) {
+      if (enemy.summonType || enemy.eggProxy || enemy.hp <= 0) continue;
+      const at = this.arenaToWorldPoint(enemy.x, enemy.y);
+      if (Math.hypot(at.x - world.x, at.y - world.y) < CAMPAIGN_GUARD_POST_OCCUPANCY) {
+        occupied = true;
+        break;
+      }
+    }
+    if (occupied) continue;
+    if (context) {
+      const screen = this.projectArenaPoint(arena.x, arena.y);
+      if (this.campaignBlockedSamples(context, screen.x, screen.y) > 0) continue;
+    }
+    return { x: post.x, y: post.y };
+  }
+  return null;
+}
 /**
  * The post of the next garrison monster: an R2 low-discrepancy point, so
  * successive guards cover the whole floor instead of bunching into one ring,
  * and none of them lands inside the sight of where the hero stands.
  */
 private areaGuardPoint(): { x: number; y: number } {
+    // A prebaked stand comes first: the guard is already posted on the floor
+    // when the hero walks in, instead of ringing him wherever he stands.
+    const entry = this.currentWorldEntry();
+    const keepClear = this.monsterSightRadius() + 24;
+    if (entry) {
+      const posted = this.campaignPostedGuardImage(entry, this.campaignWorldCollisionContext(), true, keepClear);
+      if (posted) {
+        const world = this.campaignImagePointToWorld(posted.x, posted.y);
+        if (world) return this.worldToArenaPoint(world.x, world.y);
+      }
+    }
     const margin = Math.max(36, Math.min(this.arenaW, this.arenaH) * 0.06);
     const width = Math.max(1, this.arenaW - margin * 2);
     const height = Math.max(1, this.arenaH - margin * 2);
-    const keepClear = this.monsterSightRadius() + 24;
     let best = { x: margin, y: margin };
     let bestDistance = -1;
     for (let attempt = 0; attempt < 32; attempt += 1) {
@@ -36949,12 +37092,22 @@ private resetAreaGarrison(): void {
     let attempts = 0;
     while (standing < population && attempts < 48) {
       attempts += 1;
-      const step = this.seamGuardStep;
-      this.seamGuardStep += 1;
-      const imageX = walkable.x - walkable.halfWidth * 0.92
-        + walkable.halfWidth * 1.84 * ((0.5 + step * AREA_GUARD_STEP_X) % 1);
-      const imageY = walkable.y - walkable.halfHeight * 0.92
-        + walkable.halfHeight * 1.84 * ((0.5 + step * AREA_GUARD_STEP_Y) % 1);
+      // A prebaked stand comes first: the far warband stands its own ground
+      // before the hero walks out, instead of scattering around him after.
+      const posted = this.campaignPostedGuardImage(target, context, true, 0);
+      let imageX: number;
+      let imageY: number;
+      if (posted) {
+        imageX = posted.x;
+        imageY = posted.y;
+      } else {
+        const step = this.seamGuardStep;
+        this.seamGuardStep += 1;
+        imageX = walkable.x - walkable.halfWidth * 0.92
+          + walkable.halfWidth * 1.84 * ((0.5 + step * AREA_GUARD_STEP_X) % 1);
+        imageY = walkable.y - walkable.halfHeight * 0.92
+          + walkable.halfHeight * 1.84 * ((0.5 + step * AREA_GUARD_STEP_Y) % 1);
+      }
       // The image point is already mapped through the far map's own offset, so
       // the guard stands exactly where that map is drawn.
       const standingAt = this.campaignImagePointToWorldFor(target, imageX, imageY);

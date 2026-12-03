@@ -1,12 +1,12 @@
 """Cut a flat entry edge into the Blood Moor's rim where the Act 1 bridge lands.
 
 The town's bridge deck ends inside the town's water band. At runtime the moor
-is placed with its rim corner set straight back from the deck's end
-(CAMPAIGN_BRIDGE_LANDING_DEPTH in d2survivors.component.ts) and its ground is
-painted only past a straight line across the deck
-(CAMPAIGN_BRIDGE_ENTRY_CUTBACK back from the deck's end), so the deck lands
-centred on open moor floor and the town's water band behind the line stays
-uncovered.
+is placed with its rim corner set back from the deck's end along the deck's
+own line (CAMPAIGN_BRIDGE_LANDING_DEPTH in d2survivors.component.ts) and its
+ground is painted only past a straight line across the deck
+(CAMPAIGN_BRIDGE_ENTRY_CUTBACK back from the deck's end), so the deck's
+centreline runs through the rim corner onto open moor floor and the town's
+water band behind the line stays uncovered.
 
 This tool blocks the same half-plane in the moor's collision mask, so
 movement, spawns and the seam gate agree with the painted edge. The deck's
@@ -67,7 +67,7 @@ def main():
     corner = np.array([walk_x - walk_hw * 0.995, walk_y])
 
     # Joining corner in the town's frame, and the clip anchor on the deck.
-    seam_town = np.array([DECK_END[0] - LANDING_DEPTH, DECK_END[1]])
+    seam_town = DECK_END - d * LANDING_DEPTH
     anchor_town = DECK_END - d * CUTBACK
 
     # A moor pixel q maps to world offset M((q - corner) + K) relative to the
@@ -86,7 +86,7 @@ def main():
     wy = (2 * vy - vx) * WORLD_PER_PX
     signed = wx * dw[0] + wy * dw[1]
 
-    tip = corner + np.array([LANDING_DEPTH, 0.0])
+    tip = corner + d * LANDING_DEPTH
     deck_dist = np.abs((xs - tip[0]) * d[1] - (ys - tip[1]) * d[0])
 
     cut = near & (share <= 1.0) & (signed < BLOCK_MARGIN_WU) & (deck_dist > DECK_HALF_WIDTH)

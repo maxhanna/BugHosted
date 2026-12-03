@@ -4555,24 +4555,27 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
     const moor = D2_WORLDS_BY_AREA["Blood Moor"];
     const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
-    // The joining corner sits straight back from the deck's end, down the
-    // diamond's middle line, instead of on the deck's edge at its corner.
+    // The joining corner sits back from the deck's end along the deck's own
+    // line: the deck's centreline runs through it, so the way on stays on
+    // the bridge instead of stepping into the water beside it.
     const seam = coop.campaignBridgeSeamPoint(bridge);
-    expect(seam).toEqual({ x: bridge.end.x - 200, y: bridge.end.y });
+    expect(seam.x).toBeCloseTo(bridge.end.x - bridge.direction.x * 200, 6);
+    expect(seam.y).toBeCloseTo(bridge.end.y - bridge.direction.y * 200, 6);
+    // On the deck's line, not beside it: the seam's perpendicular distance to
+    // the deck's span is nil (it used to sit ~72px off it, in the water).
+    const spanX = bridge.end.x - bridge.start.x;
+    const spanY = bridge.end.y - bridge.start.y;
+    const spanLength = Math.hypot(spanX, spanY);
+    const offDeck = Math.abs((seam.x - bridge.start.x) * spanY - (seam.y - bridge.start.y) * spanX) / spanLength;
+    expect(offDeck).toBeLessThan(1);
     const cut = coop.campaignBridgeEntryCut(moor);
     expect(cut).not.toBeNull();
-    // The deck's tip sits on the diamond's middle line, equidistant from the
-    // rim edges running off either side of it: centred on open floor.
-    expect(cut.tipY).toBe(cut.cornerY);
-    expect(cut.tipX).toBeGreaterThan(cut.cornerX);
-    const edgeX = moorWalkable.x - cut.cornerX;
-    const edgeLength = Math.hypot(edgeX, moorWalkable.halfHeight);
-    const lower = Math.abs((cut.tipX - cut.cornerX) * moorWalkable.halfHeight
-      - (cut.tipY - cut.cornerY) * edgeX) / edgeLength;
-    const upper = Math.abs((cut.tipX - cut.cornerX) * moorWalkable.halfHeight
-      + (cut.tipY - cut.cornerY) * edgeX) / edgeLength;
-    expect(lower).toBeGreaterThan(50);
-    expect(Math.abs(lower - upper)).toBeLessThan(1);
+    // The deck's tip sits on the deck's own line past the corner: the deck's
+    // end lands exactly on it, centred on the bridge.
+    const tipX = cut.tipX - cut.cornerX;
+    const tipY = cut.tipY - cut.cornerY;
+    expect(Math.abs(tipX * bridge.direction.y - tipY * bridge.direction.x)).toBeLessThan(1);
+    expect(Math.hypot(tipX, tipY)).toBeCloseTo(200, 6);
     // The painted edge crosses the deck itself, short of its end: the rim
     // corner behind the line is cut away while the tip stays past it.
     const toWorld = (x: number, y: number) => coop.campaignImagePointToWorldFor(town, x, y);
@@ -5153,6 +5156,109 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // Walking on into Cold Plains leaves the moor behind, and its warband is
     // standing there: stepping back over the seam finds the field as he left it.
     expect(component.enemies.some((enemy) => enemy.seamArea === "a1-blood-moor")).toBeTrue();
+  });
+
+  it("prebakes fixed guard stands across a map's floor", () => {
+    const coop = component as any;
+    const size = 2000;
+    const walk = { x: 1000, y: 1000, halfWidth: 1000, halfHeight: 1000 };
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: {} as any,
+      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      layout: { walkable: walk, spawn: { x: 120, y: 120 }, instances: [], seals: [] },
+    });
+    const entry = D2_WORLDS_BY_AREA["Blood Moor"];
+    const first = coop.campaignGuardPostsFor(entry);
+    expect(coop.campaignGuardPostsFor(entry)).toBe(first);
+    expect(first.length).toBeGreaterThan(5);
+    expect(first.length).toBeLessThanOrEqual(64);
+    for (const post of first) {
+      const share = Math.abs(post.x - walk.x) / walk.halfWidth + Math.abs(post.y - walk.y) / walk.halfHeight;
+      expect(share).withContext("stands stay inside the floor").toBeLessThanOrEqual(0.92);
+    }
+    for (let a = 0; a < first.length; a += 1) {
+      for (let b = a + 1; b < first.length; b += 1) {
+        expect(Math.hypot(first[a].x - first[b].x, first[a].y - first[b].y))
+          .withContext("stands spread instead of bunching").toBeGreaterThanOrEqual(420);
+      }
+    }
+    // The same map prebakes the same warband on every visit.
+    coop.campaignGuardPosts.delete("a1-blood-moor");
+    expect(coop.campaignGuardPostsFor(entry)).toEqual(first);
+  });
+
+  it("posts guards at prebaked stands instead of around the hero", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    const coop = component as any;
+    coop.arenaW = 4000;
+    coop.arenaH = 4000;
+    component.playerX = 2000;
+    component.playerY = 2000;
+    component.enemies = [];
+    const size = 2000;
+    const walk = { x: 1000, y: 1000, halfWidth: 1000, halfHeight: 1000 };
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: {} as any,
+      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      layout: { walkable: walk, spawn: { x: 120, y: 120 }, instances: [], seals: [] },
+    });
+    const entry = D2_WORLDS_BY_AREA["Blood Moor"];
+    const stands = coop.campaignGuardPostsFor(entry);
+    expect(stands.length).toBeGreaterThan(1);
+    // The picker hands out a stand, never random ground around the hero.
+    const picked = coop.campaignPostedGuardImage(entry, null, false, 0);
+    expect(picked).not.toBeNull();
+    expect(stands.some((stand: any) => stand.x === picked.x && stand.y === picked.y)).toBeTrue();
+    // A living guard holds its stand: the next guard takes another one.
+    const world = coop.campaignImagePointToWorldFor(entry, picked.x, picked.y);
+    const arena = coop.worldToArenaPoint(world.x, world.y);
+    component.enemies = [{ x: arena.x, y: arena.y, hp: 10 } as any];
+    const next = coop.campaignPostedGuardImage(entry, null, false, 0);
+    expect(next).not.toBeNull();
+    expect(next.x !== picked.x || next.y !== picked.y).toBeTrue();
+    // Nothing to post when every stand is too close: no ring around the hero.
+    expect(coop.campaignPostedGuardImage(entry, null, false, Number.MAX_SAFE_INTEGER)).toBeNull();
+    // The garrison's own picker lands on a stand too.
+    component.enemies = [];
+    const guard = coop.areaGuardPoint();
+    const guardWorld = coop.arenaToWorldPoint(guard.x, guard.y);
+    const guardImage = coop.campaignWorldPointToImage(guardWorld.x, guardWorld.y);
+    const guardOnStand = stands.some((stand: any) =>
+      Math.abs(stand.x - guardImage.x) < 1 && Math.abs(stand.y - guardImage.y) < 1);
+    expect(guardOnStand).toBeTrue();
+  });
+
+  it("posts the far map's warband on its own stands", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    const coop = component as any;
+    coop.arenaW = 4000;
+    coop.arenaH = 4000;
+    component.enemies = [];
+    const size = 2000;
+    const walk = { x: 1000, y: 1000, halfWidth: 1000, halfHeight: 1000 };
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: {} as any,
+      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      layout: { walkable: walk, spawn: { x: 120, y: 120 }, instances: [], seals: [] },
+    });
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 900, y: 0 });
+    const target = D2_WORLDS_BY_AREA["Blood Moor"];
+    const picked = coop.campaignPostedGuardImage(target, null, false, 0);
+    expect(picked).not.toBeNull();
+    // The stand is on the far map's own floor, mapped through its offset.
+    const world = coop.campaignImagePointToWorldFor(target, picked.x, picked.y);
+    const image = coop.campaignWorldPointToImageFor(target, world.x - 900, world.y - 0);
+    expect(Math.abs(image.x - picked.x) < 1 && Math.abs(image.y - picked.y) < 1).toBeTrue();
+    const share = Math.abs(image.x - walk.x) / walk.halfWidth + Math.abs(image.y - walk.y) / walk.halfHeight;
+    expect(share).toBeLessThanOrEqual(1);
   });
 
   it("only lets the rim the hero walked in by lead back", () => {
