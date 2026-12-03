@@ -3989,6 +3989,28 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.potionHealRemaining).toBeGreaterThan(0);
   });
 
+  it("drinks a potion carried in the pack on a right-click", () => {
+    component.runActive = true;
+    component.playerMaxHp = 400;
+    component.playerHp = 100;
+    component.inventory = Array.from({ length: 40 }, () => null);
+    (component as any).lastInventoryTouchAt = 0;
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    const potion = coop.createInventoryPotion("health");
+    component.inventory[0] = potion;
+    const event = {
+      preventDefault: () => undefined,
+      clientX: 0,
+      clientY: 0,
+    } as any;
+
+    component.onInventoryContextMenu(0, event);
+
+    expect(component.inventory[0]).toBeNull();
+    expect(coop.potionHealRemaining).toBeGreaterThan(0);
+  });
+
   it("puts a packed potion on a free belt slot", () => {
     component.runActive = true;
     component.currentAct = 1;

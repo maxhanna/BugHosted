@@ -21,7 +21,7 @@ import { CoopCastShot, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn
 import { UserEventService } from "../../services/user-event.service";
 import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
 import {
-  CAMPAIGN_BOSS_AREAS, campaignInteractLinks, campaignLinks, campaignMainNext, campaignWalkBack, campaignWalkOn,
+  CampaignAreaLink, CAMPAIGN_BOSS_AREAS, campaignInteractLinks, campaignLinks, campaignMainNext, campaignWalkBack, campaignWalkOn,
 } from "./d2-campaign-traversal";
 import { D2_LOADING_SCREEN } from "./d2-loading-screen.generated";
 import { AppComponent } from "../app.component";
@@ -3702,6 +3702,8 @@ private sentryFrames: HTMLCanvasElement[][] = [];
 water?: Uint8Array;
   }>> = {};
 private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
+  /** Where each area's map stands in its act's shared ground, in world units. */
+  private readonly campaignWorldOffsets = new Map<string, { x: number; y: number }>();
   private readonly campaignWorldLoads = new Set<string>();
   private readonly campaignDoorShares = new Map<string, number>();
   /** Where the way on stands on each area's floor, cached per map slug. */
@@ -5848,16 +5850,28 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       this.pendingCampaignAreaIndex = null;
       return;
     }
-    // The next map to warm is the graph's step on, door or walk alike.
+    // The walk seam's own next area is warmed first, so crossing the bridge
+    // never opens a load: its map is already painted on the far side.
+    const seam = this.campaignWalkSeamForward();
+    const seamIndex = seam ? areas.findIndex((entry) => entry.name === seam.to) : -1;
+    if (seamIndex >= 0) {
+      const target = D2_WORLDS_BY_AREA[seam!.to];
+      this.pendingCampaignAreaIndex = seamIndex;
+      if (target) this.ensureCampaignWorld(target);
+      this.placeCampaignSeams();
+      return;
+    }
+    this.placeCampaignSeams();
+    // A door is still warmed, so its map is there when the hero opens it.
     const main = campaignMainNext(this.currentArea.name);
-    const next = main ? areas.findIndex((entry) => entry.name === main.to) : -1;
-    const area = next >= 0 ? areas[next] : undefined;
+    const index = main ? areas.findIndex((entry) => entry.name === main.to) : -1;
+    const area = index >= 0 ? areas[index] : undefined;
     const entry = area ? D2_WORLDS_BY_AREA[area.name] : undefined;
-    if (!entry || this.campaignWorldReady(entry)) {
+    if (!entry || this.campaignWorldReady(entry) || main?.method === "interact") {
       this.pendingCampaignAreaIndex = null;
       return;
     }
-    this.pendingCampaignAreaIndex = next;
+    this.pendingCampaignAreaIndex = index;
     this.ensureCampaignWorld(entry);
   }
   /**
@@ -6286,6 +6300,146 @@ private loadAct5WallAssets(): void {
 private currentWorldEntry(): D2WorldEntry | undefined {
     return D2_WORLDS_BY_AREA[this.currentArea.name];
   }
+  /** The walk leg this area's main road takes on foot, when it is one. */
+  private campaignWalkSeamForward(): CampaignAreaLink | undefined {
+    const next = campaignMainNext(this.currentArea.name);
+    return next?.method === "walk" ? next : undefined;
+  }
+  private campaignWalkSeamBack(): CampaignAreaLink | undefined {
+    const back = campaignWalkBack(this.currentArea.name);
+    return back?.method === "walk" ? back : undefined;
+  }
+  /** Maps that have to stay warm either side of this one. */
+  private campaignSeamNeighbourSlugs(): string[] {
+    const slugs: string[] = [];
+    const forward = this.campaignWalkSeamForward();
+    const ahead = forward ? D2_WORLDS_BY_AREA[forward.to] : undefined;
+    if (ahead) slugs.push(ahead.slug);
+    // The ground behind is only warm while this map is placed in a seam.
+    const placed = !!this.currentWorldEntry() && this.campaignWorldOffsets.has(this.currentWorldEntry()!.slug);
+    if (!placed) return slugs;
+    const back = this.campaignWalkSeamBack();
+    const behind = back ? D2_WORLDS_BY_AREA[back.to] : undefined;
+    if (behind && !slugs.includes(behind.slug)) slugs.push(behind.slug);
+    return slugs;
+  }
+  /** Where the next area's floor past its far rim sits in this area's ground. */
+  private campaignSeamRimWorld(
+    entry: D2WorldEntry,
+    direction: { x: number; y: number },
+  ): { x: number; y: number } | null {
+    const walkable = this.campaignWorlds.get(entry.slug)?.layout?.walkable;
+    if (!walkable) return null;
+    const centre = this.campaignImagePointToWorldFor(entry, walkable.x, walkable.y);
+    if (!centre) return null;
+    let best: { x: number; y: number } | null = null;
+    let bestScore = Number.NEGATIVE_INFINITY;
+    for (const rim of [
+      { x: walkable.halfWidth * 0.55, y: 0 },
+      { x: -walkable.halfWidth * 0.55, y: 0 },
+      { x: 0, y: walkable.halfHeight * 0.55 },
+      { x: 0, y: -walkable.halfHeight * 0.55 },
+    ]) {
+      const point = this.campaignImagePointToWorldFor(entry, walkable.x + rim.x, walkable.y + rim.y);
+      if (!point) continue;
+      const score = -((point.x - centre.x) * direction.x + (point.y - centre.y) * direction.y);
+      if (score > bestScore) {
+        bestScore = score;
+        best = point;
+      }
+    }
+    return best;
+  }
+  /**
+   * Puts the area walked on from this one where its own floor meets this
+   * area's bridge: both maps share ground, so the bridge and the moor past it
+   * are already painted there to walk out onto. No load in between.
+   */
+  private placeCampaignSeams(): void {
+    if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
+    const current = this.currentWorldEntry();
+    const link = this.campaignWalkSeamForward();
+    const target = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+    if (!current || !target) return;
+    if (this.campaignWorldOffsets.has(target.slug)) return;
+    const assets = this.campaignWorlds.get(target.slug);
+    if (!assets || !assets.layout?.walkable) {
+      this.ensureCampaignWorld(target);
+      return;
+    }
+    // The hero steps over this area's bridge from its walkable rim, so that
+    // rim is the seam the next map's entrance must come in at.
+    this.campaignAreaDoorShare();
+    const door = this.campaignDoorPoints.get(current.slug);
+    const currentWalkable = this.campaignWorlds.get(current.slug)?.layout?.walkable;
+    if (!door || !currentWalkable) return;
+    const imageCentre = { x: current.imageWidth / 2, y: current.imageHeight / 2 };
+    const dx = door.x - imageCentre.x;
+    const dy = door.y - imageCentre.y;
+    const length = Math.hypot(dx, dy);
+    if (!length) return;
+    const outward = { x: dx / length, y: dy / length };
+    // The bridge runs from the walkable rim to the image edge; the next map's
+    // near edge meets that far edge, so the deck stays this side of the seam.
+    const exitWorld = this.campaignWorldImageEdge(current, outward);
+    const entryWorld = this.campaignWorldImageEdge(target, { x: -outward.x, y: -outward.y });
+    if (!exitWorld || !entryWorld) return;
+    this.campaignWorldOffsets.set(target.slug, { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y });
+    this.draw();
+  }
+  /** Where a map's own edge sits along a direction from its middle. */
+  private campaignWorldImageEdge(
+    entry: D2WorldEntry,
+    direction: { x: number; y: number },
+  ): { x: number; y: number } | null {
+    const centreX = entry.imageWidth / 2;
+    const centreY = entry.imageHeight / 2;
+    let reach = Number.POSITIVE_INFINITY;
+    if (direction.x > 0) reach = Math.min(reach, (entry.imageWidth - centreX) / direction.x);
+    else if (direction.x < 0) reach = Math.min(reach, -centreX / direction.x);
+    if (direction.y > 0) reach = Math.min(reach, (entry.imageHeight - centreY) / direction.y);
+    else if (direction.y < 0) reach = Math.min(reach, -centreY / direction.y);
+    if (!Number.isFinite(reach) || reach <= 0) return null;
+    return this.campaignImagePointToWorldFor(
+      entry,
+      centreX + direction.x * reach,
+      centreY + direction.y * reach,
+    );
+  }
+  /**
+   * The bridge deck runs on past the walkable floor to this map's edge, so the
+   * hero can walk it out to the seam instead of stopping at an invisible rim.
+   */
+  private campaignSeamCorridorAt(imageX: number, imageY: number): boolean {
+    const entry = this.currentWorldEntry();
+    if (!entry || !this.campaignWalkSeamForward()) return false;
+    const walkable = this.campaignWorlds.get(entry.slug)?.layout?.walkable;
+    const door = this.campaignDoorPoints.get(entry.slug);
+    if (!walkable || !door) return false;
+    const centreX = entry.imageWidth / 2;
+    const centreY = entry.imageHeight / 2;
+    const dx = door.x - centreX;
+    const dy = door.y - centreY;
+    const length = Math.hypot(dx, dy);
+    if (!length) return false;
+    const edge = this.campaignWorldImageEdge(entry, { x: dx / length, y: dy / length });
+    if (!edge) return false;
+    const edgeImage = this.campaignWorldPointToImageFor(entry, edge.x, edge.y);
+    if (!edgeImage) return false;
+    const alongX = edgeImage.x - door.x;
+    const alongY = edgeImage.y - door.y;
+    const alongLength = Math.hypot(alongX, alongY);
+    if (!alongLength) return false;
+    const t = ((imageX - door.x) * alongX + (imageY - door.y) * alongY) / (alongLength * alongLength);
+    if (t < 0 || t > 1.08) return false;
+    const perpendicular = Math.abs((imageX - door.x) * alongY - (imageY - door.y) * alongX) / alongLength;
+    return perpendicular <= Math.max(24, walkable.halfWidth * 0.08);
+  }
+  private warmCampaignSeamForward(): void {
+    const link = this.campaignWalkSeamForward();
+    const target = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+    if (target) this.ensureCampaignWorld(target);
+  }
 private ensureCampaignWorld(entry: D2WorldEntry): CampaignWorldAssets | undefined {
     const cached = this.campaignWorlds.get(entry.slug);
     if (cached) return cached;
@@ -6293,7 +6447,10 @@ private ensureCampaignWorld(entry: D2WorldEntry): CampaignWorldAssets | undefine
     this.campaignWorldLoads.add(entry.slug);
     const assets: CampaignWorldAssets = { ground: new Image() };
     const isCurrent = (): boolean => this.currentWorldEntry()?.slug === entry.slug;
-    const isWanted = (): boolean => isCurrent() || this.pendingWorldEntry()?.slug === entry.slug;
+    const isWanted = (): boolean => isCurrent()
+        || this.pendingWorldEntry()?.slug === entry.slug
+        || this.campaignSeamNeighbourSlugs().includes(entry.slug)
+        || this.campaignWorldOffsets.has(entry.slug);
     const redraw = (): void => {
       if (this.activeTab === "run" && this.currentArea.name === entry.area) {
         this.draw();
@@ -6311,6 +6468,8 @@ private ensureCampaignWorld(entry: D2WorldEntry): CampaignWorldAssets | undefine
       if (isCurrent()) {
         this.releaseCampaignWorldsExcept(this.wantedWorldSlugs());
         this.settlePlayerOnCampaignWorld();
+      } else {
+        this.placeCampaignSeams();
       }
       redraw();
     };
@@ -6328,6 +6487,7 @@ private ensureCampaignWorld(entry: D2WorldEntry): CampaignWorldAssets | undefine
       }
       assets.walls = walls;
       if (isCurrent()) redraw();
+      else this.placeCampaignSeams();
     };
     walls.onerror = () => console.warn(`Could not load ${entry.area} DS1 walls: ${entry.walls}`);
     walls.src = entry.walls;
@@ -6340,7 +6500,11 @@ private ensureCampaignWorld(entry: D2WorldEntry): CampaignWorldAssets | undefine
         if (!Array.isArray(layout?.instances)) throw new Error("missing wall instances");
         if (!isWanted()) return;
         assets.layout = layout;
-        if (!isCurrent()) return;
+        if (!isCurrent()) {
+          this.placeCampaignSeams();
+          redraw();
+          return;
+        }
         this.settlePlayerOnCampaignWorld();
         redraw();
       })
@@ -6767,6 +6931,8 @@ private applyCarriedMinimap(classId = this.selectedClass): void {
   }
 private crossCampaignExitMouth(dx: number, dy: number): boolean {
     const entry = this.currentWorldEntry();
+    const seam = this.campaignWalkSeamForward();
+    if (seam && this.campaignWorldOffsets.size) return false;
     const seals = entry ? this.campaignWorlds.get(entry.slug)?.layout?.seals : undefined;
     if (!seals?.length) return false;
     const hero = this.playerWorldPosition();
@@ -6818,24 +6984,62 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
       this.announceCampaignDoorWayOn();
       return false;
     }
-    return this.transitionCampaignArea(target, { x: stepX, y: stepY });
+    const forward = this.campaignWalkSeamForward();
+    const backward = this.campaignWalkSeamBack();
+    const currentEntry = this.currentWorldEntry();
+    const targetEntry = walk ? D2_WORLDS_BY_AREA[walk.to] : undefined;
+    const targetPlaced = !!targetEntry && this.campaignWorldOffsets.has(targetEntry.slug);
+    const currentPlaced = !!currentEntry && this.campaignWorldOffsets.has(currentEntry.slug);
+    // Walking on into ground already placed, or back out of it, crosses at the
+    // shared seam: the bridge is behind the hero, the moor ahead, both drawn.
+    const physical = walk === forward
+      ? targetPlaced
+      : walk === backward && (targetPlaced || currentPlaced);
+    return this.transitionCampaignArea(target, { x: stepX, y: stepY }, physical);
   }
   /**
    * Move the hero to another area of the act. A walk seam remembers the
    * direction he crossed in, so the rim behind him is the way back; a door
    * drops him at the middle of the area he stepped into.
    */
-  private transitionCampaignArea(target: number, seam: { x: number; y: number } | null): boolean {
+  private transitionCampaignArea(
+    target: number,
+    seam: { x: number; y: number } | null,
+    physical = false,
+  ): boolean {
     const areas = this.currentActDetails.areas ?? [];
     const area = areas[target];
     if (!area) return false;
     this.speakHeroVoice(AREA_COMPLETE_VOICE_EVENTS[this.currentArea.name]);
     this.currentAreaIndex = target;
     this.townPortalOpen = false;
+    this.campaignWaypointTravelPending = false;
+    if (physical && seam) {
+      // The two maps already share ground, so the hero simply steps across:
+      // the world point he stands on is the same on either side of the seam.
+      this.pendingSeamEntry = seam;
+      this.campaignSeamEntry = seam;
+      this.campaignSeamGraceUntil = performance.now() + 750;
+      this.switchCampaignWorld(false);
+      this.campaignWorldPendingCentre = false;
+      this.placePlayerOnSeamEntry(seam);
+      this.resetAreaGarrison();
+      this.clearClickMoveCommands();
+      this.lastAttackedTarget = null;
+      this.lastAttacker = null;
+      this.actTime = 0;
+      this.announceZoneEntry();
+      this.speakHeroVoice(AREA_VOICE_EVENTS[area.name]);
+      this.persistRunProgress(true);
+      this.draw();
+      return true;
+    }
+    // A door or a waypoint drops the hero into a fresh map, so forget the
+    // shared ground's seam: every map is born at its own middle again.
+    this.campaignWorldOffsets.clear();
     this.pendingSeamEntry = seam;
     this.campaignSeamEntry = seam;
     this.campaignSeamGraceUntil = performance.now() + 750;
-    this.campaignWaypointTravelPending = false;
     this.switchCampaignWorld();
     this.campaignWorldPendingCentre = true;
     this.settlePlayerOnCampaignWorld();
@@ -6879,8 +7083,9 @@ private wantedWorldSlugs(): string[] {
     const slugs: string[] = [];
     const current = this.currentWorldEntry();
     if (current) slugs.push(current.slug);
-    const pending = this.pendingWorldEntry();
-    if (pending && !slugs.includes(pending.slug)) slugs.push(pending.slug);
+    for (const slug of [...this.campaignSeamNeighbourSlugs(), ...this.campaignWorldOffsets.keys()]) {
+      if (!slugs.includes(slug)) slugs.push(slug);
+    }
     return slugs;
   }
 private releaseCampaignWorldsExcept(slug?: string | readonly string[]): void {
@@ -6905,7 +7110,12 @@ private disposeCampaignWorldAssets(assets: CampaignWorldAssets): void {
 private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     return tileWidth / Math.max(1, area.floorTileScale ?? 1);
   }
-  private campaignWorldGeometry(tileWidth: number, imageWidth: number, imageHeight: number): {
+  private campaignWorldGeometry(
+    tileWidth: number,
+    imageWidth: number,
+    imageHeight: number,
+    slug = this.currentWorldEntry()?.slug,
+  ): {
     scale: number; width: number; height: number; left: number; top: number;
   } {
     const scale = tileWidth * this.projectionDpr / CAMPAIGN_WORLD_TILE_WIDTH;
@@ -6913,9 +7123,10 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     const chunkHeight = this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE;
     const worldX = this.currentChunkCoordX * chunkWidth + this.currentChunkLocalX;
     const worldY = this.currentChunkCoordY * chunkHeight + this.currentChunkLocalY;
+    const shift = this.campaignWorldOffset(slug);
     const anchor = this.projectArenaPoint(
-      this.arenaW / 2 + chunkWidth / 2 - worldX,
-      this.arenaH / 2 + chunkHeight / 2 - worldY,
+      this.arenaW / 2 + chunkWidth / 2 - worldX + (shift?.x ?? 0),
+      this.arenaH / 2 + chunkHeight / 2 - worldY + (shift?.y ?? 0),
     );
     return {
       scale,
@@ -6930,21 +7141,42 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     image: HTMLImageElement,
     tileWidth: number,
     slug = this.currentWorldEntry()?.slug,
+    rims = true,
   ): void {
-    const geometry = this.campaignWorldGeometry(tileWidth, image.naturalWidth, image.naturalHeight);
+    const geometry = this.campaignWorldGeometry(
+      tileWidth,
+      image.naturalWidth,
+      image.naturalHeight,
+      slug,
+    );
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(image, geometry.left, geometry.top, geometry.width, geometry.height);
     ctx.restore();
+    if (!rims) return;
     const layout = slug ? this.campaignWorlds.get(slug)?.layout : undefined;
-    if (layout?.seals?.length) this.drawCampaignWorldSeals(ctx, geometry, layout.seals);
-    else if (layout?.walkable) this.drawCampaignWorldRim(ctx, geometry, layout.walkable);
+    if (layout?.seals?.length) {
+      this.drawCampaignWorldSeals(ctx, geometry, layout.seals, slug);
+    } else if (layout?.walkable) {
+      // The walk seam is the bridge itself: the deck runs on into the next
+      // map's floor, so no rock lip is painted across its mouth.
+      const seam = slug === this.currentWorldEntry()?.slug
+        && (this.campaignWalkSeamForward() || this.campaignWalkSeamBack());
+      if (!seam) this.drawCampaignWorldRim(ctx, geometry, layout.walkable);
+    }
   }
 private drawCampaignWorldSeals(
     ctx: CanvasRenderingContext2D,
     geometry: { scale: number; left: number; top: number },
     seals: CampaignWorldSeal[],
+    slug?: string,
   ): void {
+    const door = slug ? this.campaignDoorPoints.get(slug) : undefined;
+    const nearDoor = (seal: CampaignWorldSeal): boolean => {
+      if (!door) return false;
+      return Math.abs(seal.x + seal.w / 2 - door.x) <= seal.w * 0.75
+        && Math.abs(seal.y + seal.h / 2 - door.y) <= seal.h * 0.75;
+    };
     const ring = (seal: CampaignWorldSeal, inner: number, outer: number, color: string): void => {
       const centreX = geometry.left + (seal.x + seal.w / 2) * geometry.scale;
       const centreY = geometry.top + (seal.y + seal.h / 2) * geometry.scale;
@@ -6957,9 +7189,9 @@ private drawCampaignWorldSeals(
       ctx.fill("evenodd");
     };
     ctx.save();
-    for (const seal of seals) ring(seal, 0.98, 1.34, "rgba(48, 41, 30, 0.95)");
-    for (const seal of seals) ring(seal, 0.94, 1.04, "rgba(139, 120, 86, 0.7)");
-    for (const seal of seals) ring(seal, 0.8, 0.94, "rgba(0, 0, 0, 0.32)");
+    for (const seal of seals) if (!nearDoor(seal)) ring(seal, 0.98, 1.34, "rgba(48, 41, 30, 0.95)");
+    for (const seal of seals) if (!nearDoor(seal)) ring(seal, 0.94, 1.04, "rgba(139, 120, 86, 0.7)");
+    for (const seal of seals) if (!nearDoor(seal)) ring(seal, 0.8, 0.94, "rgba(0, 0, 0, 0.32)");
     ctx.restore();
   }
 private drawCampaignWorldRim(
@@ -23191,6 +23423,7 @@ airborne = false,
     const { mask, geometry, wraps, passages, edgeBlocks, waterPolygons } = context;
     let imageX = Math.round((screenX - geometry.left) / geometry.scale);
     let imageY = Math.round((screenY - geometry.top) / geometry.scale);
+    if (this.campaignSeamCorridorAt(imageX, imageY)) return false;
     const bounds = context.bounds;
     if (bounds && Math.abs(imageX - bounds.x) / Math.max(1, bounds.halfWidth)
       + Math.abs(imageY - bounds.y) / Math.max(1, bounds.halfHeight) > 1) {
@@ -23916,6 +24149,21 @@ private campaignWorldCentre(): { x: number; y: number } | null {
     return walkable ? this.campaignImagePointToWorld(walkable.x, walkable.y) : null;
   }
 private campaignImagePointToWorld(imageX: number, imageY: number): { x: number; y: number } | null {
+    return this.campaignImagePointToWorldAt(imageX, imageY, this.campaignWorldOffset());
+  }
+  /** An area's own map pixels as they stand in the act's shared ground. */
+  private campaignImagePointToWorldFor(
+    entry: D2WorldEntry,
+    imageX: number,
+    imageY: number,
+  ): { x: number; y: number } | null {
+    return this.campaignImagePointToWorldAt(imageX, imageY, this.campaignWorldOffset(entry.slug));
+  }
+  private campaignImagePointToWorldAt(
+    imageX: number,
+    imageY: number,
+    shift: { x: number; y: number } | undefined,
+  ): { x: number; y: number } | null {
     const entry = this.currentWorldEntry();
     if (!entry) return null;
     const imageToWorld = CAMPAIGN_TILE_WORLD_SIZE / CAMPAIGN_WORLD_TILE_WIDTH;
@@ -23923,14 +24171,33 @@ private campaignImagePointToWorld(imageX: number, imageY: number): { x: number; 
     const offsetY = imageY - entry.imageHeight / 2;
     return {
       x: this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE / 2
-        + (offsetX + 2 * offsetY) * imageToWorld,
+        + (offsetX + 2 * offsetY) * imageToWorld + (shift?.x ?? 0),
       y: this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE / 2
-        + (2 * offsetY - offsetX) * imageToWorld,
+        + (2 * offsetY - offsetX) * imageToWorld + (shift?.y ?? 0),
     };
+  }
+  /** The area's own map origin, without any seam shift: where it was born. */
+  private campaignWorldOriginFor(entry: D2WorldEntry): { x: number; y: number } {
+    const imageToWorld = CAMPAIGN_TILE_WORLD_SIZE / CAMPAIGN_WORLD_TILE_WIDTH;
+    return {
+      x: this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE / 2 - (entry.imageWidth / 2) * imageToWorld,
+      y: this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE / 2 - (entry.imageHeight / 2) * imageToWorld,
+    };
+  }
+  private campaignWorldOffset(slug = this.currentWorldEntry()?.slug): { x: number; y: number } | undefined {
+    return slug ? this.campaignWorldOffsets.get(slug) : undefined;
   }
 private campaignWorldPointToImage(worldX: number, worldY: number): { x: number; y: number } | null {
     const entry = this.currentWorldEntry();
     if (!entry) return null;
+    const shift = this.campaignWorldOffset(entry.slug);
+    return this.campaignWorldPointToImageFor(entry, worldX - (shift?.x ?? 0), worldY - (shift?.y ?? 0));
+  }
+  private campaignWorldPointToImageFor(
+    entry: D2WorldEntry,
+    worldX: number,
+    worldY: number,
+  ): { x: number; y: number } | null {
     const imageToWorld = CAMPAIGN_TILE_WORLD_SIZE / CAMPAIGN_WORLD_TILE_WIDTH;
     const offsetX = worldX - this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE / 2;
     const offsetY = worldY - this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE / 2;
@@ -23943,6 +24210,7 @@ private outsideCampaignWorld(worldX: number, worldY: number): boolean {
     const image = this.campaignWorldPointToImage(worldX, worldY);
     const walkable = this.campaignWorldWalkable();
     if (!image || !walkable) return false;
+    if (this.campaignSeamCorridorAt(image.x, image.y)) return false;
     return Math.abs(image.x - walkable.x) / Math.max(1, walkable.halfWidth)
       + Math.abs(image.y - walkable.y) / Math.max(1, walkable.halfHeight) > 1;
   }
@@ -24004,6 +24272,12 @@ private teleportPlayerToAreaWaypoint(): boolean {
 private ensurePlayerInsideCampaignWorld(): void {
     if (!this.campaignWorldWalkable()) return;
     const current = this.playerWorldPosition();
+    // A step across a shared seam is not a fall out of the world: the hero
+    // came in at the rim and is standing on the next map's floor.
+    if (performance.now() < this.campaignSeamGraceUntil) {
+      this.settlePlayerOutOfScenery();
+      return;
+    }
     if (this.outsideCampaignWorld(current.x, current.y)) {
       this.centerPlayerOnCampaignWorld();
       this.settlePlayerOutOfScenery();
@@ -34956,6 +35230,13 @@ private positionItemPreviewAt(anchorX: number, anchorY: number): void {
     const anchor = this.getItemAnchorAt(slotIndex);
     const item = anchor >= 0 ? this.inventory[anchor] : null;
     if (!item) return;
+    // A potion in the pack is drunk right where it lies, just like one on
+    // the belt: no pick-up, no second click, no trip through the preview.
+    if (item.potion) {
+      this.drinkInventoryPotion(item);
+      this.retargetInventoryHover(anchor, event);
+      return;
+    }
     if (this.socketSelectedInto(item, event)) {
       this.retargetInventoryHover(anchor, event);
       return;
@@ -37604,6 +37885,16 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     if (area.floorTiles === A1_TILES && !hasWorldGround) {
       ctx.fillStyle = "#2b2419";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    if (!heldWorld && worldEntry) {
+      // Every map already placed around this one is painted first, so the
+      // hero sees the moor across the bridge instead of an empty backdrop.
+      for (const [side, assets] of this.campaignWorlds) {
+        if (side === worldEntry.slug || !this.campaignWorldOffsets.has(side)) continue;
+        const sideGround = assets.ground;
+        if (!sideGround.complete || !sideGround.naturalWidth) continue;
+        this.drawCampaignWorldGround(ctx, sideGround, worldTileWidth, side, false);
+      }
     }
     if (groundImage) {
       this.drawCampaignWorldGround(ctx, groundImage, worldTileWidth, worldGround ? worldEntry?.slug : heldWorld?.slug);
