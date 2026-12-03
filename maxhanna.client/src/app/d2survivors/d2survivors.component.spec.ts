@@ -27863,6 +27863,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(coop.activateOwnedSkill("Town Portal")).toBeTrue();
     expect(coop.townPortalOpen).toBeTrue();
+    const fieldWorld = { x: coop.townPortalOrigin.worldX, y: coop.townPortalOrigin.worldY };
 
     // Stepping into the field mouth takes the hero to this act's town, on the
     // pad slot his own door stands on rather than the waypoint stone.
@@ -27881,15 +27882,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.updateTownPortalTrip();
     const townMouth = coop.townPortalMouths.find((entry: any) => entry.owner === coop.townPortalOwnerKey());
     expect(townMouth).withContext("the town mouth stands on the pad").toBeTruthy();
+    expect(townMouth.worldX).toBe(fieldWorld.x);
+    expect(townMouth.worldY).toBe(fieldWorld.y);
     // It stands somewhere on the town's own portal pad, not beside the hero.
     const pad = coop.townPortalZonePoint();
     expect(pad).toBeTruthy();
     expect(Math.hypot(townMouth.x - pad.x, townMouth.y - pad.y)).toBeLessThanOrEqual(160);
 
-    // Taking it comes back to the field spot and closes the portal behind him.
+    // Taking it comes back to the field door's exact world spot, not to the
+    // arena coordinates it happened to occupy when the portal was raised.
     coop.enterPortal("town");
     expect(component.currentAreaIndex).toBe(1);
-    expect(coop.movePlayerToWorld).toHaveBeenCalledWith(420, 380);
+    expect(coop.movePlayerToWorld).toHaveBeenCalledWith(fieldWorld.x, fieldWorld.y);
     expect(coop.townPortalOpen).toBeFalse();
     expect(coop.townPortalMouths).toHaveSize(0);
     expect(coop.townPortalOrigin).toBeNull();

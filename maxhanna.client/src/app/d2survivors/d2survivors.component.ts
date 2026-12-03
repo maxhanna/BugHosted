@@ -13176,6 +13176,11 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
       areaIndex: origin.areaIndex,
       destX: origin.x,
       destY: origin.y,
+      // The town mouth sends the hero back to the field door's world spot. The
+      // arena point it was raised on belongs to the window it was raised in and
+      // would land somewhere else once the area loads at another camera offset.
+      worldX: origin.worldX,
+      worldY: origin.worldY,
     });
   }
   private townReturnPortalSpot(): { x: number; y: number } {
