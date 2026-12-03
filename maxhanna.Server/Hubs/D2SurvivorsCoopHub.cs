@@ -45,7 +45,12 @@ namespace maxhanna.Server.Hubs
       /// <summary>Blows the shield has absorbed: a rise makes neighbours flash theirs.</summary>
       int EnergyShieldHits = 0,
       /// <summary>Facing row of the last absorbed blow, clockwise from the hero's right.</summary>
-      int EnergyShieldHitDirection = 0);
+      int EnergyShieldHitDirection = 0,
+      /// <summary>
+      /// The paladin's Holy Shield is up: neighbours light the same glow on the
+      /// shield of that hero's model, on its own timer.
+      /// </summary>
+      bool HolyShield = false);
 
     /// <summary>One servant of one hero, at the moment of the report.</summary>
     public sealed record CoopSummonState(

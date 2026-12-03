@@ -2,6 +2,8 @@
 
 export interface D2WaypointBase {
   src: string;
+  /** The same stone without the room's ground, for a town's painted pad. */
+  townSrc: string;
   width: number;
   height: number;
   /** Tiles across the pad's diamond, for sizing it in world units. */
@@ -10,9 +12,9 @@ export interface D2WaypointBase {
 
 /** The stone pad each act's waypoint stands on, in the act's own masonry. */
 export const D2_WAYPOINT_BASES: Readonly<Record<number, D2WaypointBase>> = {
-  1: { src: "assets/d2survivors/world/waypoints/act1-base.png", width: 640, height: 400, tiles: 4 },
-  2: { src: "assets/d2survivors/world/waypoints/act2-base.png", width: 640, height: 432, tiles: 4 },
-  3: { src: "assets/d2survivors/world/waypoints/act3-base.png", width: 640, height: 400, tiles: 4 },
-  4: { src: "assets/d2survivors/world/waypoints/act4-base.png", width: 480, height: 320, tiles: 3 },
-  5: { src: "assets/d2survivors/world/waypoints/act5-base.png", width: 640, height: 400, tiles: 4 },
+  1: { src: "assets/d2survivors/world/waypoints/act1-base.png", townSrc: "assets/d2survivors/world/waypoints/act1-town.png", width: 640, height: 400, tiles: 4 },
+  2: { src: "assets/d2survivors/world/waypoints/act2-base.png", townSrc: "assets/d2survivors/world/waypoints/act2-town.png", width: 640, height: 432, tiles: 4 },
+  3: { src: "assets/d2survivors/world/waypoints/act3-base.png", townSrc: "assets/d2survivors/world/waypoints/act3-town.png", width: 640, height: 400, tiles: 4 },
+  4: { src: "assets/d2survivors/world/waypoints/act4-base.png", townSrc: "assets/d2survivors/world/waypoints/act4-town.png", width: 480, height: 320, tiles: 3 },
+  5: { src: "assets/d2survivors/world/waypoints/act5-base.png", townSrc: "assets/d2survivors/world/waypoints/act5-town.png", width: 640, height: 400, tiles: 4 },
 };

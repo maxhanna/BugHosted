@@ -1228,6 +1228,9 @@ export function itemAffixTypes(item: {
   if (type === "jewel" || /\bjewel\b/.test(name)) return ["jewel"];
   // A potion is its own kind: it is not a charm and rolls no charm affixes.
   if (item.slot === "potion" || type === "potion") return [];
+  // A gem or rune keeps the affix pool it had while it shared the charm slot;
+  // a kind of its own must not change what it can offer.
+  if (item.slot === "gem" || item.slot === "rune") return ["charm", "smallCharm"];
   if (item.slot === "charm") {
     result.add("charm");
     if (/grand charm/.test(name)) result.add("grandCharm");

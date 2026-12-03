@@ -340,8 +340,10 @@ CURRENT_PALETTE: list[tuple[int, int, int]] = []
 # way and is tuned around it, so only the species below are rebuilt with the
 # channels corrected. The swap turned Andariel's warm red-and-gold palette into
 # blue; it did the same to the Fetish's brown skin, the Bone Fetish's leather
-# straps and the Council's red robes.
-BGR_FIXED_SPECIES = {"andariel", "duriel", "fetish", "boneFetish", "council", "mephisto", "radament"}
+# straps, the Council's red robes, the Salamander's red hide and the pale young
+# of the Sand Maggot.
+BGR_FIXED_SPECIES = {"andariel", "duriel", "fetish", "boneFetish", "council", "mephisto", "radament",
+                     "salamander", "sandMaggotYoung"}
 
 
 def fit_into(canvas: Image.Image, width: int, height: int) -> Image.Image:

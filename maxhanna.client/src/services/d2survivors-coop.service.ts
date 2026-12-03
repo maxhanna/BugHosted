@@ -23,6 +23,8 @@ export interface CoopPlayerState {
   energyShield?: boolean;
   /** The timed shield this hero is showing: Bone Armor, Cyclone Armor or a cold armour. */
   armorAura?: string | null;
+  /** The paladin's Holy Shield is up, so neighbours light it on that shield. */
+  holyShield?: boolean;
   /** Blows the shield has absorbed: a rise makes neighbours flash theirs too. */
   energyShieldHits?: number;
   /** Facing row of the last absorbed blow, clockwise from the hero's right. */

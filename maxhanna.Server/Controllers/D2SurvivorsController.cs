@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using maxhanna.Server.Services;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
@@ -15,6 +15,7 @@ namespace maxhanna.Server.Controllers
   public class D2SurvivorsController : ControllerBase
   {
     private const int MaxProgressBytes = 4_000_000;
+    private const int MaxOptionsBytes = 16_000;
     private const int MaxLobbyMessageLength = 500;
 
     private readonly Log _log;
@@ -88,6 +89,29 @@ namespace maxhanna.Server.Controllers
     public sealed class D2STouchRequest
     {
       public int UserId { get; set; }
+    }
+
+    public sealed class D2SOptionsRequest
+    {
+      public int UserId { get; set; }
+      public string? Payload { get; set; }
+    }
+
+    /// <summary>
+    /// Game options (debug flags, sound level, brightness) live in their own row per
+    /// account, apart from the character save, so the game can read them before any
+    /// hero exists. Created on first use so a fresh database needs no migration step.
+    /// </summary>
+    private static async Task EnsureOptionsTableAsync(MySqlConnection conn)
+    {
+      const string sql = @"CREATE TABLE IF NOT EXISTS maxhanna.d2survivors_options (
+          user_id INT NOT NULL,
+          payload LONGTEXT NOT NULL,
+          updated_at DATETIME NOT NULL,
+          PRIMARY KEY (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
+      await using var cmd = new MySqlCommand(sql, conn);
+      await cmd.ExecuteNonQueryAsync();
     }
 
     /// <summary>
@@ -188,6 +212,61 @@ namespace maxhanna.Server.Controllers
       catch (Exception ex)
       {
         _ = _log.Db("D2Survivors GetProgress failed: " + ex.Message, req.UserId, "D2SURVIVORS", true);
+        return StatusCode(500, "Internal server error.");
+      }
+    }
+
+    [HttpPost("/D2Survivors/GetOptions", Name = "D2Survivors_GetOptions")]
+    public async Task<IActionResult> GetOptions([FromBody] D2SOptionsRequest req, [FromHeader(Name = "Encrypted-UserId")] string? encryptedUserIdHeader = null)
+    {
+      if (req == null || req.UserId <= 0) return BadRequest("userId required.");
+      try
+      {
+        if (!await _log.ValidateUserLoggedIn(req.UserId, encryptedUserIdHeader ?? "")) return Unauthorized();
+        await using var conn = new MySqlConnection(_connectionString);
+        await conn.OpenAsync();
+        await EnsureOptionsTableAsync(conn);
+
+        const string sql = "SELECT payload FROM maxhanna.d2survivors_options WHERE user_id = @UserId LIMIT 1;";
+        await using var cmd = new MySqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@UserId", req.UserId);
+        await using var rdr = await cmd.ExecuteReaderAsync();
+        if (!await rdr.ReadAsync()) return Ok(new { exists = false, payload = (string?)null });
+        return Ok(new { exists = true, payload = rdr.GetString("payload") });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db("D2Survivors GetOptions failed: " + ex.Message, req.UserId, "D2SURVIVORS", true);
+        return StatusCode(500, "Internal server error.");
+      }
+    }
+
+    [HttpPost("/D2Survivors/SaveOptions", Name = "D2Survivors_SaveOptions")]
+    public async Task<IActionResult> SaveOptions([FromBody] D2SOptionsRequest req, [FromHeader(Name = "Encrypted-UserId")] string? encryptedUserIdHeader = null)
+    {
+      if (req == null || req.UserId <= 0) return BadRequest("userId required.");
+      string payload = req.Payload ?? "";
+      if (payload.Length == 0) return BadRequest("payload required.");
+      if (payload.Length > MaxOptionsBytes) return BadRequest("Options too large.");
+      if (!IsValidJson(payload)) return BadRequest("Invalid options data.");
+      try
+      {
+        if (!await _log.ValidateUserLoggedIn(req.UserId, encryptedUserIdHeader ?? "")) return Unauthorized();
+        await using var conn = new MySqlConnection(_connectionString);
+        await conn.OpenAsync();
+        await EnsureOptionsTableAsync(conn);
+        const string sql = @"INSERT INTO maxhanna.d2survivors_options (user_id, payload, updated_at)
+            VALUES (@UserId, @Payload, UTC_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE payload = VALUES(payload), updated_at = VALUES(updated_at);";
+        await using var cmd = new MySqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("@UserId", req.UserId);
+        cmd.Parameters.AddWithValue("@Payload", payload);
+        await cmd.ExecuteNonQueryAsync();
+        return Ok(new { ok = true });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db("D2Survivors SaveOptions failed: " + ex.Message, req.UserId, "D2SURVIVORS", true);
         return StatusCode(500, "Internal server error.");
       }
     }

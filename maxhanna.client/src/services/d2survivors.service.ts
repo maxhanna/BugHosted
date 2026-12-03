@@ -47,6 +47,12 @@ export interface D2ProgressData {
   payload?: string | null;
 }
 
+/** The account's game options row (d2survivors_options): a small JSON payload. */
+export interface D2OptionsData {
+  exists: boolean;
+  payload?: string | null;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -172,6 +178,15 @@ export class D2SurvivorsService implements OnDestroy {
 
   saveProgress(userId: number, payload: string, sessionToken: string, keepalive = false) {
     return this.post<unknown>('/d2survivors/saveprogress', { userId, payload }, sessionToken, keepalive);
+  }
+
+  /** Per-account game options (debug flags, sound level, brightness). */
+  getOptions(userId: number, sessionToken: string) {
+    return this.post<D2OptionsData>('/d2survivors/getoptions', { userId }, sessionToken);
+  }
+
+  saveOptions(userId: number, payload: string, sessionToken: string) {
+    return this.post<unknown>('/d2survivors/saveoptions', { userId, payload }, sessionToken);
   }
 
   /** Activity heartbeat so a live run shows in Currently Playing. */

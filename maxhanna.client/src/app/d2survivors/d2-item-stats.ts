@@ -108,6 +108,9 @@ export interface D2ItemStats {
   amazonClassSkillLevel?: number;
   amazonTreeSkillLevels?: Record<string, number>;
   amazonSkillLevels?: Record<string, number>;
+  warlockClassSkillLevel?: number;
+  warlockTreeSkillLevels?: Record<string, number>;
+  warlockSkillLevels?: Record<string, number>;
   assassinClassSkillLevel?: number;
   assassinTreeSkillLevels?: Record<string, number>;
   assassinSkillLevels?: Record<string, number>;

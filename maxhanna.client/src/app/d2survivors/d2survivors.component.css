@@ -14,7 +14,7 @@
   z-index: 130;
   display: grid;
   place-items: center;
-  background: #000;
+  background: radial-gradient(circle at 50% 42%, #1a1410 0%, #000 68%);
 }
 .d2s-loading-cel {
   display: flex;
@@ -26,7 +26,27 @@
   position: relative;
   aspect-ratio: 1 / 1;
   overflow: hidden;
+  /* A faint frame while the cel is still decoding, then the art covers it. */
+  border: 1px solid rgba(224, 180, 99, 0.16);
   box-shadow: 0 0 90px rgba(0, 0, 0, 0.85);
+}
+.d2s-loading-caption {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-family: 'D2 Exocet', serif;
+  font-size: clamp(15px, 3.2vh, 22px);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(224, 180, 99, 0.85);
+  text-shadow: 0 0 18px rgba(224, 180, 99, 0.25);
+  animation: d2s-loading-pulse 1.6s ease-in-out infinite;
+}
+@keyframes d2s-loading-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 /* One step per loaded chunk: the gate opens as the track fills, never loops. */
 .d2s-loading-strip {
@@ -499,12 +519,6 @@
 .d2s-shop-greeting { color: #e6cf9c; margin-left: auto; font-family: 'D2 Exocet'; white-space: nowrap; }
 .d2s-shop-columns { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr); gap: 12px; min-height: 325px; align-items: start; }
 .d2s-shop-quest, .d2s-shop-stash { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #4b3925; }
-.d2s-shop-stash-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); gap: 6px; }
-.d2s-shop-stash-item { display: grid; justify-items: center; gap: 3px; padding: 6px 4px; color: #d9c497; border: 1px solid #57452e; background: linear-gradient(#1b1712, #0b0a09); font: 10px/1.2 Georgia, serif; text-align: center; cursor: pointer; }
-.d2s-shop-stash-item img { width: 26px; height: 26px; object-fit: contain; image-rendering: pixelated; }
-.d2s-shop-stash-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.d2s-shop-stash-item small { color: #f0d79c; font: 9px ui-monospace, monospace; }
-.d2s-shop-stash-item:hover, .d2s-shop-stash-item:focus-visible { border-color: #c9a45f; color: #fff1c9; outline: none; }
 .d2s-shop-inventory { min-width: 0; }
 .d2s-shop-inventory .d2s-inventory-layout { flex-wrap: wrap; align-items: flex-start; justify-content: center; height: auto; gap: 8px; padding-top: 6px; }
 .d2s-shop-inventory .d2s-inventory-right { width: min(100%, 380px); }
@@ -513,17 +527,6 @@
 .d2s-shop-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid #4b3925; }
 .d2s-shop-section-heading h2 { margin: 0; color: #e0c99b; font: 17px Georgia, serif; }
 .d2s-shop-section-heading small { color: #98764d; font: 8px Georgia, serif; letter-spacing: .1em; text-align: right; }
-.d2s-shop-stock, .d2s-shop-sell-list { display: grid; gap: 5px; max-height: 235px; overflow-y: auto; padding: 7px 2px; scrollbar-color: #655034 #100e0e; scrollbar-width: thin; }
-.d2s-shop-sell-list .d2s-shop-offer { grid-template-columns: 30px minmax(0, 1fr) auto auto; }
-.d2s-shop-offer { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 54px; padding: 6px; border: 1px solid #32291f; background: linear-gradient(90deg, #171515, #100f11); }
-.d2s-shop-offer-icon { display: grid; width: 28px; height: 34px; place-items: center; color: #d4b874; border: 1px solid #5d4b31; background: radial-gradient(ellipse, #40301d, #100d0c); font-size: 17px; }
-.d2s-shop-offer-art { display: block; width: 26px; height: 32px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 1px 2px #000); }
-.d2s-shop-offer > div { display: grid; min-width: 0; gap: 2px; }
-.d2s-shop-offer strong { overflow: hidden; color: #e5d09d; text-overflow: ellipsis; white-space: nowrap; font: 12px Georgia, serif; }
-.d2s-shop-offer small { overflow: hidden; color: #988970; text-overflow: ellipsis; white-space: nowrap; font: 9px Georgia, serif; }
-.d2s-shop-offer > div > span { overflow: hidden; color: #b7a276; text-overflow: ellipsis; white-space: nowrap; font: 9px Georgia, serif; }
-.d2s-shop-offer > button { padding: 6px 8px; color: #f0d7a2; border: 1px solid #80643c; background: linear-gradient(#49351e, #1c140f); cursor: pointer; font: 10px ui-monospace, monospace; white-space: nowrap; }
-.d2s-shop-offer > button:disabled { opacity: .48; cursor: default; }
 
 /* Every shelf is a pack grid: a fixed cell, each ware over its footprint. */
 .d2s-stock-scroll {
@@ -593,7 +596,6 @@
 }
 .d2s-stock-buybar > button:disabled { opacity: .45; cursor: not-allowed; }
 .d2s-stock-hint { margin: 6px 0 0; color: #8c8168; font: 9px Georgia, serif; }
-.d2s-shop-empty { display: grid; flex: 1; place-items: center; padding: 20px; color: #8d8068; text-align: center; font: italic 12px/1.5 Georgia, serif; }
 .d2s-shop-quest-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 2px; }
 .d2s-quest-tool { display: grid; justify-items: center; gap: 2px; padding: 8px 6px; color: #f0d7a2; border: 1px solid #80643c; background: linear-gradient(#49351e, #1c140f); cursor: pointer; }
 .d2s-quest-tool strong { font: 13px Georgia, serif; letter-spacing: .04em; }
@@ -711,12 +713,8 @@
 .d2s-lobby-footer button { padding: 5px 9px; border: 1px solid #8b6c3f; background: #24180f; color: #e1c17e; cursor: pointer; font: 9px Georgia, serif; letter-spacing: .08em; }
 @media (max-width: 740px) {
   .d2s-shop-columns { grid-template-columns: 1fr; }
-  .d2s-shop-sell { min-height: 200px; }
   .d2s-gheeds-shop > .d2s-panel-heading { flex-wrap: wrap; justify-content: center; }
   .d2s-shop-section-heading small { font-size: 7px; }
-  .d2s-shop-sell-list .d2s-shop-offer { grid-template-columns: 26px minmax(0, 1fr) auto; }
-  .d2s-shop-sell-list .d2s-shop-offer > button { grid-column: 3; }
-  .d2s-shop-sell-list .d2s-shop-offer > button:nth-of-type(2) { grid-column: 2 / -1; justify-self: end; }
   .d2s-lobby-panels { grid-template-columns: 1fr; }
   .d2s-hero-lineup-stage { height: 218px; }
   .d2s-hero-run-details { grid-template-columns: 1fr; gap: 8px; min-height: 118px; }
@@ -730,22 +728,6 @@
 .d2s-menu-options {
   display: grid;
   gap: 8px;
-}
-.d2s-save-status {
-  color: #b9a477;
-  font: 13px Georgia, serif;
-}
-.d2s-save-button {
-  cursor: pointer;
-  color: #ead6a6;
-  font: inherit;
-}
-.d2s-save-button:hover,
-.d2s-save-button:focus-visible {
-  border-color: #c69b5c;
-  color: #ffe2a7;
-  outline: 2px solid #e2bd79;
-  outline-offset: 2px;
 }
 .d2s-menu-button {
   position: relative;
@@ -924,10 +906,6 @@
   border-radius: 50%;
   animation: d2s-preview-spin 1.2s linear infinite;
 }
-.d2s-menu-hero-card .d2s-menu-version {
-  position: static;
-  margin: 0;
-}
 .d2s-menu-hero-card .d2s-hero-plaque {
   box-sizing: border-box;
   width: 100%;
@@ -980,16 +958,6 @@
 .d2s-hero-plaque small { color: #8f7756; font: 9px Georgia, serif; letter-spacing: 0.19em; }
 .d2s-hero-plaque strong { color: #e6d1a4; font: 16px Georgia, serif; }
 .d2s-hero-plaque > div > span { color: #a9997d; font: 11px Georgia, serif; }
-.d2s-menu-version {
-  position: absolute;
-  right: 12px;
-  bottom: 8px;
-  left: 12px;
-  color: #7d6a50;
-  text-align: center;
-  font: 9px Georgia, serif;
-  letter-spacing: 0.22em;
-}
 .d2s-menu-subpanel {
   display: grid;
   align-content: center;
@@ -1193,73 +1161,6 @@
 }
 .d2s h1 {
   margin: 0 0 0.25rem;
-}
-.d2s-sub {
-  margin: 0 0 1.5rem;
-  color: #777;
-}
-.d2s-block {
-  margin: 1.5rem 0;
-}
-.d2s-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.d2s-row,
-.d2s-skill,
-.d2s-item {
-  display: flex;
-  gap: 0.5rem;
-  padding: 0.35rem 0;
-  border-bottom: 1px solid #2b2b2b;
-}
-.d2s-desc {
-  color: #cbb07c;
-  flex: 1;
-}
-.d2s-row strong {
-  flex: 0 0 120px;
-}
-.d2s-skill strong {
-  flex: 0 0 160px;
-}
-.d2s-run-hud {
-  display: none;
-}
-.d2s-hud {
-  background: #1a1c22;
-  border: 1px solid #2b2b2b;
-  padding: 0.35rem 0.6rem;
-  color: #cbb07c;
-  font-family: ui-monospace, monospace;
-}
-.d2s-level-progress {
-  position: relative;
-  height: 22px;
-  margin: 8px 0;
-  overflow: hidden;
-  border: 1px solid #6c5b3e;
-  background: #09090b;
-}
-.d2s-level-progress span {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #744018, #d39a4d);
-  transition: width 180ms ease-out;
-}
-.d2s-level-progress strong {
-  position: absolute;
-  inset: 0;
-  color: #f2dfb3;
-  text-align: center;
-  font: 12px/20px Georgia, serif;
-  text-shadow: 0 1px 3px #000;
-}
-.d2s-attack-status {
-  margin: 4px 0 8px;
-  color: #cab98e;
-  font: 13px Georgia, serif;
 }
 .d2s-arena-wrap {
   position: relative;
@@ -1715,11 +1616,6 @@
 .d2s-skill-tree-header small.d2s-skill-points.unspent { color: #ffe0a0; }
 .d2s-skill-tree-close { display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: #e4d0a3; border: 1px solid #806843; background: #171311; cursor: pointer; }
 .d2s-skill-tree-close kbd { padding: 2px 5px; border: 1px solid #655032; background: #09090a; font: 10px ui-monospace, monospace; }
-.d2s-skill-tree-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; color: #a99773; font: 10px Georgia, serif; }
-.d2s-skill-tree-legend span::before { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border: 1px solid currentColor; content: ""; }
-.d2s-skill-tree-legend .learned { color: #d5ba72; }
-.d2s-skill-tree-legend .available { color: #9ed08c; }
-.d2s-skill-tree-legend .locked { color: #786f62; }
 .d2s-skill-tree-sections { display: flex; width: 100%; max-width: 446px; margin: 0 auto; flex-direction: column; }
 .d2s-skill-tree-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 0 8px; box-sizing: border-box; }
 .d2s-skill-tree-tab-button { min-width: 0; padding: 8px 6px; overflow: hidden; border: 1px solid #4d3d28; border-bottom-color: #806843; background: linear-gradient(180deg, #1c1712, #0d0c0b); color: #9d8965; font: 11px/1.15 Georgia, serif; text-overflow: ellipsis; text-shadow: 0 1px 2px #000; white-space: nowrap; cursor: pointer; transition: color .12s, border-color .12s, background .12s; }
@@ -2014,7 +1910,6 @@
 }
 .d2s-skill-slot:hover,
 .d2s-skill-slot:focus-visible { border-color: #e1bf78; color: #fff1c9; outline: 1px solid #e1bf78; }
-.d2s-skill-slot.empty-skill { color: #7b705d; border-style: dashed; }
 .d2s-skill-slot.basic-skill { font: inherit; cursor: pointer; }
 .d2s-skill-slot.basic-skill:hover,
 .d2s-skill-slot.basic-skill:focus-visible { border-color: #e1bf78; }
@@ -2185,19 +2080,6 @@
 .d2s-escape-title > span { color: #af8951; font: 10px Georgia, serif; letter-spacing: 0.32em; }
 .d2s-escape-title h2 { margin: 0; color: #e1c58a; font: clamp(26px, 4vw, 40px) Georgia, serif; text-shadow: 0 2px 5px #000, 0 0 16px #a46f37; }
 .d2s-escape-title small { color: #9b8968; font: 12px Georgia, serif; }
-.d2s-run-details {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(130px, 1fr));
-  gap: 6px 20px;
-  width: min(410px, 100%);
-  padding: 12px 16px;
-  border-top: 1px solid #4e3c25;
-  border-bottom: 1px solid #4e3c25;
-  background: linear-gradient(90deg, transparent, #100e0deb 16% 84%, transparent);
-  font: 12px Georgia, serif;
-}
-.d2s-run-details > span { display: flex; justify-content: space-between; gap: 12px; color: #e0d1b1; }
-.d2s-run-details b { color: #9c835c; font-weight: normal; }
 .d2s-escape-menu-items { display: grid; width: min(300px, 100%); gap: 7px; }
 .d2s-escape-menu-items button {
   min-height: 39px;
@@ -2212,7 +2094,55 @@
 }
 .d2s-escape-menu-items button:hover,
 .d2s-escape-menu-items button:focus-visible { color: #fff0c7; border-color: #c7a467; background: linear-gradient(180deg, #45321c, #1a120d); outline: 1px solid #d2ac68; }
-.d2s-escape-hint { margin: 0; color: #75664d; font: 10px Georgia, serif; }
+.d2s-game-options {
+  position: absolute;
+  z-index: 21;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  overflow-y: auto;
+  padding: 24px;
+  color: #d8c49b;
+  background: radial-gradient(ellipse at 50% 42%, #17120ff5 0, #080809fc 58%, #030304 100%);
+  box-shadow: inset 0 0 0 8px #090909, inset 0 0 0 10px #4f3d25, inset 0 0 0 13px #100d0b;
+  box-sizing: border-box;
+}
+.d2s-options-body { display: grid; width: min(390px, 100%); gap: 9px; }
+.d2s-options-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 3px 12px;
+  padding: 9px 12px;
+  border: 1px solid #4b3d29;
+  background: linear-gradient(180deg, #1b1610e0, #100e0be0);
+  font: 13px Georgia, serif;
+}
+.d2s-options-row > small { grid-column: 1 / -1; color: #8f7d5f; font: 10px Georgia, serif; letter-spacing: 0.02em; }
+.d2s-options-row input[type="range"] { width: 148px; accent-color: #b08b4d; }
+.d2s-options-row input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: #b08b4d; }
+.d2s-debug-coords {
+  position: absolute;
+  z-index: 5;
+  bottom: 10px;
+  left: 10px;
+  margin: 0;
+  padding: 3px 7px;
+  color: #cfe6ff;
+  border: 1px solid #2f4a63;
+  background: #05080ccc;
+  font: 11px ui-monospace, monospace;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+.d2s-arena,
+.d2s-character-canvas,
+.d2s-character-occluder-canvas,
+.d2s-skill-effects-canvas,
+.d2s-minimap { filter: var(--d2s-brightness, none); }
 .d2s-menu-status { margin: 0; color: #b9a477; font: 11px Georgia, serif; text-align: center; }
 .d2s-signin-notice {
   margin: 0 0 2px;
@@ -2224,11 +2154,6 @@
   line-height: 1.4;
   text-align: center;
 }
-.d2s-menu-skills { width: min(490px, 100%); }
-.d2s-menu-skills h3 { margin: 0 0 6px; color: #c6a46c; text-align: center; font: 14px Georgia, serif; }
-.d2s-menu-skills .d2s-list { max-height: 115px; overflow-y: auto; padding: 4px 10px; background: #09090bd9; }
-.d2s-menu-skills .d2s-skill { color: #d8c49b; font: 11px Georgia, serif; }
-.d2s-menu-skills .d2s-skill strong { flex-basis: 130px; color: #d8c49b; }
 .d2s-orb-well {
   position: absolute;
   inset: 0;
@@ -2438,12 +2363,9 @@
   .d2s-skill-slot { width: clamp(28px, 8vw, 40px); height: clamp(28px, 8vw, 40px); border-width: 2px; }
   .d2s-skill-icon { font-size: 21px; }
   .d2s-experience-progress { right: 5px; bottom: 5px; left: 5px; grid-template-columns: auto minmax(0, 1fr); gap: 6px; padding: 2px 5px; }
-  .d2s-run-details { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 10px; padding: 10px 12px; font-size: 10px; }
   .d2s-escape-menu { justify-content: flex-start; gap: 9px; padding: 24px 18px 18px; }
   .d2s-escape-title h2 { font-size: 26px; }
   .d2s-escape-menu-items button { min-height: 36px; }
-  .d2s-menu-skills .d2s-skill { display: grid; gap: 3px; }
-  .d2s-menu-skills .d2s-skill strong { flex-basis: auto; }
   .d2s-skill-tree-button { top: 12px; right: 64px; }
   .d2s-attribute-notice { right: 0; bottom: 0; width: 30px; height: 30px; }
   .d2s-skill-tree,
@@ -2479,9 +2401,6 @@
     border-width: 2px;
   }
   .d2s-belt-potion-art { height: clamp(20px, 5vw, 30px); }
-}
-.d2s-owned {
-  margin-top: 1.5rem;
 }
 .d2s-hint {
   color: #777;
@@ -2637,18 +2556,20 @@
 }
 .d2s-character-stats > .d2s-stats-level {
   position: absolute;
-  top: 12.6%;
-  left: 8%;
+  top: 9.1%;
+  left: 42%;
   right: 8%;
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
   margin: 0;
-  color: #c2ad86;
-  text-align: left;
+  overflow: hidden;
+  color: #b9a67f;
+  text-align: right;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  font: 400 clamp(9px, 1.8cqw, 13px) / 1 var(--d2s-ui-font);
-  letter-spacing: 0.14em;
+  font: 400 clamp(8px, 1.62cqw, 11px) / 1.1 var(--d2s-ui-font);
+  letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 .d2s-stats-block {
@@ -2708,6 +2629,19 @@
 .d2s-stat-line > span { white-space: nowrap; }
 /* The art draws each attribute as a long name field and a small value field;
    the row now spans both so the number sits in its own box, as D2 shows it. */
+.d2s-attribute-stats .d2s-stat-line > span {
+  color: #e0c890;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.d2s-derived-stats .d2s-stat-line > span {
+  color: #e0c890;
+  letter-spacing: 0.03em;
+}
+.d2s-derived-stats .d2s-stat-line > b.d2s-damage {
+  color: #d8452f;
+  text-shadow: 0 1px 2px #000;
+}
 .d2s-attribute-stats .d2s-stat-line {
   left: 7.2%;
   width: 30.2%;
@@ -2769,11 +2703,26 @@
   transform: translateY(-50%) scale(0.94);
 }
 .d2s-attribute-stats { z-index: 1; }
-.d2s-character-stats > .d2s-stats-level .d2s-attribute-points {
-  color: #ffd98a;
-  letter-spacing: 0.06em;
+.d2s-attribute-bar {
+  position: absolute;
+  z-index: 3;
+  top: 89.4%;
+  right: 8%;
+  left: 8%;
+  display: grid;
+  place-items: center;
+  height: 4.4%;
+  margin: 0;
+  overflow: hidden;
+  color: #e6cd93;
+  text-align: center;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px #000, 0 0 5px #000;
+  white-space: nowrap;
+  font: 400 clamp(8px, 1.72cqw, 12px) / 1 var(--d2s-ui-font);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
 }
-.d2s-stats-block small.d2s-attribute-spent { color: #9fc2ff; }
 .d2s-equipment-slot.requirements-unmet .d2s-equipment-art {
   filter: grayscale(0.65) brightness(0.62) drop-shadow(0 2px 3px #000);
 }
@@ -2787,13 +2736,14 @@
   padding: 0 2.2%;
   height: 6%;
 }
-/* Two slots push the derived rows down into the sheet's lower wells. */
-.d2s-derived-stats .d2s-stat-line:nth-of-type(1) { top: 31%; }
-.d2s-derived-stats .d2s-stat-line:nth-of-type(2) { top: 37.4%; }
-.d2s-derived-stats .d2s-stat-line:nth-of-type(3) { top: 43.8%; }
-.d2s-derived-stats .d2s-stat-line:nth-of-type(4) { top: 50.2%; }
-.d2s-resource-stats .d2s-stat-line:nth-of-type(1) { top: 56.6%; }
-.d2s-resource-stats .d2s-stat-line:nth-of-type(2) { top: 63%; }
+/* Left attack, right attack, then Attack Rating and the rest, one well each. */
+.d2s-derived-stats .d2s-stat-line:nth-of-type(1) { top: 18.2%; }
+.d2s-derived-stats .d2s-stat-line:nth-of-type(2) { top: 24.6%; }
+.d2s-derived-stats .d2s-stat-line:nth-of-type(3) { top: 31%; }
+.d2s-derived-stats .d2s-stat-line:nth-of-type(4) { top: 37.4%; }
+.d2s-derived-stats .d2s-stat-line:nth-of-type(5) { top: 43.8%; }
+.d2s-resource-stats .d2s-stat-line:nth-of-type(1) { top: 50.2%; }
+.d2s-resource-stats .d2s-stat-line:nth-of-type(2) { top: 56.6%; }
 .d2s-resistance-grid {
   position: absolute;
   top: 70%;
@@ -2824,7 +2774,7 @@
 }
 .d2s-resistance-line b {
   flex: none;
-  color: #f3dfa7;
+  color: #cfe0f2;
   font-weight: 400;
   white-space: nowrap;
 }
@@ -2835,7 +2785,7 @@
   z-index: 2;
   top: 80%;
   right: 7%;
-  bottom: 9.4%;
+  bottom: 12%;
   left: 7%;
   margin: 0;
   padding: 4px 7px;
@@ -3036,7 +2986,6 @@
 .d2s-equipment-slot.rare:hover, .d2s-equipment-slot.rare:focus-visible { outline-color: #d0a34c; }
 .d2s-equipment-slot.unique:hover, .d2s-equipment-slot.unique:focus-visible { outline-color: #e0bc5b; }
 .d2s-equipment-slot.set:hover, .d2s-equipment-slot.set:focus-visible { outline-color: #64c57b; }
-.d2s-equipment-icon { color: #b5a273; font: 24px Georgia, serif; text-shadow: 0 2px 4px #000, 0 0 8px #c48c4a66; }
 .d2s-equipment-art {
   display: block;
   width: auto;
@@ -3202,8 +3151,18 @@
   opacity: 0.42;
   filter: saturate(0.7) brightness(0.75);
 }
+.d2s-inv-slot.mobile-drag-target {
+  background: radial-gradient(ellipse at 50% 50%, #6ab0d92e, transparent 74%) !important;
+  box-shadow: inset 0 0 0 1px #8fcbe6aa, inset 0 0 14px #4b859a55;
+}
 @media (any-pointer: coarse) {
   .d2s-inv-slot.filled {
+    touch-action: none;
+    -webkit-touch-callout: none;
+  }
+  /* Every chest cell is a drag surface, empty ones included, so a touch drag
+     over the stash is never turned into a pan before it lands. */
+  .d2s-stash-grid .d2s-inv-slot {
     touch-action: none;
     -webkit-touch-callout: none;
   }
@@ -3289,6 +3248,9 @@
 .d2s-item-window-title.set { color: #7edb96; }
 .d2s-item-window-title.normal { color: #ded8cb; }
 .d2s-item-window-title.runeword { color: #d8b45a; }
+/* A socketed base wears the grey D2 prints it in, so it cannot be mistaken for
+   a plain normal item; a runeword keeps its own gold. */
+.d2s-item-window-title.socketed { color: #7c8084; }
 .d2s-item-window-base {
   margin: 0 0.75rem 0.35rem;
   font-size: 0.7rem;
@@ -3493,7 +3455,7 @@
   padding: 24px;
   background:
     radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.8) 72%),
-    url('../../assets/d2survivors/ui/baal-victory.png') center / cover no-repeat,
+    url('../../assets/d2survivors/ui/baal-victory.webp') center / cover no-repeat,
     #05030a;
 }
 
@@ -3928,37 +3890,6 @@
   letter-spacing: .12em;
   text-transform: uppercase;
 }
-.d2s-healer-shop-offers { display: grid; gap: 5px; }
-.d2s-healer-offer {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 6px;
-  border: 1px solid #32291f;
-  background: linear-gradient(90deg, #171515, #100f11);
-}
-.d2s-healer-offer-icon {
-  display: grid;
-  width: 28px;
-  height: 30px;
-  place-items: center;
-  border: 1px solid #5d4b31;
-  background: radial-gradient(ellipse, #40301d, #100d0c);
-}
-.d2s-healer-offer-icon img { max-width: 24px; max-height: 26px; image-rendering: pixelated; }
-.d2s-healer-offer-name { display: grid; min-width: 0; color: #e4d3ac; font: 12px Georgia, serif; }
-.d2s-healer-offer-name small { color: #b99b62; font-size: 10px; }
-.d2s-healer-offer-buy {
-  padding: 3px 9px;
-  border: 1px solid #6a5330;
-  background: linear-gradient(180deg, #2b2118, #14100d);
-  color: #e8d5a8;
-  font: 11px Georgia, serif;
-  cursor: pointer;
-}
-.d2s-healer-offer-buy:disabled { opacity: .45; cursor: not-allowed; }
-.d2s-healer-offer-buy:not(:disabled):hover { border-color: #c9a865; color: #ffe9b8; }
 .d2s-healer-shop-empty,
 .d2s-healer-shop-message { margin: 0; color: #cbb894; font: 11px Georgia, serif; }
 .d2s-healer-shop-message:empty { display: none; }
@@ -4130,62 +4061,43 @@
    sheet sliding out from the arrow on the panel's right border. */
 .d2s-stats-name {
   position: absolute;
-  top: 8.6%;
+  top: 8.4%;
   left: 8%;
-  right: 8%;
+  right: 42%;
   margin: 0;
   overflow: hidden;
   color: #e7d3a1;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-shadow: 0 1px 3px #000;
+  text-transform: uppercase;
   font: 400 clamp(13px, 2.6cqw, 19px) / 1.1 var(--d2s-ui-font);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
 }
 .d2s-stats-xp {
   position: absolute;
-  top: 15.9%;
+  top: 15.4%;
   left: 8%;
   right: 8%;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
   margin: 0;
   overflow: hidden;
-  color: #8fb7cf;
-  text-overflow: ellipsis;
+  color: #7f9db5;
   white-space: nowrap;
   font: 400 clamp(8px, 1.55cqw, 11px) / 1 var(--d2s-ui-font);
   letter-spacing: 0.05em;
 }
-.d2s-attack-cells {
-  position: absolute;
-  z-index: 3;
-  top: 19.2%;
-  left: 44.5%;
-  width: 45%;
-  display: grid;
-  gap: 2px;
+.d2s-stats-xp span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.d2s-attack-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  padding: 3px 2.2%;
-  color: #d8c39a;
-  border: 1px solid #57452e;
-  background: linear-gradient(180deg, #1d1a16f2, #0b0b0cf2);
-  box-shadow: inset 0 0 0 1px #080808;
-  text-align: left;
-  cursor: pointer;
-  font: 400 clamp(9px, 1.8cqw, 12px) / 1.15 var(--d2s-ui-font);
-}
-.d2s-attack-cell .d2s-attack-cell-name {
-  color: #f0d6a0;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.d2s-attack-cell b { color: #e0563f; font-weight: 400; }
-.d2s-attack-cell:hover,
-.d2s-attack-cell:focus-visible { border-color: #d6a44d; outline: 1px solid #b98a3f; }
+/* The attack slots are the sheet's own top wells, one row each. */
+.d2s-derived-stats .d2s-stat-line.d2s-attack-slot { cursor: pointer; }
+.d2s-derived-stats .d2s-stat-line.d2s-attack-slot:hover > span,
+.d2s-derived-stats .d2s-stat-line.d2s-attack-slot:focus-visible > span { color: #ffd98a; }
 .d2s-advanced-stats-arrow {
   position: absolute;
   z-index: 4;
@@ -4246,23 +4158,34 @@
   overflow-y: auto;
   list-style: none;
   scrollbar-width: thin;
+  text-transform: uppercase;
   font: 400 clamp(9px, 1.75cqw, 12px) / 1.4 var(--d2s-ui-font);
 }
+/* Each line is one of the sheet's own framed bars, its label and number set
+   together in the middle of it, printed in the sheet's blue. */
 .d2s-advanced-stats-list li {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 3px 6px;
-  border-bottom: 1px solid #2e2a22;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0.4em;
+  margin: 0 0 0.42em;
+  padding: 0.34em 8px;
+  border: 0;
+  background: url('../../assets/d2survivors/ui/advanced-stats-statistic.webp') center / 100% 100% no-repeat;
+  color: #4a83d4;
+  text-align: center;
+  text-shadow: 0 1px 2px #000, 0 0 5px #000;
+  white-space: nowrap;
 }
-.d2s-advanced-stats-list li:nth-child(odd) { background: #ffffff05; }
-.d2s-advanced-stats-list li span {
+.d2s-advanced-stats-list li span,
+.d2s-advanced-stats-list li b {
   min-width: 0;
   overflow: hidden;
+  color: inherit;
+  font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.d2s-advanced-stats-list li b { color: #f0d6a0; font-weight: 400; white-space: nowrap; }
 
 /* The portal's hover label: the item tooltip's frame, sized to one name and hung
    under the arch of the portal it belongs to. */
@@ -4323,22 +4246,25 @@
     justify-content: center;
   }
   .d2s-belt-frame {
-    --d2s-belt-row-height: clamp(30px, 4vw, 46px);
-    top: 56%;
+    /* The art's own four belt sockets: image x 1076-1575, y 278-385 of the
+       1653x415 HUD, on a 245-unit centre column. */
+    --d2s-belt-row-height: clamp(24px, 3.79vw, 50px);
+    top: auto;
     right: auto;
-    bottom: auto;
-    left: 64.9%;
-    width: 29.2%;
+    bottom: 12.24%;
+    left: 65.09%;
+    width: 30.25%;
     padding: 0;
-    transform: translateY(-50%);
+    transform: none;
     border: 0;
     background: none;
     box-shadow: none;
   }
   .d2s-belt-grid {
+    position: relative;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-template-rows: repeat(var(--d2s-belt-rows, 1), var(--d2s-belt-row-height));
-    gap: 3.5%;
+    gap: 0;
     max-height: var(--d2s-belt-row-height);
   }
   .d2s-belt-frame:hover .d2s-belt-grid,
@@ -4350,12 +4276,36 @@
     background: none;
     box-shadow: none;
   }
+  /* The HUD art draws the bottom belt row only. The rows a hover lifts above it
+     are drawn here, or they would be invisible against the world. */
+  .d2s-belt-frame:hover .d2s-belt-slot:not(.art-row),
+  .d2s-belt-frame:focus-within .d2s-belt-slot:not(.art-row),
+  .d2s-belt-grid.expanded .d2s-belt-slot:not(.art-row) {
+    background: linear-gradient(180deg, #23211b, #0a0a0c 72%);
+    outline: 1px solid #5b4d33;
+    outline-offset: -1px;
+  }
+  /* A plate behind them, so the pop-out rows read as the belt and not as the
+     world showing through the gaps. */
+  .d2s-belt-frame:hover .d2s-belt-grid::before,
+  .d2s-belt-frame:focus-within .d2s-belt-grid::before,
+  .d2s-belt-grid.expanded::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    right: 0;
+    left: 0;
+    bottom: calc(var(--d2s-belt-row-height) + 4px);
+    background: linear-gradient(180deg, #16140f, #08080a);
+    box-shadow: inset 0 0 0 1px #4b4130, 0 6px 16px #000b;
+  }
   .d2s-belt-slot.selected { box-shadow: inset 0 0 0 2px #f4d68d; }
   .d2s-belt-slot.held { box-shadow: inset 0 0 0 2px #9fd8ff, 0 0 8px #7fc9ffb0; }
   .d2s-belt-slot:hover,
   .d2s-belt-slot:focus-visible { outline: 1px solid #e1bf78; }
   .d2s-belt-keys { display: none; }
-  .d2s-belt-potion-art { height: 78%; }
+  .d2s-belt-potion-art { height: 88%; }
   .d2s-skill-bar {
     position: absolute;
     inset: 0;
@@ -4364,8 +4314,8 @@
   }
   .d2s-skill-bar .d2s-skill-slot {
     position: absolute;
-    top: 56%;
-    width: 6.4%;
+    top: 66.94%;
+    width: 6.98%;
     height: auto;
     aspect-ratio: 1;
     padding: 0;
@@ -4375,27 +4325,31 @@
     box-shadow: none;
     pointer-events: auto;
   }
-  .d2s-skill-bar .basic-skill { left: 38.6%; }
-  .d2s-skill-bar .secondary-skill { left: 55%; }
+  .d2s-skill-bar .basic-skill { left: 38.35%; }
+  .d2s-skill-bar .secondary-skill { left: 54.69%; }
   .d2s-skill-bar .d2s-skill-art { width: 76%; height: 76%; }
   .d2s-skill-bar .d2s-skill-overlay { width: 68%; height: 68%; }
   .d2s-skill-bar .d2s-skill-icon { font-size: clamp(14px, 1.9vw, 26px); }
   .d2s-skill-bar .d2s-skill-mana-cost { font-size: 8px; }
+  /* The art's long left recess (image x 79-583, y 287-404). */
   .d2s-skill-recent {
     position: absolute;
-    top: 56%;
-    left: 5.2%;
+    top: 47.76%;
+    left: 4.78%;
     display: flex;
-    width: 28.8%;
-    transform: translateY(-50%);
+    width: 30.55%;
+    height: 47.76%;
+    align-items: center;
     justify-content: center;
-    gap: 3%;
+    gap: 2.5%;
     pointer-events: none;
   }
   .d2s-skill-recent .d2s-skill-slot {
     position: relative;
     top: auto;
-    width: min(44px, 22%);
+    width: auto;
+    height: 84%;
+    aspect-ratio: 1;
     transform: none;
     pointer-events: auto;
   }
@@ -4416,19 +4370,21 @@
   }
   .d2s-mana-orb { aspect-ratio: 573 / 415; }
   .d2s-health-orb.poisoned { box-shadow: none; }
+  /* The sphere the statue holds, measured off hud-left-orb.webp (image
+     x 269-595, y 58-408) and hud-right-orb.webp (x 0-331, y 62-408). */
   .d2s-orb-well {
-    top: 10.84%;
-    left: 46.98%;
-    width: 57.04%;
-    height: 81.92%;
+    top: 15.15%;
+    left: 45.7%;
+    width: 53.4%;
+    height: 82.4%;
     border-radius: 50%;
     overflow: hidden;
   }
   .d2s-mana-orb .d2s-orb-well {
-    top: 10.84%;
-    left: 6.11%;
-    width: 59.34%;
-    height: 81.92%;
+    top: 16.1%;
+    left: 0;
+    width: 57.1%;
+    height: 81.7%;
   }
   .d2s-orb-chrome {
     position: absolute;
@@ -4439,30 +4395,126 @@
   }
   .d2s-orb-gloss { inset: 0; }
   .d2s-orb-text {
-    top: 10.84%;
+    top: 15.15%;
     right: auto;
     bottom: auto;
-    left: 46.98%;
-    width: 57.04%;
-    height: 81.92%;
+    left: 45.7%;
+    width: 53.4%;
+    height: 82.4%;
   }
   .d2s-mana-orb .d2s-orb-text {
-    top: 10.84%;
-    left: 6.11%;
-    width: 59.34%;
-    height: 81.92%;
+    top: 16.1%;
+    left: 0;
+    width: 57.1%;
+    height: 81.7%;
   }
   .d2s-experience-track {
-    position: relative;
     height: clamp(12px, 1.5vw, 18px);
     border: 0;
     background: #050506;
   }
-  .d2s-experience-track::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: url("../../assets/d2survivors/ui/hud-experience-bar.webp") center / 100% 100% no-repeat;
-    pointer-events: none;
-  }
 }
+
+/* The shop and stash sheets are Diablo II's own sheet: the stone bezel, its
+   square-cut grid of cells and the plate sunk into the foot band.  The grid the
+   art paints is the inventory panel's own grid - the same cells at the same
+   pitch, ending on the same line above the plate - so the panel's cells are laid
+   straight over it and left transparent: a ware sits in a painted cell of
+   exactly the pack's size. */
+.d2s-sheet {
+  /* The sheet art, as fractions of the panel: 98px cells, the painted grid from
+     x 90 of 1162 and its foot at 1288 of 1507. */
+  --d2s-sheet-cell: 8.434%;
+  --d2s-sheet-row: 6.461%;
+  --d2s-sheet-left: 7.79%;
+  --d2s-sheet-foot: 14.5%;
+  --d2s-sheet-columns: 10;
+  position: relative;
+  width: min(100%, 33vw, calc((100dvh - 20px) * 0.771));
+  aspect-ratio: 1162 / 1507;
+  background: url('../../assets/d2survivors/ui/stash-sheet.webp') center / 100% 100% no-repeat;
+  filter: drop-shadow(0 10px 24px #000d);
+}
+.d2s-sheet .d2s-stash-grid,
+.d2s-sheet .d2s-stock-grid {
+  position: absolute;
+  left: calc(var(--d2s-sheet-left) + (var(--d2s-sheet-columns) - var(--sheet-columns)) / 2 * var(--d2s-sheet-cell));
+  bottom: var(--d2s-sheet-foot);
+  width: calc(var(--sheet-columns) * var(--d2s-sheet-cell));
+  height: calc(var(--sheet-rows, 6) * var(--d2s-sheet-row));
+  display: grid;
+  gap: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.d2s-sheet .d2s-stock-grid {
+  --sheet-columns: var(--stock-columns, 6);
+  --sheet-rows: 6;
+  grid-template-columns: repeat(var(--stock-columns, 6), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+}
+.d2s-sheet .d2s-stash-grid {
+  --sheet-columns: var(--stash-columns, 8);
+  --sheet-rows: var(--stash-rows, 6);
+  grid-template-columns: repeat(var(--stash-columns, 8), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--stash-rows, 6), minmax(0, 1fr));
+}
+.d2s-sheet .d2s-stock-scroll {
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+}
+/* The cells are the art's own: no second grid is drawn over them. */
+.d2s-sheet .d2s-stash-cell,
+.d2s-sheet .d2s-stash-cell.filled,
+.d2s-sheet .d2s-stock-cell,
+.d2s-sheet .d2s-stock-blank {
+  background: none;
+  box-shadow: none;
+}
+.d2s-sheet-gold {
+  position: absolute;
+  top: 86.5%;
+  right: 34%;
+  left: 34%;
+  height: 6.3%;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+.d2s-sheet-gold span {
+  min-width: 0;
+  padding: 0;
+  color: #cdc3ae;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: 15px/1.1 'D2 Exocet', Georgia, serif;
+  letter-spacing: 0.12em;
+  text-align: center;
+  text-shadow: 0 1px 2px #000, 0 0 6px #000000aa;
+}
+.d2s-stash {
+  width: min(33vw, calc((100dvh - 20px) * 0.771));
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  gap: 0.7em;
+}
+.d2s-stash .d2s-sheet { flex: 0 0 auto; }
+.d2s-healer-shop:has(.d2s-sheet),
+.d2s-shop-section:has(.d2s-sheet) {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.d2s-healer-shop .d2s-stock-scroll,
+.d2s-shop-section .d2s-stock-scroll { padding: 0; }

@@ -22,6 +22,7 @@ that loops back to "standing" would raise the corpse again.
 Usage:
     python tools/add_enemy_death_blocks.py
     python tools/add_enemy_death_blocks.py --only goatman fallen
+    python tools/add_enemy_death_blocks.py --only minotaur --rebuild
 """
 
 from __future__ import annotations
@@ -47,7 +48,7 @@ BORDER = 2
 DEATH_SETTLE_EARLIEST = 0.4
 
 # species -> (monster code, atlas, columns, rows before this tool, cell width,
-#             cell height, death COF when the extraction has no flat dt DCC)
+#             cell height, death COF to use instead of the flat dt DCC)
 SPECIES: dict[str, tuple[str, str, int, int, int, int, str | None]] = {
     "fallen": ("FA", "fallen.png", 13, 1, 91, 75, None),
     "goatman": ("GM", "goatman-walk.png", 14, 24, 170, 158, None),
@@ -70,9 +71,13 @@ SPECIES: dict[str, tuple[str, str, int, int, int, int, str | None]] = {
     "council": ("HP", "council.png", 20, 24, 104, 105, None),
     "balrog": ("DM", "balrog.png", 16, 24, 224, 152, None),
     "vileChild": ("VC", "vile-child.png", 10, 24, 120, 80, None),
-    "vileMother": ("VM", "vile-mother.png", 17, 24, 152, 112, None),
-    "bloodLord": ("L3", "blood-lord.png", 16, 24, 64, 64, None),
-    "minotaur": ("L3", "minotaur.png", 16, 24, 128, 128, None),
+    # VM's flat dt DCC paints its limbs detached from the body; the COF is the
+    # whole mother collapsing.
+    "vileMother": ("VM", "vile-mother.png", 17, 24, 152, 112, "vmdthth.cof"),
+    # L3's flat dt DCC is the blood lord's torso only: a shapeless lump that
+    # never falls, so both atlases take the layered COF instead.
+    "bloodLord": ("L3", "blood-lord.png", 16, 24, 64, 64, "l3dthth.cof"),
+    "minotaur": ("L3", "minotaur.png", 16, 24, 128, 128, "l3dthth.cof"),
     "nihlathak": ("XU", "nihlathak.png", 14, 24, 128, 128, None),
     "painWorm": ("46", "pain-worm.png", 9, 24, 120, 120, None),
     "regurgitator": ("45", "regurgitator.png", 16, 24, 128, 128, None),
@@ -113,11 +118,11 @@ def load_clip(source: Path, code: str, cof_name: str | None):
     """Return (kind, clip) for the monster's death animation.
 
     A named COF is the whole corpse laid out in layers and comes first. The
-    Minions of Destruction also carry a flat `dt` DCC beside it, but that file is
-    only the torso layer: on its own it decodes to a black lump rather than the
-    body. The flat `dt` DCC is preferred next (the golems' flat cel is
-    one-directional), then a discovered COF and finally DC6 cels (Diablo,
-    Mephisto and Baal).
+    Minions of Destruction, the blood lords and the vile mother also carry a flat
+    `dt` DCC beside it, but those files are only the torso layer: on their own
+    they decode to a shapeless lump rather than the body. The flat `dt` DCC is
+    preferred next (the golems' flat cel is one-directional), then a discovered
+    COF and finally DC6 cels (Diablo, Mephisto and Baal).
     """
     monster_dir = source / "global" / "monsters" / code
     cof = tool.load_cof_animation(monster_dir, code, "dt", cof_name) if cof_name else None
@@ -211,12 +216,16 @@ def settle_frame(images: list[Image.Image]) -> int:
     return settled
 
 
-def build(source: Path, species: str) -> str:
+def build(source: Path, species: str, rebuild: bool = False) -> str:
     code, out_name, columns, rows, cell_width, cell_height, cof_name = SPECIES[species]
     sheet_path = ASSET_ROOT / out_name
     if not sheet_path.is_file():
         return f"skip {species}: {out_name} is missing"
     sheet = Image.open(sheet_path).convert("RGBA")
+    # A rebuild drops the block this tool added last time and packs it again from
+    # whichever clip the species now names.
+    if rebuild and (sheet.width, sheet.height) == (columns * cell_width, (rows + DIRECTIONS) * cell_height):
+        sheet = sheet.crop((0, 0, sheet.width, rows * cell_height))
     if (sheet.width, sheet.height) != (columns * cell_width, rows * cell_height):
         return (f"skip {species}: {out_name} is {sheet.width}x{sheet.height}, "
                 f"expected {columns * cell_width}x{rows * cell_height} before the death block")
@@ -295,6 +304,8 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
     parser.add_argument("--only", nargs="*", default=None)
+    parser.add_argument("--rebuild", action="store_true",
+                        help="replace an atlas's existing death block instead of refusing it")
     args = parser.parse_args(argv)
     if not args.source.is_dir():
         raise SystemExit(f"D2R extraction not found: {args.source}")
@@ -303,7 +314,7 @@ def main(argv: list[str]) -> int:
         raise SystemExit("No species selected")
     failures = 0
     for species in wanted:
-        message = build(args.source, species)
+        message = build(args.source, species, args.rebuild)
         print(message)
         if message.startswith("skip"):
             failures += 1

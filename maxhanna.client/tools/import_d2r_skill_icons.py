@@ -40,6 +40,7 @@ CLASS_SHEETS = {
     "nec": ("necromancer", "neskillicon.sprite"),
     "pal": ("paladin", "paskillicon.sprite"),
     "sor": ("sorceress", "soskillicon.sprite"),
+    "war": ("warlock", "waskillicon.sprite"),
 }
 
 # Skill labels the game writes one way and this project's skill tree names
@@ -92,6 +93,21 @@ def load_sprite(path: Path) -> tuple[int, int, Image.Image]:
     return frame_width, frame_height, atlas
 
 
+# Warlock skills are labelled with a tab prefix ("Hex: Bane") in the game's
+# strings while the project's skill tables also know the bare form. Both names
+# map to the same icon so either spelling resolves.
+PROJECT_SKILL_ALIASES = {
+    "Levitation Mastery": ("Levitate",),
+    "Hex: Bane": ("Hex Bane",),
+    "Hex: Siphon": ("Hex Siphon",),
+    "Hex: Purge": ("Hex Purge",),
+    "Sigil: Lethargy": ("Sigil Lethargy",),
+    "Sigil: Rancor": ("Sigil Rancor",),
+    "Sigil: Death": ("Sigil Death",),
+    "Miasma Chain": ("Miasma Chains",),
+}
+
+
 def slug(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
 
@@ -126,6 +142,8 @@ def main() -> None:
                 raise RuntimeError(f"{display_name} points at icon frame {icon_cel}, sheet has {frames}")
             frame = atlas.crop((icon_cel * frame_width, 0, (icon_cel + 1) * frame_width, frame_height))
             icons.append((class_id, output_name, folder, frame))
+            for alias in PROJECT_SKILL_ALIASES.get(output_name, ()):
+                icons.append((class_id, alias, folder, frame))
 
     names = [name for _class_id, name, _folder, _frame in icons]
     duplicates = sorted({name for name in names if names.count(name) > 1})
@@ -144,11 +162,14 @@ def main() -> None:
         "// Original Diablo II: Resurrected HD skill icons, keyed by skill name.",
         "export const D2_SKILL_ICON_PATHS: Readonly<Record<string, string>> = {",
     ]
+    saved: set[Path] = set()
     for _class_id, name, folder, frame in icons:
         relative = Path(folder) / f"{slug(name)}.webp"
         output = ASSET_ROOT / relative
         output.parent.mkdir(parents=True, exist_ok=True)
-        frame.save(output, "WEBP", quality=92, method=6)
+        if output not in saved:
+            frame.save(output, "WEBP", quality=92, method=6)
+            saved.add(output)
         generated.append(
             f'  {json.dumps(name)}: "assets/d2survivors/skills/{relative.as_posix()}",'
         )

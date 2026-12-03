@@ -23,7 +23,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = PROJECT_ROOT / "src" / "assets" / "d2survivors" / "ui" / "portraits"
 SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data" / "hd" / "global" / "ui" / "hireables"
 
-CLASSES = ("amazon", "assassin", "barbarian", "druid", "necromancer", "paladin", "sorceress")
+CLASSES = ("amazon", "assassin", "barbarian", "druid", "necromancer", "paladin", "sorceress", "warlock")
 
 
 def main() -> int:

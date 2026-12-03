@@ -53,6 +53,12 @@ ARENA_BACKGROUND = tristram.ARENA_BACKGROUND
 # A strip of empty tiles kept above the assembled chunks so tall walls from the
 # top row are not clipped by the exported image.
 TOP_MARGIN = 256
+# The hero's body on the exported mask, read the same way the client reads it when
+# it decides how far along an exit it can stand.
+BODY_CLEARANCE = 12
+BODY_PROBES = ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1),
+               (0.707, 0.707), (-0.707, 0.707), (0.707, -0.707), (-0.707, -0.707))
+BODY_STEPS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 # Diablo II marks the space outside a preset's rooms with its "blank" tile: main
 # index 30 of the shared outdoor blank.dt1, a flat black diamond.  Every catacomb
@@ -1479,7 +1485,8 @@ def export_collision(scene: tristram.Scene,
     return ImageChops.lighter(mask, floor_void_mask(scene))
 
 
-def exit_seal_cells(scene: tristram.Scene) -> list[tuple[int, int]]:
+def exit_seal_cells(scene: tristram.Scene,
+                    collision: Image.Image | None = None) -> list[tuple[int, int]]:
     """Rim cells of the level's main walkable region: the area's exits.
 
     Diablo II joins an area to its neighbours through the gaps at the edge of its
@@ -1487,6 +1494,11 @@ def exit_seal_cells(scene: tristram.Scene) -> list[tuple[int, int]]:
     would walk the hero off the level.  They take the only invisible wall in the
     game, and the client draws a rock lip over them so the rim reads as the map's
     own edge; interior floor, doorways and set pieces keep the art's collision.
+
+    A level whose floor never reaches the exported rectangle - the cloisters, the
+    tomb rooms - has no gap to seal, so its exit is instead the ground nearest the
+    far rim the hero can walk to, found on the exported mask at the same stride
+    and with the same probes the client uses for its own crossing share.
     """
     width, height = scene.width, scene.height
     count = width * height
@@ -1519,12 +1531,104 @@ def exit_seal_cells(scene: tristram.Scene) -> list[tuple[int, int]]:
         row, column = divmod(index, width)
         if row in (0, height - 1) or column in (0, width - 1):
             seals.append((column, row))
-    return sorted(seals, key=lambda cell: (cell[1], cell[0]))
+    if seals:
+        return sorted(seals, key=lambda cell: (cell[1], cell[0]))
+    if collision is None:
+        return []
+    if collision.mode != "L":
+        collision = collision.convert("L")
+    # Some levels never reach the exported rectangle: the monastery's cloisters
+    # and the tomb rooms keep their floor inside their own walls.  Their way on is
+    # the ground nearest the far rim that the hero can walk to, read off the very
+    # mask the client walks on, so the crossing ring stands where the area ends
+    # for him instead of over a wall he can never touch.
+    mask_width, mask_height = collision.size
+    loads = collision.load()
+    diamond = walkable_diamond(scene)
+    half_width = max(1.0, diamond["halfWidth"])
+    half_height = max(1.0, diamond["halfHeight"])
 
+    def share(x: float, y: float) -> float:
+        return abs(x - diamond["x"]) / half_width + abs(y - diamond["y"]) / half_height
+
+    def floor(x: float, y: float) -> bool:
+        if share(x, y) > 1:
+            return False
+        for offset_x, offset_y in BODY_PROBES:
+            probe_x = round(x + offset_x * BODY_CLEARANCE)
+            probe_y = round(y + offset_y * BODY_CLEARANCE)
+            if probe_x < 0 or probe_y < 0 or probe_x >= mask_width or probe_y >= mask_height:
+                return False
+            if loads[probe_x, probe_y] > 127:
+                return False
+        return True
+
+    # The client's own stride (see campaignAreaDoorShare), so the sample this
+    # picks is ground it can stand on too.
+    stride = max(BODY_CLEARANCE * 2, -(-max(mask_width, mask_height) // 420))
+    columns = mask_width // stride + 1
+    rows = mask_height // stride + 1
+    arrival = spawn_point(scene, spawn_anchor(scene, collision))
+    start_column = min(max(round(arrival["x"] / stride), 0), columns - 1)
+    start_row = min(max(round(arrival["y"] / stride), 0), rows - 1)
+    if not floor(start_column * stride, start_row * stride):
+        found = False
+        for radius in range(1, 9):
+            for offset_y in range(-radius, radius + 1):
+                for offset_x in range(-radius, radius + 1):
+                    column, row = start_column + offset_x, start_row + offset_y
+                    if not (0 <= column < columns and 0 <= row < rows):
+                        continue
+                    if not floor(column * stride, row * stride):
+                        continue
+                    start_column, start_row, found = column, row, True
+                    break
+                if found:
+                    break
+            if found:
+                break
+        if not found:
+            return []
+
+    seen = bytearray(columns * rows)
+    start = start_row * columns + start_column
+    seen[start] = 1
+    stack = [start]
+    farthest = (share(start_column * stride, start_row * stride),
+                start_column * stride, start_row * stride)
+    while stack:
+        cell = stack.pop()
+        column = cell % columns
+        row = (cell - column) // columns
+        x, y = column * stride, row * stride
+        score = share(x, y)
+        if score > farthest[0]:
+            farthest = (score, x, y)
+        for offset_x, offset_y in BODY_STEPS:
+            next_column, next_row = column + offset_x, row + offset_y
+            if not (0 <= next_column < columns and 0 <= next_row < rows):
+                continue
+            neighbour = next_row * columns + next_column
+            if seen[neighbour]:
+                continue
+            seen[neighbour] = 1
+            if floor(next_column * stride, next_row * stride):
+                stack.append(neighbour)
+
+    # Back to the cell whose reported centre covers the ground the hero reaches
+    # (the client draws the ring at x + w / 2, y + h / 2).
+    left, top, _, _ = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    offset_x = farthest[1] + left - origin_x - TILE_WIDTH // 2
+    offset_y = farthest[2] + top - origin_y - TILE_HEIGHT // 2
+    column = round((offset_x / (TILE_WIDTH // 2) + offset_y / (TILE_HEIGHT // 2)) / 2)
+    row = round((offset_y / (TILE_HEIGHT // 2) - offset_x / (TILE_WIDTH // 2)) / 2)
+    return [(min(max(column, 0), width - 1), min(max(row, 0), height - 1))]
 
 def seal_exits(scene: tristram.Scene, collision: Image.Image) -> list[dict[str, int]]:
     """Close the exit cells in the collision mask and report them to the client."""
-    cells = exit_seal_cells(scene)
+    cells = exit_seal_cells(scene, collision)
     if not cells:
         return []
     left, top, _, _ = crop_origin(scene)

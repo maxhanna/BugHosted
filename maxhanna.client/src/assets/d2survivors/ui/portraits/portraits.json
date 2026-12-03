@@ -33,5 +33,10 @@
     "height": 120,
     "source": "hd/global/ui/hireables/sorceressicon.sprite",
     "width": 120
+  },
+  "warlock": {
+    "height": 120,
+    "source": "hd/global/ui/hireables/warlockicon.sprite",
+    "width": 120
   }
 }

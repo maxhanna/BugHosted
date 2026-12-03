@@ -10,11 +10,13 @@ export type D2SkillVisual = "summon" | "aura" | "trap" | "wave" | "burst" | "mov
 const PASSIVE_SKILLS = new Set([
   "avoid",
   "axe mastery",
+  "blood oath",
   "claw mastery",
   "cold mastery",
   "critical strike",
   "demonic mastery",
   "dodge",
+  "enhanced entropy",
   "evade",
   "find potion",
   "fire mastery",
@@ -22,6 +24,7 @@ const PASSIVE_SKILLS = new Set([
   "increased speed",
   "increased stamina",
   "iron skin",
+  "levitate",
   "lightning mastery",
   "lycanthropy",
   "mace mastery",
@@ -83,6 +86,7 @@ export type D2SkillCastType = "instant" | "ranged" | "melee" | "movement";
 /** Jumps, dashes and spins: the cursor is a destination, not a victim. */
 const MOVEMENT_CAST_SKILLS = new Set([
   "leap", "leap attack", "charge", "whirlwind", "teleport", "dragon flight",
+  "blade warp",
 ]);
 
 /** Swings that need the monster at weapon length before they land. */
@@ -93,6 +97,7 @@ const MELEE_CAST_SKILLS = new Set([
   "tiger strike", "cobra strike", "phoenix strike", "fists of fire", "claws of thunder",
   "blades of ice", "dragon talon", "dragon claw", "dragon tail",
   "feral rage", "maul", "fire claws", "rabies", "fury", "hunger", "poison dagger",
+  "echoing strike", "engorge", "consume", "mirrored blades",
 ]);
 
 /** Warcries, buffs, summons and novas: cast where the hero stands. */
@@ -108,6 +113,8 @@ const INSTANT_CAST_SKILLS = new Set([
   "werewolf", "werebear", "raven", "poison creeper", "oak sage", "summon spirit wolf",
   "carrion vine", "heart of wolverine", "summon dire wolf", "solar creeper",
   "spirit of barbs", "summon grizzly", "cyclone armor", "hurricane", "armageddon",
+  "summon goatman", "summon tainted", "summon defiler", "bind demon", "psychic ward",
+  "blood boil", "enhanced entropy",
 ]);
 
 /** Missiles, curses and placed effects: fire at the cursor without closing in. */
@@ -126,6 +133,9 @@ const RANGED_CAST_SKILLS = new Set([
   "fire blast", "shock web", "charged bolt sentry", "wake of fire", "lightning sentry",
   "death sentry", "blade sentinel", "blade fury",
   "arctic blast", "firestorm", "molten boulder", "fissure", "volcano", "twister", "tornado",
+  "miasma bolt", "miasma chains", "eldritch blast", "flame wave", "ring of fire", "apocalypse",
+  "abyss", "death mark", "hex bane", "hex purge", "hex siphon", "sigil lethargy", "sigil rancor",
+  "sigil death",
 ]);
 
 /**
@@ -155,7 +165,25 @@ export function getD2SkillCastType(name: string): D2SkillCastType {
 
 const skill = (name: string, level: number, prerequisites: string[] = []): D2SkillDefinition => ({ name, level, prerequisites, visual: getD2SkillVisual(name) });
 
+/** The Warlock's skills name their own effect: the game has no missile frame
+ * for a sigil or a bound demon, so the tree states what each one casts. */
+const skillWithVisual = (name: string, level: number, visual: D2SkillVisual, prerequisites: string[] = []): D2SkillDefinition => ({ name, level, prerequisites, visual });
+
 export const D2_CLASS_SKILL_TREES: Record<string, D2ClassSkillTree> = {
+  // The Warlock's three tabs, in the order the game lays them out (skills.txt
+  // SkillPage 1-3, then SkillRow within each column), with each skill's real
+  // unlock level, prerequisites and price.
+  warlock: { classId: "warlock", sections: [
+    { name: "Demonic Binding", skills: [
+      skillWithVisual("Demonic Mastery", 1, "passive", ["Summon Goatman"]), skillWithVisual("Blood Oath", 6, "passive", ["Demonic Mastery"]), skillWithVisual("Consume", 30, "strike", ["Blood Oath"]), skillWithVisual("Death Mark", 6, "wave", ["Summon Goatman"]), skillWithVisual("Blood Boil", 18, "burst", ["Death Mark"]), skillWithVisual("Engorge", 24, "strike", ["Blood Boil"]), skillWithVisual("Summon Goatman", 1, "summon"), skillWithVisual("Summon Tainted", 12, "summon", ["Summon Goatman"]), skillWithVisual("Summon Defiler", 18, "summon", ["Summon Tainted"]), skillWithVisual("Bind Demon", 30, "summon", ["Engorge", "Summon Defiler"]),
+    ] },
+    { name: "Eldritch Weapons", skills: [
+      skillWithVisual("Levitate", 1, "passive"), skillWithVisual("Echoing Strike", 12, "strike", ["Levitate"]), skillWithVisual("Blade Warp", 18, "movement", ["Echoing Strike"]), skillWithVisual("Cleave", 6, "strike", ["Levitate"]), skillWithVisual("Psychic Ward", 18, "aura", ["Cleave"]), skillWithVisual("Eldritch Blast", 24, "projectile", ["Psychic Ward"]), skillWithVisual("Mirrored Blades", 30, "burst", ["Blade Warp", "Eldritch Blast"]), skillWithVisual("Hex Bane", 1, "wave"), skillWithVisual("Hex Purge", 12, "wave", ["Hex Bane"]), skillWithVisual("Hex Siphon", 24, "wave", ["Hex Purge"]),
+    ] },
+    { name: "Arts of Chaos", skills: [
+      skillWithVisual("Ring of Fire", 6, "burst"), skillWithVisual("Flame Wave", 18, "wave", ["Ring of Fire"]), skillWithVisual("Apocalypse", 30, "burst", ["Flame Wave", "Sigil Death"]), skillWithVisual("Sigil Lethargy", 6, "trap"), skillWithVisual("Sigil Rancor", 12, "trap", ["Sigil Lethargy"]), skillWithVisual("Sigil Death", 24, "trap", ["Sigil Rancor"]), skillWithVisual("Miasma Bolt", 1, "projectile"), skillWithVisual("Miasma Chains", 12, "wave", ["Miasma Bolt"]), skillWithVisual("Enhanced Entropy", 24, "passive", ["Miasma Chains"]), skillWithVisual("Abyss", 30, "burst", ["Enhanced Entropy"]),
+    ] },
+  ] },
   amazon: { classId: "amazon", sections: [
     { name: "Bow and Crossbow", skills: [
       skill("Magic Arrow", 1), skill("Fire Arrow", 1), skill("Cold Arrow", 6), skill("Multiple Shot", 6, ["Magic Arrow"]), skill("Exploding Arrow", 12, ["Magic Arrow", "Fire Arrow", "Multiple Shot"]), skill("Ice Arrow", 18, ["Cold Arrow"]), skill("Guided Arrow", 18, ["Magic Arrow", "Cold Arrow", "Multiple Shot"]), skill("Strafe", 24, ["Magic Arrow", "Multiple Shot", "Cold Arrow", "Guided Arrow"]), skill("Immolation Arrow", 24, ["Magic Arrow", "Fire Arrow", "Multiple Shot", "Exploding Arrow"]), skill("Freezing Arrow", 30, ["Cold Arrow", "Ice Arrow"]),

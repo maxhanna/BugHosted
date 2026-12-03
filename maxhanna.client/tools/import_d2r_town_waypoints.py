@@ -12,6 +12,20 @@ town's exported ground art and are stored here beside the area: the client
 stands its stone on that middle and sizes its own cut pad over the painted one,
 so the map's pad never shows around the run's.
 
+The measurements are of the visible paint - the stone the town draws - read off
+each exported ground image: the pad's outer pixels along the row and column
+through its middle.  Rogue Encampment, Kurast Docks and Harrogath are stone
+pads, Lut Gholein a small raised sunstone, and the Pandemonium Fortress only
+draws the pale ring glyph on its grate - there the footprint is the bright
+strokes themselves (alpha threshold on the art, 160 of 255) - so the pads are
+very different sizes.
+
+Each middle is then checked twice: it must sit near the object the town places
+(MAX_DRIFT), and the step from that object to the pad must match the step the
+act's own outdoor waypoint room uses (ROOM_OFFSET, from
+import_d2r_waypoint_bases.py).  Both catch a footprint measured off the wrong
+pad.
+
 Usage:
     python tools/import_d2r_town_waypoints.py
 """
@@ -43,18 +57,29 @@ class TownSpec:
     #: The painted pad's footprint in those same pixels, so the run can size its
     #: own pad to cover it instead of leaving the baked one showing around it.
     pad: tuple[int, int]
+    #: How far the pad's middle sits from the town's waypoint object, as the act's
+    #: outdoor waypoint room places the same pad.  The town and that room draw the
+    #: same tile art, so a measurement may drift from it but not far.
+    room_offset: tuple[int, int]
 
 
 TOWNS: tuple[TownSpec, ...] = (
-    TownSpec("Rogue Encampment", "global/tiles/act1/town/towne1.ds1", 1, (5349, 2096), (220, 120)),
-    TownSpec("Lut Gholein", "global/tiles/act2/town/lutn.ds1", 2, (4330, 1487), (160, 100)),
-    TownSpec("Kurast Docks", "global/tiles/act3/docktown/docktown3.ds1", 3, (5664, 1944), (120, 90)),
-    TownSpec("Pandemonium Fortress", "global/tiles/act4/fort/fortress.ds1", 4, (2385, 770), (160, 130)),
-    TownSpec("Harrogath", "global/tiles/expansion/town/townwest.ds1", 5, (3992, 1715), (160, 95)),
+    TownSpec("Rogue Encampment", "global/tiles/act1/town/towne1.ds1", 1,
+             (5341, 2093), (230, 106), (62, 12)),
+    TownSpec("Lut Gholein", "global/tiles/act2/town/lutn.ds1", 2,
+             (4317, 1490), (109, 64), (56, 10)),
+    TownSpec("Kurast Docks", "global/tiles/act3/docktown/docktown3.ds1", 3,
+             (5686, 1946), (131, 111), (86, 5)),
+    TownSpec("Pandemonium Fortress", "global/tiles/act4/fort/fortress.ds1", 4,
+             (2400, 780), (122, 68), (71, 5)),
+    TownSpec("Harrogath", "global/tiles/expansion/town/townwest.ds1", 5,
+             (3985, 1728), (160, 81), (71, 15)),
 )
 #: How far the DS1 anchor may sit from the measured pad middle before the two
 #: disagree about which pad the town paints.
-MAX_DRIFT = 160
+MAX_DRIFT = 120
+#: How far the measured object-to-pad step may differ from the outdoor room's.
+OFFSET_SLACK = 30
 
 
 def town_waypoint(spec: TownSpec) -> tuple[int, int]:
@@ -72,6 +97,13 @@ def town_waypoint(spec: TownSpec) -> tuple[int, int]:
             if drift > MAX_DRIFT:
                 raise SystemExit(
                     f"{spec.area}'s waypoint object is {drift}px from the measured pad")
+            step = (spec.centre[0] - anchor[0], spec.centre[1] - anchor[1])
+            off = max(abs(step[0] - spec.room_offset[0]), abs(step[1] - spec.room_offset[1]))
+            if off > OFFSET_SLACK:
+                raise SystemExit(
+                    f"{spec.area}'s pad sits {step} from its waypoint object, "
+                    f"not the act's {spec.room_offset}")
+            print(f"   {spec.area}: object {anchor}, pad step {step} (act {spec.room_offset})")
             return spec.centre
     raise SystemExit(f"{spec.area} has no waypoint object in {spec.chunk}")
 

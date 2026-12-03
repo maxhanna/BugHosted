@@ -38,7 +38,7 @@
         <div class="d2s-menu-options" *ngIf="menuPanel === 'main'">
           <p class="d2s-signin-notice" role="status" *ngIf="!isLobbySignedIn">Sign in to play — a hero, their gear and every run are saved to your account.</p>
           <button type="button" class="d2s-menu-button primary" *ngIf="canResumeSavedRun" (click)="requestResumeRun()">
-            <span>Continue Journey</span><small>{{ savedRunSummary }} · Resume where you left off</small>
+            <span>Continue Journey</span><small>{{ savedRunSummary }} · Opens in your act's town</small>
           </button>
           <button type="button" class="d2s-menu-button" *ngIf="canResumeSavedRun" (click)="openCharacterSelect()">
             <span>Choose Hero</span><small>Resume your saved journey or start a different character</small>
@@ -260,6 +260,7 @@
           </div>
           <div class="d2s-shop-columns">
             <section class="d2s-shop-section" aria-labelledby="d2s-shop-stock-title">
+              <div class="d2s-sheet">
               <div class="d2s-stock-scroll">
                 <div class="d2s-stock-grid" role="grid" aria-label="Gheed's stock" [style.--stock-columns]="shopStockColumns">
                   <button type="button" class="d2s-stock-cell" *ngFor="let cell of gheedsStockCells; trackBy: trackStockCell"
@@ -273,7 +274,10 @@
                     (mouseleave)="onItemPreviewLeave()">
                     <img *ngIf="cell.item as ware" class="d2s-inv-art" [src]="inventoryItemImage(ware)" alt="" draggable="false" />
                   </button>
+                  <i class="d2s-stock-blank" *ngFor="let blank of sheetBlankCells(gheedsStockCells.length, shopStockColumns); trackBy: trackBlankCell" aria-hidden="true"></i>
                 </div>
+              </div>
+              <p class="d2s-sheet-gold"><span>{{ sanctuaryGold | number:'1.0-0' }} GOLD</span></p>
               </div>
               <div class="d2s-stock-buybar" *ngIf="selectedGheedsOffer as offer">
                 <div><strong>{{ offer.name }}</strong><small>{{ shopOfferStatText(offer.item) }}</small></div>
@@ -377,7 +381,7 @@
   </section>
 
   <section class="d2s-run" [hidden]="activeTab !== 'run'">
-    <div class="d2s-arena-wrap" (contextmenu)="onArenaContextMenu($event)" (pointerdown)="onArenaPointerDown($event)" (pointermove)="onArenaPointerMove($event)" (pointerleave)="onArenaPointerLeave()" (pointerup)="onArenaPointerEnd($event)" (pointercancel)="onArenaPointerEnd($event)" (lostpointercapture)="onArenaPointerEnd($event)">
+    <div class="d2s-arena-wrap" [style.--d2s-brightness]="arenaBrightnessFilter" (contextmenu)="onArenaContextMenu($event)" (pointerdown)="onArenaPointerDown($event)" (pointermove)="onArenaPointerMove($event)" (pointerleave)="onArenaPointerLeave()" (pointerup)="onArenaPointerEnd($event)" (pointercancel)="onArenaPointerEnd($event)" (lostpointercapture)="onArenaPointerEnd($event)">
       <canvas #arena class="d2s-arena" width="500" height="500" (keydown)="onKeyDown($event)" (keyup)="onKeyUp($event)" tabindex="0"></canvas>
       <div class="d2s-healer-dialog" *ngIf="healerDialogOpen && !inventoryOpen && !escapeMenuOpen"
         [style.left.px]="healerDialogScreenX" [style.top.px]="healerDialogScreenY"
@@ -391,6 +395,7 @@
         </div>
       </div>
       <canvas #minimap class="d2s-minimap" *ngIf="minimapOpen" aria-hidden="true"></canvas>
+      <p class="d2s-debug-coords" *ngIf="debugCoordinateText" aria-hidden="true">{{ debugCoordinateText }}</p>
       <div class="d2s-virtual-joystick" *ngIf="virtualJoystickVisible" [style.left.px]="joystickX" [style.top.px]="joystickY" aria-hidden="true"><span [style.transform]="'translate(-50%, -50%) translate(' + joystickKnobX + 'px, ' + joystickKnobY + 'px)' "></span></div>
       <button type="button" class="d2s-touch-menu" (click)="showEscapeMenu()" aria-label="Open game menu" title="Game menu (Esc)">☰</button>
       <button type="button" class="d2s-skill-tree-button" [class.has-points]="skillPoints > 0" (click)="toggleSkillTree()" [attr.aria-label]="skillPoints > 0 ? 'Open skill tree, ' + skillPoints + ' unspent skill points' : 'Open skill tree'" [attr.title]="skillPoints > 0 ? skillPoints + ' skill point' + (skillPoints === 1 ? '' : 's') + ' to spend (T)' : 'Skill tree (T)'">T<span *ngIf="skillPoints > 0" class="d2s-skill-point-badge" aria-hidden="true">{{ skillPoints }}</span></button>
@@ -491,6 +496,7 @@
               [class.selected]="activeBottleSlot === i"
               [class.held]="heldBeltPotionSlot === i"
               [class.dragging]="beltDrag?.slotIndex === i && beltDrag?.moved"
+              [class.art-row]="i % beltRows === beltRows - 1"
               [attr.data-belt-slot-index]="i"
               [class.health-potion]="slot.kind === 'health'"
               [class.mana-potion]="slot.kind === 'mana'"
@@ -707,14 +713,38 @@
         </div>
         <small>{{ tooltip.reason }}</small>
       </aside>
-      <section class="d2s-escape-menu" *ngIf="escapeMenuOpen" role="dialog" aria-modal="true" aria-label="Game menu" (click)="$event.stopPropagation()">
+      <section class="d2s-escape-menu" *ngIf="escapeMenuOpen && !optionsOpen" role="dialog" aria-modal="true" aria-label="Game menu" (click)="$event.stopPropagation()">
         <header class="d2s-escape-title"><span>{{ currentArea.name | uppercase }}</span><h2>Game Menu</h2><small>Paused · {{ selectedClassName }} · Level {{ playerLevel }}</small></header>
         <p class="d2s-menu-status" role="status" *ngIf="saveStatus || levelUpNotice">{{ saveStatus || levelUpNotice }}</p>
         <div class="d2s-escape-menu-items">
           <button type="button" (click)="closeEscapeMenu()">Return to Game</button>
           <button type="button" (click)="toggleInventory()">Inventory</button>
-          <button type="button" *ngIf="canResumeSavedRun && !campaignVictory" (click)="requestRestartRunFromLastSave()">Resume from Last Save</button>
+          <button type="button" (click)="openGameOptions()">Game Options</button>
           <button type="button" (click)="saveRunNow()">{{ campaignVictory ? 'Return to Sanctuary' : 'Save and Exit Game' }}</button>
+        </div>
+      </section>
+      <section class="d2s-game-options" *ngIf="optionsOpen" role="dialog" aria-modal="true" aria-label="Game options" (click)="$event.stopPropagation()">
+        <header class="d2s-escape-title"><span>Settings</span><h2>Game Options</h2><small>Kept with your account</small></header>
+        <div class="d2s-options-body">
+          <label class="d2s-options-row">
+            <span>Debug coordinates</span>
+            <input type="checkbox" [checked]="debugShowCoordinates" (change)="setDebugCoordinates($event)" aria-label="Show coordinates on the map" />
+            <small>Shows the hero's world coordinates at the bottom left of the map (Tab).</small>
+          </label>
+          <label class="d2s-options-row">
+            <span>Sound level</span>
+            <input type="range" min="0" max="100" step="1" [value]="optionsSoundLevel" (input)="setOptionsSoundLevel($event)" aria-label="Sound level" />
+            <small>{{ optionsSoundLevel }}%</small>
+          </label>
+          <label class="d2s-options-row">
+            <span>Brightness</span>
+            <input type="range" min="50" max="150" step="1" [value]="optionsBrightness" (input)="setOptionsBrightness($event)" aria-label="Brightness level" />
+            <small>{{ optionsBrightness }}%</small>
+          </label>
+        </div>
+        <p class="d2s-menu-status" role="status">{{ optionsStatus }}</p>
+        <div class="d2s-escape-menu-items">
+          <button type="button" (click)="closeGameOptions()">Back</button>
         </div>
       </section>
     </div>
@@ -727,8 +757,8 @@
         <section class="d2s-healer-shop" *ngIf="!shop && healerShopOpen" aria-label="Merchant wares">
           <h3 class="d2s-inventory-heading">{{ townHealerName }}</h3>
           <p class="d2s-healer-shop-kicker">Potions &amp; wares</p>
-          <p class="d2s-inventory-gold"><span aria-hidden="true">✦</span> {{ playerGold | number:'1.0-0' }} <small>GOLD</small></p>
-          <div class="d2s-stock-scroll">
+          <div class="d2s-sheet">
+            <div class="d2s-stock-scroll">
             <div class="d2s-stock-grid" role="grid" aria-label="Merchant wares" [style.--stock-columns]="shopStockColumns">
               <button type="button" class="d2s-stock-cell" *ngFor="let cell of healerStockCells; trackBy: trackStockCell"
                 role="gridcell"
@@ -739,7 +769,10 @@
                 (mouseenter)="onHealerOfferHover(cell.offer, $event)">
                 <img class="d2s-inv-art" [src]="healerOfferImage(cell.offer)" alt="" draggable="false" />
               </button>
+              <i class="d2s-stock-blank" *ngFor="let blank of sheetBlankCells(healerStockCells.length, shopStockColumns); trackBy: trackBlankCell" aria-hidden="true"></i>
             </div>
+            </div>
+            <p class="d2s-sheet-gold"><span>{{ playerGold | number:'1.0-0' }} GOLD</span></p>
           </div>
           <p class="d2s-healer-shop-empty" *ngIf="!healerStock.length">Sold out.</p>
           <div class="d2s-stock-buybar" *ngIf="selectedHealerOffer as offer">
@@ -758,6 +791,7 @@
             <h3 class="d2s-inventory-heading">Stash</h3>
             <p class="d2s-stash-kicker">{{ stashUsed }} items &middot; {{ stashSlotCount }} cells &middot; shared by every hero on this account</p>
           </header>
+          <div class="d2s-sheet">
           <div class="d2s-stash-grid" role="grid" [attr.aria-label]="stashColumns + ' by ' + stashRows + ' personal stash'"
             [style.--stash-columns]="stashColumns" [style.--stash-rows]="stashRows"
             (mousedown)="onInventoryMouseDown($event)" (selectstart)="$event.preventDefault()">
@@ -781,24 +815,46 @@
               (dragover)="onStashDragOver(cell.slotIndex, $event)"
               (drop)="onStashDrop(cell.slotIndex, $event)"
               (dragend)="onInventoryDragEnd()"
+              [class.mobile-press]="mobilePressSource === 'stash' && mobilePressSlotIndex === cell.slotIndex"
+              [class.mobile-drag-source]="mobileInventoryDrag?.source === 'stash' && mobileInventoryDrag?.sourceIndex === cell.slotIndex"
+              [class.mobile-drag-target]="isStashDropTarget(cell.slotIndex)"
+              (pointerdown)="onStashPointerDown(cell.slotIndex, $event)"
+              (pointermove)="onInventoryPointerMove($event)"
+              (pointerup)="onInventoryPointerUp($event)"
+              (pointercancel)="onInventoryPointerCancel($event)"
+              (lostpointercapture)="onInventoryPointerCancel($event)"
               (click)="selectStashItem(cell.item ?? null, $event)"
-              (mouseenter)="cell.item && onShopItemHover(cell.item, $event)"
+              (mouseenter)="onStashItemHover(cell.slotIndex, cell.item ?? null, $event)"
               (mousemove)="onItemPreviewMove($event)"
               (mouseleave)="onItemPreviewLeave()">
               <img *ngIf="cell.item as stashItem" class="d2s-inv-art" [src]="inventoryItemImage(stashItem)" alt="" draggable="false" />
+              <ng-container *ngIf="cell.slotIndex === hoveredStashSlotIndex">
+                <i *ngFor="let hole of socketHoles(cell.item); let holeIndex = index" class="d2s-socket-hole"
+                  [class.filled]="!!socketedArt(cell.item, holeIndex)"
+                  [style.left.%]="hole.left" [style.top.%]="hole.top" aria-hidden="true">
+                  <img *ngIf="socketedArt(cell.item, holeIndex) as socketArt"
+                    class="d2s-socket-hole-art" [src]="socketArt" alt="" draggable="false" />
+                </i>
+              </ng-container>
             </div>
+            <div class="d2s-inv-drop-preview" *ngIf="stashDropPreview as preview"
+              [class.denied]="!preview.allowed"
+              [ngStyle]="inventoryDropPreviewStyle(preview)"
+              aria-hidden="true"></div>
           </div>
-          <p class="d2s-stash-hint">The chest is shared by every hero on this account: what one leaves here, another can take. Drag between it and the pack on the right; armour covers its whole footprint here as it does there.</p>
+          <p class="d2s-sheet-gold"><span>{{ playerGold | number:'1.0-0' }} GOLD</span></p>
+          </div>
+          <p class="d2s-stash-hint">The chest is shared by every hero on this account: what one leaves here, another can take. Drag between it and the pack on the right; armour covers its whole footprint here as it does there. On touch, long-press an item and drag it.</p>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeStashChest()">Leave the stash</button>
         </section>
         <section class="d2s-character-stats" *ngIf="!shop && !healerShopOpen && !stashChestOpen" aria-label="Character stats">
           <h3 class="d2s-inventory-heading">Character</h3>
           <p class="d2s-stats-name">{{ activeCharacter?.name || selectedClassName }}</p>
-          <p class="d2s-stats-level">
-            <span>Level {{ playerLevel }}</span>
-            <span *ngIf="attributePointsRemaining > 0" class="d2s-attribute-points">{{ attributePointsRemaining }} pts</span>
+          <p class="d2s-stats-level">Level {{ playerLevel }} {{ selectedClassName }}</p>
+          <p class="d2s-stats-xp">
+            <span>{{ playerXp | number:'1.0-0' }}</span>
+            <span>{{ xpToNextLevel | number:'1.0-0' }}</span>
           </p>
-          <p class="d2s-stats-xp">{{ playerXp | number:'1.0-0' }} of {{ xpToNextLevel | number:'1.0-0' }} experience</p>
           <div class="d2s-stats-block d2s-attribute-stats">
             <h4>Attributes</h4>
             <div class="d2s-stat-line" *ngFor="let attribute of sheetAttributeRows; trackBy: trackByAttributeKey" (mouseenter)="showStatTooltip($event, attribute.key)" (mouseleave)="hideStatTooltip()">
@@ -812,21 +868,28 @@
                 [attr.aria-label]="'Spend an attribute point on ' + attribute.name"></button>
             </div>
           </div>
-          <div class="d2s-attack-cells" aria-label="Left and right attack slots">
-            <button type="button" class="d2s-attack-cell" (click)="toggleBasicAttackPicker('basic')"
-              [attr.title]="basicAttackSlotTitle" [attr.aria-label]="'Left attack slot: ' + basicAttackSlotTitle">
-              <span class="d2s-attack-cell-name">{{ basicAttackSlotSkill }}</span>
-              <b *ngIf="attackSlotDamageLabel('basic') as basicDamage">{{ basicDamage }}</b>
-            </button>
-            <button type="button" class="d2s-attack-cell" (click)="toggleBasicAttackPicker('secondary')"
-              [attr.title]="secondaryAttackSlotTitle" [attr.aria-label]="'Right attack slot: ' + secondaryAttackSlotTitle">
-              <span class="d2s-attack-cell-name">{{ secondaryAttackSlotSkill }}</span>
-              <b *ngIf="attackSlotDamageLabel('secondary') as secondaryDamage">{{ secondaryDamage }}</b>
-            </button>
-          </div>
           <div class="d2s-stats-block d2s-derived-stats">
             <h4>Combat</h4>
-            <div class="d2s-stat-line" (mouseenter)="showStatTooltip($event, 'damage')" (mouseleave)="hideStatTooltip()"><span>Damage</span><b>{{ sheetAttackDamage }}<small class="d2s-stat-preview" *ngIf="getPreviewItemStatDelta('damage') as damageDelta" [class.negative]="damageDelta < 0"> {{ formatItemStatDelta(damageDelta) }}</small></b></div>
+            <!-- The two attack slots are rows of the sheet, in the wells the art
+                 draws for them: as boxes they floated over the stats below. -->
+            <div class="d2s-stat-line d2s-attack-slot" role="button" tabindex="0"
+              (click)="toggleBasicAttackPicker('basic')"
+              (keydown.enter)="toggleBasicAttackPicker('basic')"
+              (keydown.space)="toggleBasicAttackPicker('basic'); $event.preventDefault()"
+              [attr.title]="basicAttackSlotTitle"
+              [attr.aria-label]="'Left attack slot: ' + basicAttackSlotTitle">
+              <span>{{ attackSlotRowLabel('basic') }}</span>
+              <b class="d2s-damage" *ngIf="attackSlotRowValue('basic') as basicSlotValue">{{ basicSlotValue }}<small class="d2s-stat-preview" *ngIf="!basicAttackSpell && getPreviewItemStatDelta('damage') as basicDamageDelta" [class.negative]="basicDamageDelta < 0"> {{ formatItemStatDelta(basicDamageDelta) }}</small></b>
+            </div>
+            <div class="d2s-stat-line d2s-attack-slot" role="button" tabindex="0"
+              (click)="toggleBasicAttackPicker('secondary')"
+              (keydown.enter)="toggleBasicAttackPicker('secondary')"
+              (keydown.space)="toggleBasicAttackPicker('secondary'); $event.preventDefault()"
+              [attr.title]="secondaryAttackSlotTitle"
+              [attr.aria-label]="'Right attack slot: ' + secondaryAttackSlotTitle">
+              <span>{{ attackSlotRowLabel('secondary') }}</span>
+              <b class="d2s-damage" *ngIf="attackSlotRowValue('secondary') as secondarySlotValue">{{ secondarySlotValue }}<small class="d2s-stat-preview" *ngIf="!secondaryAttackSpell && getPreviewItemStatDelta('damage') as secondaryDamageDelta" [class.negative]="secondaryDamageDelta < 0"> {{ formatItemStatDelta(secondaryDamageDelta) }}</small></b>
+            </div>
             <div class="d2s-stat-line" (mouseenter)="showStatTooltip($event, 'attackRating')" (mouseleave)="hideStatTooltip()"><span>Attack Rating</span><b>{{ sheetAttackRating }}</b></div>
             <div class="d2s-stat-line" (mouseenter)="showStatTooltip($event, 'defense')" (mouseleave)="hideStatTooltip()"><span>Defense</span><b>{{ sheetDefense }}<small class="d2s-stat-preview" *ngIf="getPreviewItemStatDelta('defense') as defenseDelta" [class.negative]="defenseDelta < 0"> {{ formatItemStatDelta(defenseDelta) }}</small></b></div>
             <div class="d2s-stat-line" (mouseenter)="showStatTooltip($event, 'stamina')" (mouseleave)="hideStatTooltip()"><span>Stamina</span><b>{{ sheetStamina }}</b></div>
@@ -848,6 +911,9 @@
               <p *ngFor="let line of setSummary.lines">{{ line }}</p>
             </div>
           </div>
+          <p class="d2s-attribute-bar" *ngIf="attributePointsRemaining > 0">
+            {{ attributePointsRemaining }} {{ attributePointsRemaining === 1 ? 'ATTRIBUTE POINT' : 'ATTRIBUTE POINTS' }} TO SPEND
+          </p>
           <button type="button" class="d2s-advanced-stats-arrow" [class.open]="advancedStatsOpen"
             (click)="toggleAdvancedStats()" [attr.aria-expanded]="advancedStatsOpen" aria-label="Advanced stats"></button>
         </section>
@@ -929,8 +995,8 @@
           [class.normal]="slot.item?.rarity === 'normal'"
           [class.empty]="!slot.item"
           [class.selected]="selectedSlotIndex === slot.slotIndex"
-          [class.mobile-press]="mobilePressSlotIndex === slot.slotIndex"
-          [class.mobile-drag-source]="mobileInventoryDrag?.sourceIndex === slot.slotIndex"
+          [class.mobile-press]="mobilePressSource === 'inventory' && mobilePressSlotIndex === slot.slotIndex"
+          [class.mobile-drag-source]="mobileInventoryDrag?.source === 'inventory' && mobileInventoryDrag?.sourceIndex === slot.slotIndex"
           [ngStyle]="inventoryGridStyle(slot)"
           (pointerdown)="onInventoryPointerDown(slot.slotIndex, $event)"
           (pointermove)="onInventoryPointerMove($event)"
@@ -1004,6 +1070,7 @@
             [class.unique]="previewItem.rarity === 'unique'"
             [class.set]="previewItem.rarity === 'set'"
             [class.runeword]="!!previewItem.runeword"
+            [class.socketed]="!previewItem.runeword && itemHasSockets(previewItem)"
             [class.normal]="previewItem.rarity === 'normal'">{{ previewItem.name }}</h3>
           <p class="d2s-item-window-base" *ngIf="previewItem.baseName && previewItem.baseName !== previewItem.name">Base item: {{ previewItem.baseName }}</p>
           <p class="d2s-item-window-description">{{ previewItem.desc }}</p>
@@ -1061,6 +1128,7 @@
             [class.rare]="shopPreviewItem.rarity === 'rare'"
             [class.unique]="shopPreviewItem.rarity === 'unique'"
             [class.set]="shopPreviewItem.rarity === 'set'"
+            [class.socketed]="itemHasSockets(shopPreviewItem)"
             [class.normal]="shopPreviewItem.rarity === 'normal'">{{ shopPreviewItem.name }}</h3>
           <p class="d2s-item-window-base" *ngIf="shopPreviewItem.baseName && shopPreviewItem.baseName !== shopPreviewItem.name">Base item: {{ shopPreviewItem.baseName }}</p>
           <p class="d2s-item-window-description">{{ shopPreviewItem.desc }}</p>
@@ -1081,7 +1149,11 @@
           class="d2s-loading-strip"
           [src]="loadingScreenArt.path"
           [style.transform]="loadingScreenStripOffset"
+          (load)="loadingArtReady = true"
           alt="" />
+        <!-- Until the cel strip is decoded the stage is bare: say so rather than
+             showing the player a black rectangle that looks like a crash. -->
+        <p class="d2s-loading-caption" *ngIf="!loadingArtReady">Loading…</p>
       </div>
       <span class="d2s-loading-track" aria-hidden="true"><i [style.transform]="'scaleX(' + assetsLoadingProgress + ')'"></i></span>
     </div>
