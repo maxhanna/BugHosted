@@ -6365,9 +6365,11 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       const placed = entry ? this.campaignWorldOffsets.get(entry.slug) : undefined;
       const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
       if (!entry || !placed || !walkable) return null;
+      // The map's centre already carries its own offset: it is laid in the one
+      // field, not shifted twice.
       const centre = this.campaignImagePointToWorldFor(entry, walkable.x, walkable.y);
       if (!centre) return null;
-      return (centre.x + placed.x - hero.x) * stepX + (centre.y + placed.y - hero.y) * stepY;
+      return (centre.x - hero.x) * stepX + (centre.y - hero.y) * stepY;
     };
     const forwardBearing = bearing(forward);
     const backBearing = bearing(backward);
@@ -7382,65 +7384,6 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
       top: anchor.y - imageHeight / 2 * scale,
     };
   }
-  /** Draw the moor from the bridge's far end outward, over the town's void. */
-  private drawCampaignBridgeTarget(
-    ctx: CanvasRenderingContext2D,
-    image: HTMLImageElement,
-    tileWidth: number,
-    current: D2WorldEntry,
-    bridge: { start: { x: number; y: number }; end: { x: number; y: number }; direction: { x: number; y: number } },
-  ): void {
-    const target = this.campaignWorlds.get('a1-blood-moor');
-    const walkable = target?.layout?.walkable;
-    if (!walkable) return;
-    const geometry = this.campaignWorldGeometry(tileWidth, current.imageWidth, current.imageHeight, current.slug);
-    const scale = geometry.scale;
-    const seam = this.campaignBridgeSeamPoint(bridge);
-    const seamX = geometry.left + seam.x * scale;
-    const seamY = geometry.top + seam.y * scale;
-    let rimScore = Number.NEGATIVE_INFINITY;
-    let rimX = walkable.x;
-    let rimY = walkable.y;
-    for (const rim of [
-      { x: walkable.halfWidth * 0.995, y: 0 },
-      { x: -walkable.halfWidth * 0.995, y: 0 },
-      { x: 0, y: walkable.halfHeight * 0.995 },
-      { x: 0, y: -walkable.halfHeight * 0.995 },
-    ]) {
-      const score = -(rim.x * bridge.direction.x + rim.y * bridge.direction.y);
-      if (score > rimScore) {
-        rimScore = score;
-        rimX = walkable.x + rim.x;
-        rimY = walkable.y + rim.y;
-      }
-    }
-    // Pull the moor's grass edge a little way back over the last of the deck,
-    // so the two isometric edges overlap instead of meeting at a single corner.
-    const overlap = 160;
-    const centreX = seamX + (walkable.x - rimX) * scale - bridge.direction.x * overlap;
-    const centreY = seamY + (walkable.y - rimY) * scale - bridge.direction.y * overlap;
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    // Clip to the moor's own floor diamond: its black image border can never
-    // cover the bridge or leave a dark wedge between the two areas.
-    ctx.beginPath();
-    this.traceCampaignWorldDiamond(
-      ctx,
-      centreX,
-      centreY,
-      walkable.halfWidth * scale,
-      walkable.halfHeight * scale,
-    );
-    ctx.clip();
-    ctx.drawImage(
-      image,
-      centreX - walkable.x * scale,
-      centreY - walkable.y * scale,
-      image.naturalWidth * scale,
-      image.naturalHeight * scale,
-    );
-    ctx.restore();
-  }
   private drawCampaignWorldGround(
     ctx: CanvasRenderingContext2D,
     image: HTMLImageElement,
@@ -7590,46 +7533,63 @@ private drawCampaignWorldRim(
     ctx.lineTo(centreX - halfWidth, centreY);
     ctx.closePath();
   }
-private campaignWorldWallDraws(tileWidth: number): TristramWallDraw[] {
-    const entry = this.currentWorldEntry();
-    if (!entry) return [];
-    const world = this.campaignWorlds.get(entry.slug);
-    const atlas = world?.walls;
-    const layout = world?.layout;
-    const canvas = this.arenaRef?.nativeElement;
-    if (!atlas?.complete || !atlas.naturalWidth || !layout
-      || !canvas?.width || !canvas.height) {
-      return [];
-    }
-    const geometry = this.campaignWorldGeometry(tileWidth, layout.backdropWidth, layout.backdropHeight);
-    const { left, top, scale } = geometry;
-    const insideHut = this.campaignWorldRoofedHut(layout, geometry);
-    const bridge = this.campaignBridgeFor(entry, world);
-    const margin = 96 * this.projectionDpr;
+  /**
+   * Every laid map's walls in the depth pass, not only the one the hero stands
+   * on: the ground either side of a seam is one scene, so the timber and rock
+   * of the next map are already standing there while he is still in town, and
+   * the town does not vanish from the field when he steps onto the moor.
+   */
+  private campaignWorldWallDraws(tileWidth: number): TristramWallDraw[] {
     const draws: TristramWallDraw[] = [];
-    for (const instance of layout.instances) {
-      if (instance.roof && instance.hut === insideHut) continue;
-      // The rock lip at the bridge's far end is a wall instance; the far area
-      // starts there, so it must not be painted across the way on.
-      if (bridge && Math.hypot(instance.x + instance.w / 2 - bridge.end.x, instance.y + instance.h / 2 - bridge.end.y) <= 220) continue;
-      const dx = left + instance.x * scale;
-      const dy = top + instance.y * scale;
-      const dw = instance.w * scale;
-      const dh = instance.h * scale;
-      if (dx + dw < -margin || dy + dh < -margin
-        || dx > canvas.width + margin || dy > canvas.height + margin) {
-        continue;
+    const canvas = this.arenaRef?.nativeElement;
+    if (!canvas?.width || !canvas.height) return draws;
+    const current = this.currentWorldEntry();
+    const margin = 96 * this.projectionDpr;
+    for (const [slug, world] of this.campaignWorlds) {
+      if (slug !== current?.slug && !this.campaignWorldOffsets.has(slug)) continue;
+      const atlas = world.walls;
+      const layout = world.layout;
+      if (!atlas?.complete || !atlas.naturalWidth || !layout) continue;
+      const geometry = this.campaignWorldGeometry(tileWidth, layout.backdropWidth, layout.backdropHeight, slug);
+      const { left, top, scale } = geometry;
+      const insideHut = slug === current?.slug ? this.campaignWorldRoofedHut(layout, geometry) : null;
+      const entry = this.campaignWorldEntryForSlug(slug);
+      const bridge = entry ? this.campaignBridgeFor(entry, world) : null;
+      for (const instance of layout.instances) {
+        if (instance.roof && instance.hut === insideHut) continue;
+        // The rock lip at the bridge's far end is a wall instance; the far area
+        // starts there, so it must not be painted across the way on.
+        if (bridge && Math.hypot(instance.x + instance.w / 2 - bridge.end.x, instance.y + instance.h / 2 - bridge.end.y) <= 220) continue;
+        const dx = left + instance.x * scale;
+        const dy = top + instance.y * scale;
+        const dw = instance.w * scale;
+        const dh = instance.h * scale;
+        if (dx + dw < -margin || dy + dh < -margin
+          || dx > canvas.width + margin || dy > canvas.height + margin) {
+          continue;
+        }
+        draws.push({
+          ...instance,
+          atlas,
+          dx,
+          dy,
+          dw,
+          dh,
+          depth: top + (instance.depth ?? instance.y + instance.h) * scale,
+        });
       }
-      draws.push({
-        ...instance,
-        dx,
-        dy,
-        dw,
-        dh,
-        depth: top + (instance.depth ?? instance.y + instance.h) * scale,
-      });
     }
     return draws;
+  }
+  /** The area whose world is filed under a slug, current one included. */
+  private campaignWorldEntryForSlug(slug: string): D2WorldEntry | undefined {
+    const current = this.currentWorldEntry();
+    if (current?.slug === slug) return current;
+    for (const area of this.currentActDetails.areas ?? []) {
+      const entry = D2_WORLDS_BY_AREA[area.name];
+      if (entry?.slug === slug) return entry;
+    }
+    return undefined;
   }
 private campaignWorldRoofedHut(
     layout: TristramWallLayout,
@@ -7651,8 +7611,7 @@ private campaignWorldRoofedHut(
     return null;
   }
   private drawCampaignWorldWallSlice(ctx: CanvasRenderingContext2D, wall: TristramWallDraw): void {
-    const entry = this.currentWorldEntry();
-    const atlas = entry ? this.campaignWorlds.get(entry.slug)?.walls : undefined;
+    const atlas = wall.atlas;
     if (!atlas?.complete || !atlas.naturalWidth) return;
     ctx.drawImage(atlas, wall.sx, wall.sy, wall.w, wall.h, wall.dx, wall.dy, wall.dw, wall.dh);
   }
@@ -29937,17 +29896,14 @@ private drawRockShowers(ctx: CanvasRenderingContext2D): void {
       }
     }
   }
-private drawFirestormTrailHeads(ctx: CanvasRenderingContext2D): void {
-    if (!this.runActive || !this.firestormTrails.length) return;
+  /** One firestorm line's burning head, standing where it has burned so far. */
+  private drawFirestormTrailHead(ctx: CanvasRenderingContext2D, trail: FirestormTrail): void {
     const scale = this.projectionDpr || 1;
-    for (const trail of this.firestormTrails) {
-      const point = this.projectArenaPoint(trail.x, trail.y);
-      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
-      this.drawImportedMissileFrame(
-        ctx, FIRESTORM_EMITTER_ART, this.runTime + trail.seed, point.x, point.y + 2 * scale,
-        34 * scale, 0, 0.9, "bottom",
-      );
-    }
+    const point = this.projectArenaPoint(trail.x, trail.y);
+    this.drawImportedMissileFrame(
+      ctx, FIRESTORM_EMITTER_ART, this.runTime + trail.seed, point.x, point.y + 2 * scale,
+      34 * scale, 0, 0.9, "bottom",
+    );
   }
   private addBlazeFirePatch(): void {
     this.addGroundFirePatch(
@@ -29994,9 +29950,6 @@ private updateBlazeFirePatches(seconds: number): void {
         this.queueEnemyDamage(enemy, patch.damagePerTick, BLAZE_FIRE_COLOR, "fire");
       }
     }
-  }
-  private drawBlazeFirePatches(ctx: CanvasRenderingContext2D): void {
-    for (const patch of this.blazeFirePatches) this.drawBlazeFirePatch(ctx, patch);
   }
   private drawBlazeFirePatch(ctx: CanvasRenderingContext2D, patch: BlazeFirePatch): void {
     const point = this.projectArenaPoint(patch.x, patch.y);
@@ -36401,9 +36354,10 @@ private resetAreaGarrison(): void {
         + walkable.halfWidth * 1.84 * ((0.5 + step * AREA_GUARD_STEP_X) % 1);
       const imageY = walkable.y - walkable.halfHeight * 0.92
         + walkable.halfHeight * 1.84 * ((0.5 + step * AREA_GUARD_STEP_Y) % 1);
-      const world = this.campaignImagePointToWorldFor(target, imageX, imageY);
-      if (!world) continue;
-      const standingAt = { x: world.x + placed.x, y: world.y + placed.y };
+      // The image point is already mapped through the far map's own offset, so
+      // the guard stands exactly where that map is drawn.
+      const standingAt = this.campaignImagePointToWorldFor(target, imageX, imageY);
+      if (!standingAt) continue;
       // The town's own walls stay clear: a guard stands on the far map only.
       if (!this.outsideCampaignWorld(standingAt.x, standingAt.y)) continue;
       const arena = this.worldToArenaPoint(standingAt.x, standingAt.y);
@@ -38622,18 +38576,17 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         !!backBridge && backPlaced,
       );
     }
-    if (forwardEntry) {
-      // The next map is painted over this one's black void, clipped to the
-      // far side of the seam: its floor begins where the bridge deck ends,
-      // with no rock lip or border between them. Both maps are the same
-      // isometric scale, so the target is pinned to the bridge's own screen
-      // point; its world offset is only for collision and transitions.
+    if (forwardEntry && this.campaignWorldOffsets.has(forwardEntry.slug)) {
+      // The next map is the same field, laid at its own world offset: the moor
+      // paints exactly where it will stand when the hero steps onto it, so the
+      // scene never shifts at a seam. It goes over this map's black void,
+      // clipped to its own floor so its image border cannot cover the ground
+      // the hero stands on.
       const forwardAssets = this.campaignWorlds.get(forwardEntry.slug);
-      const bridge = worldEntry
-        ? this.campaignBridgeFor(worldEntry, this.campaignWorlds.get(worldEntry.slug))
-        : null;
-      if (bridge && worldEntry && forwardAssets?.ground.complete && forwardAssets.ground.naturalWidth) {
-        this.drawCampaignBridgeTarget(ctx, forwardAssets.ground, worldTileWidth, worldEntry, bridge);
+      if (forwardAssets?.ground.complete && forwardAssets.ground.naturalWidth) {
+        this.drawCampaignWorldGround(
+          ctx, forwardAssets.ground, worldTileWidth, forwardEntry.slug, false, undefined, true,
+        );
       }
     }
     const tristramBackdrop = act.act === 8 ? this.campaignBackdropImages[act.act] : undefined;
@@ -38751,8 +38704,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     this.drawCoopShieldAuras(ctx, "back");
     this.drawGrimWards(ctx);
     this.drawPoisonClouds(ctx);
-    this.drawBlazeFirePatches(ctx);
-    this.drawFirestormTrailHeads(ctx);
+    // Fire on the ground stands up as flames, so it is not painted with the
+    // floor: it waits its turn in the depth pass below, where a flame in front
+    // of a monster covers it and one behind it is covered in turn.
     this.drawRockShowers(ctx);
     this.drawCorpses(ctx);
     if (this.runActive && this.activeOakSageSummon()) this.drawOakSageBeneficiaryAuras(ctx);
@@ -38813,6 +38767,19 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           draw: () => this.drawWaypoint(ctx, waypointPoint),
         });
       }
+    }
+    // Every burning patch and every firestorm line sorts by the ground it burns
+    // on, the same key monsters and walls use: the fire that stands between the
+    // camera and a monster is drawn over it, the fire under or behind it is not.
+    for (const patch of this.blazeFirePatches) {
+      const point = this.projectArenaPoint(patch.x, patch.y);
+      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
+      drawOrder.push({ depth: point.y, order: 0.1, draw: () => this.drawBlazeFirePatch(ctx, patch) });
+    }
+    for (const trail of this.firestormTrails) {
+      const point = this.projectArenaPoint(trail.x, trail.y);
+      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
+      drawOrder.push({ depth: point.y, order: 0.12, draw: () => this.drawFirestormTrailHead(ctx, trail) });
     }
     for (const projectile of this.attackProjectiles) {
       if (projectile.fireWall) {

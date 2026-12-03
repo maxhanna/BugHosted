@@ -4519,7 +4519,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.campaignWorldOffsets.has("a1-blood-moor")).toBeTrue();
   });
 
-  it("draws the town bridge and Blood Moor ground in the same pass", () => {
+  it("draws the town and the Blood Moor at their own world offsets in one pass", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";
     component.runActive = true;
@@ -4550,20 +4550,68 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     });
     coop.campaignWorldOffsets.set("a1-blood-moor", { x: 320, y: -160 });
     const ground = spyOn(coop, "drawCampaignWorldGround");
-    const bridge = spyOn(coop, "drawCampaignBridgeTarget");
 
     component.draw();
 
-    // The town's own floor is painted, then the moor over the far side of its
-    // bridge deck, with no load or recentred map between them.
-    expect(ground.calls.allArgs().some((args) => args[1] === townGround)).toBeTrue();
-    const moorDraw = bridge.calls.mostRecent();
-    expect(moorDraw).toBeTruthy();
-    const args = moorDraw.args as any[];
-    expect(args[1]).toBe(moorGround);
-    expect(args[3].slug).toBe("a1-rogue-encampment");
-    expect(args[4].start).toEqual({ x: 5736, y: 2920 });
-    expect(args[4].end).toEqual({ x: 6396, y: 3176 });
+    // Both maps are painted at the world offsets they keep when walked between:
+    // the town's floor first, then the moor over its void, clipped to its own
+    // floor so its black image border never covers the ground the hero is on.
+    const calls = ground.calls.allArgs() as any[][];
+    expect(calls.map((args) => args[3])).toEqual(["a1-rogue-encampment", "a1-blood-moor"]);
+    expect(calls[0][1]).toBe(townGround);
+    const moorCall = calls[1];
+    expect(moorCall[1]).toBe(moorGround);
+    expect(moorCall[2]).toBeGreaterThan(0);
+    expect(moorCall[4]).toBeFalse();
+    expect(moorCall[6]).toBeTrue();
+  });
+
+  it("sorts the firestorm's fire with the monsters instead of under them", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    coop.arenaRef = { nativeElement: canvas } as any;
+    coop.blazeFirePatches = [{
+      x: 250, y: 250, life: 4, maxLife: 6, radius: 30, seed: 0,
+      tickRemaining: 0, tickInterval: 0.5, damagePerTick: 1,
+    }];
+    coop.firestormTrails = [{
+      x: 250, y: 250, angle: 0, seed: 0, weave: 0, length: 180, traveled: 0,
+      dropRemaining: 1, damagePerTick: 1,
+    }];
+    component.enemies = [{
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 250, y: 250,
+      hp: 10, maxHp: 10, speed: 0, r: 14, dmg: 1,
+    } as any];
+    const order: string[] = [];
+    spyOn(coop, "drawEnemy").and.callFake(() => order.push("monster"));
+    spyOn(coop, "drawBlazeFirePatch").and.callFake(() => order.push("patch"));
+    spyOn(coop, "drawFirestormTrailHead").and.callFake(() => order.push("head"));
+
+    // Fire burning in front of the monster stands between it and the camera, so
+    // its flames are painted over the monster.
+    coop.blazeFirePatches[0].y = 330;
+    coop.firestormTrails[0].y = 330;
+    order.length = 0;
+    component.draw();
+    expect(order.indexOf("patch")).toBeGreaterThan(order.indexOf("monster"));
+    expect(order.indexOf("head")).toBeGreaterThan(order.indexOf("monster"));
+
+    // Fire burning behind or under it is covered by the monster in turn.
+    coop.blazeFirePatches[0].y = 170;
+    coop.firestormTrails[0].y = 170;
+    order.length = 0;
+    component.draw();
+    expect(order.indexOf("patch")).toBeLessThan(order.indexOf("monster"));
+    expect(order.indexOf("head")).toBeLessThan(order.indexOf("monster"));
   });
 
   it("lets the hero walk back the way they came", () => {
