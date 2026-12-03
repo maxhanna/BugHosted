@@ -7,6 +7,7 @@ import {
   ViewChild,
   ElementRef,
   Input,
+  NgZone,
   inject,
 } from "@angular/core";
 import { CommonModule } from "@angular/common";
@@ -3817,7 +3818,14 @@ private leaderboardScrollResizeObserver?: ResizeObserver;
     thumbWidth: number;
     maxScroll: number;
   };
-readonly d2CursorEnabled = typeof window !== "undefined"
+  /**
+   * The cursor and the skill tooltip write straight to the DOM, so their move
+   * handlers are bound outside this zone: zone.js runs change detection after
+   * every in-zone listener, and a mouse move over the skill tree was checking
+   * the whole panel many times a second.
+   */
+  private readonly ngZone = inject(NgZone);
+  readonly d2CursorEnabled = typeof window !== "undefined"
     && window.matchMedia("(pointer: fine)").matches;
 mobileSkillButtonsEnabled = typeof window !== "undefined"
     && !window.matchMedia("(pointer: fine)").matches;
@@ -15170,6 +15178,13 @@ private positionSkillTooltipAt(anchorX: number, anchorY: number): void {
     }
     tooltip.x = Math.floor(Math.max(margin, Math.min(left, viewportWidth - margin - width)));
     tooltip.y = Math.floor(Math.max(margin, Math.min(top, viewportHeight - margin - height)));
+    // A mouse move repositions the tooltip with no change detection behind it
+    // (see ngAfterViewInit), so the plate is moved here; the bindings only
+    // catch up on the next pass with the same coordinates. It moves by
+    // transform so the browser can composite it instead of repainting it.
+    const plate = this.skillTooltipRef?.nativeElement;
+    if (!plate) return;
+    plate.style.transform = `translate3d(${tooltip.x}px, ${tooltip.y}px, 0)`;
   }
   private scheduleSkillTooltipLayout(): void {
     if (this.skillTooltipLayoutTimer !== undefined) window.clearTimeout(this.skillTooltipLayoutTimer);
@@ -18713,10 +18728,15 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       this.arenaResizeObserver.observe(arenaWrap);
     }
     if (this.activeTab === "menu" && this.menuPanel !== "characters") this.startMenuHeroPreview();
-    this.d2CursorPointerMoveHandler = (event: PointerEvent) => this.trackD2Cursor(event);
-    window.addEventListener("pointermove", this.d2CursorPointerMoveHandler, { capture: true, passive: true });
-    this.d2CursorMouseMoveHandler = (event: MouseEvent) => this.trackD2Cursor(event as PointerEvent);
-    window.addEventListener("mousemove", this.d2CursorMouseMoveHandler, { capture: true, passive: true });
+    // Nothing here draws through a binding: the cursor is moved with a style
+    // write and the skill tooltip through positionSkillTooltipAt, so a mouse
+    // move needs no change detection and is bound outside the Angular zone.
+    this.ngZone.runOutsideAngular(() => {
+      this.d2CursorPointerMoveHandler = (event: PointerEvent) => this.trackD2Cursor(event);
+      window.addEventListener("pointermove", this.d2CursorPointerMoveHandler, { capture: true, passive: true });
+      this.d2CursorMouseMoveHandler = (event: MouseEvent) => this.trackD2Cursor(event as PointerEvent);
+      window.addEventListener("mousemove", this.d2CursorMouseMoveHandler, { capture: true, passive: true });
+    });
   }
 assetsTotal = 0;
   assetsLoaded = 0;

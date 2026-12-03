@@ -1660,6 +1660,12 @@
 .d2s-skill-tooltip {
   position: fixed;
   z-index: 2147482000;
+  top: 0;
+  left: 0;
+  /* The plate follows the cursor, so it is moved with a transform (and can be
+     composited) rather than with left/top, which would relayout and repaint its
+     own background on every mouse move. */
+  will-change: transform;
   width: min(280px, calc(100vw - 24px));
   padding: 11px 13px;
   color: #d8c49b;

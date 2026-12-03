@@ -362,7 +362,6 @@
                       aria-hidden="true"></i>
                   </div>
                 </div>
-                <p class="d2s-sheet-gold"><span>{{ sanctuaryGold | number:'1.0-0' }} GOLD</span></p>
               </div>
               <p class="d2s-stock-hint" *ngIf="!selectedGheedsOffer">Click a ware to see its price, then buy it.</p>
               <section class="d2s-shop-quest" aria-labelledby="d2s-shop-socket-title">
@@ -841,7 +840,6 @@
                   [attr.aria-label]="skill.name + ', ' + skill.state + ', unlock level ' + skill.level + '. ' + skill.reason + (skill.canSpend ? ', click to spend a skill point' : '')"
                   (click)="spendSkillPoint(skill.name)"
                   (mouseenter)="showSkillTooltip($event, skill, activeSection.name)"
-                  (mousemove)="showSkillTooltip($event, skill, activeSection.name)"
                   (mouseleave)="onSkillTooltipLeave()">
                   <img *ngIf="hasSkillIconImage(skill.name)" class="d2s-tree-skill-art"
                     [src]="skillIconPath(skill.name)" alt="" />
@@ -855,8 +853,8 @@
           </section>
         </div>
       </section>
-      <aside #skillTooltip class="d2s-skill-tooltip" *ngIf="hoveredSkillTooltip as tooltip" [style.left.px]="tooltip.x"
-        [style.top.px]="tooltip.y"
+      <aside #skillTooltip class="d2s-skill-tooltip" *ngIf="hoveredSkillTooltip as tooltip"
+        [style.transform]="'translate3d(' + tooltip.x + 'px, ' + tooltip.y + 'px, 0)'"
         [style.backgroundImage]="tooltip.art ? 'linear-gradient(145deg, #211a14d9, #09090af2 78%), url(' + tooltip.art + ')' : null"
         role="tooltip" (mouseenter)="onSkillTooltipEnter()" (mouseleave)="onSkillTooltipLeave()">
         <button type="button" class="d2s-skill-tooltip-close" (click)="hideSkillTooltip()"
