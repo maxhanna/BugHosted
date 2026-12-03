@@ -51,6 +51,7 @@ import { browSeatLift, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, h
 import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
 import type { D2WeaponVisual } from "./d2-weapon-visuals.generated";
 import { ASSASSIN_AURA_ART } from "./d2-assassin-auras.generated";
+import { SORCERESS_AURA_ART } from "./d2-sorceress-auras.generated";
 import { CHARGE_ORB_ART } from "./d2-charge-orbs.generated";
 import { FERAL_RAGE_ORB_ART } from "./d2-feral-rage.generated";
 import { DRUID_SPIRIT_AURA_ART } from "./d2-druid-auras.generated";
@@ -1384,6 +1385,8 @@ const LEADERBOARD_HERO_PRELOAD_MARGIN = 2;
 const LEADERBOARD_HERO_FALLBACK_SLOTS = 8;
 const LEADERBOARD_HERO_SCROLL_SYNC_MS = 90;
 const CAMPAIGN_WORLD_TILE_WIDTH = 160;
+/** The ground around a seam's mouth, where a bridge lands, stays clear. */
+const CAMPAIGN_SEAM_ENTRY_CLEAR = 220;
 const CAMPAIGN_TILE_RENDER_SCALE = 1;
 const DRAW_CULL_MARGIN = 320;
 const BASE_LIGHT_RADIUS = 160;
@@ -2860,15 +2863,28 @@ const MARTIAL_CHARGE_SECONDS = 10;
 const MARTIAL_MAX_CHARGES = 3;
 // Feral Rage is the wolf's power-up: every blow it lands banks one more charge
 // for 20 seconds. The guidebook's ladder is a straight line — +50% damage at
-// rank one, 5 points a rank; life leech 4% on the first hit to 12% on the third,
-// the top end growing 4 points a rank; velocity 19% to 31%, topping out at 54%.
+// rank one, 5 points a rank, and the blow climbs to it with the rage: 25% on the
+// first hit, the rank's full bonus on the third; life leech 4% on the first hit
+// to 12% on the third, the top end growing 4 points a rank; velocity 19% to 31%,
+// topping out at 54%.
 const FERAL_RAGE_CHARGE_SECONDS = 20;
 const FERAL_RAGE_MAX_CHARGES = 3;
 const FERAL_RAGE_LEECH_BOTTOM_PERCENT = 4;
 const FERAL_RAGE_LEECH_TOP_BY_RANK = [12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84, 88];
 const FERAL_RAGE_VELOCITY_BOTTOM_PERCENT = 19;
 const FERAL_RAGE_VELOCITY_TOP_BY_RANK = [31, 36, 36, 40, 40, 43, 43, 45, 45, 47, 47, 49, 49, 50, 50, 52, 52, 53, 53, 54];
-const feralRageDamageBonusPercent = (rank: number): number => 50 + 5 * (Math.max(1, rank) - 1);
+const FERAL_RAGE_DAMAGE_BOTTOM_PERCENT = 25;
+/**
+ * The blow itself grows with the rage: half the rank's +50% on the first hit,
+ * the rank's whole bonus on the third, so banking a charge is what makes the
+ * next blow bite harder instead of the full bonus landing from the first swing.
+ */
+const feralRageDamageBonusPercent = (rank: number, charges: number): number => {
+  const top = 50 + 5 * (Math.max(1, rank) - 1);
+  const banked = Math.min(FERAL_RAGE_MAX_CHARGES, Math.max(1, charges));
+  return FERAL_RAGE_DAMAGE_BOTTOM_PERCENT
+    + (top - FERAL_RAGE_DAMAGE_BOTTOM_PERCENT) * (banked - 1) / (FERAL_RAGE_MAX_CHARGES - 1);
+};
 const TIGER_CHARGE_BY_CHARGE = [100, 200, 300];
 const TIGER_CHARGE_PER_RANK = [20, 40, 60];
 const FISTS_OF_FIRE_CHARGE_BY_RANK = [8, 13, 18, 23, 28, 33, 38, 43, 53.5, 64, 74.5, 85, 95.5, 106, 116.5, 127, 148, 169, 190, 211];
@@ -3496,6 +3512,9 @@ private martialCharges: Array<{ skill: string; rank: number }> = [];
   private fadeOpacityModel: unknown = null;
   private venomRemaining = 0;
   private cloakOfShadowsRemaining = 0;
+  /** Seconds of the Teleport overlay still to draw around the caster. */
+  private teleportAuraRemaining = 0;
+  private readonly teleportAuraImage = new Image();
   private cloakEnemyDefensePercent = 0;
 private bladeShieldRemaining = 0;
   private bladeShieldTickRemaining = 0;
@@ -6498,6 +6517,23 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     }
     return null;
   }
+  /**
+   * The world point a map is entered through: the mouth of the lane cut across
+   * its rim at the seam, which for the town is the edge of its own bridge.
+   */
+  private campaignSeamEntryOf(entry: D2WorldEntry | undefined): { x: number; y: number } | null {
+    const gate = entry ? this.campaignSeamGates.get(entry.slug) : undefined;
+    return entry && gate ? this.campaignImagePointToWorldFor(entry, gate.mouth.x, gate.mouth.y) : null;
+  }
+  /** True on the ground around a seam's mouth, where no monster is posted. */
+  private nearCampaignSeamEntry(
+    entry: D2WorldEntry | undefined,
+    worldX: number,
+    worldY: number,
+  ): boolean {
+    const mouth = this.campaignSeamEntryOf(entry);
+    return !!mouth && Math.hypot(mouth.x - worldX, mouth.y - worldY) <= CAMPAIGN_SEAM_ENTRY_CLEAR;
+  }
   /** Cut the gate for one end of a seam, if that map is laid and has a rim. */
   private campaignCutSeamGate(entry: D2WorldEntry, mouth: { x: number; y: number } | null): void {
     if (!mouth) return;
@@ -6574,9 +6610,16 @@ private currentWorldEntry(): D2WorldEntry | undefined {
    */
   private campaignBridgeSeamPoint(bridge: {
     end: { x: number; y: number };
+    direction: { x: number; y: number };
   }): { x: number; y: number } {
-    const overlap = 400;
-    return { x: bridge.end.x - overlap, y: bridge.end.y + overlap };
+    // The next map's rim corner is set on the deck's own edge, a step in along
+    // the span, so the bridge lands on the moor's floor and the path runs on
+    // centred under it rather than stopping short at a black wedge.
+    const overlap = 60;
+    return {
+      x: bridge.end.x - bridge.direction.x * overlap,
+      y: bridge.end.y - bridge.direction.y * overlap,
+    };
   }
   /**
    * Puts the area walked on from this one where its own floor meets this
@@ -18886,11 +18929,14 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         return true;
       } else if (skill === "Feral Rage" && this.selectedClass === "druid" && this.druidForm === "werewolf") {
         this.addSkillVisualEffect(skill, nearest);
-        // The blow is the power-up's engine: it lands at the rank's damage bonus,
-        // banks the charge it earned, and leeches at that charge's strength — the
-        // guidebook's 4% on the first hit up to its top on the third.
-        const feralDealt = this.dealMeleeDamage(nearest, damage * (1 + feralRageDamageBonusPercent(multiplier) / 100));
+        // The blow is the power-up's engine: it lands at the bonus of the charge
+        // it earns, banks that charge, and leeches at its strength — the
+        // guidebook's 4% on the first hit up to its top on the third, and the
+        // damage climbing the same way so every hit really is stronger.
         const feralCharge = Math.min(FERAL_RAGE_MAX_CHARGES, this.feralRageCharges + 1);
+        const feralDealt = this.dealMeleeDamage(
+          nearest, damage * (1 + feralRageDamageBonusPercent(multiplier, feralCharge) / 100),
+        );
         this.addFeralRageCharge();
         if (feralDealt > 0) {
           this.feralRageLeech(feralDealt, feralCharge);
@@ -24013,6 +24059,7 @@ private startActiveCharacter(): void {
     this.playerDecrepifyRemaining = Math.max(0, this.playerDecrepifyRemaining - dt / 1000);
     this.burstOfSpeedRemaining = Math.max(0, this.burstOfSpeedRemaining - dt / 1000);
     this.fadeRemaining = Math.max(0, this.fadeRemaining - dt / 1000);
+    this.teleportAuraRemaining = Math.max(0, this.teleportAuraRemaining - dt / 1000);
     this.venomRemaining = Math.max(0, this.venomRemaining - dt / 1000);
     this.cloakOfShadowsRemaining = Math.max(0, this.cloakOfShadowsRemaining - dt / 1000);
     this.updateBladeShield(dt / 1000);
@@ -25153,6 +25200,15 @@ private explodeBoneFetish(enemy: Enemy): void {
     });
   }
   private addAssassinTeleportEffect(startX: number, startY: number, skillName: string): void {
+    // Teleport rematerialises the caster inside the game's own swirl of
+    // embers, so its 18-frame overlay plays around her from the landing.
+    if (skillName === "Teleport") {
+      const aura = SORCERESS_AURA_ART["Teleport"];
+      if (aura) {
+        this.teleportAuraRemaining = aura.columns / aura.frameRate;
+        this.loadTeleportAura();
+      }
+    }
     this.skillVisualEffects.push({
       name: skillName,
       kind: "movement",
@@ -25173,6 +25229,50 @@ private explodeBoneFetish(enemy: Enemy): void {
     if (this.activeTab === "run" && !this.rafId) {
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
+  }
+  /**
+   * Teleport leaves the game's own swirl of embers around the caster:
+   * overlay.txt's "teleport" row points at global/overlays/teleport.dcc, 18
+   * frames at 16 fps. It is fetched on the first cast, so the classes that
+   * cannot teleport never wait on the sheet during the loading cel.
+   */
+  private loadTeleportAura(): void {
+    if (this.teleportAuraImage.src) return;
+    this.teleportAuraImage.decoding = "async";
+    this.teleportAuraImage.onerror = () => console.warn("Could not load the Teleport aura asset.");
+    this.teleportAuraImage.src = SORCERESS_AURA_ART["Teleport"].path;
+  }
+  /**
+   * The overlay is authored around the caster's feet and its frames climb, so it
+   * is drawn over her at the same 1:1 scale as the other aura sheets and added
+   * to the scene like light, because the art is a glow on black. It fades out
+   * over the last third of a second instead of snapping away.
+   */
+  private drawTeleportAura(ctx: CanvasRenderingContext2D): void {
+    const art = SORCERESS_AURA_ART["Teleport"];
+    const image = this.teleportAuraImage;
+    if (!art || !image.complete || image.naturalWidth === 0) return;
+    const seconds = art.columns / art.frameRate;
+    const elapsed = seconds - this.teleportAuraRemaining;
+    const frame = Math.max(0, Math.min(art.columns - 1, Math.floor(elapsed * art.frameRate)));
+    const fade = Math.min(1, this.teleportAuraRemaining * 3);
+    if (fade <= 0) return;
+    const ground = this.projectArenaPoint(this.playerX, this.playerY);
+    const scale = art.scale * this.worldZoom;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    // The overlay is a glow on black, so it is added to the scene like light.
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.9 * fade;
+    ctx.drawImage(
+      image,
+      frame * art.cell, (art.frontRow ?? 0) * art.cell, art.cell, art.cell,
+      ground.x - art.originX * scale,
+      ground.y - art.originY * scale,
+      art.cell * scale,
+      art.cell * scale,
+    );
+    ctx.restore();
   }
   private translateWorldEntities(offsetX: number, offsetY: number): void {
     if (!offsetX && !offsetY) return;
@@ -36481,7 +36581,12 @@ private areaGuardPoint(): { x: number; y: number } {
       const x = margin + width * ((0.5 + step * AREA_GUARD_STEP_X) % 1);
       const y = margin + height * ((0.5 + step * AREA_GUARD_STEP_Y) % 1);
       const distance = Math.hypot(x - this.playerX, y - this.playerY);
-      if (distance >= keepClear) return { x, y };
+      if (distance >= keepClear) {
+        // The way the hero walked in stays empty: no monster is posted on the
+        // bridge's landing, so the entry is always seen clear.
+        const world = this.arenaToWorldPoint(x, y);
+        if (!this.nearCampaignSeamEntry(this.currentWorldEntry(), world.x, world.y)) return { x, y };
+      }
       if (distance > bestDistance) {
         best = { x, y };
         bestDistance = distance;
@@ -36605,6 +36710,9 @@ private resetAreaGarrison(): void {
       if (!standingAt) continue;
       // The town's own walls stay clear: a guard stands on the far map only.
       if (!this.outsideCampaignWorld(standingAt.x, standingAt.y)) continue;
+      // The bridge's landing stays clear, so walking out is a short step into
+      // the field rather than into a guard posted on the town's own gate.
+      if (this.nearCampaignSeamEntry(target, standingAt.x, standingAt.y)) continue;
       const arena = this.worldToArenaPoint(standingAt.x, standingAt.y);
       if (arena.x < 24 || arena.y < 24 || arena.x > this.arenaW - 24 || arena.y > this.arenaH - 24) continue;
       if (Math.hypot(arena.x - this.playerX, arena.y - this.playerY) > standoff) continue;
@@ -36928,7 +37036,7 @@ private stopHeroVoice(): void {
     this.playerY = this.arenaH / 2;
     this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + Math.ceil(this.effectivePlayerMaxHp * 0.25));
     if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
-    this.floatingTexts = [{ x: this.playerX, y: this.playerY - 48, text: `ENTERING ${this.currentActDetails.name.toUpperCase()}`, color: "#ffd27a", life: 2.5 }];
+    this.floatingTexts = [{ x: this.playerX, y: this.playerY - 48, text: `ENTERING ${this.currentActDetails.name.toUpperCase()}`, color: "#932700bc", life: 2.5 }];
     this.announceZoneEntry();
     this.persistRunProgress(true);
     this.draw();
@@ -39088,6 +39196,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     }
     if (this.runActive && this.feralRageCharges > 0) {
       drawOrder.push({ depth: playerPoint.y, order: 0.57, draw: () => this.drawFeralRageOrb(ctx) });
+    }
+    if (this.runActive && this.teleportAuraRemaining > 0) {
+      drawOrder.push({ depth: playerPoint.y, order: 0.55, draw: () => this.drawTeleportAura(ctx) });
     }
     if (this.druidForm) {
       const playerPoint = this.projectArenaPoint(this.playerX, this.playerY);

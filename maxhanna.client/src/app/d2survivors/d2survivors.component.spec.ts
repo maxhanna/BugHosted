@@ -27165,6 +27165,36 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(gains[2] / gains[0]).toBeCloseTo(3, 6);
   });
 
+  it("hits harder with each Feral Rage charge, to the rank's full bonus on the third", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 100;
+    component.playerMaxHp = 500_000;
+    component.basicAttackDamage = 100;
+    (component as any).druidForm = "werewolf";
+    component.ownedSkills = ["Feral Rage"];
+    component.skillLevels = { "Feral Rage": 1 };
+    spyOn<any>(component as any, "rollMasteryCritical").and.returnValue(false);
+    spyOn(Math, "random").and.returnValue(0.5);
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 500_000, maxHp: 500_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+
+    const hits: number[] = [];
+    for (let blow = 0; blow < 3; blow += 1) {
+      const before = target.hp;
+      component.activateOwnedSkill("Feral Rage", target);
+      hits.push(before - target.hp);
+    }
+
+    expect(hits[0]).withContext("the first blow lands at half the rank's bonus").toBeGreaterThan(0);
+    expect(hits[1]).toBeGreaterThan(hits[0]);
+    expect(hits[2]).toBeGreaterThan(hits[1]);
+    // 25% then the rank's full 50% of the same blow: the third hits 1.2x the first.
+    expect(hits[2] / hits[0]).toBeCloseTo(1.2, 6);
+  });
+
   it("draws one Feral Rage orb, one size per banked charge", () => {
     const coop = component as any;
     const art = FERAL_RAGE_ORB_ART;
