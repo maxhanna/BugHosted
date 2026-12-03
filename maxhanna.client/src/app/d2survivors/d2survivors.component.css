@@ -2127,8 +2127,8 @@
 .d2s-debug-coords {
   position: absolute;
   z-index: 5;
-  bottom: 10px;
-  left: 10px;
+  top: 10px;
+  right: 150px;
   margin: 0;
   padding: 3px 7px;
   color: #cfe6ff;
@@ -2263,6 +2263,11 @@
   overflow: hidden;
   transition: max-height 180ms ease;
 }
+/* The pack window covers the screen, but the belt is the HUD's own: it keeps
+   the top of the stack while the pack is open, so a hover still lifts its rows
+   above the window instead of leaving them painted behind it. */
+.d2s-inventory-open .d2s-classic-hud { z-index: auto; }
+.d2s-inventory-open .d2s-belt-frame { z-index: 31; }
 .d2s-belt-frame:hover .d2s-belt-grid,
 .d2s-belt-frame:focus-within .d2s-belt-grid,
 .d2s-belt-grid.expanded { max-height: 148px; }
@@ -2497,6 +2502,7 @@
   margin: 0.35rem 0 0;
   color: #e0563f;
   font: italic 11px/1.35 Georgia, serif;
+  padding: 10px;
 }
 .d2s-item-window-stats p.unmet { color: #e0563f; }
 .d2s-inventory-layout {
@@ -2662,14 +2668,14 @@
 .d2s-attribute-stats .d2s-attribute-spend {
   position: absolute;
   z-index: 4;
-  top: 50%;
+  top: 48%;
   left: calc(100% + 2px);
   display: grid;
   place-items: center;
-  width: clamp(26px, 5.2cqw, 42px);
-  height: clamp(26px, 5.2cqw, 42px);
+  width: clamp(23px, 5.2cqw, 42px);
+  height: clamp(23px, 5.2cqw, 42px);
   padding: 0;
-  transform: translateY(-50%);
+  transform: translateY(-52%);
   border: 2px ridge #b0713a;
   border-radius: 2px;
   background:
@@ -2737,23 +2743,23 @@
   height: 6%;
 }
 /* Left attack, right attack, then Attack Rating and the rest, one well each. */
-.d2s-derived-stats .d2s-stat-line:nth-of-type(1) { top: 18.2%; }
-.d2s-derived-stats .d2s-stat-line:nth-of-type(2) { top: 24.6%; }
-.d2s-derived-stats .d2s-stat-line:nth-of-type(3) { top: 31%; }
-.d2s-derived-stats .d2s-stat-line:nth-of-type(4) { top: 37.4%; }
-.d2s-derived-stats .d2s-stat-line:nth-of-type(5) { top: 43.8%; }
-.d2s-resource-stats .d2s-stat-line:nth-of-type(1) { top: 50.2%; }
-.d2s-resource-stats .d2s-stat-line:nth-of-type(2) { top: 56.6%; }
+.d2s-derived-stats .d2s-stat-line:nth-of-type(1) { top: 23.2%; }
+.d2s-derived-stats .d2s-stat-line:nth-of-type(2) { top: 29.6%; }
+.d2s-derived-stats .d2s-stat-line:nth-of-type(3) { top: 37%; }
+.d2s-derived-stats .d2s-stat-line:nth-of-type(4) { top: 43.4%; }
+.d2s-derived-stats .d2s-stat-line:nth-of-type(5) { top: 49.8%; }
+.d2s-resource-stats .d2s-stat-line:nth-of-type(1) { top: 57%; }
+.d2s-resource-stats .d2s-stat-line:nth-of-type(2) { top: 63%; }
 .d2s-resistance-grid {
   position: absolute;
-  top: 70%;
-  left: 44.5%;
+  top: 78%;
+  left: 8%;
   display: grid;
   grid-template-columns: 1fr 1fr;
   grid-template-rows: 1fr 1fr;
-  width: 45%;
-  height: 9.4%;
-  padding: 0 1%;
+  width: 80%;
+  height: 10%;
+  padding: 0 2%;
   background: rgba(8, 8, 8, 0.38);
   color: #bfae8c;
   font-size: 1em;
@@ -4429,6 +4435,9 @@
   --d2s-sheet-left: 7.79%;
   --d2s-sheet-foot: 14.5%;
   --d2s-sheet-columns: 10;
+  /* The painted grid is ten cells across and eleven down, from 14.5% down the
+     panel to the foot: a ware packed into it starts at its top-left cell. */
+  --d2s-sheet-rows: 11;
   position: relative;
   width: min(100%, 33vw, calc((100dvh - 20px) * 0.771));
   aspect-ratio: 1162 / 1507;
@@ -4438,27 +4447,33 @@
 .d2s-sheet .d2s-stash-grid,
 .d2s-sheet .d2s-stock-grid {
   position: absolute;
-  left: calc(var(--d2s-sheet-left) + (var(--d2s-sheet-columns) - var(--sheet-columns)) / 2 * var(--d2s-sheet-cell));
-  bottom: var(--d2s-sheet-foot);
-  width: calc(var(--sheet-columns) * var(--d2s-sheet-cell));
-  height: calc(var(--sheet-rows, 6) * var(--d2s-sheet-row));
   display: grid;
   gap: 0;
   padding: 0;
   background: none;
   box-shadow: none;
 }
-.d2s-sheet .d2s-stock-grid {
-  --sheet-columns: var(--stock-columns, 6);
-  --sheet-rows: 6;
-  grid-template-columns: repeat(var(--stock-columns, 6), minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
-}
 .d2s-sheet .d2s-stash-grid {
   --sheet-columns: var(--stash-columns, 8);
   --sheet-rows: var(--stash-rows, 6);
-  grid-template-columns: repeat(var(--stash-columns, 8), minmax(0, 1fr));
-  grid-template-rows: repeat(var(--stash-rows, 6), minmax(0, 1fr));
+  left: calc(var(--d2s-sheet-left) + (var(--d2s-sheet-columns) - var(--sheet-columns)) / 2 * var(--d2s-sheet-cell));
+  bottom: var(--d2s-sheet-foot);
+  width: calc(var(--sheet-columns) * var(--d2s-sheet-cell));
+  height: calc(var(--sheet-rows) * var(--d2s-sheet-row));
+  grid-template-columns: repeat(var(--sheet-columns), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--sheet-rows), minmax(0, 1fr));
+}
+/* The shelf is read from the art's own top-left cell down: the first ware sits
+   in the first cells, and every ware covers exactly the cells it was packed in. */
+.d2s-sheet .d2s-stock-grid {
+  --sheet-columns: var(--stock-columns, 10);
+  --sheet-rows: var(--d2s-sheet-rows);
+  top: calc(100% - var(--d2s-sheet-foot) - var(--d2s-sheet-rows) * var(--d2s-sheet-row));
+  left: var(--d2s-sheet-left);
+  width: calc(var(--sheet-columns) * var(--d2s-sheet-cell));
+  height: calc(var(--sheet-rows) * var(--d2s-sheet-row));
+  grid-template-columns: repeat(var(--sheet-columns), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--sheet-rows), minmax(0, 1fr));
 }
 .d2s-sheet .d2s-stock-scroll {
   max-height: none;
@@ -4470,8 +4485,14 @@
 .d2s-sheet .d2s-stash-cell.filled,
 .d2s-sheet .d2s-stock-cell,
 .d2s-sheet .d2s-stock-blank {
+  padding: 0;
   background: none;
   box-shadow: none;
+}
+/* A ware covers the painted cells of its footprint edge to edge. */
+.d2s-sheet .d2s-stock-cell .d2s-inv-art {
+  max-width: 100%;
+  max-height: 100%;
 }
 .d2s-sheet-gold {
   position: absolute;

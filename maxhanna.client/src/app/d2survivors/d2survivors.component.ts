@@ -27,6 +27,11 @@ import { D2_LOADING_SCREEN } from "./d2-loading-screen.generated";
 import { AppComponent } from "../app.component";
 import { ChildComponent } from "../child.component";
 import { D2_CLASS_SKILL_TREES, D2SkillCastType, D2SkillDefinition, D2SkillVisual, getAvailableClassSkills, getClassSkills, getD2SkillCastType, getD2SkillVisual, isPassiveSkill, skillRankCap } from "./d2survivors-skill-tree.data";
+import {
+  WARLOCK_SKILL_DAMAGE_BY_RANK,
+  WARLOCK_SKILL_RADIUS_YARDS_BY_RANK,
+  WARLOCK_SKILL_SECONDS_BY_RANK,
+} from "./d2-warlock-skill-ranks.generated";
 import { PALADIN_AURA_ART } from "./d2-paladin-auras.generated";
 import { ARMOR_AURA_ART } from "./d2-armor-auras.generated";
 import { BONE_ARMOR_ART } from "./d2-bone-armor.generated";
@@ -1414,7 +1419,7 @@ const STASH_INTERACT_REACH = 78;
 const STASH_COLUMNS = 8;
 const STASH_ROWS = 6;
 /** Every shop shelf is drawn as a pack: this many cells across. */
-const SHOP_STOCK_COLUMNS = 6;
+const SHOP_STOCK_COLUMNS = 10;
 const SANCTUARY_STOCK_COLUMNS = 8;
 const STASH_CHEST_ART = "chestClosed" as const;
 const STASH_CHEST_SCALE = 0.57;
@@ -3286,15 +3291,12 @@ const CLASS_MODEL: Record<
     armor: `${MODEL_BASE}/sorceress/textures/sorceress_lightarmor_albedo.png`,
     weapon: `${MODEL_BASE}/sorceress/textures/weapon_horadric_staff_albout.png`,
   },
-  // D2R ships the Warlock as a proprietary .model set, which this project has
-  // no importer for; the Necromancer rig and textures stand in so a Warlock
-  // hero can be built, animated and dressed like any other class.
   warlock: {
-    model: `${MODEL_BASE}/necromancer/necromancer.glb`,
-    body: `${MODEL_BASE}/necromancer/textures/necro_body_alb.png`,
-    head: `${MODEL_BASE}/necromancer/textures/necro_head_alb.png`,
-    hair: `${MODEL_BASE}/necromancer/textures/necro_hair_alb.png`,
-    armor: `${MODEL_BASE}/necromancer/textures/necro_armormed_alb.png`,
+    model: `${MODEL_BASE}/warlock/warlock.glb`,
+    body: `${MODEL_BASE}/warlock/textures/warlock_body_alb.png`,
+    head: `${MODEL_BASE}/warlock/textures/warlock_head_alb.png`,
+    hair: `${MODEL_BASE}/warlock/textures/warlock_hair_alb.png`,
+    armor: `${MODEL_BASE}/warlock/textures/warlock_armormed_alb.png`,
   },
 };
 interface LeaderboardHeroModel {
@@ -4370,7 +4372,7 @@ private classPreviewResizeObserver?: ResizeObserver;
     { name: "Faster Cast Rate", desc: "owned spells cast automatically and their individual cooldowns recover faster" },
     { name: "Faster Run/Walk", desc: "+10% movement speed" },
     { name: "Replenish Life", desc: "regenerate 1 life per second" },
-    { name: "Telekinesis", desc: "click a potion, rune, pile of gold or scroll and cast the spell on it to pull it to you from any distance; also briefly stuns the enemy you cast it on, and widens your reach by 40%" },
+    { name: "Telekinesis", desc: "click a potion, key, single scroll, arrows or bolts, or a pile of gold and cast the spell on it to pull it to you from any distance; it cannot lift weapons, armor, charms, rings, amulets, gems, jewels, runes or tomes; also briefly stuns the enemy you cast it on, and widens your reach by 40%" },
     { name: "Gold Find", desc: "+10% gold per rank" },
     { name: "Magic Find", desc: "+10% better chance of magic items per rank" },
     { name: "Damage Reduced", desc: "2% less damage taken per rank" },
@@ -5389,6 +5391,11 @@ private settleWaypointApproach(): void {
     this.healerMessage = "";
     this.selectedHealerOffer = null;
     if (this.inventoryOpen) this.toggleInventory();
+  }
+  buyHealerStock(offer: HealerOffer, event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.buyHealerOffer(offer);
   }
   buyHealerOffer(offer: HealerOffer): void {
     if (!this.healerStock.includes(offer)) return;
@@ -8686,10 +8693,42 @@ private async hydrateServerSave(): Promise<void> {
       this.setAccountSaveWarning(false);
       if (!remote) this.persistRunProgress(true);
       if (this.pendingSavePayload) this.flushServerSaveNow();
+    } catch {
+      // A dropped request must not leave the account row unread for good: the
+      // retry keeps asking, so a sign-in that lands later still loads the
+      // heroes instead of waiting for a page reload.
+      this.serverSaveState = "offline";
+      this.setAccountSaveWarning(true, "Account save unavailable — retrying.");
+      this.scheduleHydrateRetry();
     } finally {
       this.hydratingSave = false;
     }
     this.replayDeferredStart();
+  }
+  /**
+   * Loads the account that is signed in into the menu. A sign-in inside the
+   * game has to swap the roster to that account's heroes without a reload, and
+   * a row read for a visitor, or for the account that signed in before, must
+   * not stand in the way of the one that is signed in now.
+   */
+  private async syncAccountRow(): Promise<void> {
+    if (this.runActive) {
+      // A live run keeps its own state; only the menu swaps accounts.
+      return;
+    }
+    const accountId = this.accountUserId();
+    if (accountId <= 0) return;
+    if (this.progressRestored && this.saveAccountId === accountId) return;
+    if (this.saveAccountId > 0 && this.saveAccountId !== accountId) {
+      // The heroes, pack and paperdoll read for the previous account must not
+      // follow this one in; the row is read again below for the new account.
+      this.characters = [];
+      this.activeCharacterId = null;
+      this.setAccountSaveWarning(false);
+    }
+    this.progressRestored = false;
+    this.serverSaveState = "unknown";
+    await this.hydrateServerSave();
   }
   /** Runs the start the player asked for once the account row is in hand. */
   private replayDeferredStart(): void {
@@ -9403,6 +9442,10 @@ private observeLeaderboardScrollbar(): void {
   }
   private async refreshLobbyHistory(): Promise<void> {
     if (!this.lobbyLoaded) return;
+    // The shell's own login prompt can sign in while this menu is open, so
+    // every poll checks whether the roster still belongs to the account on
+    // screen and reads the new account's row when it does not.
+    void this.syncAccountRow();
     const result = await this.d2SurvivorsService.getLobbyHistory(60);
     if (result.ok && result.data) {
       this.lobbyMessages = result.data;
@@ -10879,6 +10922,15 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
     this.menuPanel = "main";
     this.startMenuHeroPreview();
   }
+  /**
+   * A ware on the shelf is bought with a right click, the way a vendor's stock
+   * answers in the game. The shelf keeps the click from the page's own menu.
+   */
+  buyGheedsStock(offer: (typeof this.gheedsShopItems)[number], event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.buyGheedsItem(offer);
+  }
   buyGheedsItem(offer: (typeof this.gheedsShopItems)[number]): void {
     if (!this.gheedsShopItems.includes(offer)) return;
     if (this.sanctuaryGold < offer.cost) {
@@ -12220,6 +12272,22 @@ private groundPickupReach(): number {
     return this.groundPickupRadius(GROUND_PICKUP_REACH);
   }
   /**
+   * What the spell may lift: gold, potions, keys, single scrolls of Town
+   * Portal or Identify, and quivers of arrows or bolts. Weapons, armour,
+   * charms, rings, amulets, gems, jewels, runes and tomes are too heavy.
+   */
+  private telekinesisLifts(source: GroundDropSource): boolean {
+    if ((this.goldDrops as unknown[]).includes(source)) return true;
+    if ((this.potionDrops as unknown[]).includes(source)) return true;
+    if ((this.townPortalScrolls as unknown[]).includes(source)) return true;
+    if (!(this.itemDrops as unknown[]).includes(source)) return false;
+    const item = (source as ItemDrop).item;
+    if (item.slot === "potion" || this.isLooseTownPortalScroll(item)) return true;
+    const name = `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase();
+    return name === "scroll of identify" || name === "key"
+      || name === "arrows" || name === "bolts";
+  }
+  /**
    * Telekinesis reaches out for a drop the hero cannot walk to. At arm's length
    * the hand simply takes it; farther off the spell pays to reach, and what it
    * touched comes back to her: a far pile of gold costs a cast, not a walk.
@@ -12231,6 +12299,9 @@ private groundPickupReach(): number {
     const tapped = this.groundPickupAt(clientX, clientY);
     if (!tapped || !this.groundPickupAlive(tapped.source)) return false;
     const source = tapped.source;
+    // D2's spell lifts only what one hand can: a far sword, gem, rune or tome
+    // stays where it lies, and a right-click at one fires no spell at all.
+    if (!this.telekinesisLifts(source)) return hand === "secondary";
     const dx = source.x - this.playerX;
     const dy = source.y - this.playerY;
     const distance = Math.hypot(dx, dy) || 1;
@@ -13309,6 +13380,55 @@ private endHeldBasicOrder(): void {
     return !!drag && drag.source === "inventory" && !!drag.item.potion
       && slotIndex >= 0 && slotIndex < this.visibleBeltSlots.length;
   }
+  /** A potion dropped anywhere on the belt takes the slot under it, or the next free one. */
+  onBeltFrameDragOver(event: DragEvent): void {
+    if (event.defaultPrevented) return;
+    const drag = this.dragState;
+    if (!drag || drag.source !== "inventory" || !drag.item.potion) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  }
+  onBeltFrameDrop(event: DragEvent): void {
+    if (event.defaultPrevented) return;
+    const drag = this.dragState;
+    if (!drag || drag.source !== "inventory" || !drag.item.potion) return;
+    const slot = this.getBeltSlotIndexFromElement(event.target);
+    const target = slot >= 0 ? slot : this.firstEmptyBeltSlot();
+    if (target < 0 || !this.inventory.some((carried) => carried?.id === drag.item.id)) return;
+    event.preventDefault();
+    this.moveInventoryPotionToBelt(drag.item, target);
+    this.clearDragState();
+  }
+  /**
+   * Moves a belt potion into the pack. The cell it was let go over takes it
+   * when that cell is free, and any other landing finds the first cell that
+   * fits, so a potion is never lost to a drop that misses a cell.
+   */
+  private moveBeltPotionToInventory(slotIndex: number, targetIndex: number): void {
+    const kind = this.beltSlots[slotIndex]?.kind;
+    if (!kind) return;
+    const potion = this.createInventoryPotion(kind);
+    let placed = false;
+    if (targetIndex >= 0
+      && this.canPlaceInGrid(this.inventory, this.inventoryColumns, this.inventoryRows, potion, targetIndex)) {
+      this.inventory[targetIndex] = potion;
+      placed = true;
+    }
+    if (!placed) placed = this.addInventoryItem(potion);
+    if (!placed) {
+      this.inventoryStatus = "Your pack is full — the potion stays on the belt.";
+      return;
+    }
+    this.beltSlots[slotIndex] = { kind: null };
+    if (this.heldBeltPotionSlot === slotIndex) this.heldBeltPotionSlot = null;
+    this.packBeltSlots();
+    this.rebuildInventoryGrid();
+    this.inventoryStatus = `${this.potionName(kind)} moved into the pack.`;
+    this.persistRunProgress(true);
+  }
+  private isInsideInventoryPanel(target: EventTarget | null): boolean {
+    return target instanceof Element && !!target.closest(".d2s-inv-panel, .d2s-shop-inventory");
+  }
   onBeltDragOver(slotIndex: number, event: DragEvent): void {
     if (!this.canDropPotionOnBelt(slotIndex)) return;
     event.preventDefault();
@@ -13467,6 +13587,13 @@ private dropBeltDrag(drag: BeltDrag, clientX: number, clientY: number): void {
     const targetIndex = this.getBeltSlotIndexFromElement(element);
     if (targetIndex >= 0) {
       if (targetIndex !== drag.slotIndex) this.moveBeltPotion(drag.slotIndex, targetIndex);
+      return;
+    }
+    // A potion let go over the pack goes into it, whether or not the pack
+    // window is the panel that covers the screen.
+    const packedSlot = this.getInventorySlotIndexFromElement(element);
+    if (packedSlot >= 0 || this.isInsideInventoryPanel(element)) {
+      this.moveBeltPotionToInventory(drag.slotIndex, packedSlot);
       return;
     }
     if (!element || element !== this.arenaRef?.nativeElement) return;
@@ -14441,7 +14568,38 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.skillTreeOpen = false;
     this.hideSkillTooltip();
   }
+  /** The tables hold one entry per skill level, and skills.txt lists 20 levels. */
+  private warlockSkillRankStep(rank: number): number {
+    return Math.min(19, Math.max(0, rank - 1));
+  }
+
+  private warlockSkillDamagePair(skill: string): [number, number] | null {
+    const pair = WARLOCK_SKILL_DAMAGE_BY_RANK[skill]?.[this.warlockSkillRankStep(this.skillLevels[skill] ?? 1)];
+    return pair ? [pair[0], pair[1]] : null;
+  }
+
+  private warlockSkillRankDamage(skill: string): number | null {
+    const pair = this.warlockSkillDamagePair(skill);
+    return pair ? Math.round((pair[0] + pair[1]) * 5) / 10 : null;
+  }
+
+  private warlockSkillRankLines(skill: string, rank: number): string[] {
+    const step = this.warlockSkillRankStep(rank);
+    const lines: string[] = [];
+    const pair = WARLOCK_SKILL_DAMAGE_BY_RANK[skill]?.[step];
+    if (pair) lines.push(`${pair[0]}-${pair[1]} ${this.damageTypeForSkill(skill, "bone")} damage`);
+    const seconds = WARLOCK_SKILL_SECONDS_BY_RANK[skill]?.[step];
+    if (seconds) lines.push(`Lasts ${seconds}s`);
+    const yards = WARLOCK_SKILL_RADIUS_YARDS_BY_RANK[skill]?.[step];
+    if (yards) lines.push(`Radius ${yards} yards`);
+    return lines;
+  }
+
   private getSkillRankStats(name: string, visual: D2SkillVisual, rank: number): string[] {
+    if (this.selectedClass === "warlock") {
+      const warlockLines = this.warlockSkillRankLines(name, rank);
+      if (warlockLines.length > 0) return warlockLines;
+    }
     const stats: string[] = [];
     if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(name)) {
       const yards = Math.round(this.paladinAuraRadius(name, rank) / PALADIN_AURA_PX_PER_YARD);
@@ -22383,13 +22541,17 @@ private async playAfterLogin(action: () => void): Promise<void> {
       return;
     }
     if (await this.hasLiveSession()) {
+      await this.syncAccountRow();
       action();
       return;
     }
     app.requestLogin(
       "Log in to begin your journey. D2 Survivors saves your hero, their gear and their progress to your account.",
       () => {
-        if (!this.componentDestroyed) action();
+        if (this.componentDestroyed) return;
+        void this.syncAccountRow().then(() => {
+          if (!this.componentDestroyed) action();
+        });
       },
     );
   }
@@ -28247,6 +28409,10 @@ private castFissure(target: { x: number; y: number }): void {
     }
     if (this.selectedClass === "sorceress" && (skill === "Fire Bolt" || skill === "Fire Ball" || skill === "Meteor")) {
       return this.sorceressFireSkillDamage(skill);
+    }
+    if (this.selectedClass === "warlock") {
+      const rankDamage = this.warlockSkillRankDamage(skill);
+      if (rankDamage !== null) return this.applyEnergyToSpellDamage(rankDamage);
     }
     if (this.selectedClass === "sorceress" && SORCERESS_COLD_DAMAGE_TABLES.has(skill)) {
       return this.sorceressColdSkillDamage(skill);
@@ -37097,6 +37263,35 @@ private removeRemoteHero(connectionId: string): void {
     }
   }
 dropInventoryItem(slotIndex: number): void {
+    this.dropInventoryItemAt(slotIndex, this.playerX, this.playerY);
+  }
+  /**
+   * The pack window is the floor's own: an item let go outside the pack's
+   * cells falls on the ground where the pointer was, the way Diablo II drops
+   * one when it is released outside the pack. The key drop uses the hero's
+   * feet instead.
+   */
+  onInventoryPanelDragOver(event: DragEvent): void {
+    if (event.defaultPrevented) return;
+    const drag = this.dragState;
+    if (!drag || drag.source !== "inventory" || !this.runActive || this.activeTab !== "run") return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  }
+  onInventoryPanelDrop(event: DragEvent): void {
+    if (event.defaultPrevented) return;
+    const drag = this.dragState;
+    if (!drag || drag.source !== "inventory" || !this.runActive || this.activeTab !== "run") return;
+    // A cell, the paperdoll or the chest handles its own drop first, and it
+    // stops the event from coming here.
+    const anchor = this.getItemAnchorAt(drag.slotIndex);
+    if (anchor < 0 || this.inventory[anchor]?.id !== drag.item.id) return;
+    event.preventDefault();
+    const world = this.arenaWorldPointAt(event.clientX, event.clientY);
+    this.dropInventoryItemAt(anchor, world?.x ?? this.playerX, world?.y ?? this.playerY);
+    this.clearDragState();
+  }
+  private dropInventoryItemAt(slotIndex: number, x: number, y: number): void {
     if (!this.runActive || this.activeTab !== "run") return;
     const anchor = this.getItemAnchorAt(slotIndex);
     const item = anchor >= 0 ? this.inventory[anchor] : null;
@@ -37109,7 +37304,7 @@ dropInventoryItem(slotIndex: number): void {
       this.selectedEquipmentSlot = null;
     }
     if (this.hoveredItem?.id === item.id) this.closeItemPreview();
-    this.spawnItemDrop(this.playerX, this.playerY, item);
+    this.spawnItemDrop(x, y, item);
     if (!this.coopIsHost && this.coopZone) {
       const drop = this.itemDrops[this.itemDrops.length - 1];
       if (drop) {
@@ -38858,7 +39053,7 @@ private addHolyShieldOverlay(visual: THREE.Group, width: number, height: number,
       necromancer: { light: "necro_armor_alb.png", medium: "necro_armormed_alb.png", heavy: "necro_armorhvy_alb.png" },
       paladin: { light: "paladin_armorlit_alb.png", medium: "paladin_armormed_alb.png", heavy: "paladin_armorhvy_alb.png" },
       sorceress: { light: "sorceress_lightarmor_albedo.png", medium: "sorc_armormed_alb.png", heavy: "sorceress_heavyarmor_alb.png" },
-      warlock: { light: "necro_armor_alb.png", medium: "necro_armormed_alb.png", heavy: "necro_armorhvy_alb.png" },
+      warlock: { light: "warlock_armor_alb.png", medium: "warlock_armormed_alb.png", heavy: "warlock_armorhvy_alb.png" },
     };
     return textures[modelClass]?.[tier];
   }
@@ -39072,7 +39267,7 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
           necromancer: "necro_armorhvy_alb.png",
           paladin: "paladin_armorhvy_alb.png",
           sorceress: "sorceress_heavyarmor_alb.png",
-          warlock: "necro_armorhvy_alb.png",
+          warlock: "warlock_armorhvy_alb.png",
         }[modelClass], definition.armor ?? definition.body);
       }
       if (isLightArmor) {
@@ -39083,7 +39278,7 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
           druid: "armors_alb.png",
           paladin: "paladin_armorlit_alb.png",
           sorceress: "sorceress_lightarmor_albedo.png",
-          warlock: "necro_armor_alb.png",
+          warlock: "warlock_armor_alb.png",
         }[modelClass], definition.armor ?? definition.body);
       }
       if (isMediumArmor) {
@@ -39095,7 +39290,7 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
           necromancer: "necro_armormed_alb.png",
           paladin: "paladin_armormed_alb.png",
           sorceress: "sorc_armormed_alb.png",
-          warlock: "necro_armormed_alb.png",
+          warlock: "warlock_armormed_alb.png",
         }[modelClass], definition.armor ?? definition.body);
       }
       return definition.armor ?? definition.body;

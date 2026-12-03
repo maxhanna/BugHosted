@@ -1,4 +1,4 @@
-<div class="d2s" [class.d2s-in-menu]="activeTab === 'menu'" [class.d2s-in-character-select]="activeTab === 'menu' && menuPanel === 'characters'" [class.d2s-in-run]="activeTab === 'run'" [class.d2s-custom-cursor]="d2CursorEnabled" (pointerleave)="hideD2Cursor()" (contextmenu)="onGameContextMenu($event)">
+<div class="d2s" [class.d2s-in-menu]="activeTab === 'menu'" [class.d2s-inventory-open]="inventoryOpen" [class.d2s-in-character-select]="activeTab === 'menu' && menuPanel === 'characters'" [class.d2s-in-run]="activeTab === 'run'" [class.d2s-custom-cursor]="d2CursorEnabled" (pointerleave)="hideD2Cursor()" (contextmenu)="onGameContextMenu($event)">
   <!-- Beating Act V for the first time ends the journey and names the hero. -->
   <div class="d2s-baal-victory" *ngIf="baalVictory as victory" role="dialog" aria-modal="true" aria-labelledby="d2s-baal-victory-title">
     <section class="d2s-baal-victory-panel">
@@ -269,6 +269,7 @@
                     [ngStyle]="shopStockStyle(cell)"
                     [attr.aria-label]="cell.offer.name + ', ' + cell.offer.cost + ' gold'"
                     (click)="selectGheedsOffer(cell.offer)"
+                    (contextmenu)="buyGheedsStock(cell.offer, $event)"
                     (mouseenter)="cell.item && onShopItemHover(cell.item, $event)"
                     (mousemove)="onItemPreviewMove($event)"
                     (mouseleave)="onItemPreviewLeave()">
@@ -397,8 +398,8 @@
       <canvas #minimap class="d2s-minimap" *ngIf="minimapOpen" aria-hidden="true"></canvas>
       <p class="d2s-debug-coords" *ngIf="debugCoordinateText" aria-hidden="true">{{ debugCoordinateText }}</p>
       <div class="d2s-virtual-joystick" *ngIf="virtualJoystickVisible" [style.left.px]="joystickX" [style.top.px]="joystickY" aria-hidden="true"><span [style.transform]="'translate(-50%, -50%) translate(' + joystickKnobX + 'px, ' + joystickKnobY + 'px)' "></span></div>
-      <button type="button" class="d2s-touch-menu" (click)="showEscapeMenu()" aria-label="Open game menu" title="Game menu (Esc)">☰</button>
-      <button type="button" class="d2s-skill-tree-button" [class.has-points]="skillPoints > 0" (click)="toggleSkillTree()" [attr.aria-label]="skillPoints > 0 ? 'Open skill tree, ' + skillPoints + ' unspent skill points' : 'Open skill tree'" [attr.title]="skillPoints > 0 ? skillPoints + ' skill point' + (skillPoints === 1 ? '' : 's') + ' to spend (T)' : 'Skill tree (T)'">T<span *ngIf="skillPoints > 0" class="d2s-skill-point-badge" aria-hidden="true">{{ skillPoints }}</span></button>
+      <button *ngIf="!escapeMenuOpen && !inventoryOpen && !skillTreeOpen" type="button" class="d2s-touch-menu" (click)="showEscapeMenu()" aria-label="Open game menu" title="Game menu (Esc)">☰</button>
+      <button *ngIf="!escapeMenuOpen && !inventoryOpen && !skillTreeOpen" type="button" class="d2s-skill-tree-button" [class.has-points]="skillPoints > 0" (click)="toggleSkillTree()" [attr.aria-label]="skillPoints > 0 ? 'Open skill tree, ' + skillPoints + ' unspent skill points' : 'Open skill tree'" [attr.title]="skillPoints > 0 ? skillPoints + ' skill point' + (skillPoints === 1 ? '' : 's') + ' to spend (T)' : 'Skill tree (T)'">T<span *ngIf="skillPoints > 0" class="d2s-skill-point-badge" aria-hidden="true">{{ skillPoints }}</span></button>
       <div class="d2s-mobile-attacks" *ngIf="mobileSkillButtonsEnabled && !escapeMenuOpen && !inventoryOpen && !skillTreeOpen" role="group" aria-label="Touch attack and action buttons">
         <button type="button" class="d2s-mobile-attack basic-skill"
           [class.unaffordable]="!!basicAttackSpell && !skillIsAffordable(basicAttackSpell)"
@@ -487,7 +488,9 @@
               <span class="d2s-warcry-buff-time">{{ buff.seconds | number:'1.0-0' }}s</span>
             </div>
           </div>
-          <div class="d2s-belt-frame" aria-label="Potion belt">
+          <div class="d2s-belt-frame" aria-label="Potion belt"
+            (dragover)="onBeltFrameDragOver($event)"
+            (drop)="onBeltFrameDrop($event)">
             <div class="d2s-belt-grid" [class.expanded]="beltExpanded" [attr.data-belt-rows]="beltRows">
             <button
               type="button"
@@ -756,7 +759,6 @@
              overlay still carries the attribute sheet beside it. -->
         <section class="d2s-healer-shop" *ngIf="!shop && healerShopOpen" aria-label="Merchant wares">
           <h3 class="d2s-inventory-heading">{{ townHealerName }}</h3>
-          <p class="d2s-healer-shop-kicker">Potions &amp; wares</p>
           <div class="d2s-sheet">
             <div class="d2s-stock-scroll">
             <div class="d2s-stock-grid" role="grid" aria-label="Merchant wares" [style.--stock-columns]="shopStockColumns">
@@ -766,6 +768,7 @@
                 [ngStyle]="shopStockStyle(cell)"
                 [attr.aria-label]="cell.offer.name + ', ' + cell.offer.price + ' gold'"
                 (click)="selectHealerOffer(cell.offer)"
+                (contextmenu)="buyHealerStock(cell.offer, $event)"
                 (mouseenter)="onHealerOfferHover(cell.offer, $event)">
                 <img class="d2s-inv-art" [src]="healerOfferImage(cell.offer)" alt="" draggable="false" />
               </button>
@@ -779,9 +782,6 @@
             <div><strong>{{ offer.name }}</strong><small>{{ offer.price }} gold</small></div>
             <button type="button" (click)="buyHealerOffer(offer)" [disabled]="playerGold < offer.price">Buy</button>
           </div>
-          <p class="d2s-stock-hint" *ngIf="!selectedHealerOffer && healerStock.length">Click a ware to see its price, then buy it.</p>
-          <p class="d2s-healer-shop-message" role="status">{{ healerMessage }}</p>
-          <p class="d2s-healer-shop-hint">Sell from your pack on the right: click an item, then Sell.</p>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeHealerShop()">Leave</button>
         </section>
         <!-- The town chest takes the sheet's place while it is open: the stash
@@ -1030,7 +1030,9 @@
       <p class="d2s-inventory-status" role="status">{{ inventoryStatus }}</p>
     </ng-template>
 
-    <section id="d2s-inventory-overlay" class="d2s-inv-panel" [class.open]="inventoryOpen" [attr.aria-hidden]="!inventoryOpen" aria-label="Character equipment and inventory" (click)="$event.stopPropagation()">
+    <section id="d2s-inventory-overlay" class="d2s-inv-panel" [class.open]="inventoryOpen" [attr.aria-hidden]="!inventoryOpen" aria-label="Character equipment and inventory" (click)="$event.stopPropagation()"
+      (dragover)="onInventoryPanelDragOver($event)"
+      (drop)="onInventoryPanelDrop($event)">
       <header class="d2s-inventory-overlay-header">
         <span aria-hidden="true"></span>
         <h2>Inventory</h2>

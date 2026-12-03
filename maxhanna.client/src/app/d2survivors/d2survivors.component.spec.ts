@@ -1,6 +1,7 @@
 ﻿import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { Subject } from "rxjs";
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { type D2LeaderboardEntry, D2SurvivorsService } from "../../services/d2survivors.service";
 import {
   BERSERK_SIGIL_HEAD_CLEARANCE,
@@ -1875,6 +1876,92 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.playerGold).toBe(40);
   });
 
+  it("lifts only what one hand can with Telekinesis, never gear, gems or a tome", () => {
+    spyOn(component as any, "persistRunProgress");
+    spyOn(component as any, "draw");
+    const coop = component as any;
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "sorceress";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.secondaryAttackSpell = "Telekinesis";
+    const make = (name: string, slot: string) => ({
+      id: `drop-${name}`, name, baseName: name, rarity: "normal", slot, desc: "",
+    });
+    const sword = {
+      x: 900, y: 250, item: make("Short Sword", "weapon"),
+      bob: 0, life: 30, pickupDelay: 0, notifiedFull: false,
+    } as any;
+    component.itemDrops = [sword];
+    const tapped = { width: 10, height: 10, x: 300, y: 300, radius: 34, text: "Short Sword", source: sword };
+    const at = spyOn(coop, "groundPickupAt").and.returnValue(tapped);
+    const cast = spyOn(coop, "tryAttackSlotSpell").and.returnValue(true);
+    const take = spyOn(coop, "collectGroundDrop");
+
+    // Right-click at a sword: the spell refuses and casts nothing at all.
+    expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeTrue();
+    expect(cast).not.toHaveBeenCalled();
+    expect(take).not.toHaveBeenCalled();
+
+    // Left-click leaves it to the ordinary click-to-loot walk.
+    expect(coop.telekinesisGroundPickup("basic", 300, 300)).toBeFalse();
+    expect(cast).not.toHaveBeenCalled();
+    expect(take).not.toHaveBeenCalled();
+
+    // Gold, a floor scroll, a loose scroll in the pack's kind and a key fly in.
+    const gold = { x: 900, y: 250, amount: 40, bob: 0, life: 18, pickupDelay: 0 } as any;
+    component.goldDrops = [gold];
+    at.and.returnValue({ ...tapped, source: gold });
+    expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeTrue();
+    expect(cast).toHaveBeenCalled();
+
+    cast.calls.reset();
+    const floorScroll = { x: 900, y: 250, bob: 0, life: 18, pickupDelay: 0 } as any;
+    component.townPortalScrolls = [floorScroll];
+    at.and.returnValue({ ...tapped, text: "Scroll of Town Portal", source: floorScroll });
+    expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeTrue();
+    expect(cast).toHaveBeenCalled();
+
+    cast.calls.reset();
+    take.calls.reset();
+    const loose = {
+      x: 900, y: 250,
+      item: { id: "loose-scroll", name: "Scroll of Town Portal", rarity: "normal", slot: "charm", desc: "" },
+      bob: 0, life: 30, pickupDelay: 0, notifiedFull: false,
+    } as any;
+    component.townPortalScrolls = [];
+    component.itemDrops = [loose];
+    at.and.returnValue({ ...tapped, text: "Scroll of Town Portal", source: loose });
+    expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeTrue();
+    expect(cast).toHaveBeenCalled();
+
+    cast.calls.reset();
+    take.calls.reset();
+    const key = {
+      x: 900, y: 250,
+      item: { id: "key", name: "Key", rarity: "normal", slot: "charm", desc: "" },
+      bob: 0, life: 30, pickupDelay: 0, notifiedFull: false,
+    } as any;
+    component.itemDrops = [key];
+    at.and.returnValue({ ...tapped, text: "Key", source: key });
+    expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeTrue();
+    expect(cast).toHaveBeenCalled();
+
+    cast.calls.reset();
+    take.calls.reset();
+    const tome = {
+      x: 900, y: 250,
+      item: { id: "tome", name: "Tome of Town Portal", rarity: "normal", slot: "tome", desc: "" },
+      bob: 0, life: 30, pickupDelay: 0, notifiedFull: false,
+    } as any;
+    component.itemDrops = [tome];
+    at.and.returnValue({ ...tapped, text: "Tome of Town Portal", source: tome });
+    expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeTrue();
+    expect(cast).not.toHaveBeenCalled();
+    expect(take).not.toHaveBeenCalled();
+  });
+
   it("leaves a pile alone until it has landed and the hero is close", () => {
     spyOn(component as any, "persistRunProgress");
     component.activeTab = "run";
@@ -2313,6 +2400,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
     // An unknown class still gets a face rather than a broken image.
     expect(coop.coopPortraitPath("druid2")).toBe("assets/d2survivors/ui/portraits/amazon.webp");
+  });
+
+  it("gives the Warlock his own D2R body instead of the Necromancer's", async () => {
+    const coop = component as any;
+    // His armour tiers read his own atlas, not the Necromancer's.
+    expect(coop.getClassArmorTexture("warlock", "light")).toBe("warlock_armor_alb.png");
+    expect(coop.getClassArmorTexture("warlock", "medium")).toBe("warlock_armormed_alb.png");
+    expect(coop.getClassArmorTexture("warlock", "heavy")).toBe("warlock_armorhvy_alb.png");
+
+    // And the model is his own glb: every body part, the three tiers the
+    // component toggles by name, and the full class skeleton in its skins.
+    const gltf = await new GLTFLoader().loadAsync("assets/d2survivors/models/warlock/warlock.glb");
+    const meshes: THREE.SkinnedMesh[] = [];
+    gltf.scene.traverse((object) => {
+      const mesh = object as THREE.SkinnedMesh;
+      if (mesh.isSkinnedMesh) meshes.push(mesh);
+    });
+    expect(meshes.length).toBe(26);
+    const names = meshes.map((mesh) => mesh.name);
+    for (const name of ["torso_litShape", "torso_medShape", "torso_hvyShape", "no_helm_hair_meshShape", "warlock_body_meshShape"]) {
+      expect(names).toContain(name);
+    }
+    const bones = new Set(meshes.flatMap((mesh) => mesh.skeleton.bones.map((bone) => bone.name)));
+    for (const bone of ["pelvis", "spine_01", "chest", "head", "R_UpperArm", "R_ForeArm", "R_Wrist", "L_Thigh", "L_Foot", "R_finger_A_A"]) {
+      expect(bones.has(bone)).toBeTrue();
+    }
+    expect(meshes.every((mesh) => mesh.skeleton.bones.length > 0)).toBeTrue();
+
+    // The game's own rig solver has to find both arms and legs on this skeleton.
+    const rig = buildCharacterRig(gltf.scene, "warlock");
+    expect(rig.classId).toBe("warlock");
+    expect(rig.arms.length).toBe(2);
+    expect(rig.forearms.length).toBe(2);
+    expect(rig.hands.length).toBe(2);
+    expect(rig.thighs.length).toBe(2);
+    expect(rig.feet.length).toBe(2);
+    expect(rig.head).toBeTruthy();
   });
 
   it("keeps a neighbour's name off the field and shows their life under a portrait on the left", () => {
@@ -6694,6 +6818,203 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(cells.length).toBe(2);
     expect(cells[0].height).toBe(3);
     expect(cells[1].column).toBe(3);
+  });
+
+  it("drops a packed item on the ground when it is let go outside the pack", () => {
+    const coop = component as any;
+    component.activeTab = "run";
+    component.runActive = true;
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    const sword = {
+      id: "dropped-sword", name: "Broad Sword", baseName: "Broad Sword", rarity: "normal",
+      slot: "weapon", desc: "A wide blade that cleaves through armor.",
+    } as any;
+    component.inventory[2] = sword;
+    coop.rebuildInventoryGrid();
+    coop.dragState = { source: "inventory", slotIndex: 2, item: sword };
+    spyOn(coop, "arenaWorldPointAt").and.returnValue({ x: 300, y: 260 });
+    const spawned = spyOn(coop, "spawnItemDrop");
+    const event = {
+      preventDefault: jasmine.createSpy("preventDefault"), defaultPrevented: false,
+      clientX: 40, clientY: 40, dataTransfer: null, target: null,
+    } as unknown as DragEvent;
+
+    coop.onInventoryPanelDrop(event);
+
+    expect((event as any).preventDefault).toHaveBeenCalled();
+    expect(component.inventory[2]).toBeNull();
+    expect(spawned).toHaveBeenCalledWith(300, 260, sword);
+    expect(component.inventoryStatus).toContain("dropped on the ground");
+  });
+
+  it("leaves a drop that a pack cell already took to that cell", () => {
+    const coop = component as any;
+    component.activeTab = "run";
+    component.runActive = true;
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    const sword = {
+      id: "cell-sword", name: "Broad Sword", baseName: "Broad Sword", rarity: "normal",
+      slot: "weapon", desc: "A wide blade that cleaves through armor.",
+    } as any;
+    component.inventory[2] = sword;
+    coop.rebuildInventoryGrid();
+    coop.dragState = { source: "inventory", slotIndex: 2, item: sword };
+    const spawned = spyOn(coop, "spawnItemDrop");
+    const event = {
+      preventDefault: jasmine.createSpy("preventDefault"), defaultPrevented: true,
+      clientX: 40, clientY: 40, dataTransfer: null, target: null,
+    } as unknown as DragEvent;
+
+    coop.onInventoryPanelDrop(event);
+
+    // The pack's own cell handled the drop; the floor never sees it.
+    expect(spawned).not.toHaveBeenCalled();
+    expect(component.inventory[2]).toBe(sword);
+    expect((event as any).preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("lifts the belt over the pack window while the pack is open", () => {
+    component.activeTab = "run";
+    fixture.detectChanges();
+    const root = (fixture.nativeElement as HTMLElement).querySelector(".d2s") as HTMLElement;
+    const hud = root.querySelector(".d2s-classic-hud") as HTMLElement;
+    const belt = root.querySelector(".d2s-belt-frame") as HTMLElement;
+    const panel = root.querySelector(".d2s-inv-panel") as HTMLElement;
+    expect(getComputedStyle(hud).zIndex).toBe("7");
+    expect(getComputedStyle(belt).zIndex).toBe("2");
+
+    component.inventoryOpen = true;
+    fixture.detectChanges();
+
+    // The HUD stops making a layer of its own, so the belt alone can rise over
+    // the panel and take the hover and the drop.
+    expect(getComputedStyle(hud).zIndex).toBe("auto");
+    expect(getComputedStyle(belt).zIndex).toBe("31");
+    expect(Number(getComputedStyle(belt).zIndex)).toBeGreaterThan(Number(getComputedStyle(panel).zIndex));
+  });
+
+  it("drops a belt potion into the pack while the pack is open", () => {
+    const coop = component as any;
+    fixture.detectChanges();
+    component.inventoryOpen = true;
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null }));
+    component.beltSlots[0] = { kind: "health" };
+    coop.rebuildInventoryGrid();
+    fixture.detectChanges();
+    const cell = (fixture.nativeElement as HTMLElement).querySelector('.d2s-inv-slot[data-inventory-slot="3"]') as HTMLElement;
+    expect(cell).toBeTruthy();
+    spyOn(document, "elementFromPoint").and.returnValue(cell);
+
+    coop.dropBeltDrag({ pointerId: 1, slotIndex: 0, kind: "health", startX: 0, startY: 0, moved: true }, 10, 10);
+
+    // The potion left the belt and sits in the cell it was let go over.
+    expect(component.beltSlots[0].kind).toBeNull();
+    expect(component.inventory[3]?.potion).toBe("health");
+    expect(component.inventoryStatus).toContain("moved into the pack");
+  });
+
+  it("drops a packed potion anywhere on the belt while the pack is open", () => {
+    const coop = component as any;
+    fixture.detectChanges();
+    component.inventoryOpen = true;
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null }));
+    const potion = {
+      id: "pack-potion", name: "Minor Mana Potion", baseName: "Minor Mana Potion", rarity: "normal",
+      slot: "potion", potion: "mana", desc: "A vial of blue potion.",
+    } as any;
+    component.inventory[7] = potion;
+    coop.rebuildInventoryGrid();
+    coop.dragState = { source: "inventory", slotIndex: 7, item: potion };
+    const event = {
+      preventDefault: jasmine.createSpy("preventDefault"), defaultPrevented: false,
+      dataTransfer: null, target: null,
+    } as unknown as DragEvent;
+
+    coop.onBeltFrameDrop(event);
+
+    expect((event as any).preventDefault).toHaveBeenCalled();
+    expect(component.inventory[7]).toBeNull();
+    expect(component.beltSlots.some((slot) => slot.kind === "mana")).toBeTrue();
+  });
+
+  it("keeps the belt above the pack while the pack is open", () => {
+    fixture.detectChanges();
+    const root = (fixture.nativeElement as HTMLElement).querySelector(".d2s") as HTMLElement;
+    expect(root.classList.contains("d2s-inventory-open")).toBeFalse();
+
+    component.inventoryOpen = true;
+    fixture.detectChanges();
+
+    // The panel is open and the belt is still there, above it, to hover.
+    expect(root.classList.contains("d2s-inventory-open")).toBeTrue();
+    expect(root.querySelector(".d2s-inv-panel.open")).toBeTruthy();
+    expect(root.querySelector(".d2s-belt-frame")).toBeTruthy();
+  });
+
+  it("buys a shelf ware with a right click", () => {
+    const coop = component as any;
+    fixture.detectChanges();
+    component.sanctuaryGold = 5000;
+    component.playerGold = 5000;
+    const offer = component.gheedsShopItems[0];
+    const event = {
+      preventDefault: jasmine.createSpy("preventDefault"),
+      stopPropagation: jasmine.createSpy("stopPropagation"),
+    } as unknown as MouseEvent;
+
+    coop.buyGheedsStock(offer, event);
+
+    // The vendor's menu never opens, and the ware lands in the pack paid for.
+    expect((event as any).preventDefault).toHaveBeenCalled();
+    expect((event as any).stopPropagation).toHaveBeenCalled();
+    expect(component.inventory.some((item) => item?.baseName === offer.item.baseName)).toBeTrue();
+    expect(component.sanctuaryGold).toBe(5000 - offer.cost);
+  });
+
+  it("buys a merchant ware with a right click", () => {
+    const coop = component as any;
+    component.playerGold = 5000;
+    spyOn(coop, "playGoldSound");
+    spyOn(coop, "persistRunProgress");
+    component.healerStock = [{
+      id: "healer-right-click", name: "Minor Healing Potion", price: 40,
+      kind: "potion", potion: "health", desc: "A small red flask.",
+    } as any];
+    (component as any).selectedHealerOffer = null;
+    const offer = component.healerStock[0];
+    const event = {
+      preventDefault: jasmine.createSpy("preventDefault"),
+      stopPropagation: jasmine.createSpy("stopPropagation"),
+    } as unknown as MouseEvent;
+
+    coop.buyHealerStock(offer, event);
+
+    expect((event as any).preventDefault).toHaveBeenCalled();
+    expect((event as any).stopPropagation).toHaveBeenCalled();
+    expect(component.playerGold).toBe(5000 - offer.price);
+    expect(component.healerStock.includes(offer)).toBeFalse();
+  });
+
+  it("packs Gheed's shelf into the sheet's top-left cells", () => {
+    // The sheet art paints ten cells across and eleven down; the shelf is that
+    // same grid, read from its top-left, so the first ware covers the first
+    // cells and nothing reaches past the painted sheet.
+    const columns = component.shopStockColumns;
+    expect(columns).toBe(10);
+    const first = component.gheedsStockCells[0];
+    expect(first.offer.name).toBe("Stalwart Cap");
+    expect(component.shopStockStyle(first)).toEqual({ gridColumn: "1 / span 2", gridRow: "1 / span 2" });
+    for (const cell of component.gheedsStockCells) {
+      expect(cell.column).toBeGreaterThanOrEqual(1);
+      expect(cell.row).toBeGreaterThanOrEqual(1);
+      expect(cell.column + cell.width - 1).toBeLessThanOrEqual(columns);
+      expect(cell.row + cell.height - 1).toBeLessThanOrEqual(11);
+    }
+    const pike = component.gheedsStockCells.find((cell) => cell.offer.item.name === "Savage War Pike")!;
+    expect([pike.column, pike.row]).toEqual([3, 1]);
+    expect([pike.width, pike.height]).toEqual([2, 4]);
   });
 
   it("drops the life and mana orbs' maximum to a dragged item's preview", () => {
@@ -21549,6 +21870,58 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.equipment.weapon?.id).toBe("run-sword");
   });
 
+  it("loads the account that signs in without a page reload", async () => {
+    const coop = component as any;
+    const service = TestBed.inject(D2SurvivorsService) as any;
+    spyOn(coop, "getLobbySession").and.returnValue(Promise.resolve({ userId: 8, token: "t", username: "Hero" }));
+    (component as any).parentRef = { user: { id: 8, username: "Hero" }, getSessionToken: () => Promise.resolve("t") };
+    service.getProgress = async () => ({
+      ok: true,
+      data: {
+        exists: true,
+        payload: JSON.stringify({
+          version: 1, selectedClass: "barbarian", sanctuaryGold: 0, sanctuaryStash: [],
+          characters: [{ id: "hero-8", name: "Newcomer", classId: "barbarian", level: 1, updatedAt: 1, run: null }],
+          activeCharacterId: "hero-8", characterProfiles: {}, completedDifficulties: [], run: null,
+        }),
+      },
+    });
+    // The roster on screen belongs to the account that signed out.
+    component.characters = [
+      { id: "hero-7", name: "Oldcomer", classId: "barbarian", level: 1, updatedAt: 1, run: null } as any,
+    ];
+    coop.saveAccountId = 7;
+    coop.serverSaveState = "ready";
+    coop.progressRestored = true;
+
+    const before = (component as any).parentRef;
+    await coop.syncAccountRow();
+
+    expect(component.characters.map((character: any) => character.id)).toEqual(["hero-8"]);
+    expect(component.activeCharacterId).toBe("hero-8");
+    expect(coop.serverSaveState).toBe("ready");
+    expect(coop.progressRestored).toBeTrue();
+    (component as any).parentRef = before;
+  });
+
+  it("keeps asking for the account row when the request fails", async () => {
+    const coop = component as any;
+    const service = TestBed.inject(D2SurvivorsService) as any;
+    spyOn(coop, "getLobbySession").and.returnValue(Promise.resolve({ userId: 7, token: "t", username: "Hero" }));
+    service.getProgress = async () => {
+      throw new Error("The server is asleep.");
+    };
+    spyOn(coop, "scheduleHydrateRetry");
+    coop.serverSaveState = "unknown";
+    coop.progressRestored = false;
+
+    await coop.hydrateServerSave();
+
+    // The read is retried instead of stalling until the page is reloaded.
+    expect(coop.serverSaveState).toBe("offline");
+    expect(coop.scheduleHydrateRetry).toHaveBeenCalled();
+  });
+
   it("keeps the gear the run snapshot restored when the profile stores none", () => {
     const coop = component as any;
     const sword = {
@@ -24560,6 +24933,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The paragraphs are prose from the guidebook, not the effect line.
     expect(D2_SKILL_LORE["Thunder Storm"]).toContain("tempest of dark storm clouds");
     expect(D2_SKILL_LORE["Werewolf"]).toContain("take on the form of a wolf");
+  });
+
+  it("reads the Warlock's per-rank numbers from the extract's skill rows", () => {
+    const numbers = component as unknown as {
+      skillCastDamage: (name: string) => number;
+      warlockSkillRankLines: (name: string, rank: number) => string[];
+    };
+    component.selectedClass = "warlock";
+    component.skillLevels["Blood Boil"] = 1;
+    component.skillLevels["Apocalypse"] = 20;
+    const rankOne = numbers.warlockSkillRankLines("Blood Boil", 1);
+    const rankTwenty = numbers.warlockSkillRankLines("Blood Boil", 20);
+    // skills.txt gives Blood Boil 10-20 damage at level 1 and 194-258 at level 20.
+    expect(rankOne.some((line) => line === "10-20 physical damage" || line === "10-20 fire damage"
+      || line === "10-20 poison damage" || line === "10-20 magic damage")).toBeTrue();
+    expect(rankTwenty.some((line) => line.startsWith("194-258 ") && line.endsWith(" damage"))).toBeTrue();
+    expect(numbers.warlockSkillRankLines("Apocalypse", 20)).toContain("Radius 11.3 yards");
+    expect(numbers.warlockSkillRankLines("Death Mark", 20)).toContain("Lasts 14.9s");
+    const low = numbers.skillCastDamage("Blood Boil");
+    const high = numbers.skillCastDamage("Apocalypse");
+    expect(low).toBeGreaterThan(0);
+    expect(high).toBeGreaterThan(0);
+    const stronger = (() => {
+      component.skillLevels["Blood Boil"] = 20;
+      return numbers.skillCastDamage("Blood Boil");
+    })();
+    expect(stronger).toBeGreaterThan(low);
+    component.skillLevels["Blood Boil"] = 1;
+    component.skillLevels["Apocalypse"] = 1;
   });
 
   it("builds the Warlock's three trees, icons and summons from the game files", () => {
