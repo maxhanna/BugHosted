@@ -4614,8 +4614,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAreaIndex = 0;
     expect(component.currentArea.name).toBe("Rogue Encampment");
     const coop = component as any;
+    // The moor is laid beside the gate, as the town's own seam pass does.
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: {} as any,
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976, instances: [],
+        walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+      },
+    });
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 900, y: 0 });
     spyOn(coop, "switchCampaignWorld");
     spyOn(coop, "settlePlayerOnCampaignWorld");
+    spyOn(coop, "settlePlayerOutOfScenery");
     spyOn(coop, "draw");
     spyOn(coop, "persistRunProgress");
 
@@ -4623,6 +4633,136 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // the next one, never "backwards" into nothing.
     expect(coop.crossCampaignSeam(0, -1)).toBeTrue();
     expect(component.currentArea.name).toBe("Blood Moor");
+  });
+
+  it("holds the hero on the town rim while the ground past the gate is still coming in", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    const coop = component as any;
+    const warm = spyOn(coop, "warmCampaignSeam");
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "settlePlayerOnCampaignWorld");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+
+    // The town's gate opens on ground already laid beside it: while that map is
+    // still coming in the hero waits on the rim instead of being dropped in.
+    expect(coop.crossCampaignSeam(0, -1)).toBeFalse();
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    expect(warm).toHaveBeenCalledWith("Blood Moor");
+  });
+
+  it("walks back into town from the moor even when the rim he came in by is forgotten", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    expect(component.currentArea.name).toBe("Blood Moor");
+    const coop = component as any;
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const walkable = { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 };
+    const layout = {
+      atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976, instances: [], walkable,
+    };
+    coop.campaignWorlds.set("a1-rogue-encampment", { ground: {} as any, layout });
+    coop.campaignWorlds.set("a1-blood-moor", { ground: {} as any, layout });
+    coop.campaignWorldOffsets.set("a1-rogue-encampment", { x: 0, y: 0 });
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 900, y: 0 });
+    // The hero stands at the town's eastern rim. A save restored here remembers
+    // no rim at all, so the placed maps have to say which way is home.
+    const rim = coop.campaignImagePointToWorldFor(town, walkable.x + walkable.halfWidth * 0.9, walkable.y);
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    coop.currentChunkLocalX = rim.x;
+    coop.currentChunkLocalY = rim.y;
+    coop.campaignSeamEntry = null;
+    coop.campaignSeamGraceUntil = 0;
+    const switchWorld = spyOn(coop, "switchCampaignWorld");
+    const settle = spyOn(coop, "settlePlayerOnCampaignWorld");
+    const move = spyOn(coop, "movePlayerToWorld");
+    spyOn(coop, "settlePlayerOutOfScenery");
+    spyOn(coop, "clearClickMoveCommands");
+    spyOn(coop, "announceZoneEntry");
+    spyOn(coop, "speakHeroVoice");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+
+    expect(coop.crossCampaignSeam(-1, 0)).toBeTrue();
+
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    // Shared ground: the hero keeps his world point, so nothing jumps.
+    expect(switchWorld).toHaveBeenCalledWith(false);
+    expect(settle).not.toHaveBeenCalled();
+    expect(move).not.toHaveBeenCalled();
+  });
+
+  it("keeps the warband standing when the shared seam is walked", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    const coop = component as any;
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: {} as any,
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976, instances: [],
+        walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+      },
+    });
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 900, y: 0 });
+    component.enemies = [{ kind: "normal", hp: 10, maxHp: 10, x: 100, y: 100 } as any];
+    const keep = spyOn(coop, "keepAreaGarrison");
+    const reset = spyOn(coop, "resetAreaGarrison");
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "settlePlayerOnCampaignWorld");
+    spyOn(coop, "settlePlayerOutOfScenery");
+    spyOn(coop, "clearClickMoveCommands");
+    spyOn(coop, "announceZoneEntry");
+    spyOn(coop, "speakHeroVoice");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+
+    expect(coop.crossCampaignSeam(0, -1)).toBeTrue();
+
+    expect(component.currentArea.name).toBe("Blood Moor");
+    expect(keep).toHaveBeenCalled();
+    expect(reset).not.toHaveBeenCalled();
+    expect(component.enemies.length).toBe(1);
+  });
+
+  it("posts the moor's warband on the far floor while the hero is still in town", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    const coop = component as any;
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: {} as any,
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976, instances: [],
+        walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+      },
+    });
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 900, y: 0 });
+    spyOn(coop, "campaignWorldCollisionContext").and.returnValue({} as any);
+    spyOn(coop, "campaignBlockedSamples").and.returnValue(0);
+    spyOn(coop, "outsideCampaignWorld").and.returnValue(true);
+    // The far floor is in view of the gate: its posts land on this window.
+    spyOn(coop, "worldToArenaPoint").and.returnValue({ x: component.playerX + 120, y: component.playerY });
+
+    coop.spawnEnemies(16);
+
+    // The town's own floor stays clear of its own garrison, but the ground past
+    // the gate is alive while the hero is still standing in town.
+    expect(component.currentArea.safe).toBeTrue();
+    expect(component.enemies.length).toBeGreaterThan(0);
+    expect(coop.actBossSpawned).toBeFalse();
   });
 
   it("only lets the rim the hero walked in by lead back", () => {
@@ -4668,8 +4808,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAct = 1;
     component.currentAreaIndex = 0;
     const coop = component as any;
+    // The moor is laid beside the town's gate, so the way out is a step over
+    // shared ground rather than a wait on the rim.
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: {} as any,
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976, instances: [],
+        walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+      },
+    });
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 900, y: 0 });
     spyOn(coop, "switchCampaignWorld");
     spyOn(coop, "settlePlayerOnCampaignWorld");
+    spyOn(coop, "settlePlayerOutOfScenery");
     spyOn(coop, "draw");
     spyOn(coop, "persistRunProgress");
 
