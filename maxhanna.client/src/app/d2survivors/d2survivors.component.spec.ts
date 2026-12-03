@@ -2336,6 +2336,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(tooltip.textContent).toContain(`${expected}%`);
   });
 
+  it("explains an attack slot's damage with its mastery and buffs", () => {
+    const coop = component as any;
+    component.inventoryOpen = true;
+    component.selectedClass = "sorceress";
+    component.ownedSkills = ["Nova", "Lightning Mastery"];
+    component.skillLevels = { ...component.skillLevels, Nova: 5, "Lightning Mastery": 3 };
+    component.secondaryAttackSpell = "Nova";
+    component.basicAttackSpell = null;
+
+    const lines = coop.attackSlotTooltipLines("secondary", "Nova", 5) as any[];
+    expect(lines[0].label).toBe("Skill rank 5");
+    expect(lines[0].value).toContain("lightning damage");
+    expect(lines.some((line) => line.label === "Lightning Mastery (rank 3)")).toBeTrue();
+    expect(lines.some((line) => line.label === "Lightning synergies")).toBeTrue();
+    const total = lines.find((line) => line.total);
+    expect(total.label).toBe("Total per hit");
+    expect(total.value).toBe(`${Math.round(coop.skillCastDamage("Nova"))}`);
+
+    component.showAttackSlotTooltip({ clientX: 40, clientY: 40 } as MouseEvent, "secondary");
+    fixture.detectChanges();
+    const tooltip = fixture.nativeElement.querySelector(".d2s-stat-tooltip") as HTMLElement;
+    expect(tooltip).toBeTruthy();
+    expect(tooltip.textContent).toContain("Nova damage");
+    expect(tooltip.textContent).toContain("Lightning Mastery (rank 3)");
+    expect(tooltip.textContent).toContain(total.value);
+
+    // An empty attack slot still wears the basic weapon damage breakdown.
+    component.basicAttackSpell = null;
+    component.showAttackSlotTooltip({ clientX: 40, clientY: 40 } as MouseEvent, "basic");
+    fixture.detectChanges();
+    expect(tooltip.textContent).toContain("Total per hit");
+  });
+
   it("shows the last monster's chance to land an attack on the defense hover", () => {
     const coop = component as any;
     component.playerLevel = 14;
@@ -4104,6 +4137,29 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.inventory[0]).toBeNull();
     expect(component.beltSlots.filter((slot) => slot.kind === "mana").length).toBe(1);
     expect(component.inventoryStatus).toContain("placed in the belt");
+  });
+
+  it("keeps the belt potions in place when a packed potion takes a chosen cell", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    component.equippedBelt = { id: "test-belt", name: "Demonhide Sash", slot: "belt", beltQuality: "exceptional" } as any;
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+    const top = 0;
+    const bottom = component.beltRows - 1;
+    const otherColumn = coop.beltSlotIndex(1, bottom);
+    component.beltSlots[top] = { kind: "mana" };
+    component.beltSlots[otherColumn] = { kind: "rejuvenation" };
+    const potion = coop.createInventoryPotion("health");
+    component.inventory = [potion];
+
+    component.moveInventoryPotionToBelt(potion, bottom);
+
+    expect(component.beltSlots[top].kind).toBe("mana");
+    expect(component.beltSlots[bottom].kind).toBe("health");
+    expect(component.beltSlots[otherColumn].kind).toBe("rejuvenation");
   });
 
   it("trades places with the potion already on the belt when one is dragged onto it", () => {
@@ -9268,6 +9324,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     component.spawnEnemies(3_600_000);
     expect(component.enemies.length).toBeLessThanOrEqual(8);
+  });
+
+  it("despawns distant monsters but keeps bosses and summons", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    component.arenaW = 800;
+    component.arenaH = 800;
+    component.playerX = 400;
+    component.playerY = 400;
+    const near = coop.makeEnemy("normal", false, "fallen");
+    near.x = 410;
+    near.y = 400;
+    near.awake = true;
+    const farAwake = coop.makeEnemy("normal", false, "fallen");
+    farAwake.x = 800;
+    farAwake.y = 800;
+    farAwake.awake = true;
+    const farPosted = coop.makeEnemy("normal", false, "fallen");
+    farPosted.x = 800;
+    farPosted.y = 800;
+    const boss = coop.makeEnemy("boss", true, "andariel");
+    boss.x = 800;
+    boss.y = 800;
+    boss.awake = true;
+    const summon = coop.makeEnemy("normal", false, "skeleton");
+    summon.x = 800;
+    summon.y = 800;
+    summon.summonType = "skeleton";
+    summon.awake = true;
+    component.enemies = [near, farAwake, farPosted, boss, summon];
+
+    coop.despawnDistantEnemies();
+
+    expect(component.enemies).toContain(near);
+    expect(component.enemies).not.toContain(farAwake);
+    expect(component.enemies).not.toContain(farPosted);
+    expect(component.enemies).toContain(boss);
+    expect(component.enemies).toContain(summon);
   });
 
   it("places Fangskin at the Claw Viper Temple altar", () => {

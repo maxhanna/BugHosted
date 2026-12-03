@@ -29,6 +29,8 @@ export interface CoopPlayerState {
   energyShieldHits?: number;
   /** Facing row of the last absorbed blow, clockwise from the hero's right. */
   energyShieldHitDirection?: number;
+  /** The area this hero stands in; presence is shared across the whole act. */
+  zone?: string;
   sentAt: number;
 }
 

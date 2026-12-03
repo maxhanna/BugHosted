@@ -5381,10 +5381,9 @@ private settleWaypointApproach(): void {
     this.healerMessage = "";
   }
   private fillBeltPotion(kind: BeltPotionKind): boolean {
-    const empty = this.visibleBeltSlots.findIndex((slot) => slot.kind === null);
+    const empty = this.firstEmptyBeltSlot();
     if (empty < 0) return false;
     this.beltSlots[empty] = { kind };
-    this.packBeltSlots();
     return true;
   }
   openHealerShop(): void {
@@ -6369,6 +6368,17 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const length = Math.hypot(worldX, worldY) || 1;
     return { x: worldX / length, y: worldY / length };
   }
+  /**
+   * The bridge deck ends inside the town's water band. Shift the joining edge
+   * along the deck so the next map's floor reaches the town map's edge instead
+   * of stopping at the bridge and leaving a black wedge.
+   */
+  private campaignBridgeSeamPoint(bridge: {
+    end: { x: number; y: number };
+  }): { x: number; y: number } {
+    const overlap = 400;
+    return { x: bridge.end.x - overlap, y: bridge.end.y + overlap };
+  }
   /** Where the next area's floor past its far rim sits in this area's ground. */
   private campaignSeamRimWorld(
     entry: D2WorldEntry,
@@ -6424,7 +6434,8 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     let exitWorld: { x: number; y: number } | null;
     let direction: { x: number; y: number };
     if (bridge) {
-      exitWorld = this.campaignImagePointToWorldFor(current, bridge.end.x, bridge.end.y);
+      const seam = this.campaignBridgeSeamPoint(bridge);
+      exitWorld = this.campaignImagePointToWorldFor(current, seam.x, seam.y);
       direction = this.campaignImageDirectionToWorld(bridge.direction.x, bridge.direction.y);
     } else {
       const imageCentre = { x: current.imageWidth / 2, y: current.imageHeight / 2 };
@@ -7262,8 +7273,9 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     if (!walkable) return;
     const geometry = this.campaignWorldGeometry(tileWidth, current.imageWidth, current.imageHeight, current.slug);
     const scale = geometry.scale;
-    const seamX = geometry.left + bridge.end.x * scale;
-    const seamY = geometry.top + bridge.end.y * scale;
+    const seam = this.campaignBridgeSeamPoint(bridge);
+    const seamX = geometry.left + seam.x * scale;
+    const seamY = geometry.top + seam.y * scale;
     let rimScore = Number.NEGATIVE_INFINITY;
     let rimX = walkable.x;
     let rimY = walkable.y;
@@ -7314,6 +7326,7 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     slug = this.currentWorldEntry()?.slug,
     rims = true,
     clipAhead?: { x: number; y: number; dx: number; dy: number },
+    clipToFloor = false,
   ): void {
     const geometry = this.campaignWorldGeometry(
       tileWidth,
@@ -7351,6 +7364,18 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
         seam.y - sideY * reach + moveY * reach,
       );
       ctx.closePath();
+      ctx.clip();
+    }
+    const floor = slug ? this.campaignWorlds.get(slug)?.layout?.walkable : undefined;
+    if (clipToFloor && floor) {
+      ctx.beginPath();
+      this.traceCampaignWorldDiamond(
+        ctx,
+        geometry.left + floor.x * geometry.scale,
+        geometry.top + floor.y * geometry.scale,
+        floor.halfWidth * geometry.scale,
+        floor.halfHeight * geometry.scale,
+      );
       ctx.clip();
     }
     ctx.drawImage(image, geometry.left, geometry.top, geometry.width, geometry.height);
@@ -10908,23 +10933,9 @@ private potionManaRemaining = 0;
   private normalizeBeltSlots(): void {
     this.beltSlots = Array.from({ length: 16 }, (_, index) => this.beltSlots[index] ?? { kind: null });
     this.activeBottleSlot = Math.min(this.activeBottleSlot, this.beltRows * 4 - 1);
-    this.packBeltSlots();
   }
 private beltSlotIndex(column: number, row: number): number {
     return column * this.beltRows + row;
-  }
-private packBeltSlots(): void {
-    const rows = this.beltRows;
-    for (let column = 0; column < 4; column += 1) {
-      const kinds: Array<BeltPotionKind> = [];
-      for (let row = 0; row < rows; row += 1) {
-        const kind = this.beltSlots[this.beltSlotIndex(column, row)]?.kind ?? null;
-        if (kind) kinds.push(kind);
-      }
-      for (let row = 0; row < rows; row += 1) {
-        this.beltSlots[this.beltSlotIndex(column, rows - 1 - row)] = { kind: kinds[row] ?? null };
-      }
-    }
   }
 private firstEmptyBeltSlot(): number {
     for (let row = this.beltRows - 1; row >= 0; row -= 1) {
@@ -13255,7 +13266,8 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
       this.coopService.lootTaken(this.coopZone, drop.coopId);
       return;
     }
-    const heroes = this.coopZone ? this.coopPlayers.length + 1 : 1;
+    const zoneHeroes = this.coopPlayers.filter((player) => !player.zone || player.zone === this.coopZone);
+    const heroes = this.coopZone ? zoneHeroes.length + 1 : 1;
     const share = heroes > 1 ? Math.floor(drop.amount / heroes) : drop.amount;
     const taken = drop.amount - share * (heroes - 1);
     this.playerGold = Math.min(1_000_000_000, this.playerGold + taken);
@@ -13876,7 +13888,8 @@ private endHeldBasicOrder(): void {
     const swapped = this.beltSlots[target]?.kind ?? null;
     this.beltSlots[target] = { kind };
     this.inventory[index] = swapped ? this.createInventoryPotion(swapped) : null;
-    this.packBeltSlots();
+    // A manual placement is deliberate: keep every other potion in its cell
+    // instead of packing the columns and making the whole belt shift around.
     this.rebuildInventoryGrid();
     this.activeBottleSlot = target;
     this.selectedItem = null;
@@ -13944,7 +13957,6 @@ private endHeldBasicOrder(): void {
     }
     this.beltSlots[slotIndex] = { kind: null };
     if (this.heldBeltPotionSlot === slotIndex) this.heldBeltPotionSlot = null;
-    this.packBeltSlots();
     this.rebuildInventoryGrid();
     this.inventoryStatus = `${this.potionName(kind)} moved into the pack.`;
     this.persistRunProgress(true);
@@ -14936,8 +14948,13 @@ private bonusText(value: number): string {
     }
   }
   showStatTooltip(event: MouseEvent, stat: D2StatTooltipKey): void {
-    const definition = D2_STAT_TOOLTIPS[stat];
-    const lines = this.statTooltipLines(stat);
+    this.showStatTooltipBox(event, D2_STAT_TOOLTIPS[stat], this.statTooltipLines(stat));
+  }
+  private showStatTooltipBox(
+    event: MouseEvent,
+    definition: { title: string; description: string },
+    lines: D2StatTooltipLine[],
+  ): void {
     const estimatedHeight = 78 + lines.length * 18;
     const maxX = Math.max(8, window.innerWidth - 314);
     const maxY = Math.max(8, window.innerHeight - estimatedHeight - 14);
@@ -14947,6 +14964,109 @@ private bonusText(value: number): string {
       x: Math.min(event.clientX + 14, maxX),
       y: Math.min(event.clientY + 14, maxY),
     };
+  }
+  /** The attack slot hover: the spell's damage and every modifier under it. */
+  showAttackSlotTooltip(event: MouseEvent, slot: "basic" | "secondary"): void {
+    const skill = slot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
+    if (!skill) {
+      this.showStatTooltip(event, "damage");
+      return;
+    }
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    this.showStatTooltipBox(event, {
+      title: `${skill} damage`,
+      description: `How much one hit of ${skill} deals in this slot, and each rank bonus, class mastery, synergy and buff that goes into the total.`,
+    }, this.attackSlotTooltipLines(slot, skill, rank));
+  }
+  private attackSlotTooltipLines(
+    slot: "basic" | "secondary",
+    skill: string,
+    rank: number,
+  ): D2StatTooltipLine[] {
+    const definition = getClassSkills(this.selectedClass).find((entry) => entry.name === skill);
+    const details = definition ? this.getSkillRankStats(skill, definition.visual, rank) : [];
+    const damageLabel = this.attackSlotDamageLabel(slot);
+    const base = damageLabel.split(",")[0].trim() || damageLabel;
+    const lightningSpell = this.selectedClass === "sorceress"
+      && SORCERESS_LIGHTNING_DAMAGE_SKILLS.has(skill);
+    const lines: D2StatTooltipLine[] = [];
+    if (base) lines.push(this.statTooltipLine(`Skill rank ${rank}`, base));
+    lines.push(...this.skillDamageModifierTooltipLines(skill));
+    for (const detail of details) {
+      if (!detail || detail === damageLabel || detail === base) continue;
+      if (lightningSpell && /mastery|synerg/i.test(detail)) continue;
+      lines.push(this.statTooltipLine("Skill effect", detail));
+    }
+    const total = this.skillCastDamage(skill);
+    if (Number.isFinite(total) && total > 0) {
+      lines.push(this.statTooltipLine("Total per hit", `${Math.round(total)}`, true));
+    }
+    return lines;
+  }
+  /** The class masteries, synergies and other buffs that feed a spell's total. */
+  private skillDamageModifierTooltipLines(skill: string): D2StatTooltipLine[] {
+    const lines: D2StatTooltipLine[] = [];
+    const rankOf = (name: string): number => this.skillLevels[name] ?? 0;
+    const energyPercent = Math.min(500, Math.max(0, this.equippedEnergyBonus + this.attributePointEnergyBonus));
+    const spellAuraRank = this.selectedClass === "paladin"
+      ? this.activePaladinAuraRank(["Might", "Concentration", "Fanaticism", "Blessed Aim"])
+      : 0;
+    if (this.selectedClass === "sorceress" && SORCERESS_LIGHTNING_DAMAGE_SKILLS.has(skill)) {
+      const masteryRank = rankOf("Lightning Mastery");
+      if (masteryRank > 0) {
+        lines.push(this.statTooltipLine(
+          `Lightning Mastery (rank ${masteryRank})`,
+          `+${Math.round((this.lightningMasteryMultiplier() - 1) * 100)}% lightning damage`,
+        ));
+      }
+      const synergySkill = skill === "Lightning" ? "Lightning"
+        : skill === "Chain Lightning" ? "Chain Lightning" : null;
+      if (synergySkill) {
+        const synergy = this.lightningSynergyMultiplier(synergySkill);
+        if (synergy > 1) {
+          lines.push(this.statTooltipLine("Lightning synergies", `+${Math.round((synergy - 1) * 100)}% damage`));
+        }
+      } else {
+        lines.push(this.statTooltipLine("Lightning synergies", "Nova has no synergy bonus at its current ranks"));
+      }
+      lines.push(this.statTooltipLine("Other spell buffs", "Energy and paladin offensive auras do not apply to lightning spells"));
+      return lines;
+    }
+    if (this.selectedClass === "sorceress" && SORCERESS_FIRE_DAMAGE_TABLES.has(skill)) {
+      const masteryRank = rankOf("Fire Mastery");
+      if (masteryRank > 0) {
+        lines.push(this.statTooltipLine(
+          `Fire Mastery (rank ${masteryRank})`,
+          `+${Math.round((this.fireMasteryMultiplier() - 1) * 100)}% fire damage`,
+        ));
+      }
+    }
+    if (this.selectedClass === "sorceress" && SORCERESS_COLD_DAMAGE_TABLES.has(skill)) {
+      const synergy = this.sorceressColdSynergyMultiplier(skill);
+      if (synergy > 1) {
+        lines.push(this.statTooltipLine("Cold synergies", `+${Math.round((synergy - 1) * 100)}% damage`));
+      }
+    }
+    if (this.isSpellDamageSkill(skill)) {
+      if (energyPercent > 0) {
+        lines.push(this.statTooltipLine(
+          `Energy from gear & points (${energyPercent})`,
+          `+${energyPercent}% spell damage`,
+        ));
+      }
+      if (spellAuraRank > 0) {
+        lines.push(this.statTooltipLine(
+          `Paladin offensive aura (rank ${spellAuraRank})`,
+          `+${spellAuraRank * 8}% spell damage`,
+        ));
+      }
+    } else if (this.isMeleeDamageSkill(skill)) {
+      const strength = Math.min(500, Math.max(0, this.equippedStrengthBonus + this.attributePointStrengthBonus));
+      if (strength > 0) {
+        lines.push(this.statTooltipLine(`Strength from gear & points (${strength})`, `+${strength}% melee damage`));
+      }
+    }
+    return lines;
   }
   hideStatTooltip(): void {
     this.hoveredStatTooltip = null;
@@ -36026,6 +36146,21 @@ private areaGuardPoint(): { x: number; y: number } {
       Math.min(MONSTER_AGGRO_RADIUS, Math.min(this.arenaW, this.arenaH) * MONSTER_SIGHT_SHARE),
     );
   }
+  /**
+   * A garrison is posted across the whole floor, but a monster left well behind
+   * is no longer part of the fight around the hero. Dropping it frees a slot for
+   * the refill, while bosses, summons and eggs stay put.
+   */
+  private despawnDistantEnemies(): void {
+    const limit = Math.max(MONSTER_AGGRO_RADIUS + 96, Math.min(this.arenaW, this.arenaH) * 0.7);
+    for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
+      const enemy = this.enemies[index];
+      if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy
+        || enemy.kind === "boss" || enemy.campaignBoss || enemy.miniBoss) continue;
+      if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= limit) continue;
+      this.enemies.splice(index, 1);
+    }
+  }
   /** The plain monster the crowd cap gives up: the one farthest from the hero. */
   private farthestPlainMonster(): Enemy | null {
     let farthest: Enemy | null = null;
@@ -36061,6 +36196,7 @@ private resetAreaGarrison(): void {
   spawnEnemies(dt: number): void {
     if (!this.coopIsHost && this.coopZone) return;
     if (this.currentArea?.safe) return;
+    this.despawnDistantEnemies();
     // Only the act's last area summons its boss; every earlier area is walked on
     // through instead, so the timer belongs to the boss area alone.
     const bossArea = this.isCampaignBossArea();
@@ -36631,7 +36767,9 @@ private coopZoneId(): string {
    * guest standing beside a host must follow the host's walk.
    */
   private campaignWalkLedByOther(): boolean {
-    return this.coopZone !== null && this.coopPlayers.length > 0 && !this.coopIsHost;
+    return this.coopZone !== null
+      && this.coopPlayers.some((player) => !player.zone || player.zone === this.coopZone)
+      && !this.coopIsHost;
   }
 private coopMapCentre(): { x: number; y: number } {
     return {
@@ -36677,8 +36815,12 @@ private coopHeroState(): CoopPlayerState {
   }
   private startCoopSession(zone: string): void {
     if (this.coopZone === zone) return;
+    // Presence follows one act, not one area. Walking from town onto the moor
+    // must not blank the other heroes for the moment the new zone joins: keep
+    // them until the snapshot confirms who is still standing in the act.
+    const sameAct = !!this.coopZone && this.coopZone.split(":", 1)[0] === zone.split(":", 1)[0];
     this.coopZone = zone;
-    this.coopPlayers = [];
+    if (!sameAct) this.coopPlayers = [];
     this.coopAnnouncedMonsters.clear();
     this.coopAnnouncedLoot.clear();
     this.coopJoinRetryAt = performance.now() + COOP_JOIN_RETRY_MS;
@@ -38195,6 +38337,10 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     }
     const forward = !heldWorld && worldEntry ? this.campaignWalkSeamForward() : undefined;
     const forwardEntry = forward ? D2_WORLDS_BY_AREA[forward.to] : undefined;
+    const back = !heldWorld && worldEntry ? this.campaignWalkSeamBack() : undefined;
+    const backEntry = back ? D2_WORLDS_BY_AREA[back.to] : undefined;
+    const backBridge = backEntry ? this.campaignBridgeFor(backEntry, this.campaignWorlds.get(backEntry.slug)) : null;
+    const backPlaced = !!backEntry && this.campaignWorldOffsets.has(backEntry.slug);
     if (!heldWorld && worldEntry) {
       // The map behind this one is painted first, so this area's own floor
       // and bridge cover its black border and the hero comes from it.
@@ -38207,7 +38353,15 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       }
     }
     if (groundImage) {
-      this.drawCampaignWorldGround(ctx, groundImage, worldTileWidth, worldGround ? worldEntry?.slug : heldWorld?.slug);
+      this.drawCampaignWorldGround(
+        ctx,
+        groundImage,
+        worldTileWidth,
+        worldGround ? worldEntry?.slug : heldWorld?.slug,
+        true,
+        undefined,
+        !!backBridge && backPlaced,
+      );
     }
     if (forwardEntry) {
       // The next map is painted over this one's black void, clipped to the
@@ -43331,6 +43485,8 @@ worldX: number;
   facingY: number;
   hpFraction: number;
   animation: string;
+  /** The area this hero stands in; presence is shared across the whole act. */
+  zone?: string;
 energyShield?: boolean;
 /** The timed shield that hero is showing (Bone, Cyclone or a cold armour). */
 armorAura?: string | null;

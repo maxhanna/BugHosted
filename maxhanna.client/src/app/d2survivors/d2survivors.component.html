@@ -1052,6 +1052,7 @@
             <!-- The two attack slots are rows of the sheet, in the wells the art
                  draws for them: as boxes they floated over the stats below. -->
             <div class="d2s-stat-line d2s-attack-slot" role="button" tabindex="0"
+              (mouseenter)="showAttackSlotTooltip($event, 'basic')" (mouseleave)="hideStatTooltip()"
               (click)="toggleBasicAttackPicker('basic')" (keydown.enter)="toggleBasicAttackPicker('basic')"
               (keydown.space)="toggleBasicAttackPicker('basic'); $event.preventDefault()"
               [attr.title]="basicAttackSlotTitle" [attr.aria-label]="'Left attack slot: ' + basicAttackSlotTitle">
@@ -1062,6 +1063,7 @@
                   [class.negative]="basicDamageDelta < 0"> {{ formatItemStatDelta(basicDamageDelta) }}</small></b>
             </div>
             <div class="d2s-stat-line d2s-attack-slot" role="button" tabindex="0"
+              (mouseenter)="showAttackSlotTooltip($event, 'secondary')" (mouseleave)="hideStatTooltip()"
               (click)="toggleBasicAttackPicker('secondary')" (keydown.enter)="toggleBasicAttackPicker('secondary')"
               (keydown.space)="toggleBasicAttackPicker('secondary'); $event.preventDefault()"
               [attr.title]="secondaryAttackSlotTitle"

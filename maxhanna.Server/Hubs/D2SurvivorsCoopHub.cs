@@ -50,7 +50,13 @@ namespace maxhanna.Server.Hubs
       /// The paladin's Holy Shield is up: neighbours light the same glow on the
       /// shield of that hero's model, on its own timer.
       /// </summary>
-      bool HolyShield = false);
+      bool HolyShield = false,
+      /// <summary>
+      /// The area this hero stands in. Presence is shared across an act, so a
+      /// hero in town and one on the Blood Moor see each other over the seam,
+      /// while the monster roster and loot stay with the area's own zone.
+      /// </summary>
+      string? Zone = null);
 
     /// <summary>One servant of one hero, at the moment of the report.</summary>
     public sealed record CoopSummonState(
@@ -169,16 +175,24 @@ namespace maxhanna.Server.Hubs
 
     private static string GroupName(string zone) => $"d2_coop:{zone}";
     private static string PortalGroup(int act) => $"d2_coop_portals:{act}";
+    private static string ActGroup(string act) => $"d2_coop_act:{act}";
+    private static string ZoneAct(string zone) => zone.Split(':', 2)[0];
 
     /// <summary>A monotonically increasing stamp, so a client can order reports.</summary>
     private static long NowMs() => Environment.TickCount64;
 
     public async Task<CoopZoneSnapshot> JoinZone(string zone, CoopPlayerState me)
     {
-      await LeaveZone();
+      var act = ZoneAct(zone);
+      var changingAct = ConnectionZones.TryGetValue(Context.ConnectionId, out var previousZone)
+        && ZoneAct(previousZone) != act;
+      // A hero walking from town onto the moor changes zone inside one act. Do
+      // not announce a leave/rejoin to the act: neighbours stay in the same
+      // presence group and keep drawing this hero straight through the seam.
+      await LeaveZone(announce: changingAct);
 
       var state = Zones.GetOrAdd(zone, _ => new ZoneState());
-      me = me with { ConnectionId = Context.ConnectionId };
+      me = me with { ConnectionId = Context.ConnectionId, Zone = zone };
       state.Players[Context.ConnectionId] = me;
       string host;
       lock (state)
@@ -200,7 +214,8 @@ namespace maxhanna.Server.Hubs
       ConnectionZones[Context.ConnectionId] = zone;
 
       await Groups.AddToGroupAsync(Context.ConnectionId, GroupName(zone));
-      await Clients.OthersInGroup(GroupName(zone)).SendAsync("PlayerJoined", me);
+      await Groups.AddToGroupAsync(Context.ConnectionId, ActGroup(act));
+      await Clients.OthersInGroup(ActGroup(act)).SendAsync("PlayerJoined", me);
       if (host == Context.ConnectionId)
       {
         // The heroes already standing here adopt the same authority, including
@@ -212,23 +227,30 @@ namespace maxhanna.Server.Hubs
 
       // The hub's roster is the zone's truth, so a hero walking in needs no
       // help from the host to see the monsters already standing here.
+      var neighbours = Zones
+        .Where(entry => ZoneAct(entry.Key) == act)
+        .SelectMany(entry => entry.Value.Players.Values)
+        .ToArray();
       return new CoopZoneSnapshot(
         zone,
         host,
         Context.ConnectionId,
-        state.Players.Values.ToArray(),
+        neighbours,
         state.Monsters.Values.ToArray(),
         state.Poses.Values.ToArray());
     }
 
-    public async Task LeaveZone()
+    public async Task LeaveZone(bool announce = true)
     {
       if (!ConnectionZones.TryRemove(Context.ConnectionId, out var zone)) return;
       if (!Zones.TryGetValue(zone, out var state)) return;
+      var act = ZoneAct(zone);
 
       await Groups.RemoveFromGroupAsync(Context.ConnectionId, GroupName(zone));
+      await Groups.RemoveFromGroupAsync(Context.ConnectionId, ActGroup(act));
       state.Players.TryRemove(Context.ConnectionId, out _);
-      await Clients.OthersInGroup(GroupName(zone)).SendAsync("PlayerLeft", Context.ConnectionId);
+      if (announce)
+        await Clients.OthersInGroup(ActGroup(act)).SendAsync("PlayerLeft", Context.ConnectionId);
 
       string? next;
       lock (state)
@@ -262,8 +284,9 @@ namespace maxhanna.Server.Hubs
       if (!ConnectionZones.TryGetValue(Context.ConnectionId, out var zone)) return;
       if (!Zones.TryGetValue(zone, out var state) || !state.Players.ContainsKey(Context.ConnectionId)) return;
       me = me with { ConnectionId = Context.ConnectionId };
+      me = me with { Zone = zone };
       state.Players[Context.ConnectionId] = me;
-      await Clients.OthersInGroup(GroupName(zone)).SendAsync("PlayerMoved", me);
+      await Clients.OthersInGroup(ActGroup(ZoneAct(zone))).SendAsync("PlayerMoved", me);
     }
 
     /// <summary>Host only: the monsters that have just appeared in the zone.</summary>
