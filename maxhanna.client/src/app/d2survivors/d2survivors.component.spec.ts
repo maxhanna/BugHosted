@@ -4538,6 +4538,166 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .toEqual({ x: 160 - 80, y: 160 - 50 });
   });
 
+  it("lands the town bridge centred on the moor past a flat entry edge", () => {
+    const coop = component as any;
+    const townWalkable = { x: 3880, y: 1896, halfWidth: 3880, halfHeight: 1960 };
+    const moorWalkable = { x: 4280, y: 2416, halfWidth: 4280, halfHeight: 2160 };
+    coop.campaignWorlds.set("a1-rogue-encampment", {
+      collision: { width: 1, height: 1, blocked: new Uint8Array(1) },
+      layout: { walkable: townWalkable },
+    });
+    coop.campaignWorlds.set("a1-blood-moor", {
+      collision: { width: 1, height: 1, blocked: new Uint8Array(1) },
+      layout: { walkable: moorWalkable },
+    });
+    coop.campaignWorldOffsets.set("a1-rogue-encampment", { x: 0, y: 0 });
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 6175, y: 760 });
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
+    // The joining corner sits straight back from the deck's end, down the
+    // diamond's middle line, instead of on the deck's edge at its corner.
+    const seam = coop.campaignBridgeSeamPoint(bridge);
+    expect(seam).toEqual({ x: bridge.end.x - 200, y: bridge.end.y });
+    const cut = coop.campaignBridgeEntryCut(moor);
+    expect(cut).not.toBeNull();
+    // The deck's tip sits on the diamond's middle line, equidistant from the
+    // rim edges running off either side of it: centred on open floor.
+    expect(cut.tipY).toBe(cut.cornerY);
+    expect(cut.tipX).toBeGreaterThan(cut.cornerX);
+    const edgeX = moorWalkable.x - cut.cornerX;
+    const edgeLength = Math.hypot(edgeX, moorWalkable.halfHeight);
+    const lower = Math.abs((cut.tipX - cut.cornerX) * moorWalkable.halfHeight
+      - (cut.tipY - cut.cornerY) * edgeX) / edgeLength;
+    const upper = Math.abs((cut.tipX - cut.cornerX) * moorWalkable.halfHeight
+      + (cut.tipY - cut.cornerY) * edgeX) / edgeLength;
+    expect(lower).toBeGreaterThan(50);
+    expect(Math.abs(lower - upper)).toBeLessThan(1);
+    // The painted edge crosses the deck itself, short of its end: the rim
+    // corner behind the line is cut away while the tip stays past it.
+    const toWorld = (x: number, y: number) => coop.campaignImagePointToWorldFor(town, x, y);
+    const along = (p: { x: number; y: number }) =>
+      (p.x - cut.anchorX) * cut.dx + (p.y - cut.anchorY) * cut.dy;
+    expect(along(toWorld(seam.x, seam.y))).toBeLessThan(0);
+    expect(along(toWorld(seam.x + 200, seam.y))).toBeGreaterThan(0);
+    const startW = toWorld(bridge.start.x, bridge.start.y);
+    const endW = toWorld(bridge.end.x, bridge.end.y);
+    const span = (endW.x - startW.x) ** 2 + (endW.y - startW.y) ** 2;
+    const t = ((cut.anchorX - startW.x) * (endW.x - startW.x)
+      + (cut.anchorY - startW.y) * (endW.y - startW.y)) / span;
+    expect(t).toBeGreaterThan(0.5);
+    expect(t).toBeLessThan(1);
+    // The ground painters clip the moor to the same line, and only the moor:
+    // the trail seams onward keep their whole floor.
+    expect(coop.campaignBridgeClipAhead(moor.slug))
+      .toEqual({ x: cut.anchorX, y: cut.anchorY, dx: cut.dx, dy: cut.dy });
+    expect(coop.campaignBridgeClipAhead("a1-cold-plains")).toBeUndefined();
+  });
+
+  it("measures a point against a seam corridor's run", () => {
+    const coop = component as any;
+    const corridor = { ax: 0, ay: 160, bx: 320, by: 160, halfWidth: 120 };
+    expect(coop.campaignInsideSeamCorridor(corridor, 200, 160)).toBeTrue();
+    expect(coop.campaignInsideSeamCorridor(corridor, 200, 300)).toBeFalse();
+    // Past the run's end the ramp stops: the clamped end still holds a step
+    // of half-width, then the timber closes again.
+    expect(coop.campaignInsideSeamCorridor(corridor, 400, 160)).toBeTrue();
+    expect(coop.campaignInsideSeamCorridor(corridor, 700, 160)).toBeFalse();
+  });
+
+  it("replaces a re-laid seam's ramp instead of piling another on top", () => {
+    const coop = component as any;
+    const run = { ax: 0, ay: 0, bx: 100, by: 0, halfWidth: 120 };
+    coop.campaignSetSeamCorridor("a1-blood-moor", "a>b", run);
+    coop.campaignSetSeamCorridor("a1-blood-moor", "a>b", { ...run, bx: 200 });
+    expect(coop.campaignSeamCorridors.get("a1-blood-moor")?.length).toBe(1);
+    coop.campaignSetSeamCorridor("a1-blood-moor", "a>c", run);
+    expect(coop.campaignSeamCorridors.get("a1-blood-moor")?.length).toBe(2);
+    coop.campaignSeamCorridors.delete("a1-blood-moor");
+  });
+
+  it("walks a seam ramp past the far mask's walls", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor
+    coop.campaignSeamCorridors.set("a1-blood-moor", [{
+      pair: "a>b",
+      corridor: { ax: 0, ay: 160, bx: 320, by: 160, halfWidth: 120 },
+    }]);
+    // The far map's mask is solid timber here: only the ramp is open.
+    const blocked = new Uint8Array(320 * 320).fill(1);
+    const context = {
+      mask: { width: 320, height: 320, blocked },
+      geometry: { scale: 1, left: 0, top: 0 },
+      wraps: false,
+      clearance: 12,
+      blocksSight: true,
+      edgeBlocks: true,
+      bounds: undefined,
+    };
+    // The ramp reads open across the whole run, past the image edge too.
+    expect(coop.campaignBlockedAt(context, 200, 160)).toBeFalse();
+    expect(coop.campaignBlockedAt(context, 400, 160)).toBeFalse();
+    // Off the ramp the wall still stands.
+    expect(coop.campaignBlockedAt(context, 200, 300)).toBeTrue();
+    coop.campaignSeamCorridors.delete("a1-blood-moor");
+  });
+
+  it("lays a cleared ramp across the moor's trail seam into Cold Plains", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor
+    const clear = new Uint8Array(320 * 320);
+    const walk = { x: 160, y: 160, halfWidth: 160, halfHeight: 160 };
+    const layout = { walkable: walk, spawn: { x: 160, y: 160 }, instances: [], seals: [] };
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: new Image(),
+      collision: { width: 320, height: 320, blocked: clear },
+      layout,
+    });
+    coop.campaignWorlds.set("a1-cold-plains", {
+      ground: new Image(),
+      collision: { width: 320, height: 320, blocked: clear },
+      layout,
+    });
+    spyOn(coop, "draw");
+
+    coop.placeCampaignSeams();
+
+    expect(coop.campaignWorldOffsets.has("a1-cold-plains")).toBeTrue();
+    const pair = "a1-blood-moor>a1-cold-plains";
+    const moorRuns = coop.campaignSeamCorridors.get("a1-blood-moor") ?? [];
+    const coldRuns = coop.campaignSeamCorridors.get("a1-cold-plains") ?? [];
+    expect(moorRuns.map((entry: any) => entry.pair)).toEqual([pair]);
+    expect(coldRuns.map((entry: any) => entry.pair)).toEqual([pair]);
+    // Each ramp covers its own rim mouth, reaches back into open floor and
+    // runs on past the rim onto the far map's ground.
+    for (const [slug, runs] of [["a1-blood-moor", moorRuns], ["a1-cold-plains", coldRuns]] as const) {
+      const run = runs[0].corridor;
+      expect(run.halfWidth).toBe(120);
+      const mouth = coop.campaignSeamGates.get(slug).mouth;
+      expect(coop.campaignInsideSeamCorridor(run, mouth.x, mouth.y))
+        .withContext(`${slug} ramp covers its mouth`).toBeTrue();
+      const inward = { x: walk.x - mouth.x, y: walk.y - mouth.y };
+      const length = Math.hypot(inward.x, inward.y) || 1;
+      const ux = inward.x / length;
+      const uy = inward.y / length;
+      expect(coop.campaignInsideSeamCorridor(run, mouth.x + ux * 500, mouth.y + uy * 500))
+        .withContext(`${slug} ramp reaches back into the floor`).toBeTrue();
+      expect(coop.campaignInsideSeamCorridor(run, mouth.x - ux * 100, mouth.y - uy * 100))
+        .withContext(`${slug} ramp runs past the rim`).toBeTrue();
+    }
+    // The hero's own corridor check sees the ramp from the moor's side.
+    const mouth = coop.campaignSeamGates.get("a1-blood-moor").mouth;
+    expect(coop.campaignSeamCorridorAt(mouth.x, mouth.y)).toBeTrue();
+    coop.campaignWorldOffsets.delete("a1-cold-plains");
+    coop.campaignSeamCorridors.delete("a1-blood-moor");
+    coop.campaignSeamCorridors.delete("a1-cold-plains");
+    coop.campaignSeamGates.delete("a1-blood-moor");
+    coop.campaignSeamGates.delete("a1-cold-plains");
+  });
+
   it("loads the Cold Plains once the hero nears the moor's way on", () => {
     const coop = component as any;
     component.currentAct = 1;
@@ -27161,8 +27321,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(gains[0]).withContext("the first blow steals life").toBeGreaterThan(0);
     expect(gains[1]).toBeGreaterThan(gains[0]);
     expect(gains[2]).toBeGreaterThan(gains[1]);
-    // 4%, 8%, 12% of the same blow: the third steals exactly three times the first.
-    expect(gains[2] / gains[0]).toBeCloseTo(3, 6);
+    // 4%, 8%, 12% of the blow's own damage, and the blow itself is 25% then
+    // its full 50%: the third steals 1.2 * 3 = 3.6 times what the first did.
+    expect((component as any).feralRageLeechPercent(3)
+      / (component as any).feralRageLeechPercent(1)).toBeCloseTo(3, 6);
+    expect(gains[2] / gains[0]).toBeCloseTo(3.6, 6);
   });
 
   it("hits harder with each Feral Rage charge, to the rank's full bonus on the third", () => {
@@ -27193,6 +27356,74 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(hits[2]).toBeGreaterThan(hits[1]);
     // 25% then the rank's full 50% of the same blow: the third hits 1.2x the first.
     expect(hits[2] / hits[0]).toBeCloseTo(1.2, 6);
+  });
+
+  it("drops the banked Feral Rage on a run's start, end, death, area change and form reset", () => {
+    component.selectedClass = "druid";
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    component.inputtedParentRef = {
+      user: { id: 5, username: "tester" }, isSessionExpired: false,
+      getSessionToken: () => Promise.resolve("token"),
+    } as any;
+    const coop = component as any;
+    coop.progressRestored = true;
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "centerPlayerOnCampaignWorld");
+    spyOn(coop, "populateAreaGarrison");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    const bank = () => {
+      coop.druidForm = "werewolf";
+      coop.feralRageCharges = 3;
+      coop.feralRageRemaining = 20;
+    };
+    const expectCleared = (where: string) => {
+      expect(coop.feralRageCharges).withContext(where).toBe(0);
+      expect(coop.feralRageRemaining).withContext(where).toBe(0);
+    };
+
+    // Both ways out of an area end the rage: walked over a seam or reloaded.
+    bank();
+    coop.keepAreaGarrison();
+    expectCleared("a seam change");
+    bank();
+    coop.resetAreaGarrison();
+    expectCleared("an area reload");
+
+    // A run starts unraged, and so does one restored from a save.
+    bank();
+    component.startRun();
+    expectCleared("a new run");
+    bank();
+    coop.restoreRunState({ selectedClass: "druid", druidForm: "werewolf" });
+    expectCleared("a restored run");
+
+    // The druid's own death takes the rage with it.
+    bank();
+    component.runActive = true;
+    component.playerHp = 0;
+    expect(coop.respawnInActTown()).toBeTrue();
+    expectCleared("the druid's death");
+
+    // A run that ends without a town to return to ends it as well.
+    bank();
+    component.runActive = true;
+    component.currentAct = 8;
+    component.currentAreaIndex = 0;
+    spyOn(coop, "recordCompletedCharacter").and.returnValue(Promise.resolve());
+    spyOn(coop, "trackUserEvent");
+    spyOn(coop, "openLobby");
+    component.endRun(false);
+    expect(component.runActive).toBeFalse();
+    expectCleared("a run ending");
+
+    // Leaving the wolf's form drops it too, even without a death.
+    bank();
+    coop.druidForm = null;
+    coop.updateFeralRageCharges(0.05);
+    expectCleared("leaving the wolf");
   });
 
   it("draws one Feral Rage orb, one size per banked charge", () => {

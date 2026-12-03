@@ -276,6 +276,43 @@ const CAMPAIGN_SEAM_GATE_REACH = 1400;
 const CAMPAIGN_SEAM_GATE_CLEARANCE = 13;
 /** How near the mouth the next map is fetched, so it is painted before it matters. */
 const CAMPAIGN_SEAM_WARM_RADIUS = 900;
+/**
+ * A bridge deck lands centred on the next map's floor, not at its diamond
+ * corner: the joining rim corner is set this far straight back from the
+ * deck's end (map pixels), down the diamond's own middle line, so the deck's
+ * tip sits equidistant from the rim edges running off either side of it.
+ */
+const CAMPAIGN_BRIDGE_LANDING_DEPTH = 200;
+/**
+ * The flat entry edge: the map past a bridge is painted only past a straight
+ * line across the deck this far back from the deck's end (map pixels). The
+ * rim corner behind the line is cut away, so the deck meets open floor along
+ * a straight edge and the town's water band behind the line stays uncovered.
+ * The collision bake (tools/clip_moor_bridge_entry.py) blocks the same
+ * half-plane, so the two agree.
+ */
+const CAMPAIGN_BRIDGE_ENTRY_CUTBACK = 80;
+/** Wall instances are only skipped for the cut near a bridge rim corner. */
+const CAMPAIGN_BRIDGE_CUT_RADIUS = 1000;
+/**
+ * A walk seam stays open ground this far either side of its middle line, so
+ * the way on is a cleared ramp and not a 58-pixel lane through the timber:
+ * the hero's stride, the trees crowding the lane and the bend where two
+ * centre-bound lanes meet all fit inside it (map pixels).
+ */
+const CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH = 120;
+/** How far a seam corridor reaches back into each map from its rim (map pixels). */
+const CAMPAIGN_SEAM_CORRIDOR_INWARD = 1100;
+/**
+ * How far a seam corridor reaches past the rim onto the next map's ground, so
+ * the two maps' open ground overlaps and the step across never lands on a
+ * wall the far mask still closes (map pixels).
+ */
+const CAMPAIGN_SEAM_CORRIDOR_OUTWARD = 140;
+/** The deck's landing run: the approach the moor keeps clear behind its tip. */
+const CAMPAIGN_BRIDGE_LANDING_RUN_IN = 950;
+/** How far the deck's landing run carries past its tip into the moor. */
+const CAMPAIGN_BRIDGE_LANDING_RUN_OUT = 1300;
 /** A monster notices the hero within a share of the floor, never the whole map. */
 const MONSTER_SIGHT_SHARE = 0.36;
 const MONSTER_SIGHT_MINIMUM = 140;
@@ -2350,6 +2387,18 @@ interface CampaignSeamGate {
   inner: { x: number; y: number };
   halfWidth: number;
 }
+/**
+ * The cleared ramp across one end of a walk seam: a straight run in a map's
+ * own pixels, from inside its floor past its rim, wide enough to swallow the
+ * lane's bend at the seam and the timber crowding it.
+ */
+interface CampaignSeamCorridor {
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  halfWidth: number;
+}
 /** Coarse samples of the floor the hero can walk to in the loaded area. */
 interface CampaignReachableFloor {
   columns: number;
@@ -3777,6 +3826,13 @@ private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
   private readonly campaignDoorPoints = new Map<string, { x: number; y: number }>();
   /** The cleared lane through each laid map's rim, cached per map slug. */
   private readonly campaignSeamGates = new Map<string, CampaignSeamGate>();
+  /**
+   * The cleared ramp across each laid walk seam, cached per map slug and
+   * tagged with the seam it was cut for, so a re-laid seam replaces its own
+   * run instead of piling another on top.
+   */
+  private readonly campaignSeamCorridors =
+    new Map<string, { pair: string; corridor: CampaignSeamCorridor }[]>();
   /** An area only says once that its door, and not the rim, is the way on. */
   private readonly campaignDoorHints = new Set<string>();
 private readonly campaignWorldFailures = new Set<string>();
@@ -6569,6 +6625,39 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       || this.campaignInsideSeamGate(gate, wall.x + wall.w / 2, wall.y)
       || this.campaignInsideSeamGate(gate, wall.x + wall.w / 2, wall.y + wall.h);
   }
+  /** True inside a seam corridor's run: the ramp is open end to end. */
+  private campaignInsideSeamCorridor(
+    corridor: CampaignSeamCorridor,
+    imageX: number,
+    imageY: number,
+  ): boolean {
+    const spanX = corridor.bx - corridor.ax;
+    const spanY = corridor.by - corridor.ay;
+    const lengthSquared = spanX * spanX + spanY * spanY || 1;
+    const along = ((imageX - corridor.ax) * spanX + (imageY - corridor.ay) * spanY) / lengthSquared;
+    const t = Math.max(0, Math.min(1, along));
+    return Math.hypot(imageX - (corridor.ax + spanX * t), imageY - (corridor.ay + spanY * t))
+      <= corridor.halfWidth;
+  }
+  /** True on a laid map's cleared ramp across a walk seam. */
+  private campaignImageInSeamCorridor(slug: string, imageX: number, imageY: number): boolean {
+    const corridors = this.campaignSeamCorridors.get(slug);
+    if (!corridors) return false;
+    return corridors.some((entry) => this.campaignInsideSeamCorridor(entry.corridor, imageX, imageY));
+  }
+  /**
+   * Cut the ramp across one end of a walk seam, replacing the run this seam
+   * cut before so a re-laid seam never piles a second ramp on the first.
+   */
+  private campaignSetSeamCorridor(
+    slug: string,
+    pair: string,
+    corridor: CampaignSeamCorridor,
+  ): void {
+    const corridors = (this.campaignSeamCorridors.get(slug) ?? []).filter((entry) => entry.pair !== pair);
+    corridors.push({ pair, corridor });
+    this.campaignSeamCorridors.set(slug, corridors);
+  }
   /**
    * The next map of the road is fetched the moment the hero closes on this
    * map's way out, so the ground past the gate is painted before the crossing
@@ -6604,22 +6693,80 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     return { x: worldX / length, y: worldY / length };
   }
   /**
-   * The bridge deck ends inside the town's water band. Shift the joining edge
-   * along the deck so the next map's floor reaches the town map's edge instead
-   * of stopping at the bridge and leaving a black wedge.
+   * The bridge deck ends inside the town's water band. The next map's rim
+   * corner is set straight back from the deck's end, down the diamond's own
+   * middle line, so the deck's tip sits equidistant from the rim edges
+   * running off either side of it and the deck lands centred on open floor
+   * instead of at the diamond's corner.
    */
   private campaignBridgeSeamPoint(bridge: {
     end: { x: number; y: number };
     direction: { x: number; y: number };
   }): { x: number; y: number } {
-    // The next map's rim corner is set on the deck's own edge, a step in along
-    // the span, so the bridge lands on the moor's floor and the path runs on
-    // centred under it rather than stopping short at a black wedge.
-    const overlap = 60;
+    void bridge.direction;
     return {
-      x: bridge.end.x - bridge.direction.x * overlap,
-      y: bridge.end.y - bridge.direction.y * overlap,
+      x: bridge.end.x - CAMPAIGN_BRIDGE_LANDING_DEPTH,
+      y: bridge.end.y,
     };
+  }
+  /**
+   * The flat entry edge for the map walked to past a bridge: a straight line
+   * across the deck, just short of the deck's end. The rim corner set behind
+   * the line is cut away, so the deck meets the next map's floor along a
+   * straight edge with the town's water band behind the line uncovered. The
+   * line is in world coordinates: the anchor the deck crosses, and the
+   * along-deck direction that stays painted.
+   */
+  private campaignBridgeEntryCut(
+    target: D2WorldEntry,
+  ): {
+    anchorX: number; anchorY: number; dx: number; dy: number;
+    cornerX: number; cornerY: number; tipX: number; tipY: number;
+    dirX: number; dirY: number;
+  } | null {
+    for (const source of Object.values(D2_WORLDS_BY_AREA)) {
+      if (!this.campaignWorldOffsets.has(source.slug) || source.slug === target.slug) continue;
+      const bridge = this.campaignBridgeFor(source, this.campaignWorlds.get(source.slug));
+      if (!bridge) continue;
+      const onward = campaignWalkOn(source.area);
+      if (!onward || onward.to !== target.area) continue;
+      const anchor = this.campaignImagePointToWorldFor(
+        source,
+        bridge.end.x - bridge.direction.x * CAMPAIGN_BRIDGE_ENTRY_CUTBACK,
+        bridge.end.y - bridge.direction.y * CAMPAIGN_BRIDGE_ENTRY_CUTBACK,
+      );
+      if (!anchor) continue;
+      const direction = this.campaignImageDirectionToWorld(bridge.direction.x, bridge.direction.y);
+      const walkable = this.campaignWorlds.get(target.slug)?.layout?.walkable;
+      if (!walkable) continue;
+      // The joining corner sits straight back from the deck's end down the
+      // diamond's middle line, so the deck's tip in this map's frame is the
+      // corner plus the landing depth along image x.
+      const cornerX = walkable.x - walkable.halfWidth * 0.995;
+      return {
+        anchorX: anchor.x,
+        anchorY: anchor.y,
+        dx: direction.x,
+        dy: direction.y,
+        cornerX,
+        cornerY: walkable.y,
+        tipX: cornerX + CAMPAIGN_BRIDGE_LANDING_DEPTH,
+        tipY: walkable.y,
+        dirX: bridge.direction.x,
+        dirY: bridge.direction.y,
+      };
+    }
+    return null;
+  }
+  /** The ahead-clip for painting a map past a bridge, if it has an entry cut. */
+  private campaignBridgeClipAhead(
+    slug: string | undefined,
+  ): { x: number; y: number; dx: number; dy: number } | undefined {
+    if (!slug || !this.campaignWorldOffsets.has(slug)) return undefined;
+    const target = this.campaignWorldEntryForSlug(slug);
+    if (!target) return undefined;
+    const cut = this.campaignBridgeEntryCut(target);
+    return cut ? { x: cut.anchorX, y: cut.anchorY, dx: cut.dx, dy: cut.dy } : undefined;
   }
   /**
    * Puts the area walked on from this one where its own floor meets this
@@ -6684,7 +6831,73 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     // map's timber and in through the next one's onto open ground.
     this.campaignCutSeamGate(current, exitImage);
     this.campaignCutSeamGate(target, entryImage);
+    // Lay the cleared ramp across the seam on both maps: a straight run from
+    // inside each floor past its rim, wide enough to swallow the lane's bend
+    // at the join and the timber crowding it. The lanes alone are a narrow
+    // cut toward each map's middle; the ramp is what the hero actually walks.
+    this.campaignLaySeamCorridors(current, target, bridge, direction, exitImage, entryImage);
     this.draw();
+  }
+  /**
+   * The open run across one placed walk seam, on both maps' own pixels: from
+   * well inside each floor, past the rim the two maps share, onto the far
+   * map's ground. A bridge seam runs down the deck; a trail seam runs on
+   * through the rim edge the two diamonds meet at.
+   */
+  private campaignLaySeamCorridors(
+    current: D2WorldEntry,
+    target: D2WorldEntry,
+    bridge: { direction: { x: number; y: number } } | null,
+    direction: { x: number; y: number },
+    exitImage: { x: number; y: number },
+    entryImage: { x: number; y: number },
+  ): void {
+    const pair = `${current.slug}>${target.slug}`;
+    if (bridge) {
+      const dirX = bridge.direction.x;
+      const dirY = bridge.direction.y;
+      const tipX = entryImage.x + CAMPAIGN_BRIDGE_LANDING_DEPTH;
+      const tipY = entryImage.y;
+      this.campaignSetSeamCorridor(target.slug, pair, {
+        ax: tipX - dirX * CAMPAIGN_BRIDGE_LANDING_RUN_IN,
+        ay: tipY - dirY * CAMPAIGN_BRIDGE_LANDING_RUN_IN,
+        bx: tipX + dirX * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
+        by: tipY + dirY * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
+        halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
+      });
+      return;
+    }
+    // The run leaves along the gate lane's own line, through the mouth away
+    // from the middle: the hero walks the lane out with no bend, instead of
+    // along the door's bearing, which can angle off from the mouth it exits.
+    const sourceWalkable = this.campaignWorlds.get(current.slug)?.layout?.walkable;
+    const outX = sourceWalkable ? exitImage.x - sourceWalkable.x : direction.x;
+    const outY = sourceWalkable ? exitImage.y - sourceWalkable.y : direction.y;
+    const outLength = Math.hypot(outX, outY) || 1;
+    const ox = outX / outLength;
+    const oy = outY / outLength;
+    this.campaignSetSeamCorridor(current.slug, pair, {
+      ax: exitImage.x - ox * CAMPAIGN_SEAM_CORRIDOR_INWARD,
+      ay: exitImage.y - oy * CAMPAIGN_SEAM_CORRIDOR_INWARD,
+      bx: exitImage.x + ox * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
+      by: exitImage.y + oy * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
+      halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
+    });
+    const assets = this.campaignWorlds.get(target.slug);
+    const walkable = assets?.layout?.walkable;
+    if (!walkable) return;
+    const inwardX = walkable.x - entryImage.x;
+    const inwardY = walkable.y - entryImage.y;
+    const length = Math.hypot(inwardX, inwardY) || 1;
+    const ux = inwardX / length;
+    const uy = inwardY / length;
+    this.campaignSetSeamCorridor(target.slug, pair, {
+      ax: entryImage.x - ux * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
+      ay: entryImage.y - uy * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
+      bx: entryImage.x + ux * CAMPAIGN_SEAM_CORRIDOR_INWARD,
+      by: entryImage.y + uy * CAMPAIGN_SEAM_CORRIDOR_INWARD,
+      halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
+    });
   }
   /**
    * The rim corner of a walkable diamond that faces back down a direction, in
@@ -6749,6 +6962,10 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     // A cut gate is open ground on either side of the rim's timber.
     const gate = this.campaignSeamGates.get(entry.slug);
     if (gate && this.campaignInsideSeamGate(gate, imageX, imageY)) return true;
+    // A laid seam's ramp is open ground end to end: the hero walks the middle
+    // of the join, past the rim and onto the far map, whatever the far mask
+    // still closes around it.
+    if (this.campaignImageInSeamCorridor(entry.slug, imageX, imageY)) return true;
     if (!this.campaignWalkSeamForward()) return false;
     const bridge = this.campaignBridgeFor(entry, this.campaignWorlds.get(entry.slug));
     if (!bridge) return false;
@@ -7456,6 +7673,7 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
     // A door or a waypoint drops the hero into a fresh map, so forget the
     // shared ground's seam: every map is born at its own middle again.
     this.campaignWorldOffsets.clear();
+    this.campaignSeamCorridors.clear();
     this.pendingSeamEntry = seam;
     this.campaignSeamEntry = seam;
     this.campaignSeamGraceUntil = performance.now() + 750;
@@ -7733,13 +7951,29 @@ private drawCampaignWorldRim(
       const entry = this.campaignWorldEntryForSlug(slug);
       const bridge = entry ? this.campaignBridgeFor(entry, world) : null;
       const gate = this.campaignSeamGates.get(slug);
+      const cut = entry ? this.campaignBridgeEntryCut(entry) : null;
       for (const instance of layout.instances) {
         if (instance.roof && instance.hut === insideHut) continue;
         // A gate is a way on, so no trunk or rock is painted across its lane.
         if (gate && this.campaignWallInSeamGate(gate, instance)) continue;
+        // A laid seam's ramp stays visibly clear too: no trunk or rock stands
+        // on the run the hero walks, on either map of the join.
+        if (this.campaignImageInSeamCorridor(slug, instance.x + instance.w / 2, instance.y + instance.h / 2)) continue;
         // The rock lip at the bridge's far end is a wall instance; the far area
         // starts there, so it must not be painted across the way on.
         if (bridge && Math.hypot(instance.x + instance.w / 2 - bridge.end.x, instance.y + instance.h / 2 - bridge.end.y) <= 220) continue;
+        // The rim corner a bridge deck lands past is cut away into a flat
+        // entry edge, so no trunk or rock stands on the cut or the water it
+        // leaves uncovered. The deck's own span stays furnished.
+        if (cut && entry
+          && Math.hypot(instance.x + instance.w / 2 - cut.cornerX, instance.y + instance.h / 2 - cut.cornerY) < CAMPAIGN_BRIDGE_CUT_RADIUS) {
+          const centre = this.campaignImagePointToWorldFor(entry, instance.x + instance.w / 2, instance.y + instance.h / 2);
+          const behind = !!centre
+            && (centre.x - cut.anchorX) * cut.dx + (centre.y - cut.anchorY) * cut.dy < 0;
+          const offDeck = Math.abs((instance.x + instance.w / 2 - cut.tipX) * cut.dirY
+            - (instance.y + instance.h / 2 - cut.tipY) * cut.dirX) > 56;
+          if (behind && offDeck) continue;
+        }
         const dx = left + instance.x * scale;
         const dy = top + instance.y * scale;
         const dw = instance.w * scale;
@@ -8894,6 +9128,8 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     const savedForm = saved.druidForm === "werewolf" || saved.druidForm === "werebear";
     this.druidForm = null;
     this.druidFormRemaining = 0;
+    // A restore starts a new session: the last one's banked rage stays behind.
+    this.clearFeralRage();
     this.druidFormCooldown = savedClass === "druid" && savedForm
       ? DRUID_FORM_COOLDOWN_SECONDS
       : numberValue(saved.druidFormCooldown, 0, 0, DRUID_FORM_COOLDOWN_SECONDS);
@@ -23886,6 +24122,7 @@ private startActiveCharacter(): void {
     this.recentSkillNames = [];
     this.druidForm = null;
     this.druidFormRemaining = 0;
+    this.clearFeralRage();
     this.druidFormCooldown = 0;
     this.druidFormAnimationTime = 0;
     this.druidFormAttackTime = 0;
@@ -33594,17 +33831,21 @@ private addMartialCharge(skill: string, rank: number): void {
     this.feralRageCharges = Math.min(FERAL_RAGE_MAX_CHARGES, this.feralRageCharges + 1);
     this.feralRageRemaining = FERAL_RAGE_CHARGE_SECONDS;
   }
+  /** The rage belongs to the blows that banked it: nothing carries it over. */
+  private clearFeralRage(): void {
+    this.feralRageCharges = 0;
+    this.feralRageRemaining = 0;
+  }
   private updateFeralRageCharges(seconds: number): void {
     if (!this.feralRageCharges) return;
     // The rage belongs to the wolf: the moment the form drops, so do the charges.
     if (this.druidForm !== "werewolf") {
-      this.feralRageCharges = 0;
-      this.feralRageRemaining = 0;
+      this.clearFeralRage();
       return;
     }
     this.feralRageRemaining = Math.max(0, this.feralRageRemaining - seconds);
     if (this.feralRageRemaining > 0) return;
-    this.feralRageCharges = 0;
+    this.clearFeralRage();
   }
 private releaseChargesOnMeleeSwing(target: Enemy, damage: number): void {
     if (this.selectedClass !== "assassin") return;
@@ -36585,7 +36826,12 @@ private areaGuardPoint(): { x: number; y: number } {
         // The way the hero walked in stays empty: no monster is posted on the
         // bridge's landing, so the entry is always seen clear.
         const world = this.arenaToWorldPoint(x, y);
-        if (!this.nearCampaignSeamEntry(this.currentWorldEntry(), world.x, world.y)) return { x, y };
+        const entry = this.currentWorldEntry();
+        if (!this.nearCampaignSeamEntry(entry, world.x, world.y)) {
+          const image = this.campaignWorldPointToImage(world.x, world.y);
+          if (!image || !entry
+            || !this.campaignImageInSeamCorridor(entry.slug, image.x, image.y)) return { x, y };
+        }
       }
       if (distance > bestDistance) {
         best = { x, y };
@@ -36643,6 +36889,8 @@ private populateAreaGarrison(): void {
     }
   }
 private resetAreaGarrison(): void {
+    // A new area's fight starts from nothing, so the banked rage stays behind.
+    this.clearFeralRage();
     this.enemies = this.enemies.filter((enemy) => !!enemy.summonType);
     // The dead lie where they fell: leaving an area takes its bodies with it, so
     // a waypoint or portal landing never opens onto the last area's corpses.
@@ -36655,6 +36903,9 @@ private resetAreaGarrison(): void {
   }
   /** Leave the warband as it stands: a seam is walked over, not reloaded. */
   private keepAreaGarrison(): void {
+    // The warband is walked over, but the rage is not: an area's banks end at
+    // its rim, so the next field starts with no charge carried in.
+    this.clearFeralRage();
     this.spawnAcc = 0;
     this.areaGarrisonRefillInterval = null;
   }
@@ -36713,6 +36964,10 @@ private resetAreaGarrison(): void {
       // The bridge's landing stays clear, so walking out is a short step into
       // the field rather than into a guard posted on the town's own gate.
       if (this.nearCampaignSeamEntry(target, standingAt.x, standingAt.y)) continue;
+      // The ramp across the seam stays clear too: no guard is posted on the
+      // run the hero walks in on.
+      const corridorImage = this.campaignWorldPointToImageFor(target, standingAt.x - placed.x, standingAt.y - placed.y);
+      if (corridorImage && this.campaignImageInSeamCorridor(target.slug, corridorImage.x, corridorImage.y)) continue;
       const arena = this.worldToArenaPoint(standingAt.x, standingAt.y);
       if (arena.x < 24 || arena.y < 24 || arena.x > this.arenaW - 24 || arena.y > this.arenaH - 24) continue;
       if (Math.hypot(arena.x - this.playerX, arena.y - this.playerY) > standoff) continue;
@@ -38669,6 +38924,8 @@ dropInventoryItem(slotIndex: number): void {
     if (!victory && this.consumeRejuvenationPotion()) return;
     if (!victory && this.respawnInActTown()) return;
     this.runActive = false;
+    // The run takes its banked rage with it, whether it was won or lost.
+    this.clearFeralRage();
     this.saveCharacterProfile(this.selectedClass);
     if (!victory) {
       this.deathRecovery = false;
@@ -38925,7 +39182,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         worldTileWidth,
         worldGround ? worldEntry?.slug : heldWorld?.slug,
         true,
-        undefined,
+        this.campaignBridgeClipAhead(worldGround ? worldEntry?.slug : heldWorld?.slug),
         !!backBridge && backPlaced,
       );
     }
@@ -38938,7 +39195,13 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       const forwardAssets = this.campaignWorlds.get(forwardEntry.slug);
       if (forwardAssets?.ground.complete && forwardAssets.ground.naturalWidth) {
         this.drawCampaignWorldGround(
-          ctx, forwardAssets.ground, worldTileWidth, forwardEntry.slug, false, undefined, true,
+          ctx,
+          forwardAssets.ground,
+          worldTileWidth,
+          forwardEntry.slug,
+          false,
+          this.campaignBridgeClipAhead(forwardEntry.slug),
+          true,
         );
       }
     }
