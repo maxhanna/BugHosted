@@ -52,6 +52,7 @@ import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
 import type { D2WeaponVisual } from "./d2-weapon-visuals.generated";
 import { ASSASSIN_AURA_ART } from "./d2-assassin-auras.generated";
 import { CHARGE_ORB_ART } from "./d2-charge-orbs.generated";
+import { FERAL_RAGE_ORB_ART } from "./d2-feral-rage.generated";
 import { DRUID_SPIRIT_AURA_ART } from "./d2-druid-auras.generated";
 import { BARBARIAN_COMBAT_EFFECT_ART, BARBARIAN_WARCRY_AURA_ART, GRIM_WARD_ART } from "./d2-barbarian-auras.generated";
 import { hasWarcryVoice, randomWarcryVoiceLine } from "./d2-warcry-voice";
@@ -263,6 +264,17 @@ const AREA_GUARD_STEP_Y = 0.5698402909980532;
  * painted when he steps onto it and an act is walked as one field.
  */
 const CAMPAIGN_WALK_PREBAKE_MAPS = 4;
+/**
+ * The way on through a map's rim is cut, not squeezed through: a lane from the
+ * mouth the hero arrives at, through the timber ringing the map, onto its own
+ * open floor. Widths and reach are in map pixels.
+ */
+const CAMPAIGN_SEAM_GATE_HALF_WIDTH = 58;
+const CAMPAIGN_SEAM_GATE_REACH = 1400;
+/** The lane has to fit the hero's body, not one lucky pixel (map pixels). */
+const CAMPAIGN_SEAM_GATE_CLEARANCE = 13;
+/** How near the mouth the next map is fetched, so it is painted before it matters. */
+const CAMPAIGN_SEAM_WARM_RADIUS = 900;
 /** A monster notices the hero within a share of the floor, never the whole map. */
 const MONSTER_SIGHT_SHARE = 0.36;
 const MONSTER_SIGHT_MINIMUM = 140;
@@ -2326,6 +2338,15 @@ interface CampaignWorldSeal {
   w: number;
   h: number;
 }
+/**
+ * A way on cut through a map's rim: a lane from the mouth the hero walks in at,
+ * through the timber, out onto the map's own floor (map pixels).
+ */
+interface CampaignSeamGate {
+  mouth: { x: number; y: number };
+  inner: { x: number; y: number };
+  halfWidth: number;
+}
 /** Coarse samples of the floor the hero can walk to in the loaded area. */
 interface CampaignReachableFloor {
   columns: number;
@@ -2837,6 +2858,17 @@ const GUIDED_ARROW_DAMAGE_BY_RANK = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 5
 const BOW_WEAPON_DAMAGE_FACTOR = 0.75;
 const MARTIAL_CHARGE_SECONDS = 10;
 const MARTIAL_MAX_CHARGES = 3;
+// Feral Rage is the wolf's power-up: every blow it lands banks one more charge
+// for 20 seconds. The guidebook's ladder is a straight line — +50% damage at
+// rank one, 5 points a rank; life leech 4% on the first hit to 12% on the third,
+// the top end growing 4 points a rank; velocity 19% to 31%, topping out at 54%.
+const FERAL_RAGE_CHARGE_SECONDS = 20;
+const FERAL_RAGE_MAX_CHARGES = 3;
+const FERAL_RAGE_LEECH_BOTTOM_PERCENT = 4;
+const FERAL_RAGE_LEECH_TOP_BY_RANK = [12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84, 88];
+const FERAL_RAGE_VELOCITY_BOTTOM_PERCENT = 19;
+const FERAL_RAGE_VELOCITY_TOP_BY_RANK = [31, 36, 36, 40, 40, 43, 43, 45, 45, 47, 47, 49, 49, 50, 50, 52, 52, 53, 53, 54];
+const feralRageDamageBonusPercent = (rank: number): number => 50 + 5 * (Math.max(1, rank) - 1);
 const TIGER_CHARGE_BY_CHARGE = [100, 200, 300];
 const TIGER_CHARGE_PER_RANK = [20, 40, 60];
 const FISTS_OF_FIRE_CHARGE_BY_RANK = [8, 13, 18, 23, 28, 33, 38, 43, 53.5, 64, 74.5, 85, 95.5, 106, 116.5, 127, 148, 169, 190, 211];
@@ -3456,6 +3488,8 @@ private playerShadowTexture?: HTMLCanvasElement;
   private playerMoveX = 0;
 private martialCharges: Array<{ skill: string; rank: number }> = [];
   private martialChargeRemaining = 0;
+  private feralRageCharges = 0;
+  private feralRageRemaining = 0;
   private burstOfSpeedRemaining = 0;
   private fadeRemaining = 0;
   private fadeOpacityApplied = 1;
@@ -3665,6 +3699,7 @@ private playerHitRecoveryRemaining = 0;
   private readonly shadowDisciplineAuraImages = new Map<string, HTMLImageElement>();
   /** Keyed by sheet path: the four orb colours come from one animation. */
   private readonly chargeOrbImages = new Map<string, HTMLImageElement>();
+  private readonly feralRageOrbImages = new Map<string, HTMLImageElement>();
   private readonly stunOverlayImage = new Image();
   private readonly innerSightOverlayImage = new Image();
   private innerSightOverlaySprite?: HTMLCanvasElement;
@@ -3721,6 +3756,8 @@ private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
   private readonly campaignDoorShares = new Map<string, number>();
   /** Where the way on stands on each area's floor, cached per map slug. */
   private readonly campaignDoorPoints = new Map<string, { x: number; y: number }>();
+  /** The cleared lane through each laid map's rim, cached per map slug. */
+  private readonly campaignSeamGates = new Map<string, CampaignSeamGate>();
   /** An area only says once that its door, and not the rim, is the way on. */
   private readonly campaignDoorHints = new Set<string>();
 private readonly campaignWorldFailures = new Set<string>();
@@ -4367,7 +4404,7 @@ private classPreviewResizeObserver?: ResizeObserver;
     { name: "Lycanthropy", desc: "wereform lasts longer and gives more life" },
     {
       name: "Feral Rage",
-      desc: "+10% physical damage; as a werewolf, faster run",
+      desc: "werewolf power-up: each blow banks a bigger red orb (3 at most) for 20s, leeching 4-12% a blow",
     },
     {
       name: "Rabies",
@@ -5889,6 +5926,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     // Both sides of the act's walk are baked ahead, so a crossing is always a
     // step over ground already painted, never a load that drops the hero in.
     this.prebakeCampaignWalkChain();
+    this.warmCampaignSeamWhenNear();
     // The walk seam's own next area is warmed first, so crossing the bridge
     // never opens a load: its map is already painted on the far side.
     const seam = this.campaignWalkSeamForward();
@@ -6426,6 +6464,99 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     this.campaignBridges.set(entry.slug, bridge);
     return bridge;
   }
+  /**
+   * Cut the way on: from the rim point the hero arrives at, walk in toward the
+   * map's middle until the floor runs clear for a second step, and keep that
+   * lane as the gate. Diablo II rings its field maps with timber, so a seam
+   * that joins a map at its rim otherwise lands inside a tree wall.
+   */
+  private campaignSeamGateAt(
+    assets: CampaignWorldAssets | undefined,
+    mouth: { x: number; y: number },
+    inward: { x: number; y: number },
+  ): CampaignSeamGate | null {
+    const mask = assets?.collision;
+    if (!mask) return null;
+    const across = { x: -inward.y, y: inward.x };
+    const clear = (x: number, y: number): boolean => {
+      for (const [side, along] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const pixelX = Math.round(x + (across.x * side + inward.x * along) * CAMPAIGN_SEAM_GATE_CLEARANCE);
+        const pixelY = Math.round(y + (across.y * side + inward.y * along) * CAMPAIGN_SEAM_GATE_CLEARANCE);
+        if (pixelX < 0 || pixelY < 0 || pixelX >= mask.width || pixelY >= mask.height) return false;
+        if (mask.blocked[pixelY * mask.width + pixelX] === 1) return false;
+      }
+      return true;
+    };
+    for (let distance = 0; distance <= CAMPAIGN_SEAM_GATE_REACH; distance += 20) {
+      const x = mouth.x + inward.x * distance;
+      const y = mouth.y + inward.y * distance;
+      if (!clear(x, y)) continue;
+      // Open floor has to hold for a short run, not one lucky pixel between trees.
+      const inner = { x: x + inward.x * 90, y: y + inward.y * 90 };
+      if (!clear(inner.x, inner.y)) continue;
+      return { mouth: { x: mouth.x, y: mouth.y }, inner, halfWidth: CAMPAIGN_SEAM_GATE_HALF_WIDTH };
+    }
+    return null;
+  }
+  /** Cut the gate for one end of a seam, if that map is laid and has a rim. */
+  private campaignCutSeamGate(entry: D2WorldEntry, mouth: { x: number; y: number } | null): void {
+    if (!mouth) return;
+    const existing = this.campaignSeamGates.get(entry.slug);
+    // The same seam is placed frame after frame, so an unchanged mouth keeps the
+    // lane (and the door point measured from it) exactly as it was.
+    if (existing && Math.hypot(existing.mouth.x - mouth.x, existing.mouth.y - mouth.y) <= 1) return;
+    const assets = this.campaignWorlds.get(entry.slug);
+    const walkable = assets?.layout?.walkable;
+    if (!assets || !walkable) return;
+    const dx = walkable.x - mouth.x;
+    const dy = walkable.y - mouth.y;
+    const length = Math.hypot(dx, dy) || 1;
+    const gate = this.campaignSeamGateAt(assets, mouth, { x: dx / length, y: dy / length });
+    if (!gate) return;
+    this.campaignSeamGates.set(entry.slug, gate);
+    // The way out of a gated map is measured again from the new lane.
+    this.campaignDoorPoints.delete(entry.slug);
+    this.campaignDoorShares.delete(entry.slug);
+  }
+  /** True inside a gate's lane: cleared ground the map's own mask does not close. */
+  private campaignInsideSeamGate(gate: CampaignSeamGate, imageX: number, imageY: number): boolean {
+    const spanX = gate.inner.x - gate.mouth.x;
+    const spanY = gate.inner.y - gate.mouth.y;
+    const lengthSquared = spanX * spanX + spanY * spanY || 1;
+    const along = ((imageX - gate.mouth.x) * spanX + (imageY - gate.mouth.y) * spanY) / lengthSquared;
+    const t = Math.max(0, Math.min(1, along));
+    return Math.hypot(imageX - (gate.mouth.x + spanX * t), imageY - (gate.mouth.y + spanY * t)) <= gate.halfWidth;
+  }
+  /** True for a wall whose trunk or rock would stand across a gate's lane. */
+  private campaignWallInSeamGate(gate: CampaignSeamGate, wall: TristramWallInstance): boolean {
+    return this.campaignInsideSeamGate(gate, wall.x + wall.w / 2, wall.y + wall.h / 2)
+      || this.campaignInsideSeamGate(gate, wall.x + wall.w / 2, wall.y)
+      || this.campaignInsideSeamGate(gate, wall.x + wall.w / 2, wall.y + wall.h);
+  }
+  /**
+   * The next map of the road is fetched the moment the hero closes on this
+   * map's way out, so the ground past the gate is painted before the crossing
+   * rather than appearing under his feet.
+   */
+  private warmCampaignSeamWhenNear(): void {
+    const forward = this.campaignWalkSeamForward();
+    const entry = this.currentWorldEntry();
+    if (!forward || !entry || this.campaignWorldPendingCentre || this.campaignWaypointTravelPending) return;
+    const target = D2_WORLDS_BY_AREA[forward.to];
+    if (!target || this.campaignWorlds.has(target.slug)) return;
+    if (!this.campaignDoorPoints.has(entry.slug)) {
+      const assets = this.campaignWorlds.get(entry.slug);
+      if (!assets?.collision || !assets.layout) return;
+      this.campaignAreaDoorShare();
+    }
+    const door = this.campaignDoorPoints.get(entry.slug);
+    if (!door) return;
+    const mouth = this.campaignImagePointToWorld(door.x, door.y);
+    if (!mouth) return;
+    const hero = this.playerWorldPosition();
+    if (Math.hypot(mouth.x - hero.x, mouth.y - hero.y) > CAMPAIGN_SEAM_WARM_RADIUS) return;
+    this.warmCampaignSeam(forward.to);
+  }
   /** Turn a direction measured on a world image into the world direction. */
   private campaignImageDirectionToWorld(dx: number, dy: number): { x: number; y: number } {
     const imageToWorld = CAMPAIGN_TILE_WORLD_SIZE / CAMPAIGN_WORLD_TILE_WIDTH;
@@ -6446,34 +6577,6 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   }): { x: number; y: number } {
     const overlap = 400;
     return { x: bridge.end.x - overlap, y: bridge.end.y + overlap };
-  }
-  /** Where the next area's floor past its far rim sits in this area's ground. */
-  private campaignSeamRimWorld(
-    entry: D2WorldEntry,
-    direction: { x: number; y: number },
-    inset = 0.55,
-  ): { x: number; y: number } | null {
-    const walkable = this.campaignWorlds.get(entry.slug)?.layout?.walkable;
-    if (!walkable) return null;
-    const centre = this.campaignImagePointToWorldFor(entry, walkable.x, walkable.y);
-    if (!centre) return null;
-    let best: { x: number; y: number } | null = null;
-    let bestScore = Number.NEGATIVE_INFINITY;
-    for (const rim of [
-      { x: walkable.halfWidth * inset, y: 0 },
-      { x: -walkable.halfWidth * inset, y: 0 },
-      { x: 0, y: walkable.halfHeight * inset },
-      { x: 0, y: -walkable.halfHeight * inset },
-    ]) {
-      const point = this.campaignImagePointToWorldFor(entry, walkable.x + rim.x, walkable.y + rim.y);
-      if (!point) continue;
-      const score = -((point.x - centre.x) * direction.x + (point.y - centre.y) * direction.y);
-      if (score > bestScore) {
-        bestScore = score;
-        best = point;
-      }
-    }
-    return best;
   }
   /**
    * Puts the area walked on from this one where its own floor meets this
@@ -6499,72 +6602,72 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const currentWalkable = this.campaignWorlds.get(current.slug)?.layout?.walkable;
     if (!door || !currentWalkable) return;
     const bridge = this.campaignBridgeFor(current, this.campaignWorlds.get(current.slug));
-    let exitWorld: { x: number; y: number } | null;
+    let exitImage: { x: number; y: number } | null;
     let direction: { x: number; y: number };
     if (bridge) {
-      const seam = this.campaignBridgeSeamPoint(bridge);
-      exitWorld = this.campaignImagePointToWorldFor(current, seam.x, seam.y);
+      exitImage = this.campaignBridgeSeamPoint(bridge);
       direction = this.campaignImageDirectionToWorld(bridge.direction.x, bridge.direction.y);
     } else {
-      const imageCentre = { x: current.imageWidth / 2, y: current.imageHeight / 2 };
-      const dx = door.x - imageCentre.x;
-      const dy = door.y - imageCentre.y;
+      // The road runs on from the mouth this map was entered at, across its
+      // floor, and leaves at the middle of the opposite rim edge. That is
+      // where the next map joins on: two floor diamonds meet edge to edge,
+      // rather than corner to corner with a black wedge between them.
+      const inGate = this.campaignSeamGates.get(current.slug);
+      const from = inGate ? inGate.mouth : door;
+      const dx = currentWalkable.x - from.x;
+      const dy = currentWalkable.y - from.y;
       const length = Math.hypot(dx, dy);
       if (!length) return;
       direction = { x: dx / length, y: dy / length };
-      exitWorld = this.campaignWorldImageEdge(current, direction);
+      exitImage = this.campaignSeamEdgeImage(currentWalkable, direction);
     }
-    if (!exitWorld) return;
-    // The far grass rim of the next map, not its black image border, is what
-    // meets the deck. Pick the rim facing back down the bridge in image space:
-    // the moor belongs east of the town, so its west rim is the joining edge.
+    const exitWorld = exitImage ? this.campaignImagePointToWorldFor(current, exitImage.x, exitImage.y) : null;
+    if (!exitImage || !exitWorld) return;
+    // The middle of the next map's opposite rim edge is what meets this map's
+    // floor: the two walkable diamonds line up edge to edge, and their black
+    // corners fall under the other's grass instead of into view.
     const targetWalkable = assets.layout.walkable;
-    let entryWorld: { x: number; y: number } | null = null;
-    if (bridge) {
-      let rimScore = Number.NEGATIVE_INFINITY;
-      let rimImage = { x: targetWalkable.x, y: targetWalkable.y };
-      for (const rim of [
-        { x: targetWalkable.halfWidth * 0.995, y: 0 },
-        { x: -targetWalkable.halfWidth * 0.995, y: 0 },
-        { x: 0, y: targetWalkable.halfHeight * 0.995 },
-        { x: 0, y: -targetWalkable.halfHeight * 0.995 },
-      ]) {
-        const score = -(rim.x * bridge.direction.x + rim.y * bridge.direction.y);
-        if (score > rimScore) {
-          rimScore = score;
-          rimImage = { x: targetWalkable.x + rim.x, y: targetWalkable.y + rim.y };
-        }
-      }
-      entryWorld = this.campaignImagePointToWorldFor(target, rimImage.x, rimImage.y);
-    } else {
-      entryWorld = this.campaignSeamRimWorld(target, direction, 0.995);
-    }
+    const entryImage = this.campaignSeamEdgeImage(targetWalkable, { x: -direction.x, y: -direction.y });
+    const entryWorld = this.campaignImagePointToWorldFor(target, entryImage.x, entryImage.y);
     if (!entryWorld) return;
     this.campaignWorldOffsets.set(target.slug, { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y });
     // Keep the town side in the placed set too. Once the hero is standing in
     // the moor, this is what lets the bridge and its water stay painted behind
     // him instead of leaving a hard black edge at the seam.
     if (bridge) this.campaignWorldOffsets.set(current.slug, { x: 0, y: 0 });
+    // Cut the way on at both rims of the seam, so the hero walks out of this
+    // map's timber and in through the next one's onto open ground.
+    this.campaignCutSeamGate(current, exitImage);
+    this.campaignCutSeamGate(target, entryImage);
     this.draw();
   }
-  /** Where a map's own edge sits along a direction from its middle. */
-  private campaignWorldImageEdge(
-    entry: D2WorldEntry,
+  /**
+   * The middle of the walkable diamond's edge facing a direction, in map
+   * pixels. Two maps joined at these middles line their floors up edge to
+   * edge, the way the game's own fields pack: joining at a corner instead
+   * leaves a black wedge between the floor diamonds, and the road across it
+   * is walled off on both sides.
+   */
+  private campaignSeamEdgeImage(
+    walkable: CampaignWorldDiamond,
     direction: { x: number; y: number },
-  ): { x: number; y: number } | null {
-    const centreX = entry.imageWidth / 2;
-    const centreY = entry.imageHeight / 2;
-    let reach = Number.POSITIVE_INFINITY;
-    if (direction.x > 0) reach = Math.min(reach, (entry.imageWidth - centreX) / direction.x);
-    else if (direction.x < 0) reach = Math.min(reach, -centreX / direction.x);
-    if (direction.y > 0) reach = Math.min(reach, (entry.imageHeight - centreY) / direction.y);
-    else if (direction.y < 0) reach = Math.min(reach, -centreY / direction.y);
-    if (!Number.isFinite(reach) || reach <= 0) return null;
-    return this.campaignImagePointToWorldFor(
-      entry,
-      centreX + direction.x * reach,
-      centreY + direction.y * reach,
-    );
+  ): { x: number; y: number } {
+    const halfWidth = Math.max(1, walkable.halfWidth) / 2;
+    const halfHeight = Math.max(1, walkable.halfHeight) / 2;
+    let best = { x: walkable.x + halfWidth, y: walkable.y - halfHeight };
+    let bestScore = Number.NEGATIVE_INFINITY;
+    for (const middle of [
+      { x: halfWidth, y: -halfHeight },
+      { x: -halfWidth, y: -halfHeight },
+      { x: -halfWidth, y: halfHeight },
+      { x: halfWidth, y: halfHeight },
+    ]) {
+      const score = middle.x * direction.x + middle.y * direction.y;
+      if (score <= bestScore) continue;
+      bestScore = score;
+      best = { x: walkable.x + middle.x, y: walkable.y + middle.y };
+    }
+    return best;
   }
   /**
    * The bridge deck runs on past the walkable floor to this map's edge, so the
@@ -6572,7 +6675,11 @@ private currentWorldEntry(): D2WorldEntry | undefined {
    */
   private campaignSeamCorridorAt(imageX: number, imageY: number): boolean {
     const entry = this.currentWorldEntry();
-    if (!entry || !this.campaignWalkSeamForward()) return false;
+    if (!entry) return false;
+    // A cut gate is open ground on either side of the rim's timber.
+    const gate = this.campaignSeamGates.get(entry.slug);
+    if (gate && this.campaignInsideSeamGate(gate, imageX, imageY)) return true;
+    if (!this.campaignWalkSeamForward()) return false;
     const bridge = this.campaignBridgeFor(entry, this.campaignWorlds.get(entry.slug));
     if (!bridge) return false;
     const alongX = bridge.end.x - bridge.start.x;
@@ -7555,8 +7662,11 @@ private drawCampaignWorldRim(
       const insideHut = slug === current?.slug ? this.campaignWorldRoofedHut(layout, geometry) : null;
       const entry = this.campaignWorldEntryForSlug(slug);
       const bridge = entry ? this.campaignBridgeFor(entry, world) : null;
+      const gate = this.campaignSeamGates.get(slug);
       for (const instance of layout.instances) {
         if (instance.roof && instance.hut === insideHut) continue;
+        // A gate is a way on, so no trunk or rock is painted across its lane.
+        if (gate && this.campaignWallInSeamGate(gate, instance)) continue;
         // The rock lip at the bridge's far end is a wall instance; the far area
         // starts there, so it must not be painted across the way on.
         if (bridge && Math.hypot(instance.x + instance.w / 2 - bridge.end.x, instance.y + instance.h / 2 - bridge.end.y) <= 220) continue;
@@ -18747,6 +18857,20 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         this.addSkillVisualEffect(skill, nearest);
         this.startDoubleSwing(nearest, damage, attack.color);
         return true;
+      } else if (skill === "Feral Rage" && this.selectedClass === "druid" && this.druidForm === "werewolf") {
+        this.addSkillVisualEffect(skill, nearest);
+        // The blow is the power-up's engine: it lands at the rank's damage bonus,
+        // banks the charge it earned, and leeches at that charge's strength — the
+        // guidebook's 4% on the first hit up to its top on the third.
+        const feralDealt = this.dealMeleeDamage(nearest, damage * (1 + feralRageDamageBonusPercent(multiplier) / 100));
+        const feralCharge = Math.min(FERAL_RAGE_MAX_CHARGES, this.feralRageCharges + 1);
+        this.addFeralRageCharge();
+        if (feralDealt > 0) {
+          this.feralRageLeech(feralDealt, feralCharge);
+          this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(feralDealt), color: "#ff7a50", life: 0.8 });
+        }
+        this.triggerAttackAnimation("clawFlurry");
+        return true;
       } else {
         this.addSkillVisualEffect(skill, nearest);
         if (this.isMeleeDamageSkill(skill)) {
@@ -19480,6 +19604,22 @@ private loadBladeSentinelAura(): void {
       this.chargeOrbImages.set(path, image);
     }
   }
+  /**
+   * Feral Rage's orb is the game's own feral_rage overlay: three sheets, one per
+   * banked charge, from a small red glow to the spiked star flare.
+   */
+  private loadFeralRageOrbImages(): void {
+    for (const path of FERAL_RAGE_ORB_ART.levels) {
+      const image = new Image();
+      image.decoding = "async";
+      image.onload = () => {
+        if (this.activeTab === "run") this.draw();
+      };
+      image.onerror = () => console.warn(`Could not load the Feral Rage orb art ${path}.`);
+      image.src = path;
+      this.feralRageOrbImages.set(path, image);
+    }
+  }
 private loadBoneFetishDeathArt(): void {
     for (const key of Object.keys(BONE_FETISH_DEATH_ART) as Array<keyof typeof BONE_FETISH_DEATH_ART>) {
       const image = new Image();
@@ -19684,7 +19824,10 @@ private startDeferredEffectArtLoads(): void {
     // atlas, Cyclone Armor or Blade Sentinel to draw.
     if (classId === "druid" || classId === "necromancer") this.loadSummonSprites();
     this.loadMissileOverlays();
-    if (classId === "druid") this.loadCycloneArmorAura();
+    if (classId === "druid") {
+      this.loadCycloneArmorAura();
+      this.loadFeralRageOrbImages();
+    }
     if (classId === "assassin") {
       this.loadBladeSentinelAura();
       this.loadShadowDisciplineAuras();
@@ -24501,7 +24644,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
     const chillSpeed = this.playerChilledRemaining > 0 ? PLAYER_CHILL_SPEED_MULTIPLIER : 1;
     const curseSpeed = this.playerDecrepifyRemaining > 0 ? BAAL_DECREPIFY_SPEED_MULTIPLIER : 1;
     const speed = PLAYER_BASE_MOVE_SPEED * this.vigorMovementSpeedMultiplier(vigorRank) * this.burstOfSpeedMoveMultiplier * gearSpeed * chillSpeed
-      * curseSpeed * this.frenzyMoveMultiplier * this.increasedSpeedMultiplier / this.worldZoom;
+      * curseSpeed * this.frenzyMoveMultiplier * this.increasedSpeedMultiplier * this.feralRageVelocityMultiplier() / this.worldZoom;
     if (this.playerHorrorRemaining > 0 && this.playerLeapRemaining <= 0) {
       const caster = this.enemies.find((enemy) => enemy.species === "nihlathak" && enemy.hp > 0);
       if (!caster) {
@@ -31395,6 +31538,7 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
     this.updateBarbarianCombatState(seconds);
     this.updateConvertedMonsters(seconds);
     this.updateMartialCharges(seconds);
+    this.updateFeralRageCharges(seconds);
     for (let index = this.warcryAuraEffects.length - 1; index >= 0; index -= 1) {
       const effect = this.warcryAuraEffects[index];
       effect.time += seconds;
@@ -33294,6 +33438,47 @@ private addMartialCharge(skill: string, rank: number): void {
     if (this.martialChargeRemaining > 0) return;
     this.martialCharges = [];
   }
+  private feralRageRank(): number {
+    return Math.max(1, this.skillLevels["Feral Rage"] ?? 1);
+  }
+  private feralRageRankSteps(): number {
+    return Math.min(FERAL_RAGE_LEECH_TOP_BY_RANK.length, this.feralRageRank()) - 1;
+  }
+  /** The guidebook's per-charge lerp: 4% at one charge, 12% at three at rank one. */
+  private feralRageLeechPercent(charges: number): number {
+    const top = FERAL_RAGE_LEECH_TOP_BY_RANK[this.feralRageRankSteps()];
+    const banked = Math.min(FERAL_RAGE_MAX_CHARGES, Math.max(1, charges));
+    return FERAL_RAGE_LEECH_BOTTOM_PERCENT
+      + (top - FERAL_RAGE_LEECH_BOTTOM_PERCENT) * (banked - 1) / (FERAL_RAGE_MAX_CHARGES - 1);
+  }
+  private feralRageLeech(dealt: number, charges: number): void {
+    if (dealt <= 0) return;
+    this.playerHp = Math.min(this.playerMaxHp, this.playerHp + dealt * this.feralRageLeechPercent(charges) / 100);
+  }
+  /** A charged wolf runs faster: 19% on the first charge, its rank's top on the third. */
+  private feralRageVelocityMultiplier(): number {
+    if (!this.runActive || this.feralRageCharges <= 0 || this.druidForm !== "werewolf") return 1;
+    const top = FERAL_RAGE_VELOCITY_TOP_BY_RANK[this.feralRageRankSteps()];
+    const percent = FERAL_RAGE_VELOCITY_BOTTOM_PERCENT
+      + (top - FERAL_RAGE_VELOCITY_BOTTOM_PERCENT) * (this.feralRageCharges - 1) / (FERAL_RAGE_MAX_CHARGES - 1);
+    return 1 + percent / 100;
+  }
+  private addFeralRageCharge(): void {
+    this.feralRageCharges = Math.min(FERAL_RAGE_MAX_CHARGES, this.feralRageCharges + 1);
+    this.feralRageRemaining = FERAL_RAGE_CHARGE_SECONDS;
+  }
+  private updateFeralRageCharges(seconds: number): void {
+    if (!this.feralRageCharges) return;
+    // The rage belongs to the wolf: the moment the form drops, so do the charges.
+    if (this.druidForm !== "werewolf") {
+      this.feralRageCharges = 0;
+      this.feralRageRemaining = 0;
+      return;
+    }
+    this.feralRageRemaining = Math.max(0, this.feralRageRemaining - seconds);
+    if (this.feralRageRemaining > 0) return;
+    this.feralRageCharges = 0;
+  }
 private releaseChargesOnMeleeSwing(target: Enemy, damage: number): void {
     if (this.selectedClass !== "assassin") return;
     this.releaseMartialCharges(target, damage);
@@ -34343,6 +34528,39 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
       );
       ctx.restore();
     }
+  }
+  /**
+   * Feral Rage's orb: one red globe circling the wolf, drawn from the game's own
+   * feral_rage overlay, one size per banked charge (small glow, lens flare, spiked
+   * star). It fades out over the last second of the 20 second window, exactly as
+   * a banked Assassin charge does.
+   */
+  private drawFeralRageOrb(ctx: CanvasRenderingContext2D): void {
+    if (!this.runActive || this.feralRageCharges <= 0) return;
+    const fade = Math.min(1, this.feralRageRemaining);
+    if (fade <= 0) return;
+    const art = FERAL_RAGE_ORB_ART;
+    const level = Math.min(art.levels.length, this.feralRageCharges) - 1;
+    const image = this.feralRageOrbImages.get(art.levels[level]);
+    if (!image || !image.complete || image.naturalWidth === 0) return;
+    const centre = this.projectArenaPoint(this.playerX, this.playerY);
+    const scale = this.worldZoom;
+    const size = (14 + this.feralRageCharges * 9) * scale;
+    const angle = this.runTime * 2.1;
+    const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
+    const x = centre.x + Math.cos(angle) * 19 * scale;
+    const y = centre.y - 24 * scale + Math.sin(angle) * 6 * scale;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    // The overlay is a glow on black, so it is added to the scene like light.
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = fade;
+    ctx.drawImage(
+      image,
+      frame * art.cell, 0, art.cell, art.cell,
+      x - size / 2, y - size / 2, size, size,
+    );
+    ctx.restore();
   }
   private drawEnergyShieldAura(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive) return;
@@ -38840,6 +39058,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     }
     if (this.runActive && this.martialCharges.length) {
       drawOrder.push({ depth: playerPoint.y, order: 0.56, draw: () => this.drawMartialChargeOrbs(ctx) });
+    }
+    if (this.runActive && this.feralRageCharges > 0) {
+      drawOrder.push({ depth: playerPoint.y, order: 0.57, draw: () => this.drawFeralRageOrb(ctx) });
     }
     if (this.druidForm) {
       const playerPoint = this.projectArenaPoint(this.playerX, this.playerY);

@@ -43,6 +43,7 @@ import { HYDRA_ART } from "./d2-hydra.generated";
 import { INFERNO_ART } from "./d2-inferno.generated";
 import { ASSASSIN_AURA_ART } from "./d2-assassin-auras.generated";
 import { CHARGE_ORB_ART } from "./d2-charge-orbs.generated";
+import { FERAL_RAGE_ORB_ART } from "./d2-feral-rage.generated";
 import { DRUID_SPIRIT_AURA_ART } from "./d2-druid-auras.generated";
 import { D2_CLASS_SKILL_TREES, getClassSkills, isPassiveSkill } from "./d2survivors-skill-tree.data";
 import { ATTACK_CLIP_INFO, buildCharacterRig, gaitForClass, heldItemShare, heldMeshLength, poseCharacterRig } from "./character-animation";
@@ -4480,6 +4481,79 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.actTime).toBe(0);
     // The zone names itself across the top of the screen.
     expect(component.zoneTitle?.name).toBe("Cold Plains");
+  });
+
+  it("cuts a clear lane through the tree wall where a walk leg enters a map", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor
+    // The moor as its own map draws it: grass inside a ring of timber at the rim.
+    const blocked = new Uint8Array(320 * 320);
+    for (let y = 0; y < 320; y += 1) {
+      for (let x = 0; x < 320; x += 1) {
+        if (Math.abs(x - 160) + Math.abs(y - 160) > 100) blocked[y * 320 + x] = 1;
+      }
+    }
+    const tree = { x: 0, y: 100, w: 128, h: 128, sx: 0, sy: 0, order: 0 };
+    const farTree = { x: 240, y: 240, w: 128, h: 128, sx: 0, sy: 0, order: 0 };
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: new Image(),
+      collision: { width: 320, height: 320, blocked },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 320, backdropHeight: 320,
+        walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+        spawn: { x: 160, y: 160 },
+        instances: [tree, farTree],
+      },
+    });
+
+    coop.campaignCutSeamGate(D2_WORLDS_BY_AREA["Blood Moor"], { x: 40, y: 160 });
+
+    const gate = coop.campaignSeamGates.get("a1-blood-moor") as any;
+    expect(gate).withContext("the rim is cut open").toBeTruthy();
+    // The lane starts at the rim the hero arrives at and reaches the open floor.
+    expect(gate.mouth).toEqual({ x: 40, y: 160 });
+    expect(gate.inner.x).toBeGreaterThan(60);
+    expect(blocked[Math.round(gate.inner.y) * 320 + Math.round(gate.inner.x)]).toBe(0);
+    // The step into the map is not blocked by the timber band any more.
+    expect(coop.campaignSeamCorridorAt(40, 160)).toBeTrue();
+    expect(coop.campaignSeamCorridorAt(gate.inner.x, gate.inner.y)).toBeTrue();
+    expect(coop.campaignSeamCorridorAt(160, 40)).withContext("the rest of the rim still is").toBeFalse();
+    // The timber is gone from the lane, and only from the lane.
+    expect(coop.campaignWallInSeamGate(gate, tree)).toBeTrue();
+    expect(coop.campaignWallInSeamGate(gate, farTree)).toBeFalse();
+  });
+
+  it("meets the next map along a rim edge, not at a corner", () => {
+    const coop = component as any;
+    const walkable = { x: 160, y: 160, halfWidth: 160, halfHeight: 100 };
+    // The road leaves toward the map's own far side, so the seam sits at the
+    // middle of that edge: two maps joined at their edge middles pack their
+    // floor diamonds edge to edge, while corner to corner leaves a black wedge.
+    expect(coop.campaignSeamEdgeImage(walkable, { x: 1, y: 0.02 }))
+      .toEqual({ x: 160 + 80, y: 160 + 50 });
+    // The map being walked into joins on its opposite edge's middle, which
+    // faces back down the road.
+    expect(coop.campaignSeamEdgeImage(walkable, { x: -1, y: -0.02 }))
+      .toEqual({ x: 160 - 80, y: 160 - 50 });
+  });
+
+  it("loads the Cold Plains once the hero nears the moor's way on", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    coop.currentChunkLocalX = 0;
+    coop.currentChunkLocalY = 0;
+    const entry = D2_WORLDS_BY_AREA["Blood Moor"];
+    // The door sits at the map's own middle for this check, a short walk away.
+    coop.campaignDoorPoints.set("a1-blood-moor", { x: entry.imageWidth / 2, y: entry.imageHeight / 2 });
+    const warm = spyOn(coop, "warmCampaignSeam");
+
+    coop.warmCampaignSeamWhenNear();
+
+    expect(warm).toHaveBeenCalledWith("Cold Plains");
   });
 
   it("steps across the town bridge onto placed ground without recentring", () => {
@@ -27013,6 +27087,116 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     drawImage.calls.reset();
     coop.martialCharges = [];
     coop.drawMartialChargeOrbs(ctx);
+    expect(drawImage).not.toHaveBeenCalled();
+  });
+
+  it("banks Feral Rage charges as a growing orb the wolf's timer refreshes", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 200;
+    component.playerMaxHp = 500_000;
+    component.basicAttackDamage = 100;
+    component.ownedSkills = ["Feral Rage"];
+    component.skillLevels = { "Feral Rage": 1 };
+    spyOn<any>(component as any, "rollMasteryCritical").and.returnValue(false);
+    spyOn(Math, "random").and.returnValue(0.5);
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 500_000, maxHp: 500_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+
+    // In human form the blow lands, but a power-up is the wolf's.
+    component.activateOwnedSkill("Feral Rage", target);
+    expect((component as any).feralRageCharges).toBe(0);
+
+    (component as any).druidForm = "werewolf";
+    component.activateOwnedSkill("Feral Rage", target);
+    expect((component as any).feralRageCharges).toBe(1);
+    expect((component as any).feralRageRemaining).toBe(20);
+    (component as any).updateFeralRageCharges(12);
+    component.activateOwnedSkill("Feral Rage", target);
+    expect((component as any).feralRageCharges).toBe(2);
+    // Every blow refreshes the 20 second window from the last hit.
+    expect((component as any).feralRageRemaining).toBe(20);
+    component.activateOwnedSkill("Feral Rage", target);
+    component.activateOwnedSkill("Feral Rage", target);
+    expect((component as any).feralRageCharges).toBe(3);
+
+    // Twenty quiet seconds and the charges are gone.
+    (component as any).updateFeralRageCharges(20);
+    expect((component as any).feralRageCharges).toBe(0);
+    expect((component as any).feralRageRemaining).toBe(0);
+
+    // Leaving the form drops the rage at once.
+    (component as any).druidForm = "werewolf";
+    (component as any).addFeralRageCharge();
+    (component as any).druidForm = null;
+    (component as any).updateFeralRageCharges(0.05);
+    expect((component as any).feralRageCharges).toBe(0);
+  });
+
+  it("leeches 4% on the first Feral Rage blow and 12% on the third", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 100;
+    component.playerMaxHp = 500_000;
+    component.basicAttackDamage = 100;
+    (component as any).druidForm = "werewolf";
+    component.ownedSkills = ["Feral Rage"];
+    component.skillLevels = { "Feral Rage": 1 };
+    spyOn<any>(component as any, "rollMasteryCritical").and.returnValue(false);
+    spyOn(Math, "random").and.returnValue(0.5);
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 500_000, maxHp: 500_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+
+    const gains: number[] = [];
+    for (let blow = 0; blow < 3; blow += 1) {
+      const before = component.playerHp;
+      component.activateOwnedSkill("Feral Rage", target);
+      gains.push(component.playerHp - before);
+    }
+
+    expect(gains[0]).withContext("the first blow steals life").toBeGreaterThan(0);
+    expect(gains[1]).toBeGreaterThan(gains[0]);
+    expect(gains[2]).toBeGreaterThan(gains[1]);
+    // 4%, 8%, 12% of the same blow: the third steals exactly three times the first.
+    expect(gains[2] / gains[0]).toBeCloseTo(3, 6);
+  });
+
+  it("draws one Feral Rage orb, one size per banked charge", () => {
+    const coop = component as any;
+    const art = FERAL_RAGE_ORB_ART;
+    coop.worldZoom = 1;
+    coop.runTime = 0;
+    coop.runActive = true;
+    coop.feralRageRemaining = 20;
+    coop.feralRageCharges = 1;
+    const images = art.levels.map(() => ({ complete: true, naturalWidth: art.columns * art.cell, naturalHeight: art.cell }));
+    art.levels.forEach((path, index) => coop.feralRageOrbImages.set(path, images[index]));
+    const drawImage = jasmine.createSpy("drawImage");
+    const ctx = { save() {}, restore() {}, drawImage } as any;
+    spyOn(coop, "projectArenaPoint").and.returnValue({ x: 400, y: 300 });
+
+    coop.drawFeralRageOrb(ctx);
+    const firstSize = 14 + 9;
+    expect(drawImage.calls.argsFor(0)).toEqual([
+      images[0], 0, 0, art.cell, art.cell,
+      400 + 19 - firstSize / 2, 300 - 24 - firstSize / 2, firstSize, firstSize,
+    ]);
+
+    drawImage.calls.reset();
+    coop.feralRageCharges = 3;
+    coop.drawFeralRageOrb(ctx);
+    const thirdSize = 14 + 27;
+    expect(drawImage.calls.argsFor(0)[0]).toBe(images[2]);
+    expect(drawImage.calls.argsFor(0)[7]).toBe(thirdSize);
+
+    // Nothing banked: nothing circles him.
+    drawImage.calls.reset();
+    coop.feralRageCharges = 0;
+    coop.drawFeralRageOrb(ctx);
     expect(drawImage).not.toHaveBeenCalled();
   });
 
