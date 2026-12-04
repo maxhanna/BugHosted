@@ -7437,7 +7437,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.inventoryOpen).toBeTrue();
     expect(component.healerShopOpen).toBeFalse();
     expect(component.stash.length).toBe(component.stashSlotCount);
-    expect(component.stashSlotCount).toBe(48);
+    expect(component.stashSlotCount).toBe(110);
+    // Every cell the sheet paints takes ware: ten across, eleven down.
+    expect(component.stashColumns).toBe(10);
+    expect(component.stashRows).toBe(11);
     expect(town.padWidth).toBeGreaterThan(0);
 
     // Closing the pack ends the visit to the chest.
@@ -7448,7 +7451,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("moves an item from the pack into the stash and back out again", () => {
     fixture.detectChanges();
     component.inventory = Array.from({ length: 40 }, () => null);
-    component.stash = Array.from({ length: 48 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     const sword = {
       id: "stash-sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal",
       slot: "weapon", equipmentType: "weapon", desc: "", stats: {},
@@ -7480,7 +7483,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "assassin";
     component.playerLevel = 40;
     component.inventory = Array.from({ length: 40 }, () => null);
-    component.stash = Array.from({ length: 48 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     const claw = (id: string, name: string) => ({
       id, name, baseName: name, rarity: "normal", slot: "weapon", equipmentType: "claw",
       restrictedClass: "assassin", width: 1, height: 3, desc: "", stats: {},
@@ -7508,7 +7511,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "assassin";
     component.playerLevel = 40;
     component.inventory = Array.from({ length: 40 }, () => null);
-    component.stash = Array.from({ length: 48 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     const barbarianHelm = {
       id: "chest-helm", name: "Fanged Helm", baseName: "Fanged Helm", rarity: "normal",
       slot: "armor", equipmentType: "barbarianHelm", restrictedClass: "barbarian",
@@ -7531,7 +7534,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "assassin";
     component.playerLevel = 40;
     component.inventory = Array.from({ length: 40 }, () => null);
-    component.stash = Array.from({ length: 48 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     const claw = (id: string, name: string) => ({
       id, name, baseName: name, rarity: "normal", slot: "weapon", equipmentType: "claw",
       restrictedClass: "assassin", width: 1, height: 3, desc: "", stats: {},
@@ -7553,7 +7556,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.inventoryOpen = true;
     component.stashChestOpen = true;
     component.inventory = Array.from({ length: 40 }, () => null);
-    component.stash = Array.from({ length: 48 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     const ring = {
       id: "touch-ring", name: "Ring", baseName: "Ring", rarity: "magic", slot: "charm",
       equipmentType: "ring", desc: "", stats: {},
@@ -7585,7 +7588,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.inventoryOpen = true;
     component.stashChestOpen = true;
     component.inventory = Array.from({ length: 40 }, () => null);
-    component.stash = Array.from({ length: 48 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     const sword = {
       id: "touch-sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal",
       slot: "weapon", equipmentType: "weapon", desc: "", stats: {},
@@ -7617,7 +7620,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.inventoryOpen = true;
     component.stashChestOpen = true;
     component.inventory = Array.from({ length: 40 }, () => null);
-    component.stash = Array.from({ length: 48 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     component.stash[4] = {
       id: "touch-claw", name: "Katar", baseName: "Katar", rarity: "normal", slot: "weapon",
       equipmentType: "claw", restrictedClass: "assassin", width: 1, height: 3, desc: "", stats: {},
@@ -7646,7 +7649,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("previews a stashed ware's stats in the item window, as the pack does", () => {
     component.inventoryOpen = true;
     component.stashChestOpen = true;
-    component.stash = Array.from({ length: 48 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     component.stash[9] = {
       id: "stash-preview-sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal",
       slot: "weapon", equipmentType: "weapon", desc: "A blade.", stats: { strength: 4 },
@@ -7671,7 +7674,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("draws a stashed charm's sockets while it is hovered", () => {
     component.inventoryOpen = true;
     component.stashChestOpen = true;
-    component.stash = Array.from({ length: 48 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     component.stash[3] = {
       id: "stash-preview-charm", name: "Charm", baseName: "Charm", rarity: "magic", slot: "charm",
       equipmentType: "charm", sockets: 2, socketed: [], desc: "", stats: {},
@@ -7690,7 +7693,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.inventoryOpen = true;
     component.stashChestOpen = true;
     component.playerGold = 5506;
-    component.stash = Array.from({ length: 48 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     (component as any).rebuildStashGrid();
     fixture.detectChanges();
 
@@ -7702,7 +7705,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("keeps a full stash pocket shut to a dragged pack item", () => {
     component.inventory = Array.from({ length: 40 }, () => null);
-    component.stash = Array.from({ length: 48 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     const ring = { id: "stash-ring", name: "Ring", baseName: "Ring", rarity: "magic", slot: "ring", equipmentType: "ring", desc: "", stats: {} } as any;
     const amulet = { id: "stash-amulet", name: "Amulet", baseName: "Amulet", rarity: "magic", slot: "charm", equipmentType: "amulet", desc: "", stats: {} } as any;
     component.inventory[0] = ring;
@@ -7791,7 +7794,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.characters = [];
     component.activeCharacterId = null;
     component.selectedClass = "barbarian";
-    component.stash = Array.from({ length: 48 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     component.sanctuaryStash = [];
     // Forty rings fill the pack, so the three-tall sword that follows them
     // has no column left and must land in the account's chest instead.
@@ -7819,7 +7822,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("gives a chest item its whole footprint, as the pack does", () => {
     component.inventory = Array.from({ length: 40 }, () => null);
-    component.stash = Array.from({ length: 48 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     const armor = {
       id: "stash-armor", name: "Ancient Armor", baseName: "Ancient Armor", rarity: "magic",
       slot: "body", equipmentType: "body", desc: "", stats: { armor: 40 },
@@ -7836,15 +7839,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }) as any;
 
     component.startDrag(0, dragEvent());
-    component.onStashDrop(8, dragEvent());
-    expect(component.stash[8]?.id).toBe("stash-armor");
+    component.onStashDrop(10, dragEvent());
+    expect(component.stash[10]?.id).toBe("stash-armor");
     // Two wide and three tall: the cells beneath the art are covered, not pockets.
     expect(component.stash.filter((item) => !!item).length).toBe(1);
     const armorCell = component.stashGrid.find((cell) => cell.item)!;
     expect(armorCell.width).toBe(2);
     expect(armorCell.height).toBe(3);
-    expect(component.stashGrid.some((cell) => cell.slotIndex === 9)).toBeFalse();
-    expect(component.stashGrid.length).toBe(48 - 5);
+    expect(component.stashGrid.some((cell) => cell.slotIndex === 11)).toBeFalse();
+    expect(component.stashGrid.length).toBe(component.stashSlotCount - 5);
     expect(component.stashGridStyle(armorCell)).toEqual({ gridColumn: "1 / span 2", gridRow: "2 / span 3" });
 
     // A ring aimed at a cell the armour covers is refused, as in the pack.
@@ -7854,7 +7857,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any;
     (component as any).rebuildInventoryGrid();
     component.startDrag(0, dragEvent());
-    component.onStashDrop(9, dragEvent());
+    component.onStashDrop(11, dragEvent());
     expect(component.stash.some((item) => item?.id === "stash-ring-2")).toBeFalse();
     expect(component.inventory[0]?.id).toBe("stash-ring-2");
   });
@@ -19249,7 +19252,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       slot: "armor", equipmentType: "shield", width: 2, height: 3, desc: "A shield.", stats: {},
     } as any;
     component.inventory = Array.from({ length: 40 }, () => null);
-    component.stash = Array.from({ length: 48 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
     component.inventory[0] = shield;
     component.dragState = { source: "inventory", slotIndex: 0, item: shield };
     component.dragGhostSlotIndex = 0;
@@ -19289,7 +19292,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     jasmine.clock().install();
     try {
       component.inventoryOpen = true;
-      component.stash = Array.from({ length: 48 }, () => null);
+      component.stash = Array.from({ length: component.stashSlotCount }, () => null);
       component.stash[0] = {
         id: "armed-ring", name: "Ring of the Artisan", baseName: "Ring of the Artisan",
         rarity: "normal", slot: "ring", equipmentType: "ring", desc: "A ring.", stats: {},
@@ -19327,7 +19330,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.inventoryOpen = true;
       component.stashChestOpen = true;
       component.inventory = Array.from({ length: 40 }, () => null);
-      component.stash = Array.from({ length: 48 }, () => null);
+      component.stash = Array.from({ length: component.stashSlotCount }, () => null);
       component.stash[0] = {
         id: "mobile-stash-ring", name: "Ring of the Artisan", baseName: "Ring of the Artisan",
         rarity: "normal", slot: "ring", equipmentType: "ring", desc: "A ring.", stats: {},
@@ -19368,7 +19371,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.inventoryOpen = true;
       component.stashChestOpen = true;
       component.inventory = Array.from({ length: 40 }, () => null);
-      component.stash = Array.from({ length: 48 }, () => null);
+      component.stash = Array.from({ length: component.stashSlotCount }, () => null);
       component.stash[0] = {
         id: "mobile-stash-sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal",
         slot: "weapon", equipmentType: "weapon", desc: "A sword.", stats: {},
@@ -19404,7 +19407,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.inventoryOpen = true;
       component.stashChestOpen = true;
       component.inventory = Array.from({ length: 40 }, () => null);
-      component.stash = Array.from({ length: 48 }, () => null);
+      component.stash = Array.from({ length: component.stashSlotCount }, () => null);
       component.inventory[0] = {
         id: "mobile-pack-ring", name: "Ring of the Artisan", baseName: "Ring of the Artisan",
         rarity: "normal", slot: "ring", equipmentType: "ring", desc: "A ring.", stats: {},

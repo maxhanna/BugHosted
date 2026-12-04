@@ -1964,8 +1964,9 @@ const HEALER_INTERACT_REACH = 78;
 // a step off its waypoint pad where it paints none: the same spot for every
 // player, holding only that player's own pockets.
 const STASH_INTERACT_REACH = 78;
-const STASH_COLUMNS = 8;
-const STASH_ROWS = 6;
+/** The chest is the sheet's own painted grid: ten cells across, eleven down. */
+const STASH_COLUMNS = 10;
+const STASH_ROWS = 11;
 /** Every shop shelf is drawn as a pack: this many cells across. */
 const SHOP_STOCK_COLUMNS = 10;
 const SANCTUARY_STOCK_COLUMNS = 8;
