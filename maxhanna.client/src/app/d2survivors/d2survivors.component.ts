@@ -15175,8 +15175,8 @@ private applySharedGold(amount: number): void {
       this.floatingTexts.push({
         x: drop.x,
         y: drop.y - 24,
-        text: drop.item.name,
-        color: drop.item.rarity === "unique" ? "#f0cf70" : drop.item.rarity === "set" ? "#6fe08a" : drop.item.rarity === "rare" ? "#ffd27a" : drop.item.rarity === "magic" ? "#78bbff" : "#ded8cb",
+        text: this.itemDisplayName(drop.item),
+        color: drop.item.identified === false ? "#ded8cb" : drop.item.rarity === "unique" ? "#f0cf70" : drop.item.rarity === "set" ? "#6fe08a" : drop.item.rarity === "rare" ? "#ffd27a" : drop.item.rarity === "magic" ? "#78bbff" : "#ded8cb",
         life: 2.6,
       });
       this.persistRunProgress(true);
