@@ -24,6 +24,9 @@ import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
 import {
   CampaignAreaLink, CAMPAIGN_BOSS_AREAS, campaignInteractLinks, campaignLinks, campaignMainNext, campaignWalkBack, campaignWalkOn,
 } from "./d2-campaign-traversal";
+import {
+  CAMPAIGN_STREAM_CONTENT_DISTANCE, CAMPAIGN_STREAM_UNLOAD_DISTANCE, campaignAreaStreamAction,
+} from "./campaign-area-streaming";
 import { D2_LOADING_SCREEN } from "./d2-loading-screen.generated";
 import { AppComponent } from "../app.component";
 import { ChildComponent } from "../child.component";
@@ -40016,11 +40019,22 @@ private areaGuardPoint(): { x: number; y: number } {
    */
   private despawnDistantEnemies(): void {
     const limit = Math.max(MONSTER_AGGRO_RADIUS + 96, Math.min(this.arenaW, this.arenaH) * 0.7);
+    const current = this.currentWorldEntry()?.slug;
     for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.enemies[index];
-      if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy || enemy.seamArea
+      // The ground the hero now stands on is not streamed ground any more:
+      // its warband belongs to this area and is culled like the rest of it.
+      if (enemy.seamArea && current && enemy.seamArea === current) delete enemy.seamArea;
+      if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy
         || enemy.kind === "boss" || enemy.campaignBoss || enemy.miniBoss) continue;
-      if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) <= limit) continue;
+      const distance = Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY);
+      if (enemy.seamArea) {
+        // A warband posted for the ground past a seam leaves with the rest of
+        // that ground once the hero has walked well away from it.
+        if (distance > CAMPAIGN_STREAM_UNLOAD_DISTANCE) this.enemies.splice(index, 1);
+        continue;
+      }
+      if (distance <= limit) continue;
       this.enemies.splice(index, 1);
     }
   }
@@ -40085,7 +40099,9 @@ private resetAreaGarrison(): void {
     // A town is sanctuary: standing in it never posts a warband anywhere.
     if (this.campaignTownSafe()) return;
     for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
-      if (link) this.maintainSeamNeighbourGarrison(link);
+      if (!link) continue;
+      this.maintainSeamNeighbourGarrison(link);
+      this.maintainSeamNeighbourContents(link);
     }
   }
   private maintainSeamNeighbourGarrison(link: CampaignAreaLink): void {
@@ -40151,6 +40167,155 @@ private resetAreaGarrison(): void {
       standing += 1;
     }
   }
+  /** How far the hero stands from the mouth of the seam into that map. */
+  private campaignSeamDistance(entry: D2WorldEntry): number {
+    const mouth = this.campaignSeamEntryOf(entry);
+    if (!mouth) return Number.POSITIVE_INFINITY;
+    const hero = this.playerWorldPosition();
+    return Math.hypot(mouth.x - hero.x, mouth.y - hero.y);
+  }
+  /**
+   * The ground past a seam is populated before the hero walks it, so what
+   * stands on it is already there when he looks across: crates, loose finds,
+   * and the scroll that can open a way home are laid out on the far map's own
+   * floor while it is still ahead of him, and lifted with that ground once he
+   * has walked well past it.
+   */
+  private maintainSeamNeighbourContents(link: CampaignAreaLink): void {
+    const target = D2_WORLDS_BY_AREA[link.to];
+    const placed = target ? this.campaignWorldOffsets.get(target.slug) : undefined;
+    const walkable = target ? this.campaignWorlds.get(target.slug)?.layout?.walkable : undefined;
+    if (!target || !placed || !walkable) return;
+    const area = this.currentActDetails.areas?.find((entry) => entry.name === link.to);
+    // A town is sanctuary: its floor holds no crates and no loose loot.
+    if (area?.safe) return;
+    if (this.campaignSeamDistance(target) > CAMPAIGN_STREAM_CONTENT_DISTANCE) return;
+    const context = this.campaignWorldCollisionContext(target);
+    if (!context) return;
+    const slug = target.slug;
+    const spots: Array<{ x: number; y: number }> = [];
+    for (const chest of this.chests) {
+      if (chest.seamArea === slug) spots.push({ x: chest.x, y: chest.y });
+    }
+    let crates = spots.length;
+    while (crates < AREA_CHEST_MIN) {
+      const spot = this.seamContentSpot(target, walkable, placed, context, spots);
+      if (!spot) break;
+      spots.push(spot);
+      this.chests.push({
+        x: spot.x,
+        y: spot.y,
+        bob: 0,
+        open: false,
+        life: 0,
+        ...(Math.random() < CHEST_LOCKED_CHANCE ? { locked: true } : {}),
+        seamArea: slug,
+      });
+      crates += 1;
+    }
+    const laid = (list: ReadonlyArray<{ seamArea?: string }>): boolean =>
+      list.some((entry) => entry.seamArea === slug);
+    if (!laid(this.itemDrops)) {
+      const spot = this.seamContentSpot(target, walkable, placed, context, spots);
+      if (spot) {
+        spots.push(spot);
+        this.itemDrops.push({
+          x: spot.x,
+          y: spot.y,
+          item: this.createUtilityItem("key"),
+          bob: 0,
+          life: 60,
+          pickupDelay: 0.8,
+          notifiedFull: false,
+          seamArea: slug,
+        });
+      }
+    }
+    if (!laid(this.goldDrops)) {
+      const spot = this.seamContentSpot(target, walkable, placed, context, spots);
+      if (spot) {
+        spots.push(spot);
+        this.goldDrops.push({
+          x: spot.x,
+          y: spot.y,
+          amount: 35 + Math.floor(Math.random() * 45),
+          bob: 0,
+          life: 60,
+          pickupDelay: 0.8,
+          seamArea: slug,
+        });
+      }
+    }
+    if (!laid(this.townPortalScrolls)) {
+      const spot = this.seamContentSpot(target, walkable, placed, context, spots);
+      if (spot) {
+        this.townPortalScrolls.push({
+          x: spot.x,
+          y: spot.y,
+          bob: 0,
+          life: 60,
+          pickupDelay: 0.6,
+          seamArea: slug,
+        });
+      }
+    }
+  }
+  /** Clear ground on the map past a seam, in this window's own arena frame. */
+  private seamContentSpot(
+    target: D2WorldEntry,
+    walkable: { x: number; y: number; halfWidth: number; halfHeight: number },
+    placed: { x: number; y: number },
+    context: CampaignCollisionContext,
+    taken: ReadonlyArray<{ x: number; y: number }>,
+  ): { x: number; y: number } | null {
+    const step = this.seamGuardStep;
+    this.seamGuardStep += 1;
+    for (let attempt = 0; attempt < 24; attempt += 1) {
+      const spread = step + attempt;
+      const imageX = walkable.x - walkable.halfWidth * 0.86
+        + walkable.halfWidth * 1.72 * ((0.31 + spread * AREA_GUARD_STEP_X) % 1);
+      const imageY = walkable.y - walkable.halfHeight * 0.86
+        + walkable.halfHeight * 1.72 * ((0.67 + spread * AREA_GUARD_STEP_Y) % 1);
+      const world = this.campaignImagePointToWorldFor(target, imageX, imageY);
+      if (!world) continue;
+      if (this.outsideCampaignWorld(world.x, world.y)) continue;
+      if (this.nearCampaignSeamEntry(target, world.x, world.y)) continue;
+      const corridor = this.campaignWorldPointToImageFor(target, world.x - placed.x, world.y - placed.y);
+      if (corridor && this.campaignImageInSeamCorridor(target.slug, corridor.x, corridor.y)) continue;
+      const arena = this.worldToArenaPoint(world.x, world.y);
+      if (arena.x < 24 || arena.y < 24 || arena.x > this.arenaW - 24 || arena.y > this.arenaH - 24) continue;
+      if (Math.hypot(arena.x - this.playerX, arena.y - this.playerY) < Math.max(MONSTER_AGGRO_RADIUS + 96, 320)) continue;
+      if (taken.some((spot) => Math.hypot(spot.x - arena.x, spot.y - arena.y) < 96)) continue;
+      const screen = this.projectArenaPoint(arena.x, arena.y);
+      if (this.campaignBlockedSamples(context, screen.x, screen.y) > 0) continue;
+      return arena;
+    }
+    return null;
+  }
+  /**
+   * Ground the hero has walked away from gives up its loot: a streamed area
+   * that is no longer ahead of him (or behind him) is lifted whole, and the
+   * area he is standing on takes over its own contents.
+   */
+  private pruneSeamNeighbourContents(): void {
+    const current = this.currentWorldEntry()?.slug;
+    const keep = (entity: { seamArea?: string; x: number; y: number }): boolean => {
+      const slug = entity.seamArea;
+      if (!slug) return true;
+      if (current && slug === current) {
+        delete entity.seamArea;
+        return true;
+      }
+      const distance = Math.hypot(entity.x - this.playerX, entity.y - this.playerY);
+      return campaignAreaStreamAction(distance, true) !== "unload";
+    };
+    if (this.chests.some((chest) => chest.seamArea)) this.chests = this.chests.filter(keep);
+    if (this.itemDrops.some((drop) => drop.seamArea)) this.itemDrops = this.itemDrops.filter(keep);
+    if (this.goldDrops.some((drop) => drop.seamArea)) this.goldDrops = this.goldDrops.filter(keep);
+    if (this.townPortalScrolls.some((drop) => drop.seamArea)) {
+      this.townPortalScrolls = this.townPortalScrolls.filter(keep);
+    }
+  }
   /** True while a point stands on the placed floor of a map past a seam. */
   private onSeamNeighbourGround(x: number, y: number): boolean {
     const world = this.arenaToWorldPoint(x, y);
@@ -40186,6 +40351,9 @@ private resetAreaGarrison(): void {
   }
   spawnEnemies(dt: number): void {
     if (!this.coopIsHost && this.coopZone) return;
+    // Loot laid out for the ground past a seam leaves with the rest of that
+    // ground once the hero has walked on.
+    this.pruneSeamNeighbourContents();
     if (this.campaignTownSafe()) {
       // A town is sanctuary: nothing spawns on its floor, and the ground past
       // its gate is not posted from inside it either, so no monster ever
@@ -48920,6 +49088,8 @@ interface MaggotEgg {
 proxy: Enemy;
 }
 interface Chest {
+  /** The area past a seam this was laid out for, until that ground is under foot. */
+  seamArea?: string;
   x: number;
   y: number;
   bob: number;
@@ -49068,6 +49238,8 @@ interface CampaignDoorHit {
   label: string;
 }
 interface TownPortalScrollDrop {
+  /** The area past a seam this was laid out for, until that ground is under foot. */
+  seamArea?: string;
   x: number;
   y: number;
   /** Runs the flippy's drop frames once, then holds the resting cel. */
@@ -49076,6 +49248,8 @@ interface TownPortalScrollDrop {
   pickupDelay: number;
 }
 interface GoldDrop {
+  /** The area past a seam this was laid out for, until that ground is under foot. */
+  seamArea?: string;
   x: number;
   y: number;
   amount: number;
@@ -49085,6 +49259,8 @@ interface GoldDrop {
 coopId?: string;
 }
 interface ItemDrop {
+  /** The area past a seam this was laid out for, until that ground is under foot. */
+  seamArea?: string;
   x: number;
   y: number;
   item: D2InventoryItem;

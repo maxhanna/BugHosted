@@ -233,6 +233,11 @@ class WorldSpec:
     #: with it, and the water it leaves is impassable except where a bridge is
     #: painted over it.  ``None`` leaves an ordinary map alone.
     stream: tuple[int, int, int] | None = None
+    #: Keep the water art the preset authors in its wall layer even when the
+    #: stream above is painted into the ground.  The Rogue Encampment's river
+    #: bank is built from the preset's own water strips; dropping them leaves the
+    #: band bare and moves every strip packed after them in the wall atlas.
+    keep_water_walls: bool = False
     #: Build the mask out of the wall art instead of whole cells: every upper
     #: wall's drawn pixels inside its own cell, stamped from the sprites the wall
     #: atlas packs, with no share-of-the-cell threshold and no body margin (the
@@ -271,7 +276,8 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # trees and road inside the town map, and where its cells overlap the
     # town's edge column they replaced the town's own cells with its own.
     WorldSpec("Rogue Encampment", "a1-rogue-encampment", 1,
-              ("global/tiles/act1/town/towne1.ds1",), 1, 1, stream=(0, 32, 68)),
+              ("global/tiles/act1/town/towne1.ds1",), 1, 1, stream=(0, 32, 68),
+              keep_water_walls=True),
     # Blood Moor is the open ground outside the camp: mostly open wilderness
     # chunks with trails, a pond, boulder fields, ruined walls, the fallen camp
     # and lone trees on its rim.  No deep forest - that starts past the Cold
@@ -1877,7 +1883,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     ground.save(ASSET_ROOT / f"{spec.slug}-ground.png", optimize=True)
     # Walls first: a footprint area's mask is stamped out of the very atlas and
     # placements the client draws, so it cannot drift from the picture.
-    walls, layout = export_walls(scene, catalogue, palette, (0, 0), bool(spec.stream))
+    walls, layout = export_walls(scene, catalogue, palette, (0, 0),
+                                 bool(spec.stream) and not spec.keep_water_walls)
     if spec.wall_footprint:
         art = wall_footprint_collision(scene, catalogue, palette)
         collision = ImageChops.lighter(art, floor_void_mask(scene))

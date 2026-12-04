@@ -49,11 +49,6 @@ OBJECT_PALETTE_RELATIVE = Path("global/palette/units/pal.dat")
 TILE_WIDTH = 160
 TILE_HEIGHT = 80
 WALL_Y_OFFSET = 96
-# A roof is the cap of a hut, so its art is authored against the top of the
-# walls: the whole height of a wall above the floor line.  Drawn on the floor
-# line instead, a hut's thatch lands a wall's height too low and reads as a roof
-# lying beside its building rather than capping it.
-ROOF_Y_OFFSET = -WALL_Y_OFFSET
 ATLAS_COLUMNS = 4
 ATLAS_CELLS = ATLAS_COLUMNS * ATLAS_COLUMNS
 
@@ -428,13 +423,14 @@ def decode_block(data: bytes, block: Block, palette: list[tuple[int, int, int, i
 def tile_y_offset(tile: Tile) -> int:
     """How far above its cell a wall-layer tile is drawn.
 
-    Floors sit on the cell, upper walls and standalone objects hang a wall's
-    height below its top-left corner, and roofs cap the walls a wall's height
-    above it.
+    Floors and roofs sit on the cell; upper walls and standalone objects hang a
+    wall's height below its top-left corner.  A roof is authored against the
+    cell it caps, so lifting it a wall's height stands every hut's thatch a
+    strip above the walls it belongs to and the town's props read as displaced.
     """
-    if tile.orientation == 0:
+    if tile.orientation in (0, 15):
         return 0
-    return ROOF_Y_OFFSET if tile.orientation == 15 else WALL_Y_OFFSET
+    return WALL_Y_OFFSET
 
 
 def draw_tile(image: Image.Image, tile: Tile, x: int, y: int,

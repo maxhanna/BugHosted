@@ -15,6 +15,9 @@ import { D2_ITEM_ART, D2_SET_ITEMS, D2_UNIQUE_ITEMS } from "./d2-item-assets.gen
 import { d2BaseRequirements } from "./d2-base-requirements.generated";
 import { D2_WORLDS_BY_AREA } from "./d2-worlds.generated";
 import {
+  CAMPAIGN_STREAM_CONTENT_DISTANCE, CAMPAIGN_STREAM_UNLOAD_DISTANCE, campaignAreaStreamAction,
+} from "./campaign-area-streaming";
+import {
   CAMPAIGN_AREA_LINKS, CAMPAIGN_BOSS_AREAS, campaignActTransitionFrom, campaignInteractLinks,
   campaignLinkBetween, campaignMainNext, campaignWalkOn,
 } from "./d2-campaign-traversal";
@@ -37199,4 +37202,37 @@ describe("D2SurvivorsComponent town portal scroll pickups", () => {
     coop.collectGroundDrop(drop);
     expect(carried()).toEqual({ tomeScrolls: null, loose: 1 });
   });
+});
+
+describe("campaign area streaming", () => {
+  it("lays the ground past a seam out once the hero is near it",
+    () => {
+      expect(campaignAreaStreamAction(CAMPAIGN_STREAM_CONTENT_DISTANCE - 1, false)).toBe("load");
+      expect(campaignAreaStreamAction(0, false)).toBe("load");
+    });
+
+  it("leaves ground that is still far off alone",
+    () => {
+      expect(campaignAreaStreamAction(CAMPAIGN_STREAM_CONTENT_DISTANCE + 1, false)).toBe("keep");
+      expect(campaignAreaStreamAction(9000, false)).toBe("keep");
+    });
+
+  it("keeps laid-out ground across the whole band between the two distances",
+    () => {
+      expect(campaignAreaStreamAction(CAMPAIGN_STREAM_CONTENT_DISTANCE + 1, true)).toBe("keep");
+      expect(campaignAreaStreamAction(CAMPAIGN_STREAM_UNLOAD_DISTANCE, true)).toBe("keep");
+    });
+
+  it("lifts laid-out ground once the hero is well past it",
+    () => {
+      expect(campaignAreaStreamAction(CAMPAIGN_STREAM_UNLOAD_DISTANCE + 1, true)).toBe("unload");
+      expect(campaignAreaStreamAction(CAMPAIGN_STREAM_UNLOAD_DISTANCE + 1, false)).toBe("keep");
+    });
+
+  it("does not hold ground it cannot measure",
+    () => {
+      expect(campaignAreaStreamAction(null, true)).toBe("unload");
+      expect(campaignAreaStreamAction(Number.POSITIVE_INFINITY, true)).toBe("unload");
+      expect(campaignAreaStreamAction(null, false)).toBe("keep");
+    });
 });
