@@ -402,6 +402,78 @@ describe("Act I can be walked, area to area", () => {
     expect(problems).toEqual([]);
   }, 240000);
 
+  it("walks a seam back the way it came, not on to the next area", async () => {
+    const coop = component as any;
+    const problems: string[] = [];
+    let heroAt = { x: 0, y: 0 };
+    spyOn(coop, "playerWorldPosition").and.callFake(() => heroAt);
+    for (const leg of chain().slice(0, 3)) {
+      const from = D2_WORLDS_BY_AREA[leg.from];
+      const to = D2_WORLDS_BY_AREA[leg.to];
+      const onward = campaignWalkOn(leg.to);
+      const onwardEntry = onward ? D2_WORLDS_BY_AREA[onward.to] : undefined;
+      const assetsFrom = await loadAssets(from);
+      const assetsTo = await loadAssets(to);
+      coop.campaignWorlds.clear();
+      coop.campaignWorldOffsets.clear();
+      coop.campaignSeamGates.clear();
+      coop.campaignDoorPoints.clear();
+      coop.campaignDoorShares.clear();
+      coop.campaignReachableFloors.clear();
+      coop.campaignSeamCorridors.clear();
+      component.currentAreaIndex = areaIndexFor(component, leg.from);
+      coop.runActive = true;
+      coop.campaignVictory = false;
+      coop.actTransitionReady = false;
+      coop.campaignSeamEntry = null;
+      coop.campaignWorlds.set(from.slug, { ground: new Image(), collision: assetsFrom.collision, layout: assetsFrom.layout });
+      coop.campaignWorlds.set(to.slug, { ground: new Image(), collision: assetsTo.collision, layout: assetsTo.layout });
+      coop.placeCampaignSeams();
+      // He crossed: the far map is the one he now stands in, and the area past
+      // it is laid beside him as it would be by the time he walked back.
+      component.currentAreaIndex = areaIndexFor(component, leg.to);
+      if (onwardEntry) {
+        const onwardLayout = await fetchJson(onwardEntry.layout) as WalkAssets["layout"]
+          & { imageWidth?: number; imageHeight?: number };
+        const onwardWidth = onwardLayout.imageWidth ?? 1;
+        const onwardHeight = onwardLayout.imageHeight ?? 1;
+        coop.campaignWorlds.set(onwardEntry.slug, {
+          ground: new Image(),
+          layout: onwardLayout,
+          collision: { width: onwardWidth, height: onwardHeight, blocked: new Uint8Array(onwardWidth * onwardHeight) },
+        });
+        coop.placeCampaignSeams();
+      }
+      // The point he arrived at, in the world both maps are laid in: the mouth
+      // he left this map by is the ground the two maps share.
+      const gateFrom = coop.campaignSeamGates.get(from.slug) as { mouth: { x: number; y: number } } | undefined;
+      const mouth = gateFrom?.mouth;
+      const seamWorld = mouth ? coop.campaignImagePointToWorldFor(from, mouth.x, mouth.y) : null;
+      const walkableFrom = assetsFrom.layout.walkable;
+      const backCentre = coop.campaignImagePointToWorldFor(from, walkableFrom.x, walkableFrom.y) as { x: number; y: number } | null;
+      if (!mouth || !seamWorld || !backCentre) {
+        problems.push(`${leg.to}: no shared ground to step back over`);
+        assetsFrom.collision.blocked = new Uint8Array(0);
+        assetsTo.collision.blocked = new Uint8Array(0);
+        continue;
+      }
+      heroAt = seamWorld;
+      const toSeam = { x: seamWorld.x - backCentre.x, y: seamWorld.y - backCentre.y };
+      const length = Math.hypot(toSeam.x, toSeam.y) || 1;
+      coop.campaignSeamEntry = { x: toSeam.x / length, y: toSeam.y / length };
+      // The step he makes is back toward the ground he came from.
+      const stepX = -toSeam.x / length;
+      const stepY = -toSeam.y / length;
+      const resolved = coop.campaignWalkLegFor(stepX, stepY) as { to: string } | undefined;
+      if (resolved?.to !== leg.from) {
+        problems.push(`${leg.to}: stepping back toward ${leg.from} resolves to ${resolved?.to ?? "nothing"}`);
+      }
+      assetsFrom.collision.blocked = new Uint8Array(0);
+      assetsTo.collision.blocked = new Uint8Array(0);
+    }
+    expect(problems).toEqual([]);
+  }, 240000);
+
   it("stands every Act I door on floor the hero can walk to", async () => {
     const coop = component as any;
     const areas = component.currentActDetails.areas ?? [];

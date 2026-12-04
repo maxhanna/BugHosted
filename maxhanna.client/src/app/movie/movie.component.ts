@@ -500,7 +500,7 @@ export class MovieComponent extends ChildComponent implements OnInit, OnDestroy,
       this.songs.unshift(tmpTodo);
       this.updateSongTypeArrays(tmpTodo);
       this.updatePaginatedSongs();
-      this.userEventService.insertUserEvent(this.parentRef?.user?.id ?? 0, 'MovieAdded', 'Added a movie!', tmpTodo.id);
+      this.userEventService.insertUserEvent(this.parentRef?.user?.id ?? 0, 'movie_added', 'Added a movie!', tmpTodo.id);
       this.titleInput.nativeElement.value = '';
       this.urlInput.nativeElement.value = '';
     }

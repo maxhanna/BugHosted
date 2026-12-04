@@ -253,7 +253,7 @@ export class UserEventsComponent extends ChildComponent implements OnInit, OnDes
         icon: navIcon("Wordler", "🧠"),
         description: "Wordler win",
         component: "Wordler",
-      }, 
+      },
       wordler_start: {
         icon: navIcon("Wordler", "🧠"),
         description: "Wordler started",
@@ -299,6 +299,11 @@ export class UserEventsComponent extends ChildComponent implements OnInit, OnDes
         icon: navIcon("Marbles", "🌀"),
         description: "Marbles event",
         component: "Marbles",
+      },
+      movie_added: {
+        icon: navIcon("Movie", "🎬"),
+        description: "Movie added",
+        component: "Movie",
       },
       save_note: {
         icon: navIcon("Notepad", "🗒️"),

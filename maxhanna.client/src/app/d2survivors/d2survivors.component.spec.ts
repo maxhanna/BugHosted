@@ -4583,13 +4583,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
     const moor = D2_WORLDS_BY_AREA["Blood Moor"];
     const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
-    // The seam is where the deck crosses the town's own rim, so the next area
-    // is laid against that edge instead of 820px inside the town's floor.
+    // The seam is the bridge's far end: the next area is laid on the far bank,
+    // so the town's water band and the whole span stay uncovered between them.
     const seam = coop.campaignBridgeSeamPoint(bridge);
-    expect(seam).toEqual(bridge.start);
+    expect(seam).toEqual(bridge.end);
     const shore = Math.abs(seam.x - townWalkable.x) / townWalkable.halfWidth
       + Math.abs(seam.y - townWalkable.y) / townWalkable.halfHeight;
-    expect(shore).toBeCloseTo(1, 2);
+    // Past the town's own rim: the water band separates the two floors.
+    expect(shore).toBeGreaterThan(1);
     // On the deck's line, not beside it: the seam's perpendicular distance to
     // the deck's span is nil, so the way on stays on the bridge.
     const spanX = bridge.end.x - bridge.start.x;
@@ -4618,17 +4619,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       const world = coop.campaignImagePointToWorldFor(moor, point.x, point.y);
       return coop.campaignWorldPointToImageFor(town, world.x + shift.x, world.y + shift.y);
     });
-    // The town's rim edge the deck leaves by: its east and south vertices.
-    const townEdge = [
-      { x: townWalkable.x + townWalkable.halfWidth, y: townWalkable.y },
-      { x: townWalkable.x, y: townWalkable.y + townWalkable.halfHeight },
-    ];
-    const edgeX = townEdge[1].x - townEdge[0].x;
-    const edgeY = townEdge[1].y - townEdge[0].y;
+    // Both ends of the moor's rim edge stand off the town's own floor: the
+    // town's water band between the rim and the bridge's far end stays open,
+    // and the bridge is the only way across it.
     for (const point of moorEdge) {
-      const offEdge = Math.abs((point.x - townEdge[0].x) * edgeY
-        - (point.y - townEdge[0].y) * edgeX) / Math.hypot(edgeX, edgeY);
-      expect(offEdge).toBeLessThan(20);
+      const share = Math.abs(point.x - townWalkable.x) / townWalkable.halfWidth
+        + Math.abs(point.y - townWalkable.y) / townWalkable.halfHeight;
+      expect(share).toBeGreaterThan(0.98);
     }
   });
 
@@ -4815,6 +4812,38 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.campaignWorldPendingCentre).toBeFalse();
     // The placed neighbour and its offset survive the crossing.
     expect(coop.campaignWorldOffsets.has("a1-blood-moor")).toBeTrue();
+  });
+
+  it("crosses the town's water only at the bridge's far end", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    component.runActive = true;
+    const coop = component as any;
+    const walkable = { x: 3880, y: 1896, halfWidth: 3880, halfHeight: 1960 };
+    coop.campaignWorlds.set("a1-rogue-encampment", {
+      ground: new Image(),
+      collision: { width: 1, height: 1, blocked: new Uint8Array(1) },
+      layout: { walkable, spawn: { x: 3880, y: 1896 }, instances: [] },
+    });
+    spyOn(coop, "campaignWorldWalkable").and.returnValue(walkable);
+    spyOn(coop, "campaignAreaDoorShare").and.returnValue(0.9);
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 0, y: 0 });
+    const cross = spyOn(coop, "crossCampaignSeam").and.returnValue(true);
+    const image = spyOn(coop, "campaignWorldPointToImage");
+    const setPoints = (here: { x: number; y: number }, ahead: { x: number; y: number }): void => {
+      const points = [here, ahead];
+      let call = 0;
+      image.and.callFake(() => points[Math.min(call++, 1)]);
+    };
+    // The hero stands on the town's own rim, stepping outward, nowhere near
+    // the bridge: the water between the rim and the moor has no walk on it.
+    setPoints({ x: 3880, y: 3800 }, { x: 3900, y: 3820 });
+    expect(coop.crossCampaignEdge(0.6, 0.8)).toBeFalse();
+    expect(cross).not.toHaveBeenCalled();
+    // On the deck's far end, stepping on across it.
+    setPoints({ x: 6396, y: 3176 }, { x: 6420, y: 3185 });
+    expect(coop.crossCampaignEdge(0.93, 0.36)).toBeTrue();
+    expect(cross).toHaveBeenCalled();
   });
 
   it("draws the town and the Blood Moor at their own world offsets in one pass", () => {
@@ -16999,8 +17028,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     (component as any).drawCampaignWorldGround(ctx, ground, 356);
 
+    // The picture is drawn from the baked copy at the size it is shown at, not
+    // from the 7520x4016 PNG: the PNG is decoded once and never again.
     expect(drawImage).toHaveBeenCalledTimes(1);
-    expect(drawImage.calls.argsFor(0)[0]).toBe(ground);
+    const source = drawImage.calls.argsFor(0)[0] as HTMLCanvasElement;
+    expect(source instanceof HTMLCanvasElement).toBeTrue();
+    expect(source.width).toBe(3760);
+    expect(source.height).toBe(2008);
     expect(drawImage.calls.argsFor(0)[3]).toBeGreaterThan(1000);
     expect((component as any).campaignWorlds.size).toBe(1);
   });
@@ -23068,6 +23102,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(refused.collected).toBeFalse();
     expect(component.floatingTexts.some((text) => text.text === "PACK FULL")).toBeTrue();
+  });
+
+  it("puts a potion picked up off the floor on the belt while it has room", () => {
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.beltSlots = component.beltSlots.map(() => ({ kind: null } as any));
+    spyOn(component as any, "persistRunProgress");
+    const drop = { x: 250, y: 250, life: 1, item: (component as any).createInventoryPotion("mana") } as any;
+
+    (component as any).collectGroundItem(drop);
+
+    // Room on the belt means the potion rides there, not in the pack.
+    expect(drop.life).toBe(0);
+    const belted = component.beltSlots.filter((slot) => slot.kind === "mana");
+    expect(belted).toHaveSize(1);
+    expect(component.inventory.filter(Boolean)).toHaveSize(0);
+
+    // A full belt sends it to the pack instead, as a dropped potion does.
+    component.beltSlots = component.beltSlots.map(() => ({ kind: "health" } as any));
+    const second = { x: 250, y: 250, life: 1, item: (component as any).createInventoryPotion("mana") } as any;
+
+    (component as any).collectGroundItem(second);
+
+    expect(second.life).toBe(0);
+    const packed = component.inventory.filter(Boolean) as any[];
+    expect(packed).toHaveSize(1);
+    expect(packed[0].potion).toBe("mana");
   });
 
   it("coalesces a potion pickup and drink into one upload", () => {

@@ -6714,6 +6714,21 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const image = this.campaignWorldPointToImage(hero.x, hero.y);
     const ahead = this.campaignWorldPointToImage(hero.x + dx, hero.y + dy);
     if (!walkable || !image || !ahead) return false;
+    // A bridge is the only way off this map: its water band is not floor, so
+    // the hero leaves over the deck's far end and nowhere along the rim. He
+    // walks the whole span before the next area begins on the far bank.
+    const entry = this.currentWorldEntry();
+    const bridge = entry ? this.campaignBridgeFor(entry, this.campaignWorlds.get(entry.slug)) : null;
+    if (bridge) {
+      const spanX = bridge.end.x - bridge.start.x;
+      const spanY = bridge.end.y - bridge.start.y;
+      const spanLengthSquared = spanX * spanX + spanY * spanY || 1;
+      const along = ((image.x - bridge.start.x) * spanX
+        + (image.y - bridge.start.y) * spanY) / spanLengthSquared;
+      const offDeck = Math.abs((image.x - bridge.start.x) * spanY
+        - (image.y - bridge.start.y) * spanX) / Math.sqrt(spanLengthSquared);
+      if (offDeck > 56 || along < 0.9) return false;
+    }
     const halfWidth = Math.max(1, walkable.halfWidth);
     const halfHeight = Math.max(1, walkable.halfHeight);
     const edge = Math.abs(image.x - walkable.x) / halfWidth
@@ -7056,6 +7071,20 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   private campaignWalkLegFor(stepX: number, stepY: number): CampaignAreaLink | undefined {
     const forward = this.campaignWalkSeamForward();
     const backward = this.campaignWalkSeamBack();
+    // The seam under his feet is the join he is crossing, and it names the two
+    // maps that meet there: read the leg off it instead of guessing. A bearing
+    // to a map's middle is no guide, since from one of these huge maps' far
+    // rims both the ground behind and the ground ahead can lie that way.
+    const pair = this.campaignSeamPairUnderFoot();
+    if (pair) {
+      const here = this.currentWorldEntry()?.slug;
+      const [first, second] = pair.split(">");
+      const partner = here === first ? second : here === second ? first : null;
+      for (const link of [forward, backward]) {
+        const far = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+        if (partner && far?.slug === partner) return link;
+      }
+    }
     const hero = this.playerWorldPosition();
     const bearing = (link: CampaignAreaLink | undefined): number | null => {
       const entry = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
@@ -7078,6 +7107,23 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const entry = this.campaignSeamEntry;
     const back = entry !== null && stepX * entry.x + stepY * entry.y < -0.5;
     return back ? backward : forward;
+  }
+  /**
+   * The walk seam the hero stands on, named by the two maps that meet there.
+   * The ramp laid across a seam belongs to exactly one pair of maps, so it is
+   * the join under his feet even from the far rim of a map, where bearings to
+   * map middles point both ways at once.
+   */
+  private campaignSeamPairUnderFoot(): string | null {
+    const entry = this.currentWorldEntry();
+    if (!entry) return null;
+    const hero = this.playerWorldPosition();
+    const image = this.campaignWorldPointToImage(hero.x, hero.y);
+    if (!image) return null;
+    for (const ramp of this.campaignSeamCorridors.get(entry.slug) ?? []) {
+      if (this.campaignInsideSeamCorridor(ramp.corridor, image.x, image.y)) return ramp.pair;
+    }
+    return null;
   }
   /** Maps that have to stay warm either side of this one. */
   private campaignSeamNeighbourSlugs(): string[] {
@@ -7313,13 +7359,15 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     return { x: worldX / length, y: worldY / length };
   }
   /**
-   * Where the bridge deck crosses this map's own rim: the shared edge the next
-   * area is laid against. The deck runs on past it, onto the next map's floor.
+   * The bridge's far end, where the next area begins. The deck leaves this
+   * map's rim, spans its water band, and lands on the far bank: the map past
+   * it is laid at that landing, so the water and the bridge stay uncovered
+   * between the two areas and the bridge is the only way across.
    */
   private campaignBridgeSeamPoint(bridge: {
-    start: { x: number; y: number };
+    end: { x: number; y: number };
   }): { x: number; y: number } {
-    return { x: bridge.start.x, y: bridge.start.y };
+    return { x: bridge.end.x, y: bridge.end.y };
   }
   /**
    * Puts the area walked on from this one where its own floor meets this
@@ -7347,8 +7395,8 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       this.ensureCampaignWorld(target);
       return;
     }
-    // The hero steps over this area's bridge from its walkable rim, so that
-    // rim is the seam the next map's entrance must come in at.
+    // The hero steps over this area's bridge and off its far end, so the next
+    // map is laid on the far bank: the water band stays open between them.
     this.campaignAreaDoorShare();
     const door = this.campaignDoorPoints.get(current.slug);
     const currentWalkable = this.campaignWorlds.get(current.slug)?.layout?.walkable;
@@ -7590,8 +7638,10 @@ private currentWorldEntry(): D2WorldEntry | undefined {
    * The maps an act's walk legs join are one field, so the maps around the
    * hero are fetched while he is still on this one: both sides of every seam
    * he can reach are baked ahead, and the crossing that follows is a step over
-   * ground already painted. Every walk leg of every act is paved this way, so
-   * an act can be walked end to end as one static field, without a load.
+   * ground already painted. Only a window around him is held, though: each
+   * map's pictures are several screens wide once decoded, and baking a whole
+   * act evicts the very bitmaps being drawn, so Chrome re-decodes them every
+   * few frames while the hero walks.
    */
   private prebakeCampaignWalkChain(): void {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
@@ -7601,9 +7651,10 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const current = this.currentWorldEntry();
     if (current) slugs.add(current.slug);
     const seen = new Set<string>([this.campaignPrebakeArea]);
-    // Every area of the act joined by walk legs is baked, so the whole act can
-    // be walked through, and the few nearest stay warm at the very least.
-    const cap = Math.max(CAMPAIGN_WALK_PREBAKE_MAPS, this.currentActDetails.areas?.length ?? 0);
+    // A window either side of the hero: enough that a seam is always painted
+    // before he reaches it, and small enough that the decoded maps stay in the
+    // image cache instead of being dropped and decoded again each frame.
+    const cap = CAMPAIGN_WALK_PREBAKE_MAPS;
     let frontier = [this.campaignPrebakeArea];
     while (frontier.length && seen.size < cap) {
       const next: string[] = [];
@@ -7625,7 +7676,13 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       slugs.add(entry.slug);
       entries.push(entry);
     }
+    // The placed set follows the same window: a seam laid long ago is not kept
+    // painted off-screen for the rest of the act.
+    for (const slug of [...this.campaignWorldOffsets.keys()]) {
+      if (!slugs.has(slug)) this.campaignWorldOffsets.delete(slug);
+    }
     this.campaignPrebakeSlugs = slugs;
+    this.releaseCampaignWorldsExcept(this.wantedWorldSlugs());
     for (const entry of entries) this.ensureCampaignWorld(entry);
   }
   private warmCampaignSeamForward(): void {
@@ -8214,6 +8271,17 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
       return false;
     }
     const targetEntry = D2_WORLDS_BY_AREA[walk.to];
+    // The area past a bridge opens at that bridge's far end only: the far
+    // bank is the one piece of its ground that meets this map, so a step in
+    // anywhere else along the water would be a step into the water.
+    const targetBridge = targetEntry
+      ? this.campaignBridgeFor(targetEntry, this.campaignWorlds.get(targetEntry.slug))
+      : null;
+    if (targetBridge) {
+      const mouth = this.campaignSeamEntryOf(targetEntry);
+      const hero = this.playerWorldPosition();
+      if (!mouth || Math.hypot(mouth.x - hero.x, mouth.y - hero.y) > 120) return false;
+    }
     // The map may have finished loading after the last frame's seam pass. Lay
     // it down now so a step onto the bridge is recognized as shared ground,
     // before the transition decides whether to recentre the hero.
@@ -8349,6 +8417,7 @@ private releaseCampaignWorldsExcept(slug?: string | readonly string[]): void {
     }
   }
 private disposeCampaignWorldAssets(assets: CampaignWorldAssets): void {
+    assets.groundCanvas = undefined;
     this.releaseWorldImage(assets.ground);
     if (assets.walls) this.releaseWorldImage(assets.walls);
     assets.layout = undefined;
@@ -8432,8 +8501,89 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
       geometry.top + (corners[0].y - sideY) * geometry.scale);
     ctx.closePath();
     ctx.clip();
-    ctx.drawImage(image, geometry.left, geometry.top, geometry.width, geometry.height);
+    const baked = this.campaignGroundSource(slug, image, geometry);
+    this.drawCampaignWorldGroundPatch(
+      ctx, baked.source, baked.width, baked.height, geometry,
+    );
     ctx.restore();
+  }
+  /**
+   * The pixels a map's picture is drawn from: a canvas cut once at the size it
+   * is shown at. The PNGs are thousands of pixels across (a 8640x4576 moor is
+   * 158MB decoded, and one is more than Chrome's image cache will hold), so
+   * drawing the PNG itself every frame re-decodes it again and again while the
+   * hero walks. The canvas needs no decode, and is exactly the resolution the
+   * picture is drawn at, so nothing is lost to the bake.
+   */
+  private campaignGroundSource(
+    slug: string | undefined,
+    image: HTMLImageElement,
+    geometry: { scale: number },
+  ): { source: CanvasImageSource; width: number; height: number } {
+    const plain = {
+      source: image as CanvasImageSource,
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+    };
+    const assets = slug ? this.campaignWorlds.get(slug) : undefined;
+    if (!assets || !image.naturalWidth || !image.naturalHeight) return plain;
+    const scale = geometry.scale;
+    if (!(scale > 0) || !Number.isFinite(scale)) return plain;
+    const width = Math.max(1, Math.round(image.naturalWidth * scale));
+    const height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const baked = assets.groundCanvas;
+    if (baked && baked.width === width && baked.height === height) {
+      return { source: baked, width, height };
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) return plain;
+    context.imageSmoothingEnabled = false;
+    context.drawImage(image, 0, 0, width, height);
+    assets.groundCanvas = canvas;
+    return { source: canvas, width, height };
+  }
+  /**
+   * A map's picture, painted only where it meets the canvas. The pictures are
+   * thousands of pixels across, several screens in every direction; handing
+   * the whole of each one to the rasteriser every frame is most of the cost of
+   * walking around.
+   */
+  private drawCampaignWorldGroundPatch(
+    ctx: CanvasRenderingContext2D,
+    source: CanvasImageSource,
+    sourceWidth: number,
+    sourceHeight: number,
+    geometry: { scale: number; width: number; height: number; left: number; top: number },
+  ): void {
+    // The canvas is the window the picture is seen through; without one (as in
+    // a bare drawing context) the whole picture is the window.
+    const canvasWidth = ctx.canvas?.width ?? geometry.left + geometry.width;
+    const canvasHeight = ctx.canvas?.height ?? geometry.top + geometry.height;
+    const left = Math.max(0, geometry.left);
+    const top = Math.max(0, geometry.top);
+    const right = Math.min(canvasWidth, geometry.left + geometry.width);
+    const bottom = Math.min(canvasHeight, geometry.top + geometry.height);
+    if (right <= left || bottom <= top) return;
+    const scale = geometry.scale || 1;
+    const sourceLeft = Math.max(0, Math.min(sourceWidth, (left - geometry.left) / scale));
+    const sourceTop = Math.max(0, Math.min(sourceHeight, (top - geometry.top) / scale));
+    const sourceRight = Math.max(0, Math.min(sourceWidth, (right - geometry.left) / scale));
+    const sourceBottom = Math.max(0, Math.min(sourceHeight, (bottom - geometry.top) / scale));
+    if (sourceRight <= sourceLeft || sourceBottom <= sourceTop) return;
+    ctx.drawImage(
+      source,
+      sourceLeft,
+      sourceTop,
+      sourceRight - sourceLeft,
+      sourceBottom - sourceTop,
+      left,
+      top,
+      right - left,
+      bottom - top,
+    );
   }
   private drawCampaignWorldGround(
     ctx: CanvasRenderingContext2D,
@@ -8463,7 +8613,10 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
       );
       ctx.clip();
     }
-    ctx.drawImage(image, geometry.left, geometry.top, geometry.width, geometry.height);
+    const baked = this.campaignGroundSource(slug, image, geometry);
+    this.drawCampaignWorldGroundPatch(
+      ctx, baked.source, baked.width, baked.height, geometry,
+    );
     ctx.restore();
     if (!rims) return;
     const layout = slug ? this.campaignWorlds.get(slug)?.layout : undefined;
@@ -8571,6 +8724,11 @@ private drawCampaignWorldRim(
       const layout = world.layout;
       if (!atlas?.complete || !atlas.naturalWidth || !layout) continue;
       const geometry = this.campaignWorldGeometry(tileWidth, layout.backdropWidth, layout.backdropHeight, slug);
+      // A map entirely out of view costs nothing: its sprites are not walked.
+      if (geometry.left + geometry.width < -margin || geometry.top + geometry.height < -margin
+        || geometry.left > canvas.width + margin || geometry.top > canvas.height + margin) {
+        continue;
+      }
       const { left, top, scale } = geometry;
       const insideHut = slug === current?.slug ? this.campaignWorldRoofedHut(layout, geometry) : null;
       const entry = this.campaignWorldEntryForSlug(slug);
@@ -14419,6 +14577,23 @@ private applySharedGold(amount: number): void {
     this.persistRunProgress(true);
   }
   private collectGroundItem(drop: ItemDrop): void {
+    // A potion lying on the floor is a potion however it got there, so it goes
+    // where a potion drop goes: onto the belt while the belt has room, and only
+    // into the pack once the belt is full.
+    const potion = drop.item.potion;
+    if (potion && this.fillBeltPotion(potion)) {
+      drop.life = 0;
+      if (!this.coopIsHost && this.coopZone) this.coopService.lootTaken(this.coopZone, drop.item.id);
+      this.floatingTexts.push({
+        x: drop.x,
+        y: drop.y - 24,
+        text: drop.item.name,
+        color: drop.item.rarity === "unique" ? "#f0cf70" : drop.item.rarity === "set" ? "#6fe08a" : drop.item.rarity === "rare" ? "#ffd27a" : drop.item.rarity === "magic" ? "#78bbff" : "#ded8cb",
+        life: 2.6,
+      });
+      this.persistRunProgress(true);
+      return;
+    }
     if (!this.addInventoryItem(drop.item)) {
       // The drop stays on the floor and the hero barks the class's own refusal,
       // the same line a potion gets when there is nothing for it to heal.
@@ -47167,6 +47342,8 @@ interface MephistoBlizzardEffect {
 }
 interface CampaignWorldAssets {
   ground: HTMLImageElement;
+  /** The ground picture, already scaled to the size it is drawn at. */
+  groundCanvas?: HTMLCanvasElement;
   walls?: HTMLImageElement;
   layout?: TristramWallLayout;
   collision?: { width: number; height: number; blocked: Uint8Array; blocksSight?: boolean };
