@@ -160,7 +160,7 @@ export const D2_SKILL_LORE: Readonly<Record<string, string>> = {
   "Meditation": "With the observance of this aura, the Paladin supplicates himself to the Light with silent utterances of prayers. It is in these times of silent worship that the Paladin is rejuvenated in spirit.",
   "Meteor": "Reaching out to the heavens, the Sorceress calls down a falling star to strike her adversaries. This is one of the strongest of her spells, capable of reducing large areas to cinders. During the Vactayan uprising, a Sorceress by the name of Hepsheeba took pity on the plight of the revolutionaries, and joined their cause. During the final battle of the conflict she cast this spell to great effect, single-handedly destroying the entirety of Lord Bareen's troops and delivering the Vactayans from his tyranny.",
   "Miasma Bolt": "Fires a bolt of darkness that releases a cloud of entropy",
-  "Miasma Chains": "Summon shadowy chains that emit a suffocating miasma between you and the target",
+  "Miasma Chain": "Summon shadowy chains that emit a suffocating miasma between you and the target",
   "Might": "Caught up in the fervor of battle, the Paladin calls upon the power of righteousness and the strength of justice to add force to the attacks of his party. What would be glancing blows now strike their mark, and otherwise deflected strikes rend through armor to bite flesh.",
   "Mind Blast": "Focusing her anima, an Assassin using this potent ability can crush the will of a group of enemies, stunning them and confusing the feebleminded into attacking their comrades.",
   "Mirrored Blades": "Attack with mirror duplicates of your weapon",

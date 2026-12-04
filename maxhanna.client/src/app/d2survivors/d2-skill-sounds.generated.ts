@@ -74,6 +74,7 @@ export const SKILL_SOUNDS: Readonly<Record<string, Readonly<Record<string, reado
     "Whirlwind": ["assets/d2survivors/audio/skills/barbarian/whirlwind1.ogg"],
     "Berserk": ["assets/d2survivors/audio/skills/barbarian/grunt201.ogg", "assets/d2survivors/audio/skills/barbarian/grunt202.ogg", "assets/d2survivors/audio/skills/barbarian/grunt203.ogg"],
     "Find Item": ["assets/d2survivors/audio/skills/barbarian/findheart1.ogg", "assets/d2survivors/audio/skills/barbarian/findheart2.ogg", "assets/d2survivors/audio/skills/barbarian/findheart3.ogg"],
+    "Find Potion": ["assets/d2survivors/audio/skills/barbarian/findheart1.ogg", "assets/d2survivors/audio/skills/barbarian/findheart2.ogg", "assets/d2survivors/audio/skills/barbarian/findheart3.ogg"],
   },
   "druid": {
     "Firestorm": ["assets/d2survivors/audio/skills/druid/firecastb.ogg"],

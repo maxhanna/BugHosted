@@ -287,23 +287,23 @@ const CAMPAIGN_SEAM_GATE_CLEARANCE = 13;
 /** How near the mouth the next map is fetched, so it is painted before it matters. */
 const CAMPAIGN_SEAM_WARM_RADIUS = 900;
 /**
- * A bridge deck lands centred on the next map's floor, down the deck's own
- * middle: the joining rim corner is set this far back from the deck's end
- * (map pixels), along the deck's own line, so the deck's centreline runs
- * through the rim corner and the deck lands on the bridge instead of in the
- * water beside it.
+ * A bridge deck lands centred on the next map's floor: the next map's rim
+ * edge middle is set this far back from the deck's end (map pixels), along
+ * the deck's own line, so the deck's centreline runs through that middle
+ * and the floor fans out on both sides of the way on instead of the map's
+ * corner being centred on the bridge.
  */
-const CAMPAIGN_BRIDGE_LANDING_DEPTH = 200;
+export const CAMPAIGN_BRIDGE_LANDING_DEPTH = 820;
 /**
  * The flat entry edge: the map past a bridge is painted only past a straight
  * line across the deck this far back from the deck's end (map pixels). The
- * rim corner behind the line is cut away, so the deck meets open floor along
- * a straight edge and the town's water band behind the line stays uncovered.
+ * rim behind the line is cut away, so the deck meets open floor along a
+ * straight edge and the town's water band behind the line stays uncovered.
  * The collision bake (tools/clip_moor_bridge_entry.py) blocks the same
  * half-plane, so the two agree.
  */
 const CAMPAIGN_BRIDGE_ENTRY_CUTBACK = 80;
-/** Wall instances are only skipped for the cut near a bridge rim corner. */
+/** Wall instances are only skipped for the cut near a bridge's entry rim. */
 const CAMPAIGN_BRIDGE_CUT_RADIUS = 1000;
 /**
  * A walk seam stays open ground this far either side of its middle line, so
@@ -943,7 +943,7 @@ const FIRE_DAMAGE_SKILLS = new Set([
   "Fire Bolt", "Fire Ball", "Fire Wall", "Fire Blast", "Inferno", "Blaze", "Wake of Fire",
   "Wake of Inferno", "Meteor", "Firestorm", "Fissure", "Molten Boulder", "Volcano", "Armageddon",
   "Immolation Arrow", "Fists of Fire", "Dragon Tail", "Fire Claws", "Holy Fire",
-  "Ring of Fire", "Flame Wave", "Apocalypse",
+  "Ring of Fire", "Flame Wave", "Apocalypse", "Sigil Death",
 ]);
 const LIGHTNING_DAMAGE_SKILLS = new Set([
   "Lightning", "Charged Bolt", "Chain Lightning", "Lightning Fury", "Lightning Strike", "Charged Strike",
@@ -956,7 +956,8 @@ const POISON_DAMAGE_SKILLS = new Set([
 const MAGIC_DAMAGE_SKILLS = new Set([
   "Teeth", "Bone Spear", "Bone Spirit", "Psychic Hammer", "Mind Blast", "Sanctuary", "Holy Bolt",
   "Eldritch Blast", "Death Mark", "Hex Bane", "Hex Purge", "Hex Siphon", "Sigil Lethargy",
-  "Sigil Rancor", "Sigil Death", "Mirrored Blades", "Blade Warp",
+  "Sigil Rancor", "Mirrored Blades", "Blade Warp",
+  "Miasma Bolt", "Miasma Chain", "Abyss",
 ]);
 const GAP_CLOSER_SKILLS = new Set(["Leap", "Leap Attack", "Charge", "Teleport", "Dragon Flight", "Whirlwind"]);
 const MELEE_DAMAGE_SKILLS = new Set([
@@ -1280,22 +1281,35 @@ const UNDEAD_SPECIES = new Set<EnemySpecies>([
   "radament",
 ]);
 const HOWL_RADIUS = 205;
-const HOWL_BASE_FEAR_SECONDS = 2.4;
-const HOWL_FEAR_SECONDS_PER_RANK = 0.2;
-const HOWL_MAX_FEAR_SECONDS = 6;
+/** Howl's printed table: the seconds the enemy runs at each rank. */
+const HOWL_FEAR_SECONDS_BY_RANK = [
+  3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 21, 22,
+];
+/** Howl's printed table: the yards the enemy retreats at each rank. */
+const HOWL_RETREAT_YARDS_BY_RANK = [
+  16, 19.3, 22.6, 26, 29.3, 32.6, 36, 39.3, 42.6, 46, 49.3, 52.6, 56, 59.3, 62.6, 66, 69.3, 72.6, 76, 79.3,
+];
 const WARCRY_SKILLS = new Set([
   "Howl", "Taunt", "Shout", "Battle Cry", "Battle Orders", "Battle Command", "War Cry",
 ]);
 const WARCRY_RING_SECONDS = 1.55;
 const WARCRY_RADIUS = 260;
 const WARCRY_SHORT_RADIUS = 128;
-const WARCRY_BUFF_BASE_SECONDS = 30;
+/**
+ * Shout, Battle Orders and Battle Command print three tables with their own
+ * starting duration: 20 seconds, 35 seconds and 15 seconds at rank 1.
+ */
+const WARCRY_BUFF_BASE_BY_SKILL: Record<string, number> = {
+  Shout: 20,
+  "Battle Orders": 35,
+  "Battle Command": 15,
+};
 const WARCRY_BUFF_SECONDS_PER_RANK = 10;
 const WARCRY_SYNERGY_SECONDS_PER_RANK = 5;
 const WARCRY_SYNERGY_PARTNERS: Record<string, string[]> = {
   Shout: ["Battle Orders", "Battle Command"],
   "Battle Orders": ["Shout", "Battle Command"],
-  "Battle Command": ["Shout", "Battle Orders", "Battle Command"],
+  "Battle Command": ["Shout", "Battle Orders"],
 };
 const WARCRY_DEFENSE_BASE_PERCENT = 100;
 const WARCRY_DEFENSE_PER_RANK = 10;
@@ -1305,18 +1319,59 @@ const WARCRY_LIFE_BASE_PERCENT = 35;
 const WARCRY_LIFE_PER_RANK = 3;
 const WARCRY_STUN_BASE_SECONDS = 1;
 const WARCRY_STUN_PER_RANK = 0.2;
-const WARCRY_DAMAGE_BASE = 25;
-const WARCRY_DAMAGE_PER_RANK = 6.8;
+/** War Cry's printed damage table: the pair every rank rolls between. */
+const WARCRY_DAMAGE_BY_RANK: ReadonlyArray<readonly [number, number]> = [
+  [20, 30], [26, 32], [32, 42], [38, 48], [44, 54], [50, 60], [56, 66], [62, 72], [69, 79], [76, 86],
+  [83, 93], [90, 100], [97, 107], [104, 114], [111, 121], [118, 128], [126, 136], [134, 144], [142, 152], [150, 160],
+];
 const WARCRY_DAMAGE_SYNERGY = 0.06;
 const GRIM_WARD_SECONDS = 40;
-const GRIM_WARD_BASE_RADIUS = 82;
-const GRIM_WARD_RADIUS_PER_RANK = 7;
+/** Grim Ward's printed radius, in yards: 2 at rank 1 and 14.6 at rank 20. */
+const GRIM_WARD_RADIUS_YARDS_BY_RANK = [
+  2, 2.6, 3.3, 4, 4.6, 5.3, 6, 6.6, 7.3, 8, 8.6, 9.3, 10, 10.6, 11.3, 12, 12.6, 13.3, 14, 14.6,
+];
 const GRIM_WARD_BASE_SLOW_PERCENT = 11;
 const GRIM_WARD_SLOW_PER_RANK_PERCENT = 2.8;
 const GRIM_WARD_MAX_SLOW_PERCENT = 66;
 const GRIM_WARD_DAMAGE_TAKEN = 1.2;
 const GRIM_WARD_FEAR_SECONDS = 1.5;
 const WARCRY_CORPSE_SECONDS = 12;
+/** Find Potion's printed table: the chance a corpse gives up a potion a rank. */
+const FIND_POTION_CHANCE_BY_RANK = [
+  15, 27, 36, 44, 50, 55, 59, 62, 66, 68, 71, 73, 75, 77, 78, 80, 81, 82, 83, 84,
+];
+/** Find Potion's printed mix: Healing 60%, Mana 30%, Rejuvenation 10%. */
+const FIND_POTION_HEALTH_SHARE = 0.6;
+const FIND_POTION_MANA_SHARE = 0.3;
+/** Find Item's printed table: the chance a corpse gives up an item a rank. */
+const FIND_ITEM_CHANCE_BY_RANK = [
+  13, 19, 24, 29, 32, 35, 37, 39, 41, 42, 44, 45, 46, 47, 47, 49, 49, 50, 50, 51,
+];
+/** Taunt's printed table: -% of the target's damage and attack rating a rank. */
+const TAUNT_BASE_PERCENT = 5;
+const TAUNT_PER_RANK_PERCENT = 2;
+/** The book prints no Taunt duration; ten seconds is this game's own hold. */
+const TAUNT_SECONDS = 10;
+/** Battle Cry's printed tables: duration, -% defense and -% damage a rank. */
+const BATTLE_CRY_BASE_DURATION_SECONDS = 12;
+const BATTLE_CRY_DURATION_PER_RANK = 2.4;
+const BATTLE_CRY_DEFENSE_BASE_PERCENT = 50;
+const BATTLE_CRY_DEFENSE_PER_RANK_PERCENT = 2;
+const BATTLE_CRY_DAMAGE_BASE_PERCENT = 25;
+const BATTLE_CRY_DAMAGE_PER_RANK_PERCENT = 1;
+/** One yard is twenty arena units, the scale the paladin auras also print. */
+const WARCRY_UNITS_PER_YARD = 20;
+/** Defense read as critical-strike weight, the same 2% a point as Inner Sight. */
+const WARCRY_DEFENSE_TO_CRIT = 0.02;
+/** Battle Cry's effect line frightens its targets: a short flinch, not Howl's run. */
+const BATTLE_CRY_FEAR_SECONDS = 1.5;
+/** The potions chests and monsters leave, before Find Potion's own cast. */
+const REJUVENATION_DROP_CHANCE = 0.015;
+const DOUBLE_POTION_DROP_CHANCE = 0.35;
+/** War Cry's printed mana table: 10 at rank 1, one point more a rank. */
+const WARCRY_MANA_BY_RANK = [
+  10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+];
 /**
  * The combat-skills guidebook, rank by rank. Damage and Attack Rating entries
  * are the book's per-rank tables: a base at rank 1 plus a per-rank step,
@@ -1414,12 +1469,25 @@ const WHIRLWIND_DASH_SPEED = PLAYER_BASE_MOVE_SPEED;
 const WHIRLWIND_DASH_SECONDS = 2.2;
 const MASTERY_DAMAGE_BASE_PERCENT = 28;
 const MASTERY_DAMAGE_PER_RANK_PERCENT = 5;
-const MASTERY_ATTACK_BASE_PERCENT = 40;
-const MASTERY_LONG_ATTACK_BASE_PERCENT = 44;
+/**
+ * The book prints two attack columns: swords, axes and maces run 28 to 180,
+ * and polearms, spears and throwing weapons 30 to 182; both climb eight a rank.
+ */
+const MASTERY_ATTACK_BASE_PERCENT = 28;
+const MASTERY_LONG_ATTACK_BASE_PERCENT = 30;
 const MASTERY_ATTACK_PER_RANK_PERCENT = 8;
 const MASTERY_CRIT_PERCENT_BY_RANK = [5, 9, 12, 15, 17, 19, 20, 21, 23, 23, 24, 25, 26, 26, 27, 28, 28, 28, 29, 29];
 const MASTERY_ATTACK_RATING_TO_CRIT = 0.05;
 const MASTERY_MAX_CRITICAL_PERCENT = 75;
+/**
+ * The barbarian's weapon attacks: a mastery's damage reaches every one.
+ * They are the tree's Combat Skills; Leap is a jump, not a swing of the weapon.
+ */
+const BARBARIAN_WEAPON_SKILLS = new Set(
+  (D2_CLASS_SKILL_TREES["barbarian"]?.sections.find((section) => section.name === "Combat Skills")?.skills ?? [])
+    .map((entry) => entry.name)
+    .filter((name) => name !== "Leap"),
+);
 const IRON_SKIN_BASE_PERCENT = 30;
 const IRON_SKIN_PER_RANK_PERCENT = 10;
 const INCREASED_STAMINA_BASE_PERCENT = 30;
@@ -1427,8 +1495,209 @@ const INCREASED_STAMINA_PER_RANK_PERCENT = 15;
 const INCREASED_STAMINA_LIFE_SHARE = 0.1;
 const INCREASED_SPEED_PERCENT_BY_RANK = [13, 18, 22, 25, 28, 30, 32, 33, 35, 36, 37, 38, 39, 40, 40, 41, 41, 42, 42, 43];
 const NATURAL_RESISTANCE_PERCENT_BY_RANK = [12, 21, 28, 35, 40, 44, 47, 49, 52, 54, 56, 58, 60, 61, 62, 64, 64, 65, 66, 67];
-const THROWING_MASTERY_PIERCE_BY_RANK = [8, 14, 19, 24, 27, 30, 32, 34, 36, 37, 39, 40, 41, 42, 42, 44, 44, 45, 45, 46];
-const TELEKINESIS_STUN_SECONDS = 1.2;
+// --- The Warlock's Demon tree: the book's ten per-rank tables -------------
+const DEMONIC_MASTERY_MAX_DEMONS_BY_RANK = [1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3];
+const DEMONIC_MASTERY_ATTACK_RATING_PER_RANK = 25;
+const DEMONIC_MASTERY_DAMAGE_PERCENT_PER_RANK = 10;
+const DEMONIC_MASTERY_SPEED_PERCENT_BY_RANK = [10, 14, 17, 19, 22, 23, 25, 26, 27, 28, 29, 29, 30, 31, 31, 32, 32, 32, 33, 33];
+const GOATMAN_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [253, 302], [276, 330], [299, 357], [322, 385], [345, 412], [368, 440], [391, 467], [414, 495],
+  [437, 522], [460, 550], [483, 577], [506, 605], [529, 632], [552, 660], [575, 687], [598, 715],
+  [621, 742], [644, 770], [667, 797], [690, 825],
+];
+const GOATMAN_ATTACK_SPEED_PERCENT_BY_RANK = [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 29, 29, 29, 29];
+const GOATMAN_ATTACK_RATING_BY_RANK = [40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560, 600, 640, 680, 720, 760, 800];
+const GOATMAN_LIFE_BY_RANK = [316, 412, 508, 605, 701, 797, 893, 990, 1086, 1182, 1278, 1375, 1471, 1567, 1663, 1760, 1856, 1952, 2048, 2145];
+const GOATMAN_DEFENSE_BY_RANK = [100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480];
+const GOATMAN_MANA_COST_BY_RANK = [15, 15.5, 16, 16.5, 17, 17.5, 18, 18.5, 19, 19.5, 20, 20.5, 21, 21.5, 22, 22.5, 23, 23.5, 24, 24.5];
+const GOATMAN_CRUSHING_BLOW_PERCENT = 5;
+const GOATMAN_DEATH_MARK_CRUSHING_BLOW_PER_RANK = 1;
+const BLOOD_OATH_LIFE_PERCENT_BY_RANK = [50, 85, 120, 155, 190, 225, 260, 295, 330, 365, 400, 435, 470, 505, 540, 575, 610, 645, 680, 715];
+const BLOOD_OATH_RESIST_PERCENT_BY_RANK = [14, 23, 30, 36, 41, 44, 47, 50, 53, 54, 56, 58, 60, 61, 62, 63, 64, 65, 66, 66];
+const BLOOD_OATH_DAMAGE_REDUCTION_PERCENT_BY_RANK = [2, 3, 4, 5, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 9, 9, 9, 10, 10, 10];
+const BLOOD_OATH_DAMAGE_TO_FOES_PERCENT_BY_RANK = [5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43];
+const DEATH_MARK_DAMAGE_PERCENT_BY_RANK = [5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 42];
+const DEATH_MARK_DEFENSE_BY_RANK = [50, 85, 120, 155, 190, 225, 260, 295, 330, 365, 400, 435, 470, 505, 540, 575, 610, 645, 680, 715];
+const DEATH_MARK_SECONDS_BY_RANK = [5, 5.5, 6, 6.5, 7, 7.6, 8.1, 8.6, 9.1, 9.6, 10.2, 10.7, 11.2, 11.7, 12.2, 12.8, 13.3, 13.8, 14.3, 14.8];
+const DEATH_MARK_MANA_COST_BY_RANK = [2.2, 2.5, 2.7, 3, 3.2, 3.5, 3.7, 4, 4.2, 4.5, 4.7, 5, 5.2, 5.5, 5.7, 6, 6.2, 6.5, 6.7, 7];
+const DEATH_MARK_CAST_DELAY_SECONDS = 0.8;
+const TAINTED_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [5, 7], [7, 10], [9, 13], [11, 16], [13, 19], [15, 22], [17, 25], [19, 28],
+  [23, 33], [27, 38], [31, 43], [35, 48], [39, 53], [43, 58], [47, 63], [51, 68],
+  [69, 88], [87, 108], [105, 128], [123, 148],
+];
+const TAINTED_RESIST_FIRE_PERCENT_BY_RANK = [23, 29, 34, 39, 42, 45, 47, 49, 51, 52, 54, 55, 56, 57, 57, 59, 59, 60, 60, 61];
+const TAINTED_LIFE_BY_RANK = [333, 435, 536, 638, 739, 841, 942, 1044, 1145, 1247, 1348, 1450, 1551, 1653, 1754, 1856, 1957, 2059, 2160, 2262];
+const TAINTED_DEFENSE_BY_RANK = [75, 95, 115, 135, 155, 175, 195, 215, 235, 255, 275, 295, 315, 335, 355, 375, 395, 415, 435, 455];
+const TAINTED_MANA_COST_BY_RANK = [25, 25.5, 26, 26.5, 27, 27.5, 28, 28.5, 29, 29.5, 30, 30.5, 31, 31.5, 32, 32.5, 33, 33.5, 34, 34.5];
+const TAINTED_BLOOD_BOIL_FIRE_SYNERGY = 0.3;
+const BLOOD_BOIL_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [10, 20], [18, 30], [26, 40], [34, 50], [42, 60], [50, 70], [58, 80], [66, 90],
+  [76, 102], [86, 114], [96, 126], [106, 138], [116, 150], [126, 162], [136, 174], [146, 186],
+  [158, 204], [170, 222], [182, 240], [194, 258],
+];
+const BLOOD_BOIL_RADIUS_YARDS_BY_RANK = [4, 4.3, 4.6, 5, 5.3, 5.6, 6, 6.3, 6.6, 7, 7.3, 7.6, 8, 8.3, 8.6, 9, 9.3, 9.6, 10, 10.3];
+const BLOOD_BOIL_LIFE_COST_PERCENT_BY_RANK = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5];
+// The book's mana row dips at rank 11 (5.2 after rank 10's 6); it is printed as-is.
+const BLOOD_BOIL_MANA_COST_BY_RANK = [3.7, 4, 4.2, 4.5, 4.7, 5, 5.2, 5.5, 5.7, 6, 5.2, 6.5, 6.7, 7, 7.2, 7.5, 7.7, 8, 8.2, 8.5];
+const BLOOD_BOIL_BLOOD_OATH_FIRE_SYNERGY = 0.2;
+const BLOOD_BOIL_ENGORGE_DAMAGE_SYNERGY = 0.2;
+const DEFILER_MAX_SOULS_BY_RANK = [2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5];
+const DEFILER_SHARED_DAMAGE_PERCENT_BY_RANK = [26, 31, 34, 37, 40, 42, 43, 45, 46, 47, 48, 49, 50, 50, 51, 52, 52, 53, 53, 53];
+const DEFILER_LIFE_BY_RANK = [345, 450, 555, 660, 765, 870, 975, 1080, 1185, 1290, 1395, 1500, 1605, 1710, 1815, 1920, 2025, 2130, 2235, 2340];
+const DEFILER_DEFENSE_BY_RANK = [125, 145, 165, 185, 205, 225, 245, 265, 285, 305, 325, 345, 365, 385, 405, 425, 445, 465, 485, 505];
+const DEFILER_MANA_COST_BY_RANK = [35, 35.5, 36, 36.5, 37, 37.5, 38, 38.5, 39, 39.5, 40, 40.5, 41, 41.5, 42, 42.5, 43, 43.5, 44, 44.5];
+const ENGORGE_ATTACK_SPEED_PERCENT_BY_RANK = [15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34];
+const ENGORGE_HEAL_PERCENT_BY_RANK = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49];
+const ENGORGE_LIFE_STEAL_PERCENT_BY_RANK = [15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43, 45, 47, 49, 51, 53];
+const ENGORGE_SECONDS_BY_RANK = [5, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35, 38, 41, 44, 47, 50, 53, 56, 59, 62];
+const ENGORGE_MANA_COST_BY_RANK = [3, 3.2, 3.5, 3.7, 4, 4.2, 4.5, 4.7, 5, 5.2, 5.5, 5.7, 6, 6.2, 6.5, 6.7, 7, 7.2, 7.5, 7.7];
+const ENGORGE_DEMON_DAMAGE_REDUCTION_PERCENT = 5;
+const ENGORGE_BLOOD_OATH_DEFENSE_PER_RANK = 25;
+const ENGORGE_BLOOD_OATH_REPLENISH_PER_RANK = 5;
+const CONSUME_MAX_LIFE_PERCENT_BY_RANK = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
+const CONSUME_SPEED_PERCENT_BY_RANK = [15, 19, 22, 25, 28, 29, 31, 32, 33, 34, 35, 36, 37, 37, 38, 38, 39, 39, 39, 40];
+const CONSUME_SECONDS_BY_RANK = [40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420];
+const CONSUME_MANA_COST_BY_RANK = [25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44];
+const BIND_DEMON_DAMAGE_PERCENT_BY_RANK = [75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 135, 140, 145, 150, 155, 160, 165, 170];
+const BIND_DEMON_FLAT_DAMAGE_BY_RANK = [7, 36, 65, 94, 123, 152, 181, 210, 239, 268, 297, 326, 355, 384, 413, 442, 471, 500, 529, 558];
+const BIND_DEMON_CHANCE_PERCENT_BY_RANK = [10, 12, 14, 16, 18, 19, 19, 20, 21, 21, 22, 23, 23, 23, 24, 24, 24, 25, 25, 25];
+const BIND_DEMON_MANA_COST_BY_RANK = [25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44];
+const BIND_DEMON_DEATH_MARK_CHANCE_PER_RANK = 1;
+const BIND_DEMON_INJURED_SHARE = 0.5;
+/** Crushing blow takes a quarter of a monster's life, an eighth of a boss's. */
+const DEMON_CRUSHING_BLOW_SHARE = 0.25;
+const DEMON_CRUSHING_BLOW_BOSS_SHARE = 0.125;
+const DEMON_RADIUS_PX_PER_YARD = 20;
+/** The five Demon-tree casts: they need a living demon, except Bind Demon. */
+const DEMON_CAST_SKILLS = new Set(["Death Mark", "Blood Boil", "Engorge", "Consume", "Bind Demon"]);
+// The Arts of Chaos: the warlock's page of shadow and fire, one row a level.
+const CHAOS_CAST_SKILLS = new Set([
+  "Miasma Bolt", "Ring of Fire", "Sigil Lethargy", "Sigil Rancor", "Miasma Chain",
+  "Flame Wave", "Sigil Death", "Apocalypse", "Abyss",
+]);
+const CHAOS_PX_PER_YARD = 20;
+const MIASMA_RADIUS_YARDS = 2;
+const MIASMA_SECONDS = 2;
+const MIASMA_TICK_INTERVAL = 0.5;
+const MIASMA_CHAIN_CAST_DELAY_SECONDS = 1.2;
+const RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT = 5;
+const RING_OF_FIRE_EXPANSION_YARDS_PER_SECOND = 8;
+const SIGIL_LETHARGY_MANA_COST = 4;
+const SIGIL_LETHARGY_ATTACK_SPEED_PERCENT = 50;
+const SIGIL_LETHARGY_SPEED_PERCENT = 50;
+const SIGIL_TICK_INTERVAL = 0.5;
+const SIGIL_RANCOR_MANA_COST = 12;
+const SIGIL_RANCOR_ENRAGE_PERCENT = 75;
+const SIGIL_RANCOR_STRIKE_INTERVAL = 1.6;
+const SIGIL_DEATH_EXECUTE_PERCENT = 13;
+const SIGIL_DEATH_EXPLOSION_PERCENT: readonly [number, number] = [70, 120];
+const APOCALYPSE_CAST_DELAY_SECONDS = 1.8;
+const CHAOS_FIELD_LIMIT = 40;
+const RING_OF_FIRE_PUSH_PX = 64;
+const MIASMA_CHAIN_LINK_PX = 40;
+const ABYSS_RADIUS_YARDS = 7;
+const ABYSS_SECONDS = 2;
+const ABYSS_CAST_DELAY_SECONDS = 2;
+
+const MIASMA_BOLT_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [1, 3], [2, 5], [3, 7], [4, 9], [5, 11], [6, 13], [7, 15], [8, 17], [10, 20], [12, 23],
+  [14, 26], [16, 29], [18, 32], [20, 35], [22, 38], [24, 41], [27, 44], [30, 47], [33, 50], [36, 53],
+];
+const MIASMA_BOLT_AVERAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [3, 5], [4, 7], [5, 9], [6, 11], [7, 13], [8, 15], [9, 17], [10, 19], [12, 22], [14, 25],
+  [16, 28], [18, 31], [20, 34], [22, 37], [24, 40], [26, 43], [29, 47], [32, 51], [35, 55], [38, 59],
+];
+const MIASMA_BOLT_MANA_BY_RANK = [2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5];
+const RING_OF_FIRE_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [6, 12], [12, 19], [18, 26], [24, 33], [30, 40], [36, 47], [42, 54], [48, 61], [56, 70], [64, 79],
+  [72, 88], [80, 97], [88, 106], [96, 115], [104, 124], [112, 133], [122, 145], [132, 157], [142, 169], [152, 181],
+];
+const RING_OF_FIRE_MANA_BY_RANK = [8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5, 17, 17.5];
+const SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK = [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39];
+const SIGIL_LETHARGY_DEFENSE_PERCENT_BY_RANK = [33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52];
+const SIGIL_SECONDS_BY_RANK = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
+const SIGIL_RADIUS_YARDS_BY_RANK = [4, 4, 4, 4, 4, 4, 4, 4, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 8];
+const SIGIL_RANCOR_DAMAGE_PERCENT_BY_RANK = [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 135, 140, 145];
+const SIGIL_RANCOR_ATTACK_SPEED_PERCENT_BY_RANK = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
+const MIASMA_CHAIN_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [6, 9], [8, 11], [10, 13], [12, 15], [14, 17], [16, 19], [18, 21], [20, 23], [23, 26], [26, 29],
+  [29, 32], [32, 35], [35, 38], [38, 41], [41, 44], [44, 47], [47, 50], [50, 53], [53, 56], [56, 59],
+];
+const MIASMA_CHAIN_AVERAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [5, 10], [9, 14], [13, 18], [17, 22], [21, 26], [25, 30], [29, 34], [33, 38], [41, 46], [49, 54],
+  [57, 62], [65, 70], [73, 78], [81, 86], [89, 94], [97, 102], [108, 113], [119, 124], [130, 135], [141, 146],
+];
+const MIASMA_CHAIN_MANA_BY_RANK = [4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14];
+const FLAME_WAVE_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [15, 20], [24, 31], [33, 42], [42, 53], [51, 64], [60, 75], [69, 86], [78, 97], [92, 113], [106, 129],
+  [120, 145], [134, 161], [148, 177], [162, 193], [176, 209], [190, 225], [210, 246], [230, 267], [250, 288], [270, 309],
+];
+const FLAME_WAVE_AVERAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [7, 10], [10, 14], [13, 18], [16, 22], [19, 26], [22, 30], [25, 34], [28, 38], [34, 46], [40, 54],
+  [46, 62], [52, 70], [58, 78], [64, 86], [70, 94], [76, 102], [85, 114], [94, 126], [103, 138], [112, 150],
+];
+const FLAME_WAVE_WIDTH_YARDS_BY_RANK = [9, 9, 11, 11, 11, 11, 11, 11, 11, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13];
+const FLAME_WAVE_MANA_BY_RANK = [7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5];
+const SIGIL_DEATH_MANA_BY_RANK = [10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5, 17, 17.5, 18, 18.5, 19, 19.5];
+const ENHANCED_ENTROPY_MIASMA_RADIUS_YARDS_BY_RANK = [2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
+const ENHANCED_ENTROPY_MIASMA_SECONDS_BY_RANK = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0];
+const ENHANCED_ENTROPY_ABYSS_RADIUS_YARDS_BY_RANK = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0];
+const APOCALYPSE_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [80, 100], [103, 125], [126, 150], [149, 175], [172, 200], [195, 225], [218, 250], [241, 275], [287, 325], [333, 375],
+  [379, 425], [425, 475], [471, 525], [517, 575], [563, 625], [609, 675], [678, 750], [747, 825], [816, 900], [885, 975],
+];
+const APOCALYPSE_RESIST_FIRE_PERCENT_BY_RANK = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
+const APOCALYPSE_RADIUS_YARDS_BY_RANK = [13, 13, 13, 13, 13, 13, 13, 13, 13, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 17];
+const APOCALYPSE_MANA_BY_RANK = [32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51];
+const ABYSS_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [20, 40], [23, 44], [26, 48], [29, 52], [32, 56], [35, 60], [38, 64], [41, 68], [47, 76], [53, 84],
+  [59, 92], [65, 100], [71, 108], [77, 116], [83, 124], [89, 132], [98, 144], [107, 156], [116, 168], [125, 180],
+];
+const ABYSS_AVERAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [41, 83], [47, 91], [54, 100], [60, 108], [66, 116], [72, 125], [79, 133], [85, 141], [97, 158], [110, 175],
+  [122, 191], [135, 208], [147, 225], [160, 241], [172, 258], [185, 275], [204, 300], [222, 325], [241, 350], [260, 375],
+];
+const ABYSS_MANA_BY_RANK = [23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42];
+/** One owner of the page's ten tables and their printed synergy rows. */
+interface ChaosSkillRules {
+  damage: readonly (readonly [number, number])[] | null;
+  average: readonly (readonly [number, number])[] | null;
+  damageSynergies: readonly (readonly [string, number])[];
+  averageSynergies: readonly (readonly [string, number])[];
+}
+const CHAOS_SKILL_RULES: Readonly<Record<string, ChaosSkillRules>> = {
+  "Miasma Bolt": {
+    damage: MIASMA_BOLT_DAMAGE_BY_RANK, average: MIASMA_BOLT_AVERAGE_BY_RANK,
+    damageSynergies: [["Miasma Chain", 0.1], ["Abyss", 0.1]],
+    averageSynergies: [["Miasma Chain", 0.2], ["Abyss", 0.2]],
+  },
+  "Miasma Chain": {
+    damage: MIASMA_CHAIN_DAMAGE_BY_RANK, average: MIASMA_CHAIN_AVERAGE_BY_RANK,
+    damageSynergies: [["Miasma Bolt", 0.1], ["Abyss", 0.1]],
+    averageSynergies: [["Miasma Bolt", 0.2], ["Abyss", 0.2]],
+  },
+  "Ring of Fire": {
+    damage: RING_OF_FIRE_DAMAGE_BY_RANK, average: null,
+    damageSynergies: [["Flame Wave", 0.1], ["Apocalypse", 0.1]],
+    averageSynergies: [],
+  },
+  "Flame Wave": {
+    damage: FLAME_WAVE_DAMAGE_BY_RANK, average: FLAME_WAVE_AVERAGE_BY_RANK,
+    damageSynergies: [["Ring of Fire", 0.15], ["Apocalypse", 0.15]],
+    averageSynergies: [["Ring of Fire", 0.1], ["Apocalypse", 0.1]],
+  },
+  "Apocalypse": {
+    damage: APOCALYPSE_DAMAGE_BY_RANK, average: null,
+    damageSynergies: [["Ring of Fire", 0.1], ["Flame Wave", 0.1]],
+    averageSynergies: [],
+  },
+  "Abyss": {
+    damage: ABYSS_DAMAGE_BY_RANK, average: ABYSS_AVERAGE_BY_RANK,
+    damageSynergies: [["Miasma Bolt", 0.1], ["Miasma Chain", 0.1]],
+    averageSynergies: [["Miasma Bolt", 0.1], ["Miasma Chain", 0.1]],
+  },
+};const TELEKINESIS_STUN_SECONDS = 1.2;
 const TELEKINESIS_PICKUP_MULTIPLIER = 1.4;
 const TELEPORT_ESCAPE_MIN_DISTANCE = 160;
 const TELEPORT_ESCAPE_MAX_DISTANCE = 280;
@@ -2768,7 +3037,7 @@ const MANA_COST_BY_SKILL: Record<string, number> = {
   "Bind Demon": 50, "Levitate": 0, "Cleave": 3, "Echoing Strike": 14, "Blade Warp": 15,
   "Psychic Ward": 20, "Eldritch Blast": 11, "Hex Bane": 12, "Hex Purge": 25, "Hex Siphon": 25,
   "Mirrored Blades": 10, "Sigil Lethargy": 4, "Ring of Fire": 16, "Miasma Bolt": 4,
-  "Sigil Rancor": 12, "Miasma Chains": 9, "Flame Wave": 14, "Sigil Death": 20,
+  "Sigil Rancor": 12, "Miasma Chain": 9, "Flame Wave": 14, "Sigil Death": 20,
   "Enhanced Entropy": 0, "Apocalypse": 32, "Abyss": 23,
   "Magic Arrow": 0, "Fire Arrow": 4, "Cold Arrow": 5, "Multiple Shot": 8,
   "Exploding Arrow": 8, "Ice Arrow": 9, "Guided Arrow": 11, "Strafe": 12,
@@ -2787,8 +3056,8 @@ const MANA_COST_BY_SKILL: Record<string, number> = {
   "Lightning Sentry": 9, "Wake of Inferno": 10, "Death Sentry": 10, "Blade Shield": 10,
   "Bash": 2, "Leap": 2, "Stun": 2, "Double Throw": 2,
   "Leap Attack": 9, "Concentrate": 2, "Frenzy": 3, "Berserk": 4,
-  "Howl": 5, "Taunt": 5, "Shout": 8, "Find Item": 10, "Battle Cry": 6,
-  "Battle Orders": 12, "Grim Ward": 10, "War Cry": 20, "Battle Command": 15,
+  "Howl": 4, "Find Potion": 2, "Taunt": 3, "Shout": 6, "Find Item": 7, "Battle Cry": 5,
+  "Battle Orders": 7, "Grim Ward": 4, "War Cry": 10, "Battle Command": 11,
   "Firestorm": 8, "Molten Boulder": 12, "Arctic Blast": 6, "Cyclone Armor": 10,
   "Fissure": 15, "Twister": 10, "Volcano": 20, "Tornado": 15,
   "Hurricane": 25, "Armageddon": 35,
@@ -3133,11 +3402,11 @@ const ENEMY_DETOUR_NEIGHBOURS: ReadonlyArray<readonly [number, number]> = [
 const WALL_SLIDE_DEGREES: ReadonlyArray<number> = [30, -30, 60, -60, 90, -90, 120, -120, 150, -150];
 /** Extra cost, in steps, for leaving a wall's side once a walker is already hugging it. */
 const WALL_SLIDE_SWITCH_COST = 0.75;
-const CAMPAIGN_COLLISION_PROBES: ReadonlyArray<readonly [number, number]> = [
+export const CAMPAIGN_COLLISION_PROBES: ReadonlyArray<readonly [number, number]> = [
   [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1],
   [0.707, 0.707], [-0.707, 0.707], [0.707, -0.707], [-0.707, -0.707],
 ];
-export const CAMPAIGN_BODY_OVERLAP_PROBES: ReadonlyArray<readonly [number, number]> = [
+const CAMPAIGN_BODY_OVERLAP_PROBES: ReadonlyArray<readonly [number, number]> = [
   [1, 0], [-1, 0], [0, 1], [0, -1],
 ];
 const ENEMY_SPECIES_BY_KIND: Record<EnemyKind, EnemySpecies[]> = {
@@ -3339,6 +3608,7 @@ const SUMMON_DAMAGE_TYPES: Partial<Record<string, SummonDamageType>> = {
   "Poison Creeper": "poison",
   "Carrion Vine": "poison",
   "Solar Creeper": "fire",
+  "Summon Tainted": "fire",
 };
 const SUPPORT_SPIRIT_SKILLS = new Set(["Oak Sage", "Heart of Wolverine", "Spirit of Barbs"]);
 const AUTO_SPIRIT_PRIORITY = ["Spirit of Barbs", "Heart of Wolverine", "Oak Sage"] as const;
@@ -3627,6 +3897,11 @@ private playerHorrorRemaining = 0;
   private playerBloodManaRemaining = 0;
   private playerDefenseCurseRemaining = 0;
   private playerDecrepifyRemaining = 0;
+  private playerConsumeRemaining = 0;
+  private playerConsumeMaxLifePercent = 0;
+  private playerConsumeSpeedPercent = 0;
+  private soulSharing = false;
+  private nextSoulLinkId = 1;
   private diabloThunderEffects: DiabloThunderEffect[] = [];
   private diabloFirestormEffects: DiabloFirestormEffect[] = [];
   private diabloFireNovaEffects: DiabloFireNovaEffect[] = [];
@@ -3805,6 +4080,7 @@ private playerHitRecoveryRemaining = 0;
   private readonly blazeFirePatches: BlazeFirePatch[] = [];
   private readonly firestormTrails: FirestormTrail[] = [];
   private readonly poisonClouds: PoisonCloud[] = [];
+  private readonly chaosFields: ChaosField[] = [];
   private loadedModelClass = "";
   private readonly enemySprites: Partial<Record<EnemySpecies, EnemySprite>> = {};
   private readonly animatedSkeletonSprite = new Image();
@@ -4390,27 +4666,12 @@ private classPreviewResizeObserver?: ResizeObserver;
     },
     {
       name: "Battle Orders",
-      desc: "you take 30% less damage and have 35% more life, renewed every 12s",
+      desc: `Increases Mana, Life and Stamina of party members: +${WARCRY_LIFE_BASE_PERCENT}% at rank 1, ${WARCRY_BUFF_BASE_BY_SKILL["Battle Orders"]}s, and +${WARCRY_SYNERGY_SECONDS_PER_RANK}s a rank of Shout and Battle Command.`,
     },
     {
       name: "Battle Command",
-      desc: "battle orders, and +1 to all your skills",
+      desc: `Temporarily increases the skills of party members by 1: ${WARCRY_BUFF_BASE_BY_SKILL["Battle Command"]}s at rank 1, and +${WARCRY_SYNERGY_SECONDS_PER_RANK}s a rank of Shout and Battle Orders.`,
     },
-    {
-      name: "Axe Mastery",
-      desc: "+12% physical damage and +10% chance of a critical strike; only applies while wielding an axe.",
-    },
-    {
-      name: "Throwing Mastery",
-      desc: "thrown axes deal 15% more damage and have +15% chance to fly on through",
-    },
-    { name: "Iron Skin", desc: "take 7% less damage" },
-    { name: "Increased Stamina", desc: "+20% maximum life" },
-    {
-      name: "Natural Resistance",
-      desc: "take 4% less damage; poison and chill wear off faster",
-    },
-    { name: "Increased Speed", desc: "+8% movement speed" },
     {
       name: "Zakarum's Hand",
       desc: "the Hammerdin: 4 blessed hammers at once, whirling faster and wider",
@@ -6037,7 +6298,14 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   /** The same walk, asked of a place in this area's own map pixels. */
   private campaignReachableImageAt(imageX: number, imageY: number): boolean {
-    const entry = this.currentWorldEntry();
+    return this.campaignReachableFor(this.currentWorldEntry(), imageX, imageY);
+  }
+  /** Whether one map's hero can walk from where he arrives to a place. */
+  private campaignReachableFor(
+    entry: D2WorldEntry | undefined,
+    imageX: number,
+    imageY: number,
+  ): boolean {
     const floor = entry ? this.campaignReachableFloors.get(entry.slug) : undefined;
     if (!floor) return false;
     const column = Math.round(imageX / floor.stride);
@@ -6189,10 +6457,19 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (!entry) return AREA_EDGE_DOOR_SHARE;
     const cached = this.campaignDoorShares.get(entry.slug);
     if (cached !== undefined) return cached;
+    this.campaignFloodFloor(entry);
+    return this.campaignDoorShares.get(entry.slug) ?? AREA_EDGE_DOOR_SHARE;
+  }
+  /**
+   * Floods one map's floor from where its hero arrives, a stride at a time,
+   * and caches the ground he can walk to, the deepest cell it reaches (where
+   * that map's way on stands) and the share his step crosses its rim at.
+   */
+  private campaignFloodFloor(entry: D2WorldEntry): CampaignReachableFloor | null {
     const assets = this.campaignWorlds.get(entry.slug);
     const mask = assets?.collision;
     const walkable = assets?.layout?.walkable;
-    if (!mask || !walkable) return AREA_EDGE_DOOR_SHARE;
+    if (!mask || !walkable) return null;
     const halfWidth = Math.max(1, walkable.halfWidth);
     const halfHeight = Math.max(1, walkable.halfHeight);
     const share = (x: number, y: number): number => Math.abs(x - walkable.x) / halfWidth
@@ -6230,7 +6507,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
           }
         }
       }
-      if (!found) return AREA_EDGE_DOOR_SHARE;
+      if (!found) return null;
     }
     const seen = new Uint8Array(columns * rows);
     const reached = new Uint8Array(columns * rows);
@@ -6260,14 +6537,14 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         queue.push(next);
       }
     }
-    if (!rim) return AREA_EDGE_DOOR_SHARE;
+    if (!rim) return null;
     this.campaignReachableFloors.set(entry.slug, { columns, rows, stride: step, reached });
     // The deepest reachable cell is where the way on stands: the far end of
     // the floor the hero can actually walk to.
     this.campaignDoorPoints.set(entry.slug, rimImage);
     const door = Math.min(1, Math.max(AREA_DOOR_MIN_SHARE, rim - AREA_EDGE_DOOR_SLACK));
     this.campaignDoorShares.set(entry.slug, door);
-    return door;
+    return this.campaignReachableFloors.get(entry.slug) ?? null;
   }
   private crossCampaignEdge(dx: number, dy: number): boolean {
     if (!dx && !dy) return false;
@@ -6880,9 +7157,9 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   }
   /**
    * The bridge deck ends inside the town's water band. The next map's rim
-   * corner is set back from the deck's end along the deck's own line, so the
-   * deck's centreline runs through the rim corner and the way on stays on
-   * the bridge instead of stepping into the water beside it.
+   * edge middle is set back from the deck's end along the deck's own line,
+   * so the deck's centreline runs through that middle and the way on lands
+   * on the floor centred on the bridge, not on the map's corner.
    */
   private campaignBridgeSeamPoint(bridge: {
     end: { x: number; y: number };
@@ -6895,8 +7172,8 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   }
   /**
    * The flat entry edge for the map walked to past a bridge: a straight line
-   * across the deck, just short of the deck's end. The rim corner set behind
-   * the line is cut away, so the deck meets the next map's floor along a
+   * across the deck, just short of the deck's end. The rim set behind the
+   * line is cut away, so the deck meets the next map's floor along a
    * straight edge with the town's water band behind the line uncovered. The
    * line is in world coordinates: the anchor the deck crosses, and the
    * along-deck direction that stays painted.
@@ -6909,33 +7186,42 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     dirX: number; dirY: number;
   } | null {
     for (const source of Object.values(D2_WORLDS_BY_AREA)) {
-      if (!this.campaignWorldOffsets.has(source.slug) || source.slug === target.slug) continue;
+      if (source.slug === target.slug) continue;
       const bridge = this.campaignBridgeFor(source, this.campaignWorlds.get(source.slug));
       if (!bridge) continue;
       const onward = campaignWalkOn(source.area);
       if (!onward || onward.to !== target.area) continue;
-      const anchor = this.campaignImagePointToWorldFor(
+      // The seam is cut as the area is laid, before the town past the bridge
+      // is put in the placed set: the town's own origin is where the anchor
+      // is measured from until it is, so the cut is still found then.
+      const anchor = this.campaignImagePointToWorldAt(
         source,
         bridge.end.x - bridge.direction.x * CAMPAIGN_BRIDGE_ENTRY_CUTBACK,
         bridge.end.y - bridge.direction.y * CAMPAIGN_BRIDGE_ENTRY_CUTBACK,
+        this.campaignWorldOffsets.get(source.slug) ?? { x: 0, y: 0 },
       );
       if (!anchor) continue;
       const direction = this.campaignImageDirectionToWorld(bridge.direction.x, bridge.direction.y);
       const walkable = this.campaignWorlds.get(target.slug)?.layout?.walkable;
       if (!walkable) continue;
-      // The joining corner sits back from the deck's end along the deck's own
-      // line, so the deck's tip in this map's frame is the corner plus the
-      // landing depth down that same line: the deck's end lands on the tip.
-      const cornerX = walkable.x - walkable.halfWidth * 0.995;
+      // The join sits at the middle of the rim edge facing back down the
+      // deck, not at the diamond's corner, so the area is centred on the
+      // bridge. The clip line crosses the deck at that middle, and the deck's
+      // tip in this map's frame is the middle plus the landing depth down
+      // the deck's own line: the deck's end lands on the tip.
+      const corner = this.campaignSeamEdgeImage(walkable, {
+        x: -bridge.direction.x,
+        y: -bridge.direction.y,
+      });
       return {
         anchorX: anchor.x,
         anchorY: anchor.y,
         dx: direction.x,
         dy: direction.y,
-        cornerX,
-        cornerY: walkable.y,
-        tipX: cornerX + bridge.direction.x * CAMPAIGN_BRIDGE_LANDING_DEPTH,
-        tipY: walkable.y + bridge.direction.y * CAMPAIGN_BRIDGE_LANDING_DEPTH,
+        cornerX: corner.x,
+        cornerY: corner.y,
+        tipX: corner.x + bridge.direction.x * CAMPAIGN_BRIDGE_LANDING_DEPTH,
+        tipY: corner.y + bridge.direction.y * CAMPAIGN_BRIDGE_LANDING_DEPTH,
         dirX: bridge.direction.x,
         dirY: bridge.direction.y,
       };
@@ -6970,9 +7256,11 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       return;
     }
     // The lane the hero steps in through is cut into this map's own rock, so
-    // the seam waits for that rock: a join finalised before the mask lands
-    // would leave him standing in a wall at the far end of the crossing.
-    if (!assets.collision) {
+    // the seam waits while that rock is still coming in: a join finalised
+    // before the mask lands would leave him standing in a wall at the far end
+    // of the crossing. A mask that never arrives is no reason to shut the
+    // area for good, so the seam is then laid as it always was.
+    if (!assets.collision && this.campaignWorldLoads.has(target.slug)) {
       this.ensureCampaignWorld(target);
       return;
     }
@@ -7003,8 +7291,10 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       exitImage = this.campaignSeamEdgeImage(currentWalkable, direction);
       // A map's floor does not always reach the rim edge the road runs to: the
       // gate map's timber stands well inside its diamond, and a rock lip holds
-      // the moor back. Cut the way on at the deepest ground the hero can walk
-      // to instead, rather than at a rim he can never touch.
+      // the moor back. The way on is not where the rim ends but where the
+      // floor the hero can walk to does: he crosses at his own outermost
+      // ground, and the next map is laid there under his feet, so the rim he
+      // cannot touch is never where he has to stand to leave.
       if (!this.campaignReachableImageAt(exitImage.x, exitImage.y)) {
         exitImage = { x: door.x, y: door.y };
       }
@@ -7012,13 +7302,19 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const exitWorld = exitImage ? this.campaignImagePointToWorldFor(current, exitImage.x, exitImage.y) : null;
     if (!exitImage || !exitWorld) return;
     const targetWalkable = assets.layout.walkable;
-    const inward = { x: -direction.x, y: -direction.y };
-    // A bridge seam crosses the water well past this map's floor edge, so it
-    // still joins at the next map's rim corner: packing its whole edge there
-    // would pull its ground and trees up over the town behind the bridge.
-    let entryImage = bridge
-      ? this.campaignSeamRimImage(targetWalkable, bridge.direction)
-      : this.campaignSeamEdgeImage(targetWalkable, inward);
+    // The area past a bridge is centred on the deck: the join is the middle
+    // of the rim edge facing back down it, so the ground fans out on both
+    // sides of the way on (and the deck's own line still runs within a few
+    // degrees of that middle). Joining at the diamond's corner instead
+    // centres the corner on the bridge, and the floor wedges behind it. The
+    // entry cut owns that middle, so it is read from the cut, not re-derived.
+    // A trail seam joins the middle of the edge that faces back at the area
+    // the hero came from — the side the walk on points to — so the two floors
+    // meet edge to edge instead of one being laid on top of the other.
+    const cut = bridge ? this.campaignBridgeEntryCut(target) : null;
+    let entryImage = cut
+      ? { x: cut.cornerX, y: cut.cornerY }
+      : this.campaignSeamEdgeImage(targetWalkable, direction);
     // A walled map holds the ground behind its rim solid, so the bearing the
     // road runs in on can be rock all the way through: a landing cut there is
     // a wall to stand in, not a way in. The seam then comes in at the nearest
@@ -7108,31 +7404,6 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       by: entryImage.y + uy * CAMPAIGN_SEAM_CORRIDOR_INWARD,
       halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
     });
-  }
-  /**
-   * The rim corner of a walkable diamond that faces back down a direction, in
-   * map pixels. A bridge seam is the one join that meets the next map at a
-   * corner: the deck crosses water past the floor's edge, so its far end is
-   * where the next map starts, not the floor's own rim middle.
-   */
-  private campaignSeamRimImage(
-    walkable: CampaignWorldDiamond,
-    direction: { x: number; y: number },
-  ): { x: number; y: number } {
-    let best = { x: walkable.x + walkable.halfWidth * 0.995, y: walkable.y };
-    let bestScore = Number.NEGATIVE_INFINITY;
-    for (const rim of [
-      { x: walkable.halfWidth * 0.995, y: 0 },
-      { x: -walkable.halfWidth * 0.995, y: 0 },
-      { x: 0, y: walkable.halfHeight * 0.995 },
-      { x: 0, y: -walkable.halfHeight * 0.995 },
-    ]) {
-      const score = -(rim.x * direction.x + rim.y * direction.y);
-      if (score <= bestScore) continue;
-      bestScore = score;
-      best = { x: walkable.x + rim.x, y: walkable.y + rim.y };
-    }
-    return best;
   }
   /**
    * The middle of the walkable diamond's edge facing a direction, in map
@@ -8216,8 +8487,8 @@ private drawCampaignWorldRim(
         // The rock lip at the bridge's far end is a wall instance; the far area
         // starts there, so it must not be painted across the way on.
         if (bridge && Math.hypot(instance.x + instance.w / 2 - bridge.end.x, instance.y + instance.h / 2 - bridge.end.y) <= 220) continue;
-        // The rim corner a bridge deck lands past is cut away into a flat
-        // entry edge, so no trunk or rock stands on the cut or the water it
+        // The rim a bridge deck lands on is cut away into a flat entry
+        // edge, so no trunk or rock stands on the cut or the water it
         // leaves uncovered. The deck's own span stays furnished.
         if (cut && entry
           && Math.hypot(instance.x + instance.w / 2 - cut.cornerX, instance.y + instance.h / 2 - cut.cornerY) < CAMPAIGN_BRIDGE_CUT_RADIUS) {
@@ -15532,11 +15803,11 @@ private isClawWeapon(item: any): boolean {
         return this.statTooltipLine(`Weapon mastery (${item.name})`, "No matching rank");
       }
       const damagePercent = this.masteryDamagePercentForRank(activeMastery.rank);
-      const critPercent = this.masteryCritPercentForRank(activeMastery.rank)
-        + this.masteryAttackPercentForRank(activeMastery.name, activeMastery.rank) * MASTERY_ATTACK_RATING_TO_CRIT;
+      const attackPercent = this.masteryAttackPercentForRank(activeMastery.name, activeMastery.rank);
+      const critPercent = this.masteryCritPercentForRank(activeMastery.rank);
       return this.statTooltipLine(
         `${activeMastery.name} rank ${activeMastery.rank} (${item.name})`,
-        `+${damagePercent}% damage, ${critPercent.toFixed(0)}% critical strike`,
+        `+${damagePercent}% damage, +${attackPercent}% attack rating, ${critPercent.toFixed(0)}% critical strike`,
       );
     });
   }
@@ -15987,7 +16258,411 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     return pair ? Math.round((pair[0] + pair[1]) * 5) / 10 : null;
   }
 
+  /** The Demon tree's tables hold one entry per skill level, like the rest. */
+  private demonTable(table: readonly number[], rank: number): number {
+    return table[this.warlockSkillRankStep(Math.max(1, rank))] ?? 0;
+  }
+  private demonPair(table: readonly (readonly [number, number])[], rank: number): readonly [number, number] {
+    return table[this.warlockSkillRankStep(Math.max(1, rank))] ?? [0, 0];
+  }
+  private demonRank(name: string): number {
+    return Math.max(0, this.skillLevels[name] ?? 0);
+  }
+  get demonicMasteryRank(): number {
+    return this.demonRank("Demonic Mastery");
+  }
+  get bloodOathRank(): number {
+    return this.demonRank("Blood Oath");
+  }
+  /** The book's Max Demons column: one at rank 1, three at rank 20. */
+  get demonicMasteryMaxDemons(): number {
+    // Demonic Mastery raises the host, it is not what lets it exist: even a
+    // warlock who has not learned it keeps the one the book prints at rank 1.
+    return Math.max(1, this.demonTable(DEMONIC_MASTERY_MAX_DEMONS_BY_RANK, this.demonicMasteryRank));
+  }
+  /** The demon gains +25 Attack Rating a rank of Demonic Mastery. */
+  get demonicMasteryAttackRatingPercent(): number {
+    return this.demonicMasteryRank * DEMONIC_MASTERY_ATTACK_RATING_PER_RANK;
+  }
+  /** The demon gains +10% damage a rank of Demonic Mastery. */
+  get demonicMasteryDamagePercent(): number {
+    return this.demonicMasteryRank * DEMONIC_MASTERY_DAMAGE_PERCENT_PER_RANK;
+  }
+  get demonicMasterySpeedPercent(): number {
+    const rank = this.demonicMasteryRank;
+    return rank <= 0 ? 0 : this.demonTable(DEMONIC_MASTERY_SPEED_PERCENT_BY_RANK, rank);
+  }
+  get bloodOathDemonLifePercent(): number {
+    const rank = this.bloodOathRank;
+    return rank <= 0 ? 0 : this.demonTable(BLOOD_OATH_LIFE_PERCENT_BY_RANK, rank);
+  }
+  get bloodOathDemonResistPercent(): number {
+    const rank = this.bloodOathRank;
+    return rank <= 0 ? 0 : this.demonTable(BLOOD_OATH_RESIST_PERCENT_BY_RANK, rank);
+  }
+  get bloodOathDemonDamageReductionPercent(): number {
+    const rank = this.bloodOathRank;
+    return rank <= 0 ? 0 : this.demonTable(BLOOD_OATH_DAMAGE_REDUCTION_PERCENT_BY_RANK, rank);
+  }
+  /** The bound demon deals the book's extra damage to its foes. */
+  get bloodOathDemonDamageToFoesPercent(): number {
+    const rank = this.bloodOathRank;
+    return rank <= 0 ? 0 : this.demonTable(BLOOD_OATH_DAMAGE_TO_FOES_PERCENT_BY_RANK, rank);
+  }
+  /** The Goatman prints +5% crushing blow; Death Mark adds +1% a rank. */
+  get goatmanCrushingBlowPercent(): number {
+    if ((this.skillLevels["Summon Goatman"] ?? 0) <= 0) return 0;
+    return GOATMAN_CRUSHING_BLOW_PERCENT
+      + this.demonRank("Death Mark") * GOATMAN_DEATH_MARK_CRUSHING_BLOW_PER_RANK;
+  }
+  /** The living demons: the Summon Goatman, Tainted and Defiler companions. */
+  private warlockDemonSummons(): Enemy[] {
+    return this.enemies.filter((enemy) => enemy.summonType === "warlock" && enemy.hp > 0);
+  }
+  /** The demon Engorge and Consume feed first: the one lowest on life. */
+  private woundedDemon(): Enemy | undefined {
+    return this.warlockDemonSummons()
+      .sort((a, b) => a.hp / this.effectiveSummonMaxHp(a) - b.hp / this.effectiveSummonMaxHp(b))[0];
+  }
+  private demonNearestEnemy(demon: Enemy): Enemy | undefined {
+    return this.enemies
+      .filter((enemy) => !enemy.summonType && enemy.hp > 0)
+      .sort((a, b) => Math.hypot(a.x - demon.x, a.y - demon.y) - Math.hypot(b.x - demon.x, b.y - demon.y))[0];
+  }
+  private demonSummonTableLife(skill: string): number {
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    if (skill === "Summon Goatman") return this.demonTable(GOATMAN_LIFE_BY_RANK, rank);
+    if (skill === "Summon Tainted") return this.demonTable(TAINTED_LIFE_BY_RANK, rank);
+    if (skill === "Summon Defiler") return this.demonTable(DEFILER_LIFE_BY_RANK, rank);
+    return 125;
+  }
+  /** The book's summon tables, then Demonic Mastery and Blood Oath. */
+  private demonSummonLife(skill: string): number {
+    return Math.round(this.demonSummonTableLife(skill) * (1 + this.bloodOathDemonLifePercent / 100));
+  }
+  private demonSummonDamage(skill: string): number {
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    const pair = skill === "Summon Goatman" ? this.demonPair(GOATMAN_DAMAGE_BY_RANK, rank)
+      : skill === "Summon Tainted" ? this.demonPair(TAINTED_DAMAGE_BY_RANK, rank) : null;
+    const base = pair ? (pair[0] + pair[1]) / 2 : 15;
+    const mastery = 1 + (this.demonicMasteryDamagePercent + this.bloodOathDemonDamageToFoesPercent) / 100;
+    const fire = skill === "Summon Tainted" ? 1 + this.demonRank("Blood Boil") * TAINTED_BLOOD_BOIL_FIRE_SYNERGY : 1;
+    return Math.round(base * mastery * fire);
+  }
+  /** Copies the book's per-rank table onto the freshly summoned demon. */
+  private applyDemonSummonStats(companion: Enemy, skill: string): void {
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    const steps = this.warlockSkillRankStep(rank);
+    companion.speed *= 1 + this.demonicMasterySpeedPercent / 100;
+    companion.summonResistPercent = Math.max(companion.summonResistPercent ?? 0, this.bloodOathDemonResistPercent);
+    companion.summonDamageReductionPercent = this.bloodOathDemonDamageReductionPercent;
+    if (skill === "Summon Goatman") {
+      companion.summonDefense = this.demonTable(GOATMAN_DEFENSE_BY_RANK, rank);
+      companion.summonAttackRatingPercent = Math.max(companion.summonAttackRatingPercent ?? 0,
+        this.demonTable(GOATMAN_ATTACK_RATING_BY_RANK, rank) + this.demonicMasteryAttackRatingPercent);
+      companion.summonAttackSpeedPercent = GOATMAN_ATTACK_SPEED_PERCENT_BY_RANK[steps];
+      companion.summonCrushingBlowPercent = this.goatmanCrushingBlowPercent;
+    } else if (skill === "Summon Tainted") {
+      companion.summonDefense = this.demonTable(TAINTED_DEFENSE_BY_RANK, rank);
+      companion.summonAttackRatingPercent = Math.max(companion.summonAttackRatingPercent ?? 0, this.demonicMasteryAttackRatingPercent);
+      companion.summonResistPercent = Math.max(companion.summonResistPercent ?? 0,
+        this.demonTable(TAINTED_RESIST_FIRE_PERCENT_BY_RANK, rank));
+    } else if (skill === "Summon Defiler") {
+      companion.summonDefense = this.demonTable(DEFILER_DEFENSE_BY_RANK, rank);
+      companion.summonAttackRatingPercent = Math.max(companion.summonAttackRatingPercent ?? 0, this.demonicMasteryAttackRatingPercent);
+      companion.summonMaxSouls = this.demonTable(DEFILER_MAX_SOULS_BY_RANK, rank);
+      companion.summonSharedDamagePercent = this.demonTable(DEFILER_SHARED_DAMAGE_PERCENT_BY_RANK, rank);
+      companion.soulLinkId = this.nextSoulLinkId++;
+    }
+    companion.maxHp = this.demonSummonLife(skill);
+    companion.hp = companion.maxHp;
+    companion.dmg = this.demonSummonDamage(skill);
+  }
+  /** The Defiler shares what one bound soul takes with the other bound souls. */
+  private shareSoulDamage(source: Enemy, dealt: number, damageType: EnemyDamageType = "magic"): number {
+    const percent = Math.max(0, Math.min(100, source.soulSharedPercent ?? 0));
+    if (!(percent > 0) || source.soulLinkId === undefined) return 0;
+    // The link belongs to one Defiler, and its id is the Defiler's own: a later
+    // Defiler that reuses the slot does not revive the dead one's link.
+    const defiler = this.enemies.some((enemy) => enemy.hp > 0 && enemy.summonType === "warlock"
+      && enemy.summonSkill === "Summon Defiler" && enemy.soulLinkId === source.soulLinkId);
+    if (!defiler) return 0;
+    const bound = this.enemies.filter((enemy) => enemy.hp > 0 && enemy !== source
+      && !enemy.summonType && enemy.soulLinkId === source.soulLinkId);
+    if (bound.length === 0) return 0;
+    // The share leaves the struck soul and is split evenly between the rest,
+    // so binding a pack spreads one blow over it without making new damage.
+    const shared = dealt * percent / 100;
+    this.soulSharing = true;
+    for (const enemy of bound) this.queueEnemyDamage(enemy, shared / bound.length, "#c66bd6", damageType);
+    this.soulSharing = false;
+    return percent / 100;
+  }
+  /** Death Mark cuts the marked monster's defense for the book's duration. */
+  private deathMarkDefenseCut(enemy: Enemy): number {
+    return (enemy.deathMarkRemaining ?? 0) > 0 ? Math.max(0, enemy.deathMarkDefense ?? 0) : 0;
+  }
+  /** The Demon tree's ten pages, line for line off the book's tables. */
+  /** The two printed passive rows every demon summon reads from. */
+  private demonSummonSynergyNote(): string {
+    return `Blood Oath adds +${this.bloodOathDemonLifePercent}% life; Demonic Mastery adds +${this.demonicMasteryDamagePercent}% damage`;
+  }
+  private demonSkillRankLines(skill: string, rank: number): string[] | null {
+    const level = Math.max(1, rank);
+    const use = (table: readonly number[]) => this.demonTable(table, level);
+    switch (skill) {
+      case "Demonic Mastery":
+        return [
+          `Max Demons: ${use(DEMONIC_MASTERY_MAX_DEMONS_BY_RANK)}`,
+          `Demons gain +${level * DEMONIC_MASTERY_ATTACK_RATING_PER_RANK} Attack Rating and +${level * DEMONIC_MASTERY_DAMAGE_PERCENT_PER_RANK}% damage`,
+          `+${use(DEMONIC_MASTERY_SPEED_PERCENT_BY_RANK)}% run and walk speed for the demons`,
+        ];
+      case "Summon Goatman": {
+        const pair = this.demonPair(GOATMAN_DAMAGE_BY_RANK, level);
+        return [
+          `Summons a Goatman: ${pair[0]}-${pair[1]} damage, ${use(GOATMAN_LIFE_BY_RANK)} life`,
+          `Defense ${use(GOATMAN_DEFENSE_BY_RANK)}, +${use(GOATMAN_ATTACK_SPEED_PERCENT_BY_RANK)}% attack speed`,
+          `+${use(GOATMAN_ATTACK_RATING_BY_RANK)} Attack Rating, ${this.goatmanCrushingBlowPercent}% chance of a crushing blow`,
+          this.demonSummonSynergyNote(),
+        ];
+      }
+      case "Blood Oath":
+        return [
+          `Demon life +${this.bloodOathDemonLifePercent}%`,
+          `Demon resistances +${this.bloodOathDemonResistPercent}%`,
+          `Physical damage to the demon reduced by ${this.bloodOathDemonDamageReductionPercent}%`,
+          `The demon deals +${this.bloodOathDemonDamageToFoesPercent}% damage to foes`,
+        ];
+      case "Death Mark":
+        return [
+          `Damage increased by ${use(DEATH_MARK_DAMAGE_PERCENT_BY_RANK)}%`,
+          `Magic damage increased by ${use(DEATH_MARK_DAMAGE_PERCENT_BY_RANK)}%`,
+          `Defense -${use(DEATH_MARK_DEFENSE_BY_RANK)}`,
+          `Lasts ${use(DEATH_MARK_SECONDS_BY_RANK)}s`,
+          `Casting delay: ${DEATH_MARK_CAST_DELAY_SECONDS} seconds`,
+        ];
+      case "Summon Tainted": {
+        const pair = this.demonPair(TAINTED_DAMAGE_BY_RANK, level);
+        return [
+          `Summons a Tainted: ${pair[0]}-${pair[1]} fire damage, ${use(TAINTED_LIFE_BY_RANK)} life`,
+          `Defense ${use(TAINTED_DEFENSE_BY_RANK)}, resist fire +${use(TAINTED_RESIST_FIRE_PERCENT_BY_RANK)}%`,
+          `Blood Boil adds +${this.demonRank("Blood Boil") * TAINTED_BLOOD_BOIL_FIRE_SYNERGY * 100}% fire damage`,
+          this.demonSummonSynergyNote(),
+        ];
+      }
+      case "Blood Boil": {
+        const pair = this.demonPair(BLOOD_BOIL_DAMAGE_BY_RANK, level);
+        return [
+          `${pair[0]}-${pair[1]} fire damage`,
+          `Radius ${this.demonTable(BLOOD_BOIL_RADIUS_YARDS_BY_RANK, level)} yards`,
+          `Costs the demon ${this.demonTable(BLOOD_BOIL_LIFE_COST_PERCENT_BY_RANK, level)}% of its life`,
+        ];
+      }
+      case "Summon Defiler": {
+        return [
+          `Summons a Defiler: ${use(DEFILER_LIFE_BY_RANK)} life, Defense ${use(DEFILER_DEFENSE_BY_RANK)}`,
+          `Binds ${use(DEFILER_MAX_SOULS_BY_RANK)} souls and shares ${use(DEFILER_SHARED_DAMAGE_PERCENT_BY_RANK)}% of the damage between them`,
+          this.demonSummonSynergyNote(),
+        ];
+      }
+      case "Engorge":
+        return [
+          `Heals the demon ${use(ENGORGE_HEAL_PERCENT_BY_RANK)}% of its life`,
+          `+${use(ENGORGE_ATTACK_SPEED_PERCENT_BY_RANK)}% attack speed and +${use(ENGORGE_LIFE_STEAL_PERCENT_BY_RANK)}% life steal`,
+          `Lasts ${use(ENGORGE_SECONDS_BY_RANK)}s, physical damage to the demon reduced by ${ENGORGE_DEMON_DAMAGE_REDUCTION_PERCENT}%`,
+          `While engorged, Blood Oath adds +${this.bloodOathRank * ENGORGE_BLOOD_OATH_DEFENSE_PER_RANK} Defense and +${this.bloodOathRank * ENGORGE_BLOOD_OATH_REPLENISH_PER_RANK} Replenish Life`,
+        ];
+      case "Consume":
+        return [
+          `Sacrifices the demon: +${use(CONSUME_MAX_LIFE_PERCENT_BY_RANK)}% maximum life`,
+          `+${use(CONSUME_SPEED_PERCENT_BY_RANK)}% run and walk speed for ${use(CONSUME_SECONDS_BY_RANK)}s`,
+        ];
+      case "Bind Demon":
+        return [
+          `Damage +${use(BIND_DEMON_DAMAGE_PERCENT_BY_RANK)}% and +${use(BIND_DEMON_FLAT_DAMAGE_BY_RANK)}`,
+          `Chance to bind an injured demon: ${use(BIND_DEMON_CHANCE_PERCENT_BY_RANK)}%`,
+          `Death Mark adds +${BIND_DEMON_DEATH_MARK_CHANCE_PER_RANK}% chance a rank`,
+        ];
+      default:
+        return null;
+    }
+  }
+  private chaosTable(table: readonly number[], rank: number): number {
+    return table[this.warlockSkillRankStep(Math.max(1, rank))] ?? 0;
+  }
+  private chaosPair(table: readonly (readonly [number, number])[], rank: number): readonly [number, number] {
+    return table[this.warlockSkillRankStep(Math.max(1, rank))] ?? [0, 0];
+  }
+  private chaosRank(name: string): number {
+    return Math.max(0, this.skillLevels[name] ?? 0);
+  }
+  /** The printed "+% a level" rows, multiplied together as one bonus. */
+  private chaosSynergyMultiplier(rows: readonly (readonly [string, number])[]): number {
+    return rows.reduce((multiplier, [name, share]) => multiplier * (1 + this.chaosRank(name) * share), 1);
+  }
+  private chaosDamageMultiplier(skill: string): number {
+    return this.chaosSynergyMultiplier(CHAOS_SKILL_RULES[skill]?.damageSynergies ?? []);
+  }
+  /** The printed "+% average a second" rows are kept apart from the damage. */
+  private chaosAverageMultiplier(skill: string): number {
+    return this.chaosSynergyMultiplier(CHAOS_SKILL_RULES[skill]?.averageSynergies ?? []);
+  }
+  private chaosDamageTable(skill: string): readonly (readonly [number, number])[] | null {
+    return CHAOS_SKILL_RULES[skill]?.damage ?? null;
+  }
+  private chaosAverageTable(skill: string): readonly (readonly [number, number])[] | null {
+    return CHAOS_SKILL_RULES[skill]?.average ?? null;
+  }
+  /** The mean of a printed row, scaled to one decimal. */
+  private chaosPairMean(pair: readonly [number, number], multiplier: number): number {
+    return Math.round((pair[0] + pair[1]) / 2 * multiplier * 10) / 10;
+  }
+  /** The mean of a printed damage row, scaled by the book's synergies. */
+  private chaosPairAverage(pair: readonly [number, number], skill: string): number {
+    return this.chaosPairMean(pair, this.chaosDamageMultiplier(skill));
+  }
+  /** The mean of a printed average-a-second row, with its own synergies. */
+  private chaosPairAveragePerSecond(pair: readonly [number, number], skill: string): number {
+    return this.chaosPairMean(pair, this.chaosAverageMultiplier(skill));
+  }
+  private chaosSkillDamage(skill: string): number | null {
+    const table = this.chaosDamageTable(skill);
+    if (!table) return null;
+    return this.chaosPairAverage(this.chaosPair(table, this.skillLevels[skill] ?? 1), skill);
+  }
+  private chaosSkillAverageDamage(skill: string): number | null {
+    const table = this.chaosAverageTable(skill);
+    if (!table) return null;
+    return this.chaosPairAveragePerSecond(this.chaosPair(table, this.skillLevels[skill] ?? 1), skill);
+  }
+  /** Enhanced Entropy's printed rows raise the miasma and the Abyss. */
+  private miasmaRadiusYards(): number {
+    const rank = this.chaosRank("Enhanced Entropy");
+    return rank <= 0 ? MIASMA_RADIUS_YARDS
+      : this.chaosTable(ENHANCED_ENTROPY_MIASMA_RADIUS_YARDS_BY_RANK, rank);
+  }
+  private miasmaSeconds(): number {
+    const rank = this.chaosRank("Enhanced Entropy");
+    return MIASMA_SECONDS + (rank <= 0 ? 0 : this.chaosTable(ENHANCED_ENTROPY_MIASMA_SECONDS_BY_RANK, rank));
+  }
+  private abyssRadiusYards(): number {
+    const rank = this.chaosRank("Enhanced Entropy");
+    return ABYSS_RADIUS_YARDS + (rank <= 0 ? 0 : this.chaosTable(ENHANCED_ENTROPY_ABYSS_RADIUS_YARDS_BY_RANK, rank));
+  }
+  /** The Arts of Chaos' printed mana rows, rank by rank. */
+  private chaosSkillManaCost(skill: string, rank: number): number | null {
+    const level = Math.max(1, rank);
+    switch (skill) {
+      case "Miasma Bolt": return this.chaosTable(MIASMA_BOLT_MANA_BY_RANK, level);
+      case "Ring of Fire": return this.chaosTable(RING_OF_FIRE_MANA_BY_RANK, level);
+      case "Sigil Lethargy": return SIGIL_LETHARGY_MANA_COST;
+      case "Sigil Rancor": return SIGIL_RANCOR_MANA_COST;
+      case "Miasma Chain": return this.chaosTable(MIASMA_CHAIN_MANA_BY_RANK, level);
+      case "Flame Wave": return this.chaosTable(FLAME_WAVE_MANA_BY_RANK, level);
+      case "Sigil Death": return this.chaosTable(SIGIL_DEATH_MANA_BY_RANK, level);
+      case "Enhanced Entropy": return 0;
+      case "Apocalypse": return this.chaosTable(APOCALYPSE_MANA_BY_RANK, level);
+      case "Abyss": return this.chaosTable(ABYSS_MANA_BY_RANK, level);
+      default: return null;
+    }
+  }
+  /** The Arts of Chaos' printed rows, one case a skill. */
+  private chaosSkillRankLines(skill: string, rank: number): string[] | null {
+    const level = Math.max(1, rank);
+    const use = (table: readonly number[]) => this.chaosTable(table, level);
+    const pair = (table: readonly (readonly [number, number])[]) => this.chaosPair(table, level);
+    switch (skill) {
+      case "Miasma Bolt": {
+        const damage = pair(MIASMA_BOLT_DAMAGE_BY_RANK);
+        const average = pair(MIASMA_BOLT_AVERAGE_BY_RANK);
+        return [
+          `${damage[0]}-${damage[1]} magic damage`,
+          `${average[0]}-${average[1]} average magic damage a second`,
+          `Miasma radius ${MIASMA_RADIUS_YARDS} yards, lasts ${MIASMA_SECONDS}s`,
+          `Enhanced Entropy adds radius and duration`,
+        ];
+      }
+      case "Ring of Fire": {
+        const damage = pair(RING_OF_FIRE_DAMAGE_BY_RANK);
+        return [
+          `${damage[0]}-${damage[1]} fire damage`,
+          `+${RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT}% fire damage a yard`,
+          `Expands in all directions, pushing enemies away`,
+        ];
+      }
+      case "Sigil Lethargy":
+        return [
+          `Damage taken +${use(SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK)}%`,
+          `Enemy defense -${use(SIGIL_LETHARGY_DEFENSE_PERCENT_BY_RANK)}%`,
+          `Attack speed -${SIGIL_LETHARGY_ATTACK_SPEED_PERCENT}%, run and walk speed -${SIGIL_LETHARGY_SPEED_PERCENT}%`,
+          `Radius ${use(SIGIL_RADIUS_YARDS_BY_RANK)} yards, lasts ${use(SIGIL_SECONDS_BY_RANK)}s`,
+        ];
+      case "Sigil Rancor":
+        return [
+          `Damage +${use(SIGIL_RANCOR_DAMAGE_PERCENT_BY_RANK)}%`,
+          `Attack speed +${use(SIGIL_RANCOR_ATTACK_SPEED_PERCENT_BY_RANK)}%`,
+          `Chance to enrage: +${SIGIL_RANCOR_ENRAGE_PERCENT}%, and the enraged strike each other`,
+          `Radius ${use(SIGIL_RADIUS_YARDS_BY_RANK)} yards, lasts ${use(SIGIL_SECONDS_BY_RANK)}s`,
+        ];
+      case "Miasma Chain": {
+        const damage = pair(MIASMA_CHAIN_DAMAGE_BY_RANK);
+        const average = pair(MIASMA_CHAIN_AVERAGE_BY_RANK);
+        return [
+          `${damage[0]}-${damage[1]} magic damage`,
+          `${average[0]}-${average[1]} average magic damage a second`,
+          `Miasma radius ${MIASMA_RADIUS_YARDS} yards, lasts ${MIASMA_SECONDS}s`,
+          `Casting delay: ${MIASMA_CHAIN_CAST_DELAY_SECONDS} seconds`,
+        ];
+      }
+      case "Flame Wave": {
+        const damage = pair(FLAME_WAVE_DAMAGE_BY_RANK);
+        const average = pair(FLAME_WAVE_AVERAGE_BY_RANK);
+        return [
+          `${damage[0]}-${damage[1]} fire damage`,
+          `${average[0]}-${average[1]} average fire damage a second`,
+          `Width ${use(FLAME_WAVE_WIDTH_YARDS_BY_RANK)} yards`,
+        ];
+      }
+      case "Sigil Death":
+        return [
+          `Slays monsters under ${SIGIL_DEATH_EXECUTE_PERCENT}% health`,
+          `Fire explosion: ${SIGIL_DEATH_EXPLOSION_PERCENT[0]}-${SIGIL_DEATH_EXPLOSION_PERCENT[1]}% of the slain monster's health`,
+          `Radius ${use(SIGIL_RADIUS_YARDS_BY_RANK)} yards, lasts ${use(SIGIL_SECONDS_BY_RANK)}s`,
+        ];
+      case "Enhanced Entropy":
+        return [
+          `Miasma radius ${use(ENHANCED_ENTROPY_MIASMA_RADIUS_YARDS_BY_RANK)} yards`,
+          `Miasma duration +${use(ENHANCED_ENTROPY_MIASMA_SECONDS_BY_RANK).toFixed(1)}s`,
+          `Bonus Abyss radius +${use(ENHANCED_ENTROPY_ABYSS_RADIUS_YARDS_BY_RANK).toFixed(1)} yards`,
+        ];
+      case "Apocalypse": {
+        const damage = pair(APOCALYPSE_DAMAGE_BY_RANK);
+        return [
+          `${damage[0]}-${damage[1]} fire damage`,
+          `Resist fire -${use(APOCALYPSE_RESIST_FIRE_PERCENT_BY_RANK)}%`,
+          `Radius ${use(APOCALYPSE_RADIUS_YARDS_BY_RANK)} yards`,
+          `Casting delay: ${APOCALYPSE_CAST_DELAY_SECONDS} seconds`,
+        ];
+      }
+      case "Abyss": {
+        const damage = pair(ABYSS_DAMAGE_BY_RANK);
+        const average = pair(ABYSS_AVERAGE_BY_RANK);
+        return [
+          `${damage[0]}-${damage[1]} magic damage`,
+          `${average[0]}-${average[1]} average magic damage a second`,
+          `Radius ${ABYSS_RADIUS_YARDS} yards, lasts ${ABYSS_SECONDS}s`,
+          `Casting delay: ${ABYSS_CAST_DELAY_SECONDS} seconds`,
+        ];
+      }
+      default:
+        return null;
+    }
+  }
   private warlockSkillRankLines(skill: string, rank: number): string[] {
+    const demonLines = this.selectedClass === "warlock" ? this.demonSkillRankLines(skill, rank) : null;
+    if (demonLines) return demonLines;
+    const chaosLines = this.selectedClass === "warlock" ? this.chaosSkillRankLines(skill, rank) : null;
+    if (chaosLines) return chaosLines;
     const step = this.warlockSkillRankStep(rank);
     const lines: string[] = [];
     const pair = WARLOCK_SKILL_DAMAGE_BY_RANK[skill]?.[step];
@@ -16124,16 +16799,12 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       const matches = !!mastery && mastery.pattern.test(this.equippedWeaponName.toLowerCase()) && this.equippedWeaponName !== "bare hands";
       const damagePercent = this.masteryDamagePercentForRank(rank);
       const attackPercent = this.masteryAttackPercentForRank(name, rank);
-      const critPercent = this.masteryCritPercentForRank(rank) + attackPercent * MASTERY_ATTACK_RATING_TO_CRIT;
+      const critPercent = this.masteryCritPercentForRank(rank);
       const stats = [
         `+${damagePercent}% weapon damage`,
-        `+${attackPercent}% Attack Rating, read here as ${(attackPercent * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(0)}% extra critical strike`,
+        `+${attackPercent}% Attack Rating while the weapon is in hand`,
         `${critPercent.toFixed(0)}% critical strike chance (double damage)`,
       ];
-      if (name === "Throwing Mastery") {
-        stats.push(`${Math.round(this.throwingMasteryPiercePercent)}% chance for a thrown weapon to pierce`);
-        stats.push("Replenishes and conserves ammunition, which this game does not track");
-      }
       stats.push(matches
         ? `Active: your ${mastery?.weaponLabel} is in hand`
         : `Inactive — equip a ${mastery?.weaponLabel ?? "matching weapon"}`);
@@ -16958,65 +17629,93 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       ];
     }
     if (this.selectedClass === "barbarian" && name === "Shout") {
-      const synergy = (this.skillLevels["Battle Orders"] ?? 0) + (this.skillLevels["Battle Command"] ?? 0);
-      const duration = WARCRY_BUFF_BASE_SECONDS + (rank - 1) * WARCRY_BUFF_SECONDS_PER_RANK
-        + synergy * WARCRY_SYNERGY_SECONDS_PER_RANK;
+      const duration = this.warcryBuffDuration("Shout");
       const defense = this.shoutDefensePercentForRank(rank);
       return [
         `+${defense}% Defense to the barbarian and the servants beside him`,
-        `Duration: ${duration}s (+5s a rank of Battle Orders and Battle Command)`,
+        `Duration: ${duration}s (20s, +5s a rank of Battle Orders and Battle Command)`,
         `Defense here avoids ${Math.min(WARCRY_MAX_AVOID_PERCENT, defense * WARCRY_AVOID_PER_DEFENSE).toFixed(0)}% of incoming hits`,
         this.shoutRemaining > 0 ? `Active: ${this.shoutRemaining.toFixed(1)}s left` : "Radius: 12.6 yards",
       ];
     }
     if (this.selectedClass === "barbarian" && name === "Battle Orders") {
-      const synergy = (this.skillLevels["Shout"] ?? 0) + (this.skillLevels["Battle Command"] ?? 0);
-      const duration = WARCRY_BUFF_BASE_SECONDS + (rank - 1) * WARCRY_BUFF_SECONDS_PER_RANK
-        + synergy * WARCRY_SYNERGY_SECONDS_PER_RANK;
+      const duration = this.warcryBuffDuration("Battle Orders");
       return [
-        `+${this.battleOrdersPercentForRank(rank)}% maximum Life, Mana and servant life`,
-        `Duration: ${duration}s (+5s a rank of Shout and Battle Command)`,
+        `+${this.battleOrdersPercentForRank(rank)}% maximum Mana, Life and Stamina of the party`,
+        `Duration: ${duration}s (35s, +5s a rank of Shout and Battle Command)`,
         "Casting keeps the orbs at the same percentage instead of refilling them",
         this.battleOrdersRemaining > 0 ? `Active: ${this.battleOrdersRemaining.toFixed(1)}s left` : "Radius: 12.6 yards",
       ];
     }
     if (this.selectedClass === "barbarian" && name === "Battle Command") {
-      const selfRank = this.battleCommandRemaining > 0 ? rank : 0;
-      const synergy = (this.skillLevels["Shout"] ?? 0) + (this.skillLevels["Battle Orders"] ?? 0) + selfRank;
-      const duration = WARCRY_BUFF_BASE_SECONDS + (rank - 1) * WARCRY_BUFF_SECONDS_PER_RANK
-        + synergy * WARCRY_SYNERGY_SECONDS_PER_RANK;
+      const duration = this.warcryBuffDuration("Battle Command");
       return [
-        "+1 to every skill while active",
-        `Duration: ${duration}s (+5s a rank of Shout and Battle Orders; recasting counts itself)`,
+        "+1 to every skill of the party while active",
+        `Duration: ${duration}s (15s, +5s a rank of Shout and Battle Orders)`,
         this.battleCommandRemaining > 0 ? `Active: ${this.battleCommandRemaining.toFixed(1)}s left` : "Radius: 12.6 yards",
       ];
     }
     if (this.selectedClass === "barbarian" && name === "War Cry") {
       const synergy = (this.skillLevels["Howl"] ?? 0) + (this.skillLevels["Taunt"] ?? 0) + (this.skillLevels["Battle Cry"] ?? 0);
-      const damage = (WARCRY_DAMAGE_BASE + (rank - 1) * WARCRY_DAMAGE_PER_RANK) * (1 + synergy * WARCRY_DAMAGE_SYNERGY);
+      const [minDamage, maxDamage] = WARCRY_DAMAGE_BY_RANK[Math.min(19, Math.max(0, rank - 1))];
+      const synergyMultiplier = 1 + synergy * WARCRY_DAMAGE_SYNERGY;
       return [
-        `${Math.round(damage)} physical damage around the barbarian`,
+        `${Math.round(minDamage * synergyMultiplier)}-${Math.round(maxDamage * synergyMultiplier)} physical damage around the barbarian`,
+        `Mana cost: ${this.skillManaCost("War Cry", rank)} (10 at rank 1, a point more a rank)`,
         `Stun: ${(WARCRY_STUN_BASE_SECONDS + (rank - 1) * WARCRY_STUN_PER_RANK).toFixed(1)}s`,
         `+${Math.round(synergy * WARCRY_DAMAGE_SYNERGY * 100)}% damage from Howl, Taunt and Battle Cry ranks`,
       ];
     }
+    if (this.selectedClass === "barbarian" && name === "Taunt") {
+      const percent = this.tauntPercentForRank(rank);
+      return [
+        `Taunts the nearest monster into fighting the barbarian for ${TAUNT_SECONDS}s`,
+        `-${percent}% target's damage`,
+        `-${percent}% target's attack rating`,
+      ];
+    }
+    if (this.selectedClass === "barbarian" && name === "Battle Cry") {
+      const duration = this.battleCryDurationForRank(rank);
+      const defense = this.battleCryDefensePercentForRank(rank);
+      const damage = this.battleCryDamagePercentForRank(rank);
+      return [
+        `Frightens every enemy within ${WARCRY_RADIUS} units: a ${BATTLE_CRY_FEAR_SECONDS}s flinch`,
+        `Their defense and damage fall by ${defense}% and ${damage}% for ${duration.toFixed(1)}s`,
+        `-${defense}% defense, read here as +${(defense * WARCRY_DEFENSE_TO_CRIT).toFixed(1)}% critical strike`,
+      ];
+    }
+    if (this.selectedClass === "barbarian" && name === "Find Item") {
+      const steps = Math.min(FIND_ITEM_CHANCE_BY_RANK.length - 1, Math.max(0, rank - 1));
+      return [
+        `${FIND_ITEM_CHANCE_BY_RANK[steps]}% chance to find an item on a corpse`,
+        "Spends one of the corpses left on the ground",
+      ];
+    }
+    if (this.selectedClass === "barbarian" && name === "Find Potion") {
+      const steps = Math.min(FIND_POTION_CHANCE_BY_RANK.length - 1, Math.max(0, rank - 1));
+      return [
+        `${FIND_POTION_CHANCE_BY_RANK[steps]}% chance to derive a potion from a corpse`,
+        "Healing 60%, Mana 30%, Rejuvenation 10%",
+      ];
+    }
     if (this.selectedClass === "barbarian" && name === "Grim Ward") {
-      const radius = GRIM_WARD_BASE_RADIUS + (rank - 1) * GRIM_WARD_RADIUS_PER_RANK;
+      const radius = this.grimWardRadiusForRank(rank);
       const slow = Math.min(
         GRIM_WARD_MAX_SLOW_PERCENT,
         GRIM_WARD_BASE_SLOW_PERCENT + (rank - 1) * GRIM_WARD_SLOW_PER_RANK_PERCENT,
       );
       return [
-        `Spends a fresh corpse to plant a totem for ${GRIM_WARD_SECONDS}s`,
-        `Radius ${Math.round(radius / 20)} yards: enemies flee and slow by ${Math.round(slow)}%`,
+        `Spends a fresh corpse to plant a fetish for ${GRIM_WARD_SECONDS}s`,
+        `Radius ${this.grimWardRadiusYardsForRank(rank).toFixed(1)} yards: enemies flee and slow by ${Math.round(slow)}%`,
         `${Math.round((GRIM_WARD_DAMAGE_TAKEN - 1) * 100)}% more damage taken while inside`,
         `${this.grimWards.length} ward(s) standing`,
       ];
     }
     if (this.selectedClass === "barbarian" && name === "Howl") {
+      const steps = Math.min(HOWL_RETREAT_YARDS_BY_RANK.length - 1, Math.max(0, rank - 1));
       return [
         `Fear duration: ${this.howlFearSecondsForRank(rank).toFixed(1)}s`,
-        `Fears every enemy within ${HOWL_RADIUS} units`,
+        `Fears every enemy within ${HOWL_RADIUS} units and sends it ${HOWL_RETREAT_YARDS_BY_RANK[steps].toFixed(1)} yards off`,
         "Feared enemies flee from the barbarian and cannot attack.",
       ];
     }
@@ -17978,14 +18677,18 @@ equipmentSlotRequirementsUnmet(slot: PaperdollSlot): boolean {
     return table[Math.min(table.length - 1, rank - 1)];
   }
 masteryDamagePercentForRank(rank: number): number {
-    return rank <= 0 ? 0 : MASTERY_DAMAGE_BASE_PERCENT + (rank - 1) * MASTERY_DAMAGE_PER_RANK_PERCENT;
+    if (rank <= 0) return 0;
+    // The book's table stops at rank 20; Battle Command's +1 caps there too.
+    return MASTERY_DAMAGE_BASE_PERCENT + (Math.min(20, rank) - 1) * MASTERY_DAMAGE_PER_RANK_PERCENT;
   }
 masteryAttackPercentForRank(name: string, rank: number): number {
     if (rank <= 0) return 0;
-    const base = name === "Polearm Mastery" || name === "Spear Mastery" || name === "Throwing Mastery"
-      ? MASTERY_LONG_ATTACK_BASE_PERCENT
-      : MASTERY_ATTACK_BASE_PERCENT;
-    return base + (rank - 1) * MASTERY_ATTACK_PER_RANK_PERCENT;
+    const base = this.masteryIsLongWeapon(name) ? MASTERY_LONG_ATTACK_BASE_PERCENT : MASTERY_ATTACK_BASE_PERCENT;
+    return base + (Math.min(20, rank) - 1) * MASTERY_ATTACK_PER_RANK_PERCENT;
+  }
+  /** Polearms, spears and throwing weapons print the 30% attack base. */
+  private masteryIsLongWeapon(name: string): boolean {
+    return name === "Polearm Mastery" || name === "Spear Mastery" || name === "Throwing Mastery";
   }
   masteryCritPercentForRank(rank: number): number {
     return this.masteryTablePercent(MASTERY_CRIT_PERCENT_BY_RANK, rank);
@@ -18016,10 +18719,7 @@ get activeWeaponMastery(): { skill: string; rank: number } | null {
 get criticalStrikeChance(): number {
     const mastery = this.activeWeaponMastery;
     let crit = this.paladinAuraCriticalBonus + this.amazonCriticalStrikeChance;
-    if (mastery) {
-      crit += this.masteryCritPercentForRank(mastery.rank)
-        + this.masteryAttackPercentForRank(mastery.skill, mastery.rank) * MASTERY_ATTACK_RATING_TO_CRIT;
-    }
+    if (mastery) crit += this.masteryCritPercentForRank(mastery.rank);
     return Math.min(MASTERY_MAX_CRITICAL_PERCENT, crit);
   }
   private get weaponMasteryDamageBonus(): number {
@@ -18163,7 +18863,12 @@ get equippedManaPerLevelBonus(): number {
     const flat = Math.max(1, this.playerMaxHp + this.levelLifeBonus + this.equippedLifeBonus);
     return Math.max(1, Math.round(flat * (1 + this.staminaLifeBonusFraction())
       * (1 + this.oakSageLifeBonusFraction()) * (1 + this.battleOrdersLifeFraction())
+      * (1 + this.consumeLifeFraction())
       + this.attributePointLifeBonus + this.equippedVitalityLifeBonus));
+  }
+  /** Consume's sacrifice pays a share of maximum life while it lasts. */
+  private consumeLifeFraction(): number {
+    return this.playerConsumeRemaining > 0 ? this.playerConsumeMaxLifePercent / 100 : 0;
   }
 get increasedStaminaPercent(): number {
     if (this.selectedClass !== "barbarian") return 0;
@@ -18182,11 +18887,8 @@ get increasedSpeedPercent(): number {
     return this.masteryTablePercent(INCREASED_SPEED_PERCENT_BY_RANK, this.skillLevels["Increased Speed"] ?? 0);
   }
   get increasedSpeedMultiplier(): number {
-    return 1 + this.increasedSpeedPercent / 100;
-  }
-get throwingMasteryPiercePercent(): number {
-    if (this.selectedClass !== "barbarian") return 0;
-    return this.masteryTablePercent(THROWING_MASTERY_PIERCE_BY_RANK, this.skillLevels["Throwing Mastery"] ?? 0);
+    const consume = this.playerConsumeRemaining > 0 ? this.playerConsumeSpeedPercent : 0;
+    return 1 + (this.increasedSpeedPercent + consume) / 100;
   }
   private oakSageLifeBonusPercentForRank(rank: number): number {
     return OAK_SAGE_LIFE_BONUS_BASE_PERCENT
@@ -18441,8 +19143,11 @@ get throwingMasteryPiercePercent(): number {
     const flat = 20 + dexterity * 5 + this.playerLevel * 2
       + this.equipmentStatTotal("attackRating")
       + this.equipmentStatTotal("attackRatingPerLevel") * this.playerLevel;
+    // The book's masteries raise attack rating "when using" the weapon, and
+    // attack rating is this hero's chance to hit.
     const percent = Math.min(1_000, this.equipmentStatTotal("attackRatingPercent")
-      + this.equipmentStatTotal("attackRatingPercentPerLevel") * this.playerLevel);
+      + this.equipmentStatTotal("attackRatingPercentPerLevel") * this.playerLevel
+      + this.weaponMasteryAttackPercent);
     return Math.floor(flat * (1 + percent / 100));
   }
   get basicAttackIcon(): string {
@@ -18754,11 +19459,28 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       this.triggerAttackAnimation(this.selectedClass === "necromancer" ? "necromancerCast" : "cast", true);
       return true;
     }
+    if (this.selectedClass === "warlock" && DEMON_CAST_SKILLS.has(skill)) {
+      this.castDemonSkill(skill, preferred);
+      this.triggerAttackAnimation("necromancerCast");
+      return true;
+    }
+    if (this.selectedClass === "warlock" && CHAOS_CAST_SKILLS.has(skill)) {
+      this.castChaosSkill(skill, preferred);
+      this.triggerAttackAnimation("necromancerCast");
+      return true;
+    }
     if (skill === "Grim Ward" && this.selectedClass === "barbarian") {
       this.castGrimWard();
       return true;
     }
-    if (skill === "Find Potion") return true;
+    if (skill === "Find Item" && this.selectedClass === "barbarian") {
+      this.castFindItem();
+      return true;
+    }
+    if (skill === "Find Potion" && this.selectedClass === "barbarian") {
+      this.castFindPotion();
+      return true;
+    }
     if (skill === "Howl" && this.selectedClass === "barbarian") {
       this.castHowl();
       return true;
@@ -18871,6 +19593,10 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         this.castWarcryBuff(skill);
       } else if (skill === "War Cry") {
         this.castWarCry();
+      } else if (skill === "Taunt") {
+        this.castTaunt();
+      } else if (skill === "Battle Cry") {
+        this.castBattleCry();
       } else {
         this.castWarcry(skill);
         this.triggerAttackAnimation("warcryShout");
@@ -19211,9 +19937,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
           x: this.playerX, y: this.playerY - 8, startX: this.playerX, startY: this.playerY - 8,
           targetX: isChargedBolt ? this.playerX + boltX * boltRange : isWindSkill ? this.playerX + this.playerFacingX * windRange : skill === "Teeth" ? this.playerX + rayX / rayLength * teethRange : multishotArrows !== undefined ? this.playerX + this.playerFacingX * distance + perpendicularX * spread : nearest.x + spread,
           targetY: isChargedBolt ? this.playerY + boltY * boltRange : isWindSkill ? this.playerY + this.playerFacingY * windRange : skill === "Teeth" ? this.playerY + rayY / rayLength * teethRange : multishotArrows !== undefined ? this.playerY + this.playerFacingY * distance + perpendicularY * spread : nearest.y,
-          pathHit: isChargedBolt || isWindSkill
-            || (skill === "Double Throw" && Math.random() * 100 < this.throwingMasteryPiercePercent)
-            || undefined,
+          pathHit: isChargedBolt || isWindSkill || undefined,
           stopOnFirstHit: isChargedBolt || undefined,
           headingX: isChargedBolt ? boltX : undefined,
           headingY: isChargedBolt ? boltY : undefined,
@@ -20717,6 +21441,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     this.blazeFirePatches.length = 0;
     this.firestormTrails.length = 0;
     this.poisonClouds.length = 0;
+    this.chaosFields.length = 0;
     this.leapDustEffects.length = 0;
     this.playerLeapRemaining = 0;
     this.playerLeapLift = 0;
@@ -22287,11 +23012,14 @@ private floatingDamageText(damage: number): string {
   }
 private rollMasteryCritical(enemy?: Enemy, extraCritPercent = 0): boolean {
     const sight = enemy && (enemy.innerSightRemaining ?? 0) > 0 ? (enemy.innerSightDefense ?? 0) * 0.02 : 0;
+    const battleCry = enemy && (enemy.battleCryRemaining ?? 0) > 0
+      ? (enemy.battleCryDefensePercent ?? 0) * WARCRY_DEFENSE_TO_CRIT
+      : 0;
     const cloak = enemy && (enemy.cloakOfShadowsRemaining ?? 0) > 0 ? this.cloakEnemyDefensePercent * 0.02 : 0;
     const enchant = this.enchantRemaining > 0
       ? this.enchantAttackRatingPercent * MASTERY_ATTACK_RATING_TO_CRIT
       : 0;
-    const chance = this.criticalStrikeChance + sight + cloak + this.clawMasteryCritChance + enchant + extraCritPercent;
+    const chance = this.criticalStrikeChance + sight + battleCry + cloak + this.clawMasteryCritChance + enchant + extraCritPercent;
     return chance > 0 && Math.random() * 100 < chance;
   }
 private accuracyRoll: () => number = () => Math.random() * 100;
@@ -22400,12 +23128,19 @@ private enemyDefense(enemy: Enemy): number {
     let defense = 10 + areaLevel * 8 + size * 12;
     if (enemy.championLevel !== undefined) defense *= 1.6;
     if (enemy.campaignBoss) defense *= 2.5;
+    const markCut = this.deathMarkDefenseCut(enemy);
+    if (markCut > 0) defense = Math.max(0, defense - markCut);
+    const sigilCut = this.chaosSigilValue(enemy, "lethargy", "defensePercent");
+    if (sigilCut > 0) defense *= 1 - Math.min(90, sigilCut) / 100;
     if (this.equipmentStatTotal("ignoreTargetDefense") > 0
       && !enemy.campaignBoss && !enemy.miniBoss && enemy.championLevel === undefined) return 0;
     return Math.round(defense);
   }
 private enemyAttackRating(enemy: Enemy): number {
-    return Math.round(30 + this.enemyLevel(enemy) * 10 + (enemy.campaignBoss ? 150 : 0));
+    const base = 30 + this.enemyLevel(enemy) * 10 + (enemy.campaignBoss ? 150 : 0);
+    // Taunt prints a cut to the target's attack rating: it swings worse.
+    const taunt = (enemy.tauntRemaining ?? 0) > 0 ? Math.max(0, Math.min(90, enemy.tauntPercent ?? 0)) : 0;
+    return Math.round(base * (1 - taunt / 100));
   }
 private enemyBlockChance(enemy: Enemy): number {
     if (enemy.campaignBoss) return 45;
@@ -22436,9 +23171,12 @@ private updateEnemyPoison(enemy: Enemy, seconds: number): void {
 nextDelaySeconds = 0,
   ): void {
     if (!(damage > 0) || enemy.hp <= 0) return;
-    const dealt = damage * this.enemyResistanceMultiplier(enemy, damageType);
+    let dealt = damage * this.enemyResistanceMultiplier(enemy, damageType);
     if (!(dealt > 0)) return;
     if (!enemy.summonType) this.wakeMonster(enemy);
+    // A bound soul gives up the printed share of the blow, which the book's
+    // "Damage Shared Between Bound Targets" gives to the other bound souls.
+    if (enemy.soulLinkId !== undefined && !this.soulSharing) dealt *= 1 - this.shareSoulDamage(enemy, dealt, damageType);
     if (nextDelaySeconds > 0) {
       if (this.runTime < (enemy.nextDelayUntil ?? 0)) return;
       enemy.nextDelayUntil = this.runTime + nextDelaySeconds;
@@ -24493,6 +25231,7 @@ private startActiveCharacter(): void {
     this.blazeFirePatches.length = 0;
     this.firestormTrails.length = 0;
     this.poisonClouds.length = 0;
+    this.chaosFields.length = 0;
     this.skillLevels = {};
     this.applyCarriedProgress();
     this.enemies = [];
@@ -24627,6 +25366,7 @@ private startActiveCharacter(): void {
     this.playerBloodManaRemaining = Math.max(0, this.playerBloodManaRemaining - dt / 1000);
     this.playerDefenseCurseRemaining = Math.max(0, this.playerDefenseCurseRemaining - dt / 1000);
     this.playerDecrepifyRemaining = Math.max(0, this.playerDecrepifyRemaining - dt / 1000);
+    this.playerConsumeRemaining = Math.max(0, this.playerConsumeRemaining - dt / 1000);
     this.burstOfSpeedRemaining = Math.max(0, this.burstOfSpeedRemaining - dt / 1000);
     this.fadeRemaining = Math.max(0, this.fadeRemaining - dt / 1000);
     this.teleportAuraRemaining = Math.max(0, this.teleportAuraRemaining - dt / 1000);
@@ -26152,6 +26892,7 @@ private isCastSummonSkill(skill: string): boolean {
       if (skill === "Summon Spirit Wolf") return SPIRIT_WOLF_COUNT_BY_RANK[steps];
       if (skill === "Summon Dire Wolf") return DIRE_WOLF_COUNT_BY_RANK[steps];
     }
+    if (this.selectedClass === "warlock") return Math.max(0, this.demonicMasteryMaxDemons);
     if (this.isCastSummonSkill(skill)) return Math.max(1, this.skillLevels[skill] ?? 1);
     return 1;
   }
@@ -26219,6 +26960,10 @@ private castSummonedServant(skill: string): void {
         if (!excess) break;
         this.retireSummon(excess);
       }
+    }
+    if (this.selectedClass === "warlock") {
+      const demons = this.warlockDemonSummons();
+      for (const excess of demons.slice(Math.max(0, this.demonicMasteryMaxDemons))) this.retireSummon(excess);
     }
   }
 private restoringSummons = false;
@@ -26388,6 +27133,10 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
     if (this.isGolemSkill(skill)) this.replaceActiveGolem(skill);
     if (SUPPORT_SPIRIT_SKILLS.has(skill)) this.replaceActiveSpirit(skill);
     if (this.selectedClass === "druid") this.enforceDruidSummonFamilies(skill);
+    // Max Demons is one shared column for all three demon summons: the book
+    // caps them, so the next summon is refused rather than swapping one out.
+    if (this.selectedClass === "warlock"
+      && this.warlockDemonSummons().length >= this.demonicMasteryMaxDemons) return;
     if (this.activeSummonCount(skill) >= this.summonLimitForSkill(skill)) return;
     const rank = this.skillLevels[skill] ?? 1;
     const isDruid = this.selectedClass === "druid";
@@ -26444,6 +27193,10 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
     } else if (skill === "Decoy") {
       health = Math.round(this.playerMaxHp * (1 + DECOY_LIFE_BY_RANK[summonSteps] / 100));
       damage = 0;
+    }
+    if (isWarlock) {
+      health = this.demonSummonLife(skill);
+      damage = this.demonSummonDamage(skill);
     }
     const slot = this.nextSummonSlot();
     const position = this.summonFollowPosition(slot);
@@ -26517,6 +27270,7 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
       }
       if (skill === "Shadow Master") companion.summonResistPercent = SHADOW_MASTER_RESIST_BY_RANK[summonSteps];
     }
+    if (isWarlock) this.applyDemonSummonStats(companion, skill);
     this.enemies.push(companion);
     companion.hp = this.effectiveSummonMaxHp(companion);
     if (companion.summonType === "skeleton") this.addSummonRiseEffect(skill, position.x, position.y);
@@ -27042,7 +27796,45 @@ private resolveLeapLanding(): void {
     if (this.leapDustEffects.length > 6) this.leapDustEffects.splice(0, this.leapDustEffects.length - 6);
   }
   private howlFearSecondsForRank(rank: number): number {
-    return Math.min(HOWL_MAX_FEAR_SECONDS, HOWL_BASE_FEAR_SECONDS + Math.max(0, rank - 1) * HOWL_FEAR_SECONDS_PER_RANK);
+    const steps = Math.min(HOWL_FEAR_SECONDS_BY_RANK.length - 1, Math.max(0, rank - 1));
+    return HOWL_FEAR_SECONDS_BY_RANK[steps];
+  }
+  /** Howl prints the yards the enemy retreats; 20 units to a yard. */
+  private howlRetreatUnitsForRank(rank: number): number {
+    const steps = Math.min(HOWL_RETREAT_YARDS_BY_RANK.length - 1, Math.max(0, rank - 1));
+    return HOWL_RETREAT_YARDS_BY_RANK[steps] * WARCRY_UNITS_PER_YARD;
+  }
+  /** Grim Ward prints its radius a rank in yards, 2 at rank 1 to 14.6 at rank 20. */
+  private grimWardRadiusYardsForRank(rank: number): number {
+    const steps = Math.min(GRIM_WARD_RADIUS_YARDS_BY_RANK.length - 1, Math.max(0, rank - 1));
+    return GRIM_WARD_RADIUS_YARDS_BY_RANK[steps];
+  }
+  private grimWardRadiusForRank(rank: number): number {
+    return this.grimWardRadiusYardsForRank(rank) * WARCRY_UNITS_PER_YARD;
+  }
+  /** Taunt prints -% damage and attack rating, 5 at rank 1 and two a rank. */
+  private tauntPercentForRank(rank: number): number {
+    return TAUNT_BASE_PERCENT + Math.max(0, rank - 1) * TAUNT_PER_RANK_PERCENT;
+  }
+  /** Battle Cry prints 12 seconds at rank 1, 2.4 more a rank. */
+  private battleCryDurationForRank(rank: number): number {
+    return BATTLE_CRY_BASE_DURATION_SECONDS + Math.max(0, rank - 1) * BATTLE_CRY_DURATION_PER_RANK;
+  }
+  /** Battle Cry prints -50% defense at rank 1, two points more a rank. */
+  private battleCryDefensePercentForRank(rank: number): number {
+    return BATTLE_CRY_DEFENSE_BASE_PERCENT + Math.max(0, rank - 1) * BATTLE_CRY_DEFENSE_PER_RANK_PERCENT;
+  }
+  /** Battle Cry prints -25% damage at rank 1, a point more a rank. */
+  private battleCryDamagePercentForRank(rank: number): number {
+    return BATTLE_CRY_DAMAGE_BASE_PERCENT + Math.max(0, rank - 1) * BATTLE_CRY_DAMAGE_PER_RANK_PERCENT;
+  }
+  /** The ring, shout and line every completed warcry cast leaves behind. */
+  private finishWarcryCast(
+    skill: string, text: string, color: string, x = this.playerX, y = this.playerY - 42,
+  ): void {
+    this.castWarcry(skill);
+    this.triggerAttackAnimation("warcryShout");
+    this.floatingTexts.push({ x, y, text, color, life: 1.1 });
   }
 private castHowl(): void {
     const rank = Math.max(1, this.skillLevels["Howl"] ?? 1);
@@ -27053,6 +27845,7 @@ private castHowl(): void {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > HOWL_RADIUS + enemy.r) continue;
       enemy.fearRemaining = Math.max(enemy.fearRemaining ?? 0, fearSeconds);
+      enemy.fearDistance = Math.max(enemy.fearDistance ?? 0, this.howlRetreatUnitsForRank(rank));
       enemy.animationState = "move";
       enemy.attackAnimationTime = 0;
       terrified += 1;
@@ -27140,7 +27933,8 @@ private tryStartMaggotBurrow(enemy: Enemy, playerDistance: number): boolean {
         life: 0.65,
       });
     } else {
-      this.playerHp -= this.applyIncomingDamage(enemy.dmg * this.meleeCurseMultiplier(enemy), enemy);
+      this.playerHp -= this.applyIncomingDamage(
+        enemy.dmg * this.meleeCurseMultiplier(enemy) * this.chaosEnemyStrikeMultiplier(enemy), enemy);
       if (enemy.curseName === "Iron Maiden" && (enemy.curseRemaining ?? 0) > 0) {
         this.queueEnemyDamage(enemy, enemy.dmg * IRON_MAIDEN_RETURN_BY_RANK[this.curseSteps("Iron Maiden")] / 100, "#dc8a9f", "physical");
       }
@@ -27253,12 +28047,24 @@ private fleeEnemyFromPlayer(enemy: Enemy, seconds: number): void {
     enemy.attackAnimationTime = 0;
     enemy.cd = Math.max(0, (enemy.cd ?? 0) - this.enemyCooldownStep(enemy, seconds));
     const speed = this.enemyMoveSpeed(enemy) * seconds / this.worldZoom;
-    const nextX = enemy.x + dirX * speed;
-    const nextY = enemy.y + dirY * speed;
+    // Howl prints how far the enemy retreats: once that distance is spent the
+    // fear ends and the monster turns back.
+    let travel = speed;
+    if (enemy.fearDistance !== undefined) {
+      travel = Math.min(speed, enemy.fearDistance);
+      enemy.fearDistance = Math.max(0, enemy.fearDistance - travel);
+      if (enemy.fearDistance === 0) {
+        // The next tick sees the fear gone and clears both fields.
+        enemy.fearRemaining = 0;
+        return;
+      }
+    }
+    const nextX = enemy.x + dirX * travel;
+    const nextY = enemy.y + dirY * travel;
     const wallContext = this.campaignCollisionContext();
     const step = wallContext
       ? this.enemyWallAwareStep(
-          wallContext, enemy, dirX, dirY, speed,
+          wallContext, enemy, dirX, dirY, travel,
           enemy.x + dirX * 400, enemy.y + dirY * 400, seconds,
         )
       : { x: nextX, y: nextY };
@@ -27383,7 +28189,9 @@ private meleeCurseMultiplier(enemy: Enemy): number {
         <= this.holyFreezeAuraRadius + enemy.r
       ? this.holyFreezeAuraSlow
       : 1;
-    return speciesSpeed * chilled * cursed * Math.max(0.1, warded) * Math.max(0.1, holyFreeze) * slowed;
+    const sigilSlow = 1 - Math.min(90, this.chaosSigilValue(enemy, "lethargy", "slowPercent")) / 100;
+    return speciesSpeed * chilled * cursed * Math.max(0.1, warded) * Math.max(0.1, holyFreeze) * slowed
+      * Math.max(0.1, sigilSlow);
   }
   private beginDiabloCast(enemy: Enemy, duration: number, cooldown: number): void {
     enemy.animationState = "attack";
@@ -29064,7 +29872,52 @@ private updateBaalEffigyLinks(): void {
       }
       if (enemy.fearRemaining !== undefined) {
         enemy.fearRemaining = Math.max(0, enemy.fearRemaining - elapsedSeconds);
-        if (enemy.fearRemaining === 0) enemy.fearRemaining = undefined;
+        if (enemy.fearRemaining === 0) {
+          enemy.fearRemaining = undefined;
+          enemy.fearDistance = undefined;
+        }
+      }
+      if (enemy.tauntRemaining !== undefined) {
+        enemy.tauntRemaining = Math.max(0, enemy.tauntRemaining - elapsedSeconds);
+        if (enemy.tauntRemaining === 0) {
+          enemy.tauntRemaining = undefined;
+          enemy.tauntPercent = undefined;
+        }
+      }
+      if (enemy.battleCryRemaining !== undefined) {
+        enemy.battleCryRemaining = Math.max(0, enemy.battleCryRemaining - elapsedSeconds);
+        if (enemy.battleCryRemaining === 0) {
+          enemy.battleCryRemaining = undefined;
+          enemy.battleCryDefensePercent = undefined;
+          enemy.battleCryDamagePercent = undefined;
+        }
+      }
+      if (enemy.deathMarkRemaining !== undefined) {
+        enemy.deathMarkRemaining = Math.max(0, enemy.deathMarkRemaining - elapsedSeconds);
+        if (enemy.deathMarkRemaining === 0) {
+          enemy.deathMarkRemaining = undefined;
+          enemy.deathMarkDamagePercent = undefined;
+          enemy.deathMarkDefense = undefined;
+        }
+      }
+      if (enemy.engorgeRemaining !== undefined) {
+        enemy.engorgeRemaining = Math.max(0, enemy.engorgeRemaining - elapsedSeconds);
+        if (enemy.engorgeRemaining === 0) {
+          enemy.engorgeRemaining = undefined;
+          enemy.engorgeAttackSpeedPercent = undefined;
+          enemy.engorgeLifeStealPercent = undefined;
+          enemy.engorgeDefenseBonus = undefined;
+          enemy.engorgeReplenishLife = undefined;
+        }
+      }
+      if (enemy.chaos?.sigils) {
+        for (const name of ["lethargy", "rancor"] as const) {
+          const state = enemy.chaos.sigils[name];
+          if (!state) continue;
+          state.remaining = Math.max(0, state.remaining - elapsedSeconds);
+          if (state.remaining === 0) delete enemy.chaos.sigils[name];
+        }
+        if (Object.keys(enemy.chaos.sigils).length === 0) enemy.chaos = undefined;
       }
       if (!enemy.awake) {
         if (!this.monsterWakes(enemy)) {
@@ -29155,7 +30008,8 @@ private updateBaalEffigyLinks(): void {
               life: 0.65,
             });
           } else {
-      this.playerHp -= this.applyIncomingDamage(enemy.dmg * this.meleeCurseMultiplier(enemy), enemy);
+      this.playerHp -= this.applyIncomingDamage(
+        enemy.dmg * this.meleeCurseMultiplier(enemy) * this.chaosEnemyStrikeMultiplier(enemy), enemy);
       if (enemy.curseName === "Iron Maiden" && (enemy.curseRemaining ?? 0) > 0) {
         this.queueEnemyDamage(enemy, enemy.dmg * IRON_MAIDEN_RETURN_BY_RANK[this.curseSteps("Iron Maiden")] / 100, "#dc8a9f", "physical");
       }
@@ -29392,7 +30246,8 @@ private updateBaalEffigyLinks(): void {
           enemy.animationState = "attack";
           enemy.attackAnimationTime = 0.48;
           if (distanceAfterMoving <= andarielMeleeRange) {
-      this.playerHp -= this.applyIncomingDamage(enemy.dmg * this.meleeCurseMultiplier(enemy), enemy);
+      this.playerHp -= this.applyIncomingDamage(
+        enemy.dmg * this.meleeCurseMultiplier(enemy) * this.chaosEnemyStrikeMultiplier(enemy), enemy);
       if (enemy.curseName === "Iron Maiden" && (enemy.curseRemaining ?? 0) > 0) {
         this.queueEnemyDamage(enemy, enemy.dmg * IRON_MAIDEN_RETURN_BY_RANK[this.curseSteps("Iron Maiden")] / 100, "#dc8a9f", "physical");
       }
@@ -30067,6 +30922,8 @@ private castFissure(target: { x: number; y: number }): void {
       return this.sorceressFireSkillDamage(skill);
     }
     if (this.selectedClass === "warlock") {
+      const chaosDamage = this.chaosSkillDamage(skill);
+      if (chaosDamage !== null) return this.applyEnergyToSpellDamage(chaosDamage);
       const rankDamage = this.warlockSkillRankDamage(skill);
       if (rankDamage !== null) return this.applyEnergyToSpellDamage(rankDamage);
     }
@@ -30075,8 +30932,13 @@ private castFissure(target: { x: number; y: number }): void {
     }
     const weaponShareSkill = this.selectedClass === "amazon"
       && (skill === "Multiple Shot" || skill === "Multishot" || skill === "Strafe");
-    const baseDamage = this.basicAttackDamage * (skill === this.basicAttackName || weaponShareSkill ? 1 : 1.5)
-      + (multiplier - 1) * 3 + this.barbarianCombatFlatDamage(skill, multiplier);
+    // The book's masteries print damage "when using" the weapon: their bonus
+    // is a percentage, so it multiplies every swing with it, basic or skill.
+    const masteryPercent = this.selectedClass === "barbarian" && BARBARIAN_WEAPON_SKILLS.has(skill)
+      ? this.weaponMasteryDamagePercent
+      : 0;
+    const baseDamage = (this.basicAttackDamage * (skill === this.basicAttackName || weaponShareSkill ? 1 : 1.5)
+      + (multiplier - 1) * 3 + this.barbarianCombatFlatDamage(skill, multiplier)) * (1 + masteryPercent / 100);
     const synergisedDamage = baseDamage * (1 + this.druidFireSynergy(skill));
     const combatMultiplier = this.selectedClass === "barbarian"
       ? this.barbarianCombatDamageMultiplier(skill, multiplier)
@@ -30876,6 +31738,141 @@ private updatePoisonClouds(seconds: number): void {
       }
     }
   }
+private updateChaosFields(seconds: number): void {
+    for (let index = this.chaosFields.length - 1; index >= 0; index -= 1) {
+      const field = this.chaosFields[index];
+      field.x -= this.playerMoveX;
+      field.y -= this.playerMoveY;
+      field.life -= seconds;
+      const expired = field.life <= 0;
+      if (field.kind === "abyss") {
+        // The tear drags everything inside toward its heart, then collapses.
+        for (const enemy of this.enemies) {
+          if (enemy.hp <= 0 || enemy.summonType) continue;
+          const distance = Math.hypot(enemy.x - field.x, enemy.y - field.y);
+          if (distance > field.radius + enemy.r || distance <= 1) continue;
+          const step = Math.min(distance, 240 * seconds);
+          enemy.x += (field.x - enemy.x) / distance * step;
+          enemy.y += (field.y - enemy.y) / distance * step;
+        }
+        if (expired) {
+          for (const enemy of this.enemies) {
+            if (enemy.hp <= 0 || enemy.summonType) continue;
+            if (Math.hypot(enemy.x - field.x, enemy.y - field.y) > field.radius + enemy.r) continue;
+            this.queueEnemyDamage(enemy, field.collapseDamage ?? 0, "#7a4bd6", "magic");
+          }
+        }
+      } else if (field.kind === "flameWave") {
+        field.x += (field.moveX ?? 0) * seconds;
+        field.y += (field.moveY ?? 0) * seconds;
+      } else if (field.kind === "ring" && field.growPerSecond) {
+        field.radius = Math.min(field.maxRadius ?? field.radius, field.radius + field.growPerSecond * seconds);
+      }
+      if (expired) {
+        this.chaosFields.splice(index, 1);
+        continue;
+      }
+      if (!(field.tickInterval > 0)) continue;
+      field.tickRemaining -= seconds;
+      if (field.tickRemaining > 0) continue;
+      field.tickRemaining += field.tickInterval;
+      if (field.kind === "sigil") {
+        this.applyChaosSigil(field);
+        continue;
+      }
+      if (!(field.damagePerTick > 0)) continue;
+      for (const enemy of this.enemies) {
+        if (enemy.hp <= 0 || enemy.summonType) continue;
+        if (Math.hypot(enemy.x - field.x, enemy.y - field.y) > field.radius + enemy.r) continue;
+        this.queueEnemyDamage(enemy, field.damagePerTick, field.color, field.damageType);
+      }
+    }
+  }
+  /** A sigil's printed effect on the monsters standing in it. */
+  private applyChaosSigil(field: ChaosField): void {
+    if (field.sigil === "lethargy") this.applyChaosLethargy(field);
+    else if (field.sigil === "rancor") this.applyChaosRancor(field);
+    else if (field.sigil === "death") this.applyChaosDeath(field);
+  }
+  /** The monsters standing in a chaos field. */
+  private inChaosField(field: ChaosField): Enemy[] {
+    return this.enemies.filter((enemy) => enemy.hp > 0 && !enemy.summonType
+      && Math.hypot(enemy.x - field.x, enemy.y - field.y) <= field.radius + enemy.r);
+  }
+  /** Sigil: Lethargy's printed cuts, lasting as long as the sigil itself. */
+  private applyChaosLethargy(field: ChaosField): void {
+    for (const enemy of this.inChaosField(field)) {
+      const chaos = enemy.chaos ?? {};
+      const sigils = chaos.sigils ?? {};
+      chaos.sigils = sigils;
+      enemy.chaos = chaos;
+      sigils.lethargy = {
+        remaining: field.life,
+        damageTakenPercent: field.sigilPercent ?? 0,
+        defensePercent: field.sigilDefensePercent ?? 0,
+        slowPercent: field.sigilSlowPercent ?? 0,
+      };
+    }
+  }
+  /** Sigil: Rancor's printed enrage and the blows the enraged trade. */
+  private applyChaosRancor(field: ChaosField): void {
+    for (const enemy of this.inChaosField(field)) {
+      const chaos = enemy.chaos ?? {};
+      const sigils = chaos.sigils ?? {};
+      chaos.sigils = sigils;
+      enemy.chaos = chaos;
+      const current = sigils.rancor;
+      // The printed +75% chance is rolled once, as the monster enters the sigil.
+      const enraged = current
+        ? current.enraged === true
+        : Math.random() * 100 < (field.sigilEnragePercent ?? 0);
+      sigils.rancor = {
+        remaining: field.life,
+        damagePercent: field.sigilPercent ?? 0,
+        attackSpeedPercent: field.sigilAttackSpeedPercent ?? 0,
+        enraged,
+        rageStrikeRemaining: current?.rageStrikeRemaining ?? SIGIL_RANCOR_STRIKE_INTERVAL,
+      };
+    }
+    // The enraged turn on one another, one blow every printed interval.
+    for (const enemy of this.inChaosField(field)) {
+      const state = enemy.chaos?.sigils?.rancor;
+      if (!state?.enraged) continue;
+      if ((state.rageStrikeRemaining ?? 0) > 0) {
+        state.rageStrikeRemaining = Math.max(0, (state.rageStrikeRemaining ?? 0) - field.tickInterval);
+        if (state.rageStrikeRemaining > 0) continue;
+      }
+      const other = this.enemies.find((target) => target !== enemy && target.hp > 0 && !target.summonType
+        && Math.hypot(target.x - enemy.x, target.y - enemy.y) <= field.radius + target.r);
+      if (!other) continue;
+      state.rageStrikeRemaining = SIGIL_RANCOR_STRIKE_INTERVAL;
+      this.queueEnemyDamage(other, enemy.dmg * this.chaosEnemyStrikeMultiplier(enemy), "#e07a55", "physical");
+    }
+  }
+  /** Sigil: Death's printed execution and the burst over the sigil. */
+  private applyChaosDeath(field: ChaosField): void {
+    for (const enemy of this.inChaosField(field)) {
+      if (enemy.hp > enemy.maxHp * SIGIL_DEATH_EXECUTE_PERCENT / 100) continue;
+      // The sigil slays the injured monster, and the kill keeps the game's own
+      // bookkeeping (the morale roll, life and mana on kill, the vine); its
+      // death then bursts over the rest of the sigil.
+      const health = enemy.hp;
+      enemy.hp = 0;
+      this.rollFallenMorale(enemy);
+      this.playerHp = Math.min(this.effectivePlayerMaxHp,
+        this.playerHp + Math.max(0, this.equipmentStatTotal("lifeAfterEachKill")));
+      this.playerMana = Math.min(this.effectivePlayerMaxMana,
+        this.playerMana + Math.max(0, this.equipmentStatTotal("manaAfterEachKill")));
+      this.applyCarrionVineCorpseHeal(enemy);
+      this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 8, text: "SIGIL", color: "#e0555a", life: 0.8 });
+      const roll = SIGIL_DEATH_EXPLOSION_PERCENT[0]
+        + Math.random() * (SIGIL_DEATH_EXPLOSION_PERCENT[1] - SIGIL_DEATH_EXPLOSION_PERCENT[0]);
+      for (const other of this.inChaosField(field)) {
+        if (other === enemy) continue;
+        this.queueEnemyDamage(other, health * roll / 100, "#e0555a", "fire");
+      }
+    }
+  }
 private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     if (!this.poisonClouds.length) return;
     const image = this.ensurePoisonCloudSheet();
@@ -30899,6 +31896,32 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
         point.x - width / 2, point.y - height / 2,
         width, height,
       );
+      ctx.restore();
+    }
+  }
+private drawChaosFields(ctx: CanvasRenderingContext2D): void {
+    if (!this.chaosFields.length) return;
+    for (const field of this.chaosFields) {
+      const point = this.projectArenaPoint(field.x, field.y);
+      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
+      const radius = Math.max(3, field.radius * this.worldZoom * this.projectionDpr);
+      const fade = Math.min(1, (field.maxLife - field.life) * 6, field.life / 0.5);
+      if (!(fade > 0.01)) continue;
+      ctx.save();
+      ctx.globalAlpha = fade * (field.kind === "sigil" ? 0.45 : 0.32);
+      const gradient = ctx.createRadialGradient(point.x, point.y, Math.max(1, radius * 0.2), point.x, point.y, radius);
+      gradient.addColorStop(0, `${field.color}cc`);
+      gradient.addColorStop(1, `${field.color}11`);
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = fade * 0.8;
+      ctx.strokeStyle = field.color;
+      ctx.lineWidth = Math.max(1, 2 * this.projectionDpr);
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
   }
@@ -32263,6 +33286,7 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
     this.updateBlaze(seconds);
     this.updateFirestormTrails(seconds);
     this.updatePoisonClouds(seconds);
+    this.updateChaosFields(seconds);
     this.updateMephistoBlizzards(seconds);
     this.updatePlayerBlizzards(seconds);
     this.updateRockShowers(seconds);
@@ -33127,6 +34151,14 @@ private paladinMaxResistanceBonus(skill: string): number {
       // free at rank 9 and then pays back, Whirlwind climbs half a point.
       if (skill === "Double Swing") return DOUBLE_SWING_MANA_BY_RANK[steps];
       if (skill === "Whirlwind") return 12.5 + steps * 0.5;
+      // War Cry prints a mana table of its own: 10 at rank 1, a point a rank.
+      if (skill === "War Cry") return WARCRY_MANA_BY_RANK[steps];
+    }
+    if (this.selectedClass === "warlock") {
+      const chaosCost = this.chaosSkillManaCost(skill, rank);
+      if (chaosCost !== null) return chaosCost;
+      const demonCost = this.demonSkillManaCost(skill, rank);
+      if (demonCost !== null) return demonCost;
     }
     // The scroll is the price, never mana.
     if (skill === TOWN_PORTAL_SKILL) return 0;
@@ -33170,7 +34202,35 @@ private skillCastIsNoOp(skill: string): boolean {
     // rank renews it, which the Thunder Storm cast handles itself.
     if (skill === "Inferno") return this.isInfernoChanneling();
     if (this.isGolemSkill(skill)) return this.highestOwnedGolemSkill() !== skill;
+    // The Demon-tree casts need a living demon to erupt, feed or sacrifice;
+    // Bind Demon does not (it bids a foe, not your own demon).
+    if (this.selectedClass === "warlock" && (DEMON_CAST_SKILLS.has(skill) || this.isPersistentSummonSkill(skill))) {
+      // The other four demon casts need a living demon to erupt, feed or
+      // sacrifice. A summon and Bind Demon need room under Demonic Mastery's Max
+      // Demons, and the book's one column is checked before the mana row so a
+      // full host refuses instead of paying and then dropping the summon.
+      const summons = this.warlockDemonSummons();
+      if (this.isPersistentSummonSkill(skill) || skill === "Bind Demon") {
+        return summons.length >= this.demonicMasteryMaxDemons;
+      }
+      return summons.length === 0;
+    }
     return false;
+  }
+  /** The book prints a mana row per rank for each of the demon skills. */
+  private demonSkillManaCost(skill: string, rank: number): number | null {
+    const level = Math.max(1, rank);
+    switch (skill) {
+      case "Summon Goatman": return this.demonTable(GOATMAN_MANA_COST_BY_RANK, level);
+      case "Summon Tainted": return this.demonTable(TAINTED_MANA_COST_BY_RANK, level);
+      case "Summon Defiler": return this.demonTable(DEFILER_MANA_COST_BY_RANK, level);
+      case "Death Mark": return this.demonTable(DEATH_MARK_MANA_COST_BY_RANK, level);
+      case "Blood Boil": return this.demonTable(BLOOD_BOIL_MANA_COST_BY_RANK, level);
+      case "Engorge": return this.demonTable(ENGORGE_MANA_COST_BY_RANK, level);
+      case "Consume": return this.demonTable(CONSUME_MANA_COST_BY_RANK, level);
+      case "Bind Demon": return this.demonTable(BIND_DEMON_MANA_COST_BY_RANK, level);
+      default: return null;
+    }
   }
 private updateManaRegeneration(seconds: number): void {
     if (!this.runActive || seconds <= 0) return;
@@ -33215,6 +34275,15 @@ damageType: EnemyDamageType = "physical",
     }
     if (attacker && (attacker.convertedRemaining ?? 0) > 0) return 0;
     if (attacker && !this.enemyHasClearShot(attacker)) return 0;
+    // Taunt and Battle Cry print a cut to the target's damage: the blow lands softer.
+    if (attacker) {
+      if ((attacker.tauntRemaining ?? 0) > 0) {
+        damage *= Math.max(0.1, 1 - (attacker.tauntPercent ?? 0) / 100);
+      }
+      if ((attacker.battleCryRemaining ?? 0) > 0) {
+        damage *= Math.max(0.1, 1 - (attacker.battleCryDamagePercent ?? 0) / 100);
+      }
+    }
     if (attacker && damageType === "physical") {
       const running = this.playerRunning;
       const defense = this.berserkRemaining > 0 || running ? 0 : this.playerDefense;
@@ -33813,12 +34882,12 @@ private async preloadWarcryAuraImage(skill: string, path: string): Promise<void>
   }
 private warcryBuffDuration(skill: string): number {
     const rank = this.warcryRank(skill);
-    let seconds = WARCRY_BUFF_BASE_SECONDS + (rank - 1) * WARCRY_BUFF_SECONDS_PER_RANK;
+    const base = WARCRY_BUFF_BASE_BY_SKILL[skill] ?? WARCRY_BUFF_BASE_BY_SKILL["Shout"];
+    let seconds = base + (rank - 1) * WARCRY_BUFF_SECONDS_PER_RANK;
+    // The book prints Shout's two partners, Battle Orders' two and Battle
+    // Command's two: five seconds a rank of each.
     for (const partner of WARCRY_SYNERGY_PARTNERS[skill] ?? []) {
-      const partnerRank = partner === skill && this.battleCommandRemaining > 0
-        ? rank
-        : (this.skillLevels[partner] ?? 0);
-      seconds += Math.max(0, partnerRank) * WARCRY_SYNERGY_SECONDS_PER_RANK;
+      seconds += Math.max(0, this.skillLevels[partner] ?? 0) * WARCRY_SYNERGY_SECONDS_PER_RANK;
     }
     return seconds;
   }
@@ -33875,8 +34944,9 @@ get shoutAvoidChance(): number {
     const synergyRanks = (this.skillLevels["Howl"] ?? 0)
       + (this.skillLevels["Taunt"] ?? 0)
       + (this.skillLevels["Battle Cry"] ?? 0);
-    const baseDamage = WARCRY_DAMAGE_BASE + (rank - 1) * WARCRY_DAMAGE_PER_RANK;
-    const damage = this.applyEnergyToSpellDamage(baseDamage) * (1 + synergyRanks * WARCRY_DAMAGE_SYNERGY);
+    const [minDamage, maxDamage] = WARCRY_DAMAGE_BY_RANK[Math.min(19, Math.max(0, rank - 1))];
+    const damage = this.applyEnergyToSpellDamage((minDamage + maxDamage) / 2)
+      * (1 + synergyRanks * WARCRY_DAMAGE_SYNERGY);
     const stunSeconds = WARCRY_STUN_BASE_SECONDS + (rank - 1) * WARCRY_STUN_PER_RANK;
     let stunned = 0;
     this.rebuildEnemyGrid();
@@ -33903,14 +34973,7 @@ private recordWarcryCorpse(enemy: Enemy): void {
   }
   private castGrimWard(): void {
     if (this.grimWards.length >= 2) return;
-    let corpse: { x: number; y: number; time: number } | undefined;
-    let bestDistance = Number.POSITIVE_INFINITY;
-    for (const candidate of this.warcryCorpses) {
-      const distance = Math.hypot(candidate.x - this.playerX, candidate.y - this.playerY);
-      if (distance > WARCRY_RADIUS || distance >= bestDistance) continue;
-      bestDistance = distance;
-      corpse = candidate;
-    }
+    const corpse = this.takeWarcryCorpse();
     if (!corpse) {
       this.floatingTexts.push({
         x: this.playerX,
@@ -33921,13 +34984,12 @@ private recordWarcryCorpse(enemy: Enemy): void {
       });
       return;
     }
-    this.warcryCorpses.splice(this.warcryCorpses.indexOf(corpse), 1);
     const rank = this.warcryRank("Grim Ward");
     this.grimWards.push({
       x: corpse.x,
       y: corpse.y,
       remaining: GRIM_WARD_SECONDS,
-      radius: GRIM_WARD_BASE_RADIUS + (rank - 1) * GRIM_WARD_RADIUS_PER_RANK,
+      radius: this.grimWardRadiusForRank(rank),
       slowPercent: Math.min(
         GRIM_WARD_MAX_SLOW_PERCENT,
         GRIM_WARD_BASE_SLOW_PERCENT + (rank - 1) * GRIM_WARD_SLOW_PER_RANK_PERCENT,
@@ -33937,6 +34999,93 @@ private recordWarcryCorpse(enemy: Enemy): void {
     this.playWarcryVoice("Grim Ward");
     this.triggerAttackAnimation("warcryGrimWard");
     this.floatingTexts.push({ x: corpse.x, y: corpse.y - 40, text: "GRIM WARD", color: "#d6c28a", life: 1.1 });
+  }
+  /** The corpse Find Potion, Find Item and Grim Ward all reach for first. */
+  private takeWarcryCorpse(): { x: number; y: number; time: number } | undefined {
+    const corpse = this.nearestWarcryCorpse();
+    if (!corpse) return undefined;
+    this.warcryCorpses.splice(this.warcryCorpses.indexOf(corpse), 1);
+    return corpse;
+  }
+  private nearestWarcryCorpse(): { x: number; y: number; time: number } | undefined {
+    let corpse: { x: number; y: number; time: number } | undefined;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const candidate of this.warcryCorpses) {
+      const distance = Math.hypot(candidate.x - this.playerX, candidate.y - this.playerY);
+      if (distance > WARCRY_RADIUS || distance >= bestDistance) continue;
+      bestDistance = distance;
+      corpse = candidate;
+    }
+    return corpse;
+  }
+  /** Taunt prints -% damage and -% attack rating on the monster it draws. */
+  private castTaunt(): void {
+    const percent = this.tauntPercentForRank(this.warcryRank("Taunt"));
+    let target: Enemy | undefined;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    this.rebuildEnemyGrid();
+    for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, WARCRY_SHORT_RADIUS + 96)) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      const distance = Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY);
+      if (distance > WARCRY_SHORT_RADIUS + enemy.r || distance >= bestDistance) continue;
+      bestDistance = distance;
+      target = enemy;
+    }
+    if (target) {
+      target.tauntRemaining = Math.max(target.tauntRemaining ?? 0, TAUNT_SECONDS);
+      target.tauntPercent = Math.max(target.tauntPercent ?? 0, percent);
+    }
+    this.finishWarcryCast("Taunt", target ? `TAUNT · -${percent}% DAMAGE` : "NO MONSTER TO TAUNT", "#ff9d7a",
+      target?.x ?? this.playerX, (target?.y ?? this.playerY) - 40);
+  }
+  /** Battle Cry prints its own duration and -% defense and -% damage. */
+  private castBattleCry(): void {
+    const rank = this.warcryRank("Battle Cry");
+    const duration = this.battleCryDurationForRank(rank);
+    const defense = this.battleCryDefensePercentForRank(rank);
+    const damage = this.battleCryDamagePercentForRank(rank);
+    let cried = 0;
+    this.rebuildEnemyGrid();
+    for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, WARCRY_RADIUS + 96)) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > WARCRY_RADIUS + enemy.r) continue;
+      enemy.battleCryRemaining = Math.max(enemy.battleCryRemaining ?? 0, duration);
+      enemy.battleCryDefensePercent = Math.max(enemy.battleCryDefensePercent ?? 0, defense);
+      enemy.battleCryDamagePercent = Math.max(enemy.battleCryDamagePercent ?? 0, damage);
+      // The book's effect line frightens them: a flinch, then they turn back.
+      // An act boss shakes off every fright the rest of the game gives.
+      if (!enemy.campaignBoss) {
+        enemy.fearRemaining = Math.max(enemy.fearRemaining ?? 0, BATTLE_CRY_FEAR_SECONDS);
+      }
+      cried += 1;
+    }
+    this.finishWarcryCast("Battle Cry", cried > 0 ? `BATTLE CRY · ${cried} BROKEN` : "BATTLE CRY", "#f0a878");
+  }
+  /** Find Item prints the chance a corpse gives up an item. */
+  private castFindItem(): void {
+    const steps = Math.min(FIND_ITEM_CHANCE_BY_RANK.length - 1, this.warcryRank("Find Item") - 1);
+    const corpse = this.takeWarcryCorpse();
+    const found = !!corpse && Math.random() * 100 < FIND_ITEM_CHANCE_BY_RANK[steps];
+    if (found && corpse) this.spawnItemDrop(corpse.x, corpse.y, this.randomItem());
+    const text = !corpse ? "NO CORPSES NEARBY" : found ? "FIND ITEM · ITEM FOUND" : "FIND ITEM · NOTHING";
+    this.finishWarcryCast("Find Item", text, found ? "#ffd27a" : "#c8b48a",
+      corpse?.x ?? this.playerX, (corpse?.y ?? this.playerY) - 40);
+  }
+  /** Find Potion prints the chance a corpse gives up one of the three potions. */
+  private castFindPotion(): void {
+    const steps = Math.min(FIND_POTION_CHANCE_BY_RANK.length - 1, this.warcryRank("Find Potion") - 1);
+    const corpse = this.takeWarcryCorpse();
+    let found: BeltPotionKind | undefined;
+    if (corpse && Math.random() * 100 < FIND_POTION_CHANCE_BY_RANK[steps]) {
+      const roll = Math.random();
+      const kind: BeltPotionKind = roll < FIND_POTION_HEALTH_SHARE ? "health"
+        : roll < FIND_POTION_HEALTH_SHARE + FIND_POTION_MANA_SHARE ? "mana" : "rejuvenation";
+      this.addPotionDrop(corpse.x, corpse.y, kind, 0);
+      found = kind;
+    }
+    const text = !corpse ? "NO CORPSES NEARBY" : found ? `FIND POTION · ${found.toUpperCase()}` : "FIND POTION · NOTHING";
+    this.finishWarcryCast("Find Potion", text, found ? "#a8e8a0" : "#c8b48a",
+      corpse?.x ?? this.playerX, (corpse?.y ?? this.playerY) - 40);
   }
 private necromancerBoneDamage(skill: string): number {
     const steps = Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
@@ -34687,7 +35836,11 @@ get activeWarcryBuffs(): Array<{ name: string; seconds: number; detail: string }
     const scale = art.scale * this.worldZoom;
     for (const ward of this.grimWards) {
       const ground = this.projectArenaPoint(ward.x, ward.y);
-      const tier = Math.floor((ward.radius - GRIM_WARD_BASE_RADIUS) / (GRIM_WARD_RADIUS_PER_RANK * 7));
+      const wardYards = ward.radius / WARCRY_UNITS_PER_YARD;
+      const [firstYards, lastYards] = [
+        GRIM_WARD_RADIUS_YARDS_BY_RANK[0], GRIM_WARD_RADIUS_YARDS_BY_RANK[19],
+      ];
+      const tier = Math.floor((wardYards - firstYards) / ((lastYards - firstYards) / 7));
       const frame = Math.min(art.columns - 1, Math.max(0, tier));
       ctx.save();
       ctx.globalAlpha = ward.remaining < 3 ? Math.max(0, ward.remaining / 3) : 1;
@@ -37815,6 +38968,7 @@ private stopHeroVoice(): void {
     this.blazeFirePatches.length = 0;
     this.firestormTrails.length = 0;
     this.poisonClouds.length = 0;
+    this.chaosFields.length = 0;
     this.attackProjectiles = [];
     this.pendingDamage.clear();
     this.pendingDamageTimer = 0;
@@ -38041,19 +39195,17 @@ private startChestKick(chest: Chest): void {
     this.floatingTexts.push({ x: c.x, y: c.y - 34, text: "CHEST OPEN", color: "#ffd27a", life: 1.4 });
     this.persistRunProgress(true);
   }
-  private findPotionRank(): number {
-    return this.ownedSkills.includes("Find Potion") ? Math.max(1, this.skillLevels["Find Potion"] ?? 1) : 0;
-  }
-  private spawnPotionDrops(x: number, y: number, baseChance = 0.35, chancePerRank = 0.1, maxDrops = 2): void {
-    const findPotionRank = this.findPotionRank();
-    const potionChance = Math.min(1, baseChance + findPotionRank * chancePerRank);
-    const rejuvenationChance = Math.min(0.08, 0.015 + findPotionRank * 0.005);
-    if (Math.random() < rejuvenationChance) {
+  /**
+   * The potions chests and monsters drop. Find Potion is the book's corpse
+   * cast now, not a passive: these chances stay as the game shipped them.
+   */
+  private spawnPotionDrops(x: number, y: number, baseChance = 0.35, maxDrops = 2): void {
+    if (Math.random() < REJUVENATION_DROP_CHANCE) {
       this.addPotionDrop(x, y, "rejuvenation", 0);
       return;
     }
-    if (Math.random() >= potionChance) return;
-    const doubleDropChance = Math.min(0.7, 0.35 + findPotionRank * 0.05);
+    if (Math.random() >= baseChance) return;
+    const doubleDropChance = DOUBLE_POTION_DROP_CHANCE;
     const dropCount = maxDrops > 1 && Math.random() < doubleDropChance ? 2 : 1;
     for (let index = 0; index < dropCount; index += 1) {
       const angle = Math.random() * Math.PI * 2;
@@ -38065,7 +39217,7 @@ private startChestKick(chest: Chest): void {
 private maybeDropPotion(enemy: Enemy): void {
     if (!this.coopIsHost && this.coopZone) return;
     const baseChance = enemy.kind === "boss" ? 0.35 : enemy.kind === "champion" ? 0.12 : 0.02;
-    this.spawnPotionDrops(enemy.x, enemy.y, baseChance, 0.02, enemy.kind === "normal" ? 1 : 2);
+    this.spawnPotionDrops(enemy.x, enemy.y, baseChance, enemy.kind === "normal" ? 1 : 2);
     this.spawnTownPortalScroll(
       enemy.x,
       enemy.y,
@@ -39517,6 +40669,7 @@ private respawnInActTown(): boolean {
     this.maggotEggs.length = 0;
     this.attackProjectiles = [];
     this.poisonClouds.length = 0;
+    this.chaosFields.length = 0;
     this.blazeFirePatches.length = 0;
     this.firestormTrails.length = 0;
     this.pendingDamage.clear();
@@ -39858,6 +41011,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     this.drawCoopShieldAuras(ctx, "back");
     this.drawGrimWards(ctx);
     this.drawPoisonClouds(ctx);
+    this.drawChaosFields(ctx);
     // Fire on the ground stands up as flames, so it is not painted with the
     // floor: it waits its turn in the depth pass below, where a flame in front
     // of a monster covers it and one behind it is covered in turn.
@@ -41936,7 +43090,8 @@ private enemyResistanceMultiplier(enemy: Enemy, damageType: EnemyDamageType): nu
     const convictionDefense = damageType === "physical" && this.convictionDefenseReductionPercent > 0
       ? 1 + this.convictionDefenseReductionPercent / 100 * 0.5
       : 1;
-    return resistanceMultiplier * convictionDefense
+    const sigilTaken = 1 + this.chaosSigilValue(enemy, "lethargy", "damageTakenPercent") / 100;
+    return resistanceMultiplier * convictionDefense * sigilTaken
       * ((enemy.wardVulnerableRemaining ?? 0) > 0 ? GRIM_WARD_DAMAGE_TAKEN : 1);
   }
   private isEnemyImmuneTo(enemy: Enemy, damageType: EnemyDamageType): boolean {
@@ -42410,11 +43565,477 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     summon.attackAnimationTime = 0.35;
     summon.summonSkillCasts = (summon.summonSkillCasts ?? 0) + 1;
   }
+  /** The Demon tree's five casts, from the book's per-rank tables. */
+  private castDemonSkill(skill: string, preferred?: Enemy): void {
+    const demon = this.woundedDemon();
+    if (skill === "Death Mark") {
+      this.castDeathMark(preferred, demon);
+      return;
+    }
+    if (skill === "Blood Boil") {
+      if (demon) this.castBloodBoil(demon);
+      return;
+    }
+    if (skill === "Engorge") {
+      if (demon) this.castEngorge(demon);
+      return;
+    }
+    if (skill === "Consume") {
+      if (demon) this.castConsume(demon);
+      return;
+    }
+    this.castBindDemon(preferred);
+  }
+  /** "Forces your Demon to teleport to and attack an enemy." */
+  private castDeathMark(preferred: Enemy | undefined, demon: Enemy | undefined): void {
+    const rank = Math.max(1, this.skillLevels["Death Mark"] ?? 1);
+    const steps = this.warlockSkillRankStep(rank);
+    const target = preferred && preferred.hp > 0 && !preferred.summonType ? preferred
+      : demon ? this.demonNearestEnemy(demon) : undefined;
+    if (!target) return;
+    target.deathMarkRemaining = DEATH_MARK_SECONDS_BY_RANK[steps];
+    target.deathMarkDamagePercent = DEATH_MARK_DAMAGE_PERCENT_BY_RANK[steps];
+    target.deathMarkDefense = DEATH_MARK_DEFENSE_BY_RANK[steps];
+    // "Forces your Demon" -- the one that answers the mark teleports onto it.
+    const ally = demon ?? this.warlockDemonSummons()[0];
+    if (ally) {
+      const angle = Math.atan2(target.y - ally.y, target.x - ally.x);
+      ally.x = target.x - Math.cos(angle) * (ally.r + target.r + 2);
+      ally.y = target.y - Math.sin(angle) * (ally.r + target.r + 2);
+      ally.summonAiDelayRemaining = 0;
+      ally.summonAttackCooldown = 0;
+    }
+    this.skillCastCooldowns["Death Mark"] = Math.max(this.skillCastCooldowns["Death Mark"] ?? 0, DEATH_MARK_CAST_DELAY_SECONDS);
+    this.floatingTexts.push({ x: target.x, y: target.y - target.r - 10, text: "DEATH MARK", color: "#c9a3ff", life: 0.9 });
+    this.addSkillVisualEffect("Death Mark");
+  }
+  /** "Erupt your Demon's blood to damage nearby enemies." */
+  private castBloodBoil(demon: Enemy): void {
+    const rank = Math.max(1, this.skillLevels["Blood Boil"] ?? 1);
+    const steps = this.warlockSkillRankStep(rank);
+    const pair = BLOOD_BOIL_DAMAGE_BY_RANK[steps];
+    const bloodOath = 1 + this.bloodOathRank * BLOOD_BOIL_BLOOD_OATH_FIRE_SYNERGY;
+    const engorge = 1 + this.demonRank("Engorge") * BLOOD_BOIL_ENGORGE_DAMAGE_SYNERGY;
+    const damage = Math.round((pair[0] + pair[1]) / 2 * bloodOath * engorge);
+    const cost = demon.maxHp * BLOOD_BOIL_LIFE_COST_PERCENT_BY_RANK[steps] / 100;
+    // The demon's own life pays for the eruption, but D2 will not spend the
+    // last of it: a demon too low to pay cannot boil its blood.
+    if (demon.hp <= cost) {
+      this.floatingTexts.push({ x: demon.x, y: demon.y - demon.r - 10, text: "NOT ENOUGH LIFE", color: "#c66b6b", life: 0.8 });
+      return;
+    }
+    const radius = BLOOD_BOIL_RADIUS_YARDS_BY_RANK[steps] * DEMON_RADIUS_PX_PER_YARD;
+    for (const enemy of this.enemies) {
+      if (enemy.summonType || enemy.hp <= 0) continue;
+      if (Math.hypot(enemy.x - demon.x, enemy.y - demon.y) > radius + enemy.r) continue;
+      if (this.isEnemyImmuneTo(enemy, "fire")) continue;
+      this.queueEnemyDamage(enemy, damage, "#e0555a", "fire");
+    }
+    demon.hp -= cost;
+    this.floatingTexts.push({ x: demon.x, y: demon.y - demon.r - 10, text: "BLOOD BOIL", color: "#e0555a", life: 0.9 });
+    this.addSkillVisualEffect("Blood Boil");
+  }
+  /** "Heal and empower your Demon by feeding it a corpse." */
+  private castEngorge(demon: Enemy): void {
+    const rank = Math.max(1, this.skillLevels["Engorge"] ?? 1);
+    const steps = this.warlockSkillRankStep(rank);
+    const max = this.effectiveSummonMaxHp(demon);
+    const heal = max * ENGORGE_HEAL_PERCENT_BY_RANK[steps] / 100;
+    demon.hp = Math.min(max, demon.hp + heal);
+    demon.engorgeRemaining = ENGORGE_SECONDS_BY_RANK[steps];
+    demon.engorgeAttackSpeedPercent = ENGORGE_ATTACK_SPEED_PERCENT_BY_RANK[steps];
+    demon.engorgeLifeStealPercent = ENGORGE_LIFE_STEAL_PERCENT_BY_RANK[steps];
+    // The book prints these two bonuses under Engorge, so they hold while the
+    // demon is engorged: Blood Oath's Defense and Replenish Life a rank.
+    demon.engorgeDefenseBonus = this.bloodOathRank * ENGORGE_BLOOD_OATH_DEFENSE_PER_RANK;
+    demon.engorgeReplenishLife = this.bloodOathRank * ENGORGE_BLOOD_OATH_REPLENISH_PER_RANK;
+    this.floatingTexts.push({ x: demon.x, y: demon.y - demon.r - 10, text: "ENGORGED", color: "#e0a05a", life: 0.9 });
+    this.addSkillVisualEffect("Engorge");
+  }
+  /** "Sacrifice your Demon in exchange for power." */
+  private castConsume(demon: Enemy): void {
+    const rank = Math.max(1, this.skillLevels["Consume"] ?? 1);
+    const steps = this.warlockSkillRankStep(rank);
+    this.playerConsumeRemaining = CONSUME_SECONDS_BY_RANK[steps];
+    this.playerConsumeMaxLifePercent = CONSUME_MAX_LIFE_PERCENT_BY_RANK[steps];
+    this.playerConsumeSpeedPercent = CONSUME_SPEED_PERCENT_BY_RANK[steps];
+    demon.hp = 0;
+    this.retireSummon(demon);
+    this.floatingTexts.push({
+      x: demon.x,
+      y: demon.y - demon.r - 10,
+      text: `CONSUME +${CONSUME_MAX_LIFE_PERCENT_BY_RANK[steps]}% LIFE`,
+      color: "#e0555a",
+      life: 1.1,
+    });
+    this.addSkillVisualEffect("Consume");
+  }
+  /** "Force an injured Demon to do your bidding." */
+  private castBindDemon(preferred?: Enemy): void {
+    const rank = Math.max(1, this.skillLevels["Bind Demon"] ?? 1);
+    const steps = this.warlockSkillRankStep(rank);
+    const demon = this.woundedDemon();
+    const target = preferred && preferred.hp > 0 && !preferred.summonType ? preferred
+      : demon ? this.demonNearestEnemy(demon)
+        : this.enemies.find((enemy) => !enemy.summonType && enemy.hp > 0);
+    if (!target) return;
+    const flat = BIND_DEMON_FLAT_DAMAGE_BY_RANK[steps];
+    if (!this.isEnemyImmuneTo(target, "magic")) {
+      this.queueEnemyDamage(target, flat, "#a3c9ff", "magic");
+    }
+    const chance = Math.min(100, BIND_DEMON_CHANCE_PERCENT_BY_RANK[steps]
+      + this.demonRank("Death Mark") * BIND_DEMON_DEATH_MARK_CHANCE_PER_RANK);
+    const injured = target.hp > 0 && target.hp <= target.maxHp * BIND_DEMON_INJURED_SHARE;
+    // A full host is refused before this cast (skillCastIsNoOp), so the force
+    // of the bidding blow is printed and only the binding needs the room.
+    if (injured && Math.random() * 100 < chance) {
+      this.bindDemonTarget(target);
+    }
+    this.addSkillVisualEffect("Bind Demon");
+  }
+  /** The bound monster keeps its body and joins the warlock's demons. */
+  private bindDemonTarget(target: Enemy): void {
+    // Of the book's two Damage rows, the percent row raises what the monster
+    // already strikes for and the flat row is the bidding blow itself.
+    const steps = this.warlockSkillRankStep(Math.max(1, this.skillLevels["Bind Demon"] ?? 1));
+    target.dmg = Math.max(1, Math.round(target.dmg
+      * (1 + BIND_DEMON_DAMAGE_PERCENT_BY_RANK[steps] / 100)));
+    target.summonType = "warlock";
+    target.summonSkill = "Bind Demon";
+    target.summonSlot = this.nextSummonSlot();
+    target.summonAttackCooldown = 0.6;
+    target.summonAiDelayRemaining = 0;
+    target.summonLockedTarget = undefined;
+    target.summonSkillCooldown = 0;
+    target.campaignBoss = false;
+    target.miniBoss = false;
+    target.championLevel = undefined;
+    target.championTint = undefined;
+    target.soulLinkId = undefined;
+    target.soulSharedPercent = undefined;
+    target.deathMarkRemaining = undefined;
+    target.deathMarkDamagePercent = undefined;
+    target.deathMarkDefense = undefined;
+    target.hp = Math.min(target.maxHp, target.hp);
+    this.floatingTexts.push({ x: target.x, y: target.y - target.r - 10, text: "BOUND", color: "#a3c9ff", life: 1 });
+  }
+  private castChaosSkill(skill: string, preferred?: Enemy): void {
+    switch (skill) {
+      case "Miasma Bolt": this.castMiasmaBolt(preferred); return;
+      case "Ring of Fire": this.castRingOfFire(); return;
+      case "Sigil Lethargy": this.castSigilLethargy(this.nearestChaosTarget()); return;
+      case "Sigil Rancor": this.castSigilRancor(this.nearestChaosTarget()); return;
+      case "Miasma Chain": this.castMiasmaChain(preferred); return;
+      case "Flame Wave": this.castFlameWave(); return;
+      case "Sigil Death": this.castSigilDeath(this.nearestChaosTarget()); return;
+      case "Apocalypse": this.castApocalypse(); return;
+      case "Abyss": this.castAbyss(preferred); return;
+      default: return;
+    }
+  }
+  private nearestChaosTarget(preferred?: Enemy): Enemy | undefined {
+    if (preferred && preferred.hp > 0 && !preferred.summonType) return preferred;
+    let nearest: Enemy | undefined;
+    let best = Number.POSITIVE_INFINITY;
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      const distance = Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY);
+      if (distance < best) {
+        best = distance;
+        nearest = enemy;
+      }
+    }
+    return nearest;
+  }
+  /** Where a cloud lands: on the target, or a little ahead of the caster. */
+  private chaosAimPoint(preferred?: Enemy): { x: number; y: number } {
+    const target = this.nearestChaosTarget(preferred);
+    if (target) return { x: target.x, y: target.y };
+    const facing = Math.hypot(this.playerFacingX, this.playerFacingY) || 1;
+    return {
+      x: this.playerX + (this.playerFacingX / facing) * 160,
+      y: this.playerY + (this.playerFacingY / facing) * 160,
+    };
+  }
+  /** The book's miasma: its average magic damage a second for its duration. */
+  private spawnMiasma(x: number, y: number, average: number): void {
+    const seconds = this.miasmaSeconds();
+    this.chaosFields.push({
+      kind: "miasma",
+      x,
+      y,
+      radius: this.miasmaRadiusYards() * CHAOS_PX_PER_YARD,
+      life: seconds,
+      maxLife: seconds,
+      tickRemaining: 0,
+      tickInterval: MIASMA_TICK_INTERVAL,
+      damagePerTick: Math.max(0.1, Math.round(average * MIASMA_TICK_INTERVAL * 10) / 10),
+      damageType: "magic",
+      color: "#a76bd6",
+    });
+    this.trimChaosFields();
+  }
+  private trimChaosFields(): void {
+    if (this.chaosFields.length > CHAOS_FIELD_LIMIT) {
+      this.chaosFields.splice(0, this.chaosFields.length - CHAOS_FIELD_LIMIT);
+    }
+  }
+  private castMiasmaBolt(preferred?: Enemy): void {
+    const rank = Math.max(1, this.skillLevels["Miasma Bolt"] ?? 1);
+    const pair = this.chaosPair(MIASMA_BOLT_DAMAGE_BY_RANK, rank);
+    const damage = this.applyEnergyToSpellDamage(this.chaosPairAverage(pair, "Miasma Bolt"));
+    const target = this.nearestChaosTarget(preferred);
+    const aim = this.chaosAimPoint(preferred);
+    if (target) this.queueEnemyDamage(target, damage, "#a76bd6", "magic");
+    this.spawnMiasma(aim.x, aim.y, this.chaosSkillAverageDamage("Miasma Bolt") ?? 0);
+    this.floatingTexts.push({ x: aim.x, y: aim.y - 16, text: "MIASMA", color: "#a76bd6", life: 0.8 });
+    this.addSkillVisualEffect("Miasma Bolt");
+  }
+  /** "Releases a volley of expanding Hellfire in all directions that pushes." */
+  private castRingOfFire(): void {
+    const rank = Math.max(1, this.skillLevels["Ring of Fire"] ?? 1);
+    const pair = this.chaosPair(RING_OF_FIRE_DAMAGE_BY_RANK, rank);
+    const base = this.applyEnergyToSpellDamage(this.chaosPairAverage(pair, "Ring of Fire"));
+    let hits = 0;
+    for (const enemy of this.enemies) {
+      if (enemy.summonType || enemy.hp <= 0) continue;
+      const yards = Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) / CHAOS_PX_PER_YARD;
+      this.queueEnemyDamage(enemy, base * (1 + yards * RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT / 100), "#ff9c50", "fire");
+      this.knockEnemyBack(enemy, RING_OF_FIRE_PUSH_PX);
+      hits += 1;
+    }
+    this.chaosFields.push({
+      kind: "ring",
+      x: this.playerX,
+      y: this.playerY,
+      radius: 24,
+      maxRadius: RING_OF_FIRE_EXPANSION_YARDS_PER_SECOND * CHAOS_PX_PER_YARD * 0.6,
+      growPerSecond: RING_OF_FIRE_EXPANSION_YARDS_PER_SECOND * CHAOS_PX_PER_YARD,
+      life: 0.6,
+      maxLife: 0.6,
+      tickRemaining: 0,
+      tickInterval: 0,
+      damagePerTick: 0,
+      damageType: "fire",
+      color: "#ff9c50",
+    });
+    this.trimChaosFields();
+    if (hits > 0) this.floatingTexts.push({ x: this.playerX, y: this.playerY - 40, text: "RING OF FIRE", color: "#ff9c50", life: 0.9 });
+    this.addSkillVisualEffect("Ring of Fire");
+  }
+  private castSigilLethargy(preferred?: Enemy): void {
+    const rank = Math.max(1, this.skillLevels["Sigil Lethargy"] ?? 1);
+    const steps = this.warlockSkillRankStep(rank);
+    const seconds = SIGIL_SECONDS_BY_RANK[steps];
+    const aim = this.chaosAimPoint(preferred);
+    this.chaosFields.push({
+      kind: "sigil",
+      sigil: "lethargy",
+      x: aim.x,
+      y: aim.y,
+      radius: SIGIL_RADIUS_YARDS_BY_RANK[steps] * CHAOS_PX_PER_YARD,
+      life: seconds,
+      maxLife: seconds,
+      tickRemaining: 0,
+      tickInterval: SIGIL_TICK_INTERVAL,
+      damagePerTick: 0,
+      damageType: "magic",
+      color: "#7c6be0",
+      sigilPercent: SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK[steps],
+      sigilDefensePercent: SIGIL_LETHARGY_DEFENSE_PERCENT_BY_RANK[steps],
+      sigilSlowPercent: SIGIL_LETHARGY_SPEED_PERCENT,
+    });
+    this.trimChaosFields();
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 40, text: "SIGIL: LETHARGY", color: "#7c6be0", life: 0.9 });
+    this.addSkillVisualEffect("Sigil Lethargy");
+  }
+  private castSigilRancor(preferred?: Enemy): void {
+    const rank = Math.max(1, this.skillLevels["Sigil Rancor"] ?? 1);
+    const steps = this.warlockSkillRankStep(rank);
+    const seconds = SIGIL_SECONDS_BY_RANK[steps];
+    const aim = this.chaosAimPoint(preferred);
+    this.chaosFields.push({
+      kind: "sigil",
+      sigil: "rancor",
+      x: aim.x,
+      y: aim.y,
+      radius: SIGIL_RADIUS_YARDS_BY_RANK[steps] * CHAOS_PX_PER_YARD,
+      life: seconds,
+      maxLife: seconds,
+      tickRemaining: 0,
+      tickInterval: SIGIL_TICK_INTERVAL,
+      damagePerTick: 0,
+      damageType: "magic",
+      color: "#e07a55",
+      sigilPercent: SIGIL_RANCOR_DAMAGE_PERCENT_BY_RANK[steps],
+      sigilAttackSpeedPercent: SIGIL_RANCOR_ATTACK_SPEED_PERCENT_BY_RANK[steps],
+      sigilEnragePercent: SIGIL_RANCOR_ENRAGE_PERCENT,
+    });
+    this.trimChaosFields();
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 40, text: "SIGIL: RANCOR", color: "#e07a55", life: 0.9 });
+    this.addSkillVisualEffect("Sigil Rancor");
+  }
+  /** The chains lay miasma between the caster and the target. */
+  private castMiasmaChain(preferred?: Enemy): void {
+    const rank = Math.max(1, this.skillLevels["Miasma Chain"] ?? 1);
+    const pair = this.chaosPair(MIASMA_CHAIN_DAMAGE_BY_RANK, rank);
+    const damage = this.applyEnergyToSpellDamage(this.chaosPairAverage(pair, "Miasma Chain"));
+    const target = this.nearestChaosTarget(preferred);
+    const aim = this.chaosAimPoint(preferred);
+    const distance = Math.hypot(aim.x - this.playerX, aim.y - this.playerY);
+    const links = Math.max(1, Math.ceil(distance / MIASMA_CHAIN_LINK_PX));
+    const average = this.chaosSkillAverageDamage("Miasma Chain") ?? 0;
+    for (let link = 1; link <= links; link += 1) {
+      this.spawnMiasma(
+        this.playerX + (aim.x - this.playerX) * link / links,
+        this.playerY + (aim.y - this.playerY) * link / links,
+        average,
+      );
+    }
+    if (target) this.queueEnemyDamage(target, damage, "#a76bd6", "magic");
+    this.skillCastCooldowns["Miasma Chain"] = Math.max(
+      this.skillCastCooldowns["Miasma Chain"] ?? 0, MIASMA_CHAIN_CAST_DELAY_SECONDS);
+    this.addSkillVisualEffect("Miasma Chain");
+  }
+  /** A wall of fire that rolls on, burning the ground in its wake. */
+  private castFlameWave(): void {
+    const rank = Math.max(1, this.skillLevels["Flame Wave"] ?? 1);
+    const steps = this.warlockSkillRankStep(rank);
+    const pair = FLAME_WAVE_DAMAGE_BY_RANK[steps];
+    const average = this.chaosPairAverage(FLAME_WAVE_AVERAGE_BY_RANK[steps], "Flame Wave");
+    const seconds = MIASMA_SECONDS + 1;
+    this.chaosFields.push({
+      kind: "flameWave",
+      x: this.playerX,
+      y: this.playerY,
+      radius: FLAME_WAVE_WIDTH_YARDS_BY_RANK[steps] * CHAOS_PX_PER_YARD / 2,
+      life: seconds,
+      maxLife: seconds,
+      tickRemaining: 0,
+      tickInterval: MIASMA_TICK_INTERVAL,
+      damagePerTick: Math.max(0.1, Math.round(average * MIASMA_TICK_INTERVAL * 10) / 10),
+      damageType: "fire",
+      color: "#ff8c40",
+      moveX: this.playerFacingX * 190,
+      moveY: this.playerFacingY * 190,
+    });
+    this.trimChaosFields();
+    // The wall itself strikes once as it breaks over the monsters ahead: its
+    // printed width lies across the caster's facing, however he turns.
+    const facing = Math.hypot(this.playerFacingX, this.playerFacingY) || 1;
+    const facingX = this.playerFacingX / facing;
+    const facingY = this.playerFacingY / facing;
+    const half = FLAME_WAVE_WIDTH_YARDS_BY_RANK[steps] * CHAOS_PX_PER_YARD * 0.5;
+    const damage = this.applyEnergyToSpellDamage(this.chaosPairAverage(pair, "Flame Wave"));
+    for (const enemy of this.enemies) {
+      if (enemy.summonType || enemy.hp <= 0) continue;
+      const dx = enemy.x - this.playerX;
+      const dy = enemy.y - this.playerY;
+      const forward = dx * facingX + dy * facingY;
+      const lateral = Math.abs(dy * facingX - dx * facingY);
+      if (forward < 0 || forward > half || lateral > half) continue;
+      this.queueEnemyDamage(enemy, damage, "#ff8c40", "fire");
+    }
+    this.addSkillVisualEffect("Flame Wave");
+  }
+  private castSigilDeath(preferred?: Enemy): void {
+    const rank = Math.max(1, this.skillLevels["Sigil Death"] ?? 1);
+    const steps = this.warlockSkillRankStep(rank);
+    const seconds = SIGIL_SECONDS_BY_RANK[steps];
+    const aim = this.chaosAimPoint(preferred);
+    this.chaosFields.push({
+      kind: "sigil",
+      sigil: "death",
+      x: aim.x,
+      y: aim.y,
+      radius: SIGIL_RADIUS_YARDS_BY_RANK[steps] * CHAOS_PX_PER_YARD,
+      life: seconds,
+      maxLife: seconds,
+      tickRemaining: 0,
+      tickInterval: SIGIL_TICK_INTERVAL,
+      damagePerTick: 0,
+      damageType: "fire",
+      color: "#e0555a",
+    });
+    this.trimChaosFields();
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 40, text: "SIGIL: DEATH", color: "#e0555a", life: 0.9 });
+    this.addSkillVisualEffect("Sigil Death");
+  }
+  /** "Create a pentagram that engulfs all enemies in Hellfire." */
+  private castApocalypse(): void {
+    const rank = Math.max(1, this.skillLevels["Apocalypse"] ?? 1);
+    const steps = this.warlockSkillRankStep(rank);
+    const pair = APOCALYPSE_DAMAGE_BY_RANK[steps];
+    const damage = this.applyEnergyToSpellDamage(this.chaosPairAverage(pair, "Apocalypse"));
+    const radius = APOCALYPSE_RADIUS_YARDS_BY_RANK[steps] * CHAOS_PX_PER_YARD;
+    const resistFire = APOCALYPSE_RESIST_FIRE_PERCENT_BY_RANK[steps];
+    let hits = 0;
+    for (const enemy of this.enemies) {
+      if (enemy.summonType || enemy.hp <= 0) continue;
+      if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > radius + enemy.r) continue;
+      // The page prints the cut for Apocalypse's own damage, not as a curse:
+      // the pentagram's hit ignores that much of the monster's fire resistance.
+      const without = this.enemyResistanceMultiplier(enemy, "fire");
+      if (without > 0) {
+        const cut = this.apocalypseResistanceMultiplier(enemy, resistFire);
+        this.queueEnemyDamage(enemy, damage * cut / without, "#ff6a30", "fire");
+      }
+      hits += 1;
+    }
+    this.chaosFields.push({
+      kind: "ring",
+      x: this.playerX,
+      y: this.playerY,
+      radius: 24,
+      maxRadius: radius,
+      growPerSecond: radius,
+      life: 0.6,
+      maxLife: 0.6,
+      tickRemaining: 0,
+      tickInterval: 0,
+      damagePerTick: 0,
+      damageType: "fire",
+      color: "#ff6a30",
+    });
+    this.trimChaosFields();
+    if (hits > 0) this.floatingTexts.push({ x: this.playerX, y: this.playerY - 46, text: "APOCALYPSE", color: "#ff6a30", life: 0.9 });
+    this.skillCastCooldowns["Apocalypse"] = Math.max(
+      this.skillCastCooldowns["Apocalypse"] ?? 0, APOCALYPSE_CAST_DELAY_SECONDS);
+    this.addSkillVisualEffect("Apocalypse");
+  }
+  /** "A tear in reality which pulls enemies close before collapsing." */
+  private castAbyss(preferred?: Enemy): void {
+    const pair = this.chaosPair(ABYSS_DAMAGE_BY_RANK, this.skillLevels["Abyss"] ?? 1);
+    const damage = this.applyEnergyToSpellDamage(this.chaosPairAverage(pair, "Abyss"));
+    const aim = this.chaosAimPoint(preferred);
+    // The tear's pull drains the printed average a second until it collapses.
+    const average = this.chaosSkillAverageDamage("Abyss") ?? 0;
+    this.chaosFields.push({
+      kind: "abyss",
+      x: aim.x,
+      y: aim.y,
+      radius: this.abyssRadiusYards() * CHAOS_PX_PER_YARD,
+      life: ABYSS_SECONDS,
+      maxLife: ABYSS_SECONDS,
+      tickRemaining: 0,
+      tickInterval: MIASMA_TICK_INTERVAL,
+      damagePerTick: Math.max(0.1, Math.round(average * MIASMA_TICK_INTERVAL * 10) / 10),
+      damageType: "magic",
+      color: "#7a4bd6",
+      collapseDamage: damage,
+    });
+    this.trimChaosFields();
+    this.floatingTexts.push({ x: aim.x, y: aim.y - 18, text: "ABYSS", color: "#7a4bd6", life: 0.9 });
+    this.skillCastCooldowns["Abyss"] = Math.max(this.skillCastCooldowns["Abyss"] ?? 0, ABYSS_CAST_DELAY_SECONDS);
+    this.addSkillVisualEffect("Abyss");
+  }
   private summonAttack(summon: Enemy, target: Enemy): void {
     if (SUPPORT_SPIRIT_SKILLS.has(summon.summonSkill ?? "")) return;
-    summon.summonAttackCooldown = summon.summonSkill === "Skeletal Mage" || summon.summonSkill === "Raven" ? 1.25
+    const attackSpeedPercent = (summon.summonAttackSpeedPercent ?? 0)
+      + ((summon.engorgeRemaining ?? 0) > 0 ? summon.engorgeAttackSpeedPercent ?? 0 : 0);
+    summon.summonAttackCooldown = (summon.summonSkill === "Skeletal Mage" || summon.summonSkill === "Raven" ? 1.25
       : summon.summonSkill === "Poison Creeper" ? 1.05
-      : SUMMON_ATTACK_ANIMATION_SECONDS;
+      : SUMMON_ATTACK_ANIMATION_SECONDS) / (1 + attackSpeedPercent / 100);
     summon.summonAiDelayRemaining = SUMMON_AI_DELAY_SECONDS;
     const duration = summon.summonType === "golem" || summon.summonSkill === "Werewolf" ? 0.38
       : summon.summonSkill === "Raise Skeleton" ? 0.32
@@ -42430,17 +44051,50 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     });
   }
   private updateSummonAttacks(dt: number): void {
+    // Engorge's Blood Oath bonus restores Replenish Life a rank while it holds.
+    for (const summon of this.enemies) {
+      if ((summon.engorgeRemaining ?? 0) <= 0 || (summon.engorgeReplenishLife ?? 0) <= 0 || summon.hp <= 0) continue;
+      summon.hp = Math.min(this.effectiveSummonMaxHp(summon), summon.hp + (summon.engorgeReplenishLife ?? 0) * dt / 1000);
+    }
     for (const effect of this.summonAttackEffects) {
       effect.time += dt / 1000;
       if (effect.time < effect.duration || effect.target.hp <= 0) continue;
       const critChance = (effect.summon.summonAttackRatingPercent ?? 0) * MASTERY_ATTACK_RATING_TO_CRIT;
       const critical = critChance > 0 && Math.random() * 100 < critChance;
+      // Death Mark raises the damage your demon does to the marked monster.
+      const marked = (effect.target.deathMarkRemaining ?? 0) > 0
+        ? 1 + Math.max(0, effect.target.deathMarkDamagePercent ?? 0) / 100 : 1;
+      const dealt = (critical ? effect.damage * 2 : effect.damage) * marked;
       this.queueEnemyDamage(
         effect.target,
-        critical ? effect.damage * 2 : effect.damage,
+        dealt,
         this.summonDamageColor(effect.summon, effect.damageType),
         effect.damageType,
       );
+      if ((effect.summon.engorgeRemaining ?? 0) > 0 && (effect.summon.engorgeLifeStealPercent ?? 0) > 0) {
+        const demonMax = this.effectiveSummonMaxHp(effect.summon);
+        effect.summon.hp = Math.min(demonMax,
+          effect.summon.hp + dealt * (effect.summon.engorgeLifeStealPercent ?? 0) / 100);
+      }
+      // The Goatman's printed crushing blow takes a quarter of the monster's life.
+      if ((effect.summon.summonCrushingBlowPercent ?? 0) > 0
+        && Math.random() * 100 < (effect.summon.summonCrushingBlowPercent ?? 0)) {
+        const boss = effect.target.campaignBoss || effect.target.miniBoss || effect.target.championLevel !== undefined;
+        this.queueEnemyDamage(effect.target,
+          Math.max(1, Math.round(effect.target.hp * (boss ? DEMON_CRUSHING_BLOW_BOSS_SHARE : DEMON_CRUSHING_BLOW_SHARE))),
+          "#f0d9a8", "physical");
+      }
+      // The Defiler binds the souls of the enemies it strikes.
+      if (effect.summon.summonSkill === "Summon Defiler") {
+        const bound = this.enemies.filter((enemy) => enemy.hp > 0 && enemy.soulLinkId !== undefined
+          && enemy.soulLinkId === effect.summon.summonSlot).length;
+        if (!effect.target.summonType && effect.target.soulLinkId === undefined
+          && bound < (effect.summon.summonMaxSouls ?? 0)) {
+          effect.target.soulLinkId = effect.summon.soulLinkId;
+          effect.target.soulSharedPercent = Math.max(effect.target.soulSharedPercent ?? 0,
+            effect.summon.summonSharedDamagePercent ?? 0);
+        }
+      }
       if (effect.summon.summonSkill === "Clay Golem" && (effect.summon.summonSlowPercent ?? 0) > 0) {
         this.applySlowsTarget(effect.target, effect.summon.summonSlowPercent ?? 0);
       }
@@ -42477,7 +44131,27 @@ private applySlowsTarget(enemy: Enemy, percent: number): void {
   }
 private enemyCooldownStep(enemy: Enemy, seconds: number): number {
     const slow = (enemy.golemSlowRemaining ?? 0) > 0 ? Math.max(0, enemy.golemSlowPercent ?? 0) : 0;
-    return seconds * Math.max(SLOWS_TARGET_ATTACK_FLOOR, 1 - slow / 100);
+    // Lethargy cuts the attack speed; Rancor raises it.
+    const lethargy = 1 - Math.min(90, this.chaosSigilValue(enemy, "lethargy", "slowPercent")) / 100;
+    const rancor = 1 + this.chaosSigilValue(enemy, "rancor", "attackSpeedPercent") / 100;
+    return seconds * Math.max(SLOWS_TARGET_ATTACK_FLOOR, 1 - slow / 100)
+      * Math.max(0.1, lethargy) * Math.max(0.1, rancor);
+  }
+  /** A sigil's printed row for a monster standing in it, or zero. */
+  private chaosSigilValue(enemy: Enemy, sigil: "lethargy" | "rancor", key: "damagePercent" | "damageTakenPercent" | "defensePercent" | "slowPercent" | "attackSpeedPercent"): number {
+    const state = enemy.chaos?.sigils?.[sigil];
+    if (!state || !(state.remaining > 0)) return 0;
+    return Math.max(0, state[key] ?? 0);
+  }
+  /** Apocalypse's printed cut to fire resistance, for its own hit only. */
+  private apocalypseResistanceMultiplier(enemy: Enemy, percent: number): number {
+    const resistance = this.effectiveEnemyResistance(enemy, "fire") - Math.max(0, percent);
+    if (resistance >= ENEMY_IMMUNE_RESIST) return 0;
+    return 1 - Math.max(ENEMY_MIN_RESIST, resistance) / 100;
+  }
+  /** Rancor prints a rage: the enraged hit harder while the sigil holds. */
+  private chaosEnemyStrikeMultiplier(enemy: Enemy): number {
+    return 1 + this.chaosSigilValue(enemy, "rancor", "damagePercent") / 100;
   }
 private updateFireGolemHolyFire(golem: Enemy, seconds: number): void {
     golem.summonAuraCooldown = Math.max(0, (golem.summonAuraCooldown ?? 0) - seconds);
@@ -42547,7 +44221,30 @@ private damageSummon(summon: Enemy, amount: number, damageType: EnemyDamageType 
     if (attacker && summon.summonSkill === "Clay Golem" && (summon.summonSlowPercent ?? 0) > 0) {
       this.applySlowsTarget(attacker, summon.summonSlowPercent ?? 0);
     }
+    // The demon's printed Defense is its chance to be missed, and Blood Oath
+    // cuts the physical blow; Engorge's buff cuts it again.
+    if (attacker && summon.summonType === "warlock" && (summon.summonDefense ?? 0) > 0) {
+      const defense = (summon.summonDefense ?? 0)
+        + ((summon.engorgeRemaining ?? 0) > 0 ? summon.engorgeDefenseBonus ?? 0 : 0);
+      const chance = this.chanceToHitPercent(
+        this.enemyAttackRating(attacker), defense, this.enemyLevel(attacker), 1);
+      if (this.accuracyRoll() >= chance) {
+        this.floatingTexts.push({
+          x: summon.x,
+          y: summon.y - summon.r - 8,
+          text: "MISS",
+          color: "#9fb4c7",
+          life: 0.5,
+        });
+        return 0;
+      }
+    }
     let damage = amount * (1 - Math.min(95, summon.summonResistPercent ?? 0) / 100);
+    if (damageType === "physical") {
+      const oath = summon.summonType === "warlock" ? Math.min(90, summon.summonDamageReductionPercent ?? 0) : 0;
+      const engorge = (summon.engorgeRemaining ?? 0) > 0 ? ENGORGE_DEMON_DAMAGE_REDUCTION_PERCENT : 0;
+      damage *= Math.max(0.05, 1 - (oath + engorge) / 100);
+    }
     if (damageType === "fire" && (summon.summonFireAbsorbPercent ?? 0) > 0) {
       const absorb = Math.min(FIRE_GOLEM_ABSORB_CAP_PERCENT, summon.summonFireAbsorbPercent ?? 0) / 100;
       const absorbed = damage * absorb;
@@ -44248,15 +45945,48 @@ const CLASS_SKILL_DESCRIPTIONS: Record<string, string> = {
   Concentrate: "An uninterruptible attack that also temporarily improves your defense.",
   Frenzy: "Every successful hit increases your velocity and attack speed.",
   Berserk: "A powerful attack that leaves the Barbarian more vulnerable.",
-  "Find Potion": "Passive: potion drops are more likely. Each rank adds 10 percentage points to the chest potion chance and 2 points to the monster potion chance, and improves rejuvenation potion drops.",
+  "Find Potion": `Grants a chance that a Health, Mana or Rejuvenation potion can be derived from a corpse: ${FIND_POTION_CHANCE_BY_RANK[0]}% at rank 1 climbing the book's table to ${FIND_POTION_CHANCE_BY_RANK[19]}% at rank 20, with Healing ${Math.round(FIND_POTION_HEALTH_SHARE * 100)}%, Mana ${Math.round(FIND_POTION_MANA_SHARE * 100)}% and Rejuvenation ${Math.round((1 - FIND_POTION_HEALTH_SHARE - FIND_POTION_MANA_SHARE) * 100)}%.`,
+  Shout: `Increases the defense of friendly units: +${WARCRY_DEFENSE_BASE_PERCENT}% at rank 1 and ${WARCRY_DEFENSE_PER_RANK} points a rank, for ${WARCRY_BUFF_BASE_BY_SKILL["Shout"]} seconds and five seconds more a rank of Battle Orders and Battle Command.`,
+  Taunt: `Taunts a monster to fight you, cutting its damage and its attack rating by ${TAUNT_BASE_PERCENT}% at rank 1 and ${TAUNT_PER_RANK_PERCENT} points a rank for ${TAUNT_SECONDS} seconds.`,
+  "Battle Cry": `Frightens nearby enemies and lowers their defense: ${BATTLE_CRY_BASE_DURATION_SECONDS} seconds at rank 1, -${BATTLE_CRY_DEFENSE_BASE_PERCENT}% defense and -${BATTLE_CRY_DAMAGE_BASE_PERCENT}% damage, each climbing the book's table rank by rank.`,
+  "Find Item": `Grants a chance that an item can be found on a corpse: ${FIND_ITEM_CHANCE_BY_RANK[0]}% at rank 1 climbing the book's table to ${FIND_ITEM_CHANCE_BY_RANK[19]}% at rank 20.`,
+  "Grim Ward": `Turns a corpse into a fetish that will frighten monsters away for ${GRIM_WARD_SECONDS} seconds: its radius starts at ${GRIM_WARD_RADIUS_YARDS_BY_RANK[0]} yards and grows the book's table to ${GRIM_WARD_RADIUS_YARDS_BY_RANK[19]} yards at rank 20.`,
+  "War Cry": `Damages and stuns your enemies: ${WARCRY_DAMAGE_BY_RANK[0][0]}-${WARCRY_DAMAGE_BY_RANK[0][1]} damage and a ${WARCRY_STUN_BASE_SECONDS}-second stun at rank 1, climbing the book's table to ${WARCRY_DAMAGE_BY_RANK[19][0]}-${WARCRY_DAMAGE_BY_RANK[19][1]} and ${(WARCRY_STUN_BASE_SECONDS + 19 * WARCRY_STUN_PER_RANK).toFixed(1)} seconds, with +${Math.round(WARCRY_DAMAGE_SYNERGY * 100)}% damage a rank of Howl, Taunt and Battle Cry.`,
   Leap: "Barbarian jumps and knocks back enemies where he lands.",
-  Howl: `A terrifying warcry that deals no damage. Every enemy within ${HOWL_RADIUS} units flees away from the barbarian for ${HOWL_BASE_FEAR_SECONDS} seconds, plus ${HOWL_FEAR_SECONDS_PER_RANK} seconds per additional rank, and cannot attack while afraid.`,
+  Howl: `A terrifying warcry that deals no damage. Every enemy within ${HOWL_RADIUS} units is frightened into retreating: it runs for ${HOWL_FEAR_SECONDS_BY_RANK[0]} seconds and retreats ${HOWL_RETREAT_YARDS_BY_RANK[0]} yards at rank 1, and the book's tables climb rank by rank to ${HOWL_FEAR_SECONDS_BY_RANK[19]} seconds and ${HOWL_RETREAT_YARDS_BY_RANK[19]} yards at rank 20. Feared monsters cannot attack.`,
   Jab: "A rapid melee thrust with a spear or pike.", Bash: "A powerful smashing blow that knocks the target back.", Smite: "Shield bash that knocks enemies back.", Charge: "Run at an enemy with the shield and slam the small area in front on arrival, dealing damage and stunning enemies caught in the bash. Requires a shield.", "Blessed Hammer": "Summon a spinning hammer that spirals outward around the paladin, damaging each enemy it passes once.",   "Fist of the Heavens": "Call down a lightning bolt on the nearest enemy for heavy Lightning damage, then release four Holy Bolts that spread outward and damage only Undead and Demons. Holy Bolt ranks raise the bolts' damage, the strike always hits and ignores obstacles, and the bolts never heal allies.", Sacrifice: "A powerful melee attack that costs a little life.", Zeal: "A rapid flurry of one melee strike per rank, all in quick succession.", Vengeance: "A melee strike that adds fire, cold and lightning damage to the blow, chilled for the table's duration.",
   "Raise Skeleton": "Raise a fallen monster as a melee skeleton warrior.", "Skeletal Mage": "Raise a skeletal mage that hurls cold, fire, lightning, or poison bolts from a distance. Each cast cycles through the elements.",  "Bone Spear": "A piercing spear of bone strikes enemies in a line.", "Corpse Explosion": "Fire a ranged bone missile at the nearest enemy. On impact it explodes, dealing 35% of the target's maximum life to all enemies caught in the blast. More skill ranks increase blast radius only.",
   "Fire Ball": "Hurl an explosive ball of flame.", "Charged Bolt": "Release a spray of lightning bolts.",  "Frost Nova": "A ring of frost bursts outward and chills nearby enemies.",
   "Static Field": `A point-blank lightning burst that removes ${Math.round(STATIC_FIELD_HEALTH_FRACTION * 100)}% of current life from every nearby enemy. More ranks increase the blast radius.`,
   "Psychic Hammer": "Fire a mental blast that stuns every enemy caught in a small area. More ranks widen the blast and lengthen the stun.",
+  "Demonic Mastery": `Passive - Enhances your summoned and bound demons: ${DEMONIC_MASTERY_MAX_DEMONS_BY_RANK[0]} to ${DEMONIC_MASTERY_MAX_DEMONS_BY_RANK[19]} demons, +${DEMONIC_MASTERY_ATTACK_RATING_PER_RANK} Attack Rating and +${DEMONIC_MASTERY_DAMAGE_PERCENT_PER_RANK}% damage a rank, and +${DEMONIC_MASTERY_SPEED_PERCENT_BY_RANK[0]}% to ${DEMONIC_MASTERY_SPEED_PERCENT_BY_RANK[19]}% run and walk speed.`,
+  "Summon Goatman": `Summons a Goatman to fight by your side: ${GOATMAN_DAMAGE_BY_RANK[0][0]}-${GOATMAN_DAMAGE_BY_RANK[0][1]} damage and ${GOATMAN_LIFE_BY_RANK[0]} life at rank 1, climbing the book's tables to ${GOATMAN_DAMAGE_BY_RANK[19][0]}-${GOATMAN_DAMAGE_BY_RANK[19][1]} damage and ${GOATMAN_LIFE_BY_RANK[19]} life at rank 20, with +${GOATMAN_CRUSHING_BLOW_PERCENT}% chance of a crushing blow; Death Mark adds +${GOATMAN_DEATH_MARK_CRUSHING_BLOW_PER_RANK}% a rank.`,
+  "Summon Tainted": `Summons a Tainted to fight by your side: ${TAINTED_DAMAGE_BY_RANK[0][0]}-${TAINTED_DAMAGE_BY_RANK[0][1]} fire damage and ${TAINTED_LIFE_BY_RANK[0]} life at rank 1, climbing the book's tables to ${TAINTED_DAMAGE_BY_RANK[19][0]}-${TAINTED_DAMAGE_BY_RANK[19][1]} fire damage and ${TAINTED_LIFE_BY_RANK[19]} life at rank 20; Blood Boil adds +${Math.round(TAINTED_BLOOD_BOIL_FIRE_SYNERGY * 100)}% fire damage a rank.`,
+  "Summon Defiler": `Summons a Defiler that binds enemy souls together to take shared damage: it holds ${DEFILER_MAX_SOULS_BY_RANK[0]} to ${DEFILER_MAX_SOULS_BY_RANK[19]} souls and shares ${DEFILER_SHARED_DAMAGE_PERCENT_BY_RANK[0]}% to ${DEFILER_SHARED_DAMAGE_PERCENT_BY_RANK[19]}% of the damage between them.`,
+  "Blood Oath": `Passive - Bind the Lifeforce of your demon to protect from enemy attacks: +${BLOOD_OATH_LIFE_PERCENT_BY_RANK[0]}% life and +${BLOOD_OATH_RESIST_PERCENT_BY_RANK[0]}% resistances at rank 1, climbing the book's tables to +${BLOOD_OATH_LIFE_PERCENT_BY_RANK[19]}% life and +${BLOOD_OATH_RESIST_PERCENT_BY_RANK[19]}% at rank 20, with the physical damage it takes cut by ${BLOOD_OATH_DAMAGE_REDUCTION_PERCENT_BY_RANK[0]}% to ${BLOOD_OATH_DAMAGE_REDUCTION_PERCENT_BY_RANK[19]}% and its damage to foes raised ${BLOOD_OATH_DAMAGE_TO_FOES_PERCENT_BY_RANK[0]}% to ${BLOOD_OATH_DAMAGE_TO_FOES_PERCENT_BY_RANK[19]}%.`,
+  "Death Mark": `Forces your demon to teleport to and attack an enemy: the damage it takes rises ${DEATH_MARK_DAMAGE_PERCENT_BY_RANK[0]}% to ${DEATH_MARK_DAMAGE_PERCENT_BY_RANK[19]}% and its defense falls ${DEATH_MARK_DEFENSE_BY_RANK[0]} to ${DEATH_MARK_DEFENSE_BY_RANK[19]} for ${DEATH_MARK_SECONDS_BY_RANK[0]} to ${DEATH_MARK_SECONDS_BY_RANK[19]} seconds. Casting Delay: ${DEATH_MARK_CAST_DELAY_SECONDS} seconds.`,
+  "Blood Boil": `Erupt your demon's blood to damage nearby enemies: ${BLOOD_BOIL_DAMAGE_BY_RANK[0][0]}-${BLOOD_BOIL_DAMAGE_BY_RANK[0][1]} fire damage in a ${BLOOD_BOIL_RADIUS_YARDS_BY_RANK[0]}-yard radius at rank 1, climbing the book's tables to ${BLOOD_BOIL_DAMAGE_BY_RANK[19][0]}-${BLOOD_BOIL_DAMAGE_BY_RANK[19][1]} fire damage in ${BLOOD_BOIL_RADIUS_YARDS_BY_RANK[19]} yards at rank 20, at the cost of ${BLOOD_BOIL_LIFE_COST_PERCENT_BY_RANK[0]}% to ${BLOOD_BOIL_LIFE_COST_PERCENT_BY_RANK[19]}% of the demon's life; Blood Oath adds +${Math.round(BLOOD_BOIL_BLOOD_OATH_FIRE_SYNERGY * 100)}% fire damage a rank and Engorge +${Math.round(BLOOD_BOIL_ENGORGE_DAMAGE_SYNERGY * 100)}% damage a rank.`,
+  "Engorge": `Heal and empower your demon by feeding it a corpse: +${ENGORGE_HEAL_PERCENT_BY_RANK[0]}% to ${ENGORGE_HEAL_PERCENT_BY_RANK[19]}% of its life, +${ENGORGE_ATTACK_SPEED_PERCENT_BY_RANK[0]}% to ${ENGORGE_ATTACK_SPEED_PERCENT_BY_RANK[19]}% attack speed and +${ENGORGE_LIFE_STEAL_PERCENT_BY_RANK[0]}% to ${ENGORGE_LIFE_STEAL_PERCENT_BY_RANK[19]}% life steal for ${ENGORGE_SECONDS_BY_RANK[0]} to ${ENGORGE_SECONDS_BY_RANK[19]} seconds; physical damage to the demon is reduced by ${ENGORGE_DEMON_DAMAGE_REDUCTION_PERCENT}%. Blood Oath adds +${ENGORGE_BLOOD_OATH_DEFENSE_PER_RANK} Defense and +${ENGORGE_BLOOD_OATH_REPLENISH_PER_RANK} Replenish Life a rank.`,
+  "Consume": `Sacrifice your demon in exchange for power: +${CONSUME_MAX_LIFE_PERCENT_BY_RANK[0]}% to ${CONSUME_MAX_LIFE_PERCENT_BY_RANK[19]}% maximum life and +${CONSUME_SPEED_PERCENT_BY_RANK[0]}% to ${CONSUME_SPEED_PERCENT_BY_RANK[19]}% run and walk speed for ${CONSUME_SECONDS_BY_RANK[0]} to ${CONSUME_SECONDS_BY_RANK[19]} seconds. Summon or Bind a Demon to learn its secrets.`,
+  "Bind Demon": `Force an injured demon to do your bidding: the blow deals +${BIND_DEMON_DAMAGE_PERCENT_BY_RANK[0]}% to +${BIND_DEMON_DAMAGE_PERCENT_BY_RANK[19]}% damage plus +${BIND_DEMON_FLAT_DAMAGE_BY_RANK[0]} to +${BIND_DEMON_FLAT_DAMAGE_BY_RANK[19]}, and a ${BIND_DEMON_CHANCE_PERCENT_BY_RANK[0]}% to ${BIND_DEMON_CHANCE_PERCENT_BY_RANK[19]}% chance binds it; Death Mark adds +${BIND_DEMON_DEATH_MARK_CHANCE_PER_RANK}% a rank.`,
+  "Miasma Bolt": `Fires a bolt of darkness that releases a cloud of entropy: ${MIASMA_BOLT_DAMAGE_BY_RANK[0][0]}-${MIASMA_BOLT_DAMAGE_BY_RANK[0][1]} magic damage at rank 1, climbing the book's table to ${MIASMA_BOLT_DAMAGE_BY_RANK[19][0]}-${MIASMA_BOLT_DAMAGE_BY_RANK[19][1]} at rank 20, with ${MIASMA_BOLT_AVERAGE_BY_RANK[0][0]}-${MIASMA_BOLT_AVERAGE_BY_RANK[0][1]} to ${MIASMA_BOLT_AVERAGE_BY_RANK[19][0]}-${MIASMA_BOLT_AVERAGE_BY_RANK[19][1]} average magic damage a second in a ${MIASMA_RADIUS_YARDS}-yard miasma for ${MIASMA_SECONDS} seconds; Miasma Chain and Abyss add +10% damage a rank.`,
+  "Ring of Fire": `Releases a volley of expanding Hellfire in all directions that pushes enemies away: ${RING_OF_FIRE_DAMAGE_BY_RANK[0][0]}-${RING_OF_FIRE_DAMAGE_BY_RANK[0][1]} fire damage at rank 1, climbing the book's table to ${RING_OF_FIRE_DAMAGE_BY_RANK[19][0]}-${RING_OF_FIRE_DAMAGE_BY_RANK[19][1]} at rank 20, and +${RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT}% fire damage a yard from the caster; Flame Wave and Apocalypse add +10% fire damage a rank.`,
+  "Sigil Lethargy": `Lay a sigil on the ground that slows and weakens the enemies standing in it: attack speed -${SIGIL_LETHARGY_ATTACK_SPEED_PERCENT}%, run and walk speed -${SIGIL_LETHARGY_SPEED_PERCENT}%, damage taken +${SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK[0]}% to +${SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK[19]}% and defense -${SIGIL_LETHARGY_DEFENSE_PERCENT_BY_RANK[0]}% to -${SIGIL_LETHARGY_DEFENSE_PERCENT_BY_RANK[19]}% for ${SIGIL_SECONDS_BY_RANK[0]} to ${SIGIL_SECONDS_BY_RANK[19]} seconds in a ${SIGIL_RADIUS_YARDS_BY_RANK[0]}- to ${SIGIL_RADIUS_YARDS_BY_RANK[19]}-yard radius.`,
+  "Sigil Rancor": `Lay a sigil on the ground that enrages the enemies standing in it: +${SIGIL_RANCOR_DAMAGE_PERCENT_BY_RANK[0]}% to +${SIGIL_RANCOR_DAMAGE_PERCENT_BY_RANK[19]}% damage and +${SIGIL_RANCOR_ATTACK_SPEED_PERCENT_BY_RANK[0]}% to +${SIGIL_RANCOR_ATTACK_SPEED_PERCENT_BY_RANK[19]}% attack speed, with a +${SIGIL_RANCOR_ENRAGE_PERCENT}% chance to enrage them into attacking one another, for ${SIGIL_SECONDS_BY_RANK[0]} to ${SIGIL_SECONDS_BY_RANK[19]} seconds in a ${SIGIL_RADIUS_YARDS_BY_RANK[0]}- to ${SIGIL_RADIUS_YARDS_BY_RANK[19]}-yard radius.`,
+  "Miasma Chain": `Summon shadowy chains that emit a suffocating miasma between you and the target: ${MIASMA_CHAIN_DAMAGE_BY_RANK[0][0]}-${MIASMA_CHAIN_DAMAGE_BY_RANK[0][1]} magic damage at rank 1, climbing the book's table to ${MIASMA_CHAIN_DAMAGE_BY_RANK[19][0]}-${MIASMA_CHAIN_DAMAGE_BY_RANK[19][1]} at rank 20, with ${MIASMA_CHAIN_AVERAGE_BY_RANK[0][0]}-${MIASMA_CHAIN_AVERAGE_BY_RANK[0][1]} to ${MIASMA_CHAIN_AVERAGE_BY_RANK[19][0]}-${MIASMA_CHAIN_AVERAGE_BY_RANK[19][1]} average magic damage a second in a ${MIASMA_RADIUS_YARDS}-yard miasma for ${MIASMA_SECONDS} seconds. Casting delay: ${MIASMA_CHAIN_CAST_DELAY_SECONDS} seconds. Miasma Bolt and Abyss add +10% damage a rank.`,
+  "Flame Wave": `Unleash a rolling wall of fire that burns the ground in its wake: ${FLAME_WAVE_DAMAGE_BY_RANK[0][0]}-${FLAME_WAVE_DAMAGE_BY_RANK[0][1]} fire damage at rank 1, climbing the book's table to ${FLAME_WAVE_DAMAGE_BY_RANK[19][0]}-${FLAME_WAVE_DAMAGE_BY_RANK[19][1]} at rank 20, with ${FLAME_WAVE_AVERAGE_BY_RANK[0][0]}-${FLAME_WAVE_AVERAGE_BY_RANK[0][1]} to ${FLAME_WAVE_AVERAGE_BY_RANK[19][0]}-${FLAME_WAVE_AVERAGE_BY_RANK[19][1]} average fire damage a second over a ${FLAME_WAVE_WIDTH_YARDS_BY_RANK[0]}- to ${FLAME_WAVE_WIDTH_YARDS_BY_RANK[19]}-yard width; Ring of Fire and Apocalypse add +15% fire damage a rank.`,
+  "Sigil Death": `Lay a sigil on the ground that hastens the death of injured enemies in a violent explosion: monsters under ${SIGIL_DEATH_EXECUTE_PERCENT}% health are slain, and the fire explosion deals ${SIGIL_DEATH_EXPLOSION_PERCENT[0]}-${SIGIL_DEATH_EXPLOSION_PERCENT[1]}% of the slain monster's health, for ${SIGIL_SECONDS_BY_RANK[0]} to ${SIGIL_SECONDS_BY_RANK[19]} seconds in a ${SIGIL_RADIUS_YARDS_BY_RANK[0]}- to ${SIGIL_RADIUS_YARDS_BY_RANK[19]}-yard radius.`,
+  "Enhanced Entropy": `Passive - improve your mastery over the entropic forces of Shadow Magic: the miasma radius grows from ${ENHANCED_ENTROPY_MIASMA_RADIUS_YARDS_BY_RANK[0]} to ${ENHANCED_ENTROPY_MIASMA_RADIUS_YARDS_BY_RANK[19]} yards, the miasma lasts +${ENHANCED_ENTROPY_MIASMA_SECONDS_BY_RANK[0]} to +${ENHANCED_ENTROPY_MIASMA_SECONDS_BY_RANK[19]} seconds, and the Abyss radius grows +${ENHANCED_ENTROPY_ABYSS_RADIUS_YARDS_BY_RANK[0]} to +${ENHANCED_ENTROPY_ABYSS_RADIUS_YARDS_BY_RANK[19]} yards.`,
+  "Apocalypse": `Create a pentagram that engulfs all enemies within ${APOCALYPSE_RADIUS_YARDS_BY_RANK[0]} to ${APOCALYPSE_RADIUS_YARDS_BY_RANK[19]} yards in Hellfire: ${APOCALYPSE_DAMAGE_BY_RANK[0][0]}-${APOCALYPSE_DAMAGE_BY_RANK[0][1]} fire damage at rank 1, climbing the book's table to ${APOCALYPSE_DAMAGE_BY_RANK[19][0]}-${APOCALYPSE_DAMAGE_BY_RANK[19][1]} at rank 20, and it cuts enemy fire resistance ${APOCALYPSE_RESIST_FIRE_PERCENT_BY_RANK[0]}% to ${APOCALYPSE_RESIST_FIRE_PERCENT_BY_RANK[19]}%. Casting delay: ${APOCALYPSE_CAST_DELAY_SECONDS} seconds. Ring of Fire and Flame Wave add +10% fire damage a rank.`,
+  "Abyss": `Create a tear in the fabric of reality that pulls enemies close before violently collapsing: ${ABYSS_DAMAGE_BY_RANK[0][0]}-${ABYSS_DAMAGE_BY_RANK[0][1]} magic damage at rank 1, climbing the book's table to ${ABYSS_DAMAGE_BY_RANK[19][0]}-${ABYSS_DAMAGE_BY_RANK[19][1]} at rank 20, with ${ABYSS_AVERAGE_BY_RANK[0][0]}-${ABYSS_AVERAGE_BY_RANK[0][1]} to ${ABYSS_AVERAGE_BY_RANK[19][0]}-${ABYSS_AVERAGE_BY_RANK[19][1]} average magic damage a second over its ${ABYSS_SECONDS} seconds. Casting delay: ${ABYSS_CAST_DELAY_SECONDS} seconds. Miasma Bolt and Miasma Chain add +10% damage a rank.`,
 };
+/** The book's effect line for a weapon mastery, over its three tables. */
+function masteryDescription(effect: string, attackBase: number, detail: string): string {
+  return `Increased damage and attack rating ${effect}: +${MASTERY_DAMAGE_BASE_PERCENT}% damage, `
+    + `+${attackBase}% attack rating and a ${MASTERY_CRIT_PERCENT_BY_RANK[0]}% critical-strike chance at rank 1, `
+    + `climbing the book's tables to rank 20 (+${MASTERY_DAMAGE_PER_RANK_PERCENT}% damage and `
+    + `+${MASTERY_ATTACK_PER_RANK_PERCENT}% attack rating each rank); ${detail}.`;
+}
 const UPGRADE_DESCRIPTIONS: Record<string, string> = {
   "Faster Attacks": "Basic attacks recharge faster.",
   "Faster Cast Rate": "Owned active spells cast automatically, each on its own cooldown. Each rank reduces all spell cooldowns by 10%, up to rank 6.",
@@ -44264,16 +45994,16 @@ const UPGRADE_DESCRIPTIONS: Record<string, string> = {
   Vitality: "Increases maximum life.",
   "Arcane Focus": "Increases maximum mana.",
   "Weapon Mastery": "Basic attacks deal additional damage.",
-  "Axe Mastery": `${MASTERY_DAMAGE_BASE_PERCENT}% damage and a ${MASTERY_CRIT_PERCENT_BY_RANK[0]}%+ critical strike while an axe is in hand; every rank adds ${MASTERY_DAMAGE_PER_RANK_PERCENT}% damage, ${MASTERY_ATTACK_PER_RANK_PERCENT}% attack and more critical strike.`,
-  "Sword Mastery": `Swords and daggers hit for ${MASTERY_DAMAGE_BASE_PERCENT}% damage and gain a ${MASTERY_CRIT_PERCENT_BY_RANK[0]}%+ critical strike, growing every rank.`,
-  "Mace Mastery": `Maces, clubs, hammers, scepters, wands and staves gain ${MASTERY_DAMAGE_BASE_PERCENT}% damage and a critical strike that grows with rank.`,
-  "Polearm Mastery": `Polearms gain ${MASTERY_DAMAGE_BASE_PERCENT}% damage and a slightly higher attack bonus than the other masteries.`,
-  "Spear Mastery": `Spears and javelins gain ${MASTERY_DAMAGE_BASE_PERCENT}% damage and the long-weapon attack bonus.`,
-  "Throwing Mastery": `Thrown weapons gain ${MASTERY_DAMAGE_BASE_PERCENT}% damage, a critical strike and a chance to pierce; ammunition is not tracked here.`,
-  "Iron Skin": `+${IRON_SKIN_BASE_PERCENT}% Defense for good, and +${IRON_SKIN_PER_RANK_PERCENT}% a rank.`,
-  "Increased Stamina": `+${INCREASED_STAMINA_BASE_PERCENT}% stamina at rank 1, +${INCREASED_STAMINA_PER_RANK_PERCENT}% a rank; this game turns a tenth of it into maximum Life, and it lengthens Frenzy.`,
-  "Increased Speed": `+${INCREASED_SPEED_PERCENT_BY_RANK[0]}% walk and run speed, with diminishing returns up to +${INCREASED_SPEED_PERCENT_BY_RANK[19]}%.`,
-  "Natural Resistance": `+${NATURAL_RESISTANCE_PERCENT_BY_RANK[0]}% fire, cold, lightning and poison resistance, climbing steeply to +${NATURAL_RESISTANCE_PERCENT_BY_RANK[4]}% by rank five and +${NATURAL_RESISTANCE_PERCENT_BY_RANK[19]}% at rank twenty.`,
+  "Axe Mastery": masteryDescription("when using axes", MASTERY_ATTACK_BASE_PERCENT, "only while an axe is in hand"),
+  "Sword Mastery": masteryDescription("when using swords", MASTERY_ATTACK_BASE_PERCENT, "only while a sword or dagger is in hand"),
+  "Mace Mastery": masteryDescription("when using maces", MASTERY_ATTACK_BASE_PERCENT, "maces, clubs, hammers, scepters, wands and staves count"),
+  "Polearm Mastery": masteryDescription("when using polearms", MASTERY_LONG_ATTACK_BASE_PERCENT, "only while a polearm or pike is in hand"),
+  "Spear Mastery": masteryDescription("when using spears", MASTERY_LONG_ATTACK_BASE_PERCENT, "only while a spear or javelin is in hand"),
+  "Throwing Mastery": masteryDescription("when throwing a weapon", MASTERY_LONG_ATTACK_BASE_PERCENT, "only while a throwing weapon is in hand"),
+  "Iron Skin": `Improves overall defense: +${IRON_SKIN_BASE_PERCENT}% defense rating at rank 1 and +${IRON_SKIN_PER_RANK_PERCENT}% a rank.`,
+  "Increased Stamina": `Increases stamina, and stamina recovery rate: +${INCREASED_STAMINA_BASE_PERCENT}% stamina at rank 1 and +${INCREASED_STAMINA_PER_RANK_PERCENT}% a rank; this game turns a tenth of it into maximum Life, and it lengthens Frenzy.`,
+  "Increased Speed": `Increases your walk and run speeds: +${INCREASED_SPEED_PERCENT_BY_RANK[0]}% at rank 1, climbing the book's table to +${INCREASED_SPEED_PERCENT_BY_RANK[19]}% at rank 20.`,
+  "Natural Resistance": `Increases resistances to elemental damage: +${NATURAL_RESISTANCE_PERCENT_BY_RANK[0]}% fire, cold, lightning and poison at rank 1, climbing the book's table to +${NATURAL_RESISTANCE_PERCENT_BY_RANK[19]}% at rank 20.`,
 };
 function hashString(value: string): number {
   let hash = 0;
@@ -44635,6 +46365,43 @@ interface PoisonCloud {
   poisonSeconds?: number;
   poisonFraction?: number;
 }
+interface ChaosField {
+  kind: "miasma" | "flameWave" | "abyss" | "ring" | "sigil";
+  sigil?: "lethargy" | "rancor" | "death";
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius?: number;
+  growPerSecond?: number;
+  life: number;
+  maxLife: number;
+  tickRemaining: number;
+  tickInterval: number;
+  damagePerTick: number;
+  damageType: EnemyDamageType;
+  color: string;
+  moveX?: number;
+  moveY?: number;
+  sigilPercent?: number;
+  sigilDefensePercent?: number;
+  sigilSlowPercent?: number;
+  sigilAttackSpeedPercent?: number;
+  sigilEnragePercent?: number;
+  collapseDamage?: number;
+}
+interface ChaosState {
+  sigils?: Partial<Record<"lethargy" | "rancor", ChaosSigilState>>;
+}
+interface ChaosSigilState {
+  remaining: number;
+  damageTakenPercent?: number;
+  defensePercent?: number;
+  slowPercent?: number;
+  damagePercent?: number;
+  attackSpeedPercent?: number;
+  enraged?: boolean;
+  rageStrikeRemaining?: number;
+}
 interface PlayerBlizzardShard {
   x: number;
   y: number;
@@ -44747,6 +46514,23 @@ hydraGroup?: number;
 eggProxy?: boolean;
 summonElement?: SkeletalMageElement;
   summonAttackCooldown?: number;
+  summonAttackSpeedPercent?: number;
+  summonCrushingBlowPercent?: number;
+  summonDamageReductionPercent?: number;
+  summonMaxSouls?: number;
+  summonSharedDamagePercent?: number;
+  engorgeRemaining?: number;
+  engorgeAttackSpeedPercent?: number;
+  engorgeLifeStealPercent?: number;
+  engorgeDefenseBonus?: number;
+  engorgeReplenishLife?: number;
+  deathMarkRemaining?: number;
+  deathMarkDamagePercent?: number;
+  deathMarkDefense?: number;
+  soulLinkId?: number;
+  soulSharedPercent?: number;
+  /** The Arts of Chaos' sigils and Apocalypse, while they hold the monster. */
+  chaos?: ChaosState;
 summonAiDelayRemaining?: number;
 summonLockedTarget?: Enemy;
 summonSkillCooldown?: number;
@@ -44781,8 +46565,17 @@ knockbackRemaining?: number;
 awake?: boolean;
 hitRecoveryRemaining?: number;
   nextDelayUntil?: number;
-fearRemaining?: number;
-summonStationary?: boolean;
+  fearRemaining?: number;
+  /** Howl's printed retreat distance, in arena units; the fear ends when spent. */
+  fearDistance?: number;
+  /** Taunt's printed -% damage and attack rating, and the seconds it holds. */
+  tauntRemaining?: number;
+  tauntPercent?: number;
+  /** Battle Cry's printed -% defense and -% damage, and the seconds it holds. */
+  battleCryRemaining?: number;
+  battleCryDefensePercent?: number;
+  battleCryDamagePercent?: number;
+  summonStationary?: boolean;
 summonExpireSeconds?: number;
 convertedRemaining?: number;
 innerSightRemaining?: number;

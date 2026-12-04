@@ -8,6 +8,7 @@ import {
   BERSERK_SIGIL_SWIRL_CENTRE_X,
   BERSERK_SIGIL_SWIRL_CENTRE_Y,
   BERSERK_SIGIL_SWIRL_RADIUS,
+  CAMPAIGN_BRIDGE_LANDING_DEPTH,
   D2SurvivorsComponent, characterBodyHeight, enemyD2PixelHeight, enemySpriteDirectionRow, enemySpriteRow, sanitizeInventoryItem, wereformAttackRowScale, wereformRow,
 } from "./d2survivors.component";
 
@@ -4589,8 +4590,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // line: the deck's centreline runs through it, so the way on stays on
     // the bridge instead of stepping into the water beside it.
     const seam = coop.campaignBridgeSeamPoint(bridge);
-    expect(seam.x).toBeCloseTo(bridge.end.x - bridge.direction.x * 200, 6);
-    expect(seam.y).toBeCloseTo(bridge.end.y - bridge.direction.y * 200, 6);
+    expect(seam.x).toBeCloseTo(bridge.end.x - bridge.direction.x * CAMPAIGN_BRIDGE_LANDING_DEPTH, 6);
+    expect(seam.y).toBeCloseTo(bridge.end.y - bridge.direction.y * CAMPAIGN_BRIDGE_LANDING_DEPTH, 6);
     // On the deck's line, not beside it: the seam's perpendicular distance to
     // the deck's span is nil (it used to sit ~72px off it, in the water).
     const spanX = bridge.end.x - bridge.start.x;
@@ -4605,14 +4606,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const tipX = cut.tipX - cut.cornerX;
     const tipY = cut.tipY - cut.cornerY;
     expect(Math.abs(tipX * bridge.direction.y - tipY * bridge.direction.x)).toBeLessThan(1);
-    expect(Math.hypot(tipX, tipY)).toBeCloseTo(200, 6);
+    // Far enough back that the deck's end lands on the moor's floor, past
+    // the band of timber the day-eight collision bake fenced it with.
+    expect(Math.hypot(tipX, tipY)).toBeCloseTo(CAMPAIGN_BRIDGE_LANDING_DEPTH, 6);
     // The painted edge crosses the deck itself, short of its end: the rim
     // corner behind the line is cut away while the tip stays past it.
     const toWorld = (x: number, y: number) => coop.campaignImagePointToWorldFor(town, x, y);
     const along = (p: { x: number; y: number }) =>
       (p.x - cut.anchorX) * cut.dx + (p.y - cut.anchorY) * cut.dy;
     expect(along(toWorld(seam.x, seam.y))).toBeLessThan(0);
-    expect(along(toWorld(seam.x + 200, seam.y))).toBeGreaterThan(0);
+    expect(along(toWorld(
+      seam.x + bridge.direction.x * CAMPAIGN_BRIDGE_LANDING_DEPTH,
+      seam.y + bridge.direction.y * CAMPAIGN_BRIDGE_LANDING_DEPTH,
+    ))).toBeGreaterThan(0);
     const startW = toWorld(bridge.start.x, bridge.start.y);
     const endW = toWorld(bridge.end.x, bridge.end.y);
     const span = (endW.x - startW.x) ** 2 + (endW.y - startW.y) ** 2;
@@ -4625,6 +4631,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.campaignBridgeClipAhead(moor.slug))
       .toEqual({ x: cut.anchorX, y: cut.anchorY, dx: cut.dx, dy: cut.dy });
     expect(coop.campaignBridgeClipAhead("a1-cold-plains")).toBeUndefined();
+  });
+
+  it("centres an area past a bridge on the middle of its rim edge", () => {
+    const coop = component as any;
+    const walkable = { x: 3880, y: 1896, halfWidth: 3880, halfHeight: 1960 };
+    // The Rogue Encampment's deck heading, in map pixels: back down it is
+    // where the moor's floor faces the bridge.
+    const bearing = { x: -0.9323, y: -0.3616 };
+    const rim = coop.campaignSeamEdgeImage(walkable, bearing);
+    // On the rim: the diamond's share is exactly one, so the join is floor.
+    const share = Math.abs(rim.x - walkable.x) / walkable.halfWidth
+      + Math.abs(rim.y - walkable.y) / walkable.halfHeight;
+    expect(share).toBeCloseTo(1, 6);
+    // The middle of an edge, not a corner: a corner sits a full half width
+    // (or half height) out, and that is what centred the corner on the
+    // bridge and wedged the ground away behind it.
+    const dx = Math.abs(rim.x - walkable.x);
+    const dy = Math.abs(rim.y - walkable.y);
+    expect(dx).toBeGreaterThan(walkable.halfWidth * 0.3);
+    expect(dy).toBeGreaterThan(walkable.halfHeight * 0.3);
+    // And the deck's own line runs within a few degrees of the middle, so
+    // the floor fans out on both sides of the way on rather than
+    // crossing the edge obliquely at a corner.
+    const toCentre = { x: walkable.x - rim.x, y: walkable.y - rim.y };
+    const offMiddle = Math.abs(toCentre.x * bearing.y - toCentre.y * bearing.x);
+    expect(offMiddle).toBeLessThan(Math.hypot(toCentre.x, toCentre.y) * 0.25);
   });
 
   it("measures a point against a seam corridor's run", () => {
@@ -9165,7 +9197,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // Axe Mastery rank 5 is +48% weapon damage from the guidebook table.
     expect(component.inventoryAttackDamage).toBe(149);
     expect(masteryLine?.label).toContain("Hand Axe");
-    expect(masteryLine?.value).toBe("+48% damage, 21% critical strike");
+    expect(masteryLine?.value).toBe("+48% damage, +60% attack rating, 17% critical strike");
     expect(tooltip.lines.find((line) => line.label === "Weapon & damage gear")?.value).toBe("+1");
     expect(tooltip.lines.find((line) => line.total)?.value).toBe("149");
   });
@@ -9180,10 +9212,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(component.masteryDamagePercentForRank(1)).toBe(28);
     expect(component.masteryDamagePercentForRank(20)).toBe(123);
-    expect(component.masteryAttackPercentForRank("Axe Mastery", 20)).toBe(192);
-    // Polearms, spears and throwing weapons open at 44% instead of 40%.
-    expect(component.masteryAttackPercentForRank("Polearm Mastery", 1)).toBe(44);
-    expect(component.masteryAttackPercentForRank("Spear Mastery", 1)).toBe(44);
+    expect(component.masteryAttackPercentForRank("Axe Mastery", 20)).toBe(180);
+    expect(component.masteryAttackPercentForRank("Sword Mastery", 20)).toBe(180);
+    expect(component.masteryAttackPercentForRank("Mace Mastery", 1)).toBe(28);
+    // Polearms, spears and throwing weapons print a 30% attack base.
+    expect(component.masteryAttackPercentForRank("Polearm Mastery", 1)).toBe(30);
+    expect(component.masteryAttackPercentForRank("Spear Mastery", 1)).toBe(30);
+    expect(component.masteryAttackPercentForRank("Throwing Mastery", 20)).toBe(182);
+    // Every mastery reads the same printed effect line off the tables.
+    expect(component.getSkillDescription("Axe Mastery"))
+      .toContain("Increased damage and attack rating when using axes");
+    expect(component.getSkillDescription("Throwing Mastery"))
+      .toContain("Increased damage and attack rating when throwing a weapon");
     expect(component.masteryCritPercentForRank(1)).toBe(5);
     expect(component.masteryCritPercentForRank(20)).toBe(29);
 
@@ -9191,14 +9231,40 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.equipment.weapon = { name: "Hand Axe", baseName: "Hand Axe", slot: "weapon", stats: { damageMin: 1, damageMax: 1 } } as any;
     component.equipment.shield = null;
     expect(component.activeWeaponMastery).toEqual({ skill: "Axe Mastery", rank: 5 });
-    expect(component.criticalStrikeChance).toBeCloseTo(17 + 72 * 0.05);
+    expect(component.criticalStrikeChance).toBeCloseTo(17);
 
     // Daggers count for Sword Mastery.
     component.equipment.weapon = { name: "Dagger", baseName: "Dagger", slot: "weapon", stats: { damageMin: 1, damageMax: 1 } } as any;
     expect(component.activeWeaponMastery).toEqual({ skill: "Sword Mastery", rank: 20 });
     expect(component.weaponMasteryDamagePercent).toBe(123);
 
+    // The mastery's printed +% damage multiplies the weapon skills too, not
+    // just the basic hand: Axe rank 20 prints +123%.
+    component.equipment.weapon = { name: "Hand Axe", baseName: "Hand Axe", slot: "weapon", stats: { damageMin: 1, damageMax: 1 } } as any;
+    component.skillLevels = { Bash: 1 };
+    const plainBash = (component as any).skillCastDamage("Bash");
+    component.skillLevels = { Bash: 1, "Axe Mastery": 20 };
+    const masteredBash = (component as any).skillCastDamage("Bash");
+    expect(masteredBash).toBeGreaterThan(plainBash * 2.2);
+    expect(masteredBash).toBeLessThan(plainBash * 2.3);
+    // A sword in hand does not take the axe mastery.
+    component.equipment.weapon = { name: "Short Sword", baseName: "Short Sword", slot: "weapon", stats: { damageMin: 1, damageMax: 1 } } as any;
+    expect((component as any).skillCastDamage("Bash")).toBeCloseTo(plainBash, 5);
+
+    // The tables stop at rank 20, the way the crit column already does.
+    expect(component.masteryDamagePercentForRank(25)).toBe(123);
+    expect(component.masteryAttackPercentForRank("Axe Mastery", 25)).toBe(180);
+
+    // The book's attack row is attack rating, which carries the chance to hit:
+    // Axe Mastery rank 20 prints +180% attack rating.
+    component.skillLevels = { "Axe Mastery": 20 };
+    component.equipment.weapon = { name: "Short Sword", baseName: "Short Sword", slot: "weapon", stats: { damageMin: 1, damageMax: 1 } } as any;
+    const withoutAxe = component.inventoryAttackRating;
+    component.equipment.weapon = { name: "Hand Axe", baseName: "Hand Axe", slot: "weapon", stats: { damageMin: 1, damageMax: 1 } } as any;
+    expect(component.inventoryAttackRating).toBe(Math.floor(withoutAxe * 2.8));
+
     // Iron Skin's permanent Defense feeds the same dodge roll as Shout.
+    component.skillLevels = { "Iron Skin": 3 };
     component.equipment.weapon = null;
     expect(component.ironSkinDefensePercent).toBe(50);
     expect(component.combatDefenseAvoidChance).toBeCloseTo(Math.min(45, 50 * 0.18) / 100);
@@ -9372,6 +9438,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.equippedColdResistance).toBe(40);
     expect(component.equippedLightningResistance).toBe(40);
     expect(component.equippedPoisonResistance).toBe(40);
+
+    // The book's effect sentences, over the same tables.
+    expect(component.getSkillDescription("Iron Skin")).toContain("Improves overall defense");
+    expect(component.getSkillDescription("Increased Stamina"))
+      .toContain("Increases stamina, and stamina recovery rate");
+    expect(component.getSkillDescription("Increased Speed"))
+      .toContain("Increases your walk and run speeds");
+    expect(component.getSkillDescription("Natural Resistance"))
+      .toContain("Increases resistances to elemental damage");
 
     component.skillLevels = { "Natural Resistance": 1 };
     expect(component.naturalResistancePercent).toBe(12);
@@ -9764,6 +9839,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   });
 
   it("swings twice for Double Swing, adding each hand's weapon damage", () => {
+    // The printed figures carry no mastery critical: keep the roll from flaking.
+    spyOn(Math, "random").and.returnValue(1);
     component.selectedClass = "barbarian";
     component.playerX = 250;
     component.playerY = 250;
@@ -12142,15 +12219,194 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     component.activateOwnedSkill("Howl");
 
-    expect(near.fearRemaining).toBeCloseTo(2.4);
+    // The book's Howl table runs 3 seconds at rank 1 and 7 at rank 5.
+    expect(near.fearRemaining).toBeCloseTo(3);
     expect(far.fearRemaining).toBeUndefined();
     expect(near.hp).toBe(100);
     expect(component.floatingTexts.some((entry) => entry.text.includes("TERRIFIED"))).toBeTrue();
-    expect((component as any).getSkillRankStats("Howl", "wave", 1)).toContain("Fear duration: 2.4s");
+    expect((component as any).getSkillRankStats("Howl", "wave", 1)).toContain("Fear duration: 3.0s");
+
+    // The book's retreat table sends the monster 16 yards off at rank 1.
+    expect(near.fearDistance).toBeCloseTo(320);
 
     component.skillLevels = { Howl: 5 };
     component.activateOwnedSkill("Howl");
-    expect(near.fearRemaining).toBeCloseTo(3.2);
+    expect(near.fearRemaining).toBeCloseTo(7);
+    expect(near.fearDistance).toBeCloseTo(586);
+  });
+
+  it("prints the warcry guidebook's own numbers and mana costs", () => {
+    component.selectedClass = "barbarian";
+    component.skillLevels = {
+      Howl: 1, "Find Potion": 1, Shout: 1, Taunt: 1, "Battle Cry": 1,
+      "Find Item": 1, "Battle Orders": 1, "Grim Ward": 1, "War Cry": 1, "Battle Command": 1,
+    };
+    component.ownedSkills = Object.keys(component.skillLevels);
+
+    // The book's mana costs, with War Cry printing a table of its own.
+    expect(component.skillManaCost("Howl")).toBe(4);
+    expect(component.skillManaCost("Find Potion")).toBe(2);
+    expect(component.skillManaCost("Shout")).toBe(6);
+    expect(component.skillManaCost("Taunt")).toBe(3);
+    expect(component.skillManaCost("Battle Cry")).toBe(5);
+    expect(component.skillManaCost("Find Item")).toBe(7);
+    expect(component.skillManaCost("Battle Orders")).toBe(7);
+    expect(component.skillManaCost("Grim Ward")).toBe(4);
+    expect(component.skillManaCost("Battle Command")).toBe(11);
+    expect(component.skillManaCost("War Cry")).toBe(10);
+    expect(component.skillManaCost("War Cry", 20)).toBe(29);
+
+    // Shout 20s, Battle Orders 35s and Battle Command 15s at rank 1, ten
+    // seconds more a rank and five more a rank of the two synergies.
+    const warcries = component as any;
+    component.skillLevels = { Shout: 1 };
+    expect(warcries.warcryBuffDuration("Shout")).toBeCloseTo(20);
+    component.skillLevels = { "Battle Orders": 1 };
+    expect(warcries.warcryBuffDuration("Battle Orders")).toBeCloseTo(35);
+    component.skillLevels = { "Battle Command": 1 };
+    expect(warcries.warcryBuffDuration("Battle Command")).toBeCloseTo(15);
+    component.skillLevels = { Shout: 20, "Battle Orders": 20 };
+    expect(warcries.warcryBuffDuration("Battle Orders")).toBeCloseTo(35 + 19 * 10 + 20 * 5);
+    component.skillLevels = {
+      Howl: 1, "Find Potion": 1, Shout: 1, Taunt: 1, "Battle Cry": 1,
+      "Find Item": 1, "Battle Orders": 1, "Grim Ward": 1, "War Cry": 1, "Battle Command": 1,
+    };
+
+    // Grim Ward prints a radius of 2 yards at rank 1 and 14.6 at rank 20.
+    expect(warcries.grimWardRadiusForRank(1)).toBeCloseTo(40);
+    expect(warcries.grimWardRadiusForRank(20)).toBeCloseTo(292);
+  });
+
+  it("taunts a monster and frightens a pack with the book's cuts", () => {
+    component.selectedClass = "barbarian";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 200;
+    component.playerMaxHp = 400;
+    component.playerHp = 400;
+    component.ownedSkills = ["Taunt", "Battle Cry"];
+    component.skillLevels = { Taunt: 5, "Battle Cry": 20 };
+    const near = { kind: "normal", species: "fallen", spriteFrame: 0, x: 330, y: 250, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 40, awake: true } as any;
+    component.enemies = [near];
+    const coop = component as any;
+    spyOn(coop, "enemyHasClearShot").and.returnValue(true);
+    coop.rollAmazonDodge = () => undefined;
+    coop.accuracyRoll = () => 0;
+
+    // Taunt rank 5 prints -13% damage and -13% attack rating.
+    component.activateOwnedSkill("Taunt");
+    expect(near.tauntRemaining).toBeCloseTo(10);
+    expect(near.tauntPercent).toBe(13);
+
+    expect(coop.applyIncomingDamage(near.dmg, near)).toBeCloseTo(40 * 0.87, 5);
+
+    // Battle Cry rank 20 prints 57.6s, -88% defense and -44% damage.
+    coop.playerAttackLockRemaining = 0;
+    coop.playerHitRecoveryRemaining = 0;
+    component.activateOwnedSkill("Battle Cry");
+    expect(near.battleCryRemaining).toBeCloseTo(57.6);
+    expect(near.battleCryDefensePercent).toBe(88);
+    expect(near.battleCryDamagePercent).toBe(44);
+    expect(coop.applyIncomingDamage(near.dmg, near)).toBeCloseTo(40 * 0.87 * 0.56, 5);
+  });
+
+  it("cuts a taunted monster's attack rating and lifts the barbarian's critical strike", () => {
+    component.selectedClass = "barbarian";
+    const coop = component as any;
+    const enemy = { kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 20, awake: true, level: 1 } as any;
+    const rating = coop.enemyAttackRating(enemy);
+    enemy.tauntRemaining = 10;
+    enemy.tauntPercent = 50;
+    expect(coop.enemyAttackRating(enemy)).toBe(Math.round(rating * 0.5));
+
+    // Battle Cry's printed -50% defense reads as +1% critical strike here.
+    spyOn(Math, "random").and.returnValue(0);
+    enemy.tauntRemaining = 0;
+    expect(coop.rollMasteryCritical(enemy)).toBeFalse();
+    enemy.battleCryRemaining = 10;
+    enemy.battleCryDefensePercent = 50;
+    expect(coop.rollMasteryCritical(enemy)).toBeTrue();
+  });
+
+  it("frightens a pack but not an act boss with Battle Cry", () => {
+    component.selectedClass = "barbarian";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 200;
+    component.ownedSkills = ["Battle Cry"];
+    component.skillLevels = { "Battle Cry": 1 };
+    const boss = { kind: "boss", species: "andariel", spriteFrame: 0, x: 330, y: 250, hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 20, awake: true, campaignBoss: true } as any;
+    const minion = { ...boss, campaignBoss: false } as any;
+    component.enemies = [boss, minion];
+
+    component.activateOwnedSkill("Battle Cry");
+
+    // The printed debuffs land on both; only the fright skips the act boss.
+    expect(boss.battleCryRemaining).toBeCloseTo(12);
+    expect(boss.fearRemaining).toBeUndefined();
+    expect(minion.fearRemaining).toBeCloseTo(1.5);
+  });
+
+  it("lets a taunt and a battle cry lapse when their seconds run out", () => {
+    component.selectedClass = "barbarian";
+    component.playerX = 250;
+    component.playerY = 250;
+    const enemy = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 900, y: 900, hp: 100, maxHp: 100,
+      speed: 0, r: 14, dmg: 5, awake: true,
+      tauntRemaining: 1, tauntPercent: 13,
+      battleCryRemaining: 1, battleCryDefensePercent: 88, battleCryDamagePercent: 44,
+    } as any;
+    component.enemies = [enemy];
+
+    component.updateEnemies(2000);
+
+    expect(enemy.tauntRemaining).toBeUndefined();
+    expect(enemy.tauntPercent).toBeUndefined();
+    expect(enemy.battleCryRemaining).toBeUndefined();
+    expect(enemy.battleCryDamagePercent).toBeUndefined();
+  });
+
+  it("stops a howled monster when its printed retreat is spent", () => {
+    component.selectedClass = "barbarian";
+    component.playerX = 1000;
+    component.playerY = 1000;
+    const enemy = { kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 1000, hp: 100, maxHp: 100, speed: 120, r: 14, dmg: 2, awake: true, fearRemaining: 5, fearDistance: 20 } as any;
+
+    (component as any).fleeEnemyFromPlayer(enemy, 0.5);
+
+    expect(enemy.fearDistance).toBe(0);
+    expect(enemy.fearRemaining).toBe(0);
+  });
+
+  it("finds an item or a potion on a corpse at the book's chances", () => {
+    component.selectedClass = "barbarian";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 200;
+    component.ownedSkills = ["Find Potion", "Find Item"];
+    component.skillLevels = { "Find Potion": 1, "Find Item": 1 };
+    const corpses = (component as any).warcryCorpses;
+    corpses.length = 0;
+    corpses.push({ x: 300, y: 250, time: 0 });
+    component.itemDrops = [];
+    component.potionDrops = [];
+
+    const random = spyOn(Math, "random").and.returnValue(0.01);
+    component.activateOwnedSkill("Find Item");
+    expect(component.itemDrops.length).toBe(1);
+    expect(corpses.length).toBe(0);
+
+    corpses.push({ x: 300, y: 250, time: 0 });
+    component.activateOwnedSkill("Find Potion");
+    expect(component.potionDrops.length).toBe(1);
+    expect(component.potionDrops[0].kind).toBe("health");
+
+    random.and.returnValue(0.99);
+    corpses.push({ x: 300, y: 250, time: 0 });
+    component.activateOwnedSkill("Find Item");
+    expect(component.itemDrops.length).toBe(1);
+    expect(corpses.length).toBe(0);
   });
 
   it("gives every barbarian warcry its own ring and a recorded shout", () => {
@@ -12287,8 +12543,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).shoutRemaining = 0;
     component.activateOwnedSkill("Shout");
 
-    // 30s base + 5s per rank of Battle Orders (4) and Battle Command (2).
-    expect((component as any).shoutRemaining).toBeCloseTo(60);
+    // Shout's printed 20 seconds + 5s per rank of Battle Orders (4) and Battle Command (2).
+    expect((component as any).shoutRemaining).toBeCloseTo(50);
     expect((component as any).shoutDefensePercentForRank(1)).toBe(100);
     expect((component as any).shoutDefensePercentForRank(5)).toBe(140);
     // 100% Defense avoids 18% of the hits that land.
@@ -12311,8 +12567,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.effectivePlayerMaxHp).toBe(540);
     expect(component.playerHp).toBeCloseTo(270);
     expect(component.effectivePlayerMaxMana).toBe(135);
-    // The shout costs its 12 mana before the orbs grow, so 38/100 stays 38%.
-    expect(component.playerMana).toBeCloseTo(38 / 100 * 135, 5);
+    // The shout costs its printed 7 mana before the orbs grow, so 43/100 stays 43%.
+    expect(component.playerMana).toBeCloseTo(43 / 100 * 135, 5);
   });
 
   it("gives every owned skill +1 while Battle Command runs and restores them after", () => {
@@ -19414,22 +19670,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(shadowCount).toBe(7);
   });
 
-  it("gives Find Potion a passive monster-drop bonus that scales with rank", () => {
-    component.selectedClass = "barbarian";
-    component.ownedSkills = ["Find Potion"];
-    component.skillLevels = { "Find Potion": 1 };
-    component.potionDrops = [];
-    const enemy = { kind: "normal", x: 120, y: 130 } as any;
-    spyOn(Math, "random").and.returnValue(0.2);
-
-    (component as any).maybeDropPotion(enemy);
-    expect(component.potionDrops.length).toBe(0);
-
-    component.skillLevels["Find Potion"] = 10;
-    (component as any).maybeDropPotion(enemy);
-    expect(component.potionDrops.length).toBe(1);
-  });
-
   it("draws the act portal from the original red town-portal sheet", () => {
     const draws: Array<{ source: string | null; sx: number; sw: number; dw: number; dh: number }> = [];
     const ctx = {
@@ -26166,8 +26406,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(rankOne.some((line) => line === "10-20 physical damage" || line === "10-20 fire damage"
       || line === "10-20 poison damage" || line === "10-20 magic damage")).toBeTrue();
     expect(rankTwenty.some((line) => line.startsWith("194-258 ") && line.endsWith(" damage"))).toBeTrue();
-    expect(numbers.warlockSkillRankLines("Apocalypse", 20)).toContain("Radius 11.3 yards");
-    expect(numbers.warlockSkillRankLines("Death Mark", 20)).toContain("Lasts 14.9s");
+    expect(numbers.warlockSkillRankLines("Apocalypse", 20)).toContain("Radius 17 yards");
+    expect(numbers.warlockSkillRankLines("Death Mark", 20)).toContain("Lasts 14.8s");
     const low = numbers.skillCastDamage("Blood Boil");
     const high = numbers.skillCastDamage("Apocalypse");
     expect(low).toBeGreaterThan(0);
@@ -26179,6 +26419,208 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(stronger).toBeGreaterThan(low);
     component.skillLevels["Blood Boil"] = 1;
     component.skillLevels["Apocalypse"] = 1;
+  });
+
+  it("reads the Arts of Chaos page's ten tables and five casts", () => {
+    const numbers = component as unknown as {
+      warlockSkillRankLines: (name: string, rank: number) => string[];
+      chaosSkillDamage: (name: string) => number | null;
+      chaosSkillAverageDamage: (name: string) => number | null;
+      miasmaRadiusYards: () => number;
+      miasmaSeconds: () => number;
+      abyssRadiusYards: () => number;
+      castMiasmaBolt: (preferred?: any) => void;
+      castRingOfFire: () => void;
+      castSigilLethargy: () => void;
+      castSigilRancor: () => void;
+      castMiasmaChain: (preferred?: any) => void;
+      castSigilDeath: () => void;
+      castApocalypse: () => void;
+      castAbyss: (preferred?: any) => void;
+      applyChaosSigil: (field: any) => void;
+      updateChaosFields: (seconds: number) => void;
+      enemyDefense: (enemy: any) => number;
+      enemyMoveSpeed: (enemy: any) => number;
+      chaosEnemyStrikeMultiplier: (enemy: any) => number;
+      flushPendingDamage: () => void;
+    };
+    component.selectedClass = "warlock";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.floatingTexts = [];
+    component.enemies = [];
+
+    // Miasma Bolt prints 1-3 damage at rank 1 and 36-53 at rank 20.
+    expect(numbers.warlockSkillRankLines("Miasma Bolt", 1)).toContain("1-3 magic damage");
+    expect(numbers.warlockSkillRankLines("Miasma Bolt", 20)).toContain("36-53 magic damage");
+    expect(numbers.warlockSkillRankLines("Miasma Bolt", 20)).toContain("38-59 average magic damage a second");
+
+    // Ring of Fire prints 6-12 damage at rank 1 and 152-181 at rank 20.
+    expect(numbers.warlockSkillRankLines("Ring of Fire", 1)).toContain("6-12 fire damage");
+    expect(numbers.warlockSkillRankLines("Ring of Fire", 20)).toContain("152-181 fire damage");
+    expect(numbers.warlockSkillRankLines("Ring of Fire", 20)).toContain("+5% fire damage a yard");
+
+    // The sigils print their fixed cuts and the book's radius steps.
+    const lethargy = numbers.warlockSkillRankLines("Sigil Lethargy", 20);
+    expect(lethargy).toContain("Damage taken +39%");
+    expect(lethargy).toContain("Enemy defense -52%");
+    expect(lethargy).toContain("Radius 8 yards, lasts 24s");
+    const rancor = numbers.warlockSkillRankLines("Sigil Rancor", 20);
+    expect(rancor).toContain("Damage +145%");
+    expect(rancor).toContain("Attack speed +24%");
+    expect(rancor).toContain("Chance to enrage: +75%, and the enraged strike each other");
+    const death = numbers.warlockSkillRankLines("Sigil Death", 1);
+    expect(death).toContain("Slays monsters under 13% health");
+    expect(death).toContain("Fire explosion: 70-120% of the slain monster's health");
+
+    // Miasma Chain prints 6-9 damage at rank 1 and 56-59 at rank 20.
+    expect(numbers.warlockSkillRankLines("Miasma Chain", 1)).toContain("6-9 magic damage");
+    expect(numbers.warlockSkillRankLines("Miasma Chain", 20)).toContain("56-59 magic damage");
+
+    // Flame Wave prints 15-20 damage at rank 1 and 270-309 at rank 20.
+    expect(numbers.warlockSkillRankLines("Flame Wave", 1)).toContain("15-20 fire damage");
+    expect(numbers.warlockSkillRankLines("Flame Wave", 20)).toContain("270-309 fire damage");
+
+    // Apocalypse prints 80-100 damage at rank 1 and 885-975 at rank 20.
+    expect(numbers.warlockSkillRankLines("Apocalypse", 1)).toContain("80-100 fire damage");
+    expect(numbers.warlockSkillRankLines("Apocalypse", 20)).toContain("885-975 fire damage");
+    expect(numbers.warlockSkillRankLines("Apocalypse", 20)).toContain("Resist fire -24%");
+
+    // Abyss prints 20-40 damage at rank 1 and 125-180 at rank 20.
+    expect(numbers.warlockSkillRankLines("Abyss", 1)).toContain("20-40 magic damage");
+    expect(numbers.warlockSkillRankLines("Abyss", 20)).toContain("125-180 magic damage");
+
+    // Enhanced Entropy grows the miasma and the Abyss.
+    component.skillLevels = { "Enhanced Entropy": 20 };
+    expect(numbers.miasmaRadiusYards()).toBe(4);
+    expect(numbers.miasmaSeconds()).toBe(6);
+    expect(numbers.abyssRadiusYards()).toBe(11);
+
+    // The book's mana rows run rank by rank, not the whole-point fallbacks.
+    expect(component.skillManaCost("Miasma Bolt", 1)).toBe(2);
+    expect(component.skillManaCost("Miasma Bolt", 20)).toBe(11.5);
+    expect(component.skillManaCost("Sigil Lethargy", 20)).toBe(4);
+    expect(component.skillManaCost("Sigil Rancor", 1)).toBe(12);
+    expect(component.skillManaCost("Apocalypse", 20)).toBe(51);
+    expect(component.skillManaCost("Abyss", 1)).toBe(23);
+
+    // Miasma Chain adds 10% a rank to Miasma Bolt, and Abyss another 10%.
+    component.skillLevels = { "Miasma Bolt": 1 };
+    const plain = numbers.chaosSkillDamage("Miasma Bolt")!;
+    expect(plain).toBe(2);
+    component.skillLevels = { "Miasma Bolt": 1, "Miasma Chain": 20, Abyss: 20 };
+    expect(numbers.chaosSkillDamage("Miasma Bolt")!).toBeCloseTo(plain * 9, 5);
+
+    // A Miasma Bolt lands its magic damage and leaves its cloud.
+    const struck = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 250, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2,
+    } as any;
+    component.enemies = [struck];
+    component.skillLevels = { "Miasma Bolt": 20 };
+    numbers.castMiasmaBolt(struck);
+    numbers.flushPendingDamage();
+    expect(struck.hp).toBeLessThan(1000);
+    expect((component as any).chaosFields.some((field: any) => field.kind === "miasma")).toBeTrue();
+
+    // Ring of Fire hits harder the further out the monster stands.
+    const near = { ...struck, x: 260, hp: 1000, maxHp: 1000 } as any;
+    const far = { ...struck, x: 340, hp: 1000, maxHp: 1000 } as any;
+    component.enemies = [near, far];
+    component.skillLevels = { "Ring of Fire": 1 };
+    numbers.castRingOfFire();
+    numbers.flushPendingDamage();
+    expect(1000 - far.hp).toBeGreaterThan(1000 - near.hp);
+
+    // Sigil: Lethargy cuts the defense and slows what stands in it.
+    const slug = { ...struck, hp: 1000, maxHp: 1000 } as any;
+    component.enemies = [slug];
+    component.skillLevels = { "Sigil Lethargy": 20 };
+    const defenseBefore = numbers.enemyDefense(slug);
+    const speedBefore = numbers.enemyMoveSpeed(slug);
+    numbers.castSigilLethargy();
+    const lethargyField = (component as any).chaosFields.find((field: any) => field.sigil === "lethargy");
+    numbers.applyChaosSigil(lethargyField);
+    expect(numbers.enemyDefense(slug)).toBeLessThan(defenseBefore);
+    expect(numbers.enemyMoveSpeed(slug)).toBeCloseTo(speedBefore * 0.5, 5);
+
+    // Sigil: Rancor enrages the monsters and raises their damage.
+    component.skillLevels = { "Sigil Rancor": 20 };
+    numbers.castSigilRancor();
+    const rancorField = (component as any).chaosFields.find((field: any) => field.sigil === "rancor");
+    numbers.applyChaosSigil(rancorField);
+    expect(slug.chaos?.sigils?.rancor?.damagePercent).toBe(145);
+    expect(numbers.chaosEnemyStrikeMultiplier(slug)).toBeCloseTo(2.45, 5);
+
+    // A sigil leaves the other's state alone: a Lethargy field over a Rancor
+    // monster keeps its enrage and its damage.
+    component.enemies = [slug];
+    component.skillLevels = { "Sigil Lethargy": 20 };
+    numbers.castSigilLethargy();
+    numbers.applyChaosSigil((component as any).chaosFields.find((field: any) => field.sigil === "lethargy"));
+    expect(slug.chaos?.sigils?.rancor?.damagePercent).toBe(145);
+    expect(slug.chaos?.sigils?.lethargy?.slowPercent).toBe(50);
+
+    // The enraged trade one blow every printed 1.6 s, not one every tick.
+    const brawl = [
+      { ...struck, x: 250, y: 250, hp: 4000, maxHp: 4000, dmg: 40 } as any,
+      { ...struck, x: 254, y: 250, hp: 4000, maxHp: 4000, dmg: 40 } as any,
+    ];
+    for (const brawler of brawl) {
+      brawler.chaos = { sigils: { rancor: { remaining: 99, enraged: true, rageStrikeRemaining: 1.6 } } };
+    }
+    (component as any).chaosFields = [];
+    component.enemies = brawl;
+    component.skillLevels = { "Sigil Rancor": 20 };
+    numbers.castSigilRancor();
+    for (let tick = 0; tick < 3; tick += 1) numbers.updateChaosFields(0.5);
+    numbers.flushPendingDamage();
+    expect(brawl[0].hp + brawl[1].hp).toBe(8000);
+    numbers.updateChaosFields(0.5);
+    numbers.flushPendingDamage();
+    expect(brawl[0].hp + brawl[1].hp).toBeLessThan(8000);
+
+    // Sigil: Death slays a monster under the printed 13% of its health, and
+    // its death bursts over the rest of the sigil for 70-120% of that health.
+    const doomed = { ...struck, hp: 100, maxHp: 1000 } as any;
+    const bystander = { ...struck, x: 254, hp: 1000, maxHp: 1000 } as any;
+    component.enemies = [doomed, bystander];
+    component.skillLevels = { "Sigil Death": 20 };
+    numbers.castSigilDeath();
+    const deathField = (component as any).chaosFields.find((field: any) => field.sigil === "death");
+    numbers.applyChaosSigil(deathField);
+    expect(doomed.hp).toBe(0);
+    numbers.flushPendingDamage();
+    expect(bystander.hp).toBeLessThan(1000);
+
+    // The printed "+20% average a second" rows scale the clouds' damage over
+    // time on their own, apart from the damage rows' +10%.
+    component.skillLevels = { "Miasma Bolt": 20, "Miasma Chain": 20 };
+    const cloudDamage = numbers.chaosSkillDamage("Miasma Bolt") ?? 0;
+    const cloudAverage = numbers.chaosSkillAverageDamage("Miasma Bolt") ?? 0;
+    // The damage rows take the two +10% rows (×3) and the average rows the one
+    // +20% row it has from Miasma Chain (×5).
+    expect(cloudDamage).toBeCloseTo(133.5, 1);
+    expect(cloudAverage).toBeCloseTo(242.5, 1);
+
+    // Apocalypse's printed cut to fire resistance is for its own hit only.
+    const burning = { ...struck, hp: 2000, maxHp: 2000 } as any;
+    component.enemies = [burning];
+    component.skillLevels = { Apocalypse: 20 };
+    numbers.castApocalypse();
+    numbers.flushPendingDamage();
+    expect(burning.hp).toBeLessThan(2000);
+
+    const center = { ...struck, x: 380, hp: 2000, maxHp: 2000 } as any;
+    const edge = { ...struck, x: 320, hp: 2000, maxHp: 2000 } as any;
+    component.enemies = [center, edge];
+    component.skillLevels = { Abyss: 20 };
+    numbers.castAbyss(center);
+    numbers.updateChaosFields(1);
+    expect(edge.x).toBeGreaterThan(320);
+    numbers.updateChaosFields(1.1);
+    numbers.flushPendingDamage();
+    expect(edge.hp).toBeLessThan(2000);
   });
 
   it("builds the Warlock's three trees, icons and summons from the game files", () => {
@@ -26209,6 +26651,271 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect((component as any).isCastSummonSkill(summon)).toBeTrue();
     }
     expect((component as any).isCastSummonSkill("Cleave")).toBeFalse();
+  });
+
+  it("builds the Warlock's demons from the Demon page's ten tables", () => {
+    const numbers = component as unknown as {
+      summonCompanion: (name: string) => void;
+    };
+    component.selectedClass = "warlock";
+    component.skillLevels = {
+      "Summon Goatman": 1, "Demonic Mastery": 1, "Summon Tainted": 12, "Summon Defiler": 18,
+      "Blood Oath": 6, "Death Mark": 6, "Blood Boil": 18, Engorge: 24, Consume: 30, "Bind Demon": 30,
+    };
+
+    // Demonic Mastery's Max Demons / Attack Rating / damage / speed columns.
+    expect(component.demonicMasteryMaxDemons).toBe(1);
+    expect(component.demonicMasteryAttackRatingPercent).toBe(25);
+    expect(component.demonicMasteryDamagePercent).toBe(10);
+    expect(component.demonicMasterySpeedPercent).toBe(10);
+    component.skillLevels["Demonic Mastery"] = 20;
+    expect(component.demonicMasteryMaxDemons).toBe(3);
+    expect(component.demonicMasteryAttackRatingPercent).toBe(500);
+    expect(component.demonicMasteryDamagePercent).toBe(200);
+    expect(component.demonicMasterySpeedPercent).toBe(33);
+
+    // Blood Oath's life / resist / damage reduction / damage to foes rows.
+    expect(component.bloodOathDemonLifePercent).toBe(225);
+    expect(component.bloodOathDemonResistPercent).toBe(44);
+    expect(component.bloodOathDemonDamageReductionPercent).toBe(7);
+    expect(component.bloodOathDemonDamageToFoesPercent).toBe(15);
+
+    // Summon Goatman prints 316 life, 253-302 damage and +5% crushing blow;
+    // Death Mark adds +1% a rank, and Demonic Mastery +10% damage a rank.
+    component.skillLevels = { "Summon Goatman": 1, "Demonic Mastery": 1, "Death Mark": 6 };
+    numbers.summonCompanion("Summon Goatman");
+    const goatman = component.enemies.find((enemy) => enemy.summonSkill === "Summon Goatman")!;
+    expect(goatman.maxHp).toBe(316);
+    expect(goatman.dmg).toBe(305);
+    expect(goatman.summonDefense).toBe(100);
+    expect(goatman.summonAttackSpeedPercent).toBe(14);
+    expect(goatman.summonAttackRatingPercent).toBe(65);
+    expect(goatman.summonCrushingBlowPercent).toBe(11);
+
+    // Summon Tainted prints 1450 life at rank 12, and Blood Boil adds fire.
+    (component as any).retireSummon(goatman);
+    component.skillLevels = { "Summon Tainted": 12, "Blood Boil": 18, "Demonic Mastery": 1 };
+    numbers.summonCompanion("Summon Tainted");
+    const tainted = component.enemies.find((enemy) => enemy.summonSkill === "Summon Tainted")!;
+    expect(tainted.maxHp).toBe(1450);
+    expect(tainted.dmg).toBe(292);
+    expect(tainted.summonResistPercent).toBe(55);
+    expect(tainted.summonDefense).toBe(295);
+
+    // Summon Defiler prints 5 souls at rank 20, sharing 53% of the damage.
+    (component as any).retireSummon(tainted);
+    component.skillLevels = { "Summon Defiler": 20, "Demonic Mastery": 20 };
+    numbers.summonCompanion("Summon Defiler");
+    const defiler = component.enemies.find((enemy) => enemy.summonSkill === "Summon Defiler")!;
+    expect(defiler.maxHp).toBe(2340);
+    expect(defiler.summonDefense).toBe(505);
+    expect(defiler.summonMaxSouls).toBe(5);
+    expect(defiler.summonSharedDamagePercent).toBe(53);
+
+    // Max Demons is one shared column: the fourth demon is refused.
+    numbers.summonCompanion("Summon Goatman");
+    numbers.summonCompanion("Summon Goatman");
+    numbers.summonCompanion("Summon Tainted");
+    expect(component.enemies.filter((enemy) => enemy.summonType === "warlock").length).toBe(3);
+    expect(component.enemies.some((enemy) => enemy.summonSkill === "Summon Defiler")).toBeTrue();
+
+    const demonMethods = component as unknown as {
+      castEngorge: (demon: any) => void;
+      castBloodBoil: (demon: any) => void;
+      castDeathMark: (preferred: any, demon?: any) => void;
+      bindDemonTarget: (target: any) => void;
+      shareSoulDamage: (source: any, dealt: number, type?: string) => number;
+      queueEnemyDamage: (enemy: any, damage: number, color: string, type: string) => void;
+      damageSummon: (summon: any, amount: number, type?: string) => number;
+      updateSummonAttacks: (dt: number) => void;
+      skillCastIsNoOp: (skill: string) => boolean;
+      flushPendingDamage: () => void;
+    };
+
+    // Demonic Mastery is not what lets the host exist: without it a warlock
+    // still keeps the one demon the book prints at rank 1.
+    for (const demon of component.enemies.filter((enemy) => enemy.summonType === "warlock")) {
+      (component as any).retireSummon(demon);
+    }
+    component.skillLevels = { "Summon Goatman": 1 };
+    expect(component.demonicMasteryMaxDemons).toBe(1);
+    numbers.summonCompanion("Summon Goatman");
+    expect(component.enemies.filter((enemy) => enemy.summonType === "warlock").length).toBe(1);
+
+    // A full host refuses the cast before it spends the mana row.
+    expect(demonMethods.skillCastIsNoOp("Summon Goatman")).toBeTrue();
+
+    // Engorge's Blood Oath Defense and Replenish Life hold while engorged.
+    const engorged = component.enemies.filter((enemy) => enemy.summonSkill === "Summon Goatman").pop()!;
+    component.skillLevels = { "Summon Goatman": 1, "Engorge": 20, "Blood Oath": 20 };
+    expect(engorged.summonDefense).toBe(100);
+    demonMethods.castEngorge(engorged);
+    expect(engorged.engorgeDefenseBonus).toBe(500);
+    expect(engorged.engorgeReplenishLife).toBe(100);
+
+    // Blood Boil spends the demon's life, but never its last of it.
+    component.skillLevels = { "Summon Goatman": 1, "Blood Boil": 20 };
+    engorged.hp = engorged.maxHp * 0.05;
+    demonMethods.castBloodBoil(engorged);
+    expect(engorged.hp).toBeCloseTo(engorged.maxHp * 0.05, 5);
+    expect(component.floatingTexts.some((text) => text.text === "NOT ENOUGH LIFE")).toBeTrue();
+
+    // Physical blows on a demon give up Blood Oath's cut and Engorge's 5%.
+    const armored = {
+      kind: "normal", species: "goatman", spriteFrame: 6, x: 240, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2,
+    } as any;
+    armored.summonType = "warlock";
+    armored.summonSkill = "Summon Goatman";
+    armored.summonResistPercent = 0;
+    armored.summonDamageReductionPercent = 40;
+    armored.engorgeRemaining = 5;
+    demonMethods.damageSummon(armored, 100, "physical");
+    expect(armored.hp).toBeCloseTo(45, 5);
+
+    // Engorge's Blood Oath bonus restores Replenish Life a rank every second.
+    const mending = {
+      kind: "normal", species: "goatman", spriteFrame: 6, x: 230, y: 250,
+      hp: 100, maxHp: 316, speed: 0, r: 14, dmg: 2,
+    } as any;
+    mending.summonType = "warlock";
+    mending.summonSkill = "Summon Goatman";
+    mending.engorgeRemaining = 5;
+    mending.engorgeReplenishLife = 100;
+    component.enemies = [mending];
+    demonMethods.updateSummonAttacks(1000);
+    expect(mending.hp).toBe(200);
+
+    // A capped summon spends no mana instead of paying for nothing.
+    component.skillLevels = { "Summon Goatman": 1 };
+    component.playerMana = 100;
+    component.activateOwnedSkill("Summon Goatman", undefined);
+    expect(component.playerMana).toBe(100);
+    expect(component.enemies.filter((enemy) => enemy.summonType === "warlock").length).toBe(1);
+
+    // Bind Demon's two Damage rows are the bidding force it adds.
+    component.skillLevels = { "Bind Demon": 1 };
+    const wooed = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 280, y: 250,
+      hp: 50, maxHp: 100, speed: 0, r: 14, dmg: 2,
+    } as any;
+    component.enemies = [wooed];
+    demonMethods.bindDemonTarget(wooed);
+    expect(wooed.dmg).toBe(4);
+
+    // The Defiler shares the damage one bound soul takes with the others.
+    const soulA = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 12, dmg: 2,
+    } as any;
+    soulA.soulLinkId = 7;
+    soulA.soulSharedPercent = 53;
+    const soulB = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 310, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 12, dmg: 2,
+    } as any;
+    soulB.soulLinkId = 7;
+    const binder = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 320, y: 250,
+      hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 2,
+    } as any;
+    binder.summonType = "warlock";
+    binder.summonSkill = "Summon Defiler";
+    binder.soulLinkId = 7;
+    component.enemies = [soulA, soulB, binder];
+    demonMethods.queueEnemyDamage(soulA, 100, "#ffffff", "physical");
+    demonMethods.flushPendingDamage();
+    // The blow is shared, not repeated: 100 leaves the struck soul as 47 + 53.
+    expect(soulA.hp).toBe(53);
+    expect(soulB.hp).toBe(47);
+
+    // Death Mark teleports the one demon that answers it, not every demon.
+    const marked = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 12, dmg: 2,
+    } as any;
+    const answers = {
+      kind: "normal", species: "goatman", spriteFrame: 6, x: 200, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2,
+    } as any;
+    answers.summonType = "warlock";
+    answers.summonSkill = "Summon Goatman";
+    answers.summonSlot = 1;
+    const waits = { ...answers, x: 150, summonSlot: 2 } as any;
+    component.enemies = [marked, answers, waits];
+    component.skillLevels = { "Death Mark": 1 };
+    demonMethods.castDeathMark(marked, answers);
+    expect(Math.hypot(answers.x - marked.x, answers.y - marked.y)).toBeLessThan(40);
+    expect(waits.x).toBe(150);
+
+    // The page's mana tables run rank by rank, not the whole-point fallbacks.
+    expect(component.skillManaCost("Summon Goatman", 1)).toBe(15);
+    expect(component.skillManaCost("Summon Goatman", 20)).toBe(24.5);
+    expect(component.skillManaCost("Death Mark", 1)).toBe(2.2);
+    expect(component.skillManaCost("Bind Demon", 20)).toBe(44);
+  });
+
+  it("casts the Demon page's five spells off the same tables", () => {
+    const numbers = component as unknown as {
+      summonCompanion: (name: string) => void;
+      castDemonSkill: (name: string, preferred?: unknown) => void;
+      enemyDefense: (enemy: unknown) => number;
+    };
+    component.selectedClass = "warlock";
+    component.skillLevels = {
+      "Summon Goatman": 20, "Demonic Mastery": 20, "Death Mark": 20, "Blood Boil": 20,
+      Engorge: 20, Consume: 20, "Bind Demon": 20, "Blood Oath": 6,
+    };
+    numbers.summonCompanion("Summon Goatman");
+    const demon = component.enemies.find((enemy) => enemy.summonSkill === "Summon Goatman")!;
+    const target = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: demon.x, y: demon.y,
+      hp: 4000, maxHp: 4000, speed: 0, r: 14, dmg: 2,
+    } as any;
+    component.enemies.push(target);
+    const plainDefense = numbers.enemyDefense(target);
+
+    // Death Mark marks the monster, cuts its defense and moves the demon onto it.
+    numbers.castDemonSkill("Death Mark", target);
+    expect(target.deathMarkRemaining).toBe(14.8);
+    expect(target.deathMarkDamagePercent).toBe(42);
+    expect(numbers.enemyDefense(target)).toBeLessThan(plainDefense);
+
+    // Blood Boil erupts the demon's blood at the cost of its own life.
+    const boilHp = demon.hp;
+    const targetHp = target.hp;
+    numbers.castDemonSkill("Blood Boil");
+    (component as any).flushPendingDamage();
+    expect(demon.hp).toBeLessThan(boilHp);
+    expect(target.hp).toBeLessThan(targetHp);
+
+    // Engorge heals and empowers the demon from the same tables.
+    demon.hp = 1;
+    numbers.castDemonSkill("Engorge");
+    expect(demon.hp).toBeGreaterThan(1);
+    expect(demon.engorgeRemaining).toBe(62);
+    expect(demon.engorgeAttackSpeedPercent).toBe(34);
+    expect(demon.engorgeLifeStealPercent).toBe(53);
+
+    // Bind Demon bids an injured monster, with the book's chance (+Death Mark).
+    const bait = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: demon.x + 30, y: demon.y,
+      hp: 100, maxHp: 4000, speed: 0, r: 14, dmg: 2,
+    } as any;
+    component.enemies.push(bait);
+    const random = spyOn(Math, "random").and.returnValue(0.01);
+    numbers.castDemonSkill("Bind Demon", bait);
+    random.and.callThrough();
+    expect(bait.summonType).toBe("warlock");
+
+    // Consume sacrifices a demon for maximum life and speed.
+    const lifeBefore = component.effectivePlayerMaxHp;
+    const demonsBefore = component.enemies.filter((enemy) => enemy.summonType === "warlock").length;
+    numbers.castDemonSkill("Consume");
+    expect(component.enemies.filter((enemy) => enemy.summonType === "warlock").length)
+      .toBe(demonsBefore - 1);
+    expect((component as any).playerConsumeRemaining).toBe(420);
+    expect(component.effectivePlayerMaxHp).toBeGreaterThan(lifeBefore);
   });
 
   it("prints a skill's lore in its tooltip", () => {

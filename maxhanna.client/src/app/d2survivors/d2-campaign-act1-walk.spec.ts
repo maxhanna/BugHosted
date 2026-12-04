@@ -3,7 +3,7 @@ import { Subject } from "rxjs";
 import { D2SurvivorsService } from "../../services/d2survivors.service";
 import {
   AREA_EDGE_CLEARANCE,
-  CAMPAIGN_BODY_OVERLAP_PROBES,
+  CAMPAIGN_COLLISION_PROBES,
   D2SurvivorsComponent,
 } from "./d2survivors.component";
 import { D2_WORLDS_BY_AREA } from "./d2-worlds.generated";
@@ -48,6 +48,13 @@ interface WalkResult {
   walkable: { x: number; y: number; halfWidth: number; halfHeight: number };
   endedAt: { x: number; y: number };
   problems: string[];
+  seam?: {
+    deck: { start: { x: number; y: number }; end: { x: number; y: number }; direction: { x: number; y: number } } | null;
+    entry: { x: number; y: number } | null;
+    rim: ({ x: number; y: number } | null)[];
+    gateShare?: number;
+    gateOnFloor?: boolean;
+  } | null;
 }
 
 const walks: WalkResult[] = [];
@@ -123,22 +130,26 @@ async function loadAssets(entry: { slug: string; area: string; layout: string; c
 }
 
 /**
- * The hero's own step: a place he can stand in, or cleared ground a seam's gate
- * lane and ramp have opened through the map's timber.
+ * The hero's own step: the game's cleared seam ground, or his body clear of the
+ * map's timber at the stride the movement caller carries him at.
  */
-function standable(coop: any, assets: WalkAssets, slug: string, gates: unknown[], x: number, y: number): boolean {
-  for (const gate of gates) {
-    if (gate && coop.campaignInsideSeamGate(gate, x, y)) return true;
-  }
-  if (coop.campaignImageInSeamCorridor(slug, x, y)) return true;
+function floorAt(assets: WalkAssets, x: number, y: number): boolean {
   const mask = assets.collision;
-  for (const [offsetX, offsetY] of CAMPAIGN_BODY_OVERLAP_PROBES) {
+  for (const [offsetX, offsetY] of CAMPAIGN_COLLISION_PROBES) {
     const probeX = Math.round(x + offsetX * AREA_EDGE_CLEARANCE);
     const probeY = Math.round(y + offsetY * AREA_EDGE_CLEARANCE);
     if (probeX < 0 || probeY < 0 || probeX >= mask.width || probeY >= mask.height) return false;
     if (mask.blocked[probeY * mask.width + probeX] === 1) return false;
   }
   return true;
+}
+
+/**
+ * The hero's own step: cleared seam ground, or his body clear of the map's
+ * timber at the stride the movement caller carries him at.
+ */
+function standable(coop: any, assets: WalkAssets, x: number, y: number): boolean {
+  return coop.campaignSeamCorridorAt(x, y) || floorAt(assets, x, y);
 }
 
 /**
@@ -149,8 +160,6 @@ function standable(coop: any, assets: WalkAssets, slug: string, gates: unknown[]
 function walk(
   coop: any,
   assets: WalkAssets,
-  slug: string,
-  gates: unknown[],
   start: { x: number; y: number },
   goal: { x: number; y: number },
 ): { reached: boolean; steps: number; route: { x: number; y: number }[]; clear: boolean; standing: boolean } {
@@ -164,7 +173,7 @@ function walk(
   let tail = 0;
   const at = (column: number, row: number): number => row * columns + column;
   const open = (column: number, row: number): boolean => standable(
-    coop, assets, slug, gates, (column + 0.5) * WALK_STEP, (row + 0.5) * WALK_STEP,
+    coop, assets, (column + 0.5) * WALK_STEP, (row + 0.5) * WALK_STEP,
   );
   const startColumn = Math.min(columns - 1, Math.max(0, Math.floor(start.x / WALK_STEP)));
   const startRow = Math.min(rows - 1, Math.max(0, Math.floor(start.y / WALK_STEP)));
@@ -234,11 +243,8 @@ function walk(
 }
 
 describe("Act I can be walked, area to area", () => {
-  let component: D2SurvivorsComponent;
 
-  beforeAll(() => {
-    jasmine.DEFAULT_TIMEOUT_INTERVAL = 240000;
-  });
+  let component: D2SurvivorsComponent;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -283,6 +289,7 @@ describe("Act I can be walked, area to area", () => {
       coop.campaignDoorPoints.clear();
       coop.campaignDoorShares.clear();
       coop.campaignReachableFloors.clear();
+      coop.campaignSeamCorridors.clear();
       component.currentAreaIndex = areaIndexFor(component, leg.from);
       expect(component.currentArea.name).withContext(leg.from).toBe(leg.from);
       coop.runActive = true;
@@ -307,12 +314,13 @@ describe("Act I can be walked, area to area", () => {
         walkable: assetsFrom.layout.walkable,
         endedAt: { x: 0, y: 0 },
         problems: [],
+        seam: null,
       };
       if (!gateFrom) result.problems.push(`${leg.from}: no gate cut where the hero leaves`);
       if (!gateTo) result.problems.push(`${leg.to}: no gate cut where the hero arrives`);
       if (!coop.campaignWorldOffsets.has(to.slug)) result.problems.push(`${leg.to}: the far map was never laid beside it`);
       // He walks out of where he stands, through the cut gate, onto the seam.
-      result.out = walk(coop, assetsFrom, from.slug, [gateFrom], assetsFrom.layout.spawn, result.mouth);
+      result.out = walk(coop, assetsFrom, assetsFrom.layout.spawn, result.mouth);
       result.endedAt = result.out.route.length ? result.out.route[result.out.route.length - 1] : result.mouth;
       if (!result.out.standing) result.problems.push(`${leg.from}: he cannot even stand where he arrives`);
       if (!result.out.reached) result.problems.push(`${leg.from}: the way out cannot be walked to`);
@@ -345,10 +353,42 @@ describe("Act I can be walked, area to area", () => {
         if (Math.hypot(wayOn.x - assetsTo.layout.spawn.x, wayOn.y - assetsTo.layout.spawn.y) < WALK_STEP * 2) {
           result.problems.push(`${leg.to}: the way on stands where he arrives, so nothing is walked`);
         }
-        const through = walk(coop, assetsTo, to.slug, [gateTo, onwardGate], result.inner, wayOn);
+        const through = walk(coop, assetsTo, result.inner, wayOn);
         result.through = { reached: through.reached, steps: through.steps, clear: through.clear };
         if (!through.reached) result.problems.push(`${leg.to}: the way on cannot be walked to from the gate he arrives at`);
         result.through.clear = result.through.clear && through.clear;
+      }
+      // The join in one frame: the far map's floor and rim as this map's
+      // picture shows them, so the picture can be drawn where it is made.
+      const farInThis = (x: number, y: number): { x: number; y: number } | null => {
+        const world = coop.campaignImagePointToWorldFor(to, x, y);
+        return world ? coop.campaignWorldPointToImageFor(from, world.x, world.y) : null;
+      };
+      const deck = coop.campaignBridgeFor(from, coop.campaignWorlds.get(from.slug));
+      const farWalkable = assetsTo.layout.walkable;
+      result.seam = {
+        deck: deck ?? null,
+        entry: farInThis(result.inner.x, result.inner.y),
+        rim: [
+          { x: farWalkable.x + farWalkable.halfWidth * 0.995, y: farWalkable.y },
+          { x: farWalkable.x, y: farWalkable.y - farWalkable.halfHeight * 0.995 },
+          { x: farWalkable.x - farWalkable.halfWidth * 0.995, y: farWalkable.y },
+          { x: farWalkable.x, y: farWalkable.y + farWalkable.halfHeight * 0.995 },
+        ].map((point) => farInThis(point.x, point.y)),
+      };
+      // The join's gate must open on the far map's own floor, in that map's
+      // frame: a lane cut into the timber around its rim is a wall to stand
+      // in, not a way in, and the deck's end would land in the trees.
+      const farGate = coop.campaignSeamGates.get(to.slug) as { inner: { x: number; y: number } } | undefined;
+      if (result.seam.deck && farGate) {
+        const walkable = assetsTo.layout.walkable;
+        const share = Math.abs(farGate.inner.x - walkable.x) / walkable.halfWidth
+          + Math.abs(farGate.inner.y - walkable.y) / walkable.halfHeight;
+        result.seam.gateShare = share;
+        result.seam.gateOnFloor = floorAt(assetsTo, farGate.inner.x, farGate.inner.y);
+        if (!result.seam.gateOnFloor || share > 0.95) {
+          result.problems.push(`${leg.to}: the gate he arrives by opens in the rim's timber, not on its floor`);
+        }
       }
       walks.push(result);
       problems.push(...result.problems);
@@ -379,6 +419,7 @@ describe("Act I can be walked, area to area", () => {
       coop.campaignDoorPoints.clear();
       coop.campaignDoorShares.clear();
       coop.campaignReachableFloors.clear();
+      coop.campaignSeamCorridors.clear();
       component.currentAreaIndex = areaIndexFor(component, area.name);
       coop.runActive = true;
       coop.campaignWorlds.set(entry.slug, { ground: new Image(), collision: assets.collision, layout: assets.layout });
@@ -391,7 +432,7 @@ describe("Act I can be walked, area to area", () => {
         const clear = coop.campaignDoorPlaceClear(door.x, door.y) as boolean;
         // Doors are placed in the world; the walk is made in the map's pixels.
         const image = coop.campaignWorldPointToImage(door.x, door.y) as { x: number; y: number } | null;
-        const reachable = !!image && walk(coop, assets, entry.slug, [], assets.layout.spawn, image).reached;
+        const reachable = !!image && walk(coop, assets, assets.layout.spawn, image).reached;
         walks.push({
           area: area.name, next: door.area, mouth: image ?? { x: 0, y: 0 }, inner: image ?? { x: 0, y: 0 },
           out: { reached: reachable, steps: -1, route: [], standing: true, clear },
@@ -402,6 +443,15 @@ describe("Act I can be walked, area to area", () => {
         });
         if (!clear) problems.push(`${area.name}: the door to ${door.area} stands in the timber`);
         if (!reachable) problems.push(`${area.name}: the door to ${door.area} cannot be walked to`);
+        // Opening the door lands him in the far map: its floor is where he
+        // arrives, so a door onto timber there is no way in at all.
+        const landing = D2_WORLDS_BY_AREA[door.area];
+        if (landing) {
+          const targetAssets = await loadAssets(landing);
+          const floor = floorAt(targetAssets, targetAssets.layout.spawn.x, targetAssets.layout.spawn.y);
+          targetAssets.collision.blocked = new Uint8Array(0);
+          if (!floor) problems.push(`${area.name}: he lands off the floor of ${door.area}`);
+        }
       }
       assets.collision.blocked = new Uint8Array(0);
       coop.campaignWorlds.clear();
