@@ -939,27 +939,58 @@ def stream_water_cells(scene: tristram.Scene,
     The game draws its water as a flat sheet over the bed the preset paints, so
     painting exactly the bed cells gives the stream the shape the level author
     gave it - no guessing at dark pixels, no speckles where the bed shows
-    through.  The rocks standing in the shallows, the reeds and the bridge are
-    their own tiles in their own cells, so they stay dry and are drawn over the
-    water by the wall pass as usual.
+    through.
+
+    The bridge is the preset's own floor too, and its parapets stand in the
+    stream: the bed under them is painted so the water runs under the arch
+    instead of stopping short of it, while the lanes between the parapets stay
+    dry stone to walk on.
     """
+    width = scene.width
+    bed_tilesets = set(STREAM_BED_TILESETS)
+    bridge_tileset = "bridge.dt1"
+    bed: set[int] = set()
+    dark: set[int] = set()
+    bridge_floor: set[int] = set()
+    bridge_walls: set[int] = set()
     wet: dict[tuple[int, int, int], bool] = {}
-    cells: set[int] = set()
     for layer in scene.layers:
-        if layer.kind != "floor":
+        if layer.kind == "wall" and not layer.orientations:
+            continue
+        if layer.kind not in ("floor", "wall"):
             continue
         for index, cell in enumerate(layer.cells):
             if cell & 0x80000000 or cell & 0xFF == 0:
                 continue
-            key = tristram.cell_key(cell, 0)
-            if origins.get(key, "") not in STREAM_BED_TILESETS:
-                continue
-            if key not in wet:
-                tile = catalogue.get(key)
-                wet[key] = bool(tile) and tile_mean_luma(tile, palette) < STREAM_BED_CUT
-            if wet[key]:
-                cells.add(index)
-    return sorted(cells)
+            orientation = layer.orientations[index] & 0xFF if layer.kind == "wall" else 0
+            key = tristram.cell_key(cell, orientation)
+            origin = origins.get(key, "")
+            if layer.kind == "floor" and origin in bed_tilesets:
+                bed.add(index)
+                if key not in wet:
+                    tile = catalogue.get(key)
+                    wet[key] = bool(tile) and tile_mean_luma(tile, palette) < STREAM_BED_CUT
+                if wet[key]:
+                    dark.add(index)
+            elif layer.kind == "floor" and origin == bridge_tileset:
+                bridge_floor.add(index)
+            elif layer.kind == "wall" and origin == bridge_tileset:
+                bridge_walls.add(index)
+
+    # The parapets stand in the water, so the bed under them is painted too.
+    # The lanes between the parapets and the bank the bridge meets stay dry.
+    river_columns: dict[int, list[int]] = {}
+    for index in bed:
+        column, row = index % width, index // width
+        river_columns.setdefault(column, []).append(row)
+    under_parapets = set()
+    for index in bridge_floor & bridge_walls:
+        column, row = index % width, index // width
+        rows = river_columns.get(column, ())
+        if any(other < row for other in rows) and any(other > row for other in rows):
+            under_parapets.add(index)
+
+    return sorted(dark | under_parapets)
 
 
 def paint_stream(image: Image.Image, colour: tuple[int, int, int],

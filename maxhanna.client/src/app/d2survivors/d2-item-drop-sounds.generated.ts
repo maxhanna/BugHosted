@@ -29,6 +29,7 @@ export const ITEM_DROP_SOUNDS: Readonly<Record<string, string>> = {
   rune: "assets/d2survivors/audio/items/rune.ogg",
   charm: "assets/d2survivors/audio/items/charm.ogg",
   scroll: "assets/d2survivors/audio/items/scroll.ogg",
+  quiver: "assets/d2survivors/audio/items/quiver.ogg",
 };
 
 /**

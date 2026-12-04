@@ -14777,6 +14777,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (const path of Object.values(ITEM_DROP_SOUNDS)) {
       expect(path).toMatch(/^assets\/d2survivors\/audio\/items\/[a-z]+\.ogg$/);
     }
+    // A quiver of arrows or bolts has its own floor take, not the charm's.
+    expect(ITEM_DROP_SOUNDS["quiver"]).toBe("assets/d2survivors/audio/items/quiver.ogg");
+    const coop = component as any;
+    expect(coop.itemDropSoundKey(coop.createUtilityItem("arrows"))).toBe("quiver");
+    expect(coop.itemDropSoundKey(coop.createUtilityItem("bolts"))).toBe("quiver");
+    expect(coop.itemDropSoundKey(coop.createUtilityItem("key"))).withContext("a key is not a quiver").toBe("charm");
   });
 
   it("thuds when a potion touches the floor, not while it is in the air", () => {
@@ -26821,6 +26827,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
     // Three quarters of real weapon damage, not of the 1.5x skill base (100 -> 75).
     expect(component.attackProjectiles.every((projectile) => projectile.damage === 75)).toBeTrue();
+  });
+
+  it("drops rings and amulets as their own family, and names them by kind", () => {
+    spyOn(component as any, "rollSocketableDrop").and.returnValue(null);
+    component.playerLevel = 60;
+    const samples = 6000;
+    let rings = 0;
+    let amulets = 0;
+    let rareRings = 0;
+    let uniqueRings = 0;
+    for (let roll = 0; roll < samples; roll += 1) {
+      const item = (component as any).randomItem(60);
+      const kind = (component as any).getEquipmentType(item);
+      if (kind === "amulet") amulets += 1;
+      if (kind !== "ring") continue;
+      rings += 1;
+      if (item.rarity === "rare") rareRings += 1;
+      if (item.rarity === "unique") {
+        uniqueRings += 1;
+        // A unique roll on a ring is a unique ring, never a sword in a ring slot.
+        expect(D2_UNIQUE_ITEMS.some((entry) => entry.name === item.name)).toBeTrue();
+      }
+    }
+    // One drop in eight is jewellery, so a ring is about one drop in seventeen.
+    expect(rings / samples).toBeGreaterThan(0.03);
+    expect(amulets / samples).toBeGreaterThan(0.03);
+    // Jewellery rolls on its own table, so rare rings are a regular sight.
+    expect(rareRings / samples).toBeGreaterThan(0.005);
+    expect(uniqueRings).toBeGreaterThan(0);
   });
 
   it("drops only named items whose required level fits the hero", () => {

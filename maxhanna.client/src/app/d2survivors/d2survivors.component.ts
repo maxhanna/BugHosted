@@ -1938,6 +1938,14 @@ const LOOT_ART_CACHE_VERSION = 2;
 const PORTAL_ART_CACHE_VERSION = 2;
 const SOCKETED_BASE_CHANCE = 0.35;
 const SOCKETED_BASE_DROP_INTERVAL = 4;
+/**
+ * Rings and amulets have no white base to find, and only four of the rolled
+ * bases are jewellery: in Diablo II they are a drop family of their own, so a
+ * share of every drop is jewellery outright.
+ */
+const JEWELRY_DROP_SHARE = 0.12;
+/** Jewellery rolls on its own, kinder table: a rare ring is a finding, not a lottery. */
+const JEWELRY_RARITY_BOOST = 4;
 const PORTAL_FRAME_SECONDS = 0.09;
 const PORTAL_ART_WORLD_SCALE = 0.64;
 // How close the hero has to stand before a click on a portal takes them
@@ -13386,7 +13394,12 @@ get imbueItemLevel(): number {
       { name: "Large Charm", slot: "charm", equipmentType: "charm", stats: { plusStrength: 1, plusVitality: 2 }, desc: "A large talisman; its magic works while carried in the pack." },
       { name: "Grand Charm", slot: "charm", equipmentType: "charm", stats: { plusStrength: 2, plusVitality: 4 }, desc: "A grand talisman; its magic works while carried in the pack." },
     ];
-    const base = bases[Math.floor(Math.random() * bases.length)];
+    const jewelry = bases.filter((entry) => entry.equipmentType === "ring" || entry.equipmentType === "amulet");
+    const gear = bases.filter((entry) => entry.equipmentType !== "ring" && entry.equipmentType !== "amulet");
+    const base = Math.random() < JEWELRY_DROP_SHARE
+      ? jewelry[Math.floor(Math.random() * jewelry.length)]
+      : gear[Math.floor(Math.random() * gear.length)];
+    const jewelryBase = base.equipmentType === "ring" || base.equipmentType === "amulet";
     const baseKind = runewordBaseKind({ name: base.name, equipmentType: base.equipmentType, slot: base.slot });
     let guaranteedSocketedBase = false;
     if (baseKind) {
@@ -13398,9 +13411,10 @@ get imbueItemLevel(): number {
     }
     const roll = Math.random();
     const magicFind = this.equippedMagicFindPercent;
-    const uniqueChance = 0.015 * (1 + Math.min(1_000, magicFind) / 250);
-    const setChance = uniqueChance + 0.045 * (1 + Math.min(1_000, magicFind) / 250);
-    const rareChance = setChance + 0.12 * (1 + Math.min(1_000, magicFind) / 150);
+    const rarityBoost = jewelryBase ? JEWELRY_RARITY_BOOST : 1;
+    const uniqueChance = 0.015 * rarityBoost * (1 + Math.min(1_000, magicFind) / 250);
+    const setChance = uniqueChance + 0.045 * rarityBoost * (1 + Math.min(1_000, magicFind) / 250);
+    const rareChance = setChance + 0.12 * rarityBoost * (1 + Math.min(1_000, magicFind) / 150);
     const magicChance = Math.min(0.9, rareChance + 0.36 * (1 + Math.min(1_000, magicFind) / 100));
     let rarity: D2InventoryItem["rarity"] = roll < uniqueChance ? "unique"
       : roll < setChance ? "set"
@@ -13410,8 +13424,10 @@ get imbueItemLevel(): number {
     if (rarity === "normal" && (base.equipmentType === "ring" || base.equipmentType === "amulet")) {
       rarity = "magic";
     }
-    const namedEntry = rarity === "unique" ? this.randomNamedItem(D2_UNIQUE_ITEMS)
-      : rarity === "set" ? this.randomNamedItem(D2_SET_ITEMS)
+    // The named item keeps the kind of the base it fell on, so a unique roll on
+    // a ring is a unique ring and not the first unique sword in the catalogue.
+    const namedEntry = rarity === "unique" ? this.randomNamedItem(D2_UNIQUE_ITEMS, base.equipmentType)
+      : rarity === "set" ? this.randomNamedItem(D2_SET_ITEMS, base.equipmentType)
         : undefined;
     if (namedEntry) return this.createNamedItem(namedEntry, rarity as "unique" | "set");
     if (rarity === "unique" || rarity === "set") rarity = "rare";
@@ -13899,9 +13915,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
     (stats as Record<string, number>)[config.classSkillLevelKey] = rank;
     return { stats, affix: `+${rank} to ${config.classLabel} Skill Levels` };
   }
-  private randomNamedItem(catalog: ReadonlyArray<D2GeneratedItem>): D2GeneratedItem | undefined {
+  private randomNamedItem(catalog: ReadonlyArray<D2GeneratedItem>, kind?: EquipmentType): D2GeneratedItem | undefined {
     const maxLevel = Math.max(1, this.playerLevel ?? 1);
-    const eligible = catalog.filter((item) => item.requiredLevel <= maxLevel);
+    const fitting = catalog.filter((item) => item.requiredLevel <= maxLevel);
+    const sameKind = kind ? fitting.filter((item) => item.equipmentType === kind) : fitting;
+    const eligible = sameKind.length ? sameKind : fitting;
     return eligible.length ? eligible[Math.floor(Math.random() * eligible.length)] : undefined;
   }
   private createNamedItem(named: D2GeneratedItem, rarity: "unique" | "set"): D2InventoryItem {
@@ -35887,6 +35905,8 @@ private itemDropSoundKey(item: D2InventoryItem): string {
       case "gem":
       case "jewel": return "gem";
       case "rune": return "rune";
+      // A quiver of arrows or bolts lands with the game's own quiver take.
+      case "quiver": return "quiver";
       // A potion has always landed with the charm's small-vial take; its own kind
       // must not change how it sounds.
       case "potion": return "charm";
