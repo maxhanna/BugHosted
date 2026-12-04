@@ -2077,7 +2077,7 @@ const TOWN_STASH_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>
  * here works her bearing off the hero's arrival cell as it always has.
  */
 const TOWN_HEALER_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  "Rogue Encampment": { x: 4950, y: 2030 },
+  "Rogue Encampment": { x: 5937, y: 2354 },
   "Lut Gholein": { x: 5855, y: 2250 },
 };
 /**

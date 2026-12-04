@@ -471,7 +471,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.townHealerName).toBe("Akara");
 
     const world = coop.healerWorldPoint();
-    const painted = coop.campaignImagePointToWorld(4950, 2030);
+    const painted = coop.campaignImagePointToWorld(5937, 2354);
     expect(world).toBeTruthy();
     expect(world.x).toBeCloseTo(painted.x, 3);
     expect(world.y).toBeCloseTo(painted.y, 3);
@@ -4101,7 +4101,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     const placed = coop.healerWorldPoint();
     // Her painted ground is still the answer, but it is not remembered yet.
-    const painted = coop.campaignImagePointToWorld(4950, 2030);
+    const painted = coop.campaignImagePointToWorld(5937, 2354);
     expect(placed.x).toBeCloseTo(painted.x, 5);
     expect(placed.y).toBeCloseTo(painted.y, 5);
     expect(coop.healerAnchor).toBeNull();
