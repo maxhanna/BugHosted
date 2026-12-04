@@ -4825,25 +4825,21 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       collision: { width: 1, height: 1, blocked: new Uint8Array(1) },
       layout: { walkable, spawn: { x: 3880, y: 1896 }, instances: [] },
     });
-    spyOn(coop, "campaignWorldWalkable").and.returnValue(walkable);
-    spyOn(coop, "campaignAreaDoorShare").and.returnValue(0.9);
+    // The moor is laid on the far bank, so a step past the town's rim is only a
+    // crossing once the hero has walked the whole deck.
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 0, y: 0 });
     spyOn(coop, "playerWorldPosition").and.returnValue({ x: 0, y: 0 });
-    const cross = spyOn(coop, "crossCampaignSeam").and.returnValue(true);
+    spyOn(coop, "areaExitBlocked").and.returnValue(false);
+    const transition = spyOn(coop, "transitionCampaignArea").and.returnValue(true);
     const image = spyOn(coop, "campaignWorldPointToImage");
-    const setPoints = (here: { x: number; y: number }, ahead: { x: number; y: number }): void => {
-      const points = [here, ahead];
-      let call = 0;
-      image.and.callFake(() => points[Math.min(call++, 1)]);
-    };
-    // The hero stands on the town's own rim, stepping outward, nowhere near
-    // the bridge: the water between the rim and the moor has no walk on it.
-    setPoints({ x: 3880, y: 3800 }, { x: 3900, y: 3820 });
-    expect(coop.crossCampaignEdge(0.6, 0.8)).toBeFalse();
-    expect(cross).not.toHaveBeenCalled();
-    // On the deck's far end, stepping on across it.
-    setPoints({ x: 6396, y: 3176 }, { x: 6420, y: 3185 });
-    expect(coop.crossCampaignEdge(0.93, 0.36)).toBeTrue();
-    expect(cross).toHaveBeenCalled();
+    // On the town's own rim, nowhere near the bridge: the water has no floor.
+    image.and.returnValue({ x: 3880, y: 3800 });
+    expect(coop.crossCampaignSeam(0.6, 0.8)).toBeFalse();
+    expect(transition).not.toHaveBeenCalled();
+    // At the deck's far end, on the deck: the bridge is the way on.
+    image.and.returnValue({ x: 6396, y: 3176 });
+    expect(coop.crossCampaignSeam(0.93, 0.36)).toBeTrue();
+    expect(transition).toHaveBeenCalled();
   });
 
   it("draws the town and the Blood Moor at their own world offsets in one pass", () => {
@@ -30294,7 +30290,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.updateTownPortalTrip();
     expect(coop.townPortalMouths).toHaveSize(1);
     expect(coop.townPortalMouths[0].name).toBe("Charsi");
-    expect(coop.portalHits()[0].name).toBe("Charsi's Portal");
+    expect(coop.portalHits()[0].name).toBe("Charsi - Blood Moor Portal");
 
     coop.enterPortal("town", "999:someone-else");
 
@@ -30343,7 +30339,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       { owner: "other-1", name: "Charsi", act: 1, areaIndex: 1, x: 900, y: 700 },
     ]);
 
-    const hit = coop.portalHits().find((entry: any) => entry.name === "Charsi's Portal");
+    const hit = coop.portalHits().find((entry: any) => entry.name === "Charsi - Blood Moor Portal");
     expect(hit).withContext("the neighbour's door is on the floor").toBeTruthy();
     expect(hit.tone).toBe("town");
     expect(hit.owner).toBe("coop:other-1");
@@ -30375,7 +30371,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const mouth = coop.townPortalMouths.find((entry: any) => entry.owner === "coop:other-1");
     expect(mouth).withContext("the mouth stands on the town pad").toBeTruthy();
     expect(mouth.name).toBe("Charsi");
-    expect(coop.portalHits().some((entry: any) => entry.name === "Charsi's Portal")).toBeTrue();
+    expect(coop.portalHits().some((entry: any) => entry.name === "Charsi - Blood Moor Portal")).toBeTrue();
 
     // Taking it lands the hero where the door stands in the field, not at the pad.
     coop.useTownPortalReturn(mouth);
@@ -35366,7 +35362,26 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       { owner: "999:other", name: "Charsi", slot: 1, x: 316, y: 250, act: 1, areaIndex: 1, destX: 500, destY: 380 },
     ];
 
-    expect(coop.portalHits().map((hit: any) => hit.name)).toEqual(["Leyla's Portal", "Charsi's Portal"]);
+    expect(coop.portalHits().map((hit: any) => hit.name)).toEqual(["Leyla - Blood Moor Portal", "Charsi - Blood Moor Portal"]);
+  });
+
+  it("labels a portal with the hero's own name and the area it was raised in", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    coop.characters = [{ id: "c1", name: "God", classId: "sorceress", level: 1, updatedAt: 0, run: null }];
+    coop.activeCharacterId = "c1";
+    coop.inventory = [{ id: "t", name: "Tome of Town Portal", rarity: "normal", slot: "charm", desc: "", tomeScrolls: 1 } as any];
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+
+    expect(coop.activateOwnedSkill("Town Portal")).toBeTrue();
+
+    // The character's name and the ground it stands on, not the account label.
+    expect(coop.portalHits()[0].name).toBe("God - Blood Moor Portal");
   });
 
   it("stands each hero's town portal in its own slot on the town pad", () => {

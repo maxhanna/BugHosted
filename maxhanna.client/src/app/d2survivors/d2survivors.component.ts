@@ -6714,21 +6714,6 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const image = this.campaignWorldPointToImage(hero.x, hero.y);
     const ahead = this.campaignWorldPointToImage(hero.x + dx, hero.y + dy);
     if (!walkable || !image || !ahead) return false;
-    // A bridge is the only way off this map: its water band is not floor, so
-    // the hero leaves over the deck's far end and nowhere along the rim. He
-    // walks the whole span before the next area begins on the far bank.
-    const entry = this.currentWorldEntry();
-    const bridge = entry ? this.campaignBridgeFor(entry, this.campaignWorlds.get(entry.slug)) : null;
-    if (bridge) {
-      const spanX = bridge.end.x - bridge.start.x;
-      const spanY = bridge.end.y - bridge.start.y;
-      const spanLengthSquared = spanX * spanX + spanY * spanY || 1;
-      const along = ((image.x - bridge.start.x) * spanX
-        + (image.y - bridge.start.y) * spanY) / spanLengthSquared;
-      const offDeck = Math.abs((image.x - bridge.start.x) * spanY
-        - (image.y - bridge.start.y) * spanX) / Math.sqrt(spanLengthSquared);
-      if (offDeck > 56 || along < 0.9) return false;
-    }
     const halfWidth = Math.max(1, walkable.halfWidth);
     const halfHeight = Math.max(1, walkable.halfHeight);
     const edge = Math.abs(image.x - walkable.x) / halfWidth
@@ -8271,6 +8256,27 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
       return false;
     }
     const targetEntry = D2_WORLDS_BY_AREA[walk.to];
+    // A bridge is the only way off this map, and only over its far end: the
+    // water band is not floor, and the next area begins on the far bank. Any
+    // step that reaches the seam before the span is walked is no crossing, so
+    // the area never changes while the hero is still at the bridge's mouth.
+    const standingEntry = this.currentWorldEntry();
+    const spanBridge = standingEntry
+      ? this.campaignBridgeFor(standingEntry, this.campaignWorlds.get(standingEntry.slug))
+      : null;
+    if (spanBridge) {
+      const hero = this.playerWorldPosition();
+      const here = this.campaignWorldPointToImage(hero.x, hero.y);
+      if (!here) return false;
+      const spanX = spanBridge.end.x - spanBridge.start.x;
+      const spanY = spanBridge.end.y - spanBridge.start.y;
+      const spanLengthSquared = spanX * spanX + spanY * spanY || 1;
+      const along = ((here.x - spanBridge.start.x) * spanX
+        + (here.y - spanBridge.start.y) * spanY) / spanLengthSquared;
+      const offDeck = Math.abs((here.x - spanBridge.start.x) * spanY
+        - (here.y - spanBridge.start.y) * spanX) / Math.sqrt(spanLengthSquared);
+      if (offDeck > 56 || along < 0.9) return false;
+    }
     // The area past a bridge opens at that bridge's far end only: the far
     // bank is the one piece of its ground that meets this map, so a step in
     // anywhere else along the water would be a step into the water.
@@ -8505,6 +8511,51 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     this.drawCampaignWorldGroundPatch(
       ctx, baked.source, baked.width, baked.height, geometry,
     );
+    ctx.restore();
+  }
+  /**
+   * The water between a map's rim and its bridge's far end, painted from that
+   * map's own picture. The strip is bounded by the rim edge the deck leaves by
+   * and the line through the deck's end, so it stops at this map's floor on one
+   * side and at the far bank's floor on the other: the only ground it covers is
+   * the water the bridge crosses.
+   */
+  private drawCampaignWorldWaterStrip(
+    ctx: CanvasRenderingContext2D,
+    image: HTMLImageElement,
+    tileWidth: number,
+    slug: string,
+    bridge: { start: { x: number; y: number }; end: { x: number; y: number } },
+    walkable: CampaignWorldDiamond,
+  ): void {
+    if (!(image instanceof HTMLImageElement) || !image.naturalWidth) return;
+    const geometry = this.campaignWorldGeometry(
+      tileWidth, image.naturalWidth, image.naturalHeight, slug,
+    );
+    // The rim edge the bridge leaves by runs along the diamond's side, from its
+    // east point down to its south one.
+    const alongX = -Math.max(1, walkable.halfWidth);
+    const alongY = Math.max(1, walkable.halfHeight);
+    const along = Math.hypot(alongX, alongY) || 1;
+    const stepX = alongX / along * Math.max(walkable.halfWidth, walkable.halfHeight) * 2;
+    const stepY = alongY / along * Math.max(walkable.halfWidth, walkable.halfHeight) * 2;
+    const corners = [
+      { x: bridge.start.x - stepX, y: bridge.start.y - stepY },
+      { x: bridge.start.x + stepX, y: bridge.start.y + stepY },
+      { x: bridge.end.x + stepX, y: bridge.end.y + stepY },
+      { x: bridge.end.x - stepX, y: bridge.end.y - stepY },
+    ];
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.beginPath();
+    ctx.moveTo(geometry.left + corners[0].x * geometry.scale, geometry.top + corners[0].y * geometry.scale);
+    for (const corner of corners.slice(1)) {
+      ctx.lineTo(geometry.left + corner.x * geometry.scale, geometry.top + corner.y * geometry.scale);
+    }
+    ctx.closePath();
+    ctx.clip();
+    const baked = this.campaignGroundSource(slug, image, geometry);
+    this.drawCampaignWorldGroundPatch(ctx, baked.source, baked.width, baked.height, geometry);
     ctx.restore();
   }
   /**
@@ -14159,7 +14210,7 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
       worldX: world.x,
       worldY: world.y,
       owner,
-      name: this.getCharacterName(),
+      name: this.townPortalHeroName(),
       slot,
     };
     // Everyone else in the act sees the same blue door from now on.
@@ -14642,7 +14693,11 @@ private portalArtBox(
         y: ownTownPortal.y,
         tone: "town",
         owner: this.townPortalOrigin.owner,
-        name: `${this.townPortalOwnerName(this.townPortalOrigin.owner)}'s Portal`,
+        name: this.townPortalLabel(
+          this.townPortalOrigin.name,
+          this.townPortalOrigin.act,
+          this.townPortalOrigin.areaIndex,
+        ),
         art: D2_BLUE_PORTAL_ART,
       });
     }
@@ -14652,7 +14707,7 @@ private portalArtBox(
         y: mouth.y,
         tone: "town",
         owner: mouth.owner,
-        name: `${this.townPortalOwnerName(mouth.owner)}'s Portal`,
+        name: this.townPortalLabel(mouth.name, mouth.act, mouth.areaIndex),
         art: D2_BLUE_PORTAL_ART,
       });
     }
@@ -14666,15 +14721,34 @@ private portalArtBox(
         y: field.y,
         tone: "town",
         owner: `coop:${portal.owner}`,
-        name: `${portal.name}'s Portal`,
+        name: this.townPortalLabel(portal.name, portal.act, portal.areaIndex),
         art: D2_BLUE_PORTAL_ART,
       });
     }
     return hits;
   }
+  /**
+   * The name the player gave the hero, not the account's label: a portal is
+   * named after the character who raised it.
+   */
+  private townPortalHeroName(): string {
+    return this.activeCharacter?.name?.trim() || this.getCharacterName();
+  }
+  /** The area a portal was raised in, named the way the act banner names it. */
+  private townPortalAreaName(act: number, areaIndex: number): string {
+    return CAMPAIGN_ACTS[act - 1]?.areas?.[areaIndex]?.name ?? "";
+  }
+  /** The hover label on a portal: "God - Blood Moor Portal". */
+  private townPortalLabel(name: string | undefined, act: number, areaIndex: number): string {
+    const hero = (name ?? "").trim() || this.townPortalHeroName();
+    const area = this.townPortalAreaName(act, areaIndex);
+    return area ? `${hero} - ${area} Portal` : `${hero}'s Portal`;
+  }
   private townPortalOwnerName(owner: string): string {
-    if (owner === this.townPortalOwnerKey()) return this.getCharacterName();
-    return this.townPortalMouths.find((mouth) => mouth.owner === owner)?.name ?? "Another Hero";
+    if (owner === this.townPortalOwnerKey()) {
+      return this.townPortalOrigin?.name?.trim() || this.townPortalHeroName();
+    }
+    return this.townPortalMouths.find((mouth) => mouth.owner === owner)?.name?.trim() || "Another Hero";
   }
   /** The hover label under the frame: whichever hero's portal the cursor is on. */
   private updateHoveredPortalTooltip(event: PointerEvent): void {
@@ -41224,7 +41298,18 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       if (!deckGround.complete || !deckGround.naturalWidth) continue;
       const deckEntry = this.campaignWorldEntryForSlug(deckSlug);
       const deck = deckEntry ? this.campaignBridgeFor(deckEntry, deckAssets) : null;
-      if (deck) this.drawCampaignWorldDeck(ctx, deckGround, worldTileWidth, deckSlug, deck);
+      if (!deck) continue;
+      // The water is as much a part of the crossing as the deck: the strip
+      // between this map's rim and the deck's far end is painted from the map
+      // that owns the span, so the bridge always stands in its own water no
+      // matter which side of the seam the hero is standing on.
+      const bankWalkable = deckAssets.layout?.walkable;
+      if (bankWalkable) {
+        this.drawCampaignWorldWaterStrip(
+          ctx, deckGround, worldTileWidth, deckSlug, deck, bankWalkable,
+        );
+      }
+      this.drawCampaignWorldDeck(ctx, deckGround, worldTileWidth, deckSlug, deck);
     }
     const tristramBackdrop = act.act === 8 ? this.campaignBackdropImages[act.act] : undefined;
     const hasTristramBackdrop = !!tristramBackdrop?.complete && tristramBackdrop.naturalWidth > 0;
@@ -47668,7 +47753,7 @@ interface PortalHit {
   y: number;
   tone: "act" | "town";
   owner?: string;
-  /** The hover label: "Name's Portal", empty for the act's red door. */
+  /** The hover label: "God - Blood Moor Portal", empty for the act's red door. */
   name: string;
   art: PortalArt;
 }

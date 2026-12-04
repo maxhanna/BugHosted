@@ -474,6 +474,49 @@ describe("Act I can be walked, area to area", () => {
     expect(problems).toEqual([]);
   }, 240000);
 
+  it("keeps the town painted behind the moor across the bridge", async () => {
+    const coop = component as any;
+    const from = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const to = D2_WORLDS_BY_AREA["Blood Moor"];
+    const assetsFrom = await loadAssets(from);
+    const assetsTo = await loadAssets(to);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
+    coop.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    coop.campaignWorlds.set(from.slug, { ground: new Image(), collision: assetsFrom.collision, layout: assetsFrom.layout });
+    coop.campaignWorlds.set(to.slug, { ground: new Image(), collision: assetsTo.collision, layout: assetsTo.layout });
+    coop.placeCampaignSeams();
+    const placed = coop.campaignWorldOffsets.get(to.slug);
+    // He walked over: the moor is where he now stands, and the town must stay
+    // laid behind it so its water and bridge are painted.
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    coop.campaignPrebakeArea = "";
+    coop.prebakeCampaignWalkChain();
+    const report = {
+      moorOffset: placed,
+      townPlaced: coop.campaignWorldOffsets.has(from.slug),
+      moorPlaced: coop.campaignWorldOffsets.has(to.slug),
+      townLoaded: coop.campaignWorlds.has(from.slug),
+      back: coop.campaignWalkSeamBack("Blood Moor")?.to ?? null,
+      forward: coop.campaignWalkSeamForward("Blood Moor")?.to ?? null,
+      bridge: !!coop.campaignBridgeFor(from, coop.campaignWorlds.get(from.slug)),
+      prebake: [...coop.campaignPrebakeSlugs],
+    };
+    expect(report.townPlaced).withContext("town laid behind the moor").toBeTrue();
+    expect(report.townLoaded).withContext("town map kept behind the moor").toBeTrue();
+    expect(report.back).withContext("the town is the way back").toBe("Rogue Encampment");
+    assetsFrom.collision.blocked = new Uint8Array(0);
+    assetsTo.collision.blocked = new Uint8Array(0);
+  }, 240000);
+
   it("stands every Act I door on floor the hero can walk to", async () => {
     const coop = component as any;
     const areas = component.currentActDetails.areas ?? [];

@@ -4,7 +4,7 @@
   <div *ngIf="loadError" class="error">{{ loadError }}</div>
   <div *ngIf="users && users.length > 0">
     <div *ngFor="let u of users" class="userRow">
-      <app-user-tag [user]="u" [inputtedParentRef]="inputtedParentRef" [displayMiniTag]="true"></app-user-tag>
+      <app-user-tag [user]="u" [inputtedParentRef]="inputtedParentRef"></app-user-tag>
     </div>
   </div>
 
