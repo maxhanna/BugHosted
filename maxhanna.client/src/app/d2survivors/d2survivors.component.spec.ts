@@ -34,7 +34,7 @@ import { BARBARIAN_WARCRY_AURA_ART } from "./d2-barbarian-auras.generated";
 import { WARCRY_VOICE_LINES, hasWarcryVoice } from "./d2-warcry-voice";
 import { SKILL_IMPACT_SOUNDS, SKILL_SOUNDS } from "./d2-skill-sounds.generated";
 import { ITEM_DROP_SOUNDS, POTION_DROP_SOUND } from "./d2-item-drop-sounds.generated";
-import { ITEM_GOLD_SOUNDS } from "./d2-ui-sounds.generated";
+import { HEALER_HEAL_SOUND, ITEM_GOLD_SOUNDS } from "./d2-ui-sounds.generated";
 import { BONE_ARMOR_ART } from "./d2-bone-armor.generated";
 import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
@@ -4004,6 +4004,38 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.playerMana).toBe(component.effectivePlayerMaxMana);
   });
 
+  it("plays Diablo II's refill when the healer closes the hero's wounds", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 3;
+    component.playerMana = 0;
+    const coop = component as any;
+    spyOn(coop, "currentHealerPoint").and.returnValue({ x: 250, y: 290 });
+    const realAudio = (window as any).Audio;
+    const play = jasmine.createSpy("play").and.returnValue(Promise.resolve());
+    const created: any[] = [];
+    (window as any).Audio = function AudioStub(this: any) {
+      const element = { pause: jasmine.createSpy("pause"), play, volume: 1, src: "" };
+      created.push(element);
+      return element;
+    } as any;
+    try {
+      coop.menuSoundPreferred = true;
+
+      coop.beginHealerApproach();
+
+      expect(component.playerHp).toBe(component.effectivePlayerMaxHp);
+      expect(play).withContext("her care is heard").toHaveBeenCalled();
+      expect(created[0].src).toContain("assets/d2survivors/audio/ui/healer-heal.ogg");
+      expect(HEALER_HEAL_SOUND).toBe("assets/d2survivors/audio/ui/healer-heal.ogg");
+    } finally {
+      (window as any).Audio = realAudio;
+    }
+  });
+
   it("has the healer patch up the hero's summons as well", () => {
     component.runActive = true;
     component.currentAct = 1;
@@ -4064,9 +4096,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.healerShopOpen).toBeTrue();
     expect(component.inventoryOpen).toBeTrue();
     expect(fixture.nativeElement.querySelector(".d2s-healer-shop")).toBeTruthy();
-    // Four rolled pieces of gear and, beside them, the tome of town portals.
-    expect(component.healerStock.filter((offer) => offer.kind === "item").length).toBe(5);
+    // Four rolled pieces of gear and, beside them, the tome of town portals and
+    // the scrolls that go with it.
+    expect(component.healerStock.filter((offer) => offer.kind === "item").length).toBe(8);
     expect(component.healerStock.some((offer) => offer.name === "Tome of Town Portal")).toBeTrue();
+    expect(component.healerStock.filter((offer) => offer.name === "Scroll of Town Portal").length).toBe(3);
 
     const potion = component.healerStock.find((offer) => offer.potion === "health")!;
     const goldBefore = component.playerGold;
@@ -19910,7 +19944,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The flippy's frames are 161 tall with the parchment resting in the bottom
     // fourteen; hanging the name off the frame floated it far over the floor.
     expect(label.y).toBe(300 - 14 - 4);
-    expect(label.rarity).toBe("magic");
+    // A sheet of parchment is a normal item: its name is white, like any other.
+    expect(label.rarity).toBe("normal");
   });
 
   it("names each floor item with its own rarity so the label can wear its colour", () => {
@@ -29981,31 +30016,44 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(outside.coldRemaining).toBeUndefined();
   });
 
-  it("burns a Scroll of Town Portal into a blue portal where the hero stands", () => {
+  it("puts a picked-up Scroll of Town Portal in the pack, then burns it where it is read", () => {
     component.runActive = true;
     component.currentAct = 1;
     component.currentAreaIndex = 1; // Blood Moor, outside town
     component.playerX = 400;
     component.playerY = 400;
-    (component as any).townPortalOpen = false;
-    (component as any).townPortalScrolls = [{ x: 420, y: 400, bob: 0, life: 30, pickupDelay: 0 }];
-    const scroll = (component as any).townPortalScrolls[0];
-    spyOn(component as any, "travelToWaypoint");
+    const coop = component as any;
+    coop.inventory = new Array(40).fill(null);
+    coop.townPortalOpen = false;
+    coop.townPortalScrolls = [{ x: 420, y: 400, bob: 0, life: 30, pickupDelay: 0 }];
+    const scroll = coop.townPortalScrolls[0];
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "travelToWaypoint");
 
-    // Right-clicking the scroll spends it where the hero is, not where it fell.
-    (component as any).approachTownPortalScroll(scroll);
-    expect((component as any).townPortalScrolls).toHaveSize(0);
-    expect((component as any).townPortalOpen).toBeTrue();
-    expect((component as any).townPortalX).toBe(400);
-    expect((component as any).townPortalY).toBe(400);
+    // Picking it up reads nothing: the parchment goes into the pack as a scroll.
+    coop.approachTownPortalScroll(scroll);
+    expect(coop.townPortalScrolls).toHaveSize(0);
+    expect(coop.townPortalOpen).toBeFalse();
+    const packed = coop.inventory.find((item: any) => item?.name === "Scroll of Town Portal");
+    expect(packed).toBeDefined();
+    expect(component.itemTypeLabel(packed)).toBe("Scroll");
+
+    // Reading it from the pack opens the door where the hero stands, not where
+    // the parchment fell, and spends it.
+    coop.castTownPortalSkill();
+    expect(coop.townPortalOpen).toBeTrue();
+    expect(coop.townPortalX).toBe(400);
+    expect(coop.townPortalY).toBe(400);
+    expect(coop.inventory.some((item: any) => item?.name === "Scroll of Town Portal")).toBeFalse();
 
     // Stepping through it walks the hero to this act's town, out on the pad his
     // own door stands on rather than the waypoint stone.
-    (component as any).enterPortal("town");
-    expect((component as any).travelToWaypoint).not.toHaveBeenCalled();
+    coop.enterPortal("town");
+    expect(coop.travelToWaypoint).not.toHaveBeenCalled();
     expect(component.currentAreaIndex).toBe(0);
     expect(component.floatingTexts.some((entry: any) => entry.text === "YOUR PORTAL STANDS BESIDE YOU")).toBeTrue();
-    expect((component as any).townPortalOpen).toBeFalse();
+    expect(coop.townPortalOpen).toBeFalse();
   });
 
   it("draws the hero's own field door where it was raised, not under the camera", () => {
@@ -30048,7 +30096,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.townPortalY).toBe(400);
   });
 
-  it("walks the hero over to a distant town portal scroll before burning it", () => {
+  it("walks the hero over to a distant town portal scroll before picking it up", () => {
     component.runActive = true;
     component.currentAct = 1;
     component.currentAreaIndex = 1;
@@ -30423,19 +30471,23 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   });
 
   it("keeps the scroll when a town portal is asked for inside town", () => {
+    component.runActive = true;
     component.currentAct = 1;
     component.currentAreaIndex = 0; // Rogue Encampment
     component.playerX = 400;
     component.playerY = 400;
-    (component as any).townPortalOpen = false;
-    (component as any).townPortalScrolls = [{ x: 400, y: 400, bob: 0, life: 30, pickupDelay: 0 }];
-    const scroll = (component as any).townPortalScrolls[0];
+    const coop = component as any;
+    coop.townPortalOpen = false;
+    coop.inventory = new Array(40).fill(null);
+    coop.inventory[3] = coop.createTownPortalScrollItem();
 
-    (component as any).openTownPortalFromScroll(scroll);
+    // Reading it in town is refused, and the parchment stays in the pack.
+    coop.castTownPortalSkill();
 
-    expect((component as any).townPortalOpen).toBeFalse();
-    expect((component as any).townPortalScrolls).toHaveSize(1);
-    expect((component as any).floatingTexts.some((text: any) => text.text === "YOU ARE ALREADY IN TOWN")).toBeTrue();
+    expect(coop.townPortalOpen).toBeFalse();
+    expect(coop.inventory[3]).toBeTruthy();
+    expect(component.townPortalScrollCount()).toBe(1);
+    expect(coop.floatingTexts.some((text: any) => text.text === "YOU ARE ALREADY IN TOWN")).toBeTrue();
   });
 
   it("keeps the tome out of every charm path", () => {
@@ -30618,6 +30670,89 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.itemTypeLabel(jewel)).toBe("Jewel");
   });
 
+  it("restores every game option to its default from the options panel", () => {
+    const coop = component as any;
+    component.debugShowCoordinates = true;
+    component.optionsSoundLevel = 12;
+    component.optionsBrightness = 140;
+    coop.ambientVolumePercent = 12;
+    const save = spyOn(coop, "scheduleGameOptionsSave");
+
+    component.optionsOpen = true;
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector(".d2s-options-reset") as HTMLButtonElement | null;
+    expect(button).withContext("the panel offers the reset").toBeTruthy();
+    button!.click();
+    fixture.detectChanges();
+
+    expect(component.debugShowCoordinates).toBeFalse();
+    expect(component.optionsSoundLevel).toBe(100);
+    expect(component.optionsBrightness).toBe(100);
+    expect(coop.ambientVolumePercent).withContext("the sound follows the level").toBe(100);
+    expect(component.arenaBrightnessFilter).withContext("nothing is dimmed").toBe("none");
+    expect(component.optionsStatus).toContain("defaults");
+    expect(save).withContext("the defaults are kept with the account").toHaveBeenCalled();
+    // The panel's own controls show the restored values.
+    const sliders = fixture.nativeElement.querySelectorAll(".d2s-options-row input[type=range]");
+    expect((sliders[0] as HTMLInputElement).value).toBe("100");
+    expect((sliders[1] as HTMLInputElement).value).toBe("100");
+  });
+
+  it("stands the Valley of Snakes' temple door on the entrance the map paints", () => {
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Valley of Snakes");
+    const coop = component as any;
+    coop.campaignWorlds.set(coop.currentWorldEntry().slug, {
+      ground: new Image(),
+      collision: { width: 1, height: 1, blocked: new Uint8Array(1) },
+      layout: {
+        walkable: { x: 3560, y: 2056, halfWidth: 3560, halfHeight: 1800 },
+        spawn: { x: 3520, y: 2416 },
+        instances: [],
+      },
+    });
+    // The flood's rim point is somewhere else on the map; the temple's doors
+    // are painted at their own place, and that is where the door stands.
+    spyOn(coop, "campaignAreaDoorPoint").and.returnValue({ x: 100, y: 100 });
+    spyOn(coop, "campaignWorldPointToImage").and.returnValue({ x: 3560, y: 2056 });
+    spyOn(coop, "campaignImagePointToWorldFor").and.returnValue({ x: 200, y: 100 });
+    const painted = spyOn(coop, "campaignImagePointToWorld").and.returnValue({ x: 194, y: 25 });
+
+    const temple = coop.campaignDoorHits().find((hit: any) => hit.area === "Claw Viper Temple");
+
+    expect(temple).withContext("the temple is a way out of the valley").toBeDefined();
+    expect(painted).withContext("read from the map's own pixels").toHaveBeenCalledWith(3665, 1674);
+    expect(temple.x).toBe(194);
+    expect(temple.y).toBe(25);
+    expect(temple.label).toBe("The temple entrance · Claw Viper Temple");
+  });
+
+  it("takes the hero into the Claw Viper Temple when he walks to its doors", () => {
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Valley of Snakes");
+    component.runActive = true;
+    const coop = component as any;
+    coop.campaignSeamGraceUntil = 0;
+    spyOn(coop, "campaignWalkLedByOther").and.returnValue(false);
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 194, y: 25 });
+    spyOn(coop, "campaignDoorHits").and.returnValue([
+      { x: 194, y: 25, area: "Lost City", label: "The valley path · Lost City" },
+      { x: 194, y: 25, area: "Claw Viper Temple", label: "The temple entrance · Claw Viper Temple" },
+    ]);
+    const enter = spyOn(coop, "enterCampaignDoor");
+
+    // A hero still out across the valley is nowhere near the doors.
+    const image = spyOn(coop, "campaignWorldPointToImage").and.returnValue({ x: 900, y: 900 });
+    coop.settleWalkInDoor();
+    expect(enter).not.toHaveBeenCalled();
+
+    // Standing at the temple's own doors walks him inside.
+    image.and.returnValue({ x: 3665, y: 1674 });
+    coop.settleWalkInDoor();
+    expect(enter).toHaveBeenCalledTimes(1);
+    expect((enter.calls.mostRecent().args[0] as any).area).toBe("Claw Viper Temple");
+  });
+
   it("sells a Tome of Town Portal from every act's healer", () => {
     const tomeOffers: any[] = [];
     for (let act = 1; act <= 5; act += 1) {
@@ -30647,6 +30782,37 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.playerGold).toBe(800);
   });
 
+  it("sells Scrolls of Town Portal from every act's healer", () => {
+    const scrollOffers: any[] = [];
+    for (let act = 1; act <= 5; act += 1) {
+      component.currentAct = act;
+      component.currentAreaIndex = 0;
+      (component as any).healerStockAct = 0;
+      (component as any).healerStock = [];
+      (component as any).ensureHealerStock();
+      const offers = component.healerStock.filter((entry) => entry.name === "Scroll of Town Portal");
+      expect(offers.length).withContext(`act ${act} healer keeps scrolls in stock`).toBe(3);
+      expect(offers[0].price).toBe(80);
+      expect(component.healerOfferImage(offers[0])).toContain("assets/d2survivors/items/d2/invbsc.png");
+      scrollOffers.push(...offers);
+    }
+
+    // Buying one puts a loose scroll in the pack, not into a portal: the sheet
+    // is the hero's to keep until he reads it.
+    (component as any).inventory = new Array(40).fill(null);
+    (component as any).townPortalOpen = false;
+    component.playerGold = 500;
+    component.buyHealerOffer(scrollOffers[scrollOffers.length - 1]);
+
+    const scroll = (component as any).inventory.find((item: any) => item?.name === "Scroll of Town Portal");
+    expect(scroll).toBeDefined();
+    expect(scroll.art).toBe("assets/d2survivors/items/d2/invbsc.png");
+    expect(component.itemTypeLabel(scroll)).toBe("Scroll");
+    expect(component.townPortalScrollCount()).toBe(1);
+    expect((component as any).townPortalOpen).toBeFalse();
+    expect(component.playerGold).toBe(420);
+  });
+
   it("stores a scroll picked up off the floor inside the carried tome", () => {
     component.runActive = true;
     component.currentAct = 1;
@@ -30670,23 +30836,31 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).persistRunProgress).toHaveBeenCalled();
   });
 
-  it("leaves the twenty-first scroll on the floor instead of overfilling the tome", () => {
+  it("keeps the twenty-first scroll in the pack instead of overfilling the tome", () => {
     component.currentAct = 1;
     component.currentAreaIndex = 1;
     component.playerX = 400;
     component.playerY = 400;
-    spyOn(component as any, "draw");
+    const coop = component as any;
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
     const tome = { id: "tome-1", name: "Tome of Town Portal", rarity: "normal", slot: "charm", desc: "", art: "invbbk", tomeScrolls: 20 } as any;
-    (component as any).inventory = [tome];
-    (component as any).townPortalOpen = false;
-    (component as any).townPortalScrolls = [{ x: 410, y: 400, bob: 0, life: 30, pickupDelay: 0 }];
+    coop.inventory = new Array(40).fill(null);
+    coop.inventory[0] = tome;
+    coop.townPortalOpen = false;
+    coop.townPortalScrolls = [{ x: 410, y: 400, bob: 0, life: 30, pickupDelay: 0 }];
 
-    (component as any).collectTownPortalScroll((component as any).townPortalScrolls[0]);
+    coop.collectTownPortalScroll(coop.townPortalScrolls[0]);
 
-    expect((component as any).townPortalScrolls).toHaveSize(1);
-    expect((component as any).townPortalOpen).toBeFalse();
+    // The tome is full, so the scroll itself rides home in the pack and the
+    // floor is left bare. It is taken, never read.
+    expect(coop.townPortalScrolls).toHaveSize(0);
+    expect(coop.townPortalOpen).toBeFalse();
     expect(component.townPortalTomeScrolls(tome)).toBe(20);
-    expect(component.floatingTexts.some((entry: any) => entry.text === "TOME FULL · 20 SCROLLS")).toBeTrue();
+    const loose = coop.inventory.find((item: any) => item && item !== tome && item.name === "Scroll of Town Portal");
+    expect(loose).toBeDefined();
+    expect(component.itemTypeLabel(loose)).toBe("Scroll");
+    expect(component.floatingTexts.some((entry: any) => entry.text === "TOME FULL · SCROLL IN PACK")).toBeTrue();
   });
 
   it("tears a scroll out of the tome to open the blue town portal", () => {

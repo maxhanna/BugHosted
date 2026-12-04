@@ -59,7 +59,7 @@ import { BARBARIAN_COMBAT_EFFECT_ART, BARBARIAN_WARCRY_AURA_ART, GRIM_WARD_ART }
 import { hasWarcryVoice, randomWarcryVoiceLine } from "./d2-warcry-voice";
 import { SKILL_IMPACT_SOUNDS, SKILL_SOUNDS, randomSkillImpactSound, randomSkillSound } from "./d2-skill-sounds.generated";
 import { POTION_DROP_SOUND, itemDropSound } from "./d2-item-drop-sounds.generated";
-import { LEVEL_UP_SOUND, randomGoldSound } from "./d2-ui-sounds.generated";
+import { HEALER_HEAL_SOUND, LEVEL_UP_SOUND, randomGoldSound } from "./d2-ui-sounds.generated";
 import { D2_COMBAT_EFFECT_ART } from "./d2-combat-effects.generated";
 import { BONE_FETISH_DEATH_ART } from "./d2-enemy-fx.generated";
 import { D2_PALADIN_AURA_HIT_ART } from "./d2-paladin-aura-hits.generated";
@@ -1921,6 +1921,17 @@ const PORTAL_ENTRY_REACH = 60;
 const CAMPAIGN_DOOR_ART_WIDTH = 46;
 const CAMPAIGN_DOOR_ART_HEIGHT = 66;
 const CAMPAIGN_DOOR_SPREAD = 46;
+/**
+ * Doorways the hero walks into instead of clicking, in the area's own map
+ * pixels: the place is the entrance the map paints, and the area the act's
+ * link takes him to.
+ */
+const CAMPAIGN_WALK_IN_DOORS: Readonly<Record<string, { to: string; x: number; y: number }>> = {
+  // The Claw Viper Temple's doors, at the head of the valley's stone steps.
+  "Valley of Snakes": { to: "Claw Viper Temple", x: 3665, y: 1674 },
+};
+/** How close the hero's feet come to a walk-in doorway before it takes him. */
+const CAMPAIGN_WALK_IN_REACH = 48;
 /** How near the walkable rim the hero is at the area's edge, 1 at the wall. */
 const AREA_EDGE_DOOR_SHARE = 0.9;
 // Rock lips and walled towns stop their floor short of the diamond's rim, so an
@@ -1933,8 +1944,16 @@ export const AREA_EDGE_CLEARANCE = 12;
 const TOWN_PORTAL_SCROLL_ART_KEY = "scroll of town portal";
 /** The tome of town portals: twenty scrolls, the blue book from the original. */
 const TOWN_PORTAL_TOME_NAME = "Tome of Town Portal";
+const TOWN_PORTAL_SCROLL_NAME = "Scroll of Town Portal";
 const TOWN_PORTAL_TOME_CAP = 20;
 const TOWN_PORTAL_TOME_PRICE = 200;
+const TOWN_PORTAL_SCROLL_PRICE = 80;
+/** The game options as a fresh install has them: what "restore defaults" means. */
+const GAME_OPTION_DEFAULTS = {
+  debugCoordinates: false,
+  soundLevel: 100,
+  brightness: 100,
+} as const;
 const TOWN_PORTAL_TOME_ART = "assets/d2survivors/items/d2/invbbk.png";
 /** The scroll trick every hero knows: right-hand cast, one scroll, one portal. */
 const TOWN_PORTAL_SKILL = "Town Portal";
@@ -3980,9 +3999,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   escapeMenuOpen = false;
   optionsOpen = false;
   optionsStatus = "";
-  debugShowCoordinates = false;
-  optionsSoundLevel = 100;
-  optionsBrightness = 100;
+  debugShowCoordinates: boolean = GAME_OPTION_DEFAULTS.debugCoordinates;
+  optionsSoundLevel: number = GAME_OPTION_DEFAULTS.soundLevel;
+  optionsBrightness: number = GAME_OPTION_DEFAULTS.brightness;
   private optionsLoadedUserId = 0;
   private optionsSaveTimer: ReturnType<typeof setTimeout> | null = null;
   inventoryOpen = false;
@@ -5329,6 +5348,7 @@ private itemDropSoundIndex = 0;
 private itemDropSoundStartedAt = Number.NEGATIVE_INFINITY;
 private levelUpAudio: HTMLAudioElement | null = null;
 private waypointIgniteAudio: HTMLAudioElement | null = null;
+private healerHealAudio: HTMLAudioElement | null = null;
 get currentArea(): CampaignArea {
     const act = this.currentActDetails;
     const areas = act.areas?.length
@@ -5807,7 +5827,9 @@ private settleWaypointApproach(): void {
     if (!this.currentHealerPoint()) return;
     this.healerDialogOpen = true;
     this.healerShopOpen = false;
-    // Talking to a town's healer closes every wound and fills the pool.
+    // Talking to a town's healer closes every wound and fills the pool, with
+    // the refill the game plays for it.
+    this.playHealerHealSound();
     this.playerHp = this.effectivePlayerMaxHp;
     this.playerMana = this.effectivePlayerMaxMana;
     this.healPlayerSummons();
@@ -5986,6 +6008,15 @@ private settleWaypointApproach(): void {
         name: TOWN_PORTAL_TOME_NAME,
         price: TOWN_PORTAL_TOME_PRICE,
       },
+      // Scrolls to go with it, for a hero who has not bought the tome yet (or
+      // has filled it): the single sheets lie beside the book.
+      ...Array.from({ length: 3 }, (_unused, index) => ({
+        id: `healer-${config.slug}-scroll-${index + 1}`,
+        kind: "item" as const,
+        item: this.createTownPortalScrollItem(),
+        name: TOWN_PORTAL_SCROLL_NAME,
+        price: TOWN_PORTAL_SCROLL_PRICE,
+      })),
     ];
     // Her wares beyond the potions are rolled fresh each act, at its level.
     for (let index = 0; index < 4; index += 1) {
@@ -6423,6 +6454,13 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const dirY = alongY / alongLength;
     const spread = this.campaignDoorSpread(links.length);
     return links.map((link, index) => {
+      // An entrance the map paints at a known place stands there, not on the
+      // rim the flood reached: the temple's doors are part of its art.
+      const painted = CAMPAIGN_WALK_IN_DOORS[this.currentArea.name];
+      if (painted && painted.to === link.to) {
+        const placed = this.campaignImagePointToWorld(painted.x, painted.y);
+        if (placed) return { x: placed.x, y: placed.y, area: link.to, label: `${link.detail} · ${link.to}` };
+      }
       const offset = spread[index] ?? 0;
       let door = point;
       // Step back toward the deep point until the place is clear floor the
@@ -6541,6 +6579,24 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (target < 0) return;
     this.transitionCampaignArea(target, null);
     this.draw();
+  }
+  /**
+   * A temple's entrance is walked through, not clicked: a hero who steps up to
+   * the doors the map paints is taken inside, the way the game does it.
+   */
+  private settleWalkInDoor(): void {
+    if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
+    if (this.campaignWalkLedByOther() || this.menuOwnsScreen || this.escapeMenuOpen) return;
+    if (performance.now() < this.campaignSeamGraceUntil) return;
+    const walked = CAMPAIGN_WALK_IN_DOORS[this.currentArea?.name ?? ""];
+    const entry = this.currentWorldEntry();
+    if (!walked || !entry) return;
+    const hero = this.playerWorldPosition();
+    const image = this.campaignWorldPointToImage(hero.x, hero.y);
+    if (!image) return;
+    if (Math.hypot(image.x - walked.x, image.y - walked.y) > CAMPAIGN_WALK_IN_REACH) return;
+    const door = this.campaignDoorHits().find((hit) => hit.area === walked.to);
+    if (door) this.enterCampaignDoor(door);
   }
   private announceCampaignDoorWayOn(): void {
     const area = this.currentArea.name;
@@ -7608,16 +7664,28 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     // of the join, past the rim and onto the far map, whatever the far mask
     // still closes around it.
     if (this.campaignImageInSeamCorridor(entry.slug, imageX, imageY)) return true;
-    if (!this.campaignWalkSeamForward()) return false;
+    if (!this.campaignWalkSeamForward() && !this.campaignWalkSeamBack()) return false;
     const bridge = this.campaignBridgeFor(entry, this.campaignWorlds.get(entry.slug));
     if (!bridge) return false;
+    return this.campaignOnBridgeDeck({ x: imageX, y: imageY }, bridge);
+  }
+  /**
+   * Ground on the shared deck, measured from its near rail to its far one. Both
+   * maps allow the same run past the span: the hero walks the whole bridge out
+   * and the whole bridge back, and neither side answers with an invisible wall.
+   */
+  private campaignOnBridgeDeck(
+    point: { x: number; y: number },
+    bridge: { start: { x: number; y: number }; end: { x: number; y: number } },
+  ): boolean {
     const alongX = bridge.end.x - bridge.start.x;
     const alongY = bridge.end.y - bridge.start.y;
-    const length = Math.hypot(alongX, alongY) || 1;
-    const t = ((imageX - bridge.start.x) * alongX + (imageY - bridge.start.y) * alongY) / (length * length);
-    if (t < 0 || t > 1.04) return false;
-    const perpendicular = Math.abs((imageX - bridge.start.x) * alongY - (imageY - bridge.start.y) * alongX) / length;
-    return perpendicular <= 56;
+    const lengthSquared = alongX * alongX + alongY * alongY || 1;
+    const length = Math.sqrt(lengthSquared);
+    const along = ((point.x - bridge.start.x) * alongX + (point.y - bridge.start.y) * alongY) / lengthSquared;
+    if (along < -0.2 || along > 1.35) return false;
+    const perpendicular = Math.abs((point.x - bridge.start.x) * alongY - (point.y - bridge.start.y) * alongX) / length;
+    return perpendicular <= 90;
   }
   /**
    * The maps an act's walk legs join are one field, so the maps around the
@@ -8284,9 +8352,19 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
       ? this.campaignBridgeFor(targetEntry, this.campaignWorlds.get(targetEntry.slug))
       : null;
     if (targetBridge) {
-      const mouth = this.campaignSeamEntryOf(targetEntry);
       const hero = this.playerWorldPosition();
-      if (!mouth || Math.hypot(mouth.x - hero.x, mouth.y - hero.y) > 120) return false;
+      const mouth = this.campaignSeamEntryOf(targetEntry);
+      const atMouth = !!mouth && Math.hypot(mouth.x - hero.x, mouth.y - hero.y) <= 120;
+      if (!atMouth) {
+        // He is not at the mouth but he may still be on the span: the deck is
+        // the shared ground of the crossing, so a step made from anywhere on it
+        // is a step across the seam, not into the water.
+        const shift = targetEntry ? this.campaignWorldOffset(targetEntry.slug) : undefined;
+        const framed = targetEntry
+          ? this.campaignWorldPointToImageFor(targetEntry, hero.x - (shift?.x ?? 0), hero.y - (shift?.y ?? 0))
+          : null;
+        if (!framed || !this.campaignOnBridgeDeck(framed, targetBridge)) return false;
+      }
     }
     // The map may have finished loading after the last frame's seam pass. Lay
     // it down now so a step onto the bridge is recognized as shared ground,
@@ -8486,11 +8564,17 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     const alongX = spanX / length;
     const alongY = spanY / length;
     // A step past either end, and the deck's own rails either side of the span.
-    const reach = 24;
-    const halfWidth = 60;
+    // The rails are part of the picture this band carries, so the band is wide
+    // enough for them: narrower and the span is cut, wider and the picture's
+    // empty edge is painted across the water instead of the bridge.
+    // The near end runs back onto the town's own floor, so its footing is not
+    // cut off by the water's bank; the far end stops at the deck's landing.
+    const back = 90;
+    const ahead = 30;
+    const halfWidth = 100;
     const corners = [
-      { x: bridge.start.x - alongX * reach, y: bridge.start.y - alongY * reach },
-      { x: bridge.end.x + alongX * reach, y: bridge.end.y + alongY * reach },
+      { x: bridge.start.x - alongX * back, y: bridge.start.y - alongY * back },
+      { x: bridge.end.x + alongX * ahead, y: bridge.end.y + alongY * ahead },
     ];
     const sideX = -alongY * halfWidth;
     const sideY = alongX * halfWidth;
@@ -8514,48 +8598,68 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     ctx.restore();
   }
   /**
-   * The water between a map's rim and its bridge's far end, painted from that
-   * map's own picture. The strip is bounded by the rim edge the deck leaves by
-   * and the line through the deck's end, so it stops at this map's floor on one
-   * side and at the far bank's floor on the other: the only ground it covers is
-   * the water the bridge crosses.
+   * The channel the bridge crosses. Neither map's picture has water at the
+   * seam (the town's art stops at its rim, the moor's at its bank), so the span
+   * hangs over void unless the water between the two floors is painted here:
+   * the strip between the rim edge the deck leaves by and the far bank it lands
+   * on, with the deck itself painted over it afterwards.
    */
-  private drawCampaignWorldWaterStrip(
+  private drawCampaignWorldSeamWater(
     ctx: CanvasRenderingContext2D,
-    image: HTMLImageElement,
     tileWidth: number,
-    slug: string,
+    entry: D2WorldEntry,
     bridge: { start: { x: number; y: number }; end: { x: number; y: number } },
     walkable: CampaignWorldDiamond,
   ): void {
-    if (!(image instanceof HTMLImageElement) || !image.naturalWidth) return;
     const geometry = this.campaignWorldGeometry(
-      tileWidth, image.naturalWidth, image.naturalHeight, slug,
+      tileWidth, entry.imageWidth, entry.imageHeight, entry.slug,
     );
-    // The rim edge the bridge leaves by runs along the diamond's side, from its
-    // east point down to its south one.
+    // Both banks run along the rim edge the deck leaves by, so the strip stops
+    // at this map's floor on one side and at the far bank's floor on the other.
     const alongX = -Math.max(1, walkable.halfWidth);
     const alongY = Math.max(1, walkable.halfHeight);
     const along = Math.hypot(alongX, alongY) || 1;
-    const stepX = alongX / along * Math.max(walkable.halfWidth, walkable.halfHeight) * 2;
-    const stepY = alongY / along * Math.max(walkable.halfWidth, walkable.halfHeight) * 2;
-    const corners = [
-      { x: bridge.start.x - stepX, y: bridge.start.y - stepY },
-      { x: bridge.start.x + stepX, y: bridge.start.y + stepY },
-      { x: bridge.end.x + stepX, y: bridge.end.y + stepY },
-      { x: bridge.end.x - stepX, y: bridge.end.y - stepY },
-    ];
+    const reach = Math.max(walkable.halfWidth, walkable.halfHeight) * 2;
+    const stepX = alongX / along * reach;
+    const stepY = alongY / along * reach;
+    const depthX = bridge.end.x - bridge.start.x;
+    const depthY = bridge.end.y - bridge.start.y;
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    ctx.translate(geometry.left, geometry.top);
+    ctx.scale(geometry.scale || 1, geometry.scale || 1);
     ctx.beginPath();
-    ctx.moveTo(geometry.left + corners[0].x * geometry.scale, geometry.top + corners[0].y * geometry.scale);
-    for (const corner of corners.slice(1)) {
-      ctx.lineTo(geometry.left + corner.x * geometry.scale, geometry.top + corner.y * geometry.scale);
-    }
+    ctx.moveTo(bridge.start.x - stepX, bridge.start.y - stepY);
+    ctx.lineTo(bridge.start.x + stepX, bridge.start.y + stepY);
+    ctx.lineTo(bridge.end.x + stepX, bridge.end.y + stepY);
+    ctx.lineTo(bridge.end.x - stepX, bridge.end.y - stepY);
     ctx.closePath();
+    ctx.fillStyle = "#16283a";
+    ctx.fill();
+    ctx.save();
     ctx.clip();
-    const baked = this.campaignGroundSource(slug, image, geometry);
-    this.drawCampaignWorldGroundPatch(ctx, baked.source, baked.width, baked.height, geometry);
+    // Ripples run with the bank, band by band: the same water on every frame,
+    // so nothing shimmers while the hero walks.
+    for (let band = 1; band < 24; band += 1) {
+      const share = band / 24;
+      const x = bridge.start.x + depthX * share;
+      const y = bridge.start.y + depthY * share;
+      ctx.beginPath();
+      ctx.moveTo(x - stepX, y - stepY);
+      ctx.lineTo(x + stepX, y + stepY);
+      ctx.strokeStyle = band % 3 === 0 ? "rgba(104, 158, 190, 0.16)" : "rgba(52, 96, 128, 0.12)";
+      ctx.lineWidth = band % 3 === 0 ? 5 : 3;
+      ctx.stroke();
+    }
+    // Both banks are darker than the open water the span crosses.
+    ctx.strokeStyle = "rgba(8, 15, 23, 0.6)";
+    ctx.lineWidth = 28;
+    ctx.beginPath();
+    ctx.moveTo(bridge.start.x - stepX, bridge.start.y - stepY);
+    ctx.lineTo(bridge.start.x + stepX, bridge.start.y + stepY);
+    ctx.moveTo(bridge.end.x - stepX, bridge.end.y - stepY);
+    ctx.lineTo(bridge.end.x + stepX, bridge.end.y + stepY);
+    ctx.stroke();
+    ctx.restore();
     ctx.restore();
   }
   /**
@@ -13228,6 +13332,7 @@ get equippedOffhandSummary(): string {
     if (!item) return "";
     if (item.potion) return "Potion";
     if (this.isTownPortalTome(item)) return "Tome";
+    if (this.isLooseTownPortalScroll(item)) return "Scroll";
     const utility = this.utilityItemKind(item);
     if (utility === "key") return "Key";
     if (utility === "arrows" || utility === "bolts") return "Quiver";
@@ -14163,23 +14268,13 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     const distance = Math.hypot(dx, dy) || 1;
     const reach = this.groundPickupReach();
     if (distance <= reach) {
-      this.openTownPortalFromScroll(drop);
+      this.collectTownPortalScroll(drop);
       return;
     }
     this.clearClickMoveCommands();
     this.clickLootTarget = { radius: reach, source: drop };
     this.playerFacingX = dx / distance;
     this.playerFacingY = dy / distance;
-  }
-  /**
-   * A scroll burns where the hero stands: the portal belongs where it is used,
-   * not where the parchment fell, and it walks them to this act's town.
-   */
-  private openTownPortalFromScroll(drop: TownPortalScrollDrop): void {
-    if (!this.openTownPortalAtHero()) return;
-    this.townPortalScrolls = this.townPortalScrolls.filter((entry) => entry !== drop);
-    if (this.clickLootTarget?.source === drop) this.clickLootTarget = null;
-    this.draw();
   }
   /** A blue portal under the hero, bound for this act's own town. */
   private openTownPortalAtHero(): boolean {
@@ -14260,7 +14355,7 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
   }
   private isLooseTownPortalScroll(item: D2InventoryItem): boolean {
     if (item.potion) return false;
-    return `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase() === "scroll of town portal";
+    return `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase() === TOWN_PORTAL_SCROLL_NAME.toLowerCase();
   }
   private consumeTownPortalScroll(): boolean {
     const loose = this.inventory.findIndex((item) => !!item && this.isLooseTownPortalScroll(item));
@@ -14538,33 +14633,39 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     }
     return { x: this.playerX, y: this.playerY };
   }
-  /** Picking a scroll up, not burning it: the tome takes it when there is one. */
+  /**
+   * Picking a scroll up, never reading it: the carried tome takes it while it
+   * has room, and a full tome (or no tome at all) leaves the scroll itself in
+   * the pack, where it waits until it is used.
+   */
   private collectTownPortalScroll(drop: TownPortalScrollDrop): void {
     if (!this.groundPickupAlive(drop)) return;
     const stored = this.storeScrollInTome();
-    if (stored === "full") return;
-    if (stored === "stored") {
-      this.townPortalScrolls = this.townPortalScrolls.filter((entry) => entry !== drop);
-      if (this.clickLootTarget?.source === drop) this.clickLootTarget = null;
-      this.draw();
-      this.persistRunProgress(true);
-      return;
+    if (stored !== "stored") {
+      if (!this.addInventoryItem(this.createTownPortalScrollItem())) {
+        this.floatingTexts.push({
+          x: this.playerX, y: this.playerY - 48,
+          text: "YOUR PACK IS FULL", color: "#ffb066", life: 2.2,
+        });
+        return;
+      }
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: stored === "full" ? "TOME FULL · SCROLL IN PACK" : "SCROLL OF TOWN PORTAL · IN PACK",
+        color: "#8fd0ff", life: 2.2,
+      });
     }
-    this.openTownPortalFromScroll(drop);
+    this.townPortalScrolls = this.townPortalScrolls.filter((entry) => entry !== drop);
+    if (this.clickLootTarget?.source === drop) this.clickLootTarget = null;
+    this.draw();
+    this.persistRunProgress(true);
   }
   /** The tome takes the scroll, refuses it full, or is not carried at all. */
   private storeScrollInTome(): "stored" | "full" | "none" {
     const tome = this.inventory.find((carried) => !!carried && this.isTownPortalTome(carried));
     if (!tome) return "none";
     const held = this.townPortalTomeScrolls(tome);
-    if (held >= TOWN_PORTAL_TOME_CAP) {
-      this.floatingTexts.push({
-        x: this.playerX, y: this.playerY - 48,
-        text: `TOME FULL · ${TOWN_PORTAL_TOME_CAP} SCROLLS`,
-        color: "#ffb066", life: 2.2,
-      });
-      return "full";
-    }
+    if (held >= TOWN_PORTAL_TOME_CAP) return "full";
     tome.tomeScrolls = held + 1;
     this.floatingTexts.push({
       x: this.playerX, y: this.playerY - 48,
@@ -14945,7 +15046,9 @@ get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string
       add(drop, size.height, this.potionName(drop.kind));
     }
     for (const drop of this.townPortalScrolls) {
-      add(drop, TOWN_PORTAL_SCROLL_LABEL_HEIGHT, "Scroll of Town Portal", "magic");
+      // A plain sheet of parchment, not a magic find: its name wears the same
+      // white as any other normal item on the floor.
+      add(drop, TOWN_PORTAL_SCROLL_LABEL_HEIGHT, TOWN_PORTAL_SCROLL_NAME, "normal");
     }
     for (const drop of this.goldDrops) {
       add(drop, D2_LOOT_ART_SIZE.gold.height, `${drop.amount.toLocaleString()} Gold`);
@@ -15120,6 +15223,22 @@ private endHeldBasicOrder(): void {
       art: TOWN_PORTAL_TOME_ART,
       tomeScrolls: 0,
       desc: "A blue-bound tome of town portal scrolls. Right-click it to tear one out and open a portal back to this act's town.",
+    };
+  }
+  /** A Scroll of Town Portal as it lies in the pack, waiting to be read. */
+  private createTownPortalScrollItem(): D2InventoryItem {
+    return {
+      id: createRunId(),
+      name: TOWN_PORTAL_SCROLL_NAME,
+      rarity: "normal",
+      // One cell, laid out the way the Identify scroll is: the pack keeps it as
+      // a scroll of its own, not as a tome.
+      slot: "tome",
+      width: 1,
+      height: 1,
+      art: D2_ITEM_ART["scroll of town portal"],
+      desc: "A scroll of town portal. Right-click it to open a portal back to this act's town.",
+      stats: {},
     };
   }
   isTownPortalTome(item: D2InventoryItem | null): boolean {
@@ -18499,6 +18618,19 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.optionsBrightness = Math.min(150, Math.max(50, Math.round(level)));
     this.scheduleGameOptionsSave();
   }
+  /**
+   * Every option back to the value the game opens with. The panel's own controls
+   * follow the fields, and the account is saved with the defaults so the reset
+   * sticks the next time the options are opened.
+   */
+  restoreDefaultGameOptions(): void {
+    this.debugShowCoordinates = GAME_OPTION_DEFAULTS.debugCoordinates;
+    this.optionsSoundLevel = GAME_OPTION_DEFAULTS.soundLevel;
+    this.optionsBrightness = GAME_OPTION_DEFAULTS.brightness;
+    this.applyGameOptions();
+    this.optionsStatus = "Options restored to their defaults.";
+    this.scheduleGameOptionsSave();
+  }
   /** The hero's world coordinates, for pointing at a glitch on the open map. */
   get debugCoordinateText(): string {
     if (!this.debugShowCoordinates || !this.minimapOpen || !this.runActive) return "";
@@ -20716,6 +20848,7 @@ private runAssetUrls(classId: string): Set<string> {
     if (classId === "necromancer") urls.add(ANIMATED_SKELETON_SHEET);
     for (const base of Object.values(D2_WAYPOINT_BASES)) urls.add(base.src);
     urls.add(WAYPOINT_IGNITE_SOUND);
+    urls.add(HEALER_HEAL_SOUND);
     for (const key of Object.keys(D2_LOOT_ART) as Array<keyof typeof D2_LOOT_ART>) urls.add(this.lootArtUrl(key));
     urls.add(this.portalArtUrl(D2_PORTAL_ART));
     urls.add(this.portalArtUrl(D2_BLUE_PORTAL_ART));
@@ -26536,6 +26669,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
     this.settleWaypointApproach();
     this.settleHealerApproach();
     this.settleStashApproach();
+    this.settleWalkInDoor();
     if (this.isPlayerMoving) {
       this.playerFacingX = this.playerMoveX / Math.hypot(this.playerMoveX, this.playerMoveY);
       this.playerFacingY = this.playerMoveY / Math.hypot(this.playerMoveX, this.playerMoveY);
@@ -35034,6 +35168,14 @@ private playSkillImpactSound(skill?: string): void {
     audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
     void audio.play().catch(() => undefined);
   }
+private playHealerHealSound(): void {
+    if (!this.menuSoundPreferred) return;
+    const audio = (this.healerHealAudio ??= new Audio());
+    audio.pause();
+    audio.src = HEALER_HEAL_SOUND;
+    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    void audio.play().catch(() => undefined);
+  }
 private playLevelUpSound(): void {
     if (!this.menuSoundPreferred) return;
     const audio = (this.levelUpAudio ??= new Audio());
@@ -38301,6 +38443,11 @@ private positionItemPreviewAt(anchorX: number, anchorY: number): void {
       this.retargetInventoryHover(anchor, event);
       return;
     }
+    if (this.isLooseTownPortalScroll(item)) {
+      this.castTownPortalSkill();
+      this.retargetInventoryHover(anchor, event);
+      return;
+    }
     const type = getEquipmentType(item);
     if (type === "belt") {
       this.equipBeltFromInventory(anchor);
@@ -41294,22 +41441,20 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     const standingSlug = worldEntry?.slug;
     for (const [deckSlug, deckAssets] of this.campaignWorlds) {
       if (deckSlug !== standingSlug && !this.campaignWorldOffsets.has(deckSlug)) continue;
-      const deckGround = deckAssets.ground;
-      if (!deckGround.complete || !deckGround.naturalWidth) continue;
       const deckEntry = this.campaignWorldEntryForSlug(deckSlug);
-      const deck = deckEntry ? this.campaignBridgeFor(deckEntry, deckAssets) : null;
-      if (!deck) continue;
-      // The water is as much a part of the crossing as the deck: the strip
-      // between this map's rim and the deck's far end is painted from the map
-      // that owns the span, so the bridge always stands in its own water no
-      // matter which side of the seam the hero is standing on.
       const bankWalkable = deckAssets.layout?.walkable;
-      if (bankWalkable) {
-        this.drawCampaignWorldWaterStrip(
-          ctx, deckGround, worldTileWidth, deckSlug, deck, bankWalkable,
-        );
+      const deck = deckEntry ? this.campaignBridgeFor(deckEntry, deckAssets) : null;
+      if (!deckEntry || !deck || !bankWalkable) continue;
+      // The channel the span crosses is painted first: the water belongs to the
+      // seam, not to either map's picture, so the bridge stands over water from
+      // whichever side of it the hero is looking.
+      this.drawCampaignWorldSeamWater(
+        ctx, worldTileWidth, deckEntry, deck, bankWalkable,
+      );
+      const deckGround = deckAssets.ground;
+      if (deckGround.complete && deckGround.naturalWidth) {
+        this.drawCampaignWorldDeck(ctx, deckGround, worldTileWidth, deckSlug, deck);
       }
-      this.drawCampaignWorldDeck(ctx, deckGround, worldTileWidth, deckSlug, deck);
     }
     const tristramBackdrop = act.act === 8 ? this.campaignBackdropImages[act.act] : undefined;
     const hasTristramBackdrop = !!tristramBackdrop?.complete && tristramBackdrop.naturalWidth > 0;

@@ -517,6 +517,59 @@ describe("Act I can be walked, area to area", () => {
     assetsTo.collision.blocked = new Uint8Array(0);
   }, 240000);
 
+  it("walks back out of the moor onto the town's bridge and across it", async () => {
+    const coop = component as any;
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const townAssets = await loadAssets(town);
+    const moorAssets = await loadAssets(moor);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
+    coop.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    coop.campaignWorlds.set(town.slug, { ground: new Image(), collision: townAssets.collision, layout: townAssets.layout });
+    coop.campaignWorlds.set(moor.slug, { ground: new Image(), collision: moorAssets.collision, layout: moorAssets.layout });
+    coop.placeCampaignSeams();
+    // He crossed: the moor is where he stands, and the way back is the deck he
+    // walked over. With the deck allowed only a hand's width past the seam, the
+    // step back met an invisible wall in the middle of the water.
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
+    const walkable = coop.campaignWorlds.get(moor.slug).layout.walkable;
+    const entry = coop.campaignSeamEdgeImage(walkable, { x: -bridge.direction.x, y: -bridge.direction.y });
+    const back = walk(coop, moorAssets, { x: walkable.x, y: walkable.y }, entry);
+    expect(back.standing).withContext("he starts on the moor's floor").toBeTrue();
+    expect(back.reached).withContext("the deck's far end is ground he can stand on").toBeTrue();
+
+    // Standing on the span, the step back down it is the way to the town.
+    const dirWorld = coop.campaignImageDirectionToWorld(bridge.direction.x, bridge.direction.y);
+    const seamWorld = coop.campaignImagePointToWorldFor(moor, entry.x, entry.y) as { x: number; y: number };
+    spyOn(coop, "playerWorldPosition").and.returnValue(seamWorld);
+    spyOn(coop, "transitionCampaignArea").and.returnValue(true);
+    spyOn(coop, "areaExitBlocked").and.returnValue(false);
+    expect(coop.campaignSeamPairUnderFoot()).toBe(`${town.slug}>${moor.slug}`);
+    expect(coop.campaignWalkLegFor(-dirWorld.x, -dirWorld.y)?.to).toBe("Rogue Encampment");
+    expect(coop.crossCampaignSeam(-dirWorld.x, -dirWorld.y)).withContext("the bridge is the way back").toBeTrue();
+    // Over the water beside the span, away from it, is still no crossing: the
+    // bridge is the only way on, not the whole bank.
+    const beside = coop.campaignImagePointToWorldFor(
+      moor,
+      entry.x - bridge.direction.y * 300,
+      entry.y + bridge.direction.x * 300,
+    ) as { x: number; y: number };
+    (coop.playerWorldPosition as jasmine.Spy).and.returnValue(beside);
+    expect(coop.crossCampaignSeam(-dirWorld.x, -dirWorld.y)).withContext("water is no way back").toBeFalse();
+    townAssets.collision.blocked = new Uint8Array(0);
+    moorAssets.collision.blocked = new Uint8Array(0);
+  }, 240000);
+
   it("stands every Act I door on floor the hero can walk to", async () => {
     const coop = component as any;
     const areas = component.currentActDetails.areas ?? [];
