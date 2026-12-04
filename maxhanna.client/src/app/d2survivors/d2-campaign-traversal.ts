@@ -13,14 +13,21 @@
  * - `act`      the story's own jumps between acts (Warriv, Meshif, the red
  *              portal, Tyrael). Those are never walked.
  *
- * Legs that run from a parent area to a side dungeon are `interact` and are
- * not marked `main`: the side area's only way out is the same door back.
+ * Which areas connect is not decided here: `d2-campaign-book.ts` holds the
+ * book's own map of the campaign, and every leg below is read off it. Where
+ * the book's route runs through ground this project never built (the
+ * Underground Passage, the Halls of the Dead, the Maggot Lair and so on) the
+ * book's legs fold onto one `walk` whose `via` names the missing ground it
+ * stands in for, and where its ground is one map here (the Jail's three
+ * levels, the Catacombs' four) the leg is walked within that map.
  *
- * Where the original route passes through an area this project never built
- * (the Underground Passage, the Halls of the Dead, the Maggot Lair and so on)
- * the leg is folded into one `interact` leg whose `via` names the missing
- * ground it stands in for.
+ * `d2-campaign-book.spec.ts` holds this walk to the book, so an area cannot
+ * quietly stop opening onto the next one: the two are checked leg for leg.
+ *
+ * The `detail` here is only the words the door shows; it is not a connection.
  */
+
+import { campaignBookLegs } from "./d2-campaign-book";
 
 export type CampaignTransitionMethod = "walk" | "interact" | "act";
 
@@ -36,27 +43,129 @@ export interface CampaignAreaLink {
   readonly via?: string;
 }
 
-const leg = (
-  to: string,
-  method: CampaignTransitionMethod,
-  detail: string,
-  main = false,
-  via?: string,
-): CampaignAreaLink => ({ to, method, detail, main, via });
+/**
+ * What each way on is called on the floor, in the direction the hero walks it:
+ * `from|to`. A leg the book adds and this table does not name gets a plain
+ * label, so a new connection is never a missing label.
+ */
+export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
+  // ---------------------------------------------------------------- Act I
+  "Rogue Encampment|Blood Moor": "Town exit bridge",
+  "Blood Moor|Rogue Encampment": "Town exit bridge",
+  "Blood Moor|Cold Plains": "The trail east",
+  "Cold Plains|Blood Moor": "The trail east",
+  "Cold Plains|Stony Field": "The road past the stones",
+  "Stony Field|Cold Plains": "The road past the stones",
+  // The original route dives through the Underground Passage; the passage
+  // itself has no map here, so the fields are joined by the road instead, and
+  // its trees are cut open along the way on the hero walks.
+  "Stony Field|Dark Wood": "The path from the stones into the wood",
+  "Dark Wood|Stony Field": "The path back to the stones",
+  "Dark Wood|Black Marsh": "The marsh road",
+  "Black Marsh|Dark Wood": "The marsh road",
+  "Black Marsh|Tamoe Highland": "The highland path",
+  "Tamoe Highland|Black Marsh": "The highland path",
+  "Tamoe Highland|Monastery Gate": "The monastery's stone archway",
+  "Monastery Gate|Tamoe Highland": "The monastery's stone archway",
+  "Monastery Gate|Outer Cloister": "Through the gate",
+  "Outer Cloister|Monastery Gate": "Through the gate",
+  "Outer Cloister|Barracks": "The monastery door",
+  "Barracks|Outer Cloister": "The monastery door",
+  "Barracks|Jail": "Stairs down to the Jail",
+  "Jail|Barracks": "Stairs up to the Barracks",
+  "Jail|Inner Cloister": "Stairs up to the Inner Cloister",
+  "Inner Cloister|Jail": "Stairs down to the Jail",
+  "Inner Cloister|Cathedral": "The Cathedral doors",
+  "Cathedral|Inner Cloister": "The Cathedral doors",
+  "Cathedral|Catacombs": "Stairs down to the Catacombs",
+  "Catacombs|Cathedral": "Stairs up to the Cathedral",
 
-/** One leg in each direction, so the graph is the same read either way. */
-const pair = (
-  from: string,
-  to: string,
-  method: CampaignTransitionMethod,
-  detail: string,
-  options: { main?: boolean; back?: string; via?: string } = {},
-): [string, CampaignAreaLink, string, CampaignAreaLink] => [
-  from,
-  leg(to, method, detail, options.main === true, options.via),
-  to,
-  leg(from, method, options.back ?? detail, false, options.via),
-];
+  // --------------------------------------------------------------- Act II
+  "Lut Gholein|Rocky Waste": "The main desert gate",
+  "Rocky Waste|Lut Gholein": "The main desert gate",
+  "Lut Gholein|Sewers": "The trapdoor to the Sewers",
+  "Sewers|Lut Gholein": "The ladder back to Lut Gholein",
+  "Lut Gholein|Harem": "The palace door (after the Claw Viper Temple)",
+  "Harem|Lut Gholein": "The palace door back into town",
+  "Rocky Waste|Dry Hills": "The hills road",
+  "Dry Hills|Rocky Waste": "The hills road",
+  "Dry Hills|Far Oasis": "The road to the oasis",
+  "Far Oasis|Dry Hills": "The road to the oasis",
+  "Far Oasis|Lost City": "The path to the lost city",
+  "Lost City|Far Oasis": "The path to the lost city",
+  "Lost City|Valley of Snakes": "The valley path",
+  "Valley of Snakes|Lost City": "The valley path",
+  "Valley of Snakes|Claw Viper Temple": "The temple entrance",
+  "Claw Viper Temple|Valley of Snakes": "The temple exit",
+  "Harem|Palace Cellar": "Stairs down to the Palace Cellar",
+  "Palace Cellar|Harem": "Stairs up to the Harem",
+  "Palace Cellar|Arcane Sanctuary": "The portal to the Arcane Sanctuary",
+  "Arcane Sanctuary|Palace Cellar": "The portal back to the Palace Cellar",
+  "Arcane Sanctuary|Canyon of the Magi": "The red portal to the Canyon",
+  "Canyon of the Magi|Arcane Sanctuary": "The red portal back to the Arcane Sanctuary",
+  "Canyon of the Magi|Tal Rasha's Tomb": "The true tomb's entrance",
+  "Tal Rasha's Tomb|Canyon of the Magi": "Back out to the Canyon",
+
+  // -------------------------------------------------------------- Act III
+  "Kurast Docks|Spider Forest": "The wooden bridge",
+  "Spider Forest|Kurast Docks": "The wooden bridge",
+  "Spider Forest|Great Marsh": "The marsh trail",
+  "Great Marsh|Spider Forest": "The marsh trail",
+  "Great Marsh|Flayer Jungle": "The jungle trail",
+  "Flayer Jungle|Great Marsh": "The jungle trail",
+  "Flayer Jungle|Lower Kurast": "The road into Lower Kurast",
+  "Lower Kurast|Flayer Jungle": "The road into Lower Kurast",
+  "Lower Kurast|Kurast Bazaar": "The bazaar road",
+  "Kurast Bazaar|Lower Kurast": "The bazaar road",
+  "Kurast Bazaar|Upper Kurast": "The road to Upper Kurast",
+  "Upper Kurast|Kurast Bazaar": "The road to Upper Kurast",
+  "Upper Kurast|Kurast Causeway": "The causeway road",
+  "Kurast Causeway|Upper Kurast": "The causeway road",
+  "Kurast Causeway|Travincal": "The causeway into Travincal",
+  "Travincal|Kurast Causeway": "The causeway into Travincal",
+  "Travincal|Durance of Hate": "Stairs down to the Durance (smash the Compelling Orb)",
+  "Durance of Hate|Travincal": "Stairs up to Travincal",
+
+  // --------------------------------------------------------------- Act IV
+  "Pandemonium Fortress|Outer Steppes": "The stone stairway",
+  "Outer Steppes|Pandemonium Fortress": "The stone stairway",
+  "Outer Steppes|Plains of Despair": "The plateau road",
+  "Plains of Despair|Outer Steppes": "The plateau road",
+  "Plains of Despair|City of the Damned": "The road to the damned city",
+  "City of the Damned|Plains of Despair": "The road to the damned city",
+  "City of the Damned|River of Flame": "The stairway down to the River of Flame",
+  "River of Flame|City of the Damned": "The stairway up to the City",
+  "River of Flame|Chaos Sanctuary": "The bridge into the Chaos Sanctuary",
+  "Chaos Sanctuary|River of Flame": "The bridge back to the River of Flame",
+
+  // ---------------------------------------------------------------- Act V
+  "Harrogath|Bloody Foothills": "The fortress gate",
+  "Bloody Foothills|Harrogath": "The fortress gate",
+  "Harrogath|Nihlathak's Temple": "The red portal to Nihlathak's Temple",
+  "Nihlathak's Temple|Harrogath": "The portal back to Harrogath",
+  "Bloody Foothills|Frigid Highlands": "The mountain road",
+  "Frigid Highlands|Bloody Foothills": "The mountain road",
+  "Frigid Highlands|Arreat Plateau": "The plateau road",
+  "Arreat Plateau|Frigid Highlands": "The plateau road",
+  "Arreat Plateau|Crystalline Passage": "The ice cave entrance",
+  "Crystalline Passage|Arreat Plateau": "The cave mouth back to the Plateau",
+  "Crystalline Passage|Glacial Trail": "The cave exit",
+  "Glacial Trail|Crystalline Passage": "The cave back to the Crystalline Passage",
+  "Crystalline Passage|Frozen River": "The frozen river's cave exit",
+  "Frozen River|Crystalline Passage": "The cave back to the Crystalline Passage",
+  "Nihlathak's Temple|Halls of Vaught": "Stairs down to the Halls of Vaught",
+  "Halls of Vaught|Nihlathak's Temple": "Stairs up to the Temple",
+  "Glacial Trail|Frozen Tundra": "The cave exit to the tundra",
+  "Frozen Tundra|Glacial Trail": "The cave back to the Glacial Trail",
+  "Frozen Tundra|Ancients' Way": "The ice cave entrance",
+  "Ancients' Way|Frozen Tundra": "The exit back to the tundra",
+  "Ancients' Way|Arreat Summit": "The exit to the summit",
+  "Arreat Summit|Ancients' Way": "The way back down from the summit",
+  "Arreat Summit|Worldstone Keep": "The Worldstone Keep's door",
+  "Worldstone Keep|Arreat Summit": "The way back up to the summit",
+  "Worldstone Keep|Throne of Destruction": "Stairs down to the Throne",
+  "Throne of Destruction|Worldstone Keep": "Stairs up to the Keep",
+};
 
 /** The area at the end of each act's road: the act's boss waits there. */
 export const CAMPAIGN_BOSS_AREAS: ReadonlySet<string> = new Set([
@@ -75,96 +184,18 @@ export const CAMPAIGN_ACT_TRANSITIONS: ReadonlyArray<{ from: string; to: string;
   { from: "Chaos Sanctuary", to: "Harrogath", detail: "Talk to Tyrael for the red portal" },
 ];
 
-const LEGS: ReadonlyArray<[string, CampaignAreaLink, string, CampaignAreaLink]> = [
-  // ---------------------------------------------------------------- Act I
-  pair("Rogue Encampment", "Blood Moor", "walk", "Town exit bridge", { main: true }),
-  pair("Blood Moor", "Cold Plains", "walk", "The trail east", { main: true }),
-  pair("Cold Plains", "Stony Field", "walk", "The road past the stones", { main: true }),
-  // The original route dives through the Underground Passage; the passage
-  // itself has no map here, so the fields are joined by the road instead, and
-  // its trees are cut open along the way on the hero walks.
-  pair("Stony Field", "Dark Wood", "walk", "The path from the stones into the wood", {
-    main: true, back: "The path back to the stones", via: "Underground Passage",
-  }),
-  pair("Dark Wood", "Black Marsh", "walk", "The marsh road", { main: true }),
-  pair("Black Marsh", "Tamoe Highland", "walk", "The highland path", { main: true }),
-  pair("Tamoe Highland", "Monastery Gate", "walk", "The monastery's stone archway", { main: true }),
-  pair("Monastery Gate", "Outer Cloister", "walk", "Through the gate", { main: true }),
-  pair("Outer Cloister", "Barracks", "interact", "The monastery door", { main: true }),
-  pair("Barracks", "Jail", "interact", "Stairs down to the Jail", { main: true, back: "Stairs up to the Barracks" }),
-  pair("Jail", "Inner Cloister", "interact", "Stairs up to the Inner Cloister", { main: true, back: "Stairs down to the Jail" }),
-  pair("Inner Cloister", "Cathedral", "interact", "The Cathedral doors", { main: true }),
-  pair("Cathedral", "Catacombs", "interact", "Stairs down to the Catacombs", { main: true, back: "Stairs up to the Cathedral" }),
-
-  // --------------------------------------------------------------- Act II
-  pair("Lut Gholein", "Rocky Waste", "walk", "The main desert gate", { main: true }),
-  pair("Lut Gholein", "Sewers", "interact", "The trapdoor to the Sewers", { back: "The ladder back to Lut Gholein" }),
-  pair("Lut Gholein", "Harem", "interact", "The palace door (after the Claw Viper Temple)", { back: "The palace door back into town" }),
-  pair("Rocky Waste", "Dry Hills", "walk", "The hills road", { main: true }),
-  pair("Dry Hills", "Far Oasis", "walk", "The road to the oasis", { main: true }),
-  pair("Far Oasis", "Lost City", "walk", "The path to the lost city", { main: true }),
-  pair("Lost City", "Valley of Snakes", "walk", "The valley path", { main: true }),
-  pair("Valley of Snakes", "Claw Viper Temple", "interact", "The temple entrance", { main: true, back: "The temple exit" }),
-  pair("Harem", "Palace Cellar", "interact", "Stairs down to the Palace Cellar", { main: true, back: "Stairs up to the Harem" }),
-  pair("Palace Cellar", "Arcane Sanctuary", "interact", "The portal to the Arcane Sanctuary", { main: true }),
-  pair("Arcane Sanctuary", "Canyon of the Magi", "interact", "The red portal to the Canyon", { main: true }),
-  pair("Canyon of the Magi", "Tal Rasha's Tomb", "interact", "The true tomb's entrance", { main: true, back: "Back out to the Canyon" }),
-
-  // -------------------------------------------------------------- Act III
-  pair("Kurast Docks", "Spider Forest", "walk", "The wooden bridge", { main: true }),
-  // Map generation sometimes joins the Spider Forest straight to the Flayer
-  // Jungle, but each area here is one fixed map, so the marsh is always the
-  // way through and the shortcut has nowhere to spawn.
-  pair("Spider Forest", "Great Marsh", "walk", "The marsh trail", { main: true }),
-  pair("Great Marsh", "Flayer Jungle", "walk", "The jungle trail", { main: true }),
-  pair("Flayer Jungle", "Lower Kurast", "walk", "The road into Lower Kurast", { main: true }),
-  pair("Lower Kurast", "Kurast Bazaar", "walk", "The bazaar road", { main: true }),
-  pair("Kurast Bazaar", "Upper Kurast", "walk", "The road to Upper Kurast", { main: true }),
-  pair("Upper Kurast", "Kurast Causeway", "walk", "The causeway road", { main: true }),
-  pair("Kurast Causeway", "Travincal", "walk", "The causeway into Travincal", { main: true }),
-  pair("Travincal", "Durance of Hate", "interact", "Stairs down to the Durance (smash the Compelling Orb)", {
-    main: true, back: "Stairs up to Travincal",
-  }),
-
-  // --------------------------------------------------------------- Act IV
-  pair("Pandemonium Fortress", "Outer Steppes", "walk", "The stone stairway", { main: true }),
-  pair("Outer Steppes", "Plains of Despair", "walk", "The plateau road", { main: true }),
-  pair("Plains of Despair", "City of the Damned", "walk", "The road to the damned city", { main: true }),
-  pair("City of the Damned", "River of Flame", "interact", "The stairway down to the River of Flame", {
-    main: true, back: "The stairway up to the City",
-  }),
-  pair("River of Flame", "Chaos Sanctuary", "walk", "The bridge into the Chaos Sanctuary", { main: true }),
-
-  // ---------------------------------------------------------------- Act V
-  pair("Harrogath", "Bloody Foothills", "walk", "The fortress gate", { main: true }),
-  pair("Harrogath", "Nihlathak's Temple", "interact", "The red portal to Nihlathak's Temple", {
-    back: "The portal back to Harrogath",
-  }),
-  pair("Bloody Foothills", "Frigid Highlands", "walk", "The mountain road", { main: true }),
-  pair("Frigid Highlands", "Arreat Plateau", "walk", "The plateau road", { main: true }),
-  pair("Arreat Plateau", "Crystalline Passage", "interact", "The ice cave entrance", {
-    main: true, back: "The cave mouth back to the Plateau",
-  }),
-  pair("Crystalline Passage", "Glacial Trail", "interact", "The cave exit", { main: true }),
-  pair("Crystalline Passage", "Frozen River", "interact", "The frozen river's cave exit", {
-    back: "The cave back to the Crystalline Passage",
-  }),
-  pair("Nihlathak's Temple", "Halls of Vaught", "interact", "Stairs down to the Halls of Vaught", {
-    main: true, back: "Stairs up to the Temple",
-  }),
-  pair("Glacial Trail", "Frozen Tundra", "interact", "The cave exit to the tundra", { main: true }),
-  pair("Frozen Tundra", "Ancients' Way", "interact", "The ice cave entrance", { main: true }),
-  pair("Ancients' Way", "Arreat Summit", "interact", "The exit to the summit", { main: true }),
-  pair("Arreat Summit", "Worldstone Keep", "interact", "The Worldstone Keep's door", { main: true }),
-  pair("Worldstone Keep", "Throne of Destruction", "interact", "Stairs down to the Throne", { main: true, back: "Stairs up to the Keep" }),
-];
-
-/** Every leg, listed under the area it leaves. */
+/** Every leg, listed under the area it leaves, in the book's own order. */
 export const CAMPAIGN_AREA_LINKS: Readonly<Record<string, readonly CampaignAreaLink[]>> = (() => {
   const links: Record<string, CampaignAreaLink[]> = {};
-  for (const [from, forward, to, back] of LEGS) {
-    (links[from] ??= []).push(forward);
-    (links[to] ??= []).push(back);
+  for (const leg of campaignBookLegs()) {
+    const detail = CAMPAIGN_LEG_DETAILS[`${leg.from}|${leg.to}`] ?? `The way on to ${leg.to}`;
+    (links[leg.from] ??= []).push({
+      to: leg.to,
+      method: leg.method,
+      detail,
+      main: leg.main,
+      via: leg.via,
+    });
   }
   return links;
 })();
@@ -200,7 +231,6 @@ export function campaignInteractLinks(area: string): readonly CampaignAreaLink[]
 export function campaignMainNext(area: string): CampaignAreaLink | undefined {
   return campaignLinks(area).find((link) => link.main === true);
 }
-
 
 export function campaignActTransitionFrom(area: string): { to: string; detail: string } | undefined {
   return CAMPAIGN_ACT_TRANSITIONS.find((entry) => entry.from === area);

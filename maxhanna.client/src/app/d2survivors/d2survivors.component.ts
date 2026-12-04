@@ -1184,8 +1184,6 @@ const LEAP_BASE_RANGE = 112;
 const LEAP_RANGE_PER_RANK = 7;
 const LEAP_ATTACK_RANGE_SHARE = 1.4;
 const LEAP_ATTACK_KNOCKBACK = 64;
-const LEAP_BASE_STUN_RADIUS = 52;
-const LEAP_STUN_RADIUS_PER_RANK = 2;
 const LEAP_BASE_STUN_SECONDS = 1.2;
 const LEAP_STUN_SECONDS_PER_RANK = 0.06;
 const LEAP_FRONT_DOT = 0.15;
@@ -1319,42 +1317,77 @@ const GRIM_WARD_MAX_SLOW_PERCENT = 66;
 const GRIM_WARD_DAMAGE_TAKEN = 1.2;
 const GRIM_WARD_FEAR_SECONDS = 1.5;
 const WARCRY_CORPSE_SECONDS = 12;
-const DOUBLE_SWING_BONUS_BASE = 0.15;
-const DOUBLE_SWING_BONUS_PER_RANK = 0.05;
+/**
+ * The combat-skills guidebook, rank by rank. Damage and Attack Rating entries
+ * are the book's per-rank tables: a base at rank 1 plus a per-rank step,
+ * unless the book prints an explicit table (Stun's duration, Berserk's
+ * exposure, Leap's radius, Frenzy's charge caps, the two mana tables).
+ */
+const BASH_DAMAGE_BASE = 0.50;
+const BASH_DAMAGE_PER_RANK = 0.05;
+/** Bash's flat bonus damage: +1 a rank, on top of the percentage. */
+const BASH_FLAT_DAMAGE_PER_RANK = 1;
+const BASH_ATTACK_BASE_PERCENT = 20;
+const BASH_ATTACK_PER_RANK_PERCENT = 5;
+/** Stun and Concentrate each add +5% Attack Rating a rank to Bash. */
+const BASH_AR_SYNERGY_PER_RANK = 0.05;
+const BASH_KNOCKBACK = 64;
+const DOUBLE_SWING_BONUS_BASE = 0;
+const DOUBLE_SWING_BONUS_PER_RANK = 0;
 const DOUBLE_SWING_BASH_SYNERGY = 0.10;
-const DOUBLE_THROW_BONUS_BASE = 0.16;
-const DOUBLE_THROW_BONUS_PER_RANK = 0.08;
+const DOUBLE_SWING_ATTACK_BASE_PERCENT = 15;
+const DOUBLE_SWING_ATTACK_PER_RANK_PERCENT = 5;
+/** Double Swing's mana falls a rank until the swing is free (rank 9) and then pays back. */
+const DOUBLE_SWING_MANA_BY_RANK = [1.0, 0.8, 0.7, 0.6, 0.5, 0.3, 0.2, 0.2, 0, -0.1, -0.2, -0.3, -0.5, -0.6, -0.7, -0.8, -1.0, -1.1, -1.2, -1.3];
+const DOUBLE_THROW_BONUS_BASE = 0;
+const DOUBLE_THROW_BONUS_PER_RANK = 0;
 const DOUBLE_THROW_SYNERGY = 0.08;
-const STUN_BONUS_BASE = 0.15;
-const STUN_BONUS_PER_RANK = 0.05;
-const STUN_BASE_SECONDS = 1.2;
-const STUN_SECONDS_PER_RANK = 0.2;
+const DOUBLE_THROW_ATTACK_BASE_PERCENT = 20;
+const DOUBLE_THROW_ATTACK_PER_RANK_PERCENT = 10;
+const STUN_BONUS_BASE = 0;
+const STUN_BONUS_PER_RANK = 0;
+const STUN_ATTACK_BASE_PERCENT = 15;
+const STUN_ATTACK_PER_RANK_PERCENT = 5;
+/** Concentrate adds +5% Attack Rating a rank to Stun. */
+const STUN_CONCENTRATE_AR_SYNERGY = 0.05;
+const STUN_DURATION_BY_RANK = [1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6, 3.8, 4.0, 4.2, 4.2, 4.3, 4.4, 4.5];
 const STUN_BASH_SYNERGY = 0.08;
 const STUN_WARCRY_DURATION_SYNERGY = 0.05;
-const LEAP_ATTACK_BONUS_BASE = 2.0;
+const LEAP_ATTACK_BONUS_BASE = 1.0;
 const LEAP_ATTACK_BONUS_PER_RANK = 0.30;
 const LEAP_ATTACK_LEAP_SYNERGY = 0.10;
+const LEAP_ATTACK_ATTACK_BASE_PERCENT = 50;
+const LEAP_ATTACK_ATTACK_PER_RANK_PERCENT = 15;
+/** Leap's landing radius in yards, as printed: 20 units to a yard here. */
+const LEAP_STUN_RADIUS_YARDS_BY_RANK = [4.6, 7.3, 8.6, 10, 11.3, 12, 12.6, 13.3, 14, 14, 14.6, 14.6, 15.3, 16, 16, 16, 16.6, 16.6, 16.6, 16.6];
 const CONCENTRATE_BONUS_BASE = 0.70;
 const CONCENTRATE_BONUS_PER_RANK = 0.05;
 const CONCENTRATE_BASH_SYNERGY = 0.05;
 const CONCENTRATE_ORDERS_SYNERGY = 0.10;
+const CONCENTRATE_ATTACK_BASE_PERCENT = 60;
+const CONCENTRATE_ATTACK_PER_RANK_PERCENT = 10;
 const CONCENTRATE_DEFENSE_SECONDS = 3;
 const FRENZY_BONUS_BASE = 0.90;
 const FRENZY_BONUS_PER_RANK = 0.05;
 const FRENZY_DOUBLE_SWING_SYNERGY = 0.08;
 const FRENZY_TAUNT_SYNERGY = 0.08;
+const FRENZY_ATTACK_BASE_PERCENT = 100;
+const FRENZY_ATTACK_PER_RANK = 7;
 const FRENZY_BASE_SECONDS = 6;
 const FRENZY_STAMINA_SECONDS_PER_RANK = 0.4;
-const FRENZY_ATTACK_SPEED_PER_STACK = 0.07;
-const FRENZY_MAX_ATTACK_SPEED = 0.43;
-const FRENZY_MOVE_PER_STACK = 0.10;
-const FRENZY_MAX_MOVE = 0.60;
+/** A full set of charges runs from 7% attack speed to the rank's top. */
+const FRENZY_ATTACK_SPEED_BASE = 0.07;
+const FRENZY_ATTACK_SPEED_TOP_BY_RANK = [7, 13, 18, 22, 25, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 40, 41, 41, 42];
+/** A full set of charges runs from +47% movement to the rank's top. */
+const FRENZY_MOVE_BASE = 0.47;
+const FRENZY_MOVE_TOP_BY_RANK = [47, 68, 84, 99, 110, 119, 126, 131, 138, 142, 147, 151, 155, 158, 160, 164, 165, 167, 169, 171];
 const BERSERK_BONUS_BASE = 1.5;
 const BERSERK_BONUS_PER_RANK = 0.15;
 const BERSERK_HOWL_SYNERGY = 0.10;
 const BERSERK_ORDERS_SYNERGY = 0.10;
-const BERSERK_MAX_EXPOSURE_SECONDS = 2.7;
-const BERSERK_MIN_EXPOSURE_SECONDS = 1.2;
+const BERSERK_ATTACK_BASE_PERCENT = 100;
+const BERSERK_ATTACK_PER_RANK_PERCENT = 15;
+const BERSERK_EXPOSURE_BY_RANK = [2.7, 2.4, 2.2, 2.1, 2.0, 1.9, 1.8, 1.7, 1.6, 1.6, 1.6, 1.5, 1.5, 1.4, 1.4, 1.4, 1.4, 1.3, 1.3, 1.3];
 const BERSERK_DAMAGE_TAKEN_MULTIPLIER = 1.3;
 export const BERSERK_SIGIL_CELL_SCALE = 1.45;
 export const BERSERK_SIGIL_SWIRL_CENTRE_X = 0.49;
@@ -1368,6 +1401,8 @@ const BERSERK_SIGIL_PASSES: ReadonlyArray<{ composite: GlobalCompositeOperation;
 ];
 const WHIRLWIND_DAMAGE_BASE = -0.50;
 const WHIRLWIND_DAMAGE_PER_RANK = 0.08;
+const WHIRLWIND_ATTACK_BASE_PERCENT = 0;
+const WHIRLWIND_ATTACK_PER_RANK_PERCENT = 5;
 const WHIRLWIND_REACH = 115;
 const WHIRLWIND_SPIN_SECONDS = 0.7;
 const WHIRLWIND_HOLD_INTERVAL = 0.45;
@@ -1469,7 +1504,7 @@ const AREA_EDGE_DOOR_SHARE = 0.9;
 const AREA_EDGE_DOOR_SLACK = 0.06;
 const AREA_DOOR_MIN_SHARE = 0.35;
 // A body's width on the collision mask, and so the stride its floor is read at.
-const AREA_EDGE_CLEARANCE = 12;
+export const AREA_EDGE_CLEARANCE = 12;
 // The floor cel the extract ships for a Scroll of Town Portal.
 const TOWN_PORTAL_SCROLL_ART_KEY = "scroll of town portal";
 /** The tome of town portals: twenty scrolls, the blue book from the original. */
@@ -2750,8 +2785,8 @@ const MANA_COST_BY_SKILL: Record<string, number> = {
   "Fire Blast": 6, "Shock Web": 6, "Blade Sentinel": 10,
   "Charged Bolt Sentry": 8, "Wake of Fire": 9, "Blade Fury": 8,
   "Lightning Sentry": 9, "Wake of Inferno": 10, "Death Sentry": 10, "Blade Shield": 10,
-  "Bash": 2, "Leap": 4, "Double Swing": 3, "Stun": 6, "Double Throw": 5,
-  "Leap Attack": 9, "Concentrate": 8, "Frenzy": 8, "Whirlwind": 12, "Berserk": 10,
+  "Bash": 2, "Leap": 2, "Stun": 2, "Double Throw": 2,
+  "Leap Attack": 9, "Concentrate": 2, "Frenzy": 3, "Berserk": 4,
   "Howl": 5, "Taunt": 5, "Shout": 8, "Find Item": 10, "Battle Cry": 6,
   "Battle Orders": 12, "Grim Ward": 10, "War Cry": 20, "Battle Command": 15,
   "Firestorm": 8, "Molten Boulder": 12, "Arctic Blast": 6, "Cyclone Armor": 10,
@@ -3102,7 +3137,7 @@ const CAMPAIGN_COLLISION_PROBES: ReadonlyArray<readonly [number, number]> = [
   [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1],
   [0.707, 0.707], [-0.707, 0.707], [0.707, -0.707], [-0.707, -0.707],
 ];
-const CAMPAIGN_BODY_OVERLAP_PROBES: ReadonlyArray<readonly [number, number]> = [
+export const CAMPAIGN_BODY_OVERLAP_PROBES: ReadonlyArray<readonly [number, number]> = [
   [1, 0], [-1, 0], [0, 1], [0, -1],
 ];
 const ENEMY_SPECIES_BY_KIND: Record<EnemyKind, EnemySpecies[]> = {
@@ -3835,6 +3870,13 @@ private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
   private readonly campaignDoorShares = new Map<string, number>();
   /** Where the way on stands on each area's floor, cached per map slug. */
   private readonly campaignDoorPoints = new Map<string, { x: number; y: number }>();
+  /**
+   * The floor each map's hero can walk to from where he arrives, sampled a
+   * stride at a time: the rim walk already floods it to find the deepest
+   * reachable cell, and the flood is kept so a way out is only ever stood on
+   * ground the hero can actually reach, never in a sealed pocket.
+   */
+  private readonly campaignReachableFloors = new Map<string, CampaignReachableFloor>();
   /** The cleared lane through each laid map's rim, cached per map slug. */
   private readonly campaignSeamGates = new Map<string, CampaignSeamGate>();
   /**
@@ -4328,19 +4370,19 @@ private classPreviewResizeObserver?: ResizeObserver;
     },
     {
       name: "Frenzy",
-      desc: "two blows in a wide reach, 45 damage each; hits speed your swings and steps",
+      desc: "Every successful hit increases your velocity and attack speed.",
     },
     {
       name: "Concentrate",
-      desc: "a focused blow at the toughest monster in reach, 200 damage, splashing 60",
+      desc: "An uninterruptible attack that also temporarily improves your defense.",
     },
     {
       name: "Berserk",
-      desc: "a reckless magic blow at the toughest in reach, 420 damage; you take 30% more for a moment",
+      desc: "A powerful attack that leaves the Barbarian more vulnerable.",
     },
     {
       name: "Leap Attack",
-      desc: "leap where you run and strike: 320 damage, 100 around",
+      desc: "Leaps onto target and attacks while landing.",
     },
     {
       name: "Lacerator",
@@ -4676,6 +4718,7 @@ private volleySequence = 1;
   private doubleSwingRemaining = 0;
   private doubleSwingTimer = 0;
   private doubleSwingDamage = 0;
+  private doubleSwingAttackPercent = 0;
   private doubleSwingColor = "#fff0a8";
   private doubleSwingSide: -1 | 1 = -1;
   readonly skillCastCooldowns: Record<string, number> = {};
@@ -5925,25 +5968,109 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   /**
    * The way on when it is not a rim: every doorway, staircase, cave mouth and
-   * portal the act's graph stands in this area, on the deepest point of its
-   * floor. They are clicked, exactly as they are in the game.
+   * portal the act's graph stands in this area. They are clicked, exactly as
+   * they are in the game.
+   *
+   * Each way stands at its own place on the rim the area's floor ends on: the
+   * far side of the floor from where the hero arrives is where the act's own
+   * way on leaves, and the doorways stand either side of it along that rim,
+   * in the order the book gives them. Every place is floor the hero can walk
+   * to, so a door is never left standing in a wall or behind one.
    */
   private campaignDoorHits(): CampaignDoorHit[] {
     const point = this.campaignAreaDoorPoint();
-    if (!point) return [];
+    const entry = this.currentWorldEntry();
+    const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
+    if (!entry || !point || !walkable) return [];
     const areas = this.currentActDetails.areas ?? [];
     const links = campaignInteractLinks(this.currentArea.name)
       .filter((link) => areas.some((area) => area.name === link.to));
+    // The deepest point is the world's, but the rim is the map's own pixels:
+    // the point is read back into the map before the rim's line is taken.
+    const rim = this.campaignWorldPointToImage(point.x, point.y);
+    if (!rim) return [];
+    const outX = rim.x - walkable.x;
+    const outY = rim.y - walkable.y;
+    const length = Math.hypot(outX, outY) || 1;
+    // The rim's own line, carried into the world: the ways out stand along
+    // it, either side of the rim's middle where the act's way on leaves.
+    const acrossX = -outY / length;
+    const acrossY = outX / length;
+    const acrossWorld = this.campaignImagePointToWorldFor(entry, rim.x + acrossX, rim.y + acrossY);
+    if (!acrossWorld) return [];
+    const alongX = acrossWorld.x - point.x;
+    const alongY = acrossWorld.y - point.y;
+    const alongLength = Math.hypot(alongX, alongY) || 1;
+    const dirX = alongX / alongLength;
+    const dirY = alongY / alongLength;
+    const spread = this.campaignDoorSpread(links.length);
     return links.map((link, index) => {
-      // Two doors on one rim stand side by side, so either can be clicked.
-      const spread = index - (links.length - 1) / 2;
+      const offset = spread[index] ?? 0;
+      let door = point;
+      // Step back toward the deep point until the place is clear floor the
+      // hero can walk to: a doorway crowded into the timber beside it, or
+      // sealed off behind a wall, is no way on at all. The deep point is the
+      // last resort, being the one place the hero is known to reach.
+      for (const reach of [1, 0.8, 0.6, 0.45, 0.3, 0]) {
+        const x = point.x + dirX * offset * CAMPAIGN_DOOR_SPREAD * reach;
+        const y = point.y + dirY * offset * CAMPAIGN_DOOR_SPREAD * reach;
+        if (reach > 0 && (!this.campaignDoorPlaceClear(x, y) || !this.campaignReachableAt(x, y))) continue;
+        door = { x, y };
+        break;
+      }
       return {
-        x: point.x + spread * CAMPAIGN_DOOR_SPREAD,
-        y: point.y + spread * CAMPAIGN_DOOR_SPREAD * 0.5,
+        x: door.x,
+        y: door.y,
         area: link.to,
         label: `${link.detail} · ${link.to}`,
       };
     });
+  }
+  /**
+   * Whether the hero can walk from where he arrives in this area to a place:
+   * the rim walk's own flood, read a stride at a time, so a way out stands
+   * on ground he can reach instead of in a sealed pocket of the map.
+   */
+  private campaignReachableAt(worldX: number, worldY: number): boolean {
+    const image = this.campaignWorldPointToImage(worldX, worldY);
+    return image ? this.campaignReachableImageAt(image.x, image.y) : false;
+  }
+  /** The same walk, asked of a place in this area's own map pixels. */
+  private campaignReachableImageAt(imageX: number, imageY: number): boolean {
+    const entry = this.currentWorldEntry();
+    const floor = entry ? this.campaignReachableFloors.get(entry.slug) : undefined;
+    if (!floor) return false;
+    const column = Math.round(imageX / floor.stride);
+    const row = Math.round(imageY / floor.stride);
+    if (column < 0 || row < 0 || column >= floor.columns || row >= floor.rows) return false;
+    return floor.reached[row * floor.columns + column] === 1;
+  }
+  /**
+   * How far along the rim each of an area's doors stands, in door widths: no
+   * door stands on the deep point the act's own way on leaves by, and each
+   * next door takes the nearest free place on either side.
+   */
+  private campaignDoorSpread(count: number): number[] {
+    const spread: number[] = [];
+    for (let index = 0; index < count; index += 1) {
+      const step = Math.floor(index / 2) + 0.5;
+      spread.push(index % 2 === 0 ? step : -step);
+    }
+    return spread;
+  }
+  /** Whether the hero's body has floor under it at a place on the rim. */
+  private campaignDoorPlaceClear(x: number, y: number): boolean {
+    const entry = this.currentWorldEntry();
+    const mask = entry ? this.campaignWorlds.get(entry.slug)?.collision : undefined;
+    const image = this.campaignWorldPointToImage(x, y);
+    if (!mask || !image) return false;
+    for (const [offsetX, offsetY] of CAMPAIGN_COLLISION_PROBES) {
+      const probeX = Math.round(image.x + offsetX * AREA_EDGE_CLEARANCE);
+      const probeY = Math.round(image.y + offsetY * AREA_EDGE_CLEARANCE);
+      if (probeX < 0 || probeY < 0 || probeX >= mask.width || probeY >= mask.height) return false;
+      if (mask.blocked[probeY * mask.width + probeX] === 1) return false;
+    }
+    return true;
   }
   private campaignAreaDoorPoint(): { x: number; y: number } | null {
     const entry = this.currentWorldEntry();
@@ -6106,8 +6233,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       if (!found) return AREA_EDGE_DOOR_SHARE;
     }
     const seen = new Uint8Array(columns * rows);
+    const reached = new Uint8Array(columns * rows);
     const queue: number[] = [startRow * columns + startColumn];
     seen[startRow * columns + startColumn] = 1;
+    reached[startRow * columns + startColumn] = 1;
     let rim = 0;
     let rimImage = { x: walkable.x, y: walkable.y };
     while (queue.length) {
@@ -6127,10 +6256,12 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         if (seen[next]) continue;
         seen[next] = 1;
         if (!floor(nextColumn * step, nextRow * step)) continue;
+        reached[next] = 1;
         queue.push(next);
       }
     }
     if (!rim) return AREA_EDGE_DOOR_SHARE;
+    this.campaignReachableFloors.set(entry.slug, { columns, rows, stride: step, reached });
     // The deepest reachable cell is where the way on stands: the far end of
     // the floor the hero can actually walk to.
     this.campaignDoorPoints.set(entry.slug, rimImage);
@@ -6627,6 +6758,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     this.campaignSeamGates.set(entry.slug, gate);
     // The way out of a gated map is measured again from the new lane.
     this.campaignDoorPoints.delete(entry.slug);
+    this.campaignReachableFloors.delete(entry.slug);
     this.campaignDoorShares.delete(entry.slug);
   }
   /** True inside a gate's lane: cleared ground the map's own mask does not close. */
@@ -6643,6 +6775,41 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     return this.campaignInsideSeamGate(gate, wall.x + wall.w / 2, wall.y + wall.h / 2)
       || this.campaignInsideSeamGate(gate, wall.x + wall.w / 2, wall.y)
       || this.campaignInsideSeamGate(gate, wall.x + wall.w / 2, wall.y + wall.h);
+  }
+  /**
+   * True for a wall the gate's lane may hide: across the lane and standing on
+   * closed ground. The lane reaches far inward to find open floor, so a prop
+   * on open floor along it never blocked the way on and the field keeps it;
+   * only what the mask also closes is cleared with the lane.
+   */
+  private campaignGateWallHidden(
+    slug: string,
+    gate: CampaignSeamGate,
+    wall: TristramWallInstance,
+  ): boolean {
+    if (!this.campaignWallInSeamGate(gate, wall)) return false;
+    const assets = this.campaignWorlds.get(slug);
+    const mask = assets?.collision;
+    const backdropWidth = assets?.layout?.backdropWidth;
+    const backdropHeight = assets?.layout?.backdropHeight;
+    // Without the mask there is nothing to check the lane against: keep the
+    // old skip so the lane never paints shut while collision is still loading.
+    if (!mask || !backdropWidth || !backdropHeight) return true;
+    const scaleX = mask.width / backdropWidth;
+    const scaleY = mask.height / backdropHeight;
+    if (!Number.isFinite(scaleX) || !Number.isFinite(scaleY) || scaleX <= 0 || scaleY <= 0) return true;
+    for (const point of [
+      { x: wall.x + wall.w / 2, y: wall.y + wall.h / 2 },
+      { x: wall.x + wall.w / 2, y: wall.y },
+      { x: wall.x + wall.w / 2, y: wall.y + wall.h },
+    ]) {
+      if (!this.campaignInsideSeamGate(gate, point.x, point.y)) continue;
+      const maskX = Math.round(point.x * scaleX);
+      const maskY = Math.round(point.y * scaleY);
+      if (maskX < 0 || maskY < 0 || maskX >= mask.width || maskY >= mask.height) continue;
+      if (mask.blocked[maskY * mask.width + maskX] === 1) return true;
+    }
+    return false;
   }
   /** True inside a seam corridor's run: the ramp is open end to end. */
   private campaignInsideSeamCorridor(
@@ -6802,6 +6969,13 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       this.ensureCampaignWorld(target);
       return;
     }
+    // The lane the hero steps in through is cut into this map's own rock, so
+    // the seam waits for that rock: a join finalised before the mask lands
+    // would leave him standing in a wall at the far end of the crossing.
+    if (!assets.collision) {
+      this.ensureCampaignWorld(target);
+      return;
+    }
     // The hero steps over this area's bridge from its walkable rim, so that
     // rim is the seam the next map's entrance must come in at.
     this.campaignAreaDoorShare();
@@ -6827,16 +7001,35 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       if (!length) return;
       direction = { x: dx / length, y: dy / length };
       exitImage = this.campaignSeamEdgeImage(currentWalkable, direction);
+      // A map's floor does not always reach the rim edge the road runs to: the
+      // gate map's timber stands well inside its diamond, and a rock lip holds
+      // the moor back. Cut the way on at the deepest ground the hero can walk
+      // to instead, rather than at a rim he can never touch.
+      if (!this.campaignReachableImageAt(exitImage.x, exitImage.y)) {
+        exitImage = { x: door.x, y: door.y };
+      }
     }
     const exitWorld = exitImage ? this.campaignImagePointToWorldFor(current, exitImage.x, exitImage.y) : null;
     if (!exitImage || !exitWorld) return;
     const targetWalkable = assets.layout.walkable;
+    const inward = { x: -direction.x, y: -direction.y };
     // A bridge seam crosses the water well past this map's floor edge, so it
     // still joins at the next map's rim corner: packing its whole edge there
     // would pull its ground and trees up over the town behind the bridge.
-    const entryImage = bridge
+    let entryImage = bridge
       ? this.campaignSeamRimImage(targetWalkable, bridge.direction)
-      : this.campaignSeamEdgeImage(targetWalkable, { x: -direction.x, y: -direction.y });
+      : this.campaignSeamEdgeImage(targetWalkable, inward);
+    // A walled map holds the ground behind its rim solid, so the bearing the
+    // road runs in on can be rock all the way through: a landing cut there is
+    // a wall to stand in, not a way in. The seam then comes in at the nearest
+    // place on that rim whose lane does open through.
+    if (!bridge && !this.campaignSeamGateAt(assets, entryImage, this.campaignInwardAt(targetWalkable, entryImage))) {
+      entryImage = this.campaignSeamEntryNear(
+        targetWalkable,
+        entryImage,
+        (mouth) => this.campaignSeamGateAt(assets, mouth, this.campaignInwardAt(targetWalkable, mouth)) !== null,
+      ) ?? entryImage;
+    }
     const entryWorld = this.campaignImagePointToWorldFor(target, entryImage.x, entryImage.y);
     if (!entryWorld) return;
     this.campaignWorldOffsets.set(target.slug, { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y });
@@ -6968,6 +7161,48 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       best = { x: walkable.x + middle.x, y: walkable.y + middle.y };
     }
     return best;
+  }
+  /** The unit bearing from a rim point to the middle of the map's floor. */
+  private campaignInwardAt(
+    walkable: CampaignWorldDiamond,
+    point: { x: number; y: number },
+  ): { x: number; y: number } {
+    const dx = walkable.x - point.x;
+    const dy = walkable.y - point.y;
+    const length = Math.hypot(dx, dy) || 1;
+    return { x: dx / length, y: dy / length };
+  }
+  /**
+   * The nearest place on a map's rim whose lane opens through its timber to
+   * the map's floor, walked round from the place the road would meet. A rim
+   * that cannot be cut is no way in, so a seam takes the nearest one that can.
+   */
+  private campaignSeamEntryNear(
+    walkable: CampaignWorldDiamond,
+    ideal: { x: number; y: number },
+    opens: (mouth: { x: number; y: number }) => boolean,
+  ): { x: number; y: number } | null {
+    const halfWidth = Math.max(1, walkable.halfWidth);
+    const halfHeight = Math.max(1, walkable.halfHeight);
+    const reach = Math.max(240, Math.min(halfWidth, halfHeight));
+    const candidates: { x: number; y: number; distance: number }[] = [];
+    // The map's floor is a diamond, so its rim is read by bearing: the point
+    // the ray meets the diamond at, all the way round.
+    for (let step = 0; step < 96; step += 1) {
+      const angle = step / 96 * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const radius = 1 / (Math.abs(cos) / halfWidth + Math.abs(sin) / halfHeight);
+      const x = walkable.x + cos * radius;
+      const y = walkable.y + sin * radius;
+      const distance = Math.hypot(x - ideal.x, y - ideal.y);
+      if (distance <= reach) candidates.push({ x, y, distance });
+    }
+    candidates.sort((left, right) => left.distance - right.distance);
+    for (const candidate of candidates) {
+      if (opens({ x: candidate.x, y: candidate.y })) return { x: candidate.x, y: candidate.y };
+    }
+    return null;
   }
   /**
    * The bridge deck runs on past the walkable floor to this map's edge, so the
@@ -7971,8 +8206,10 @@ private drawCampaignWorldRim(
       const cut = entry ? this.campaignBridgeEntryCut(entry) : null;
       for (const instance of layout.instances) {
         if (instance.roof && instance.hut === insideHut) continue;
-        // A gate is a way on, so no trunk or rock is painted across its lane.
-        if (gate && this.campaignWallInSeamGate(gate, instance)) continue;
+        // A gate is a way on, so no trunk or rock standing on closed ground is
+        // painted across its lane. Props on open floor stay painted: the lane
+        // reaches far inward, and they never blocked the way on.
+        if (gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
         // A laid seam's ramp stays visibly clear too: no trunk or rock stands
         // on the run the hero walks, on either map of the join.
         if (this.campaignImageInSeamCorridor(slug, instance.x + instance.w / 2, instance.y + instance.h / 2)) continue;
@@ -15938,9 +16175,10 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       return [`+${rank * 5} basic attack damage`];
     }
     if (this.selectedClass === "barbarian" && name === "Leap") {
+      const yards = this.leapStunRadiusForRank(rank) / PALADIN_AURA_PX_PER_YARD;
       return [
         `Leap range: ${this.leapRangeForRank(rank)} units`,
-        `Landing stun: ${this.leapStunSecondsForRank(rank).toFixed(1)}s in a ${this.leapStunRadiusForRank(rank)}-unit radius`,
+        `Landing stun: ${this.leapStunSecondsForRank(rank).toFixed(1)}s in a ${yards.toFixed(1)}-yard radius`,
         "Invulnerable while airborne",
         "Leaps to a clicked floor spot, or at the monster ahead",
         "Clears rivers, low ledges and bodies; never a wall or the map's dead space",
@@ -16613,10 +16851,22 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         "Casting delay: 1 second",
       ];
     }
+    if (this.selectedClass === "barbarian" && name === "Bash") {
+      const bonus = this.barbarianCombatDamageMultiplier(name, rank) - 1;
+      const attack = this.barbarianSkillAttackPercent(name, rank);
+      return [
+        `+${Math.round(bonus * 100)}% damage on top of +${rank} flat damage, with knockback`,
+        `+${attack}% Attack Rating, read here as ${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
+        `Stun and Concentrate each add +${BASH_AR_SYNERGY_PER_RANK * 100}% Attack Rating a rank`,
+        "Bosses hold their ground but still take the blow",
+      ];
+    }
     if (this.selectedClass === "barbarian" && name === "Double Swing") {
       const bonus = this.barbarianCombatDamageMultiplier(name, rank) - 1;
+      const attack = this.barbarianSkillAttackPercent(name, rank);
       return [
         `+${Math.round(bonus * 100)}% damage across two blows, each from its own weapon`,
+        `+${attack}% Attack Rating, read here as ${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
         "Strikes two monsters, or the same one twice when it fights alone",
         `Bash synergy: +${(this.skillLevels["Bash"] ?? 0) * DOUBLE_SWING_BASH_SYNERGY * 100}% damage`,
         `Feeds Double Throw and Frenzy: +8% damage a rank`,
@@ -16624,28 +16874,33 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     if (this.selectedClass === "barbarian" && name === "Stun") {
       const bonus = this.barbarianCombatDamageMultiplier(name, rank) - 1;
+      const attack = this.barbarianSkillAttackPercent(name, rank);
       const seconds = this.stunSecondsForRank(rank);
       return [
         `+${Math.round(bonus * 100)}% damage and a ${seconds.toFixed(1)}s stun`,
-        `Stun duration: +${STUN_SECONDS_PER_RANK}s a rank, +${Math.round(STUN_WARCRY_DURATION_SYNERGY * 100)}% a rank of War Cry`,
+        `+${attack}% Attack Rating, read here as ${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
+        `Concentrate adds +${STUN_CONCENTRATE_AR_SYNERGY * 100}% Attack Rating a rank; War Cry adds +${Math.round(STUN_WARCRY_DURATION_SYNERGY * 100)}% stun length a rank`,
         `Bash synergy: +${(this.skillLevels["Bash"] ?? 0) * STUN_BASH_SYNERGY * 100}% damage`,
         `Stunned monsters neither strike back nor flee`,
       ];
     }
     if (this.selectedClass === "barbarian" && name === "Double Throw") {
       const bonus = this.barbarianCombatDamageMultiplier(name, rank) - 1;
+      const attack = this.barbarianSkillAttackPercent(name, rank);
       const swingRanks = this.skillLevels["Double Swing"] ?? 0;
       return [
         `Throws both weapons: +${Math.round(bonus * 100)}% damage a throw`,
-        "9% more damage a rank, softened by Double Swing's synergy on both",
+        `+${attack}% Attack Rating per throw, read here as ${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
         `Double Swing synergy: +${swingRanks * DOUBLE_THROW_SYNERGY * 100}% damage`,
         "Requires a throwing weapon in each hand",
       ];
     }
     if (this.selectedClass === "barbarian" && name === "Leap Attack") {
       const bonus = this.barbarianCombatDamageMultiplier(name, rank) - 1;
+      const attack = this.barbarianSkillAttackPercent(name, rank);
       return [
         `+${Math.round(bonus * 100)}% damage on landing`,
+        `+${attack}% Attack Rating, read here as ${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
         "Knocks back the monsters around the landing point",
         `Leap synergy: +${(this.skillLevels["Leap"] ?? 0) * LEAP_ATTACK_LEAP_SYNERGY * 100}% damage`,
         "Leaps farther than Leap itself",
@@ -16653,9 +16908,11 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     if (this.selectedClass === "barbarian" && name === "Concentrate") {
       const bonus = this.barbarianCombatDamageMultiplier(name, rank) - 1;
+      const attack = this.barbarianSkillAttackPercent(name, rank);
       const defense = this.shoutDefensePercentForRank(rank);
       return [
         `+${Math.round(bonus * 100)}% damage`,
+        `+${attack}% Attack Rating, read here as ${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
         `+${defense}% Defense for ${CONCENTRATE_DEFENSE_SECONDS}s, which avoids ${Math.min(WARCRY_MAX_AVOID_PERCENT, defense * WARCRY_AVOID_PER_DEFENSE).toFixed(0)}% of hits`,
         `Battle Orders synergy: +${(this.skillLevels["Battle Orders"] ?? 0) * CONCENTRATE_ORDERS_SYNERGY * 100}% damage`,
         `Bash synergy: +${(this.skillLevels["Bash"] ?? 0) * CONCENTRATE_BASH_SYNERGY * 100}% damage`,
@@ -16664,18 +16921,24 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     if (this.selectedClass === "barbarian" && name === "Frenzy") {
       const bonus = this.barbarianCombatDamageMultiplier(name, rank) - 1;
+      const attack = this.barbarianSkillAttackPercent(name, rank);
+      const topSpeed = FRENZY_ATTACK_SPEED_TOP_BY_RANK[Math.min(FRENZY_ATTACK_SPEED_TOP_BY_RANK.length - 1, Math.max(0, rank - 1))];
+      const topMove = FRENZY_MOVE_TOP_BY_RANK[Math.min(FRENZY_MOVE_TOP_BY_RANK.length - 1, Math.max(0, rank - 1))];
       return [
         `+${Math.round(bonus * 100)}% damage with both weapons`,
-        `Each hit adds a charge: +${Math.round(FRENZY_ATTACK_SPEED_PER_STACK * 100)}% attack speed and +${Math.round(FRENZY_MOVE_PER_STACK * 100)}% movement a charge`,
+        `+${attack}% Attack Rating, read here as ${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
+        `Each hit adds a charge: +${Math.round(FRENZY_ATTACK_SPEED_BASE * 100)}% up to +${topSpeed}% attack speed, +${Math.round(FRENZY_MOVE_BASE * 100)}% up to +${topMove}% movement`,
         `Charges: ${this.frenzyStacks}/${this.frenzyMaxStacks}, each lasting ${this.frenzyDurationSeconds.toFixed(1)}s`,
-        `Double Swing and Taunt add ${Math.round(FRENZY_DOUBLE_SWING_SYNERGY * 100)}% damage a rank; Increased Stamina adds ${FRENZY_STAMINA_SECONDS_PER_RANK}s`,
+        `Double Swing and Taunt add +${Math.round(FRENZY_DOUBLE_SWING_SYNERGY * 100)}% damage a rank; Increased Stamina adds ${FRENZY_STAMINA_SECONDS_PER_RANK}s`,
         this.frenzyRemaining > 0 ? `Active: ${this.frenzyRemaining.toFixed(1)}s left` : "Requires two weapons",
       ];
     }
     if (this.selectedClass === "barbarian" && name === "Whirlwind") {
       const bonus = this.barbarianCombatDamageMultiplier(name, rank) - 1;
+      const attack = this.barbarianSkillAttackPercent(name, rank);
       return [
         `${bonus >= 0 ? "+" : ""}${Math.round(bonus * 100)}% damage to everything the spin passes`,
+        `+${attack}% Attack Rating per cut, read here as ${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
         "Early ranks cut softer than a normal blow; rank 8 turns the corner",
         "Cannot be stunned or knocked back while spinning",
         "No skill can be used until the spin finishes",
@@ -16683,10 +16946,12 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     if (this.selectedClass === "barbarian" && name === "Berserk") {
       const bonus = this.barbarianCombatDamageMultiplier(name, rank) - 1;
+      const attack = this.barbarianSkillAttackPercent(name, rank);
       const exposure = this.berserkExposureSeconds(rank);
       return [
         "Converts all physical damage of the blow to magic",
         `+${Math.round(bonus * 100)}% magic damage`,
+        `+${attack}% Attack Rating, read here as ${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
         `Defense is gone for ${exposure.toFixed(1)}s: Shout and Concentrate stop avoiding hits`,
         `Howl and Battle Orders synergy: +10% magic damage a rank`,
         this.berserkRemaining > 0 ? `Exposed: ${this.berserkRemaining.toFixed(1)}s left` : "No life or mana steal from the blow",
@@ -19156,29 +19421,51 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       } else if (skill === "Berserk" && this.selectedClass === "barbarian") {
         this.addSkillVisualEffect(skill, nearest);
         this.berserkRemaining = this.berserkExposureSeconds(multiplier);
-        this.queueEnemyDamage(nearest, damage, "#c9b6ff", "magic");
-        this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(damage), color: "#c9b6ff", life: 0.8 });
+        const berserkAttackPercent = this.barbarianSkillAttackPercent(skill, multiplier);
+        const berserkChance = this.chanceToHitPercent(
+          this.inventoryAttackRating * (1 + berserkAttackPercent / 100), this.enemyDefense(nearest), this.playerLevel, this.enemyLevel(nearest),
+        );
+        if (this.accuracyRoll() >= berserkChance) {
+          if (this.floatingTexts.length < 64) {
+            this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r - 6, text: "MISS", color: "#cfe0f2", life: 0.55 });
+          }
+        } else {
+          const berserkDamage = this.rollMasteryCritical(nearest, berserkAttackPercent * MASTERY_ATTACK_RATING_TO_CRIT) ? damage * 2 : damage;
+          this.queueEnemyDamage(nearest, berserkDamage, "#c9b6ff", "magic");
+          this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(berserkDamage), color: "#c9b6ff", life: 0.8 });
+        }
+      } else if (skill === "Bash" && this.selectedClass === "barbarian") {
+        this.addSkillVisualEffect(skill, nearest);
+        const bashDealt = this.dealMeleeDamage(nearest, damage, false, this.barbarianSkillAttackPercent(skill, multiplier));
+        if (bashDealt > 0) {
+          this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(bashDealt), color: attack.color, life: 0.8 });
+          if (!nearest.campaignBoss) this.knockEnemyBack(nearest, BASH_KNOCKBACK);
+        }
       } else if (skill === "Stun" && this.selectedClass === "barbarian") {
         this.addSkillVisualEffect(skill, nearest);
-        const stunDealt = this.dealMeleeDamage(nearest, damage);
-        this.applyEnemyStun(nearest, this.stunSecondsForRank(multiplier));
-        if (stunDealt > 0) this.floatingTexts.push({
-          x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(stunDealt), color: attack.color, life: 0.8,
-        });
-        this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r - 14, text: "STUN", color: "#ffe27a", life: 0.8 });
+        const stunDealt = this.dealMeleeDamage(nearest, damage, false, this.barbarianSkillAttackPercent(skill, multiplier));
+        // The book stuns on a successful attack: a whiffed or blocked swing
+        // neither damages nor staggers.
+        if (stunDealt > 0) {
+          this.applyEnemyStun(nearest, this.stunSecondsForRank(multiplier));
+          this.floatingTexts.push({
+            x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(stunDealt), color: attack.color, life: 0.8,
+          });
+          this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r - 14, text: "STUN", color: "#ffe27a", life: 0.8 });
+        }
       } else if (skill === "Concentrate" && this.selectedClass === "barbarian") {
         this.addSkillVisualEffect(skill, nearest);
-        const concentrateDealt = this.dealMeleeDamage(nearest, damage);
+        const concentrateDealt = this.dealMeleeDamage(nearest, damage, false, this.barbarianSkillAttackPercent(skill, multiplier));
         this.concentrateDefenseRemaining = CONCENTRATE_DEFENSE_SECONDS;
         if (concentrateDealt > 0) this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(concentrateDealt), color: attack.color, life: 0.8 });
       } else if (skill === "Frenzy" && this.selectedClass === "barbarian") {
         this.addSkillVisualEffect(skill, nearest);
-        const frenzyDealt = this.dealMeleeDamage(nearest, damage);
+        const frenzyDealt = this.dealMeleeDamage(nearest, damage, false, this.barbarianSkillAttackPercent(skill, multiplier));
         this.addFrenzyCharge();
         if (frenzyDealt > 0) this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(frenzyDealt), color: attack.color, life: 0.8 });
       } else if (skill === "Double Swing" && this.selectedClass === "barbarian") {
         this.addSkillVisualEffect(skill, nearest);
-        this.startDoubleSwing(nearest, damage, attack.color);
+        this.startDoubleSwing(nearest, damage, attack.color, this.barbarianSkillAttackPercent(skill, multiplier));
         return true;
       } else if (skill === "Feral Rage" && this.selectedClass === "druid" && this.druidForm === "werewolf") {
         this.addSkillVisualEffect(skill, nearest);
@@ -20591,9 +20878,10 @@ private startZealSequence(target: Enemy, damage: number, strikes: number, color:
     this.zealStrikeRemaining = 0;
     this.zealStrikeTimer = 0;
   }
-private startDoubleSwing(target: Enemy, damage: number, color: string): void {
+  private startDoubleSwing(target: Enemy, damage: number, color: string, attackRatingPercent = 0): void {
     this.doubleSwingTarget = target;
     this.doubleSwingDamage = damage;
+    this.doubleSwingAttackPercent = attackRatingPercent;
     this.doubleSwingColor = color;
     this.doubleSwingRemaining = 2;
     this.doubleSwingTimer = 0;
@@ -20623,7 +20911,7 @@ private startDoubleSwing(target: Enemy, damage: number, color: string): void {
     const hand = this.doubleSwingSide === -1 ? this.equipment.weapon : this.equipment.shield;
     const hitDamage = this.doubleSwingDamage * DOUBLE_SWING_HIT_SHARE + this.weaponDamageOf(hand);
     if (!this.isEnemyImmuneTo(target, "physical")) {
-      const swingHit = this.dealMeleeDamage(target, hitDamage);
+      const swingHit = this.dealMeleeDamage(target, hitDamage, false, this.doubleSwingAttackPercent);
       if (swingHit > 0) this.floatingTexts.push({
         x: target.x,
         y: target.y - target.r - 8,
@@ -20652,8 +20940,17 @@ private startDoubleSwing(target: Enemy, damage: number, color: string): void {
     }
     return nearest;
   }
+  private knockEnemyBack(enemy: Enemy, distance: number): void {
+    const dx = enemy.x - this.playerX;
+    const dy = enemy.y - this.playerY;
+    const length = Math.hypot(dx, dy) || 1;
+    enemy.x = Math.max(enemy.r, Math.min(this.arenaW - enemy.r, enemy.x + dx / length * distance));
+    enemy.y = Math.max(enemy.r, Math.min(this.arenaH - enemy.r, enemy.y + dy / length * distance));
+    enemy.knockbackRemaining = KNOCKBACK_OVERLAY_SECONDS;
+  }
   private clearDoubleSwingSequence(): void {
     this.doubleSwingTarget = undefined;
+    this.doubleSwingAttackPercent = 0;
     this.doubleSwingRemaining = 0;
     this.doubleSwingTimer = 0;
     this.doubleSwingSide = -1;
@@ -21988,18 +22285,18 @@ private floatingDamageText(damage: number): string {
     if (lifeSteal > 0) this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + lifeSteal);
     if (manaSteal > 0) this.playerMana = Math.min(this.effectivePlayerMaxMana, this.playerMana + manaSteal);
   }
-private rollMasteryCritical(enemy?: Enemy): boolean {
+private rollMasteryCritical(enemy?: Enemy, extraCritPercent = 0): boolean {
     const sight = enemy && (enemy.innerSightRemaining ?? 0) > 0 ? (enemy.innerSightDefense ?? 0) * 0.02 : 0;
     const cloak = enemy && (enemy.cloakOfShadowsRemaining ?? 0) > 0 ? this.cloakEnemyDefensePercent * 0.02 : 0;
     const enchant = this.enchantRemaining > 0
       ? this.enchantAttackRatingPercent * MASTERY_ATTACK_RATING_TO_CRIT
       : 0;
-    const chance = this.criticalStrikeChance + sight + cloak + this.clawMasteryCritChance + enchant;
+    const chance = this.criticalStrikeChance + sight + cloak + this.clawMasteryCritChance + enchant + extraCritPercent;
     return chance > 0 && Math.random() * 100 < chance;
   }
 private accuracyRoll: () => number = () => Math.random() * 100;
   private blockRoll: () => number = () => Math.random() * 100;
-  private dealMeleeDamage(enemy: Enemy, damage: number, autoHit = false): number {
+  private dealMeleeDamage(enemy: Enemy, damage: number, autoHit = false, attackRatingPercent = 0): number {
     this.lastAttackedTarget = {
       name: this.getEnemyDisplayName(enemy),
       defense: this.enemyDefense(enemy),
@@ -22017,7 +22314,7 @@ private accuracyRoll: () => number = () => Math.random() * 100;
       || (this.selectedClass === "paladin" && this.basicAttackSpell === "Smite");
     if (!alwaysHits) {
       const chance = this.chanceToHitPercent(
-        this.inventoryAttackRating, this.enemyDefense(enemy), this.playerLevel, this.enemyLevel(enemy),
+        this.inventoryAttackRating * (1 + attackRatingPercent / 100), this.enemyDefense(enemy), this.playerLevel, this.enemyLevel(enemy),
       );
       if (this.accuracyRoll() >= chance) {
         if (this.floatingTexts.length < 64) {
@@ -22036,7 +22333,7 @@ private accuracyRoll: () => number = () => Math.random() * 100;
     if (this.venomRemaining > 0) {
       this.queueEnemyDamage(enemy, VENOM_DAMAGE_BY_RANK[this.shadowDisciplineSteps("Venom")], "#9be36b", "poison");
     }
-    const critical = this.rollMasteryCritical(enemy);
+    const critical = this.rollMasteryCritical(enemy, attackRatingPercent * MASTERY_ATTACK_RATING_TO_CRIT);
     const dealt = (critical ? damage * 2 : damage) * this.enemyResistanceMultiplier(enemy, "physical");
     this.applyOffensiveAuraAttackDamage(enemy);
     if (!(dealt > 0)) return 0;
@@ -22747,11 +23044,30 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
           if (projectile.freezeSeconds !== undefined) this.applyEnemyFreeze(target, projectile.freezeSeconds);
           else if (projectile.cold) this.applyEnemyChill(target, projectile.coldSeconds);
           if (projectile.impactRadius === undefined) {
-            const dealt = projectile.damage * this.enemyResistanceMultiplier(target, this.damageTypeForProjectile(projectile));
+            let dealt = projectile.damage * this.enemyResistanceMultiplier(target, this.damageTypeForProjectile(projectile));
             const missileNextDelay = this.nextDelayForProjectile(projectile);
             const delayed = missileNextDelay > 0 && this.runTime < (target.nextDelayUntil ?? 0);
             const volleyBlocked = projectile.volleyId !== undefined
               && this.volleyBlocked(projectile.volleyId, target);
+            // Double Throw aims each weapon: the book's Attack Rating decides
+            // the hit, and reads as critical strike when it connects.
+            if (!delayed && !volleyBlocked && dealt > 0 && projectile.skill === "Double Throw"
+              && this.selectedClass === "barbarian") {
+              const throwAttackPercent = this.barbarianSkillAttackPercent(
+                "Double Throw", this.skillLevels["Double Throw"] ?? 1);
+              const throwChance = this.chanceToHitPercent(
+                this.inventoryAttackRating * (1 + throwAttackPercent / 100),
+                this.enemyDefense(target), this.playerLevel, this.enemyLevel(target),
+              );
+              if (this.accuracyRoll() >= throwChance) {
+                if (this.floatingTexts.length < 64) {
+                  this.floatingTexts.push({ x: target.x, y: target.y - target.r - 6, text: "MISS", color: "#cfe0f2", life: 0.55 });
+                }
+                dealt = 0;
+              } else if (this.rollMasteryCritical(target, throwAttackPercent * MASTERY_ATTACK_RATING_TO_CRIT)) {
+                dealt *= 2;
+              }
+            }
             if (!delayed && !volleyBlocked && dealt > 0) {
               if (missileNextDelay > 0) target.nextDelayUntil = this.runTime + missileNextDelay;
               if (projectile.volleyId !== undefined) this.markVolleyHit(projectile.volleyId, target);
@@ -26260,7 +26576,9 @@ private leapReachForSkill(skill: string): number {
     return skill === "Leap Attack" ? reach * LEAP_ATTACK_RANGE_SHARE : reach;
   }
   private leapStunRadiusForRank(rank: number): number {
-    return LEAP_BASE_STUN_RADIUS + Math.max(0, rank - 1) * LEAP_STUN_RADIUS_PER_RANK;
+    return LEAP_STUN_RADIUS_YARDS_BY_RANK[
+      Math.min(LEAP_STUN_RADIUS_YARDS_BY_RANK.length - 1, Math.max(0, rank - 1))
+    ] * PALADIN_AURA_PX_PER_YARD;
   }
   private leapStunSecondsForRank(rank: number): number {
     return LEAP_BASE_STUN_SECONDS + Math.max(0, rank - 1) * LEAP_STUN_SECONDS_PER_RANK;
@@ -26494,14 +26812,23 @@ private spinWhirlwind(aim: { x: number; y: number } | undefined, damage: number,
     this.whirlwindDashRemaining = WHIRLWIND_DASH_SECONDS;
     this.isPlayerMoving = false;
   }
-private whirlwindCutOnce(): void {
+  private whirlwindCutOnce(): void {
     const candidates = this.enemies.filter((target) => target.hp > 0 && !target.summonType
       && !this.whirlwindDashHits.has(target)
       && Math.hypot(target.x - this.playerX, target.y - this.playerY) <= WHIRLWIND_REACH + target.r);
     if (!candidates.length) return;
     const target = candidates[Math.floor(Math.random() * candidates.length)];
     this.whirlwindDashHits.add(target);
-    this.queueEnemyDamage(target, this.whirlwindDashDamage, this.whirlwindDashColor, "physical", true);
+    const attackPercent = this.barbarianSkillAttackPercent("Whirlwind", this.skillLevels["Whirlwind"] ?? 1);
+    const chance = this.chanceToHitPercent(
+      this.inventoryAttackRating * (1 + attackPercent / 100), this.enemyDefense(target), this.playerLevel, this.enemyLevel(target),
+    );
+    // The spin can whiff like any other swing; only a connected cut crits,
+    // with the skill's Attack Rating reading as critical strike.
+    if (this.accuracyRoll() >= chance) return;
+    const cutDamage = this.rollMasteryCritical(target, attackPercent * MASTERY_ATTACK_RATING_TO_CRIT)
+      ? this.whirlwindDashDamage * 2 : this.whirlwindDashDamage;
+    this.queueEnemyDamage(target, cutDamage, this.whirlwindDashColor, "physical", true);
   }
 private whirlwindCheckInterval(): number {
     return Math.min(WHIRLWIND_CHECK_CEILING_SECONDS, Math.max(WHIRLWIND_CHECK_FLOOR_SECONDS, this.basicAttackCooldown));
@@ -26669,13 +26996,14 @@ private resolveLeapLanding(): void {
     this.leapStrike = null;
     if (strike) {
       const radius = this.leapStunRadiusForRank(this.skillLevels[strike.skill] ?? 1);
+      const strikeAttackPercent = this.barbarianSkillAttackPercent(strike.skill, this.skillLevels[strike.skill] ?? 1);
       for (const enemy of this.enemies) {
         if (enemy.hp <= 0 || enemy.summonType) continue;
         const dx = enemy.x - this.playerX;
         const dy = enemy.y - this.playerY;
         const distance = Math.hypot(dx, dy) || 1;
         if (distance > radius + enemy.r) continue;
-        const dealt = this.dealMeleeDamage(enemy, strike.damage);
+        const dealt = this.dealMeleeDamage(enemy, strike.damage, false, strikeAttackPercent);
         if (dealt > 0) this.floatingTexts.push({
           x: enemy.x, y: enemy.y - enemy.r, text: this.floatingDamageText(dealt), color: strike.color, life: 0.8,
         });
@@ -29748,7 +30076,7 @@ private castFissure(target: { x: number; y: number }): void {
     const weaponShareSkill = this.selectedClass === "amazon"
       && (skill === "Multiple Shot" || skill === "Multishot" || skill === "Strafe");
     const baseDamage = this.basicAttackDamage * (skill === this.basicAttackName || weaponShareSkill ? 1 : 1.5)
-      + (multiplier - 1) * 3;
+      + (multiplier - 1) * 3 + this.barbarianCombatFlatDamage(skill, multiplier);
     const synergisedDamage = baseDamage * (1 + this.druidFireSynergy(skill));
     const combatMultiplier = this.selectedClass === "barbarian"
       ? this.barbarianCombatDamageMultiplier(skill, multiplier)
@@ -32790,9 +33118,16 @@ private paladinMaxResistanceBonus(skill: string): number {
   private get decrepifyDamageDealtMultiplier(): number {
     return this.playerDecrepifyRemaining > 0 ? BAAL_DECREPIFY_DAMAGE_DEALT_MULTIPLIER : 1;
   }
-skillManaCost(skill: string, rank = this.skillLevels[skill] ?? 1): number {
+  skillManaCost(skill: string, rank = this.skillLevels[skill] ?? 1): number {
     const lightningCost = this.sorceressLightningManaCost(skill, rank);
     if (lightningCost !== undefined) return lightningCost;
+    if (this.selectedClass === "barbarian") {
+      const steps = Math.min(19, Math.max(0, rank - 1));
+      // The book prints these two costs rank by rank: Double Swing falls to
+      // free at rank 9 and then pays back, Whirlwind climbs half a point.
+      if (skill === "Double Swing") return DOUBLE_SWING_MANA_BY_RANK[steps];
+      if (skill === "Whirlwind") return 12.5 + steps * 0.5;
+    }
     // The scroll is the price, never mana.
     if (skill === TOWN_PORTAL_SKILL) return 0;
     if (skill === "Teleport") return MANA_COST_BY_SKILL["Teleport"];
@@ -34098,6 +34433,8 @@ private barbarianCombatDamageMultiplier(skill: string, rank: number): number {
     const steps = Math.max(0, rank - 1);
     const synergy = (name: string): number => Math.max(0, this.skillLevels[name] ?? 0);
     switch (skill) {
+      case "Bash":
+        return 1 + BASH_DAMAGE_BASE + steps * BASH_DAMAGE_PER_RANK;
       case "Double Swing":
         return 1 + DOUBLE_SWING_BONUS_BASE + steps * DOUBLE_SWING_BONUS_PER_RANK
           + synergy("Bash") * DOUBLE_SWING_BASH_SYNERGY;
@@ -34128,9 +34465,48 @@ private barbarianCombatDamageMultiplier(skill: string, rank: number): number {
         return 1;
     }
   }
-private stunSecondsForRank(rank: number): number {
+  private stunSecondsForRank(rank: number): number {
     const durationBonus = 1 + Math.max(0, this.skillLevels["War Cry"] ?? 0) * STUN_WARCRY_DURATION_SYNERGY;
-    return (STUN_BASE_SECONDS + Math.max(0, rank - 1) * STUN_SECONDS_PER_RANK) * durationBonus;
+    return STUN_DURATION_BY_RANK[Math.min(STUN_DURATION_BY_RANK.length - 1, Math.max(0, rank - 1))] * durationBonus;
+  }
+  /** Bash's flat bonus damage: +1 a rank, before the percentage. */
+  private barbarianCombatFlatDamage(skill: string, rank: number): number {
+    if (this.selectedClass !== "barbarian" || skill !== "Bash") return 0;
+    return Math.max(1, rank) * BASH_FLAT_DAMAGE_PER_RANK;
+  }
+  /**
+   * A combat skill's Attack Rating bonus: the book's per-rank table plus the
+   * listed synergies. Melee swings roll it into hit chance; everywhere it
+   * reads as critical strike, the way attack rating works here.
+   */
+  private barbarianSkillAttackPercent(skill: string, rank: number): number {
+    if (this.selectedClass !== "barbarian") return 0;
+    const steps = Math.max(0, rank - 1);
+    const synergy = (name: string): number => Math.max(0, this.skillLevels[name] ?? 0);
+    switch (skill) {
+      case "Bash":
+        return BASH_ATTACK_BASE_PERCENT + steps * BASH_ATTACK_PER_RANK_PERCENT
+          + (synergy("Stun") + synergy("Concentrate")) * BASH_AR_SYNERGY_PER_RANK * 100;
+      case "Double Swing":
+        return DOUBLE_SWING_ATTACK_BASE_PERCENT + steps * DOUBLE_SWING_ATTACK_PER_RANK_PERCENT;
+      case "Double Throw":
+        return DOUBLE_THROW_ATTACK_BASE_PERCENT + steps * DOUBLE_THROW_ATTACK_PER_RANK_PERCENT;
+      case "Stun":
+        return STUN_ATTACK_BASE_PERCENT + steps * STUN_ATTACK_PER_RANK_PERCENT
+          + synergy("Concentrate") * STUN_CONCENTRATE_AR_SYNERGY * 100;
+      case "Leap Attack":
+        return LEAP_ATTACK_ATTACK_BASE_PERCENT + steps * LEAP_ATTACK_ATTACK_PER_RANK_PERCENT;
+      case "Concentrate":
+        return CONCENTRATE_ATTACK_BASE_PERCENT + steps * CONCENTRATE_ATTACK_PER_RANK_PERCENT;
+      case "Frenzy":
+        return FRENZY_ATTACK_BASE_PERCENT + steps * FRENZY_ATTACK_PER_RANK;
+      case "Whirlwind":
+        return WHIRLWIND_ATTACK_BASE_PERCENT + steps * WHIRLWIND_ATTACK_PER_RANK_PERCENT;
+      case "Berserk":
+        return BERSERK_ATTACK_BASE_PERCENT + steps * BERSERK_ATTACK_PER_RANK_PERCENT;
+      default:
+        return 0;
+    }
   }
 get concentrateDefensePercent(): number {
     return this.concentrateDefenseRemaining > 0
@@ -34160,27 +34536,36 @@ get frenzyDurationSeconds(): number {
       + Math.max(0, this.skillLevels["Increased Stamina"] ?? 0) * FRENZY_STAMINA_SECONDS_PER_RANK;
   }
 get frenzyMaxStacks(): number {
-    return 1 + Math.floor(Math.max(0, this.warcryRank("Frenzy") - 1) / 2);
+    // Two charges from rank 1: the book's ranges run from the base to the
+    // rank's top, so every rank can show both ends of its range.
+    return 2 + Math.floor(Math.max(0, this.warcryRank("Frenzy") - 1) / 2);
+  }
+  /** A charge's share of the climb from the base to this rank's top. */
+  private frenzyChargeShare(): number {
+    if (this.frenzyMaxStacks <= 1) return 1;
+    return Math.max(0, Math.min(1,
+      (Math.min(this.frenzyStacks, this.frenzyMaxStacks) - 1) / (this.frenzyMaxStacks - 1)));
   }
   private addFrenzyCharge(): void {
     this.frenzyStacks = Math.min(this.frenzyMaxStacks, this.frenzyStacks + 1);
     this.frenzyRemaining = this.frenzyDurationSeconds;
   }
 get frenzySpeedFraction(): number {
-    return this.frenzyRemaining > 0
-      ? Math.min(FRENZY_MAX_ATTACK_SPEED, this.frenzyStacks * FRENZY_ATTACK_SPEED_PER_STACK)
-      : 0;
+    if (!(this.frenzyRemaining > 0)) return 0;
+    const rank = Math.max(1, this.warcryRank("Frenzy"));
+    const top = FRENZY_ATTACK_SPEED_TOP_BY_RANK[Math.min(FRENZY_ATTACK_SPEED_TOP_BY_RANK.length - 1, rank - 1)] / 100;
+    return FRENZY_ATTACK_SPEED_BASE + (top - FRENZY_ATTACK_SPEED_BASE) * this.frenzyChargeShare();
   }
   get frenzyMoveMultiplier(): number {
-    return this.frenzyRemaining > 0
-      ? 1 + Math.min(FRENZY_MAX_MOVE, this.frenzyStacks * FRENZY_MOVE_PER_STACK)
-      : 1;
+    if (!(this.frenzyRemaining > 0)) return 1;
+    const rank = Math.max(1, this.warcryRank("Frenzy"));
+    const top = FRENZY_MOVE_TOP_BY_RANK[Math.min(FRENZY_MOVE_TOP_BY_RANK.length - 1, rank - 1)] / 100;
+    return 1 + FRENZY_MOVE_BASE + (top - FRENZY_MOVE_BASE) * this.frenzyChargeShare();
   }
 private berserkExposureSeconds(rank: number): number {
-    return Math.max(
-      BERSERK_MIN_EXPOSURE_SECONDS,
-      BERSERK_MAX_EXPOSURE_SECONDS - Math.max(0, rank - 1) * 0.08,
-    );
+    return BERSERK_EXPOSURE_BY_RANK[
+      Math.min(BERSERK_EXPOSURE_BY_RANK.length - 1, Math.max(0, rank - 1))
+    ];
   }
 private updateConvertedMonsters(seconds: number): void {
     for (const enemy of this.enemies) {
@@ -43855,11 +44240,18 @@ const CLASS_SKILL_DESCRIPTIONS: Record<string, string> = {
   Teeth: "Level 1 Necromancer bone shards fan out through enemies.",
   "Frozen Armor": `Passive frost shield: automatically activates when learned and stays active during the run. Adds ${FROZEN_ARMOR_DEFENSE_BY_RANK[0]}% Defense at rank 1 (+${FROZEN_ARMOR_DEFENSE_BY_RANK[1] - FROZEN_ARMOR_DEFENSE_BY_RANK[0]}% a rank) and freezes any monster that strikes you in melee for ${FROZEN_ARMOR_FREEZE_BY_RANK[0]}s at rank 1 (+${(FROZEN_ARMOR_FREEZE_BY_RANK[1] - FROZEN_ARMOR_FREEZE_BY_RANK[0]).toFixed(1)}s a rank), lasting ${FROZEN_ARMOR_DURATION_BY_RANK[0]}s; only one cold armor can be active.`,
   "Teleport": `Cast it to rematerialise instantly, up to ${TELEPORT_RANGE} units away. Your summons land with you, and casting it with no clicked spot escapes the nearest monster.`,
-  "Whirlwind": "Level 30 Barbarian spins through nearby enemies, striking repeatedly.",
+  "Whirlwind": "A fierce spinning attack.",
+  "Double Swing": "A quick double attack that can damage two nearby enemies.",
+  "Double Throw": "Throws two weapons.",
+  Stun: "A successful attack briefly stuns the enemy.",
+  "Leap Attack": "Leaps onto target and attacks while landing.",
+  Concentrate: "An uninterruptible attack that also temporarily improves your defense.",
+  Frenzy: "Every successful hit increases your velocity and attack speed.",
+  Berserk: "A powerful attack that leaves the Barbarian more vulnerable.",
   "Find Potion": "Passive: potion drops are more likely. Each rank adds 10 percentage points to the chest potion chance and 2 points to the monster potion chance, and improves rejuvenation potion drops.",
-  Leap: "Leap toward the next enemy in front of the barbarian. If no enemy is inside the short leap range, the spell is cancelled. The barbarian is invulnerable while airborne; on landing, every enemy in a small radius is stunned.",
+  Leap: "Barbarian jumps and knocks back enemies where he lands.",
   Howl: `A terrifying warcry that deals no damage. Every enemy within ${HOWL_RADIUS} units flees away from the barbarian for ${HOWL_BASE_FEAR_SECONDS} seconds, plus ${HOWL_FEAR_SECONDS_PER_RANK} seconds per additional rank, and cannot attack while afraid.`,
-  Jab: "A rapid melee thrust with a spear or pike.", Bash: "A forceful melee strike that staggers an enemy.", Smite: "Shield bash that knocks enemies back.", Charge: "Run at an enemy with the shield and slam the small area in front on arrival, dealing damage and stunning enemies caught in the bash. Requires a shield.", "Blessed Hammer": "Summon a spinning hammer that spirals outward around the paladin, damaging each enemy it passes once.",   "Fist of the Heavens": "Call down a lightning bolt on the nearest enemy for heavy Lightning damage, then release four Holy Bolts that spread outward and damage only Undead and Demons. Holy Bolt ranks raise the bolts' damage, the strike always hits and ignores obstacles, and the bolts never heal allies.", Sacrifice: "A powerful melee attack that costs a little life.", Zeal: "A rapid flurry of one melee strike per rank, all in quick succession.", Vengeance: "A melee strike that adds fire, cold and lightning damage to the blow, chilled for the table's duration.",
+  Jab: "A rapid melee thrust with a spear or pike.", Bash: "A powerful smashing blow that knocks the target back.", Smite: "Shield bash that knocks enemies back.", Charge: "Run at an enemy with the shield and slam the small area in front on arrival, dealing damage and stunning enemies caught in the bash. Requires a shield.", "Blessed Hammer": "Summon a spinning hammer that spirals outward around the paladin, damaging each enemy it passes once.",   "Fist of the Heavens": "Call down a lightning bolt on the nearest enemy for heavy Lightning damage, then release four Holy Bolts that spread outward and damage only Undead and Demons. Holy Bolt ranks raise the bolts' damage, the strike always hits and ignores obstacles, and the bolts never heal allies.", Sacrifice: "A powerful melee attack that costs a little life.", Zeal: "A rapid flurry of one melee strike per rank, all in quick succession.", Vengeance: "A melee strike that adds fire, cold and lightning damage to the blow, chilled for the table's duration.",
   "Raise Skeleton": "Raise a fallen monster as a melee skeleton warrior.", "Skeletal Mage": "Raise a skeletal mage that hurls cold, fire, lightning, or poison bolts from a distance. Each cast cycles through the elements.",  "Bone Spear": "A piercing spear of bone strikes enemies in a line.", "Corpse Explosion": "Fire a ranged bone missile at the nearest enemy. On impact it explodes, dealing 35% of the target's maximum life to all enemies caught in the blast. More skill ranks increase blast radius only.",
   "Fire Ball": "Hurl an explosive ball of flame.", "Charged Bolt": "Release a spray of lightning bolts.",  "Frost Nova": "A ring of frost bursts outward and chills nearby enemies.",
   "Static Field": `A point-blank lightning burst that removes ${Math.round(STATIC_FIELD_HEALTH_FRACTION * 100)}% of current life from every nearby enemy. More ranks increase the blast radius.`,

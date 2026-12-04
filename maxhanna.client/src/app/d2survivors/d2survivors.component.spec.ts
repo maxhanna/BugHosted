@@ -4524,6 +4524,36 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.campaignWallInSeamGate(gate, farTree)).toBeFalse();
   });
 
+  it("keeps a gate lane's props that stand on open floor", () => {
+    const coop = component as any;
+    const blocked = new Uint8Array(320 * 320);
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: new Image(),
+      collision: { width: 320, height: 320, blocked },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 320, backdropHeight: 320,
+        walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+        spawn: { x: 160, y: 160 },
+        instances: [],
+      },
+    });
+    const gate = { mouth: { x: 40, y: 160 }, inner: { x: 300, y: 160 }, halfWidth: 58 };
+    const prop = { x: 140, y: 150, w: 20, h: 20, sx: 0, sy: 0, order: 0 };
+    expect(coop.campaignWallInSeamGate(gate, prop)).toBeTrue();
+    // Open floor under it: the lane reaches far inward, and the prop never
+    // blocked the way on, so the field keeps it.
+    expect(coop.campaignGateWallHidden("a1-blood-moor", gate, prop)).toBeFalse();
+    // Closed ground under it: the lane clears it with the timber.
+    blocked[160 * 320 + 150] = 1;
+    expect(coop.campaignGateWallHidden("a1-blood-moor", gate, prop)).toBeTrue();
+    // Outside the lane nothing is hidden either way.
+    const far = { x: 250, y: 250, w: 20, h: 20, sx: 0, sy: 0, order: 0 };
+    expect(coop.campaignGateWallHidden("a1-blood-moor", gate, far)).toBeFalse();
+    // No mask to check against: the lane stays clear while collision loads.
+    coop.campaignWorlds.get("a1-blood-moor").collision = undefined;
+    expect(coop.campaignGateWallHidden("a1-blood-moor", gate, prop)).toBeTrue();
+  });
+
   it("meets the next map along a rim edge, not at a corner", () => {
     const coop = component as any;
     const walkable = { x: 160, y: 160, halfWidth: 160, halfHeight: 100 };
@@ -9757,9 +9787,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     component.activateOwnedSkill("Double Swing", enemy);
 
-    // A rank-1 Double Swing adds its 15% and Bash's 10% to the 150 base before
-    // Strength; the opening blow is 70% of that plus the main-hand sword.
-    expect(enemy.hp).toBeCloseTo(1000 - (150 * 1.25 * 0.7 + 6), 5);
+    // A rank-1 Double Swing carries no bonus of its own: only Bash's 10%
+    // lifts the 150 base before Strength; the opening blow is 70% of that
+    // plus the main-hand sword.
+    expect(enemy.hp).toBeCloseTo(1000 - (150 * 1.1 * 0.7 + 6), 5);
     expect((component as any).doubleSwingRemaining).toBe(1);
     expect((component as any).doubleSwingSide).toBe(1);
     expect((component as any).attackAnimationStyle).toBe("swordSlash");
@@ -9768,7 +9799,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     // The second swing lands with the off-hand axe, so both weapons hit and the
     // cast out-damages a single-hand blow.
-    expect(enemy.hp).toBeCloseTo(1000 - (150 * 1.25 * 0.7 + 6) - (150 * 1.25 * 0.7 + 4.5), 5);
+    expect(enemy.hp).toBeCloseTo(1000 - (150 * 1.1 * 0.7 + 6) - (150 * 1.1 * 0.7 + 4.5), 5);
     expect((component as any).doubleSwingRemaining).toBe(0);
     expect((component as any).attackAnimationSide).toBe(1);
     expect(component.floatingTexts).toHaveSize(2);
@@ -9905,8 +9936,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { Leap: 1 };
     const front = { kind: "normal", species: "fallen", spriteFrame: 0, x: 330, y: 250, hp: 100, maxHp: 100, speed: 100, r: 14, dmg: 2 } as any;
     const nearLanding = { ...front, y: 290 };
-    const behind = { ...front, x: 230 };
-    const outside = { ...front, x: 380 };
+    const behind = { ...front, x: 130 };
+    const outside = { ...front, x: 460 };
     component.enemies = [front, nearLanding, behind, outside];
     (component as any).leapDustEffects.length = 0;
 
@@ -10011,6 +10042,62 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies).not.toContain(farPosted);
     expect(component.enemies).toContain(boss);
     expect(component.enemies).toContain(summon);
+  });
+
+  it("stands each way out on floor the hero can walk to, never behind a wall", () => {
+    const coop = component as any;
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Lut Gholein");
+    expect(component.currentArea.name).toBe("Lut Gholein");
+
+    const size = 320;
+    const blocked = new Uint8Array(size * size);
+    // A wall splits the map: the hero arrives on the near half, and the far
+    // half is sealed off behind it.
+    for (let y = 0; y < size; y += 1) {
+      blocked[y * size + 150] = 1;
+      blocked[y * size + 151] = 1;
+    }
+    coop.campaignWorlds.set("a2-lut-gholein", {
+      ground: new Image(),
+      collision: { width: size, height: size, blocked },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+        walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+        spawn: { x: 40, y: 160 },
+        instances: [],
+      },
+    });
+    coop.campaignDoorPoints.delete("a2-lut-gholein");
+    coop.campaignDoorShares.delete("a2-lut-gholein");
+    coop.campaignReachableFloors.delete("a2-lut-gholein");
+
+    const doors = coop.campaignDoorHits() as { x: number; y: number; area: string }[];
+    expect(doors.length).toBe(2);
+    // Two doors never stand on one dot, and neither stands in the wall or in
+    // the half the hero cannot walk to.
+    const spots = new Set(doors.map((door) => `${Math.round(door.x)},${Math.round(door.y)}`));
+    expect(spots.size).withContext("two doors stand on one dot").toBe(2);
+    for (const door of doors) {
+      expect(coop.campaignDoorPlaceClear(door.x, door.y)).withContext(door.area).toBeTrue();
+      expect(coop.campaignReachableAt(door.x, door.y)).withContext(door.area).toBeTrue();
+    }
+    // The sealed half is not a place the hero can walk to at all.
+    expect(coop.campaignReachableAt(230, 160)).toBeFalse();
+  });
+
+  it("stands each way out at its own place on the rim, never on the way on", () => {
+    const coop = component as any;
+    expect(coop.campaignDoorSpread(3)).toEqual([0.5, -0.5, 1.5]);
+    expect(coop.campaignDoorSpread(1)).toEqual([0.5]);
+    // No door stands on the rim's middle, where the act's own way on leaves,
+    // and no two doors stand on the same place.
+    for (let count = 1; count <= 5; count += 1) {
+      const places = coop.campaignDoorSpread(count) as number[];
+      expect(places).toHaveSize(count);
+      expect(places.every((value: number) => value !== 0)).withContext(`${count} doors`).toBeTrue();
+      expect(new Set(places).size).toBe(count);
+    }
   });
 
   it("places Fangskin at the Claw Viper Temple altar", () => {
@@ -11998,10 +12085,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 330, y: 250, hp: 5000, maxHp: 5000, speed: 100, r: 14, dmg: 2, cd: 0 } as any;
     component.enemies = [target];
 
-    // Rank one carries the +200% table, so the landing hits around three times
-    // as hard as the same swing without the skill's multiplier.
+    // Rank one carries the +100% table, so the landing hits around twice as
+    // hard as the same swing without the skill's multiplier.
     const landingDamage = (component as any).skillCastDamage("Leap Attack");
-    expect(landingDamage).toBeGreaterThan(component.basicAttackDamage * 1.5 * 2.5);
+    expect(landingDamage).toBeGreaterThan(component.basicAttackDamage * 1.5 * 2);
 
     component.activateOwnedSkill("Leap Attack", target);
     expect((component as any).playerLeapRemaining).toBeGreaterThan(0);
@@ -12039,7 +12126,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).playerLeapRemaining).toBe(0);
     expect(component.skillCastCooldowns["Leap"] ?? 0).toBe(0);
     expect((component as any).getSkillRankStats("Leap", "movement", 1)).toContain("Leap range: 112 units");
-    expect((component as any).getSkillRankStats("Leap", "movement", 1)).toContain("Landing stun: 1.2s in a 52-unit radius");
+    expect((component as any).getSkillRankStats("Leap", "movement", 1)).toContain("Landing stun: 1.2s in a 4.6-yard radius");
   });
 
   it("fears nearby enemies away from the barbarian for a rank-scaled duration", () => {
@@ -12307,27 +12394,79 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       "Leap Attack": 2, Leap: 3, Concentrate: 2, "Battle Orders": 1,
       Frenzy: 2, Taunt: 1, Howl: 2, Whirlwind: 1, Berserk: 2,
     };
+    const coop = component as any;
 
-    // Double Swing: +15% +5%/rank, plus Bash's +10%/rank.
-    expect((component as any).barbarianCombatDamageMultiplier("Double Swing", 5)).toBeCloseTo(1.55);
-    // Double Throw: +16% +8%/rank, plus Double Swing's +8%/rank (five ranks).
-    expect((component as any).barbarianCombatDamageMultiplier("Double Throw", 3)).toBeCloseTo(1.72);
-    // Stun: +15% +5%/rank, plus Bash's +8%/rank.
-    expect((component as any).barbarianCombatDamageMultiplier("Stun", 3)).toBeCloseTo(1.41);
-    // Leap Attack: +200% +30%/rank, plus Leap's +10%/rank.
-    expect((component as any).barbarianCombatDamageMultiplier("Leap Attack", 2)).toBeCloseTo(3.6);
+    // Bash: +50% +5%/rank, +1 flat a rank, no damage synergies.
+    expect(coop.barbarianCombatDamageMultiplier("Bash", 1)).toBeCloseTo(1.5);
+    expect(coop.barbarianCombatDamageMultiplier("Bash", 20)).toBeCloseTo(2.45);
+    expect(coop.barbarianCombatFlatDamage("Bash", 7)).toBe(7);
+    expect(coop.barbarianCombatFlatDamage("Stun", 7)).toBe(0);
+    // Double Swing carries no bonus of its own, only Bash's +10%/rank.
+    expect(coop.barbarianCombatDamageMultiplier("Double Swing", 5)).toBeCloseTo(1.2);
+    // Double Throw carries no bonus of its own, only Double Swing's +8%/rank.
+    expect(coop.barbarianCombatDamageMultiplier("Double Throw", 3)).toBeCloseTo(1.4);
+    // Stun carries no bonus of its own, only Bash's +8%/rank.
+    expect(coop.barbarianCombatDamageMultiplier("Stun", 3)).toBeCloseTo(1.16);
+    // Leap Attack: +100% +30%/rank, plus Leap's +10%/rank.
+    expect(coop.barbarianCombatDamageMultiplier("Leap Attack", 2)).toBeCloseTo(2.6);
     // Concentrate: +70% +5%/rank, Bash +5%, Battle Orders +10%.
-    expect((component as any).barbarianCombatDamageMultiplier("Concentrate", 2)).toBeCloseTo(1.95);
-    // Frenzy: +90% +5%/rank, Double Swing +8% a rank (none here), Taunt +8%.
-    expect((component as any).barbarianCombatDamageMultiplier("Frenzy", 2)).toBeCloseTo(2.43);
+    expect(coop.barbarianCombatDamageMultiplier("Concentrate", 2)).toBeCloseTo(1.95);
+    // Frenzy: +90% +5%/rank, Double Swing +8% a rank, Taunt +8%.
+    expect(coop.barbarianCombatDamageMultiplier("Frenzy", 2)).toBeCloseTo(2.43);
     // Whirlwind starts at -50% and gains 8% a rank.
-    expect((component as any).barbarianCombatDamageMultiplier("Whirlwind", 1)).toBeCloseTo(0.5);
-    expect((component as any).barbarianCombatDamageMultiplier("Whirlwind", 8)).toBeCloseTo(1.06);
+    expect(coop.barbarianCombatDamageMultiplier("Whirlwind", 1)).toBeCloseTo(0.5);
+    expect(coop.barbarianCombatDamageMultiplier("Whirlwind", 8)).toBeCloseTo(1.06);
     // Berserk: +150% +15%/rank, Howl and Battle Orders +10% a rank each.
-    expect((component as any).barbarianCombatDamageMultiplier("Berserk", 2)).toBeCloseTo(2.95);
+    expect(coop.barbarianCombatDamageMultiplier("Berserk", 2)).toBeCloseTo(2.95);
 
-    // 1.2s at rank 1, +0.2s a rank, +5% a rank of War Cry.
-    expect((component as any).stunSecondsForRank(3)).toBeCloseTo(1.92);
+    // The book's Attack Rating tables, with the listed synergies.
+    expect(coop.barbarianSkillAttackPercent("Bash", 1)).toBe(45);
+    // Rank 20: 20 + 19 * 5, plus five Stun/Concentrate ranks at +5% each.
+    expect(coop.barbarianSkillAttackPercent("Bash", 20)).toBe(140);
+    expect(coop.barbarianSkillAttackPercent("Double Swing", 6)).toBe(40);
+    expect(coop.barbarianSkillAttackPercent("Double Throw", 12)).toBe(130);
+    expect(coop.barbarianSkillAttackPercent("Stun", 12)).toBe(80);
+    expect(coop.barbarianSkillAttackPercent("Leap Attack", 1)).toBe(50);
+    expect(coop.barbarianSkillAttackPercent("Leap Attack", 20)).toBe(335);
+    expect(coop.barbarianSkillAttackPercent("Concentrate", 1)).toBe(60);
+    expect(coop.barbarianSkillAttackPercent("Concentrate", 20)).toBe(250);
+    expect(coop.barbarianSkillAttackPercent("Frenzy", 1)).toBe(100);
+    expect(coop.barbarianSkillAttackPercent("Frenzy", 20)).toBe(233);
+    expect(coop.barbarianSkillAttackPercent("Whirlwind", 1)).toBe(0);
+    expect(coop.barbarianSkillAttackPercent("Whirlwind", 8)).toBe(35);
+    expect(coop.barbarianSkillAttackPercent("Berserk", 1)).toBe(100);
+    expect(coop.barbarianSkillAttackPercent("Berserk", 20)).toBe(385);
+
+    // The book's Stun duration table, lengthened 5% a rank of War Cry.
+    component.skillLevels = { "War Cry": 4 };
+    expect(coop.stunSecondsForRank(3)).toBeCloseTo(1.92);
+    component.skillLevels = {};
+    expect(coop.stunSecondsForRank(1)).toBeCloseTo(1.2);
+    expect(coop.stunSecondsForRank(17)).toBeCloseTo(4.2);
+    expect(coop.stunSecondsForRank(20)).toBeCloseTo(4.5);
+
+    // The book's mana prices: Double Swing falls to free at rank 9,
+    // Whirlwind climbs half a point a rank.
+    expect(component.skillManaCost("Double Swing", 1)).toBeCloseTo(1.0);
+    expect(component.skillManaCost("Double Swing", 9)).toBeCloseTo(0);
+    expect(component.skillManaCost("Double Swing", 20)).toBeCloseTo(-1.3);
+    expect(component.skillManaCost("Whirlwind", 1)).toBeCloseTo(12.5);
+    expect(component.skillManaCost("Whirlwind", 20)).toBeCloseTo(22);
+    expect(component.skillManaCost("Bash", 1)).toBe(2);
+    expect(component.skillManaCost("Leap", 1)).toBe(2);
+    expect(component.skillManaCost("Stun", 1)).toBe(2);
+    expect(component.skillManaCost("Double Throw", 1)).toBe(2);
+    expect(component.skillManaCost("Leap Attack", 1)).toBe(9);
+    expect(component.skillManaCost("Concentrate", 1)).toBe(2);
+    expect(component.skillManaCost("Frenzy", 1)).toBe(3);
+    expect(component.skillManaCost("Berserk", 1)).toBe(4);
+
+    // Leap's landing radius and Berserk's exposure come straight off the tables.
+    expect(coop.leapStunRadiusForRank(1)).toBeCloseTo(92);
+    expect(coop.leapStunRadiusForRank(20)).toBeCloseTo(332);
+    expect(coop.berserkExposureSeconds(1)).toBeCloseTo(2.7);
+    expect(coop.berserkExposureSeconds(10)).toBeCloseTo(1.6);
+    expect(coop.berserkExposureSeconds(20)).toBeCloseTo(1.3);
   });
 
   it("builds Frenzy charges that quicken the barbarian and then fall away", () => {
@@ -12337,18 +12476,94 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).frenzyStacks = 0;
     (component as any).frenzyRemaining = 0;
 
-    expect((component as any).frenzyMaxStacks).toBe(3);
+    expect((component as any).frenzyMaxStacks).toBe(4);
     expect((component as any).frenzyDurationSeconds).toBeCloseTo(6.8);
 
     const baseAttackSpeed = component.playerAttackSpeedMultiplier;
-    for (let hit = 0; hit < 5; hit += 1) (component as any).addFrenzyCharge();
-    expect((component as any).frenzyStacks).toBe(3);
-    expect(component.playerAttackSpeedMultiplier).toBeCloseTo(baseAttackSpeed + 0.21);
-    expect((component as any).frenzyMoveMultiplier).toBeCloseTo(1.3);
+    for (let hit = 0; hit < 6; hit += 1) (component as any).addFrenzyCharge();
+    expect((component as any).frenzyStacks).toBe(4);
+    // A full set of charges reaches the rank's top: +25% attack speed, +110% movement.
+    expect(component.playerAttackSpeedMultiplier).toBeCloseTo(baseAttackSpeed + 0.25);
+    expect((component as any).frenzyMoveMultiplier).toBeCloseTo(2.1);
+    // A single charge sits at the base: +7% attack speed, +47% movement.
+    (component as any).frenzyStacks = 1;
+    expect((component as any).frenzySpeedFraction).toBeCloseTo(0.07);
+    expect((component as any).frenzyMoveMultiplier).toBeCloseTo(1.47);
 
     (component as any).updateBarbarianCombatState(7);
     expect((component as any).frenzyStacks).toBe(0);
     expect(component.playerAttackSpeedMultiplier).toBeCloseTo(baseAttackSpeed);
+  });
+
+  it("prints the combat guidebook's own words for every combat skill", () => {
+    expect(component.getSkillDescription("Bash")).toContain("knocks the target back");
+    expect(component.getSkillDescription("Double Swing")).toContain("two nearby enemies");
+    expect(component.getSkillDescription("Leap")).toContain("knocks back enemies where he lands");
+    expect(component.getSkillDescription("Double Throw")).toContain("Throws two weapons");
+    expect(component.getSkillDescription("Stun")).toContain("briefly stuns the enemy");
+    expect(component.getSkillDescription("Leap Attack")).toContain("Leaps onto target");
+    expect(component.getSkillDescription("Concentrate")).toContain("uninterruptible attack");
+    expect(component.getSkillDescription("Frenzy")).toContain("increases your velocity");
+    expect(component.getSkillDescription("Whirlwind")).toContain("fierce spinning attack");
+    expect(component.getSkillDescription("Berserk")).toContain("leaves the Barbarian more vulnerable");
+  });
+
+  it("rolls a combat skill's Attack Rating into the hit and the crit", () => {
+    component.selectedClass = "barbarian";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { Bash: 1 };
+    const enemy = { kind: "normal", species: "fallen", spriteFrame: 0, x: 262, y: 250, hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [enemy];
+    const coop = component as any;
+    coop.accuracyRoll = () => 0;
+    coop.blockRoll = () => 100;
+    const chanceSpy = spyOn(coop, "chanceToHitPercent").and.callThrough();
+    const critSpy = spyOn(coop, "rollMasteryCritical").and.callThrough();
+
+    const dealt = coop.dealMeleeDamage(enemy, 10, false, 100);
+
+    expect(dealt).toBeGreaterThan(0);
+    expect(enemy.hp).toBeLessThan(500);
+    // +100% Attack Rating doubles the rating in the hit roll ...
+    const [rating] = chanceSpy.calls.mostRecent().args;
+    expect(rating).toBeCloseTo(coop.inventoryAttackRating * 2);
+    // ... and reads as +5% critical strike.
+    expect(critSpy).toHaveBeenCalledWith(enemy, 5);
+  });
+
+  it("knocks Bash targets back and spins Whirlwind cuts with Attack Rating", () => {
+    component.selectedClass = "barbarian";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { Bash: 1, Whirlwind: 8 };
+    const coop = component as any;
+    coop.accuracyRoll = () => 0;
+    coop.blockRoll = () => 100;
+
+    const bashed = { kind: "normal", species: "fallen", spriteFrame: 0, x: 262, y: 250, hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 2 } as any;
+    coop.knockEnemyBack(bashed, 64);
+    expect(bashed.x).toBeCloseTo(326);
+    expect(bashed.y).toBe(250);
+    expect(bashed.knockbackRemaining).toBeGreaterThan(0);
+
+    // A connected cut stages damage; a whiffed one passes through. Cuts stage
+    // into pending damage for the NextDelay grouping, so the spec reads the
+    // staged hit instead of the monster's health bar.
+    const spun = { kind: "normal", species: "fallen", spriteFrame: 0, x: 260, y: 250, hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [spun];
+    coop.whirlwindDashDamage = 40;
+    coop.whirlwindDashColor = "#fff";
+    coop.whirlwindDashHits = new Set();
+    coop.whirlwindCutOnce();
+    const staged = (coop.pendingDamage.get(spun)?.damage ?? 0) as number;
+    expect(staged).toBeGreaterThan(0);
+    coop.whirlwindDashHits = new Set();
+    coop.accuracyRoll = () => 100;
+    coop.whirlwindCutOnce();
+    expect((coop.pendingDamage.get(spun)?.damage ?? 0) as number).toBe(staged);
   });
 
   it("hangs the Berserk sigil above the head for as long as the Defense is gone", () => {
@@ -13662,7 +13877,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).whirlwindHoldCooldown = 0;
     (component as any).updateHeldAttackCommand();
     expect((component as any).whirlwindDashTarget).toEqual({ x: 700, y: 250 });
-    expect(component.playerMana).toBe(12);
+    // The guidebook bills Whirlwind 12.5 at rank one.
+    expect(component.playerMana).toBe(11.5);
 
     component.playerMana = 0;
     (component as any).whirlwindHoldCooldown = 0;
@@ -23803,7 +24019,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.skillManaCost("Strafe")).toBe(12);
 
     component.selectedClass = "barbarian";
-    expect(component.skillManaCost("Whirlwind")).toBe(12);
+    expect(component.skillManaCost("Whirlwind")).toBeCloseTo(12.5);
 
     component.selectedClass = "necromancer";
     expect(component.skillManaCost("Raise Skeleton")).toBe(9);
