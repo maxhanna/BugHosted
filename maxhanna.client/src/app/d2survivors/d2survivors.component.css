@@ -1091,6 +1091,13 @@
   background-size: 128px 128px;
   animation: none;
 }
+/* A raised Scroll of Identify is carried on the cursor itself, so the next
+   click reads as the scroll being spent on that item. */
+.d2s-d2-cursor[data-quest-tool="identify"] > span {
+  background: url('../../assets/d2survivors/items/d2/invrsc.png') 50% 50% / auto 96px no-repeat;
+  animation: none;
+  filter: drop-shadow(0 2px 3px #000) drop-shadow(0 0 6px #4a86c8aa);
+}
 .d2s-d2-cursor[data-quest-tool]::after {
   position: absolute;
   left: 52px;
@@ -1106,6 +1113,7 @@
 }
 .d2s-d2-cursor[data-quest-tool="imbue"]::after { content: "IMBUE"; border-color: #b08a55; color: #ffe6b8; }
 .d2s-d2-cursor[data-quest-tool="socket"]::after { content: "SOCKET"; border-color: #8f9aa8; color: #dbe6f2; }
+.d2s-d2-cursor[data-quest-tool="identify"]::after { content: "IDENTIFY"; border-color: #7ba6cc; color: #d8ecff; }
 @keyframes d2s-cursor-idle {
   from { background-position: 0 0; }
   to { background-position: -2070px 0; }

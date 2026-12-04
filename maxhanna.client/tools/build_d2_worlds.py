@@ -207,6 +207,12 @@ class WorldSpec:
     #: Moor - and they are what makes one area read as itself instead of as
     #: another square of the same wilderness.
     overlays: tuple[tuple[str, int, int], ...] = ()
+    #: Presets laid on the grid at an exact cell offset (not a chunk step).  A
+    #: level's edge strips are sized in cells by ``LvlPrest`` (the town's east
+    #: transition is 8x40 beside a 56x40 town), and the DS1s themselves carry one
+    #: more row and column than that, so they overlap the level by one cell.  They
+    #: have to be stamped at the level's own figure, not at a chunk step.
+    attachments: tuple[tuple[str, int, int], ...] = ()
     #: Grid step between chunks, when it is smaller than the chunk itself.  A
     #: preset's ``LvlPrest`` ``SizeX``/``SizeY`` is that step and is one cell
     #: short of the DS1, so neighbouring rooms share their boundary cells and the
@@ -264,7 +270,7 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # hero can walk on instead of stopping at the map's rim.
     WorldSpec("Rogue Encampment", "a1-rogue-encampment", 1,
               ("global/tiles/act1/town/towne1.ds1",), 1, 1, stream=(0, 32, 68),
-              overlays=(("global/tiles/act1/town/townetrans.ds1", 1, 0),)),
+              attachments=(("global/tiles/act1/town/townetrans.ds1", 56, 0),)),
     # Blood Moor is the open ground outside the camp: mostly open wilderness
     # chunks with trails, a pond, boulder fields, ruined walls, the fallen camp
     # and lone trees on its rim.  No deep forest - that starts past the Cold
@@ -816,6 +822,13 @@ def assemble(spec: WorldSpec, source: Path,
                              f"column {column} row {row}")
         grid.append((scene, offset_x, offset_y, True))
 
+    for relative, cell_x, cell_y in spec.attachments:
+        scene = load_chunk_tiles(source, relative, catalogue, origins)
+        if cell_x < 0 or cell_y < 0:
+            raise SystemExit(f"{relative} sits off the grid in {spec.area} at "
+                             f"cell {cell_x},{cell_y}")
+        grid.append((scene, cell_x, cell_y, True))
+
     width = max(offset_x + scene.width for scene, offset_x, _, _ in grid)
     height = max(offset_y + scene.height for scene, _, offset_y, _ in grid)
 
@@ -939,58 +952,27 @@ def stream_water_cells(scene: tristram.Scene,
     The game draws its water as a flat sheet over the bed the preset paints, so
     painting exactly the bed cells gives the stream the shape the level author
     gave it - no guessing at dark pixels, no speckles where the bed shows
-    through.
-
-    The bridge is the preset's own floor too, and its parapets stand in the
-    stream: the bed under them is painted so the water runs under the arch
-    instead of stopping short of it, while the lanes between the parapets stay
-    dry stone to walk on.
+    through.  The bridge, its parapets and the rocks in the shallows are their
+    own tiles in their own cells, so they stay dry and are drawn over the water
+    by the wall pass as the preset places them.
     """
-    width = scene.width
-    bed_tilesets = set(STREAM_BED_TILESETS)
-    bridge_tileset = "bridge.dt1"
-    bed: set[int] = set()
-    dark: set[int] = set()
-    bridge_floor: set[int] = set()
-    bridge_walls: set[int] = set()
     wet: dict[tuple[int, int, int], bool] = {}
+    cells: set[int] = set()
     for layer in scene.layers:
-        if layer.kind == "wall" and not layer.orientations:
-            continue
-        if layer.kind not in ("floor", "wall"):
+        if layer.kind != "floor":
             continue
         for index, cell in enumerate(layer.cells):
             if cell & 0x80000000 or cell & 0xFF == 0:
                 continue
-            orientation = layer.orientations[index] & 0xFF if layer.kind == "wall" else 0
-            key = tristram.cell_key(cell, orientation)
-            origin = origins.get(key, "")
-            if layer.kind == "floor" and origin in bed_tilesets:
-                bed.add(index)
-                if key not in wet:
-                    tile = catalogue.get(key)
-                    wet[key] = bool(tile) and tile_mean_luma(tile, palette) < STREAM_BED_CUT
-                if wet[key]:
-                    dark.add(index)
-            elif layer.kind == "floor" and origin == bridge_tileset:
-                bridge_floor.add(index)
-            elif layer.kind == "wall" and origin == bridge_tileset:
-                bridge_walls.add(index)
-
-    # The parapets stand in the water, so the bed under them is painted too.
-    # The lanes between the parapets and the bank the bridge meets stay dry.
-    river_columns: dict[int, list[int]] = {}
-    for index in bed:
-        column, row = index % width, index // width
-        river_columns.setdefault(column, []).append(row)
-    under_parapets = set()
-    for index in bridge_floor & bridge_walls:
-        column, row = index % width, index // width
-        rows = river_columns.get(column, ())
-        if any(other < row for other in rows) and any(other > row for other in rows):
-            under_parapets.add(index)
-
-    return sorted(dark | under_parapets)
+            key = tristram.cell_key(cell, 0)
+            if origins.get(key, "") not in STREAM_BED_TILESETS:
+                continue
+            if key not in wet:
+                tile = catalogue.get(key)
+                wet[key] = bool(tile) and tile_mean_luma(tile, palette) < STREAM_BED_CUT
+            if wet[key]:
+                cells.add(index)
+    return sorted(cells)
 
 
 def paint_stream(image: Image.Image, colour: tuple[int, int, int],

@@ -1934,6 +1934,15 @@ const CHEST_OPEN_LIFE_SECONDS = 1.2;
 const CHEST_OPENING_FRAME_SECONDS = 0.075;
 const CHEST_KICK_CONTACT_SECONDS = 0.3;
 const CHEST_FRAME_KEYS = ["chestClosed", "chestOpening1", "chestOpening2", "chestOpen"] as const;
+/** Chests the level itself scatters across its floor, not dropped by a kill. */
+const AREA_CHEST_MIN = 3;
+const AREA_CHEST_MAX = 6;
+/** The hero's own landing stays clear of crates, and no two pile up together. */
+const AREA_CHEST_HERO_CLEARANCE = 220;
+const AREA_CHEST_SPACING = 140;
+/** Some are locked: the lid takes a Key out of the hero's pack to turn. */
+const CHEST_LOCKED_CHANCE = 0.4;
+const CHEST_LOCK_HINT_SECONDS = 2.5;
 const LOOT_ART_CACHE_VERSION = 2;
 const PORTAL_ART_CACHE_VERSION = 2;
 const SOCKETED_BASE_CHANCE = 0.35;
@@ -1979,6 +1988,15 @@ const TOWN_PORTAL_SCROLL_ART_KEY = "scroll of town portal";
 /** The tome of town portals: twenty scrolls, the blue book from the original. */
 const TOWN_PORTAL_TOME_NAME = "Tome of Town Portal";
 const TOWN_PORTAL_SCROLL_NAME = "Scroll of Town Portal";
+/** The scroll that names a find; raised by a right click, it waits for a target. */
+const IDENTIFY_SCROLL_NAME = "Scroll of Identify";
+/**
+ * Magic, rare, set and unique finds come off the floor unidentified: their
+ * name, stats and affixes stay hidden until a Scroll of Identify names them.
+ */
+function itemNeedsIdentification(item: { rarity: D2InventoryItem["rarity"] }): boolean {
+  return item.rarity === "magic" || item.rarity === "rare" || item.rarity === "set" || item.rarity === "unique";
+}
 const TOWN_PORTAL_TOME_CAP = 20;
 /** The most arrows or bolts one pack in the off hand can hold. */
 const QUIVER_CAP = 350;
@@ -4545,6 +4563,7 @@ mobileSkillButtonsEnabled = typeof window !== "undefined"
     shop: { x: 10, y: 10 },
     "quest-imbue": { x: 10, y: 10 },
     "quest-socket": { x: 10, y: 10 },
+    "quest-identify": { x: 10, y: 10 },
     rotate: { x: 14, y: 18 },
   } as const;
   private menuHeroRenderer?: THREE.WebGLRenderer;
@@ -6426,6 +6445,7 @@ private enterActWaypoint(act: number): void {
     this.campaignBossKills = 0;
     this.enemies = [];
     this.chests = [];
+    this.chestAreaKey = "";
     this.attackProjectiles = [];
     this.pendingDamage.clear();
     this.pendingDamageTimer = 0;
@@ -8624,6 +8644,7 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.chests = [];
+    this.chestAreaKey = "";
     this.lastAttackedTarget = null;
     this.lastAttacker = null;
     this.actTime = 0;
@@ -10316,6 +10337,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
           bob: numberValue(chest["bob"], 0, 0, 1_000_000),
           open: chest["open"] === true,
           life: numberValue(chest["life"], 30, 0, 3600),
+          ...(chest["locked"] === true ? { locked: true } : {}),
         }))
       : [];
     this.potionDrops = Array.isArray(saved.potionDrops)
@@ -11171,6 +11193,7 @@ private async warmMenuTheme(): Promise<void> {
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.chests = [];
+    this.chestAreaKey = "";
     this.spawnAcc = 0;
     this.lightActTownWaypoint();
     this.resetAreaGarrison();
@@ -12637,6 +12660,8 @@ private lastNotEnoughManaAt = Number.NEGATIVE_INFINITY;
   enemies: Enemy[] = [];
 maggotEggs: MaggotEgg[] = [];
   chests: Chest[] = [];
+  /** The area whose floor already got its crates, so a frame loop cannot pile them up. */
+  private chestAreaKey = "";
   potionDrops: PotionDrop[] = [];
   // A Scroll of Town Portal found on the floor: right-clicking it raises a blue
   // portal where the hero stands, and that portal walks them to the act's town.
@@ -13037,8 +13062,15 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
   }
 questRewardMode: "imbue" | "socket" | null = null;
   questRewardConfirm: { mode: "imbue" | "socket"; item: D2InventoryItem } | null = null;
-armQuestReward(mode: "imbue" | "socket"): void {
+  /** The carried Scroll of Identify raised for the next item clicked, by id. */
+  identifyScrollId: string | null = null;
+  get identifyScrollArmed(): boolean {
+    return this.identifyScrollId !== null;
+  }
+  armQuestReward(mode: "imbue" | "socket"): void {
     this.questRewardMode = this.questRewardMode === mode ? null : mode;
+    this.identifyScrollId = null;
+
     this.questRewardConfirm = null;
     this.shopMessage = this.questRewardMode
       ? `${mode === "imbue" ? "Charsi's hammer" : "Larzuk's drill"} is ready. Click the item it should work on.`
@@ -14449,7 +14481,7 @@ private groundPickupAt(
     for (const drop of this.itemDrops) {
       const point = this.projectArenaPoint(drop.x, drop.y);
       const image = this.itemDropImage(drop.item);
-      candidates.push({ width: (image.naturalWidth || 14) * this.worldZoom, height: (image.naturalHeight || 14) * this.worldZoom, x: point.x, y: point.y, radius: this.groundPickupRadius(30), text: drop.item.name, source: drop });
+      candidates.push({ width: (image.naturalWidth || 14) * this.worldZoom, height: (image.naturalHeight || 14) * this.worldZoom, x: point.x, y: point.y, radius: this.groundPickupRadius(30), text: this.itemDisplayName(drop.item), source: drop });
     }
     let closest: (typeof candidates)[number] | null = null;
     let closestDistance = Number.POSITIVE_INFINITY;
@@ -14681,6 +14713,56 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
   private isLooseTownPortalScroll(item: D2InventoryItem): boolean {
     if (item.potion) return false;
     return `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase() === TOWN_PORTAL_SCROLL_NAME.toLowerCase();
+  }
+  /** A loose Scroll of Identify: a single scroll, never a tome. */
+  isIdentifyScroll(item: D2InventoryItem | null): boolean {
+    if (!item || item.potion) return false;
+    return `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase() === IDENTIFY_SCROLL_NAME.toLowerCase();
+  }
+  /**
+   * Right-clicking the scroll raises it into the hand: the next item clicked is
+   * the one it names, and the scroll is spent doing it. A second right click
+   * puts it away again.
+   */
+  armIdentifyScroll(item: D2InventoryItem): void {
+    this.identifyScrollId = this.identifyScrollId === item.id ? null : item.id;
+    this.questRewardMode = null;
+    this.questRewardConfirm = null;
+    this.closeItemPreview();
+    this.inventoryStatus = this.identifyScrollId
+      ? "Scroll of Identify raised — click the item it should name."
+      : "The Scroll of Identify is put away.";
+  }
+  /** The raised scroll is spent on the next item clicked, if it still hides its secrets. */
+  private identifyScrollTarget(slotIndex: number, item: D2InventoryItem | null): void {
+    const scrollIndex = this.inventory.findIndex((carried) => carried?.id === this.identifyScrollId);
+    if (scrollIndex < 0) {
+      this.identifyScrollId = null;
+      return;
+    }
+    if (!item || item.id === this.identifyScrollId) {
+      this.identifyScrollId = null;
+      this.inventoryStatus = "The Scroll of Identify is put away.";
+      return;
+    }
+    if (item.identified !== false || !itemNeedsIdentification(item)) {
+      this.inventoryStatus = `${this.itemDisplayName(item)} needs no identification.`;
+      return;
+    }
+    this.inventory[scrollIndex] = null;
+    item.identified = true;
+    this.identifyScrollId = null;
+    this.rebuildInventoryGrid();
+    this.inventoryStatus = `Identified: ${item.name}`;
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: "IDENTIFIED", color: "#8fd3ff", life: 1.6 });
+    this.persistRunProgress(true);
+    this.draw();
+  }
+  /** An unidentified find shows only its base type, never the name it will carry. */
+  itemDisplayName(item: D2InventoryItem): string {
+    if (item.identified !== false) return item.name;
+    const base = (item.baseName ?? "").trim();
+    return `Unidentified ${base || this.itemTypeLabel(item) || "Item"}`;
   }
   private consumeTownPortalScroll(): boolean {
     const loose = this.inventory.findIndex((item) => !!item && this.isLooseTownPortalScroll(item));
@@ -15319,6 +15401,7 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.chests = [];
+    this.chestAreaKey = "";
     this.lastAttackedTarget = null;
     this.lastAttacker = null;
     this.announceZoneEntry();
@@ -15427,7 +15510,9 @@ get altLootLabels(): AltLootLabel[] {
     }
     for (const drop of this.itemDrops) {
       const image = this.itemDropImage(drop.item);
-      add(drop, image.naturalHeight || 14, drop.item.name, drop.item.rarity);
+      // An unidentified find keeps the white of an unknown, not its rarity's colour.
+      add(drop, image.naturalHeight || 14, this.itemDisplayName(drop.item),
+        drop.item.identified === false ? undefined : drop.item.rarity);
     }
     labels.length = placed;
     return labels;
@@ -16374,9 +16459,12 @@ private d2CursorPointerMoveHandler?: (event: PointerEvent) => void;
     const target = event.target as Element | null;
     const overShop = !!target?.closest?.(".d2s-gheeds-shop");
     const shopTool = overShop && !this.questRewardConfirm ? this.questRewardMode : null;
-    const mode: "default" | "shop" | "rotate" | "quest-imbue" | "quest-socket" = this.previewDragging || this.menuHeroDragging
+    // A raised Scroll of Identify wears its scroll cursor everywhere, not only
+    // over the vendor's shelf.
+    const tool = shopTool ?? (this.identifyScrollId && !this.questRewardConfirm ? "identify" : null);
+    const mode: "default" | "shop" | "rotate" | "quest-imbue" | "quest-socket" | "quest-identify" = this.previewDragging || this.menuHeroDragging
       ? "rotate"
-      : shopTool ? `quest-${shopTool}` : overShop ? "shop" : "default";
+      : tool ? `quest-${tool}` : overShop ? "shop" : "default";
     if (cursor.dataset["mode"] !== mode) cursor.dataset["mode"] = mode;
     const hotspot = this.d2CursorHotspots[mode] ?? this.d2CursorHotspots.shop;
     const x = event.clientX - hotspot.x * this.d2CursorScale;
@@ -26293,6 +26381,7 @@ private startActiveCharacter(): void {
     this.lastAttacker = null;
     if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
     this.chests = [];
+    this.chestAreaKey = "";
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.goldDrops = [];
@@ -31624,6 +31713,16 @@ private updateBaalEffigyLinks(): void {
           chest.kickRemaining = Math.max(0, chest.kickRemaining - dt / 1000);
           if (chest.kickRemaining <= 0) this.openChest(chest);
         } else if (!chestKickInProgress && Math.hypot(this.playerX - chest.x, this.playerY - chest.y) < 42) {
+          if (chest.locked) {
+            // A locked lid spends a key from the pack; without one it stays
+            // shut and the hero is told why.
+            if (!this.spendChestKey()) {
+              this.hintLockedChest(chest);
+              continue;
+            }
+            chest.locked = false;
+            this.floatingTexts.push({ x: chest.x, y: chest.y - 30, text: "THE KEY TURNS", color: "#ffd27a", life: 1.4 });
+          }
           this.startChestKick(chest);
           chestKickInProgress = true;
         }
@@ -38149,6 +38248,10 @@ shopOfferStatText(item: D2InventoryItem): string {
     if (!item) {
       return [];
     }
+    // An unidentified find keeps its secrets: no damage, affixes or set pieces.
+    if (item.identified === false) {
+      return ["Unidentified — right-click a Scroll of Identify, then click this item"];
+    }
     const lines: string[] = [];
     if (item.stats) {
       const stats = item.stats;
@@ -38851,6 +38954,10 @@ private refuseEquip(reason: string): void {
     this.speakHeroVoice("cant", false);
   }
   equipBlockReason(item: D2InventoryItem, slot?: PaperdollSlot): string | null {
+    // Nothing is worn before it is named: a find's bonuses wait for the scroll.
+    if (item.identified === false) {
+      return `${this.itemDisplayName(item)} must be identified first — right-click a Scroll of Identify, then click it.`;
+    }
     if ((item.requiredLevel ?? 1) > this.playerLevel) {
       return `${item.name} requires level ${item.requiredLevel}.`;
     }
@@ -38890,6 +38997,11 @@ private refuseEquip(reason: string): void {
     this.onEquipmentDrop(target, { preventDefault: () => undefined } as DragEvent);
   }
   onInventoryItemClick(slotIndex: number, item: D2InventoryItem | null, event: MouseEvent): void {
+    if (this.identifyScrollId) {
+      event.preventDefault();
+      this.identifyScrollTarget(slotIndex, item);
+      return;
+    }
     if (this.claimQuestRewardTarget(item)) {
       event.preventDefault();
       return;
@@ -39086,6 +39198,13 @@ private positionItemPreviewAt(anchorX: number, anchorY: number): void {
     const anchor = this.getItemAnchorAt(slotIndex);
     const item = anchor >= 0 ? this.inventory[anchor] : null;
     if (!item) return;
+    // A Scroll of Identify is not spent on a right click: it is raised, and the
+    // next item clicked is the one it names.
+    if (this.isIdentifyScroll(item)) {
+      this.armIdentifyScroll(item);
+      this.retargetInventoryHover(anchor, event);
+      return;
+    }
     // A potion in the pack is drunk right where it lies, just like one on
     // the belt: no pick-up, no second click, no trip through the preview.
     if (item.potion) {
@@ -40186,6 +40305,7 @@ private stopHeroVoice(): void {
     this.pendingDamage.clear();
     this.pendingDamageTimer = 0;
     this.chests = [];
+    this.chestAreaKey = "";
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.goldDrops = [];
@@ -40206,6 +40326,69 @@ private stopHeroVoice(): void {
     this.rafId = requestAnimationFrame((time) => this.loop(time));
   }
   spawnChests(_dt: number): void {
+    if (!this.runActive || this.campaignVictory) return;
+    // The host lays the floor's crates; a guest is shown the host's.
+    if (!this.coopIsHost && this.coopZone) return;
+    const key = `${this.currentAct}:${this.currentAreaIndex}:${this.currentWorldEntry()?.slug ?? ""}`;
+    if (this.chestAreaKey === key) return;
+    this.chestAreaKey = key;
+    // A run restored from a save already carries the chests it left behind.
+    if (this.chests.length) return;
+    this.scatterAreaChests();
+  }
+  /** Scatters this area's own chests over its floor, some of them locked. */
+  private scatterAreaChests(): void {
+    const count = AREA_CHEST_MIN + Math.floor(Math.random() * (AREA_CHEST_MAX - AREA_CHEST_MIN + 1));
+    const spots: Array<{ x: number; y: number }> = [];
+    for (let index = 0; index < count; index += 1) {
+      const spot = this.areaChestSpot(spots);
+      if (!spot) continue;
+      spots.push(spot);
+      this.chests.push({
+        x: spot.x,
+        y: spot.y,
+        bob: 0,
+        open: false,
+        life: 0,
+        ...(Math.random() < CHEST_LOCKED_CHANCE ? { locked: true } : {}),
+      });
+    }
+  }
+  /**
+   * Open floor for a crate: clear of the mask, off the hero's landing and the
+   * seam he walked in through, and never on top of another chest.
+   */
+  private areaChestSpot(taken: ReadonlyArray<{ x: number; y: number }>): { x: number; y: number } | null {
+    const margin = Math.max(48, Math.min(this.arenaW, this.arenaH) * 0.08);
+    const width = Math.max(1, this.arenaW - margin * 2);
+    const height = Math.max(1, this.arenaH - margin * 2);
+    const entry = this.currentWorldEntry();
+    for (let attempt = 0; attempt < 48; attempt += 1) {
+      const x = margin + Math.random() * width;
+      const y = margin + Math.random() * height;
+      if (Math.hypot(x - this.playerX, y - this.playerY) < AREA_CHEST_HERO_CLEARANCE) continue;
+      if (taken.some((spot) => Math.hypot(spot.x - x, spot.y - y) < AREA_CHEST_SPACING)) continue;
+      const world = this.arenaToWorldPoint(x, y);
+      if (this.nearCampaignSeamEntry(entry, world.x, world.y)) continue;
+      if (!this.portalSpawnClear(x, y)) continue;
+      return { x, y };
+    }
+    return null;
+  }
+  /** Take one Key out of the pack for a locked lid; no key, no opening. */
+  private spendChestKey(): boolean {
+    const index = this.inventory.findIndex((item) => item?.name === "Key");
+    if (index < 0) return false;
+    this.inventory[index] = null;
+    this.rebuildInventoryGrid();
+    this.persistRunProgress(true);
+    return true;
+  }
+  private hintLockedChest(chest: Chest): void {
+    const now = performance.now();
+    if ((chest.lockHintAt ?? 0) > now) return;
+    chest.lockHintAt = now + CHEST_LOCK_HINT_SECONDS * 1000;
+    this.floatingTexts.push({ x: chest.x, y: chest.y - 34, text: "LOCKED — IT WANTS A KEY", color: "#ffb066", life: 1.6 });
   }
 private areaHealthScale(): number {
     return enemyAreaHealthMultiplier(this.currentArea.level) * D2_DIFFICULTIES[this.difficulty].monsterHealth;
@@ -40464,7 +40647,9 @@ private spawnItemDrop(x: number, y: number, item: D2InventoryItem, index = 0, co
     this.itemDrops.push({
       x: Math.max(24, Math.min(this.arenaW - 24, x + Math.cos(angle) * distance)),
       y: Math.max(24, Math.min(this.arenaH - 24, y + Math.sin(angle) * distance)),
-      item,
+      // A magic, set, rare or unique find on the floor is unidentified until a
+      // Scroll of Identify is spent on it.
+      item: itemNeedsIdentification(item) ? { ...item, identified: false } : item,
       bob: 0,
       life: 45,
       pickupDelay: 0.8,
@@ -41913,6 +42098,7 @@ private respawnInActTown(): boolean {
     this.potionDrops = [];
     this.townPortalScrolls = [];
     this.chests = [];
+    this.chestAreaKey = "";
     this.maggotEggs.length = 0;
     this.attackProjectiles = [];
     this.poisonClouds.length = 0;
@@ -46362,6 +46548,20 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     ctx.globalAlpha = fade;
     ctx.drawImage(image, point.x - width / 2, point.y - height, width, height);
     ctx.restore();
+    if (c.locked && !c.open) this.drawChestLock(ctx, point.x, point.y - height, scale);
+  }
+  /** A little padlock pinned over a chest the pack has to open with a key. */
+  private drawChestLock(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number): void {
+    const size = Math.max(7, 8 * scale);
+    ctx.save();
+    ctx.strokeStyle = "#f2c66d";
+    ctx.fillStyle = "#f2c66d";
+    ctx.lineWidth = Math.max(1, 1.3 * scale);
+    ctx.beginPath();
+    ctx.arc(x, y, size * 0.4, Math.PI, 0);
+    ctx.stroke();
+    ctx.fillRect(x - size * 0.6, y, size * 1.2, size * 0.85);
+    ctx.restore();
   }
   private itemDropImage(item: D2InventoryItem): HTMLImageElement {
     const path = this.groundItemImage(item);
@@ -47062,6 +47262,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
     ...(typeof value["runeword"] === "string" && value["runeword"].trim() ? { runeword: value["runeword"].slice(0, 80) } : {}),
     ...(socketed.length ? { socketed } : {}),
     ...(procs?.length ? { procs } : {}),
+    ...(value["identified"] === false ? { identified: false } : {}),
     desc: legacyBarbarianThrowingAxe
       ? "A throwing axe balanced for dual combat."
       : legacyBarbarianGreatSword
@@ -48552,6 +48753,10 @@ interface Chest {
   bob: number;
   open: boolean;
   life: number;
+  /** Its lid is held shut until a Key from the pack is spent on it. */
+  locked?: boolean;
+  /** When the hero may be told again that this one wants a key. */
+  lockHintAt?: number;
 kickRemaining?: number;
 }
 type BeltPotionKind = "health" | "mana" | "rejuvenation";
@@ -48802,6 +49007,8 @@ socketed?: D2SocketedContent[];
   desc: string;
   stats?: D2ItemStats;
   affixes?: string[];
+  /** A floor find no Scroll of Identify has named yet; absent means named. */
+  identified?: boolean;
 }
 type InventoryCellItem = D2InventoryItem | null;
 interface InventoryGridCell {

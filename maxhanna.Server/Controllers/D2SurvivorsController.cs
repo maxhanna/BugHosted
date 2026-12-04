@@ -95,24 +95,7 @@ namespace maxhanna.Server.Controllers
     {
       public int UserId { get; set; }
       public string? Payload { get; set; }
-    }
-
-    /// <summary>
-    /// Game options (debug flags, sound level, brightness) live in their own row per
-    /// account, apart from the character save, so the game can read them before any
-    /// hero exists. Created on first use so a fresh database needs no migration step.
-    /// </summary>
-    private static async Task EnsureOptionsTableAsync(MySqlConnection conn)
-    {
-      const string sql = @"CREATE TABLE IF NOT EXISTS maxhanna.d2survivors_options (
-          user_id INT NOT NULL,
-          payload LONGTEXT NOT NULL,
-          updated_at DATETIME NOT NULL,
-          PRIMARY KEY (user_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
-      await using var cmd = new MySqlCommand(sql, conn);
-      await cmd.ExecuteNonQueryAsync();
-    }
+    } 
 
     /// <summary>
     /// Activity heartbeat. Everything a player owns lives in d2survivors_progress,
@@ -225,8 +208,7 @@ namespace maxhanna.Server.Controllers
         if (!await _log.ValidateUserLoggedIn(req.UserId, encryptedUserIdHeader ?? "")) return Unauthorized();
         await using var conn = new MySqlConnection(_connectionString);
         await conn.OpenAsync();
-        await EnsureOptionsTableAsync(conn);
-
+ 
         const string sql = "SELECT payload FROM maxhanna.d2survivors_options WHERE user_id = @UserId LIMIT 1;";
         await using var cmd = new MySqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("@UserId", req.UserId);
@@ -254,7 +236,6 @@ namespace maxhanna.Server.Controllers
         if (!await _log.ValidateUserLoggedIn(req.UserId, encryptedUserIdHeader ?? "")) return Unauthorized();
         await using var conn = new MySqlConnection(_connectionString);
         await conn.OpenAsync();
-        await EnsureOptionsTableAsync(conn);
         const string sql = @"INSERT INTO maxhanna.d2survivors_options (user_id, payload, updated_at)
             VALUES (@UserId, @Payload, UTC_TIMESTAMP())
             ON DUPLICATE KEY UPDATE payload = VALUES(payload), updated_at = VALUES(updated_at);";

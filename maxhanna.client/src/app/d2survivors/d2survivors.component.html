@@ -1250,8 +1250,8 @@
               [style.--inventory-columns]="inventoryColumns" [style.--inventory-rows]="inventoryRows"
               (mousedown)="onInventoryMouseDown($event)" (selectstart)="$event.preventDefault()">
               <div class="d2s-inv-slot" *ngFor="let slot of inventoryGrid; let i = index" role="gridcell"
-                [attr.aria-label]="slot.item ? slot.item.name + ', ' + slot.item.rarity : 'Empty slot'"
-                [attr.title]="slot.item?.name || null" [attr.data-inventory-slot]="slot.slotIndex"
+                [attr.aria-label]="slot.item ? itemDisplayName(slot.item) + ', ' + slot.item.rarity : 'Empty slot'"
+                [attr.title]="slot.item ? itemDisplayName(slot.item) : null" [attr.data-inventory-slot]="slot.slotIndex"
                 [draggable]="!!slot.item" (dragstart)="startDrag(slot.slotIndex, $event)"
                 (dragover)="onInventoryDragOver(slot.slotIndex, $event)"
                 (drop)="onInventoryDrop(slot.slotIndex, $event)" (dragend)="onInventoryDragEnd()"
@@ -1279,7 +1279,7 @@
                       [src]="socketArt" alt="" draggable="false" />
                   </i>
                 </ng-container>
-                <span class="d2s-inv-name">{{ slot.item?.name || '' }}</span>
+                <span class="d2s-inv-name">{{ slot.item ? itemDisplayName(slot.item) : '' }}</span>
               </div>
               <div class="d2s-inv-drop-preview" *ngIf="inventoryDropPreview as preview"
                 [class.denied]="!preview.allowed" [ngStyle]="inventoryDropPreviewStyle(preview)" aria-hidden="true">
@@ -1334,10 +1334,13 @@
             [class.rare]="previewItem.rarity === 'rare'" [class.unique]="previewItem.rarity === 'unique'"
             [class.set]="previewItem.rarity === 'set'" [class.runeword]="!!previewItem.runeword"
             [class.socketed]="!previewItem.runeword && itemHasSockets(previewItem)"
-            [class.normal]="previewItem.rarity === 'normal'">{{ previewItem.name }}</h3>
-          <p class="d2s-item-window-base" *ngIf="previewItem.baseName && previewItem.baseName !== previewItem.name">Base
+            [class.normal]="previewItem.rarity === 'normal'">{{ itemDisplayName(previewItem) }}</h3>
+          <p class="d2s-item-window-base"
+            *ngIf="previewItem.identified !== false && previewItem.baseName && previewItem.baseName !== previewItem.name">Base
             item: {{ previewItem.baseName }}</p>
-          <p class="d2s-item-window-description">{{ previewItem.desc }}</p>
+          <p class="d2s-item-window-description" *ngIf="previewItem.identified !== false">{{ previewItem.desc }}</p>
+          <p class="d2s-item-window-description" *ngIf="previewItem.identified === false">Unidentified — right-click a
+            Scroll of Identify, then click this item to name it.</p>
           <p class="d2s-item-window-price" *ngIf="hoveredShopPriceLabel as price">{{ price }}</p>
           <p class="d2s-item-window-description" *ngIf="isSocketable(previewItem)">Drag this {{
             itemTypeLabel(previewItem).toLowerCase() }} onto an item with an open socket, or click that item, to set it.
@@ -1377,7 +1380,7 @@
               </p>
             </ng-container>
           </div>
-          <div class="d2s-item-set" *ngIf="previewItem.setName">
+          <div class="d2s-item-set" *ngIf="previewItem.setName && previewItem.identified !== false">
             <p class="d2s-item-set-title">{{ previewItem.setName }} <span>{{ getEquippedSetCount(previewItem.setName) }}
                 / {{ getSetSize(previewItem.setName) }}</span></p>
             <p *ngFor="let bonus of setBonusLines(previewItem)" class="d2s-item-set-line" [class.active]="bonus.active"
@@ -1432,7 +1435,8 @@
       </div>
     </div>
   </ng-container>
-  <div #d2Cursor class="d2s-d2-cursor" [attr.data-quest-tool]="questRewardConfirm ? null : questRewardMode"
+  <div #d2Cursor class="d2s-d2-cursor"
+    [attr.data-quest-tool]="questRewardConfirm ? null : (questRewardMode ?? (identifyScrollArmed ? 'identify' : null))"
     aria-hidden="true"><span></span></div>
 
   <div class="d2s-loading-screen" *ngIf="loadingScreenActive" role="status" aria-label="Loading">

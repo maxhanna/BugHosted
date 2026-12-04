@@ -20859,6 +20859,48 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).thunderStormStrikes.length = 0;
   });
 
+  it("scatters chests over an area's floor, once per visit", () => {
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.chests = [];
+    (component as any).chestAreaKey = "";
+    (component as any).spawnChests(16);
+
+    expect(component.chests.length).toBeGreaterThanOrEqual(1);
+    expect(component.chests.length).toBeLessThanOrEqual(6);
+    for (const chest of component.chests) {
+      expect(chest.open).toBeFalse();
+      expect(chest.x).toBeGreaterThanOrEqual(24);
+      expect(chest.x).toBeLessThanOrEqual(component.arenaW - 24);
+      expect(Math.hypot(chest.x - 250, chest.y - 250)).withContext("off the hero's landing").toBeGreaterThanOrEqual(200);
+    }
+
+    // The frame loop repeats, but an area is furnished once.
+    const placed = component.chests.length;
+    (component as any).spawnChests(16);
+    (component as any).spawnChests(16);
+    expect(component.chests.length).toBe(placed);
+  });
+
+  it("holds a locked chest shut until a key in the pack is spent on it", () => {
+    component.playerX = 250;
+    component.playerY = 250;
+    component.inventory = Array.from({ length: 40 }, () => null);
+    component.chests = [{ x: 250, y: 280, bob: 0, open: false, life: 0, locked: true }];
+    (component as any).updateChests(16);
+    expect(component.chests[0].locked).withContext("no key, no opening").toBeTrue();
+    expect(component.chests[0].kickRemaining).toBeUndefined();
+    expect(component.chests[0].open).toBeFalse();
+
+    component.inventory[7] = (component as any).createUtilityItem("key");
+    (component as any).updateChests(16);
+    expect(component.inventory[7]).withContext("the key is consumed").toBeNull();
+    expect(component.chests[0].locked).toBeFalse();
+    (component as any).updateChests(400);
+    expect(component.chests[0].open).toBeTrue();
+  });
+
   it("rolls a rarity for every item released by a chest", () => {
     component.itemDrops = [];
     const rolled = [
