@@ -8543,127 +8543,6 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     };
   }
   /**
-   * One map's bridge deck, painted along its own span: the deck crosses the
-   * rim the two maps share, so its far half is painted over the next map's
-   * floor instead of being buried by it.
-   */
-  private drawCampaignWorldDeck(
-    ctx: CanvasRenderingContext2D,
-    image: HTMLImageElement,
-    tileWidth: number,
-    slug: string,
-    bridge: { start: { x: number; y: number }; end: { x: number; y: number } },
-  ): void {
-    // Only a decoded map image has a span to paint.
-    if (!(image instanceof HTMLImageElement) || !image.naturalWidth) return;
-    const geometry = this.campaignWorldGeometry(
-      tileWidth, image.naturalWidth, image.naturalHeight, slug,
-    );
-    const spanX = bridge.end.x - bridge.start.x;
-    const spanY = bridge.end.y - bridge.start.y;
-    const length = Math.hypot(spanX, spanY) || 1;
-    const alongX = spanX / length;
-    const alongY = spanY / length;
-    // A step past either end, and the deck's own rails either side of the span.
-    // The rails are part of the picture this band carries, so the band is wide
-    // enough for them: narrower and the span is cut, wider and the picture's
-    // empty edge is painted across the water instead of the bridge.
-    // The near end runs back onto the town's own floor, so its footing is not
-    // cut off by the water's bank; the far end stops at the deck's landing.
-    const back = 90;
-    const ahead = 30;
-    const halfWidth = 100;
-    const corners = [
-      { x: bridge.start.x - alongX * back, y: bridge.start.y - alongY * back },
-      { x: bridge.end.x + alongX * ahead, y: bridge.end.y + alongY * ahead },
-    ];
-    const sideX = -alongY * halfWidth;
-    const sideY = alongX * halfWidth;
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.beginPath();
-    ctx.moveTo(geometry.left + (corners[0].x + sideX) * geometry.scale,
-      geometry.top + (corners[0].y + sideY) * geometry.scale);
-    ctx.lineTo(geometry.left + (corners[1].x + sideX) * geometry.scale,
-      geometry.top + (corners[1].y + sideY) * geometry.scale);
-    ctx.lineTo(geometry.left + (corners[1].x - sideX) * geometry.scale,
-      geometry.top + (corners[1].y - sideY) * geometry.scale);
-    ctx.lineTo(geometry.left + (corners[0].x - sideX) * geometry.scale,
-      geometry.top + (corners[0].y - sideY) * geometry.scale);
-    ctx.closePath();
-    ctx.clip();
-    const baked = this.campaignGroundSource(slug, image, geometry);
-    this.drawCampaignWorldGroundPatch(
-      ctx, baked.source, baked.width, baked.height, geometry,
-    );
-    ctx.restore();
-  }
-  /**
-   * The channel the bridge crosses. Neither map's picture has water at the
-   * seam (the town's art stops at its rim, the moor's at its bank), so the span
-   * hangs over void unless the water between the two floors is painted here:
-   * the strip between the rim edge the deck leaves by and the far bank it lands
-   * on, with the deck itself painted over it afterwards.
-   */
-  private drawCampaignWorldSeamWater(
-    ctx: CanvasRenderingContext2D,
-    tileWidth: number,
-    entry: D2WorldEntry,
-    bridge: { start: { x: number; y: number }; end: { x: number; y: number } },
-    walkable: CampaignWorldDiamond,
-  ): void {
-    const geometry = this.campaignWorldGeometry(
-      tileWidth, entry.imageWidth, entry.imageHeight, entry.slug,
-    );
-    // Both banks run along the rim edge the deck leaves by, so the strip stops
-    // at this map's floor on one side and at the far bank's floor on the other.
-    const alongX = -Math.max(1, walkable.halfWidth);
-    const alongY = Math.max(1, walkable.halfHeight);
-    const along = Math.hypot(alongX, alongY) || 1;
-    const reach = Math.max(walkable.halfWidth, walkable.halfHeight) * 2;
-    const stepX = alongX / along * reach;
-    const stepY = alongY / along * reach;
-    const depthX = bridge.end.x - bridge.start.x;
-    const depthY = bridge.end.y - bridge.start.y;
-    ctx.save();
-    ctx.translate(geometry.left, geometry.top);
-    ctx.scale(geometry.scale || 1, geometry.scale || 1);
-    ctx.beginPath();
-    ctx.moveTo(bridge.start.x - stepX, bridge.start.y - stepY);
-    ctx.lineTo(bridge.start.x + stepX, bridge.start.y + stepY);
-    ctx.lineTo(bridge.end.x + stepX, bridge.end.y + stepY);
-    ctx.lineTo(bridge.end.x - stepX, bridge.end.y - stepY);
-    ctx.closePath();
-    ctx.fillStyle = "#16283a";
-    ctx.fill();
-    ctx.save();
-    ctx.clip();
-    // Ripples run with the bank, band by band: the same water on every frame,
-    // so nothing shimmers while the hero walks.
-    for (let band = 1; band < 24; band += 1) {
-      const share = band / 24;
-      const x = bridge.start.x + depthX * share;
-      const y = bridge.start.y + depthY * share;
-      ctx.beginPath();
-      ctx.moveTo(x - stepX, y - stepY);
-      ctx.lineTo(x + stepX, y + stepY);
-      ctx.strokeStyle = band % 3 === 0 ? "rgba(104, 158, 190, 0.16)" : "rgba(52, 96, 128, 0.12)";
-      ctx.lineWidth = band % 3 === 0 ? 5 : 3;
-      ctx.stroke();
-    }
-    // Both banks are darker than the open water the span crosses.
-    ctx.strokeStyle = "rgba(8, 15, 23, 0.6)";
-    ctx.lineWidth = 28;
-    ctx.beginPath();
-    ctx.moveTo(bridge.start.x - stepX, bridge.start.y - stepY);
-    ctx.lineTo(bridge.start.x + stepX, bridge.start.y + stepY);
-    ctx.moveTo(bridge.end.x - stepX, bridge.end.y - stepY);
-    ctx.lineTo(bridge.end.x + stepX, bridge.end.y + stepY);
-    ctx.stroke();
-    ctx.restore();
-    ctx.restore();
-  }
-  /**
    * The pixels a map's picture is drawn from: a canvas cut once at the size it
    * is shown at. The PNGs are thousands of pixels across (a 8640x4576 moor is
    * 158MB decoded, and one is more than Chrome's image cache will hold), so
@@ -39141,6 +39020,8 @@ private resetAreaGarrison(): void {
    * side: the seam is a short step through them, never a load on arrival.
    */
   private maintainSeamNeighbourGarrisons(): void {
+    // A town is sanctuary: standing in it never posts a warband anywhere.
+    if (this.campaignTownSafe()) return;
     for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
       if (link) this.maintainSeamNeighbourGarrison(link);
     }
@@ -39227,13 +39108,16 @@ private resetAreaGarrison(): void {
   private garrisonElsewhere(enemy: Enemy): boolean {
     return !!enemy.seamArea && enemy.seamArea !== this.currentWorldEntry()?.slug;
   }
+  /** The town is sanctuary: no monster is ever spawned while the hero is in it. */
+  private campaignTownSafe(): boolean {
+    return !!this.currentArea?.safe;
+  }
   spawnEnemies(dt: number): void {
     if (!this.coopIsHost && this.coopZone) return;
-    if (this.currentArea?.safe) {
-      // A town keeps its own floor clear, but the ground past its gate is laid
-      // beside it: its warband is posted in plain sight, so stepping out of the
-      // gate walks into a field already in view instead of loading one.
-      this.maintainSeamNeighbourGarrisons();
+    if (this.campaignTownSafe()) {
+      // A town is sanctuary: nothing spawns on its floor, and the ground past
+      // its gate is not posted from inside it either, so no monster ever
+      // appears while the hero stands in the encampment.
       return;
     }
     this.despawnDistantEnemies();
@@ -40482,6 +40366,8 @@ private coopApplyCastShots(shots: CoopCastShot[]): void {
   }
 private coopApplyMonsterSpawns(monsters: CoopMonsterSpawn[]): void {
     if (this.coopIsHost) return;
+    // A partner's monsters never arrive on the town's floor either.
+    if (this.campaignTownSafe()) return;
     for (const spawn of monsters) {
       const existing = this.enemies.find((enemy) => enemy.coopId === spawn.id);
       if (existing) {
@@ -41436,27 +41322,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         );
       }
     }
-    // A bridge deck runs on across the shared rim, so its far half lies under
-    // the next map's floor: the span is painted again over that ground, from
-    // the map that owns it, to stay the way on the hero walks.
-    const standingSlug = worldEntry?.slug;
-    for (const [deckSlug, deckAssets] of this.campaignWorlds) {
-      if (deckSlug !== standingSlug && !this.campaignWorldOffsets.has(deckSlug)) continue;
-      const deckEntry = this.campaignWorldEntryForSlug(deckSlug);
-      const bankWalkable = deckAssets.layout?.walkable;
-      const deck = deckEntry ? this.campaignBridgeFor(deckEntry, deckAssets) : null;
-      if (!deckEntry || !deck || !bankWalkable) continue;
-      // The channel the span crosses is painted first: the water belongs to the
-      // seam, not to either map's picture, so the bridge stands over water from
-      // whichever side of it the hero is looking.
-      this.drawCampaignWorldSeamWater(
-        ctx, worldTileWidth, deckEntry, deck, bankWalkable,
-      );
-      const deckGround = deckAssets.ground;
-      if (deckGround.complete && deckGround.naturalWidth) {
-        this.drawCampaignWorldDeck(ctx, deckGround, worldTileWidth, deckSlug, deck);
-      }
-    }
+    // The river and the bridge across it are the area's own picture: the maps
+    // are laid so their painted banks meet at the span's landing, so nothing
+    // is painted over the art to carry the hero across.
     const tristramBackdrop = act.act === 8 ? this.campaignBackdropImages[act.act] : undefined;
     const hasTristramBackdrop = !!tristramBackdrop?.complete && tristramBackdrop.naturalWidth > 0;
     if (hasTristramBackdrop) this.drawTristramBackdrop(ctx, tristramBackdrop!, tileWidth);

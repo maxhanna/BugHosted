@@ -5172,7 +5172,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies.length).toBe(1);
   });
 
-  it("posts the moor's warband on the far floor while the hero is still in town", () => {
+  it("keeps the town's floor and the ground past its gate clear", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";
     component.runActive = true;
@@ -5190,15 +5190,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "campaignWorldCollisionContext").and.returnValue({} as any);
     spyOn(coop, "campaignBlockedSamples").and.returnValue(0);
     spyOn(coop, "outsideCampaignWorld").and.returnValue(true);
-    // The far floor is in view of the gate: its posts land on this window.
     spyOn(coop, "worldToArenaPoint").and.returnValue({ x: component.playerX + 120, y: component.playerY });
 
-    coop.spawnEnemies(16);
+    for (let second = 0; second < 30; second += 1) coop.spawnEnemies(16);
 
-    // The town's own floor stays clear of its own garrison, but the ground past
-    // the gate is alive while the hero is still standing in town.
+    // The town is sanctuary: nothing is posted while the hero is in it, not
+    // even the warband of the ground past its gate.
     expect(component.currentArea.safe).toBeTrue();
-    expect(component.enemies.length).toBeGreaterThan(0);
+    expect(component.enemies.length).toBe(0);
     expect(coop.actBossSpawned).toBeFalse();
   });
 
@@ -5248,6 +5247,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     floor.and.returnValue(false);
     coop.ensurePlayerInsideCampaignWorld();
     expect(centre).toHaveBeenCalled();
+  });
+
+  it("spawns no monster while the hero stands in the Rogue Encampment", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.enemies = [];
+    const coop = component as any;
+    const garrisons = spyOn(coop, "maintainSeamNeighbourGarrisons");
+    const spawn = spyOn(coop, "makeEnemy").and.callThrough();
+    coop.campaignSeamGraceUntil = 0;
+
+    for (let second = 0; second < 60; second += 1) coop.spawnEnemies(1000);
+
+    // The town is sanctuary: not its own floor and not the moor past its gate
+    // is posted while the hero stands in it.
+    expect(spawn).withContext("no monster is made in town").not.toHaveBeenCalled();
+    expect(garrisons).withContext("nor is the ground past the gate posted").not.toHaveBeenCalled();
+    expect(component.enemies.length).toBe(0);
+  });
+
+  it("takes no partner's monster onto the town's floor", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.enemies = [];
+    const coop = component as any;
+    coop.coopIsHost = false;
+
+    coop.coopApplyMonsterSpawns([{
+      id: 7, kind: "normal", species: component.currentActDetails.enemies[0],
+      x: component.playerX + 120, y: component.playerY, hp: 40, maxHp: 40,
+    }]);
+
+    expect(component.enemies.length).withContext("the town stays clear").toBe(0);
   });
 
   it("posts the warband behind the hero as well as ahead", () => {
@@ -19262,26 +19300,26 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       dataTransfer: transfer,
       preventDefault: jasmine.createSpy("preventDefault"),
     } as unknown as DragEvent;
-    component.onStashDragOver(9, event);
+    component.onStashDragOver(12, event);
 
     expect(event.preventDefault).withContext("the chest accepts it").toHaveBeenCalled();
     expect(component.dragGhostSlotIndex).withContext("only one ghost shows").toBeNull();
-    expect(component.stashDropPreview).toEqual({ column: 2, row: 2, width: 2, height: 3, allowed: true });
+    expect(component.stashDropPreview).toEqual({ column: 3, row: 2, width: 2, height: 3, allowed: true });
     expect(component.inventoryDropPreviewStyle(component.stashDropPreview!)).toEqual({
-      gridColumn: "2 / span 2",
+      gridColumn: "3 / span 2",
       gridRow: "2 / span 3",
     });
 
     // A cell in the way turns the ghost red and refuses the drop.
-    component.stash[10] = { ...shield, id: "stash-blocker" } as any;
-    component.onStashDragOver(9, event);
-    expect(component.stashDropPreview).toEqual({ column: 2, row: 2, width: 2, height: 3, allowed: false });
+    component.stash[13] = { ...shield, id: "stash-blocker" } as any;
+    component.onStashDragOver(12, event);
+    expect(component.stashDropPreview).toEqual({ column: 3, row: 2, width: 2, height: 3, allowed: false });
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
-    component.stash[10] = null;
+    component.stash[13] = null;
 
     // The footprint stops at the chest's edge like it does in the pack.
-    component.onStashDragOver(7, event);
-    expect(component.stashDropPreview).toEqual({ column: 8, row: 1, width: 1, height: 3, allowed: false });
+    component.onStashDragOver(9, event);
+    expect(component.stashDropPreview).toEqual({ column: 10, row: 1, width: 1, height: 3, allowed: false });
 
     // Dragging back over the pack leaves the chest's ghost behind.
     component.onInventoryDragOver(20, event);
@@ -19339,7 +19377,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
       const source = document.createElement("div");
       const target = document.createElement("div");
-      target.dataset["stashSlot"] = "10";
+      target.dataset["stashSlot"] = "33";
       spyOn(document, "elementFromPoint").and.returnValue(target);
       const touchEvent = (x: number, y: number) => ({
         pointerType: "touch", pointerId: 11, clientX: x, clientY: y, currentTarget: source,
@@ -19352,11 +19390,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(component.mobileInventoryDrag?.sourceIndex).toBe(0);
 
       component.onInventoryPointerMove(touchEvent(40, 30));
-      expect((component as any).dragGhostStashSlotIndex).toBe(10);
-      expect(component.stashDropPreview).withContext("the chest shows the landing").toEqual({ column: 3, row: 2, width: 1, height: 1, allowed: true });
+      expect((component as any).dragGhostStashSlotIndex).toBe(33);
+      expect(component.stashDropPreview).withContext("the chest shows the landing").toEqual({ column: 4, row: 4, width: 1, height: 1, allowed: true });
 
       component.onInventoryPointerUp(touchEvent(40, 30));
-      expect(component.stash[10]?.id).toBe("mobile-stash-ring");
+      expect(component.stash[33]?.id).toBe("mobile-stash-ring");
       expect(component.stash[0]).toBeNull();
       expect(component.mobileInventoryDrag).toBeNull();
       expect(component.stashDropPreview).toBeNull();
@@ -19417,7 +19455,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
       const source = document.createElement("div");
       const target = document.createElement("div");
-      target.dataset["stashSlot"] = "10";
+      target.dataset["stashSlot"] = "33";
       spyOn(document, "elementFromPoint").and.returnValue(target);
       const touchEvent = (x: number, y: number) => ({
         pointerType: "touch", pointerId: 13, clientX: x, clientY: y, currentTarget: source,
@@ -19429,11 +19467,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(component.mobileInventoryDrag?.source).toBe("inventory");
 
       component.onInventoryPointerMove(touchEvent(40, 30));
-      expect((component as any).dragGhostStashSlotIndex).toBe(10);
+      expect((component as any).dragGhostStashSlotIndex).toBe(33);
       expect(component.stashDropPreview?.allowed).toBeTrue();
 
       component.onInventoryPointerUp(touchEvent(40, 30));
-      expect(component.stash[10]?.id).toBe("mobile-pack-ring");
+      expect(component.stash[33]?.id).toBe("mobile-pack-ring");
       expect(component.inventory[0]).toBeNull();
     } finally {
       jasmine.clock().uninstall();
