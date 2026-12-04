@@ -7590,14 +7590,15 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   }
   /**
    * The bridge's outer end, where the next area begins. The deck leaves this
-   * map's rim and runs in to its landing; past the rim the area's art stops,
-   * so the map past it is laid just beyond that edge. Laid at the landing
-   * instead, the next area's floor covered the deck and the stream it spans.
+   * map's rim and runs out to the far bank; the stream and the whole span are
+   * the town's own picture, so the map past it is laid on that bank, where the
+   * picture stops. Laid at the deck's landing instead, the next area's floor
+   * covered the town's water and the bridge over it.
    */
   private campaignBridgeSeamPoint(bridge: {
-    start: { x: number; y: number };
+    end: { x: number; y: number };
   }): { x: number; y: number } {
-    return { x: bridge.start.x, y: bridge.start.y };
+    return { x: bridge.end.x, y: bridge.end.y };
   }
   /**
    * Puts the area walked on from this one where its own floor meets this
@@ -7676,8 +7677,11 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     // The edge a bridge deck comes in on is read in the deck's own map
     // pixels: the walk direction above is the world's, so the rim edge facing
     // back down the deck is the one opposite it in the map's frame.
+    // The moor's floor has to stand on the far side of the bank, so it joins
+    // with the rim edge that faces back down the deck: the deck's own bearing
+    // points out of the town, and the ground past it runs on the same way.
     const entryDirection = bridge
-      ? { x: bridge.direction.x, y: bridge.direction.y }
+      ? { x: -bridge.direction.x, y: -bridge.direction.y }
       : direction;
     let entryImage = this.campaignSeamEdgeImage(targetWalkable, entryDirection);
     // A walled map holds the ground behind its rim solid, so the bearing the
@@ -8573,9 +8577,10 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
         + (here.y - spanBridge.start.y) * spanY) / spanLengthSquared;
       const offDeck = Math.abs((here.x - spanBridge.start.x) * spanY
         - (here.y - spanBridge.start.y) * spanX) / Math.sqrt(spanLengthSquared);
-      // Along 0 is the deck's rim end, which is the map's edge: that is the
-      // seam. Its landing at along 1 is inside the town and no way off.
-      if (offDeck > 56 || along > 0.1) return false;
+      // Along 1 is the deck's far bank, where the town's own picture stops and
+      // the next map begins: that is the seam. Its landing at along 0 is inside
+      // the town and no way off, and the stream between them is no floor either.
+      if (offDeck > 56 || along < 0.9) return false;
     }
     // The area past a bridge opens at that bridge's far end only: the far
     // bank is the one piece of its ground that meets this map, so a step in
@@ -40101,7 +40106,19 @@ private resetAreaGarrison(): void {
     for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
       if (!link) continue;
       this.maintainSeamNeighbourGarrison(link);
-      this.maintainSeamNeighbourContents(link);
+    }
+    this.maintainSeamNeighbourFurniture();
+  }
+  /**
+   * What is laid out on the ground past a seam before the hero walks it, apart
+   * from the warband: its crates, the finds standing on it and the scroll that
+   * can open a way home. A town lays these out too, so the road beyond its gate
+   * is furnished ground in view rather than an empty strip that fills in as the
+   * hero steps onto it; the warband alone is what sanctuary keeps away.
+   */
+  private maintainSeamNeighbourFurniture(): void {
+    for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
+      if (link) this.maintainSeamNeighbourContents(link);
     }
   }
   private maintainSeamNeighbourGarrison(link: CampaignAreaLink): void {
@@ -40357,7 +40374,12 @@ private resetAreaGarrison(): void {
     if (this.campaignTownSafe()) {
       // A town is sanctuary: nothing spawns on its floor, and the ground past
       // its gate is not posted from inside it either, so no monster ever
-      // appears while the hero stands in the encampment.
+      // appears while the hero stands in the encampment. That ground is still
+      // laid out ahead of him - the next map's own tiles, drawn in the same
+      // pass with the crates and finds standing on them - so the way on past
+      // the walls is in view before he takes it.
+      this.placeCampaignSeams();
+      this.maintainSeamNeighbourFurniture();
       return;
     }
     this.despawnDistantEnemies();

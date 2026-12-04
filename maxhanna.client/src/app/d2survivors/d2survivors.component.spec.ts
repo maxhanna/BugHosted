@@ -4751,7 +4751,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .toEqual({ x: 160 - 80, y: 160 - 50 });
   });
 
-  it("joins the town bridge at the town's own rim, leaving its water inside", () => {
+  it("joins the town bridge at its far bank, leaving its stream and span inside the town", () => {
     const coop = component as any;
     const townWalkable = { x: 3880, y: 1896, halfWidth: 3880, halfHeight: 1960 };
     const moorWalkable = { x: 4280, y: 2416, halfWidth: 4280, halfHeight: 2160 };
@@ -4766,14 +4766,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
     const moor = D2_WORLDS_BY_AREA["Blood Moor"];
     const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
-    // The seam is the deck's rim end, where the town's own picture stops: the
-    // moor is laid just past it, so the stream and the whole span the town
-    // paints stay uncovered.
+    // The seam is the deck's far bank: the stream and the whole span are the
+    // town's own picture, and the next map begins only past them.
     const seam = coop.campaignBridgeSeamPoint(bridge);
-    expect(seam).toEqual(bridge.start);
+    expect(seam).toEqual(bridge.end);
     const shore = Math.abs(seam.x - townWalkable.x) / townWalkable.halfWidth
       + Math.abs(seam.y - townWalkable.y) / townWalkable.halfHeight;
-    expect(shore).withContext("the seam is the town's own rim").toBeCloseTo(1, 1);
+    expect(shore).withContext("the seam is past the town's own floor").toBeGreaterThan(1);
     // On the deck's line, not beside it: the seam's perpendicular distance to
     // the deck's span is nil, so the way on stays on the bridge.
     const spanX = bridge.end.x - bridge.start.x;
@@ -4781,28 +4780,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const offDeck = Math.abs((seam.x - bridge.start.x) * spanY
       - (seam.y - bridge.start.y) * spanX) / Math.hypot(spanX, spanY);
     expect(offDeck).toBeLessThan(1);
-    // The moor joins at the middle of the rim edge facing back down the deck,
+    // The moor joins with the middle of the rim edge facing back down the deck,
     // which is on its own rim too: both ends of the seam are floor edges.
     const moorRim = coop.campaignSeamEdgeImage(moorWalkable, {
-      x: bridge.direction.x,
-      y: bridge.direction.y,
+      x: -bridge.direction.x,
+      y: -bridge.direction.y,
     });
     const rimShare = Math.abs(moorRim.x - moorWalkable.x) / moorWalkable.halfWidth
       + Math.abs(moorRim.y - moorWalkable.y) / moorWalkable.halfHeight;
     expect(rimShare).toBeCloseTo(1, 2);
-    // With the moor laid there, the deck's landing is outside the moor's floor:
-    // the next area never covers the span or the stream under it.
+    // With the moor laid there it stands beyond the town instead of over it:
+    // the town's own floor, the stream and the deck all stay uncovered.
     const exitWorld = coop.campaignImagePointToWorldFor(town, seam.x, seam.y);
     const entryWorld = coop.campaignImagePointToWorldFor(moor, moorRim.x, moorRim.y);
     const shift = { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y };
-    const landingWorld = coop.campaignImagePointToWorldFor(town, bridge.end.x, bridge.end.y);
-    const landing = coop.campaignWorldPointToImageFor(
-      moor, landingWorld.x - shift.x, landingWorld.y - shift.y,
-    );
-    const landingShare = Math.abs(landing.x - moorWalkable.x) / moorWalkable.halfWidth
-      + Math.abs(landing.y - moorWalkable.y) / moorWalkable.halfHeight;
-    expect(landingShare).withContext("the moor's floor stops at the deck's rim")
-      .toBeGreaterThanOrEqual(1);
+    const moorShare = (imagePoint: { x: number; y: number }): number => {
+      const world = coop.campaignImagePointToWorldFor(town, imagePoint.x, imagePoint.y);
+      const framed = coop.campaignWorldPointToImageFor(moor, world.x - shift.x, world.y - shift.y);
+      return Math.abs(framed.x - moorWalkable.x) / moorWalkable.halfWidth
+        + Math.abs(framed.y - moorWalkable.y) / moorWalkable.halfHeight;
+    };
+    expect(moorShare({ x: townWalkable.x, y: townWalkable.y }))
+      .withContext("the moor's floor never covers the town").toBeGreaterThan(1);
+    expect(moorShare(bridge.start))
+      .withContext("the moor's floor never covers the deck").toBeGreaterThan(1);
+    expect(moorShare(bridge.end))
+      .withContext("the far bank is the moor's own rim").toBeCloseTo(1, 1);
   });
 
   it("centres an area past a bridge on the middle of its rim edge", () => {
@@ -4990,7 +4993,31 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.campaignWorldOffsets.has("a1-blood-moor")).toBeTrue();
   });
 
-  it("crosses the town's water only at the bridge's rim", () => {
+  it("lays the ground past the town gate out from inside sanctuary", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    const coop = component as any;
+    expect(component.currentArea?.safe).withContext("the town is sanctuary").toBeTrue();
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 3276, y: -216 });
+    const place = spyOn(coop, "placeCampaignSeams");
+    const garrison = spyOn(coop, "maintainSeamNeighbourGarrison");
+    const furniture = spyOn(coop, "maintainSeamNeighbourContents");
+    component.enemies.length = 0;
+
+    component.spawnEnemies(0.016);
+
+    // The next map's tiles, and the crates and finds standing on them, are laid
+    // out ahead of the hero even though he is still inside the walls.
+    expect(place).toHaveBeenCalled();
+    expect(furniture).toHaveBeenCalled();
+    // Sanctuary still holds: no warband is posted past the gate from here, and
+    // nothing spawns on the town's own floor.
+    expect(garrison).not.toHaveBeenCalled();
+    expect(component.enemies.length).toBe(0);
+  });
+
+  it("crosses the town's water only at the bridge's far bank", () => {
     component.currentAct = 1;
     component.currentAreaIndex = 0;
     component.runActive = true;
@@ -5001,8 +5028,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       collision: { width: 1, height: 1, blocked: new Uint8Array(1) },
       layout: { walkable, spawn: { x: 3880, y: 1896 }, instances: [] },
     });
-    // The moor is laid past the deck's rim end, so the step off the map is the
-    // one made at the rim: the whole span and the stream stay the town's own.
+    // The moor is laid past the deck's far bank, so the step off the map is the
+    // one made at that bank: the whole span and the stream stay the town's own.
     coop.campaignWorldOffsets.set("a1-blood-moor", { x: 0, y: 0 });
     spyOn(coop, "playerWorldPosition").and.returnValue({ x: 0, y: 0 });
     spyOn(coop, "areaExitBlocked").and.returnValue(false);
@@ -5012,8 +5039,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     image.and.returnValue({ x: 3880, y: 3800 });
     expect(coop.crossCampaignSeam(0.6, 0.8)).toBeFalse();
     expect(transition).not.toHaveBeenCalled();
-    // At the deck's rim end, on the deck: the bridge is the way on.
-    image.and.returnValue({ x: 5736, y: 2920 });
+    // At the deck's far bank, on the deck: the bridge is the way on.
+    image.and.returnValue({ x: 6396, y: 3176 });
     expect(coop.crossCampaignSeam(0.93, 0.36)).toBeTrue();
     expect(transition).toHaveBeenCalled();
   });
