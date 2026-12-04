@@ -219,6 +219,14 @@ class WorldSpec:
     #: open, and that backfill runs out to the level's edge: unpaved it is black,
     #: blocked ground the hero walks into and cannot see.
     pave_outside: bool = False
+    #: The preset's stream has no surface in its floor layer: D2R paints the
+    #: river's bed and banks with stone tiles and draws the water over them, so a
+    #: plain render of the preset shows a black channel where its river runs.  The
+    #: water tile itself is still in the preset's own tileset - one flat colour -
+    #: and this field names that colour: every near-black bed cell is repainted
+    #: with it, and the water it leaves is impassable except where a bridge is
+    #: painted over it.  ``None`` leaves an ordinary map alone.
+    stream: tuple[int, int, int] | None = None
     #: Build the mask out of the wall art instead of whole cells: every upper
     #: wall's drawn pixels inside its own cell, stamped from the sprites the wall
     #: atlas packs, with no share-of-the-cell threshold and no body margin (the
@@ -249,9 +257,12 @@ def tile(*paths: str) -> tuple[str, ...]:
 # Act I's.
 ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # The Rogue Encampment is the town map itself: the single authored 57x41
-    # preset the game loads, fences, tents, caravan and gate included.
+    # preset the game loads, fences, tents, caravan and gate included, with
+    # its stream and the bridge over it at the map's east edge.  The east
+    # strip (townetrans) is the road exit, not the stream: stitching it on
+    # laid a road over the bridge, so the town stays the preset the game has.
     WorldSpec("Rogue Encampment", "a1-rogue-encampment", 1,
-              ("global/tiles/act1/town/towne1.ds1",), 1, 1),
+              ("global/tiles/act1/town/towne1.ds1",), 1, 1, stream=(0, 32, 68)),
     # Blood Moor is the open ground outside the camp: mostly open wilderness
     # chunks with trails, a pond, boulder fields, ruined walls, the fallen camp
     # and lone trees on its rim.  No deep forest - that starts past the Cold
@@ -769,17 +780,20 @@ def assemble(spec: WorldSpec, source: Path) -> tuple[tristram.Scene, dict[tuple[
         scene = load_chunk_tiles(source, relative, catalogue)
         if chunk_width is None:
             chunk_width, chunk_height = scene.width, scene.height
-        elif (scene.width, scene.height) != (chunk_width, chunk_height):
+        elif (scene.width, scene.height) != (chunk_width, chunk_height) and not spec.step:
             raise SystemExit(
                 f"{relative} is {scene.width}x{scene.height}; every chunk in {spec.area} "
                 f"must be {chunk_width}x{chunk_height}")
-        step_x = spec.step or chunk_width
-        step_y = spec.step or chunk_height
+        step_x = spec.step or scene.width
+        step_y = spec.step or scene.height
         grid.append((scene, (index % spec.columns) * step_x,
                      (index // spec.columns) * step_y, False))
 
-    width = step_x * (spec.columns - 1) + chunk_width
-    height = step_y * (spec.rows - 1) + chunk_height
+    # A preset that runs on past the map's edge (the town's east transition
+    # strip, which carries its stream and bridge to the far bank) is narrower
+    # than the map it joins: the assembled grid is what the chunks cover.
+    width = max(offset_x + scene.width for scene, offset_x, _, _ in grid)
+    height = max(offset_y + scene.height for scene, _, offset_y, _ in grid)
     for relative, column, row in spec.overlays:
         scene = load_chunk_tiles(source, relative, catalogue)
         offset_x = column * step_x
@@ -876,16 +890,109 @@ def walkable_diamond(scene: tristram.Scene) -> dict[str, float]:
     }
 
 
+#: Pixels darker than this are the stone bed of a stream: the preset paints the
+#: bed and the water is drawn above it, so the bare render leaves a black channel.
+STREAM_BED_LUMA = 16
+#: The bed is measured in blocks this wide, so a stray black mark on the grass
+#: is not mistaken for water.
+STREAM_BED_BLOCK = 8
+#: How much of a block must be near-black for the block to be stream.
+STREAM_BED_BLOCK_LEVEL = 48
+#: And how many dark blocks a body needs before it is a stream and not a mark.
+STREAM_BED_BODY = 600
+
+
+#: A floor tile darker than this is the stone bed of a stream: the preset paints
+#: the bed, never the water that flows in it.
+STREAM_BED_BRIGHTNESS = 26
+
+
+def stream_bodies(blocks: np.ndarray) -> np.ndarray:
+    """The connected stretches of dark blocks that are wide enough to be water.
+
+    A town scatters black marks over its grass - lamp bases, fence slits, the
+    shadows under bushes - and each of those is a little island of dark blocks.
+    Only a body of at least ``STREAM_BED_BODY`` blocks is a stream.
+    """
+    seen = np.zeros(blocks.shape, dtype=bool)
+    keep = np.zeros(blocks.shape, dtype=bool)
+    height, width = blocks.shape
+    for start_y, start_x in zip(*np.nonzero(blocks)):
+        if seen[start_y, start_x]:
+            continue
+        queue = [(int(start_y), int(start_x))]
+        seen[start_y, start_x] = True
+        body: list[tuple[int, int]] = []
+        while queue:
+            y, x = queue.pop()
+            body.append((y, x))
+            for next_y, next_x in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                if 0 <= next_y < height and 0 <= next_x < width:
+                    if blocks[next_y, next_x] and not seen[next_y, next_x]:
+                        seen[next_y, next_x] = True
+                        queue.append((next_y, next_x))
+        if len(body) >= STREAM_BED_BODY:
+            for y, x in body:
+                keep[y, x] = True
+    return keep
+
+
+def paint_stream(image: Image.Image,
+                 colour: tuple[int, int, int]) -> tuple[Image.Image, Image.Image]:
+    """Lay the preset's water over the bare stone bed its stream flows in.
+
+    D2R paints the river's bed and banks with stone tiles and draws the water
+    over them, so a plain render of the town shows a black channel where the
+    stream runs.  Every near-black pixel of the bed therefore becomes water - the
+    banks, the rocks standing in the shallows and the bridge across the span are
+    brighter than the bed and stay exactly as painted.  Returns the picture and
+    the mask of the water, which is the impassable part of the stream.
+    """
+    pixels = np.asarray(image.convert("RGB"), dtype=np.int16)
+    luma = pixels.mean(axis=2)
+    dark = luma <= STREAM_BED_LUMA
+    # A stream is a body of water, not a speckle: the town also scatters small
+    # black marks over its grass - lamp bases, stones, the dark slits of a fence -
+    # and those must stay dry.  The bed is therefore measured in coarse blocks:
+    # a block that is mostly near-black is water, a thin mark on grass is not,
+    # and the fine mask inside that region keeps the rocks and the bridge.
+    body = Image.fromarray((dark * 255).astype(np.uint8), mode="L")
+    coarse = body.resize((max(1, body.width // STREAM_BED_BLOCK),
+                          max(1, body.height // STREAM_BED_BLOCK)), Image.BOX)
+    coarse = coarse.point(lambda value: 255 if value >= STREAM_BED_BLOCK_LEVEL else 0)
+    # A lone dark block is a prop on the grass; water is one body, so only the
+    # connected stretches of blocks that are wide enough to be a stream count.
+    region = np.asarray(coarse.point(lambda value: 255 if value else 0)) > 127
+    region = stream_bodies(region)
+    region = np.asarray(Image.fromarray((region * 255).astype(np.uint8), mode="L").resize(
+        body.size, Image.NEAREST)) > 127
+    water_only = dark & region
+    assert water_only.any(), "the preset's stream found no bed to paint"
+    water = pixels.copy()
+    water[water_only] = np.array(colour, dtype=np.int16) * 0.86 + pixels[water_only] * 0.14
+    mask = Image.fromarray((water_only * 255).astype(np.uint8), mode="L")
+    return Image.fromarray(water.astype(np.uint8), mode="RGB"), mask
+
+
+def gamma_colour(colour: tuple[int, int, int]) -> tuple[int, int, int]:
+    """The colour a flat pixel of the render ends up as after the flatten pass."""
+    return tuple(round(255 * (value / 255) ** BACKDROP_GAMMA) for value in colour)
+
+
 def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tristram.Tile],
                   palette: list[tuple[int, int, int, int]],
                   backdrop: tuple[int, int, int] | None = None,
-                  backdrop_from: tuple[int, int, int] | None = None) -> Image.Image:
+                  backdrop_from: tuple[int, int, int] | None = None,
+                  stream: tuple[int, int, int] | None = None) -> tuple[Image.Image, Image.Image | None]:
     """Crop the shared base terrain pass and flatten it for the client.
 
     ``render_scene`` already paints the base terrain in the editor's order
     (lower walls first, then floors, then shadows) and leaves every upper wall
     to the depth-sorted sprites.  This tool only adds the crop and the client's
     flattening, so there is no second renderer to keep in sync with it.
+
+    Returns the picture and, for a map whose preset leaves its stream as a bare
+    stone bed, the mask of the water laid over that bed.
     """
     left, top, width, height = crop_origin(scene)
     cropped = tristram.render_scene(scene, catalogue, palette, None, False).crop(
@@ -905,8 +1012,11 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
         assert near is not None
         rgb = Image.composite(Image.new("RGB", rgb.size, backdrop), rgb, near)
     brightened = rgb.point(lambda value: round(255 * (value / 255) ** BACKDROP_GAMMA))
-    return brightened.quantize(colors=256, method=Image.Quantize.FASTOCTREE,
-                               dither=Image.Dither.NONE)
+    water = None
+    if stream is not None:
+        brightened, water = paint_stream(brightened, gamma_colour(stream))
+    return (brightened.quantize(colors=256, method=Image.Quantize.FASTOCTREE,
+                                dither=Image.Dither.NONE), water)
 
 
 CLEARANCE_STRIDE = 8
@@ -1679,8 +1789,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         print(f"preview {preview} {image.width}x{image.height}")
 
     ASSET_ROOT.mkdir(parents=True, exist_ok=True)
-    ground = export_ground(scene, catalogue, palette, spec.backdrop,
-                           spec.backdrop_from)
+    ground, water = export_ground(scene, catalogue, palette, spec.backdrop,
+                                  spec.backdrop_from, spec.stream)
     ground.save(ASSET_ROOT / f"{spec.slug}-ground.png", optimize=True)
     # Walls first: a footprint area's mask is stamped out of the very atlas and
     # placements the client draws, so it cannot drift from the picture.
@@ -1702,7 +1812,11 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
             scene, catalogue, palette,
             block_full_cells=not is_open_ground(spec),
         )
-    if spec.water is not None:
+    if water is not None:
+        # The stream is impassable: the water is drawn over the bed, and the
+        # bridge painted over the span is its only way across.
+        collision = ImageChops.lighter(collision, water)
+    elif spec.water is not None:
         collision = ImageChops.lighter(collision, water_collision(ground, spec.water))
     elif spec.backdrop is not None:
         # The backdrop is the open sea a town is built over: every pixel of it is

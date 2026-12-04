@@ -408,6 +408,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { "Raise Skeleton": 1 };
     component.basicAttackSpell = "Raise Skeleton";
     component.enemies = [];
+    // The slot raises from the body under the cursor, so one lies there.
+    (component as any).cursorWorldPoint = { x: 260, y: 250 };
+    (component as any).corpses = [{ x: 260, y: 250, maxHp: 60, life: 10, seed: 0.4, species: "fallen" }];
     const summon = spyOn(component as any, "summonCompanion").and.callThrough();
 
     (component as any).updateAutomaticSkillCasts(16);
@@ -2407,6 +2410,63 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(tooltip.textContent).toContain(`${expected}%`);
   });
 
+  it("makes a monster swing at a pet underfoot instead of shoving at the hero", () => {
+    component.runActive = true;
+    component.playerLevel = 14;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 1000;
+    component.playerMaxHp = 1000;
+    // The hero's pack rings him about 60px out. This skeleton stands just past
+    // the fallen, so the hero (32px away) is the nearer body, but the skeleton
+    // is underfoot at 40px and has to take the swing.
+    const skeleton = {
+      kind: "normal", species: "skeletonWarrior", spriteFrame: 0,
+      x: 322, y: 250, hp: 200, maxHp: 200, speed: 0, r: 12, dmg: 5, cd: 0,
+      summonType: "skeleton", summonSkill: "Raise Skeleton", summonAttackCooldown: 0,
+      summonSlot: 0, awake: true,
+    } as any;
+    const fallen = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: 282, y: 250, hp: 1000, maxHp: 1000, speed: 200, r: 14, dmg: 30, cd: 0,
+      awake: true,
+    } as any;
+    component.enemies = [skeleton, fallen];
+    expect(Math.hypot(skeleton.x - fallen.x, skeleton.y - fallen.y)).withContext("the pet is not the nearer body").toBeGreaterThan(32);
+
+    for (let tick = 0; tick < 20; tick += 1) component.updateEnemies(16);
+
+    expect(skeleton.hp).withContext("the pack takes the blow").toBeLessThan(200);
+    expect(component.playerHp).withContext("the hero is untouched").toBe(1000);
+  });
+
+  it("keeps a monster on the hero when the nearest pet is out of its reach", () => {
+    component.runActive = true;
+    component.playerLevel = 14;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 1000;
+    component.playerMaxHp = 1000;
+    // This pet trails well behind the hero, far past the monster's swing.
+    const skeleton = {
+      kind: "normal", species: "skeletonWarrior", spriteFrame: 0,
+      x: 150, y: 250, hp: 200, maxHp: 200, speed: 0, r: 12, dmg: 5, cd: 0,
+      summonType: "skeleton", summonSkill: "Raise Skeleton", summonAttackCooldown: 0,
+      summonSlot: 0, awake: true,
+    } as any;
+    const fallen = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: 278, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 30, cd: 0,
+      awake: true,
+    } as any;
+    component.enemies = [skeleton, fallen];
+
+    component.updateEnemies(16);
+
+    expect(component.playerHp).withContext("the hero is the target").toBeLessThan(1000);
+    expect(skeleton.hp).withContext("the distant pet is left alone").toBe(200);
+  });
+
   it("fills the defense hover from a monster's own swing, not just a damage call", () => {
     const coop = component as any;
     component.runActive = true;
@@ -2500,6 +2560,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(ownSwingTooltip.textContent).toContain(
       `Chance ${coop.getEnemyDisplayName(maggot)} will successfully land an attack on you`,
     );
+  });
+
+  it("dresses every part of the Warlock's one-material model from its own atlas", async () => {
+    const coop = component as any;
+    const gltf = await new GLTFLoader().loadAsync("assets/d2survivors/models/warlock/warlock.glb");
+    const model = gltf.scene as THREE.Group;
+
+    // The glb names every piece of the Warlock but hangs them all on one
+    // material, so a single assigned atlas used to end up on the whole body.
+    const shared = new Set<THREE.Material>();
+    model.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      for (const entry of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) shared.add(entry);
+    });
+    expect(shared.size).withContext("one material for the whole model").toBe(1);
+
+    await coop.applyClassTextures(model, "warlock");
+
+    const materials = new Set<THREE.Material>();
+    const atlasOf = new Map<string, string>();
+    model.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
+      materials.add(material);
+      const image = material.map?.image as HTMLImageElement | undefined;
+      atlasOf.set(mesh.name, image?.src ?? "");
+    });
+
+    expect(materials.size).withContext("one material per part").toBe(26);
+    expect(atlasOf.get("warlock_body_meshShape")).withContext("the body wears the body").toContain("warlock_body_alb");
+    expect(atlasOf.get("no_helm_hair_meshShape")).withContext("the hair wears the hair").toContain("warlock_hair_alb");
+    expect(atlasOf.get("Eye_l_roundShape")).withContext("the face wears the head").toContain("warlock_head_alb");
+    expect(atlasOf.get("torso_medShape")).withContext("the armour wears its own tier").toContain("warlock_armormed_alb");
+    const atlases = new Set([...atlasOf.values()].filter(Boolean));
+    expect(atlases.size).withContext("more than one atlas on the model").toBeGreaterThan(1);
   });
 
   it("wears each class's own D2R portrait", () => {
@@ -4602,7 +4699,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .toEqual({ x: 160 - 80, y: 160 - 50 });
   });
 
-  it("joins the town bridge flush along the town's own rim edge", () => {
+  it("joins the town bridge at the town's own rim, leaving its water inside", () => {
     const coop = component as any;
     const townWalkable = { x: 3880, y: 1896, halfWidth: 3880, halfHeight: 1960 };
     const moorWalkable = { x: 4280, y: 2416, halfWidth: 4280, halfHeight: 2160 };
@@ -4617,14 +4714,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
     const moor = D2_WORLDS_BY_AREA["Blood Moor"];
     const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
-    // The seam is the bridge's far end: the next area is laid on the far bank,
-    // so the town's water band and the whole span stay uncovered between them.
+    // The seam is the deck's rim end, where the town's own picture stops: the
+    // moor is laid just past it, so the stream and the whole span the town
+    // paints stay uncovered.
     const seam = coop.campaignBridgeSeamPoint(bridge);
-    expect(seam).toEqual(bridge.end);
+    expect(seam).toEqual(bridge.start);
     const shore = Math.abs(seam.x - townWalkable.x) / townWalkable.halfWidth
       + Math.abs(seam.y - townWalkable.y) / townWalkable.halfHeight;
-    // Past the town's own rim: the water band separates the two floors.
-    expect(shore).toBeGreaterThan(1);
+    expect(shore).withContext("the seam is the town's own rim").toBeCloseTo(1, 1);
     // On the deck's line, not beside it: the seam's perpendicular distance to
     // the deck's span is nil, so the way on stays on the bridge.
     const spanX = bridge.end.x - bridge.start.x;
@@ -4635,32 +4732,25 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The moor joins at the middle of the rim edge facing back down the deck,
     // which is on its own rim too: both ends of the seam are floor edges.
     const moorRim = coop.campaignSeamEdgeImage(moorWalkable, {
-      x: -bridge.direction.x,
-      y: -bridge.direction.y,
+      x: bridge.direction.x,
+      y: bridge.direction.y,
     });
     const rimShare = Math.abs(moorRim.x - moorWalkable.x) / moorWalkable.halfWidth
       + Math.abs(moorRim.y - moorWalkable.y) / moorWalkable.halfHeight;
     expect(rimShare).toBeCloseTo(1, 2);
-    // Laid at that point, the two rim edges lie on one line: the floor
-    // diamonds share the join instead of one covering the other.
+    // With the moor laid there, the deck's landing is outside the moor's floor:
+    // the next area never covers the span or the stream under it.
     const exitWorld = coop.campaignImagePointToWorldFor(town, seam.x, seam.y);
     const entryWorld = coop.campaignImagePointToWorldFor(moor, moorRim.x, moorRim.y);
     const shift = { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y };
-    const moorEdge = [
-      { x: moorWalkable.x - moorWalkable.halfWidth, y: moorWalkable.y },
-      { x: moorWalkable.x, y: moorWalkable.y - moorWalkable.halfHeight },
-    ].map((point) => {
-      const world = coop.campaignImagePointToWorldFor(moor, point.x, point.y);
-      return coop.campaignWorldPointToImageFor(town, world.x + shift.x, world.y + shift.y);
-    });
-    // Both ends of the moor's rim edge stand off the town's own floor: the
-    // town's water band between the rim and the bridge's far end stays open,
-    // and the bridge is the only way across it.
-    for (const point of moorEdge) {
-      const share = Math.abs(point.x - townWalkable.x) / townWalkable.halfWidth
-        + Math.abs(point.y - townWalkable.y) / townWalkable.halfHeight;
-      expect(share).toBeGreaterThan(0.98);
-    }
+    const landingWorld = coop.campaignImagePointToWorldFor(town, bridge.end.x, bridge.end.y);
+    const landing = coop.campaignWorldPointToImageFor(
+      moor, landingWorld.x - shift.x, landingWorld.y - shift.y,
+    );
+    const landingShare = Math.abs(landing.x - moorWalkable.x) / moorWalkable.halfWidth
+      + Math.abs(landing.y - moorWalkable.y) / moorWalkable.halfHeight;
+    expect(landingShare).withContext("the moor's floor stops at the deck's rim")
+      .toBeGreaterThanOrEqual(1);
   });
 
   it("centres an area past a bridge on the middle of its rim edge", () => {
@@ -4848,7 +4938,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.campaignWorldOffsets.has("a1-blood-moor")).toBeTrue();
   });
 
-  it("crosses the town's water only at the bridge's far end", () => {
+  it("crosses the town's water only at the bridge's rim", () => {
     component.currentAct = 1;
     component.currentAreaIndex = 0;
     component.runActive = true;
@@ -4859,8 +4949,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       collision: { width: 1, height: 1, blocked: new Uint8Array(1) },
       layout: { walkable, spawn: { x: 3880, y: 1896 }, instances: [] },
     });
-    // The moor is laid on the far bank, so a step past the town's rim is only a
-    // crossing once the hero has walked the whole deck.
+    // The moor is laid past the deck's rim end, so the step off the map is the
+    // one made at the rim: the whole span and the stream stay the town's own.
     coop.campaignWorldOffsets.set("a1-blood-moor", { x: 0, y: 0 });
     spyOn(coop, "playerWorldPosition").and.returnValue({ x: 0, y: 0 });
     spyOn(coop, "areaExitBlocked").and.returnValue(false);
@@ -4870,8 +4960,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     image.and.returnValue({ x: 3880, y: 3800 });
     expect(coop.crossCampaignSeam(0.6, 0.8)).toBeFalse();
     expect(transition).not.toHaveBeenCalled();
-    // At the deck's far end, on the deck: the bridge is the way on.
-    image.and.returnValue({ x: 6396, y: 3176 });
+    // At the deck's rim end, on the deck: the bridge is the way on.
+    image.and.returnValue({ x: 5736, y: 2920 });
     expect(coop.crossCampaignSeam(0.93, 0.36)).toBeTrue();
     expect(transition).toHaveBeenCalled();
   });
@@ -5746,6 +5836,113 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).isPlayerMoving).toBeFalse();
     (component as any).updateBasicAttack();
     expect(component.attackProjectiles.length).toBeGreaterThan(0);
+  });
+
+  it("walks the same speed on the keys as on a clicked walk order", () => {
+    const c = component as any;
+    component.runActive = true;
+    component.enemies = [];
+    const walk = (setup: () => void, teardown: () => void): number => {
+      c.clearClickGroundMove();
+      c.keysDown.clear();
+      setup();
+      const from = c.playerWorldPosition();
+      for (let i = 0; i < 120; i += 1) component.movePlayer(16);
+      const to = c.playerWorldPosition();
+      teardown();
+      c.keysDown.clear();
+      c.clearClickGroundMove();
+      return Math.hypot(to.x - from.x, to.y - from.y);
+    };
+
+    const cardinal = walk(() => c.keysDown.add("d"), () => undefined);
+    const diagonal = walk(() => { c.keysDown.add("d"); c.keysDown.add("s"); }, () => undefined);
+    const arrows = walk(() => { c.keysDown.add("arrowleft"); c.keysDown.add("arrowup"); }, () => undefined);
+    const clicked = walk(() => {
+      const from = c.playerWorldPosition();
+      c.startClickGroundMove(from.x + 400, from.y + 400);
+    }, () => undefined);
+
+    expect(cardinal).toBeGreaterThan(0);
+    // A diagonal key press is projected, which used to stretch it to 1.58x the
+    // world step of a cardinal one; now every walk covers the same ground.
+    expect(diagonal).withContext("diagonal keys").toBeCloseTo(cardinal, 4);
+    expect(arrows).withContext("arrow keys").toBeCloseTo(cardinal, 4);
+    expect(clicked).withContext("a clicked walk order").toBeGreaterThan(0);
+    expect(clicked).withContext("click walks as fast as the keys").toBeCloseTo(cardinal, 4);
+  });
+
+  it("strikes once for a click and keeps striking only for a hold", () => {
+    component.selectedClass = "amazon";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Attack"];
+    component.skillLevels = { Attack: 1 };
+    component.selectBasicAttackSpell("Attack");
+    const monster = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 268, y: 250,
+      hp: 5000, maxHp: 5000, speed: 0, r: 12, dmg: 0,
+    } as any;
+    component.enemies = [monster];
+    (component as any).attackCooldown = 0;
+    (component as any).playerAttackLockRemaining = 0;
+    const arena = document.createElement("canvas");
+    arena.className = "d2s-arena";
+    (component as any).arenaRef = { nativeElement: arena };
+    (component as any).updateHoveredEnemy = () => { (component as any).hoveredEnemy = monster; };
+    (component as any).updateHoveredGroundPickup = () => { (component as any).hoveredGroundPickup = null; };
+    let swings = 0;
+    const realSwing = (component as any).triggerAttackAnimation.bind(component);
+    (component as any).triggerAttackAnimation = (...args: any[]) => {
+      swings += 1;
+      return realSwing(...args);
+    };
+
+    component.onArenaPointerDown({
+      target: arena, pointerType: "mouse", button: 0, clientX: 300, clientY: 300,
+      preventDefault: () => undefined,
+    } as any);
+
+    // A click: the press is young, so even after the swing's own lock has run
+    // out the order waits for the button to be released instead of striking
+    // again. This is the "one click, two attacks" that showed up on a fast hero.
+    for (let frame = 0; frame < 20; frame += 1) {
+      (component as any).attackCooldown = 0;
+      (component as any).playerAttackLockRemaining = 0;
+      (component as any).updateBasicAttack();
+    }
+    expect(swings).withContext("one click, one strike").toBe(1);
+
+    // Held, it keeps striking: the order repeats once the press outlasts a click.
+    (component as any).heldMouseSince = performance.now() - 400;
+    for (let frame = 0; frame < 20; frame += 1) {
+      (component as any).attackCooldown = 0;
+      (component as any).playerAttackLockRemaining = 0;
+      (component as any).updateBasicAttack();
+    }
+    expect(swings).withContext("a held press keeps striking").toBeGreaterThan(1);
+  });
+
+  it("holds the press on the arena so letting go over the HUD still ends it", () => {
+    component.runActive = true;
+    component.activeTab = "run";
+    component.enemies = [];
+    const arena = document.createElement("canvas");
+    arena.className = "d2s-arena";
+    (component as any).arenaRef = { nativeElement: arena };
+    const captured: number[] = [];
+    (arena as any).setPointerCapture = (pointerId: number) => { captured.push(pointerId); };
+    (component as any).updateHoveredEnemy = () => { (component as any).hoveredEnemy = null; };
+    (component as any).updateHoveredGroundPickup = () => { (component as any).hoveredGroundPickup = null; };
+
+    component.onArenaPointerDown({
+      target: arena, pointerType: "mouse", button: 0, pointerId: 7,
+      clientX: 300, clientY: 300, preventDefault: () => undefined,
+    } as any);
+
+    expect(captured).withContext("the press stays on the arena").toEqual([7]);
   });
 
   it("walks a click only until the basic slot's ranged spell is in range", () => {
@@ -20402,6 +20599,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).playerWeaponMeshes).toEqual([gameplayWeapon]);
   });
 
+  it("stands the class bare in the creator: no armor tier, weapon, shield or pads", () => {
+    const model = new THREE.Group();
+    const add = (name: string) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+      mesh.name = name;
+      model.add(mesh);
+      return mesh;
+    };
+    const light = add("torso_armor_litShape_0");
+    const medium = add("torso_armor_medShape_0");
+    const heavy = add("torso_armor_hvyShape_0");
+    const pike = add("pikeShape_0");
+    const shield = add("shieldShape_0");
+    const pad = add("rshoulder_hvyShape_0");
+    const helmet = add("fullhelmetShape_0");
+    const hair = add("hairShape_0");
+
+    (component as any).stripClassPreviewGear(model, "amazon");
+
+    expect([light.visible, medium.visible, heavy.visible]).withContext("no armor").toEqual([false, false, false]);
+    expect([pike.visible, shield.visible, pad.visible]).withContext("no weapon, shield or pads").toEqual([false, false, false]);
+    expect(helmet.visible).withContext("no helmet").toBeFalse();
+    expect(hair.visible).withContext("and the hero's own hair on show").toBeTrue();
+    expect((component as any).previewEquippedWeaponVisual).toBeUndefined();
+  });
+
   it("hides light variants named lt or containing med inside another word", () => {
     const assassin = new THREE.Group();
     const assassinLight = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
@@ -25050,7 +25273,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { "Raise Skeleton": 1, "Skeleton Mastery": 1, "Skeletal Mage": 1, "Summon Resist": 1 };
     component.enemies = [];
 
-    component.activateOwnedSkill("Raise Skeleton");
+    (component as any).corpses = [{ x: 300, y: 250, maxHp: 80, life: 10, seed: 0.3, species: "fallen" }];
+    component.activateOwnedSkill("Raise Skeleton", undefined, { x: 300, y: 250 });
     const skeleton = component.enemies.find((enemy: any) => enemy.summonSkill === "Raise Skeleton")!;
     expect(skeleton).toBeTruthy();
     expect(skeleton.maxHp).toBeGreaterThanOrEqual(21 + 8);
@@ -25061,7 +25285,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { "Raise Skeleton": 3, "Skeleton Mastery": 1, "Skeletal Mage": 1, "Summon Resist": 1 };
     expect((component as any).summonLimitForSkill("Raise Skeleton")).toBe(3);
 
-    component.activateOwnedSkill("Skeletal Mage");
+    (component as any).corpses = [{ x: 310, y: 250, maxHp: 80, life: 10, seed: 0.6, species: "fallen" }];
+    component.activateOwnedSkill("Skeletal Mage", undefined, { x: 310, y: 250 });
     const mage = component.enemies.find((enemy: any) => enemy.summonSkill === "Skeletal Mage")!;
     expect(mage.maxHp).toBeGreaterThanOrEqual(61 + 8);
   });
@@ -25100,7 +25325,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(fire.summonFireAbsorbPercent).toBe(36);
 
     component.ownedSkills = ["Clay Golem", "Golem Mastery", "Iron Golem", "Fire Golem", "Revive", "Skeleton Mastery"];
-    component.activateOwnedSkill("Revive");
+    (component as any).corpses = [{ x: 290, y: 250, maxHp: 160, life: 10, seed: 0.7, species: "goatman" }];
+    component.activateOwnedSkill("Revive", undefined, { x: 290, y: 250 });
     const revive = component.enemies.find((enemy: any) => enemy.summonSkill === "Revive")!;
     expect(revive.summonExpireSeconds).toBe(180);
     expect(revive.maxHp).toBeGreaterThanOrEqual(480);
@@ -25236,7 +25462,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .toContain("5% of them carry a shield that blocks 3% of blows");
 
     const roll = spyOn(Math, "random").and.returnValue(0.9);
-    component.activateOwnedSkill("Raise Skeleton");
+    (component as any).corpses = [{ x: 300, y: 250, maxHp: 80, life: 10, seed: 0.2, species: "fallen" }];
+    component.activateOwnedSkill("Raise Skeleton", undefined, { x: 300, y: 250 });
     const bare = component.enemies.find((enemy: any) => enemy.summonSkill === "Raise Skeleton")!;
     expect(bare.summonShield).withContext("a roll outside the 5% leaves no shield").toBeUndefined();
 
@@ -25244,7 +25471,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     for (const key of Object.keys((component as any).skillCastCooldowns)) delete (component as any).skillCastCooldowns[key];
     roll.and.returnValue(0.04);
-    component.activateOwnedSkill("Raise Skeleton");
+    (component as any).corpses = [{ x: 300, y: 250, maxHp: 80, life: 10, seed: 0.8, species: "fallen" }];
+    component.activateOwnedSkill("Raise Skeleton", undefined, { x: 300, y: 250 });
     const shielded = component.enemies.find((enemy: any) => enemy.summonSkill === "Raise Skeleton")!;
     expect(shielded.summonShield).withContext("a roll inside the 5% raises a shield bearer").toBeTrue();
 
@@ -27005,6 +27233,23 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).isCastSummonSkill("Cleave")).toBeFalse();
   });
 
+  it("casts the Warlock's bolts and raises its demons with the extract's own art", () => {
+    const numbers = component as unknown as {
+      missileOverlayId: (name: string) => string | undefined;
+      summonCompanion: (name: string) => void;
+    };
+    component.selectedClass = "warlock";
+    // Both bolts are projectile casts, so their art is what the game draws.
+    expect(numbers.missileOverlayId("Eldritch Blast")).toBe("d2-unholybolt");
+    expect(numbers.missileOverlayId("Miasma Bolt")).toBe("d2-skullpoison");
+
+    // The bound demon climbs out of the original binding channel.
+    component.skillLevels = { "Summon Goatman": 1, "Demonic Mastery": 1 };
+    numbers.summonCompanion("Summon Goatman");
+    const rise = (component as any).skillVisualEffects.find((effect: any) => effect.summonRise);
+    expect(rise.missileId).toBe("d2-binddemonchannel");
+  });
+
   it("builds the Warlock's demons from the Demon page's ten tables", () => {
     const numbers = component as unknown as {
       summonCompanion: (name: string) => void;
@@ -27794,7 +28039,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).skillVisualEffects.length = 0;
     (component as any).meleeTrailEffects.length = 0;
 
-    component.activateOwnedSkill("Raise Skeleton");
+    (component as any).corpses = [{ x: 320, y: 250, maxHp: 80, life: 10, seed: 0.55, species: "fallen" }];
+    component.activateOwnedSkill("Raise Skeleton", undefined, { x: 320, y: 250 });
 
     const skeleton = component.enemies.find((enemy) => enemy.summonSkill === "Raise Skeleton");
     expect(skeleton).toBeTruthy();
@@ -29270,6 +29516,57 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(Object.keys(auras)).toEqual(["Prayer"]);
   });
 
+  it("refuses a raise on bare ground and spends the body it rose from", () => {
+    component.runActive = true;
+    component.selectedClass = "necromancer";
+    component.playerMana = 200;
+    component.playerMaxMana = 200;
+    component.ownedSkills = ["Raise Skeleton", "Skeleton Mastery"];
+    component.skillLevels = { "Raise Skeleton": 1, "Skeleton Mastery": 1 };
+    component.enemies = [];
+    component.floatingTexts.length = 0;
+    (component as any).corpses = [];
+
+    // Bare ground: no servant, no mana spent, and the hero is told why.
+    expect(component.activateOwnedSkill("Raise Skeleton", undefined, { x: 300, y: 250 })).withContext("nothing to raise").toBeFalse();
+    expect(component.enemies).toHaveSize(0);
+    expect(component.playerMana).withContext("a refusal is free").toBe(200);
+    expect(component.floatingTexts.some((entry) => entry.text === "NO CORPSE")).toBeTrue();
+
+    // On a body: the skeleton stands where the body lay and the body is spent.
+    (component as any).corpses = [{ x: 300, y: 250, maxHp: 200, life: 10, seed: 0.5, species: "fallen" }];
+    expect(component.activateOwnedSkill("Raise Skeleton", undefined, { x: 300, y: 250 })).toBeTrue();
+    const raised = component.enemies.filter((enemy) => enemy.summonSkill === "Raise Skeleton");
+    expect(raised).toHaveSize(1);
+    expect([raised[0].x, raised[0].y]).withContext("raised over the body").toEqual([300, 250]);
+    expect((component as any).corpses).withContext("the body is gone").toHaveSize(0);
+    expect(component.playerMana).toBeLessThan(200);
+    const rise = (component as any).skillVisualEffects.find((effect: any) => effect.summonRise);
+    expect([rise.x, rise.y]).withContext("the rise hangs on the body").toEqual([300, 250]);
+
+    // The same body is never raised twice.
+    expect(component.activateOwnedSkill("Raise Skeleton", undefined, { x: 300, y: 250 })).toBeFalse();
+    expect(component.enemies.filter((enemy) => enemy.summonSkill === "Raise Skeleton")).toHaveSize(1);
+  });
+
+  it("reads the body under the cursor with the hand that can spend it", () => {
+    component.selectedClass = "necromancer";
+    component.ownedSkills = ["Raise Skeleton", "Corpse Explosion"];
+    component.skillLevels = { "Raise Skeleton": 1, "Corpse Explosion": 1 };
+    component.basicAttackSpell = "Raise Skeleton";
+    component.secondaryAttackSpell = "Corpse Explosion";
+
+    expect(component.corpseSlotHints()).withContext("both hands read out")
+      .toEqual(["Raise Skeleton · left click", "Corpse Explosion · right click"]);
+    expect(component.getCorpseDisplayName({ x: 0, y: 0, maxHp: 10, life: 5, seed: 0.1, species: "fallen" } as any))
+      .withContext("the label names the monster")
+      .toBe("Fallen");
+
+    component.basicAttackSpell = "Teeth";
+    component.secondaryAttackSpell = "";
+    expect(component.corpseSlotHints()).withContext("no corpse skill in a hand").toEqual([]);
+  });
+
   it("spends a right-clicked corpse on a skeleton, a blast or Redemption", () => {
     component.runActive = true;
     component.selectedClass = "necromancer";
@@ -29279,9 +29576,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).corpses = [{ x: 300, y: 250, maxHp: 200, life: 10, seed: 0.5 } as any];
     component.enemies = [];
     spyOn(component as any, "paySkillManaCost").and.returnValue(true);
-    spyOn(component as any, "summonCompanion").and.callFake(() => {
+    spyOn(component as any, "summonCompanion").and.callFake((_skill: string, at?: { x: number; y: number }) => {
       component.enemies.push({
-        kind: "normal", species: "skeleton", spriteFrame: 0, x: 0, y: 0,
+        kind: "normal", species: "skeleton", spriteFrame: 0, x: at?.x ?? 0, y: at?.y ?? 0,
         hp: 100, maxHp: 100, speed: 0, r: 12, dmg: 1,
         summonSkill: "Raise Skeleton", summonType: "skeleton",
       } as any);
@@ -30137,6 +30434,129 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.townPortalY).toBe(400);
   });
 
+  it("lays one fenced ramp between the moor and the cold plains, whichever side walks it", () => {
+    const coop = component as any;
+    coop.campaignSeamCorridors.clear();
+    const corridor = { ax: 100, ay: 200, bx: 1400, by: 900, halfWidth: 120 };
+    // Both directions name the join the same way, so laying it again from the
+    // far side replaces the ramp instead of cutting a second way in.
+    coop.campaignSetSeamCorridor(
+      "a1-cold-plains",
+      coop.campaignSeamPairKey("a1-blood-moor", "a1-cold-plains"),
+      corridor,
+    );
+    coop.campaignSetSeamCorridor(
+      "a1-cold-plains",
+      coop.campaignSeamPairKey("a1-cold-plains", "a1-blood-moor"),
+      corridor,
+    );
+    const runs = coop.campaignSeamCorridors.get("a1-cold-plains");
+    expect(runs).withContext("one ramp, not two").toHaveSize(1);
+    expect(runs[0].pair).toBe(coop.campaignSeamPairKey("a1-blood-moor", "a1-cold-plains"));
+    expect(runs[0].bridge).withContext("a trail is a ramp, not a bridge landing").toBeFalse();
+
+    // Two fences, one down each side of the cleared run, both as long as it.
+    const fences = coop.campaignSeamRampFences(corridor);
+    expect(fences).toHaveSize(2);
+    const spanX = corridor.bx - corridor.ax;
+    const spanY = corridor.by - corridor.ay;
+    const spanLength = Math.hypot(spanX, spanY);
+    const offsetOf = (fence: any): number =>
+      Math.abs((fence.ax - corridor.ax) * spanY - (fence.ay - corridor.ay) * spanX) / spanLength;
+    const sideOf = (fence: any): number =>
+      (fence.ax - corridor.ax) * spanY - (fence.ay - corridor.ay) * spanX;
+    for (const fence of fences) {
+      expect(Math.hypot(fence.bx - fence.ax, fence.by - fence.ay)).toBeCloseTo(spanLength, 6);
+      // Parallel to the run, not across it.
+      expect(Math.abs((fence.bx - fence.ax) * spanY - (fence.by - fence.ay) * spanX))
+        .toBeCloseTo(0, 6);
+    }
+    expect(offsetOf(fences[0])).withContext("the rails sit inside the cleared run")
+      .toBeCloseTo(corridor.halfWidth - 36, 6);
+    expect(offsetOf(fences[1])).toBeCloseTo(offsetOf(fences[0]), 6);
+    expect(Math.sign(sideOf(fences[0]))).not.toBe(Math.sign(sideOf(fences[1])));
+  });
+
+  it("paints a fence down each side of a ramp and none across the town's bridge", () => {
+    const coop = component as any;
+    const canvas = document.createElement("canvas");
+    canvas.width = 900;
+    canvas.height = 700;
+    const ctx = canvas.getContext("2d")!;
+    coop.campaignSeamCorridors.clear();
+    coop.campaignSetSeamCorridor(
+      "a1-blood-moor",
+      coop.campaignSeamPairKey("a1-blood-moor", "a1-cold-plains"),
+      { ax: 40, ay: 40, bx: 820, by: 420, halfWidth: 120 },
+    );
+    const fence = spyOn(coop, "drawCampaignSeamFence");
+    coop.drawCampaignSeamRamps(ctx, { scale: 1, left: 0, top: 0 }, "a1-blood-moor");
+    expect(fence).withContext("a rail fence on both sides of the ramp").toHaveBeenCalledTimes(2);
+
+    // The town's bridge has the deck's own timber to rail that walk.
+    fence.calls.reset();
+    coop.campaignSetSeamCorridor(
+      "a1-rogue-encampment",
+      coop.campaignSeamPairKey("a1-rogue-encampment", "a1-blood-moor"),
+      { ax: 40, ay: 40, bx: 620, by: 240, halfWidth: 120 },
+      true,
+    );
+    coop.drawCampaignSeamRamps(ctx, { scale: 1, left: 0, top: 0 }, "a1-rogue-encampment");
+    expect(fence).not.toHaveBeenCalled();
+  });
+
+  it("keeps the field door standing on the neighbour's ground while the hero is in town", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor, outside town
+    component.playerX = 400;
+    component.playerY = 400;
+    const coop = component as any;
+    const hero = spyOn(coop, "playerWorldPosition").and.returnValue({ x: 1000, y: 1000 });
+    spyOn(coop, "persistRunProgress");
+    const tome = { id: "t", name: "Tome of Town Portal", rarity: "normal", slot: "charm", desc: "", tomeScrolls: 2 } as any;
+    coop.inventory = [tome];
+    expect(coop.activateOwnedSkill("Town Portal")).toBeTrue();
+    const origin = coop.townPortalOrigin;
+    // The door remembers the moor's own map pixels, the reading that survives a
+    // crossing that re-centres the world the two areas share.
+    expect(origin.imageX).toBeDefined();
+    expect(origin.imageY).toBeDefined();
+
+    // He walks over the bridge into the town: both maps are still one field, the
+    // moor laid beside the town, so the door he can see must still be there.
+    component.currentAreaIndex = 0;
+    component.playerX = 200;
+    component.playerY = 500;
+    hero.and.returnValue({ x: 900, y: 1000 });
+    coop.townPortalOpen = false; // a walk over a seam clears the window's own door
+    coop.campaignWorldOffsets.clear();
+    coop.campaignWorldOffsets.set("a1-rogue-encampment", { x: 0, y: 0 });
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: -300, y: -200 });
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const world = coop.campaignImagePointToWorldFor(moor, origin.imageX, origin.imageY);
+    const expected = { x: 200 + (world.x - 900), y: 500 + (world.y - 1000) };
+    expect(coop.ownTownPortalFieldPoint()).toEqual(expected);
+
+    const door = coop.portalHits().find((entry: any) => entry.tone === "town" && entry.owner === origin.owner);
+    expect(door).withContext("the door is still clickable under the cursor").toBeTruthy();
+    expect(door.x).toBeCloseTo(expected.x, 6);
+    expect(door.name).toContain("Blood Moor Portal");
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    coop.arenaRef = { nativeElement: canvas } as any;
+    const drawn = spyOn(coop, "drawTownReturnPortal");
+    component.draw();
+    expect(drawn).toHaveBeenCalledWith(jasmine.anything(), expected.x, expected.y);
+
+    // Back on its own ground the door is read from its world point again, which
+    // is the one the camera is centred on.
+    component.currentAreaIndex = 1;
+    expect(coop.ownTownPortalFieldPoint()).toEqual({ x: 300, y: 500 });
+  });
+
   it("walks the hero over to a distant town portal scroll before picking it up", () => {
     component.runActive = true;
     component.currentAct = 1;
@@ -30823,6 +31243,90 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.playerGold).toBe(800);
   });
 
+  it("gives the hero one summon frame per kind of pet, with its count and life", () => {
+    const summon = (summonSkill: string, hp: number, maxHp: number) => ({
+      kind: "normal", species: "skeletonWarrior", spriteFrame: 0, x: 0, y: 0,
+      hp, maxHp, speed: 0, r: 12, dmg: 0, summonType: "skeleton", summonSkill,
+    }) as any;
+    component.enemies = [
+      summon("Raise Skeleton", 50, 100),
+      summon("Raise Skeleton", 100, 100),
+      summon("Skeletal Mage", 40, 80),
+      // A dead skeleton is not in the pack any more.
+      summon("Raise Skeleton", 0, 100),
+      // The hydra has no portrait art, so it is not given a frame.
+      { ...summon("Hydra", 10, 10), summonType: "hydra" },
+    ];
+
+    const frames = component.summonFrames;
+
+    expect(frames.map((frame: any) => frame.skill)).withContext("one frame per kind").toEqual(["Raise Skeleton", "Skeletal Mage"]);
+    expect(frames[0].count).withContext("two skeletons standing").toBe(2);
+    expect(frames[0].lifeFill).withContext("half the pack's life").toBeCloseTo(0.75, 5);
+    expect(frames[0].label).toBe("Skeleton");
+    expect(frames[0].art).toContain("assets/d2survivors/ui/summons/");
+    expect(frames[1].label).toBe("Skeletal Mage");
+    expect(frames[1].count).toBe(1);
+  });
+
+  it("asks for a class's art the first time that class is played", () => {
+    const art = component as any;
+    const summonSprites = spyOn(art, "loadSummonSprites");
+    spyOn(art, "loadMissileOverlays");
+    spyOn(art, "loadCombatEffectImages");
+    spyOn(art, "loadBoneFetishDeathArt");
+    spyOn(art, "loadPaladinAuraHitImages");
+    spyOn(art, "loadCycloneArmorAura");
+    spyOn(art, "loadFeralRageOrbImages");
+
+    component.selectedClass = "barbarian";
+    art.startDeferredEffectArtLoads();
+    expect(summonSprites).not.toHaveBeenCalled();
+
+    // Picking the druid after the first area loaded still asks for the
+    // Wereform atlases instead of waiting for the page to be reloaded.
+    component.selectedClass = "druid";
+    art.startDeferredEffectArtLoads();
+    expect(summonSprites).toHaveBeenCalledTimes(1);
+
+    art.startDeferredEffectArtLoads();
+    expect(summonSprites).withContext("asked once per class").toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for a summon's sheet on the cast that first uses it", () => {
+    const art = component as any;
+    component.selectedClass = "druid";
+    spyOn(art, "loadSummonSprites");
+    const load = spyOn(art, "startEnemySpriteLoad").and.returnValue(Promise.resolve());
+    component.skillLevels = { "Summon Spirit Wolf": 1 };
+
+    art.summonCompanion("Summon Spirit Wolf");
+
+    expect(load).toHaveBeenCalledWith("wolf");
+  });
+
+  it("gives the Warlock's bound demons their own summon frames", () => {
+    const demon = (summonSkill: string, species: string) => ({
+      kind: "normal", species, spriteFrame: 0, x: 0, y: 0,
+      hp: 200, maxHp: 316, speed: 0, r: 12, dmg: 0, summonType: "warlock", summonSkill,
+    }) as any;
+    component.enemies = [
+      demon("Summon Tainted", "bloodLord"),
+      demon("Summon Tainted", "bloodLord"),
+      demon("Summon Goatman", "goatman"),
+    ];
+
+    const frames = component.summonFrames;
+
+    expect(frames.map((frame: any) => frame.skill)).toEqual(["Summon Tainted", "Summon Goatman"]);
+    expect(frames[0].count).toBe(2);
+    expect(frames[0].label).toBe("Tainted");
+    // The game has no hireable portrait for the demons, so their frames wear
+    // the Warlock's own skill icons out of the extract.
+    expect(frames[0].art).toBe("assets/d2survivors/skills/warlock/summon-tainted.webp");
+    expect(frames[1].art).toBe("assets/d2survivors/skills/warlock/summon-goatman.webp");
+  });
+
   it("sells Scrolls of Town Portal from every act's healer", () => {
     const scrollOffers: any[] = [];
     for (let act = 1; act <= 5; act += 1) {
@@ -30852,6 +31356,74 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.townPortalScrollCount()).toBe(1);
     expect((component as any).townPortalOpen).toBeFalse();
     expect(component.playerGold).toBe(420);
+  });
+
+  it("puts a bought Scroll of Town Portal into the carried tome while it has room", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    (component as any).healerStockAct = 0;
+    (component as any).healerStock = [];
+    (component as any).ensureHealerStock();
+    const offer = component.healerStock.find((entry) => entry.name === "Scroll of Town Portal")!;
+    const tome = { id: "tome-1", name: "Tome of Town Portal", rarity: "normal", slot: "tome", art: "invbbk", tomeScrolls: 4 } as any;
+    (component as any).inventory = new Array(40).fill(null);
+    (component as any).inventory[0] = tome;
+    component.playerGold = 500;
+
+    component.buyHealerOffer(offer);
+
+    expect(component.townPortalTomeScrolls(tome)).withContext("the tome takes it").toBe(5);
+    expect((component as any).inventory.some((item: any) => item && item !== tome && item.name === "Scroll of Town Portal"))
+      .withContext("no sheet left loose in the pack").toBeFalse();
+    expect(component.playerGold).toBe(420);
+    expect(component.healerMessage).toContain("into the tome");
+  });
+
+  it("keeps a bought scroll in the pack when the carried tome is full", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    (component as any).healerStockAct = 0;
+    (component as any).healerStock = [];
+    (component as any).ensureHealerStock();
+    const offer = component.healerStock.find((entry) => entry.name === "Scroll of Town Portal")!;
+    const tome = { id: "tome-1", name: "Tome of Town Portal", rarity: "normal", slot: "tome", art: "invbbk", tomeScrolls: 20 } as any;
+    (component as any).inventory = new Array(40).fill(null);
+    (component as any).inventory[0] = tome;
+    component.playerGold = 500;
+
+    component.buyHealerOffer(offer);
+
+    expect(component.townPortalTomeScrolls(tome)).withContext("still full").toBe(20);
+    const loose = (component as any).inventory.find((item: any) => item && item !== tome && item.name === "Scroll of Town Portal");
+    expect(loose).withContext("the sheet goes into the pack").toBeDefined();
+    expect(component.playerGold).toBe(420);
+    expect(component.healerMessage).toContain("pack");
+  });
+
+  it("refuses a scroll with a full tome and no room in the pack", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    (component as any).healerStockAct = 0;
+    (component as any).healerStock = [];
+    (component as any).ensureHealerStock();
+    const offer = component.healerStock.find((entry) => entry.name === "Scroll of Town Portal")!;
+    const tome = { id: "tome-1", name: "Tome of Town Portal", rarity: "normal", slot: "tome", art: "invbbk", tomeScrolls: 20 } as any;
+    (component as any).inventory = new Array(40).fill(null);
+    (component as any).inventory[0] = tome;
+    // Every other cell is taken by a charm, so the sheet has nowhere to lie.
+    for (let index = 1; index < 40; index += 1) {
+      (component as any).inventory[index] = {
+        id: `charm-${index}`, name: "Small Charm", rarity: "normal", slot: "charm",
+        width: 1, height: 1, desc: "", stats: {},
+      };
+    }
+    component.playerGold = 500;
+
+    component.buyHealerOffer(offer);
+
+    expect(component.playerGold).withContext("nothing was bought").toBe(500);
+    expect(component.healerMessage).toBe("Your pack is full.");
+    expect(component.healerStock).withContext("the offer is still on the shelf").toContain(offer);
   });
 
   it("stores a scroll picked up off the floor inside the carried tome", () => {
@@ -32465,6 +33037,41 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     wall.age = 1.6;
     (component as any).drawFireWall(ctx, wall);
     expect(drawImage.calls.mostRecent().args[0]).not.toBe(firstAgeFrame);
+  });
+
+  it("paints the Warlock's chaos fields with the original missile art", () => {
+    const art = {
+      miasma: { width: 63, height: 63, tag: "d2-mist" },
+      ring: { width: 63, height: 160, tag: "d2-groundfirebig" },
+      sigil: { width: 96, height: 96, tag: "d2-grimwardmedium" },
+      abyss: { width: 48, height: 48, tag: "d2-mist_fade_orb" },
+      flameWave: { width: 63, height: 63, tag: "d2-flamethrower2" },
+    };
+    for (const frame of Object.values(art)) {
+      (component as any).missileOverlayImages.set(frame.tag, [frame]);
+    }
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
+    const drawImage = jasmine.createSpy("drawImage");
+    const ctx = {
+      save: () => undefined, restore: () => undefined, beginPath: () => undefined,
+      arc: () => undefined, fill: () => undefined, stroke: () => undefined,
+      translate: () => undefined, rotate: () => undefined,
+      createRadialGradient: () => ({ addColorStop: () => undefined }),
+      drawImage, globalAlpha: 1, globalCompositeOperation: "source-over",
+      fillStyle: "", strokeStyle: "", lineWidth: 1,
+    } as any;
+    const field = (kind: string) => ({
+      kind, x: 300, y: 300, radius: 40, life: 1, maxLife: 2, tickRemaining: 0,
+      tickInterval: 0.5, damagePerTick: 1, damageType: "magic", color: "#a76bd6",
+    } as any);
+    const kinds = Object.keys(art) as Array<keyof typeof art>;
+
+    (component as any).chaosFields = kinds.map(field);
+    (component as any).drawChaosFields(ctx);
+
+    const drawn = new Set(drawImage.calls.allArgs().map((call) => (call[0] as any).tag));
+    for (const kind of kinds) expect(drawn).toContain(art[kind].tag);
   });
 
   it("draws Inferno as a stream of imported flame frames", () => {

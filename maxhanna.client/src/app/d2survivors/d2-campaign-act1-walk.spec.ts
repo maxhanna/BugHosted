@@ -474,6 +474,54 @@ describe("Act I can be walked, area to area", () => {
     expect(problems).toEqual([]);
   }, 240000);
 
+  it("lays one fenced ramp from the Blood Moor onto the Cold Plains", async () => {
+    const coop = component as any;
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const plains = D2_WORLDS_BY_AREA["Cold Plains"];
+    const moorAssets = await loadAssets(moor);
+    const plainsAssets = await loadAssets(plains);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    coop.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    coop.campaignWorlds.set(moor.slug, { ground: new Image(), collision: moorAssets.collision, layout: moorAssets.layout });
+    coop.campaignWorlds.set(plains.slug, { ground: new Image(), collision: plainsAssets.collision, layout: plainsAssets.layout });
+    coop.placeCampaignSeams();
+
+    // The trail is walked, not bridged: it is a ramp, and there is exactly one.
+    const runs = coop.campaignSeamCorridors.get(moor.slug) ?? [];
+    expect(runs.length).withContext("one ramp out of the moor, not two").toBe(1);
+    expect(runs[0].bridge).withContext("the trail east is a ramp").toBeFalse();
+    const far = coop.campaignSeamCorridors.get(plains.slug) ?? [];
+    expect(far.length).withContext("and one half of it on the plains").toBe(1);
+    expect(far[0].pair).toBe(runs[0].pair);
+
+    // It reaches from the moor's own floor, past the join, onto the plains'
+    // floor: a run the hero can walk end to end in either direction.
+    const inside = (x: number, y: number, walkable: { x: number; y: number; halfWidth: number; halfHeight: number }) =>
+      Math.abs(x - walkable.x) / Math.max(1, walkable.halfWidth)
+      + Math.abs(y - walkable.y) / Math.max(1, walkable.halfHeight) <= 1;
+    const run = runs[0].corridor;
+    expect(inside(run.ax, run.ay, moorAssets.layout.walkable))
+      .withContext("the ramp starts on the moor's own floor").toBeTrue();
+    const placed = coop.campaignWorldOffsets.get(plains.slug) as { x: number; y: number };
+    const world = coop.campaignImagePointToWorldFor(moor, run.bx, run.by) as { x: number; y: number };
+    const landed = coop.campaignWorldPointToImageFor(plains, world.x - placed.x, world.y - placed.y) as { x: number; y: number };
+    expect(inside(landed.x, landed.y, plainsAssets.layout.walkable))
+      .withContext("and ends on the plains' own floor").toBeTrue();
+    // Two fences, one down each side of that run.
+    expect(coop.campaignSeamRampFences(run).length).toBe(2);
+    moorAssets.collision.blocked = new Uint8Array(0);
+    plainsAssets.collision.blocked = new Uint8Array(0);
+  }, 240000);
+
   it("keeps the town painted behind the moor across the bridge", async () => {
     const coop = component as any;
     const from = D2_WORLDS_BY_AREA["Rogue Encampment"];
@@ -543,7 +591,9 @@ describe("Act I can be walked, area to area", () => {
     component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
     const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
     const walkable = coop.campaignWorlds.get(moor.slug).layout.walkable;
-    const entry = coop.campaignSeamEdgeImage(walkable, { x: -bridge.direction.x, y: -bridge.direction.y });
+    // The moor is laid with the rim that faces back down the deck on the
+    // town's rim: the deck's own direction is the inward one.
+    const entry = coop.campaignSeamEdgeImage(walkable, { x: bridge.direction.x, y: bridge.direction.y });
     const back = walk(coop, moorAssets, { x: walkable.x, y: walkable.y }, entry);
     expect(back.standing).withContext("he starts on the moor's floor").toBeTrue();
     expect(back.reached).withContext("the deck's far end is ground he can stand on").toBeTrue();
@@ -554,7 +604,9 @@ describe("Act I can be walked, area to area", () => {
     spyOn(coop, "playerWorldPosition").and.returnValue(seamWorld);
     spyOn(coop, "transitionCampaignArea").and.returnValue(true);
     spyOn(coop, "areaExitBlocked").and.returnValue(false);
-    expect(coop.campaignSeamPairUnderFoot()).toBe(`${town.slug}>${moor.slug}`);
+    // One seam per join, named the same whichever side walks it.
+    expect((coop.campaignSeamPairUnderFoot() ?? "").split(">").sort())
+      .toEqual([town.slug, moor.slug].sort());
     expect(coop.campaignWalkLegFor(-dirWorld.x, -dirWorld.y)?.to).toBe("Rogue Encampment");
     expect(coop.crossCampaignSeam(-dirWorld.x, -dirWorld.y)).withContext("the bridge is the way back").toBeTrue();
     // Over the water beside the span, away from it, is still no crossing: the

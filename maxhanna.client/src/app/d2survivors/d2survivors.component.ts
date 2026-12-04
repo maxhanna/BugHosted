@@ -90,6 +90,7 @@ import { findRuneword, runewordAcceptsBase, runewordBaseKind, runewordSocketCapa
 import { socketCapacityForBase } from "./d2-socket-caps";
 import { d2BaseRequirements, d2WeaponHands, d2WeaponType } from "./d2-base-requirements.generated";
 import { D2_WAYPOINT_ACT_ICONS, D2_WAYPOINT_ART } from "./d2-waypoint-art.generated";
+import { D2_SUMMON_PORTRAITS } from "./d2-summon-portraits.generated";
 import { D2_WAYPOINT_BASES, D2WaypointBase } from "./d2-waypoint-bases.generated";
 import { D2_TOWN_WAYPOINTS, D2TownWaypoint } from "./d2-town-waypoints.generated";
 import { D2_TOWN_HEALER_ART } from "./d2-town-healers.generated";
@@ -301,6 +302,10 @@ const CAMPAIGN_SEAM_WARM_RADIUS = 900;
  * centre-bound lanes meet all fit inside it (map pixels).
  */
 const CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH = 120;
+/** How far a ramp's rails stand inside its cleared run (map pixels). */
+const CAMPAIGN_SEAM_FENCE_INSET = 36;
+/** The gap between the posts of a ramp's fence (map pixels). */
+const CAMPAIGN_SEAM_FENCE_POST_SPACING = 104;
 /** How far a seam corridor reaches back into each map from its rim (map pixels). */
 const CAMPAIGN_SEAM_CORRIDOR_INWARD = 1100;
 /**
@@ -489,6 +494,8 @@ const NIHLATHAK_ARCTIC_FREEZE_SECONDS = 0.8;
 const NIHLATHAK_ARCTIC_FREEZE_CHANCE = 0.3;
 const NIHLATHAK_CORPSE_BLAST_RADIUS = 105;
 const CORPSE_LIFE_SECONDS = 10;
+/** Summons that spend the body under the cursor: no corpse under it, no servant. */
+const CORPSE_SUMMON_SKILLS = new Set(["Raise Skeleton", "Skeletal Mage", "Revive"]);
 const CORPSE_LIMIT = 24;
 const IMPACT_SOUND_PLAYERS = 4;
 // item-gold.ogg runs 1.29 s: a rattle asked for again before it has finished
@@ -1217,6 +1224,11 @@ const SUMMON_AI_DELAY_SECONDS = 15 / 25;
 const SUMMON_LEASH_DISTANCE = 430;
 const SUMMON_LEASH_LANDING_RADIUS = 34;
 const SUMMON_BODY_GAP = 2;
+// A pet this close to a monster's own reach is underfoot: the monster swings at
+// it even when the hero's body is technically the nearer one. Summons ring the
+// hero about 60px out, so without this slack a monster standing at the hero's
+// face always found the hero closer than any of the skeletons beside it.
+const SUMMON_UNDERFOOT_PADDING = 30;
 const BLOCK_FRAMES_SORCERESS = 9;
 const BLOCK_FRAMES_NECROMANCER = 9;
 const BLOCK_FRAMES_AMAZON = 6;
@@ -1588,6 +1600,20 @@ const MIASMA_CHAIN_LINK_PX = 40;
 const ABYSS_RADIUS_YARDS = 7;
 const ABYSS_SECONDS = 2;
 const ABYSS_CAST_DELAY_SECONDS = 2;
+/** The channel the Warlock's demon rises out of, straight from the extract. */
+const WARLOCK_BIND_DEMON_ART = "d2-binddemonchannel";
+/**
+ * The Warlock's chaos skills are HD particle systems in D2R, so the canvas
+ * pipeline paints each field with the closest original missile art from the
+ * extract underneath its tinted radius.
+ */
+const CHAOS_FIELD_ART: Record<ChaosField["kind"], string> = {
+  miasma: "d2-mist",
+  flameWave: "d2-flamethrower2",
+  abyss: "d2-mist_fade_orb",
+  ring: "d2-groundfirebig",
+  sigil: "d2-grimwardmedium",
+};
 
 const MIASMA_BOLT_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
   [1, 3], [2, 5], [3, 7], [4, 9], [5, 11], [6, 13], [7, 15], [8, 17], [10, 20], [12, 23],
@@ -2569,6 +2595,10 @@ const D2_SPELL_MISSILE_OVERLAYS: Record<string, string> = {
   "Weaken": "d2-cursecast",
   "Blade Fury": "d2-bladefury", "Blade Shield": "d2-blade_shield_missile",
   "Blades of Ice": "d2-glacialspike", "Fists of Fire": "d2-firearrowexplode", "Fire Claws": "d2-firearrowexplode",
+  // The Warlock's book. D2R ships these as HD particle systems, which this
+  // canvas pipeline cannot play, so each bolt wears the closest original
+  // missile art from the extract rather than the generic sorceress bolt.
+  "Eldritch Blast": "d2-unholybolt", "Miasma Bolt": "d2-skullpoison",
 };
 const SKILL_VISUAL_MISSILES: Record<D2SkillVisual, string> = {
   "passive": "",
@@ -3072,6 +3102,10 @@ const MAX_CHARACTERS = 15;
 const CHARACTER_NAME_PATTERN = /^[A-Za-z][A-Za-z' -]{1,15}$/;
 const WAYPOINT_IGNITE_SECONDS = 1.5;
 const WAYPOINT_FLAME_FPS = 14;
+// The burning sprite is a pair of braziers cut a shade left inside its frame, so
+// the lit frames are nudged right by a few of the art's own pixels to sit centred
+// on the stone. In the art's pixels, so the nudge holds at every zoom.
+const WAYPOINT_FLAME_X_NUDGE = 6;
 const WAYPOINT_IGNITE_SOUND = "assets/d2survivors/audio/ui/waypoint-ignite.ogg";
 const WAYPOINT_INTERACT_REACH = 72;
 const WAYPOINT_TRAVEL_WAIT_SECONDS = 2.5;
@@ -3555,6 +3589,10 @@ function castableWhileRunning(skill: string | null | undefined): boolean {
 }
 const CLICK_GROUND_ARRIVAL_DISTANCE = 3;
 const HOLD_SWEEP_DELAY_MS = 220;
+// A press that is still down keeps striking only once it outlasts a click. The
+// swing's own lock ends faster than that on a fast hero, and a fast enough
+// click then landed a second blow from one press.
+const HOLD_ATTACK_REPEAT_MS = 380;
 const CLICK_GROUND_REPATH_SECONDS = 0.35;
 const CLICK_GROUND_CELL_SIZE = 8;
 const CLICK_GROUND_MAX_CELLS = 140;
@@ -3589,6 +3627,23 @@ const ENEMY_SPECIES_BY_KIND: Record<EnemyKind, EnemySpecies[]> = {
   champion: ["goatman", "skeleton", "scarab", "spiderDemon", "spikeFiend", "leaper", "blunderbore", "boneFetish", "fetishShaman", "council", "balrog", "vileMother", "bloodLord", "minotaur", "siegeBeast", "deathMauler", "wendigo"],
   boss: ["andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal"],
 };
+/** The name a species is read out under, on a monster and on its body. */
+  const ENEMY_SPECIES_NAMES: Record<EnemySpecies, string> = {
+    fallen: "Fallen", goatman: "Goatman", skeleton: "Skeleton", sandRaider: "Sand Raider",
+    skeletonWarrior: "Skeleton Warrior", skeletalMageCold: "Skeletal Mage (Cold)", skeletalMageFire: "Skeletal Mage (Fire)",
+    skeletalMageLightning: "Skeletal Mage (Lightning)", skeletalMagePoison: "Skeletal Mage (Poison)", golem: "Golem",
+    sandMaggot: "Sand Maggot", sandMaggotQueen: "Sand Maggot Queen", sandMaggotYoung: "Sand Maggot Young", maggotEgg: "Sand Maggot Egg", scarab: "Sand Scarab", spiderDemon: "Spider Demon", spikeFiend: "Spike Fiend", leaper: "Leaper", blunderbore: "Blunderbore", fetish: "Fetish", boneFetish: "Bone Fetish", fetishShaman: "Fetish Shaman",
+    council: "Council Member", balrog: "Balrog", vileChild: "Vile Child", vileMother: "Vile Mother",
+    bloodLord: "Blood Lord", minotaur: "Minotaur", deathMauler: "Death Mauler", wendigo: "Wendigo",
+    nihlathak: "Nihlathak", painWorm: "Pain Worm", regurgitator: "Regurgitator", salamander: "Salamander", radament: "Radament", siegeBeast: "Siege Beast", andariel: "Andariel", duriel: "Duriel", mephisto: "Mephisto", diablo: "Diablo",
+    baalsMinion: "Minion of Destruction", baal: "Baal",
+    wolf: "Spirit Wolf", grizzly: "Grizzly", bloodGolem: "Blood Golem", fireGolem: "Fire Golem",
+    ironGolem: "Iron Golem", oakSage: "Oak Sage", heartOfWolverine: "Heart of Wolverine",
+    spiritOfBarbs: "Spirit of Barbs",
+    shadowWarrior: "Shadow Warrior", shadowMaster: "Shadow Master",
+    hydra1: "Hydra", hydra2: "Hydra", hydra3: "Hydra",
+  };
+
 const SUMMON_SPECIES: Record<string, EnemySpecies> = {
   "Raise Skeleton": "skeletonWarrior",
   "Skeletal Mage": "skeletalMageCold",
@@ -4337,8 +4392,13 @@ private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
    * tagged with the seam it was cut for, so a re-laid seam replaces its own
    * run instead of piling another on top.
    */
-  private readonly campaignSeamCorridors =
-    new Map<string, { pair: string; corridor: CampaignSeamCorridor }[]>();
+  private readonly campaignSeamCorridors = new Map<string, Array<{
+    pair: string;
+    corridor: CampaignSeamCorridor;
+    /** A bridge's landing run is the deck's own ground; anything else is walked
+     *  as a ramp and reads as one, fenced down both sides. */
+    bridge: boolean;
+  }>>();
   /**
    * The warband's fixed stands on each laid map, in that map's own pixels:
    * prebaked once its collision mask is in, so guards take their posts on the
@@ -6061,6 +6121,7 @@ private settleWaypointApproach(): void {
   }
   buyHealerOffer(offer: HealerOffer): void {
     if (!this.healerStock.includes(offer)) return;
+    let scrollArrival: "tome" | "tome-full" | "no-tome" | null = null;
     if (this.playerGold < offer.price) {
       this.healerMessage = `You need ${offer.price - this.playerGold} more gold for ${offer.name}.`;
       return;
@@ -6074,7 +6135,17 @@ private settleWaypointApproach(): void {
       }
     } else {
       const item = offer.item;
-      if (!item || !this.addInventoryItem({ ...item, id: createRunId(), stats: item.stats ? { ...item.stats } : undefined })) {
+      if (!item) return;
+      // A scroll goes where the hero's pack would put it: into the tome while it
+      // has room, else into a cell of its own.
+      if (this.isLooseTownPortalScroll(item)) {
+        const taken = this.takeTownPortalScroll();
+        if (taken === "pack-full") {
+          this.healerMessage = "Your pack is full.";
+          return;
+        }
+        scrollArrival = taken;
+      } else if (!this.addInventoryItem({ ...item, id: createRunId(), stats: item.stats ? { ...item.stats } : undefined })) {
         this.healerMessage = "Your pack is full.";
         return;
       }
@@ -6083,7 +6154,13 @@ private settleWaypointApproach(): void {
     this.sanctuaryGold = this.playerGold;
     this.healerStock = this.healerStock.filter((entry) => entry !== offer);
     if (this.selectedHealerOffer === offer) this.selectedHealerOffer = null;
-    this.healerMessage = `${offer.name} bought for ${offer.price} gold.`;
+    this.healerMessage = scrollArrival === "tome"
+      ? `${offer.name} bought for ${offer.price} gold — into the tome.`
+      : scrollArrival === "tome-full"
+        ? `${offer.name} bought for ${offer.price} gold — the tome is full, so it went in the pack.`
+        : scrollArrival === "no-tome"
+          ? `${offer.name} bought for ${offer.price} gold — in the pack.`
+          : `${offer.name} bought for ${offer.price} gold.`;
     this.playGoldSound();
     this.persistRunProgress(true);
   }
@@ -6368,7 +6445,7 @@ private drawWaypoint(ctx: CanvasRenderingContext2D, point: { x: number; y: numbe
       ctx.drawImage(
         image,
         frame * art.cellWidth, 0, art.cellWidth, art.cellHeight,
-        box.left, box.top, box.width, box.height,
+        box.left + WAYPOINT_FLAME_X_NUDGE * box.scale, box.top, box.width, box.height,
       );
     } else {
       const stoneWidth = image.naturalWidth * box.scale;
@@ -7333,6 +7410,28 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     }
     return false;
   }
+  /**
+   * The two fence lines that flank a ramp, in the map's own pixels: one down
+   * each side of the cleared run, from deep inside this map to the ground past
+   * the join. The lanes are the walk; the fences are what makes the walk read
+   * as one ramp instead of an open field that happens to be clear.
+   */
+  private campaignSeamRampFences(
+    corridor: CampaignSeamCorridor,
+  ): Array<{ ax: number; ay: number; bx: number; by: number }> {
+    const spanX = corridor.bx - corridor.ax;
+    const spanY = corridor.by - corridor.ay;
+    const length = Math.hypot(spanX, spanY) || 1;
+    const normalX = -spanY / length;
+    const normalY = spanX / length;
+    const offset = Math.max(0, corridor.halfWidth - CAMPAIGN_SEAM_FENCE_INSET);
+    return [1, -1].map((side) => ({
+      ax: corridor.ax + normalX * offset * side,
+      ay: corridor.ay + normalY * offset * side,
+      bx: corridor.bx + normalX * offset * side,
+      by: corridor.by + normalY * offset * side,
+    }));
+  }
   /** True inside a seam corridor's run: the ramp is open end to end. */
   private campaignInsideSeamCorridor(
     corridor: CampaignSeamCorridor,
@@ -7361,10 +7460,19 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     slug: string,
     pair: string,
     corridor: CampaignSeamCorridor,
+    bridge = false,
   ): void {
     const corridors = (this.campaignSeamCorridors.get(slug) ?? []).filter((entry) => entry.pair !== pair);
-    corridors.push({ pair, corridor });
+    corridors.push({ pair, corridor, bridge });
     this.campaignSeamCorridors.set(slug, corridors);
+  }
+  /**
+   * One key per join, whichever side of it the hero walked: laying the seam
+   * again from the other map replaces that join's ramp instead of cutting a
+   * second way into the area.
+   */
+  private campaignSeamPairKey(first: string, second: string): string {
+    return first < second ? `${first}>${second}` : `${second}>${first}`;
   }
   /**
    * The next map of the road is fetched the moment the hero closes on this
@@ -7401,15 +7509,15 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     return { x: worldX / length, y: worldY / length };
   }
   /**
-   * The bridge's far end, where the next area begins. The deck leaves this
-   * map's rim, spans its water band, and lands on the far bank: the map past
-   * it is laid at that landing, so the water and the bridge stay uncovered
-   * between the two areas and the bridge is the only way across.
+   * The bridge's outer end, where the next area begins. The deck leaves this
+   * map's rim and runs in to its landing; past the rim the area's art stops,
+   * so the map past it is laid just beyond that edge. Laid at the landing
+   * instead, the next area's floor covered the deck and the stream it spans.
    */
   private campaignBridgeSeamPoint(bridge: {
-    end: { x: number; y: number };
+    start: { x: number; y: number };
   }): { x: number; y: number } {
-    return { x: bridge.end.x, y: bridge.end.y };
+    return { x: bridge.start.x, y: bridge.start.y };
   }
   /**
    * Puts the area walked on from this one where its own floor meets this
@@ -7448,7 +7556,9 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     let direction: { x: number; y: number };
     if (bridge) {
       exitImage = this.campaignBridgeSeamPoint(bridge);
-      direction = this.campaignImageDirectionToWorld(bridge.direction.x, bridge.direction.y);
+      // The way out runs down the deck, from its landing to the rim: the walk
+      // direction is the deck's own, reversed.
+      direction = this.campaignImageDirectionToWorld(-bridge.direction.x, -bridge.direction.y);
     } else {
       // The road runs on from the mouth this map was entered at, across its
       // floor, and leaves at the middle of the opposite rim edge. That is
@@ -7487,7 +7597,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     // pixels: the walk direction above is the world's, so the rim edge facing
     // back down the deck is the one opposite it in the map's frame.
     const entryDirection = bridge
-      ? { x: -bridge.direction.x, y: -bridge.direction.y }
+      ? { x: bridge.direction.x, y: bridge.direction.y }
       : direction;
     let entryImage = this.campaignSeamEdgeImage(targetWalkable, entryDirection);
     // A walled map holds the ground behind its rim solid, so the bearing the
@@ -7533,7 +7643,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     exitImage: { x: number; y: number },
     entryImage: { x: number; y: number },
   ): void {
-    const pair = `${current.slug}>${target.slug}`;
+    const pair = this.campaignSeamPairKey(current.slug, target.slug);
     if (bridge) {
       // The deck runs on across the shared rim: the landing is the next map's
       // own rim edge held open, plus the run the deck needs past it, so the
@@ -7546,7 +7656,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
         bx: entryImage.x + dirX * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
         by: entryImage.y + dirY * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
         halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
-      });
+      }, true);
       return;
     }
     // The run leaves along the gate lane's own line, through the mouth away
@@ -8344,7 +8454,9 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
         + (here.y - spanBridge.start.y) * spanY) / spanLengthSquared;
       const offDeck = Math.abs((here.x - spanBridge.start.x) * spanY
         - (here.y - spanBridge.start.y) * spanX) / Math.sqrt(spanLengthSquared);
-      if (offDeck > 56 || along < 0.9) return false;
+      // Along 0 is the deck's rim end, which is the map's edge: that is the
+      // seam. Its landing at along 1 is inside the town and no way off.
+      if (offDeck > 56 || along > 0.1) return false;
     }
     // The area past a bridge opens at that bridge's far end only: the far
     // bank is the one piece of its ground that meets this map, so a step in
@@ -8653,6 +8765,9 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
       ctx, baked.source, baked.width, baked.height, geometry,
     );
     ctx.restore();
+    // The ramp's fences belong to the map's picture, not to its rim: they are
+    // painted with the ground whether or not this pass draws the rim ring.
+    if (slug) this.drawCampaignSeamRamps(ctx, geometry, slug);
     if (!rims) return;
     const layout = slug ? this.campaignWorlds.get(slug)?.layout : undefined;
     if (layout?.seals?.length) {
@@ -8664,6 +8779,75 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
         && (this.campaignWalkSeamForward() || this.campaignWalkSeamBack());
       if (!seam) this.drawCampaignWorldRim(ctx, geometry, layout.walkable);
     }
+  }
+  /**
+   * The fenced ramp across a walk seam: a rail fence down each side of the
+   * cleared run, on this map and on the map it joins while that one is laid
+   * too, so the lane reads as one ramp leading from one area into the next.
+   */
+  private drawCampaignSeamRamps(
+    ctx: CanvasRenderingContext2D,
+    geometry: { scale: number; left: number; top: number },
+    slug: string,
+  ): void {
+    const runs = this.campaignSeamCorridors.get(slug);
+    if (!runs?.length) return;
+    for (const run of runs) {
+      // A bridge's landing run is kept open for the deck's own timber, which
+      // already rails that walk: only a ramp is fenced.
+      if (run.bridge) continue;
+      for (const fence of this.campaignSeamRampFences(run.corridor)) {
+        this.drawCampaignSeamFence(ctx, geometry, fence);
+      }
+    }
+  }
+  private drawCampaignSeamFence(
+    ctx: CanvasRenderingContext2D,
+    geometry: { scale: number; left: number; top: number },
+    fence: { ax: number; ay: number; bx: number; by: number },
+  ): void {
+    const { left, top, scale } = geometry;
+    const ax = left + fence.ax * scale;
+    const ay = top + fence.ay * scale;
+    const bx = left + fence.bx * scale;
+    const by = top + fence.by * scale;
+    const length = Math.hypot(bx - ax, by - ay);
+    if (!length) return;
+    ctx.save();
+    ctx.lineCap = "round";
+    // The fence's foot first: the shade it throws on the ground.
+    ctx.strokeStyle = "rgba(9, 8, 6, 0.5)";
+    ctx.lineWidth = Math.max(1.6, 10 * scale);
+    ctx.beginPath();
+    ctx.moveTo(ax, ay + 5 * scale);
+    ctx.lineTo(bx, by + 5 * scale);
+    ctx.stroke();
+    // Two rails, the low one in shadow and the high one catching the light.
+    for (const [lift, colour, width] of [
+      [-4, "#3a2f1e", 5],
+      [-11, "#6a563a", 3.2],
+    ] as const) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = Math.max(1, width * scale);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay + lift * scale);
+      ctx.lineTo(bx, by + lift * scale);
+      ctx.stroke();
+    }
+    // And the posts the rails are nailed to.
+    const posts = Math.max(2, Math.round(length / (CAMPAIGN_SEAM_FENCE_POST_SPACING * scale)));
+    ctx.strokeStyle = "#48381f";
+    ctx.lineWidth = Math.max(1.2, 4 * scale);
+    for (let index = 0; index <= posts; index += 1) {
+      const t = index / posts;
+      const px = ax + (bx - ax) * t;
+      const py = ay + (by - ay) * t;
+      ctx.beginPath();
+      ctx.moveTo(px, py + 4 * scale);
+      ctx.lineTo(px, py - 13 * scale);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 private drawCampaignWorldSeals(
     ctx: CanvasRenderingContext2D,
@@ -12124,11 +12308,17 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
           disposeModel();
           return;
         }
-        this.configureClassMeleeWeapon(model, modelClass, true);
+        // The creator previews the class, not the hero in the character list,
+        // so it wears none of that hero's gear.
+        const bareClass = this.menuPanel === "create-character";
+        if (bareClass) this.stripClassPreviewGear(model, modelClass);
+        else this.configureClassMeleeWeapon(model, modelClass, true);
         this.normalizeCharacterModel(model, 88, modelClass === "amazon");
         this.previewRig = buildCharacterRig(model, modelClass);
-        this.attachBarbarianShoulderPads(model, modelClass, this.previewRig);
-        this.configureEquippedHelmet(model, modelClass, this.previewRig);
+        if (!bareClass) {
+          this.attachBarbarianShoulderPads(model, modelClass, this.previewRig);
+          this.configureEquippedHelmet(model, modelClass, this.previewRig);
+        }
         this.previewAmazonPike = modelClass === "amazon"
           ? model.getObjectByName("pikeShape_0") ?? undefined
           : undefined;
@@ -12187,7 +12377,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
         attackSide: this.previewAttackSide,
         gait,
         weaponless: !this.modelHasVisibleWeapon(this.previewModel),
-        offhandHeld: !!this.equipment.shield,
+        offhandHeld: this.menuPanel !== "create-character" && !!this.equipment.shield,
         motionScale: this.reducedMotion ? 0.45 : 1,
       });
       this.previewAttackTime += dt;
@@ -12368,6 +12558,8 @@ private readonly coopLootToken = Math.random().toString(36).slice(2, 8);
   private readonly itemDropTintPending = new Set<string>();
   private readonly tintedItemDropArt = new Map<string, HTMLCanvasElement>();
   hoveredEnemy: Enemy | null = null;
+  /** The body under the cursor, with the hands that could spend it. */
+  hoveredCorpse: { x: number; y: number; text: string; hints: string[] } | null = null;
 hoveredGroundPickup: { text: string; x: number; y: number; height: number; radius: number; rarity?: string; source: GroundDropSource } | null = null;
 altLootLabelsHeld = false;
   openChestCount = 0;
@@ -13648,6 +13840,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       this.heldGroundSteer = false;
       this.heldMoveOrder = false;
       this.heldMouseSince = performance.now();
+      this.captureArenaPointer(event);
       if (event.shiftKey) {
         const shiftWorld = this.arenaWorldPointAt(event.clientX, event.clientY);
         if (shiftWorld) {
@@ -13709,7 +13902,12 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             event.preventDefault();
             return;
           }
+          // A body under a corpse skill in this hand is cast at, not walked to.
           const world = portal ?? this.arenaWorldPointAt(event.clientX, event.clientY);
+          if (world && this.corpseSlotCastAt("basic", world)) {
+            event.preventDefault();
+            return;
+          }
           if (world) {
             this.startClickGroundMove(world.x, world.y);
             this.heldGroundSteer = true;
@@ -13730,6 +13928,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       this.heldMouseButton = 2;
       this.heldGroundSteer = false;
       this.heldMouseSince = performance.now();
+      this.captureArenaPointer(event);
       if (this.telekinesisGroundPickup("secondary", event.clientX, event.clientY)) {
         this.suppressNextArenaContextMenu = true;
         this.heldMouseButton = null;
@@ -13865,10 +14064,11 @@ onArenaContextMenu(event: MouseEvent): void {
     }
     this.clearClickMoveCommands();
     this.isPlayerMoving = false;
-    if (this.secondaryAttackSpell && CORPSE_SKILLS.has(this.secondaryAttackSpell) && world) {
-      this.castCorpseSkillAt(this.secondaryAttackSpell, world);
+    if (world && this.secondaryAttackSpell === "Corpse Explosion" && this.selectedClass === "necromancer") {
+      this.castCorpseSkillAt("Corpse Explosion", world);
       return;
     }
+    if (world && this.corpseSlotCastAt("secondary", world)) return;
     if (this.tryAttackSlotSpell("secondary", enemy ?? undefined, enemy ? undefined : world ?? undefined)) return;
     if (this.secondaryAttackSpell) return;
     if (this.attackCooldown > 0 || this.movementRefusesCast(this.basicAttackSpell)
@@ -13904,6 +14104,7 @@ onArenaContextMenu(event: MouseEvent): void {
   }
   onArenaPointerLeave(): void {
     this.hoveredEnemy = null;
+    this.hoveredCorpse = null;
     this.hoveredGroundPickup = null;
     this.hoveredPortalTooltip = null;
     this.heldWhirlwindGround = null;
@@ -13914,6 +14115,7 @@ onArenaContextMenu(event: MouseEvent): void {
     const rect = canvas?.getBoundingClientRect();
     if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) {
       this.hoveredEnemy = null;
+      this.hoveredCorpse = null;
       return;
     }
     const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
@@ -13936,6 +14138,70 @@ onArenaContextMenu(event: MouseEvent): void {
       }
     }
     this.hoveredEnemy = closest;
+    this.updateHoveredCorpse(closest, canvas, rect, pointerX, pointerY);
+  }
+  /**
+   * Reads the body under the cursor. A monster's corpse is clicked by pointing
+   * at the body itself, so the hover is the same hit test a click goes through,
+   * and the label says whose body it is plus which hand could spend it.
+   */
+  private updateHoveredCorpse(
+    hoveredEnemy: Enemy | null, canvas: HTMLCanvasElement, rect: DOMRect, pointerX: number, pointerY: number,
+  ): void {
+    if (hoveredEnemy) {
+      this.hoveredCorpse = null;
+      return;
+    }
+    let nearest: Corpse | undefined;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    for (const corpse of this.corpses) {
+      if (corpse.explodable === false) continue;
+      const ground = this.projectArenaPoint(corpse.x, corpse.y);
+      const height = corpse.height ?? 40;
+      const sprite = corpse.species ? this.enemySprites[corpse.species] : undefined;
+      const firstFrame = sprite?.frames[0]?.[0];
+      const width = height * (firstFrame?.height ? firstFrame.width / firstFrame.height : 1.45);
+      const dx = (pointerX - ground.x) / (width * 0.55);
+      const dy = (pointerY - (ground.y - height * 0.39)) / (height * 0.58);
+      const distance = dx * dx + dy * dy;
+      if (distance > 1 || distance >= nearestDistance) continue;
+      nearest = corpse;
+      nearestDistance = distance;
+    }
+    if (!nearest) {
+      this.hoveredCorpse = null;
+      return;
+    }
+    const wrapRect = canvas.parentElement?.getBoundingClientRect();
+    const scaleX = rect.width / canvas.width;
+    const scaleY = rect.height / canvas.height;
+    const point = this.projectArenaPoint(nearest.x, nearest.y);
+    const halfLabel = 96;
+    const wrapWidth = wrapRect?.width ?? rect.width;
+    const wrapHeight = wrapRect?.height ?? rect.height;
+    const x = Math.min(Math.max(halfLabel, point.x * scaleX), Math.max(halfLabel, wrapWidth - halfLabel));
+    const top = (point.y - (nearest.height ?? 40)) * scaleY - 12;
+    const y = Math.min(Math.max(24, top), Math.max(24, wrapHeight - 30));
+    this.hoveredCorpse = {
+      x,
+      y,
+      text: `${this.getCorpseDisplayName(nearest)}'s body`,
+      hints: this.corpseSlotHints(),
+    };
+  }
+  /** The hands that can spend a body, read off the left and right attack slots. */
+  corpseSlotHints(): string[] {
+    const hints: string[] = [];
+    const slots: Array<["basic" | "secondary", string | null]> = [
+      ["basic", this.basicAttackSpell],
+      ["secondary", this.secondaryAttackSpell],
+    ];
+    for (const [hand, skill] of slots) {
+      if (!skill || !this.corpseSkillInSlot(skill)) continue;
+      if (!this.canUseSkill(skill)) continue;
+      hints.push(`${skill} \u00b7 ${hand === "basic" ? "left" : "right"} click`);
+    }
+    return hints;
   }
 private updateHoveredGroundPickup(event: PointerEvent): void {
     const canvas = this.arenaRef?.nativeElement;
@@ -14177,6 +14443,7 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     this.townPortalX = this.playerX;
     this.townPortalY = this.playerY;
     this.townPortalOpen = true;
+    const image = this.campaignWorldPointToImage(world.x, world.y);
     this.townPortalOrigin = {
       act: this.currentAct,
       areaIndex: this.currentAreaIndex,
@@ -14184,6 +14451,8 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
       y: this.playerY,
       worldX: world.x,
       worldY: world.y,
+      imageX: image?.x,
+      imageY: image?.y,
       owner,
       name: this.townPortalHeroName(),
       slot,
@@ -14348,14 +14617,29 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
    * The field door's spot, read from the world coordinates the trip was raised
    * at: an arena snapshot belongs to the window it was taken in and would ride
    * the camera, so the door is placed fresh each frame, like a neighbour's.
+   *
+   * The two maps of a walk seam are one field, and the next area is painted
+   * beside this one, so the door keeps standing while the hero is next door:
+   * raising it at the moor's bridge and walking into town must not empty the
+   * moor of the door he can plainly see.  Off the area it was raised on, the
+   * door is read back from that map's own pixels, because crossing a seam (or
+   * a portal) can re-centre the world the two areas share.
    */
   private ownTownPortalFieldPoint(): { x: number; y: number } | null {
     const origin = this.townPortalOrigin;
-    if (!origin) return null;
-    if (this.currentArea?.safe || origin.act !== this.currentAct || origin.areaIndex !== this.currentAreaIndex) {
-      return null;
-    }
-    return this.worldToArenaPoint(origin.worldX, origin.worldY);
+    if (!origin || origin.act !== this.currentAct) return null;
+    const here = origin.areaIndex === this.currentAreaIndex;
+    const entry = D2_WORLDS_BY_AREA[this.townPortalAreaName(origin.act, origin.areaIndex)];
+    // Next door counts only while that area's map is laid in this field: a
+    // door whose ground is not on screen has nowhere to stand.
+    const laid = !!entry && this.campaignWorldOffsets.has(entry.slug);
+    if (!here && !laid) return null;
+    const worldPoint = here || !entry
+      ? { x: origin.worldX, y: origin.worldY }
+      : (origin.imageX === undefined || origin.imageY === undefined
+        ? null
+        : this.campaignImagePointToWorldFor(entry, origin.imageX, origin.imageY));
+    return worldPoint ? this.worldToArenaPoint(worldPoint.x, worldPoint.y) : null;
   }
   /**
    * The town's portal pad. Diablo II opens a town's portals in one fixed spot:
@@ -14520,18 +14804,18 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
    */
   private collectTownPortalScroll(drop: TownPortalScrollDrop): void {
     if (!this.groundPickupAlive(drop)) return;
-    const stored = this.storeScrollInTome();
-    if (stored !== "stored") {
-      if (!this.addInventoryItem(this.createTownPortalScrollItem())) {
-        this.floatingTexts.push({
-          x: this.playerX, y: this.playerY - 48,
-          text: "YOUR PACK IS FULL", color: "#ffb066", life: 2.2,
-        });
-        return;
-      }
+    const taken = this.takeTownPortalScroll();
+    if (taken === "pack-full") {
       this.floatingTexts.push({
         x: this.playerX, y: this.playerY - 48,
-        text: stored === "full" ? "TOME FULL · SCROLL IN PACK" : "SCROLL OF TOWN PORTAL · IN PACK",
+        text: "YOUR PACK IS FULL", color: "#ffb066", life: 2.2,
+      });
+      return;
+    }
+    if (taken === "tome-full" || taken === "no-tome") {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: taken === "tome-full" ? "TOME FULL · SCROLL IN PACK" : "SCROLL OF TOWN PORTAL · IN PACK",
         color: "#8fd0ff", life: 2.2,
       });
     }
@@ -14539,6 +14823,20 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     if (this.clickLootTarget?.source === drop) this.clickLootTarget = null;
     this.draw();
     this.persistRunProgress(true);
+  }
+  /**
+   * A Scroll of Town Portal the hero has just come by, from the floor or a
+   * vendor's shelf.
+   *
+   * The carried tome takes it while it has room; with a full tome, and with no
+   * tome at all, the single sheet goes into the pack instead. It only fails
+   * when the pack has nowhere to put the sheet and no tome would take it.
+   */
+  private takeTownPortalScroll(): "tome" | "tome-full" | "no-tome" | "pack-full" {
+    const stored = this.storeScrollInTome();
+    if (stored === "stored") return "tome";
+    if (!this.addInventoryItem(this.createTownPortalScrollItem())) return "pack-full";
+    return stored === "full" ? "tome-full" : "no-tome";
   }
   /** The tome takes the scroll, refuses it full, or is not carried at all. */
   private storeScrollInTome(): "stored" | "full" | "none" {
@@ -14668,7 +14966,7 @@ private portalArtBox(
       hits.push({ x: this.actPortalX, y: this.actPortalY, tone: "act", name: "", art: D2_PORTAL_ART });
     }
     const ownTownPortal = this.ownTownPortalFieldPoint();
-    if (this.townPortalOpen && this.townPortalOrigin && ownTownPortal) {
+    if (this.townPortalOrigin && ownTownPortal) {
       hits.push({
         x: ownTownPortal.x,
         y: ownTownPortal.y,
@@ -14980,6 +15278,7 @@ private pruneHoveredGroundPickup(): void {
     }
     if (event.pointerId !== this.joystickPointerId) return;
     this.hoveredEnemy = null;
+    this.hoveredCorpse = null;
     this.joystickPointerId = null;
     this.virtualJoystickVisible = false;
     this.joystickKnobX = 0;
@@ -15004,6 +15303,23 @@ private endHeldBasicOrder(): void {
       return;
     }
     command.oneShot = true;
+  }
+  /**
+   * Keep the press on the arena until it is released.
+   *
+   * Without the capture the browser sends the release to whatever sits under
+   * the cursor, so letting go over the HUD or outside the arena left the order
+   * standing: the hero went on swinging on one click until the next press.
+   */
+  private captureArenaPointer(event: PointerEvent): void {
+    const target = event.target;
+    if (!(target instanceof Element) || typeof target.setPointerCapture !== "function") return;
+    try {
+      target.setPointerCapture(event.pointerId);
+    } catch {
+      // A pointer that is already up cannot be captured; its release is on its
+      // way to the arena anyway.
+    }
   }
   private updateJoystickDirection(event: PointerEvent): void {
     const rect = this.arenaRef?.nativeElement.getBoundingClientRect();
@@ -19775,6 +20091,9 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       return false;
     }
     if (this.skillCastIsNoOp(skill)) return false;
+    // A skeleton, a mage or a returned monster rises only off a body the
+    // cursor is on; the body is spent by the raising.
+    if (CORPSE_SUMMON_SKILLS.has(skill)) return this.castCorpseSummon(skill, groundPoint);
     if (!this.paySkillManaCost(skill, quiet)) return false;
     this.recordRecentSkill(skill);
     this.playSkillSound(skill);
@@ -19785,6 +20104,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       this.druidFormCooldown = 0;
       this.skillCastCooldowns[skill] = DRUID_FORM_DURATION_SECONDS;
       this.druidFormAnimationTime = 0;
+      // A Wereform learned after the area loaded still needs its atlas.
+      this.loadSummonSprites();
       this.addSkillVisualEffect(skill);
       this.renderCharacter();
       this.draw();
@@ -20685,6 +21006,7 @@ private runAssetUrls(classId: string): Set<string> {
         if (armorFile) urls.add(`${MODEL_BASE}/${classId}/textures/${armorFile}`);
       }
     }
+    for (const portrait of Object.values(D2_SUMMON_PORTRAITS)) urls.add(portrait.art);
     for (const takes of Object.values(SKILL_SOUNDS[classId] ?? {})) {
       for (const path of takes) urls.add(path);
     }
@@ -20948,6 +21270,8 @@ private actArtReady(act: number): boolean {
       ...PLAYER_IMPACT_MISSILE_IDS,
       BONE_SPEAR_TRAIL_MISSILE_ID,
       ...Object.values(D2_SPELL_MISSILE_OVERLAYS),
+      ...Object.values(CHAOS_FIELD_ART),
+      WARLOCK_BIND_DEMON_ART,
       ...Object.values(SKILL_MISSILE_OVERLAYS),
       ...Object.values(SKILL_VISUAL_MISSILES),
       ...Object.values(BASIC_ATTACK_MISSILE_OVERLAYS),
@@ -21105,6 +21429,8 @@ private missileFrameDuration(id: string): number {
       ?? BASIC_ATTACK_MISSILE_OVERLAYS[skill];
   }
   private loadSummonSprites(): void {
+    if (this.summonSheetArtClass === this.selectedClass) return;
+    this.summonSheetArtClass = this.selectedClass;
     const loadSheet = (image: HTMLImageElement, url: string, onReady: (sheet: HTMLCanvasElement) => void): void => {
       image.onload = () => {
         if (!image.naturalWidth || !image.naturalHeight) {
@@ -21428,7 +21754,17 @@ private readonly enemySpriteStarted = new Set<EnemySpecies>();
 private enemySpriteCutQueue: Promise<void> = Promise.resolve();
 private readonly enemySpriteActOrder: EnemySpecies[] = [];
   private enemySpriteDeferredStarted = false;
-  private effectArtDeferredStarted = false;
+  /** The class-independent effect art (missiles, auras' hits, combat fx). */
+  private effectsArtCoreStarted = false;
+  /**
+   * Each class's own art is asked for the first time that class is played. The
+   * gate used to open once per session, so a class picked (or a Wereform
+   * learned) after the first area load never got its atlas until the page was
+   * reloaded.
+   */
+  private readonly effectArtClassesLoaded = new Set<string>();
+  /** Which class's summon sheets and Wereform atlases were asked for already. */
+  private summonSheetArtClass = "";
   private loadEnemySprites(): void {
     const sentry = this.loadSentrySprite();
     const actOrder = new Map<EnemySpecies, number>();
@@ -21519,13 +21855,19 @@ private startEnemySpriteLoad(species: EnemySpecies): Promise<void> {
     return this.enemySpriteReady.get(species) ?? Promise.resolve();
   }
 private startDeferredEffectArtLoads(): void {
-    if (this.effectArtDeferredStarted) return;
-    this.effectArtDeferredStarted = true;
     const classId = this.selectedClass;
+    if (!this.effectsArtCoreStarted) {
+      this.effectsArtCoreStarted = true;
+      this.loadMissileOverlays();
+      this.loadCombatEffectImages();
+      this.loadBoneFetishDeathArt();
+      this.loadPaladinAuraHitImages();
+    }
+    if (this.effectArtClassesLoaded.has(classId)) return;
+    this.effectArtClassesLoaded.add(classId);
     // Each of these belongs to one class's skills: a barbarian has no wereform
     // atlas, Cyclone Armor or Blade Sentinel to draw.
     if (classId === "druid" || classId === "necromancer") this.loadSummonSprites();
-    this.loadMissileOverlays();
     if (classId === "druid") {
       this.loadCycloneArmorAura();
       this.loadFeralRageOrbImages();
@@ -21535,9 +21877,6 @@ private startDeferredEffectArtLoads(): void {
       this.loadShadowDisciplineAuras();
       this.loadChargeOrbImages();
     }
-    this.loadCombatEffectImages();
-    this.loadBoneFetishDeathArt();
-    this.loadPaladinAuraHitImages();
   }
 private async startDeferredEnemySpriteLoads(): Promise<void> {
     if (this.enemySpriteDeferredStarted) return;
@@ -22862,10 +23201,21 @@ private updateHeldAttackCommand(): boolean {
         this.heldAttackTarget = null;
         return false;
       }
-      command = { enemy: next, hand: command.hand };
+      // The order keeps the terms of the press that made it: a click whose
+      // monster was taken before the blow landed still owns exactly one swing,
+      // and handing it a fresh order would let it swing on after the release.
+      command = {
+        enemy: next,
+        hand: command.hand,
+        swung: command.swung,
+        oneShot: command.oneShot,
+      };
       this.heldAttackTarget = command;
     }
     if (this.attackCooldown > 0 || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
+    // One press is one blow: the order only strikes again once the button has
+    // been held past a click, so a single click never comes out as two attacks.
+    if (command.swung && performance.now() - this.heldMouseSince < HOLD_ATTACK_REPEAT_MS) return true;
     const hand = command.hand;
     const enemy = command.enemy;
     const dx = enemy.x - this.playerX;
@@ -26504,6 +26854,14 @@ private enemyHasClearShot(enemy: Enemy): boolean {
       const projectionScale = 0.7071;
       dx = (screenX + 2 * screenY) / (2 * projectionScale);
       dy = (2 * screenY - screenX) / (2 * projectionScale);
+      // The isometric projection stretches a screen diagonal: W+D came out at
+      // 1.58x the world step of D alone. The step is taken as the same distance
+      // the click walk covers, so every way of walking covers the same ground.
+      const worldLength = Math.hypot(dx, dy);
+      if (worldLength > move) {
+        dx *= move / worldLength;
+        dy *= move / worldLength;
+      }
     }
     const movedX = dx && !this.campaignTerrainBlocks(dx, 0) && !this.boneWallBlocksPlayer(dx, 0)
       && !this.enemyBodyBlocksStep(dx, 0) ? dx : 0;
@@ -27507,7 +27865,7 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
         return [];
     }
   }
-  private summonCompanion(skill: string): void {
+  private summonCompanion(skill: string, at?: { x: number; y: number }): void {
     if (!this.isPersistentSummonSkill(skill)) return;
     if (this.isGolemSkill(skill)) this.replaceActiveGolem(skill);
     if (SUPPORT_SPIRIT_SKILLS.has(skill)) this.replaceActiveSpirit(skill);
@@ -27578,10 +27936,17 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
       damage = this.demonSummonDamage(skill);
     }
     const slot = this.nextSummonSlot();
-    const position = this.summonFollowPosition(slot);
+    // A servant raised off a body stands on that body; everything else takes
+    // its place in the ring around the hero.
+    const position = at ? { x: at.x, y: at.y } : this.summonFollowPosition(slot);
     const mageElement = skill === "Skeletal Mage" ? this.nextSkeletalMageElement() : undefined;
     const species = mageElement ? SKELETAL_MAGE_LOOKS[mageElement].species : SUMMON_SPECIES[skill] ?? "skeleton";
-    if (skill === "Raise Skeleton") {
+    // The area only asks for the sheets of the summons the hero already had, so
+    // a summon learned later in the run is asked for here instead of staying
+    // bare until the next area.
+    this.loadSummonSprites();
+    if (!this.enemySprites[species]) void this.startEnemySpriteLoad(species);
+    if (skill === "Raise Skeleton" && !at) {
       const angle = slot * Math.PI * 0.7 + Math.PI * 0.25;
       position.x = this.playerX + Math.cos(angle) * (58 + (slot % 2) * 18);
       position.y = this.playerY + Math.sin(angle) * (40 + (slot % 2) * 12);
@@ -27652,7 +28017,12 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
     if (isWarlock) this.applyDemonSummonStats(companion, skill);
     this.enemies.push(companion);
     companion.hp = this.effectiveSummonMaxHp(companion);
-    if (companion.summonType === "skeleton") this.addSummonRiseEffect(skill, position.x, position.y);
+    if (companion.summonType === "skeleton") {
+      this.addSummonRiseEffect(skill, position.x, position.y);
+    } else if (isWarlock) {
+      // The demon climbs out of the Warlock's binding channel.
+      this.addSummonRiseEffect(skill, position.x, position.y, WARLOCK_BIND_DEMON_ART);
+    }
     this.floatingTexts.push({ x: position.x, y: position.y - 18, text: skill.toUpperCase(), color: "#d7c5aa", life: 1.2 });
   }
 private nextSkeletalMageElement(): SkeletalMageElement {
@@ -29561,19 +29931,79 @@ private corpseAtPoint(x: number, y: number): Corpse | undefined {
     }
     return nearest;
   }
-private castCorpseSkillAt(skill: string, world: { x: number; y: number }): void {
-    if (!this.paySkillManaCost(skill)) return;
+  /** Whether a skill spends a body (a summon or the explosion) rather than a monster. */
+  corpseSkillInSlot(skill: string): boolean {
+    if (CORPSE_SUMMON_SKILLS.has(skill)) return true;
+    return skill === "Corpse Explosion" && this.selectedClass === "necromancer";
+  }
+  /** The body a corpse skill may be aimed at, if the cursor is on one. */
+  private corpseTargetFor(point?: { x: number; y: number }): Corpse | undefined {
+    const aim = point ?? this.cursorWorldPoint;
+    if (aim) return this.corpseAtPoint(aim.x, aim.y);
+    // A touch or hotkey cast has no cursor to point with, so it takes the
+    // nearest body within arm's length rather than refusing outright.
+    return this.nearestCorpse(this.playerX, this.playerY, CORPSE_REACH);
+  }
+  /**
+   * A corpse skill is cast at the body under the cursor and spends it. Nothing
+   * happens off a body: no mana, no servant, just the refusal text.
+   */
+  private castCorpseSkillAt(skill: string, world: { x: number; y: number }): void {
     const corpse = this.corpseAtPoint(world.x, world.y);
     if (!corpse) {
       this.floatingTexts.push({ x: world.x, y: world.y - 16, text: "NO CORPSE", color: "#b9c7d6", life: 0.9 });
       return;
     }
-    const index = this.corpses.indexOf(corpse);
-    if (index >= 0) this.corpses.splice(index, 1);
+    if (!this.paySkillManaCost(skill)) return;
+    this.spendCorpse(corpse);
     if (skill === "Corpse Explosion") this.detonateCorpse(corpse);
     else this.raiseSkeletonFromCorpse(skill, corpse);
     this.triggerAttackAnimation("necromancerCast");
     this.persistRunProgress(true);
+  }
+  private spendCorpse(corpse: Corpse): void {
+    const index = this.corpses.indexOf(corpse);
+    if (index >= 0) this.corpses.splice(index, 1);
+  }
+  /**
+   * Raise Skeleton, Skeletal Mage and Revive: the servant rises from the body
+   * under the cursor, which is spent by the raising and can never be reused.
+   */
+  private castCorpseSummon(skill: string, groundPoint?: { x: number; y: number }): boolean {
+    const corpse = this.corpseTargetFor(groundPoint);
+    if (!corpse) {
+      const aim = groundPoint ?? this.cursorWorldPoint;
+      this.floatingTexts.push({
+        x: aim?.x ?? this.playerX,
+        y: (aim?.y ?? this.playerY) - 16,
+        text: "NO CORPSE",
+        color: "#b9c7d6",
+        life: 0.9,
+      });
+      return false;
+    }
+    if (this.activeSummonCount(skill) >= this.summonLimitForSkill(skill)) {
+      this.floatingTexts.push({ x: corpse.x, y: corpse.y - 16, text: "SUMMON LIMIT", color: "#b9c7d6", life: 0.9 });
+      return false;
+    }
+    if (!this.paySkillManaCost(skill)) return false;
+    this.spendCorpse(corpse);
+    this.raiseSkeletonFromCorpse(skill, corpse);
+    this.recordRecentSkill(skill);
+    this.playSkillSound(skill);
+    this.addSkillVisualEffect(skill);
+    this.triggerAttackAnimation(this.selectedClass === "necromancer" ? "necromancerCast" : "cast", true);
+    this.persistRunProgress(true);
+    return true;
+  }
+  /** A click on a body with a corpse skill in that hand casts at the body. */
+  private corpseSlotCastAt(hand: "basic" | "secondary", world: { x: number; y: number }): boolean {
+    const skill = hand === "basic" ? this.basicAttackSpell : this.secondaryAttackSpell;
+    if (!skill || !this.corpseSkillInSlot(skill) || !this.canUseSkill(skill)) return false;
+    if (!this.corpseAtPoint(world.x, world.y)) return false;
+    if (skill === "Corpse Explosion") this.castCorpseSkillAt(skill, world);
+    else this.tryAttackSlotSpell(hand, undefined, world);
+    return true;
   }
 private detonateCorpse(corpse: Corpse): void {
     const rank = Math.max(1, this.skillLevels["Corpse Explosion"] ?? 1);
@@ -29587,11 +30017,9 @@ private detonateCorpse(corpse: Corpse): void {
     this.floatingTexts.push({ x: corpse.x, y: corpse.y - 20, text: "CORPSE EXPLOSION", color: "#c9a2ff", life: 1 });
   }
 private raiseSkeletonFromCorpse(skill: string, corpse: Corpse): void {
-    this.summonCompanion(skill);
-    const summon = [...this.enemies].reverse().find((enemy) => enemy.summonSkill === skill && enemy.hp > 0);
-    if (!summon) return;
-    summon.x = corpse.x;
-    summon.y = corpse.y;
+    // The servant rises on the body it was raised from, and the rise overlay
+    // hangs there with it.
+    this.summonCompanion(skill, { x: corpse.x, y: corpse.y });
   }
 private redeemCorpses(): void {
     const rank = this.activePaladinAuraRank(["Redemption"]);
@@ -30432,7 +30860,12 @@ private updateBaalEffigyLinks(): void {
         summonDistance = candidateDistance;
       }
       const playerDistance = Math.hypot(this.playerX - enemy.x, this.playerY - enemy.y);
-      let targetSummon = enemy.species !== "andariel" && enemy.species !== "diablo" && enemy.species !== "baal" && enemy.species !== "nihlathak" && nearestSummon && summonDistance < playerDistance ? nearestSummon : undefined;
+      // A summon is a target when it is the nearer body, or when it is standing
+      // in the monster's own swing reach: the pack around the hero has to be
+      // able to take the blow instead of every monster shoving past it.
+      const summonUnderfoot = !!nearestSummon
+        && summonDistance <= enemy.r + nearestSummon.r + SUMMON_UNDERFOOT_PADDING;
+      let targetSummon = enemy.species !== "andariel" && enemy.species !== "diablo" && enemy.species !== "baal" && enemy.species !== "nihlathak" && nearestSummon && (summonDistance < playerDistance || summonUnderfoot) ? nearestSummon : undefined;
       if (enemy.curseName === "Confuse" || enemy.curseName === "Attract") {
         let confusedTarget: Enemy | undefined;
         let confusedDistance = 520;
@@ -32305,6 +32738,19 @@ private drawChaosFields(ctx: CanvasRenderingContext2D): void {
       ctx.beginPath();
       ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.globalAlpha = 1;
+      this.drawImportedMissileFrame(
+        ctx,
+        CHAOS_FIELD_ART[field.kind],
+        Math.max(0, field.maxLife - field.life),
+        point.x,
+        point.y,
+        radius * 2,
+        0,
+        fade * (field.kind === "sigil" ? 0.5 : 0.4),
+        "center",
+        "lighter",
+      );
       ctx.restore();
     }
   }
@@ -32493,11 +32939,12 @@ private damagePlayerInfernoCone(effect: SkillVisualEffect): void {
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
   }
-private addSummonRiseEffect(skill: string, x: number, y: number): void {
-    if (!this.missileOverlayId(skill)) return;
+private addSummonRiseEffect(skill: string, x: number, y: number, missileId = this.missileOverlayId(skill) ?? ""): void {
+    if (!missileId) return;
     this.skillVisualEffects.push({
       name: skill,
       kind: "summon",
+      missileId,
       summonRise: true,
       stationary: true,
       x,
@@ -37206,7 +37653,7 @@ private drawFistOfTheHeavensArt(
       const dpr = this.projectionDpr || 1;
       this.drawImportedMissileFrame(
         ctx,
-        this.missileOverlayId(effect.name) ?? "",
+        effect.missileId ?? this.missileOverlayId(effect.name) ?? "",
         effect.time,
         origin.x,
         origin.y - 4 * dpr,
@@ -39110,6 +39557,16 @@ private resetAreaGarrison(): void {
   }
   /** The town is sanctuary: no monster is ever spawned while the hero is in it. */
   private campaignTownSafe(): boolean {
+    // In a co-op zone the window is that zone's ground, so the town that is
+    // sanctuary is the zone's own area, not the local area index.
+    const zone = this.coopZone;
+    const separator = zone ? zone.indexOf(":") : -1;
+    if (zone && separator >= 0) {
+      const act = Number(zone.slice(0, separator).replace(/[^0-9]/g, ""));
+      const name = zone.slice(separator + 1).trim();
+      const areas = CAMPAIGN_ACTS[act - 1]?.areas ?? [];
+      return areas.some((area) => area.name === name && !!area.safe);
+    }
     return !!this.currentArea?.safe;
   }
   spawnEnemies(dt: number): void {
@@ -39689,6 +40146,38 @@ coopPortraitPath(classId: string): string {
   }
 coopPlayerLifeFill(player: CoopPlayerView): number {
     return Math.max(0, Math.min(1, player.hpFraction));
+  }
+  /**
+   * The hero's pets, one tile per kind of summon, with how many of that kind
+   * are standing and how much of their life the group has left.
+   *
+   * Necromancer skeletons, mages and golems, the druid's raven, wolves, bear,
+   * spirits and vines: the same read the party frames give a hero, so a
+   * summoner can see the size of the pack without counting bodies on the floor.
+   */
+  get summonFrames(): Array<{ skill: string; label: string; art: string; count: number; lifeFill: number }> {
+    const groups = new Map<string, { skill: string; label: string; art: string; count: number; hp: number; maxHp: number }>();
+    for (const enemy of this.enemies) {
+      if (!enemy.summonType || enemy.hp <= 0) continue;
+      const skill = enemy.summonSkill;
+      const portrait = skill ? D2_SUMMON_PORTRAITS[skill] : undefined;
+      if (!skill || !portrait) continue;
+      const group = groups.get(skill) ?? { skill, label: portrait.label, art: portrait.art, count: 0, hp: 0, maxHp: 0 };
+      group.count += 1;
+      group.hp += Math.max(0, enemy.hp);
+      group.maxHp += Math.max(1, enemy.maxHp);
+      groups.set(skill, group);
+    }
+    return [...groups.values()].map((group) => ({
+      skill: group.skill,
+      label: group.label,
+      art: group.art,
+      count: group.count,
+      lifeFill: Math.max(0, Math.min(1, group.hp / Math.max(1, group.maxHp))),
+    }));
+  }
+  trackBySummonFrame(_index: number, frame: { skill: string }): string {
+    return frame.skill;
   }
   trackByCoopPlayer(_index: number, player: CoopPlayerView): string {
     return player.connectionId;
@@ -41651,7 +42140,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawCampaignDoor(ctx, door.x, door.y) });
     }
     const ownTownPortal = this.ownTownPortalFieldPoint();
-    if (this.townPortalOpen && ownTownPortal) {
+    if (ownTownPortal) {
       const point = this.projectArenaPoint(ownTownPortal.x, ownTownPortal.y);
       drawOrder.push({
         depth: point.y,
@@ -42015,9 +42504,35 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
       },
     );
   }
+  /**
+   * One atlas per part needs one material per part. The warlock's model names
+   * every piece of itself but hangs them all on a single 'warlock' material,
+   * so without this the whole body wore whichever atlas was assigned last.
+   */
+  private separateSharedMaterials(model: THREE.Group): void {
+    const use = new Map<THREE.Material, number>();
+    model.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      for (const entry of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        use.set(entry, (use.get(entry) ?? 0) + 1);
+      }
+    });
+    if (![...use.values()].some((count) => count > 1)) return;
+    model.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      const entries = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      if (!entries.some((entry) => (use.get(entry) ?? 0) > 1)) return;
+      mesh.material = Array.isArray(mesh.material)
+        ? mesh.material.map((entry) => entry.clone())
+        : mesh.material.clone();
+    });
+  }
   private async applyClassTextures(model: THREE.Group, modelClass: string): Promise<void> {
     const definition = CLASS_MODEL[modelClass];
     if (!definition) return;
+    this.separateSharedMaterials(model);
     const anisotropy = this.previewRenderer?.capabilities.getMaxAnisotropy()
       ?? this.characterRenderer?.capabilities.getMaxAnisotropy()
       ?? 1;
@@ -42095,11 +42610,17 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
             material.color.set(0xffffff);
           }
         } else if (armorTierMesh && tier) {
+          // A model that ships its own diffuse map (every class but the warlock)
+          // lends that map's transform to the tier atlas. His glb carries no
+          // texture at all, so the atlas is taken as it stands rather than left
+          // off the mesh entirely.
           const atlas = armorAtlas(tier);
-          if (atlas && texturedMaterial.map) {
+          if (atlas) {
             const sourceMap = texturedMaterial.map;
-            const transformKey = JSON.stringify([sourceMap.channel, sourceMap.mapping, sourceMap.wrapS, sourceMap.wrapT,
-              sourceMap.offset.toArray(), sourceMap.repeat.toArray(), sourceMap.center.toArray(), sourceMap.rotation]);
+            const transformKey = sourceMap
+              ? JSON.stringify([sourceMap.channel, sourceMap.mapping, sourceMap.wrapS, sourceMap.wrapT,
+                sourceMap.offset.toArray(), sourceMap.repeat.toArray(), sourceMap.center.toArray(), sourceMap.rotation])
+              : "default";
             const textureKey = `${modelClass}|armor-${tier}|${transformKey}`;
             let colorMap = mappedTextures.get(textureKey);
             if (!colorMap) {
@@ -42107,14 +42628,16 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
               colorMap.flipY = false;
               colorMap.colorSpace = THREE.SRGBColorSpace;
               colorMap.anisotropy = anisotropy;
-              colorMap.channel = sourceMap.channel;
-              colorMap.mapping = sourceMap.mapping;
-              colorMap.wrapS = sourceMap.wrapS;
-              colorMap.wrapT = sourceMap.wrapT;
-              colorMap.offset.copy(sourceMap.offset);
-              colorMap.repeat.copy(sourceMap.repeat);
-              colorMap.center.copy(sourceMap.center);
-              colorMap.rotation = sourceMap.rotation;
+              if (sourceMap) {
+                colorMap.channel = sourceMap.channel;
+                colorMap.mapping = sourceMap.mapping;
+                colorMap.wrapS = sourceMap.wrapS;
+                colorMap.wrapT = sourceMap.wrapT;
+                colorMap.offset.copy(sourceMap.offset);
+                colorMap.repeat.copy(sourceMap.repeat);
+                colorMap.center.copy(sourceMap.center);
+                colorMap.rotation = sourceMap.rotation;
+              }
               colorMap.needsUpdate = true;
               mappedTextures.set(textureKey, colorMap);
             }
@@ -42397,6 +42920,39 @@ private setHelmetHairState(model: THREE.Group, state: "none" | "half" | "full"):
         if ("map" in material && material.map instanceof THREE.Texture) material.map.dispose();
         material.dispose();
       });
+    });
+  }
+  /**
+   * Strip a creator preview down to the class itself.
+   *
+   * The character list previews the hero you have selected, gear and all. The
+   * creator has no hero yet, so the class stands bare: no armor tier, no
+   * weapon, no shield, no helmet and no shoulder pads.
+   */
+  private stripClassPreviewGear(model: THREE.Group, classId: string): void {
+    for (const visual of [this.previewEquippedWeaponVisual, this.previewEquippedOffhandWeaponVisual,
+      this.previewEquippedShieldVisual]) {
+      visual?.parent?.remove(visual);
+    }
+    this.previewEquippedWeaponVisual = undefined;
+    this.previewEquippedOffhandWeaponVisual = undefined;
+    this.previewEquippedShieldVisual = undefined;
+    // Hair with no helm over it: only the helmet-cut hair is hidden by gear.
+    this.setHelmetHairState(model, "none");
+    const gearWords = new Set([
+      "lit", "lt", "med", "medium", "hvy", "heavy",
+      "pike", "polearm", "spear", "staff", "bow", "crossbow", "javelin", "axe", "sword",
+      "mace", "hammer", "blade", "weapon", "shield", "quiver", "dagger", "wand",
+      "pad", "shoulder",
+    ]);
+    model.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const name = mesh.name.toLowerCase();
+      const words = mesh.name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase()
+        .split(/[^a-z0-9]+/).filter(Boolean);
+      const helmed = classId === "amazon" && /(?:full|half)helmet|valkyrie_vfx/.test(name);
+      if (helmed || words.some((word) => gearWords.has(word))) mesh.visible = false;
     });
   }
 private attachBarbarianShoulderPads(model: THREE.Group, classId: string, rig: CharacterRig): void {
@@ -43637,22 +44193,7 @@ private spellMissileKind(skill: string): AttackProjectile["kind"] {
     return this.damageTypeForSkill("", projectile.kind);
   }
   getEnemyDisplayName(enemy: Enemy): string {
-    const speciesNames: Record<EnemySpecies, string> = {
-      fallen: "Fallen", goatman: "Goatman", skeleton: "Skeleton", sandRaider: "Sand Raider",
-      skeletonWarrior: "Skeleton Warrior", skeletalMageCold: "Skeletal Mage (Cold)", skeletalMageFire: "Skeletal Mage (Fire)",
-      skeletalMageLightning: "Skeletal Mage (Lightning)", skeletalMagePoison: "Skeletal Mage (Poison)", golem: "Golem",
-      sandMaggot: "Sand Maggot", sandMaggotQueen: "Sand Maggot Queen", sandMaggotYoung: "Sand Maggot Young", maggotEgg: "Sand Maggot Egg", scarab: "Sand Scarab", spiderDemon: "Spider Demon", spikeFiend: "Spike Fiend", leaper: "Leaper", blunderbore: "Blunderbore", fetish: "Fetish", boneFetish: "Bone Fetish", fetishShaman: "Fetish Shaman",
-      council: "Council Member", balrog: "Balrog", vileChild: "Vile Child", vileMother: "Vile Mother",
-      bloodLord: "Blood Lord", minotaur: "Minotaur", deathMauler: "Death Mauler", wendigo: "Wendigo",
-      nihlathak: "Nihlathak", painWorm: "Pain Worm", regurgitator: "Regurgitator", salamander: "Salamander", radament: "Radament", siegeBeast: "Siege Beast", andariel: "Andariel", duriel: "Duriel", mephisto: "Mephisto", diablo: "Diablo",
-      baalsMinion: "Minion of Destruction", baal: "Baal",
-      wolf: "Spirit Wolf", grizzly: "Grizzly", bloodGolem: "Blood Golem", fireGolem: "Fire Golem",
-      ironGolem: "Iron Golem", oakSage: "Oak Sage", heartOfWolverine: "Heart of Wolverine",
-      spiritOfBarbs: "Spirit of Barbs",
-      shadowWarrior: "Shadow Warrior", shadowMaster: "Shadow Master",
-      hydra1: "Hydra", hydra2: "Hydra", hydra3: "Hydra",
-    };
-    const baseName = enemy.customName ?? speciesNames[enemy.species];
+    const baseName = enemy.customName ?? ENEMY_SPECIES_NAMES[enemy.species];
     if (enemy.kind === "champion") {
       const type = enemy.championType ?? "champion";
       return type === "champion" ? `Champion ${baseName}` : `${CHAMPION_TYPE_LABELS[type]} Champion ${baseName}`;
@@ -43660,6 +44201,9 @@ private spellMissileKind(skill: string): AttackProjectile["kind"] {
     if (enemy.miniBoss) return baseName;
     if (enemy.kind === "boss" && !enemy.campaignBoss && !["andariel", "duriel", "mephisto", "diablo", "baal"].includes(enemy.species)) return `Unique ${baseName}`;
     return baseName;
+  }
+  getCorpseDisplayName(corpse: Corpse): string {
+    return corpse.species ? ENEMY_SPECIES_NAMES[corpse.species] : "Monster";
   }
   private drawSummon(ctx: CanvasRenderingContext2D, summon: Enemy, ground: { x: number; y: number }): void {
     const skill = summon.summonSkill ?? "";
@@ -47618,6 +48162,8 @@ function withBaseRequirements<T extends D2InventoryItem>(item: T): T {
 }
 const CORPSE_SKILLS = new Set(["Raise Skeleton", "Skeletal Mage", "Corpse Explosion"]);
 const CORPSE_CLICK_RADIUS = 40;
+/** How far a cast with no cursor can reach for a body (touch, hotkey). */
+const CORPSE_REACH = 120;
 const REDEMPTION_OVERLAY_SECONDS = 0.8;
 const KNOCKBACK_OVERLAY_SECONDS =
   D2_COMBAT_EFFECT_ART.knockback.columns / D2_COMBAT_EFFECT_ART.knockback.frameRate;
@@ -47756,6 +48302,11 @@ interface TownPortalTrip {
   /** The door's spot in the field area's world coordinates, shared with neighbours. */
   worldX: number;
   worldY: number;
+  /** The same spot in the field area's own map pixels: the one reading that
+   *  still stands where it should once the neighbouring map is the one on
+   *  screen.  A run saved before this was kept has neither. */
+  imageX?: number;
+  imageY?: number;
   owner: string;
   /** The raising hero's character name, so the label survives a trip. */
   name: string;

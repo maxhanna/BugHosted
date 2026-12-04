@@ -49,6 +49,11 @@ OBJECT_PALETTE_RELATIVE = Path("global/palette/units/pal.dat")
 TILE_WIDTH = 160
 TILE_HEIGHT = 80
 WALL_Y_OFFSET = 96
+# A roof is the cap of a hut, so its art is authored against the top of the
+# walls: the whole height of a wall above the floor line.  Drawn on the floor
+# line instead, a hut's thatch lands a wall's height too low and reads as a roof
+# lying beside its building rather than capping it.
+ROOF_Y_OFFSET = -WALL_Y_OFFSET
 ATLAS_COLUMNS = 4
 ATLAS_CELLS = ATLAS_COLUMNS * ATLAS_COLUMNS
 
@@ -420,11 +425,21 @@ def decode_block(data: bytes, block: Block, palette: list[tuple[int, int, int, i
     return image
 
 
+def tile_y_offset(tile: Tile) -> int:
+    """How far above its cell a wall-layer tile is drawn.
+
+    Floors sit on the cell, upper walls and standalone objects hang a wall's
+    height below its top-left corner, and roofs cap the walls a wall's height
+    above it.
+    """
+    if tile.orientation == 0:
+        return 0
+    return ROOF_Y_OFFSET if tile.orientation == 15 else WALL_Y_OFFSET
+
+
 def draw_tile(image: Image.Image, tile: Tile, x: int, y: int,
               palette: list[tuple[int, int, int, int]]) -> None:
-    # Upper walls and standalone objects use a 96-pixel vertical offset; floors
-    # and roofs begin at the tile's top-left diamond corner.
-    y_add = 0 if tile.orientation in (0, 15) else WALL_Y_OFFSET
+    y_add = tile_y_offset(tile)
     for block in tile.blocks:
         fragment = decode_block(tile.data, block, palette)
         image.alpha_composite(fragment, (x + block.x, y + y_add + block.y))
@@ -642,7 +657,7 @@ def brighten_layer(image: Image.Image) -> Image.Image:
 
 
 def wall_tile_bbox(tile: Tile) -> tuple[int, int, int, int]:
-    y_add = 0 if tile.orientation in (0, 15) else WALL_Y_OFFSET
+    y_add = tile_y_offset(tile)
     x0 = min(block.x for block in tile.blocks)
     y0 = min(block.y for block in tile.blocks) + y_add
     x1 = max(block.x + 32 for block in tile.blocks)
@@ -654,7 +669,7 @@ def render_wall_sprite(tile: Tile, palette: list[tuple[int, int, int, int]]) -> 
     """Render one wall tile on its own so the runtime can depth-sort it."""
     x0, y0, x1, y1 = wall_tile_bbox(tile)
     image = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0))
-    y_add = 0 if tile.orientation in (0, 15) else WALL_Y_OFFSET
+    y_add = tile_y_offset(tile)
     for block in tile.blocks:
         image.alpha_composite(decode_block(tile.data, block, palette),
                               (block.x - x0, block.y + y_add - y0))

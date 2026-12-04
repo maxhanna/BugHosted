@@ -571,6 +571,11 @@
         [style.top.px]="pickup.y" role="button" [attr.aria-label]="'Pick up ' + pickup.text"
         [attr.title]="'Click to pick up ' + pickup.text" (click)="grabHoveredGroundPickup($event)"
         (pointerleave)="hoveredGroundPickup = null">{{ pickup.text }}</div>
+      <div class="d2s-corpse-tooltip" *ngIf="hoveredCorpse as body" [style.left.px]="body.x"
+        [style.top.px]="body.y" aria-hidden="true">
+        <span class="d2s-corpse-body">{{ body.text }}</span>
+        <span class="d2s-corpse-hint" *ngFor="let hint of body.hints">{{ hint }}</span>
+      </div>
       <div class="d2s-ground-pickup-label" *ngFor="let label of altLootLabels" [class.magic]="label.rarity === 'magic'"
         [class.rare]="label.rarity === 'rare'" [class.unique]="label.rarity === 'unique'"
         [class.set]="label.rarity === 'set'" [class.hovered]="isHoveredLootLabel(label)" [style.left.px]="label.x"
@@ -753,6 +758,16 @@
             <span class="d2s-party-life" role="progressbar" aria-label="Hero life"
               [attr.aria-valuenow]="coopPlayerLifeFill(player) * 100" aria-valuemin="0" aria-valuemax="100"><i
                 [style.transform]="'scaleX(' + coopPlayerLifeFill(player) + ')'"></i></span>
+          </div>
+        </div>
+        <div class="d2s-summon-frames" *ngIf="runActive && summonFrames.length" aria-label="Summons">
+          <div class="d2s-summon-frame" *ngFor="let frame of summonFrames; trackBy: trackBySummonFrame"
+            [attr.title]="frame.label + ' ×' + frame.count" [attr.aria-label]="frame.label + ', ' + frame.count">
+            <img class="d2s-summon-portrait" [src]="frame.art" alt="" aria-hidden="true" draggable="false" />
+            <span class="d2s-summon-count">{{ frame.count }}</span>
+            <span class="d2s-summon-life" role="progressbar" [attr.aria-label]="frame.label + ' life'"
+              [attr.aria-valuenow]="frame.lifeFill * 100" aria-valuemin="0" aria-valuemax="100"><i
+                [style.transform]="'scaleX(' + frame.lifeFill + ')'"></i></span>
           </div>
         </div>
       </div>
