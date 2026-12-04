@@ -15665,16 +15665,18 @@ private endHeldBasicOrder(): void {
       identify: { name: "Scroll of Identify", art: "assets/d2survivors/items/d2/invrsc.png", desc: "A scroll that reveals an item's secrets." },
     } as const;
     const def = defs[kind];
+    const pack = kind === "arrows" || kind === "bolts";
     return {
       id: createRunId(),
       name: def.name,
       rarity: "normal",
       slot: kind === "identify" ? "tome" : "charm",
+      // A quiver stands two cells tall in the pack; a key or a scroll is one.
       width: 1,
-      height: 1,
+      height: pack ? 2 : 1,
       art: def.art,
       desc: def.desc,
-      ...(kind === "arrows" || kind === "bolts" ? { quantity: QUIVER_CAP } : {}),
+      ...(pack ? { quantity: QUIVER_CAP } : {}),
       stats: {},
     };
   }
@@ -47006,6 +47008,9 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       ? value["equipmentType"] as EquipmentType
       : undefined;
   const ownSlot = value["slot"] === "charm" ? slotForEquipmentType(storedType) : undefined;
+  // Saves written before a quiver stood two cells tall still carry it as a 1x1
+  // pack; its name says how big it is.
+  const quiverPack = ["arrows", "bolts"].includes(`${baseName ?? name}`.trim().toLowerCase());
   return withBaseRequirements({
     id: value["id"].slice(0, 100),
     name,
@@ -47016,6 +47021,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
     ...(!legacyBarbarianThrowingAxe && !unrestrictedGreatSword && !unrestrictedBattleAxe && isClassId(value["restrictedClass"]) ? { restrictedClass: value["restrictedClass"] } : {}),
     ...(typeof value["width"] === "number" && Number.isInteger(value["width"]) ? { width: Math.max(1, Math.min(2, value["width"])) } : {}),
     ...(typeof value["height"] === "number" && Number.isInteger(value["height"]) ? { height: Math.max(1, Math.min(4, value["height"])) } : {}),
+    ...(quiverPack ? { width: 1, height: 2 } : {}),
     ...(value["potion"] === "health" || value["potion"] === "mana" || value["potion"] === "rejuvenation"
       ? { potion: value["potion"] }
       : {}),

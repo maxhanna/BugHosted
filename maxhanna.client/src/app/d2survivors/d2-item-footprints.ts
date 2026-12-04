@@ -459,6 +459,8 @@ export function getD2EquipmentTypeFootprint(equipmentType: string | undefined): 
     case "paladinShield": case "necromancerHead": case "gloves": case "boots":
       return { width: 2, height: 2 };
     case "belt": return { width: 2, height: 1 };
+    // A quiver of arrows or bolts stands two cells tall in the pack, one wide.
+    case "quiver": return { width: 1, height: 2 };
     case "weapon": case "wand": case "claw": case "orb": return { width: 1, height: 3 };
     default: return { width: 1, height: 1 };
   }

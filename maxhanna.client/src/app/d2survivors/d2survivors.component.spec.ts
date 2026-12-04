@@ -1858,11 +1858,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(arrows.name).toBe("Arrows");
     expect(arrows.art).toContain("invqvr");
     expect(component.itemTypeLabel(arrows)).toBe("Quiver");
+    // A quiver takes one cell across and two down.
+    expect(coop.itemSize(arrows)).toEqual({ width: 1, height: 2 });
+    expect(arrows.width).toBe(1);
+    expect(arrows.height).toBe(2);
 
     const bolts = coop.createUtilityItem("bolts");
     expect(bolts.name).toBe("Bolts");
     expect(bolts.art).toContain("invcqv");
     expect(component.itemTypeLabel(bolts)).toBe("Quiver");
+    expect(coop.itemSize(bolts)).toEqual({ width: 1, height: 2 });
+    expect(coop.itemSize(key)).toEqual({ width: 1, height: 1 });
 
     const scroll = coop.createUtilityItem("identify");
     expect(scroll.name).toBe("Scroll of Identify");
@@ -22509,15 +22515,41 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     component.attackProjectiles = [];
     component.equipment.weapon = { name: "Heavy Crossbow", baseName: "Heavy Crossbow", slot: "weapon" } as any;
-    component.equipment.shield = (component as any).createUtilityItem("bolts");
+    const coop = component as any;
+    const bolts = coop.createUtilityItem("bolts");
+    expect(bolts.quantity).withContext("a pack holds at most 350 bolts").toBe(350);
+    expect(component.getItemStatText(bolts)).toContain("Bolts: 350 / 350");
 
+    // Without bolts in the second hand the crossbow looses nothing.
+    component.equipment.shield = null;
+    component.castMobileAttackSlot("basic");
+    expect(component.attackProjectiles.length).toBe(0);
+
+    // Arrows are no feed for a crossbow, and it cannot be held beside them.
+    component.equipment.shield = coop.createUtilityItem("arrows");
+    (component as any).attackCooldown = 0;
+    component.castMobileAttackSlot("basic");
+    expect(component.attackProjectiles.length).toBe(0);
+    expect(coop.equipmentSlotConflict("weapon", component.equipment.weapon)).toContain("cannot be used beside a quiver");
+
+    component.equipment.shield = bolts;
+    (component as any).attackCooldown = 0;
     component.castMobileAttackSlot("basic");
 
     expect(component.attackProjectiles.length).toBe(1);
     expect(component.attackProjectiles[0].missileId).toBe("d2-xbowbolt");
     expect(component.attackProjectiles[0].sourceOnlyArt).toBe(true);
+    expect(bolts.quantity).withContext("one bolt spent").toBe(349);
     expect((component as any).missileOverlayId("Multiple Shot")).toBe("d2-xbowbolt");
     expect((component as any).missileOverlayId("Strafe")).toBe("d2-xbowbolt");
+
+    // A drained pack stops the crossbow until it is refilled.
+    bolts.quantity = 0;
+    (component as any).attackCooldown = 0;
+    component.attackProjectiles = [];
+    component.castMobileAttackSlot("basic");
+    expect(component.attackProjectiles.length).toBe(0);
+    expect(component.basicAttackSlotUnaffordable).toBeTrue();
   });
 
   it("jabs with a javelin when the target is already in melee range", () => {
