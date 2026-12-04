@@ -588,6 +588,9 @@ const LIGHTNING_ENCHANTED_SPEED = 300;
 const LIGHTNING_ENCHANTED_DAMAGE_SHARE = 0.18;
 const LIGHTNING_ENCHANTED_COOLDOWN_SECONDS = 0.8;
 const DRUID_FORM_DURATION_SECONDS = 15;
+/** Lycanthropy: a Wereform's life and its clock, rank by rank. */
+const LYCANTHROPY_LIFE_BY_RANK = Array.from({ length: 20 }, (_, index) => 5 + index * 5);
+const LYCANTHROPY_DURATION_PER_RANK_SECONDS = 1;
 const DRUID_FORM_LOCKED_SKILLS = new Set([
   "Firestorm", "Molten Boulder", "Arctic Blast", "Cyclone Armor", "Fissure",
   "Twister", "Volcano", "Tornado", "Hurricane",
@@ -4394,6 +4397,7 @@ private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_
   private animatedSkeletonFrames: HTMLCanvasElement[] = [];
   private druidForm: DruidForm | null = null;
   private druidFormRemaining = 0;
+  private druidFormTotal = 0;
   private druidFormAnimationTime = 0;
   private druidFormAttackTime = 0;
   private readonly missileOverlayImages = new Map<string, MissileOverlayFrame[]>();
@@ -15222,6 +15226,16 @@ private applySharedGold(amount: number): void {
     this.persistRunProgress(true);
   }
   private collectGroundItem(drop: ItemDrop): void {
+    // A loose Scroll of Town Portal lying on the floor is a sheet like the ones
+    // the healer sells: it goes into the carried tome while that has room, and
+    // only into the pack once the tome is full (or the hero carries none).
+    if (this.isLooseTownPortalScroll(drop.item) && this.storeScrollInTome() === "stored") {
+      this.rebuildInventoryGrid();
+      drop.life = 0;
+      if (!this.coopIsHost && this.coopZone) this.coopService.lootTaken(this.coopZone, drop.item.id);
+      this.persistRunProgress(true);
+      return;
+    }
     // A reading picked up while the identify tome is carried goes into the book,
     // the way a town portal scroll does.
     if (this.isIdentifyScroll(drop.item) && this.storeIdentifyScrollInTome() === "stored") {
@@ -17125,8 +17139,9 @@ private bonusText(value: number): string {
       } else {
         lines.push(this.statTooltipLine("Lightning synergies", "Nova has no synergy bonus at its current ranks"));
       }
-      lines.push(this.statTooltipLine("Other spell buffs", "Energy and paladin offensive auras do not apply to lightning spells"));
-      return lines;
+      // Energy and the paladin's offensive auras multiply lightning damage too
+      // (they are applied in sorceressLightningSkillDamage), so the shared spell
+      // buff lines below print them like they do for fire and cold.
     }
     if (this.selectedClass === "sorceress" && SORCERESS_FIRE_DAMAGE_TABLES.has(skill)) {
       const masteryRank = rankOf("Fire Mastery");
@@ -18962,10 +18977,17 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         "The equipped shield takes on the original Holy Shield design.",
       ];
     }
+    if (this.selectedClass === "druid" && name === "Lycanthropy") {
+      const steps = Math.min(19, Math.max(0, rank - 1));
+      return [
+        `Wereform life +${LYCANTHROPY_LIFE_BY_RANK[steps]}%`,
+        `Wereform lasts ${this.druidFormDurationSeconds()} seconds`,
+      ];
+    }
     if (this.selectedClass === "druid" && (name === "Werewolf" || name === "Werebear")) {
       const form = name === "Werewolf" ? "Werewolf" : "Werebear";
       return [
-        `Transformation: ${form} for ${DRUID_FORM_DURATION_SECONDS} seconds`,
+        `Transformation: ${form} for ${this.druidFormDurationSeconds()} seconds`,
         "No cooldown: the form can be cast again the moment it ends.",
         "Elemental spells cannot be cast in this form; Armageddon is the only exception",
       ];
@@ -19374,7 +19396,8 @@ private recordRecentSkill(skill: string): void {
     if (this.isDruidFormSkill(skill)) {
       const form = skill === "Werewolf" ? "werewolf" : "werebear";
       return this.druidForm === form
-        ? Math.max(0, Math.min(1, 1 - this.druidFormRemaining / DRUID_FORM_DURATION_SECONDS))
+        ? Math.max(0, Math.min(1, 1 - this.druidFormRemaining
+          / (this.druidFormTotal > 0 ? this.druidFormTotal : DRUID_FORM_DURATION_SECONDS)))
         : 0;
     }
     if (skill === "Cyclone Armor" && this.cycloneArmorRemaining > 0) {
@@ -19872,14 +19895,15 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
     return Math.max(0, Math.round(flat * (1 + percent / 100) * curseMultiplier) + holyShield);
   }
 get playerDefense(): number {
-    const buff = Math.max(
-      this.shoutDefensePercent,
-      this.concentrateDefensePercent,
-      this.ironSkinDefensePercent,
-      this.defianceDefensePercent,
-      this.cloakOfShadowsDefensePercent,
-      this.coldArmorDefensePercent,
-    );
+    // The book's defense sources stack: Shout, Concentrate, Iron Skin, Defiance
+    // and the cloaks and armours each add their share, so a Barbarian who keeps
+    // Iron Skin up gains from Shout at the same time.
+    const buff = this.shoutDefensePercent
+      + this.concentrateDefensePercent
+      + this.ironSkinDefensePercent
+      + this.defianceDefensePercent
+      + this.cloakOfShadowsDefensePercent
+      + this.coldArmorDefensePercent;
     return Math.round(this.equippedArmor * (1 + Math.max(0, buff) / 100));
   }
   get playerAttackSpeedMultiplier(): number {
@@ -19975,7 +19999,8 @@ get equippedManaPerLevelBonus(): number {
   get effectivePlayerMaxHp(): number {
     const flat = Math.max(1, this.playerMaxHp + this.levelLifeBonus + this.equippedLifeBonus);
     return Math.max(1, Math.round(flat * (1 + this.staminaLifeBonusFraction())
-      * (1 + this.oakSageLifeBonusFraction()) * (1 + this.battleOrdersLifeFraction())
+      * (1 + this.oakSageLifeBonusFraction()) * (1 + this.wereformLifeFraction())
+      * (1 + this.battleOrdersLifeFraction())
       * (1 + this.consumeLifeFraction())
       + this.attributePointLifeBonus + this.equippedVitalityLifeBonus));
   }
@@ -20010,6 +20035,18 @@ get increasedSpeedPercent(): number {
   private oakSageLifeBonusFraction(): number {
     if (!this.activeOakSageSummon()) return 0;
     return this.oakSageLifeBonusPercentForRank(this.skillLevels["Oak Sage"] ?? 1) / 100;
+  }
+  /** Lycanthropy is the Wereform's own life: a rank adds 5% while shifted. */
+  private wereformLifeFraction(): number {
+    if (this.selectedClass !== "druid" || !this.druidForm) return 0;
+    const rank = this.skillLevels["Lycanthropy"] ?? 0;
+    if (rank <= 0) return 0;
+    return LYCANTHROPY_LIFE_BY_RANK[Math.min(19, rank - 1)] / 100;
+  }
+  /** A Wereform's clock: the base span plus a second for each Lycanthropy rank. */
+  private druidFormDurationSeconds(): number {
+    const rank = this.selectedClass === "druid" ? Math.max(0, this.skillLevels["Lycanthropy"] ?? 0) : 0;
+    return DRUID_FORM_DURATION_SECONDS + rank * LYCANTHROPY_DURATION_PER_RANK_SECONDS;
   }
   private effectiveSummonMaxHp(summon: Enemy): number {
     return Math.max(1, Math.round(summon.maxHp * (1 + this.oakSageLifeBonusFraction()) * (1 + this.battleOrdersLifeFraction())));
@@ -20566,7 +20603,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     this.payBloodManaCost();
     if (this.isDruidFormSkill(skill)) {
       this.druidForm = skill === "Werewolf" ? "werewolf" : "werebear";
-      this.druidFormRemaining = DRUID_FORM_DURATION_SECONDS;
+      this.druidFormRemaining = this.druidFormDurationSeconds();
+      this.druidFormTotal = this.druidFormRemaining;
       // No cooldown: the slot stays ready, so a shift can be renewed at will.
       delete this.skillCastCooldowns[skill];
       this.druidFormAnimationTime = 0;
@@ -28505,6 +28543,13 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
     if (isGolem) {
       const velocity = golemMastery > 0 ? GOLEM_MASTERY_VELOCITY_BY_RANK[Math.min(19, golemMastery - 1)] : 0;
       companion.speed = Math.round(base.speed * (1 + velocity / 100));
+      // Golem Mastery's printed attack bonus, read the way every summon's
+      // attack rating is: as extra critical weight.
+      if (golemMastery > 0) {
+        companion.summonAttackRatingPercent = Math.max(
+          companion.summonAttackRatingPercent ?? 0, 25 + (golemMastery - 1) * 25,
+        );
+      }
     }
     if (skill === "Raise Skeleton" && Math.random() * 100 < SKELETON_SHIELD_CHANCE_PERCENT) {
       companion.summonShield = true;
@@ -37068,14 +37113,12 @@ get ironSkinDefensePercent(): number {
     return rank > 0 ? IRON_SKIN_BASE_PERCENT + (rank - 1) * IRON_SKIN_PER_RANK_PERCENT : 0;
   }
 get combatDefenseAvoidChance(): number {
-    const defense = Math.max(
-      this.shoutDefensePercent,
-      this.concentrateDefensePercent,
-      this.ironSkinDefensePercent,
-      this.defianceDefensePercent,
-      this.cloakOfShadowsDefensePercent,
-      this.coldArmorDefensePercent,
-    );
+    const defense = this.shoutDefensePercent
+      + this.concentrateDefensePercent
+      + this.ironSkinDefensePercent
+      + this.defianceDefensePercent
+      + this.cloakOfShadowsDefensePercent
+      + this.coldArmorDefensePercent;
     return defense > 0
       ? Math.min(WARCRY_MAX_AVOID_PERCENT, defense * WARCRY_AVOID_PER_DEFENSE) / 100
       : 0;

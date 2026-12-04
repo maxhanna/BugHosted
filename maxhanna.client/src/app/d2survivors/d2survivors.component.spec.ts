@@ -36963,3 +36963,240 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.equipBlockReason(claw)).toContain("cannot be equipped");
   });
 });
+
+describe("D2SurvivorsComponent skill passives and synergies", () => {
+  let fixture: ComponentFixture<D2SurvivorsComponent>;
+  let component: D2SurvivorsComponent;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [D2SurvivorsComponent],
+      providers: [{
+        provide: D2SurvivorsService,
+        useValue: new Proxy({
+          lobbyMessage$: new Subject(),
+          leaderboardUpdated$: new Subject(),
+        }, {
+          get: (target, property) => property in target
+            ? (target as Record<string | symbol, unknown>)[property]
+            : () => Promise.resolve([]),
+        }),
+      }],
+    }).compileComponents();
+    fixture = TestBed.createComponent(D2SurvivorsComponent);
+    component = fixture.componentInstance;
+    (component as any).accuracyRoll = () => 0;
+    (component as any).blockRoll = () => 99;
+  });
+
+  afterEach(() => fixture.destroy());
+
+  it("lifts every lengthening lightning spell with Lightning Mastery ranks", () => {
+    const coop = component as any;
+    coop.selectedClass = "sorceress";
+    const ranks = (mastery: number) => ({
+      Lightning: 10, Nova: 10, "Chain Lightning": 10, "Charged Bolt": 10, "Thunder Storm": 10,
+      "Lightning Mastery": mastery,
+    });
+    coop.skillLevels = ranks(0);
+    const plain = {
+      chargedBolt: coop.skillCastDamage("Charged Bolt"),
+      lightning: coop.skillCastDamage("Lightning"),
+      nova: coop.skillCastDamage("Nova"),
+      chain: coop.skillCastDamage("Chain Lightning"),
+    };
+    coop.skillLevels = ranks(20);
+    // Rank 20 is +278%: every spell that takes the mastery multiplies by 3.78.
+    expect(coop.skillCastDamage("Charged Bolt") / plain.chargedBolt).toBeCloseTo(3.78, 2);
+    expect(coop.skillCastDamage("Lightning") / plain.lightning).toBeCloseTo(3.78, 2);
+    expect(coop.skillCastDamage("Nova") / plain.nova).toBeCloseTo(3.78, 2);
+    expect(coop.skillCastDamage("Chain Lightning") / plain.chain).toBeCloseTo(3.78, 2);
+  });
+
+  it("hits a monster in the field for more lightning damage with the mastery up", () => {
+    const coop = component as any;
+    const cast = (mastery: number) => {
+      coop.selectedClass = "sorceress";
+      coop.runActive = true;
+      coop.playerMana = 10000;
+      coop.playerMaxMana = 10000;
+      coop.playerX = 250;
+      coop.playerY = 250;
+      coop.playerFacingX = 1;
+      coop.playerFacingY = 0;
+      coop.attackCooldown = 0;
+      coop.skillCastCooldowns = {};
+      coop.skillLevels = { Lightning: 10, "Lightning Mastery": mastery };
+      coop.ownedSkills = ["Lightning"];
+      coop.basicAttackSpell = "Lightning";
+      coop.secondaryAttackSpell = null;
+      const target = {
+        kind: "normal", species: "fallen", spriteFrame: 0, x: 240, y: 250,
+        hp: 100000, maxHp: 100000, speed: 0, r: 14, dmg: 2,
+      } as any;
+      coop.enemies = [target];
+      coop.attackNearestEnemy(target);
+      coop.flushPendingDamage();
+      return 100000 - target.hp;
+    };
+    const plain = cast(0);
+    const mastered = cast(20);
+    expect(plain).toBeGreaterThan(0);
+    expect(mastered / plain).toBeGreaterThan(3.5);
+  });
+
+  it("prints the lightning mastery line for a lightning spell in the attack slot", () => {
+    const coop = component as any;
+    coop.selectedClass = "sorceress";
+    coop.skillLevels = { Lightning: 10, "Lightning Mastery": 5 };
+    coop.basicAttackSpell = "Lightning";
+    const lines = coop.attackSlotTooltipLines("basic", "Lightning", 10) as { label: string; value: string }[];
+    expect(lines.some((line) => line.label === "Lightning Mastery (rank 5)")).toBeTrue();
+    // Energy and the paladin's offensive auras do reach lightning damage, so no
+    // line may claim they do not.
+    expect(lines.some((line) => /do not apply to lightning/i.test(line.value))).toBeFalse();
+  });
+
+  it("grows a druid's wereform life and clock with Lycanthropy", () => {
+    const coop = component as any;
+    const shift = (rank: number) => {
+      coop.selectedClass = "druid";
+      coop.runActive = true;
+      coop.playerMana = 1000;
+      coop.playerMaxMana = 1000;
+      coop.playerMaxHp = 200;
+      coop.playerHp = 200;
+      coop.druidForm = null;
+      coop.druidFormRemaining = 0;
+      coop.skillLevels = { Werewolf: 1, Lycanthropy: rank };
+      coop.ownedSkills = ["Werewolf", "Lycanthropy"];
+      const before = coop.effectivePlayerMaxHp;
+      coop.activateOwnedSkill("Werewolf");
+      return { before, after: coop.effectivePlayerMaxHp, seconds: coop.druidFormRemaining };
+    };
+    const plain = shift(0);
+    expect(plain.after).toBe(plain.before);
+    const mastered = shift(20);
+    // 5% a rank at rank 20 is 100% more life, and a second a rank on the clock.
+    expect(mastered.after).toBe(plain.before * 2);
+    expect(mastered.seconds).toBe(plain.seconds + 20);
+  });
+
+  it("adds Iron Skin to Shout instead of replacing it", () => {
+    const coop = component as any;
+    coop.selectedClass = "barbarian";
+    coop.equipment.armor = { id: "a", name: "Chain Mail", slot: "armor", stats: { armor: 200 } } as any;
+    coop.runActive = true;
+    coop.playerMana = 1000;
+    coop.playerMaxMana = 1000;
+    coop.ownedSkills = ["Shout"];
+    coop.skillLevels = { Shout: 20 };
+    coop.activateOwnedSkill("Shout");
+    const shout = coop.playerDefense;
+    const shoutPercent = coop.shoutDefensePercent;
+    expect(shoutPercent).toBeGreaterThan(0);
+    coop.skillLevels = { Shout: 20, "Iron Skin": 20 };
+    expect(coop.playerDefense).toBe(Math.round(200 * (1 + (shoutPercent + coop.ironSkinDefensePercent) / 100)));
+    expect(coop.playerDefense).toBeGreaterThan(shout);
+  });
+
+  it("gives a golem Golem Mastery's printed attack bonus", () => {
+    const coop = component as any;
+    coop.selectedClass = "necromancer";
+    coop.playerX = 250;
+    coop.playerY = 250;
+    coop.enemies = [];
+    coop.skillLevels = { "Clay Golem": 1, "Golem Mastery": 20 };
+    coop.ownedSkills = ["Clay Golem", "Golem Mastery"];
+    coop.summonCompanion("Clay Golem");
+    const golem = coop.enemies[0];
+    // 25% attack rating at rank 1 and 25 more a rank, as the book prints it.
+    expect(golem.summonAttackRatingPercent).toBe(500);
+    expect(golem.speed).toBeGreaterThan(155);
+  });
+});
+
+describe("D2SurvivorsComponent town portal scroll pickups", () => {
+  let fixture: ComponentFixture<D2SurvivorsComponent>;
+  let component: D2SurvivorsComponent;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [D2SurvivorsComponent],
+      providers: [{
+        provide: D2SurvivorsService,
+        useValue: new Proxy({
+          lobbyMessage$: new Subject(),
+          leaderboardUpdated$: new Subject(),
+        }, {
+          get: (target, property) => property in target
+            ? (target as Record<string | symbol, unknown>)[property]
+            : () => Promise.resolve([]),
+        }),
+      }],
+    }).compileComponents();
+    fixture = TestBed.createComponent(D2SurvivorsComponent);
+    component = fixture.componentInstance;
+  });
+
+  afterEach(() => fixture.destroy());
+
+  const carryTome = (scrolls: number) => {
+    const coop = component as any;
+    coop.inventory = [];
+    coop.townPortalScrolls = [];
+    coop.itemDrops = [];
+    coop.playerX = 100;
+    coop.playerY = 100;
+    coop.inventory.push({ ...coop.createTownPortalTome(), tomeScrolls: scrolls });
+    coop.rebuildInventoryGrid();
+    return coop;
+  };
+  const carried = () => {
+    const coop = component as any;
+    const tome = coop.inventory.find((item: any) => item && coop.isTownPortalTome(item));
+    const loose = coop.inventory.filter((item: any) => item && coop.isLooseTownPortalScroll(item)).length;
+    return { tomeScrolls: tome ? tome.tomeScrolls : null, loose };
+  };
+
+  it("fills the carried tome from a scroll lying on the floor", () => {
+    const coop = carryTome(7);
+    const drop = { x: 100, y: 100, bob: 0, life: 60, pickupDelay: 0 };
+    coop.townPortalScrolls.push(drop);
+    coop.collectGroundDrop(drop);
+    expect(carried()).toEqual({ tomeScrolls: 8, loose: 0 });
+  });
+
+  it("fills the carried tome from a loose scroll item on the ground", () => {
+    const coop = carryTome(3);
+    const drop = { x: 100, y: 100, bob: 0, life: 60, pickupDelay: 0, item: coop.createTownPortalScrollItem() };
+    coop.itemDrops.push(drop);
+    coop.collectGroundDrop(drop);
+    expect(carried()).toEqual({ tomeScrolls: 4, loose: 0 });
+  });
+
+  it("only starts a loose scroll in the pack once the tome is full", () => {
+    const coop = carryTome(20);
+    const floorDrop = { x: 100, y: 100, bob: 0, life: 60, pickupDelay: 0 };
+    coop.townPortalScrolls.push(floorDrop);
+    coop.collectGroundDrop(floorDrop);
+    const itemDrop = { x: 100, y: 100, bob: 0, life: 60, pickupDelay: 0, item: coop.createTownPortalScrollItem() };
+    coop.itemDrops.push(itemDrop);
+    coop.collectGroundDrop(itemDrop);
+    expect(carried()).toEqual({ tomeScrolls: 20, loose: 2 });
+  });
+
+  it("keeps a loose scroll in the pack for a hero with no tome", () => {
+    const coop = component as any;
+    coop.inventory = [];
+    coop.townPortalScrolls = [];
+    coop.itemDrops = [];
+    coop.playerX = 100;
+    coop.playerY = 100;
+    coop.rebuildInventoryGrid();
+    const drop = { x: 100, y: 100, bob: 0, life: 60, pickupDelay: 0 };
+    coop.townPortalScrolls.push(drop);
+    coop.collectGroundDrop(drop);
+    expect(carried()).toEqual({ tomeScrolls: null, loose: 1 });
+  });
+});
