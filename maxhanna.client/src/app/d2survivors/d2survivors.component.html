@@ -1347,6 +1347,8 @@
           </p>
           <p class="d2s-item-window-description" *ngIf="isTownPortalTome(previewItem)">Scrolls of Town Portal: {{
             townPortalTomeScrolls(previewItem) }} / 20</p>
+          <p class="d2s-item-window-description" *ngIf="isIdentifyTome(previewItem)">Scrolls of Identify: {{
+            identifyTomeScrolls(previewItem) }} / 20</p>
           <p class="d2s-item-window-description" *ngIf="getEquipmentType(previewItem) === 'belt'">{{
             previewItem.beltQuality }} belt · {{ getBeltRows(previewItem) }} potion rows</p>
           <button type="button" class="d2s-equip-belt"

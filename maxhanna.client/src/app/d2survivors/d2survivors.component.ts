@@ -2002,6 +2002,11 @@ const TOWN_PORTAL_TOME_CAP = 20;
 const QUIVER_CAP = 350;
 const TOWN_PORTAL_TOME_PRICE = 200;
 const TOWN_PORTAL_SCROLL_PRICE = 80;
+const IDENTIFY_TOME_NAME = "Tome of Identify";
+const IDENTIFY_TOME_ART = "assets/d2survivors/items/d2/invrbk.png";
+const IDENTIFY_TOME_CAP = 20;
+const IDENTIFY_TOME_PRICE = 400;
+const IDENTIFY_SCROLL_PRICE = 80;
 /** The game options as a fresh install has them: what "restore defaults" means. */
 const GAME_OPTION_DEFAULTS = {
   debugCoordinates: false,
@@ -6113,6 +6118,22 @@ private settleWaypointApproach(): void {
         name: TOWN_PORTAL_TOME_NAME,
         price: TOWN_PORTAL_TOME_PRICE,
       },
+      // The identify tome is sold full, so a hero can name what she finds.
+      {
+        id: `healer-${config.slug}-identify-tome`,
+        kind: "item",
+        item: this.createIdentifyTome(),
+        name: IDENTIFY_TOME_NAME,
+        price: IDENTIFY_TOME_PRICE,
+      },
+      // Readings to refill it with, beside the loose town portal sheets.
+      ...Array.from({ length: 3 }, (_unused, index) => ({
+        id: `healer-${config.slug}-identify-scroll-${index + 1}`,
+        kind: "item" as const,
+        item: this.createUtilityItem("identify"),
+        name: IDENTIFY_SCROLL_NAME,
+        price: IDENTIFY_SCROLL_PRICE,
+      })),
       // Scrolls to go with it, for a hero who has not bought the tome yet (or
       // has filled it): the single sheets lie beside the book.
       ...Array.from({ length: 3 }, (_unused, index) => ({
@@ -6184,6 +6205,13 @@ private settleWaypointApproach(): void {
       // has room, else into a cell of its own.
       if (this.isLooseTownPortalScroll(item)) {
         const taken = this.takeTownPortalScroll();
+        if (taken === "pack-full") {
+          this.healerMessage = "Your pack is full.";
+          return;
+        }
+        scrollArrival = taken;
+      } else if (this.isIdentifyScroll(item)) {
+        const taken = this.takeIdentifyScroll();
         if (taken === "pack-full") {
           this.healerMessage = "Your pack is full.";
           return;
@@ -13594,6 +13622,7 @@ get equippedOffhandSummary(): string {
     if (!item) return "";
     if (item.potion) return "Potion";
     if (this.isTownPortalTome(item)) return "Tome";
+    if (this.isIdentifyTome(item)) return "Tome";
     if (this.isLooseTownPortalScroll(item)) return "Scroll";
     const utility = this.utilityItemKind(item);
     if (utility === "key") return "Key";
@@ -14725,35 +14754,63 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
    * puts it away again.
    */
   armIdentifyScroll(item: D2InventoryItem): void {
+    const tome = this.isIdentifyTome(item);
+    // An empty tome has nothing to raise: it stays shut in the pack.
+    if (tome && this.identifyTomeScrolls(item) <= 0) {
+      this.identifyScrollId = null;
+      this.inventoryStatus = "The tome holds no scrolls.";
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: "THE TOME IS EMPTY", color: "#ffb066", life: 2,
+      });
+      this.draw();
+      return;
+    }
     this.identifyScrollId = this.identifyScrollId === item.id ? null : item.id;
     this.questRewardMode = null;
     this.questRewardConfirm = null;
     this.closeItemPreview();
+    const name = tome ? IDENTIFY_TOME_NAME : IDENTIFY_SCROLL_NAME;
     this.inventoryStatus = this.identifyScrollId
-      ? "Scroll of Identify raised — click the item it should name."
-      : "The Scroll of Identify is put away.";
+      ? `${name} raised — click the item it should name.`
+      : `The ${name} is put away.`;
   }
-  /** The raised scroll is spent on the next item clicked, if it still hides its secrets. */
+  /** The raised scroll (or one reading from the tome) is spent on the next item clicked. */
   private identifyScrollTarget(slotIndex: number, item: D2InventoryItem | null): void {
-    const scrollIndex = this.inventory.findIndex((carried) => carried?.id === this.identifyScrollId);
-    if (scrollIndex < 0) {
+    const sourceIndex = this.inventory.findIndex((carried) => carried?.id === this.identifyScrollId);
+    if (sourceIndex < 0) {
       this.identifyScrollId = null;
       return;
     }
+    const source = this.inventory[sourceIndex]!;
+    const tome = this.isIdentifyTome(source);
     if (!item || item.id === this.identifyScrollId) {
       this.identifyScrollId = null;
-      this.inventoryStatus = "The Scroll of Identify is put away.";
+      this.inventoryStatus = `The ${tome ? IDENTIFY_TOME_NAME : IDENTIFY_SCROLL_NAME} is put away.`;
       return;
     }
     if (item.identified !== false || !itemNeedsIdentification(item)) {
       this.inventoryStatus = `${this.itemDisplayName(item)} needs no identification.`;
       return;
     }
-    this.inventory[scrollIndex] = null;
+    if (tome) {
+      // The book stays; the reading is torn out of it.
+      const held = this.identifyTomeScrolls(source);
+      if (held <= 0) {
+        this.identifyScrollId = null;
+        this.inventoryStatus = "The tome holds no scrolls.";
+        return;
+      }
+      source.tomeScrolls = held - 1;
+    } else {
+      this.inventory[sourceIndex] = null;
+    }
     item.identified = true;
     this.identifyScrollId = null;
     this.rebuildInventoryGrid();
-    this.inventoryStatus = `Identified: ${item.name}`;
+    this.inventoryStatus = tome
+      ? `Identified: ${item.name} — ${this.identifyTomeScrolls(source)} of ${IDENTIFY_TOME_CAP} readings left.`
+      : `Identified: ${item.name}`;
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: "IDENTIFIED", color: "#8fd3ff", life: 1.6 });
     this.persistRunProgress(true);
     this.draw();
@@ -15165,6 +15222,14 @@ private applySharedGold(amount: number): void {
     this.persistRunProgress(true);
   }
   private collectGroundItem(drop: ItemDrop): void {
+    // A reading picked up while the identify tome is carried goes into the book,
+    // the way a town portal scroll does.
+    if (this.isIdentifyScroll(drop.item) && this.storeIdentifyScrollInTome() === "stored") {
+      drop.life = 0;
+      if (!this.coopIsHost && this.coopZone) this.coopService.lootTaken(this.coopZone, drop.item.id);
+      this.persistRunProgress(true);
+      return;
+    }
     // A potion lying on the floor is a potion however it got there, so it goes
     // where a potion drop goes: onto the belt while the belt has room, and only
     // into the pack once the belt is full.
@@ -15721,9 +15786,58 @@ private endHeldBasicOrder(): void {
       stats: {},
     };
   }
+  /** A red-bound tome of identify scrolls: readings to spend, no skill of its own. */
+  private createIdentifyTome(): D2InventoryItem {
+    return {
+      id: createRunId(),
+      name: IDENTIFY_TOME_NAME,
+      rarity: "normal",
+      // A tome of its own kind, the way the town portal tome is: no charm rules.
+      slot: "tome",
+      equipmentType: "tome",
+      width: 1,
+      height: 2,
+      art: IDENTIFY_TOME_ART,
+      // Sold full: twenty readings, as a vendor's book comes.
+      tomeScrolls: IDENTIFY_TOME_CAP,
+      desc: "A red-bound tome of identify scrolls. Right-click it, then click an item to name it; every reading spends one scroll.",
+    };
+  }
   isTownPortalTome(item: D2InventoryItem | null): boolean {
     if (!item) return false;
     return `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase() === TOWN_PORTAL_TOME_NAME.toLowerCase();
+  }
+  isIdentifyTome(item: D2InventoryItem | null): boolean {
+    if (!item) return false;
+    return `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase() === IDENTIFY_TOME_NAME.toLowerCase();
+  }
+  /** How many readings the identify tome still holds, never past its twenty. */
+  identifyTomeScrolls(item: D2InventoryItem | null): number {
+    if (!item || !this.isIdentifyTome(item)) return 0;
+    const held = item.tomeScrolls ?? 0;
+    return Number.isFinite(held) ? Math.max(0, Math.min(IDENTIFY_TOME_CAP, Math.floor(held))) : 0;
+  }
+  /** Picks up or buys a reading: into the tome while it has room, else the pack. */
+  private takeIdentifyScroll(): "tome" | "tome-full" | "no-tome" | "pack-full" {
+    const stored = this.storeIdentifyScrollInTome();
+    if (stored === "stored") return "tome";
+    if (!this.addInventoryItem(this.createUtilityItem("identify"))) return "pack-full";
+    return stored === "full" ? "tome-full" : "no-tome";
+  }
+  /** The identify tome takes the reading, refuses it full, or is not carried at all. */
+  private storeIdentifyScrollInTome(): "stored" | "full" | "none" {
+    const tome = this.inventory.find((carried) => !!carried && this.isIdentifyTome(carried));
+    if (!tome) return "none";
+    const held = this.identifyTomeScrolls(tome);
+    if (held >= IDENTIFY_TOME_CAP) return "full";
+    tome.tomeScrolls = held + 1;
+    this.rebuildInventoryGrid();
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: `SCROLL OF IDENTIFY · TOME ${tome.tomeScrolls}/${IDENTIFY_TOME_CAP}`,
+      color: "#ffd27a", life: 2.2,
+    });
+    return "stored";
   }
   /** How many scrolls the tome still holds, never past its twenty. */
   townPortalTomeScrolls(item: D2InventoryItem | null): number {
@@ -39200,7 +39314,7 @@ private positionItemPreviewAt(anchorX: number, anchorY: number): void {
     if (!item) return;
     // A Scroll of Identify is not spent on a right click: it is raised, and the
     // next item clicked is the one it names.
-    if (this.isIdentifyScroll(item)) {
+    if (this.isIdentifyScroll(item) || this.isIdentifyTome(item)) {
       this.armIdentifyScroll(item);
       this.retargetInventoryHover(anchor, event);
       return;
@@ -39556,15 +39670,22 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
       this.clearDragState();
       return;
     }
-    const targetAnchor = this.stashAnchorAt(slotIndex);
-    const target = targetAnchor >= 0 && targetAnchor !== drag.slotIndex ? this.stash[targetAnchor] : null;
-    this.stash[drag.slotIndex] = null;
-    if (target && targetAnchor >= 0) this.stash[targetAnchor] = null;
-    this.stash[slotIndex] = drag.item;
-    if (target && targetAnchor >= 0) this.stash[drag.slotIndex] = target;
     if (drag.source === "stash") {
+      // Two chest items trade places when each lands with the other out of the
+      // way, the way pack items swap: read the target before either cell clears.
+      const targetAnchor = this.stashAnchorAt(slotIndex);
+      const target = targetAnchor >= 0 && targetAnchor !== drag.slotIndex ? this.stash[targetAnchor] : null;
+      this.stash[drag.slotIndex] = null;
+      if (target && targetAnchor >= 0) this.stash[targetAnchor] = null;
+      this.stash[slotIndex] = drag.item;
+      if (target && targetAnchor >= 0) this.stash[drag.slotIndex] = target;
       this.inventoryStatus = `${drag.item.name} moved in the stash.`;
     } else {
+      // A pack item lands in a chest cell that its own drop test found empty.
+      // `drag.slotIndex` is a pack slot here, not a chest one: clearing the
+      // chest at that index used to erase whatever piece happened to sit
+      // there, which is why stashing sometimes ate the chest's own items.
+      this.stash[slotIndex] = drag.item;
       if (this.inventory[drag.slotIndex]?.id === drag.item.id) this.inventory[drag.slotIndex] = null;
       this.rebuildInventoryGrid();
       this.inventoryStatus = `${drag.item.name} stashed.`;
@@ -40327,6 +40448,12 @@ private stopHeroVoice(): void {
   }
   spawnChests(_dt: number): void {
     if (!this.runActive || this.campaignVictory) return;
+    // A town is a safe camp, not a dungeon floor: the crates belong to the
+    // wilds, so a town has none — and none carried in from the area before it.
+    if (this.campaignTownSafe()) {
+      if (this.chests.length) this.chests = [];
+      return;
+    }
     // The host lays the floor's crates; a guest is shown the host's.
     if (!this.coopIsHost && this.coopZone) return;
     const key = `${this.currentAct}:${this.currentAreaIndex}:${this.currentWorldEntry()?.slug ?? ""}`;
@@ -47213,8 +47340,10 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       };
     }).filter((content): content is D2SocketedContent => !!content).slice(0, 6)
     : [];
-  // Saves written before the tome had a kind of its own carry it as a charm.
-  const isTome = `${baseName ?? ""} ${name}`.trim().toLowerCase() === TOWN_PORTAL_TOME_NAME.toLowerCase();
+  // Saves written before a tome had a kind of its own carry it as a charm.
+  const tomeKey = `${baseName ?? ""} ${name}`.trim().toLowerCase();
+  const isIdentifyTomeSave = tomeKey === IDENTIFY_TOME_NAME.toLowerCase();
+  const isTome = tomeKey === TOWN_PORTAL_TOME_NAME.toLowerCase() || isIdentifyTomeSave;
   // Saves written before potions had a kind of their own carry them as charms.
   const isPotion = value["potion"] === "health" || value["potion"] === "mana" || value["potion"] === "rejuvenation";
   // Older saves stored the named jewels as charms; their base says otherwise.
@@ -47246,7 +47375,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       ? { potion: value["potion"] }
       : {}),
     ...(typeof value["tomeScrolls"] === "number" && Number.isFinite(value["tomeScrolls"])
-      ? { tomeScrolls: Math.max(0, Math.min(TOWN_PORTAL_TOME_CAP, Math.floor(value["tomeScrolls"]))) }
+      ? { tomeScrolls: Math.max(0, Math.min(Math.max(TOWN_PORTAL_TOME_CAP, IDENTIFY_TOME_CAP), Math.floor(value["tomeScrolls"]))) }
       : {}),
     // A quiver's arrows ride with it through every save, never past its 350.
     ...(typeof value["quantity"] === "number" && Number.isFinite(value["quantity"])
@@ -47258,7 +47387,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
     ...(requiredLevel ? { requiredLevel } : {}),
     ...(setName ? { setName } : {}),
     ...(sockets ? { sockets } : {}),
-    ...(isTome ? { art: TOWN_PORTAL_TOME_ART } : {}),
+    ...(isTome ? { art: isIdentifyTomeSave ? IDENTIFY_TOME_ART : TOWN_PORTAL_TOME_ART } : {}),
     ...(typeof value["runeword"] === "string" && value["runeword"].trim() ? { runeword: value["runeword"].slice(0, 80) } : {}),
     ...(socketed.length ? { socketed } : {}),
     ...(procs?.length ? { procs } : {}),

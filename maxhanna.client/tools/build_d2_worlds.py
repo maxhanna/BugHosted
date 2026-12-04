@@ -264,13 +264,14 @@ def tile(*paths: str) -> tuple[str, ...]:
 ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # The Rogue Encampment is the authored 57x41 town preset the game loads,
     # fences, tents, caravan and gate included, with its stream and the bridge
-    # over it on the east edge.  The east transition strip (townetrans) hangs
-    # off that edge the way the game lays it: its 9 cells carry the bridge's far
-    # bank and the road out to Blood Moor, so the bridge crosses to ground the
-    # hero can walk on instead of stopping at the map's rim.
+    # over it on the east edge.  Nothing else is laid on it: the east
+    # transition strip is the next level's west rim, not the town's, so the
+    # stream and the deck end on the map's own edge, where the seam to Blood
+    # Moor picks them up.  Hanging that strip here painted foreign ground,
+    # trees and road inside the town map, and where its cells overlap the
+    # town's edge column they replaced the town's own cells with its own.
     WorldSpec("Rogue Encampment", "a1-rogue-encampment", 1,
-              ("global/tiles/act1/town/towne1.ds1",), 1, 1, stream=(0, 32, 68),
-              attachments=(("global/tiles/act1/town/townetrans.ds1", 56, 0),)),
+              ("global/tiles/act1/town/towne1.ds1",), 1, 1, stream=(0, 32, 68)),
     # Blood Moor is the open ground outside the camp: mostly open wilderness
     # chunks with trails, a pond, boulder fields, ruined walls, the fallen camp
     # and lone trees on its rim.  No deep forest - that starts past the Cold

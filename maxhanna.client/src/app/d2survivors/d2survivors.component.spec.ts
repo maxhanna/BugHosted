@@ -4240,11 +4240,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.healerShopOpen).toBeTrue();
     expect(component.inventoryOpen).toBeTrue();
     expect(fixture.nativeElement.querySelector(".d2s-healer-shop")).toBeTruthy();
-    // Four rolled pieces of gear and, beside them, the tome of town portals and
-    // the scrolls that go with it.
-    expect(component.healerStock.filter((offer) => offer.kind === "item").length).toBe(8);
+    // Four rolled pieces of gear and, beside them, both tomes and the scrolls
+    // that go with them.
+    expect(component.healerStock.filter((offer) => offer.kind === "item").length).toBe(12);
     expect(component.healerStock.some((offer) => offer.name === "Tome of Town Portal")).toBeTrue();
     expect(component.healerStock.filter((offer) => offer.name === "Scroll of Town Portal").length).toBe(3);
+    expect(component.healerStock.some((offer) => offer.name === "Tome of Identify")).toBeTrue();
+    expect(component.healerStock.filter((offer) => offer.name === "Scroll of Identify").length).toBe(3);
 
     const potion = component.healerStock.find((offer) => offer.potion === "health")!;
     const goldBefore = component.playerGold;
@@ -7770,6 +7772,41 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.inventory[5]?.id).toBe("stash-sword");
     expect(component.stash[3]).toBeNull();
     expect(component.stashUsed).toBe(0);
+  });
+
+  it("stashes a pack item without erasing the chest piece at the same slot number", () => {
+    fixture.detectChanges();
+    component.inventory = Array.from({ length: 40 }, () => null);
+    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
+    const chestBlade = {
+      id: "chest-blade", name: "Long Sword", baseName: "Long Sword", rarity: "normal",
+      slot: "weapon", equipmentType: "weapon", width: 1, height: 3, desc: "", stats: {},
+    } as any;
+    const ring = {
+      id: "pack-ring", name: "Ring", baseName: "Ring", rarity: "magic",
+      slot: "ring", equipmentType: "ring", width: 1, height: 1, desc: "", stats: {},
+    } as any;
+    // The chest's blade is anchored on the same slot number as the pack ring:
+    // a pack drag used to clear that chest cell on its way past, eating it.
+    component.stash[2] = chestBlade;
+    component.inventory[2] = ring;
+    (component as any).rebuildInventoryGrid();
+    (component as any).rebuildStashGrid();
+    const dataTransfer = {
+      effectAllowed: "uninitialized", dropEffect: "none",
+      setData: () => undefined, setDragImage: () => undefined,
+    } as any;
+    const dragEvent = () => ({
+      dataTransfer, currentTarget: document.createElement("div"), preventDefault: () => undefined,
+    }) as any;
+
+    component.startDrag(2, dragEvent());
+    component.onStashDrop(60, dragEvent());
+
+    expect(component.stash[60]?.id).toBe("pack-ring");
+    expect(component.stash[2]?.id).toBe("chest-blade");
+    expect(component.inventory[2]).toBeNull();
+    expect(component.stashUsed).toBe(2);
   });
 
   it("equips a claw dragged out of the chest, in either hand", () => {
@@ -20859,8 +20896,61 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).thunderStormStrikes.length = 0;
   });
 
+  it("sells a full Tome of Identify whose readings name the pack's finds", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    component.playerGold = 1000;
+    const coop = component as any;
+    coop.inventory = Array.from({ length: 40 }, () => null);
+    component.openHealerShop();
+
+    const offer = component.healerStock.find((entry) => entry.name === "Tome of Identify")!;
+    expect(offer).toBeDefined();
+    const tome = offer.item!;
+    // The book comes full and is its own kind: a tome, not a charm.
+    expect(component.identifyTomeScrolls(tome)).toBe(20);
+    expect(tome.slot).toBe("tome");
+    expect(tome.art).toContain("invrbk");
+
+    const find = {
+      id: "tome-find", name: "Bloodletter", baseName: "Broad Sword", rarity: "unique",
+      slot: "weapon", desc: "", stats: { damageMin: 9, damageMax: 22 }, identified: false,
+    } as any;
+    coop.inventory[0] = tome;
+    coop.inventory[1] = find;
+    coop.rebuildInventoryGrid();
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+
+    // A right click raises the book's cursor; the next click costs one reading.
+    coop.onInventoryContextMenu(0, { preventDefault: () => undefined, clientX: 0, clientY: 0 } as any);
+    expect(component.identifyScrollArmed).toBeTrue();
+    coop.onInventoryItemClick(1, find, { preventDefault: () => undefined } as any);
+    expect(find.identified).toBeTrue();
+    expect(component.identifyTomeScrolls(tome)).toBe(19);
+    // The book itself stays in the pack; only the reading is spent.
+    expect(coop.inventory[0]).toBe(tome);
+
+    // A reading picked up off the floor goes into the book.
+    coop.itemDrops = [{
+      x: 400, y: 400, bob: 0, life: 30, pickupDelay: 0,
+      item: { id: "floor-reading", name: "Scroll of Identify", rarity: "normal", slot: "tome", desc: "" },
+    }];
+    coop.collectGroundItem(coop.itemDrops[0]);
+    expect(component.identifyTomeScrolls(tome)).toBe(20);
+
+    // An empty book will not raise its cursor.
+    tome.tomeScrolls = 0;
+    coop.armIdentifyScroll(tome);
+    expect(component.identifyScrollArmed).toBeFalse();
+    expect(coop.inventoryStatus).toContain("no scrolls");
+  });
+
   it("scatters chests over an area's floor, once per visit", () => {
     component.runActive = true;
+    // The crates belong to the wilds, so this is a field and not the town.
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
     component.playerX = 250;
     component.playerY = 250;
     component.chests = [];
@@ -20881,6 +20971,21 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).spawnChests(16);
     (component as any).spawnChests(16);
     expect(component.chests.length).toBe(placed);
+  });
+
+  it("leaves a town's floor bare of chests, even ones carried in from the wilds", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = (component.currentActDetails.areas ?? []).findIndex((area) => area.safe);
+    expect(component.currentArea.safe).toBeTrue();
+    // A crate the previous area left behind is not kept in town.
+    component.chests = [{ x: 300, y: 300, bob: 0, open: false, life: 0 }];
+    (component as any).chestAreaKey = "";
+
+    (component as any).spawnChests(16);
+
+    expect(component.chests).toHaveSize(0);
+    expect((component as any).chestAreaKey).toBe("");
   });
 
   it("holds a locked chest shut until a key in the pack is spent on it", () => {
@@ -20950,7 +21055,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(component.chests).toHaveSize(0);
     expect(component.itemDrops).toHaveSize(1);
-    expect(component.itemDrops[0].item).toBe(item);
+    // The champion hands over the rolled find, hidden until a scroll names it.
+    expect(component.itemDrops[0].item).toEqual({ ...item, identified: false });
 
     const boss = { ...champion, kind: "boss", species: "andariel", x: 270 } as any;
     component.enemies = [boss];
@@ -31006,6 +31112,87 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(coop.inventory[1]).toBeNull();
     expect(component.townPortalTomeScrolls(tome)).toBe(2);
+  });
+
+  it("leaves a magic find unnamed on the floor until a Scroll of Identify is spent on it", () => {
+    const coop = component as any;
+    coop.inventory = new Array(40).fill(null);
+    coop.itemDrops = [];
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "playItemDropSound");
+    const unique = {
+      id: "unique-find", name: "Bloodletter", baseName: "Broad Sword", rarity: "unique", slot: "weapon",
+      desc: "A blade that drinks.", stats: { damageMin: 9, damageMax: 22 }, affixes: ["+20 to Strength"],
+    } as any;
+
+    coop.spawnItemDrop(400, 400, unique);
+    const floor = coop.itemDrops[0].item;
+    // The drop hides what it is; the roll it came from is left untouched.
+    expect(floor.identified).toBeFalse();
+    expect(unique.identified).toBeUndefined();
+    expect(component.itemDisplayName(floor)).toBe("Unidentified Broad Sword");
+    expect(component.getItemStatText(floor).join(" ")).toContain("Unidentified");
+
+    // A right click on the scroll raises it instead of spending it.
+    const scroll = { id: "id-scroll", name: "Scroll of Identify", rarity: "normal", slot: "tome", desc: "" } as any;
+    coop.inventory = [scroll, floor];
+    coop.onInventoryContextMenu(0, { preventDefault: () => undefined, clientX: 0, clientY: 0 } as any);
+    expect(component.identifyScrollArmed).toBeTrue();
+    expect(coop.inventory[0]).toBe(scroll);
+
+    // The next click names the find, and the scroll crumbles away.
+    coop.onInventoryItemClick(1, floor, {
+      preventDefault: () => undefined, ctrlKey: false, shiftKey: false,
+    } as any);
+    expect(floor.identified).toBeTrue();
+    expect(coop.inventory[0]).toBeNull();
+    expect(component.itemDisplayName(floor)).toBe("Bloodletter");
+    expect(component.getItemStatText(floor).join(" ")).toContain("Damage: 9 to 22");
+    expect(component.identifyScrollArmed).toBeFalse();
+  });
+
+  it("keeps a plain find named and refuses to spend the scroll on it", () => {
+    const coop = component as any;
+    coop.inventory = new Array(40).fill(null);
+    coop.itemDrops = [];
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "playItemDropSound");
+    const plain = {
+      id: "plain-find", name: "Long Sword", baseName: "Long Sword", rarity: "normal", slot: "weapon", desc: "", stats: {},
+    } as any;
+
+    coop.spawnItemDrop(400, 400, plain);
+    const floor = coop.itemDrops[0].item;
+    expect(floor.identified).toBeUndefined();
+    expect(component.itemDisplayName(floor)).toBe("Long Sword");
+
+    const scroll = { id: "id-scroll", name: "Scroll of Identify", rarity: "normal", slot: "tome", desc: "" } as any;
+    coop.inventory = [scroll, floor];
+    coop.armIdentifyScroll(scroll);
+    coop.onInventoryItemClick(1, floor, { preventDefault: () => undefined } as any);
+    expect(coop.inventory[0]).toBe(scroll);
+    expect(component.identifyScrollArmed).toBeTrue();
+    expect(coop.inventoryStatus).toContain("needs no identification");
+  });
+
+  it("holds an unidentified find's bonuses back until it is named", () => {
+    const found = {
+      id: "found", name: "Bloodletter", baseName: "Broad Sword", rarity: "unique", slot: "weapon",
+      desc: "", stats: { damageMin: 9, damageMax: 22 }, identified: false,
+    } as any;
+    expect(component.equipBlockReason(found)).toContain("must be identified");
+    found.identified = true;
+    expect(component.equipBlockReason(found)).toBeNull();
+    const saved = sanitizeInventoryItem({ ...found, identified: false });
+    expect(saved?.identified).toBeFalse();
+    // A saved Tome of Identify keeps its own cover and its readings.
+    const savedTome = sanitizeInventoryItem({
+      id: "saved-tome", name: "Tome of Identify", rarity: "normal", slot: "tome", desc: "", tomeScrolls: 7,
+    });
+    expect(savedTome?.art).toContain("invrbk");
+    expect(savedTome?.tomeScrolls).toBe(7);
   });
 
   it("carries the hero to town and back through the same portal, then closes it", () => {
