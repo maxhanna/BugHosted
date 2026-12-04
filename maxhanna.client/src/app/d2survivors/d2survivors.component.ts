@@ -287,24 +287,13 @@ const CAMPAIGN_SEAM_GATE_CLEARANCE = 13;
 /** How near the mouth the next map is fetched, so it is painted before it matters. */
 const CAMPAIGN_SEAM_WARM_RADIUS = 900;
 /**
- * A bridge deck lands centred on the next map's floor: the next map's rim
- * edge middle is set this far back from the deck's end (map pixels), along
- * the deck's own line, so the deck's centreline runs through that middle
- * and the floor fans out on both sides of the way on instead of the map's
- * corner being centred on the bridge.
+ * A walk seam is a shared rim edge: the map walked into is laid so the middle
+ * of its rim edge sits on the point where the hero leaves this one, which
+ * packs the two floor diamonds edge to edge with no ground painted over the
+ * other. A bridge deck runs on across that edge, so the map past a bridge
+ * keeps a cleared landing this deep past the shared rim (map pixels) open for
+ * the deck's far half to be walked on its own ground.
  */
-export const CAMPAIGN_BRIDGE_LANDING_DEPTH = 820;
-/**
- * The flat entry edge: the map past a bridge is painted only past a straight
- * line across the deck this far back from the deck's end (map pixels). The
- * rim behind the line is cut away, so the deck meets open floor along a
- * straight edge and the town's water band behind the line stays uncovered.
- * The collision bake (tools/clip_moor_bridge_entry.py) blocks the same
- * half-plane, so the two agree.
- */
-const CAMPAIGN_BRIDGE_ENTRY_CUTBACK = 80;
-/** Wall instances are only skipped for the cut near a bridge's entry rim. */
-const CAMPAIGN_BRIDGE_CUT_RADIUS = 1000;
 /**
  * A walk seam stays open ground this far either side of its middle line, so
  * the way on is a cleared ramp and not a 58-pixel lane through the timber:
@@ -320,9 +309,7 @@ const CAMPAIGN_SEAM_CORRIDOR_INWARD = 1100;
  * wall the far mask still closes (map pixels).
  */
 const CAMPAIGN_SEAM_CORRIDOR_OUTWARD = 140;
-/** The deck's landing run: the approach the moor keeps clear behind its tip. */
-const CAMPAIGN_BRIDGE_LANDING_RUN_IN = 950;
-/** How far the deck's landing run carries past its tip into the moor. */
+/** How far the deck's landing keeps open into the area past the bridge. */
 const CAMPAIGN_BRIDGE_LANDING_RUN_OUT = 1300;
 /** A monster notices the hero within a share of the floor, never the whole map. */
 const MONSTER_SIGHT_SHARE = 0.36;
@@ -721,6 +708,8 @@ const SKILL_CASTING_DELAY_SECONDS: Record<string, number> = {
   "Blade Sentinel": 1,
   "Shadow Warrior": 0.6,
   "Shadow Master": 0.6,
+  // The Eldritch Weapons page prints a casting delay on Blade Warp alone.
+  "Blade Warp": 0.8,
 };
 type SorceressColdArmor = "Frozen Armor" | "Shiver Armor" | "Chilling Armor";
 const SORCERESS_COLD_ARMORS = new Set<SorceressColdArmor>(["Frozen Armor", "Shiver Armor", "Chilling Armor"]);
@@ -1697,7 +1686,173 @@ const CHAOS_SKILL_RULES: Readonly<Record<string, ChaosSkillRules>> = {
     damageSynergies: [["Miasma Bolt", 0.1], ["Miasma Chain", 0.1]],
     averageSynergies: [["Miasma Bolt", 0.1], ["Miasma Chain", 0.1]],
   },
-};const TELEKINESIS_STUN_SECONDS = 1.2;
+};
+// --- The Warlock's Eldritch Weapons tree: the book's ten per-rank tables ---
+type EldritchHexName = "bane" | "purge" | "siphon";
+/** One hex of the Eldritch Weapons page, while it holds a monster. */
+interface EldritchHexState {
+  name: EldritchHexName;
+  remaining: number;
+  attackRatingPercent: number;
+  defensePercent: number;
+  damagePercent: number;
+  chanceToEruptPercent: number;
+  explosionDamage: number;
+}
+/** The hex on the monster prints 6 seconds; Eldritch Blast feeds it. */
+const ELDRITCH_HEX_SECONDS = 6;
+const ELDRITCH_HEX_SECONDS_PER_RANK = 0.2;
+/** Eldritch Blast refreshes a monster's hex to the printed 40 seconds. */
+const ELDRITCH_BLAST_HEX_SECONDS = 40;
+const ELDRITCH_BLAST_PSYCHIC_WARD_SECONDS = 2;
+const ELDRITCH_PX_PER_YARD = 20;
+/** The book's Duration row: the weapon stays hexed 144 to 372 seconds. */
+const ELDRITCH_WEAPON_SECONDS_BY_RANK: readonly number[] = [
+  144, 156, 168, 180, 192, 204, 216, 228, 240, 252,
+  264, 276, 288, 300, 312, 324, 336, 348, 360, 372,
+];
+const LEVITATION_MASTERY_DAMAGE_PERCENT_BY_RANK: readonly number[] = [
+  25, 29, 33, 37, 41, 45, 49, 53, 57, 61, 65, 69, 73, 77, 81, 85, 89, 93, 97, 101,
+];
+const LEVITATION_MASTERY_ATTACK_RATING_BY_RANK: readonly number[] = [
+  40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 135,
+];
+const LEVITATION_MASTERY_CRIT_PERCENT_BY_RANK: readonly number[] = [
+  5, 9, 12, 15, 17, 19, 20, 21, 23, 23, 24, 25, 26, 26, 27, 28, 28, 28, 29, 29,
+];
+const LEVITATION_MASTERY_REQUIREMENTS_PERCENT_BY_RANK: readonly number[] = [
+  2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40,
+];
+/** Hex: Bane cuts the monster's own attack rating and defense, fixed. */
+const HEX_BANE_ATTACK_RATING_CUT_PERCENT = 25;
+const HEX_BANE_DEFENSE_CUT_PERCENT = 30;
+const HEX_BANE_ATTACK_RATING_BY_RANK: readonly number[] = [
+  20, 29, 38, 47, 56, 65, 74, 83, 92, 101, 110, 119, 128, 137, 146, 155, 164, 173, 182, 191,
+];
+const HEX_BANE_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [4, 8], [6, 10], [7, 13], [9, 15], [10, 18], [12, 20], [13, 23], [15, 25],
+  [18, 30], [22, 34], [25, 39], [29, 43], [32, 48], [36, 52], [39, 57], [43, 61],
+  [48, 68], [54, 74], [59, 81], [65, 87],
+];
+const HEX_BANE_MANA_BY_RANK: readonly number[] = [
+  6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5,
+];
+const CLEAVE_DAMAGE_PERCENT_BY_RANK: readonly number[] = [
+  20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115,
+];
+const CLEAVE_ATTACK_RATING_BY_RANK: readonly number[] = [
+  50, 57, 64, 71, 78, 85, 92, 99, 106, 113, 120, 127, 134, 141, 148, 155, 162, 169, 176, 183,
+];
+const CLEAVE_ATTACK_SPEED_PERCENT_BY_RANK: readonly number[] = [
+  13, 15, 17, 18, 20, 21, 21, 22, 23, 23, 24, 24, 25, 25, 25, 26, 26, 26, 26, 26,
+];
+const CLEAVE_ARC_DEGREES_BY_RANK: readonly number[] = [
+  132, 144, 156, 168, 180, 192, 204, 216, 228, 240, 252, 264, 276, 288, 300, 312, 324, 336, 348, 360,
+];
+const CLEAVE_MANA_COST = 3;
+/** The cleave's own reach: a sweeping swing a little past the weapon's. */
+const CLEAVE_REACH = 112;
+const ECHOING_STRIKE_DAMAGE_PERCENT_BY_RANK: readonly number[] = [
+  30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125,
+];
+const ECHOING_STRIKE_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [10, 15], [14, 22], [19, 30], [24, 38], [29, 47], [35, 56], [41, 66], [47, 76],
+  [55, 89], [64, 102], [73, 116], [82, 129], [92, 145], [102, 160], [113, 177], [123, 192],
+  [140, 217], [155, 240], [173, 267], [189, 292],
+];
+const ECHOING_STRIKE_ATTACK_RATING_BY_RANK: readonly number[] = [
+  10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200,
+];
+const ECHOING_STRIKE_MANA_BY_RANK: readonly number[] = [
+  7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5,
+];
+/** The echoes pierce a line ahead of the weapon, and Mirrored Blades adds more. */
+const ECHOING_STRIKE_LINE_LENGTH = 360;
+const ECHOING_STRIKE_HALF_WIDTH = 34;
+const ECHOING_STRIKE_MIRRORED_BLADES_ECHO_EVERY = 5;
+/** Hex: Purge prints a chance to erupt and a four-yard range. */
+const HEX_PURGE_CHANCE_TO_ERUPT_PERCENT = 69;
+const HEX_PURGE_RANGE_YARDS = 4;
+const HEX_PURGE_ATTACK_RATING_BY_RANK: readonly number[] = [
+  20, 29, 38, 47, 56, 65, 74, 83, 92, 101, 110, 119, 128, 137, 146, 155, 164, 173, 182, 191,
+];
+const HEX_PURGE_ATTACK_SPEED_PERCENT_BY_RANK: readonly number[] = [
+  10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+];
+const HEX_PURGE_EXPLOSION_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [10, 15], [14, 21], [18, 27], [22, 23], [26, 39], [30, 45], [34, 51], [38, 57],
+  [46, 67], [54, 77], [62, 87], [70, 97], [78, 107], [86, 117], [94, 127], [102, 137],
+  [112, 149], [122, 161], [132, 173], [142, 185],
+];
+const HEX_PURGE_MANA_BY_RANK: readonly number[] = [
+  25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44,
+];
+const BLADE_WARP_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [8, 10], [11, 13], [14, 16], [17, 19], [20, 22], [23, 25], [26, 28], [29, 31],
+  [34, 36], [39, 41], [44, 46], [49, 51], [54, 56], [59, 61], [64, 66], [69, 71],
+  [77, 79], [85, 87], [93, 95], [101, 103],
+];
+const BLADE_WARP_MANA_COST = 15;
+const BLADE_WARP_CAST_DELAY_SECONDS = 0.8;
+const BLADE_WARP_IMPACT_RADIUS = 44;
+const PSYCHIC_WARD_ABSORB_BY_RANK: readonly number[] = [
+  15, 25, 35, 45, 55, 65, 75, 85, 95, 105, 115, 125, 135, 145, 155, 165, 175, 185, 195, 205,
+];
+const PSYCHIC_WARD_STUN_SECONDS_BY_RANK: readonly number[] = [
+  1.7, 1.9, 2.1, 2.3, 2.4, 2.5, 2.6, 2.6, 2.7, 2.7, 2.8, 2.8, 2.9, 2.9, 2.9, 3, 3, 3, 3, 3,
+];
+const PSYCHIC_WARD_MANA_BY_RANK: readonly number[] = [
+  20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58,
+];
+const PSYCHIC_WARD_ABSORB_SYNERGY_PER_RANK = 15;
+const ELDRITCH_BLAST_DAMAGE_BY_RANK: readonly (readonly [number, number])[] = [
+  [2, 6], [5, 9], [8, 12], [11, 15], [14, 18], [17, 21], [20, 24], [23, 27],
+  [29, 33], [35, 39], [41, 45], [47, 51], [53, 57], [59, 63], [65, 69], [71, 75],
+  [80, 84], [89, 93], [98, 102], [107, 111],
+];
+const ELDRITCH_BLAST_LIFE_STEAL_PERCENT_BY_RANK: readonly number[] = [
+  5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 20, 20, 20, 20,
+];
+const ELDRITCH_BLAST_MANA_STEAL_PERCENT_BY_RANK: readonly number[] = [
+  5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 20, 20, 20, 20,
+];
+const ELDRITCH_BLAST_MANA_BY_RANK: readonly number[] = [
+  5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15,
+];
+/** The blast is a wide beam ahead of the caster, and only the hexed are struck. */
+const ELDRITCH_BLAST_RANGE = 320;
+const ELDRITCH_BLAST_HALF_WIDTH = 48;
+const HEX_SIPHON_ATTACK_RATING_BY_RANK: readonly number[] = [
+  20, 29, 38, 47, 56, 65, 74, 83, 92, 101, 110, 119, 128, 137, 146, 155, 164, 173, 182, 191,
+];
+const HEX_SIPHON_MANA_AFTER_KILL_BY_RANK: readonly number[] = [
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+];
+const HEX_SIPHON_LIFE_AFTER_KILL_BY_RANK: readonly number[] = [
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+];
+const HEX_SIPHON_MANA_BY_RANK: readonly number[] = [
+  12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5, 17, 17.5, 18, 18.5, 19, 19.5, 20, 20.5, 21, 21.5, 22,
+];
+const HEX_SIPHON_ENEMY_DAMAGE_PERCENT = 33;
+const HEX_SIPHON_ENGORGE_PER_RANK = 1;
+const MIRRORED_BLADES_DAMAGE_PERCENT_BY_RANK: readonly number[] = [
+  60, 68, 75, 80, 85, 88, 91, 93, 96, 97, 99, 101, 102, 103, 104, 105, 106, 107, 108, 108,
+];
+// The book's Attack Speed row dips at rank 15 (13 after rank 14's 25); it is
+// printed as-is, like every other table on the page.
+const MIRRORED_BLADES_ATTACK_SPEED_PERCENT_BY_RANK: readonly number[] = [
+  13, 15, 17, 18, 20, 21, 21, 22, 23, 23, 24, 24, 25, 25, 13, 25, 26, 26, 26, 26,
+];
+const MIRRORED_BLADES_MANA_BY_RANK: readonly number[] = [
+  5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5,
+];
+/** The Eldritch Weapons page's nine casts; Levitation Mastery is passive. */
+const ELDRITCH_CAST_SKILLS = new Set([
+  "Hex Bane", "Hex Purge", "Hex Siphon", "Cleave", "Echoing Strike",
+  "Blade Warp", "Psychic Ward", "Eldritch Blast", "Mirrored Blades",
+]);
+const TELEKINESIS_STUN_SECONDS = 1.2;
 const TELEKINESIS_PICKUP_MULTIPLIER = 1.4;
 const TELEPORT_ESCAPE_MIN_DISTANCE = 160;
 const TELEPORT_ESCAPE_MAX_DISTANCE = 280;
@@ -3034,7 +3189,7 @@ const MANA_COST_BY_SKILL: Record<string, number> = {
   // Warlock prices from skills.txt: the whole-point cost at rank 1.
   "Summon Goatman": 30, "Demonic Mastery": 0, "Death Mark": 9, "Summon Tainted": 50,
   "Summon Defiler": 70, "Blood Oath": 0, "Blood Boil": 15, "Engorge": 12, "Consume": 25,
-  "Bind Demon": 50, "Levitate": 0, "Cleave": 3, "Echoing Strike": 14, "Blade Warp": 15,
+  "Bind Demon": 50, "Levitation Mastery": 0, "Cleave": 3, "Echoing Strike": 14, "Blade Warp": 15,
   "Psychic Ward": 20, "Eldritch Blast": 11, "Hex Bane": 12, "Hex Purge": 25, "Hex Siphon": 25,
   "Mirrored Blades": 10, "Sigil Lethargy": 4, "Ring of Fire": 16, "Miasma Bolt": 4,
   "Sigil Rancor": 12, "Miasma Chain": 9, "Flame Wave": 14, "Sigil Death": 20,
@@ -4081,6 +4236,8 @@ private playerHitRecoveryRemaining = 0;
   private readonly firestormTrails: FirestormTrail[] = [];
   private readonly poisonClouds: PoisonCloud[] = [];
   private readonly chaosFields: ChaosField[] = [];
+  private eldritchWeaponHex: { name: EldritchHexName; remaining: number } | null = null;
+  private psychicWardAbsorption = 0;
   private loadedModelClass = "";
   private readonly enemySprites: Partial<Record<EnemySpecies, EnemySprite>> = {};
   private readonly animatedSkeletonSprite = new Image();
@@ -7156,87 +7313,13 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     return { x: worldX / length, y: worldY / length };
   }
   /**
-   * The bridge deck ends inside the town's water band. The next map's rim
-   * edge middle is set back from the deck's end along the deck's own line,
-   * so the deck's centreline runs through that middle and the way on lands
-   * on the floor centred on the bridge, not on the map's corner.
+   * Where the bridge deck crosses this map's own rim: the shared edge the next
+   * area is laid against. The deck runs on past it, onto the next map's floor.
    */
   private campaignBridgeSeamPoint(bridge: {
-    end: { x: number; y: number };
-    direction: { x: number; y: number };
+    start: { x: number; y: number };
   }): { x: number; y: number } {
-    return {
-      x: bridge.end.x - bridge.direction.x * CAMPAIGN_BRIDGE_LANDING_DEPTH,
-      y: bridge.end.y - bridge.direction.y * CAMPAIGN_BRIDGE_LANDING_DEPTH,
-    };
-  }
-  /**
-   * The flat entry edge for the map walked to past a bridge: a straight line
-   * across the deck, just short of the deck's end. The rim set behind the
-   * line is cut away, so the deck meets the next map's floor along a
-   * straight edge with the town's water band behind the line uncovered. The
-   * line is in world coordinates: the anchor the deck crosses, and the
-   * along-deck direction that stays painted.
-   */
-  private campaignBridgeEntryCut(
-    target: D2WorldEntry,
-  ): {
-    anchorX: number; anchorY: number; dx: number; dy: number;
-    cornerX: number; cornerY: number; tipX: number; tipY: number;
-    dirX: number; dirY: number;
-  } | null {
-    for (const source of Object.values(D2_WORLDS_BY_AREA)) {
-      if (source.slug === target.slug) continue;
-      const bridge = this.campaignBridgeFor(source, this.campaignWorlds.get(source.slug));
-      if (!bridge) continue;
-      const onward = campaignWalkOn(source.area);
-      if (!onward || onward.to !== target.area) continue;
-      // The seam is cut as the area is laid, before the town past the bridge
-      // is put in the placed set: the town's own origin is where the anchor
-      // is measured from until it is, so the cut is still found then.
-      const anchor = this.campaignImagePointToWorldAt(
-        source,
-        bridge.end.x - bridge.direction.x * CAMPAIGN_BRIDGE_ENTRY_CUTBACK,
-        bridge.end.y - bridge.direction.y * CAMPAIGN_BRIDGE_ENTRY_CUTBACK,
-        this.campaignWorldOffsets.get(source.slug) ?? { x: 0, y: 0 },
-      );
-      if (!anchor) continue;
-      const direction = this.campaignImageDirectionToWorld(bridge.direction.x, bridge.direction.y);
-      const walkable = this.campaignWorlds.get(target.slug)?.layout?.walkable;
-      if (!walkable) continue;
-      // The join sits at the middle of the rim edge facing back down the
-      // deck, not at the diamond's corner, so the area is centred on the
-      // bridge. The clip line crosses the deck at that middle, and the deck's
-      // tip in this map's frame is the middle plus the landing depth down
-      // the deck's own line: the deck's end lands on the tip.
-      const corner = this.campaignSeamEdgeImage(walkable, {
-        x: -bridge.direction.x,
-        y: -bridge.direction.y,
-      });
-      return {
-        anchorX: anchor.x,
-        anchorY: anchor.y,
-        dx: direction.x,
-        dy: direction.y,
-        cornerX: corner.x,
-        cornerY: corner.y,
-        tipX: corner.x + bridge.direction.x * CAMPAIGN_BRIDGE_LANDING_DEPTH,
-        tipY: corner.y + bridge.direction.y * CAMPAIGN_BRIDGE_LANDING_DEPTH,
-        dirX: bridge.direction.x,
-        dirY: bridge.direction.y,
-      };
-    }
-    return null;
-  }
-  /** The ahead-clip for painting a map past a bridge, if it has an entry cut. */
-  private campaignBridgeClipAhead(
-    slug: string | undefined,
-  ): { x: number; y: number; dx: number; dy: number } | undefined {
-    if (!slug || !this.campaignWorldOffsets.has(slug)) return undefined;
-    const target = this.campaignWorldEntryForSlug(slug);
-    if (!target) return undefined;
-    const cut = this.campaignBridgeEntryCut(target);
-    return cut ? { x: cut.anchorX, y: cut.anchorY, dx: cut.dx, dy: cut.dy } : undefined;
+    return { x: bridge.start.x, y: bridge.start.y };
   }
   /**
    * Puts the area walked on from this one where its own floor meets this
@@ -7306,15 +7389,17 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     // of the rim edge facing back down it, so the ground fans out on both
     // sides of the way on (and the deck's own line still runs within a few
     // degrees of that middle). Joining at the diamond's corner instead
-    // centres the corner on the bridge, and the floor wedges behind it. The
-    // entry cut owns that middle, so it is read from the cut, not re-derived.
+    // centres the corner on the bridge, and the floor wedges behind it.
     // A trail seam joins the middle of the edge that faces back at the area
     // the hero came from — the side the walk on points to — so the two floors
     // meet edge to edge instead of one being laid on top of the other.
-    const cut = bridge ? this.campaignBridgeEntryCut(target) : null;
-    let entryImage = cut
-      ? { x: cut.cornerX, y: cut.cornerY }
-      : this.campaignSeamEdgeImage(targetWalkable, direction);
+    // The edge a bridge deck comes in on is read in the deck's own map
+    // pixels: the walk direction above is the world's, so the rim edge facing
+    // back down the deck is the one opposite it in the map's frame.
+    const entryDirection = bridge
+      ? { x: -bridge.direction.x, y: -bridge.direction.y }
+      : direction;
+    let entryImage = this.campaignSeamEdgeImage(targetWalkable, entryDirection);
     // A walled map holds the ground behind its rim solid, so the bearing the
     // road runs in on can be rock all the way through: a landing cut there is
     // a wall to stand in, not a way in. The seam then comes in at the nearest
@@ -7333,15 +7418,15 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     // the moor, this is what lets the bridge and its water stay painted behind
     // him instead of leaving a hard black edge at the seam.
     if (bridge) this.campaignWorldOffsets.set(current.slug, { x: 0, y: 0 });
-    // Cut the way on at both rims of the seam, so the hero walks out of this
-    // map's timber and in through the next one's onto open ground.
-    this.campaignCutSeamGate(current, exitImage);
-    this.campaignCutSeamGate(target, entryImage);
     // Lay the cleared ramp across the seam on both maps: a straight run from
     // inside each floor past its rim, wide enough to swallow the lane's bend
     // at the join and the timber crowding it. The lanes alone are a narrow
     // cut toward each map's middle; the ramp is what the hero actually walks.
     this.campaignLaySeamCorridors(current, target, bridge, direction, exitImage, entryImage);
+    // Cut the way on at both rims of the seam, so the hero walks out of this
+    // map's timber and in through the next one's onto open ground.
+    this.campaignCutSeamGate(current, exitImage);
+    this.campaignCutSeamGate(target, entryImage);
     this.draw();
   }
   /**
@@ -7360,15 +7445,16 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   ): void {
     const pair = `${current.slug}>${target.slug}`;
     if (bridge) {
+      // The deck runs on across the shared rim: the landing is the next map's
+      // own rim edge held open, plus the run the deck needs past it, so the
+      // far half of the span is walked on the far map's ground.
       const dirX = bridge.direction.x;
       const dirY = bridge.direction.y;
-      const tipX = entryImage.x + dirX * CAMPAIGN_BRIDGE_LANDING_DEPTH;
-      const tipY = entryImage.y + dirY * CAMPAIGN_BRIDGE_LANDING_DEPTH;
       this.campaignSetSeamCorridor(target.slug, pair, {
-        ax: tipX - dirX * CAMPAIGN_BRIDGE_LANDING_RUN_IN,
-        ay: tipY - dirY * CAMPAIGN_BRIDGE_LANDING_RUN_IN,
-        bx: tipX + dirX * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
-        by: tipY + dirY * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
+        ax: entryImage.x - dirX * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
+        ay: entryImage.y - dirY * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
+        bx: entryImage.x + dirX * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
+        by: entryImage.y + dirY * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
         halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
       });
       return;
@@ -8302,13 +8388,59 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
       top: anchor.y - imageHeight / 2 * scale,
     };
   }
+  /**
+   * One map's bridge deck, painted along its own span: the deck crosses the
+   * rim the two maps share, so its far half is painted over the next map's
+   * floor instead of being buried by it.
+   */
+  private drawCampaignWorldDeck(
+    ctx: CanvasRenderingContext2D,
+    image: HTMLImageElement,
+    tileWidth: number,
+    slug: string,
+    bridge: { start: { x: number; y: number }; end: { x: number; y: number } },
+  ): void {
+    // Only a decoded map image has a span to paint.
+    if (!(image instanceof HTMLImageElement) || !image.naturalWidth) return;
+    const geometry = this.campaignWorldGeometry(
+      tileWidth, image.naturalWidth, image.naturalHeight, slug,
+    );
+    const spanX = bridge.end.x - bridge.start.x;
+    const spanY = bridge.end.y - bridge.start.y;
+    const length = Math.hypot(spanX, spanY) || 1;
+    const alongX = spanX / length;
+    const alongY = spanY / length;
+    // A step past either end, and the deck's own rails either side of the span.
+    const reach = 24;
+    const halfWidth = 60;
+    const corners = [
+      { x: bridge.start.x - alongX * reach, y: bridge.start.y - alongY * reach },
+      { x: bridge.end.x + alongX * reach, y: bridge.end.y + alongY * reach },
+    ];
+    const sideX = -alongY * halfWidth;
+    const sideY = alongX * halfWidth;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.beginPath();
+    ctx.moveTo(geometry.left + (corners[0].x + sideX) * geometry.scale,
+      geometry.top + (corners[0].y + sideY) * geometry.scale);
+    ctx.lineTo(geometry.left + (corners[1].x + sideX) * geometry.scale,
+      geometry.top + (corners[1].y + sideY) * geometry.scale);
+    ctx.lineTo(geometry.left + (corners[1].x - sideX) * geometry.scale,
+      geometry.top + (corners[1].y - sideY) * geometry.scale);
+    ctx.lineTo(geometry.left + (corners[0].x - sideX) * geometry.scale,
+      geometry.top + (corners[0].y - sideY) * geometry.scale);
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(image, geometry.left, geometry.top, geometry.width, geometry.height);
+    ctx.restore();
+  }
   private drawCampaignWorldGround(
     ctx: CanvasRenderingContext2D,
     image: HTMLImageElement,
     tileWidth: number,
     slug = this.currentWorldEntry()?.slug,
     rims = true,
-    clipAhead?: { x: number; y: number; dx: number; dy: number },
     clipToFloor = false,
   ): void {
     const geometry = this.campaignWorldGeometry(
@@ -8319,36 +8451,6 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     );
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    if (clipAhead) {
-      // Only the far side of the seam is drawn: the next map's black border
-      // is hidden under this bridge, and its floor starts at the deck's end.
-      const seamArena = this.worldToArenaPoint(clipAhead.x, clipAhead.y);
-      const aheadArena = this.worldToArenaPoint(
-        clipAhead.x + clipAhead.dx * 1000,
-        clipAhead.y + clipAhead.dy * 1000,
-      );
-      const seam = this.projectArenaPoint(seamArena.x, seamArena.y);
-      const ahead = this.projectArenaPoint(aheadArena.x, aheadArena.y);
-      const length = Math.hypot(ahead.x - seam.x, ahead.y - seam.y) || 1;
-      const moveX = (ahead.x - seam.x) / length;
-      const moveY = (ahead.y - seam.y) / length;
-      const sideX = -moveY;
-      const sideY = moveX;
-      const reach = ctx.canvas.width + ctx.canvas.height;
-      ctx.beginPath();
-      ctx.moveTo(seam.x - sideX * reach, seam.y - sideY * reach);
-      ctx.lineTo(seam.x + sideX * reach, seam.y + sideY * reach);
-      ctx.lineTo(
-        seam.x + sideX * reach + moveX * reach,
-        seam.y + sideY * reach + moveY * reach,
-      );
-      ctx.lineTo(
-        seam.x - sideX * reach + moveX * reach,
-        seam.y - sideY * reach + moveY * reach,
-      );
-      ctx.closePath();
-      ctx.clip();
-    }
     const floor = slug ? this.campaignWorlds.get(slug)?.layout?.walkable : undefined;
     if (clipToFloor && floor) {
       ctx.beginPath();
@@ -8474,7 +8576,6 @@ private drawCampaignWorldRim(
       const entry = this.campaignWorldEntryForSlug(slug);
       const bridge = entry ? this.campaignBridgeFor(entry, world) : null;
       const gate = this.campaignSeamGates.get(slug);
-      const cut = entry ? this.campaignBridgeEntryCut(entry) : null;
       for (const instance of layout.instances) {
         if (instance.roof && instance.hut === insideHut) continue;
         // A gate is a way on, so no trunk or rock standing on closed ground is
@@ -8487,18 +8588,6 @@ private drawCampaignWorldRim(
         // The rock lip at the bridge's far end is a wall instance; the far area
         // starts there, so it must not be painted across the way on.
         if (bridge && Math.hypot(instance.x + instance.w / 2 - bridge.end.x, instance.y + instance.h / 2 - bridge.end.y) <= 220) continue;
-        // The rim a bridge deck lands on is cut away into a flat entry
-        // edge, so no trunk or rock stands on the cut or the water it
-        // leaves uncovered. The deck's own span stays furnished.
-        if (cut && entry
-          && Math.hypot(instance.x + instance.w / 2 - cut.cornerX, instance.y + instance.h / 2 - cut.cornerY) < CAMPAIGN_BRIDGE_CUT_RADIUS) {
-          const centre = this.campaignImagePointToWorldFor(entry, instance.x + instance.w / 2, instance.y + instance.h / 2);
-          const behind = !!centre
-            && (centre.x - cut.anchorX) * cut.dx + (centre.y - cut.anchorY) * cut.dy < 0;
-          const offDeck = Math.abs((instance.x + instance.w / 2 - cut.tipX) * cut.dirY
-            - (instance.y + instance.h / 2 - cut.tipY) * cut.dirX) > 56;
-          if (behind && offDeck) continue;
-        }
         const dx = left + instance.x * scale;
         const dy = top + instance.y * scale;
         const dw = instance.w * scale;
@@ -16663,6 +16752,8 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     if (demonLines) return demonLines;
     const chaosLines = this.selectedClass === "warlock" ? this.chaosSkillRankLines(skill, rank) : null;
     if (chaosLines) return chaosLines;
+    const eldritchLines = this.selectedClass === "warlock" ? this.eldritchSkillRankLines(skill, rank) : null;
+    if (eldritchLines) return eldritchLines;
     const step = this.warlockSkillRankStep(rank);
     const lines: string[] = [];
     const pair = WARLOCK_SKILL_DAMAGE_BY_RANK[skill]?.[step];
@@ -18630,7 +18721,10 @@ itemRequirementsMet(item: D2InventoryItem, strength?: number, dexterity?: number
     return requiredStrength <= availableStrength && requiredDexterity <= availableDexterity;
   }
 private effectiveItemRequirements(item: D2InventoryItem): { strength: number; dexterity: number } {
-    const reduction = Math.max(0, Math.min(100, item.stats?.requirementsPercent ?? 0));
+    // Levitation Mastery prints a cut to the weapon requirements, so it lowers
+    // the strength and dexterity a weapon demands of the hero.
+    const levitation = item.slot === "weapon" ? this.levitationMasteryRequirementsPercent : 0;
+    const reduction = Math.max(0, Math.min(100, (item.stats?.requirementsPercent ?? 0) + levitation));
     const scale = (value: number): number => reduction ? Math.floor(value * (100 - reduction) / 100) : value;
     return {
       strength: scale(item.stats?.requiresStrength ?? 0),
@@ -18718,7 +18812,8 @@ get activeWeaponMastery(): { skill: string; rank: number } | null {
   }
 get criticalStrikeChance(): number {
     const mastery = this.activeWeaponMastery;
-    let crit = this.paladinAuraCriticalBonus + this.amazonCriticalStrikeChance;
+    let crit = this.paladinAuraCriticalBonus + this.amazonCriticalStrikeChance
+      + this.levitationMasteryCriticalPercent;
     if (mastery) crit += this.masteryCritPercentForRank(mastery.rank);
     return Math.min(MASTERY_MAX_CRITICAL_PERCENT, crit);
   }
@@ -18773,7 +18868,10 @@ get playerDefense(): number {
     return Math.round(this.equippedArmor * (1 + Math.max(0, buff) / 100));
   }
   get playerAttackSpeedMultiplier(): number {
-    return 1 + Math.min(75, this.equipmentStatTotal("attackSpeedPercent")) / 100 + this.frenzySpeedFraction;
+    // Hex: Purge prints an attack speed while it holds the weapon.
+    const hexSpeed = this.eldritchWeaponHexAttackSpeedPercent();
+    return 1 + Math.min(75, this.equipmentStatTotal("attackSpeedPercent")) / 100
+      + this.frenzySpeedFraction + hexSpeed / 100;
   }
   get attributePointsEarned(): number {
     return Math.max(0, this.playerLevel - 1) * ATTRIBUTE_POINTS_PER_LEVEL;
@@ -19147,7 +19245,8 @@ get increasedSpeedPercent(): number {
     // attack rating is this hero's chance to hit.
     const percent = Math.min(1_000, this.equipmentStatTotal("attackRatingPercent")
       + this.equipmentStatTotal("attackRatingPercentPerLevel") * this.playerLevel
-      + this.weaponMasteryAttackPercent);
+      + this.weaponMasteryAttackPercent + this.levitationMasteryAttackRatingPercent
+      + this.eldritchWeaponHexAttackRatingPercent());
     return Math.floor(flat * (1 + percent / 100));
   }
   get basicAttackIcon(): string {
@@ -19467,6 +19566,10 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (this.selectedClass === "warlock" && CHAOS_CAST_SKILLS.has(skill)) {
       this.castChaosSkill(skill, preferred);
       this.triggerAttackAnimation("necromancerCast");
+      return true;
+    }
+    if (this.selectedClass === "warlock" && ELDRITCH_CAST_SKILLS.has(skill)) {
+      this.castEldritchSkill(skill, preferred, groundPoint);
       return true;
     }
     if (skill === "Grim Ward" && this.selectedClass === "barbarian") {
@@ -21442,6 +21545,8 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     this.firestormTrails.length = 0;
     this.poisonClouds.length = 0;
     this.chaosFields.length = 0;
+    this.eldritchWeaponHex = null;
+    this.psychicWardAbsorption = 0;
     this.leapDustEffects.length = 0;
     this.playerLeapRemaining = 0;
     this.playerLeapLift = 0;
@@ -23061,12 +23166,15 @@ private accuracyRoll: () => number = () => Math.random() * 100;
     if (this.venomRemaining > 0) {
       this.queueEnemyDamage(enemy, VENOM_DAMAGE_BY_RANK[this.shadowDisciplineSteps("Venom")], "#9be36b", "poison");
     }
+    const weaponDamage = damage * this.eldritchWeaponDamageMultiplier;
     const critical = this.rollMasteryCritical(enemy, attackRatingPercent * MASTERY_ATTACK_RATING_TO_CRIT);
-    const dealt = (critical ? damage * 2 : damage) * this.enemyResistanceMultiplier(enemy, "physical");
+    const dealt = (critical ? weaponDamage * 2 : weaponDamage) * this.enemyResistanceMultiplier(enemy, "physical");
     this.applyOffensiveAuraAttackDamage(enemy);
     if (!(dealt > 0)) return 0;
     this.damageCoopMonster(enemy, dealt);
     this.applyMeleeLeech(dealt);
+    // A hit from a hexed weapon carries the page's hex onto the monster.
+    this.applyEldritchWeaponHexHit(enemy);
     this.applyWeaponKnockback(enemy);
     return dealt;
   }
@@ -23132,6 +23240,9 @@ private enemyDefense(enemy: Enemy): number {
     if (markCut > 0) defense = Math.max(0, defense - markCut);
     const sigilCut = this.chaosSigilValue(enemy, "lethargy", "defensePercent");
     if (sigilCut > 0) defense *= 1 - Math.min(90, sigilCut) / 100;
+    // Hex: Bane cuts the monster's own defense while the hex holds it.
+    const baneDefenseCut = this.eldritchHexValue(enemy, "defensePercent");
+    if (baneDefenseCut > 0) defense *= 1 - Math.min(90, baneDefenseCut) / 100;
     if (this.equipmentStatTotal("ignoreTargetDefense") > 0
       && !enemy.campaignBoss && !enemy.miniBoss && enemy.championLevel === undefined) return 0;
     return Math.round(defense);
@@ -23140,7 +23251,9 @@ private enemyAttackRating(enemy: Enemy): number {
     const base = 30 + this.enemyLevel(enemy) * 10 + (enemy.campaignBoss ? 150 : 0);
     // Taunt prints a cut to the target's attack rating: it swings worse.
     const taunt = (enemy.tauntRemaining ?? 0) > 0 ? Math.max(0, Math.min(90, enemy.tauntPercent ?? 0)) : 0;
-    return Math.round(base * (1 - taunt / 100));
+    // Hex: Bane cuts the monster's own attack rating while the hex holds it.
+    const bane = this.eldritchHexValue(enemy, "attackRatingPercent");
+    return Math.round(base * (1 - taunt / 100) * (1 - Math.min(90, bane) / 100));
   }
 private enemyBlockChance(enemy: Enemy): number {
     if (enemy.campaignBoss) return 45;
@@ -23269,6 +23382,7 @@ private maybeReleaseLightningEnchanted(enemy: Enemy): void {
       if (enemy.hp <= 0) {
         this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + Math.max(0, this.equipmentStatTotal("lifeAfterEachKill")));
         this.playerMana = Math.min(this.effectivePlayerMaxMana, this.playerMana + Math.max(0, this.equipmentStatTotal("manaAfterEachKill")));
+        this.applyEldritchKillRewards();
         this.applyCarrionVineCorpseHeal(enemy);
       } else {
         const fleeChance = Math.min(100, Math.max(0, this.equipmentStatTotal("hitCausesMonsterFleePercent")));
@@ -25232,6 +25346,8 @@ private startActiveCharacter(): void {
     this.firestormTrails.length = 0;
     this.poisonClouds.length = 0;
     this.chaosFields.length = 0;
+    this.eldritchWeaponHex = null;
+    this.psychicWardAbsorption = 0;
     this.skillLevels = {};
     this.applyCarriedProgress();
     this.enemies = [];
@@ -28163,11 +28279,14 @@ private applyEnemyFreeze(enemy: Enemy, seconds = ICE_BLAST_FREEZE_SECONDS): void
     enemy.animationState = "idle";
     enemy.attackAnimationTime = 0;
   }
-private meleeCurseMultiplier(enemy: Enemy): number {
-    if (!((enemy.curseRemaining ?? 0) > 0)) return 1;
-    if (enemy.curseName === "Weaken") return WEAKEN_DAMAGE_MULTIPLIER;
-    if (enemy.curseName === "Decrepify") return DECREPIFY_CURSE_MULTIPLIER;
-    return 1;
+  private meleeCurseMultiplier(enemy: Enemy): number {
+    // Hex: Siphon prints a cut to the damage the monster deals.
+    const siphonCut = this.eldritchHexValue(enemy, "damagePercent");
+    const siphon = siphonCut > 0 ? Math.max(0.1, 1 - Math.min(100, siphonCut) / 100) : 1;
+    if (!((enemy.curseRemaining ?? 0) > 0)) return siphon;
+    if (enemy.curseName === "Weaken") return WEAKEN_DAMAGE_MULTIPLIER * siphon;
+    if (enemy.curseName === "Decrepify") return DECREPIFY_CURSE_MULTIPLIER * siphon;
+    return siphon;
   }
   private enemyMoveSpeed(enemy: Enemy): number {
     if ((enemy.freezeRemaining ?? 0) > 0) return 0;
@@ -31863,6 +31982,7 @@ private updateChaosFields(seconds: number): void {
         this.playerHp + Math.max(0, this.equipmentStatTotal("lifeAfterEachKill")));
       this.playerMana = Math.min(this.effectivePlayerMaxMana,
         this.playerMana + Math.max(0, this.equipmentStatTotal("manaAfterEachKill")));
+      this.applyEldritchKillRewards();
       this.applyCarrionVineCorpseHeal(enemy);
       this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 8, text: "SIGIL", color: "#e0555a", life: 0.8 });
       const roll = SIGIL_DEATH_EXPLOSION_PERCENT[0]
@@ -33287,6 +33407,7 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
     this.updateFirestormTrails(seconds);
     this.updatePoisonClouds(seconds);
     this.updateChaosFields(seconds);
+    this.updateEldritchHex(seconds);
     this.updateMephistoBlizzards(seconds);
     this.updatePlayerBlizzards(seconds);
     this.updateRockShowers(seconds);
@@ -34159,6 +34280,8 @@ private paladinMaxResistanceBonus(skill: string): number {
       if (chaosCost !== null) return chaosCost;
       const demonCost = this.demonSkillManaCost(skill, rank);
       if (demonCost !== null) return demonCost;
+      const eldritchCost = this.eldritchSkillManaCost(skill, rank);
+      if (eldritchCost !== null) return eldritchCost;
     }
     // The scroll is the price, never mana.
     if (skill === TOWN_PORTAL_SKILL) return 0;
@@ -34197,6 +34320,8 @@ private showNotEnoughMana(): void {
   }
 private skillCastIsNoOp(skill: string): boolean {
     if (skill === "Holy Shield") return this.holyShieldRemaining > 0 || this.skillCastCooldowns[skill] === Number.POSITIVE_INFINITY;
+    // One mental shield holds at a time; its absorption is spent, not renewed.
+    if (skill === "Psychic Ward") return this.psychicWardAbsorption > 0;
     if (skill === "Cyclone Armor") return this.cycloneArmorRemaining > 0;
     // A live storm must still accept a cast: a higher rank replaces it and an equal
     // rank renews it, which the Thunder Storm cast handles itself.
@@ -34312,6 +34437,22 @@ damageType: EnemyDamageType = "physical",
     const magicReduction = Math.max(0, this.equipmentStatTotal("magicDamageReductionFlat"));
     const berserkVulnerability = this.berserkRemaining > 0 ? BERSERK_DAMAGE_TAKEN_MULTIPLIER : 1;
     let shieldedDamage = damage * curseVulnerability * berserkVulnerability;
+    // Psychic Ward is a mental shield: it soaks the blow before the armours,
+    // and a melee attacker that strikes it is stunned for its printed length.
+    if (this.psychicWardAbsorption > 0 && shieldedDamage > 0) {
+      const absorbed = Math.min(this.psychicWardAbsorption, shieldedDamage);
+      this.psychicWardAbsorption = Math.max(0, this.psychicWardAbsorption - absorbed);
+      shieldedDamage -= absorbed;
+      if (this.psychicWardAbsorption === 0) {
+        this.skillCastCooldowns["Psychic Ward"] = this.getSkillCastInterval("Psychic Ward");
+      }
+      if (attacker && kind === "melee") {
+        this.applyEnemyStun(attacker, this.psychicWardStunSeconds);
+        if (this.floatingTexts.length < 64) {
+          this.floatingTexts.push({ x: attacker.x, y: attacker.y - attacker.r - 6, text: "STUN", color: "#a5c9ff", life: 0.7 });
+        }
+      }
+    }
     // The guidebook orders Cyclone Armor first, then Energy Shield, then
     // damage reduction and resistances: the wind shield soaks its flat
     // elemental pool off the raw hit before anything else touches it.
@@ -38969,6 +39110,8 @@ private stopHeroVoice(): void {
     this.firestormTrails.length = 0;
     this.poisonClouds.length = 0;
     this.chaosFields.length = 0;
+    this.eldritchWeaponHex = null;
+    this.psychicWardAbsorption = 0;
     this.attackProjectiles = [];
     this.pendingDamage.clear();
     this.pendingDamageTimer = 0;
@@ -40670,6 +40813,8 @@ private respawnInActTown(): boolean {
     this.attackProjectiles = [];
     this.poisonClouds.length = 0;
     this.chaosFields.length = 0;
+    this.eldritchWeaponHex = null;
+    this.psychicWardAbsorption = 0;
     this.blazeFirePatches.length = 0;
     this.firestormTrails.length = 0;
     this.pendingDamage.clear();
@@ -40873,7 +41018,6 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         worldTileWidth,
         worldGround ? worldEntry?.slug : heldWorld?.slug,
         true,
-        this.campaignBridgeClipAhead(worldGround ? worldEntry?.slug : heldWorld?.slug),
         !!backBridge && backPlaced,
       );
     }
@@ -40891,10 +41035,21 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           worldTileWidth,
           forwardEntry.slug,
           false,
-          this.campaignBridgeClipAhead(forwardEntry.slug),
           true,
         );
       }
+    }
+    // A bridge deck runs on across the shared rim, so its far half lies under
+    // the next map's floor: the span is painted again over that ground, from
+    // the map that owns it, to stay the way on the hero walks.
+    const standingSlug = worldEntry?.slug;
+    for (const [deckSlug, deckAssets] of this.campaignWorlds) {
+      if (deckSlug !== standingSlug && !this.campaignWorldOffsets.has(deckSlug)) continue;
+      const deckGround = deckAssets.ground;
+      if (!deckGround.complete || !deckGround.naturalWidth) continue;
+      const deckEntry = this.campaignWorldEntryForSlug(deckSlug);
+      const deck = deckEntry ? this.campaignBridgeFor(deckEntry, deckAssets) : null;
+      if (deck) this.drawCampaignWorldDeck(ctx, deckGround, worldTileWidth, deckSlug, deck);
     }
     const tristramBackdrop = act.act === 8 ? this.campaignBackdropImages[act.act] : undefined;
     const hasTristramBackdrop = !!tristramBackdrop?.complete && tristramBackdrop.naturalWidth > 0;
@@ -44029,6 +44184,553 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     this.skillCastCooldowns["Abyss"] = Math.max(this.skillCastCooldowns["Abyss"] ?? 0, ABYSS_CAST_DELAY_SECONDS);
     this.addSkillVisualEffect("Abyss");
   }
+  // --- The Warlock's Eldritch Weapons page: the book's nine casts -----------
+  private eldritchAimPoint(preferred?: Enemy, groundPoint?: { x: number; y: number }): { x: number; y: number } {
+    if (preferred && preferred.hp > 0 && !preferred.summonType) return { x: preferred.x, y: preferred.y };
+    if (groundPoint) return groundPoint;
+    const facing = Math.hypot(this.playerFacingX, this.playerFacingY) || 1;
+    return {
+      x: this.playerX + (this.playerFacingX / facing) * 160,
+      y: this.playerY + (this.playerFacingY / facing) * 160,
+    };
+  }
+  /** The weapon's own blow: what the hexes and the weapon skills ride on. */
+  private eldritchWeaponHitDamage(): number {
+    return this.applyStrengthToMeleeDamage(this.basicAttackDamage + this.equippedWeaponDamage);
+  }
+  /** A printed attack speed row shortens the swing it leaves behind. */
+  private shortenEldritchSwing(percent: number): void {
+    if (!(percent > 0)) return;
+    this.playerAttackLockRemaining = Math.max(0.05, this.playerAttackLockRemaining / (1 + percent / 100));
+    this.attackAnimationLockRemaining = Math.min(this.attackAnimationLockRemaining, this.playerAttackLockRemaining);
+  }
+  /** The page's hex rows live on the monster, one hex at a time. */
+  private eldritchHexValue(enemy: Enemy, key: "attackRatingPercent" | "defensePercent" | "damagePercent"): number {
+    const hex = enemy.eldritchHex;
+    if (!hex || !(hex.remaining > 0)) return 0;
+    return Math.max(0, hex[key]);
+  }
+  /** The page prints 6 seconds on the monster, and Eldritch Blast feeds it. */
+  private eldritchHexSeconds(): number {
+    return ELDRITCH_HEX_SECONDS + this.eldritchRank("Eldritch Blast") * ELDRITCH_HEX_SECONDS_PER_RANK;
+  }
+  private castEldritchSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; y: number }): void {
+    switch (skill) {
+      case "Hex Bane": this.castHexBane(); return;
+      case "Hex Purge": this.castHexPurge(); return;
+      case "Hex Siphon": this.castHexSiphon(); return;
+      case "Cleave": this.castCleave(preferred, groundPoint); return;
+      case "Echoing Strike": this.castEchoingStrike(preferred, groundPoint); return;
+      case "Blade Warp": this.castBladeWarp(groundPoint, preferred); return;
+      case "Psychic Ward": this.castPsychicWard(); return;
+      case "Eldritch Blast": this.castEldritchBlast(preferred); return;
+      case "Mirrored Blades": this.castMirroredBlades(preferred); return;
+      default: return;
+    }
+  }
+  /** "Hexes your weapon": one weapon hex holds at a time. */
+  private hexWeapon(name: EldritchHexName): void {
+    const skill = name === "bane" ? "Hex Bane" : name === "purge" ? "Hex Purge" : "Hex Siphon";
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    this.eldritchWeaponHex = { name, remaining: this.eldritchTable(ELDRITCH_WEAPON_SECONDS_BY_RANK, rank) };
+    const label = name === "bane" ? "HEX: BANE" : name === "purge" ? "HEX: PURGE" : "HEX: SIPHON";
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: label, color: "#b99cff", life: 0.9 });
+    this.addSkillVisualEffect(skill);
+    this.triggerAttackAnimation("necromancerCast");
+  }
+  private castHexBane(): void {
+    this.hexWeapon("bane");
+  }
+  private castHexPurge(): void {
+    this.hexWeapon("purge");
+  }
+  private castHexSiphon(): void {
+    this.hexWeapon("siphon");
+  }
+  /** A hit from a hexed weapon: the page's hex lands on the monster. */
+  private applyEldritchWeaponHexHit(enemy: Enemy): void {
+    const weaponHex = this.eldritchWeaponHex;
+    if (!weaponHex || !(weaponHex.remaining > 0) || enemy.hp <= 0 || enemy.summonType) return;
+    const seconds = this.eldritchHexSeconds();
+    if (weaponHex.name === "bane") {
+      const rank = Math.max(1, this.skillLevels["Hex Bane"] ?? 1);
+      const damage = this.applyEnergyToSpellDamage(this.eldritchPairMean(this.eldritchPair(HEX_BANE_DAMAGE_BY_RANK, rank)))
+        * this.eldritchDamageSynergy("Hex Bane");
+      enemy.eldritchHex = {
+        name: "bane", remaining: seconds,
+        attackRatingPercent: HEX_BANE_ATTACK_RATING_CUT_PERCENT,
+        defensePercent: HEX_BANE_DEFENSE_CUT_PERCENT,
+        damagePercent: 0, chanceToEruptPercent: 0, explosionDamage: 0,
+      };
+      this.queueEnemyDamage(enemy, damage, "#a76bd6", "magic");
+      return;
+    }
+    if (weaponHex.name === "purge") {
+      if (enemy.eldritchHex?.name !== "purge") {
+        const rank = Math.max(1, this.skillLevels["Hex Purge"] ?? 1);
+        const pair = this.eldritchPair(HEX_PURGE_EXPLOSION_DAMAGE_BY_RANK, rank);
+        enemy.eldritchHex = {
+          name: "purge", remaining: seconds,
+          attackRatingPercent: 0, defensePercent: 0, damagePercent: 0,
+          chanceToEruptPercent: Math.min(100, HEX_PURGE_CHANCE_TO_ERUPT_PERCENT + this.eldritchRank("Sigil Death")),
+          explosionDamage: Math.max(0,
+            this.applyEnergyToSpellDamage(this.eldritchPairMean(pair)) * this.eldritchDamageSynergy("Hex Purge")),
+        };
+        return;
+      }
+      const hex = enemy.eldritchHex;
+      if (this.accuracyRoll() >= Math.max(0, hex.chanceToEruptPercent)) return;
+      // "Hex removed after 1 explosion": the monster erupts over the page's
+      // four yards, and the hex is gone from it afterwards.
+      enemy.eldritchHex = undefined;
+      const radius = HEX_PURGE_RANGE_YARDS * ELDRITCH_PX_PER_YARD;
+      this.rebuildEnemyGrid();
+      for (const other of this.collectEnemiesNear(enemy.x, enemy.y, radius + 96)) {
+        if (other.hp <= 0 || other.summonType) continue;
+        if (Math.hypot(other.x - enemy.x, other.y - enemy.y) > radius + other.r) continue;
+        this.queueEnemyDamage(other, Math.max(0.1, hex.explosionDamage), "#8f6be0", "magic");
+      }
+      this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 8, text: "PURGE", color: "#8f6be0", life: 0.8 });
+      return;
+    }
+    enemy.eldritchHex = {
+      name: "siphon", remaining: seconds,
+      attackRatingPercent: 0, defensePercent: 0,
+      damagePercent: HEX_SIPHON_ENEMY_DAMAGE_PERCENT,
+      chanceToEruptPercent: 0, explosionDamage: 0,
+    };
+  }
+  /** A weapon blow that is not the basic swing: the book's skills use it. */
+  private eldritchWeaponStrike(enemy: Enemy, damage: number, attackRatingPercent = 0): number {
+    if (!(damage > 0) || enemy.hp <= 0 || enemy.summonType) return 0;
+    const chance = this.chanceToHitPercent(
+      this.inventoryAttackRating * (1 + attackRatingPercent / 100),
+      this.enemyDefense(enemy), this.playerLevel, this.enemyLevel(enemy));
+    if (this.accuracyRoll() >= chance) {
+      this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 6, text: "MISS", color: "#cfe0f2", life: 0.55 });
+      return 0;
+    }
+    const block = this.enemyBlockChance(enemy);
+    if (block > 0 && this.blockRoll() < block) {
+      this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 6, text: "BLOCKED", color: "#d9d3c4", life: 0.6 });
+      return 0;
+    }
+    const critical = this.rollMasteryCritical(enemy, attackRatingPercent * MASTERY_ATTACK_RATING_TO_CRIT);
+    const dealt = (critical ? damage * 2 : damage) * this.enemyResistanceMultiplier(enemy, "physical");
+    if (!(dealt > 0)) return 0;
+    this.damageCoopMonster(enemy, dealt);
+    this.applyMeleeLeech(dealt);
+    this.applyEldritchWeaponHexHit(enemy);
+    if (this.floatingTexts.length < 64) {
+      this.floatingTexts.push({
+        x: enemy.x, y: enemy.y - enemy.r - 8,
+        text: this.floatingDamageText(dealt), color: critical ? "#ffd75e" : "#c9a3ff", life: 0.65,
+      });
+    }
+    return dealt;
+  }
+  /** "Attack all enemies in an expanding arc"; the printed arc grows a rank. */
+  private castCleave(preferred?: Enemy, groundPoint?: { x: number; y: number }): void {
+    const rank = Math.max(1, this.skillLevels["Cleave"] ?? 1);
+    const degrees = this.eldritchTable(CLEAVE_ARC_DEGREES_BY_RANK, rank);
+    const damagePercent = this.eldritchTable(CLEAVE_DAMAGE_PERCENT_BY_RANK, rank);
+    const attackRating = this.eldritchTable(CLEAVE_ATTACK_RATING_BY_RANK, rank);
+    const damage = this.eldritchWeaponHitDamage() * this.eldritchWeaponDamageMultiplier
+      * (1 + damagePercent / 100) * this.eldritchDamageSynergy("Cleave");
+    const aim = this.eldritchAimPoint(preferred, groundPoint);
+    const dx = aim.x - this.playerX;
+    const dy = aim.y - this.playerY;
+    const span = Math.hypot(dx, dy) || 1;
+    const facingX = dx / span;
+    const facingY = dy / span;
+    this.playerFacingX = facingX;
+    this.playerFacingY = facingY;
+    const half = degrees * Math.PI / 360;
+    const reach = Math.max(CLEAVE_REACH, this.meleeReachAgainst());
+    let hits = 0;
+    this.rebuildEnemyGrid();
+    for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, reach + 96)) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      const enemyDx = enemy.x - this.playerX;
+      const enemyDy = enemy.y - this.playerY;
+      if (Math.hypot(enemyDx, enemyDy) > reach + enemy.r) continue;
+      const angle = Math.abs(Math.atan2(enemyDx * facingY - enemyDy * facingX, enemyDx * facingX + enemyDy * facingY));
+      if (angle > half) continue;
+      if (this.eldritchWeaponStrike(enemy, damage, attackRating) > 0) hits += 1;
+    }
+    this.triggerAttackAnimation("paladinStrike");
+    this.shortenEldritchSwing(this.eldritchTable(CLEAVE_ATTACK_SPEED_PERCENT_BY_RANK, rank));
+    if (hits > 0) this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: "CLEAVE", color: "#c9a3ff", life: 0.8 });
+    this.addSkillVisualEffect("Cleave");
+  }
+  /** "Create echoes of your melee weapon that pierce through enemies." */
+  private castEchoingStrike(preferred?: Enemy, groundPoint?: { x: number; y: number }): void {
+    const rank = Math.max(1, this.skillLevels["Echoing Strike"] ?? 1);
+    const percent = this.eldritchTable(ECHOING_STRIKE_DAMAGE_PERCENT_BY_RANK, rank);
+    const flat = this.applyEnergyToSpellDamage(
+      this.eldritchPairMean(this.eldritchPair(ECHOING_STRIKE_DAMAGE_BY_RANK, rank)));
+    const attackRating = this.eldritchTable(ECHOING_STRIKE_ATTACK_RATING_BY_RANK, rank);
+    const echoes = 1 + Math.floor(this.eldritchRank("Mirrored Blades") / ECHOING_STRIKE_MIRRORED_BLADES_ECHO_EVERY);
+    const damage = this.eldritchWeaponHitDamage() * this.eldritchWeaponDamageMultiplier
+      * 0.75 * (1 + percent / 100) * this.eldritchDamageSynergy("Echoing Strike") + flat;
+    const aim = this.eldritchAimPoint(preferred, groundPoint);
+    const dx = aim.x - this.playerX;
+    const dy = aim.y - this.playerY;
+    const span = Math.hypot(dx, dy) || 1;
+    const facingX = dx / span;
+    const facingY = dy / span;
+    this.playerFacingX = facingX;
+    this.playerFacingY = facingY;
+    let hits = 0;
+    this.rebuildEnemyGrid();
+    for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, ECHOING_STRIKE_LINE_LENGTH + 96)) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      const enemyDx = enemy.x - this.playerX;
+      const enemyDy = enemy.y - this.playerY;
+      const forward = enemyDx * facingX + enemyDy * facingY;
+      if (forward <= 0 || forward > ECHOING_STRIKE_LINE_LENGTH + enemy.r) continue;
+      if (Math.abs(enemyDx * facingY - enemyDy * facingX) > ECHOING_STRIKE_HALF_WIDTH + enemy.r) continue;
+      // One weapon echo per duplicate; each pierces every monster in the line.
+      for (let echo = 0; echo < echoes; echo += 1) {
+        this.queueEnemyDamage(enemy, damage, "#c9a3ff", "physical");
+      }
+      this.applyEldritchWeaponHexHit(enemy);
+      hits += 1;
+    }
+    if (hits > 0) {
+      this.floatingTexts.push({
+        x: this.playerX + facingX * 80, y: this.playerY + facingY * 80 - 12,
+        text: echoes === 1 ? "ECHO" : `${echoes} ECHOES`, color: "#c9a3ff", life: 0.9,
+      });
+    }
+    this.triggerAttackAnimation("cast");
+    this.addSkillVisualEffect("Echoing Strike");
+  }
+  /** "Hurl an Astral Weapon that teleports you to its impact." */
+  private castBladeWarp(groundPoint?: { x: number; y: number }, preferred?: Enemy): void {
+    const rank = Math.max(1, this.skillLevels["Blade Warp"] ?? 1);
+    const damage = this.applyEnergyToSpellDamage(
+      this.eldritchPairMean(this.eldritchPair(BLADE_WARP_DAMAGE_BY_RANK, rank)))
+      * this.eldritchDamageSynergy("Blade Warp");
+    const aim = this.eldritchAimPoint(preferred, groundPoint);
+    this.skillCastCooldowns["Blade Warp"] = Math.max(
+      this.skillCastCooldowns["Blade Warp"] ?? 0, BLADE_WARP_CAST_DELAY_SECONDS);
+    this.rebuildEnemyGrid();
+    for (const enemy of this.collectEnemiesNear(aim.x, aim.y, BLADE_WARP_IMPACT_RADIUS + 96)) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      if (Math.hypot(enemy.x - aim.x, enemy.y - aim.y) > BLADE_WARP_IMPACT_RADIUS + enemy.r) continue;
+      this.queueEnemyDamage(enemy, damage, "#a5c9ff", "magic");
+      this.applyEldritchWeaponHexHit(enemy);
+    }
+    this.floatingTexts.push({ x: aim.x, y: aim.y - 20, text: "ASTRAL WARP", color: "#a5c9ff", life: 0.9 });
+    this.addSkillVisualEffect("Blade Warp");
+    // The weapon strikes the spot and the hero follows it there.
+    this.castActiveTeleport(aim);
+    this.triggerAttackAnimation("cast");
+  }
+  /** "Creates a mental shield that absorbs damage from attack." */
+  private castPsychicWard(): void {
+    const rank = Math.max(1, this.skillLevels["Psychic Ward"] ?? 1);
+    this.psychicWardAbsorption = this.psychicWardAbsorbForRank(rank);
+    this.skillCastCooldowns["Psychic Ward"] = Number.POSITIVE_INFINITY;
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: "PSYCHIC WARD", color: "#a5c9ff", life: 0.9 });
+    this.addSkillVisualEffect("Psychic Ward");
+    this.triggerAttackAnimation("necromancerCast");
+  }
+  /** "Blast hexed enemies with draining Magical Damage"; Hex Purge adds. */
+  private castEldritchBlast(preferred?: Enemy): void {
+    const rank = Math.max(1, this.skillLevels["Eldritch Blast"] ?? 1);
+    const damage = this.applyEnergyToSpellDamage(
+      this.eldritchPairMean(this.eldritchPair(ELDRITCH_BLAST_DAMAGE_BY_RANK, rank)))
+      * this.eldritchDamageSynergy("Eldritch Blast");
+    const lifeSteal = this.eldritchTable(ELDRITCH_BLAST_LIFE_STEAL_PERCENT_BY_RANK, rank);
+    const manaSteal = this.eldritchTable(ELDRITCH_BLAST_MANA_STEAL_PERCENT_BY_RANK, rank);
+    const refresh = ELDRITCH_BLAST_HEX_SECONDS
+      + this.eldritchRank("Psychic Ward") * ELDRITCH_BLAST_PSYCHIC_WARD_SECONDS;
+    const aim = this.eldritchAimPoint(preferred);
+    const dx = aim.x - this.playerX;
+    const dy = aim.y - this.playerY;
+    const span = Math.hypot(dx, dy) || 1;
+    const facingX = dx / span;
+    const facingY = dy / span;
+    this.playerFacingX = facingX;
+    this.playerFacingY = facingY;
+    let life = 0;
+    let mana = 0;
+    let hits = 0;
+    this.rebuildEnemyGrid();
+    for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, ELDRITCH_BLAST_RANGE + 96)) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      const hex = enemy.eldritchHex;
+      if (!hex || !(hex.remaining > 0)) continue;
+      const enemyDx = enemy.x - this.playerX;
+      const enemyDy = enemy.y - this.playerY;
+      const forward = enemyDx * facingX + enemyDy * facingY;
+      if (forward <= 0 || forward > ELDRITCH_BLAST_RANGE + enemy.r) continue;
+      if (Math.abs(enemyDx * facingY - enemyDy * facingX) > ELDRITCH_BLAST_HALF_WIDTH + enemy.r) continue;
+      this.queueEnemyDamage(enemy, damage, "#8f6be0", "magic");
+      hex.remaining = Math.max(hex.remaining, refresh);
+      life += damage * lifeSteal / 100;
+      mana += damage * manaSteal / 100;
+      hits += 1;
+    }
+    if (life > 0) this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + life);
+    if (mana > 0) this.playerMana = Math.min(this.effectivePlayerMaxMana, this.playerMana + mana);
+    if (hits > 0) {
+      this.floatingTexts.push({ x: aim.x, y: aim.y - 24, text: "ELDRITCH BLAST", color: "#8f6be0", life: 0.9 });
+    }
+    this.triggerAttackAnimation("necromancerCast");
+    this.addSkillVisualEffect("Eldritch Blast");
+  }
+  /** "Attack with mirror duplicates of your weapon." */
+  private castMirroredBlades(preferred?: Enemy): void {
+    const rank = Math.max(1, this.skillLevels["Mirrored Blades"] ?? 1);
+    const percent = this.eldritchTable(MIRRORED_BLADES_DAMAGE_PERCENT_BY_RANK, rank);
+    const attackSpeed = this.eldritchTable(MIRRORED_BLADES_ATTACK_SPEED_PERCENT_BY_RANK, rank);
+    const damage = this.eldritchWeaponHitDamage() * this.eldritchWeaponDamageMultiplier * percent / 100;
+    const aim = this.eldritchAimPoint(preferred);
+    const dx = aim.x - this.playerX;
+    const dy = aim.y - this.playerY;
+    const span = Math.hypot(dx, dy) || 1;
+    this.playerFacingX = dx / span;
+    this.playerFacingY = dy / span;
+    const reach = Math.max(CLEAVE_REACH, this.meleeReachAgainst());
+    let struck: Enemy | undefined;
+    let best = Number.POSITIVE_INFINITY;
+    this.rebuildEnemyGrid();
+    for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, reach + 96)) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      const distance = Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY);
+      if (distance > reach + enemy.r || distance >= best) continue;
+      best = distance;
+      struck = enemy;
+    }
+    if (struck && this.eldritchWeaponStrike(struck, damage) > 0) {
+      this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: "MIRRORED BLADES", color: "#c9a3ff", life: 0.8 });
+    }
+    this.triggerAttackAnimation("paladinStrike");
+    this.shortenEldritchSwing(attackSpeed);
+    this.addSkillVisualEffect("Mirrored Blades");
+  }
+  /** Psychic Ward's printed absorption, plus Cleave and Levitation Mastery. */
+  private psychicWardAbsorbForRank(rank: number): number {
+    const synergy = this.eldritchRank("Cleave") + this.levitationMasteryRank;
+    return this.eldritchTable(PSYCHIC_WARD_ABSORB_BY_RANK, rank)
+      + synergy * PSYCHIC_WARD_ABSORB_SYNERGY_PER_RANK;
+  }
+  get psychicWardStunSeconds(): number {
+    const rank = this.eldritchRank("Psychic Ward");
+    return rank <= 0 ? 0 : this.eldritchTable(PSYCHIC_WARD_STUN_SECONDS_BY_RANK, rank);
+  }
+  /** The printed "+% a rank" rows, multiplied together as one bonus. */
+  private eldritchDamageSynergy(skill: string): number {
+    const rows: readonly (readonly [string, number])[] = skill === "Hex Bane"
+      ? [["Mirrored Blades", 0.35], ["Hex Purge", 0.35], ["Consume", 0.35]]
+      : skill === "Cleave" ? [["Mirrored Blades", 0.1], ["Hex Purge", 0.1], ["Eldritch Blast", 0.1]]
+        : skill === "Echoing Strike" ? [["Mirrored Blades", 0.05], ["Blade Warp", 0.05]]
+          : skill === "Hex Purge" ? [["Hex Bane", 0.1], ["Eldritch Blast", 0.1]]
+            : skill === "Blade Warp" ? [["Mirrored Blades", 0.24], ["Echoing Strike", 0.24]]
+              : skill === "Eldritch Blast" ? [["Hex Purge", 0.5], ["Blade Warp", 0.5]]
+                : [];
+    return rows.reduce((multiplier, [name, share]) => multiplier * (1 + this.eldritchRank(name) * share), 1);
+  }
+  /** The page's tables hold one entry per skill level, like the rest. */
+  private eldritchStep(rank: number): number {
+    return Math.min(19, Math.max(0, rank - 1));
+  }
+  private eldritchRank(name: string): number {
+    return Math.max(0, this.skillLevels[name] ?? 0);
+  }
+  private eldritchTable(table: readonly number[], rank: number): number {
+    return table[this.eldritchStep(Math.max(1, rank))] ?? 0;
+  }
+  private eldritchPair(table: readonly (readonly [number, number])[], rank: number): readonly [number, number] {
+    return table[this.eldritchStep(Math.max(1, rank))] ?? [0, 0];
+  }
+  private eldritchPairMean(pair: readonly [number, number]): number {
+    return Math.round((pair[0] + pair[1]) * 5) / 10;
+  }
+  get levitationMasteryRank(): number {
+    return this.eldritchRank("Levitation Mastery");
+  }
+  get levitationMasteryDamagePercent(): number {
+    const rank = this.levitationMasteryRank;
+    return rank <= 0 ? 0 : this.eldritchTable(LEVITATION_MASTERY_DAMAGE_PERCENT_BY_RANK, rank);
+  }
+  get levitationMasteryAttackRatingPercent(): number {
+    const rank = this.levitationMasteryRank;
+    return rank <= 0 ? 0 : this.eldritchTable(LEVITATION_MASTERY_ATTACK_RATING_BY_RANK, rank);
+  }
+  get levitationMasteryCriticalPercent(): number {
+    const rank = this.levitationMasteryRank;
+    return rank <= 0 ? 0 : this.eldritchTable(LEVITATION_MASTERY_CRIT_PERCENT_BY_RANK, rank);
+  }
+  /** The book prints a cut to the weapon requirements, not to the armour's. */
+  get levitationMasteryRequirementsPercent(): number {
+    const rank = this.levitationMasteryRank;
+    return rank <= 0 ? 0 : this.eldritchTable(LEVITATION_MASTERY_REQUIREMENTS_PERCENT_BY_RANK, rank);
+  }
+  /** Levitation Mastery lifts the weapon in hand: every weapon blow hits harder. */
+  private get eldritchWeaponDamageMultiplier(): number {
+    if (this.selectedClass !== "warlock") return 1;
+    return 1 + this.levitationMasteryDamagePercent / 100;
+  }
+  /** The weapon hex the page prints for the hero who carries it. */
+  private eldritchWeaponHexAttackRatingPercent(): number {
+    const hex = this.eldritchWeaponHex;
+    if (!hex || !(hex.remaining > 0)) return 0;
+    const rank = Math.max(1, this.skillLevels[hex.name === "bane" ? "Hex Bane"
+      : hex.name === "purge" ? "Hex Purge" : "Hex Siphon"] ?? 1);
+    return hex.name === "bane" ? this.eldritchTable(HEX_BANE_ATTACK_RATING_BY_RANK, rank)
+      : hex.name === "purge" ? this.eldritchTable(HEX_PURGE_ATTACK_RATING_BY_RANK, rank)
+        : this.eldritchTable(HEX_SIPHON_ATTACK_RATING_BY_RANK, rank);
+  }
+  /** Hex: Purge prints an attack speed while it holds the weapon. */
+  private eldritchWeaponHexAttackSpeedPercent(): number {
+    const hex = this.eldritchWeaponHex;
+    if (!hex || hex.name !== "purge" || !(hex.remaining > 0)) return 0;
+    return this.eldritchTable(HEX_PURGE_ATTACK_SPEED_PERCENT_BY_RANK, this.skillLevels["Hex Purge"] ?? 1);
+  }
+  /** Hex: Siphon extracts the lifeforce of the monsters the hero slays. */
+  private applyEldritchKillRewards(): void {
+    const hex = this.eldritchWeaponHex;
+    if (!hex || hex.name !== "siphon" || !(hex.remaining > 0)) return;
+    const rank = Math.max(1, this.skillLevels["Hex Siphon"] ?? 1);
+    const engorge = this.eldritchRank("Engorge") * HEX_SIPHON_ENGORGE_PER_RANK;
+    const life = this.eldritchTable(HEX_SIPHON_LIFE_AFTER_KILL_BY_RANK, rank) + engorge;
+    const mana = this.eldritchTable(HEX_SIPHON_MANA_AFTER_KILL_BY_RANK, rank) + engorge;
+    this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + life);
+    this.playerMana = Math.min(this.effectivePlayerMaxMana, this.playerMana + mana);
+  }
+  /** The weapon hex and the monster hexes run down on the same clock. */
+  private updateEldritchHex(seconds: number): void {
+    if (this.eldritchWeaponHex) {
+      this.eldritchWeaponHex.remaining = Math.max(0, this.eldritchWeaponHex.remaining - seconds);
+      if (this.eldritchWeaponHex.remaining === 0) this.eldritchWeaponHex = null;
+    }
+    for (const enemy of this.enemies) {
+      const hex = enemy.eldritchHex;
+      if (!hex) continue;
+      hex.remaining = Math.max(0, hex.remaining - seconds);
+      if (hex.remaining === 0) enemy.eldritchHex = undefined;
+    }
+  }
+  /** The printed mana rows, rank by rank, one case a skill. */
+  private eldritchSkillManaCost(skill: string, rank: number): number | null {
+    const level = Math.max(1, rank);
+    switch (skill) {
+      case "Hex Bane": return this.eldritchTable(HEX_BANE_MANA_BY_RANK, level);
+      case "Cleave": return CLEAVE_MANA_COST;
+      case "Echoing Strike": return this.eldritchTable(ECHOING_STRIKE_MANA_BY_RANK, level);
+      case "Hex Purge": return this.eldritchTable(HEX_PURGE_MANA_BY_RANK, level);
+      case "Blade Warp": return BLADE_WARP_MANA_COST;
+      case "Psychic Ward": return this.eldritchTable(PSYCHIC_WARD_MANA_BY_RANK, level);
+      case "Eldritch Blast": return this.eldritchTable(ELDRITCH_BLAST_MANA_BY_RANK, level);
+      case "Hex Siphon": return this.eldritchTable(HEX_SIPHON_MANA_BY_RANK, level);
+      case "Mirrored Blades": return this.eldritchTable(MIRRORED_BLADES_MANA_BY_RANK, level);
+      case "Levitation Mastery": return 0;
+      default: return null;
+    }
+  }
+  /** The Eldritch Weapons page's printed rows, one case a skill. */
+  private eldritchSkillRankLines(skill: string, rank: number): string[] | null {
+    const level = Math.max(1, rank);
+    const use = (table: readonly number[]) => this.eldritchTable(table, level);
+    const pair = (table: readonly (readonly [number, number])[]) => this.eldritchPair(table, level);
+    switch (skill) {
+      case "Levitation Mastery": {
+        const attack = use(LEVITATION_MASTERY_ATTACK_RATING_BY_RANK);
+        return [
+          `Damage +${use(LEVITATION_MASTERY_DAMAGE_PERCENT_BY_RANK)}%`,
+          `Attack Rating +${attack}%, read here as +${(attack * MASTERY_ATTACK_RATING_TO_CRIT).toFixed(1)}% critical strike`,
+          `Critical strike +${use(LEVITATION_MASTERY_CRIT_PERCENT_BY_RANK)}%`,
+          `Weapon requirements -${use(LEVITATION_MASTERY_REQUIREMENTS_PERCENT_BY_RANK)}%`,
+        ];
+      }
+      case "Hex Bane": {
+        const damage = pair(HEX_BANE_DAMAGE_BY_RANK);
+        return [
+          `${damage[0]}-${damage[1]} magic damage with the hexed weapon`,
+          `Attack Rating +${use(HEX_BANE_ATTACK_RATING_BY_RANK)}% while the weapon is hexed`,
+          `Enemy attack rating -${HEX_BANE_ATTACK_RATING_CUT_PERCENT}%`,
+          `Enemy defense -${HEX_BANE_DEFENSE_CUT_PERCENT}%`,
+          `Hex lasts ${this.eldritchHexSeconds()}s on the monster`,
+          `The weapon stays hexed for ${use(ELDRITCH_WEAPON_SECONDS_BY_RANK)}s`,
+        ];
+      }
+      case "Cleave":
+        return [
+          `Damage +${use(CLEAVE_DAMAGE_PERCENT_BY_RANK)}%`,
+          `Attack Rating +${use(CLEAVE_ATTACK_RATING_BY_RANK)}%`,
+          `Attack speed +${use(CLEAVE_ATTACK_SPEED_PERCENT_BY_RANK)}%`,
+          `Cleave arc ${use(CLEAVE_ARC_DEGREES_BY_RANK)} degrees`,
+          `Mana cost ${CLEAVE_MANA_COST}`,
+        ];
+      case "Echoing Strike": {
+        const damage = pair(ECHOING_STRIKE_DAMAGE_BY_RANK);
+        return [
+          `Damage +${use(ECHOING_STRIKE_DAMAGE_PERCENT_BY_RANK)}% on top of 75% weapon damage`,
+          `${damage[0]}-${damage[1]} damage`,
+          `Attack Rating +${use(ECHOING_STRIKE_ATTACK_RATING_BY_RANK)}%`,
+          `Echoes: ${1 + Math.floor(this.eldritchRank("Mirrored Blades") / ECHOING_STRIKE_MIRRORED_BLADES_ECHO_EVERY)}; the echoes pierce`,
+        ];
+      }
+      case "Hex Purge": {
+        const damage = pair(HEX_PURGE_EXPLOSION_DAMAGE_BY_RANK);
+        return [
+          `Chance to erupt ${HEX_PURGE_CHANCE_TO_ERUPT_PERCENT}%`,
+          `${damage[0]}-${damage[1]} magic explosion damage`,
+          `Range ${HEX_PURGE_RANGE_YARDS} yards, the hex is removed after 1 explosion`,
+          `Attack Rating +${use(HEX_PURGE_ATTACK_RATING_BY_RANK)}% while the weapon is hexed`,
+          `Attack speed +${use(HEX_PURGE_ATTACK_SPEED_PERCENT_BY_RANK)}% while the weapon is hexed`,
+          `Hex lasts ${this.eldritchHexSeconds()}s on the monster`,
+          `The weapon stays hexed for ${use(ELDRITCH_WEAPON_SECONDS_BY_RANK)}s`,
+        ];
+      }
+      case "Blade Warp": {
+        const damage = pair(BLADE_WARP_DAMAGE_BY_RANK);
+        return [
+          `${damage[0]}-${damage[1]} magic damage at the impact`,
+          `Teleports you to the astral weapon's impact`,
+          `Casting delay ${BLADE_WARP_CAST_DELAY_SECONDS} seconds`,
+        ];
+      }
+      case "Psychic Ward":
+        return [
+          `Damage absorbed ${use(PSYCHIC_WARD_ABSORB_BY_RANK)}`,
+          `Stun length ${use(PSYCHIC_WARD_STUN_SECONDS_BY_RANK).toFixed(1)}s`,
+          `Melee attackers are stunned`,
+          `Holds until its absorption is spent`,
+        ];
+      case "Eldritch Blast": {
+        const damage = pair(ELDRITCH_BLAST_DAMAGE_BY_RANK);
+        return [
+          `${damage[0]}-${damage[1]} magic damage`,
+          `Life steal ${use(ELDRITCH_BLAST_LIFE_STEAL_PERCENT_BY_RANK)}%`,
+          `Mana steal ${use(ELDRITCH_BLAST_MANA_STEAL_PERCENT_BY_RANK)}%`,
+          `Hits only hexed enemies and refreshes their hex to ${ELDRITCH_BLAST_HEX_SECONDS}s`,
+          `Psychic Ward adds ${ELDRITCH_BLAST_PSYCHIC_WARD_SECONDS}s a rank`,
+        ];
+      }
+      case "Hex Siphon":
+        return [
+          `Attack Rating +${use(HEX_SIPHON_ATTACK_RATING_BY_RANK)}% while the weapon is hexed`,
+          `+${use(HEX_SIPHON_MANA_AFTER_KILL_BY_RANK)} mana after each kill`,
+          `+${use(HEX_SIPHON_LIFE_AFTER_KILL_BY_RANK)} life after each kill`,
+          `Enemy damage -${HEX_SIPHON_ENEMY_DAMAGE_PERCENT}%`,
+          `Hex lasts ${this.eldritchHexSeconds()}s on the monster`,
+          `The weapon stays hexed for ${use(ELDRITCH_WEAPON_SECONDS_BY_RANK)}s`,
+        ];
+      case "Mirrored Blades":
+        return [
+          `Mirrored blade damage ${use(MIRRORED_BLADES_DAMAGE_PERCENT_BY_RANK)}% of the weapon's damage`,
+          `Attack speed +${use(MIRRORED_BLADES_ATTACK_SPEED_PERCENT_BY_RANK)}%`,
+          `Mirrored weapons created: 1`,
+        ];
+      default:
+        return null;
+    }
+  }
   private summonAttack(summon: Enemy, target: Enemy): void {
     if (SUPPORT_SPIRIT_SKILLS.has(summon.summonSkill ?? "")) return;
     const attackSpeedPercent = (summon.summonAttackSpeedPercent ?? 0)
@@ -45928,6 +46630,16 @@ const CLASS_ATTACK_ANIMATION: Record<string, AttackAnimationStyle> = {
   warlock: "necromancerCast",
 };
 const CLASS_SKILL_DESCRIPTIONS: Record<string, string> = {
+  "Levitation Mastery": `Passive - Improve your ability to levitate your equipped weapon with your mind: +${LEVITATION_MASTERY_DAMAGE_PERCENT_BY_RANK[0]}% damage, +${LEVITATION_MASTERY_ATTACK_RATING_BY_RANK[0]}% Attack Rating and a ${LEVITATION_MASTERY_CRIT_PERCENT_BY_RANK[0]}% critical-strike chance at rank 1, climbing the book's tables to +${LEVITATION_MASTERY_DAMAGE_PERCENT_BY_RANK[19]}% damage, +${LEVITATION_MASTERY_ATTACK_RATING_BY_RANK[19]}% Attack Rating and ${LEVITATION_MASTERY_CRIT_PERCENT_BY_RANK[19]}% at rank 20, and lowering the weapon requirements by ${LEVITATION_MASTERY_REQUIREMENTS_PERCENT_BY_RANK[0]}% to ${LEVITATION_MASTERY_REQUIREMENTS_PERCENT_BY_RANK[19]}%.`,
+  "Hex Bane": `Hex your weapon to impair enemies and add Magic Damage: ${HEX_BANE_DAMAGE_BY_RANK[0][0]}-${HEX_BANE_DAMAGE_BY_RANK[0][1]} magic damage and +${HEX_BANE_ATTACK_RATING_BY_RANK[0]}% Attack Rating at rank 1, climbing the book's tables to ${HEX_BANE_DAMAGE_BY_RANK[19][0]}-${HEX_BANE_DAMAGE_BY_RANK[19][1]} magic damage and +${HEX_BANE_ATTACK_RATING_BY_RANK[19]}% at rank 20; the hex cuts enemy attack rating ${HEX_BANE_ATTACK_RATING_CUT_PERCENT}% and defense ${HEX_BANE_DEFENSE_CUT_PERCENT}% for ${ELDRITCH_HEX_SECONDS} seconds, and the weapon stays hexed ${ELDRITCH_WEAPON_SECONDS_BY_RANK[0]} to ${ELDRITCH_WEAPON_SECONDS_BY_RANK[19]} seconds. Mirrored Blades, Hex Purge and Consume add +35% magic damage a rank, and Eldritch Blast +${ELDRITCH_HEX_SECONDS_PER_RANK} seconds a rank.`,
+  Cleave: `Attack all enemies in an expanding arc: +${CLEAVE_DAMAGE_PERCENT_BY_RANK[0]}% to +${CLEAVE_DAMAGE_PERCENT_BY_RANK[19]}% weapon damage, +${CLEAVE_ATTACK_RATING_BY_RANK[0]}% to +${CLEAVE_ATTACK_RATING_BY_RANK[19]}% Attack Rating, +${CLEAVE_ATTACK_SPEED_PERCENT_BY_RANK[0]}% to +${CLEAVE_ATTACK_SPEED_PERCENT_BY_RANK[19]}% attack speed and a ${CLEAVE_ARC_DEGREES_BY_RANK[0]}- to ${CLEAVE_ARC_DEGREES_BY_RANK[19]}-degree arc from rank 1 to rank 20. Mirrored Blades, Hex Purge and Eldritch Blast add +10% damage a rank.`,
+  "Echoing Strike": `Create echoes of your melee weapon that pierce through enemies: 75% weapon damage plus ${ECHOING_STRIKE_DAMAGE_BY_RANK[0][0]}-${ECHOING_STRIKE_DAMAGE_BY_RANK[0][1]} damage at rank 1, climbing the book's tables to ${ECHOING_STRIKE_DAMAGE_BY_RANK[19][0]}-${ECHOING_STRIKE_DAMAGE_BY_RANK[19][1]} at rank 20, with one echo; Mirrored Blades creates another echo every fifth level and both it and Blade Warp add +5% damage a rank.`,
+  "Hex Purge": `Hex your weapon to warp enemies, creating a chance they will erupt when hit: ${HEX_PURGE_CHANCE_TO_ERUPT_PERCENT}% chance to erupt, ${HEX_PURGE_EXPLOSION_DAMAGE_BY_RANK[0][0]}-${HEX_PURGE_EXPLOSION_DAMAGE_BY_RANK[0][1]} magic explosion damage at rank 1, climbing the book's tables to ${HEX_PURGE_EXPLOSION_DAMAGE_BY_RANK[19][0]}-${HEX_PURGE_EXPLOSION_DAMAGE_BY_RANK[19][1]} at rank 20, in a ${HEX_PURGE_RANGE_YARDS}-yard range; the hex is removed after one explosion and lasts ${ELDRITCH_HEX_SECONDS} seconds, while the weapon stays hexed ${ELDRITCH_WEAPON_SECONDS_BY_RANK[0]} to ${ELDRITCH_WEAPON_SECONDS_BY_RANK[19]} seconds and prints +${HEX_PURGE_ATTACK_RATING_BY_RANK[0]}% to +${HEX_PURGE_ATTACK_RATING_BY_RANK[19]}% Attack Rating and +${HEX_PURGE_ATTACK_SPEED_PERCENT_BY_RANK[0]}% to +${HEX_PURGE_ATTACK_SPEED_PERCENT_BY_RANK[19]}% attack speed. Hex Bane and Eldritch Blast add +10% magic damage a rank, Sigil Death +1% chance to erupt a rank, and Eldritch Blast +${ELDRITCH_HEX_SECONDS_PER_RANK} seconds a rank.`,
+  "Blade Warp": `Hurl an Astral Weapon that teleports you to its impact: ${BLADE_WARP_DAMAGE_BY_RANK[0][0]}-${BLADE_WARP_DAMAGE_BY_RANK[0][1]} magic damage at rank 1, climbing the book's table to ${BLADE_WARP_DAMAGE_BY_RANK[19][0]}-${BLADE_WARP_DAMAGE_BY_RANK[19][1]} at rank 20, with a casting delay of ${BLADE_WARP_CAST_DELAY_SECONDS} seconds. Mirrored Blades and Echoing Strike add +24% magic damage a rank.`,
+  "Psychic Ward": `Create a mental shield that absorbs damage from attack and can stun melee attackers: ${PSYCHIC_WARD_ABSORB_BY_RANK[0]} damage absorbed and a ${PSYCHIC_WARD_STUN_SECONDS_BY_RANK[0]}-second stun at rank 1, climbing the book's tables to ${PSYCHIC_WARD_ABSORB_BY_RANK[19]} absorbed and ${PSYCHIC_WARD_STUN_SECONDS_BY_RANK[19]} seconds at rank 20; Cleave and Levitation Mastery add +${PSYCHIC_WARD_ABSORB_SYNERGY_PER_RANK} damage absorbed a rank.`,
+  "Eldritch Blast": `Blast hexed enemies with draining Magical Damage and refresh the duration of their active Hex: ${ELDRITCH_BLAST_DAMAGE_BY_RANK[0][0]}-${ELDRITCH_BLAST_DAMAGE_BY_RANK[0][1]} magic damage and ${ELDRITCH_BLAST_LIFE_STEAL_PERCENT_BY_RANK[0]}% life and mana steal at rank 1, climbing the book's tables to ${ELDRITCH_BLAST_DAMAGE_BY_RANK[19][0]}-${ELDRITCH_BLAST_DAMAGE_BY_RANK[19][1]} magic damage and ${ELDRITCH_BLAST_LIFE_STEAL_PERCENT_BY_RANK[19]}% at rank 20; its ${ELDRITCH_BLAST_HEX_SECONDS}-second refresh grows ${ELDRITCH_BLAST_PSYCHIC_WARD_SECONDS} seconds a Psychic Ward rank. Hex Purge and Blade Warp add +50% magic damage a rank.`,
+  "Hex Siphon": `Hex your weapon to extract the lifeforce of slain enemies: +${HEX_SIPHON_LIFE_AFTER_KILL_BY_RANK[0]} life and +${HEX_SIPHON_MANA_AFTER_KILL_BY_RANK[0]} mana after each kill and +${HEX_SIPHON_ATTACK_RATING_BY_RANK[0]}% Attack Rating at rank 1, climbing the book's tables to +${HEX_SIPHON_LIFE_AFTER_KILL_BY_RANK[19]} life, +${HEX_SIPHON_MANA_AFTER_KILL_BY_RANK[19]} mana and +${HEX_SIPHON_ATTACK_RATING_BY_RANK[19]}% at rank 20; the hex cuts enemy damage ${HEX_SIPHON_ENEMY_DAMAGE_PERCENT}% for ${ELDRITCH_HEX_SECONDS} seconds, and Engorge adds +${HEX_SIPHON_ENGORGE_PER_RANK} life and mana after each kill a rank while Eldritch Blast adds +${ELDRITCH_HEX_SECONDS_PER_RANK} seconds a rank to its duration.`,
+  "Mirrored Blades": `Attack with mirror duplicates of your weapon: ${MIRRORED_BLADES_DAMAGE_PERCENT_BY_RANK[0]}% to ${MIRRORED_BLADES_DAMAGE_PERCENT_BY_RANK[19]}% mirrored blade damage and +${MIRRORED_BLADES_ATTACK_SPEED_PERCENT_BY_RANK[0]}% to +${MIRRORED_BLADES_ATTACK_SPEED_PERCENT_BY_RANK[19]}% attack speed from rank 1 to rank 20, summoning one mirrored weapon.`,
   "Oak Sage": `A spirit that cannot attack. While active, it increases the maximum life of the druid and all active summons by ${OAK_SAGE_LIFE_BONUS_BASE_PERCENT}%, plus ${OAK_SAGE_LIFE_BONUS_PER_RANK_PERCENT}% per additional rank.`,
   "Raven": "Each rank adds one raven; cast the skill to summon it.",
   "Blaze": `Leaves a trail of fire as the Sorceress moves or stands. Each patch burns enemies that touch it for ${BLAZE_DURATION_BY_RANK[0]}s at rank 1, one second longer a rank, and burns ${BLAZE_DAMAGE_BY_RANK[0][0]}-${BLAZE_DAMAGE_BY_RANK[0][1]} fire damage a second at rank 1.`,
@@ -46531,6 +47243,8 @@ summonElement?: SkeletalMageElement;
   soulSharedPercent?: number;
   /** The Arts of Chaos' sigils and Apocalypse, while they hold the monster. */
   chaos?: ChaosState;
+  /** The Eldritch Weapons page's hex, while it impairs the monster. */
+  eldritchHex?: EldritchHexState;
 summonAiDelayRemaining?: number;
 summonLockedTarget?: Enemy;
 summonSkillCooldown?: number;

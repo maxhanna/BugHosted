@@ -1,22 +1,20 @@
 """Cut a flat entry edge into the Blood Moor's rim where the Act 1 bridge lands.
 
-The town's bridge deck ends inside the town's water band. At runtime the moor
-is placed with its rim corner set back from the deck's end along the deck's
-own line (CAMPAIGN_BRIDGE_LANDING_DEPTH in d2survivors.component.ts) and its
-ground is painted only past a straight line across the deck
-(CAMPAIGN_BRIDGE_ENTRY_CUTBACK back from the deck's end), so the deck's
-centreline runs through the rim corner onto open moor floor and the town's
-water band behind the line stays uncovered.
+Obsolete as a live seam: the walk seams now join flush, with the moor's rim
+edge laid on the town's own rim and the deck walking on across it, so there
+is no landing depth or entry cut left to bake. The bake this tool wrote stays
+in the moor's collision mask as the record of the flat entry it produced, and
+the runtime ramp corridor keeps the deck's span open.
 
-This tool blocks the same half-plane in the moor's collision mask, so
-movement, spawns and the seam gate agree with the painted edge. The deck's
-own span (56px either side, mirroring the town's deck corridor) stays
-walkable so the hero can walk out onto the moor.
+Originally: the town's bridge deck ended inside the town's water band, the
+moor was placed with its rim corner set back from the deck's end
+(CAMPAIGN_BRIDGE_LANDING_DEPTH) and its ground was painted only past a line
+across the deck (CAMPAIGN_BRIDGE_ENTRY_CUTBACK), and this tool blocked the
+same half-plane so movement, spawns and the gate agreed with the painted
+edge. The deck's own span (56px either side) stayed walkable.
 
-Keep the constants below in sync with campaignBridgeFor,
-CAMPAIGN_BRIDGE_LANDING_DEPTH and CAMPAIGN_BRIDGE_ENTRY_CUTBACK.
-Re-run after any seam change; the script only touches the rim corner
-neighbourhood and reports what it changed.
+The constants below are the ones the original bake used; they no longer
+match the runtime seam.
 """
 
 from pathlib import Path

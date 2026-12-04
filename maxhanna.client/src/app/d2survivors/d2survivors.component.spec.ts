@@ -8,7 +8,6 @@ import {
   BERSERK_SIGIL_SWIRL_CENTRE_X,
   BERSERK_SIGIL_SWIRL_CENTRE_Y,
   BERSERK_SIGIL_SWIRL_RADIUS,
-  CAMPAIGN_BRIDGE_LANDING_DEPTH,
   D2SurvivorsComponent, characterBodyHeight, enemyD2PixelHeight, enemySpriteDirectionRow, enemySpriteRow, sanitizeInventoryItem, wereformAttackRowScale, wereformRow,
 } from "./d2survivors.component";
 
@@ -4569,7 +4568,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .toEqual({ x: 160 - 80, y: 160 - 50 });
   });
 
-  it("lands the town bridge centred on the moor past a flat entry edge", () => {
+  it("joins the town bridge flush along the town's own rim edge", () => {
     const coop = component as any;
     const townWalkable = { x: 3880, y: 1896, halfWidth: 3880, halfHeight: 1960 };
     const moorWalkable = { x: 4280, y: 2416, halfWidth: 4280, halfHeight: 2160 };
@@ -4581,56 +4580,56 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       collision: { width: 1, height: 1, blocked: new Uint8Array(1) },
       layout: { walkable: moorWalkable },
     });
-    coop.campaignWorldOffsets.set("a1-rogue-encampment", { x: 0, y: 0 });
-    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 6175, y: 760 });
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
     const moor = D2_WORLDS_BY_AREA["Blood Moor"];
     const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
-    // The joining corner sits back from the deck's end along the deck's own
-    // line: the deck's centreline runs through it, so the way on stays on
-    // the bridge instead of stepping into the water beside it.
+    // The seam is where the deck crosses the town's own rim, so the next area
+    // is laid against that edge instead of 820px inside the town's floor.
     const seam = coop.campaignBridgeSeamPoint(bridge);
-    expect(seam.x).toBeCloseTo(bridge.end.x - bridge.direction.x * CAMPAIGN_BRIDGE_LANDING_DEPTH, 6);
-    expect(seam.y).toBeCloseTo(bridge.end.y - bridge.direction.y * CAMPAIGN_BRIDGE_LANDING_DEPTH, 6);
+    expect(seam).toEqual(bridge.start);
+    const shore = Math.abs(seam.x - townWalkable.x) / townWalkable.halfWidth
+      + Math.abs(seam.y - townWalkable.y) / townWalkable.halfHeight;
+    expect(shore).toBeCloseTo(1, 2);
     // On the deck's line, not beside it: the seam's perpendicular distance to
-    // the deck's span is nil (it used to sit ~72px off it, in the water).
+    // the deck's span is nil, so the way on stays on the bridge.
     const spanX = bridge.end.x - bridge.start.x;
     const spanY = bridge.end.y - bridge.start.y;
-    const spanLength = Math.hypot(spanX, spanY);
-    const offDeck = Math.abs((seam.x - bridge.start.x) * spanY - (seam.y - bridge.start.y) * spanX) / spanLength;
+    const offDeck = Math.abs((seam.x - bridge.start.x) * spanY
+      - (seam.y - bridge.start.y) * spanX) / Math.hypot(spanX, spanY);
     expect(offDeck).toBeLessThan(1);
-    const cut = coop.campaignBridgeEntryCut(moor);
-    expect(cut).not.toBeNull();
-    // The deck's tip sits on the deck's own line past the corner: the deck's
-    // end lands exactly on it, centred on the bridge.
-    const tipX = cut.tipX - cut.cornerX;
-    const tipY = cut.tipY - cut.cornerY;
-    expect(Math.abs(tipX * bridge.direction.y - tipY * bridge.direction.x)).toBeLessThan(1);
-    // Far enough back that the deck's end lands on the moor's floor, past
-    // the band of timber the day-eight collision bake fenced it with.
-    expect(Math.hypot(tipX, tipY)).toBeCloseTo(CAMPAIGN_BRIDGE_LANDING_DEPTH, 6);
-    // The painted edge crosses the deck itself, short of its end: the rim
-    // corner behind the line is cut away while the tip stays past it.
-    const toWorld = (x: number, y: number) => coop.campaignImagePointToWorldFor(town, x, y);
-    const along = (p: { x: number; y: number }) =>
-      (p.x - cut.anchorX) * cut.dx + (p.y - cut.anchorY) * cut.dy;
-    expect(along(toWorld(seam.x, seam.y))).toBeLessThan(0);
-    expect(along(toWorld(
-      seam.x + bridge.direction.x * CAMPAIGN_BRIDGE_LANDING_DEPTH,
-      seam.y + bridge.direction.y * CAMPAIGN_BRIDGE_LANDING_DEPTH,
-    ))).toBeGreaterThan(0);
-    const startW = toWorld(bridge.start.x, bridge.start.y);
-    const endW = toWorld(bridge.end.x, bridge.end.y);
-    const span = (endW.x - startW.x) ** 2 + (endW.y - startW.y) ** 2;
-    const t = ((cut.anchorX - startW.x) * (endW.x - startW.x)
-      + (cut.anchorY - startW.y) * (endW.y - startW.y)) / span;
-    expect(t).toBeGreaterThan(0.5);
-    expect(t).toBeLessThan(1);
-    // The ground painters clip the moor to the same line, and only the moor:
-    // the trail seams onward keep their whole floor.
-    expect(coop.campaignBridgeClipAhead(moor.slug))
-      .toEqual({ x: cut.anchorX, y: cut.anchorY, dx: cut.dx, dy: cut.dy });
-    expect(coop.campaignBridgeClipAhead("a1-cold-plains")).toBeUndefined();
+    // The moor joins at the middle of the rim edge facing back down the deck,
+    // which is on its own rim too: both ends of the seam are floor edges.
+    const moorRim = coop.campaignSeamEdgeImage(moorWalkable, {
+      x: -bridge.direction.x,
+      y: -bridge.direction.y,
+    });
+    const rimShare = Math.abs(moorRim.x - moorWalkable.x) / moorWalkable.halfWidth
+      + Math.abs(moorRim.y - moorWalkable.y) / moorWalkable.halfHeight;
+    expect(rimShare).toBeCloseTo(1, 2);
+    // Laid at that point, the two rim edges lie on one line: the floor
+    // diamonds share the join instead of one covering the other.
+    const exitWorld = coop.campaignImagePointToWorldFor(town, seam.x, seam.y);
+    const entryWorld = coop.campaignImagePointToWorldFor(moor, moorRim.x, moorRim.y);
+    const shift = { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y };
+    const moorEdge = [
+      { x: moorWalkable.x - moorWalkable.halfWidth, y: moorWalkable.y },
+      { x: moorWalkable.x, y: moorWalkable.y - moorWalkable.halfHeight },
+    ].map((point) => {
+      const world = coop.campaignImagePointToWorldFor(moor, point.x, point.y);
+      return coop.campaignWorldPointToImageFor(town, world.x + shift.x, world.y + shift.y);
+    });
+    // The town's rim edge the deck leaves by: its east and south vertices.
+    const townEdge = [
+      { x: townWalkable.x + townWalkable.halfWidth, y: townWalkable.y },
+      { x: townWalkable.x, y: townWalkable.y + townWalkable.halfHeight },
+    ];
+    const edgeX = townEdge[1].x - townEdge[0].x;
+    const edgeY = townEdge[1].y - townEdge[0].y;
+    for (const point of moorEdge) {
+      const offEdge = Math.abs((point.x - townEdge[0].x) * edgeY
+        - (point.y - townEdge[0].y) * edgeX) / Math.hypot(edgeX, edgeY);
+      expect(offEdge).toBeLessThan(20);
+    }
   });
 
   it("centres an area past a bridge on the middle of its rim edge", () => {
@@ -4862,7 +4861,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(moorCall[1]).toBe(moorGround);
     expect(moorCall[2]).toBeGreaterThan(0);
     expect(moorCall[4]).toBeFalse();
-    expect(moorCall[6]).toBeTrue();
+    expect(moorCall[5]).toBeTrue();
   });
 
   it("sorts the firestorm's fire with the monsters instead of under them", () => {
@@ -26621,6 +26620,227 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     numbers.updateChaosFields(1.1);
     numbers.flushPendingDamage();
     expect(edge.hp).toBeLessThan(2000);
+  });
+
+  it("reads the Eldritch Weapons page's ten tables and nine casts", () => {
+    const numbers = component as unknown as {
+      warlockSkillRankLines: (name: string, rank: number) => string[];
+      castHexBane: () => void;
+      castHexPurge: () => void;
+      castHexSiphon: () => void;
+      applyEldritchWeaponHexHit: (enemy: any) => void;
+      castCleave: (preferred?: any, groundPoint?: { x: number; y: number }) => void;
+      castEchoingStrike: (preferred?: any, groundPoint?: { x: number; y: number }) => void;
+      castBladeWarp: (groundPoint?: { x: number; y: number }, preferred?: any) => void;
+      castPsychicWard: () => void;
+      castEldritchBlast: (preferred?: any) => void;
+      castMirroredBlades: (preferred?: any) => void;
+      applyEldritchKillRewards: () => void;
+      updateEldritchHex: (seconds: number) => void;
+      applyIncomingDamage: (damage: number, attacker?: any, kind?: "melee" | "missile" | "area") => number;
+      enemyAttackRating: (enemy: any) => number;
+      enemyDefense: (enemy: any) => number;
+      meleeCurseMultiplier: (enemy: any) => number;
+      effectiveItemRequirements: (item: any) => { strength: number; dexterity: number };
+      flushPendingDamage: () => void;
+      eldritchWeaponDamageMultiplier: number;
+      levitationMasteryAttackRatingPercent: number;
+      levitationMasteryCriticalPercent: number;
+      levitationMasteryRequirementsPercent: number;
+    };
+    component.selectedClass = "warlock";
+    component.playerX = 250;
+    component.playerY = 250;
+    (component as any).playerFacingX = 1;
+    (component as any).playerFacingY = 0;
+    component.floatingTexts = [];
+    component.enemies = [];
+    component.skillLevels = {};
+    (component as any).skillCastCooldowns = {};
+    (component as any).accuracyRoll = () => 0;
+    (component as any).blockRoll = () => 100;
+    (component as any).rollMasteryCritical = () => false;
+    const enemyAt = (x: number, y = 250): any => ({
+      kind: "normal", species: "fallen", spriteFrame: 0, x, y,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2,
+    });
+
+    // Levitation Mastery prints 25 to 101 damage, 40 to 135 attack rating,
+    // 5 to 29 critical strike and 2 to 40 weapon requirements.
+    expect(numbers.warlockSkillRankLines("Levitation Mastery", 1)).toContain("Damage +25%");
+    expect(numbers.warlockSkillRankLines("Levitation Mastery", 20)).toContain("Damage +101%");
+    expect(numbers.warlockSkillRankLines("Levitation Mastery", 20)).toContain("Weapon requirements -40%");
+    component.skillLevels = { "Levitation Mastery": 20 };
+    expect(numbers.eldritchWeaponDamageMultiplier).toBeCloseTo(2.01, 5);
+    expect(numbers.levitationMasteryAttackRatingPercent).toBe(135);
+    expect(numbers.levitationMasteryCriticalPercent).toBe(29);
+    expect(numbers.levitationMasteryRequirementsPercent).toBe(40);
+    const gauntlets = {
+      id: "gauntlets", name: "Gauntlets", baseName: "Gauntlets", slot: "gloves",
+      equipmentType: "armor", requiredLevel: 1,
+      stats: { requiresStrength: 100, requiresDexterity: 50 },
+    } as any;
+    expect(numbers.effectiveItemRequirements(gauntlets)).toEqual({ strength: 100, dexterity: 50 });
+    const heavy = {
+      id: "heavy", name: "War Pike", baseName: "War Pike", slot: "weapon",
+      equipmentType: "weapon", requiredLevel: 1,
+      stats: { requiresStrength: 100, requiresDexterity: 50 },
+    } as any;
+    expect(numbers.effectiveItemRequirements(heavy)).toEqual({ strength: 60, dexterity: 30 });
+
+    // Hex: Bane prints 4-8 at rank 1 and 65-87 at rank 20, plus 191% attack
+    // rating, -25% enemy attack rating and -30% enemy defense.
+    expect(numbers.warlockSkillRankLines("Hex Bane", 1)).toContain("4-8 magic damage with the hexed weapon");
+    expect(numbers.warlockSkillRankLines("Hex Bane", 20)).toContain("65-87 magic damage with the hexed weapon");
+    expect(numbers.warlockSkillRankLines("Hex Bane", 20)).toContain("Enemy defense -30%");
+    expect(component.skillManaCost("Hex Bane", 1)).toBe(6);
+    expect(component.skillManaCost("Hex Bane", 20)).toBe(15.5);
+    component.skillLevels = { "Hex Bane": 20 };
+    numbers.castHexBane();
+    expect((component as any).eldritchWeaponHex.name).toBe("bane");
+    expect((component as any).eldritchWeaponHex.remaining).toBe(372);
+    const monster = enemyAt(250);
+    const attackBefore = numbers.enemyAttackRating(monster);
+    const defenseBefore = numbers.enemyDefense(monster);
+    numbers.applyEldritchWeaponHexHit(monster);
+    numbers.flushPendingDamage();
+    expect(monster.hp).toBeLessThan(1000);
+    expect(monster.eldritchHex?.name).toBe("bane");
+    expect(numbers.enemyAttackRating(monster)).toBe(Math.round(attackBefore * 0.75));
+    expect(numbers.enemyDefense(monster)).toBeLessThan(defenseBefore);
+
+    // Cleave prints a 132 to 360 degree arc, 20 to 115 damage and 3 mana.
+    expect(numbers.warlockSkillRankLines("Cleave", 1)).toContain("Cleave arc 132 degrees");
+    expect(numbers.warlockSkillRankLines("Cleave", 20)).toContain("Cleave arc 360 degrees");
+    expect(component.skillManaCost("Cleave", 20)).toBe(3);
+    // At rank 1 the printed arc is 132 degrees, so the sweep stops in front of
+    // the hero and the monster behind him is left alone.
+    component.skillLevels = { Cleave: 1 };
+    (component as any).eldritchWeaponHex = null;
+    const arcFront = enemyAt(320);
+    const arcBehind = enemyAt(180);
+    component.enemies = [arcFront, arcBehind];
+    numbers.castCleave(arcFront);
+    expect(arcFront.hp).toBeLessThan(1000);
+    expect(arcBehind.hp).toBe(1000);
+
+    // Echoing Strike prints 10-15 at rank 1 and 189-292 at rank 20.
+    expect(numbers.warlockSkillRankLines("Echoing Strike", 20)).toContain("189-292 damage");
+    expect(component.skillManaCost("Echoing Strike", 20)).toBe(16.5);
+    component.skillLevels = { "Echoing Strike": 20 };
+    const lineFront = enemyAt(330);
+    const lineBehind = enemyAt(150);
+    component.enemies = [lineFront, lineBehind];
+    numbers.castEchoingStrike(lineFront);
+    numbers.flushPendingDamage();
+    expect(lineFront.hp).toBeLessThan(1000);
+    expect(lineBehind.hp).toBe(1000);
+
+    // Hex: Purge prints 69% and 10-15 at rank 1, 142-185 at rank 20, and
+    // Sigil: Death raises the chance to erupt by a point a rank.
+    expect(numbers.warlockSkillRankLines("Hex Purge", 1)).toContain("Chance to erupt 69%");
+    expect(numbers.warlockSkillRankLines("Hex Purge", 20)).toContain("142-185 magic explosion damage");
+    expect(component.skillManaCost("Hex Purge", 20)).toBe(44);
+    component.skillLevels = { "Hex Purge": 1, "Sigil Death": 20 };
+    (component as any).eldritchWeaponHex = { name: "purge", remaining: 100 };
+    const purgeTarget = enemyAt(250);
+    const purgeBystander = enemyAt(290);
+    component.enemies = [purgeTarget, purgeBystander];
+    numbers.applyEldritchWeaponHexHit(purgeTarget);
+    expect(purgeTarget.eldritchHex?.name).toBe("purge");
+    numbers.applyEldritchWeaponHexHit(purgeTarget);
+    numbers.flushPendingDamage();
+    expect(purgeTarget.eldritchHex).toBeUndefined();
+    expect(purgeBystander.hp).toBeLessThan(1000);
+
+    // Blade Warp prints 8-10 at rank 1 and 101-103 at rank 20, on a delay.
+    expect(numbers.warlockSkillRankLines("Blade Warp", 20)).toContain("101-103 magic damage at the impact");
+    expect(component.skillManaCost("Blade Warp", 20)).toBe(15);
+    component.skillLevels = { "Blade Warp": 20 };
+    (component as any).skillCastCooldowns = {};
+    const warpTarget = enemyAt(330);
+    component.enemies = [warpTarget];
+    numbers.castBladeWarp({ x: 330, y: 250 });
+    numbers.flushPendingDamage();
+    expect(warpTarget.hp).toBeLessThan(1000);
+    expect((component as any).skillCastCooldowns["Blade Warp"]).toBeCloseTo(0.8, 5);
+
+    // Psychic Ward prints 15 to 205 absorbed and 1.7 to 3.0 seconds of stun.
+    expect(numbers.warlockSkillRankLines("Psychic Ward", 1)).toContain("Damage absorbed 15");
+    expect(numbers.warlockSkillRankLines("Psychic Ward", 20)).toContain("Damage absorbed 205");
+    expect(numbers.warlockSkillRankLines("Psychic Ward", 1)).toContain("Stun length 1.7s");
+    expect(numbers.warlockSkillRankLines("Psychic Ward", 20)).toContain("Stun length 3.0s");
+    expect(component.skillManaCost("Psychic Ward", 20)).toBe(58);
+    component.skillLevels = { "Psychic Ward": 20 };
+    component.playerHp = 500;
+    numbers.castPsychicWard();
+    const striker = enemyAt(260);
+    component.enemies = [striker];
+    numbers.applyIncomingDamage(60, striker, "melee");
+    expect(component.playerHp).toBeGreaterThanOrEqual(441);
+    expect(striker.stunRemaining ?? 0).toBeGreaterThan(0);
+
+    // Eldritch Blast prints 2-6 at rank 1 and 107-111 at rank 20, and only
+    // its hexed enemies feel it; it refills the hero from them.
+    expect(numbers.warlockSkillRankLines("Eldritch Blast", 1)).toContain("2-6 magic damage");
+    expect(numbers.warlockSkillRankLines("Eldritch Blast", 20)).toContain("107-111 magic damage");
+    expect(component.skillManaCost("Eldritch Blast", 20)).toBe(15);
+    component.skillLevels = { "Eldritch Blast": 20 };
+    component.playerHp = 10;
+    component.playerMana = 10;
+    const hexed = enemyAt(330);
+    hexed.eldritchHex = {
+      name: "bane", remaining: 10, attackRatingPercent: 25, defensePercent: 30,
+      damagePercent: 0, chanceToEruptPercent: 0, explosionDamage: 0,
+    };
+    const unhexed = enemyAt(330, 260);
+    component.enemies = [hexed, unhexed];
+    numbers.castEldritchBlast(hexed);
+    numbers.flushPendingDamage();
+    expect(hexed.hp).toBeLessThan(1000);
+    expect(unhexed.hp).toBe(1000);
+    expect(hexed.eldritchHex.remaining).toBe(40);
+    expect(component.playerHp).toBeGreaterThan(10);
+    expect(component.playerMana).toBeGreaterThan(10);
+
+    // Hex: Siphon prints +1 to +20 life and mana after each kill, and cuts
+    // the damage its monsters deal by 33%.
+    expect(numbers.warlockSkillRankLines("Hex Siphon", 20)).toContain("+20 life after each kill");
+    expect(component.skillManaCost("Hex Siphon", 20)).toBe(22);
+    component.skillLevels = { "Hex Siphon": 20, Engorge: 20 };
+    numbers.castHexSiphon();
+    expect((component as any).eldritchWeaponHex.name).toBe("siphon");
+    const drained = enemyAt(260);
+    numbers.applyEldritchWeaponHexHit(drained);
+    expect(numbers.meleeCurseMultiplier(drained)).toBeCloseTo(0.67, 2);
+    component.playerHp = 1;
+    component.playerMana = 1;
+    numbers.applyEldritchKillRewards();
+    expect(component.playerHp).toBeGreaterThan(1);
+    expect(component.playerMana).toBeGreaterThan(1);
+
+    // Mirrored Blades prints 60% at rank 1 and 108% at rank 20.
+    expect(numbers.warlockSkillRankLines("Mirrored Blades", 1)).toContain("Mirrored blade damage 60% of the weapon's damage");
+    expect(numbers.warlockSkillRankLines("Mirrored Blades", 20)).toContain("Mirrored blade damage 108% of the weapon's damage");
+    expect(component.skillManaCost("Mirrored Blades", 20)).toBe(14.5);
+    component.skillLevels = { "Mirrored Blades": 20 };
+    (component as any).eldritchWeaponHex = null;
+    const mirrorTarget = enemyAt(260);
+    component.enemies = [mirrorTarget];
+    numbers.castMirroredBlades(mirrorTarget);
+    expect(mirrorTarget.hp).toBeLessThan(1000);
+
+    // Hexes run out on the page's clock, on the weapon and the monsters.
+    const fading = enemyAt(250);
+    fading.eldritchHex = {
+      name: "bane", remaining: 1.5, attackRatingPercent: 25, defensePercent: 30,
+      damagePercent: 0, chanceToEruptPercent: 0, explosionDamage: 0,
+    };
+    component.enemies = [fading];
+    (component as any).eldritchWeaponHex = { name: "bane", remaining: 1 };
+    numbers.updateEldritchHex(1.5);
+    expect(fading.eldritchHex).toBeUndefined();
+    expect((component as any).eldritchWeaponHex).toBeNull();
   });
 
   it("builds the Warlock's three trees, icons and summons from the game files", () => {
