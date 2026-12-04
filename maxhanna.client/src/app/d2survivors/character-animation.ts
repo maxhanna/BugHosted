@@ -1115,10 +1115,19 @@ function carriedCelRoll(item: HeldItem): number {
  * measuring them by height scaled one up to the hero's full height and it
  * swallowed the character. A crossbow's length runs through the XZ plane.
  */
+/**
+ * The assassin's fist blades: katars, claws and the hands that carry them. A
+ * claw is modelled lying across the fist, its blades running the model's own
+ * width, so its length is its longest side rather than its height.
+ */
+const CLAW_MESH = /claws?|katar|talon|cestus|wrist|fascia|quhab|suwayyah|hatchet|hand_scythe|war_fist/i;
+
 export function heldMeshLength(visualId: string, size: { x: number; y: number; z: number }): number {
-  return /crossbow/i.test(visualId)
-    ? Math.max(Math.abs(size.x), Math.abs(size.z))
-    : Math.abs(size.y);
+  if (/crossbow/i.test(visualId)) return Math.max(Math.abs(size.x), Math.abs(size.z));
+  // Measured up `y` alone a claw read as a third of its real length, and the
+  // hero ended up carrying a blade three times too long on the fist.
+  if (CLAW_MESH.test(visualId)) return Math.max(Math.abs(size.x), Math.abs(size.y), Math.abs(size.z));
+  return Math.abs(size.y);
 }
 
 /**

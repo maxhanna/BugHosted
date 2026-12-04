@@ -349,13 +349,24 @@
                     [style.--stock-columns]="shopStockColumns">
                     <button type="button" class="d2s-stock-cell"
                       *ngFor="let cell of gheedsStockCells; trackBy: trackStockCell" role="gridcell"
-                      [class.selected]="selectedGheedsOffer === cell.offer" [ngStyle]="shopStockStyle(cell)"
+                      [class.selected]="selectedGheedsOffer === cell.offer" [class.filled]="!!cell.item"
+                      [class.rare]="cell.item?.rarity === 'rare'" [class.unique]="cell.item?.rarity === 'unique'"
+                      [class.set]="cell.item?.rarity === 'set'" [class.magic]="cell.item?.rarity === 'magic'"
+                      [class.normal]="cell.item?.rarity === 'normal'" [ngStyle]="shopStockStyle(cell)"
                       [attr.aria-label]="cell.offer.name + ', ' + cell.offer.cost + ' gold'"
                       (click)="selectGheedsOffer(cell.offer)" (contextmenu)="buyGheedsStock(cell.offer, $event)"
                       (mouseenter)="cell.item && onShopItemHover(cell.item, $event)"
                       (mousemove)="onItemPreviewMove($event)" (mouseleave)="onItemPreviewLeave()">
                       <img *ngIf="cell.item as ware" class="d2s-inv-art" [src]="inventoryItemImage(ware)" alt=""
                         draggable="false" />
+                      <ng-container *ngIf="hoveredItem === cell.item">
+                        <i *ngFor="let hole of socketHoles(cell.item); let holeIndex = index" class="d2s-socket-hole"
+                          [class.filled]="!!socketedArt(cell.item, holeIndex)" [style.left.%]="hole.left"
+                          [style.top.%]="hole.top" aria-hidden="true">
+                          <img *ngIf="socketedArt(cell.item, holeIndex) as socketArt" class="d2s-socket-hole-art"
+                            [src]="socketArt" alt="" draggable="false" />
+                        </i>
+                      </ng-container>
                     </button>
                     <i class="d2s-stock-blank"
                       *ngFor="let blank of sheetBlankCells(gheedsStockCells.length, shopStockColumns); trackBy: trackBlankCell"
@@ -395,11 +406,22 @@
                     [style.--stock-columns]="sanctuaryStashColumns">
                     <button type="button" class="d2s-stock-cell"
                       *ngFor="let cell of sanctuaryStashCells; trackBy: trackStockCell" role="gridcell"
-                      [ngStyle]="shopStockStyle(cell)" [attr.aria-label]="'Collect ' + cell.offer.name"
+                      [ngStyle]="shopStockStyle(cell)" [class.filled]="!!cell.offer"
+                      [class.rare]="cell.offer.rarity === 'rare'" [class.unique]="cell.offer.rarity === 'unique'"
+                      [class.set]="cell.offer.rarity === 'set'" [class.magic]="cell.offer.rarity === 'magic'"
+                      [class.normal]="cell.offer.rarity === 'normal'" [attr.aria-label]="'Collect ' + cell.offer.name"
                       (click)="takeItemFromSanctuaryStash(cell.offer)"
                       (mouseenter)="onShopItemHover(cell.offer, $event)" (mousemove)="onItemPreviewMove($event)"
                       (mouseleave)="onItemPreviewLeave()">
                       <img class="d2s-inv-art" [src]="inventoryItemImage(cell.offer)" alt="" draggable="false" />
+                      <ng-container *ngIf="hoveredItem === cell.offer">
+                        <i *ngFor="let hole of socketHoles(cell.offer); let holeIndex = index" class="d2s-socket-hole"
+                          [class.filled]="!!socketedArt(cell.offer, holeIndex)" [style.left.%]="hole.left"
+                          [style.top.%]="hole.top" aria-hidden="true">
+                          <img *ngIf="socketedArt(cell.offer, holeIndex) as socketArt" class="d2s-socket-hole-art"
+                            [src]="socketArt" alt="" draggable="false" />
+                        </i>
+                      </ng-container>
                     </button>
                   </div>
                 </div>
@@ -429,6 +451,9 @@
           <div class="d2s-panel-heading"><button type="button" class="d2s-back-button" (click)="menuPanel = 'main'">‹
               Back</button><span>Credits</span></div>
           <p>A fan-made survivor tribute inspired by the dark fantasy of Sanctuary.</p>
+          <p>Built and coded by
+            <a class="d2s-credit-link" href="/User/1" target="_blank" rel="noopener noreferrer">&#64;Max</a>.
+          </p>
           <p>Game art assets are public domain / CC0 and are not affiliated with Blizzard Entertainment.</p>
           <button type="button" class="d2s-menu-button" (click)="menuPanel = 'main'"><span>Return</span></button>
         </section>
@@ -503,6 +528,17 @@
       </div>
       <canvas #minimap class="d2s-minimap" *ngIf="minimapOpen" aria-hidden="true"></canvas>
       <p class="d2s-debug-coords" *ngIf="debugCoordinateText" aria-hidden="true">{{ debugCoordinateText }}</p>
+      <div class="d2s-world-chat" *ngIf="worldChatVisible">
+        <p class="d2s-world-chat-line" *ngFor="let line of worldChatLines; trackBy: trackWorldChatLine">
+          <b>{{ line.username }}</b> {{ line.message }}
+        </p>
+        <input #worldChatInput *ngIf="worldChatTyping" class="d2s-world-chat-input" type="text" maxlength="120"
+          autocomplete="off" spellcheck="false" aria-label="World chat message"
+          placeholder="Say something · Enter to send, Esc to cancel" [value]="worldChatDraft"
+          (input)="onWorldChatDraft($event)" (keydown.enter)="sendWorldChat($event)"
+          (keydown.escape)="cancelWorldChat($event)" (pointerdown)="$event.stopPropagation()"
+          (click)="$event.stopPropagation()" />
+      </div>
       <div class="d2s-virtual-joystick" *ngIf="virtualJoystickVisible" [style.left.px]="joystickX"
         [style.top.px]="joystickY" aria-hidden="true"><span
           [style.transform]="'translate(-50%, -50%) translate(' + joystickKnobX + 'px, ' + joystickKnobY + 'px)' "></span>
@@ -576,7 +612,8 @@
         <span class="d2s-corpse-body">{{ body.text }}</span>
         <span class="d2s-corpse-hint" *ngFor="let hint of body.hints">{{ hint }}</span>
       </div>
-      <div class="d2s-ground-pickup-label" *ngFor="let label of altLootLabels" [class.magic]="label.rarity === 'magic'"
+      <div class="d2s-ground-pickup-label" *ngFor="let label of altLootLabels; trackBy: trackByLootLabel"
+        [class.magic]="label.rarity === 'magic'"
         [class.rare]="label.rarity === 'rare'" [class.unique]="label.rarity === 'unique'"
         [class.set]="label.rarity === 'set'" [class.hovered]="isHoveredLootLabel(label)" [style.left.px]="label.x"
         [style.top.px]="label.y" aria-hidden="true">{{ label.text }}</div>
@@ -631,6 +668,7 @@
           </div>
           <div class="d2s-skill-bar" aria-label="Melee attack and recently cast skills">
             <button type="button" class="d2s-skill-slot basic-skill" [class.assigned]="!!basicAttackSpell"
+              [class.unaffordable]="basicAttackSlotUnaffordable"
               aria-haspopup="dialog" [attr.aria-expanded]="basicAttackPickerOpen && basicAttackPickerSlot === 'basic'"
               [attr.title]="basicAttackSlotTitle" [attr.aria-label]="basicAttackSlotTitle"
               (click)="toggleBasicAttackPicker()">
@@ -645,7 +683,8 @@
                 bind }}</span>
             </button>
             <button type="button" class="d2s-skill-slot basic-skill secondary-skill"
-              [class.assigned]="!!secondaryAttackSpell" aria-haspopup="dialog"
+              [class.assigned]="!!secondaryAttackSpell" [class.unaffordable]="secondaryAttackSlotUnaffordable"
+              aria-haspopup="dialog"
               [attr.aria-expanded]="basicAttackPickerOpen && basicAttackPickerSlot === 'secondary'"
               [attr.title]="secondaryAttackSlotTitle" [attr.aria-label]="secondaryAttackSlotTitle"
               (click)="toggleBasicAttackPicker('secondary')">
@@ -932,6 +971,18 @@
             <small>Shows the hero's world coordinates at the bottom left of the map (Tab).</small>
           </label>
           <label class="d2s-options-row">
+            <span>Display exits on Minimap</span>
+            <input type="checkbox" [checked]="optionsMinimapExits" (change)="setMinimapExits($event)"
+              aria-label="Show exits on the minimap" />
+            <small>Marks the way out of an area on the map (Tab), once you have uncovered it.</small>
+          </label>
+          <label class="d2s-options-row">
+            <span>World chat in game</span>
+            <input type="checkbox" [checked]="optionsWorldChat" (change)="setWorldChat($event)"
+              aria-label="Show world chat in game" />
+            <small>Press Enter on the field to talk; other heroes' lines show in the bottom left for a moment.</small>
+          </label>
+          <label class="d2s-options-row">
             <span>Sound level</span>
             <input type="range" min="0" max="100" step="1" [value]="optionsSoundLevel"
               (input)="setOptionsSoundLevel($event)" aria-label="Sound level" />
@@ -966,11 +1017,22 @@
                 [style.--stock-columns]="shopStockColumns">
                 <button type="button" class="d2s-stock-cell"
                   *ngFor="let cell of healerStockCells; trackBy: trackStockCell" role="gridcell"
-                  [class.selected]="selectedHealerOffer === cell.offer" [ngStyle]="shopStockStyle(cell)"
+                  [class.selected]="selectedHealerOffer === cell.offer" [class.filled]="!!cell.item"
+                  [class.rare]="cell.item?.rarity === 'rare'" [class.unique]="cell.item?.rarity === 'unique'"
+                  [class.set]="cell.item?.rarity === 'set'" [class.magic]="cell.item?.rarity === 'magic'"
+                  [class.normal]="cell.item?.rarity === 'normal'" [ngStyle]="shopStockStyle(cell)"
                   [attr.aria-label]="cell.offer.name + ', ' + cell.offer.price + ' gold'"
                   (click)="selectHealerOffer(cell.offer)" (contextmenu)="buyHealerStock(cell.offer, $event)"
                   (mouseenter)="onHealerOfferHover(cell.offer, $event)">
                   <img class="d2s-inv-art" [src]="healerOfferImage(cell.offer)" alt="" draggable="false" />
+                  <ng-container *ngIf="hoveredItem === cell.item">
+                    <i *ngFor="let hole of socketHoles(cell.item); let holeIndex = index" class="d2s-socket-hole"
+                      [class.filled]="!!socketedArt(cell.item, holeIndex)" [style.left.%]="hole.left"
+                      [style.top.%]="hole.top" aria-hidden="true">
+                      <img *ngIf="socketedArt(cell.item, holeIndex) as socketArt" class="d2s-socket-hole-art"
+                        [src]="socketArt" alt="" draggable="false" />
+                    </i>
+                  </ng-container>
                 </button>
                 <i class="d2s-stock-blank"
                   *ngFor="let blank of sheetBlankCells(healerStockCells.length, shopStockColumns); trackBy: trackBlankCell"
@@ -1276,6 +1338,7 @@
           <p class="d2s-item-window-base" *ngIf="previewItem.baseName && previewItem.baseName !== previewItem.name">Base
             item: {{ previewItem.baseName }}</p>
           <p class="d2s-item-window-description">{{ previewItem.desc }}</p>
+          <p class="d2s-item-window-price" *ngIf="hoveredShopPriceLabel as price">{{ price }}</p>
           <p class="d2s-item-window-description" *ngIf="isSocketable(previewItem)">Drag this {{
             itemTypeLabel(previewItem).toLowerCase() }} onto an item with an open socket, or click that item, to set it.
           </p>
@@ -1350,12 +1413,21 @@
           *ngIf="shopPreviewItem.baseName && shopPreviewItem.baseName !== shopPreviewItem.name">Base item: {{
           shopPreviewItem.baseName }}</p>
         <p class="d2s-item-window-description">{{ shopPreviewItem.desc }}</p>
+        <p class="d2s-item-window-price" *ngIf="hoveredShopPriceLabel as price">{{ price }}</p>
         <p class="d2s-item-window-description" *ngIf="getEquipmentType(shopPreviewItem) === 'belt'">{{
           shopPreviewItem.beltQuality }} belt · {{ getBeltRows(shopPreviewItem) }} potion rows</p>
         <button type="button" class="d2s-equip-belt" *ngIf="shopHoverSellValue(shopPreviewItem) as sellValue"
           (click)="sellHoveredShopItem()">Sell for {{ sellValue }} gold</button>
         <div class="d2s-item-window-stats">
           <p *ngFor="let line of itemStatText(shopPreviewItem)">{{ line }}</p>
+        </div>
+        <div class="d2s-item-window-stats" *ngIf="shopPreviewItem.sockets">
+          <p *ngIf="shopPreviewItem.runeword">Runeword runes: {{ socketedRuneNames(shopPreviewItem) }}</p>
+          <ng-container *ngIf="!shopPreviewItem.runeword">
+            <p>Sockets: {{ socketedCount(shopPreviewItem) }} / {{ shopPreviewItem.sockets }}</p>
+            <p *ngFor="let socket of shopPreviewItem.socketed">{{ socket.name }} — {{ socket.lines.join(', ') }}</p>
+            <p class="d2s-item-window-description" *ngIf="socketedHint(shopPreviewItem) as runewordWhy">{{ runewordWhy }}</p>
+          </ng-container>
         </div>
       </div>
     </div>

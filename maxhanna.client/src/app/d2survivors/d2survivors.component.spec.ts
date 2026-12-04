@@ -1871,6 +1871,47 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.itemTypeLabel(scroll)).toBe("Scroll");
   });
 
+  it("fires a bow only with a quiver of arrows in the second hand, one arrow a shot", () => {
+    const coop = component as any;
+    component.selectedClass = "amazon";
+    component.runActive = true;
+    component.equipment.weapon = {
+      id: "bow", name: "Short Bow", baseName: "Short Bow", slot: "weapon",
+      rarity: "normal", desc: "A light bow.", stats: {},
+    } as any;
+    const target = { x: component.playerX + 120, y: component.playerY, hp: 50, r: 10 } as any;
+    const quiver = coop.createUtilityItem("arrows");
+    expect(quiver.quantity).withContext("a pack holds at most 350").toBe(350);
+    expect(coop.quiverCount({ ...quiver, quantity: 900 })).toBe(350);
+    expect(component.getItemStatText(quiver)).toContain("Arrows: 350 / 350");
+
+    // No pack in the second hand: the bow cannot loose.
+    expect(coop.fireBowAt(target, 12)).toBeFalse();
+    expect(component.basicAttackSlotUnaffordable).toBeTrue();
+
+    // A pack of bolts is no feed for a bow, and a sword is no neighbour for a quiver.
+    component.equipment.shield = coop.createUtilityItem("bolts");
+    expect(coop.fireBowAt(target, 12)).toBeFalse();
+    expect(coop.equipmentSlotConflict("weapon", {
+      id: "sword", name: "Short Sword", baseName: "Short Sword", slot: "weapon", rarity: "normal", desc: "", stats: {},
+    })).toContain("cannot be used beside a quiver");
+
+    component.equipment.shield = quiver;
+    expect(coop.equipmentSlotConflict("shield", quiver)).toBeNull();
+    expect(coop.fireBowAt(target, 12)).withContext("the shot is loosed").toBeTrue();
+    expect(quiver.quantity).withContext("one arrow spent").toBe(349);
+    expect(component.basicAttackSlotUnaffordable).toBeFalse();
+
+    quiver.quantity = 0;
+    expect(coop.fireBowAt(target, 12)).withContext("an empty quiver stops the bow").toBeFalse();
+    expect(component.basicAttackSlotUnaffordable).toBeTrue();
+
+    // A shield still cannot share the second hand with a two-handed bow.
+    expect(coop.equipmentSlotConflict("shield", {
+      id: "buckler", name: "Buckler", baseName: "Buckler", slot: "armor", rarity: "normal", desc: "", stats: {},
+    })).toContain("two-handed");
+  });
+
   it("drops keys, quivers and Identify scrolls from monsters", () => {
     const coop = component as any;
     spyOn(Math, "random").and.returnValue(0);
@@ -7031,6 +7072,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(heldMeshLength("long_sword", { x: 0.047, y: 1.182, z: 0.221 })).toBeCloseTo(1.182, 5);
   });
 
+  it("sizes a claw by its blade, not by the sword height it lacks", () => {
+    // D2R lays the assassin's claws across the fist: 0.26 wide, 0.47 tall and
+    // 1.44 long. Measured up `y` a claw came out a third of its length and stood
+    // on the hand three times too large.
+    expect(heldMeshLength("claws", { x: 0.2644, y: 0.4722, z: 1.4439 })).toBeCloseTo(1.4439, 4);
+    expect(heldMeshLength("katar", { x: 0.0756, y: 0.4364, z: 1.3903 })).toBeCloseTo(1.3903, 4);
+    expect(heldMeshLength("scissors_katar", { x: 0.1, y: 0.4, z: 1.3 })).toBeCloseTo(1.3, 4);
+    // A polearm is not a claw, however it is named.
+    expect(heldMeshLength("war_scythe", { x: 0.1, y: 1.9, z: 0.2 })).toBeCloseTo(1.9, 4);
+  });
+
   it("seats the posed shield cel on the off fist instead of mid-forearm", () => {
     const model = new THREE.Group();
     const add = (name: string, x: number, y: number, z: number): THREE.Bone => {
@@ -8022,6 +8074,38 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.onInventoryDrop(6, { preventDefault: () => undefined } as any);
     expect(component.inventory[6]?.id).toBe("shared-armor");
     expect(component.stash[0]).toBeNull();
+  });
+
+  it("keeps each hero's map discovery to that hero", () => {
+    const coop = component as any;
+    const profile = (minimap: Record<string, string>) => ({
+      gold: 0,
+      minimap,
+      inventory: Array.from({ length: 40 }, () => null),
+      equipment: {},
+      beltSlots: Array.from({ length: 16 }, () => ({ kind: null })),
+    });
+    component.characters = [
+      { id: "hero-1", name: "Aria", classId: "sorceress", level: 3, updatedAt: 1, run: null },
+      { id: "hero-2", name: "Bran", classId: "barbarian", level: 2, updatedAt: 2, run: null },
+    ] as any;
+    component.activeCharacterId = "hero-1";
+    component.selectedClass = "sorceress";
+    // Each hero has walked a different corner of the moor open.
+    coop.characterProfiles = {
+      "hero-1": profile({ "a1-blood-moor": "01" }),
+      "hero-2": profile({ "a1-blood-moor": "02" }),
+    };
+    coop.applyCarriedMinimap("sorceress");
+    expect([...(coop.minimapFog.get("a1-blood-moor") as Set<number>)]).toEqual([0]);
+
+    component.selectCharacter("hero-2");
+    expect([...(coop.minimapFog.get("a1-blood-moor") as Set<number>)])
+      .withContext("the other hero's chart").toEqual([1]);
+
+    component.selectCharacter("hero-1");
+    expect([...(coop.minimapFog.get("a1-blood-moor") as Set<number>)])
+      .withContext("the first hero's chart comes back").toEqual([0]);
   });
 
   it("leaves a hero's overflow in the shared chest, not only in the shop", () => {
@@ -13997,6 +14081,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const shot = monster(420, 12);
     component.enemies = [shot];
     coop.rebuildEnemyGrid();
+    component.equipment.weapon = { name: "Short Bow", baseName: "Short Bow", slot: "weapon" } as any;
+    component.equipment.shield = coop.createUtilityItem("arrows");
     coop.fireBowAt(shot, 10);
     coop.throwWeaponAt(shot, 10, "javelin", "#d8e6ff");
     expect(component.attackProjectiles[0].weaponStrike).toBeTrue();
@@ -14508,6 +14594,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .and.returnValue(Promise.resolve({ userId: 42, token: "token", username: "hero" }));
 
     component.setDebugCoordinates({ target: { checked: true } } as any);
+    component.setMinimapExits({ target: { checked: true } } as any);
     component.setOptionsSoundLevel({ target: { value: "35" } } as any);
     component.setOptionsBrightness({ target: { value: "120" } } as any);
     await (component as any).saveGameOptions();
@@ -14515,7 +14602,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(save).toHaveBeenCalled();
     const [userId, payload] = save.calls.mostRecent().args as [number, string];
     expect(userId).toBe(42);
-    expect(JSON.parse(payload)).toEqual({ debugCoordinates: true, soundLevel: 35, brightness: 120 });
+    expect(JSON.parse(payload)).toEqual({ debugCoordinates: true, minimapExits: true, worldChat: true, soundLevel: 35, brightness: 120 });
     expect(component.optionsSoundLevel).toBe(35);
     expect(component.arenaBrightnessFilter).toBe("brightness(1.20)");
   });
@@ -22373,6 +22460,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     component.attackProjectiles = [];
     component.equipment.weapon = { name: "Short Bow", baseName: "Short Bow", slot: "weapon" } as any;
+    component.equipment.shield = (component as any).createUtilityItem("arrows");
 
     component.castMobileAttackSlot("basic");
 
@@ -22421,6 +22509,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [target];
     component.attackProjectiles = [];
     component.equipment.weapon = { name: "Heavy Crossbow", baseName: "Heavy Crossbow", slot: "weapon" } as any;
+    component.equipment.shield = (component as any).createUtilityItem("bolts");
 
     component.castMobileAttackSlot("basic");
 
@@ -22895,7 +22984,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = {};
     component.ownedSkills = [];
     component.equipment.weapon = { name: "Short Bow", baseName: "Short Bow", slot: "weapon" } as any;
-    component.equipment.shield = null;
+    // The second hand carries the quiver the bow draws from.
+    component.equipment.shield = (component as any).createUtilityItem("arrows");
     component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
     component.inventory[0] = {
       id: "strength-charm", name: "Strength Small Charm", baseName: "Small Charm", rarity: "magic",
@@ -27807,7 +27897,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.ownedSkills = ["Attack", "Werewolf", "Werebear"];
     component.skillLevels = { Attack: 1, Werewolf: 1, Werebear: 5 };
     (component as any).druidForm = null;
-    (component as any).druidFormCooldown = 0;
 
     component.activateOwnedSkill("Werebear");
 
@@ -27820,7 +27909,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.ownedSkills = ["Attack", "Werebear"];
     component.skillLevels = { Attack: 1, Werebear: 1 };
     (component as any).druidForm = null;
-    (component as any).druidFormCooldown = 0;
 
     component.activateOwnedSkill("Werebear");
 
@@ -27832,13 +27920,33 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).restoreRunState({ selectedClass: "druid", druidForm: "werebear", druidFormRemaining: 9 });
     expect((component as any).druidForm).toBeNull();
     expect((component as any).druidFormRemaining).toBe(0);
-    // The form starts on its cooldown, so the automatic shift cannot snap the
-    // druid straight back into the bear on the first frame of the load.
-    expect((component as any).druidFormCooldown).toBeGreaterThan(0);
+    // There is no cooldown left over from the last session either.
+    expect((component as any).druidFormCooldown).toBeUndefined();
 
     (component as any).restoreRunState({ selectedClass: "druid" });
     expect((component as any).druidForm).toBeNull();
-    expect((component as any).druidFormCooldown).toBe(0);
+  });
+
+  it("leaves the Wereform slots without a cooldown", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.ownedSkills = ["Attack", "Werewolf"];
+    component.skillLevels = { Attack: 1, Werewolf: 1 };
+    (component as any).druidForm = null;
+
+    component.activateOwnedSkill("Werewolf");
+
+    expect((component as any).druidForm).toBe("werewolf");
+    expect((component as any).skillCastCooldowns["Werewolf"]).toBeUndefined();
+
+    // The form still runs its 15 seconds, and its slot is ready the moment the
+    // form ends: no 30-second recharge between shifts.
+    component.playerMana = 0;
+    (component as any).druidFormRemaining = 0.01;
+    (component as any).updateAutomaticSkillCasts(1000);
+    expect((component as any).druidForm).toBeNull();
+    expect((component as any).skillCastCooldowns["Werewolf"]).toBeUndefined();
+    expect(component.getSkillCastLabel("Werewolf")).toBe("ready");
   });
 
   it("walks the wereform instead of holding its attack cel while the hero moves", () => {
@@ -29205,6 +29313,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const arrowed = monster(320);
     component.enemies = [arrowed];
     component.attackProjectiles = [];
+    component.equipment.weapon = { name: "Short Bow", baseName: "Short Bow", slot: "weapon" } as any;
+    component.equipment.shield = (component as any).createUtilityItem("arrows");
     (component as any).fireBowAt(arrowed, 100);
     for (let step = 0; step < 20 && arrowed.hp >= 100_000; step += 1) {
       (component as any).rebuildEnemyGrid();
@@ -29565,6 +29675,155 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.basicAttackSpell = "Teeth";
     component.secondaryAttackSpell = "";
     expect(component.corpseSlotHints()).withContext("no corpse skill in a hand").toEqual([]);
+  });
+
+  it("keeps a body's tooltip only for a hand that can spend it", () => {
+    const coop = component as any;
+    component.selectedClass = "necromancer";
+    component.ownedSkills = ["Raise Skeleton"];
+    component.skillLevels = { "Raise Skeleton": 1 };
+    coop.corpses = [{ x: 300, y: 250, maxHp: 100, life: 5, seed: 0.2, species: "fallen", height: 40 } as any];
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const canvas = { width: 500, height: 500, parentElement: null } as any;
+    const rect = { width: 500, height: 500 } as any;
+
+    // Neither hand can spend a body, so the body says nothing.
+    component.basicAttackSpell = "Teeth";
+    component.secondaryAttackSpell = "";
+    coop.updateHoveredCorpse(null, canvas, rect, 300, 250);
+    expect(component.hoveredCorpse).withContext("no hand needs a body").toBeNull();
+
+    // A corpse skill in the left slot is what turns the label back on.
+    component.basicAttackSpell = "Raise Skeleton";
+    coop.updateHoveredCorpse(null, canvas, rect, 300, 250);
+    expect(component.hoveredCorpse?.hints).toEqual(["Raise Skeleton \u00b7 left click"]);
+
+    // A paladin's Redemption aura spends bodies without being aimed at one.
+    component.selectedClass = "paladin";
+    component.ownedSkills = ["Redemption"];
+    component.basicAttackSpell = "Sacrifice";
+    component.secondaryAttackSpell = "Redemption";
+    expect(component.corpseSlotHints()).toEqual(["Redemption \u00b7 right click"]);
+  });
+
+  it("says how many sockets a ware in Gheed's shop has", () => {
+    component.activeTab = "menu";
+    component.menuPanel = "shop";
+    component.hoveredItem = {
+      id: "shop-socketed-helm", name: "Socketed Great Helm", baseName: "Great Helm", rarity: "normal",
+      slot: "armor", equipmentType: "helmet", sockets: 3, desc: "A great helm built for the front rank.",
+      stats: { armor: 20, requiresStrength: 25 },
+    } as any;
+    fixture.detectChanges();
+    const window = fixture.nativeElement.querySelector(".d2s-shop-item-window") as HTMLElement | null;
+    expect(window).withContext("the tooltip follows a shop ware").toBeTruthy();
+    expect(window!.textContent).withContext("its empty sockets are written out").toContain("Sockets: 0 / 3");
+  });
+
+  it("wears a shelf ware's rarity on its cell, as the pack does", () => {
+    component.activeTab = "menu";
+    component.menuPanel = "shop";
+    fixture.detectChanges();
+    const cells = [...fixture.nativeElement.querySelectorAll(".d2s-stock-cell")] as HTMLElement[];
+    const has = (rarity: string): boolean =>
+      cells.some((cell) => cell.classList.contains(rarity) && cell.classList.contains("filled"));
+    expect(has("magic")).withContext("the magic wares").toBeTrue();
+    expect(has("rare")).withContext("the rare ring").toBeTrue();
+    expect(has("normal")).withContext("the plain socketed bases").toBeTrue();
+  });
+
+  it("opens world chat with Enter and sends the line with the next Enter", async () => {
+    const coop = component as any;
+    component.activeTab = "run";
+    component.runActive = true;
+    component.optionsWorldChat = true;
+    coop.escapeMenuOpen = false;
+    const send = spyOn(coop.d2SurvivorsService, "sendLobbyMessage").and.returnValue(
+      Promise.resolve({ ok: true, data: { id: 7, userId: 1, username: "Max", message: "gl hf", createdAt: "" } }));
+    spyOn(coop, "getLobbySession")
+      .and.returnValue(Promise.resolve({ userId: 1, token: "token", username: "Max" }));
+
+    component.onGlobalAttackKey({ key: "Enter", preventDefault: () => undefined } as any);
+    expect(component.worldChatTyping).withContext("Enter opens the line").toBeTrue();
+    expect(component.worldChatVisible).withContext("the composer is on the field").toBeTrue();
+
+    component.onWorldChatDraft({ target: { value: "gl hf" } } as any);
+    await component.sendWorldChat();
+    expect(send).withContext("the line is sent to the lobby").toHaveBeenCalled();
+    expect(component.worldChatTyping).withContext("sending closes the composer").toBeFalse();
+    expect(component.worldChatLines.map((line) => line.message)).toEqual(["gl hf"]);
+
+    // Another hero's line reaches the field, and the option can silence it.
+    coop.receiveWorldChatMessage({ id: 9, userId: 2, username: "Aria", message: "hi", createdAt: "" });
+    expect(component.worldChatLines.map((line) => line.username)).toEqual(["Max", "Aria"]);
+    component.optionsWorldChat = false;
+    coop.receiveWorldChatMessage({ id: 10, userId: 3, username: "Bran", message: "yo", createdAt: "" });
+    expect(component.worldChatLines.map((line) => line.username)).withContext("switched off")
+      .toEqual(["Max", "Aria"]);
+    expect(component.worldChatVisible).withContext("nothing is drawn").toBeFalse();
+    coop.closeWorldChat(true);
+  });
+
+  it("credits the builder and lets Escape leave the credits", () => {
+    component.activeTab = "menu";
+    component.menuPanel = "credits";
+    fixture.detectChanges();
+    const link = fixture.nativeElement.querySelector(".d2s-credits-panel .d2s-credit-link") as HTMLAnchorElement | null;
+    expect(link).withContext("the builder is named").toBeTruthy();
+    expect(link!.textContent?.trim()).toBe("@Max");
+    expect(link!.getAttribute("href")).withContext("his profile").toBe("/User/1");
+
+    const escape = { key: "Escape", preventDefault: () => undefined } as any;
+    component.onGlobalAttackKey(escape);
+    fixture.detectChanges();
+    expect(component.menuPanel).withContext("Escape goes back a screen").toBe("main");
+  });
+
+  it("names the price of the ware under the cursor", () => {
+    component.activeTab = "menu";
+    component.menuPanel = "shop";
+    const offer = component.gheedsShopItems.find((entry) => entry.name === "Soulstone Ring")!;
+    component.hoveredItem = offer.item;
+    expect(component.hoveredShopPriceLabel).toBe(`Price: ${offer.cost} gold`);
+    fixture.detectChanges();
+    const window = fixture.nativeElement.querySelector(".d2s-shop-item-window") as HTMLElement;
+    expect(window.textContent).withContext("Gheed's asking price").toContain(`Price: ${offer.cost} gold`);
+
+    // A merchant's ware is priced off his own shelf, not the gold he pays for it.
+    const healerItem = { id: "healer-ring", name: "Ring", baseName: "Ring", rarity: "magic", slot: "ring", desc: "", stats: {} } as any;
+    component.healerStock = [{ id: "healer-1", kind: "item", item: healerItem, name: "Ring", price: 120 } as any];
+    component.hoveredItem = healerItem;
+    expect(component.hoveredShopPriceLabel).toBe("Price: 120 gold");
+
+    // The hero's own pack carries no price.
+    component.hoveredItem = { id: "my-own-ring", name: "Ring", rarity: "magic", slot: "ring", desc: "", stats: {} } as any;
+    expect(component.hoveredShopPriceLabel).toBe("");
+  });
+
+  it("greys an attack slot for mana, and shades it only while it recharges", () => {
+    const coop = component as any;
+    component.selectedClass = "sorceress";
+    component.ownedSkills = ["Ice Bolt", "Blizzard"];
+    component.skillLevels = { "Ice Bolt": 1, "Blizzard": 1 };
+    component.basicAttackSpell = "Ice Bolt";
+    component.secondaryAttackSpell = "Blizzard";
+    component.playerMaxMana = 100;
+    component.playerMana = 0;
+    coop.skillCastCooldowns = {};
+
+    // No mana in either hand: both slots are greyed out.
+    expect(component.basicAttackSlotUnaffordable).withContext("Ice Bolt, no mana").toBeTrue();
+    expect(component.secondaryAttackSlotUnaffordable).withContext("Blizzard, no mana").toBeTrue();
+    // Ice Bolt has no cast delay, so it is never shaded for a recharge.
+    expect(component.basicAttackSlotCastProgress).withContext("Ice Bolt never recharges").toBe(1);
+
+    // Paid up, the grey goes; Blizzard's own timer is what shades it.
+    component.playerMana = 100;
+    expect(component.basicAttackSlotUnaffordable).toBeFalse();
+    expect(component.secondaryAttackSlotUnaffordable).toBeFalse();
+    coop.skillCastCooldowns["Blizzard"] = 0.9;
+    expect(component.secondaryAttackSlotCastProgress).withContext("half of Blizzard's 1.8s").toBeCloseTo(0.5, 5);
+    expect(component.basicAttackSlotCastProgress).withContext("Ice Bolt is still unshaded").toBe(1);
   });
 
   it("spends a right-clicked corpse on a skeleton, a blast or Redemption", () => {

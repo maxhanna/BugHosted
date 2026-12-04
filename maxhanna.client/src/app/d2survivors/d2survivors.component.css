@@ -1001,6 +1001,8 @@
 .d2s-begin-row { display: flex; align-items: stretch; gap: 8px; }
 .d2s-begin-row .d2s-begin-button { flex: 1 1 auto; width: auto; }
 .d2s-credits-panel p { color: #b7a683; font: 13px/1.6 Georgia, serif; }
+.d2s-credit-link { color: #e8c979; text-decoration: underline; text-underline-offset: 2px; }
+.d2s-credit-link:hover, .d2s-credit-link:focus-visible { color: #fff1c9; }
 @media (max-width: 650px) {
   .d2s-menu-scene { --d2s-menu-pad-y: 18px; padding: var(--d2s-menu-pad-y) 20px; }
   .d2s-menu-scene::after { inset: 7px; }
@@ -2214,6 +2216,41 @@
   letter-spacing: 0.02em;
   pointer-events: none;
 }
+/* World chat sits above the orbs on the left: other heroes' lines, then the
+   one this hero is typing. */
+.d2s-world-chat {
+  position: absolute;
+  z-index: 6;
+  left: 12px;
+  bottom: 246px;
+  display: grid;
+  gap: 2px;
+  align-content: end;
+  max-width: min(48vw, 520px);
+  pointer-events: none;
+}
+.d2s-world-chat-line {
+  margin: 0;
+  padding: 1px 6px;
+  color: #d9d2c0;
+  border-left: 2px solid #6b5528;
+  background: #05070ab8;
+  font: 12px/1.35 Georgia, serif;
+  text-shadow: 0 1px 2px #000;
+  overflow-wrap: anywhere;
+}
+.d2s-world-chat-line b { color: #e8c979; font-weight: 700; }
+.d2s-world-chat-input {
+  margin-top: 3px;
+  padding: 4px 7px;
+  color: #f3e6c6;
+  border: 1px solid #7a6233;
+  background: #05070ae6;
+  font: 12px/1.3 Georgia, serif;
+  outline: none;
+  pointer-events: auto;
+}
+.d2s-world-chat-input:focus { border-color: #e1bf78; }
 .d2s-arena,
 .d2s-character-canvas,
 .d2s-character-occluder-canvas,
@@ -2439,6 +2476,7 @@
     gap: 2px;
     padding: 0 3px 34px;
   }
+  .d2s-world-chat { bottom: 206px; max-width: 72vw; }
   .d2s-hud-center { --d2s-hud-center-gap: 5px; gap: 5px; }
   .d2s-skill-bar { gap: 2px; }
   .d2s-skill-slot { width: clamp(28px, 8vw, 40px); height: clamp(28px, 8vw, 40px); border-width: 2px; }
@@ -3151,32 +3189,44 @@
 .d2s-inv-slot.unique,
 .d2s-inv-slot.set,
 .d2s-inv-slot.normal { border: 0; background: transparent; }
+/* A ware on a shelf wears its rarity the way a carried item does: the same
+   border and soft wash under the cursor, in the same colours. */
 .d2s-inv-slot.filled.normal:hover,
-.d2s-inv-slot.filled.normal:focus-visible {
+.d2s-inv-slot.filled.normal:focus-visible,
+.d2s-stock-cell.filled.normal:hover,
+.d2s-stock-cell.filled.normal:focus-visible {
   background: radial-gradient(ellipse at 50% 50%, #d5d0c33d, transparent 74%) !important;
   box-shadow: inset 0 0 0 1px #d5d0c3aa, inset 0 0 12px #d5d0c322 !important;
   outline: none;
 }
 .d2s-inv-slot.filled.magic:hover,
-.d2s-inv-slot.filled.magic:focus-visible {
+.d2s-inv-slot.filled.magic:focus-visible,
+.d2s-stock-cell.filled.magic:hover,
+.d2s-stock-cell.filled.magic:focus-visible {
   background: radial-gradient(ellipse at 50% 50%, #3d77e85c, transparent 74%) !important;
   box-shadow: inset 0 0 0 1px #7fa9ffcc, inset 0 0 14px #3d77e855 !important;
   outline: none;
 }
 .d2s-inv-slot.filled.rare:hover,
-.d2s-inv-slot.filled.rare:focus-visible {
+.d2s-inv-slot.filled.rare:focus-visible,
+.d2s-stock-cell.filled.rare:hover,
+.d2s-stock-cell.filled.rare:focus-visible {
   background: radial-gradient(ellipse at 50% 50%, #d6b63b5c, transparent 74%) !important;
   box-shadow: inset 0 0 0 1px #f3dc72cc, inset 0 0 14px #d6b63b55 !important;
   outline: none;
 }
 .d2s-inv-slot.filled.set:hover,
-.d2s-inv-slot.filled.set:focus-visible {
+.d2s-inv-slot.filled.set:focus-visible,
+.d2s-stock-cell.filled.set:hover,
+.d2s-stock-cell.filled.set:focus-visible {
   background: radial-gradient(ellipse at 50% 50%, #2e9b555c, transparent 74%) !important;
   box-shadow: inset 0 0 0 1px #72dc91cc, inset 0 0 14px #2e9b5555 !important;
   outline: none;
 }
 .d2s-inv-slot.filled.unique:hover,
-.d2s-inv-slot.filled.unique:focus-visible {
+.d2s-inv-slot.filled.unique:focus-visible,
+.d2s-stock-cell.filled.unique:hover,
+.d2s-stock-cell.filled.unique:focus-visible {
   background: radial-gradient(ellipse at 50% 50%, #c08b275c, transparent 74%) !important;
   box-shadow: inset 0 0 0 1px #ffd36acc, inset 0 0 14px #c08b2755 !important;
   outline: none;
@@ -3212,7 +3262,8 @@
 }
 /* A carried item's sockets share its cell: shrink the fixed hole just enough
    that neighbouring holes keep a gap and the outer holes stay inside the art. */
-.d2s-inv-slot .d2s-socket-hole {
+.d2s-inv-slot .d2s-socket-hole,
+.d2s-stock-cell .d2s-socket-hole {
   width: min(var(--d2s-socket-width, 24px), 22%);
   height: auto;
   aspect-ratio: 1;
@@ -3347,6 +3398,13 @@
   margin: 0 0.75rem 0.35rem;
   font-size: 0.7rem;
   color: #9c9a91;
+}
+/* What the merchant asks for the ware under the cursor. */
+.d2s-item-window-price {
+  margin: -0.35rem 0.75rem 0.6rem;
+  color: #e8c979;
+  font: 0.78rem/1.3 Georgia, serif;
+  letter-spacing: 0.02em;
 }
 .d2s-item-window-description {
   margin: 0 0.75rem 0.6rem;

@@ -256,13 +256,15 @@ def tile(*paths: str) -> tuple[str, ...]:
 # are still used one at a time, so the exported backdrops stay in proportion to
 # Act I's.
 ACT1_WORLDS: tuple[WorldSpec, ...] = (
-    # The Rogue Encampment is the town map itself: the single authored 57x41
-    # preset the game loads, fences, tents, caravan and gate included, with
-    # its stream and the bridge over it at the map's east edge.  The east
-    # strip (townetrans) is the road exit, not the stream: stitching it on
-    # laid a road over the bridge, so the town stays the preset the game has.
+    # The Rogue Encampment is the authored 57x41 town preset the game loads,
+    # fences, tents, caravan and gate included, with its stream and the bridge
+    # over it on the east edge.  The east transition strip (townetrans) hangs
+    # off that edge the way the game lays it: its 9 cells carry the bridge's far
+    # bank and the road out to Blood Moor, so the bridge crosses to ground the
+    # hero can walk on instead of stopping at the map's rim.
     WorldSpec("Rogue Encampment", "a1-rogue-encampment", 1,
-              ("global/tiles/act1/town/towne1.ds1",), 1, 1, stream=(0, 32, 68)),
+              ("global/tiles/act1/town/towne1.ds1",), 1, 1, stream=(0, 32, 68),
+              overlays=(("global/tiles/act1/town/townetrans.ds1", 1, 0),)),
     # Blood Moor is the open ground outside the camp: mostly open wilderness
     # chunks with trails, a pond, boulder fields, ruined walls, the fallen camp
     # and lone trees on its rim.  No deep forest - that starts past the Cold
@@ -790,18 +792,19 @@ def assemble(spec: WorldSpec, source: Path) -> tuple[tristram.Scene, dict[tuple[
                      (index // spec.columns) * step_y, False))
 
     # A preset that runs on past the map's edge (the town's east transition
-    # strip, which carries its stream and bridge to the far bank) is narrower
-    # than the map it joins: the assembled grid is what the chunks cover.
-    width = max(offset_x + scene.width for scene, offset_x, _, _ in grid)
-    height = max(offset_y + scene.height for scene, _, offset_y, _ in grid)
+    # strip, which carries its stream and bridge to the far bank) widens the
+    # world it joins, so the overlays are placed before the grid is measured.
     for relative, column, row in spec.overlays:
         scene = load_chunk_tiles(source, relative, catalogue)
         offset_x = column * step_x
         offset_y = row * step_y
-        if offset_x + scene.width > width or offset_y + scene.height > height:
-            raise SystemExit(f"{relative} does not fit in {spec.area} at "
+        if offset_x < 0 or offset_y < 0:
+            raise SystemExit(f"{relative} sits off the grid in {spec.area} at "
                              f"column {column} row {row}")
         grid.append((scene, offset_x, offset_y, True))
+
+    width = max(offset_x + scene.width for scene, offset_x, _, _ in grid)
+    height = max(offset_y + scene.height for scene, _, offset_y, _ in grid)
 
     cells = width * height
     wall_layers = max(len([layer for layer in scene.layers if layer.kind == "wall"])
@@ -893,6 +896,10 @@ def walkable_diamond(scene: tristram.Scene) -> dict[str, float]:
 #: Pixels darker than this are the stone bed of a stream: the preset paints the
 #: bed and the water is drawn above it, so the bare render leaves a black channel.
 STREAM_BED_LUMA = 16
+#: The river's own tiles are a dark navy, not black.  Water reads as one surface
+#: only when every dark pixel of the bed takes the water colour; recolouring the
+#: black cracks alone turned the stream into a blue speckle.
+STREAM_SURFACE_LUMA = 84
 #: The bed is measured in blocks this wide, so a stray black mark on the grass
 #: is not mistaken for water.
 STREAM_BED_BLOCK = 8
@@ -968,10 +975,16 @@ def paint_stream(image: Image.Image,
         body.size, Image.NEAREST)) > 127
     water_only = dark & region
     assert water_only.any(), "the preset's stream found no bed to paint"
-    water = pixels.copy()
-    water[water_only] = np.array(colour, dtype=np.int16) * 0.86 + pixels[water_only] * 0.14
-    mask = Image.fromarray((water_only * 255).astype(np.uint8), mode="L")
-    return Image.fromarray(water.astype(np.uint8), mode="RGB"), mask
+    # The whole dark surface of the bed becomes water, blended by how dark each
+    # pixel is: the navy water tiles go almost solid, the shallows keep a hint
+    # of their bed, and the pale rocks and the bridge (brighter than the water)
+    # stay exactly as painted.
+    surface = (luma <= STREAM_SURFACE_LUMA) & region
+    depth = np.clip((STREAM_SURFACE_LUMA - luma) / STREAM_SURFACE_LUMA, 0.0, 1.0)
+    alpha = np.where(surface, 0.35 + depth * 0.65, 0.0).astype(np.float32)[..., None]
+    water = pixels.astype(np.float32) * (1 - alpha) + np.array(colour, dtype=np.float32) * alpha
+    mask = Image.fromarray((surface * 255).astype(np.uint8), mode="L")
+    return Image.fromarray(np.clip(water, 0, 255).astype(np.uint8), mode="RGB"), mask
 
 
 def gamma_colour(colour: tuple[int, int, int]) -> tuple[int, int, int]:
@@ -1160,9 +1173,34 @@ def spawn_point(scene: tristram.Scene, spawn_cell: tuple[int, int]) -> dict[str,
     }
 
 
+def is_water_art(tile: tristram.Tile, palette: list[tuple[int, int, int, int]]) -> bool:
+    """Whether a wall-layer tile is really the preset's flat water marker.
+
+    A town lists its river's water tiles in the wall layer as well as painting
+    the bed on the floor.  Packed as props they stand as bright blue diamonds on
+    the bank, so an area whose stream is painted on the ground drops them: the
+    water is already there, and the collision mask keeps the hero out of it.
+    """
+    image, _ = tristram.render_wall_sprite(tile, palette)
+    colours = image.convert("RGBA").getcolors(maxcolors=1 << 16)
+    if not colours:
+        return False
+    # The tile's own diamond is what is left once the transparent share of its
+    # cell is set aside: judge the paint, not the margin around it.
+    opaque = [(count, colour) for count, colour in colours if colour[3] > 0]
+    if not opaque:
+        return False
+    total = sum(count for count, _ in opaque)
+    count, (red, green, blue, alpha) = max(opaque, key=lambda entry: entry[0])
+    if alpha == 0 or count / total < 0.9:
+        return False
+    return blue > 90 and blue > red + 40 and blue > green + 10
+
+
 def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tristram.Tile],
                  palette: list[tuple[int, int, int, int]],
-                 spawn_cell: tuple[int, int]) -> tuple[Image.Image, dict]:
+                 spawn_cell: tuple[int, int],
+                 drop_water_art: bool = False) -> tuple[Image.Image, dict]:
     """Pack every upper-wall tile once and list the cells that use it.
 
     Orientation 15 marks a roof: the thatch a hut hangs over its own floor.  It
@@ -1178,6 +1216,7 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
     origin_x = scene.height * TILE_WIDTH // 2
     origin_y = 512
 
+    water_keys: dict[tuple[int, int, int], bool] = {}
     placements_by_cell: list[tuple[float, float, tuple[int, int, int], int, int, bool]] = []
     for layer in scene.layers:
         if layer.kind != "wall" or not layer.orientations:
@@ -1192,8 +1231,14 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
             key = tristram.cell_key(cell, orientation)
             # An invisible-wall tile carries no blocks, so it has no sprite to
             # pack; the barrier it stands for is already in the collision mask.
-            if not catalogue.get(key) or not catalogue[key].blocks:
+            tile = catalogue.get(key)
+            if not tile or not tile.blocks:
                 continue
+            if drop_water_art:
+                if key not in water_keys:
+                    water_keys[key] = is_water_art(tile, palette)
+                if water_keys[key]:
+                    continue
             column, row = index % scene.width, index // scene.width
             placements_by_cell.append((float(row + column), float(column), key, column, row,
                                        orientation == 15))
@@ -1794,7 +1839,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     ground.save(ASSET_ROOT / f"{spec.slug}-ground.png", optimize=True)
     # Walls first: a footprint area's mask is stamped out of the very atlas and
     # placements the client draws, so it cannot drift from the picture.
-    walls, layout = export_walls(scene, catalogue, palette, (0, 0))
+    walls, layout = export_walls(scene, catalogue, palette, (0, 0), bool(spec.stream))
     if spec.wall_footprint:
         art = wall_footprint_collision(scene, catalogue, palette)
         collision = ImageChops.lighter(art, floor_void_mask(scene))

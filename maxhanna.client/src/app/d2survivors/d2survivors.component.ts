@@ -592,7 +592,7 @@ const DRUID_FORM_LOCKED_SKILLS = new Set([
   "Firestorm", "Molten Boulder", "Arctic Blast", "Cyclone Armor", "Fissure",
   "Twister", "Volcano", "Tornado", "Hurricane",
 ]);
-const DRUID_FORM_COOLDOWN_SECONDS = 30;
+
 const DRUID_WEREFORM_WALK_FRAMES = 8;
 const WEREFORM_ATTACK_MAX_SCALE = 1.6;
 const CYCLONE_ARMOR_ABSORBED_TYPES = new Set<EnemyDamageType>(["fire", "cold", "lightning"]);
@@ -1972,14 +1972,21 @@ const TOWN_PORTAL_SCROLL_ART_KEY = "scroll of town portal";
 const TOWN_PORTAL_TOME_NAME = "Tome of Town Portal";
 const TOWN_PORTAL_SCROLL_NAME = "Scroll of Town Portal";
 const TOWN_PORTAL_TOME_CAP = 20;
+/** The most arrows or bolts one pack in the off hand can hold. */
+const QUIVER_CAP = 350;
 const TOWN_PORTAL_TOME_PRICE = 200;
 const TOWN_PORTAL_SCROLL_PRICE = 80;
 /** The game options as a fresh install has them: what "restore defaults" means. */
 const GAME_OPTION_DEFAULTS = {
   debugCoordinates: false,
+  minimapExits: false,
+  worldChat: true,
   soundLevel: 100,
   brightness: 100,
 } as const;
+/** How long a line of world chat stays on the field before it fades out. */
+const WORLD_CHAT_LINE_SECONDS = 12;
+const WORLD_CHAT_LINE_LIMIT = 6;
 const TOWN_PORTAL_TOME_ART = "assets/d2survivors/items/d2/invbbk.png";
 /** The scroll trick every hero knows: right-hand cast, one scroll, one portal. */
 const TOWN_PORTAL_SKILL = "Town Portal";
@@ -4056,6 +4063,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   optionsOpen = false;
   optionsStatus = "";
   debugShowCoordinates: boolean = GAME_OPTION_DEFAULTS.debugCoordinates;
+  optionsMinimapExits: boolean = GAME_OPTION_DEFAULTS.minimapExits;
+  optionsWorldChat: boolean = GAME_OPTION_DEFAULTS.worldChat;
   optionsSoundLevel: number = GAME_OPTION_DEFAULTS.soundLevel;
   optionsBrightness: number = GAME_OPTION_DEFAULTS.brightness;
   private optionsLoadedUserId = 0;
@@ -4354,7 +4363,6 @@ private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_
   private animatedSkeletonFrames: HTMLCanvasElement[] = [];
   private druidForm: DruidForm | null = null;
   private druidFormRemaining = 0;
-  private druidFormCooldown = 0;
   private druidFormAnimationTime = 0;
   private druidFormAttackTime = 0;
   private readonly missileOverlayImages = new Map<string, MissileOverlayFrame[]>();
@@ -4446,6 +4454,8 @@ private readonly campaignArtFailures = new Set<string>();
   private readonly worldZoom = 2.1;
   private readonly thrownWeaponRange = 380;
   private readonly bowWeaponRange = 520;
+  /** When the bow last complained about an empty quiver, so it says it once. */
+  private ammoNoticeAt = 0;
   private readonly act1Gate = { x: 410, y: 240 };
   private readonly playerWorldScale = 1.16;
 private detourSearchesLeft = 0;
@@ -5185,6 +5195,13 @@ private classPreviewResizeObserver?: ResizeObserver;
   lobbySending = false;
   private lobbyLoaded = false;
   private lobbyMessageSubscription?: Subscription;
+  /** World chat on the field: lines other heroes said, newest last. */
+  worldChatLines: Array<{ id: number; username: string; message: string; at: number }> = [];
+  worldChatTyping = false;
+  worldChatDraft = "";
+  @ViewChild("worldChatInput") private worldChatInputRef?: ElementRef<HTMLInputElement>;
+  private worldChatSubscription?: Subscription;
+  private worldChatExpiryTimer?: number;
   private leaderboardSubscription?: Subscription;
   private leaderboardRefreshTimer?: number;
   private lobbyRefreshTimer?: number;
@@ -8240,6 +8257,7 @@ private drawMinimap(): void {
         ctx.stroke();
       }
     }
+    if (this.optionsMinimapExits) this.drawMinimapExits(ctx, key, mask, toOverlay, density);
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy) continue;
       const image = arenaToImage(enemy.x, enemy.y);
@@ -8258,6 +8276,40 @@ private drawMinimap(): void {
     ctx.fillStyle = "#ffffff";
     ctx.fill();
     ctx.strokeStyle = "rgba(10, 14, 20, 0.9)";
+    ctx.stroke();
+  }
+  /**
+   * The way out of this area, once the map has been walked far enough to uncover
+   * where the road leaves it. The exit is the deepest floor the hero can reach,
+   * the same point the field treats as the door, so the map and the edge agree.
+   */
+  private drawMinimapExits(
+    ctx: CanvasRenderingContext2D,
+    key: string,
+    mask: { width: number; height: number },
+    toOverlay: (point: { x: number; y: number }) => { x: number; y: number },
+    density: number,
+  ): void {
+    const entry = this.currentWorldEntry();
+    if (!entry) return;
+    // A map only has an exit to paint where a road walks out of it.
+    if (!this.campaignWalkSeamForward() && !this.campaignWalkSeamBack()) return;
+    // The rim walk already maps the floor; asking it here fills the door point.
+    this.campaignAreaDoorShare();
+    const door = this.campaignDoorPoints.get(entry.slug);
+    if (!door || !this.minimapRevealedCell(key, door.x, door.y, mask)) return;
+    const point = toOverlay(door);
+    const radius = Math.max(3.2, 4.2 * density);
+    ctx.beginPath();
+    ctx.moveTo(point.x, point.y - radius);
+    ctx.lineTo(point.x + radius, point.y);
+    ctx.lineTo(point.x, point.y + radius);
+    ctx.lineTo(point.x - radius, point.y);
+    ctx.closePath();
+    ctx.fillStyle = "#e6c168";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(10, 14, 20, 0.9)";
+    ctx.lineWidth = Math.max(1, density);
     ctx.stroke();
   }
   /**
@@ -8366,9 +8418,7 @@ private minimapSnapshot(): Record<string, string> {
     return snapshot;
   }
 private applyCarriedMinimap(classId = this.selectedClass): void {
-    this.minimapFog.clear();
-    this.minimapLayer = null;
-    this.minimapRevealAt = null;
+    this.clearMinimapFog();
     const saved = this.characterProfiles[this.characterProfileKey(classId)]?.minimap;
     if (!saved) return;
     for (const [key, packed] of Object.entries(saved)) {
@@ -8384,6 +8434,12 @@ private applyCarriedMinimap(classId = this.selectedClass): void {
       }
       if (cells.size) this.minimapFog.set(key, cells);
     }
+  }
+  /** Forgets the map a hero has uncovered: his chart, not the account's. */
+  private clearMinimapFog(): void {
+    this.minimapFog.clear();
+    this.minimapLayer = null;
+    this.minimapRevealAt = null;
   }
 private crossCampaignExitMouth(dx: number, dy: number): boolean {
     const entry = this.currentWorldEntry();
@@ -10116,14 +10172,13 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
       ? Math.max(1, Math.ceil(savedHp / savedMaxHp * this.playerMaxHp))
       : Math.min(this.playerMaxHp, savedHp);
     this.deathRecovery = saved.deathRecovery === true || this.playerHp <= 0;
-    const savedForm = saved.druidForm === "werewolf" || saved.druidForm === "werebear";
+    // A Wereform is a timed buff of the live run, not part of the save, so the
+    // hero comes back on two legs; it has no cooldown now, so the automatic
+    // shift brings the form back as soon as there is mana for it.
     this.druidForm = null;
     this.druidFormRemaining = 0;
     // A restore starts a new session: the last one's banked rage stays behind.
     this.clearFeralRage();
-    this.druidFormCooldown = savedClass === "druid" && savedForm
-      ? DRUID_FORM_COOLDOWN_SECONDS
-      : numberValue(saved.druidFormCooldown, 0, 0, DRUID_FORM_COOLDOWN_SECONDS);
     this.druidFormAnimationTime = 0;
     this.druidFormAttackTime = 0;
     this.deathCount = Math.floor(numberValue(saved.deathCount, 0, 0, 1_000_000));
@@ -10438,7 +10493,6 @@ private startActivityPing(): void {
         playerGold: this.playerGold,
         druidForm: this.selectedClass === "druid" ? this.druidForm : null,
         druidFormRemaining: this.selectedClass === "druid" ? this.druidFormRemaining : 0,
-        druidFormCooldown: this.selectedClass === "druid" ? this.druidFormCooldown : 0,
         runTime: this.runTime,
         currentAct: this.currentAct,
         actTime: this.actTime,
@@ -11406,6 +11460,77 @@ private observeLeaderboardScrollbar(): void {
       this.lobbyMessages = result.data;
       if (this.menuPanel === "lobby") this.scrollLobbyChatToBottom();
     }
+  }
+  /** True while the field should carry the world chat log or the composer. */
+  get worldChatVisible(): boolean {
+    return this.optionsWorldChat && this.runActive && this.activeTab === "run"
+      && (this.worldChatTyping || this.worldChatLines.length > 0);
+  }
+  trackWorldChatLine(index: number, line: { at: number; username: string }): string {
+    return `${line.at}:${line.username}:${index}`;
+  }
+  /** A live line from the lobby hub, shown only to a hero out on the field. */
+  private receiveWorldChatMessage(message: D2LobbyMessage): void {
+    if (!this.optionsWorldChat || !this.runActive || this.activeTab !== "run") return;
+    if (message.id && this.worldChatLines.some((line) => line.id === message.id)) return;
+    this.showWorldChatLine(message);
+  }
+  private showWorldChatLine(message: { id?: number; username?: string; message: string }): void {
+    const username = (message.username ?? "World").trim() || "World";
+    const line = { id: message.id ?? 0, username, message: message.message, at: Date.now() };
+    this.worldChatLines = [...this.worldChatLines.slice(1 - WORLD_CHAT_LINE_LIMIT), line];
+    this.scheduleWorldChatExpiry();
+  }
+  /** Chat is a message, not a record: each line fades after a few seconds. */
+  private scheduleWorldChatExpiry(): void {
+    if (this.worldChatExpiryTimer !== undefined) return;
+    this.worldChatExpiryTimer = window.setInterval(() => {
+      const cutoff = Date.now() - WORLD_CHAT_LINE_SECONDS * 1000;
+      const kept = this.worldChatLines.filter((line) => line.at >= cutoff);
+      if (kept.length !== this.worldChatLines.length) this.worldChatLines = kept;
+      if (!kept.length && this.worldChatExpiryTimer !== undefined) {
+        window.clearInterval(this.worldChatExpiryTimer);
+        this.worldChatExpiryTimer = undefined;
+      }
+    }, 500);
+  }
+  /** Enter on the field opens the composer; the hero can still be seen moving. */
+  beginWorldChat(): void {
+    if (!this.optionsWorldChat || this.worldChatTyping) return;
+    this.worldChatTyping = true;
+    this.worldChatDraft = "";
+    requestAnimationFrame(() => this.worldChatInputRef?.nativeElement.focus());
+  }
+  onWorldChatDraft(event: Event): void {
+    this.worldChatDraft = (event.target as HTMLInputElement | null)?.value ?? "";
+  }
+  cancelWorldChat(event?: Event): void {
+    event?.stopPropagation();
+    this.closeWorldChat();
+  }
+  private closeWorldChat(refocus = true): void {
+    this.worldChatTyping = false;
+    this.worldChatDraft = "";
+    if (this.worldChatExpiryTimer !== undefined) {
+      window.clearInterval(this.worldChatExpiryTimer);
+      this.worldChatExpiryTimer = undefined;
+    }
+    if (refocus) requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
+  }
+  /** Enter again sends the typed line; an empty one only closes the composer. */
+  async sendWorldChat(event?: Event): Promise<void> {
+    event?.stopPropagation();
+    const message = this.worldChatDraft.trim();
+    this.closeWorldChat();
+    if (!message) return;
+    const session = await this.getLobbySession();
+    if (!session) {
+      this.showWorldChatLine({ username: "World", message: "Sign in to speak in world chat." });
+      return;
+    }
+    const result = await this.d2SurvivorsService.sendLobbyMessage(session.userId, message, session.token);
+    if (result.ok && result.data) this.receiveWorldChatMessage(result.data);
+    else this.showWorldChatLine({ username: "World", message: "Message could not be sent." });
   }
   private addLobbyMessage(message: D2LobbyMessage): void {
     if (this.lobbyMessages.some((existing) => existing.id === message.id)) return;
@@ -12562,6 +12687,9 @@ private readonly coopLootToken = Math.random().toString(36).slice(2, 8);
   hoveredCorpse: { x: number; y: number; text: string; hints: string[] } | null = null;
 hoveredGroundPickup: { text: string; x: number; y: number; height: number; radius: number; rarity?: string; source: GroundDropSource } | null = null;
 altLootLabelsHeld = false;
+  /** The names ALT paints, one object per drop so each name keeps its element. */
+  private readonly altLootLabelCache: AltLootLabel[] = [];
+  private readonly altLootLabelsBySource = new Map<GroundDropSource, AltLootLabel>();
   openChestCount = 0;
   floatingTexts: FloatingText[] = [];
   private readonly enemyGridCellSize = 128;
@@ -12707,7 +12835,7 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
       weapon: "weapon", wand: "wand", claw: "claw", orb: "orb", gem: "jewel", jewel: "jewel", rune: "jewel", helmet: "helmet",
       barbarianHelm: "barbarian-helm", druidPelt: "druid-pelt", body: "body", shield: "shield",
       paladinShield: "paladin-shield", necromancerHead: "necromancer-head", gloves: "gloves", boots: "boots", belt: "belt",
-      ring: "ring", amulet: "amulet", charm: "charm", tome: "d2/invbbk", potion: "d2/invrps",
+      ring: "ring", amulet: "amulet", charm: "charm", tome: "d2/invbbk", potion: "d2/invrps", quiver: "d2/invqvr",
     };
     return `assets/d2survivors/items/${images[type]}.png`;
   }
@@ -12951,6 +13079,20 @@ confirmQuestReward(): void {
 shopHoverSellValue(item: D2InventoryItem): number {
     const forSale = this.shopItemsForSale.some((entry) => entry.item.id === item.id);
     return forSale ? this.getItemSellValue(item) : 0;
+  }
+  /**
+   * What the merchant asks for the ware under the cursor, read off the shelf it
+   * came from: a shop's own item carries no price, its offer does. Empty for a
+   * hero's own goods, which are only ever sold, never bought back.
+   */
+  get hoveredShopPriceLabel(): string {
+    const item = this.hoveredItem;
+    if (!item) return "";
+    const gheeds = this.gheedsShopItems.find((offer) => offer.item.id === item.id);
+    if (gheeds) return `Price: ${gheeds.cost} gold`;
+    const healer = this.healerStock.find((offer) => offer.item?.id === item.id);
+    if (healer) return `Price: ${healer.price} gold`;
+    return "";
   }
 sellHoveredShopItem(): void {
     const item = this.hoveredItem;
@@ -14172,6 +14314,14 @@ onArenaContextMenu(event: MouseEvent): void {
       this.hoveredCorpse = null;
       return;
     }
+    // A body is only worth reading out when a hand could spend it. Without a
+    // corpse skill in the left or right slot the hero can do nothing with it, so
+    // the body carries no label at all.
+    const hints = this.corpseSlotHints();
+    if (!hints.length) {
+      this.hoveredCorpse = null;
+      return;
+    }
     const wrapRect = canvas.parentElement?.getBoundingClientRect();
     const scaleX = rect.width / canvas.width;
     const scaleY = rect.height / canvas.height;
@@ -14186,7 +14336,7 @@ onArenaContextMenu(event: MouseEvent): void {
       x,
       y,
       text: `${this.getCorpseDisplayName(nearest)}'s body`,
-      hints: this.corpseSlotHints(),
+      hints,
     };
   }
   /** The hands that can spend a body, read off the left and right attack slots. */
@@ -14197,11 +14347,19 @@ onArenaContextMenu(event: MouseEvent): void {
       ["secondary", this.secondaryAttackSpell],
     ];
     for (const [hand, skill] of slots) {
-      if (!skill || !this.corpseSkillInSlot(skill)) continue;
+      if (!skill || !this.corpseHandSkill(skill)) continue;
       if (!this.canUseSkill(skill)) continue;
       hints.push(`${skill} \u00b7 ${hand === "basic" ? "left" : "right"} click`);
     }
     return hints;
+  }
+  /**
+   * A skill in a hand that spends a body: the corpse casts, and the aura that
+   * redeems the bodies around the hero without being aimed at one.
+   */
+  private corpseHandSkill(skill: string): boolean {
+    if (this.corpseSkillInSlot(skill)) return true;
+    return skill === "Redemption" && this.selectedClass === "paladin";
   }
 private updateHoveredGroundPickup(event: PointerEvent): void {
     const canvas = this.arenaRef?.nativeElement;
@@ -15198,25 +15356,43 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     }
     this.enterPortal(action.tone);
   }
-get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string; source: GroundDropSource }> {
-    if (this.menuOwnsScreen) return [];
-    if (!this.altLootLabelsHeld || !this.runActive || this.activeTab !== "run") return [];
+get altLootLabels(): AltLootLabel[] {
+    const labels = this.altLootLabelCache;
+    if (this.menuOwnsScreen || !this.altLootLabelsHeld || !this.runActive || this.activeTab !== "run") {
+      labels.length = 0;
+      this.altLootLabelsBySource.clear();
+      return labels;
+    }
+    // This runs on every change detection pass, so while ALT is held it runs per
+    // frame.  Each name keeps the same object, and the list names its drops, so
+    // Angular moves the elements that are already on the floor instead of
+    // tearing the whole list down and building it again 60 times a second.
     const canvas = this.arenaRef?.nativeElement;
     const rect = canvas?.getBoundingClientRect();
-    if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return [];
+    if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) {
+      labels.length = 0;
+      this.altLootLabelsBySource.clear();
+      return labels;
+    }
     const scaleX = rect.width / canvas.width;
     const scaleY = rect.height / canvas.height;
-    const labels: Array<{ text: string; x: number; y: number; rarity?: string; source: GroundDropSource }> = [];
+    let placed = 0;
     const add = (source: GroundDropSource, artHeight: number, text: string, rarity?: string): void => {
       const point = this.projectArenaPoint(source.x, source.y);
       if (point.x < 0 || point.y < 0 || point.x > canvas.width || point.y > canvas.height) return;
-      labels.push({
-        text,
-        rarity,
-        source,
-        x: point.x * scaleX,
-        y: Math.max(12, point.y * scaleY - artHeight * this.worldZoom * scaleY - 4),
-      });
+      const x = point.x * scaleX;
+      const y = Math.max(12, point.y * scaleY - artHeight * this.worldZoom * scaleY - 4);
+      let label = this.altLootLabelsBySource.get(source);
+      if (!label) {
+        label = { text, rarity, source, x, y };
+        this.altLootLabelsBySource.set(source, label);
+      } else {
+        label.text = text;
+        label.rarity = rarity;
+        label.x = x;
+        label.y = y;
+      }
+      labels[placed++] = label;
     };
     for (const drop of this.potionDrops) {
       if (drop.collected) continue;
@@ -15235,7 +15411,12 @@ get altLootLabels(): Array<{ text: string; x: number; y: number; rarity?: string
       const image = this.itemDropImage(drop.item);
       add(drop, image.naturalHeight || 14, drop.item.name, drop.item.rarity);
     }
+    labels.length = placed;
     return labels;
+  }
+  /** A name on the floor is the drop it names, so its element survives a refresh. */
+  trackByLootLabel(_index: number, label: AltLootLabel): GroundDropSource {
+    return label.source;
   }
   /**
    * True for the ALT label naming the drop under the cursor, so holding ALT keeps
@@ -15468,10 +15649,10 @@ private endHeldBasicOrder(): void {
   }
   private utilityItemKind(item: D2InventoryItem | null | undefined): "key" | "arrows" | "bolts" | "identify" | null {
     if (!item) return null;
+    const ammo = ammoPackKind(item);
+    if (ammo) return ammo;
     const name = `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase();
     if (name === "key") return "key";
-    if (name === "arrows") return "arrows";
-    if (name === "bolts") return "bolts";
     if (name === "scroll of identify") return "identify";
     return null;
   }
@@ -15479,8 +15660,8 @@ private endHeldBasicOrder(): void {
   private createUtilityItem(kind: "key" | "arrows" | "bolts" | "identify"): D2InventoryItem {
     const defs = {
       key: { name: "Key", art: "assets/d2survivors/items/d2/invkey.png", desc: "A small iron key. It opens a locked chest or door." },
-      arrows: { name: "Arrows", art: "assets/d2survivors/items/d2/invqvr.png", desc: "A quiver of arrows for a bow." },
-      bolts: { name: "Bolts", art: "assets/d2survivors/items/d2/invcqv.png", desc: "A quiver of bolts for a crossbow." },
+      arrows: { name: "Arrows", art: "assets/d2survivors/items/d2/invqvr.png", desc: `A quiver of up to ${QUIVER_CAP} arrows. Carry it in the second hand to feed a bow; every shot spends one.` },
+      bolts: { name: "Bolts", art: "assets/d2survivors/items/d2/invcqv.png", desc: `A quiver of up to ${QUIVER_CAP} bolts. Carry it in the second hand to feed a crossbow; every shot spends one.` },
       identify: { name: "Scroll of Identify", art: "assets/d2survivors/items/d2/invrsc.png", desc: "A scroll that reveals an item's secrets." },
     } as const;
     const def = defs[kind];
@@ -15493,6 +15674,7 @@ private endHeldBasicOrder(): void {
       height: 1,
       art: def.art,
       desc: def.desc,
+      ...(kind === "arrows" || kind === "bolts" ? { quantity: QUIVER_CAP } : {}),
       stats: {},
     };
   }
@@ -16020,6 +16202,12 @@ private releaseMovementKey(event: KeyboardEvent): void {
   onGlobalAttackKey(event: KeyboardEvent): void {
     const key = event.key?.toLowerCase();
     if (!key) return;
+    if (key === "escape" && this.activeTab === "menu" && this.menuPanel === "credits") {
+      // The credits are a page of the main menu: back is the way off them.
+      event.preventDefault();
+      this.menuPanel = "main";
+      return;
+    }
     if (key === "escape" && this.activeTab === "menu" && this.menuPanel === "shop") {
       event.preventDefault();
       this.closeGheedsShop();
@@ -16055,6 +16243,16 @@ private releaseMovementKey(event: KeyboardEvent): void {
       return;
     }
     if (isEditable) return;
+    if (key === "enter") {
+      // Enter on the field opens the world-chat line; the input it opens takes
+      // the next Enter to send, and an empty one only closes it again.
+      if (!this.optionsWorldChat || this.escapeMenuOpen || this.inventoryOpen) return;
+      if (this.skillTreeOpen || this.waypointPanelOpen || this.worldChatTyping) return;
+      event.preventDefault();
+      this.beginWorldChat();
+      return;
+    }
+    if (this.worldChatTyping) return;
     if (key === "tab") {
       event.preventDefault();
       if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen) return;
@@ -16134,6 +16332,8 @@ private releaseMovementKey(event: KeyboardEvent): void {
     void this.hydrateServerSave();
     void this.loadGameOptions();
     this.lobbyMessageSubscription = this.d2SurvivorsService.lobbyMessage$.subscribe((message) => this.addLobbyMessage(message));
+    // The same hub carries the world chat a hero reads on the field.
+    this.worldChatSubscription = this.d2SurvivorsService.lobbyMessage$.subscribe((message) => this.receiveWorldChatMessage(message));
     this.leaderboardSubscription = this.d2SurvivorsService.leaderboardUpdated$.subscribe(() => void this.refreshLeaderboard());
     await this.loadLobby();
     this.leaderboardRefreshTimer = window.setInterval(() => void this.refreshLeaderboard(), 15000);
@@ -18544,7 +18744,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       const form = name === "Werewolf" ? "Werewolf" : "Werebear";
       return [
         `Transformation: ${form} for ${DRUID_FORM_DURATION_SECONDS} seconds`,
-        `${DRUID_FORM_COOLDOWN_SECONDS}-second cooldown after leaving form; automatically shifts back when ready.`,
+        "No cooldown: the form can be cast again the moment it ends.",
         "Elemental spells cannot be cast in this form; Armageddon is the only exception",
       ];
     }
@@ -18801,6 +19001,18 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.debugShowCoordinates = !!(event.target as HTMLInputElement | null)?.checked;
     this.scheduleGameOptionsSave();
   }
+  setMinimapExits(event: Event): void {
+    this.optionsMinimapExits = !!(event.target as HTMLInputElement | null)?.checked;
+    this.scheduleGameOptionsSave();
+  }
+  setWorldChat(event: Event): void {
+    this.optionsWorldChat = !!(event.target as HTMLInputElement | null)?.checked;
+    if (!this.optionsWorldChat) {
+      this.closeWorldChat(true);
+      this.worldChatLines = [];
+    }
+    this.scheduleGameOptionsSave();
+  }
   setOptionsSoundLevel(event: Event): void {
     const level = Number((event.target as HTMLInputElement | null)?.value);
     if (!Number.isFinite(level)) return;
@@ -18821,6 +19033,8 @@ skillTreeSectionArt(sectionName: string | undefined): string {
    */
   restoreDefaultGameOptions(): void {
     this.debugShowCoordinates = GAME_OPTION_DEFAULTS.debugCoordinates;
+    this.optionsMinimapExits = GAME_OPTION_DEFAULTS.minimapExits;
+    this.optionsWorldChat = GAME_OPTION_DEFAULTS.worldChat;
     this.optionsSoundLevel = GAME_OPTION_DEFAULTS.soundLevel;
     this.optionsBrightness = GAME_OPTION_DEFAULTS.brightness;
     this.applyGameOptions();
@@ -18865,10 +19079,14 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     try {
       const saved = JSON.parse(payload) as {
         debugCoordinates?: boolean;
+        minimapExits?: boolean;
+        worldChat?: boolean;
         soundLevel?: number;
         brightness?: number;
       };
       this.debugShowCoordinates = saved.debugCoordinates === true;
+      this.optionsMinimapExits = saved.minimapExits === true;
+      this.optionsWorldChat = saved.worldChat !== false;
       const sound = Number(saved.soundLevel);
       if (Number.isFinite(sound)) {
         this.optionsSoundLevel = Math.min(100, Math.max(0, Math.round(sound)));
@@ -18890,6 +19108,8 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     const payload = JSON.stringify({
       debugCoordinates: this.debugShowCoordinates,
+      minimapExits: this.optionsMinimapExits,
+      worldChat: this.optionsWorldChat,
       soundLevel: this.optionsSoundLevel,
       brightness: this.optionsBrightness,
     });
@@ -18933,9 +19153,7 @@ private recordRecentSkill(skill: string): void {
       const form = skill === "Werewolf" ? "werewolf" : "werebear";
       return this.druidForm === form
         ? Math.max(0, Math.min(1, 1 - this.druidFormRemaining / DRUID_FORM_DURATION_SECONDS))
-        : this.druidFormCooldown > 0
-          ? Math.max(0, Math.min(1, 1 - this.druidFormCooldown / DRUID_FORM_COOLDOWN_SECONDS))
-          : 0;
+        : 0;
     }
     if (skill === "Cyclone Armor" && this.cycloneArmorRemaining > 0) {
       const duration = this.cycloneArmorDurationForRank(this.skillLevels[skill] ?? 1);
@@ -18981,9 +19199,7 @@ getSkillCastDescriptor(skill: string): string {
     if (isPassiveSkill(skill)) return "always active";
     if (this.isDruidFormSkill(skill)) {
       const form = skill === "Werewolf" ? "werewolf" : "werebear";
-      return this.druidForm === form
-        ? `form ${this.druidFormRemaining.toFixed(1)}s`
-        : this.druidFormCooldown > 0 ? `cooldown ${this.druidFormCooldown.toFixed(1)}s` : "ready";
+      return this.druidForm === form ? `form ${this.druidFormRemaining.toFixed(1)}s` : "ready";
     }
     if (skill === "Cyclone Armor" && this.selectedClass === "druid") {
       if (this.cycloneArmorRemaining > 0) return `${this.cycloneArmorRemaining.toFixed(1)}s`;
@@ -19679,6 +19895,21 @@ get increasedSpeedPercent(): number {
     return target && isCompatibleWithEquipment(item, target, this.selectedClass) ? target : null;
   }
   private equipmentSlotConflict(slot: PaperdollSlot, item: D2InventoryItem): string | null {
+    // The quiver shares the second hand with the bow it feeds: no two-handed
+    // refusal applies between the two, but neither goes beside anything else.
+    const ammo = ammoPackKind(item);
+    if (slot === "shield" && ammo) {
+      const weapon = this.equipment.weapon;
+      if (weapon && !weaponFedByAmmo(weapon, ammo)) return `${weapon.name} is not fed by a quiver of ${ammo}.`;
+      return null;
+    }
+    if (slot === "weapon") {
+      const carried = ammoPackKind(this.equipment.shield);
+      if (carried) {
+        if (!weaponFedByAmmo(item, carried)) return `${item.name} cannot be used beside a quiver of ${carried}.`;
+        return null;
+      }
+    }
     if (slot === "shield" && isTwoHandedWeapon(item, this.selectedClass)) return `${item.name} is two-handed and cannot be equipped in the off hand.`;
     const otherSlot = slot === "weapon" ? "shield" : slot === "shield" ? "weapon" : null;
     const other = otherSlot ? this.equipment[otherSlot] : null;
@@ -19853,6 +20084,16 @@ skillArtFor(skill: string): { kind: "icon" | "overlay" | "glyph"; value: string 
   get basicAttackSlotCastProgress(): number {
     return this.basicAttackSpell ? this.skillCastProgress(this.basicAttackSpell) : 0;
   }
+  /**
+   * A spell in a hand is greyed out while there is no mana for it, the way the
+   * recent slots are; the recharge shade over it is a separate, timed mark, so a
+   * spell with no cast delay (Ice Bolt) is never greyed for a timer it lacks.
+   */
+  get basicAttackSlotUnaffordable(): boolean {
+    if (this.basicAttackSpell) return !this.skillIsAffordable(this.basicAttackSpell);
+    // The weapon attack is greyed out while the quiver that feeds it is empty.
+    return !this.bowLoaded;
+  }
   get basicAttackSlotTitle(): string {
     return this.basicAttackSpell
       ? `Basic attack casts ${this.basicAttackSpell}${this.skillManaCostLabel(this.basicAttackSpell)} · click to change`
@@ -19926,6 +20167,9 @@ get secondaryAttackSlotArt(): { kind: "icon" | "overlay" | "glyph"; value: strin
   }
   get secondaryAttackSlotCastProgress(): number {
     return this.secondaryAttackSpell ? this.skillCastProgress(this.secondaryAttackSpell) : 0;
+  }
+  get secondaryAttackSlotUnaffordable(): boolean {
+    return !!this.secondaryAttackSpell && !this.skillIsAffordable(this.secondaryAttackSpell);
   }
   get secondaryAttackSlotTitle(): string {
     return this.secondaryAttackSpell
@@ -20101,8 +20345,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (this.isDruidFormSkill(skill)) {
       this.druidForm = skill === "Werewolf" ? "werewolf" : "werebear";
       this.druidFormRemaining = DRUID_FORM_DURATION_SECONDS;
-      this.druidFormCooldown = 0;
-      this.skillCastCooldowns[skill] = DRUID_FORM_DURATION_SECONDS;
+      // No cooldown: the slot stays ready, so a shift can be renewed at will.
+      delete this.skillCastCooldowns[skill];
       this.druidFormAnimationTime = 0;
       // A Wereform learned after the area loaded still needs its atlas.
       this.loadSummonSprites();
@@ -22076,6 +22320,11 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     if (this.suppressInventoryTapTimer !== undefined) window.clearTimeout(this.suppressInventoryTapTimer);
     this.persistRunProgress(true);
     this.lobbyMessageSubscription?.unsubscribe();
+    this.worldChatSubscription?.unsubscribe();
+    if (this.worldChatExpiryTimer !== undefined) {
+      window.clearInterval(this.worldChatExpiryTimer);
+      this.worldChatExpiryTimer = undefined;
+    }
     this.leaderboardSubscription?.unsubscribe();
     if (this.leaderboardRefreshTimer !== undefined) window.clearInterval(this.leaderboardRefreshTimer);
     if (this.lobbyRefreshTimer !== undefined) window.clearInterval(this.lobbyRefreshTimer);
@@ -22392,7 +22641,8 @@ private startZealSequence(target: Enemy, damage: number, strikes: number, color:
       const classDefaultStyle = CLASS_ATTACK_ANIMATION[this.selectedClass] ?? "amazonJab";
       if (classDefault !== classDefaultStyle) return classDefault;
       if (this.equipment.shield?.slot === "weapon") return classDefault;
-      if (this.equipment.shield) return "shieldBash";
+      // A quiver is no shield: an unarmed hero holding one still strikes normally.
+      if (this.equipment.shield && !ammoPackKind(this.equipment.shield)) return "shieldBash";
       return this.selectedClass === "sorceress" || this.selectedClass === "necromancer" ? classDefault : "unarmedStrike";
     }
     if (this.thrownWeaponKind) return "weaponThrow";
@@ -22440,6 +22690,52 @@ private startZealSequence(target: Enemy, damage: number, strikes: number, color:
     if (!item) return false;
     return /crossbow|arbalest|ballista/i.test(`${item.baseName ?? ""} ${item.name}`);
   }
+  /** The pack of ammunition the worn weapon spends, if it is a ranged weapon. */
+  private get bowAmmoKind(): "arrows" | "bolts" | null {
+    return ammoKindForWeapon(this.equipment.weapon);
+  }
+  /** Arrows or bolts left in a pack, never past its cap. */
+  quiverCount(item: D2InventoryItem | null | undefined): number {
+    if (!item || !ammoPackKind(item)) return 0;
+    const held = item.quantity;
+    return typeof held === "number" && Number.isFinite(held)
+      ? Math.max(0, Math.min(QUIVER_CAP, Math.floor(held))) : 0;
+  }
+  /** Ammunition left in the second hand for the weapon in the first. */
+  private get equippedAmmoCount(): number {
+    const kind = this.bowAmmoKind;
+    if (!kind) return 0;
+    const pack = this.equipment.shield;
+    return ammoPackKind(pack) === kind ? this.quiverCount(pack) : 0;
+  }
+  /** A bow shoots only while its quiver sits in the second hand with ammo left. */
+  private get bowLoaded(): boolean {
+    return !this.bowWeaponEquipped || this.equippedAmmoCount > 0;
+  }
+  /** One shot spends one arrow or bolt, and a fed weapon spends nothing else. */
+  private spendAmmoPack(): boolean {
+    const kind = this.bowAmmoKind;
+    const pack = this.equipment.shield;
+    if (!kind || !pack || ammoPackKind(pack) !== kind || this.quiverCount(pack) <= 0) {
+      this.refuseEmptyQuiver(kind);
+      return false;
+    }
+    pack.quantity = this.quiverCount(pack) - 1;
+    return true;
+  }
+  /** Says once in a while why the bow did not loose, instead of every frame. */
+  private refuseEmptyQuiver(kind: "arrows" | "bolts" | null): void {
+    const now = performance.now();
+    if (now - this.ammoNoticeAt < 1200) return;
+    this.ammoNoticeAt = now;
+    const name = kind === "bolts" ? "BOLTS" : "ARROWS";
+    const carried = !!kind && ammoPackKind(this.equipment.shield) === kind;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 46,
+      text: carried ? `OUT OF ${name}` : `NO ${name} IN THE SECOND HAND`,
+      color: "#ffb066", life: 1.6,
+    });
+  }
 private get rangedBasicAttackRange(): number {
     if (this.bowWeaponEquipped) return this.bowWeaponRange;
     if (this.thrownWeaponKind) return this.thrownWeaponRange;
@@ -22478,7 +22774,9 @@ private get rangedBasicAttackRange(): number {
       age: 0,
     });
   }
-  private fireBowAt(target: Enemy, damage: number): void {
+  /** Loose one arrow at the target; returns false when the quiver cannot pay. */
+  private fireBowAt(target: Enemy, damage: number): boolean {
+    if (!this.spendAmmoPack()) return false;
     const distance = Math.hypot(target.x - this.playerX, target.y - this.playerY) || 1;
     const speed = 650;
     this.attackProjectiles.push({
@@ -22504,6 +22802,7 @@ private get rangedBasicAttackRange(): number {
       carriesAuraAttack: true,
       age: 0,
     });
+    return true;
   }
   private basicAttackForClass(classId: string): { name: string; kind: AttackProjectile["kind"]; color: string; damage: number; cooldown: number } {
     const attacks: Record<string, { name: string; kind: AttackProjectile["kind"]; color: string; damage: number; cooldown: number }> = {
@@ -22568,7 +22867,6 @@ private updateAutomaticSkillCasts(dt: number): void {
     // A run ends the channelled spells, but it no longer skips the whole loop:
     // the per-skill rule below decides what a moving hero may cast.
     if (this.playerRunning) this.cancelChannelingSpells();
-    if (!this.druidForm) this.druidFormCooldown = Math.max(0, this.druidFormCooldown - seconds);
     if (this.playerAttackLockRemaining > 0) {
       this.tickSkillCastCooldowns(seconds);
       return;
@@ -22583,8 +22881,6 @@ private updateAutomaticSkillCasts(dt: number): void {
         this.druidFormRemaining = Math.max(0, this.druidFormRemaining - seconds);
         if (this.druidFormRemaining === 0) {
           this.druidForm = null;
-          this.druidFormCooldown = DRUID_FORM_COOLDOWN_SECONDS;
-          this.skillCastCooldowns[unlockedFormSkill] = DRUID_FORM_COOLDOWN_SECONDS;
           this.renderCharacter();
         }
       }
@@ -23341,7 +23637,10 @@ private performWeaponAttack(preferred?: Enemy): boolean {
         this.attackCooldown = Math.min(0.12, this.basicAttackCooldown);
         return false;
       }
-      this.fireBowAt(target, damage);
+      if (!this.fireBowAt(target, damage)) {
+        this.attackCooldown = 0.3;
+        return false;
+      }
       this.triggerAttackAnimation();
       this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
       return true;
@@ -23425,12 +23724,13 @@ spendSkillPoint(skillName: string): void {
       const distance = Math.hypot(target.x - this.playerX, target.y - this.playerY);
       this.playerFacingX = (target.x - this.playerX) / Math.max(1, distance);
       this.playerFacingY = (target.y - this.playerY) / Math.max(1, distance);
-      if (distance <= this.bowWeaponRange) {
-        this.fireBowAt(target, damage);
+      if (distance > this.bowWeaponRange) {
+        this.attackCooldown = Math.min(0.12, this.basicAttackCooldown);
+      } else if (this.fireBowAt(target, damage)) {
         this.triggerAttackAnimation();
         this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
       } else {
-        this.attackCooldown = Math.min(0.12, this.basicAttackCooldown);
+        this.attackCooldown = 0.3;
       }
       return;
     }
@@ -25646,6 +25946,8 @@ chooseNewCharacterClass(classId: string): void {
     this.skillLevels = {};
     delete this.characterProfiles[character.id];
     this.loadCharacterProfile(character.classId, 0);
+    // A new hero opens his map on nothing: the fog is the last hero's, not his.
+    this.applyCarriedMinimap(character.classId);
     this.newCharacterName = "";
     this.newCharacterNameError = "";
     this.persistRunProgress(true);
@@ -25720,6 +26022,8 @@ chooseNewCharacterClass(classId: string): void {
       if (next.run) {
         this.restoreRunState(next.run);
         this.loadCharacterProfile(next.classId);
+        // His own chart, not the one the deleted hero had walked open.
+        this.applyCarriedMinimap(next.classId);
         this.runActive = false;
       } else {
         this.playerLevel = 1;
@@ -25739,6 +26043,7 @@ chooseNewCharacterClass(classId: string): void {
       this.skillPoints = 0;
       this.ownedSkills = [];
       this.skillLevels = {};
+      this.clearMinimapFog();
       this.discoveredWaypoints = [];
     }
     this.saveStatus = `${character.name} was deleted.`;
@@ -25758,6 +26063,8 @@ selectCharacter(id: string): void {
     if (character.run) {
       this.restoreRunState(character.run);
       this.loadCharacterProfile(character.classId);
+      // The chart is the hero's own: the fog the last one uncovered is not his.
+      this.applyCarriedMinimap(character.classId);
       this.runActive = false;
     } else {
       this.playerLevel = 1;
@@ -25920,7 +26227,6 @@ private startActiveCharacter(): void {
     this.druidForm = null;
     this.druidFormRemaining = 0;
     this.clearFeralRage();
-    this.druidFormCooldown = 0;
     this.druidFormAnimationTime = 0;
     this.druidFormAttackTime = 0;
     for (const skill of Object.keys(this.skillCastCooldowns)) delete this.skillCastCooldowns[skill];
@@ -37855,6 +38161,10 @@ shopOfferStatText(item: D2InventoryItem): string {
     if (worn && !this.itemRequirementsMet(item)) {
       lines.push("Requirements not met — this piece grants no bonuses");
     }
+    const ammo = ammoPackKind(item);
+    if (ammo) {
+      lines.push(`${ammo === "arrows" ? "Arrows" : "Bolts"}: ${this.quiverCount(item)} / ${QUIVER_CAP}`);
+    }
     if (item.affixes?.length) {
       lines.push(...item.affixes);
     }
@@ -46311,7 +46621,6 @@ attackSlotKeyBinds?: Record<number, string>;
   ownedSkills: string[];
   druidForm?: DruidForm | null;
   druidFormRemaining?: number;
-  druidFormCooldown?: number;
   skillLevels: Record<string, number>;
   enemies: Enemy[];
   chests: Chest[];
@@ -46616,7 +46925,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
   const affixes = Array.isArray(value["affixes"])
     ? value["affixes"].filter((affix): affix is string => typeof affix === "string").slice(0, 40)
     : undefined;
-  const equipmentTypes: EquipmentType[] = ["potion", "tome", "weapon", "wand", "claw", "orb", "gem", "jewel", "rune", "helmet", "barbarianHelm", "druidPelt", "body", "shield", "paladinShield", "necromancerHead", "gloves", "boots", "belt", "ring", "amulet", "charm"];
+  const equipmentTypes: EquipmentType[] = ["potion", "tome", "weapon", "wand", "claw", "orb", "gem", "jewel", "rune", "helmet", "barbarianHelm", "druidPelt", "body", "shield", "paladinShield", "necromancerHead", "gloves", "boots", "belt", "ring", "amulet", "charm", "quiver"];
   let name = value["name"].slice(0, 160);
   let baseName = typeof value["baseName"] === "string" ? value["baseName"].slice(0, 160) : undefined;
   const legacyBarbarianThrowingAxe = baseName?.toLowerCase() === "barbarian throwing axe"
@@ -46713,6 +47022,10 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
     ...(typeof value["tomeScrolls"] === "number" && Number.isFinite(value["tomeScrolls"])
       ? { tomeScrolls: Math.max(0, Math.min(TOWN_PORTAL_TOME_CAP, Math.floor(value["tomeScrolls"]))) }
       : {}),
+    // A quiver's arrows ride with it through every save, never past its 350.
+    ...(typeof value["quantity"] === "number" && Number.isFinite(value["quantity"])
+      ? { quantity: Math.max(0, Math.min(QUIVER_CAP, Math.floor(value["quantity"]))) }
+      : {}),
     ...(value["beltQuality"] === "normal" || value["beltQuality"] === "exceptional" || value["beltQuality"] === "elite"
       ? { beltQuality: value["beltQuality"] }
       : {}),
@@ -46735,7 +47048,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
   });
 }
 type BeltQuality = "normal" | "exceptional" | "elite";
-type EquipmentType = "weapon" | "wand" | "claw" | "orb" | "gem" | "jewel" | "rune" | "helmet" | "barbarianHelm" | "druidPelt" | "body" | "shield" | "paladinShield" | "necromancerHead" | "gloves" | "boots" | "belt" | "ring" | "amulet" | "charm" | "tome" | "potion";
+type EquipmentType = "weapon" | "wand" | "claw" | "orb" | "gem" | "jewel" | "rune" | "helmet" | "barbarianHelm" | "druidPelt" | "body" | "shield" | "paladinShield" | "necromancerHead" | "gloves" | "boots" | "belt" | "ring" | "amulet" | "charm" | "tome" | "potion" | "quiver";
 const IMBUE_ELIGIBLE_TYPES: readonly EquipmentType[] = [
   "weapon", "wand", "claw", "orb", "helmet", "barbarianHelm", "druidPelt",
   "body", "shield", "paladinShield", "necromancerHead", "gloves", "boots", "belt",
@@ -46791,7 +47104,9 @@ function getEquipmentType(item: D2InventoryItem): EquipmentType {
   // A potion's kind comes from the vial itself, so a save that lost its stored
   // type still reads as a potion and never falls back to the charm default.
   if (item.potion) return "potion";
+  // A pack of arrows or bolts is a quiver: it rides in the off hand.
   const name = `${item.baseName ?? ""} ${item.name}`.toLowerCase();
+  if (ammoPackKind(item)) return "quiver";
   const hasBase = (bases: string[]): boolean => bases.some((base) => name.includes(base.toLowerCase()));
   if (hasBase(NECROMANCER_HEAD_BASE_NAMES)) return "necromancerHead";
   if (/\bjewels?\b/.test(name)) return "jewel";
@@ -46943,6 +47258,22 @@ function isBowWeapon(item: D2InventoryItem | null | undefined): boolean {
   if (family) return family === "Bow" || family === "Crossbow";
   return /\bbow\b|crossbow/i.test(`${item.baseName ?? ""} ${item.name}`);
 }
+/** A pack of ammunition: the quiver a bow or a crossbow draws from. */
+function ammoPackKind(item: D2InventoryItem | null | undefined): "arrows" | "bolts" | null {
+  if (!item) return null;
+  const name = `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase();
+  if (name === "arrows") return "arrows";
+  if (name === "bolts") return "bolts";
+  return null;
+}
+/** The pack this ranged weapon spends, or null when it is not a ranged weapon. */
+function ammoKindForWeapon(item: D2InventoryItem | null | undefined): "arrows" | "bolts" | null {
+  if (!isBowWeapon(item)) return null;
+  return /crossbow|arbalest|ballista/i.test(`${item?.baseName ?? ""} ${item?.name ?? ""}`) ? "bolts" : "arrows";
+}
+function weaponFedByAmmo(item: D2InventoryItem | null | undefined, ammo: "arrows" | "bolts"): boolean {
+  return ammoKindForWeapon(item) === ammo;
+}
 function isStaffWeapon(item: D2InventoryItem): boolean {
   if (item.slot !== "weapon") return false;
   const name = `${item.baseName ?? ""} ${item.name}`.toLowerCase();
@@ -46977,6 +47308,8 @@ function isCompatibleWithEquipment(item: D2InventoryItem, slot: PaperdollSlot, c
   if (!isClassItemAllowed(item, classId)) return false;
   if (classId === "barbarian" && slot === "shield" && item.slot === "weapon" && !isTwoHandedWeapon(item, classId)) return true;
   const type = getEquipmentType(item);
+  // A quiver is carried in the second hand, beside the bow it feeds.
+  if (type === "quiver") return slot === "shield";
   if (type === "wand") return slot === "weapon";
   if (type === "claw") return classId === "assassin" && (slot === "weapon" || slot === "shield");
   if (type === "orb") return classId === "sorceress" && slot === "weapon";
@@ -48364,6 +48697,13 @@ interface FloatingText {
   color: string;
   life: number;
 }
+interface AltLootLabel {
+  text: string;
+  x: number;
+  y: number;
+  rarity?: string;
+  source: GroundDropSource;
+}
 interface D2SocketedContent {
   name: string;
 art: string;
@@ -48424,6 +48764,8 @@ width?: number;
   potion?: BeltPotionKind;
   /** Scrolls of Town Portal left inside a tome. */
   tomeScrolls?: number;
+  /** Arrows or bolts left inside a quiver. */
+  quantity?: number;
   requiredLevel?: number;
   setName?: string;
   sockets?: number;
