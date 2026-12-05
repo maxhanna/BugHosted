@@ -306,10 +306,12 @@ const CAMPAIGN_SEAM_WARM_RADIUS = 900;
  * centre-bound lanes meet all fit inside it (map pixels).
  */
 const CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH = 120;
-/** How far a ramp's rails stand inside its cleared run (map pixels). */
-const CAMPAIGN_SEAM_FENCE_INSET = 36;
-/** The gap between the posts of a ramp's fence (map pixels). */
-const CAMPAIGN_SEAM_FENCE_POST_SPACING = 104;
+/**
+ * How far outside a ramp's cleared width the props it was cut through stand,
+ * in map pixels. The walk itself stays clear; the map's own fences, rocks and
+ * trees line it from just off the edge.
+ */
+const CAMPAIGN_SEAM_RAMP_SIDE_MARGIN = 28;
 /** How far a seam corridor reaches back into each map from its rim (map pixels). */
 const CAMPAIGN_SEAM_CORRIDOR_INWARD = 1100;
 /**
@@ -7410,30 +7412,18 @@ private currentWorldEntry(): D2WorldEntry | undefined {
    * the collision mask fences in with rails. Everything else outside is void.
    * Its far end is the real door into the next area.
    */
+  /**
+   * No map is joined over a painted deck. The Rogue Encampment's span was cut
+   * for the stream that used to be painted into its ground picture, and laying
+   * the moor on the far end of it put that map's ground and props down inside
+   * the town. The town now leaves through its own gate on a trail seam, like
+   * every other rim, so no map offers a bridge and every join is laid that way.
+   */
   private campaignBridgeFor(
-    entry: D2WorldEntry,
-    assets: CampaignWorldAssets | undefined,
+    _entry: D2WorldEntry,
+    _assets: CampaignWorldAssets | undefined,
   ): { start: { x: number; y: number }; end: { x: number; y: number }; direction: { x: number; y: number } } | null {
-    const cached = this.campaignBridges.get(entry.slug);
-    if (cached) return cached;
-    if (!assets?.collision || !assets.layout?.walkable) return null;
-    // The Rogue Encampment's bridge deck, read from its collision mask: the
-    // stone span between the rails, outside the town's walkable diamond.
-    const deck = entry.slug === "a1-rogue-encampment"
-      ? { start: { x: 5736, y: 2920 }, end: { x: 6396, y: 3176 } }
-      : null;
-    if (!deck) return null;
-    const length = Math.hypot(deck.end.x - deck.start.x, deck.end.y - deck.start.y) || 1;
-    const bridge = {
-      start: deck.start,
-      end: deck.end,
-      direction: {
-        x: (deck.end.x - deck.start.x) / length,
-        y: (deck.end.y - deck.start.y) / length,
-      },
-    };
-    this.campaignBridges.set(entry.slug, bridge);
-    return bridge;
+    return null;
   }
   /**
    * Cut the way on: from the rim point the hero arrives at, walk in toward the
@@ -7557,27 +7547,47 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     }
     return false;
   }
+  /** The laid ramp a map point stands on, if any: the lane cut across a join. */
+  private campaignSeamRampUnder(
+    slug: string,
+    imageX: number,
+    imageY: number,
+  ): CampaignSeamCorridor | null {
+    const runs = this.campaignSeamCorridors.get(slug);
+    if (!runs) return null;
+    for (const run of runs) {
+      if (this.campaignInsideSeamCorridor(run.corridor, imageX, imageY)) return run.corridor;
+    }
+    return null;
+  }
   /**
-   * The two fence lines that flank a ramp, in the map's own pixels: one down
-   * each side of the cleared run, from deep inside this map to the ground past
-   * the join. The lanes are the walk; the fences are what makes the walk read
-   * as one ramp instead of an open field that happens to be clear.
+   * Where a prop the ramp was cut through now stands: the lane is the walk, so
+   * the prop is carried out to the side it stood nearest, keeping the place it
+   * had along the lane. The ramp is thus lined by the level's own fences,
+   * rocks and trees rather than by rails drawn on top of the ground, and the
+   * walk reads as ground opened through the map rather than as a new kind of
+   * scenery laid over it.
    */
-  private campaignSeamRampFences(
-    corridor: CampaignSeamCorridor,
-  ): Array<{ ax: number; ay: number; bx: number; by: number }> {
-    const spanX = corridor.bx - corridor.ax;
-    const spanY = corridor.by - corridor.ay;
-    const length = Math.hypot(spanX, spanY) || 1;
-    const normalX = -spanY / length;
-    const normalY = spanX / length;
-    const offset = Math.max(0, corridor.halfWidth - CAMPAIGN_SEAM_FENCE_INSET);
-    return [1, -1].map((side) => ({
-      ax: corridor.ax + normalX * offset * side,
-      ay: corridor.ay + normalY * offset * side,
-      bx: corridor.bx + normalX * offset * side,
-      by: corridor.by + normalY * offset * side,
-    }));
+  private campaignSeamRampSide(
+    ramp: CampaignSeamCorridor,
+    prop: { x: number; y: number; w: number; h: number },
+  ): { x: number; y: number } {
+    const spanX = ramp.bx - ramp.ax;
+    const spanY = ramp.by - ramp.ay;
+    const lengthSquared = spanX * spanX + spanY * spanY || 1;
+    const length = Math.sqrt(lengthSquared) || 1;
+    // A prop stands on its footprint, the bottom middle of its sprite.
+    const footX = prop.x + prop.w / 2;
+    const footY = prop.y + prop.h;
+    const along = Math.max(0, Math.min(1,
+      ((footX - ramp.ax) * spanX + (footY - ramp.ay) * spanY) / lengthSquared));
+    // It keeps the side of the middle line it was on, so the two sides keep
+    // their own props instead of every one of them piling onto one side.
+    const side = ((footX - ramp.ax) * -spanY + (footY - ramp.ay) * spanX) >= 0 ? 1 : -1;
+    const reach = ramp.halfWidth + CAMPAIGN_SEAM_RAMP_SIDE_MARGIN;
+    const targetX = ramp.ax + spanX * along - (spanY / length) * reach * side;
+    const targetY = ramp.ay + spanY * along + (spanX / length) * reach * side;
+    return { x: prop.x + (targetX - footX), y: prop.y + (targetY - footY) };
   }
   /** True inside a seam corridor's run: the ramp is open end to end. */
   private campaignInsideSeamCorridor(
@@ -8976,9 +8986,6 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
       ctx, baked.source, baked.width, baked.height, geometry,
     );
     ctx.restore();
-    // The ramp's fences belong to the map's picture, not to its rim: they are
-    // painted with the ground whether or not this pass draws the rim ring.
-    if (slug) this.drawCampaignSeamRamps(ctx, geometry, slug);
     if (!rims) return;
     const layout = slug ? this.campaignWorlds.get(slug)?.layout : undefined;
     if (layout?.seals?.length) {
@@ -8990,75 +8997,6 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
         && (this.campaignWalkSeamForward() || this.campaignWalkSeamBack());
       if (!seam) this.drawCampaignWorldRim(ctx, geometry, layout.walkable);
     }
-  }
-  /**
-   * The fenced ramp across a walk seam: a rail fence down each side of the
-   * cleared run, on this map and on the map it joins while that one is laid
-   * too, so the lane reads as one ramp leading from one area into the next.
-   */
-  private drawCampaignSeamRamps(
-    ctx: CanvasRenderingContext2D,
-    geometry: { scale: number; left: number; top: number },
-    slug: string,
-  ): void {
-    const runs = this.campaignSeamCorridors.get(slug);
-    if (!runs?.length) return;
-    for (const run of runs) {
-      // A bridge's landing run is kept open for the deck's own timber, which
-      // already rails that walk: only a ramp is fenced.
-      if (run.bridge) continue;
-      for (const fence of this.campaignSeamRampFences(run.corridor)) {
-        this.drawCampaignSeamFence(ctx, geometry, fence);
-      }
-    }
-  }
-  private drawCampaignSeamFence(
-    ctx: CanvasRenderingContext2D,
-    geometry: { scale: number; left: number; top: number },
-    fence: { ax: number; ay: number; bx: number; by: number },
-  ): void {
-    const { left, top, scale } = geometry;
-    const ax = left + fence.ax * scale;
-    const ay = top + fence.ay * scale;
-    const bx = left + fence.bx * scale;
-    const by = top + fence.by * scale;
-    const length = Math.hypot(bx - ax, by - ay);
-    if (!length) return;
-    ctx.save();
-    ctx.lineCap = "round";
-    // The fence's foot first: the shade it throws on the ground.
-    ctx.strokeStyle = "rgba(9, 8, 6, 0.5)";
-    ctx.lineWidth = Math.max(1.6, 10 * scale);
-    ctx.beginPath();
-    ctx.moveTo(ax, ay + 5 * scale);
-    ctx.lineTo(bx, by + 5 * scale);
-    ctx.stroke();
-    // Two rails, the low one in shadow and the high one catching the light.
-    for (const [lift, colour, width] of [
-      [-4, "#3a2f1e", 5],
-      [-11, "#6a563a", 3.2],
-    ] as const) {
-      ctx.strokeStyle = colour;
-      ctx.lineWidth = Math.max(1, width * scale);
-      ctx.beginPath();
-      ctx.moveTo(ax, ay + lift * scale);
-      ctx.lineTo(bx, by + lift * scale);
-      ctx.stroke();
-    }
-    // And the posts the rails are nailed to.
-    const posts = Math.max(2, Math.round(length / (CAMPAIGN_SEAM_FENCE_POST_SPACING * scale)));
-    ctx.strokeStyle = "#48381f";
-    ctx.lineWidth = Math.max(1.2, 4 * scale);
-    for (let index = 0; index <= posts; index += 1) {
-      const t = index / posts;
-      const px = ax + (bx - ax) * t;
-      const py = ay + (by - ay) * t;
-      ctx.beginPath();
-      ctx.moveTo(px, py + 4 * scale);
-      ctx.lineTo(px, py - 13 * scale);
-      ctx.stroke();
-    }
-    ctx.restore();
   }
 private drawCampaignWorldSeals(
     ctx: CanvasRenderingContext2D,
@@ -9170,14 +9108,19 @@ private drawCampaignWorldRim(
         // painted across its lane. Props on open floor stay painted: the lane
         // reaches far inward, and they never blocked the way on.
         if (gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
-        // A laid seam's ramp stays visibly clear too: no trunk or rock stands
-        // on the run the hero walks, on either map of the join.
-        if (this.campaignImageInSeamCorridor(slug, instance.x + instance.w / 2, instance.y + instance.h / 2)) continue;
+        // A laid seam's ramp stays clear to walk, but the props the lane was cut
+        // through are not thrown away: each stands off to the side it was
+        // nearest, so the ramp is lined with this map's own fences, rocks and
+        // trees on both maps of the join.
+        const ramp = this.campaignSeamRampUnder(
+          slug, instance.x + instance.w / 2, instance.y + instance.h,
+        );
+        const placed = ramp ? this.campaignSeamRampSide(ramp, instance) : instance;
         // The rock lip at the bridge's far end is a wall instance; the far area
         // starts there, so it must not be painted across the way on.
         if (bridge && Math.hypot(instance.x + instance.w / 2 - bridge.end.x, instance.y + instance.h / 2 - bridge.end.y) <= 220) continue;
-        const dx = left + instance.x * scale;
-        const dy = top + instance.y * scale;
+        const dx = left + placed.x * scale;
+        const dy = top + placed.y * scale;
         const dw = instance.w * scale;
         const dh = instance.h * scale;
         if (dx + dw < -margin || dy + dh < -margin
@@ -9191,7 +9134,11 @@ private drawCampaignWorldRim(
           dy,
           dw,
           dh,
-          depth: top + (instance.depth ?? instance.y + instance.h) * scale,
+          // A prop stood aside keeps its own depth ordering: it still stands
+          // where its footprint meets the ground.
+          depth: top + (instance.depth === undefined
+            ? placed.y + instance.h
+            : instance.depth + (placed.y - instance.y)) * scale,
         });
       }
     }
