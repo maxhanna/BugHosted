@@ -5647,6 +5647,40 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.zoneTitle?.name).toBe("Blood Moor");
   });
 
+  it("allows immediate back-and-forth crossings over a placed seam", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    const coop = component as any;
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const plains = D2_WORLDS_BY_AREA["Cold Plains"];
+    coop.campaignWorldOffsets.set(moor.slug, { x: 0, y: 0 });
+    coop.campaignWorldOffsets.set(plains.slug, { x: 320, y: -160 });
+    spyOn(coop, "campaignWalkLegFor").and.callFake(() =>
+      component.currentArea.name === "Blood Moor"
+        ? coop.campaignWalkSeamForward()
+        : coop.campaignWalkSeamBack());
+    spyOn(coop, "areaExitBlocked").and.returnValue(false);
+    spyOn(coop, "campaignBridgeFor").and.returnValue(null);
+    spyOn(coop, "placeCampaignSeams");
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "prebakeCampaignWalkChain");
+    spyOn(coop, "keepAreaGarrison");
+    spyOn(coop, "clearClickMoveCommands");
+    spyOn(coop, "speakHeroVoice");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+
+    expect(coop.crossCampaignSeam(1, 0)).toBeTrue();
+    expect(component.currentArea.name).toBe("Cold Plains");
+    expect(coop.crossCampaignSeam(-1, 0)).toBeTrue();
+    expect(component.currentArea.name).toBe("Blood Moor");
+    expect(coop.crossCampaignSeam(1, 0)).toBeTrue();
+    expect(component.currentArea.name).toBe("Cold Plains");
+  });
+
   it("walks back into town over placed ground without loading or recentring", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";
@@ -11075,6 +11109,76 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     component.spawnEnemies(3_600_000);
     expect(component.enemies.length).toBeLessThanOrEqual(8);
+  });
+
+  it("never posts a second warband for a seam the hero keeps crossing", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
+    expect(component.currentArea.name).toBe("Cold Plains");
+    component.miniBossSpawned = true;
+    component.actTime = 0;
+    component.enemies = [];
+    const coop = component as any;
+    coop.areaSuperUniquesSpawned.add("Blood Moor");
+    coop.areaSuperUniquesSpawned.add("Cold Plains");
+    coop.arenaW = 4000;
+    coop.arenaH = 4000;
+    component.playerX = 2000;
+    component.playerY = 2000;
+    const size = 2000;
+    const walk = { x: 1000, y: 1000, halfWidth: 1000, halfHeight: 1000 };
+    // The moor is laid beside this area's floor, so its warband stands in view.
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: {} as any,
+      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      layout: { walkable: walk, spawn: { x: 120, y: 120 }, instances: [], seals: [] },
+    });
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 0, y: 0 });
+    spyOn(coop, "campaignWorldCollisionContext").and.returnValue({} as any);
+    spyOn(coop, "campaignBlockedSamples").and.returnValue(0);
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    // The moor is laid in the same field as this floor, its middle under the
+    // hero, so its warband stands in view exactly as it does in play.
+    const moorMiddle = coop.campaignImagePointToWorldFor(moor, walk.x, walk.y);
+    const moorArena = coop.worldToArenaPoint(moorMiddle.x, moorMiddle.y);
+    const shift = { x: moorArena.x - component.playerX, y: moorArena.y - component.playerY };
+    coop.campaignWorldOffsets.set("a1-blood-moor", shift);
+    // Every living monster holding ground on the moor's own floor.
+    const guardsOnMoor = (): number => component.enemies.filter((enemy) => {
+      if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy) return false;
+      const world = coop.arenaToWorldPoint(enemy.x, enemy.y);
+      const image = coop.campaignWorldPointToImageFor(moor, world.x - shift.x, world.y - shift.y);
+      return Math.abs(image.x - walk.x) / walk.halfWidth
+        + Math.abs(image.y - walk.y) / walk.halfHeight <= 1;
+    }).length;
+
+    // The ground behind the hero carries a warband before he steps back on it.
+    component.spawnEnemies(0);
+    expect(guardsOnMoor()).toBeGreaterThan(0);
+
+    // Walking onto that ground makes its warband the area's own: the seam tag
+    // goes, so the posting pass has only the floor to read.
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    component.spawnEnemies(0);
+    expect(component.enemies.some((enemy) => enemy.seamArea === "a1-blood-moor" && enemy.hp > 0))
+      .toBeFalse();
+    const held = guardsOnMoor();
+    expect(held).toBeGreaterThan(0);
+
+    // Back and forth again and again: the moor's warband already stands on its
+    // floor, so no crossing posts a second one on top of it.
+    for (let crossing = 0; crossing < 4; crossing += 1) {
+      component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
+      component.spawnEnemies(0);
+      component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+      component.spawnEnemies(0);
+    }
+    component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
+    component.spawnEnemies(0);
+    expect(guardsOnMoor()).toBe(held);
   });
 
   it("despawns distant monsters but keeps bosses and summons", () => {

@@ -5516,7 +5516,7 @@ zoneTitle: { name: string; level: number; id: number } | null = null;
 private pendingSeamEntry: { x: number; y: number } | null = null;
   /** Unit direction the hero walked in by: that rim is the walk back. */
   private campaignSeamEntry: { x: number; y: number } | null = null;
-  /** No second crossing until the hero has taken a step away from the rim. */
+  /** Arrival grace prevents a crossing from chaining onward; reverse walking stays available. */
   private campaignSeamGraceUntil = 0;
   /** The maps of this act already fetched, to be walked between without a load. */
   private campaignPrebakeSlugs = new Set<string>();
@@ -8658,7 +8658,6 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return false;
     if (this.actBossSpawned) return false;
     if (this.campaignWalkLedByOther()) return false;
-    if (performance.now() < this.campaignSeamGraceUntil) return false;
     if (this.areaExitBlocked()) {
       this.announceAreaExitBlocked();
       return false;
@@ -8669,6 +8668,9 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
     if (!length) return false;
     const stepX = dx / length;
     const stepY = dy / length;
+    const enteredFrom = this.campaignSeamEntry;
+    if (performance.now() < this.campaignSeamGraceUntil && enteredFrom
+      && stepX * enteredFrom.x + stepY * enteredFrom.y >= 0) return false;
     // A rim is only a way on where the act's graph draws a walk leg. A
     // staircase, a cave mouth or the palace door is a wall the hero has to
     // find and click, so walking into that rim does nothing but point at it.
@@ -41060,7 +41062,8 @@ private resetAreaGarrison(): void {
     const population = this.areaMonsterPopulation();
     let standing = 0;
     for (const enemy of this.enemies) {
-      if (enemy.seamArea !== target.slug || enemy.hp <= 0) continue;
+      if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy) continue;
+      if (!this.enemyStandsOnSeamNeighbour(enemy, target, placed, walkable)) continue;
       standing += 1;
     }
     if (standing >= population) return;
@@ -41112,6 +41115,26 @@ private resetAreaGarrison(): void {
       this.enemies.push(guard);
       standing += 1;
     }
+  }
+  /**
+   * True when a monster already holds ground on a streamed neighbour's floor.
+   * The warband of the ground the hero walks onto loses its seam tag on
+   * arrival - it belongs to that area now and is culled like the rest of it -
+   * so counting tags alone read the area behind him as empty and posted a whole
+   * fresh warband on every crossing. The floor is the book, tagged or not.
+   */
+  private enemyStandsOnSeamNeighbour(
+    enemy: { x: number; y: number; seamArea?: string },
+    target: D2WorldEntry,
+    placed: { x: number; y: number },
+    walkable: { x: number; y: number; halfWidth: number; halfHeight: number },
+  ): boolean {
+    if (enemy.seamArea === target.slug) return true;
+    const world = this.arenaToWorldPoint(enemy.x, enemy.y);
+    const image = this.campaignWorldPointToImageFor(target, world.x - placed.x, world.y - placed.y);
+    if (!image) return false;
+    return Math.abs(image.x - walkable.x) / Math.max(1, walkable.halfWidth)
+      + Math.abs(image.y - walkable.y) / Math.max(1, walkable.halfHeight) <= 1;
   }
   /** How far the hero stands from the mouth of the seam into that map. */
   private campaignSeamDistance(entry: D2WorldEntry): number {
