@@ -594,6 +594,119 @@ describe("Act I can be walked, area to area", () => {
     assetsTo.collision.blocked = new Uint8Array(0);
   }, 240000);
 
+  it("keeps cached ground pixels aligned when drawing a clipped map patch", () => {
+    const coop = component as any;
+    const source = document.createElement("canvas");
+    source.width = 4;
+    source.height = 1;
+    const sourceContext = source.getContext("2d");
+    if (!sourceContext) throw new Error("Could not create source canvas");
+    const colors = [
+      [255, 0, 0, 255],
+      [0, 255, 0, 255],
+      [0, 0, 255, 255],
+      [255, 255, 0, 255],
+    ];
+    const pixels = sourceContext.createImageData(4, 1);
+    colors.forEach((color, index) => pixels.data.set(color, index * 4));
+    sourceContext.putImageData(pixels, 0, 0);
+
+    const destination = document.createElement("canvas");
+    destination.width = 3;
+    destination.height = 1;
+    const context = destination.getContext("2d");
+    if (!context) throw new Error("Could not create destination canvas");
+    coop.drawCampaignWorldGroundPatch(
+      context,
+      source,
+      source.width,
+      source.height,
+      { scale: 0.5, width: 4, height: 1, left: -1, top: 0 },
+    );
+
+    expect(Array.from(context.getImageData(0, 0, 1, 1).data)).toEqual(colors[1]);
+    expect(Array.from(context.getImageData(2, 0, 1, 1).data)).toEqual(colors[3]);
+  });
+
+  it("clips Blood Moor ground to the far side of the Rogue Encampment bridge", async () => {
+    const coop = component as any;
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const townAssets = await loadAssets(town);
+    const moorAssets = await loadAssets(moor);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
+    coop.runActive = true;
+    coop.campaignVictory = false;
+    coop.actTransitionReady = false;
+    coop.campaignWorlds.set(town.slug, {
+      ground: new Image(), collision: townAssets.collision, layout: townAssets.layout,
+    });
+    coop.campaignWorlds.set(moor.slug, {
+      ground: new Image(), collision: moorAssets.collision, layout: moorAssets.layout,
+    });
+    coop.placeCampaignSeams();
+
+    const paths: { x: number; y: number }[][] = [];
+    let path: { x: number; y: number }[] = [];
+    let clips = 0;
+    const geometry = { scale: 1, width: 100, height: 100, left: 400, top: 200 };
+    const context = {
+      canvas: { width: 1200, height: 800 },
+      save: () => undefined,
+      restore: () => undefined,
+      beginPath: () => { path = []; paths.push(path); },
+      moveTo: (x: number, y: number) => path.push({ x, y }),
+      lineTo: (x: number, y: number) => path.push({ x, y }),
+      closePath: () => undefined,
+      clip: () => { clips += 1; },
+      imageSmoothingEnabled: false,
+    } as any;
+    spyOn(coop, "campaignWorldGeometry").and.returnValue(geometry);
+    spyOn(coop, "campaignGroundSource").and.returnValue({ source: {} as CanvasImageSource, width: 100, height: 100 });
+    spyOn(coop, "drawCampaignWorldGroundPatch");
+    coop.drawCampaignWorldGround(context, new Image(), 1, moor.slug, false, true);
+
+    const run = coop.campaignSeamCorridors.get(moor.slug).find((entry: any) => entry.bridge);
+    const length = Math.hypot(run.corridor.bx - run.corridor.ax, run.corridor.by - run.corridor.ay);
+    const direction = {
+      x: (run.corridor.bx - run.corridor.ax) / length,
+      y: (run.corridor.by - run.corridor.ay) / length,
+    };
+    const bridgeClip = paths[1].map((point) => ({
+      x: point.x - geometry.left,
+      y: point.y - geometry.top,
+    }));
+    const contains = (point: { x: number; y: number }): boolean => {
+      const crosses = bridgeClip.map((vertex, index) => {
+        const next = bridgeClip[(index + 1) % bridgeClip.length];
+        return (next.x - vertex.x) * (point.y - vertex.y)
+          - (next.y - vertex.y) * (point.x - vertex.x);
+      });
+      return crosses.every((cross) => cross >= 0) || crosses.every((cross) => cross <= 0);
+    };
+    const downstream = {
+      x: run.seam.x + direction.x * 40,
+      y: run.seam.y + direction.y * 40,
+    };
+    const townSide = {
+      x: run.seam.x - direction.x * 40,
+      y: run.seam.y - direction.y * 40,
+    };
+
+    expect(clips).toBe(2);
+    expect(contains(downstream)).withContext("the Moor ground continues beyond the landing").toBeTrue();
+    expect(contains(townSide)).withContext("Moor ground does not cover the bridge").toBeFalse();
+    townAssets.collision.blocked = new Uint8Array(0);
+    moorAssets.collision.blocked = new Uint8Array(0);
+  }, 240000);
+
   it("walks back out of the moor onto the town's bridge and across it", async () => {
     const coop = component as any;
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];

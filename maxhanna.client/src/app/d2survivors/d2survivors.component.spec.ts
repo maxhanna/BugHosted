@@ -1946,6 +1946,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.itemTypeLabel(scroll)).toBe("Scroll");
   });
 
+  it("stacks keys twenty to a pack cell and spends one per locked lid", () => {
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    component.inventory = Array.from({ length: 40 }, () => null);
+    expect(coop.createUtilityItem("key").quantity).toBe(1);
+
+    // Twenty keys share one cell, and the twenty-first starts a second stack.
+    for (let i = 0; i < 20; i += 1) expect(coop.addInventoryItem(coop.createUtilityItem("key"))).toBeTrue();
+    let stacks = component.inventory.filter((item: any) => item?.name === "Key") as any[];
+    expect(stacks).toHaveSize(1);
+    expect(stacks[0].quantity).toBe(20);
+    expect(component.getItemStatText(stacks[0])).toContain("Keys: 20 / 20");
+
+    expect(coop.addInventoryItem(coop.createUtilityItem("key"))).toBeTrue();
+    stacks = component.inventory.filter((item: any) => item?.name === "Key") as any[];
+    expect(stacks.map((item: any) => item.quantity)).toEqual([20, 1]);
+
+    // A locked chest spends one key from the stack, not the whole cell.
+    const firstIndex = component.inventory.indexOf(stacks[0]);
+    expect(coop.spendChestKey()).toBeTrue();
+    expect(stacks[0].quantity).toBe(19);
+    expect(component.inventory[firstIndex]).toBe(stacks[0]);
+
+    // Spending the last key clears the cell.
+    stacks[0].quantity = 1;
+    expect(coop.spendChestKey()).toBeTrue();
+    expect(component.inventory[firstIndex]).toBeNull();
+  });
+
   it("fires a bow only with a quiver of arrows in the second hand, one arrow a shot", () => {
     const coop = component as any;
     component.selectedClass = "amazon";
@@ -4470,6 +4499,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.beltSlots.some((slot) => slot.kind === "health")).toBeTrue();
     expect(component.healerStock.includes(potion)).toBeFalse();
     expect(component.healerMessage).toContain("bought");
+  });
+
+  it("closes the healer's counter when escape shuts the pack", () => {
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    const coop = component as any;
+    spyOn(coop, "randomItem").and.returnValue({
+      id: "escape-shop-item", name: "Spec Blade", slot: "weapon", rarity: "magic",
+      desc: "A blade rolled for the test.", stats: { damageMin: 4, damageMax: 8 },
+    } as any);
+
+    component.openHealerShop();
+    expect(component.inventoryOpen).toBeTrue();
+    expect(component.healerShopOpen).toBeTrue();
+
+    component.onGlobalAttackKey({ key: "Escape", repeat: false, target: null, preventDefault: () => undefined } as any);
+    expect(component.inventoryOpen).withContext("escape shuts the pack").toBeFalse();
+    expect(component.healerShopOpen).withContext("and the counter with it").toBeFalse();
+
+    // The next look at the pack is the hero's own sheet, not the merchant's shelf.
+    component.toggleInventory();
+    fixture.detectChanges();
+    expect(component.inventoryOpen).toBeTrue();
+    expect(fixture.nativeElement.querySelector(".d2s-healer-shop")).toBeFalsy();
   });
 
   it("sells potions into the pack when the belt has no room left", () => {
@@ -28038,6 +28093,38 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(edge.hp).toBeLessThan(2000);
   });
 
+  it("stands Ring of Fire around the caster as a wall of flame", () => {
+    component.selectedClass = "warlock";
+    component.playerX = 300;
+    component.playerY = 300;
+    component.skillLevels = { "Ring of Fire": 1 };
+    const numbers = component as unknown as {
+      castRingOfFire: () => void;
+      ringOfFireFlames: (field: any) => Array<{ x: number; y: number; width: number; height: number }>;
+      missileOverlayImages: Map<string, any[]>;
+    };
+    numbers.castRingOfFire();
+    const ring = (component as any).chaosFields.find((field: any) => field.kind === "ring");
+    // The ring stands still six yards out instead of expanding as a nova.
+    expect(ring.radius).toBe(120);
+    expect(ring.growPerSecond).toBeUndefined();
+    expect(ring.life).toBeGreaterThan(2);
+    // It is stamped from the extract's ground-fire cels all around the caster's
+    // feet, so both the near and far arcs of the ellipse carry flames.
+    numbers.missileOverlayImages.set("d2-groundfirebig", [{ width: 63, height: 160 }, { width: 63, height: 160 }]);
+    spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
+    ring.life = ring.maxLife - 0.2;
+    const flames = numbers.ringOfFireFlames(ring);
+    expect(flames.length).toBeGreaterThan(20);
+    const center = (component as any).projectArenaPoint(300, 300);
+    expect(flames.some((flame) => flame.y < center.y)).toBeTrue();
+    expect(flames.some((flame) => flame.y > center.y)).toBeTrue();
+    for (const flame of flames) {
+      expect(flame.height).toBeGreaterThan(40);
+      expect(Math.abs(flame.x - center.x)).toBeLessThan(340);
+    }
+  });
+
   it("reads the Eldritch Weapons page's ten tables and nine casts", () => {
     const numbers = component as unknown as {
       warlockSkillRankLines: (name: string, rank: number) => string[];
@@ -34475,7 +34562,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const drawImage = jasmine.createSpy("drawImage");
     const ctx = {
       save: () => undefined, restore: () => undefined, beginPath: () => undefined,
-      arc: () => undefined, fill: () => undefined, stroke: () => undefined,
+      arc: () => undefined, ellipse: () => undefined, fill: () => undefined, stroke: () => undefined,
       translate: () => undefined, rotate: () => undefined,
       createRadialGradient: () => ({ addColorStop: () => undefined }),
       drawImage, globalAlpha: 1, globalCompositeOperation: "source-over",
@@ -34491,7 +34578,100 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).drawChaosFields(ctx);
 
     const drawn = new Set(drawImage.calls.allArgs().map((call) => (call[0] as any).tag));
-    for (const kind of kinds) expect(drawn).toContain(art[kind].tag);
+    for (const kind of kinds.filter((candidate) => candidate !== "ring")) {
+      expect(drawn).toContain(art[kind].tag);
+    }
+    // Ring of Fire is a standing wall of flame now, stamped in the depth pass
+    // instead of being painted as one ground disc.
+    const ringField = (component as any).chaosFields.find((candidate: any) => candidate.kind === "ring");
+    const flames = (component as any).ringOfFireFlames(ringField);
+    expect(flames.length).toBeGreaterThan(0);
+    (component as any).drawRingOfFireFlame(ctx, flames[0]);
+    expect((drawImage.calls.mostRecent().args[0] as any).tag).toBe("d2-groundfirebig");
+  });
+
+  it("flies Miasma Bolt as a violet trail into the cloud it leaves", () => {
+    component.selectedClass = "warlock";
+    component.playerX = 250;
+    component.playerY = 250;
+    (component as any).playerFacingX = 1;
+    (component as any).playerFacingY = 0;
+    component.skillLevels = { "Miasma Bolt": 1 };
+    const enemy = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 480, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2,
+    } as any;
+    component.enemies = [enemy];
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
+    const mistFrames = [{ width: 64, height: 64 }, { width: 64, height: 64 }];
+    (component as any).missileOverlayImages.set("d2-mist", mistFrames);
+    (component as any).castMiasmaBolt(enemy);
+
+    const effect = (component as any).skillVisualEffects.find((entry: any) => entry.name === "Miasma Bolt");
+    // The bolt now flies all the way to the cloud instead of stopping short.
+    expect(effect.targetX).toBe(480);
+    expect(effect.targetY).toBe(250);
+    const cloud = (component as any).chaosFields.find((field: any) => field.kind === "miasma");
+    expect(cloud.x).toBe(480);
+    expect(cloud.y).toBe(250);
+
+    const drawImage = jasmine.createSpy("drawImage");
+    const ctx = {
+      save: () => undefined, restore: () => undefined, translate: () => undefined,
+      rotate: () => undefined, beginPath: () => undefined, arc: () => undefined,
+      ellipse: () => undefined, fill: () => undefined, drawImage,
+      createRadialGradient: () => ({ addColorStop: () => undefined }),
+      globalAlpha: 1, globalCompositeOperation: "source-over", fillStyle: "",
+    } as any;
+    (component as any).skillEffectsCanvasRef = {
+      nativeElement: { width: 64, height: 64, getContext: () => ({ clearRect: () => undefined }) },
+    };
+    effect.time = 0.2;
+    (component as any).drawSkillVisualEffect(ctx, effect);
+    // A trail of lit smoke, not one skull cel.
+    expect(drawImage.calls.count()).toBeGreaterThan(6);
+    for (const call of drawImage.calls.allArgs()) expect((call[0] as any).width).toBe(64);
+  });
+
+  it("draws Miasma Chain as jagged violet links between the monsters", () => {
+    component.selectedClass = "warlock";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { "Miasma Chain": 1 };
+    const main = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 480, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2,
+    } as any;
+    const buddy = { ...main, x: 560, y: 280, hp: 1000, maxHp: 1000 } as any;
+    component.enemies = [main, buddy];
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
+    (component as any).castMiasmaChain(main);
+
+    const effect = (component as any).skillVisualEffects.find((entry: any) => entry.miasmaChain);
+    expect(effect.targetX).toBe(480);
+    expect(effect.targetY).toBe(250);
+    expect(effect.chainBranches).toHaveSize(1);
+    expect(effect.chainBranches[0]).toEqual({ x: 560, y: 280 });
+
+    const widths: number[] = [];
+    const ctx = {
+      save: () => undefined, restore: () => undefined, beginPath: () => undefined,
+      moveTo: () => undefined, lineTo: () => undefined, arc: () => undefined,
+      fill: () => undefined, stroke: () => widths.push(ctx.lineWidth),
+      lineWidth: 1, globalAlpha: 1, globalCompositeOperation: "source-over",
+      strokeStyle: "", fillStyle: "", lineCap: "", lineJoin: "",
+    } as any;
+    (component as any).skillEffectsCanvasRef = {
+      nativeElement: { width: 64, height: 64, getContext: () => ({ clearRect: () => undefined }) },
+    };
+    effect.time = 0.1;
+    (component as any).drawSkillVisualEffect(ctx, effect);
+    // Two arcs: caster to target, target to the next monster. Three passes each.
+    expect(widths).toHaveSize(6);
+    expect(widths[0]).toBeGreaterThan(widths[2]);
+    expect(widths[3]).toBeGreaterThan(widths[5]);
   });
 
   it("draws Inferno as a stream of imported flame frames", () => {

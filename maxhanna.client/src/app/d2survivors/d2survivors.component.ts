@@ -1602,7 +1602,9 @@ const MIASMA_SECONDS = 2;
 const MIASMA_TICK_INTERVAL = 0.5;
 const MIASMA_CHAIN_CAST_DELAY_SECONDS = 1.2;
 const RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT = 5;
-const RING_OF_FIRE_EXPANSION_YARDS_PER_SECOND = 8;
+/** The wall of flame stands on the ground where it was cast, six yards out. */
+const RING_OF_FIRE_RADIUS_YARDS = 6;
+const RING_OF_FIRE_SECONDS = 2.6;
 const SIGIL_LETHARGY_MANA_COST = 4;
 const SIGIL_LETHARGY_ATTACK_SPEED_PERCENT = 50;
 const SIGIL_LETHARGY_SPEED_PERCENT = 50;
@@ -2017,6 +2019,8 @@ function itemNeedsIdentification(item: { rarity: D2InventoryItem["rarity"] }): b
   return item.rarity === "magic" || item.rarity === "rare" || item.rarity === "set" || item.rarity === "unique";
 }
 const TOWN_PORTAL_TOME_CAP = 20;
+/** How many keys ride together in one pack cell. */
+const KEY_STACK_CAP = 20;
 /** The most arrows or bolts one pack in the off hand can hold. */
 const QUIVER_CAP = 350;
 const TOWN_PORTAL_TOME_PRICE = 200;
@@ -4493,6 +4497,7 @@ private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
     /** A bridge's landing run is the deck's own ground; anything else is walked
      *  as a ramp and reads as one, fenced down both sides. */
     bridge: boolean;
+    seam?: { x: number; y: number };
   }>>();
   /**
    * The warband's fixed stands on each laid map, in that map's own pixels:
@@ -7646,9 +7651,10 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     pair: string,
     corridor: CampaignSeamCorridor,
     bridge = false,
+    seam?: { x: number; y: number },
   ): void {
     const corridors = (this.campaignSeamCorridors.get(slug) ?? []).filter((entry) => entry.pair !== pair);
-    corridors.push({ pair, corridor, bridge });
+    corridors.push({ pair, corridor, bridge, ...(seam ? { seam } : {}) });
     this.campaignSeamCorridors.set(slug, corridors);
   }
   /**
@@ -7808,6 +7814,15 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       ? { x: -bridge.direction.x, y: -bridge.direction.y }
       : { x: -direction.x, y: -direction.y };
     let entryImage = this.campaignSeamEdgeImage(targetWalkable, entryDirection);
+    if (bridge) {
+      // The moor's rim pixel is still its dark map background. Start the
+      // shared ground where the bank begins; the outward corridor spans back
+      // to the town bridge's rim.
+      entryImage = {
+        x: entryImage.x + bridge.direction.x * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
+        y: entryImage.y + bridge.direction.y * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
+      };
+    }
     // A walled map holds the ground behind its rim solid, so the bearing the
     // road runs in on can be rock all the way through: a landing cut there is
     // a wall to stand in, not a way in. The seam then comes in at the nearest
@@ -7864,7 +7879,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
         bx: entryImage.x + dirX * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
         by: entryImage.y + dirY * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
         halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
-      }, true);
+      }, true, entryImage);
       return;
     }
     // The run leaves along the gate lane's own line, through the mouth away
@@ -8963,11 +8978,12 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     const right = Math.min(canvasWidth, geometry.left + geometry.width);
     const bottom = Math.min(canvasHeight, geometry.top + geometry.height);
     if (right <= left || bottom <= top) return;
-    const scale = geometry.scale || 1;
-    const sourceLeft = Math.max(0, Math.min(sourceWidth, (left - geometry.left) / scale));
-    const sourceTop = Math.max(0, Math.min(sourceHeight, (top - geometry.top) / scale));
-    const sourceRight = Math.max(0, Math.min(sourceWidth, (right - geometry.left) / scale));
-    const sourceBottom = Math.max(0, Math.min(sourceHeight, (bottom - geometry.top) / scale));
+    const sourceScaleX = sourceWidth / geometry.width;
+    const sourceScaleY = sourceHeight / geometry.height;
+    const sourceLeft = Math.max(0, Math.min(sourceWidth, (left - geometry.left) * sourceScaleX));
+    const sourceTop = Math.max(0, Math.min(sourceHeight, (top - geometry.top) * sourceScaleY));
+    const sourceRight = Math.max(0, Math.min(sourceWidth, (right - geometry.left) * sourceScaleX));
+    const sourceBottom = Math.max(0, Math.min(sourceHeight, (bottom - geometry.top) * sourceScaleY));
     if (sourceRight <= sourceLeft || sourceBottom <= sourceTop) return;
     ctx.drawImage(
       source,
@@ -9008,6 +9024,7 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
         floor.halfHeight * geometry.scale,
       );
       ctx.clip();
+      this.clipCampaignWorldGroundPastBridge(ctx, geometry, slug);
     }
     const baked = this.campaignGroundSource(slug, image, geometry);
     this.drawCampaignWorldGroundPatch(
@@ -9028,6 +9045,45 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
         && (this.campaignWalkSeamForward() || this.campaignWalkSeamBack());
       if (!seam) this.drawCampaignWorldRim(ctx, geometry, layout.walkable);
     }
+  }
+  /**
+   * Keep the next area's floor on the far side of the bridge landing. Its
+   * diamond edge is not parallel to the deck, so clipping to that diamond
+   * alone lets its grass paint back over the town's bridge.
+   */
+  private clipCampaignWorldGroundPastBridge(
+    ctx: CanvasRenderingContext2D,
+    geometry: { scale: number; width: number; height: number; left: number; top: number },
+    slug: string | undefined,
+  ): void {
+    if (!slug) return;
+    const run = this.campaignSeamCorridors.get(slug)?.find((entry) => entry.bridge && entry.seam);
+    if (!run?.seam) return;
+    const dx = run.corridor.bx - run.corridor.ax;
+    const dy = run.corridor.by - run.corridor.ay;
+    const length = Math.hypot(dx, dy);
+    if (!length || !geometry.scale) return;
+    const alongX = dx / length;
+    const alongY = dy / length;
+    const acrossX = -alongY;
+    const acrossY = alongX;
+    const reach = Math.hypot(geometry.width, geometry.height) / geometry.scale + 1;
+    const { x, y } = run.seam;
+    const imagePoints = [
+      { x: x - acrossX * reach, y: y - acrossY * reach },
+      { x: x + acrossX * reach, y: y + acrossY * reach },
+      { x: x + alongX * reach + acrossX * reach, y: y + alongY * reach + acrossY * reach },
+      { x: x + alongX * reach - acrossX * reach, y: y + alongY * reach - acrossY * reach },
+    ];
+    ctx.beginPath();
+    imagePoints.forEach((point, index) => {
+      const screenX = geometry.left + point.x * geometry.scale;
+      const screenY = geometry.top + point.y * geometry.scale;
+      if (index === 0) ctx.moveTo(screenX, screenY);
+      else ctx.lineTo(screenX, screenY);
+    });
+    ctx.closePath();
+    ctx.clip();
   }
   /**
    * The fenced ramp across a walk seam: a rail fence down each side of the
@@ -13114,12 +13170,34 @@ private itemDropTintSource(item: D2InventoryItem): { groundPath: string; artPath
     return -1;
   }
   private addInventoryItem(item: D2InventoryItem): boolean {
-    const slotIndex = this.findInventoryPlacement(item);
+    let incoming = item;
+    if (this.utilityItemKind(item) === "key") {
+      // A key tops up the first carried stack with room; only when every stack
+      // is full does it ask for a cell of its own.
+      let room = this.keyStackSize(item);
+      for (const carried of this.inventory) {
+        if (room <= 0) break;
+        if (!carried || this.utilityItemKind(carried) !== "key") continue;
+        const held = this.keyStackSize(carried);
+        const space = KEY_STACK_CAP - held;
+        if (space <= 0) continue;
+        const moved = Math.min(space, room);
+        carried.quantity = held + moved;
+        room -= moved;
+      }
+      if (room <= 0) {
+        this.rebuildInventoryGrid();
+        this.inventoryStatus = "";
+        return true;
+      }
+      incoming = { ...item, quantity: room };
+    }
+    const slotIndex = this.findInventoryPlacement(incoming);
     if (slotIndex < 0) {
       this.inventoryStatus = "Inventory full — make room for this item’s footprint.";
       return false;
     }
-    this.inventory[slotIndex] = item;
+    this.inventory[slotIndex] = incoming;
     this.rebuildInventoryGrid();
     this.inventoryStatus = "";
     return true;
@@ -16042,9 +16120,13 @@ private endHeldBasicOrder(): void {
       height: pack ? 2 : 1,
       art: def.art,
       desc: def.desc,
-      ...(pack ? { quantity: QUIVER_CAP } : {}),
+      ...(pack ? { quantity: QUIVER_CAP } : kind === "key" ? { quantity: 1 } : {}),
       stats: {},
     };
+  }
+  /** How many keys one pack cell holds, and how many a carried stack holds now. */
+  private keyStackSize(item: D2InventoryItem): number {
+    return Math.max(1, Math.min(KEY_STACK_CAP, Math.floor(item.quantity ?? 1)));
   }
   private createInventoryPotion(kind: BeltPotionKind): D2InventoryItem {
     const desc = kind === "health"
@@ -16603,8 +16685,10 @@ private releaseMovementKey(event: KeyboardEvent): void {
       } else if (this.skillTreeOpen) {
         this.closeSkillTree();
       } else if (this.inventoryOpen) {
-        this.inventoryOpen = false;
-        this.hideStatTooltip();
+        // Closing the pack this way also ends a visit to the healer's counter or
+        // the stash: leaving either open made the next pack show their sheet
+        // instead of the hero's own paperdoll.
+        this.toggleInventory();
       } else {
         this.escapeMenuOpen = !this.escapeMenuOpen;
       }
@@ -33599,7 +33683,318 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
       ctx.restore();
     }
   }
-private drawChaosFields(ctx: CanvasRenderingContext2D): void {
+  /**
+   * D2R's Ring of Fire is a standing wall of flame on the ground, not a tinted
+   * disc: the extract's ground-fire cels are stamped all the way around the
+   * caster, so the ring reads as an unbroken band of fire. Only the warm floor
+   * glow belongs with the other floor passes; the flames themselves are sorted
+   * into the depth pass so the near arc covers monsters and the far one does not.
+   */
+  private drawRingOfFireGlow(
+    ctx: CanvasRenderingContext2D,
+    point: { x: number; y: number },
+    radius: number,
+    fade: number,
+  ): void {
+    const dpr = this.projectionDpr || 1;
+    const scale = this.worldZoom * dpr;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = fade * 0.5;
+    ctx.strokeStyle = "rgba(255, 108, 24, 0.6)";
+    ctx.lineWidth = 34 * scale;
+    ctx.beginPath();
+    ctx.ellipse(point.x, point.y, radius, radius * 0.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = fade * 0.8;
+    ctx.strokeStyle = "rgba(255, 206, 128, 0.7)";
+    ctx.lineWidth = 11 * scale;
+    ctx.beginPath();
+    ctx.ellipse(point.x, point.y, radius, radius * 0.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  private ringOfFireFlames(field: ChaosField): RingOfFireFlame[] {
+    const frames = this.missileOverlayImages.get(CHAOS_FIELD_ART.ring) ?? [];
+    const ready = frames.filter((frame) => this.isMissileFrameReady(frame));
+    if (!ready.length) return [];
+    const dpr = this.projectionDpr || 1;
+    const scale = this.worldZoom * dpr;
+    const screenRadius = Math.max(6, field.radius * scale);
+    const screenRadiusY = screenRadius * 0.5;
+    const circumference = Math.PI * (3 * (screenRadius + screenRadiusY)
+      - Math.sqrt((3 * screenRadius + screenRadiusY) * (screenRadius + 3 * screenRadiusY)));
+    const count = Math.max(18, Math.min(64, Math.round(circumference / Math.max(8, 13 * scale))));
+    const age = Math.max(0, field.maxLife - field.life);
+    const fade = Math.min(1, age * 5, field.life / 0.7);
+    if (!(fade > 0.01)) return [];
+    const frameDuration = Math.max(1, this.missileFrameDuration(CHAOS_FIELD_ART.ring));
+    const baseFrame = Math.floor(age * 1000 / frameDuration);
+    const flames: RingOfFireFlame[] = [];
+    for (let index = 0; index < count; index += 1) {
+      const angle = (index / count) * Math.PI * 2;
+      const point = this.projectArenaPoint(
+        field.x + Math.cos(angle) * field.radius,
+        field.y + Math.sin(angle) * field.radius,
+      );
+      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
+      const frame = ready[(baseFrame + index * 5) % ready.length];
+      const naturalWidth = frame instanceof HTMLImageElement ? frame.naturalWidth : frame.width;
+      const naturalHeight = frame instanceof HTMLImageElement ? frame.naturalHeight : frame.height;
+      if (!naturalWidth || !naturalHeight) continue;
+      const height = (54 + 22 * (0.5 + 0.5 * Math.sin(age * 7.3 + index * 2.1))) * scale;
+      flames.push({
+        x: point.x,
+        y: point.y,
+        depth: point.y,
+        height,
+        width: height * naturalWidth / naturalHeight,
+        alpha: fade * (0.72 + 0.2 * Math.sin(age * 11 + index * 1.6)),
+        frame,
+      });
+    }
+    return flames;
+  }
+  private drawRingOfFireFlame(ctx: CanvasRenderingContext2D, flame: RingOfFireFlame): void {
+    const dpr = this.projectionDpr || 1;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, flame.alpha));
+    ctx.globalCompositeOperation = "lighter";
+    ctx.drawImage(
+      flame.frame,
+      flame.x - flame.width / 2,
+      flame.y - flame.height + 3 * dpr,
+      flame.width,
+      flame.height,
+    );
+    ctx.restore();
+  }
+  /**
+   * D2R's Miasma Chain is a web of jagged violet links: one hot arc from the
+   * caster, then thinner arcs to the monsters around its landing point.
+   */
+  private drawMiasmaChain(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
+    const fade = Math.min(1, effect.time * 18, Math.max(0, (effect.duration - effect.time) * 9));
+    if (fade <= 0.01) return;
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const origin = this.projectArenaPoint(effect.x, effect.y);
+    const target = this.projectArenaPoint(effect.targetX, effect.targetY);
+    this.drawMiasmaChainArc(ctx, origin, target, fade, effect.seed, scale);
+    const branches = effect.chainBranches ?? [];
+    for (let index = 0; index < branches.length; index += 1) {
+      this.drawMiasmaChainArc(
+        ctx,
+        target,
+        this.projectArenaPoint(branches[index].x, branches[index].y),
+        fade * 0.75,
+        effect.seed + index * 17 + 5,
+        scale * 0.8,
+      );
+    }
+  }
+  private drawMiasmaChainArc(
+    ctx: CanvasRenderingContext2D,
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    fade: number,
+    seed: number,
+    scale: number,
+  ): void {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance < 2) return;
+    const normalX = -dy / distance;
+    const normalY = dx / distance;
+    const segments = Math.max(5, Math.min(16, Math.round(distance / 28)));
+    const points: Array<{ x: number; y: number }> = [];
+    const bend = (t: number, salt: number): number => {
+      const hash = Math.sin((salt + 1) * 12.9898 + seed) * 43758.5453;
+      const jitter = (hash - Math.floor(hash)) * 2 - 1;
+      return jitter * Math.min(18, distance * 0.08) * Math.sin(t * Math.PI);
+    };
+    for (let index = 0; index <= segments; index += 1) {
+      const t = index / segments;
+      const offset = index === 0 || index === segments ? 0 : bend(t, index);
+      points.push({ x: from.x + dx * t + normalX * offset, y: from.y + dy * t + normalY * offset });
+    }
+    const stroke = (width: number, color: string, alpha: number): void => {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = fade * alpha;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width * scale;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      points.forEach((point, index) => {
+        if (index === 0) ctx.moveTo(point.x, point.y);
+        else ctx.lineTo(point.x, point.y);
+      });
+      ctx.stroke();
+      ctx.restore();
+    };
+    stroke(11, "#7a2bd6", 0.3);
+    stroke(5, "#c94dff", 0.6);
+    stroke(1.8, "#ffd2ff", 0.95);
+    // Magenta sparks crackle where the links bend.
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = fade * 0.9;
+    ctx.fillStyle = "#ff7af0";
+    for (let spark = 1; spark <= 2; spark += 1) {
+      const point = points[Math.round(segments * spark / 3)];
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, Math.max(1, 2.2 * scale), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  /**
+   * D2R's Miasma Bolt is a violet smoke comet: a soft trail of lit smoke with a
+   * bright magenta head, flung from a flare at the caster's feet. It is drawn
+   * from the same mist cels that make the cloud it lands in, not as a skull.
+   */
+  private drawMiasmaBolt(
+    ctx: CanvasRenderingContext2D,
+    effect: SkillVisualEffect,
+    origin: { x: number; y: number },
+    target: { x: number; y: number },
+    progress: number,
+    fade: number,
+  ): void {
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const dx = target.x - origin.x;
+    const dy = target.y - origin.y;
+    const distance = Math.hypot(dx, dy);
+    const normalX = distance > 0.001 ? -dy / distance : 0;
+    const normalY = distance > 0.001 ? dx / distance : 0;
+    const swayAmplitude = Math.min(16, distance * 0.05);
+    const swayAt = (t: number): number => Math.sin(t * 5.6 + (effect.seed % 9))
+      * swayAmplitude * Math.sin(Math.max(0, Math.min(1, t)) * Math.PI);
+    const steps = 10;
+    for (let step = steps; step >= 0; step -= 1) {
+      const t = progress - step * 0.032;
+      if (t < 0) continue;
+      const sway = swayAt(t);
+      const point = this.projectArenaPoint(
+        origin.x + dx * t + normalX * sway,
+        origin.y + dy * t + normalY * sway,
+      );
+      const tail = step / steps;
+      this.drawMiasmaPuff(
+        ctx,
+        point,
+        (30 - 19 * tail) * scale,
+        fade * (0.62 - 0.4 * tail),
+        effect.time + step * 0.02,
+      );
+    }
+    // The bolt is spat out of a short violet flare, as in the reference.
+    const flare = Math.max(0, 1 - progress * 3.4);
+    if (flare > 0.01) {
+      const base = this.projectArenaPoint(effect.x, effect.y + 4);
+      for (let lift = 0; lift < 4; lift += 1) {
+        const flicker = Math.sin(effect.time * 12 + lift * 2.1) * 2 * scale;
+        this.drawMiasmaPuff(
+          ctx,
+          { x: base.x + flicker, y: base.y - lift * 12 * scale },
+          (20 + lift * 7) * scale,
+          flare * 0.42,
+          effect.time + lift * 0.15,
+        );
+      }
+    }
+    const head = this.projectArenaPoint(
+      origin.x + dx * progress + normalX * swayAt(progress),
+      origin.y + dy * progress + normalY * swayAt(progress),
+    );
+    const core = Math.max(3, 9 * scale);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = fade;
+    const glow = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, core * 3);
+    glow.addColorStop(0, "rgba(255, 220, 255, 0.95)");
+    glow.addColorStop(0.35, "rgba(255, 84, 226, 0.6)");
+    glow.addColorStop(1, "rgba(150, 40, 230, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(head.x, head.y, core * 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  /** Grey extract smoke first, then an additive violet bloom colours it. */
+  private drawMiasmaPuff(
+    ctx: CanvasRenderingContext2D,
+    point: { x: number; y: number },
+    radius: number,
+    alpha: number,
+    age: number,
+  ): void {
+    if (!(alpha > 0.01) || radius <= 0) return;
+    this.drawImportedMissileFrame(
+      ctx,
+      CHAOS_FIELD_ART.miasma,
+      age,
+      point.x,
+      point.y,
+      radius * 2.6,
+      0,
+      Math.min(1, alpha * 1.4),
+      "center",
+      "source-over",
+    );
+    const glow = ctx.createRadialGradient(
+      point.x, point.y, radius * 0.08, point.x, point.y, radius,
+    );
+    glow.addColorStop(0, "rgba(255, 112, 240, 0.5)");
+    glow.addColorStop(0.5, "rgba(168, 52, 244, 0.28)");
+    glow.addColorStop(1, "rgba(96, 28, 190, 0)");
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = Math.min(1, alpha * 1.6);
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  private drawMiasmaCloud(
+    ctx: CanvasRenderingContext2D,
+    field: ChaosField,
+    point: { x: number; y: number },
+    radius: number,
+    fade: number,
+  ): void {
+    const age = Math.max(0, field.maxLife - field.life);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = fade * 0.32;
+    ctx.fillStyle = "#7b35c9";
+    ctx.beginPath();
+    ctx.ellipse(point.x, point.y, radius, radius * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    const puffs = 5;
+    for (let index = 0; index < puffs; index += 1) {
+      const angle = (index / puffs) * Math.PI * 2 + age * 0.35;
+      const orbit = index === 0 ? 0 : 0.52;
+      const puffPoint = this.projectArenaPoint(
+        field.x + Math.cos(angle) * field.radius * orbit,
+        field.y + Math.sin(angle) * field.radius * orbit,
+      );
+      const size = (index === 0 ? 0.95 : 0.62) * radius
+        * (0.92 + 0.08 * Math.sin(age * 5 + index));
+      this.drawMiasmaPuff(
+        ctx,
+        puffPoint,
+        Math.max(4, size),
+        fade * (index === 0 ? 0.5 : 0.4),
+        age + index * 0.23,
+      );
+    }
+  }
+  private drawChaosFields(ctx: CanvasRenderingContext2D): void {
     if (!this.chaosFields.length) return;
     for (const field of this.chaosFields) {
       const point = this.projectArenaPoint(field.x, field.y);
@@ -33607,6 +34002,14 @@ private drawChaosFields(ctx: CanvasRenderingContext2D): void {
       const radius = Math.max(3, field.radius * this.worldZoom * this.projectionDpr);
       const fade = Math.min(1, (field.maxLife - field.life) * 6, field.life / 0.5);
       if (!(fade > 0.01)) continue;
+      if (field.kind === "miasma") {
+        this.drawMiasmaCloud(ctx, field, point, radius, fade);
+        continue;
+      }
+      if (field.kind === "ring") {
+        this.drawRingOfFireGlow(ctx, point, radius, fade);
+        continue;
+      }
       ctx.save();
       ctx.globalAlpha = fade * (field.kind === "sigil" ? 0.45 : 0.32);
       const gradient = ctx.createRadialGradient(point.x, point.y, Math.max(1, radius * 0.2), point.x, point.y, radius);
@@ -33851,39 +34254,54 @@ private addSummonRiseEffect(skill: string, x: number, y: number, missileId = thi
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
   }
-  private addSkillVisualEffect(skillName: string, target?: Enemy): void {
-    if (isPassiveSkill(skillName)) return;
+  private addSkillVisualEffect(
+    skillName: string,
+    target?: Enemy,
+    targetPoint?: { x: number; y: number },
+  ): SkillVisualEffect | undefined {
+    if (isPassiveSkill(skillName)) return undefined;
     const definition = getClassSkills(this.selectedClass).find((entry) => entry.name === skillName);
     const kind = definition?.visual ?? getD2SkillVisual(skillName);
-    if (kind === "aura" || kind === "summon") return;
-    const targetDistance = target ? Math.hypot(target.x - this.playerX, target.y - this.playerY) || 1 : 1;
+    if (kind === "aura" || kind === "summon") return undefined;
     const effectTarget = target && (kind === "projectile" || kind === "strike") ? target : undefined;
-    const facingX = effectTarget ? (effectTarget.x - this.playerX) / targetDistance : this.playerFacingX;
-    const facingY = effectTarget ? (effectTarget.y - this.playerY) / targetDistance : this.playerFacingY;
-    const visualTargetDistance = effectTarget ? Math.min(targetDistance, 220) : 110;
-    this.skillVisualEffects.push({
+    // A cast aimed at a point (a cloud's landing spot) flies there too, instead
+    // of stopping a fixed distance in front of the caster.
+    const aimPoint = effectTarget ? undefined : targetPoint;
+    const targetDistance = effectTarget
+      ? Math.hypot(effectTarget.x - this.playerX, effectTarget.y - this.playerY) || 1
+      : aimPoint ? Math.hypot(aimPoint.x - this.playerX, aimPoint.y - this.playerY) || 1 : 1;
+    const facingX = effectTarget
+      ? (effectTarget.x - this.playerX) / targetDistance
+      : aimPoint ? (aimPoint.x - this.playerX) / targetDistance : this.playerFacingX;
+    const facingY = effectTarget
+      ? (effectTarget.y - this.playerY) / targetDistance
+      : aimPoint ? (aimPoint.y - this.playerY) / targetDistance : this.playerFacingY;
+    const visualTargetDistance = effectTarget || aimPoint ? Math.min(targetDistance, 220) : 110;
+    const effect: SkillVisualEffect = {
       name: skillName,
       kind,
       x: this.playerX,
       y: this.playerY,
-      targetX: effectTarget ? effectTarget.x : this.playerX + facingX * visualTargetDistance,
-      targetY: effectTarget ? effectTarget.y : this.playerY + facingY * visualTargetDistance,
+      targetX: effectTarget ? effectTarget.x : aimPoint ? aimPoint.x : this.playerX + facingX * visualTargetDistance,
+      targetY: effectTarget ? effectTarget.y : aimPoint ? aimPoint.y : this.playerY + facingY * visualTargetDistance,
       facingX,
       facingY,
       targetEnemy: !!effectTarget && HOMING_SKILLS.has(skillName),
       stationary: !!effectTarget && skillName === "Fire Blast",
       time: 0,
       duration: kind === "projectile"
-        ? (effectTarget ? Math.min(0.9, Math.max(0.32, targetDistance / 520)) : 0.9)
+        ? (effectTarget || aimPoint ? Math.min(0.9, Math.max(0.32, targetDistance / 520)) : 0.9)
         : 1.25,
       color: this.skillVisualColorForName(skillName, kind),
       seed: hashString(skillName) % 628,
-    });
+    };
+    this.skillVisualEffects.push(effect);
     if (this.skillVisualEffects.length > 24) this.skillVisualEffects.splice(0, this.skillVisualEffects.length - 24);
     this.drawSkillVisualEffects();
     if (this.activeTab === "run" && !this.rafId) {
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
+    return effect;
   }
 private fistOfTheHeavensAutoTarget(x: number, y: number): Enemy | undefined {
     const aimX = x - this.playerX;
@@ -38589,6 +39007,10 @@ private drawFistOfTheHeavensArt(
       this.drawLightningRail(ctx, effect);
       return;
     }
+    if (effect.miasmaChain) {
+      this.drawMiasmaChain(ctx, effect);
+      return;
+    }
     if (effect.chainLink) {
       this.drawChainLightningLink(ctx, effect);
       return;
@@ -38614,6 +39036,10 @@ private drawFistOfTheHeavensArt(
     if (fade <= 0.01) return;
     const origin = this.projectArenaPoint(effect.x, effect.y);
     const target = this.projectArenaPoint(effect.targetX, effect.targetY);
+    if (effect.kind === "projectile" && effect.name === "Miasma Bolt") {
+      this.drawMiasmaBolt(ctx, effect, origin, target, progress, fade);
+      return;
+    }
     if (effect.frostNova) {
       this.drawFrostNovaRing(ctx, effect, origin);
       return;
@@ -38848,6 +39274,9 @@ shopOfferStatText(item: D2InventoryItem): string {
     const ammo = ammoPackKind(item);
     if (ammo) {
       lines.push(`${ammo === "arrows" ? "Arrows" : "Bolts"}: ${this.quiverCount(item)} / ${QUIVER_CAP}`);
+    }
+    if (this.utilityItemKind(item) === "key") {
+      lines.push(`Keys: ${this.keyStackSize(item)} / ${KEY_STACK_CAP}`);
     }
     if (item.affixes?.length) {
       lines.push(...item.affixes);
@@ -41194,9 +41623,12 @@ private stopHeroVoice(): void {
   }
   /** Take one Key out of the pack for a locked lid; no key, no opening. */
   private spendChestKey(): boolean {
-    const index = this.inventory.findIndex((item) => item?.name === "Key");
+    const index = this.inventory.findIndex((item) => this.utilityItemKind(item) === "key");
     if (index < 0) return false;
-    this.inventory[index] = null;
+    const stack = this.inventory[index]!;
+    const left = this.keyStackSize(stack) - 1;
+    if (left > 0) stack.quantity = left;
+    else this.inventory[index] = null;
     this.rebuildInventoryGrid();
     this.persistRunProgress(true);
     return true;
@@ -43340,6 +43772,14 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       const point = this.projectArenaPoint(trail.x, trail.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
       drawOrder.push({ depth: point.y, order: 0.12, draw: () => this.drawFirestormTrailHead(ctx, trail) });
+    }
+    // Each flame of a Ring of Fire sorts by the ground it stands on, so the arc
+    // in front of the caster covers the monsters inside and the far arc does not.
+    for (const field of this.chaosFields) {
+      if (field.kind !== "ring") continue;
+      for (const flame of this.ringOfFireFlames(field)) {
+        drawOrder.push({ depth: flame.depth, order: 0.14, draw: () => this.drawRingOfFireFlame(ctx, flame) });
+      }
     }
     for (const projectile of this.attackProjectiles) {
       if (projectile.fireWall) {
@@ -46160,7 +46600,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     if (target) this.queueEnemyDamage(target, damage, "#a76bd6", "magic");
     this.spawnMiasma(aim.x, aim.y, this.chaosSkillAverageDamage("Miasma Bolt") ?? 0);
     this.floatingTexts.push({ x: aim.x, y: aim.y - 16, text: "MIASMA", color: "#a76bd6", life: 0.8 });
-    this.addSkillVisualEffect("Miasma Bolt");
+    this.addSkillVisualEffect("Miasma Bolt", target, aim);
   }
   /** "Releases a volley of expanding Hellfire in all directions that pushes." */
   private castRingOfFire(): void {
@@ -46179,11 +46619,9 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       kind: "ring",
       x: this.playerX,
       y: this.playerY,
-      radius: 24,
-      maxRadius: RING_OF_FIRE_EXPANSION_YARDS_PER_SECOND * CHAOS_PX_PER_YARD * 0.6,
-      growPerSecond: RING_OF_FIRE_EXPANSION_YARDS_PER_SECOND * CHAOS_PX_PER_YARD,
-      life: 0.6,
-      maxLife: 0.6,
+      radius: RING_OF_FIRE_RADIUS_YARDS * CHAOS_PX_PER_YARD,
+      life: RING_OF_FIRE_SECONDS,
+      maxLife: RING_OF_FIRE_SECONDS,
       tickRemaining: 0,
       tickInterval: 0,
       damagePerTick: 0,
@@ -46266,7 +46704,24 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     if (target) this.queueEnemyDamage(target, damage, "#a76bd6", "magic");
     this.skillCastCooldowns["Miasma Chain"] = Math.max(
       this.skillCastCooldowns["Miasma Chain"] ?? 0, MIASMA_CHAIN_CAST_DELAY_SECONDS);
-    this.addSkillVisualEffect("Miasma Chain");
+    const effect = this.addSkillVisualEffect("Miasma Chain", target, aim);
+    if (effect) {
+      effect.duration = 0.62;
+      effect.miasmaChain = true;
+      effect.chainBranches = this.miasmaChainBranches(target ? { x: target.x, y: target.y } : aim);
+    }
+  }
+  /** The other monsters the chain arcs across, purely for the look of the web. */
+  private miasmaChainBranches(end: { x: number; y: number }): Array<{ x: number; y: number }> {
+    const branches: Array<{ x: number; y: number }> = [];
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      const reach = Math.hypot(enemy.x - end.x, enemy.y - end.y);
+      if (reach < 7 || reach > 180) continue;
+      branches.push({ x: enemy.x, y: enemy.y });
+      if (branches.length >= 4) break;
+    }
+    return branches;
   }
   /** A wall of fire that rolls on, burning the ground in its wake. */
   private castFlameWave(): void {
@@ -48112,7 +48567,9 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
   const ownSlot = value["slot"] === "charm" ? slotForEquipmentType(storedType) : undefined;
   // Saves written before a quiver stood two cells tall still carry it as a 1x1
   // pack; its name says how big it is.
-  const quiverPack = ["arrows", "bolts"].includes(`${baseName ?? name}`.trim().toLowerCase());
+  const stackName = `${baseName ?? name}`.trim().toLowerCase();
+  const quiverPack = ["arrows", "bolts"].includes(stackName);
+  const keyPack = stackName === "key";
   return withBaseRequirements({
     id: value["id"].slice(0, 100),
     name,
@@ -48130,9 +48587,10 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
     ...(typeof value["tomeScrolls"] === "number" && Number.isFinite(value["tomeScrolls"])
       ? { tomeScrolls: Math.max(0, Math.min(Math.max(TOWN_PORTAL_TOME_CAP, IDENTIFY_TOME_CAP), Math.floor(value["tomeScrolls"]))) }
       : {}),
-    // A quiver's arrows ride with it through every save, never past its 350.
+    // A quiver's arrows ride with it through every save, never past its 350; a
+    // key stack stops at twenty.
     ...(typeof value["quantity"] === "number" && Number.isFinite(value["quantity"])
-      ? { quantity: Math.max(0, Math.min(QUIVER_CAP, Math.floor(value["quantity"]))) }
+      ? { quantity: Math.max(keyPack ? 1 : 0, Math.min(keyPack ? KEY_STACK_CAP : QUIVER_CAP, Math.floor(value["quantity"]))) }
       : {}),
     ...(value["beltQuality"] === "normal" || value["beltQuality"] === "exceptional" || value["beltQuality"] === "elite"
       ? { beltQuality: value["beltQuality"] }
@@ -48946,7 +49404,7 @@ const CLASS_SKILL_DESCRIPTIONS: Record<string, string> = {
   "Consume": `Sacrifice your demon in exchange for power: +${CONSUME_MAX_LIFE_PERCENT_BY_RANK[0]}% to ${CONSUME_MAX_LIFE_PERCENT_BY_RANK[19]}% maximum life and +${CONSUME_SPEED_PERCENT_BY_RANK[0]}% to ${CONSUME_SPEED_PERCENT_BY_RANK[19]}% run and walk speed for ${CONSUME_SECONDS_BY_RANK[0]} to ${CONSUME_SECONDS_BY_RANK[19]} seconds. Summon or Bind a Demon to learn its secrets.`,
   "Bind Demon": `Force an injured demon to do your bidding: the blow deals +${BIND_DEMON_DAMAGE_PERCENT_BY_RANK[0]}% to +${BIND_DEMON_DAMAGE_PERCENT_BY_RANK[19]}% damage plus +${BIND_DEMON_FLAT_DAMAGE_BY_RANK[0]} to +${BIND_DEMON_FLAT_DAMAGE_BY_RANK[19]}, and a ${BIND_DEMON_CHANCE_PERCENT_BY_RANK[0]}% to ${BIND_DEMON_CHANCE_PERCENT_BY_RANK[19]}% chance binds it; Death Mark adds +${BIND_DEMON_DEATH_MARK_CHANCE_PER_RANK}% a rank.`,
   "Miasma Bolt": `Fires a bolt of darkness that releases a cloud of entropy: ${MIASMA_BOLT_DAMAGE_BY_RANK[0][0]}-${MIASMA_BOLT_DAMAGE_BY_RANK[0][1]} magic damage at rank 1, climbing the book's table to ${MIASMA_BOLT_DAMAGE_BY_RANK[19][0]}-${MIASMA_BOLT_DAMAGE_BY_RANK[19][1]} at rank 20, with ${MIASMA_BOLT_AVERAGE_BY_RANK[0][0]}-${MIASMA_BOLT_AVERAGE_BY_RANK[0][1]} to ${MIASMA_BOLT_AVERAGE_BY_RANK[19][0]}-${MIASMA_BOLT_AVERAGE_BY_RANK[19][1]} average magic damage a second in a ${MIASMA_RADIUS_YARDS}-yard miasma for ${MIASMA_SECONDS} seconds; Miasma Chain and Abyss add +10% damage a rank.`,
-  "Ring of Fire": `Releases a volley of expanding Hellfire in all directions that pushes enemies away: ${RING_OF_FIRE_DAMAGE_BY_RANK[0][0]}-${RING_OF_FIRE_DAMAGE_BY_RANK[0][1]} fire damage at rank 1, climbing the book's table to ${RING_OF_FIRE_DAMAGE_BY_RANK[19][0]}-${RING_OF_FIRE_DAMAGE_BY_RANK[19][1]} at rank 20, and +${RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT}% fire damage a yard from the caster; Flame Wave and Apocalypse add +10% fire damage a rank.`,
+  "Ring of Fire": `Raises a ring of Hellfire around the caster that pushes enemies away: ${RING_OF_FIRE_DAMAGE_BY_RANK[0][0]}-${RING_OF_FIRE_DAMAGE_BY_RANK[0][1]} fire damage at rank 1, climbing the book's table to ${RING_OF_FIRE_DAMAGE_BY_RANK[19][0]}-${RING_OF_FIRE_DAMAGE_BY_RANK[19][1]} at rank 20, and +${RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT}% fire damage a yard from the caster; Flame Wave and Apocalypse add +10% fire damage a rank.`,
   "Sigil Lethargy": `Lay a sigil on the ground that slows and weakens the enemies standing in it: attack speed -${SIGIL_LETHARGY_ATTACK_SPEED_PERCENT}%, run and walk speed -${SIGIL_LETHARGY_SPEED_PERCENT}%, damage taken +${SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK[0]}% to +${SIGIL_LETHARGY_DAMAGE_TAKEN_PERCENT_BY_RANK[19]}% and defense -${SIGIL_LETHARGY_DEFENSE_PERCENT_BY_RANK[0]}% to -${SIGIL_LETHARGY_DEFENSE_PERCENT_BY_RANK[19]}% for ${SIGIL_SECONDS_BY_RANK[0]} to ${SIGIL_SECONDS_BY_RANK[19]} seconds in a ${SIGIL_RADIUS_YARDS_BY_RANK[0]}- to ${SIGIL_RADIUS_YARDS_BY_RANK[19]}-yard radius.`,
   "Sigil Rancor": `Lay a sigil on the ground that enrages the enemies standing in it: +${SIGIL_RANCOR_DAMAGE_PERCENT_BY_RANK[0]}% to +${SIGIL_RANCOR_DAMAGE_PERCENT_BY_RANK[19]}% damage and +${SIGIL_RANCOR_ATTACK_SPEED_PERCENT_BY_RANK[0]}% to +${SIGIL_RANCOR_ATTACK_SPEED_PERCENT_BY_RANK[19]}% attack speed, with a +${SIGIL_RANCOR_ENRAGE_PERCENT}% chance to enrage them into attacking one another, for ${SIGIL_SECONDS_BY_RANK[0]} to ${SIGIL_SECONDS_BY_RANK[19]} seconds in a ${SIGIL_RADIUS_YARDS_BY_RANK[0]}- to ${SIGIL_RADIUS_YARDS_BY_RANK[19]}-yard radius.`,
   "Miasma Chain": `Summon shadowy chains that emit a suffocating miasma between you and the target: ${MIASMA_CHAIN_DAMAGE_BY_RANK[0][0]}-${MIASMA_CHAIN_DAMAGE_BY_RANK[0][1]} magic damage at rank 1, climbing the book's table to ${MIASMA_CHAIN_DAMAGE_BY_RANK[19][0]}-${MIASMA_CHAIN_DAMAGE_BY_RANK[19][1]} at rank 20, with ${MIASMA_CHAIN_AVERAGE_BY_RANK[0][0]}-${MIASMA_CHAIN_AVERAGE_BY_RANK[0][1]} to ${MIASMA_CHAIN_AVERAGE_BY_RANK[19][0]}-${MIASMA_CHAIN_AVERAGE_BY_RANK[19][1]} average magic damage a second in a ${MIASMA_RADIUS_YARDS}-yard miasma for ${MIASMA_SECONDS} seconds. Casting delay: ${MIASMA_CHAIN_CAST_DELAY_SECONDS} seconds. Miasma Bolt and Abyss add +10% damage a rank.`,
@@ -49034,6 +49492,8 @@ sourceEnemy?: Enemy;
   duration: number;
   color: string;
   seed: number;
+  miasmaChain?: boolean;
+  chainBranches?: Array<{ x: number; y: number }>;
   orbiting?: boolean;
   tickRemaining?: number;
   tickInterval?: number;
@@ -49377,6 +49837,15 @@ interface ChaosField {
   sigilAttackSpeedPercent?: number;
   sigilEnragePercent?: number;
   collapseDamage?: number;
+}
+interface RingOfFireFlame {
+  x: number;
+  y: number;
+  depth: number;
+  width: number;
+  height: number;
+  alpha: number;
+  frame: MissileOverlayFrame;
 }
 interface ChaosState {
   sigils?: Partial<Record<"lethargy" | "rancor", ChaosSigilState>>;
