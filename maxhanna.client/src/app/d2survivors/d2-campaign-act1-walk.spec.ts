@@ -628,7 +628,27 @@ describe("Act I can be walked, area to area", () => {
     expect(Array.from(context.getImageData(2, 0, 1, 1).data)).toEqual(colors[3]);
   });
 
-  it("clips Blood Moor ground to the far side of the Rogue Encampment bridge", async () => {
+  it("makes the map background transparent on the shared bridge edge", () => {
+    const coop = component as any;
+    const source = document.createElement("canvas");
+    source.width = 2;
+    source.height = 1;
+    const sourceContext = source.getContext("2d");
+    if (!sourceContext) throw new Error("Could not create source canvas");
+    const pixels = sourceContext.createImageData(2, 1);
+    pixels.data.set([21, 23, 29, 255, 80, 110, 40, 255]);
+    sourceContext.putImageData(pixels, 0, 0);
+    coop.campaignWorlds.set("a1-blood-moor", { ground: new Image() });
+
+    const overlay = coop.campaignGroundOverlaySource("a1-blood-moor", source, 2, 1);
+    const context = (overlay.source as HTMLCanvasElement).getContext("2d");
+    if (!context) throw new Error("Could not read overlay canvas");
+    expect(context.getImageData(0, 0, 1, 1).data[3]).toBe(0);
+    expect(context.getImageData(1, 0, 1, 1).data[3]).toBe(255);
+    coop.campaignWorlds.delete("a1-blood-moor");
+  });
+
+  it("joins Blood Moor ground to the Rogue Encampment bridge without false fence grids", async () => {
     const coop = component as any;
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
     const moor = D2_WORLDS_BY_AREA["Blood Moor"];
@@ -670,10 +690,31 @@ describe("Act I can be walked, area to area", () => {
     } as any;
     spyOn(coop, "campaignWorldGeometry").and.returnValue(geometry);
     spyOn(coop, "campaignGroundSource").and.returnValue({ source: {} as CanvasImageSource, width: 100, height: 100 });
+    spyOn(coop, "campaignGroundOverlaySource").and.returnValue({ source: {} as CanvasImageSource, width: 100, height: 100 });
     spyOn(coop, "drawCampaignWorldGroundPatch");
-    coop.drawCampaignWorldGround(context, new Image(), 1, moor.slug, false, true);
+    const seamRamps = spyOn(coop, "drawCampaignSeamRamps");
+    const seals = spyOn(coop, "drawCampaignWorldSeals");
+    coop.drawCampaignWorldGround(context, new Image(), 1, moor.slug, true, true);
+    expect(seamRamps).not.toHaveBeenCalled();
+    expect(seals).not.toHaveBeenCalled();
+    const plains = D2_WORLDS_BY_AREA["Cold Plains"];
+    coop.drawCampaignWorldGround(context, new Image(), 1, plains.slug, false);
+    expect(seamRamps).not.toHaveBeenCalled();
 
     const run = coop.campaignSeamCorridors.get(moor.slug).find((entry: any) => entry.bridge);
+    const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
+    const entryEdge = coop.campaignSeamEdgeImage(moorAssets.layout.walkable, {
+      x: -bridge.direction.x,
+      y: -bridge.direction.y,
+    });
+    const moorEdgeWorld = coop.campaignImagePointToWorldFor(moor, entryEdge.x, entryEdge.y);
+    const townBankWorld = coop.campaignImagePointToWorldFor(town, bridge.end.x, bridge.end.y);
+    expect(run.seam.x).withContext("the Moor edge meets the bridge landing").toBeCloseTo(entryEdge.x, 6);
+    expect(run.seam.y).withContext("the Moor edge meets the bridge landing").toBeCloseTo(entryEdge.y, 6);
+    expect(run.corridor.ax).withContext("the clearing starts at the shared edge").toBeCloseTo(entryEdge.x, 6);
+    expect(run.corridor.ay).withContext("the clearing starts at the shared edge").toBeCloseTo(entryEdge.y, 6);
+    expect(moorEdgeWorld?.x).toBeCloseTo(townBankWorld?.x ?? 0, 6);
+    expect(moorEdgeWorld?.y).toBeCloseTo(townBankWorld?.y ?? 0, 6);
     const length = Math.hypot(run.corridor.bx - run.corridor.ax, run.corridor.by - run.corridor.ay);
     const direction = {
       x: (run.corridor.bx - run.corridor.ax) / length,
@@ -695,14 +736,19 @@ describe("Act I can be walked, area to area", () => {
       x: run.seam.x + direction.x * 40,
       y: run.seam.y + direction.y * 40,
     };
-    const townSide = {
+    const bankOverlap = {
       x: run.seam.x - direction.x * 40,
       y: run.seam.y - direction.y * 40,
+    };
+    const beyondBank = {
+      x: run.seam.x - direction.x * 200,
+      y: run.seam.y - direction.y * 200,
     };
 
     expect(clips).toBe(2);
     expect(contains(downstream)).withContext("the Moor ground continues beyond the landing").toBeTrue();
-    expect(contains(townSide)).withContext("Moor ground does not cover the bridge").toBeFalse();
+    expect(contains(bankOverlap)).withContext("the dark bank gap is filled by Moor ground").toBeTrue();
+    expect(contains(beyondBank)).withContext("the ground overlap stays limited to the bank").toBeFalse();
     townAssets.collision.blocked = new Uint8Array(0);
     moorAssets.collision.blocked = new Uint8Array(0);
   }, 240000);

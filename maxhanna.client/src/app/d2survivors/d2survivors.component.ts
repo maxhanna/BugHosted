@@ -22,6 +22,7 @@ import { CoopCastShot, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn
 import { UserEventService } from "../../services/user-event.service";
 import { TextToSpeechService } from "../../services/text-to-speech.service";
 import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
+import { D2_WORLD_CHESTS } from "./d2-chests.generated";
 import {
   CampaignAreaLink, CAMPAIGN_BOSS_AREAS, campaignInteractLinks, campaignLinks, campaignMainNext, campaignWalkBack, campaignWalkOn,
 } from "./d2-campaign-traversal";
@@ -321,6 +322,8 @@ const CAMPAIGN_SEAM_CORRIDOR_INWARD = 1100;
 const CAMPAIGN_SEAM_CORRIDOR_OUTWARD = 140;
 /** How far the deck's landing keeps open into the area past the bridge. */
 const CAMPAIGN_BRIDGE_LANDING_RUN_OUT = 1300;
+/** Small ground-only overlap to cover the dark background at the bridge bank. */
+const CAMPAIGN_BRIDGE_GROUND_BLEED = 140;
 /** A monster notices the hero within a share of the floor, never the whole map. */
 const MONSTER_SIGHT_SHARE = 0.36;
 const MONSTER_SIGHT_MINIMUM = 140;
@@ -7814,15 +7817,6 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       ? { x: -bridge.direction.x, y: -bridge.direction.y }
       : { x: -direction.x, y: -direction.y };
     let entryImage = this.campaignSeamEdgeImage(targetWalkable, entryDirection);
-    if (bridge) {
-      // The moor's rim pixel is still its dark map background. Start the
-      // shared ground where the bank begins; the outward corridor spans back
-      // to the town bridge's rim.
-      entryImage = {
-        x: entryImage.x + bridge.direction.x * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
-        y: entryImage.y + bridge.direction.y * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
-      };
-    }
     // A walled map holds the ground behind its rim solid, so the bearing the
     // road runs in on can be rock all the way through: a landing cut there is
     // a wall to stand in, not a way in. The seam then comes in at the nearest
@@ -7874,8 +7868,8 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       const dirX = bridge.direction.x;
       const dirY = bridge.direction.y;
       this.campaignSetSeamCorridor(target.slug, pair, {
-        ax: entryImage.x - dirX * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
-        ay: entryImage.y - dirY * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
+        ax: entryImage.x,
+        ay: entryImage.y,
         bx: entryImage.x + dirX * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
         by: entryImage.y + dirY * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
         halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
@@ -8879,6 +8873,7 @@ private releaseCampaignWorldsExcept(slug?: string | readonly string[]): void {
   }
 private disposeCampaignWorldAssets(assets: CampaignWorldAssets): void {
     assets.groundCanvas = undefined;
+  assets.groundOverlayCanvas = undefined;
     this.releaseWorldImage(assets.ground);
     if (assets.walls) this.releaseWorldImage(assets.walls);
     assets.layout = undefined;
@@ -8954,6 +8949,40 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     context.imageSmoothingEnabled = false;
     context.drawImage(image, 0, 0, width, height);
     assets.groundCanvas = canvas;
+    assets.groundOverlayCanvas = undefined;
+    return { source: canvas, width, height };
+  }
+  private campaignGroundOverlaySource(
+    slug: string | undefined,
+    source: CanvasImageSource,
+    width: number,
+    height: number,
+  ): { source: CanvasImageSource; width: number; height: number } {
+    const assets = slug ? this.campaignWorlds.get(slug) : undefined;
+    if (!assets || width <= 0 || height <= 0) return { source, width, height };
+    const cached = assets.groundOverlayCanvas;
+    if (cached?.width === width && cached.height === height) {
+      return { source: cached, width, height };
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) return { source, width, height };
+    context.imageSmoothingEnabled = false;
+    context.drawImage(source, 0, 0, width, height);
+    const pixels = context.getImageData(0, 0, width, height);
+    const background = pixels.data.slice(0, 4);
+    for (let index = 0; index < pixels.data.length; index += 4) {
+      if (pixels.data[index + 3] === 0) continue;
+      if (pixels.data[index] === background[0]
+        && pixels.data[index + 1] === background[1]
+        && pixels.data[index + 2] === background[2]) {
+        pixels.data[index + 3] = 0;
+      }
+    }
+    context.putImageData(pixels, 0, 0);
+    assets.groundOverlayCanvas = canvas;
     return { source: canvas, width, height };
   }
   /**
@@ -9027,17 +9056,22 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
       this.clipCampaignWorldGroundPastBridge(ctx, geometry, slug);
     }
     const baked = this.campaignGroundSource(slug, image, geometry);
+    const bridgeRun = slug
+      ? this.campaignSeamCorridors.get(slug)?.find((entry) => entry.bridge && entry.seam)
+      : undefined;
+    const ground = clipToFloor && bridgeRun
+      ? this.campaignGroundOverlaySource(slug, baked.source, baked.width, baked.height)
+      : baked;
     this.drawCampaignWorldGroundPatch(
-      ctx, baked.source, baked.width, baked.height, geometry,
+      ctx, ground.source, ground.width, ground.height, geometry,
     );
     ctx.restore();
-    // The ramp's fences belong to the map's picture, not to its rim: they are
-    // painted with the ground whether or not this pass draws the rim ring.
-    if (slug) this.drawCampaignSeamRamps(ctx, geometry, slug);
+    if (rims && slug && slug !== "a1-blood-moor") this.drawCampaignSeamRamps(ctx, geometry, slug);
     if (!rims) return;
     const layout = slug ? this.campaignWorlds.get(slug)?.layout : undefined;
     if (layout?.seals?.length) {
-      this.drawCampaignWorldSeals(ctx, geometry, layout.seals, slug);
+      // Moor seals describe collision boundaries; outlining them creates a false fence grid.
+      if (slug !== "a1-blood-moor") this.drawCampaignWorldSeals(ctx, geometry, layout.seals, slug);
     } else if (layout?.walkable) {
       // The walk seam is the bridge itself: the deck runs on into the next
       // map's floor, so no rock lip is painted across its mouth.
@@ -9067,8 +9101,10 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     const alongY = dy / length;
     const acrossX = -alongY;
     const acrossY = alongX;
-    const reach = Math.hypot(geometry.width, geometry.height) / geometry.scale + 1;
-    const { x, y } = run.seam;
+    const reach = Math.hypot(geometry.width, geometry.height) / geometry.scale
+      + CAMPAIGN_BRIDGE_GROUND_BLEED + 1;
+    const x = run.seam.x - alongX * CAMPAIGN_BRIDGE_GROUND_BLEED;
+    const y = run.seam.y - alongY * CAMPAIGN_BRIDGE_GROUND_BLEED;
     const imagePoints = [
       { x: x - acrossX * reach, y: y - acrossY * reach },
       { x: x + acrossX * reach, y: y + acrossY * reach },
@@ -14807,7 +14843,9 @@ private groundPickupReach(): number {
     const spell = hand === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
     if (spell !== "Telekinesis") return false;
     const tapped = this.groundPickupAt(clientX, clientY);
-    if (!tapped || !this.groundPickupAlive(tapped.source)) return false;
+    if (!tapped || !this.groundPickupAlive(tapped.source)) {
+      return this.telekinesisCastAtWorld(hand, clientX, clientY);
+    }
     const source = tapped.source;
     // D2's spell lifts only what one hand can: a far sword, gem, rune or tome
     // stays where it lies, and a right-click at one fires no spell at all.
@@ -14831,6 +14869,79 @@ private groundPickupReach(): number {
     this.collectGroundDrop(source);
     this.draw();
     return true;
+  }
+  /**
+   * The world under the hand rather than loose loot: the spell pulls a chest's
+   * lid, steps the hero through a portal, or wakes a waypoint stone and opens
+   * its map. Each of those is the cast itself, so a refused cast does nothing.
+   */
+  private telekinesisCastAtWorld(hand: "basic" | "secondary", clientX: number, clientY: number): boolean {
+    const chest = this.chestAtClientPoint(clientX, clientY);
+    if (chest) {
+      if (!this.castTelekinesisAt(hand, chest.x, chest.y)) return false;
+      this.telekinesisOpenChest(chest);
+      this.draw();
+      return true;
+    }
+    const portal = this.portalAtClientPoint(clientX, clientY);
+    if (portal) {
+      // At arm's length the plain click already takes the hero through.
+      if (this.portalWithinReach(portal.x, portal.y)) return false;
+      if (!this.castTelekinesisAt(hand, portal.x, portal.y)) return false;
+      this.enterPortal(portal.tone, portal.owner);
+      return true;
+    }
+    const world = this.arenaWorldPointAt(clientX, clientY);
+    if (!world || !this.waypointAtPoint(world)) return false;
+    const stone = this.currentWaypointPoint();
+    if (!stone) return false;
+    // Beside the stone the ordinary click walks up and opens it.
+    if (Math.hypot(stone.x - this.playerX, stone.y - this.playerY) <= WAYPOINT_INTERACT_REACH) return false;
+    if (!this.castTelekinesisAt(hand, stone.x, stone.y)) return false;
+    this.interactWithWaypoint();
+    return true;
+  }
+  /** Face the spot and pay the cast that reaches it. */
+  private castTelekinesisAt(hand: "basic" | "secondary", x: number, y: number): boolean {
+    const dx = x - this.playerX;
+    const dy = y - this.playerY;
+    const distance = Math.hypot(dx, dy) || 1;
+    this.playerFacingX = dx / distance;
+    this.playerFacingY = dy / distance;
+    this.clearClickMoveCommands();
+    this.isPlayerMoving = false;
+    return this.tryAttackSlotSpell(hand, undefined, { x, y });
+  }
+  /** The spell's own hand on a chest: a locked lid spends a Key from the pack. */
+  private telekinesisOpenChest(chest: Chest): void {
+    if (chest.open) return;
+    if (chest.locked) {
+      if (!this.spendChestKey()) {
+        this.hintLockedChest(chest);
+        return;
+      }
+      chest.locked = false;
+      this.floatingTexts.push({ x: chest.x, y: chest.y - 30, text: "THE KEY TURNS", color: "#ffd27a", life: 1.4 });
+    }
+    this.openChest(chest);
+  }
+  /** The chest under a pointer, if the cursor is on its lid. */
+  private chestAtClientPoint(clientX: number, clientY: number): Chest | null {
+    const pointer = this.arenaCanvasPointer(clientX, clientY);
+    if (!pointer) return null;
+    const size = D2_LOOT_ART_SIZE[CHEST_FRAME_KEYS[0]];
+    const width = size.width * this.worldZoom;
+    const height = size.height * this.worldZoom;
+    const pad = 10 * (this.projectionDpr || 1);
+    for (const chest of this.chests) {
+      if (chest.open) continue;
+      const ground = this.projectArenaPoint(chest.x, chest.y);
+      if (pointer.x >= ground.x - width / 2 - pad && pointer.x <= ground.x + width / 2 + pad
+        && pointer.y >= ground.y - height - pad && pointer.y <= ground.y + pad) {
+        return chest;
+      }
+    }
+    return null;
   }
 private approachGroundDrop(source: GroundDropSource): void {
     if (!this.groundPickupAlive(source)) return;
@@ -15093,11 +15204,13 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     this.settlePlayerOnCampaignWorld();
     this.actTime = 0;
     this.announceZoneEntry();
-    this.floatingTexts.push({
-      x: this.playerX, y: this.playerY - 48,
-      text: mine ? "THE PORTAL CLOSES BEHIND YOU" : `YOU STEP THROUGH ${ownerName.toUpperCase()}'S PORTAL`,
-      color: "#8fd0ff", life: 2.6,
-    });
+    if (!mine) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: `YOU STEP THROUGH ${ownerName.toUpperCase()}'S PORTAL`,
+        color: "#8fd0ff", life: 2.6,
+      });
+    }
     this.persistRunProgress(true);
     this.draw();
   }
@@ -15344,13 +15457,6 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
       });
       return;
     }
-    if (taken === "tome-full" || taken === "no-tome") {
-      this.floatingTexts.push({
-        x: this.playerX, y: this.playerY - 48,
-        text: taken === "tome-full" ? "TOME FULL · SCROLL IN PACK" : "SCROLL OF TOWN PORTAL · IN PACK",
-        color: "#8fd0ff", life: 2.2,
-      });
-    }
     this.townPortalScrolls = this.townPortalScrolls.filter((entry) => entry !== drop);
     if (this.clickLootTarget?.source === drop) this.clickLootTarget = null;
     this.draw();
@@ -15377,11 +15483,6 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     const held = this.townPortalTomeScrolls(tome);
     if (held >= TOWN_PORTAL_TOME_CAP) return "full";
     tome.tomeScrolls = held + 1;
-    this.floatingTexts.push({
-      x: this.playerX, y: this.playerY - 48,
-      text: `SCROLL OF TOWN PORTAL · TOME ${tome.tomeScrolls}/${TOWN_PORTAL_TOME_CAP}`,
-      color: "#8fd0ff", life: 2.2,
-    });
     return "stored";
   }
   private collectGroundGold(drop: GoldDrop): void {
@@ -15435,7 +15536,6 @@ private applySharedGold(amount: number): void {
     }
     drop.collected = true;
     if (!this.coopIsHost && this.coopZone && drop.coopId) this.coopService.lootTaken(this.coopZone, drop.coopId);
-    this.floatingTexts.push({ x: drop.x, y: drop.y - 18, text: `${drop.kind.toUpperCase()} POTION`, color: this.potionColor(drop.kind), life: 2 });
     this.persistRunProgress(true);
   }
   private collectGroundItem(drop: ItemDrop): void {
@@ -15464,13 +15564,6 @@ private applySharedGold(amount: number): void {
     if (potion && this.fillBeltPotion(potion)) {
       drop.life = 0;
       if (!this.coopIsHost && this.coopZone) this.coopService.lootTaken(this.coopZone, drop.item.id);
-      this.floatingTexts.push({
-        x: drop.x,
-        y: drop.y - 24,
-        text: this.itemDisplayName(drop.item),
-        color: drop.item.identified === false ? "#ded8cb" : drop.item.rarity === "unique" ? "#f0cf70" : drop.item.rarity === "set" ? "#6fe08a" : drop.item.rarity === "rare" ? "#ffd27a" : drop.item.rarity === "magic" ? "#78bbff" : "#ded8cb",
-        life: 2.6,
-      });
       this.persistRunProgress(true);
       return;
     }
@@ -15486,13 +15579,6 @@ private applySharedGold(amount: number): void {
     }
     drop.life = 0;
     if (!this.coopIsHost && this.coopZone) this.coopService.lootTaken(this.coopZone, drop.item.id);
-    this.floatingTexts.push({
-      x: drop.x,
-      y: drop.y - 24,
-      text: drop.item.name,
-      color: drop.item.rarity === "unique" ? "#f0cf70" : drop.item.rarity === "set" ? "#6fe08a" : drop.item.rarity === "rare" ? "#ffd27a" : drop.item.rarity === "magic" ? "#78bbff" : "#ded8cb",
-      life: 2.6,
-    });
     this.persistRunProgress(true);
   }
 private portalArtBox(
@@ -15616,15 +15702,26 @@ private portalArtBox(
     };
   }
 private clickedPortalPoint(event: PointerEvent): PortalHit | null {
+    return this.portalAtClientPoint(event.clientX, event.clientY);
+  }
+  /** Where a pointer stands in the arena canvas's own pixels. */
+  private arenaCanvasPointer(clientX: number, clientY: number): { x: number; y: number } | null {
     const canvas = this.arenaRef?.nativeElement;
     const rect = canvas?.getBoundingClientRect?.();
     if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return null;
-    const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
-    const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
+    return {
+      x: (clientX - rect.left) * canvas.width / rect.width,
+      y: (clientY - rect.top) * canvas.height / rect.height,
+    };
+  }
+  /** The portal frame under a pointer, as a click on it would take it. */
+  private portalAtClientPoint(clientX: number, clientY: number): PortalHit | null {
+    const pointer = this.arenaCanvasPointer(clientX, clientY);
+    if (!pointer) return null;
     for (const portal of this.portalHits()) {
       const box = this.portalArtBox(portal.x, portal.y, portal.art);
-      if (pointerX >= box.left && pointerX <= box.left + box.width
-        && pointerY >= box.top && pointerY <= box.top + box.height) {
+      if (pointer.x >= box.left && pointer.x <= box.left + box.width
+        && pointer.y >= box.top && pointer.y <= box.top + box.height) {
         return portal;
       }
     }
@@ -15697,10 +15794,6 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     this.lastAttackedTarget = null;
     this.lastAttacker = null;
     this.announceZoneEntry();
-    this.floatingTexts.push({
-      x: this.playerX, y: this.playerY - 48,
-      text: "YOUR PORTAL STANDS BESIDE YOU", color: "#8fd0ff", life: 2.6,
-    });
     this.persistRunProgress(true);
     this.draw();
   }
@@ -16059,11 +16152,6 @@ private endHeldBasicOrder(): void {
     if (held >= IDENTIFY_TOME_CAP) return "full";
     tome.tomeScrolls = held + 1;
     this.rebuildInventoryGrid();
-    this.floatingTexts.push({
-      x: this.playerX, y: this.playerY - 48,
-      text: `SCROLL OF IDENTIFY · TOME ${tome.tomeScrolls}/${IDENTIFY_TOME_CAP}`,
-      color: "#ffd27a", life: 2.2,
-    });
     return "stored";
   }
   /** How many scrolls the tome still holds, never past its twenty. */
@@ -41101,6 +41189,26 @@ private resetAreaGarrison(): void {
       if (chest.seamArea === slug) spots.push({ x: chest.x, y: chest.y });
     }
     let crates = spots.length;
+    // The ground ahead carries the crates baked onto it, so what the hero sees
+    // across a seam is the same furniture he finds once he walks onto it.
+    for (const baked of D2_WORLD_CHESTS[slug] ?? []) {
+      if (crates >= AREA_CHEST_MAX) break;
+      const world = this.campaignImagePointToWorldFor(target, baked.x, baked.y);
+      if (!world) continue;
+      const arena = this.worldToArenaPoint(world.x, world.y);
+      if (spots.some((spot) => Math.hypot(spot.x - arena.x, spot.y - arena.y) < 48)) continue;
+      spots.push(arena);
+      this.chests.push({
+        x: arena.x,
+        y: arena.y,
+        bob: 0,
+        open: false,
+        life: 0,
+        ...(baked.locked ? { locked: true } : {}),
+        seamArea: slug,
+      });
+      crates += 1;
+    }
     while (crates < AREA_CHEST_MIN) {
       const spot = this.seamContentSpot(target, walkable, placed, context, spots);
       if (!spot) break;
@@ -41582,8 +41690,31 @@ private stopHeroVoice(): void {
     if (this.chests.length) return;
     this.scatterAreaChests();
   }
-  /** Scatters this area's own chests over its floor, some of them locked. */
+  /**
+   * Lays this area's own chests, some of them locked. Every map's crates are
+   * baked onto its own floor, so they stand by the scenery that lines it instead
+   * of ringing the hero at the spot he walked in on.
+   */
   private scatterAreaChests(): void {
+    const entry = this.currentWorldEntry();
+    const baked = entry ? D2_WORLD_CHESTS[entry.slug] : undefined;
+    if (entry && baked?.length) {
+      for (const spot of baked) {
+        const world = this.campaignImagePointToWorldFor(entry, spot.x, spot.y);
+        if (!world) continue;
+        const arena = this.worldToArenaPoint(world.x, world.y);
+        this.chests.push({
+          x: arena.x,
+          y: arena.y,
+          bob: 0,
+          open: false,
+          life: 0,
+          ...(spot.locked ? { locked: true } : {}),
+        });
+      }
+      if (this.chests.length) return;
+    }
+    // A floor with no map of its own still gets a scatter to stand on.
     const count = AREA_CHEST_MIN + Math.floor(Math.random() * (AREA_CHEST_MAX - AREA_CHEST_MIN + 1));
     const spots: Array<{ x: number; y: number }> = [];
     for (let index = 0; index < count; index += 1) {
@@ -47781,9 +47912,6 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
   private potionName(kind: BeltPotionKind): string {
     return kind === "health" ? "Health Potion" : kind === "mana" ? "Mana Potion" : "Rejuvenation Potion";
   }
-  private potionColor(kind: BeltPotionKind): string {
-    return kind === "health" ? "#ff7171" : kind === "mana" ? "#78bbff" : "#d68cff";
-  }
   drawPotionDrop(ctx: CanvasRenderingContext2D, drop: PotionDrop): void {
     const ground = this.projectArenaPoint(drop.x, drop.y);
     const scale = this.worldZoom;
@@ -49915,6 +50043,7 @@ interface CampaignWorldAssets {
   ground: HTMLImageElement;
   /** The ground picture, already scaled to the size it is drawn at. */
   groundCanvas?: HTMLCanvasElement;
+  groundOverlayCanvas?: HTMLCanvasElement;
   walls?: HTMLImageElement;
   layout?: TristramWallLayout;
   collision?: { width: number; height: number; blocked: Uint8Array; blocksSight?: boolean };

@@ -14,6 +14,7 @@ import {
 import { D2_ITEM_ART, D2_SET_ITEMS, D2_UNIQUE_ITEMS } from "./d2-item-assets.generated";
 import { d2BaseRequirements } from "./d2-base-requirements.generated";
 import { D2_WORLDS_BY_AREA } from "./d2-worlds.generated";
+import { D2_WORLD_CHESTS } from "./d2-chests.generated";
 import {
   CAMPAIGN_STREAM_CONTENT_DISTANCE, CAMPAIGN_STREAM_UNLOAD_DISTANCE, campaignAreaStreamAction,
 } from "./campaign-area-streaming";
@@ -2184,6 +2185,139 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeTrue();
     expect(cast).not.toHaveBeenCalled();
     expect(take).not.toHaveBeenCalled();
+  });
+
+  it("opens a chest from afar when Telekinesis is laid on its lid", () => {
+    spyOn(component as any, "persistRunProgress");
+    spyOn(component as any, "draw");
+    const coop = component as any;
+    component.runActive = true;
+    component.selectedClass = "sorceress";
+    component.playerX = 200;
+    component.playerY = 200;
+    component.secondaryAttackSpell = "Telekinesis";
+    const chest = { x: 900, y: 200, bob: 0, open: false, life: 0 } as any;
+    component.chests = [chest];
+    spyOn(coop, "groundPickupAt").and.returnValue(null);
+    spyOn(coop, "chestAtClientPoint").and.returnValue(chest);
+    const cast = spyOn(coop, "tryAttackSlotSpell").and.returnValue(true);
+    const open = spyOn(coop, "openChest");
+
+    expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeTrue();
+
+    expect(cast).toHaveBeenCalledWith("secondary", undefined, { x: chest.x, y: chest.y });
+    expect(open).toHaveBeenCalledWith(chest);
+
+    // A refused cast (recharging, no mana) leaves the lid shut.
+    cast.and.returnValue(false);
+    open.calls.reset();
+    expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeFalse();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("turns a locked chest's key with Telekinesis, and refuses without one", () => {
+    spyOn(component as any, "persistRunProgress");
+    spyOn(component as any, "draw");
+    const coop = component as any;
+    component.runActive = true;
+    component.selectedClass = "sorceress";
+    component.playerX = 200;
+    component.playerY = 200;
+    component.secondaryAttackSpell = "Telekinesis";
+    component.inventory = new Array(component.inventoryColumns * component.inventoryRows).fill(null);
+    component.inventory[3] = coop.createUtilityItem("key");
+    const chest = { x: 900, y: 200, bob: 0, open: false, life: 0, locked: true } as any;
+    component.chests = [chest];
+    spyOn(coop, "groundPickupAt").and.returnValue(null);
+    spyOn(coop, "chestAtClientPoint").and.returnValue(chest);
+    spyOn(coop, "tryAttackSlotSpell").and.returnValue(true);
+    const open = spyOn(coop, "openChest");
+
+    expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeTrue();
+
+    // The key in the pack is what turns the lock, as it would in a kick.
+    expect(chest.locked).toBeFalse();
+    expect(component.inventory[3]).toBeNull();
+    expect(open).toHaveBeenCalledWith(chest);
+
+    // With no key the lid stays bound and the hero is told why.
+    const bound = { x: 900, y: 200, bob: 0, open: false, life: 0, locked: true } as any;
+    component.chests = [bound];
+    (coop.chestAtClientPoint as jasmine.Spy).and.returnValue(bound);
+    open.calls.reset();
+    component.floatingTexts = [];
+
+    expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeTrue();
+
+    expect(bound.locked).toBeTrue();
+    expect(open).not.toHaveBeenCalled();
+    expect(component.floatingTexts.some((entry: any) => entry.text === "LOCKED — IT WANTS A KEY")).toBeTrue();
+  });
+
+  it("steps the sorceress through a town portal Telekinesis is cast on", () => {
+    spyOn(component as any, "draw");
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    component.selectedClass = "sorceress";
+    component.playerX = 200;
+    component.playerY = 200;
+    component.secondaryAttackSpell = "Telekinesis";
+    component.chests = [];
+    spyOn(coop, "groundPickupAt").and.returnValue(null);
+    spyOn(coop, "chestAtClientPoint").and.returnValue(null);
+    const portal = { x: 900, y: 200, tone: "town", owner: "god", name: "God - Blood Moor Portal", art: {} } as any;
+    spyOn(coop, "portalAtClientPoint").and.returnValue(portal);
+    const near = spyOn(coop, "portalWithinReach").and.returnValue(false);
+    const cast = spyOn(coop, "tryAttackSlotSpell").and.returnValue(true);
+    const enter = spyOn(coop, "enterPortal");
+
+    expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeTrue();
+
+    expect(cast).toHaveBeenCalledWith("secondary", undefined, { x: portal.x, y: portal.y });
+    expect(enter).toHaveBeenCalledWith("town", "god");
+
+    // At arm's length the plain click already takes the hero through, so the
+    // spell is left out of it.
+    near.and.returnValue(true);
+    cast.calls.reset();
+    enter.calls.reset();
+    expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeFalse();
+    expect(cast).not.toHaveBeenCalled();
+    expect(enter).not.toHaveBeenCalled();
+  });
+
+  it("lights and opens a waypoint Telekinesis is cast on", () => {
+    spyOn(component as any, "persistRunProgress");
+    spyOn(component as any, "draw");
+    spyOn(component as any, "playWaypointIgniteSound");
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    component.selectedClass = "sorceress";
+    component.playerX = 200;
+    component.playerY = 200;
+    component.secondaryAttackSpell = "Telekinesis";
+    component.chests = [];
+    component.discoveredWaypoints = [];
+    component.waypointPanelOpen = false;
+    spyOn(coop, "groundPickupAt").and.returnValue(null);
+    spyOn(coop, "chestAtClientPoint").and.returnValue(null);
+    spyOn(coop, "portalAtClientPoint").and.returnValue(null);
+    spyOn(coop, "arenaWorldPointAt").and.returnValue({ x: 900, y: 200 });
+    spyOn(coop, "waypointAtPoint").and.returnValue(true);
+    spyOn(coop, "currentWaypointPoint").and.returnValue({ x: 900, y: 200 });
+    const cast = spyOn(coop, "tryAttackSlotSpell").and.returnValue(true);
+
+    expect(coop.telekinesisGroundPickup("secondary", 300, 300)).toBeTrue();
+
+    expect(cast).toHaveBeenCalledWith("secondary", undefined, { x: 900, y: 200 });
+    // The stone is lit and its map opens, exactly as a click beside it does.
+    expect(component.discoveredWaypoints).toContain(component.currentArea.name);
+    expect(component.waypointPanelAct).toBe(component.currentAct);
+    expect(component.waypointPanelOpen).toBeTrue();
   });
 
   it("leaves a pile alone until it has landed and the hero is close", () => {
@@ -15786,7 +15920,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.hoveredGroundPickup = { text: "Mana Potion", x: 10, y: 10, height: 28, radius: 28, source: component.potionDrops[0] };
     component.grabHoveredGroundPickup();
     expect(component.beltSlots[0].kind).toBe("mana");
-    expect(component.floatingTexts.some((text) => text.text === "MANA POTION")).toBeTrue();
+    expect(component.floatingTexts).withContext("a pickup says nothing").toHaveSize(0);
   });
 
   it("swaps a barbarian's two worn weapons by dragging one hand onto the other", () => {
@@ -21636,7 +21770,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.inventoryStatus).toContain("no scrolls");
   });
 
-  it("scatters chests over an area's floor, once per visit", () => {
+  it("lays an area's chests on the stands baked into its own map", () => {
     component.runActive = true;
     // The crates belong to the wilds, so this is a field and not the town.
     component.currentAct = 1;
@@ -21645,21 +21779,27 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerY = 250;
     component.chests = [];
     (component as any).chestAreaKey = "";
-    (component as any).spawnChests(16);
+    const coop = component as any;
+    const baked = D2_WORLD_CHESTS["a1-blood-moor"];
+    expect(baked.length).withContext("the moor has a baked set").toBeGreaterThan(0);
+    // The map's own pixels, standing in the arena where its floor is drawn.
+    spyOn(coop, "campaignImagePointToWorldFor").and.callFake((_entry: any, x: number, y: number) => ({ x, y }));
+    spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
 
-    expect(component.chests.length).toBeGreaterThanOrEqual(1);
-    expect(component.chests.length).toBeLessThanOrEqual(6);
-    for (const chest of component.chests) {
-      expect(chest.open).toBeFalse();
-      expect(chest.x).toBeGreaterThanOrEqual(24);
-      expect(chest.x).toBeLessThanOrEqual(component.arenaW - 24);
-      expect(Math.hypot(chest.x - 250, chest.y - 250)).withContext("off the hero's landing").toBeGreaterThanOrEqual(200);
-    }
+    coop.spawnChests(16);
+
+    // Every crate stands where the map bakes it, not in a ring around the hero.
+    expect(component.chests.map((chest: any) => ({ x: chest.x, y: chest.y })))
+      .toEqual(baked.map((spot) => ({ x: spot.x, y: spot.y })));
+    expect(component.chests.filter((chest: any) => chest.locked).length)
+      .withContext("the same lids are locked on every visit")
+      .toBe(baked.filter((spot) => spot.locked).length);
+    for (const chest of component.chests) expect(chest.open).toBeFalse();
 
     // The frame loop repeats, but an area is furnished once.
     const placed = component.chests.length;
-    (component as any).spawnChests(16);
-    (component as any).spawnChests(16);
+    coop.spawnChests(16);
+    coop.spawnChests(16);
     expect(component.chests.length).toBe(placed);
   });
 
@@ -31741,7 +31881,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.enterPortal("town");
     expect(coop.travelToWaypoint).not.toHaveBeenCalled();
     expect(component.currentAreaIndex).toBe(0);
-    expect(component.floatingTexts.some((entry: any) => entry.text === "YOUR PORTAL STANDS BESIDE YOU")).toBeTrue();
     expect(coop.townPortalOpen).toBeFalse();
   });
 
@@ -32130,7 +32269,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.ownTownPortalFieldPoint()).toBeNull();
     expect(coop.portalHits().filter((entry: any) => entry.tone === "town")).toHaveSize(0);
     expect(component.townPortalTomeScrolls(tome)).toBe(1);
-    expect(component.floatingTexts.some((entry: any) => entry.text === "THE PORTAL CLOSES BEHIND YOU")).toBeTrue();
   });
 
   it("steps out of the field portal on its own pad slot, not at the waypoint", () => {
@@ -32905,7 +33043,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const loose = coop.inventory.find((item: any) => item && item !== tome && item.name === "Scroll of Town Portal");
     expect(loose).toBeDefined();
     expect(component.itemTypeLabel(loose)).toBe("Scroll");
-    expect(component.floatingTexts.some((entry: any) => entry.text === "TOME FULL · SCROLL IN PACK")).toBeTrue();
+    expect(component.floatingTexts.some((entry: any) => entry.text === "TOME FULL · SCROLL IN PACK")).toBeFalse();
   });
 
   it("tears a scroll out of the tome to open the blue town portal", () => {
@@ -32932,7 +33070,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).enterPortal("town");
     expect((component as any).travelToWaypoint).not.toHaveBeenCalled();
     expect(component.currentAreaIndex).toBe(0);
-    expect(component.floatingTexts.some((entry: any) => entry.text === "YOUR PORTAL STANDS BESIDE YOU")).toBeTrue();
   });
 
   it("keeps the scrolls when the tome is used inside town and when it is empty", () => {
