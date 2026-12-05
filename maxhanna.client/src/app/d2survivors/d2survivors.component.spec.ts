@@ -156,6 +156,30 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).missileOverlayId("Psychic Hammer")).toBe("d2-mindblast");
   });
 
+  it("keeps the transferred sorceress head on the head's own atlas", () => {
+    const coop = component as any;
+    const definition = {
+      body: "assets/d2survivors/models/sorceress/textures/sorceress_body_albedo.png",
+      head: "assets/d2survivors/models/sorceress/textures/sorceress_head_albedo.png",
+      hair: "assets/d2survivors/models/sorceress/textures/sorceress_hair_alb.png",
+      armor: "assets/d2survivors/models/sorceress/textures/sorceress_lightarmor_albedo.png",
+    };
+    // The head is the second shape of the body's mesh: named for the body, it
+    // used to take the body sheet, whose uvs hold no face at all.
+    expect(coop.getTextureForMesh("bodyCropped1_transferredShape_1", "sorceress", definition))
+      .toBe(definition.head);
+    // The paladin and druid head their bodies the same way.
+    expect(coop.getTextureForMesh("body2Shape_1", "paladin", definition)).toBe(definition.head);
+    expect(coop.getTextureForMesh("body_meshShape_1", "druid", definition)).toBe(definition.head);
+    // The first shape really is the body, and keeps the body's sheet.
+    expect(coop.getTextureForMesh("bodyCropped1_transferredShape_0", "sorceress", definition))
+      .toBe(definition.body);
+    expect(coop.getTextureForMesh("body2Shape_0", "paladin", definition)).toBe(definition.body);
+    // Brows are face geometry, so they follow the face too.
+    expect(coop.getTextureForMesh("browsShape_0", "sorceress", definition))
+      .toBe(definition.head);
+  });
+
   it("uses the matching missile cel for Meteor, Poison Nova, and claw skills", () => {
     expect((component as any).missileOverlayId("Meteor")).toBe("d2-meteortail");
     expect((component as any).missileOverlayId("Poison Nova")).toBe("d2-poisonnova");
@@ -2808,6 +2832,72 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.forceMoveBuffer).toBeNull();
   });
 
+  it("walks the bound spell keys with the mouse wheel", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 100;
+    component.playerY = 100;
+    const coop = component as any;
+    coop.attackSlotKeyBinds = { 1: "Fire Bolt", 3: "Ice Bolt" };
+    coop.attackSlotKeyHands = { 1: "secondary", 3: "secondary" };
+    spyOn(coop, "persistRunProgress");
+    const wheel = (deltaY: number): any => {
+      const event = {
+        deltaY,
+        target: null,
+        preventDefault: jasmine.createSpy("preventDefault"),
+      } as any;
+      component.onSpellWheel(event);
+      return event;
+    };
+
+    // Down the bar: the first notch takes the first bound key, the next skips
+    // F2 (nothing bound there) and the one after wraps past F8 to the start.
+    wheel(120);
+    expect(component.secondaryAttackSpell).toBe("Fire Bolt");
+    // The notch belongs to the spell bar, not to the page.
+    expect(wheel(120).preventDefault).toHaveBeenCalled();
+    expect(component.secondaryAttackSpell).toBe("Ice Bolt");
+    wheel(120);
+    expect(component.secondaryAttackSpell).toBe("Fire Bolt");
+    // Up the bar walks back the other way.
+    wheel(-120);
+    expect(component.secondaryAttackSpell).toBe("Ice Bolt");
+    // A dialog owns the wheel while it is open.
+    component.skillTreeOpen = true;
+    wheel(120);
+    expect(component.secondaryAttackSpell).toBe("Ice Bolt");
+    component.skillTreeOpen = false;
+  });
+
+  it("speaks a healer's gossip in her own voice, and stops with the dialog", () => {
+    const coop = component as any;
+    coop.currentAct = 1;
+    coop.currentArea = { name: "Rogue Encampment", safe: true, level: 5 };
+    const speech = coop.textToSpeech;
+    const speak = spyOn(speech, "speakMessage");
+    const stop = spyOn(speech, "stopSpeaking");
+
+    component.hearHealerGossip();
+
+    // The line is on screen and said aloud, in Akara's own pitch.
+    expect(component.healerSpeech).toContain("Akara");
+    expect(speak).toHaveBeenCalledTimes(1);
+    const [line, options] = speak.calls.mostRecent().args as [string, any];
+    expect(line.length).toBeGreaterThan(0);
+    expect(options.speaker).toBe("akara");
+    expect(options.pitch).toBe(0.96);
+    expect(options.rate).toBe(1.02);
+
+    // Closing the dialog takes her voice away with it.
+    component.healerDialogOpen = true;
+    component.closeHealerDialog();
+    expect(component.healerDialogOpen).toBeFalse();
+    expect(stop).toHaveBeenCalled();
+    window.clearTimeout(coop.healerSpeechTimer);
+    coop.healerSpeechTimer = null;
+  });
+
   it("sends this hero's summons with their presence", () => {
     const coop = component as any;
     // The window sits at the centre of the map, so a zone point is a local
@@ -4936,6 +5026,93 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignSeamCorridors.delete("a1-cold-plains");
     coop.campaignSeamGates.delete("a1-blood-moor");
     coop.campaignSeamGates.delete("a1-cold-plains");
+  });
+
+  it("lays a trail seam on the rim itself, with the far floor running on ahead", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor
+    const walk = { x: 160, y: 160, halfWidth: 160, halfHeight: 160 };
+    const clear = new Uint8Array(320 * 320);
+    const layout = { walkable: walk, spawn: { x: 160, y: 160 }, instances: [], seals: [] };
+    coop.campaignWorlds.set("a1-blood-moor", {
+      ground: new Image(), collision: { width: 320, height: 320, blocked: clear }, layout,
+    });
+    coop.campaignWorlds.set("a1-cold-plains", {
+      ground: new Image(), collision: { width: 320, height: 320, blocked: clear }, layout,
+    });
+    spyOn(coop, "draw");
+
+    coop.placeCampaignSeams();
+
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const cold = D2_WORLDS_BY_AREA["Cold Plains"];
+    const pair = "a1-blood-moor>a1-cold-plains";
+    const mouth = coop.campaignSeamGates.get("a1-blood-moor").mouth;
+    // The way out is the rim mouth itself, not the deepest ground inside the
+    // map: a lane is cut there, so the ramp the hero walks is the rim's own.
+    const share = Math.abs(mouth.x - walk.x) / walk.halfWidth
+      + Math.abs(mouth.y - walk.y) / walk.halfHeight;
+    expect(share).withContext("the way out stands on the moor's rim").toBeCloseTo(1, 2);
+    const run = (coop.campaignSeamCorridors.get("a1-blood-moor") ?? [])
+      .find((entry: any) => entry.pair === pair).corridor;
+    const inward = { x: walk.x - mouth.x, y: walk.y - mouth.y };
+    const length = Math.hypot(inward.x, inward.y);
+    expect(coop.campaignInsideSeamCorridor(run, mouth.x + inward.x / length * 600, mouth.y + inward.y / length * 600))
+      .withContext("the ramp reaches back into the moor").toBeTrue();
+    expect(coop.campaignInsideSeamCorridor(run, mouth.x - inward.x / length * 100, mouth.y - inward.y / length * 100))
+      .withContext("the ramp runs on past the rim").toBeTrue();
+    // The Cold Plains' own floor runs on ahead of the join: its middle is
+    // beyond the seam, and the ground behind the seam is not covered by it.
+    const seamWorld = coop.campaignImagePointToWorldFor(moor, mouth.x, mouth.y);
+    const moorCentre = coop.campaignImagePointToWorldFor(moor, walk.x, walk.y);
+    const coldCentre = coop.campaignImagePointToWorldFor(cold, walk.x, walk.y);
+    const outward = { x: seamWorld.x - moorCentre.x, y: seamWorld.y - moorCentre.y };
+    expect((coldCentre.x - seamWorld.x) * outward.x + (coldCentre.y - seamWorld.y) * outward.y)
+      .withContext("the far map is laid on the far side of the join").toBeGreaterThan(0);
+    const shift = coop.campaignWorldOffset("a1-cold-plains");
+    const framed = coop.campaignWorldPointToImageFor(cold, moorCentre.x - shift.x, moorCentre.y - shift.y);
+    expect(Math.abs(framed.x - walk.x) / walk.halfWidth + Math.abs(framed.y - walk.y) / walk.halfHeight)
+      .withContext("the far map never covers the map behind it").toBeGreaterThan(1);
+    coop.campaignWorldOffsets.delete("a1-cold-plains");
+    coop.campaignSeamCorridors.delete("a1-blood-moor");
+    coop.campaignSeamCorridors.delete("a1-cold-plains");
+    coop.campaignSeamGates.delete("a1-blood-moor");
+    coop.campaignSeamGates.delete("a1-cold-plains");
+  });
+
+  it("takes the walk leg whose ramp stands nearest the hero", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor
+    component.runActive = true;
+    // Two ramps on the moor, one for each way off it, at opposite rims.
+    coop.campaignSeamCorridors.set("a1-blood-moor", [
+      {
+        pair: "a1-blood-moor>a1-rogue-encampment",
+        corridor: { ax: 2000, ay: 1500, bx: 2200, by: 1300, halfWidth: 120 },
+        bridge: true,
+      },
+      {
+        pair: "a1-blood-moor>a1-cold-plains",
+        corridor: { ax: 6000, ay: 3300, bx: 6500, by: 3700, halfWidth: 120 },
+      },
+    ]);
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 0, y: 0 });
+    const image = spyOn(coop, "campaignWorldPointToImage");
+
+    // Off the Cold Plains ramp, on the moor's east side.
+    image.and.returnValue({ x: 6250, y: 3600 });
+    expect(coop.campaignSeamLegNearRamp()?.to).toBe("Cold Plains");
+    // Beside the town's bridge ramp, on the moor's west side: the same step
+    // direction, a different join.
+    image.and.returnValue({ x: 2100, y: 1450 });
+    expect(coop.campaignSeamLegNearRamp()?.to).toBe("Rogue Encampment");
+    // Out on open ground, where no ramp names a leg.
+    image.and.returnValue({ x: 4200, y: 2400 });
+    expect(coop.campaignSeamLegNearRamp()).toBeUndefined();
+    coop.campaignSeamCorridors.delete("a1-blood-moor");
   });
 
   it("loads the Cold Plains once the hero nears the moor's way on", () => {

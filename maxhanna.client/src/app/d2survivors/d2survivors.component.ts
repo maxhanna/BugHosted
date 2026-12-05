@@ -20,6 +20,7 @@ import { D2LeaderboardEntry, D2LobbyMessage, D2SurvivorsService } from "../../se
 import { User } from "../../services/datacontracts/user/user";
 import { CoopCastShot, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
 import { UserEventService } from "../../services/user-event.service";
+import { TextToSpeechService } from "../../services/text-to-speech.service";
 import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
 import {
   CampaignAreaLink, CAMPAIGN_BOSS_AREAS, campaignInteractLinks, campaignLinks, campaignMainNext, campaignWalkBack, campaignWalkOn,
@@ -619,7 +620,12 @@ const NOVA_COLOR = "#b9e6ff";
 const NOVA_RING_VISIBLE_EDGE = 0.895;
 const FROST_NOVA_VISIBLE_EDGE = 0.97;
 const POISON_NOVA_RADIUS = 230;
-const POISON_NOVA_RAY_COUNT = 32;
+const POISON_NOVA_RAY_COUNT = 40;
+// A tooth is a third of the ring long and about two fifths as wide: the cel is
+// drawn whole, so its bright head is the tooth's point and its thin trail is
+// the tail that reaches back toward the caster.
+const POISON_NOVA_TOOTH_LENGTH = 0.34;
+const POISON_NOVA_TOOTH_WIDTH = 0.42;
 const POISON_NOVA_DURATION_SECONDS = 0.95;
 const LEAPER_MELEE_REACH = 24;
 const LEAPER_ATTACK_ANIMATION_SECONDS = 0.9;
@@ -2106,10 +2112,13 @@ interface TownHealerConfig {
   /** Where the NPC stands, as a bearing from the hero's arrival cell. */
   readonly angle: number;
   readonly gossip: readonly string[];
+  /** Her voice: a pitch and a pace of her own, so each healer sounds like herself. */
+  readonly voicePitch: number;
+  readonly voiceRate: number;
 }
 const TOWN_HEALERS: Readonly<Record<number, TownHealerConfig>> = {
   1: {
-    slug: "akara", name: "Akara", angle: 2.45,
+    slug: "akara", voicePitch: 0.96, voiceRate: 1.02, name: "Akara", angle: 2.45,
     gossip: [
       "The Sisters still hold the pass, but the Rogue who fell in the Den will not rise again.",
       "Blood Moor stirs with the walking dead. Steel yourself before you leave these walls.",
@@ -2117,7 +2126,7 @@ const TOWN_HEALERS: Readonly<Record<number, TownHealerConfig>> = {
     ],
   },
   2: {
-    slug: "fara", name: "Fara", angle: 2.6,
+    slug: "fara", voicePitch: 1.04, voiceRate: 1.06, name: "Fara", angle: 2.6,
     gossip: [
       "Radament sits in the sewers below us, hoarding the dead like coin.",
       "The Palace is sealed, and the man who sealed it will not say why.",
@@ -2125,7 +2134,7 @@ const TOWN_HEALERS: Readonly<Record<number, TownHealerConfig>> = {
     ],
   },
   3: {
-    slug: "ormus", name: "Ormus", angle: 2.35,
+    slug: "ormus", voicePitch: 0.88, voiceRate: 0.94, name: "Ormus", angle: 2.35,
     gossip: [
       "The Black Book speaks of a blade that drinks the light. I would not read it aloud.",
       "Kurast drowns in its own rivers, and the drowned keep walking.",
@@ -2133,7 +2142,7 @@ const TOWN_HEALERS: Readonly<Record<number, TownHealerConfig>> = {
     ],
   },
   4: {
-    slug: "jamella", name: "Jamella", angle: 2.5,
+    slug: "jamella", voicePitch: 1.12, voiceRate: 1, name: "Jamella", angle: 2.5,
     gossip: [
       "Izual fell here, and the Fortress has never forgiven the weight of him.",
       "The Hells forge their champions in the same fire they send against us.",
@@ -2141,7 +2150,7 @@ const TOWN_HEALERS: Readonly<Record<number, TownHealerConfig>> = {
     ],
   },
   5: {
-    slug: "malah", name: "Malah", angle: 2.55,
+    slug: "malah", voicePitch: 0.90, voiceRate: 0.98, name: "Malah", angle: 2.55,
     gossip: [
       "The Ancients guard the summit, and they do not bargain.",
       "Shenk's catapults have not stopped since the gates closed.",
@@ -4123,6 +4132,7 @@ private lastAttacker: { name: string; attackRating: number; level: number } | nu
   private readonly d2SurvivorsService = inject(D2SurvivorsService);
   private readonly coopService = inject(D2SurvivorsCoopService);
   private readonly userEventService = inject(UserEventService);
+  private readonly textToSpeech = inject(TextToSpeechService);
   @Input() inputtedParentRef?: AppComponent;
   override parentRef?: AppComponent;
   @ViewChild("lobbyChatLog") private lobbyChatLogRef?: ElementRef<HTMLDivElement>;
@@ -5290,6 +5300,8 @@ basicAttackPickerSlot: "basic" | "secondary" = "basic";
 basicAttackPickerHoveredSkill: string | null = null;
 attackSlotKeyBinds: Record<number, string> = {};
 attackSlotKeyHands: Record<number, "basic" | "secondary"> = {};
+/** The spell key the wheel last stepped to, so the next notch moves from there. */
+private spellWheelSlot = 0;
   basicAttackCooldown = 0.55;
   basicAttackDamage = 12;
   attackProjectiles: AttackProjectile[] = [];
@@ -5963,6 +5975,8 @@ private settleWaypointApproach(): void {
   }
   closeHealerDialog(): void {
     this.healerDialogOpen = false;
+    // The dialog is where she talks: closing it takes her voice away with it.
+    this.textToSpeech.stopSpeaking();
   }
   private settleHealerApproach(): void {
     const healer = this.currentHealerPoint();
@@ -5983,7 +5997,7 @@ private settleWaypointApproach(): void {
       if (!this.clickGroundTarget) this.healerApproachPending = false;
     }
     // Talking only works at arm's length: step away and the choices close.
-    if (this.healerDialogOpen && distance > HEALER_INTERACT_REACH + 24) this.healerDialogOpen = false;
+    if (this.healerDialogOpen && distance > HEALER_INTERACT_REACH + 24) this.closeHealerDialog();
   }
   /**
    * Where the town's stash chest stands, in the town's own ground-image pixels: on
@@ -6099,6 +6113,12 @@ private settleWaypointApproach(): void {
     if (!config) return;
     const line = config.gossip[Math.floor(Math.random() * config.gossip.length)] ?? "";
     this.healerSpeech = `${config.name}: “${line}”`;
+    // Spoken in her own voice, which the speech service keeps for her alone.
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
     if (this.healerSpeechTimer !== null) window.clearTimeout(this.healerSpeechTimer);
     this.healerSpeechTimer = window.setTimeout(() => {
       this.healerSpeech = null;
@@ -6177,7 +6197,7 @@ private settleWaypointApproach(): void {
     if (!this.currentHealerConfig) return;
     this.ensureHealerStock();
     this.healerShopOpen = true;
-    this.healerDialogOpen = false;
+    this.closeHealerDialog();
     if (!this.inventoryOpen) this.toggleInventory();
   }
   closeHealerShop(): void {
@@ -7284,6 +7304,12 @@ private currentWorldEntry(): D2WorldEntry | undefined {
         if (partner && far?.slug === partner) return link;
       }
     }
+    // A ramp cut near the step names its own join, and a join is exactly one
+    // pair of maps: the way on he is walking into is the one whose ramp stands
+    // closest to him. That holds from a far rim too, where the ground behind
+    // and the ground ahead both lie along the step's own line.
+    const ramped = this.campaignSeamLegNearRamp();
+    if (ramped) return ramped;
     const hero = this.playerWorldPosition();
     const bearing = (link: CampaignAreaLink | undefined): number | null => {
       const entry = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
@@ -7323,6 +7349,47 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       if (this.campaignInsideSeamCorridor(ramp.corridor, image.x, image.y)) return ramp.pair;
     }
     return null;
+  }
+  /**
+   * The walk leg whose ramp stands nearest the hero on this map, while he is
+   * near enough to walk it. Every ramp is cut for one pair of maps, so the
+   * nearest one is the join he is stepping through - a reading that does not
+   * depend on where any other map's middle lies.
+   */
+  private campaignSeamLegNearRamp(): CampaignAreaLink | undefined {
+    const entry = this.currentWorldEntry();
+    if (!entry) return undefined;
+    const runs = this.campaignSeamCorridors.get(entry.slug);
+    if (!runs?.length) return undefined;
+    const hero = this.playerWorldPosition();
+    const image = this.campaignWorldPointToImage(hero.x, hero.y);
+    if (!image) return undefined;
+    const reach = CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH * 3;
+    const nearest = new Map<string, number>();
+    for (const run of runs) {
+      const { corridor } = run;
+      const spanX = corridor.bx - corridor.ax;
+      const spanY = corridor.by - corridor.ay;
+      const lengthSquared = spanX * spanX + spanY * spanY || 1;
+      const along = Math.max(0, Math.min(1,
+        ((image.x - corridor.ax) * spanX + (image.y - corridor.ay) * spanY) / lengthSquared));
+      const distance = Math.hypot(
+        image.x - (corridor.ax + spanX * along),
+        image.y - (corridor.ay + spanY * along),
+      );
+      if (distance > reach) continue;
+      const closest = nearest.get(run.pair);
+      if (closest === undefined || distance < closest) nearest.set(run.pair, distance);
+    }
+    if (!nearest.size) return undefined;
+    let choice: { distance: number; link: CampaignAreaLink } | undefined;
+    for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
+      const far = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+      const distance = far ? nearest.get(this.campaignSeamPairKey(entry.slug, far.slug)) : undefined;
+      if (!link || distance === undefined) continue;
+      if (!choice || distance < choice.distance) choice = { distance, link };
+    }
+    return choice?.link;
   }
   /** Maps that have to stay warm either side of this one. */
   private campaignSeamNeighbourSlugs(): string[] {
@@ -7655,12 +7722,26 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       exitImage = this.campaignSeamEdgeImage(currentWalkable, direction);
       // A map's floor does not always reach the rim edge the road runs to: the
       // gate map's timber stands well inside its diamond, and a rock lip holds
-      // the moor back. The way on is not where the rim ends but where the
-      // floor the hero can walk to does: he crosses at his own outermost
-      // ground, and the next map is laid there under his feet, so the rim he
-      // cannot touch is never where he has to stand to leave.
-      if (!this.campaignReachableImageAt(exitImage.x, exitImage.y)) {
-        exitImage = { x: door.x, y: door.y };
+      // the moor back. A walk leg cuts its own lane, though, so a rim held by
+      // rock is a way out the moment that lane opens through it: the way on is
+      // the rim mouth whose lane reaches this map's own floor, not the deepest
+      // ground the hero happens to stand on. Only a rim that cannot be cut at
+      // all falls back to that ground.
+      const currentAssets = this.campaignWorlds.get(current.slug);
+      const opensOut = (mouth: { x: number; y: number }): boolean => {
+        const gate = this.campaignSeamGateAt(
+          currentAssets, mouth, this.campaignInwardAt(currentWalkable, mouth),
+        );
+        return !!gate && (this.campaignReachableImageAt(gate.inner.x, gate.inner.y)
+          || this.campaignReachableImageAt(mouth.x, mouth.y));
+      };
+      if (!opensOut(exitImage)) {
+        const nearest = this.campaignSeamEntryNear(currentWalkable, exitImage, opensOut);
+        if (nearest) {
+          exitImage = nearest;
+        } else if (!this.campaignReachableImageAt(exitImage.x, exitImage.y)) {
+          exitImage = { x: door.x, y: door.y };
+        }
       }
     }
     const exitWorld = exitImage ? this.campaignImagePointToWorldFor(current, exitImage.x, exitImage.y) : null;
@@ -7680,9 +7761,14 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     // The moor's floor has to stand on the far side of the bank, so it joins
     // with the rim edge that faces back down the deck: the deck's own bearing
     // points out of the town, and the ground past it runs on the same way.
+    // Both joins are read the same way: a map joins on the edge that faces
+    // back down the way on, so its own floor runs on ahead of the seam instead
+    // of being laid back over the ground the hero is leaving. Read the other
+    // way round it covered the map he walked out of - and buried the ramp he
+    // was walking on under it.
     const entryDirection = bridge
       ? { x: -bridge.direction.x, y: -bridge.direction.y }
-      : direction;
+      : { x: -direction.x, y: -direction.y };
     let entryImage = this.campaignSeamEdgeImage(targetWalkable, entryDirection);
     // A walled map holds the ground behind its rim solid, so the bearing the
     // road runs in on can be rock all the way through: a landing cut there is
@@ -16504,6 +16590,8 @@ private releaseMovementKey(event: KeyboardEvent): void {
     if (functionKey) {
       if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen) return;
       event.preventDefault();
+      // The wheel walks the same bar, so a key he presses is where it steps next.
+      this.spellWheelSlot = Number(functionKey[1]);
       this.handleAttackSlotKey(Number(functionKey[1]));
       return;
     }
@@ -20525,6 +20613,35 @@ private consumeForceMoveBuffer(): void {
     const target = this.forceMoveBuffer;
     this.forceMoveBuffer = null;
     this.startClickGroundMove(target.x, target.y);
+  }
+  /**
+   * The mouse wheel walks the bound spell keys instead of scrolling the page:
+   * one notch picks the next F-key that has a spell on it, the other its
+   * predecessor, wrapping at either end of the bar. The spell is equipped
+   * exactly as pressing that key would, hand and all.
+   */
+  @HostListener("window:wheel", ["$event"])
+  onSpellWheel(event: WheelEvent): void {
+    if (this.activeTab !== "run" || !this.runActive) return;
+    if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen
+      || this.waypointPanelOpen || this.basicAttackPickerOpen) return;
+    const target = event.target as HTMLElement | null;
+    const isEditable = !!target
+      && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+    if (isEditable) return;
+    const notches = Math.sign(event.deltaY);
+    if (!notches) return;
+    const bound = [1, 2, 3, 4, 5, 6, 7, 8]
+      .filter((keyNumber) => !!this.attackSlotKeyBinds[keyNumber]);
+    if (!bound.length) return;
+    event.preventDefault();
+    const current = bound.indexOf(this.spellWheelSlot);
+    const step = notches > 0 ? 1 : -1;
+    const next = current < 0
+      ? (step > 0 ? 0 : bound.length - 1)
+      : (current + step + bound.length) % bound.length;
+    this.spellWheelSlot = bound[next];
+    this.handleAttackSlotKey(this.spellWheelSlot);
   }
   private announceAttackSlot(text: string): void {
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 30, text, color: "#ffd27a", life: 1.6 });
@@ -34374,7 +34491,10 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
     const progress = Math.max(0, Math.min(1, effect.time / effect.duration));
     const fade = Math.min(1, effect.time / 0.05, Math.max(0, (effect.duration - effect.time) / 0.22));
     if (fade <= 0.01) return;
-    const requestedFrame = Math.min(frames.length - 1, 10 + Math.floor(progress * 8));
+    // The missile's own cel, head first: the bright end leads and the thin
+    // trail hangs behind, so a ring of them reads as teeth bursting outward.
+    // The early frames hold the largest head; the strip shrinks away after them.
+    const requestedFrame = Math.min(frames.length - 1, Math.floor(progress * 9));
     let frame: MissileOverlayFrame | undefined = frames[requestedFrame];
     if (!this.isMissileFrameReady(frame)) frame = frames.find((candidate) => this.isMissileFrameReady(candidate));
     if (!this.isMissileFrameReady(frame)) return;
@@ -34388,37 +34508,39 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
     const naturalWidth = frame instanceof HTMLImageElement ? frame.naturalWidth : frame.width;
     const naturalHeight = frame instanceof HTMLImageElement ? frame.naturalHeight : frame.height;
     if (!naturalWidth || !naturalHeight) return;
-    const sourceX = naturalWidth * 0.16;
-    const sourceWidth = naturalWidth * 0.84;
     ctx.save();
-    ctx.globalCompositeOperation = "source-over";
+    // The cels are lit from within, so the teeth are laid on additively: the
+    // ring glows where they overlap instead of stacking their dark rims.
+    ctx.globalCompositeOperation = "lighter";
     ctx.imageSmoothingEnabled = true;
-    ctx.filter = "hue-rotate(-40deg) saturate(1.7) brightness(1.04)";
-    ctx.globalAlpha = fade * 0.96;
+    ctx.globalAlpha = fade * 0.85;
     for (let index = 0; index < POISON_NOVA_RAY_COUNT; index += 1) {
       const angle = (index / POISON_NOVA_RAY_COUNT) * Math.PI * 2;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
-      const dx = screenRadiusX * cos * reach;
-      const dy = screenRadiusY * sin * reach;
-      const fullLength = Math.hypot(dx, dy);
-      const length = fullLength * 0.9;
-      if (length < 2) continue;
-      const rayAngle = Math.atan2(dy, dx);
-      const rayWidth = Math.max(3 * dpr, fullLength * 0.2);
+      // The front of the spell is where the damage lands: each tooth's point
+      // sits on that front and its body trails back inside the ring.
+      const frontX = screenRadiusX * cos * reach;
+      const frontY = screenRadiusY * sin * reach;
+      const front = Math.hypot(frontX, frontY);
+      if (front < 2) continue;
+      const length = Math.max(6 * dpr, front * POISON_NOVA_TOOTH_LENGTH);
+      const width = Math.max(3 * dpr, length * POISON_NOVA_TOOTH_WIDTH);
+      const back = Math.max(0, (front - length / 2) / front);
       ctx.save();
-      ctx.translate(center.x + dx, center.y + dy);
-      ctx.rotate(rayAngle + Math.PI);
+      ctx.translate(center.x + frontX * back, center.y + frontY * back);
+      // The cel's own head is at its low-x end, so its +x axis points inward
+      // down the ray: the point leads and the trail follows it home.
+      ctx.rotate(Math.atan2(frontY, frontX) + Math.PI);
       ctx.drawImage(
-        frame,
-        sourceX, 0, sourceWidth, naturalHeight,
-        0, -rayWidth / 2, length, rayWidth,
+        frame, 0, 0, naturalWidth, naturalHeight,
+        -length / 2, -width / 2, length, width,
       );
       ctx.restore();
     }
     ctx.restore();
   }
-private drawLightningNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect, center: { x: number; y: number }): void {
+  private drawLightningNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect, center: { x: number; y: number }): void {
     const image = this.ensureNovaRingSheet();
     if (!image.complete || image.naturalWidth === 0) return;
     const art = NOVA_RING_ART;
@@ -44427,7 +44549,13 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
     const isLightArmor = /lit|light/.test(name);
     if (/pike|weapon|staff|bow/.test(name)) return definition.weapon ?? definition.body;
     if (/hair|hairtie/.test(name) || (modelClass === "amazon" && /headband/.test(name))) return definition.hair ?? definition.head;
-    if (/head|eye_|teeth|tongue|face|earring|eyelash/.test(name) && !/shoulder/.test(name)) return definition.head;
+    // The paladin, druid and sorceress ship the head as the second shape of a
+    // mesh named for the body: by name it takes the body sheet, which has no
+    // face on it, so the skull, ears and neck sampled whatever skin and cloth
+    // sat under those uvs - the grey that showed through the face. The
+    // transferred head keeps the head's own atlas.
+    if (/body.*shape_?1$/i.test(name)) return definition.head;
+    if (/head|brow|eye_|teeth|tongue|face|earring|eyelash/.test(name) && !/shoulder/.test(name)) return definition.head;
     if (/body|skin|underwear/.test(name)) return definition.body;
     if (/armor|shoulder|skirt|tabard|pants|leg_plates|legplates|buckle|strap|(?:hvy|heavy|med|medium|lit|light)/.test(name)) {
       if (isHeavyArmor) {

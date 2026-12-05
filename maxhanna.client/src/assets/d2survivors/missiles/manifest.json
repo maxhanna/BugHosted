@@ -3510,6 +3510,7 @@
   },
   "d2-poisonnova": {
     "dccName": "poisonnova",
+    "direction": 0,
     "encodedFrames": 30,
     "frameDirectory": "d2-poisonnova",
     "frameDurationMs": 60,
