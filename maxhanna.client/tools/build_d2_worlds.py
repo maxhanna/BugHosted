@@ -276,7 +276,8 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # trees and road inside the town map, and where its cells overlap the
     # town's edge column they replaced the town's own cells with its own.
     WorldSpec("Rogue Encampment", "a1-rogue-encampment", 1,
-              ("global/tiles/act1/town/towne1.ds1",), 1, 1),
+              ("global/tiles/act1/town/towne1.ds1",), 1, 1, stream=(0, 32, 68),
+              keep_water_walls=True),
     # Blood Moor is the open ground outside the camp: mostly open wilderness
     # chunks with trails, a pond, boulder fields, ruined walls, the fallen camp
     # and lone trees on its rim.  No deep forest - that starts past the Cold
