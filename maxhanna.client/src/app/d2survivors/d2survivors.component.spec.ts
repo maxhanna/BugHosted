@@ -2316,7 +2316,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(cast).toHaveBeenCalledWith("secondary", undefined, { x: 900, y: 200 });
     // The stone is lit and its map opens, exactly as a click beside it does.
     expect(component.discoveredWaypoints).toContain(component.currentArea.name);
-    expect(component.waypointPanelAct).toBe(component.currentAct);
+    expect((component as any).waypointPanelAct).toBe(component.currentAct);
     expect(component.waypointPanelOpen).toBeTrue();
   });
 
