@@ -605,7 +605,7 @@
         [class.magic]="pickup.rarity === 'magic'" [class.rare]="pickup.rarity === 'rare'"
         [class.unique]="pickup.rarity === 'unique'" [class.set]="pickup.rarity === 'set'" [style.left.px]="pickup.x"
         [style.top.px]="pickup.y" role="button" [attr.aria-label]="'Pick up ' + pickup.text"
-        [attr.title]="'Click to pick up ' + pickup.text" (click)="grabHoveredGroundPickup($event)"
+        (click)="grabHoveredGroundPickup($event)"
         (pointerleave)="hoveredGroundPickup = null">{{ pickup.text }}</div>
       <div class="d2s-corpse-tooltip" *ngIf="hoveredCorpse as body" [style.left.px]="body.x"
         [style.top.px]="body.y" aria-hidden="true">
@@ -1321,6 +1321,10 @@
     <aside class="d2s-portal-tooltip" *ngIf="hoveredPortalTooltip as portalTooltip" [style.left.px]="portalTooltip.x"
       [style.top.px]="portalTooltip.y" role="tooltip">
       <strong>{{ portalTooltip.name }}</strong>
+    </aside>
+    <aside class="d2s-portal-tooltip" *ngIf="hoveredChestTooltip as chestTooltip" [style.left.px]="chestTooltip.x"
+      [style.top.px]="chestTooltip.y" role="tooltip">
+      <strong>{{ chestTooltip.name }}</strong>
     </aside>
     <div #inventoryItemWindow class="d2s-item-window" *ngIf="inventoryOpen && itemPreviewItem"
       [class.is-hover-preview]="!!hoveredItem" [class.preview-left]="itemPreviewLeft"

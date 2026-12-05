@@ -16213,6 +16213,51 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.inventory.filter(Boolean).map((entry: any) => entry.id)).toEqual(["far-loot"]);
   });
 
+  it("shows a floor find's base name in its rarity colour, with no 'unidentified'", () => {
+    component.selectedClass = "paladin";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    const canvas = {
+      width: 500,
+      height: 500,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+      getContext: () => null,
+      parentElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 480 }) },
+    };
+    coop.arenaRef = { nativeElement: canvas } as any;
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const hidden = {
+      id: "hidden-find", name: "Cruel Kris of Quickness", baseName: "Kris", rarity: "rare",
+      slot: "weapon", desc: "A quick blade.", identified: false,
+    } as any;
+    const named = { ...hidden, id: "named-find", identified: true, rarity: "unique" } as any;
+    component.itemDrops = [
+      { x: 250, y: 250, item: hidden, bob: 0, life: 30, pickupDelay: 0, notifiedFull: false } as any,
+      { x: 400, y: 250, item: named, bob: 0, life: 30, pickupDelay: 0, notifiedFull: false } as any,
+    ];
+
+    coop.updateHoveredGroundPickup({ clientX: 250, clientY: 250, target: canvas } as any);
+
+    // The wordless base name is the label; the rarity colour is what tells the
+    // hero this one is a find rather than a plain white drop.
+    expect(component.hoveredGroundPickup?.text).toBe("Kris");
+    expect(component.hoveredGroundPickup?.rarity).toBe("rare");
+
+    // A named find dropped back on the floor shows the name it carries.
+    coop.updateHoveredGroundPickup({ clientX: 400, clientY: 250, target: canvas } as any);
+    expect(component.hoveredGroundPickup?.text).toBe("Cruel Kris of Quickness");
+    expect(component.hoveredGroundPickup?.rarity).toBe("unique");
+
+    // The ALT labels wear the same names and the same colours.
+    component.altLootLabelsHeld = true;
+    const labels = component.altLootLabels;
+    expect(labels.map((label) => label.text)).toEqual(["Kris", "Cruel Kris of Quickness"]);
+    expect(labels.map((label) => label.rarity)).toEqual(["rare", "unique"]);
+  });
+
   it("takes a magic, rare, unique and set item off the floor by its name", () => {
     component.selectedClass = "paladin";
     component.activeTab = "run";
@@ -18096,6 +18141,48 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(source.height).toBe(2008);
     expect(drawImage.calls.argsFor(0)[3]).toBeGreaterThan(1000);
     expect((component as any).campaignWorlds.size).toBe(1);
+  });
+
+  it("clips bridge ground only while painting the incoming map", () => {
+    const coop = component as any;
+    const slug = "a1-blood-moor";
+    const image = { naturalWidth: 100, naturalHeight: 100 } as HTMLImageElement;
+    coop.campaignWorlds.set(slug, {
+      layout: { walkable: { x: 50, y: 50, halfWidth: 50, halfHeight: 50 } },
+    });
+    coop.campaignSeamCorridors.set(slug, [{
+      bridge: true,
+      seam: { x: 50, y: 50 },
+      corridor: { ax: 0, ay: 50, bx: 100, by: 50 },
+    }]);
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 100, height: 100, left: 0, top: 0,
+    });
+    spyOn(coop, "traceCampaignWorldDiamond");
+    spyOn(coop, "campaignGroundSource").and.returnValue({
+      source: {} as CanvasImageSource, width: 100, height: 100,
+    });
+    spyOn(coop, "drawCampaignWorldGroundPatch");
+    const clipPastBridge = spyOn(coop, "clipCampaignWorldGroundPastBridge");
+    const overlay = spyOn(coop, "campaignGroundOverlaySource").and.returnValue({
+      source: {} as CanvasImageSource, width: 100, height: 100,
+    });
+    const ctx = {
+      save: () => undefined,
+      restore: () => undefined,
+      beginPath: () => undefined,
+      clip: () => undefined,
+    } as unknown as CanvasRenderingContext2D;
+
+    coop.drawCampaignWorldGround(ctx, image, 100, slug, false, true);
+
+    expect(clipPastBridge).not.toHaveBeenCalled();
+    expect(overlay).not.toHaveBeenCalled();
+
+    coop.drawCampaignWorldGround(ctx, image, 100, slug, false, true, true);
+
+    expect(clipPastBridge).toHaveBeenCalledTimes(1);
+    expect(overlay).toHaveBeenCalledTimes(1);
   });
 
   it("seals each DS1 area at the edge of its exported map", () => {
@@ -21834,6 +21921,36 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.chests[0].locked).toBeFalse();
     (component as any).updateChests(400);
     expect(component.chests[0].open).toBeTrue();
+  });
+
+  it("names a chest on hover, and says when its lid is locked", () => {
+    const coop = component as any;
+    const canvas = {
+      width: 500,
+      height: 500,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+      getContext: () => null,
+      parentElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 480 }) },
+    };
+    coop.arenaRef = { nativeElement: canvas } as any;
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const chest = { x: 250, y: 250, bob: 0, open: false, life: 0, locked: true } as any;
+    component.chests = [chest];
+
+    coop.updateHoveredChestTooltip({ clientX: 250, clientY: 250, target: canvas } as any);
+    expect(component.hoveredChestTooltip?.name).toBe("Locked Chest");
+
+    // An open lid takes no key, so it is just a chest.
+    chest.locked = false;
+    coop.updateHoveredChestTooltip({ clientX: 250, clientY: 250, target: canvas } as any);
+    expect(component.hoveredChestTooltip?.name).toBe("Chest");
+
+    // Off the lid there is no name at all.
+    coop.updateHoveredChestTooltip({ clientX: 250, clientY: 100, target: canvas } as any);
+    expect(component.hoveredChestTooltip).toBeNull();
+
+    // The padlock that used to hover over a locked chest is gone.
+    expect(coop.drawChestLock).toBeUndefined();
   });
 
   it("rolls a rarity for every item released by a chest", () => {

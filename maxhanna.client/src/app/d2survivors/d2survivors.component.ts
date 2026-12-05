@@ -4170,6 +4170,8 @@ private skillTooltipSize?: { width: number; height: number };
   hoveredStatTooltip: { title: string; description: string; lines: D2StatTooltipLine[]; x: number; y: number } | null = null;
   /** The portal under the cursor and the label board drawn beneath it. */
   hoveredPortalTooltip: { name: string; x: number; y: number } | null = null;
+  /** The name over a chest: "Locked Chest" until a key turns it. */
+  hoveredChestTooltip: { name: string; x: number; y: number } | null = null;
 private lastAttackedTarget: { name: string; defense: number; level: number } | null = null;
 private lastAttacker: { name: string; attackRating: number; level: number } | null = null;
   private skillTooltipHideTimeout?: number;
@@ -9033,6 +9035,7 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     slug = this.currentWorldEntry()?.slug,
     rims = true,
     clipToFloor = false,
+    clipPastBridge = false,
   ): void {
     const geometry = this.campaignWorldGeometry(
       tileWidth,
@@ -9053,13 +9056,13 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
         floor.halfHeight * geometry.scale,
       );
       ctx.clip();
-      this.clipCampaignWorldGroundPastBridge(ctx, geometry, slug);
+      if (clipPastBridge) this.clipCampaignWorldGroundPastBridge(ctx, geometry, slug);
     }
     const baked = this.campaignGroundSource(slug, image, geometry);
     const bridgeRun = slug
       ? this.campaignSeamCorridors.get(slug)?.find((entry) => entry.bridge && entry.seam)
       : undefined;
-    const ground = clipToFloor && bridgeRun
+    const ground = clipPastBridge && bridgeRun
       ? this.campaignGroundOverlaySource(slug, baked.source, baked.width, baked.height)
       : baked;
     this.drawCampaignWorldGroundPatch(
@@ -14557,6 +14560,7 @@ onArenaContextMenu(event: MouseEvent): void {
       this.updateHoveredEnemy(event);
       this.updateHoveredGroundPickup(event);
       this.updateHoveredPortalTooltip(event);
+      this.updateHoveredChestTooltip(event);
       const cursor = this.arenaWorldPointAt(event.clientX, event.clientY);
       if (cursor) this.cursorWorldPoint = cursor;
       if (this.heldMouseButton === 0 && this.heldGroundSteer) {
@@ -14579,6 +14583,7 @@ onArenaContextMenu(event: MouseEvent): void {
     this.hoveredCorpse = null;
     this.hoveredGroundPickup = null;
     this.hoveredPortalTooltip = null;
+    this.hoveredChestTooltip = null;
     this.heldWhirlwindGround = null;
     this.groundCastHandled = false;
   }
@@ -14763,7 +14768,7 @@ private groundPickupAt(
     for (const drop of this.itemDrops) {
       const point = this.projectArenaPoint(drop.x, drop.y);
       const image = this.itemDropImage(drop.item);
-      candidates.push({ width: (image.naturalWidth || 14) * this.worldZoom, height: (image.naturalHeight || 14) * this.worldZoom, x: point.x, y: point.y, radius: this.groundPickupRadius(30), text: this.itemDisplayName(drop.item), source: drop });
+      candidates.push({ width: (image.naturalWidth || 14) * this.worldZoom, height: (image.naturalHeight || 14) * this.worldZoom, x: point.x, y: point.y, radius: this.groundPickupRadius(30), text: this.groundItemName(drop.item), source: drop });
     }
     let closest: (typeof candidates)[number] | null = null;
     let closestDistance = Number.POSITIVE_INFINITY;
@@ -15148,6 +15153,14 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     if (item.identified !== false) return item.name;
     const base = (item.baseName ?? "").trim();
     return `Unidentified ${base || this.itemTypeLabel(item) || "Item"}`;
+  }
+  /**
+   * The name a find wears on the floor: its base type while it is unidentified,
+   * with its rarity colour saying what it is; a named find shows its full name.
+   */
+  groundItemName(item: D2InventoryItem): string {
+    if (item.identified !== false) return item.name;
+    return (item.baseName ?? "").trim() || this.itemTypeLabel(item) || "Item";
   }
   private consumeTownPortalScroll(): boolean {
     const loose = this.inventory.findIndex((item) => !!item && this.isLooseTownPortalScroll(item));
@@ -15701,6 +15714,25 @@ private portalArtBox(
       y: Math.max(8, Math.min(y, window.innerHeight - 30)),
     };
   }
+  /** The name over a chest: a locked lid says so until a Key turns it. */
+  private updateHoveredChestTooltip(event: PointerEvent): void {
+    const chest = this.chestAtClientPoint(event.clientX, event.clientY);
+    const canvas = this.arenaRef?.nativeElement;
+    const rect = canvas?.getBoundingClientRect?.();
+    if (!chest || !canvas || !rect || rect.width <= 0 || rect.height <= 0) {
+      this.hoveredChestTooltip = null;
+      return;
+    }
+    const point = this.projectArenaPoint(chest.x, chest.y);
+    const size = D2_LOOT_ART_SIZE[CHEST_FRAME_KEYS[0]];
+    const x = rect.left + point.x * rect.width / canvas.width;
+    const y = rect.top + (point.y - size.height * this.worldZoom) * rect.height / canvas.height - 8;
+    this.hoveredChestTooltip = {
+      name: chest.locked ? "Locked Chest" : "Chest",
+      x: Math.max(8, Math.min(x, window.innerWidth - 8)),
+      y: Math.max(8, Math.min(y, window.innerHeight - 30)),
+    };
+  }
 private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     return this.portalAtClientPoint(event.clientX, event.clientY);
   }
@@ -15895,9 +15927,9 @@ get altLootLabels(): AltLootLabel[] {
     }
     for (const drop of this.itemDrops) {
       const image = this.itemDropImage(drop.item);
-      // An unidentified find keeps the white of an unknown, not its rarity's colour.
-      add(drop, image.naturalHeight || 14, this.itemDisplayName(drop.item),
-        drop.item.identified === false ? undefined : drop.item.rarity);
+      // An unidentified find is told by its rarity colour, not by a word; a
+      // named one shows the name it was given, in the same colour.
+      add(drop, image.naturalHeight || 14, this.groundItemName(drop.item), drop.item.rarity);
     }
     labels.length = placed;
     return labels;
@@ -41952,6 +41984,7 @@ private startChestKick(chest: Chest): void {
     c.open = true;
     c.life = CHEST_OPEN_LIFE_SECONDS;
     delete c.kickRemaining;
+    this.hoveredChestTooltip = null;
     this.grantExperience(4);
     this.skillLevels[this.basicAttackName] = (this.baseSkillLevels[this.basicAttackName] ?? 1) + 1;
     this.basicAttackDamage += 2;
@@ -43705,6 +43738,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           worldTileWidth,
           forwardEntry.slug,
           false,
+          true,
           true,
         );
       }
@@ -48010,20 +48044,6 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = fade;
     ctx.drawImage(image, point.x - width / 2, point.y - height, width, height);
-    ctx.restore();
-    if (c.locked && !c.open) this.drawChestLock(ctx, point.x, point.y - height, scale);
-  }
-  /** A little padlock pinned over a chest the pack has to open with a key. */
-  private drawChestLock(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number): void {
-    const size = Math.max(7, 8 * scale);
-    ctx.save();
-    ctx.strokeStyle = "#f2c66d";
-    ctx.fillStyle = "#f2c66d";
-    ctx.lineWidth = Math.max(1, 1.3 * scale);
-    ctx.beginPath();
-    ctx.arc(x, y, size * 0.4, Math.PI, 0);
-    ctx.stroke();
-    ctx.fillRect(x - size * 0.6, y, size * 1.2, size * 0.85);
     ctx.restore();
   }
   private itemDropImage(item: D2InventoryItem): HTMLImageElement {
