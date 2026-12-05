@@ -11124,10 +11124,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const coop = component as any;
     coop.areaSuperUniquesSpawned.add("Blood Moor");
     coop.areaSuperUniquesSpawned.add("Cold Plains");
-    coop.arenaW = 4000;
-    coop.arenaH = 4000;
-    component.playerX = 2000;
-    component.playerY = 2000;
+    // A field wide enough to hold both maps, as the seam's shared ground is.
+    coop.arenaW = 40000;
+    coop.arenaH = 40000;
+    component.playerX = 20000;
+    component.playerY = 20000;
     const size = 2000;
     const walk = { x: 1000, y: 1000, halfWidth: 1000, halfHeight: 1000 };
     // The moor is laid beside this area's floor, so its warband stands in view.
@@ -11137,8 +11138,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       layout: { walkable: walk, spawn: { x: 120, y: 120 }, instances: [], seals: [] },
     });
     coop.campaignWorldOffsets.set("a1-blood-moor", { x: 0, y: 0 });
+    // The posting pass's scenery and seam clearance are not what this holds to:
+    // open ground under the hero, and nothing standing in the way of a guard.
     spyOn(coop, "campaignWorldCollisionContext").and.returnValue({} as any);
     spyOn(coop, "campaignBlockedSamples").and.returnValue(0);
+    spyOn(coop, "nearCampaignSeamEntry").and.returnValue(false);
+    // The moor's ground is off this area's own floor, as a streamed map is.
+    spyOn(coop, "outsideCampaignWorld").and.returnValue(true);
     const moor = D2_WORLDS_BY_AREA["Blood Moor"];
     // The moor is laid in the same field as this floor, its middle under the
     // hero, so its warband stands in view exactly as it does in play.
@@ -11146,6 +11152,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const moorArena = coop.worldToArenaPoint(moorMiddle.x, moorMiddle.y);
     const shift = { x: moorArena.x - component.playerX, y: moorArena.y - component.playerY };
     coop.campaignWorldOffsets.set("a1-blood-moor", shift);
+    // The map's own prebaked stands, spread over its floor as they are in play:
+    // enough of them for the whole warband, none of them in the scenery.
+    const stands: Array<{ x: number; y: number }> = [];
+    for (let column = 0; column < 8; column += 1) {
+      for (let row = 0; row < 5; row += 1) {
+        stands.push({ x: 1000 + (column - 3.5) * 100, y: 1000 + (row - 2) * 100 });
+      }
+    }
+    spyOn(coop, "campaignGuardPostsFor").and.returnValue(stands);
     // Every living monster holding ground on the moor's own floor.
     const guardsOnMoor = (): number => component.enemies.filter((enemy) => {
       if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy) return false;
@@ -11155,9 +11170,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         + Math.abs(image.y - walk.y) / walk.halfHeight <= 1;
     }).length;
 
-    // The ground behind the hero carries a warband before he steps back on it.
+    // The ground behind the hero carries its full warband before he steps back
+    // on it.
+    const population = coop.areaMonsterPopulation();
     component.spawnEnemies(0);
-    expect(guardsOnMoor()).toBeGreaterThan(0);
+    expect(guardsOnMoor()).toBe(population);
 
     // Walking onto that ground makes its warband the area's own: the seam tag
     // goes, so the posting pass has only the floor to read.
@@ -11166,7 +11183,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies.some((enemy) => enemy.seamArea === "a1-blood-moor" && enemy.hp > 0))
       .toBeFalse();
     const held = guardsOnMoor();
-    expect(held).toBeGreaterThan(0);
+    expect(held).toBe(population);
 
     // Back and forth again and again: the moor's warband already stands on its
     // floor, so no crossing posts a second one on top of it.
@@ -31422,6 +31439,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     await new Promise((resolve) => setTimeout(resolve, 800));
 
     expect(component.loadingScreenActive).toBeFalse();
+  });
+
+  it("draws a phone's field at 1x and a desktop's at its own density", () => {
+    const coop = component as any;
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    const originalDpr = window.devicePixelRatio;
+    const devices = component.mobileSkillButtonsEnabled;
+    const pretend = (name: string, value: number): void => {
+      Object.defineProperty(window, name, { configurable: true, get: () => value });
+    };
+    try {
+      pretend("devicePixelRatio", 3);
+      pretend("innerWidth", 390);
+      pretend("innerHeight", 844);
+      component.mobileSkillButtonsEnabled = true;
+      // A phone redraws the whole field every pass, so its backing store is 1x
+      // instead of the 3x the glass reports.
+      expect(coop.runOnPhone).toBeTrue();
+      expect(coop.runCanvasDensity()).toBe(1);
+
+      // The same glass on a mouse-driven window keeps the 2x cap it always had.
+      component.mobileSkillButtonsEnabled = false;
+      expect(coop.runCanvasDensity()).toBe(2);
+
+      // A tablet is coarse too, but its field is not drawn into a phone's fill.
+      component.mobileSkillButtonsEnabled = true;
+      pretend("innerWidth", 1024);
+      pretend("innerHeight", 1366);
+      expect(coop.runOnPhone).toBeFalse();
+      expect(coop.runCanvasDensity()).toBe(2);
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, get: () => originalWidth });
+      Object.defineProperty(window, "innerHeight", { configurable: true, get: () => originalHeight });
+      Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => originalDpr });
+      component.mobileSkillButtonsEnabled = devices;
+    }
   });
 
   it("waits only for the enemy sheets the area can spawn, not the whole roster", async () => {

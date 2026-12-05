@@ -8396,7 +8396,7 @@ private drawMinimap(): void {
     const canvas = this.minimapRef?.nativeElement;
     if (!canvas) return;
     const wrap = canvas.parentElement;
-    const density = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    const density = this.runCanvasDensity();
     const width = Math.max(1, Math.round((wrap?.clientWidth ?? 0) * density));
     const height = Math.max(1, Math.round((wrap?.clientHeight ?? 0) * density));
     if (canvas.width !== width) canvas.width = width;
@@ -11389,6 +11389,7 @@ private async warmMenuTheme(): Promise<void> {
       this.hasSavedRun = false;
       return;
     }
+    this.raiseRunGate();
     this.restoreRunState(savedRun);
     const resumedInTown = this.moveResumedRunToActTown();
     this.switchCampaignWorld(resumedInTown);
@@ -21774,6 +21775,14 @@ assetsTotal = 0;
   assetsLoaded = 0;
   assetsReady = false;
 private readonly runWorldLoadTimeoutMs = 25000;
+  /**
+   * How long a phone's gate waits on the run's whole art manifest before the
+   * hero is let go. The cel opens on the ground he stands on - the world, his
+   * own model and this act's ground - and the rest of the art streams in behind
+   * it, as the deferred effect and enemy sheets already do. A desktop link still
+   * sees the manifest complete first.
+   */
+  private readonly touchRunPreloadWaitMs = 2500;
   get assetsLoadingProgress(): number {
     return this.assetsTotal === 0 ? 0 : this.assetsLoaded / this.assetsTotal;
   }
@@ -21950,11 +21959,19 @@ private preloadRunAssets(classId: string): Promise<void> {
     });
   }
 private beginAreaLoadingScreen(): void {
-    this.loadingScreenActive = true;
+    this.raiseRunGate();
+    const token = this.runGateToken;
     const shownAt = performance.now();
     void this.awaitWorldReady().then(() => {
       const remaining = Math.max(0, 650 - (performance.now() - shownAt));
       setTimeout(() => {
+        // A gate an older run raised never takes down the one on screen now.
+        if (token !== this.runGateToken) return;
+        // The cel's last act: paint the field once behind it. The map's own
+        // ground is baked to a canvas on the first draw, and on a phone that
+        // bake is a visible freeze - it belongs behind the gate, not after it.
+        this.draw();
+        this.drawSkillVisualEffects();
         this.loadingScreenActive = false;
         this.lastTime = performance.now();
         // The gate is open, so the rest of the roster streams in behind it.
@@ -21962,6 +21979,18 @@ private beginAreaLoadingScreen(): void {
         void this.startDeferredEnemySpriteLoads();
       }, remaining);
     });
+  }
+  private runGateToken = 0;
+  /**
+   * Puts the cel up for the run that is starting, before the run's own setup
+   * runs. That setup - the map masks, the hero's renderer, the garrison - is the
+   * longest stretch a phone waits through, and it used to happen with nothing
+   * on screen saying anything was coming.
+   */
+  private raiseRunGate(): void {
+    this.runGateToken += 1;
+    this.loadingScreenActive = true;
+    this.warmLoadingScreenArt();
   }
 private async awaitWorldReady(): Promise<void> {
     const classId = this.selectedClass;
@@ -21972,8 +22001,15 @@ private async awaitWorldReady(): Promise<void> {
     // An act whose sheets were still deferred starts them now, rather than
     // leaving the gate on a promise that nothing had begun.
     this.startAreaEnemySpriteLoads();
+    // A touch device is not made to swallow hundreds of requests before it may
+    // move: the cel opens on the ground the hero stands on, and the rest of the
+    // manifest keeps arriving behind it. The preload is not cancelled either
+    // way, so nothing is lost - only the wait in front of the first step is.
+    const preloadWaitMs = this.mobileSkillButtonsEnabled
+      ? this.touchRunPreloadWaitMs
+      : this.runWorldLoadTimeoutMs;
     await Promise.all([
-      this.withTimeout(preload, this.runWorldLoadTimeoutMs),
+      this.withTimeout(preload, preloadWaitMs),
       this.counted(this.withTimeout(this.currentAreaEnemyArtReady(), this.runWorldLoadTimeoutMs)),
       this.counted(this.waitFor(
         () => this.loadedModelClass === classId || this.modelLoadError,
@@ -22033,6 +22069,22 @@ private actArtReady(act: number): boolean {
     if (!world || this.campaignWorldFailures.has(world.slug)) return true;
     return this.campaignWorldReady(world);
   }
+  /**
+   * A phone-sized touch screen: the field is redrawn whole on every pass, and at
+   * 3x the backing store that is nine times the pixels of a 1x one for pixel art
+   * drawn with smoothing off. The density buys nothing there and costs the frame
+   * the hero needs to keep moving.
+   */
+  private get runOnPhone(): boolean {
+    if (typeof window === "undefined" || !this.mobileSkillButtonsEnabled) return false;
+    const shortSide = Math.min(window.innerWidth || 0, window.innerHeight || 0);
+    return shortSide > 0 && shortSide <= 640;
+  }
+  /** The backing-store density of the run's canvases. */
+  private runCanvasDensity(): number {
+    const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+    return Math.max(1, Math.min(dpr, this.runOnPhone ? 1 : 2));
+  }
   private resizeRunCanvases(): void {
     const arena = this.arenaRef?.nativeElement;
     const character = this.characterCanvasRef?.nativeElement;
@@ -22041,8 +22093,9 @@ private actArtReady(act: number): boolean {
     if (!arena || !character) return;
     const rect = arena.getBoundingClientRect();
     if (!(rect.width > 0) || !(rect.height > 0)) return;
-    const width = Math.max(1, Math.round(rect.width * Math.min(window.devicePixelRatio || 1, 2)));
-    const height = Math.max(1, Math.round(rect.height * Math.min(window.devicePixelRatio || 1, 2)));
+    const density = this.runCanvasDensity();
+    const width = Math.max(1, Math.round(rect.width * density));
+    const height = Math.max(1, Math.round(rect.height * density));
     if (arena.width !== width || arena.height !== height) {
       arena.width = width;
       arena.height = height;
@@ -26784,6 +26837,10 @@ private startActiveCharacter(): void {
     if (this.awaitAccountProgress(() => this.startRun())) {
       return;
     }
+    // The cel goes up first: the run's own setup is the longest stretch a phone
+    // sits on a frozen menu, and it is not instant enough to do without saying
+    // anything is happening.
+    this.raiseRunGate();
     this.runActive = false;
     this.persistRunProgress(true);
     this.hasSavedRun = true;
@@ -44268,8 +44325,12 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
       return;
     }
     try {
-      this.characterRenderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-      this.characterRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+      // A phone draws the hero behind the same field the 2D canvases show, so
+      // its renderer follows the same rule: no multi-sampling and a 1x target.
+      this.characterRenderer = new THREE.WebGLRenderer({
+        canvas, alpha: true, antialias: !this.runOnPhone,
+      });
+      this.characterRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.runOnPhone ? 1 : 1.25));
       const rect = canvas.getBoundingClientRect();
       this.characterRenderer.setSize(
         Math.max(1, rect.width || canvas.width),
