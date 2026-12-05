@@ -271,6 +271,35 @@ describe("Act I can be walked, area to area", () => {
     .map((area) => ({ from: area.name, to: campaignWalkOn(area.name)?.to ?? "" }))
     .filter((leg) => leg.to.length > 0);
 
+  it("knows the town bridge before the collision mask loads", () => {
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const bridge = (component as any).campaignBridgeFor(town, {
+      layout: { walkable: { x: 3880, y: 1896, halfWidth: 3880, halfHeight: 1960 } },
+    });
+
+    expect(bridge).not.toBeNull();
+    expect(Math.hypot(bridge.direction.x, bridge.direction.y)).toBeCloseTo(1);
+  });
+
+  it("uses the Rogue Encampment's baked waypoint instead of painting a duplicate", () => {
+    component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
+    const coop = component as any;
+    const drawImage = jasmine.createSpy("drawImage");
+    const waypointImage = spyOn(coop, "waypointImage");
+    const context = {
+      save: () => undefined,
+      restore: () => undefined,
+      drawImage,
+      imageSmoothingEnabled: false,
+    } as any;
+
+    coop.drawWaypointBase(context, { x: 100, y: 80 });
+    coop.drawWaypoint(context, { x: 100, y: 80 });
+
+    expect(waypointImage).not.toHaveBeenCalled();
+    expect(drawImage).not.toHaveBeenCalled();
+  });
+
   it("walks each area's own seam, both ways, on its real map", async () => {
     const coop = component as any;
     const legs = chain();
@@ -591,9 +620,8 @@ describe("Act I can be walked, area to area", () => {
     component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
     const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
     const walkable = coop.campaignWorlds.get(moor.slug).layout.walkable;
-    // The moor is laid with the rim that faces back down the deck on the
-    // town's rim: the deck's own direction is the inward one.
-    const entry = coop.campaignSeamEdgeImage(walkable, { x: bridge.direction.x, y: bridge.direction.y });
+    // The moor's entry rim faces back toward town, opposite the deck's outward bearing.
+    const entry = coop.campaignSeamEdgeImage(walkable, { x: -bridge.direction.x, y: -bridge.direction.y });
     const back = walk(coop, moorAssets, { x: walkable.x, y: walkable.y }, entry);
     expect(back.standing).withContext("he starts on the moor's floor").toBeTrue();
     expect(back.reached).withContext("the deck's far end is ground he can stand on").toBeTrue();

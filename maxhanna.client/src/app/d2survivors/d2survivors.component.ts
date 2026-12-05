@@ -1103,6 +1103,8 @@ const POISON_EXPLOSION_DAMAGE_BY_RANK = [57, 77.5, 100, 126, 154.5, 186.5, 221, 
 const POISON_NOVA_DAMAGE_BY_RANK = [72.5, 87.5, 102.5, 117.5, 132.5, 147.5, 162.5, 177.5, 196.5, 215, 233.5, 252.5, 271.5, 290, 308.5, 327.5, 357.5, 387.5, 417.5, 447.5];
 const BONE_SPEAR_DAMAGE_BY_RANK = [21, 29.5, 38, 46.5, 55, 63.5, 72.5, 81, 90.5, 100, 109.5, 119.5, 129, 138.5, 148.5, 158, 171, 184.5, 198, 211.5];
 const BONE_SPIRIT_DAMAGE_BY_RANK = [27.5, 46, 64.5, 83, 101.5, 120, 138, 156.5, 176.5, 196, 215.5, 235.5, 255, 274.5, 294.5, 314, 334.5, 355, 376, 396.5];
+// The book's mana row: 12 at rank 1, half a point a rank, 21.5 at rank 20.
+const BONE_SPIRIT_MANA_COST_BY_RANK = [12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5, 17, 17.5, 18, 18.5, 19, 19.5, 20, 20.5, 21, 21.5];
 const CORPSE_EXPLOSION_RADIUS_YARDS = [2.6, 3, 3.3, 3.6, 4, 4.3, 4.6, 5, 5.3, 5.6, 6, 6.3, 6.6, 7, 7.3, 7.6, 8, 8.3, 8.6, 9];
 const BONE_WALL_LIFE_BY_RANK = [20, 25, 30, 35, 39, 44, 49, 54, 58, 63, 68, 73, 77, 82, 87, 92, 96, 101, 106, 111];
 const BONE_PRISON_LIFE_BY_RANK = [22, 26, 31, 36, 41, 45, 50, 55, 60, 64, 69, 74, 79, 83, 88, 93, 98, 102, 107, 112];
@@ -5639,13 +5641,11 @@ private waypointBaseBox(
     return stone;
   }
 private drawWaypointBase(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
+    if (this.townWaypoint()) return;
     const base = this.currentWaypointBase();
     const box = this.waypointBaseBox(point, base);
     if (!base || !box) return;
-    // A town paints its own pad under the stone, so it gets the cut that is the
-    // stone alone; everywhere else the pad brings its feather of the act's
-    // ground to blend into the floor the run lays down.
-    const image = this.waypointImage(this.townWaypoint() ? base.townSrc : base.src);
+    const image = this.waypointImage(base.src);
     if (!image.complete || !image.naturalWidth) return;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
@@ -6563,6 +6563,7 @@ private playWaypointIgniteSound(): void {
     this.waypointIgniteRemaining = Math.max(0, this.waypointIgniteRemaining - seconds);
   }
 private drawWaypoint(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
+    if (this.townWaypoint()) return;
     const art = this.currentWaypointArt();
     const box = this.waypointSpriteBox(point, art);
     if (!art || !box) return;
@@ -7452,9 +7453,8 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   ): { start: { x: number; y: number }; end: { x: number; y: number }; direction: { x: number; y: number } } | null {
     const cached = this.campaignBridges.get(entry.slug);
     if (cached) return cached;
-    if (!assets?.collision || !assets.layout?.walkable) return null;
-    // The Rogue Encampment's bridge deck, read from its collision mask: the
-    // stone span between the rails, outside the town's walkable diamond.
+    if (!assets?.layout?.walkable) return null;
+    // The Rogue Encampment's bridge deck in town-map pixels, between the rails.
     const deck = entry.slug === "a1-rogue-encampment"
       ? { start: { x: 5736, y: 2920 }, end: { x: 6396, y: 3176 } }
       : null;
@@ -18256,7 +18256,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       return [
         `Magic damage: ${Math.round(this.necromancerBoneDamage("Bone Spear") * 10) / 10}`,
         "Passes through every monster in its line",
-        `Teeth, Bone Wall, Bone Prison and Bone Spirit add +7% each`,
+        `Teeth, Bone Wall, Bone Prison and Bone Spirit add +8% each`,
       ];
     }
     if (this.selectedClass === "necromancer" && name === "Bone Prison") {
@@ -18280,7 +18280,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       return [
         `Magic damage: ${Math.round(this.necromancerBoneDamage("Bone Spirit") * 10) / 10}`,
         "Tracks its target, or hunts the nearest monster when cast at nothing",
-        `Teeth, Bone Wall, Bone Spear and Bone Prison add +6% each`,
+        `Teeth, Bone Wall, Bone Spear and Bone Prison add +8% each`,
       ];
     }
     if (this.selectedClass === "necromancer" && name === "Raise Skeleton") {
@@ -35880,6 +35880,9 @@ private paladinMaxResistanceBonus(skill: string): number {
       // War Cry prints a mana table of its own: 10 at rank 1, a point a rank.
       if (skill === "War Cry") return WARCRY_MANA_BY_RANK[steps];
     }
+    if (this.selectedClass === "necromancer" && skill === "Bone Spirit") {
+      return BONE_SPIRIT_MANA_COST_BY_RANK[Math.min(19, Math.max(0, rank - 1))];
+    }
     if (this.selectedClass === "warlock") {
       const chaosCost = this.chaosSkillManaCost(skill, rank);
       if (chaosCost !== null) return chaosCost;
@@ -36451,6 +36454,8 @@ private playPotionDropSound(): void {
 }
 // The take Diablo II gives a base as it hits the floor, one per item family.
 private itemDropSoundKey(item: D2InventoryItem): string {
+    // A key is a loose iron key, not a charm: it lands with its own take.
+    if (this.utilityItemKind(item) === "key") return "key";
     const type = getEquipmentType(item);
     switch (type) {
       case "weapon":
@@ -36864,11 +36869,11 @@ private necromancerBoneDamage(skill: string): number {
     }
     if (skill === "Bone Spear") {
       return BONE_SPEAR_DAMAGE_BY_RANK[steps]
-        * (1 + 0.07 * (ranks("Teeth") + ranks("Bone Wall") + ranks("Bone Prison") + ranks("Bone Spirit")));
+        * (1 + 0.08 * (ranks("Teeth") + ranks("Bone Wall") + ranks("Bone Prison") + ranks("Bone Spirit")));
     }
     if (skill === "Bone Spirit") {
       return BONE_SPIRIT_DAMAGE_BY_RANK[steps]
-        * (1 + 0.06 * (ranks("Teeth") + ranks("Bone Wall") + ranks("Bone Spear") + ranks("Bone Prison")));
+        * (1 + 0.08 * (ranks("Teeth") + ranks("Bone Wall") + ranks("Bone Spear") + ranks("Bone Prison")));
     }
     if (skill === "Poison Dagger") {
       return POISON_DAGGER_DAMAGE_BY_RANK[steps] * (1 + 0.2 * (ranks("Poison Explosion") + ranks("Poison Nova")));
@@ -44542,10 +44547,6 @@ private heldItemCelFrame(texture: THREE.Texture): { roll: number; gripX: number;
       visual.add(plate);
     };
     if (kind === "shield") {
-      if (type === "necromancerHead") {
-        addPlate(0, 0, 1, 0xffffff);
-        return;
-      }
       addPlate(0, 0, 1.04, 0x1b1611);
       addPlate(0, 0.00016, 1, 0xffffff);
       addPlate(Math.PI, -0.00016, 1, 0xffffff);

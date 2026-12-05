@@ -606,8 +606,15 @@ def main() -> int:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     WORK_DIR.mkdir(parents=True, exist_ok=True)
 
-    available: dict[str, str] = {}
-    normals: set[str] = set()
+    # A partial run (--only) still writes the whole generated table, so any
+    # family that already has art on disk stays in it.
+    available: dict[str, str] = {
+        family: family for family in sorted(set(base_to_family.values()))
+        if (OUTPUT_DIR / f"{family}.glb").exists()
+    }
+    normals: set[str] = {
+        path.stem[: -len("_nrm")] for path in OUTPUT_DIR.glob("*_nrm.png")
+    }
     failures = []
     for family in families:
         model = meshes[family]

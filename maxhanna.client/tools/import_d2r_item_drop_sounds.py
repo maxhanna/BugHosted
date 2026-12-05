@@ -61,6 +61,7 @@ ITEM_SOUNDS: tuple[tuple[str, str], ...] = (
     ("item_rune", "rune.ogg"),
     ("item_charm", "charm.ogg"),
     ("item_scroll", "scroll.ogg"),
+    ("item_key", "key.ogg"),
     # A quiver box has its own take, not the charm's.
     ("item_quiver", "quiver.ogg"),
 )
