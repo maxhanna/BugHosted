@@ -503,7 +503,7 @@ describe("Act I can be walked, area to area", () => {
     expect(problems).toEqual([]);
   }, 240000);
 
-  it("lays one fenced ramp from the Blood Moor onto the Cold Plains", async () => {
+  it("lays one cleared ramp from the Blood Moor onto the Cold Plains", async () => {
     const coop = component as any;
     const moor = D2_WORLDS_BY_AREA["Blood Moor"];
     const plains = D2_WORLDS_BY_AREA["Cold Plains"];
@@ -545,8 +545,6 @@ describe("Act I can be walked, area to area", () => {
     const landed = coop.campaignWorldPointToImageFor(plains, world.x - placed.x, world.y - placed.y) as { x: number; y: number };
     expect(inside(landed.x, landed.y, plainsAssets.layout.walkable))
       .withContext("and ends on the plains' own floor").toBeTrue();
-    // Two fences, one down each side of that run.
-    expect(coop.campaignSeamRampFences(run).length).toBe(2);
     moorAssets.collision.blocked = new Uint8Array(0);
     plainsAssets.collision.blocked = new Uint8Array(0);
   }, 240000);
@@ -692,14 +690,11 @@ describe("Act I can be walked, area to area", () => {
     spyOn(coop, "campaignGroundSource").and.returnValue({ source: {} as CanvasImageSource, width: 100, height: 100 });
     spyOn(coop, "campaignGroundOverlaySource").and.returnValue({ source: {} as CanvasImageSource, width: 100, height: 100 });
     spyOn(coop, "drawCampaignWorldGroundPatch");
-    const seamRamps = spyOn(coop, "drawCampaignSeamRamps");
     const seals = spyOn(coop, "drawCampaignWorldSeals");
     coop.drawCampaignWorldGround(context, new Image(), 1, moor.slug, true, true);
-    expect(seamRamps).not.toHaveBeenCalled();
     expect(seals).not.toHaveBeenCalled();
     const plains = D2_WORLDS_BY_AREA["Cold Plains"];
     coop.drawCampaignWorldGround(context, new Image(), 1, plains.slug, false);
-    expect(seamRamps).not.toHaveBeenCalled();
 
     const run = coop.campaignSeamCorridors.get(moor.slug).find((entry: any) => entry.bridge);
     const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));

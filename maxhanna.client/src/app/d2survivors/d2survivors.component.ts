@@ -308,10 +308,6 @@ const CAMPAIGN_SEAM_WARM_RADIUS = 900;
  * centre-bound lanes meet all fit inside it (map pixels).
  */
 const CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH = 120;
-/** How far a ramp's rails stand inside its cleared run (map pixels). */
-const CAMPAIGN_SEAM_FENCE_INSET = 36;
-/** The gap between the posts of a ramp's fence (map pixels). */
-const CAMPAIGN_SEAM_FENCE_POST_SPACING = 104;
 /** How far a seam corridor reaches back into each map from its rim (map pixels). */
 const CAMPAIGN_SEAM_CORRIDOR_INWARD = 1100;
 /**
@@ -322,8 +318,8 @@ const CAMPAIGN_SEAM_CORRIDOR_INWARD = 1100;
 const CAMPAIGN_SEAM_CORRIDOR_OUTWARD = 140;
 /** How far the deck's landing keeps open into the area past the bridge. */
 const CAMPAIGN_BRIDGE_LANDING_RUN_OUT = 1300;
-/** Small ground-only overlap to cover the dark background at the bridge bank. */
-const CAMPAIGN_BRIDGE_GROUND_BLEED = 140;
+/** Ground-only overlap past the bridge bank to cover the dark seam (map pixels). */
+const CAMPAIGN_BRIDGE_GROUND_BLEED = 280;
 /** A monster notices the hero within a share of the floor, never the whole map. */
 const MONSTER_SIGHT_SHARE = 0.36;
 const MONSTER_SIGHT_MINIMUM = 140;
@@ -4172,6 +4168,18 @@ private skillTooltipSize?: { width: number; height: number };
   hoveredPortalTooltip: { name: string; x: number; y: number } | null = null;
   /** The name over a chest: "Locked Chest" until a key turns it. */
   hoveredChestTooltip: { name: string; x: number; y: number } | null = null;
+  /**
+   * The ink a name on the floor is written in: its rarity, whether the find has
+   * been identified yet or not, so a blue, gold, yellow or green name says what
+   * lies there before a Scroll of Identify ever touches it.
+   */
+  lootNameColour(rarity: string | undefined): string {
+    return rarity === "magic" ? "#8fb4ed"
+      : rarity === "rare" ? "#f0bf62"
+        : rarity === "unique" ? "#f0c96a"
+          : rarity === "set" ? "#7edb96"
+            : "#f0d6a0";
+  }
 private lastAttackedTarget: { name: string; defense: number; level: number } | null = null;
 private lastAttacker: { name: string; attackRating: number; level: number } | null = null;
   private skillTooltipHideTimeout?: number;
@@ -4499,8 +4507,8 @@ private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
   private readonly campaignSeamCorridors = new Map<string, Array<{
     pair: string;
     corridor: CampaignSeamCorridor;
-    /** A bridge's landing run is the deck's own ground; anything else is walked
-     *  as a ramp and reads as one, fenced down both sides. */
+    /** A bridge's landing run is the deck's own ground; anything else is the
+     *  walked ramp the map's own assets paint. */
     bridge: boolean;
     seam?: { x: number; y: number };
   }>>();
@@ -7605,28 +7613,6 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     }
     return false;
   }
-  /**
-   * The two fence lines that flank a ramp, in the map's own pixels: one down
-   * each side of the cleared run, from deep inside this map to the ground past
-   * the join. The lanes are the walk; the fences are what makes the walk read
-   * as one ramp instead of an open field that happens to be clear.
-   */
-  private campaignSeamRampFences(
-    corridor: CampaignSeamCorridor,
-  ): Array<{ ax: number; ay: number; bx: number; by: number }> {
-    const spanX = corridor.bx - corridor.ax;
-    const spanY = corridor.by - corridor.ay;
-    const length = Math.hypot(spanX, spanY) || 1;
-    const normalX = -spanY / length;
-    const normalY = spanX / length;
-    const offset = Math.max(0, corridor.halfWidth - CAMPAIGN_SEAM_FENCE_INSET);
-    return [1, -1].map((side) => ({
-      ax: corridor.ax + normalX * offset * side,
-      ay: corridor.ay + normalY * offset * side,
-      bx: corridor.bx + normalX * offset * side,
-      by: corridor.by + normalY * offset * side,
-    }));
-  }
   /** True inside a seam corridor's run: the ramp is open end to end. */
   private campaignInsideSeamCorridor(
     corridor: CampaignSeamCorridor,
@@ -9069,7 +9055,6 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
       ctx, ground.source, ground.width, ground.height, geometry,
     );
     ctx.restore();
-    if (rims && slug && slug !== "a1-blood-moor") this.drawCampaignSeamRamps(ctx, geometry, slug);
     if (!rims) return;
     const layout = slug ? this.campaignWorlds.get(slug)?.layout : undefined;
     if (layout?.seals?.length) {
@@ -9123,75 +9108,6 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     });
     ctx.closePath();
     ctx.clip();
-  }
-  /**
-   * The fenced ramp across a walk seam: a rail fence down each side of the
-   * cleared run, on this map and on the map it joins while that one is laid
-   * too, so the lane reads as one ramp leading from one area into the next.
-   */
-  private drawCampaignSeamRamps(
-    ctx: CanvasRenderingContext2D,
-    geometry: { scale: number; left: number; top: number },
-    slug: string,
-  ): void {
-    const runs = this.campaignSeamCorridors.get(slug);
-    if (!runs?.length) return;
-    for (const run of runs) {
-      // A bridge's landing run is kept open for the deck's own timber, which
-      // already rails that walk: only a ramp is fenced.
-      if (run.bridge) continue;
-      for (const fence of this.campaignSeamRampFences(run.corridor)) {
-        this.drawCampaignSeamFence(ctx, geometry, fence);
-      }
-    }
-  }
-  private drawCampaignSeamFence(
-    ctx: CanvasRenderingContext2D,
-    geometry: { scale: number; left: number; top: number },
-    fence: { ax: number; ay: number; bx: number; by: number },
-  ): void {
-    const { left, top, scale } = geometry;
-    const ax = left + fence.ax * scale;
-    const ay = top + fence.ay * scale;
-    const bx = left + fence.bx * scale;
-    const by = top + fence.by * scale;
-    const length = Math.hypot(bx - ax, by - ay);
-    if (!length) return;
-    ctx.save();
-    ctx.lineCap = "round";
-    // The fence's foot first: the shade it throws on the ground.
-    ctx.strokeStyle = "rgba(9, 8, 6, 0.5)";
-    ctx.lineWidth = Math.max(1.6, 10 * scale);
-    ctx.beginPath();
-    ctx.moveTo(ax, ay + 5 * scale);
-    ctx.lineTo(bx, by + 5 * scale);
-    ctx.stroke();
-    // Two rails, the low one in shadow and the high one catching the light.
-    for (const [lift, colour, width] of [
-      [-4, "#3a2f1e", 5],
-      [-11, "#6a563a", 3.2],
-    ] as const) {
-      ctx.strokeStyle = colour;
-      ctx.lineWidth = Math.max(1, width * scale);
-      ctx.beginPath();
-      ctx.moveTo(ax, ay + lift * scale);
-      ctx.lineTo(bx, by + lift * scale);
-      ctx.stroke();
-    }
-    // And the posts the rails are nailed to.
-    const posts = Math.max(2, Math.round(length / (CAMPAIGN_SEAM_FENCE_POST_SPACING * scale)));
-    ctx.strokeStyle = "#48381f";
-    ctx.lineWidth = Math.max(1.2, 4 * scale);
-    for (let index = 0; index <= posts; index += 1) {
-      const t = index / posts;
-      const px = ax + (bx - ax) * t;
-      const py = ay + (by - ay) * t;
-      ctx.beginPath();
-      ctx.moveTo(px, py + 4 * scale);
-      ctx.lineTo(px, py - 13 * scale);
-      ctx.stroke();
-    }
-    ctx.restore();
   }
 private drawCampaignWorldSeals(
     ctx: CanvasRenderingContext2D,
@@ -13075,6 +12991,13 @@ private itemArtKey(item: D2InventoryItem): string {
     const type = getEquipmentType(item);
     if (named?.art) return named.art;
     if (item.art) return item.art;
+    // A save keeps no art for the loose sheets and stacks a pack holds, so a
+    // scroll or a key has to find its sheet by name again. Without that it read
+    // as the charm a pack item defaults to, and came back from a load wearing a
+    // charm's skin.
+    const sheet = D2_ITEM_ART[this.itemArtKey(item)];
+    if (item.slot === "tome" && sheet) return sheet;
+    if (type === "charm" && !item.equipmentType && sheet && !/\bcharm\b/.test(this.itemArtKey(item))) return sheet;
     if (type === "charm") return this.charmInventoryImage(item);
     return D2_ITEM_ART[this.itemArtKey(item)] ?? this.equipmentImagePath(type);
   }

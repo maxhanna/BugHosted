@@ -604,7 +604,8 @@
       <div class="d2s-ground-pickup-label grab" *ngIf="!altLootLabelsHeld && hoveredGroundPickup as pickup"
         [class.magic]="pickup.rarity === 'magic'" [class.rare]="pickup.rarity === 'rare'"
         [class.unique]="pickup.rarity === 'unique'" [class.set]="pickup.rarity === 'set'" [style.left.px]="pickup.x"
-        [style.top.px]="pickup.y" role="button" [attr.aria-label]="'Pick up ' + pickup.text"
+        [style.top.px]="pickup.y" [style.color]="lootNameColour(pickup.rarity)" role="button"
+        [attr.aria-label]="'Pick up ' + pickup.text"
         (click)="grabHoveredGroundPickup($event)"
         (pointerleave)="hoveredGroundPickup = null">{{ pickup.text }}</div>
       <div class="d2s-corpse-tooltip" *ngIf="hoveredCorpse as body" [style.left.px]="body.x"
@@ -616,7 +617,7 @@
         [class.magic]="label.rarity === 'magic'"
         [class.rare]="label.rarity === 'rare'" [class.unique]="label.rarity === 'unique'"
         [class.set]="label.rarity === 'set'" [class.hovered]="isHoveredLootLabel(label)" [style.left.px]="label.x"
-        [style.top.px]="label.y" aria-hidden="true">{{ label.text }}</div>
+        [style.top.px]="label.y" [style.color]="lootNameColour(label.rarity)" aria-hidden="true">{{ label.text }}</div>
       <div class="d2s-model-hint" *ngIf="modelLoadError">3D character model could not load.</div>
       <div class="d2s-hero-speech" *ngIf="heroSpeech as speech" role="status" aria-live="polite">
         <span class="d2s-hero-speech-speaker">{{ speech.speaker }}</span>

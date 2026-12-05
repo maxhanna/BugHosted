@@ -32041,7 +32041,60 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.townPortalY).toBe(400);
   });
 
-  it("lays one fenced ramp between the moor and the cold plains, whichever side walks it", () => {
+  it("writes a floor find's name in its rarity ink, identified or not", () => {
+    const coop = component as any;
+    coop.arenaRef = {
+      nativeElement: {
+        width: 500,
+        height: 500,
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+        parentElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }) },
+      },
+    } as any;
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const hidden = {
+      id: "hidden-find", name: "Cruel Kris of Quickness", baseName: "Kris", rarity: "rare",
+      slot: "weapon", desc: "", identified: false,
+    } as any;
+    const named = {
+      id: "named-find", name: "Bloodletter", baseName: "Kris", rarity: "unique",
+      slot: "weapon", desc: "", identified: true,
+    } as any;
+    const drops = [
+      { x: 200, y: 250, item: hidden, bob: 0, life: 30, pickupDelay: 0, notifiedFull: false },
+      { x: 320, y: 250, item: named, bob: 0, life: 30, pickupDelay: 0, notifiedFull: false },
+    ] as any[];
+    component.itemDrops = drops;
+    fixture.detectChanges();
+    // The run's own state after the first pass, then the names go up.
+    component.runActive = true;
+    component.activeTab = "run";
+    component.altLootLabelsHeld = true;
+    fixture.detectChanges();
+
+    const labels = Array.from(fixture.nativeElement.querySelectorAll(".d2s-ground-pickup-label")) as HTMLElement[];
+    const hiddenLabel = labels.find((label) => label.textContent?.trim() === "Kris");
+    const namedLabel = labels.find((label) => label.textContent?.trim() === "Bloodletter");
+    expect(hiddenLabel?.className).toContain("rare");
+    expect(hiddenLabel ? getComputedStyle(hiddenLabel).color : "").toBe("rgb(240, 191, 98)");
+    expect(namedLabel?.className).toContain("unique");
+    expect(namedLabel ? getComputedStyle(namedLabel).color : "").toBe("rgb(240, 201, 106)");
+
+    // The name under the cursor wears the same ink.
+    component.altLootLabelsHeld = false;
+    component.hoveredGroundPickup = {
+      text: "Kris", x: 120, y: 120, height: 20, radius: 20, rarity: "rare", source: drops[0],
+    };
+    fixture.detectChanges();
+    const grab = fixture.nativeElement.querySelector(".d2s-ground-pickup-label.grab") as HTMLElement | null;
+    expect(grab?.textContent?.trim()).toBe("Kris");
+    expect(grab ? getComputedStyle(grab).color : "").toBe("rgb(240, 191, 98)");
+    expect(component.lootNameColour(undefined)).toBe("#f0d6a0");
+    component.hoveredGroundPickup = null;
+    component.itemDrops = [];
+  });
+
+  it("joins the moor and the cold plains with one ramp, whichever side walks it", () => {
     const coop = component as any;
     coop.campaignSeamCorridors.clear();
     const corridor = { ax: 100, ay: 200, bx: 1400, by: 900, halfWidth: 120 };
@@ -32062,54 +32115,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(runs[0].pair).toBe(coop.campaignSeamPairKey("a1-blood-moor", "a1-cold-plains"));
     expect(runs[0].bridge).withContext("a trail is a ramp, not a bridge landing").toBeFalse();
 
-    // Two fences, one down each side of the cleared run, both as long as it.
-    const fences = coop.campaignSeamRampFences(corridor);
-    expect(fences).toHaveSize(2);
-    const spanX = corridor.bx - corridor.ax;
-    const spanY = corridor.by - corridor.ay;
-    const spanLength = Math.hypot(spanX, spanY);
-    const offsetOf = (fence: any): number =>
-      Math.abs((fence.ax - corridor.ax) * spanY - (fence.ay - corridor.ay) * spanX) / spanLength;
-    const sideOf = (fence: any): number =>
-      (fence.ax - corridor.ax) * spanY - (fence.ay - corridor.ay) * spanX;
-    for (const fence of fences) {
-      expect(Math.hypot(fence.bx - fence.ax, fence.by - fence.ay)).toBeCloseTo(spanLength, 6);
-      // Parallel to the run, not across it.
-      expect(Math.abs((fence.bx - fence.ax) * spanY - (fence.by - fence.ay) * spanX))
-        .toBeCloseTo(0, 6);
-    }
-    expect(offsetOf(fences[0])).withContext("the rails sit inside the cleared run")
-      .toBeCloseTo(corridor.halfWidth - 36, 6);
-    expect(offsetOf(fences[1])).toBeCloseTo(offsetOf(fences[0]), 6);
-    expect(Math.sign(sideOf(fences[0]))).not.toBe(Math.sign(sideOf(fences[1])));
-  });
-
-  it("paints a fence down each side of a ramp and none across the town's bridge", () => {
-    const coop = component as any;
-    const canvas = document.createElement("canvas");
-    canvas.width = 900;
-    canvas.height = 700;
-    const ctx = canvas.getContext("2d")!;
-    coop.campaignSeamCorridors.clear();
-    coop.campaignSetSeamCorridor(
-      "a1-blood-moor",
-      coop.campaignSeamPairKey("a1-blood-moor", "a1-cold-plains"),
-      { ax: 40, ay: 40, bx: 820, by: 420, halfWidth: 120 },
-    );
-    const fence = spyOn(coop, "drawCampaignSeamFence");
-    coop.drawCampaignSeamRamps(ctx, { scale: 1, left: 0, top: 0 }, "a1-blood-moor");
-    expect(fence).withContext("a rail fence on both sides of the ramp").toHaveBeenCalledTimes(2);
-
-    // The town's bridge has the deck's own timber to rail that walk.
-    fence.calls.reset();
-    coop.campaignSetSeamCorridor(
-      "a1-rogue-encampment",
-      coop.campaignSeamPairKey("a1-rogue-encampment", "a1-blood-moor"),
-      { ax: 40, ay: 40, bx: 620, by: 240, halfWidth: 120 },
-      true,
-    );
-    coop.drawCampaignSeamRamps(ctx, { scale: 1, left: 0, top: 0 }, "a1-rogue-encampment");
-    expect(fence).not.toHaveBeenCalled();
   });
 
   it("keeps the field door standing on the neighbour's ground while the hero is in town", () => {
@@ -32245,6 +32250,30 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(coop.inventory[1]).toBeNull();
     expect(component.townPortalTomeScrolls(tome)).toBe(2);
+  });
+
+  it("keeps a load's scrolls and keys in their own skins, not a charm's", () => {
+    // A save carries no art, so the scroll comes back with only its name.
+    const saved = {
+      id: "s", name: "Scroll of Town Portal", rarity: "normal", slot: "tome",
+      width: 1, height: 1, desc: "A scroll of town portal.", stats: {},
+    };
+    const scroll = sanitizeInventoryItem(saved)!;
+    expect(scroll.art).toBeUndefined();
+    expect(component.inventoryItemImage(scroll)).toBe("assets/d2survivors/items/d2/invbsc.png");
+
+    const identify = sanitizeInventoryItem({ ...saved, id: "i", name: "Scroll of Identify" })!;
+    expect(component.inventoryItemImage(identify)).toBe("assets/d2survivors/items/d2/invrsc.png");
+
+    // A key stack is a charm's slot, but not a charm's picture.
+    const key = sanitizeInventoryItem({ ...saved, id: "k", name: "Key", slot: "charm", quantity: 3 })!;
+    expect(component.inventoryItemImage(key)).toBe("assets/d2survivors/items/d2/invkey.png");
+
+    // A real charm still wears its charm sheet.
+    const charm = sanitizeInventoryItem({
+      ...saved, id: "c", name: "Small Charm of Vita", baseName: "Small Charm", slot: "charm", equipmentType: "charm",
+    })!;
+    expect(component.inventoryItemImage(charm)).toBe("assets/d2survivors/items/small-charm.png");
   });
 
   it("leaves a magic find unnamed on the floor until a Scroll of Identify is spent on it", () => {
