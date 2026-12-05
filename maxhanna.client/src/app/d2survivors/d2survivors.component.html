@@ -1075,6 +1075,7 @@
                 (pointercancel)="onInventoryPointerCancel($event)"
                 (lostpointercapture)="onInventoryPointerCancel($event)"
                 (click)="selectStashItem(cell.item ?? null, $event)"
+                (contextmenu)="onStashContextMenu(cell.slotIndex, $event)"
                 (mouseenter)="onStashItemHover(cell.slotIndex, cell.item ?? null, $event)"
                 (mousemove)="onItemPreviewMove($event)" (mouseleave)="onItemPreviewLeave()">
                 <img *ngIf="cell.item as stashItem" class="d2s-inv-art" [src]="inventoryItemImage(stashItem)" alt=""
@@ -1094,8 +1095,8 @@
             <p class="d2s-sheet-gold"><span>{{ playerGold | number:'1.0-0' }} GOLD</span></p>
           </div>
           <p class="d2s-stash-hint">The chest is shared by every hero on this account: what one leaves here, another can
-            take. Drag between it and the pack on the right; armour covers its whole footprint here as it does there. On
-            touch, long-press an item and drag it.</p>
+            take. Drag between it and the pack on the right, or right-click an item to send it across; armour covers its
+            whole footprint here as it does there. On touch, long-press an item and drag it.</p>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeStashChest()">Leave the stash</button>
         </section>
         <section class="d2s-character-stats" *ngIf="!shop && !healerShopOpen && !stashChestOpen"

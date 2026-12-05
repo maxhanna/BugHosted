@@ -3156,8 +3156,6 @@
   pointer-events: auto;
   user-select: none;
   -webkit-user-select: none;
-  --d2s-socket-width: 24px;
-  --d2s-socket-height: 24px;
 }
 .d2s-inv-slot {
   position: relative;
@@ -3254,8 +3252,10 @@
 .d2s-socket-hole.equipment { pointer-events: none; z-index: 2; }
 .d2s-socket-hole {
   position: absolute;
-  width: var(--d2s-socket-width, 24px);
-  height: var(--d2s-socket-height, 24px);
+  /* One size for every bag, stash, shop and worn item: the hole is punched
+     into the item's own art, not scaled by the footprint it happens to sit in. */
+  width: var(--d2s-socket-size, 22px);
+  height: var(--d2s-socket-size, 22px);
   transform: translate(-50%, -50%);
   border-radius: 50%;
   background: radial-gradient(ellipse at 50% 38%,
@@ -3268,14 +3268,6 @@
   background: radial-gradient(ellipse at 50% 38%,
     #000 0%, #05060a 58%, #4a4c56 88%, #16171d 95%, transparent 98%);
 }
-/* A carried item's sockets share its cell: shrink the fixed hole just enough
-   that neighbouring holes keep a gap and the outer holes stay inside the art. */
-.d2s-inv-slot .d2s-socket-hole,
-.d2s-stock-cell .d2s-socket-hole {
-  width: min(var(--d2s-socket-width, 24px), 22%);
-  height: auto;
-  aspect-ratio: 1;
-}
 .d2s-socket-hole-art {
   position: absolute;
   inset: 0;
@@ -3286,8 +3278,8 @@
   filter: drop-shadow(0 0 1px #000000cc);
 }
 @media (max-width: 620px) {
-  .d2s-inv,
-  .d2s-equipment-slot { --d2s-socket-width: 11px; --d2s-socket-height: 9px; }
+  .d2s-socket-hole,
+  .d2s-equipment-slot { --d2s-socket-size: 9px; }
 }
 .d2s-inv-name { display: none; }
 .d2s-inv-slot.selected {

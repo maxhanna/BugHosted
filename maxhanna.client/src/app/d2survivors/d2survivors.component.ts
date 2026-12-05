@@ -3976,7 +3976,7 @@ function createRunId(): string {
 }
 const CLASS_MODEL: Record<
   string,
-  { model: string; body: string; head: string; hair?: string; armor?: string; weapon?: string }
+  { model: string; body: string; head: string; hair?: string; hairWhite?: string; armor?: string; weapon?: string }
 > = {
   amazon: {
     model: `${MODEL_BASE}/amazon/amazon.glb`,
@@ -4004,7 +4004,9 @@ const CLASS_MODEL: Record<
     model: `${MODEL_BASE}/druid/druid.glb`,
     body: `${MODEL_BASE}/druid/textures/body_alb.png`,
     head: `${MODEL_BASE}/druid/textures/face_alb.png`,
-    hair: `${MODEL_BASE}/druid/textures/druid_hair_white_alb.png`,
+    hair: `${MODEL_BASE}/druid/textures/druid_hair_alb.png`,
+    // His one white lock is a shader of its own in D2R, not the whole head.
+    hairWhite: `${MODEL_BASE}/druid/textures/druid_hair_white_alb.png`,
     armor: `${MODEL_BASE}/druid/textures/druid_armormed_alb.png`,
   },
   necromancer: {
@@ -12281,10 +12283,11 @@ private applyLeaderboardHeroLoadout(model: THREE.Group, classId: string,
         .toLowerCase()
         .split(/[^a-z0-9]+/)
         .filter(Boolean));
-      const meshTier = tokens.has("hvy") || tokens.has("heavy") ? "heavy"
-        : tokens.has("med") || tokens.has("medium") ? "medium"
-          : tokens.has("lit") || tokens.has("light") || tokens.has("lt") ? "light"
-            : undefined;
+      const meshTier = this.isSplitSurface(name) ? undefined
+        : tokens.has("hvy") || tokens.has("heavy") ? "heavy"
+          : tokens.has("med") || tokens.has("medium") ? "medium"
+            : tokens.has("lit") || tokens.has("light") || tokens.has("lt") ? "light"
+              : undefined;
       if (meshTier) {
         mesh.visible = meshTier === tier;
         if (!mesh.visible) return;
@@ -39623,24 +39626,43 @@ private measureEquipmentSocketHoles(slot: PaperdollSlot): Array<{ left: number; 
     const holes = this.socketHoles(this.equipment[slot]);
     if (!holes.length || typeof document === "undefined") return [];
     const holder = document.querySelector<HTMLElement>(`.d2s-equipment-slot[data-equipment-slot="${slot}"]`);
-    const art = holder?.querySelector<HTMLImageElement>(".d2s-equipment-art");
-    if (!holder || !art) return [];
-    const artBox = art.getBoundingClientRect();
-    if (!artBox.width || !artBox.height) return [];
-    return this.placeEquipmentSocketHoles(holes, artBox, holder.getBoundingClientRect());
+    if (!holder) return [];
+    const box = holder.getBoundingClientRect();
+    if (!box.width || !box.height) return [];
+    const size = parseFloat(getComputedStyle(holder).getPropertyValue("--d2s-socket-size")) || 22;
+    return this.placeEquipmentSocketHoles(holes, box, size);
   }
 private placeEquipmentSocketHoles(
     holes: ReadonlyArray<{ left: number; top: number }>,
-    art: { left: number; top: number; width: number; height: number },
-    holder: { left: number; top: number },
+    box: { width: number; height: number },
+    size = 22,
   ): Array<{ left: number; top: number }> {
-    // Only the position depends on the worn art's box.  The hole is the same
-    // element the inventory draws over a carried item, so its size comes from
-    // the shared socket rule instead of a second scale: sizing it off the art
-    // made a worn socket a fraction of the one the same item shows in the bag.
-    return holes.map((hole) => ({
-      left: art.left - holder.left + art.width * hole.left / 100,
-      top: art.top - holder.top + art.height * hole.top / 100,
+    // The worn art is drawn far smaller than the item's bag footprint - often
+    // narrower than two of the fixed-size holes - so a shared layout over it
+    // crowded them into a blob.  The equipment slot is the item's box on the
+    // paperdoll, and every hole keeps the size it has in the bag; if the slot is
+    // still too small for that layout, spread the holes evenly about its centre
+    // until neighbouring rings clear each other instead of overlapping.
+    const centres = holes.map((hole) => ({
+      left: box.width * hole.left / 100,
+      top: box.height * hole.top / 100,
+    }));
+    let closest = Infinity;
+    for (let a = 0; a < centres.length; a += 1) {
+      for (let b = a + 1; b < centres.length; b += 1) {
+        closest = Math.min(closest, Math.hypot(
+          centres[a].left - centres[b].left, centres[a].top - centres[b].top,
+        ));
+      }
+    }
+    const wanted = size * 1.1;
+    if (!Number.isFinite(closest) || closest <= 0 || closest >= wanted) return centres;
+    const scale = wanted / closest;
+    const centreX = box.width / 2;
+    const centreY = box.height / 2;
+    return centres.map((point) => ({
+      left: centreX + (point.left - centreX) * scale,
+      top: centreY + (point.top - centreY) * scale,
     }));
   }
   onItemPreviewMove(event: MouseEvent): void {
@@ -39754,6 +39776,12 @@ private positionItemPreviewAt(anchorX: number, anchorY: number): void {
     const anchor = this.getItemAnchorAt(slotIndex);
     const item = anchor >= 0 ? this.inventory[anchor] : null;
     if (!item) return;
+    // At the open chest a right click is the quick trade across: the pack item
+    // goes in, wherever its footprint fits.  Worn gear is never part of it.
+    if (this.stashChestOpen) {
+      this.stashItemFromPack(anchor, item, event);
+      return;
+    }
     // A Scroll of Identify is not spent on a right click: it is raised, and the
     // next item clicked is the one it names.
     if (this.isIdentifyScroll(item) || this.isIdentifyTome(item)) {
@@ -40050,6 +40078,51 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     this.itemPreviewDismissed = false;
     if (event) this.moveItemPreviewTo(event.clientX, event.clientY, true);
   }
+  /** At the open chest, a right click on a chest item pulls it into the pack. */
+  onStashContextMenu(slotIndex: number, event: MouseEvent): void {
+    event.preventDefault();
+    if (this.mobileInventoryPress || this.mobileInventoryDrag || performance.now() - this.lastInventoryTouchAt < 700) return;
+    const anchor = this.stashAnchorAt(slotIndex);
+    const item = anchor >= 0 ? this.stash[anchor] : null;
+    if (!item) return;
+    const target = this.findInventoryPlacement(item);
+    if (target < 0) {
+      this.inventoryStatus = "Inventory full — make room for this item's footprint.";
+      return;
+    }
+    this.takeStashItemToPack(anchor, target);
+    this.hoveredItem = null;
+    this.hoveredStashSlotIndex = null;
+  }
+  /** At the open chest, a right click on a pack item drops it in the stash. */
+  private stashItemFromPack(slotIndex: number, item: D2InventoryItem, event: MouseEvent): void {
+    const index = this.findStashPlacement(item);
+    if (index < 0) {
+      this.inventoryStatus = "The stash is full — make room for this item's footprint.";
+      this.retargetInventoryHover(slotIndex, event);
+      return;
+    }
+    if (this.inventory[slotIndex]?.id === item.id) this.inventory[slotIndex] = null;
+    this.stash[index] = item;
+    this.rebuildInventoryGrid();
+    this.rebuildStashGrid();
+    this.persistRunProgress(true);
+    this.inventoryStatus = `${item.name} stashed.`;
+    this.retargetInventoryHover(slotIndex, event);
+  }
+  /** Moves a chest anchor's item into a pack cell that already accepted it. */
+  private takeStashItemToPack(stashIndex: number, targetIndex: number): void {
+    const item = this.stash[stashIndex];
+    if (!item) return;
+    this.stash[stashIndex] = null;
+    this.inventory[targetIndex] = item;
+    this.rebuildInventoryGrid();
+    this.rebuildStashGrid();
+    this.selectedItem = item;
+    this.selectedSlotIndex = targetIndex;
+    this.persistRunProgress(true);
+    this.inventoryStatus = `${item.name} taken from the stash.`;
+  }
   startStashDrag(slotIndex: number, event: DragEvent): void {
     if (this.mobileInventoryPress || this.mobileInventoryDrag) {
       event.preventDefault();
@@ -40152,14 +40225,7 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
       this.clearDragState();
       return;
     }
-    this.stash[stashIndex] = null;
-    this.inventory[targetIndex] = item;
-    this.rebuildInventoryGrid();
-    this.rebuildStashGrid();
-    this.selectedItem = item;
-    this.selectedSlotIndex = targetIndex;
-    this.persistRunProgress(true);
-    this.inventoryStatus = `${item.name} taken from the stash.`;
+    this.takeStashItemToPack(stashIndex, targetIndex);
     this.clearDragState();
   }
   private clearDragState(): void {
@@ -43843,12 +43909,19 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const material of materials) {
         material.side = THREE.DoubleSide;
+        // Hair and fur are alpha cards. Without the cut, every card draws as
+        // a solid plate of whatever colour sits behind its strands.
+        if (/hair|fur|beard|eyelash/.test(object.name.toLowerCase())) {
+          material.alphaTest = 0.5;
+          material.transparent = false;
+        }
         const texturedMaterial = material as THREE.MeshStandardMaterial;
         const name = object.name.toLowerCase();
-        const tier = /hvy|heavy/.test(name) ? "heavy"
-          : /med|medium/.test(name) ? "medium"
-            : /lit|light/.test(name) ? "light"
-              : undefined;
+        const tier = this.isSplitSurface(name) ? undefined
+          : /hvy|heavy/.test(name) ? "heavy"
+            : /med|medium/.test(name) ? "medium"
+              : /lit|light/.test(name) ? "light"
+                : undefined;
         const armorTierMesh = !!tier && /armor|torso|shoulder|skirt|tabard|pants|leg|arm|plate|buckle|strap/.test(name);
         const texturePath = armorTierMesh ? null : this.getTextureForMesh(object.name, modelClass, definition);
         if (texturePath) {
@@ -44659,10 +44732,11 @@ private addHolyShieldOverlay(visual: THREE.Group, width: number, height: number,
         .toLowerCase()
         .split(/[^a-z0-9]+/)
         .filter(Boolean));
-      const meshTier = meshTokens.has("hvy") || meshTokens.has("heavy") ? "heavy"
-        : meshTokens.has("med") || meshTokens.has("medium") ? "medium"
-          : meshTokens.has("lit") || meshTokens.has("light") || meshTokens.has("lt") ? "light"
-            : undefined;
+      const meshTier = this.isSplitSurface(name) ? undefined
+        : meshTokens.has("hvy") || meshTokens.has("heavy") ? "heavy"
+          : meshTokens.has("med") || meshTokens.has("medium") ? "medium"
+            : meshTokens.has("lit") || meshTokens.has("light") || meshTokens.has("lt") ? "light"
+              : undefined;
       if (!meshTier) return;
       mesh.visible = meshTier === tier;
       if (!mesh.visible || armorTint === undefined || !/armor|torso|shoulder|skirt|tabard|pants|leg|arm|plate|buckle|strap/.test(name)) return;
@@ -44809,21 +44883,48 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
       ? bodyHeight / worldScale
       : targetHeight / worldScale;
   }
+  /**
+   * True for a part split out of a source mesh by its surface.
+   *
+   * D2R packs unlike surfaces into one mesh - the Warlock's head mesh holds the
+   * face and the chest skin, each sleeve holds cloth and a bare hand - so the
+   * imported part carries the surface in its name, not an armour tier.
+   */
+  private isSplitSurface(meshName: string): boolean {
+    return /__(?:face|skin|hair)$/i.test(meshName);
+  }
   private getTextureForMesh(meshName: string, modelClass: string, definition: (typeof CLASS_MODEL)[string]): string | null {
     const textureRoot = `${MODEL_BASE}/${modelClass}/textures/`;
     const name = meshName.toLowerCase();
     const texture = (file: string | undefined, fallback?: string): string | null =>
       file ? `${textureRoot}${file}` : fallback ?? null;
+    const split = /__(face|skin|hair)$/.exec(name)?.[1];
+    if (split === "face") return definition.head;
+    if (split === "skin") return definition.body;
+    if (split === "hair") return definition.hair ?? definition.head;
     const isHeavyArmor = /hvy|heavy/.test(name);
     const isMediumArmor = /med/.test(name);
     const isLightArmor = /lit|light/.test(name);
     if (/pike|weapon|staff|bow/.test(name)) return definition.weapon ?? definition.body;
+    // The white lock has its own atlas: used for the whole head it washed the
+    // druid out to a pale mane, and its brown lock never got the white streak.
+    if (definition.hairWhite && /white_?chunk/.test(name)) return definition.hairWhite;
     if (/hair|hairtie/.test(name) || (modelClass === "amazon" && /headband/.test(name))) return definition.hair ?? definition.head;
-    // The paladin, druid and sorceress ship the head as the second shape of a
-    // mesh named for the body: by name it takes the body sheet, which has no
-    // face on it, so the skull, ears and neck sampled whatever skin and cloth
-    // sat under those uvs - the grey that showed through the face. The
-    // transferred head keeps the head's own atlas.
+    // The druid's head is the first shape of its body mesh, not the second.
+    // Its skin binds the head, jaw and eyelid bones and the chest the other,
+    // so shape 0 is the face and shape 1 is the body under the armour.
+    if (modelClass === "druid" && /^body.*shape_?0$/i.test(name)) return definition.head;
+    if (modelClass === "druid" && /^body.*shape_?1$/i.test(name)) return definition.body;
+    // Every pelt the druid wears is its own hide, not the armour sheet; the
+    // grey waist wrap is the one cut from the armoured fur.
+    if (modelClass === "druid" && /fur/.test(name)) {
+      return `${textureRoot}${/grey|waist/.test(name) ? "druid_fur_armormed_alb.png" : "druid_fur_alb.png"}`;
+    }
+    // The paladin and sorceress ship the head as the second shape of a mesh
+    // named for the body: by name it takes the body sheet, which has no face
+    // on it, so the skull, ears and neck sampled whatever skin and cloth sat
+    // under those uvs - the grey that showed through the face. The transferred
+    // head keeps the head's own atlas.
     if (/body.*shape_?1$/i.test(name)) return definition.head;
     if (/head|brow|eye_|teeth|tongue|face|earring|eyelash/.test(name) && !/shoulder/.test(name)) return definition.head;
     if (/body|skin|underwear/.test(name)) return definition.body;
@@ -48217,10 +48318,14 @@ const SKILL_TREE_SECTION_ART: Record<D2ClassId, Record<string, string>> = {
     "Shadow Disciplines": "assassin-shadow-disciplines.webp",
     "Traps": "assassin-traps.webp",
   },
+  // The two painted trees carry each other's prerequisite arrows: the board
+  // with the sigils feeds its bottom node into the left column (Sigil Death ->
+  // Apocalypse), and the board with the summons feeds its top node into the
+  // middle (Summon Goatman -> Death Mark).  Each tab wears the other board.
   warlock: {
-    "Demonic Binding": "warlock-demon-skills.webp",
+    "Demonic Binding": "warlock-chaos-skills.webp",
     "Eldritch Weapons": "warlock-eldritch-skills.webp",
-    "Arts of Chaos": "warlock-chaos-skills.webp",
+    "Arts of Chaos": "warlock-demon-skills.webp",
   },
 };
 function isClassId(value: unknown): value is D2ClassId {

@@ -14,6 +14,10 @@ hip armour and tails, and so on.  The class's ``.skeleton`` is the union of
 those parts; this script merges the parts back into it (checking every bone's
 inverse bind matrix against the class skeleton) before writing the glb.
 
+A part can hold more than one material group: the head mesh carries the face
+and the chest skin, and a sleeve carries cloth and a bare hand.  Each group
+becomes its own glb part named ``<mesh>__<role>`` so it can wear its own atlas.
+
 lslib cannot do this step itself: its glTF writer throws on these skinned meshes
 (``SharpGLTF.Validate``) and its COLLADA exporter refuses the parts whose
 skeleton has more than one root bone.
@@ -203,6 +207,73 @@ def triangles_of(mesh) -> np.ndarray:
     if len(indices) % 3:
         raise ValueError(f"{mesh['Name']}: {len(indices)} indices are not a triangle list")
     return indices.reshape(-1, 3)
+
+
+# The albedo a source mesh's material group wears names the part a split gets.
+# Hair groups share one sheet, armour groups keep their tier from the mesh name.
+MATERIAL_ROLES = (
+    ("hair", "hair"),
+    ("head", "face"),
+    ("body", "skin"),
+    ("armorhvy", "cloth"),
+    ("armormed", "cloth"),
+    ("armor", "cloth"),
+)
+
+
+def material_albedo(mesh, material_index: int) -> str:
+    """The source material's albedo file name, or an empty string."""
+    bindings = mesh.get("MaterialBindings") or []
+    if not 0 <= material_index < len(bindings):
+        return ""
+    for entry in bindings[material_index].get("Material").get("Maps") or []:
+        if entry.get("Usage") != "AlbedoTexture":
+            continue
+        return (entry.get("Map").get("Texture").get("FromFileName") or "").rsplit("/", 1)[-1]
+    return ""
+
+
+def material_role(albedo: str) -> str:
+    for token, role in MATERIAL_ROLES:
+        if token in albedo.lower():
+            return role
+    return "cloth"
+
+
+def split_by_role(mesh, triangles: np.ndarray) -> list[tuple[str | None, np.ndarray]]:
+    """Split a mesh's triangles by material role, or keep it whole when one role.
+
+    D2R packs unlike surfaces into one mesh: the Warlock's head mesh holds both
+    the face and the chest skin, and each sleeve holds cloth and a bare hand.
+    One texture cannot dress both halves, so each role becomes its own part.
+    """
+    groups = mesh["PrimaryTopology"].get("Groups") or []
+    if len(groups) < 2:
+        return [(None, triangles)]
+    by_role: dict[str, list[np.ndarray]] = {}
+    for group in groups:
+        role = material_role(material_albedo(mesh, group.get("MaterialIndex", 0)))
+        first, count = group.get("TriFirst", 0), group.get("TriCount", 0)
+        by_role.setdefault(role, []).append(triangles[first:first + count])
+    if len(by_role) < 2:
+        return [(None, triangles)]
+    return [(role, np.concatenate(rows)) for role, rows in by_role.items()]
+
+
+def compact_part(decoded: dict[str, np.ndarray], joint_slots: np.ndarray, weights: np.ndarray,
+                 used: list[int], triangles: np.ndarray) -> dict:
+    """One material group's vertices, compacted and reindexed for its own part."""
+    ids, remap = np.unique(triangles.reshape(-1), return_inverse=True)
+    part = {
+        "positions": decoded["positions"][ids],
+        "normals": None if decoded["normals"] is None else decoded["normals"][ids],
+        "uvs": None if decoded["uvs"] is None else decoded["uvs"][ids],
+        "triangles": remap.reshape(-1, 3).astype(np.int64),
+        "joints": used,
+        "joints_slots": joint_slots[ids],
+        "weights": weights[ids],
+    }
+    return part
 
 
 def trim_skin(mesh, bone_index: dict[str, int]) -> tuple[list[int], np.ndarray, np.ndarray]:
@@ -417,18 +488,26 @@ def convert_class(source: Path, class_id: str, skip_textures: bool) -> None:
                 ]))))
                 if off > decoded["scale"] / 200.0:
                     print(f"  warning {mesh['Name']}: bounds miss by {off:.4f}")
-            meshes.append({
-                "name": mesh["Name"],
-                "positions": decoded["positions"],
-                "normals": decoded["normals"],
-                "uvs": decoded["uvs"],
-                "triangles": triangles_of(mesh),
-                "joints": used,
-                "joints_slots": joints,
-                "weights": weights,
-            })
-            vertices += len(decoded["positions"])
-            triangles += len(meshes[-1]["triangles"])
+            mesh_triangles = triangles_of(mesh)
+            for role, subset in split_by_role(mesh, mesh_triangles):
+                if role is None:
+                    part = {
+                        "name": mesh["Name"],
+                        "positions": decoded["positions"],
+                        "normals": decoded["normals"],
+                        "uvs": decoded["uvs"],
+                        "triangles": subset,
+                        "joints": used,
+                        "joints_slots": joints,
+                        "weights": weights,
+                    }
+                    vertices += len(decoded["positions"])
+                else:
+                    part = compact_part(decoded, joints, weights, used, subset)
+                    part["name"] = f"{mesh['Name']}__{role}"
+                    vertices += len(part["positions"])
+                meshes.append(part)
+                triangles += len(part["triangles"])
     print(f"  {len(meshes)} skinned meshes, {vertices} vertices, {triangles} triangles, "
           f"bind pose worst miss {worst:.6f}")
     if worst > BIND_TOLERANCE:
