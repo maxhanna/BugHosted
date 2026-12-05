@@ -8,6 +8,12 @@ keeps every frame on one horizontal strip and records the DCC box origin.
 frames are painted. Reading it as RGB swaps red and blue and turns the green gas
 into a muddy orange.
 
+The cloud's cels are additive art painted on black: the backdrop is part of the
+DCC, not transparency. Saving it as-is drags a black box around the gas, so each
+pixel's brightest channel becomes its opacity, the same key the missile importer
+uses for additive cels. The black backdrop falls away and the gas reads as the
+soft translucent fog the game draws.
+
 Usage:
     python tools/import_d2r_poison_cloud.py
     python tools/import_d2r_poison_cloud.py --source "C:/path/to/d2r extract/data"
@@ -35,6 +41,23 @@ PALETTE_PATH = ("global", "palette", "units", "pal.dat")
 FRAME_RATE = 10
 
 
+def key_out_black(cel: Image.Image) -> Image.Image:
+    """Turn the cel's black backdrop into transparency via its luminance."""
+    keyed = Image.new("RGBA", cel.size, (0, 0, 0, 0))
+    source = cel.load()
+    target = keyed.load()
+    for y in range(cel.height):
+        for x in range(cel.width):
+            red, green, blue, alpha = source[x, y]
+            if not alpha:
+                continue
+            opacity = max(red, green, blue)
+            if opacity < 3:
+                continue
+            target[x, y] = (red, green, blue, opacity)
+    return keyed
+
+
 def build_sheet(source: Path) -> tuple[Image.Image, int, int, int, int, int]:
     path = source.joinpath(*SOURCE_DCC)
     animation = dcc.parse(path.read_bytes())
@@ -50,10 +73,8 @@ def build_sheet(source: Path) -> tuple[Image.Image, int, int, int, int, int]:
     sheet = Image.new("RGBA", (width * len(frames), height), (0, 0, 0, 0))
     for index, frame in enumerate(frames):
         canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-        canvas.alpha_composite(
-            dcc.frame_image(direction["bitmaps"][index], frame["width"], frame["height"], palette),
-            (frame["xmin"] - xmin, frame["ymin"] - ymin),
-        )
+        cel = key_out_black(dcc.frame_image(direction["bitmaps"][index], frame["width"], frame["height"], palette))
+        canvas.alpha_composite(cel, (frame["xmin"] - xmin, frame["ymin"] - ymin))
         sheet.alpha_composite(canvas, (index * width, 0))
     # The DCC box starts at the missile position, so its negation is where the
     # cloud is anchored inside the canvas.

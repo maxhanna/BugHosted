@@ -37,7 +37,9 @@ import { BARBARIAN_WARCRY_AURA_ART } from "./d2-barbarian-auras.generated";
 import { WARCRY_VOICE_LINES, hasWarcryVoice } from "./d2-warcry-voice";
 import { SKILL_IMPACT_SOUNDS, SKILL_SOUNDS } from "./d2-skill-sounds.generated";
 import { ITEM_DROP_SOUNDS, POTION_DROP_SOUND } from "./d2-item-drop-sounds.generated";
-import { HEALER_HEAL_SOUND, ITEM_GOLD_SOUNDS } from "./d2-ui-sounds.generated";
+import { BONE_PRISON_ART } from "./d2-bone-prison.generated";
+import { BONE_WALL_ART } from "./d2-bone-wall.generated";
+import { HEALER_HEAL_SOUND, ITEM_GOLD_SOUNDS, POTION_DRINK_SOUND } from "./d2-ui-sounds.generated";
 import { BONE_ARMOR_ART } from "./d2-bone-armor.generated";
 import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
@@ -2873,7 +2875,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("speaks a healer's gossip in her own voice, and stops with the dialog", () => {
     const coop = component as any;
     coop.currentAct = 1;
-    coop.currentArea = { name: "Rogue Encampment", safe: true, level: 5 };
+    component.currentAreaIndex = (component.currentActDetails.areas ?? []).findIndex((area) => area.safe);
     const speech = coop.textToSpeech;
     const speak = spyOn(speech, "speakMessage");
     const stop = spyOn(speech, "stopSpeaking");
@@ -3984,6 +3986,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(stone).toHaveBeenCalled();
   });
 
+  it("paints Poison Explosion's fog over the monsters standing in it", () => {
+    component.selectedClass = "necromancer";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.enemies = [{
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250,
+      hp: 50, maxHp: 50, speed: 100, r: 14, dmg: 2,
+    } as any];
+    const coop = component as any;
+    coop.poisonClouds = [{
+      x: 300, y: 250, radius: 40, life: 2, maxLife: 2,
+      tickRemaining: 1, tickInterval: 1, damagePerTick: 1,
+    }];
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    coop.arenaRef = { nativeElement: canvas } as any;
+    const painted: string[] = [];
+    const monster = spyOn(coop, "drawEnemy").and.callFake(() => painted.push("monster"));
+    const fog = spyOn(coop, "drawPoisonClouds").and.callFake(() => painted.push("fog"));
+
+    component.draw();
+
+    expect(monster).toHaveBeenCalled();
+    expect(fog).toHaveBeenCalled();
+    // The field is under the monster's feet but not behind it: it is painted
+    // after the depth pass, so the monster standing in it cannot hide it.
+    expect(painted).toContain("monster");
+    expect(painted.indexOf("fog")).toBeGreaterThan(painted.indexOf("monster"));
+  });
+
   it("lays each act's own stone pad under its waypoint", () => {
     const coop = component as any;
     const pads = new Set<string>();
@@ -4268,6 +4303,33 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(play).withContext("her care is heard").toHaveBeenCalled();
       expect(created[0].src).toContain("assets/d2survivors/audio/ui/healer-heal.ogg");
       expect(HEALER_HEAL_SOUND).toBe("assets/d2survivors/audio/ui/healer-heal.ogg");
+    } finally {
+      (window as any).Audio = realAudio;
+    }
+  });
+
+  it("plays the game's potion take when the hero drinks a belt potion", () => {
+    const coop = component as any;
+    const realAudio = (window as any).Audio;
+    const play = jasmine.createSpy("play").and.returnValue(Promise.resolve());
+    const created: any[] = [];
+    (window as any).Audio = function AudioStub(this: any) {
+      const element = { pause: jasmine.createSpy("pause"), play, volume: 1, src: "" };
+      created.push(element);
+      return element;
+    } as any;
+    try {
+      coop.menuSoundPreferred = true;
+      component.playerHp = 10;
+      component.beltSlots = component.beltSlots.map(() => ({ kind: null as any }));
+      component.beltSlots[0].kind = "health";
+
+      component.drinkBeltPotion(0);
+
+      expect(component.beltSlots[0].kind).toBeNull();
+      expect(play).withContext("the gulp is heard").toHaveBeenCalled();
+      expect(created[0].src).toContain("assets/d2survivors/audio/ui/potion-drink.ogg");
+      expect(POTION_DRINK_SOUND).toBe("assets/d2survivors/audio/ui/potion-drink.ogg");
     } finally {
       (window as any).Audio = realAudio;
     }
@@ -12548,6 +12610,51 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .toContain("Fist-created Holy Bolts never heal allies.");
   });
 
+  it("raises a wall when Bone Wall is cast", () => {
+    component.selectedClass = "necromancer";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.ownedSkills = ["Bone Wall"];
+    component.skillLevels = { "Bone Wall": 2 };
+    const target = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 400, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2,
+    } as any;
+    component.enemies = [target];
+    component.attackProjectiles = [];
+    const coop = component as any;
+    coop.rebuildEnemyGrid();
+
+    expect(component.activateOwnedSkill("Bone Wall")).toBeTrue();
+
+    // The barricade stands in front of the hero, a full segment long.
+    const walls = coop.activeBoneWalls();
+    expect(walls).toHaveSize(1);
+    expect(walls[0].boneWall).toBeTrue();
+    expect(walls[0].wallHalfLength).toBeGreaterThan(0);
+    expect(walls[0].wallHealth).toBeGreaterThan(0);
+    expect(walls[0].wallNormalX).toBeDefined();
+    expect(walls[0].wallNormalY).toBeDefined();
+    expect(Math.hypot(walls[0].x - component.playerX, walls[0].y - component.playerY)).toBeGreaterThan(0);
+
+    // And the wall paints its bone tiles along the whole segment.
+    spyOn(coop, "ensureBoneWallSheet").and.returnValue({ complete: true, naturalWidth: 400, naturalHeight: 92 } as any);
+    const painted: any[][] = [];
+    const ctx = {
+      save() {},
+      restore() {},
+      fillRect() {},
+      drawImage(...args: any[]) { painted.push(args); },
+      imageSmoothingEnabled: true,
+    } as any;
+    coop.drawBoneWall(ctx, walls[0]);
+    expect(painted.length).toBeGreaterThan(2);
+    // Every tile comes out of the four-direction sheet, never off its edge.
+    for (const tile of painted) expect(tile[1] % 100).toBe(0);
+  });
+
   it("stops the hero from walking through a Bone Wall", () => {
     component.playerX = 250;
     component.playerY = 250;
@@ -15021,11 +15128,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (const path of Object.values(ITEM_DROP_SOUNDS)) {
       expect(path).toMatch(/^assets\/d2survivors\/audio\/items\/[a-z]+\.ogg$/);
     }
-    // A quiver of arrows or bolts has its own floor take, not the charm's.
+    // A quiver box has its own floor take, not the charm's.
     expect(ITEM_DROP_SOUNDS["quiver"]).toBe("assets/d2survivors/audio/items/quiver.ogg");
+    // A pack of arrows or bolts is a bundle of loose shafts: it lands with the
+    // javelins clatter, never the charm's soft flip.
+    expect(ITEM_DROP_SOUNDS["arrows"]).toBe("assets/d2survivors/audio/items/javelins.ogg");
+    expect(ITEM_DROP_SOUNDS["bolts"]).toBe(ITEM_DROP_SOUNDS["arrows"]);
+    expect(ITEM_DROP_SOUNDS["arrows"]).not.toBe(ITEM_DROP_SOUNDS["charm"]);
     const coop = component as any;
-    expect(coop.itemDropSoundKey(coop.createUtilityItem("arrows"))).toBe("quiver");
-    expect(coop.itemDropSoundKey(coop.createUtilityItem("bolts"))).toBe("quiver");
+    expect(coop.itemDropSoundKey(coop.createUtilityItem("arrows"))).toBe("arrows");
+    expect(coop.itemDropSoundKey(coop.createUtilityItem("bolts"))).toBe("bolts");
+    expect(coop.itemDropSoundKey({ id: "q", name: "Quiver", rarity: "normal", equipmentType: "quiver", stats: {} } as any))
+      .toBe("quiver");
     expect(coop.itemDropSoundKey(coop.createUtilityItem("key"))).withContext("a key is not a quiver").toBe("charm");
   });
 
@@ -16105,6 +16219,34 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.attackProjectiles.filter((projectile: any) => projectile.missileId === "d2-icebolt").length)
       .toBeGreaterThanOrEqual(18);
     expect(component.attackProjectiles.some((projectile: any) => projectile.missileId === "d2-iceorbexplode")).toBeTrue();
+  });
+
+  it("lets Frozen Orb shards fly through a pack instead of dying at the first body", () => {
+    const coop = component as any;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.enemies = [300, 340].map((x) => ({
+      kind: "normal", species: "fallen", spriteFrame: 0, x, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 0,
+    }) as any);
+    component.attackProjectiles = [];
+    coop.rebuildEnemyGrid();
+
+    // One shard flying straight along the row, the way the orb sheds them.
+    coop.spawnFrozenOrbBolts(250, 250, 1, 0, 130, 12);
+    const shard = component.attackProjectiles[0] as any;
+    expect(shard.missileId).toBe("d2-icebolt");
+    expect(shard.orbBolt).toBeTrue();
+
+    for (let frame = 0; frame < 80; frame += 1) coop.updateAttackProjectiles(16);
+    coop.flushPendingDamage();
+
+    // The shard used to stop dead on the first monster, which kept the swirl
+    // inside the crowd it spawned in; now both bodies on its line are struck
+    // and the six-frame cel runs while it travels.
+    expect(component.enemies[0].hp).toBeLessThan(100);
+    expect(component.enemies[1].hp).toBeLessThan(100);
+    expect(shard.age).toBeGreaterThan(0);
   });
 
   it("drops the cast still playing when the floor is clicked", () => {
@@ -18891,6 +19033,40 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(target.hp).toBe(1000);
   });
 
+  it("runs the Bone Spear through every monster standing in its line", () => {
+    component.selectedClass = "necromancer";
+    component.runActive = true;
+    const coop = component as any;
+    component.playerX = 100;
+    component.playerY = 250;
+    coop.playerFacingX = 1;
+    coop.playerFacingY = 0;
+    component.ownedSkills = ["Bone Spear"];
+    component.skillLevels = { "Bone Spear": 1 };
+    const line = [180, 260, 340].map((x) => ({
+      kind: "normal", species: "fallen", spriteFrame: 0, x, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2, resists: {},
+    } as any));
+    const aside = { ...line[0], x: 260, y: 170 } as any;
+    component.enemies = [...line, aside];
+    component.attackProjectiles = [];
+    coop.rebuildEnemyGrid();
+
+    component.activateOwnedSkill("Bone Spear");
+    const spear = component.attackProjectiles.find((projectile: any) => projectile.missileId === "d2-bonespear")!;
+    expect(spear.pathHit).toBeTrue();
+    expect(spear.target).toBeUndefined();
+
+    for (let frame = 0; frame < 120; frame += 1) coop.updateAttackProjectiles(16);
+    coop.flushPendingDamage();
+
+    // One shaft, three bodies: the spear does not stop at the first monster.
+    for (const monster of line) expect(monster.hp).toBeLessThan(1000);
+    expect(spear.pathHitEnemies?.length).toBe(3);
+    // And nothing off its line was touched.
+    expect(aside.hp).toBe(1000);
+  });
+
   it("retargets a Bone Spirit to the nearest living monster when its target dies in flight", () => {
     component.selectedClass = "necromancer";
     component.playerX = 100;
@@ -18919,6 +19095,91 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (let frame = 0; frame < 220; frame += 1) (component as any).updateAttackProjectiles(16);
     (component as any).flushPendingDamage();
     expect(replacement.hp).toBeLessThan(1000);
+  });
+
+  it("keeps hunting the clicked monster and only turns aside once it falls", () => {
+    component.selectedClass = "necromancer";
+    component.runActive = true;
+    component.playerX = 100;
+    component.playerY = 250;
+    component.ownedSkills = ["Bone Spirit"];
+    component.skillLevels = { "Bone Spirit": 1 };
+    const clicked = { kind: "normal", species: "fallen", spriteFrame: 0, x: 320, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2, resists: {} } as any;
+    const bystander = { ...clicked, x: 190, y: 250 } as any;
+    component.enemies = [clicked, bystander];
+    component.attackProjectiles = [];
+    const coop = component as any;
+    coop.rebuildEnemyGrid();
+
+    component.activateOwnedSkill("Bone Spirit", clicked);
+    const spirit = component.attackProjectiles.find((projectile: any) => projectile.missileId === "d2-bonespirit")!;
+    // Ten seconds is the whole life of a spirit, clicked target or not.
+    expect(spirit.life).toBe(10);
+    expect(spirit.seekNearest).toBeTrue();
+    expect(spirit.preferredTarget).toBe(clicked);
+
+    // The bystander is nearer the spirit, but the necromancer's click wins.
+    for (let frame = 0; frame < 10; frame += 1) coop.updateAttackProjectiles(16);
+    expect(spirit.target).toBe(clicked);
+
+    clicked.hp = 0;
+    bystander.x = 260;
+    coop.updateAttackProjectiles(16);
+    expect(spirit.target).toBe(bystander);
+    expect(spirit.targetX).toBe(bystander.x);
+
+    for (let frame = 0; frame < 60; frame += 1) coop.updateAttackProjectiles(16);
+    coop.flushPendingDamage();
+    expect(bystander.hp).toBeLessThan(1000);
+  });
+
+  it("thrown at bare ground, hunts the closest monster in the direction of the cast", () => {
+    component.selectedClass = "necromancer";
+    component.runActive = true;
+    component.playerX = 100;
+    component.playerY = 250;
+    component.ownedSkills = ["Bone Spirit"];
+    component.skillLevels = { "Bone Spirit": 1 };
+    const ahead = { kind: "normal", species: "fallen", spriteFrame: 0, x: 360, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2, resists: {} } as any;
+    const behind = { ...ahead, x: 40, y: 250 } as any;
+    component.enemies = [ahead, behind];
+    component.attackProjectiles = [];
+    const coop = component as any;
+    coop.rebuildEnemyGrid();
+
+    component.activateOwnedSkill("Bone Spirit", undefined, { x: 600, y: 250 });
+    const spirit = component.attackProjectiles.find((projectile: any) => projectile.missileId === "d2-bonespirit")!;
+    expect(spirit).toBeDefined();
+    expect(spirit.life).toBe(10);
+    expect(spirit.target).toBe(ahead);
+
+    for (let frame = 0; frame < 120; frame += 1) coop.updateAttackProjectiles(16);
+    coop.flushPendingDamage();
+    expect(ahead.hp).toBeLessThan(1000);
+    expect(behind.hp).toBe(1000);
+  });
+
+  it("fades a Bone Spirit that never catches anything after ten seconds", () => {
+    component.selectedClass = "necromancer";
+    component.runActive = true;
+    component.playerX = 100;
+    component.playerY = 250;
+    component.ownedSkills = ["Bone Spirit"];
+    component.skillLevels = { "Bone Spirit": 1 };
+    const faraway = { kind: "normal", species: "fallen", spriteFrame: 0, x: 3300, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2, resists: {} } as any;
+    component.enemies = [faraway];
+    component.attackProjectiles = [];
+    const coop = component as any;
+    coop.rebuildEnemyGrid();
+
+    component.activateOwnedSkill("Bone Spirit");
+    const spiritsAlive = () => component.attackProjectiles.some((projectile) => projectile.missileId === "d2-bonespirit");
+    expect(spiritsAlive()).toBeTrue();
+
+    for (let frame = 0; frame < 550; frame += 1) coop.updateAttackProjectiles(16);
+    expect(spiritsAlive()).toBeTrue();
+    for (let frame = 0; frame < 100; frame += 1) coop.updateAttackProjectiles(16);
+    expect(spiritsAlive()).toBeFalse();
   });
 
   it("draws the original base-item art and falls back to equipment art for names this game added", () => {
@@ -20527,6 +20788,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(label.y).toBe(300 - 14 - 4);
     // A sheet of parchment is a normal item: its name is white, like any other.
     expect(label.rarity).toBe("normal");
+  });
+
+  it("hovers the Scroll of Town Portal on its parchment, so its name sits on the scroll", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    (component as any).worldZoom = 1;
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const canvas = {
+      width: 500,
+      height: 500,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+      parentElement: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }) },
+    } as any;
+    (component as any).arenaRef = { nativeElement: canvas };
+    component.potionDrops = [];
+    component.goldDrops = [];
+    component.itemDrops = [];
+    component.townPortalScrolls = [{ x: 200, y: 300, bob: 0, life: 30, pickupDelay: 0 } as any];
+    const hover = (clientX: number, clientY: number): void =>
+      (component as any).updateHoveredGroundPickup({ clientX, clientY, target: canvas } as PointerEvent);
+
+    hover(200, 292);
+    // The box is the parchment's bottom fourteen pixels, not the flippy's 162.
+    expect(component.hoveredGroundPickup?.height).toBe(14);
+    expect(component.hoveredGroundPickup?.y).toBe(300 - 14 - 10);
+
+    // Empty air a hundred pixels above the scroll is not the scroll.
+    hover(200, 240);
+    expect(component.hoveredGroundPickup).toBeNull();
   });
 
   it("names each floor item with its own rarity so the label can wear its colour", () => {
@@ -25622,6 +25912,77 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(boss.curseName).toBe("Decrepify");
   });
 
+  it("curses the ground under the cursor and marks every cursed monster's head", () => {
+    component.selectedClass = "necromancer";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    const nearMouse = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 620, y: 600,
+      hp: 100, maxHp: 100, speed: 100, r: 14, dmg: 2,
+    } as any;
+    const nearPlayer = { ...nearMouse, x: 260, y: 250 } as any;
+    component.enemies = [nearMouse, nearPlayer];
+    const coop = component as any;
+    coop.rebuildEnemyGrid();
+
+    const draws: any[][] = [];
+    spyOn(coop, "drawImportedMissileFrame").and.callFake((...args: any[]) => draws.push(args));
+    const ctx = {} as any;
+
+    coop.castNecromancerCurse("Weaken", { x: 600, y: 600 });
+
+    // The field rains where the cursor was, so only what stands there is cursed.
+    const field = coop.skillVisualEffects.find((effect: any) => effect.curseField);
+    expect(field.x).toBe(600);
+    expect(field.y).toBe(600);
+    expect(nearMouse.curseName).toBe("Weaken");
+    expect(nearPlayer.curseName).toBeUndefined();
+
+    // The field plays the game's falling red streaks, across its whole radius.
+    coop.drawNecromancerCurseField(ctx, { ...field, time: 0.3, fieldRadius: 120 }, { x: 300, y: 200 });
+    const streaks = draws.filter((drawn) => drawn[1] === "d2-curseeffectred");
+    expect(coop.missileFrameCount("d2-curseeffectred")).toBeGreaterThan(1);
+    expect(streaks.length).toBeGreaterThan(4);
+    expect(draws.some((drawn) => drawn[1] === "d2-cursecast")).withContext("the landing burst").toBeTrue();
+    const marks: Array<[string, string]> = [
+      ["Amplify Damage", "d2-curseamplifydamageeffect"],
+      ["Dim Vision", "d2-cursedimvisioneffect"],
+      ["Weaken", "d2-curseweakeneffect"],
+      ["Iron Maiden", "d2-curseironmaideneffect"],
+      ["Terror", "d2-curseterroreffect"],
+      ["Confuse", "d2-curseconfuseeffect"],
+      ["Life Tap", "d2-cursereversevampireeffect"],
+      ["Attract", "d2-curseattractharmeffect"],
+      ["Decrepify", "d2-cursedecrepifyeffect"],
+      ["Lower Resist", "d2-curselowerresisteffect"],
+    ];
+    for (const [name, art] of marks) {
+      // Every curse's own overlay is imported, not a stand-in.
+      expect(coop.missileFrameCount(art)).withContext(name).toBeGreaterThan(1);
+      nearMouse.curseName = name;
+      nearMouse.curseRemaining = 5;
+      coop.drawEnemyCurseOverlay(ctx, nearMouse, { x: 400, y: 300 }, 100);
+      const drawn = draws[draws.length - 1];
+      expect(drawn[1]).withContext(name).toBe(art);
+      expect(drawn[3]).withContext(name).toBe(400);
+      // Above the head, not underfoot.
+      expect(drawn[4]).withContext(name).toBeCloseTo(300 - 100 * 0.92, 5);
+    }
+
+    // It rides along: the same monster a step later takes its mark with it.
+    nearMouse.curseName = "Amplify Damage";
+    coop.drawEnemyCurseOverlay(ctx, nearMouse, { x: 460, y: 300 }, 100);
+    expect(draws[draws.length - 1][3]).toBe(460);
+
+    // And it goes out with the curse.
+    nearMouse.curseRemaining = 0;
+    const drawnBefore = draws.length;
+    coop.drawEnemyCurseOverlay(ctx, nearMouse, { x: 460, y: 300 }, 100);
+    expect(draws.length).toBe(drawnBefore);
+  });
+
   it("returns Iron Maiden blows and heals with Life Tap", () => {
     component.selectedClass = "necromancer";
     component.runActive = true;
@@ -25704,6 +26065,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).rebuildEnemyGrid();
     (component as any).updateAttackProjectiles(16);
     expect(target.stunRemaining).toBeGreaterThan(0);
+  });
+
+  it("stands Bone Prison's own spires around the prisoner, not Bone Wall's piles", () => {
+    component.selectedClass = "necromancer";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    const cage = {
+      x: 300, y: 250, startX: 300, startY: 250, targetX: 300, targetY: 250,
+      speed: 0, damage: 0, life: 24, age: 0, radius: 56, color: "#e8e2cf", kind: "bone",
+      bonePrison: true, wallHealth: 176, wallMaxHealth: 176,
+    } as any;
+    const coop = component as any;
+    expect(BONE_PRISON_ART.path).toContain("bone-prison.png");
+    expect(BONE_PRISON_ART.path).not.toBe(BONE_WALL_ART.path);
+    expect(BONE_PRISON_ART.variants).toBe(4);
+
+    const sheet = spyOn(coop, "ensureBonePrisonSheet").and.returnValue(
+      { complete: true, naturalWidth: 236, naturalHeight: 101 } as any,
+    );
+    spyOn(coop, "ensureBoneWallSheet").and.callThrough();
+    const painted: any[][] = [];
+    const ctx = {
+      save() {},
+      restore() {},
+      fillRect() {},
+      drawImage(...args: any[]) { painted.push(args); },
+      imageSmoothingEnabled: true,
+    } as any;
+
+    coop.drawBonePrison(ctx, cage, "back");
+    coop.drawBonePrison(ctx, cage, "front");
+
+    expect(sheet).toHaveBeenCalled();
+    // Every spire comes out of the prison sheet, one of its four shapes.
+    expect(painted.length).toBeGreaterThanOrEqual(8);
+    for (const tile of painted) expect((tile[1] / BONE_PRISON_ART.cellWidth) % 1).toBe(0);
+    const variants = new Set(painted.map((tile) => tile[1] / BONE_PRISON_ART.cellWidth));
+    expect(variants.size).toBe(4);
   });
 
   it("gives the bone cage real life that pinned monsters break", () => {
@@ -30128,6 +30528,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.corpseSlotHints()).toEqual(["Redemption \u00b7 right click"]);
   });
 
+  it("names a dead monster's body as a corpse and revives that same monster", () => {
+    const coop = component as any;
+    component.selectedClass = "necromancer";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.ownedSkills = ["Revive"];
+    component.skillLevels = { Revive: 1 };
+    component.basicAttackSpell = "Teeth";
+    component.secondaryAttackSpell = "Revive";
+    component.enemies = [];
+    coop.corpses = [];
+
+    // A Carver dies and leaves its own name on the body it leaves behind.
+    const carver = {
+      kind: "normal", species: "fallen", customName: "Carver", hp: 0, maxHp: 90,
+      x: 300, y: 250, speed: 100, dmg: 4, r: 12, spriteFrame: 0,
+    } as any;
+    coop.recordCorpse(carver);
+    expect(coop.corpses[0].name).toBe("Carver");
+
+    // Hovering the body names it, with the hand that can spend it.
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const canvas = { width: 500, height: 500, parentElement: null } as any;
+    const rect = { width: 500, height: 500 } as any;
+    coop.updateHoveredCorpse(null, canvas, rect, 300, 250);
+    expect(component.hoveredCorpse?.text).toBe("Carver corpse");
+    expect(component.hoveredCorpse?.hints).toEqual(["Revive \u00b7 right click"]);
+
+    // The right click on the body raises a Carver, not the skill's stand-in goatman.
+    expect(coop.corpseSlotCastAt("secondary", { x: 300, y: 250 })).toBeTrue();
+    const revived = component.enemies.filter((enemy: any) => enemy.summonSkill === "Revive");
+    expect(revived).toHaveSize(1);
+    expect(revived[0].species).toBe("fallen");
+    expect(coop.corpses).toHaveSize(0);
+  });
+
   it("says how many sockets a ware in Gheed's shop has", () => {
     component.activeTab = "menu";
     component.menuPanel = "shop";
@@ -32623,6 +33062,47 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(effect.duration).toBeGreaterThan(0.5);
   });
 
+  it("builds Poison Nova's ring from the skill's own bolt cels at their own shape", () => {
+    const coop = component as any;
+    // A missile cel: a small bolt on a larger canvas padded to a shared size.
+    const cel = document.createElement("canvas");
+    cel.width = 64;
+    cel.height = 32;
+    cel.getContext("2d")!.fillRect(8, 6, 40, 20);
+    const crop = coop.missileCelCrop(cel);
+    expect(crop).toEqual({ x: 8, y: 6, width: 40, height: 20 });
+    // Measured once per cel, however many rays draw with it.
+    expect(coop.missileCelCrop(cel)).toBe(crop);
+
+    const frames = Array.from({ length: 30 }, () => cel);
+    coop.missileOverlayImages.set("d2-poisonnova", frames);
+    const drawn: any[][] = [];
+    const ctx = {
+      save() {},
+      restore() {},
+      translate() {},
+      rotate() {},
+      drawImage(...args: any[]) { drawn.push(args); },
+      set globalCompositeOperation(_value: string) {},
+      set imageSmoothingEnabled(_value: boolean) {},
+      set globalAlpha(_value: number) {},
+    } as any;
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+
+    coop.drawPoisonNovaRing(ctx, {
+      name: "Poison Nova", kind: "burst", poisonNova: true, stationary: true,
+      x: 250, y: 250, targetX: 250, targetY: 250, facingX: 1, facingY: 0,
+      time: 0.4, duration: 0.95, fieldRadius: 230, color: "#7cf", seed: 0,
+    });
+
+    expect(drawn).toHaveSize(40);
+    const [, sourceX, sourceY, sourceWidth, sourceHeight, , , drawWidth, drawHeight] = drawn[0];
+    // Only the bolt's lit pixels are drawn, and at their own width-to-height
+    // ratio, so each ray is the skill's projectile rather than a stretched spike.
+    expect([sourceX, sourceY, sourceWidth, sourceHeight]).toEqual([8, 6, 40, 20]);
+    expect(drawWidth / drawHeight).toBeCloseTo(2, 5);
+  });
+
   it("casts Static Field as an AOE lightning pulse that removes 25% of current life", () => {
     component.selectedClass = "sorceress";
     component.playerX = 250;
@@ -33765,11 +34245,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).drawAttackProjectile(ctx, fireball);
 
     expect(drawImage).toHaveBeenCalled();
-    // The cel's head sits lower-left, so the flight vector needs Fire Ball's
-    // own -135 degree correction or the fireball travels tail-first.
-    expect(rotate).toHaveBeenCalledWith(-3 * Math.PI / 4);
+    // The cel's head sits lower-left on a shallow diagonal, so the flight
+    // vector needs Fire Ball's own -157.5 degree correction or the fireball
+    // travels tail-first and askew of its path.
+    expect(rotate).toHaveBeenCalledWith(-7 * Math.PI / 8);
     // The DCC's blue palette is recoloured to the missile's fire orange.
     expect(ctx.filter).toBe("hue-rotate(180deg) saturate(1.45) brightness(1.12)");
+  });
+
+  it("flies Ice Bolt, Ice Blast and Glacial Spike head-first along their path", () => {
+    (component as any).worldZoom = 1;
+    (component as any).projectionDpr = 1;
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    for (const missileId of ["d2-icebolt", "d2-iceblast", "d2-glacialspike"]) {
+      (component as any).missileOverlayImages.set(
+        missileId,
+        Array.from({ length: 2 }, () => ({ width: 51, height: 27 })),
+      );
+      const drawImage = jasmine.createSpy("drawImage");
+      const rotate = jasmine.createSpy("rotate");
+      const ctx = {
+        save: () => undefined, restore: () => undefined, translate: () => undefined, rotate,
+        drawImage, globalAlpha: 1, filter: "", shadowColor: "", shadowBlur: 0,
+        globalCompositeOperation: "source-over",
+      } as any;
+      const bolt = {
+        x: 300, y: 260, startX: 200, startY: 260, targetX: 300, targetY: 260,
+        speed: 235, damage: 4, life: 2, age: 0.1, radius: 7,
+        color: "#7fd4ff", kind: "cold", missileId,
+      } as any;
+      component.attackProjectiles = [bolt];
+
+      (component as any).drawAttackProjectile(ctx, bolt);
+
+      expect(drawImage).toHaveBeenCalled();
+      // Head first: the cel's own diagonal already points along the flight line,
+      // so a rightward bolt needs only the -157.5 degree correction. The old
+      // -135 degree turn left every ice shard ~22 degrees off its path.
+      expect(rotate).toHaveBeenCalledWith(-7 * Math.PI / 8);
+    }
   });
 
   it("draws the original 37-frame groundFireBig strip and advances its animation", () => {

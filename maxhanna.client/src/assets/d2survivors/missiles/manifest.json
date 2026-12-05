@@ -1374,6 +1374,17 @@
     "source": "d2r extract missile dcc",
     "width": 160
   },
+  "d2-curseamplifydamageeffect": {
+    "dccName": "curseamplifydamageeffect",
+    "direction": 0,
+    "encodedFrames": 24,
+    "frameDirectory": "d2-curseamplifydamageeffect",
+    "frameDurationMs": 60,
+    "frames": 24,
+    "height": 63,
+    "source": "d2r extract missile dcc",
+    "width": 71
+  },
   "d2-cursearea": {
     "dccName": "cursearea",
     "encodedFrames": 20,
@@ -1383,6 +1394,17 @@
     "height": 27,
     "source": "d2r extract missile dcc",
     "width": 21
+  },
+  "d2-curseattractharmeffect": {
+    "dccName": "curseattractharmeffect",
+    "direction": 0,
+    "encodedFrames": 24,
+    "frameDirectory": "d2-curseattractharmeffect",
+    "frameDurationMs": 60,
+    "frames": 24,
+    "height": 44,
+    "source": "d2r extract missile dcc",
+    "width": 42
   },
   "d2-cursecast": {
     "dccName": "cursecast",
@@ -1394,6 +1416,17 @@
     "source": "d2r extract missile dcc",
     "width": 96
   },
+  "d2-curseconfuseeffect": {
+    "dccName": "curseconfuseeffect",
+    "direction": 0,
+    "encodedFrames": 24,
+    "frameDirectory": "d2-curseconfuseeffect",
+    "frameDurationMs": 60,
+    "frames": 24,
+    "height": 78,
+    "source": "d2r extract missile dcc",
+    "width": 71
+  },
   "d2-cursedecrepifyeffect": {
     "dccName": "cursedecrepifyeffect",
     "encodedFrames": 24,
@@ -1403,6 +1436,17 @@
     "height": 65,
     "source": "d2r extract missile dcc",
     "width": 84
+  },
+  "d2-cursedimvisioneffect": {
+    "dccName": "cursedimvisioneffect",
+    "direction": 0,
+    "encodedFrames": 24,
+    "frameDirectory": "d2-cursedimvisioneffect",
+    "frameDurationMs": 60,
+    "frames": 24,
+    "height": 38,
+    "source": "d2r extract missile dcc",
+    "width": 35
   },
   "d2-curseeffectred": {
     "dccName": "curseeffectred",
@@ -1424,6 +1468,28 @@
     "source": "d2r extract missile dcc",
     "width": 67
   },
+  "d2-curseironmaideneffect": {
+    "dccName": "curseironmaideneffect",
+    "direction": 0,
+    "encodedFrames": 29,
+    "frameDirectory": "d2-curseironmaideneffect",
+    "frameDurationMs": 60,
+    "frames": 29,
+    "height": 58,
+    "source": "d2r extract missile dcc",
+    "width": 73
+  },
+  "d2-curselowerresisteffect": {
+    "dccName": "curselowerresisteffect",
+    "direction": 0,
+    "encodedFrames": 29,
+    "frameDirectory": "d2-curselowerresisteffect",
+    "frameDurationMs": 60,
+    "frames": 29,
+    "height": 84,
+    "source": "d2r extract missile dcc",
+    "width": 81
+  },
   "d2-cursemissle": {
     "dccName": "cursemissle",
     "encodedFrames": 8,
@@ -1433,6 +1499,39 @@
     "height": 73,
     "source": "d2r extract missile dcc",
     "width": 72
+  },
+  "d2-cursereversevampireeffect": {
+    "dccName": "cursereversevampireeffect",
+    "direction": 0,
+    "encodedFrames": 29,
+    "frameDirectory": "d2-cursereversevampireeffect",
+    "frameDurationMs": 60,
+    "frames": 29,
+    "height": 48,
+    "source": "d2r extract missile dcc",
+    "width": 84
+  },
+  "d2-curseterroreffect": {
+    "dccName": "curseterroreffect",
+    "direction": 0,
+    "encodedFrames": 20,
+    "frameDirectory": "d2-curseterroreffect",
+    "frameDurationMs": 60,
+    "frames": 20,
+    "height": 117,
+    "source": "d2r extract missile dcc",
+    "width": 44
+  },
+  "d2-curseweakeneffect": {
+    "dccName": "curseweakeneffect",
+    "direction": 0,
+    "encodedFrames": 24,
+    "frameDirectory": "d2-curseweakeneffect",
+    "frameDurationMs": 60,
+    "frames": 24,
+    "height": 91,
+    "source": "d2r extract missile dcc",
+    "width": 64
   },
   "d2-deathmaulerfadeout": {
     "dccName": "deathmaulerfadeout",

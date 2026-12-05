@@ -448,8 +448,25 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                   "edge12", "burm3", "desert5", "burm4", "edge8",
                   "edge4", "edge6", "edge12", "edge1", "edge5"), 5, 5,
               overlays=(("global/tiles/act2/outdoors/viper1.ds1", 1, 1),)),
+    # A tomb preset's letter names the sides its corridor opens on, and every
+    # corridor runs the four cells to the chunk edge, so the rooms join where
+    # the letters meet: south and east over north and west, and north only
+    # along the bottom.  Two rows of two junction rooms over a pair of north
+    # rooms is one connected level whose doorways all face each other - no
+    # doorway opens onto the level's rim, and nothing has to be paved over
+    # between the rooms.  Stepped by their own size instead (the trap this
+    # level fell into), every room is a sealed box in a black moat: the hero
+    # drops in at the spawn and the rest of the temple is unreachable.
+    #
+    # The Tainted Sun altar preset (Serpent1.ds1) is not used: its own top row
+    # is blank, so its single north corridor stops a cell short of the room
+    # above, and its doorway arch is drawn as a wall cell that the collision
+    # mask blocks - it cannot be joined to any neighbour in this grid.
     WorldSpec("Claw Viper Temple", "a2-claw-viper-temple", 2,
-              ds1("act2/tomb", "serpent1", "tombnw", "tombne", "tombnse"), 2, 2),
+              ds1("act2/tomb", "tombse", "tombsw",
+                  "tombnse", "tombnsw",
+                  "tombntheme", "tombn"), 2, 3,
+              wall_footprint=True),
     # The Sanctuary's arcs are built from the same junction room; the numbered
     # variants are its different arc and stair dressings, so every quarter of the
     # level reads as its own stretch of the palace.

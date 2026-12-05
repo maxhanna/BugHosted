@@ -64,7 +64,22 @@ SOURCE_OVERRIDES: dict[str, str] = {
 # A few Baal-era skill effects live in `global/overlays` rather than the missile
 # tree. Keep this whitelist explicit so the tool never sweeps in unrelated
 # UI/status overlays.
-OVERLAY_STEMS = {"cursedecrepifyeffect", "impacting01"}
+# Every necromancer curse paints its mark on the head of each monster it takes:
+# the effect overlays live beside each other in `global/overlays`, one stem per
+# curse, alongside the Decrepify art this client already shipped.
+CURSE_OVERLAY_STEMS = {
+    "curseamplifydamageeffect",
+    "curseattractharmeffect",
+    "curseconfuseeffect",
+    "cursedecrepifyeffect",
+    "cursedimvisioneffect",
+    "curseironmaideneffect",
+    "curselowerresisteffect",
+    "cursereversevampireeffect",
+    "curseterroreffect",
+    "curseweakeneffect",
+}
+OVERLAY_STEMS = CURSE_OVERLAY_STEMS | {"impacting01"}
 
 # Which palette the missile cels use. `units` is the shared creature/missile
 # palette; Blizzard stores it BGR, so swap the channels for Pillow.

@@ -1091,37 +1091,57 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
             : 'RIGHT_STICK_X:+1'
     };
 
-    // Keyed on the N64 flag only: on PSP the arrow keys must stay on the nub too,
-    // otherwise the inversion above would leave the keyboard driving a right
-    // stick the console does not have.
+    // Controls 4-7 are the retropad's d-pad.  On the PSP they must answer to
+    // the controller's *d-pad* (and to the on-screen d-pad, which feeds the same
+    // controls): bound to the stick axes they were pressed by the left stick
+    // instead, so the console's d-pad could not be reached and both inputs did
+    // the same thing.  The nub stays on the axis bindings below.
     const leftStickValues = {
       "UP":
-        isDPADCentric
+        isDPADCentric || isPSPSelected
           ? 'DPAD_UP'
           : isN64Selected
             ? 'RIGHT_STICK_Y:-1'
             : 'LEFT_STICK_Y:-1',
       "DOWN":
-        isDPADCentric
+        isDPADCentric || isPSPSelected
           ? 'DPAD_DOWN'
           : isN64Selected
             ? 'RIGHT_STICK_Y:+1'
             : 'LEFT_STICK_Y:+1',
       "LEFT":
-        isDPADCentric
+        isDPADCentric || isPSPSelected
           ? 'DPAD_LEFT'
           : isN64Selected
             ? 'RIGHT_STICK_X:-1'
             : 'LEFT_STICK_X:-1',
       "RIGHT":
-        isDPADCentric
+        isDPADCentric || isPSPSelected
           ? 'DPAD_RIGHT'
           : isN64Selected
             ? 'RIGHT_STICK_X:+1'
             : 'LEFT_STICK_X:+1'
     };
 
-    console.log(`%c[EMU] Configuring controls for system="${system}" core="${core}" isDPADCentric=${isDPADCentric} isLeftAndRightJoystickInverted=${isLeftAndRightJoystickInverted}`, 'color: orange; font-weight: bold;', { rightStickValues, leftStickValues });
+    // Controls 20-23 are the analogue stick slots, but they were also holding
+    // the d-pad labels.  With the d-pad back on 4-7 those labels would press
+    // both, so on the PSP these four take the right stick's axes (the slots'
+    // own meaning); everyone else keeps the d-pad for cores that read them.
+    const rightStickSlotValues = isPSPSelected
+      ? {
+        "UP": 'RIGHT_STICK_Y:+1',
+        "DOWN": 'RIGHT_STICK_Y:-1',
+        "LEFT": 'RIGHT_STICK_X:-1',
+        "RIGHT": 'RIGHT_STICK_X:+1'
+      }
+      : {
+        "UP": isN64Selected ? 'DPAD_DOWN' : 'DPAD_UP',
+        "DOWN": isN64Selected ? 'DPAD_UP' : 'DPAD_DOWN',
+        "LEFT": 'DPAD_LEFT',
+        "RIGHT": 'DPAD_RIGHT'
+      };
+
+    console.log(`%c[EMU] Configuring controls for system="${system}" core="${core}" isDPADCentric=${isDPADCentric} isPSPSelected=${isPSPSelected} isLeftAndRightJoystickInverted=${isLeftAndRightJoystickInverted}`, 'color: orange; font-weight: bold;', { rightStickValues, leftStickValues, rightStickSlotValues });
 
     const gpOnly: Record<number, unknown> = {
       0: { value: '', value2: 'BUTTON_1' },
@@ -1144,10 +1164,10 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
       17: { value: '', value2: rightStickValues["LEFT"] },
       18: { value: '', value2: rightStickValues["DOWN"] },
       19: { value: '', value2: rightStickValues["UP"] },
-      20: { value: '', value2: 'DPAD_RIGHT' },
-      21: { value: '', value2: 'DPAD_LEFT' },
-      22: { value: '', value2: isN64Selected ? 'DPAD_DOWN' : 'DPAD_UP' },
-      23: { value: '', value2: isN64Selected ? 'DPAD_UP' : 'DPAD_DOWN' },
+      20: { value: '', value2: rightStickSlotValues["RIGHT"] },
+      21: { value: '', value2: rightStickSlotValues["LEFT"] },
+      22: { value: '', value2: rightStickSlotValues["UP"] },
+      23: { value: '', value2: rightStickSlotValues["DOWN"] },
       24: {}, 25: {}, 26: {}, 27: {}, 28: {}, 29: {},
     } as Record<number, unknown>;
     w.EJS_defaultControls = {
@@ -1172,10 +1192,10 @@ export class EmulatorComponent extends ChildComponent implements OnInit, OnDestr
         17: { value: 'f', value2: rightStickValues["LEFT"] },
         18: { value: 'g', value2: rightStickValues["DOWN"] },
         19: { value: 't', value2: rightStickValues["UP"] },
-        20: { value: 'l', value2: 'DPAD_RIGHT' },
-        21: { value: 'j', value2: 'DPAD_LEFT' },
-        22: { value: 'k', value2: isN64Selected ? 'DPAD_DOWN' : 'DPAD_UP' },
-        23: { value: 'i', value2: isN64Selected ? 'DPAD_UP' : 'DPAD_DOWN' },
+        20: { value: 'l', value2: rightStickSlotValues["RIGHT"] },
+        21: { value: 'j', value2: rightStickSlotValues["LEFT"] },
+        22: { value: 'k', value2: rightStickSlotValues["UP"] },
+        23: { value: 'i', value2: rightStickSlotValues["DOWN"] },
         24: { value: '1' }, 25: { value: '2' }, 26: { value: '3' },
         27: {}, 28: {}, 29: {},
       },

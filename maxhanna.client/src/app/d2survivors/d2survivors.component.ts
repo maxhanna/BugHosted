@@ -41,6 +41,7 @@ import { PALADIN_AURA_ART } from "./d2-paladin-auras.generated";
 import { ARMOR_AURA_ART } from "./d2-armor-auras.generated";
 import { BONE_ARMOR_ART } from "./d2-bone-armor.generated";
 import { ENERGY_SHIELD_ART, ENERGY_SHIELD_HIT_ART } from "./d2-energy-shield.generated";
+import { BONE_PRISON_ART } from "./d2-bone-prison.generated";
 import { BONE_WALL_ART } from "./d2-bone-wall.generated";
 import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
@@ -63,7 +64,7 @@ import { BARBARIAN_COMBAT_EFFECT_ART, BARBARIAN_WARCRY_AURA_ART, GRIM_WARD_ART }
 import { hasWarcryVoice, randomWarcryVoiceLine } from "./d2-warcry-voice";
 import { SKILL_IMPACT_SOUNDS, SKILL_SOUNDS, randomSkillImpactSound, randomSkillSound } from "./d2-skill-sounds.generated";
 import { POTION_DROP_SOUND, itemDropSound } from "./d2-item-drop-sounds.generated";
-import { HEALER_HEAL_SOUND, LEVEL_UP_SOUND, randomGoldSound } from "./d2-ui-sounds.generated";
+import { HEALER_HEAL_SOUND, LEVEL_UP_SOUND, POTION_DRINK_SOUND, randomGoldSound } from "./d2-ui-sounds.generated";
 import { D2_COMBAT_EFFECT_ART } from "./d2-combat-effects.generated";
 import { BONE_FETISH_DEATH_ART } from "./d2-enemy-fx.generated";
 import { D2_PALADIN_AURA_HIT_ART } from "./d2-paladin-aura-hits.generated";
@@ -621,11 +622,15 @@ const NOVA_RING_VISIBLE_EDGE = 0.895;
 const FROST_NOVA_VISIBLE_EDGE = 0.97;
 const POISON_NOVA_RADIUS = 230;
 const POISON_NOVA_RAY_COUNT = 40;
-// A tooth is a third of the ring long and about two fifths as wide: the cel is
-// drawn whole, so its bright head is the tooth's point and its thin trail is
-// the tail that reaches back toward the caster.
+// Every ray is one of the skill's own poison bolts: a third of the ring long,
+// with the cel's head as the point and its own thin trail reaching back toward
+// the caster. The cel is drawn at the shape its lit pixels cover, never
+// stretched, so the ring is built out of the same projectile the skill fires.
 const POISON_NOVA_TOOTH_LENGTH = 0.34;
-const POISON_NOVA_TOOTH_WIDTH = 0.42;
+// The strip spends its first third growing the bolt from a speck, so the ring
+// plays only the grown cels at the back of the strip.
+const POISON_NOVA_BOLT_GROWN_SHARE = 0.34;
+const POISON_NOVA_BOLT_FRAME_SPAN = 8;
 const POISON_NOVA_DURATION_SECONDS = 0.95;
 const LEAPER_MELEE_REACH = 24;
 const LEAPER_ATTACK_ANIMATION_SECONDS = 0.9;
@@ -2190,6 +2195,10 @@ const BONE_SPEAR_PROJECTILE_SPEED = 480;
 const DOUBLE_THROW_PROJECTILE_SPEED = 820;
 const BONE_SPEAR_TRAIL_LIFE = 0.48;
 const BONE_SPEAR_TRAIL_BEHIND = 14;
+/** A bone spirit hunts for ten seconds before it gives up and fades. */
+const BONE_SPIRIT_LIFE_SECONDS = 10;
+/** A spirit thrown at bare ground hunts monsters within this cone of the aim. */
+const BONE_SPIRIT_CAST_CONE = Math.PI / 3;
 const TINTED_ENEMY_FRAME_LIMIT = 1200;
 const MISSILE_OVERLAY_BASE = "assets/d2survivors/missiles";
 
@@ -2653,6 +2662,23 @@ const D2_SPELL_MISSILE_OVERLAYS: Record<string, string> = {
   // missile art from the extract rather than the generic sorceress bolt.
   "Eldritch Blast": "d2-unholybolt", "Miasma Bolt": "d2-skullpoison",
 };
+// Every curse hangs the game's own mark over the head of each monster it holds:
+// the effect overlays sit side by side in the extract's `global/overlays`.
+const CURSE_HEAD_OVERLAY: Record<NecromancerCurseName, string> = {
+  "Amplify Damage": "d2-curseamplifydamageeffect",
+  "Dim Vision": "d2-cursedimvisioneffect",
+  Weaken: "d2-curseweakeneffect",
+  "Iron Maiden": "d2-curseironmaideneffect",
+  Terror: "d2-curseterroreffect",
+  Confuse: "d2-curseconfuseeffect",
+  "Life Tap": "d2-cursereversevampireeffect",
+  Attract: "d2-curseattractharmeffect",
+  Decrepify: "d2-cursedecrepifyeffect",
+  "Lower Resist": "d2-curselowerresisteffect",
+};
+// The streak that rains over a curse's field: the extract's red drop, not the
+// burst at the caster.
+const CURSE_FIELD_STREAK_ART = "d2-curseeffectred";
 const SKILL_VISUAL_MISSILES: Record<D2SkillVisual, string> = {
   "passive": "",
   "summon": "85",
@@ -2740,7 +2766,14 @@ const BOULDER_HERO_HEIGHT = 90;
 const BOULDER_EXPLOSION_RADIUS = 88;
 const BOULDER_EXPLOSION_DURATION = 0.55;
 const ISOMETRIC_MISSILE_ROTATION = Math.PI / 8;
-const FIRE_MISSILE_ROTATION = -3 * Math.PI / 4;
+// The fire and ice cels are drawn on a shallow diagonal, not across the tile
+// corner: the bright head sits at the lower left with the tail up-right about
+// 23° above the horizontal, measured over every frame of Fire Bolt, Fire Ball,
+// Ice Bolt, Ice Blast and Glacial Spike.  Turning them by -135° put the old
+// tile diagonal on the travel line and left the cels themselves ~22° askew -
+// barely visible on a round fireball, but an ice shard flew plainly sideways.
+// -7π/8 turns the cel's own axis onto the travel line, head first.
+const FIRE_MISSILE_ROTATION = -7 * Math.PI / 8;
 const MISSILE_SPRITE_ORIENTATIONS: Record<string, number> = {
   "d2-arrow": ISOMETRIC_MISSILE_ROTATION,
   "d2-xbowbolt": ISOMETRIC_MISSILE_ROTATION,
@@ -3214,7 +3247,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   wolf: "assets/d2survivors/enemies/animated/wolf.png?v=2",
   grizzly: "assets/d2survivors/enemies/animated/grizzly.png?v=2",
   bloodGolem: "assets/d2survivors/enemies/animated/blood-golem.png?v=3",
-  fireGolem: "assets/d2survivors/enemies/animated/fire-golem.png?v=2",
+  fireGolem: "assets/d2survivors/enemies/animated/fire-golem.png?v=3",
   ironGolem: "assets/d2survivors/enemies/animated/iron-golem.png?v=2",
   oakSage: "assets/d2survivors/enemies/animated/oak-sage.png",
   heartOfWolverine: "assets/d2survivors/enemies/animated/heart-of-wolverine.png",
@@ -4406,6 +4439,8 @@ private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_
   private boneArmorSheetRequested = false;
   private readonly boneWallSheet = new Image();
   private boneWallSheetRequested = false;
+  private readonly bonePrisonSheet = new Image();
+  private bonePrisonSheetRequested = false;
   private readonly druidAnimations: Partial<Record<DruidAnimationName, DruidAnimation>> = {};
   private animatedSkeletonFrames: HTMLCanvasElement[] = [];
   private druidForm: DruidForm | null = null;
@@ -5478,6 +5513,7 @@ private itemDropSoundStartedAt = Number.NEGATIVE_INFINITY;
 private levelUpAudio: HTMLAudioElement | null = null;
 private waypointIgniteAudio: HTMLAudioElement | null = null;
 private healerHealAudio: HTMLAudioElement | null = null;
+private potionDrinkAudio: HTMLAudioElement | null = null;
 get currentArea(): CampaignArea {
     const act = this.currentActDetails;
     const areas = act.areas?.length
@@ -14512,7 +14548,7 @@ onArenaContextMenu(event: MouseEvent): void {
     this.hoveredCorpse = {
       x,
       y,
-      text: `${this.getCorpseDisplayName(nearest)}'s body`,
+      text: `${this.getCorpseDisplayName(nearest)} corpse`,
       hints,
     };
   }
@@ -14599,7 +14635,9 @@ private groundPickupAt(
     for (const drop of this.townPortalScrolls) {
       const point = this.projectArenaPoint(drop.x, drop.y);
       const art = D2_GROUND_ITEM_ANIMATIONS[TOWN_PORTAL_SCROLL_ART_KEY];
-      candidates.push({ width: art.width * this.worldZoom, height: art.height * this.worldZoom, x: point.x, y: point.y, radius: this.groundPickupRadius(26), text: "Scroll of Town Portal", source: drop });
+      // The flippy's cell is 162 tall but the parchment rests in its bottom
+      // fourteen pixels, so the box is the scroll, not the empty air over it.
+      candidates.push({ width: art.width * this.worldZoom, height: TOWN_PORTAL_SCROLL_LABEL_HEIGHT * this.worldZoom, x: point.x, y: point.y, radius: this.groundPickupRadius(26), text: "Scroll of Town Portal", source: drop });
     }
     for (const drop of this.goldDrops) {
       const point = this.projectArenaPoint(drop.x, drop.y);
@@ -16172,6 +16210,8 @@ private endHeldBasicOrder(): void {
     const row = slotIndex % this.beltRows;
     const kind = slot.kind;
     if (!this.applyPotionEffect(kind)) return;
+    // The belt potion is swallowed, with the gulp the game records for it.
+    this.playPotionDrinkSound();
     slot.kind = null;
     this.persistRunProgress(true);
     this.compactBeltColumn(column, row);
@@ -20816,7 +20856,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       return true;
     }
     if (NECROMANCER_CURSE_SKILLS.has(skill as NecromancerCurseName) && this.selectedClass === "necromancer") {
-      this.castNecromancerCurse(skill);
+      this.castNecromancerCurse(skill, groundPoint);
       return true;
     }
     if (skill === "Energy Shield" && this.selectedClass === "sorceress") {
@@ -20894,6 +20934,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       return true;
     }
     if (skill === "Bone Wall" && this.selectedClass === "necromancer") {
+      // The cast raises the barricade itself; without this the hero only waved.
+      this.plantBoneWall();
       this.triggerAttackAnimation("necromancerCast");
       return true;
     }
@@ -21249,9 +21291,13 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         const boltY = isChargedBolt ? this.playerFacingX * fanSin + this.playerFacingY * fanCos : 0;
         this.attackProjectiles.push({
           x: this.playerX, y: this.playerY - 8, startX: this.playerX, startY: this.playerY - 8,
-          targetX: isChargedBolt ? this.playerX + boltX * boltRange : isWindSkill ? this.playerX + this.playerFacingX * windRange : skill === "Teeth" ? this.playerX + rayX / rayLength * teethRange : multishotArrows !== undefined ? this.playerX + this.playerFacingX * distance + perpendicularX * spread : nearest.x + spread,
-          targetY: isChargedBolt ? this.playerY + boltY * boltRange : isWindSkill ? this.playerY + this.playerFacingY * windRange : skill === "Teeth" ? this.playerY + rayY / rayLength * teethRange : multishotArrows !== undefined ? this.playerY + this.playerFacingY * distance + perpendicularY * spread : nearest.y,
-          pathHit: isChargedBolt || isWindSkill || undefined,
+          // A Bone Spear is thrown down the line the hero faces, not at one
+          // monster: it runs its whole length and spends damage on every body
+          // the shaft passes through.
+          targetX: isChargedBolt ? this.playerX + boltX * boltRange : isWindSkill ? this.playerX + this.playerFacingX * windRange : skill === "Bone Spear" ? this.playerX + this.playerFacingX * boltRange : skill === "Teeth" ? this.playerX + rayX / rayLength * teethRange : multishotArrows !== undefined ? this.playerX + this.playerFacingX * distance + perpendicularX * spread : nearest.x + spread,
+          targetY: isChargedBolt ? this.playerY + boltY * boltRange : isWindSkill ? this.playerY + this.playerFacingY * windRange : skill === "Bone Spear" ? this.playerY + this.playerFacingY * boltRange : skill === "Teeth" ? this.playerY + rayY / rayLength * teethRange : multishotArrows !== undefined ? this.playerY + this.playerFacingY * distance + perpendicularY * spread : nearest.y,
+          pathHit: isChargedBolt || isWindSkill || skill === "Bone Spear" || undefined,
+          pierceLimit: skill === "Bone Spear" ? Number.POSITIVE_INFINITY : undefined,
           stopOnFirstHit: isChargedBolt || undefined,
           headingX: isChargedBolt ? boltX : undefined,
           headingY: isChargedBolt ? boltY : undefined,
@@ -21262,11 +21308,16 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
           pulseSeconds: isTornado ? TORNADO_PULSE_SECONDS : undefined,
           pulseRadius: isTornado ? TORNADO_PULSE_RADIUS : undefined,
           nextPulseIn: isTornado ? 0 : undefined,
-          target: isWindSkill || isChargedBolt || skill === "Teeth" || skill === "Shock Web" || multishotArrows !== undefined || (skill === "Fire Blast" && this.selectedClass === "assassin") || skill === "Ice Blast" ? undefined : nearest, targetId: this.attackSequence++,
+          target: isWindSkill || isChargedBolt || skill === "Bone Spear" || skill === "Teeth" || skill === "Shock Web" || multishotArrows !== undefined || (skill === "Fire Blast" && this.selectedClass === "assassin") || skill === "Ice Blast" ? undefined : nearest, targetId: this.attackSequence++,
           corpseExplosion: skill === "Corpse Explosion" && this.selectedClass === "necromancer",
           corpseExplosionDamage: skill === "Corpse Explosion" && this.selectedClass === "necromancer" ? nearest.maxHp * 0.95 : undefined,
           homing: !isWindSkill && multishotArrows === undefined && HOMING_SKILLS.has(skill),
           retargetOnDeath: skill === "Bone Spirit",
+          // A spirit keeps the monster the necromancer clicked while it lives;
+          // with none clicked it hunts whatever is nearest its own flight.
+          seekNearest: skill === "Bone Spirit" || undefined,
+          preferredTarget: skill === "Bone Spirit" && preferred && preferred.hp > 0 && !preferred.summonType
+            ? preferred : undefined,
           chainJumpsRemaining: skill === "Chain Lightning" ? this.chainLightningTargetCount(multiplier) - 1 : undefined,
           chainHitEnemies: skill === "Chain Lightning" ? [] : undefined,
           teethFan: skill === "Teeth" ? spread : undefined,
@@ -21285,6 +21336,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
             : skill === "Chain Lightning" ? Math.max(0.6, CHAIN_LIGHTNING_HOP_SECONDS * 6)
             : isChargedBolt ? boltRange * this.worldZoom / CHARGED_BOLT_PROJECTILE_SPEED + 1
             : isWindSkill ? windRange * this.worldZoom / 420 + 1
+              : skill === "Bone Spear" ? boltRange * this.worldZoom / BONE_SPEAR_PROJECTILE_SPEED + 1
+              : skill === "Bone Spirit" ? BONE_SPIRIT_LIFE_SECONDS
               : skill === "Shock Web" ? Math.max(4, distance / 420 + 4)
                 : Math.max(3, distance / 420 + 1),
           radius: 5, color: multishotArrows !== undefined ? "#d7c5aa" : color, kind: multishotArrows !== undefined ? "arrow" : kind, missileId: visualMissile, skill,
@@ -21680,12 +21733,14 @@ private runAssetUrls(classId: string): Set<string> {
     for (const base of Object.values(D2_WAYPOINT_BASES)) urls.add(base.src);
     urls.add(WAYPOINT_IGNITE_SOUND);
     urls.add(HEALER_HEAL_SOUND);
+    urls.add(POTION_DRINK_SOUND);
     for (const key of Object.keys(D2_LOOT_ART) as Array<keyof typeof D2_LOOT_ART>) urls.add(this.lootArtUrl(key));
     urls.add(this.portalArtUrl(D2_PORTAL_ART));
     urls.add(this.portalArtUrl(D2_BLUE_PORTAL_ART));
     urls.add(POISON_CLOUD_ART.path);
     urls.add(BONE_ARMOR_ART.path);
     urls.add(BONE_WALL_ART.path);
+    urls.add(BONE_PRISON_ART.path);
     urls.add(GRIM_WARD_ART.path);
     if (classId === "assassin") {
       urls.add(ASSASSIN_AURA_ART["Blade Sentinel"].path);
@@ -21903,6 +21958,8 @@ private actArtReady(act: number): boolean {
       WARLOCK_BIND_DEMON_ART,
       ...Object.values(SKILL_MISSILE_OVERLAYS),
       ...Object.values(SKILL_VISUAL_MISSILES),
+      ...Object.values(CURSE_HEAD_OVERLAY),
+      CURSE_FIELD_STREAK_ART,
       ...Object.values(BASIC_ATTACK_MISSILE_OVERLAYS),
       ...Object.values(ATTACK_KIND_MISSILE_OVERLAYS),
     ]);
@@ -22039,6 +22096,42 @@ private async runAssetTasks(tasks: Array<() => Promise<void>>, limit = 6): Promi
     return frame instanceof HTMLImageElement
       ? frame.complete && frame.naturalWidth > 0
       : frame.width > 0 && frame.height > 0;
+  }
+  private readonly missileCelCrops = new Map<MissileOverlayFrame, { x: number; y: number; width: number; height: number }>();
+  // Missile strips are padded to one shared canvas so the sprite never jitters
+  // between cels. Rotating or shrinking that canvas draws the padding too, which
+  // squashes the missile into a sliver, so rings that re-aim a cel measure the
+  // pixels it actually covers and draw only those.
+  private missileCelCrop(frame: MissileOverlayFrame): { x: number; y: number; width: number; height: number } | null {
+    const cached = this.missileCelCrops.get(frame);
+    if (cached) return cached;
+    const width = frame instanceof HTMLImageElement ? frame.naturalWidth : frame.width;
+    const height = frame instanceof HTMLImageElement ? frame.naturalHeight : frame.height;
+    if (!width || !height || typeof document === "undefined") return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return null;
+    context.drawImage(frame, 0, 0);
+    const pixels = context.getImageData(0, 0, width, height).data;
+    let left = width;
+    let top = height;
+    let right = 0;
+    let bottom = 0;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (pixels[(y * width + x) * 4 + 3] < 24) continue;
+        if (x < left) left = x;
+        if (x + 1 > right) right = x + 1;
+        if (y < top) top = y;
+        if (y + 1 > bottom) bottom = y + 1;
+      }
+    }
+    if (right <= left || bottom <= top) return null;
+    const crop = { x: left, y: top, width: right - left, height: bottom - top };
+    this.missileCelCrops.set(frame, crop);
+    return crop;
   }
 private missileFrameCount(id: string): number {
     return MISSILE_FRAME_COUNT_OVERRIDES[id] ?? D2_MISSILE_FRAME_COUNTS[id] ?? MISSILE_FRAME_COUNTS[id] ?? 1;
@@ -24795,7 +24888,43 @@ private firstEnemyAlongLine(x: number, y: number): Enemy | undefined {
     }
     return best;
   }
-private spawnChainLightningLink(from: { x: number; y: number }, to: { x: number; y: number }): void {
+  /** The monster nearest a point: where a Bone Spirit whose quarry is gone turns. */
+  private nearestEnemyToPoint(x: number, y: number): Enemy | undefined {
+    let best: Enemy | undefined;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      const distance = Math.hypot(enemy.x - x, enemy.y - y);
+      if (distance < bestDistance) {
+        best = enemy;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+  /** The closest monster standing in the direction a spell was thrown. */
+  private firstEnemyInCastDirection(x: number, y: number): Enemy | undefined {
+    const dx = x - this.playerX;
+    const dy = y - this.playerY;
+    const length = Math.hypot(dx, dy);
+    if (length < 1) return undefined;
+    const dirX = dx / length;
+    const dirY = dy / length;
+    let best: Enemy | undefined;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      const relativeX = enemy.x - this.playerX;
+      const relativeY = enemy.y - this.playerY;
+      const distance = Math.hypot(relativeX, relativeY);
+      if (distance < 1 || distance >= bestDistance) continue;
+      if ((relativeX * dirX + relativeY * dirY) / distance < Math.cos(BONE_SPIRIT_CAST_CONE)) continue;
+      best = enemy;
+      bestDistance = distance;
+    }
+    return best;
+  }
+  private spawnChainLightningLink(from: { x: number; y: number }, to: { x: number; y: number }): void {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const length = Math.hypot(dx, dy);
@@ -25028,6 +25157,9 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
         const distance = Math.hypot(deltaX, deltaY);
         const step = projectile.speed * seconds / this.worldZoom;
         const travel = Math.min(step, distance);
+        // Path bolts keep their first cel otherwise; a Frozen Orb shard is a
+        // six-frame cel and has to run through it on the way out.
+        if (projectile.orbBolt) projectile.age += seconds;
         let directionX = distance > 0 ? deltaX / distance : 0;
         let directionY = distance > 0 ? deltaY / distance : 0;
         if ((projectile.driftStrength ?? 0) > 0) {
@@ -25057,7 +25189,8 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
         const segmentY = nextY - projectile.y;
         const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
         const alreadyHit = projectile.pathHitEnemies ?? (projectile.pathHitEnemies = []);
-        if (alreadyHit.length >= MAX_PIERCE_TARGETS) {
+        const pierceLimit = projectile.pierceLimit ?? MAX_PIERCE_TARGETS;
+        if (alreadyHit.length >= pierceLimit) {
           projectile.life = 0;
           continue;
         }
@@ -25089,7 +25222,7 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
           }
         } else {
           for (const { enemy } of crossed) {
-            if (alreadyHit.length >= MAX_PIERCE_TARGETS) break;
+            if (alreadyHit.length >= pierceLimit) break;
             alreadyHit.push(enemy);
             if (projectile.volleyId !== undefined) this.markVolleyHit(projectile.volleyId, enemy);
             this.playProjectileImpactSound(projectile);
@@ -25131,6 +25264,19 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
           projectile.targetX = replacement.x;
           projectile.targetY = replacement.y;
           projectile.life = Math.max(projectile.life, replacementDistance / Math.max(1, projectile.speed) + 0.25);
+        }
+      }
+      // A bone spirit hunts the monster its necromancer clicked, and once that
+      // body falls - or when the spirit was thrown at bare ground - it turns on
+      // the monster nearest its own flight instead.
+      if (projectile.seekNearest && !targetIsPlayer) {
+        const quarry = projectile.preferredTarget && projectile.preferredTarget.hp > 0
+          && !projectile.preferredTarget.summonType
+          ? projectile.preferredTarget
+          : this.nearestEnemyToPoint(projectile.x, projectile.y);
+        if (quarry) {
+          target = quarry;
+          projectile.target = quarry;
         }
       }
       const targetIsAlive = targetIsPlayer || (!!target && target.hp > 0);
@@ -25886,42 +26032,56 @@ private releaseBonePrison(cage: AttackProjectile): void {
     ctx.fillRect(barLeft, barY, barWidth * progress, 3);
     ctx.restore();
   }
-private drawBonePrison(ctx: CanvasRenderingContext2D, cage: AttackProjectile): void {
+/**
+   * Bone Prison is its own art in the game: the four tall spires the extract
+   * keeps for boneprison1..4, stood around the target in a ring. The ring is
+   * drawn in two passes so the spires on the near side of the cage stand in
+   * front of the prisoner and the far side stays behind it.
+   */
+  private drawBonePrison(
+    ctx: CanvasRenderingContext2D,
+    cage: AttackProjectile,
+    part: "back" | "front" = "back",
+  ): void {
     const center = this.projectArenaPoint(cage.x, cage.y);
     const edge = this.projectArenaPoint(cage.x + cage.radius, cage.y);
     const dpr = this.projectionDpr || 1;
     const scale = this.worldZoom * dpr;
     const radius = Math.max(12, Math.hypot(edge.x - center.x, edge.y - center.y));
     const progress = Math.max(0, Math.min(1, (cage.wallHealth ?? 0) / (cage.wallMaxHealth ?? 1)));
-    const art = BONE_WALL_ART;
-    const spriteHeight = 34 * scale;
+    const art = BONE_PRISON_ART;
+    const spriteHeight = 56 * scale;
     const spriteWidth = spriteHeight * art.cellWidth / art.cellHeight;
-    const image = this.ensureBoneWallSheet();
+    const image = this.ensureBonePrisonSheet();
     ctx.save();
     if (image.complete && image.naturalWidth > 0) {
       ctx.imageSmoothingEnabled = true;
-      const tileCount = Math.max(3, Math.round(16 * progress));
+      // Health lost breaks spires off the ring; a standing prison keeps eight.
+      const tileCount = Math.max(3, Math.round(8 * progress));
       for (let index = 0; index < tileCount; index += 1) {
         const angle = (index / tileCount) * Math.PI * 2;
         const tile = this.projectArenaPoint(
           cage.x + Math.cos(angle) * cage.radius,
           cage.y + Math.sin(angle) * cage.radius,
         );
-        const tangent = angle + Math.PI / 2;
-        const facing = ((Math.round(tangent / (Math.PI / 2)) % art.directions) + art.directions) % art.directions;
+        const isFront = tile.y > center.y;
+        if ((part === "front") !== isFront) continue;
+        const variant = index % art.variants;
         ctx.drawImage(
           image,
-          facing * art.cellWidth, 0, art.cellWidth, art.cellHeight,
+          variant * art.cellWidth, 0, art.cellWidth, art.cellHeight,
           tile.x - spriteWidth / 2, tile.y - spriteHeight, spriteWidth, spriteHeight,
         );
       }
     }
-    const barWidth = Math.max(26, radius * 1.4);
-    const barY = center.y - spriteHeight - 8 * scale;
-    ctx.fillStyle = "#171311";
-    ctx.fillRect(center.x - barWidth / 2, barY, barWidth, 3 * dpr);
-    ctx.fillStyle = progress > 0.35 ? "#d8c89f" : "#9c4d40";
-    ctx.fillRect(center.x - barWidth / 2, barY, barWidth * progress, 3 * dpr);
+    if (part === "back") {
+      const barWidth = Math.max(26, radius * 1.4);
+      const barY = center.y - spriteHeight - 8 * scale;
+      ctx.fillStyle = "#171311";
+      ctx.fillRect(center.x - barWidth / 2, barY, barWidth, 3 * dpr);
+      ctx.fillStyle = progress > 0.35 ? "#d8c89f" : "#9c4d40";
+      ctx.fillRect(center.x - barWidth / 2, barY, barWidth * progress, 3 * dpr);
+    }
     ctx.restore();
   }
   private drawFireWall(ctx: CanvasRenderingContext2D, wall: AttackProjectile): void {
@@ -28557,7 +28717,7 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
         return [];
     }
   }
-  private summonCompanion(skill: string, at?: { x: number; y: number }): void {
+  private summonCompanion(skill: string, at?: { x: number; y: number }, speciesOverride?: EnemySpecies): void {
     if (!this.isPersistentSummonSkill(skill)) return;
     if (this.isGolemSkill(skill)) this.replaceActiveGolem(skill);
     if (SUPPORT_SPIRIT_SKILLS.has(skill)) this.replaceActiveSpirit(skill);
@@ -28632,7 +28792,8 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
     // its place in the ring around the hero.
     const position = at ? { x: at.x, y: at.y } : this.summonFollowPosition(slot);
     const mageElement = skill === "Skeletal Mage" ? this.nextSkeletalMageElement() : undefined;
-    const species = mageElement ? SKELETAL_MAGE_LOOKS[mageElement].species : SUMMON_SPECIES[skill] ?? "skeleton";
+    const species = speciesOverride
+      ?? (mageElement ? SKELETAL_MAGE_LOOKS[mageElement].species : SUMMON_SPECIES[skill] ?? "skeleton");
     // The area only asks for the sheets of the summons the hero already had, so
     // a summon learned later in the run is asked for here instead of staying
     // bare until the next area.
@@ -30586,6 +30747,9 @@ private get deathSentryPlanted(): boolean {
       facingY: enemy.facingY ?? (this.playerY - enemy.y),
       tint: this.enemyBaseTint(enemy, championTint),
       height: this.enemySpriteHeight(enemy),
+      // The body keeps the name it died under, so a Carver's corpse reads as a
+      // Carver's and not as the plain species the sheet is built from.
+      name: this.getEnemyDisplayName(enemy),
     });
     if (this.corpses.length > CORPSE_LIMIT) {
       this.corpses.splice(0, this.corpses.length - CORPSE_LIMIT);
@@ -30717,9 +30881,14 @@ private detonateCorpse(corpse: Corpse): void {
   }
 private raiseSkeletonFromCorpse(skill: string, corpse: Corpse): void {
     // The servant rises on the body it was raised from, and the rise overlay
-    // hangs there with it.
-    this.summonCompanion(skill, { x: corpse.x, y: corpse.y });
-  }
+    // hangs there with it. A revive brings the dead monster back as what it
+    // was, so the body's own species is the one that stands up.
+    this.summonCompanion(
+      skill,
+      { x: corpse.x, y: corpse.y },
+      skill === "Revive" ? corpse.species : undefined,
+    );
+}
 private redeemCorpses(): void {
     const rank = this.activePaladinAuraRank(["Redemption"]);
     if (rank <= 0 || !this.corpses.length) return;
@@ -32713,8 +32882,11 @@ private spawnFrozenOrbBolts(
         kind: "cold",
         damageType: "cold",
         missileId: FROZEN_ORB_BOLT_ART,
+        // In D2 a shard passes through the pack, striking every monster it
+        // crosses. Stopping at the first body kept the whole swirl inside the
+        // crowd the orb spawned in, so no ice bolt was ever seen to fly out.
         pathHit: true,
-        stopOnFirstHit: true,
+        orbBolt: true,
         pathHitEnemies: [],
         headingX: directionX,
         headingY: directionY,
@@ -33611,12 +33783,16 @@ private damagePlayerInfernoCone(effect: SkillVisualEffect): void {
     const table = CURSE_DURATION_BY_SKILL[skill];
     return table ? table[this.curseSteps(skill)] : 8;
   }
-  private castNecromancerCurse(skill: string): void {
+  private castNecromancerCurse(skill: string, groundPoint?: { x: number; y: number }): void {
     const radius = this.curseRadiusForSkill(skill);
     const duration = this.curseDurationForSkill(skill);
+    // A curse lands where the cursor was, not on the caster: the field rains
+    // there and everything inside that ring is what the curse takes.
+    const centerX = groundPoint?.x ?? this.playerX;
+    const centerY = groundPoint?.y ?? this.playerY;
     const bossProof = skill === "Dim Vision" || skill === "Terror" || skill === "Confuse" || skill === "Attract";
     for (const enemy of this.enemies) {
-      if (enemy.hp <= 0 || enemy.summonType || Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > radius + enemy.r) continue;
+      if (enemy.hp <= 0 || enemy.summonType || Math.hypot(enemy.x - centerX, enemy.y - centerY) > radius + enemy.r) continue;
       if (enemy.kind === "champion" && enemy.championType === "possessed") continue;
       if (bossProof && (enemy.campaignBoss || enemy.kind === "boss" || enemy.kind === "champion")) continue;
       if (skill === "Dim Vision" && (enemy.curseName === "Attract" || enemy.curseName === "Confuse")) continue;
@@ -33630,10 +33806,10 @@ private damagePlayerInfernoCone(effect: SkillVisualEffect): void {
       kind: "wave",
       curseField: true,
       stationary: true,
-      x: this.playerX,
-      y: this.playerY,
-      targetX: this.playerX,
-      targetY: this.playerY,
+      x: centerX,
+      y: centerY,
+      targetX: centerX,
+      targetY: centerY,
       facingX: this.playerFacingX,
       facingY: this.playerFacingY,
       time: 0,
@@ -34491,13 +34667,21 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
     const progress = Math.max(0, Math.min(1, effect.time / effect.duration));
     const fade = Math.min(1, effect.time / 0.05, Math.max(0, (effect.duration - effect.time) / 0.22));
     if (fade <= 0.01) return;
-    // The missile's own cel, head first: the bright end leads and the thin
-    // trail hangs behind, so a ring of them reads as teeth bursting outward.
-    // The early frames hold the largest head; the strip shrinks away after them.
-    const requestedFrame = Math.min(frames.length - 1, Math.floor(progress * 9));
+    // The skill's own missile cel, head first: the bright end leads and the thin
+    // trail hangs behind, so a ring of them reads as the bolts flying outward.
+    // The strip opens on the bolt being born and spends a third of its frames
+    // growing it, so play the grown cels at the back instead of the specks.
+    const grown = Math.min(
+      frames.length - 1,
+      Math.floor(frames.length * POISON_NOVA_BOLT_GROWN_SHARE),
+    );
+    const requestedFrame = Math.min(frames.length - 1, grown + Math.floor(progress * POISON_NOVA_BOLT_FRAME_SPAN));
     let frame: MissileOverlayFrame | undefined = frames[requestedFrame];
     if (!this.isMissileFrameReady(frame)) frame = frames.find((candidate) => this.isMissileFrameReady(candidate));
     if (!this.isMissileFrameReady(frame)) return;
+    // Draw the bolt at the shape its lit pixels cover, not the padded cel.
+    const crop = this.missileCelCrop(frame);
+    if (!crop) return;
     const center = this.projectArenaPoint(effect.x, effect.y);
     const edgeX = this.projectArenaPoint(effect.x + radius, effect.y);
     const edgeY = this.projectArenaPoint(effect.x, effect.y + radius);
@@ -34505,11 +34689,8 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
     const screenRadiusY = Math.abs(edgeY.y - center.y);
     if (screenRadiusX < 1 || screenRadiusY < 1) return;
     const reach = 1 - Math.pow(1 - Math.min(1, progress / 0.55), 2.2);
-    const naturalWidth = frame instanceof HTMLImageElement ? frame.naturalWidth : frame.width;
-    const naturalHeight = frame instanceof HTMLImageElement ? frame.naturalHeight : frame.height;
-    if (!naturalWidth || !naturalHeight) return;
     ctx.save();
-    // The cels are lit from within, so the teeth are laid on additively: the
+    // The cels are lit from within, so the bolts are laid on additively: the
     // ring glows where they overlap instead of stacking their dark rims.
     ctx.globalCompositeOperation = "lighter";
     ctx.imageSmoothingEnabled = true;
@@ -34518,14 +34699,14 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
       const angle = (index / POISON_NOVA_RAY_COUNT) * Math.PI * 2;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
-      // The front of the spell is where the damage lands: each tooth's point
+      // The front of the spell is where the damage lands: each bolt's point
       // sits on that front and its body trails back inside the ring.
       const frontX = screenRadiusX * cos * reach;
       const frontY = screenRadiusY * sin * reach;
       const front = Math.hypot(frontX, frontY);
       if (front < 2) continue;
       const length = Math.max(6 * dpr, front * POISON_NOVA_TOOTH_LENGTH);
-      const width = Math.max(3 * dpr, length * POISON_NOVA_TOOTH_WIDTH);
+      const width = Math.max(3 * dpr, length * crop.height / crop.width);
       const back = Math.max(0, (front - length / 2) / front);
       ctx.save();
       ctx.translate(center.x + frontX * back, center.y + frontY * back);
@@ -34533,7 +34714,7 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
       // down the ray: the point leads and the trail follows it home.
       ctx.rotate(Math.atan2(frontY, frontX) + Math.PI);
       ctx.drawImage(
-        frame, 0, 0, naturalWidth, naturalHeight,
+        frame, crop.x, crop.y, crop.width, crop.height,
         -length / 2, -width / 2, length, width,
       );
       ctx.restore();
@@ -36217,6 +36398,14 @@ private playHealerHealSound(): void {
     audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
     void audio.play().catch(() => undefined);
   }
+  private playPotionDrinkSound(): void {
+    if (!this.menuSoundPreferred) return;
+    const audio = (this.potionDrinkAudio ??= new Audio());
+    audio.pause();
+    audio.src = POTION_DRINK_SOUND;
+    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    void audio.play().catch(() => undefined);
+  }
 private playLevelUpSound(): void {
     if (!this.menuSoundPreferred) return;
     const audio = (this.levelUpAudio ??= new Audio());
@@ -36293,8 +36482,12 @@ private itemDropSoundKey(item: D2InventoryItem): string {
       case "gem":
       case "jewel": return "gem";
       case "rune": return "rune";
-      // A quiver of arrows or bolts lands with the game's own quiver take.
-      case "quiver": return "quiver";
+      // A pack of arrows or bolts is a bundle of loose shafts, not a quiver
+      // box: it lands with the shaft clatter, never the charm's soft flip.
+      case "quiver": {
+        const ammo = ammoPackKind(item);
+        return ammo === "arrows" ? "arrows" : ammo === "bolts" ? "bolts" : "quiver";
+      }
       // A potion has always landed with the charm's small-vial take; its own kind
       // must not change how it sounds.
       case "potion": return "charm";
@@ -37693,6 +37886,18 @@ private drawBoneArmorAura(
     }
     return this.boneArmorSheet;
   }
+  private ensureBonePrisonSheet(): HTMLImageElement {
+    if (!this.bonePrisonSheetRequested) {
+      this.bonePrisonSheetRequested = true;
+      this.bonePrisonSheet.decoding = "async";
+      this.bonePrisonSheet.onload = () => {
+        if (this.activeTab === "run") this.draw();
+      };
+      this.bonePrisonSheet.onerror = () => console.warn("Could not load the Bone Prison asset.");
+      this.bonePrisonSheet.src = BONE_PRISON_ART.path;
+    }
+    return this.bonePrisonSheet;
+  }
   private ensureBoneWallSheet(): HTMLImageElement {
     if (!this.boneWallSheetRequested) {
       this.boneWallSheetRequested = true;
@@ -38217,15 +38422,74 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     const fade = effect.time > effect.duration - 0.4
       ? Math.max(0, (effect.duration - effect.time) / 0.4)
       : Math.min(1, effect.time / 0.2);
+    if (fade <= 0.01 || radius <= 0) return;
+    // The spell's own landing flash bursts where the curse was cast.
     this.drawImportedMissileFrame(
       ctx,
       "d2-cursecast",
       effect.time,
       center.x,
       center.y - 8 * dpr,
-      radius * 2 * 0.7071 * dpr,
+      radius * 2 * 0.7071 * dpr * 0.62,
       0,
-      fade * 0.92,
+      fade * 0.8,
+    );
+    // The field is rain: the curse's red streaks fall out of the sky over the
+    // whole radius, each drop on its own beat, so the ring itself is drawn by
+    // the falling light rather than by one scaled burst.
+    const drops = Math.max(10, Math.min(30, Math.round(radius / (18 * dpr))));
+    const dropSize = Math.max(26 * dpr, radius * 0.3);
+    const fallDistance = Math.max(60 * dpr, radius * 0.85);
+    const fallSeconds = 0.44;
+    for (let index = 0; index < drops; index += 1) {
+      const angle = curseFieldNoise(effect.seed, index, 1) * Math.PI * 2;
+      const spread = Math.sqrt(curseFieldNoise(effect.seed, index, 2)) * radius;
+      const dropX = center.x + Math.cos(angle) * spread;
+      // The arena is isometric, so a circle on the floor is squashed vertically.
+      const dropGroundY = center.y + Math.sin(angle) * spread * 0.62;
+      const fall = (effect.time / fallSeconds + curseFieldNoise(effect.seed, index, 3)) % 1;
+      const alpha = fade * Math.sin(Math.PI * fall) * 0.9;
+      if (alpha <= 0.01) continue;
+      this.drawImportedMissileFrame(
+        ctx,
+        CURSE_FIELD_STREAK_ART,
+        effect.time + index * 0.11,
+        dropX,
+        dropGroundY - fallDistance * (1 - fall),
+        dropSize,
+        0,
+        alpha,
+        "center",
+        "lighter",
+      );
+    }
+  }
+  /**
+   * A cursed monster wears the curse's own overlay over its head for as long as
+   * the curse holds. It is drawn with the monster every frame, so it rides
+   * along as the monster walks, and it fades only as the curse runs out.
+   */
+  private drawEnemyCurseOverlay(
+    ctx: CanvasRenderingContext2D,
+    enemy: Enemy,
+    ground: { x: number; y: number },
+    size: number,
+  ): void {
+    const remaining = enemy.curseRemaining ?? 0;
+    const art = enemy.curseName ? CURSE_HEAD_OVERLAY[enemy.curseName] : undefined;
+    if (!art || remaining <= 0) return;
+    const alpha = Math.min(1, remaining / 0.8) * 0.9;
+    this.drawImportedMissileFrame(
+      ctx,
+      art,
+      this.runTime + enemy.x * 0.013 + enemy.y * 0.017,
+      ground.x,
+      ground.y - size * 0.92,
+      Math.max(26, size * 0.78),
+      0,
+      alpha,
+      "center",
+      "lighter",
     );
   }
 private drawBoneFetishDeath(
@@ -42928,7 +43192,6 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     if (this.runActive && this.isBoneArmorActive()) this.drawBoneArmorAura(ctx, "back");
     this.drawCoopShieldAuras(ctx, "back");
     this.drawGrimWards(ctx);
-    this.drawPoisonClouds(ctx);
     this.drawChaosFields(ctx);
     // Fire on the ground stands up as flames, so it is not painted with the
     // floor: it waits its turn in the depth pass below, where a flame in front
@@ -43016,7 +43279,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       } else if (projectile.bonePrison) {
         const point = this.projectArenaPoint(projectile.x, projectile.y);
         if (this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) {
-          drawOrder.push({ depth: point.y - 1, draw: () => this.drawBonePrison(ctx, projectile) });
+          // Far spires behind the prisoner, near spires in front of it.
+          drawOrder.push({ depth: point.y - 1, draw: () => this.drawBonePrison(ctx, projectile, "back") });
+          drawOrder.push({ depth: point.y + 1, draw: () => this.drawBonePrison(ctx, projectile, "front") });
         }
       } else if (projectile.boneWall) {
         const point = this.projectArenaPoint(projectile.x, projectile.y);
@@ -43200,6 +43465,10 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     if (this.runActive) this.drawWarcryAuras(ctx);
     drawOrder.sort((a, b) => a.depth - b.depth || (a.order ?? 0) - (b.order ?? 0));
     for (const entity of drawOrder) entity.draw();
+    // A poison field lies on the floor under the monsters' feet, but the game
+    // paints the fog over whatever stands in it, so it goes down after the
+    // depth pass instead of being buried by the monster standing on it.
+    this.drawPoisonClouds(ctx);
     this.drawAreaDarkness(ctx, canvas);
     this.drawBarbarianCombatOverlays(ctx);
     for (const floatingText of this.floatingTexts) {
@@ -44843,6 +45112,9 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
       this.drawSightOverlay(ctx, "slowMissiles", this.slowMissilesOverlayImage, this.slowMissilesOverlaySprite, ground, size);
     }
     if ((e.staticFieldRemaining ?? 0) > 0) this.drawEnemyStaticField(ctx, e, ground, size);
+    // A cursed monster's mark is the last thing drawn on it: it hangs over the
+    // head, above the body and the bars, and travels with the monster.
+    this.drawEnemyCurseOverlay(ctx, e, ground, size);
   }
 private paladinAuraHitFrameRate(key: keyof typeof D2_PALADIN_AURA_HIT_ART): number {
     return D2_PALADIN_AURA_HIT_ART[key].frameRate;
@@ -45175,6 +45447,23 @@ private castUntargetedMissile(skill: string, groundPoint?: { x: number; y: numbe
     const targetY = this.playerY + (aimY - this.playerY) / aimDistance * flight;
     const color = kind === "cold" ? "#8bdcff" : kind === "lightning" ? "#a9dcff"
       : kind === "holy" ? "#fff0a8" : kind === "bone" ? "#ddd5c5" : "#ff9c50";
+    if (skill === "Bone Spirit" && this.selectedClass === "necromancer") {
+      // Thrown at bare stone the spirit still hunts: it takes the closest body
+      // standing in the direction of the cast, then chases it for its ten
+      // seconds, and turns on the nearest monster if that body falls.
+      const quarry = this.firstEnemyInCastDirection(aimX, aimY);
+      this.attackProjectiles.push({
+        x: this.playerX, y: this.playerY - 8, startX: this.playerX, startY: this.playerY - 8,
+        targetX: quarry ? quarry.x : targetX, targetY: quarry ? quarry.y : targetY,
+        target: quarry, preferredTarget: quarry,
+        seekNearest: true, homing: true, retargetOnDeath: true,
+        targetId: this.attackSequence++,
+        speed: 420, damage: this.skillCastDamage(skill), life: BONE_SPIRIT_LIFE_SECONDS, radius: 5, age: 0,
+        color, kind, missileId,
+        damageType: this.damageTypeForSkill(skill, kind),
+      });
+      return;
+    }
     this.attackProjectiles.push({
       x: this.playerX, y: this.playerY - 8, startX: this.playerX, startY: this.playerY - 8,
       targetX, targetY,
@@ -45209,6 +45498,7 @@ private spellMissileKind(skill: string): AttackProjectile["kind"] {
     return baseName;
   }
   getCorpseDisplayName(corpse: Corpse): string {
+    if (corpse.name) return corpse.name;
     return corpse.species ? ENEMY_SPECIES_NAMES[corpse.species] : "Monster";
   }
   private drawSummon(ctx: CanvasRenderingContext2D, summon: Enemy, ground: { x: number; y: number }): void {
@@ -48585,6 +48875,11 @@ const UPGRADE_DESCRIPTIONS: Record<string, string> = {
   "Increased Speed": `Increases your walk and run speeds: +${INCREASED_SPEED_PERCENT_BY_RANK[0]}% at rank 1, climbing the book's table to +${INCREASED_SPEED_PERCENT_BY_RANK[19]}% at rank 20.`,
   "Natural Resistance": `Increases resistances to elemental damage: +${NATURAL_RESISTANCE_PERCENT_BY_RANK[0]}% fire, cold, lightning and poison at rank 1, climbing the book's table to +${NATURAL_RESISTANCE_PERCENT_BY_RANK[19]}% at rank 20.`,
 };
+/** A repeatable 0..1 value, so a curse field's rain falls the same way each cast. */
+function curseFieldNoise(seed: number, index: number, salt: number): number {
+  const value = Math.sin(seed * 12.9898 + index * 78.233 + salt * 37.719) * 43758.5453;
+  return value - Math.floor(value);
+}
 function hashString(value: string): number {
   let hash = 0;
   for (let index = 0; index < value.length; index += 1) hash = (Math.imul(hash, 31) + value.charCodeAt(index)) | 0;
@@ -48823,6 +49118,12 @@ impactSoundPlayed?: boolean;
   teethDirectionX?: number;
   teethDirectionY?: number;
 pathHit?: boolean;
+/** How many bodies a path projectile may pass through; the default is capped. */
+pierceLimit?: number;
+/** A bone spirit keeps hunting: it re-targets as it flies. */
+seekNearest?: boolean;
+/** The monster the caster clicked, hunted while it still lives. */
+preferredTarget?: Enemy;
 stopOnFirstHit?: boolean;
 headingX?: number;
   headingY?: number;
@@ -48831,6 +49132,8 @@ driftStrength?: number;
 driftFrequency?: number;
 stopsAtWalls?: boolean;
 frozenOrb?: boolean;
+/** A Frozen Orb shard: a piercing path bolt whose cel animates. */
+orbBolt?: boolean;
 orbSprayTimer?: number;
   orbSprayPhase?: number;
 orbBoltDamage?: number;
@@ -49220,6 +49523,8 @@ const KNOCKBACK_OVERLAY_SECONDS =
 interface Corpse {
   x: number;
   y: number;
+  /** The monster's own name as it died, for the body's tooltip. */
+  name?: string;
 maxHp: number;
   life: number;
   seed: number;
