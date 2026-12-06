@@ -647,7 +647,7 @@
             </div>
           </div>
           <div class="d2s-belt-frame" aria-label="Potion belt" (dragover)="onBeltFrameDragOver($event)"
-            (dragleave)="onBeltFrameDragLeave($event)" (drop)="onBeltFrameDrop($event)">
+            (dragleave)="onBeltFrameDragLeave($event)" (drop)="onBeltFrameDrop($event)" [style.marginBottom.px]="(onMobile() && inventoryOpen) ? -70 : 0">
             <div class="d2s-belt-grid" [class.expanded]="beltExpanded || beltDragExpanded"
               [attr.data-belt-rows]="beltRows">
               <button type="button" *ngFor="let slot of visibleBeltSlots; let i = index" class="d2s-belt-slot"
@@ -1020,9 +1020,8 @@
       <div class="d2s-inventory-layout">
         <!-- Gheed's shop only needs the pack itself; the arena's inventory
              overlay still carries the attribute sheet beside it. -->
-        <section class="d2s-healer-shop" *ngIf="!shop && healerShopOpen" aria-label="Merchant wares">
-          <h3 class="d2s-inventory-heading">{{ townHealerName }}</h3>
-          <div class="d2s-sheet">
+        <section class="d2s-healer-shop" *ngIf="!shop && healerShopOpen" aria-label="Merchant wares"> 
+          <div class="d2s-sheet" style="width:100%">
             <div class="d2s-stock-scroll">
               <div class="d2s-stock-grid" role="grid" aria-label="Merchant wares"
                 [style.--stock-columns]="shopStockColumns">

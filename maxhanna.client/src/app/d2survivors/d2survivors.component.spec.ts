@@ -31153,6 +31153,49 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.druidFormAttackTime).toBeCloseTo(coop.druidFormAttackSeconds, 5);
   });
 
+  it("swings the wereform itself when Fire Claws is cast in either shape", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.playerMaxMana = 500;
+    component.ownedSkills = ["Fire Claws"];
+    component.skillLevels = { "Fire Claws": 1 };
+    spyOn<any>(component as any, "rollMasteryCritical").and.returnValue(false);
+    spyOn(Math, "random").and.returnValue(0.5);
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 5_000_000, maxHp: 5_000_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+    const coop = component as any;
+    const swing = spyOn(coop, "triggerAttackAnimation");
+
+    // The wolf answers with its own claws.
+    coop.druidForm = "werewolf";
+    coop.druidFormAttackTime = 0;
+    expect(component.activateOwnedSkill("Fire Claws", target)).toBe(true);
+    expect(swing).toHaveBeenCalledWith("clawFlurry");
+    expect(coop.druidFormAttackTime).toBeCloseTo(coop.druidFormAttackSeconds, 5);
+
+    // And the bear with its own paws.
+    swing.calls.reset();
+    coop.skillCastCooldowns["Fire Claws"] = 0;
+    coop.druidForm = "werebear";
+    coop.druidFormAttackTime = 0;
+    expect(component.activateOwnedSkill("Fire Claws", target)).toBe(true);
+    expect(swing).toHaveBeenCalledWith("maceSmash");
+    expect(coop.druidFormAttackTime).toBeCloseTo(coop.druidFormAttackSeconds, 5);
+
+    // On two legs it is still the ordinary cast, and no beast clock runs.
+    swing.calls.reset();
+    coop.skillCastCooldowns["Fire Claws"] = 0;
+    coop.druidForm = null;
+    coop.druidFormAttackTime = 0;
+    expect(component.activateOwnedSkill("Fire Claws", target)).toBe(true);
+    expect(swing).not.toHaveBeenCalledWith("clawFlurry");
+    expect(swing).not.toHaveBeenCalledWith("maceSmash");
+    expect(coop.druidFormAttackTime).toBe(0);
+  });
+
   it("leeches 4% on the first Feral Rage blow and 12% on the third", () => {
     component.selectedClass = "druid";
     component.runActive = true;

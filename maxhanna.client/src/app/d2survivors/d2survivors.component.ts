@@ -22177,9 +22177,18 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
           this.releaseMartialCharges(nearest, kickDamage);
         }
       }
-      this.triggerAttackAnimation(isAssassinKickSkill
-        ? "assassinKick"
-        : this.selectedClass === "amazon" ? "amazonJab" : castAnimation);
+      // Fire Claws is the one attack a druid keeps in either beast shape, and it
+      // is that shape's own blow: it swings the werewolf's claws or the bear's
+      // paws on the form's attack clock, the way Feral Rage and Maul do, instead
+      // of playing the two-legged cast.
+      if (skill === "Fire Claws" && this.selectedClass === "druid" && this.druidForm) {
+        this.druidFormAttackTime = this.druidFormAttackSeconds;
+        this.triggerAttackAnimation(this.druidForm === "werebear" ? "maceSmash" : "clawFlurry");
+      } else {
+        this.triggerAttackAnimation(isAssassinKickSkill
+          ? "assassinKick"
+          : this.selectedClass === "amazon" ? "amazonJab" : castAnimation);
+      }
     } else if (telekinesisStun) {
       this.addSkillVisualEffect(skill, nearest);
       this.triggerAttackAnimation(castAnimation);
