@@ -113,6 +113,31 @@ import {
   heldMeshLength,
   poseCharacterRig,
 } from "./character-animation";
+import {
+  D2_FRAME_SECONDS,
+  D2_WHIRLWIND_STARTUP_CHECKS,
+  d2AttackFrames,
+  d2CastFrames,
+  d2FramesToSeconds,
+  d2MultiHitFrames,
+  d2FbrFrames,
+  d2FhrFrames,
+  d2ShapeshiftFrames,
+  d2ShapeshiftRollback,
+  d2TrapFrames,
+  d2WhirlwindFpa,
+  type D2MultiHitFrames,
+  type D2FbrProfile,
+  type D2FhrProfile,
+  type D2Ruleset,
+  type D2ShapeshiftSpeedInput,
+  type D2WhirlwindWeapon,
+  d2WeaponClass,
+  d2WeaponSpeedModifier,
+  type D2AttackClass,
+  type D2CastProfile,
+  type D2WeaponClass,
+} from "./d2-action-speed";
 type StaffmodClassId = "amazon" | "assassin" | "barbarian" | "druid" | "necromancer" | "paladin" | "sorceress" | "warlock";
 interface ClassStaffmodConfig {
   classId: StaffmodClassId;
@@ -318,8 +343,6 @@ const CAMPAIGN_SEAM_CORRIDOR_INWARD = 1100;
 const CAMPAIGN_SEAM_CORRIDOR_OUTWARD = 140;
 /** How far the deck's landing keeps open into the area past the bridge. */
 const CAMPAIGN_BRIDGE_LANDING_RUN_OUT = 1300;
-/** Ground-only overlap at the bridge bank to cover its dark seam (map pixels). */
-const CAMPAIGN_BRIDGE_GROUND_BLEED = 96;
 /** Wall art this close to the bridge deck belongs to its parapets, not its gate. */
 const CAMPAIGN_BRIDGE_WALL_KEEP_RADIUS = 180;
 const CAMPAIGN_DEPARTURE_VIEW_MARGIN_SCREENS = 2;
@@ -1037,7 +1060,6 @@ interface ThunderStormStrike {
   y: number;
   age: number;
 }
-const ZEAL_STRIKE_INTERVAL_SECONDS = 0.14;
 const DOUBLE_SWING_HIT_SHARE = 0.7;
 const DOUBLE_SWING_SECOND_SWING_DELAY_SECONDS = 0.26;
 const TRAP_LIMIT = 5;
@@ -1255,18 +1277,8 @@ const SUMMON_BODY_GAP = 2;
 // hero about 60px out, so without this slack a monster standing at the hero's
 // face always found the hero closer than any of the skeletons beside it.
 const SUMMON_UNDERFOOT_PADDING = 30;
-const BLOCK_FRAMES_SORCERESS = 9;
-const BLOCK_FRAMES_NECROMANCER = 9;
-const BLOCK_FRAMES_AMAZON = 6;
-const BLOCK_FRAMES_BARBARIAN = 6;
-const BLOCK_FRAMES_DRUID = 6;
-const BLOCK_FRAMES_ASSASSIN = 7;
-const BLOCK_FRAMES_PALADIN = 5;
-const BLOCK_FRAMES_PALADIN_HOLY_SHIELD = 2;
 const WEAPON_BLOCK_FRAMES = 2;
-const FBR_BREAKPOINTS = [0, 7, 15, 27, 48, 86, 152];
 const PLAYER_HIT_RECOVERY_SHARE = 1 / 16;
-const PLAYER_HIT_RECOVERY_SECONDS = 8 / 25;
 const MONSTER_AGGRO_RADIUS = 320;
 const PACK_ALERT_RADIUS = 200;
 const PACK_ALERT_LIMIT = 16;
@@ -1488,10 +1500,8 @@ const WHIRLWIND_ATTACK_PER_RANK_PERCENT = 5;
 const WHIRLWIND_REACH = 115;
 const WHIRLWIND_SPIN_SECONDS = 0.7;
 const WHIRLWIND_HOLD_INTERVAL = 0.45;
-const WHIRLWIND_CHECK_FIRST_SECONDS = 0.16;
-const WHIRLWIND_CHECK_SECOND_SECONDS = 0.32;
-const WHIRLWIND_CHECK_FLOOR_SECONDS = 0.16;
-const WHIRLWIND_CHECK_CEILING_SECONDS = 0.4;
+const WHIRLWIND_CHECK_FIRST_SECONDS = D2_WHIRLWIND_STARTUP_CHECKS[0] * D2_FRAME_SECONDS;
+const WHIRLWIND_CHECK_SECOND_SECONDS = D2_WHIRLWIND_STARTUP_CHECKS[1] * D2_FRAME_SECONDS;
 const WHIRLWIND_DASH_SPEED = PLAYER_BASE_MOVE_SPEED;
 const WHIRLWIND_DASH_SECONDS = 2.2;
 const MASTERY_DAMAGE_BASE_PERCENT = 28;
@@ -2046,6 +2056,7 @@ const GAME_OPTION_DEFAULTS = {
   worldChat: true,
   soundLevel: 100,
   brightness: 100,
+  shapeshiftLegacy: false,
 } as const;
 /** How long a line of world chat stays on the field before it fades out. */
 const WORLD_CHAT_LINE_SECONDS = 12;
@@ -3784,6 +3795,8 @@ const SUMMON_SPECIES: Record<string, EnemySpecies> = {
 const SUMMON_SHEET_SKILLS = new Set<string>([
   "Raven", "Poison Creeper", "Carrion Vine", "Solar Creeper",
 ]);
+/** The druid's plants: drawn from their own sheets and never left as bodies. */
+const DRUID_VINE_SKILLS = new Set<string>(["Poison Creeper", "Carrion Vine", "Solar Creeper"]);
 const SPRITE_OUTLINE_CLEANUP: Partial<Record<EnemySpecies, number>> = {
   oakSage: 80,
   heartOfWolverine: 80,
@@ -4173,6 +4186,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   optionsWorldChat: boolean = GAME_OPTION_DEFAULTS.worldChat;
   optionsSoundLevel: number = GAME_OPTION_DEFAULTS.soundLevel;
   optionsBrightness: number = GAME_OPTION_DEFAULTS.brightness;
+  /** Shapeshift speeds: D2R's blended table, or the pre-2.4 weapon-locked one. */
+  optionsShapeshiftLegacy: boolean = GAME_OPTION_DEFAULTS.shapeshiftLegacy;
   private optionsLoadedUserId = 0;
   private optionsSaveTimer: ReturnType<typeof setTimeout> | null = null;
   inventoryOpen = false;
@@ -5362,6 +5377,21 @@ private volleySequence = 1;
   private zealStrikeTimer = 0;
   private zealStrikeDamage = 0;
   private zealStrikeColor = "#fff0a8";
+  private zealStrikeTotal = 0;
+  private zealStartSeconds = 0;
+  private zealFollowupSeconds = 0;
+  private zealEndSeconds = 0;
+  /** One rollback/sequence flurry (Fend, Jab, Fury): hits on their own beats. */
+  private rollbackRun: {
+    remaining: number;
+    total: number;
+    timer: number;
+    followupSeconds: number;
+    endSeconds: number;
+    strike: (segmentSeconds: number, index: number, last: boolean) => void;
+  } | null = null;
+  /** Strafe arrows still waiting for their rollback beat. */
+  private strafeShotQueue: { target: Enemy; damage: number; volleyId: number; at: number }[] = [];
   private doubleSwingTarget?: Enemy;
   private doubleSwingRemaining = 0;
   private doubleSwingTimer = 0;
@@ -7123,7 +7153,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const halfHeight = Math.max(1, walkable.halfHeight);
     const edge = Math.abs(image.x - walkable.x) / halfWidth
       + Math.abs(image.y - walkable.y) / halfHeight;
-    if (edge < this.campaignAreaDoorShare()) return false;
+    if (edge < this.campaignAreaDoorShare() && !this.campaignSeamLegNearRamp()) return false;
     // Only a push out of the area is a way on: turning back toward its
     // middle is walking back into it, not out of it.
     const outward = (image.x - walkable.x) / halfWidth * (ahead.x - image.x)
@@ -7516,10 +7546,13 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const hero = this.playerWorldPosition();
     const image = this.campaignWorldPointToImage(hero.x, hero.y);
     if (!image) return null;
+    let nearest: { pair: string; distance: number } | null = null;
     for (const ramp of this.campaignSeamCorridors.get(entry.slug) ?? []) {
-      if (this.campaignInsideSeamCorridor(ramp.corridor, image.x, image.y)) return ramp.pair;
+      const distance = this.campaignSeamCorridorDistance(ramp.corridor, image.x, image.y);
+      if (distance > ramp.corridor.halfWidth || (nearest && distance >= nearest.distance)) continue;
+      nearest = { pair: ramp.pair, distance };
     }
-    return null;
+    return nearest?.pair ?? null;
   }
   /**
    * The walk leg whose ramp stands nearest the hero on this map, while he is
@@ -7757,13 +7790,19 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     imageX: number,
     imageY: number,
   ): boolean {
+    return this.campaignSeamCorridorDistance(corridor, imageX, imageY) <= corridor.halfWidth;
+  }
+  private campaignSeamCorridorDistance(
+    corridor: CampaignSeamCorridor,
+    imageX: number,
+    imageY: number,
+  ): number {
     const spanX = corridor.bx - corridor.ax;
     const spanY = corridor.by - corridor.ay;
     const lengthSquared = spanX * spanX + spanY * spanY || 1;
     const along = ((imageX - corridor.ax) * spanX + (imageY - corridor.ay) * spanY) / lengthSquared;
     const t = Math.max(0, Math.min(1, along));
-    return Math.hypot(imageX - (corridor.ax + spanX * t), imageY - (corridor.ay + spanY * t))
-      <= corridor.halfWidth;
+    return Math.hypot(imageX - (corridor.ax + spanX * t), imageY - (corridor.ay + spanY * t));
   }
   /** True on a laid map's cleared ramp across a walk seam. */
   private campaignImageInSeamCorridor(slug: string, imageX: number, imageY: number): boolean {
@@ -9224,7 +9263,7 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     tileWidth: number,
     slug = this.currentWorldEntry()?.slug,
     clipToFloor = false,
-    clipPastBridge = false,
+    transparentBackground = false,
   ): void {
     const geometry = this.campaignWorldGeometry(
       tileWidth,
@@ -9249,60 +9288,15 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
         floor.halfHeight * geometry.scale,
       );
       ctx.clip();
-      if (clipPastBridge) this.clipCampaignWorldGroundPastBridge(ctx, geometry, slug);
     }
     const baked = this.campaignGroundSource(slug, image, geometry);
-    const bridgeRun = slug
-      ? this.campaignSeamCorridors.get(slug)?.find((entry) => entry.bridge && entry.seam)
-      : undefined;
-    const ground = clipPastBridge && bridgeRun
+    const ground = transparentBackground
       ? this.campaignGroundOverlaySource(slug, baked.source, baked.width, baked.height)
       : baked;
     this.drawCampaignWorldGroundPatch(
       ctx, ground.source, ground.width, ground.height, geometry,
     );
     ctx.restore();
-  }
-  /**
-   * Keep the next area's floor on the far side of the bridge landing. Its
-   * diamond edge is not parallel to the deck, so clipping to that diamond
-   * alone lets its grass paint back over the town's bridge.
-   */
-  private clipCampaignWorldGroundPastBridge(
-    ctx: CanvasRenderingContext2D,
-    geometry: { scale: number; width: number; height: number; left: number; top: number },
-    slug: string | undefined,
-  ): void {
-    if (!slug) return;
-    const run = this.campaignSeamCorridors.get(slug)?.find((entry) => entry.bridge && entry.seam);
-    if (!run?.seam) return;
-    const dx = run.corridor.bx - run.corridor.ax;
-    const dy = run.corridor.by - run.corridor.ay;
-    const length = Math.hypot(dx, dy);
-    if (!length || !geometry.scale) return;
-    const alongX = dx / length;
-    const alongY = dy / length;
-    const acrossX = -alongY;
-    const acrossY = alongX;
-    const reach = Math.hypot(geometry.width, geometry.height) / geometry.scale
-      + CAMPAIGN_BRIDGE_GROUND_BLEED + 1;
-    const x = run.seam.x - alongX * CAMPAIGN_BRIDGE_GROUND_BLEED;
-    const y = run.seam.y - alongY * CAMPAIGN_BRIDGE_GROUND_BLEED;
-    const imagePoints = [
-      { x: x - acrossX * reach, y: y - acrossY * reach },
-      { x: x + acrossX * reach, y: y + acrossY * reach },
-      { x: x + alongX * reach + acrossX * reach, y: y + alongY * reach + acrossY * reach },
-      { x: x + alongX * reach - acrossX * reach, y: y + alongY * reach - acrossY * reach },
-    ];
-    ctx.beginPath();
-    imagePoints.forEach((point, index) => {
-      const screenX = geometry.left + point.x * geometry.scale;
-      const screenY = geometry.top + point.y * geometry.scale;
-      if (index === 0) ctx.moveTo(screenX, screenY);
-      else ctx.lineTo(screenX, screenY);
-    });
-    ctx.closePath();
-    ctx.clip();
   }
   private traceCampaignWorldDiamond(
     ctx: CanvasRenderingContext2D,
@@ -17381,6 +17375,8 @@ private isClawWeapon(item: any): boolean {
     return isJavelinWeapon(this.equipment.weapon) || isSpearWeapon(this.equipment.weapon);
   }
   getSkillRequirementLabel(skill: string): string {
+    const missingForm = this.missingDruidForm(skill);
+    if (missingForm) return `Requires ${missingForm === "werewolf" ? "Werewolf" : "Werebear"} form`;
     if (this.isDruidFormLockedSkill(skill)) return "Cannot be cast in Werewolf or Werebear form";
     const requirement = this.weaponRequirementForSkill(skill);
     if (!requirement || this.hasRequiredWeaponForSkill(skill)) return "";
@@ -19814,6 +19810,10 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.optionsBrightness = Math.min(150, Math.max(50, Math.round(level)));
     this.scheduleGameOptionsSave();
   }
+  setShapeshiftLegacy(event: Event): void {
+    this.optionsShapeshiftLegacy = !!(event.target as HTMLInputElement | null)?.checked;
+    this.scheduleGameOptionsSave();
+  }
   /**
    * Every option back to the value the game opens with. The panel's own controls
    * follow the fields, and the account is saved with the defaults so the reset
@@ -19825,6 +19825,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.optionsWorldChat = GAME_OPTION_DEFAULTS.worldChat;
     this.optionsSoundLevel = GAME_OPTION_DEFAULTS.soundLevel;
     this.optionsBrightness = GAME_OPTION_DEFAULTS.brightness;
+    this.optionsShapeshiftLegacy = GAME_OPTION_DEFAULTS.shapeshiftLegacy;
     this.applyGameOptions();
     this.optionsStatus = "Options restored to their defaults.";
     this.scheduleGameOptionsSave();
@@ -19871,6 +19872,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         worldChat?: boolean;
         soundLevel?: number;
         brightness?: number;
+        shapeshiftLegacy?: boolean;
       };
       this.debugShowCoordinates = saved.debugCoordinates === true;
       this.optionsMinimapExits = saved.minimapExits === true;
@@ -19884,6 +19886,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       if (Number.isFinite(brightness)) {
         this.optionsBrightness = Math.min(150, Math.max(50, Math.round(brightness)));
       }
+      this.optionsShapeshiftLegacy = saved.shapeshiftLegacy === true;
     } catch {
       this.optionsStatus = "The saved options could not be read.";
     }
@@ -19900,6 +19903,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       worldChat: this.optionsWorldChat,
       soundLevel: this.optionsSoundLevel,
       brightness: this.optionsBrightness,
+      shapeshiftLegacy: this.optionsShapeshiftLegacy,
     });
     const result = await this.d2SurvivorsService.saveOptions(session.userId, payload, session.token);
     this.optionsStatus = result.ok ? "Options saved." : "Options could not be saved.";
@@ -21194,6 +21198,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (this.isDruidFormLockedSkill(skill)) {
       return false;
     }
+    // The shapeshifter's attacks belong to the shape they are made in.
+    if (this.missingDruidForm(skill)) return false;
     if (this.skillCastIsNoOp(skill)) return false;
     // A skeleton, a mage or a returned monster rises only off a body the
     // cursor is on; the body is spent by the raising.
@@ -21598,6 +21604,10 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       this.startZealSequence(zealTarget, damage, this.zealHitsForRank, attack.color);
       return true;
     }
+    if (skill === "Fury" && this.selectedClass === "druid" && this.druidForm === "werewolf") {
+      this.startFuryFlurry(damage, attack.color);
+      return true;
+    }
     if (skill === "Smite" && this.selectedClass === "paladin") {
       const smiteRange = 112;
       const knockbackDistance = 64;
@@ -21690,8 +21700,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       return true;
     }
     if (this.selectedClass === "amazon" && skill === "Strafe") {
-      this.castAmazonStrafe(damage, multiplier);
-      this.triggerAttackAnimation("bowShot");
+      const strafeSeconds = this.castAmazonStrafe(damage, multiplier);
+      this.triggerAttackAnimation("bowShot", false, undefined, strafeSeconds > 0 ? strafeSeconds : undefined);
       return true;
     }
     const amazonSpearStrike = this.selectedClass === "amazon" && AMAZON_MELEE_COMBAT_SKILLS.has(skill);
@@ -21833,12 +21843,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         this.addSkillVisualEffect(skill, nearest);
         const steps = Math.min(19, Math.max(0, multiplier - 1));
         if (skill === "Jab") {
-          const openingJab = this.dealMeleeDamage(nearest, damage);
-          if (openingJab > 0) this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(openingJab), color: attack.color, life: 0.8 });
-          if (nearest.hp > 0) {
-            const secondJab = this.dealMeleeDamage(nearest, damage);
-            if (secondJab > 0) this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r - 12, text: this.floatingDamageText(secondJab), color: attack.color, life: 0.8 });
-          }
+          this.startJabSequence(nearest, damage, attack.color);
+          return true;
         } else if (skill === "Power Strike") {
           const strikeDealt = this.dealMeleeDamage(nearest, damage);
           const lightning = POWER_STRIKE_LIGHTNING_BY_RANK[steps] * this.amazonLightningSynergy(10, "Power Strike");
@@ -21878,15 +21884,9 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
             from = best;
           }
         } else {
-          const targets = this.enemies
-            .filter((enemy) => enemy.hp > 0 && !enemy.summonType && this.enemyInMeleeReach(enemy))
-            .sort((left, right) => Math.hypot(left.x - this.playerX, left.y - this.playerY)
-              - Math.hypot(right.x - this.playerX, right.y - this.playerY))
-            .slice(0, 5);
-          for (const target of targets) {
-            const fendDealt = this.dealMeleeDamage(target, damage);
-            if (fendDealt > 0) this.floatingTexts.push({ x: target.x, y: target.y - target.r, text: this.floatingDamageText(fendDealt), color: attack.color, life: 0.7 });
-          }
+          // Fend rolls one animation through every monster in reach.
+          this.startFendFlurry(damage, attack.color);
+          return true;
         }
         this.triggerAttackAnimation("amazonJab");
         return true;
@@ -22009,7 +22009,17 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
           this.feralRageLeech(feralDealt, feralCharge);
           this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(feralDealt), color: "#ff7a50", life: 0.8 });
         }
+        this.druidFormAttackTime = this.druidFormAttackSeconds;
         this.triggerAttackAnimation("clawFlurry");
+        return true;
+      } else if (skill === "Maul" && this.selectedClass === "druid" && this.druidForm === "werebear") {
+        this.addSkillVisualEffect(skill, nearest);
+        const maulDealt = this.dealMeleeDamage(nearest, damage);
+        if (maulDealt > 0) {
+          this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(maulDealt), color: attack.color, life: 0.8 });
+        }
+        this.druidFormAttackTime = this.druidFormAttackSeconds;
+        this.triggerAttackAnimation("maceSmash");
         return true;
       } else {
         this.addSkillVisualEffect(skill, nearest);
@@ -23421,12 +23431,133 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     void this.audioContext?.close();
     this.audioContext = undefined;
   }
-private animationRateForStyle(style: AttackAnimationStyle): number {
-    const isCast = style === "cast" || style === "necromancerCast" || style === "sorceressCast";
-    if (!isCast) return this.playerAttackSpeedMultiplier;
-    return 1 + Math.min(75, this.equippedFasterCastPercent) / 100;
+private get attackFramesClass(): D2AttackClass {
+    // The warlock swings on the necromancer's frame table: no separate one exists.
+    return this.selectedClass === "warlock" ? "necromancer" : this.selectedClass as D2AttackClass;
   }
-  private triggerAttackAnimation(style?: AttackAnimationStyle, suppressTrail = false, side?: -1 | 1): void {
+private get equippedWeaponClass(): D2WeaponClass {
+    const item = this.equipment.weapon;
+    if (!item) return "HTH";
+    if (this.thrownWeaponKind) return "1HT";
+    return d2WeaponClass(d2WeaponType(item.baseName ?? item.name), isTwoHandedWeapon(item, this.selectedClass));
+  }
+private get equippedWeaponSpeedModifier(): number {
+    const item = this.equipment.weapon;
+    if (!item) return 0;
+    return d2WeaponSpeedModifier(item.baseName ?? item.name, this.equippedWeaponClass);
+  }
+  /** The weapons Whirlwind checks with: one per hand, claws and off-hand blades included. */
+  private get whirlwindHands(): D2WhirlwindWeapon[] {
+    const hands = [this.equipment.weapon, this.equipment.shield]
+      .filter((item): item is D2InventoryItem => !!item && item.slot === "weapon")
+      .slice(0, 2);
+    if (!hands.length) return [{ weaponClass: "HTH", weaponIasPercent: 0, weaponSpeedModifier: 0 }];
+    return hands.map((item) => {
+      const weaponClass = d2WeaponClass(d2WeaponType(item.baseName ?? item.name),
+        isTwoHandedWeapon(item, this.selectedClass));
+      return {
+        weaponClass,
+        weaponIasPercent: Math.max(0, item.stats?.attackSpeedPercent ?? 0),
+        weaponSpeedModifier: d2WeaponSpeedModifier(item.baseName ?? item.name, weaponClass),
+      };
+    });
+  }
+  /** Decrepify is the slow that reaches the whirl: 65% attack speed. */
+  private get whirlwindSlowPercent(): number {
+    return this.playerDecrepifyRemaining > 0
+      ? Math.round((1 - BAAL_DECREPIFY_ATTACK_SPEED_MULTIPLIER) * 100) : 0;
+  }
+  private get whirlwindHitsPerCheck(): number {
+    return this.whirlwindHands.length;
+  }
+private get attackGearIasPercent(): number {
+    return this.equipmentStatTotal("attackSpeedPercent") + this.eldritchWeaponHexAttackSpeedPercent();
+  }
+  /** IAS rolled on the weapon base itself; the rest is off-weapon IAS. */
+  private get weaponItemIasPercent(): number {
+    const weapon = this.equipment.weapon;
+    return Math.max(0, weapon?.stats?.attackSpeedPercent ?? 0);
+  }
+  private get offWeaponIasPercent(): number {
+    return Math.max(0, this.attackGearIasPercent - this.weaponItemIasPercent);
+  }
+  get shapeshiftRuleset(): D2Ruleset {
+    return this.optionsShapeshiftLegacy ? "LEGACY" : "D2R";
+  }
+  private get shapeshiftSpeedInput(): D2ShapeshiftSpeedInput {
+    return {
+      form: this.druidForm === "werebear" ? "werebear" : "werewolf",
+      attackClass: "druid",
+      weaponClass: this.equippedWeaponClass,
+      weaponIasPercent: this.weaponItemIasPercent,
+      offWeaponIasPercent: this.offWeaponIasPercent,
+      skillIasPercent: this.attackSkillIasPercent,
+      weaponSpeedModifier: this.equippedWeaponSpeedModifier,
+      ruleset: this.shapeshiftRuleset,
+    };
+  }
+  /** How long the wereform's own attack animation runs. */
+  private get druidFormAttackSeconds(): number {
+    if (!this.druidForm) return 0.38;
+    return d2FramesToSeconds(d2ShapeshiftFrames(this.shapeshiftSpeedInput));
+  }
+private get attackSkillIasPercent(): number {
+    // Skill IAS bypasses the gear curve: Frenzy stacks, Burst of Speed and a worn
+    // Fanaticism are added flat after it, exactly as the engine's EIAS does.
+    const frenzy = this.frenzySpeedFraction * 100;
+    const burst = this.burstOfSpeedRemaining > 0
+      ? BURST_OF_SPEED_ATTACK_BY_RANK[this.shadowDisciplineSteps("Burst of Speed")]
+      : 0;
+    const fanaticism = this.activePaladinAuras["Fanaticism"]
+      ? this.paladinAuraTablePercent(FANATICISM_ATTACK_SPEED_BY_RANK, this.activePaladinAuraRank(["Fanaticism"]))
+      : 0;
+    return frenzy + burst + fanaticism;
+  }
+private get castProfile(): D2CastProfile {
+    if (this.selectedClass === "druid" && this.druidForm) {
+      return this.druidForm === "werewolf" ? "druidWerewolf" : "druidWerebear";
+    }
+    if (this.selectedClass === "sorceress") {
+      const skill = this.recentSkillNames[this.recentSkillNames.length - 1];
+      return skill === "Lightning" || skill === "Chain Lightning" ? "sorceressLightning" : "sorceress";
+    }
+    const known: readonly D2CastProfile[] = ["amazon", "assassin", "barbarian", "druid", "necromancer", "paladin", "sorceress"];
+    return known.includes(this.selectedClass as D2CastProfile)
+      ? this.selectedClass as D2CastProfile
+      : "necromancer";
+  }
+private isCastAnimationStyle(style: AttackAnimationStyle): boolean {
+    // Barbarian warcries are the barbarian's cast animation in D2, so they
+    // follow Faster Cast Rate like any other spell.
+    return style === "cast" || style === "necromancerCast" || style === "sorceressCast"
+      || style === "warcryShout" || style === "warcryWarCry" || style === "warcryGrimWard";
+  }
+private get trapLayAnimation(): boolean {
+    // Assassin traps are the S1 animation: IAS and the weapon's WSM, never FCR.
+    if (this.selectedClass !== "assassin") return false;
+    const skill = this.recentSkillNames[this.recentSkillNames.length - 1];
+    return skill === "Charged Bolt Sentry" || skill === "Lightning Sentry" || skill === "Death Sentry"
+      || skill === "Wake of Fire" || skill === "Wake of Inferno";
+  }
+private animationFrameCountFor(style: AttackAnimationStyle): number {
+    if (this.isCastAnimationStyle(style)) {
+      if (this.trapLayAnimation) {
+        return d2TrapFrames(this.attackGearIasPercent, this.attackSkillIasPercent, this.equippedWeaponSpeedModifier);
+      }
+      return d2CastFrames(this.castProfile, this.equippedFasterCastPercent);
+    }
+    // A wereform attacks with the form's own frames, blended as its ruleset says.
+    if (this.druidForm) return d2ShapeshiftFrames(this.shapeshiftSpeedInput);
+    return d2AttackFrames(this.attackFramesClass, this.equippedWeaponClass,
+      this.attackGearIasPercent, this.attackSkillIasPercent, this.equippedWeaponSpeedModifier);
+  }
+private animationRateForStyle(style: AttackAnimationStyle): number {
+    // The clip is stretched to the frame count the game's breakpoints give, so
+    // the action ends exactly on the action's last frame at 25 FPS.
+    const clip = ATTACK_CLIP_INFO[style];
+    return clip.duration / d2FramesToSeconds(this.animationFrameCountFor(style));
+  }
+  private triggerAttackAnimation(style?: AttackAnimationStyle, suppressTrail = false, side?: -1 | 1, actionSeconds?: number): void {
     const classDefault = style ?? CLASS_ATTACK_ANIMATION[this.selectedClass] ?? "amazonJab";
     const isExplicitSkillAnimation = style !== undefined
       && (style === "chestKick" || style === "spin" || style === "assassinKick" || style === "leap" || style === "cast" || style === "necromancerCast" || style === "sorceressCast" || style === "weaponThrow" || style === "amazonJab"
@@ -23434,7 +23565,11 @@ private animationRateForStyle(style: AttackAnimationStyle): number {
     const attackStyle = isExplicitSkillAnimation ? classDefault : this.attackStyleForEquippedWeapon(classDefault);
     this.attackAnimationStyle = attackStyle;
     this.attackAnimationTime = 0;
-    const animationRate = this.animationRateForStyle(attackStyle);
+    // A flurry segment overrides the clip length: Frame_Start, Frame_Followup and
+    // Frame_End each stretch the same swing to the frames the engine gives them.
+    const animationRate = actionSeconds && actionSeconds > 0
+      ? ATTACK_CLIP_INFO[attackStyle].duration / actionSeconds
+      : this.animationRateForStyle(attackStyle);
     this.attackAnimationRate = animationRate;
     this.playerAttackLockRemaining = ATTACK_CLIP_INFO[attackStyle].duration / animationRate;
     this.attackAnimationLockRemaining = this.playerAttackLockRemaining;
@@ -23459,10 +23594,19 @@ private animationRateForStyle(style: AttackAnimationStyle): number {
     }
   }
 private startZealSequence(target: Enemy, damage: number, strikes: number, color: string): void {
+    const total = Math.max(1, Math.floor(strikes));
+    // Zeal loops the same swing: StartingFrame to ActionFrame, then RollbackFrame
+    // to ActionFrame for each blow, and one final rollback through recovery.
+    const frames = d2MultiHitFrames("Zeal", this.equippedWeaponClass, total,
+      this.attackGearIasPercent, this.attackSkillIasPercent, this.equippedWeaponSpeedModifier);
     this.zealStrikeTarget = target;
     this.zealStrikeDamage = damage;
     this.zealStrikeColor = color;
-    this.zealStrikeRemaining = Math.max(1, Math.floor(strikes));
+    this.zealStrikeTotal = total;
+    this.zealStartSeconds = d2FramesToSeconds(frames.startFrames);
+    this.zealFollowupSeconds = d2FramesToSeconds(frames.followupFrames);
+    this.zealEndSeconds = d2FramesToSeconds(frames.endFrames);
+    this.zealStrikeRemaining = total;
     this.zealStrikeTimer = 0;
     this.addSkillVisualEffect("Zeal", target);
     this.performZealStrike();
@@ -23493,9 +23637,12 @@ private startZealSequence(target: Enemy, damage: number, strikes: number, color:
         life: 0.65,
       });
     }
-    this.triggerAttackAnimation("paladinStrike");
+    const blow = this.zealStrikeTotal - this.zealStrikeRemaining + 1;
+    const segment = blow <= 1 ? this.zealStartSeconds
+      : blow >= this.zealStrikeTotal ? this.zealEndSeconds : this.zealFollowupSeconds;
+    this.triggerAttackAnimation("paladinStrike", false, undefined, segment);
     this.zealStrikeRemaining -= 1;
-    this.zealStrikeTimer = ZEAL_STRIKE_INTERVAL_SECONDS;
+    this.zealStrikeTimer = this.zealFollowupSeconds;
     if (this.zealStrikeRemaining <= 0) this.clearZealSequence();
   }
   private enemyInMeleeReach(enemy: Enemy): boolean {
@@ -23523,6 +23670,115 @@ private startZealSequence(target: Enemy, damage: number, strikes: number, color:
     this.zealStrikeTarget = undefined;
     this.zealStrikeRemaining = 0;
     this.zealStrikeTimer = 0;
+    this.zealStrikeTotal = 0;
+  }
+  private clearMultiHitSequences(): void {
+    this.clearZealSequence();
+    this.rollbackRun = null;
+    this.strafeShotQueue.length = 0;
+  }
+  /**
+   * Runs a flurry on the frames its AnimData gives it: the first blow at
+   * Frame_Start, each middle blow one Frame_Followup later, and the last at
+   * Frame_End so its extra frames are the recovery.
+   */
+  private startRollbackRun(
+    frames: D2MultiHitFrames,
+    strike: (segmentSeconds: number, index: number, last: boolean) => void,
+  ): void {
+    const total = Math.max(1, frames.hitFrames.length);
+    const startSeconds = d2FramesToSeconds(frames.startFrames);
+    const followupSeconds = d2FramesToSeconds(frames.followupFrames);
+    this.rollbackRun = {
+      remaining: total - 1,
+      total,
+      timer: followupSeconds,
+      followupSeconds,
+      endSeconds: d2FramesToSeconds(frames.endFrames),
+      strike,
+    };
+    strike(startSeconds, 0, total === 1);
+    if (this.rollbackRun && this.rollbackRun.remaining <= 0) this.rollbackRun = null;
+  }
+  private updateRollbackRun(dt: number): void {
+    const run = this.rollbackRun;
+    if (!run) return;
+    if (!this.runActive) {
+      this.rollbackRun = null;
+      return;
+    }
+    run.timer -= dt / 1000;
+    if (run.timer > 0) return;
+    const index = run.total - run.remaining;
+    const last = run.remaining === 1;
+    run.strike(last ? run.endSeconds : run.followupSeconds, index, last);
+    run.remaining -= 1;
+    if (run.remaining <= 0) this.rollbackRun = null;
+    else run.timer = run.followupSeconds;
+  }
+  private startJabSequence(target: Enemy, damage: number, color: string): void {
+    // Jab is a sequence strip: three thrusts inside SequenceFrames, not a rollback.
+    const frames = d2MultiHitFrames("Jab", this.equippedWeaponClass, 3,
+      this.attackGearIasPercent, this.attackSkillIasPercent, this.equippedWeaponSpeedModifier);
+    this.addSkillVisualEffect("Jab", target);
+    this.startRollbackRun(frames, (segmentSeconds) => {
+      this.triggerAttackAnimation("amazonJab", false, undefined, segmentSeconds);
+      const victim = target.hp > 0 && this.enemyInMeleeReach(target) ? target : this.nearestZealTargetInReach();
+      if (!victim) return;
+      const distance = Math.hypot(victim.x - this.playerX, victim.y - this.playerY) || 1;
+      this.playerFacingX = (victim.x - this.playerX) / distance;
+      this.playerFacingY = (victim.y - this.playerY) / distance;
+      const dealt = this.dealMeleeDamage(victim, damage);
+      if (dealt > 0) this.floatingTexts.push({
+        x: victim.x, y: victim.y - victim.r, text: this.floatingDamageText(dealt), color, life: 0.8,
+      });
+    });
+  }
+  private startFendFlurry(damage: number, color: string): void {
+    const targets = this.enemies
+      .filter((enemy) => enemy.hp > 0 && !enemy.summonType && this.enemyInMeleeReach(enemy))
+      .sort((left, right) => Math.hypot(left.x - this.playerX, left.y - this.playerY)
+        - Math.hypot(right.x - this.playerX, right.y - this.playerY))
+      .slice(0, 5);
+    if (!targets.length) return;
+    const frames = d2MultiHitFrames("Fend", this.equippedWeaponClass, targets.length,
+      this.attackGearIasPercent, this.attackSkillIasPercent, this.equippedWeaponSpeedModifier);
+    this.addSkillVisualEffect("Fend", targets[0]);
+    let cursor = 0;
+    this.startRollbackRun(frames, (segmentSeconds) => {
+      this.triggerAttackAnimation("amazonJab", false, undefined, segmentSeconds);
+      for (let step = 0; step < targets.length; step += 1) {
+        const victim = targets[(cursor + step) % targets.length];
+        if (victim.hp <= 0 || !this.enemyInMeleeReach(victim)) continue;
+        cursor = (cursor + step + 1) % targets.length;
+        const distance = Math.hypot(victim.x - this.playerX, victim.y - this.playerY) || 1;
+        this.playerFacingX = (victim.x - this.playerX) / distance;
+        this.playerFacingY = (victim.y - this.playerY) / distance;
+        const dealt = this.dealMeleeDamage(victim, damage);
+        if (dealt > 0) this.floatingTexts.push({
+          x: victim.x, y: victim.y - victim.r, text: this.floatingDamageText(dealt), color, life: 0.7,
+        });
+        return;
+      }
+    });
+  }
+  private startFuryFlurry(damage: number, color: string): void {
+    // Fury lands five wolf blows on everything in reach, rolling the same swing.
+    const frames = this.druidForm === "werewolf"
+      ? d2ShapeshiftRollback(this.shapeshiftSpeedInput, 5)
+      : d2MultiHitFrames("Fury", this.equippedWeaponClass, 5,
+        this.attackGearIasPercent, this.attackSkillIasPercent, this.equippedWeaponSpeedModifier);
+    this.addSkillVisualEffect("Fury", this.nearestZealTargetInReach());
+    this.startRollbackRun(frames, (segmentSeconds) => {
+      this.triggerAttackAnimation("clawFlurry", false, undefined, segmentSeconds);
+      for (const enemy of this.enemies) {
+        if (enemy.hp <= 0 || enemy.summonType || !this.enemyInMeleeReach(enemy)) continue;
+        const dealt = this.dealMeleeDamage(enemy, damage);
+        if (dealt > 0) this.floatingTexts.push({
+          x: enemy.x, y: enemy.y - enemy.r, text: this.floatingDamageText(dealt), color, life: 0.7,
+        });
+      }
+    });
   }
   private startDoubleSwing(target: Enemy, damage: number, color: string, attackRatingPercent = 0): void {
     this.doubleSwingTarget = target;
@@ -24628,7 +24884,7 @@ private performWeaponAttack(preferred?: Enemy): boolean {
     }
     if (distance <= this.basicMeleeSwingReach(target)) {
       if (this.boneWallStopsMeleeSwing(target.x, target.y, meleeDamage)) return false;
-      if (this.druidForm) this.druidFormAttackTime = this.druidForm === "werebear" ? 0.56 : 0.38;
+      if (this.druidForm) this.druidFormAttackTime = this.druidFormAttackSeconds;
       const meleeDealt = this.dealMeleeDamage(target, meleeDamage);
       this.releaseChargesOnMeleeSwing(target, meleeDamage);
       this.triggerAttackAnimation();
@@ -24729,7 +24985,7 @@ spendSkillPoint(skillName: string): void {
       }
     }
     if (landedMeleeAttack) {
-      if (this.druidForm) this.druidFormAttackTime = this.druidForm === "werebear" ? 0.56 : 0.38;
+      if (this.druidForm) this.druidFormAttackTime = this.druidFormAttackSeconds;
       this.triggerAttackAnimation();
     }
     if (landedMeleeAttack) this.attackCooldown = Math.max(this.playerAttackLockRemaining, this.paladinAuraAttackCooldown());
@@ -24781,6 +25037,9 @@ private attackTowardPoint(x: number, y: number): void {
     this.playerFacingX = (x - this.playerX) / distance;
     this.playerFacingY = (y - this.playerY) / distance;
     if (this.tryBasicAttackSpell(undefined, { x, y })) return;
+    // A spell in the hand is the attack: when it is recharging or out of mana
+    // the hero waits, instead of swinging a weapon the player never asked for.
+    if (this.basicAttackSpell && this.attackSlotHoldsSpell(this.basicAttackSpell)) return;
     if (this.bowWeaponEquipped || this.thrownWeaponKind) {
       if (this.enemies.some((enemy) => enemy.hp > 0 && !enemy.summonType)) this.attackNearestEnemy();
       else {
@@ -27476,6 +27735,8 @@ private startActiveCharacter(): void {
     this.updateBasicAttack();
     this.updateAutomaticSkillCasts(dt);
     this.updateZealStrikes(dt);
+    this.updateRollbackRun(dt);
+    this.updateStrafeShots(dt);
     this.updateDoubleSwingStrikes(dt);
     this.updateSummonAttacks(dt);
     this.leashSummons();
@@ -28834,6 +29095,17 @@ private explodeBoneFetish(enemy: Enemy): void {
 private isDruidFormLockedSkill(skill: string): boolean {
     return this.druidForm !== null && DRUID_FORM_LOCKED_SKILLS.has(skill);
   }
+  /** Feral Rage only bites as a wolf, Maul only swings as a bear. */
+  private druidFormRequiredFor(skill: string): "werewolf" | "werebear" | null {
+    if (this.selectedClass !== "druid") return null;
+    if (skill === "Feral Rage") return "werewolf";
+    if (skill === "Maul") return "werebear";
+    return null;
+  }
+  private missingDruidForm(skill: string): "werewolf" | "werebear" | null {
+    const required = this.druidFormRequiredFor(skill);
+    return required && this.druidForm !== required ? required : null;
+  }
 private automaticDruidFormSkill(skills: readonly string[]): "Werewolf" | "Werebear" | undefined {
     const werewolf = skills.includes("Werewolf");
     const werebear = skills.includes("Werebear");
@@ -29130,8 +29402,7 @@ private druidSummonTableStats(skill: string, rank: number): { health: number; da
     return rank > 0 ? SPIRIT_OF_BARBS_REFLECT_PERCENT_BY_RANK[this.druidSummonSteps(rank)] : 0;
   }
 private enforceDruidSummonFamilies(skill: string): void {
-    const vines = ["Poison Creeper", "Carrion Vine", "Solar Creeper"];
-    const family = WOLF_SUMMON_SKILLS.has(skill) ? WOLF_SUMMON_SKILLS : vines.includes(skill) ? new Set(vines) : undefined;
+    const family = WOLF_SUMMON_SKILLS.has(skill) ? WOLF_SUMMON_SKILLS : DRUID_VINE_SKILLS.has(skill) ? DRUID_VINE_SKILLS : undefined;
     if (!family) return;
     for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.enemies[index];
@@ -29689,26 +29960,35 @@ private spinWhirlwind(aim: { x: number; y: number } | undefined, damage: number,
     this.whirlwindDashRemaining = WHIRLWIND_DASH_SECONDS;
     this.isPlayerMoving = false;
   }
-  private whirlwindCutOnce(): void {
+  private whirlwindCutOnce(weaponHits = 1): void {
     const candidates = this.enemies.filter((target) => target.hp > 0 && !target.summonType
       && !this.whirlwindDashHits.has(target)
       && Math.hypot(target.x - this.playerX, target.y - this.playerY) <= WHIRLWIND_REACH + target.r);
     if (!candidates.length) return;
-    const target = candidates[Math.floor(Math.random() * candidates.length)];
-    this.whirlwindDashHits.add(target);
+    // Every held weapon checks on the same beat: two cuts a check when dual wielding.
+    const cuts = Math.min(Math.max(1, Math.floor(weaponHits)), candidates.length);
     const attackPercent = this.barbarianSkillAttackPercent("Whirlwind", this.skillLevels["Whirlwind"] ?? 1);
-    const chance = this.chanceToHitPercent(
-      this.inventoryAttackRating * (1 + attackPercent / 100), this.enemyDefense(target), this.playerLevel, this.enemyLevel(target),
-    );
-    // The spin can whiff like any other swing; only a connected cut crits,
-    // with the skill's Attack Rating reading as critical strike.
-    if (this.accuracyRoll() >= chance) return;
-    const cutDamage = this.rollMasteryCritical(target, attackPercent * MASTERY_ATTACK_RATING_TO_CRIT)
-      ? this.whirlwindDashDamage * 2 : this.whirlwindDashDamage;
-    this.queueEnemyDamage(target, cutDamage, this.whirlwindDashColor, "physical", true);
+    for (let cut = 0; cut < cuts; cut += 1) {
+      const target = candidates.splice(Math.floor(Math.random() * candidates.length), 1)[0];
+      this.whirlwindDashHits.add(target);
+      const chance = this.chanceToHitPercent(
+        this.inventoryAttackRating * (1 + attackPercent / 100), this.enemyDefense(target), this.playerLevel, this.enemyLevel(target),
+      );
+      // The spin can whiff like any other swing; only a connected cut crits,
+      // with the skill's Attack Rating reading as critical strike.
+      if (this.accuracyRoll() >= chance) continue;
+      const cutDamage = this.rollMasteryCritical(target, attackPercent * MASTERY_ATTACK_RATING_TO_CRIT)
+        ? this.whirlwindDashDamage * 2 : this.whirlwindDashDamage;
+      this.queueEnemyDamage(target, cutDamage, this.whirlwindDashColor, "physical", true);
+    }
   }
 private whirlwindCheckInterval(): number {
-    return Math.min(WHIRLWIND_CHECK_CEILING_SECONDS, Math.max(WHIRLWIND_CHECK_FLOOR_SECONDS, this.basicAttackCooldown));
+    // Two free checks at frames 4 and 8, then one per WW_FPA. D2R builds that
+    // from the barbarian's A1 frame and every IAS source; Legacy reads the
+    // weapon step table and ignores off-weapon IAS, skill IAS and slows.
+    const schedule = d2WhirlwindFpa(this.whirlwindHands, this.offWeaponIasPercent,
+      this.attackSkillIasPercent, this.whirlwindSlowPercent, this.shapeshiftRuleset);
+    return schedule.sustainedFpa * 0.04;
   }
 private advanceWhirlwindChecks(seconds: number): void {
     this.whirlwindCheckAcc += seconds;
@@ -29720,9 +30000,13 @@ private advanceWhirlwindChecks(seconds: number): void {
     let guard = 0;
     while (this.whirlwindCheckAcc >= due && guard < 6) {
       guard += 1;
+      const openingCheck = this.whirlwindCheckCount === 0;
       this.whirlwindCheckAcc -= due;
       this.whirlwindCheckCount += 1;
-      this.whirlwindCutOnce();
+      // Legacy's opening frame-4 check is the primary weapon only.
+      const weaponHits = openingCheck && this.shapeshiftRuleset === "LEGACY"
+        ? 1 : this.whirlwindHitsPerCheck;
+      this.whirlwindCutOnce(weaponHits);
       due = this.whirlwindCheckInterval();
     }
   }
@@ -31272,6 +31556,9 @@ private get deathSentryPlanted(): boolean {
 private recordSummonDeath(summon: Enemy): void {
     if (this.restoringSummons) return;
     if (summon.summonSkill === "Raven") return;
+    // A creeper withers back into the ground. Its stand-in body sprite belongs
+    // to another monster, so leaving a corpse would show that monster instead.
+    if (DRUID_VINE_SKILLS.has(summon.summonSkill ?? "")) return;
     if (!ENEMY_DEATH_SPECIES.has(summon.species)) return;
     this.corpses.push({
       x: summon.x,
@@ -35031,7 +35318,7 @@ private castAmazonThrownSkill(skill: string, target: Enemy, rank: number): void 
       damageType: "lightning", sourceOnlyArt: true, age: 0,
     });
   }
-private castAmazonStrafe(damage: number, rank: number): void {
+private castAmazonStrafe(damage: number, rank: number): number {
     const steps = Math.min(19, Math.max(0, rank - 1));
     const maxTargets = STRAFE_ATTACKS_BY_RANK[steps];
     const minimumShots = 2 + Math.floor(rank / 4);
@@ -35041,24 +35328,53 @@ private castAmazonStrafe(damage: number, rank: number): void {
       .sort((left, right) => Math.hypot(left.x - this.playerX, left.y - this.playerY)
         - Math.hypot(right.x - this.playerX, right.y - this.playerY))
       .slice(0, maxTargets);
-    if (!inRange.length) return;
+    if (!inRange.length) return 0;
     const volleyId = this.volleySequence++;
     const volley: Enemy[] = [...inRange];
     while (volley.length < minimumShots) volley.push(inRange[0]);
-    for (const target of volley) {
-      const startX = this.playerX + (target.x - this.playerX) * 0.02;
-      const startY = this.playerY - 8;
-      this.attackProjectiles.push({
-        x: startX, y: startY, startX, startY,
-        targetX: target.x, targetY: target.y, target, targetId: this.attackSequence++,
-        speed: 720, damage,
-        life: Math.max(0.6, Math.hypot(target.x - startX, target.y - startY) / 720 + 0.3),
-        radius: 6, color: "#d7c5aa", kind: "arrow",
-        missileId: this.missileOverlayId("Strafe"), damageType: "physical",
-        pathHit: this.amazonPierceRoll() || undefined,
-        volleyId,
-        sourceOnlyArt: true, age: 0,
-      });
+    // Strafe rolls back after every shot: the first arrow leaves at the first
+    // ActionFrame, each later one a Frame_Followup apart, the last during the
+    // finishing recovery.
+    const sequence = d2MultiHitFrames("Strafe", this.equippedWeaponClass, volley.length,
+      this.attackGearIasPercent, this.attackSkillIasPercent, this.equippedWeaponSpeedModifier);
+    const followupSeconds = d2FramesToSeconds(sequence.followupFrames);
+    this.strafeShotQueue = volley.slice(1).map((target, index) => ({
+      target, damage, volleyId, at: followupSeconds * (index + 1),
+    }));
+    this.spawnStrafeArrow(volley[0], damage, volleyId);
+    return d2FramesToSeconds(sequence.totalFrames);
+  }
+  private spawnStrafeArrow(target: Enemy, damage: number, volleyId: number): void {
+    const startX = this.playerX + (target.x - this.playerX) * 0.02;
+    const startY = this.playerY - 8;
+    this.attackProjectiles.push({
+      x: startX, y: startY, startX, startY,
+      targetX: target.x, targetY: target.y, target, targetId: this.attackSequence++,
+      speed: 720, damage,
+      life: Math.max(0.6, Math.hypot(target.x - startX, target.y - startY) / 720 + 0.3),
+      radius: 6, color: "#d7c5aa", kind: "arrow",
+      missileId: this.missileOverlayId("Strafe"), damageType: "physical",
+      pathHit: this.amazonPierceRoll() || undefined,
+      volleyId,
+      sourceOnlyArt: true, age: 0,
+    });
+  }
+  private updateStrafeShots(dt: number): void {
+    if (!this.strafeShotQueue.length) return;
+    if (!this.runActive) {
+      this.strafeShotQueue.length = 0;
+      return;
+    }
+    const seconds = dt / 1000;
+    const ready: typeof this.strafeShotQueue = [];
+    const waiting: typeof this.strafeShotQueue = [];
+    for (const shot of this.strafeShotQueue) {
+      shot.at -= seconds;
+      (shot.at <= 0 ? ready : waiting).push(shot);
+    }
+    this.strafeShotQueue = waiting;
+    for (const shot of ready) {
+      if (shot.target.hp > 0) this.spawnStrafeArrow(shot.target, shot.damage, shot.volleyId);
     }
   }
 private volleyBlocked(volleyId: number, enemy: Enemy): boolean {
@@ -37052,7 +37368,7 @@ damageType: EnemyDamageType = "physical",
   }
 private applyPlayerHitRecovery(): void {
     if (this.playerActionUninterruptible()) return;
-    this.playerHitRecoveryRemaining = PLAYER_HIT_RECOVERY_SECONDS;
+    this.playerHitRecoveryRemaining = this.playerHitRecoverySeconds;
     this.playerMoveX = 0;
     this.playerMoveY = 0;
     this.isPlayerMoving = false;
@@ -37895,19 +38211,45 @@ private castShadowDiscipline(skill: string): void {
     return rank > 0 ? this.weaponBlockByRank[Math.min(19, rank - 1)] : 0;
   }
 get playerBlockFrames(): number {
-    const base = this.selectedClass === "sorceress" ? BLOCK_FRAMES_SORCERESS
-      : this.selectedClass === "necromancer" ? BLOCK_FRAMES_NECROMANCER
-      : this.selectedClass === "amazon" ? BLOCK_FRAMES_AMAZON
-      : this.selectedClass === "barbarian" ? BLOCK_FRAMES_BARBARIAN
-      : this.selectedClass === "druid" ? BLOCK_FRAMES_DRUID
-      : this.selectedClass === "assassin" ? BLOCK_FRAMES_ASSASSIN
-      : this.selectedClass === "paladin"
-        ? (this.holyShieldRemaining > 0 ? BLOCK_FRAMES_PALADIN_HOLY_SHIELD : BLOCK_FRAMES_PALADIN)
-        : BLOCK_FRAMES_SORCERESS;
     const fbr = Math.max(0, this.equipmentStatTotal("fasterBlockRatePercent"));
-    let steps = 0;
-    for (const threshold of FBR_BREAKPOINTS) if (fbr >= threshold) steps += 1;
-    return Math.max(1, base - Math.max(0, steps - 1));
+    return d2FbrFrames(this.blockRateProfile, fbr, this.holyShieldRemaining > 0);
+  }
+  private get blockRateProfile(): D2FbrProfile {
+    switch (this.selectedClass) {
+      case "amazon":
+        // A two-handed swing weapon wrecks an Amazon's block animation.
+        return this.equippedWeaponClass === "2HS" || this.equippedWeaponClass === "2HT"
+          || this.equippedWeaponClass === "STF" ? "amazon2h" : "amazon1h";
+      case "assassin": return "assassin";
+      case "barbarian": return "barbarian";
+      case "druid":
+        return this.druidForm === "werewolf" ? "druidWerewolf"
+          : this.druidForm === "werebear" ? "druidWerebear" : "druidHuman";
+      case "necromancer": return "necromancerHuman";
+      case "paladin": return "paladin";
+      default: return "sorceress";
+    }
+  }
+  private get hitRecoveryProfile(): D2FhrProfile {
+    switch (this.selectedClass) {
+      case "amazon": return "amazon";
+      case "assassin": return "assassin";
+      case "barbarian": return "barbarian";
+      case "druid":
+        if (this.druidForm === "werewolf") return "druidWerewolf";
+        if (this.druidForm === "werebear") return "druidWerebear";
+        return this.equippedWeaponClass === "2HS" || this.equippedWeaponClass === "2HT"
+          || this.equippedWeaponClass === "STF" ? "druidHuman2h" : "druidHuman1h";
+      case "necromancer": return "necromancerHuman";
+      case "paladin":
+        return this.equippedWeaponClass === "1HS" || this.equippedWeaponClass === "HTH"
+          ? "paladin1hs" : "paladinOther";
+      default: return "sorceress";
+    }
+  }
+  private get playerHitRecoverySeconds(): number {
+    const fhr = Math.max(0, this.equipmentStatTotal("fasterHitRecoveryPercent"));
+    return d2FhrFrames(this.hitRecoveryProfile, fhr) / 25;
   }
 private applyHeroBlock(frames: number): void {
     this.playerBlockRemaining = Math.max(this.playerBlockRemaining, frames / 25);
@@ -44104,6 +44446,14 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     const backEntry = back ? D2_WORLDS_BY_AREA[back.to] : undefined;
     const backBridge = backEntry ? this.campaignBridgeFor(backEntry, this.campaignWorlds.get(backEntry.slug)) : null;
     const backPlaced = !!backEntry && this.campaignWorldOffsets.has(backEntry.slug);
+    const townSlug = D2_WORLDS_BY_AREA["Rogue Encampment"]?.slug;
+    const moorSlug = D2_WORLDS_BY_AREA["Blood Moor"]?.slug;
+    const bridgePairPlaced = !!townSlug && !!moorSlug
+      && this.campaignWorldOffsets.has(townSlug)
+      && this.campaignWorldOffsets.has(moorSlug);
+    const paintTownBridgeOverMoor = bridgePairPlaced
+      && ((worldEntry?.slug === townSlug && forwardEntry?.slug === moorSlug)
+        || (worldEntry?.slug === moorSlug && backEntry?.slug === townSlug));
     if (!heldWorld && worldEntry) {
       // The map behind this one is painted first, so this area's own floor
       // and bridge cover its black border and the hero comes from it.
@@ -44116,14 +44466,14 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       }
     }
     if (groundImage) {
-      const clipPastBackBridge = !!backBridge && backPlaced;
+      const overlayPlacedBackground = !!backBridge && backPlaced;
       this.drawCampaignWorldGround(
         ctx,
         groundImage,
         worldTileWidth,
         worldGround ? worldEntry?.slug : heldWorld?.slug,
-        clipPastBackBridge,
-        clipPastBackBridge,
+        overlayPlacedBackground,
+        overlayPlacedBackground,
       );
     }
     if (forwardEntry && this.campaignWorldOffsets.has(forwardEntry.slug)) {
@@ -44142,6 +44492,12 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           true,
           true,
         );
+      }
+    }
+    if (paintTownBridgeOverMoor && townSlug) {
+      const townGround = this.campaignWorlds.get(townSlug)?.ground;
+      if (townGround?.complete && townGround.naturalWidth) {
+        this.drawCampaignWorldGround(ctx, townGround, worldTileWidth, townSlug, false, true);
       }
     }
     // The river and the bridge across it are the area's own picture: the maps
@@ -46850,7 +47206,7 @@ private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
     if (!this.druidForm || !animation) return;
     const ground = this.projectArenaPoint(this.playerX, this.playerY);
     const direction = wereformRow(this.playerFacingX, this.playerFacingY);
-    const formAttackDuration = this.druidForm === "werebear" ? 0.56 : 0.38;    
+    const formAttackDuration = this.druidFormAttackSeconds;
     const attacking = this.druidFormAttackTime > 0 && !this.isPlayerMoving;
     const frameIndex = attacking
       ? druidFormAttackFrame(animation.columns, this.druidFormAttackTime, formAttackDuration)

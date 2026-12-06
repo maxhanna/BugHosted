@@ -29,6 +29,12 @@ import { D2_HELMET_VISUALS, getHelmetVisualForItem } from "./d2-helmet-visuals.g
 import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
 import { D2_SKULL_SEAT, browSeatLift, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale } from "./d2-helmet-mount";
 import { D2_SKILL_ICON_PATHS } from "./d2-skill-icons.generated";
+import { d2AttackFrames, d2CastFrames, d2FramesToSeconds } from "./d2-action-speed";
+
+/** One Zeal beat: the Frame_Followup the paladin's weapon gives the flurry. */
+const tickZeal = (component: { [key: string]: any }): void => {
+  component["updateZealStrikes"](component["zealFollowupSeconds"] * 1000 + 1);
+};
 import { D2_SKILL_LORE } from "./d2-skill-lore.generated";
 import { D2_COMBAT_EFFECT_ART } from "./d2-combat-effects.generated";
 import { PALADIN_AURA_ART } from "./d2-paladin-auras.generated";
@@ -5754,33 +5760,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         instances: [], walkable,
       },
     });
+    coop.campaignWorldOffsets.set("a1-rogue-encampment", { x: 0, y: 0 });
     coop.campaignWorldOffsets.set("a1-blood-moor", { x: 320, y: -160 });
     const ground = spyOn(coop, "drawCampaignWorldGround");
 
     component.draw();
 
-    // Both maps are painted at the world offsets they keep when walked between:
-    // the town's floor first, then the moor over its void, clipped to its own
-    // floor so its black image border never covers the ground the hero is on.
+    // Both maps keep their world offsets. The Moor stays within its own floor,
+    // then the keyed town ground is restored above it so the bridge remains
+    // visible without slicing the Moor along the deck's angle.
     const calls = ground.calls.allArgs() as any[][];
-    expect(calls.map((args) => args[3])).toEqual(["a1-rogue-encampment", "a1-blood-moor"]);
+    expect(calls.map((args) => args[3])).toEqual([
+      "a1-rogue-encampment", "a1-blood-moor", "a1-rogue-encampment",
+    ]);
     expect(calls[0][1]).toBe(townGround);
     const moorCall = calls[1];
     expect(moorCall[1]).toBe(moorGround);
     expect(moorCall[2]).toBeGreaterThan(0);
     expect(moorCall[4]).toBeTrue();
     expect(moorCall[5]).toBeTrue();
+    expect(calls[2][4]).toBeFalse();
+    expect(calls[2][5]).toBeTrue();
 
-    // On the return crossing, keep the same bridge clipping as the map behind
-    // it so the Blood Moor cannot paint over the town's span or landing.
+    // On the return crossing the town's ground is still the top layer, so its
+    // bridge and landing stay visible while the Moor keeps its full outline.
     component.currentAreaIndex = 1;
     coop.campaignWorldOffsets.set("a1-rogue-encampment", { x: 0, y: 0 });
     ground.calls.reset();
     component.draw();
-    const returnMoorCall = (ground.calls.allArgs() as any[][])
-      .find((args) => args[3] === "a1-blood-moor");
+    const returnCalls = ground.calls.allArgs() as any[][];
+    expect(returnCalls.map((args) => args[3])).toEqual([
+      "a1-rogue-encampment", "a1-blood-moor", "a1-rogue-encampment",
+    ]);
+    const returnMoorCall = returnCalls[1];
     expect(returnMoorCall?.[4]).toBeTrue();
     expect(returnMoorCall?.[5]).toBeTrue();
+    expect(returnCalls[2][4]).toBeFalse();
+    expect(returnCalls[2][5]).toBeTrue();
   });
 
   it("sorts the firestorm's fire with the monsters instead of under them", () => {
@@ -7371,10 +7387,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(component.playerAttackSpeedMultiplier).toBe(1.5);
     (component as any).triggerAttackAnimation("amazonJab");
-    // A blade now plays its own clip, so the lock follows whichever clip the weapon picked.
+    // The lock is the animation's frames, not a stretched clip: an Amazon with
+    // 50% IAS sits on the 8-frame unarmed breakpoint at 25 FPS.
     expect((component as any).playerAttackLockRemaining).toBeCloseTo(
-      ATTACK_CLIP_INFO[(component as any).attackAnimationStyle as keyof typeof ATTACK_CLIP_INFO].duration / 1.5,
-      4,
+      d2FramesToSeconds(d2AttackFrames("amazon", "HTH", 50)),
+      5,
     );
     expect((component as any).paladinAuraAttackCooldown()).toBeCloseTo(0.72 / 1.5, 4);
     expect(component.getItemStatText(component.equipment.weapon)).toContain("+50% Attack Speed");
@@ -7426,7 +7443,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).attackAnimationStyle).toBe("shieldBash");
     // The shield arm leads, so the weapon hand is the trailing arm.
     expect((component as any).attackAnimationSide).toBe(-1);
-    expect((component as any).playerAttackLockRemaining).toBeGreaterThan(0.5);
+    // A bare-handed Paladin bash is the 13-frame HTH base attack: 12 frames.
+    expect((component as any).playerAttackLockRemaining)
+      .toBeCloseTo(d2FramesToSeconds(d2AttackFrames("paladin", "HTH", 0)), 5);
+    expect((component as any).playerAttackLockRemaining).toBeGreaterThan(0.4);
   });
 
   /**
@@ -7481,8 +7501,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(restRight.y).toBeLessThan(-0.6);
     expect(restLeft.y).toBeLessThan(-0.6);
 
+    // Sample a fixed fraction of the clip whatever the frame-locked speed is.
+    const sampleClip = (fraction: number): void => {
+      const clip = ATTACK_CLIP_INFO[(component as any).attackAnimationStyle as keyof typeof ATTACK_CLIP_INFO];
+      (component as any).animatePlayerModel(clip.duration * fraction * 1000 / (component as any).attackAnimationRate);
+    };
+
     (component as any).triggerAttackAnimation("paladinStrike");
-    (component as any).animatePlayerModel(210);
+    sampleClip(0.5);
     const strikeLeft = boneDirection(bones["L_upr_arm_bind_jnt"], bones["L_lwr_arm_bind_jnt"]);
     const strikeRight = boneDirection(bones["R_upr_arm_bind_jnt"], bones["R_lwr_arm_bind_jnt"]);
     expect(strikeLeft.angleTo(restLeft)).toBeGreaterThan(0.5);
@@ -7490,7 +7516,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(strikeRight.angleTo(restRight)).toBeGreaterThan(0.05);
 
     (component as any).triggerAttackAnimation("maceSmash");
-    (component as any).animatePlayerModel(320);
+    sampleClip(0.5);
     const smashRight = boneDirection(bones["R_upr_arm_bind_jnt"], bones["R_lwr_arm_bind_jnt"]);
     expect(smashRight.angleTo(restRight)).toBeGreaterThan(0.5);
   });
@@ -7757,7 +7783,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).triggerAttackAnimation("necromancerCast");
     (component as any).animatePlayerModel(270);
     expect(boneDirection(bones["R_upr_arm_bind_jnt"], bones["R_lwr_arm_bind_jnt"]).angleTo(restRight)).toBeGreaterThan(0.15);
-    expect((component as any).attackAnimationTime).toBeCloseTo(0.27, 4);
+    // The pose clock advances at the clip's rate over the 16-frame cast.
+    expect((component as any).attackAnimationTime).toBeCloseTo(
+      0.27 * ATTACK_CLIP_INFO.necromancerCast.duration / d2FramesToSeconds(d2CastFrames("necromancer", 0)),
+      4);
   });
 
   it("updates the character weapon visual on equip and unequip", () => {
@@ -12756,20 +12785,20 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(target.hp).toBeLessThan(1000);
     expect((component as any).zealStrikeRemaining).toBe(4);
     expect(component.floatingTexts.length).toBe(1);
-    for (let beat = 0; beat < 4; beat += 1) (component as any).updateZealStrikes(160);
+    for (let beat = 0; beat < 4; beat += 1) tickZeal(component as any);
     expect(component.floatingTexts.length).toBe(5);
     expect(target.hp).toBeLessThan(1000);
     expect((component as any).zealStrikeRemaining).toBe(0);
 
     // Another update after the fifth blow must not add a sixth hit.
-    (component as any).updateZealStrikes(160);
+    tickZeal(component as any);
     expect(component.floatingTexts.length).toBe(5);
 
     component.skillLevels = { Zeal: 1 };
     component.floatingTexts = [];
     component.activateOwnedSkill("Zeal");
     // The guidebook starts Zeal at two swings, not one.
-    for (let beat = 0; beat < 4; beat += 1) (component as any).updateZealStrikes(160);
+    for (let beat = 0; beat < 4; beat += 1) tickZeal(component as any);
     expect(component.floatingTexts.length).toBe(2);
     expect((component as any).getSkillRankStats("Zeal", "strike", 5)).toContain("5 rapid melee strikes per cast");
   });
@@ -12792,7 +12821,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(second.hp).toBe(1000);
     // The killing blow opens one more strike in the flurry, and that strike
     // picks the next monster already in melee reach instead of the corpse.
-    (component as any).updateZealStrikes(160);
+    tickZeal(component as any);
     expect(second.hp).toBeLessThan(1000);
     expect((component as any).zealStrikeTarget).toBe(second);
     expect(component.floatingTexts.length).toBe(2);
@@ -12834,15 +12863,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // Let the next blow leave only a sliver of life, then have the following
     // blow finish it. The last strike of the flurry must move on.
     first.hp = damage + 0.01;
-    (component as any).updateZealStrikes(160);
-    (component as any).updateZealStrikes(160);
+    tickZeal(component as any);
+    tickZeal(component as any);
     expect(first.hp).toBeLessThanOrEqual(0);
     expect(second.hp).toBe(1000);
-    (component as any).updateZealStrikes(160);
+    tickZeal(component as any);
     expect(second.hp).toBeLessThan(1000);
     // Rank 4 is five swings: one more remains after the first blow on the new target.
     expect((component as any).zealStrikeRemaining).toBe(1);
-    (component as any).updateZealStrikes(160);
+    tickZeal(component as any);
     expect((component as any).zealStrikeRemaining).toBe(0);
   });
 
@@ -13978,9 +14007,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.activateOwnedSkill(skill);
 
       expect((component as any).attackAnimationStyle).withContext(skill).toBe(clip);
+      // A warcry is a cast: the shout lasts the barbarian's 13 cast frames.
       expect((component as any).playerAttackLockRemaining)
-        .withContext(`${skill} should hold its shout for the clip`)
-        .toBeCloseTo(ATTACK_CLIP_INFO[clip].duration / component.playerAttackSpeedMultiplier);
+        .withContext(`${skill} should hold its shout for the cast frames`)
+        .toBeCloseTo(d2FramesToSeconds(d2CastFrames("barbarian", component.equippedFasterCastPercent)), 5);
     }
 
     // The three gestures are separate clips with their own timing.
@@ -15067,7 +15097,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "sorceress";
     expect(component.playerBlockFrames).toBe(9);
     component.selectedClass = "necromancer";
-    expect(component.playerBlockFrames).toBe(9);
+    expect(component.playerBlockFrames).toBe(11);
     component.selectedClass = "paladin";
     expect(component.playerBlockFrames).toBe(5);
 
@@ -15082,6 +15112,25 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any;
     expect(component.playerBlockFrames).toBe(1);
     expect((component as any).equipmentStatTotal("fasterBlockRatePercent")).toBe(86);
+  });
+
+  it("sizes hit recovery and block from the class, form and weapon tables", () => {
+    component.selectedClass = "druid";
+    (component as any).druidForm = "werewolf";
+    expect((component as any).playerHitRecoverySeconds).toBeCloseTo(8 / 25, 5);
+    (component as any).druidForm = null;
+    component.equipment.weapon = { name: "Colossus Blade", baseName: "Colossus Blade", slot: "weapon", stats: {} } as any;
+    expect((component as any).playerHitRecoverySeconds).toBeCloseTo(12 / 25, 5);
+
+    component.selectedClass = "amazon";
+    // The same two-hander ruins her block recovery: 13 frames instead of 5.
+    expect(component.playerBlockFrames).toBe(13);
+    component.equipment.weapon = { name: "Phase Blade", baseName: "Phase Blade", slot: "weapon", stats: {} } as any;
+    expect(component.playerBlockFrames).toBe(5);
+
+    component.selectedClass = "paladin";
+    (component as any).holyShieldRemaining = 10;
+    expect(component.playerBlockFrames).toBe(2);
   });
 
   it("plays the original knockback burst over a shoved body, then clears it", () => {
@@ -15238,6 +15287,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("locks the hero out for the block animation when a shield stops the blow", () => {
     component.selectedClass = "paladin";
+    // Holy Shield plus 86% FBR is the only way to a one-frame block.
+    (component as any).holyShieldRemaining = 10;
     component.playerX = 250;
     component.playerY = 250;
     component.playerHp = 1000;
@@ -15306,7 +15357,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.playerHitRecoveryRemaining).toBe(0);
 
     coop.applyIncomingDamage(300);
-    expect(coop.playerHitRecoveryRemaining).toBeCloseTo(8 / 25, 5);
+    // A barbarian recovers in 9 frames at 0% FHR.
+    expect(coop.playerHitRecoveryRemaining).toBeCloseTo(9 / 25, 5);
 
     // Whirlwind cannot be staggered out of its animation.
     coop.playerHitRecoveryRemaining = 0;
@@ -15726,12 +15778,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.setMinimapExits({ target: { checked: true } } as any);
     component.setOptionsSoundLevel({ target: { value: "35" } } as any);
     component.setOptionsBrightness({ target: { value: "120" } } as any);
+    component.setShapeshiftLegacy({ target: { checked: true } } as any);
     await (component as any).saveGameOptions();
 
     expect(save).toHaveBeenCalled();
     const [userId, payload] = save.calls.mostRecent().args as [number, string];
     expect(userId).toBe(42);
-    expect(JSON.parse(payload)).toEqual({ debugCoordinates: true, minimapExits: true, worldChat: true, soundLevel: 35, brightness: 120 });
+    expect(JSON.parse(payload)).toEqual({
+      debugCoordinates: true, minimapExits: true, worldChat: true, soundLevel: 35, brightness: 120,
+      shapeshiftLegacy: true,
+    });
+    expect(component.shapeshiftRuleset).toBe("LEGACY");
     expect(component.optionsSoundLevel).toBe(35);
     expect(component.arenaBrightnessFilter).toBe("brightness(1.20)");
   });
@@ -18612,7 +18669,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).campaignWorlds.size).toBe(1);
   });
 
-  it("clips bridge ground only while painting the incoming map", () => {
+  it("draws transparent ground overlays without clipping a bridge-aligned plane", () => {
     const coop = component as any;
     const slug = "a1-blood-moor";
     const image = { naturalWidth: 100, naturalHeight: 100 } as HTMLImageElement;
@@ -18632,7 +18689,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       source: {} as CanvasImageSource, width: 100, height: 100,
     });
     spyOn(coop, "drawCampaignWorldGroundPatch");
-    const clipPastBridge = spyOn(coop, "clipCampaignWorldGroundPastBridge");
     const overlay = spyOn(coop, "campaignGroundOverlaySource").and.returnValue({
       source: {} as CanvasImageSource, width: 100, height: 100,
     });
@@ -18645,12 +18701,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     coop.drawCampaignWorldGround(ctx, image, 100, slug, true);
 
-    expect(clipPastBridge).not.toHaveBeenCalled();
     expect(overlay).not.toHaveBeenCalled();
 
     coop.drawCampaignWorldGround(ctx, image, 100, slug, true, true);
 
-    expect(clipPastBridge).toHaveBeenCalledTimes(1);
     expect(overlay).toHaveBeenCalledTimes(1);
   });
 
@@ -24993,10 +25047,73 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const hurried = (component as any).playerAttackLockRemaining;
 
     expect(hurried).withContext("cast rate shortens the cast itself").toBeLessThan(unhurried);
-    expect((component as any).attackAnimationRate).toBeCloseTo(1.5, 5);
+    // 50% FCR is a 10-frame Sorceress cast: 0.4 s, stretched over the 0.58 s clip.
+    expect((component as any).attackAnimationRate).toBeCloseTo(0.58 / (10 * 0.04), 5);
     // Cast rate never touches a real casting delay, and never creates one.
     expect(component.getSkillCastInterval("Frozen Orb")).toBe(1);
     expect(component.getSkillCastInterval("Fire Bolt")).toBe(0);
+  });
+
+  it("gives the same cast step at 105% and 199% faster cast rate", () => {
+    component.selectedClass = "sorceress";
+    let fasterCast = 105;
+    spyOnProperty(component, "equippedFasterCastPercent").and.callFake(() => fasterCast);
+
+    (component as any).triggerAttackAnimation("sorceressCast");
+    const at105 = (component as any).playerAttackLockRemaining;
+    fasterCast = 199;
+    (component as any).triggerAttackAnimation("sorceressCast");
+    const at199 = (component as any).playerAttackLockRemaining;
+
+    // Both sit on the 8-frame breakpoint: 0.32 s, a whole frame faster than the
+    // 9-frame 63% step and a frame slower than 200%.
+    expect(at105).toBeCloseTo(8 * 0.04, 5);
+    expect(at199).withContext("gear between breakpoints buys nothing").toBeCloseTo(at105, 5);
+    fasterCast = 200;
+    (component as any).triggerAttackAnimation("sorceressCast");
+    expect((component as any).playerAttackLockRemaining).toBeCloseTo(7 * 0.04, 5);
+  });
+
+  it("switches wereform attack speed between D2R's blend and the legacy weapon lock", () => {
+    component.selectedClass = "druid";
+    (component as any).druidForm = "werewolf";
+    component.equipment.weapon = {
+      name: "Phase Blade", baseName: "Phase Blade", slot: "weapon",
+      stats: { attackSpeedPercent: 0 },
+    } as any;
+    // 40% IAS from the gloves: no weapon IAS at all, which is the case the two
+    // rulesets disagree about most.
+    spyOn(component as any, "equipmentStatTotal")
+      .and.callFake((stat: string) => (stat === "attackSpeedPercent" ? 40 : 0));
+
+    component.optionsShapeshiftLegacy = false;
+    (component as any).triggerAttackAnimation("clawFlurry");
+    const modern = (component as any).playerAttackLockRemaining;
+
+    component.optionsShapeshiftLegacy = true;
+    (component as any).triggerAttackAnimation("clawFlurry");
+    const legacy = (component as any).playerAttackLockRemaining;
+
+    // D2R blends the human swing and counts the gloves: 7 frames against 8.
+    expect(modern).toBeCloseTo(7 * 0.04, 5);
+    expect(legacy).toBeCloseTo(8 * 0.04, 5);
+    expect(legacy).toBeGreaterThan(modern);
+  });
+
+  it("paces Whirlwind hit-checks off the ruleset's frames", () => {
+    component.selectedClass = "barbarian";
+    component.equipment.weapon = {
+      name: "Berserker Axe", baseName: "Berserker Axe", slot: "weapon",
+      stats: { attackSpeedPercent: 34 },
+    } as any;
+
+    // Legacy reads WIAS 34 off its step table: the 4-frame cap.
+    component.optionsShapeshiftLegacy = true;
+    expect((component as any).whirlwindCheckInterval()).toBeCloseTo(4 * 0.04, 5);
+
+    // D2R blends it through the curve into the barbarian's 7-frame A1: 6 FPA.
+    component.optionsShapeshiftLegacy = false;
+    expect((component as any).whirlwindCheckInterval()).toBeCloseTo(6 * 0.04, 5);
   });
 
   it("uses the guidebook's lightning tables, synergies and Lightning Mastery", () => {
@@ -26873,6 +26990,24 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).playerMana).toBeCloseTo(1000 / 120 * 1.02, 5);
   });
 
+  it("lets a creeper wither without leaving a pain worm's body behind", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.enemies = [];
+    (component as any).corpses = [];
+    component.skillLevels = { "Carrion Vine": 1 };
+    (component as any).summonCompanion("Carrion Vine");
+    const vine = component.enemies.find((enemy) => enemy.summonSkill === "Carrion Vine")!;
+    expect(vine).toBeDefined();
+
+    (component as any).retireSummon(vine);
+
+    expect(component.enemies).toHaveSize(0);
+    // The vine is drawn from its own sheet; the pain worm body it borrows for
+    // sprite loading must not be left on the ground under its name.
+    expect((component as any).corpses).toHaveSize(0);
+  });
+
   it("applies the curse tables to radius, duration and resistances", () => {
     component.selectedClass = "necromancer";
     component.runActive = true;
@@ -28004,7 +28139,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [first, second];
     component.attackProjectiles = [];
 
+    component.runActive = true;
     component.activateOwnedSkill("Strafe");
+    // The first arrow leaves on the first ActionFrame, the second on its rollback.
+    expect(component.attackProjectiles.length).toBe(1);
+    (component as any).updateStrafeShots(1000);
     // Two targets each get an arrow, and the minimum of two is already met.
     expect(component.attackProjectiles.length).toBe(2);
     expect((component as any).amazonCombatDamageMultiplier("Strafe", 1)).toBeCloseTo(0.75 * 1.05, 5);
@@ -28016,6 +28155,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.attackProjectiles = [];
     component.skillLevels = { Strafe: 8 };
     component.activateOwnedSkill("Strafe");
+    expect(component.attackProjectiles.length).toBe(1);
+    (component as any).updateStrafeShots(1000);
     expect(component.attackProjectiles.length).toBe(4);
     expect((component as any).getSkillRankStats("Strafe", "projectile", 1))
       .toContain("Fires at up to 5 targets");
@@ -28287,6 +28428,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.activateOwnedSkill("Fend");
     // Every amazon melee skill jabs; none of them plays the cast lift.
     expect((component as any).attackAnimationStyle).toBe("amazonJab");
+    (component as any).flushPendingDamage();
+    // Fend rolls the same swing onto the next monster in reach on its next blow.
+    (component as any).updateRollbackRun(1000);
     (component as any).flushPendingDamage();
     expect(second.hp).toBeLessThan(10_000);
 
@@ -30887,6 +31031,44 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).druidForm = null;
     (component as any).updateFeralRageCharges(0.05);
     expect((component as any).feralRageCharges).toBe(0);
+  });
+
+  it("casts Feral Rage only as a wolf and Maul only as a bear", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Feral Rage", "Maul"];
+    component.skillLevels = { "Feral Rage": 1, "Maul": 1 };
+    spyOn<any>(component as any, "rollMasteryCritical").and.returnValue(false);
+    spyOn(Math, "random").and.returnValue(0.5);
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 500_000, maxHp: 500_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+    const coop = component as any;
+
+    // Neither attack exists outside the shape it is made in.
+    coop.druidFormAttackTime = 0;
+    expect(component.activateOwnedSkill("Feral Rage", target)).toBe(false);
+    expect(coop.druidFormAttackTime).toBe(0);
+    expect(component.getSkillRequirementLabel("Feral Rage")).toBe("Requires Werewolf form");
+
+    // The wrong shape is no better than no shape for either of them.
+    coop.druidForm = "werebear";
+    expect(component.activateOwnedSkill("Feral Rage", target)).toBe(false);
+    coop.druidForm = "werewolf";
+    expect(component.activateOwnedSkill("Maul", target)).toBe(false);
+
+    // Casting it plays the form's own swing, not a human one.
+    coop.druidFormAttackTime = 0;
+    expect(component.activateOwnedSkill("Feral Rage", target)).toBe(true);
+    expect(coop.druidFormAttackTime).toBeCloseTo(coop.druidFormAttackSeconds, 5);
+
+    expect(component.getSkillRequirementLabel("Maul")).toBe("Requires Werebear form");
+    coop.druidForm = "werebear";
+    coop.druidFormAttackTime = 0;
+    expect(component.getSkillRequirementLabel("Maul")).toBe("");
+    expect(component.activateOwnedSkill("Maul", target)).toBe(true);
+    expect(coop.druidFormAttackTime).toBeCloseTo(coop.druidFormAttackSeconds, 5);
   });
 
   it("leeches 4% on the first Feral Rage blow and 12% on the third", () => {

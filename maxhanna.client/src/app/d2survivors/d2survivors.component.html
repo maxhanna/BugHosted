@@ -994,6 +994,12 @@
             <small>{{ optionsSoundLevel }}%</small>
           </label>
           <label class="d2s-options-row">
+            <span>Classic action-speed rules</span>
+            <input type="checkbox" [checked]="optionsShapeshiftLegacy" (change)="setShapeshiftLegacy($event)"
+              aria-label="Use pre-2.4 action-speed rules" />
+            <small>Werewolf/Werebear attacks and Whirlwind use the pre-2.4 formulas instead of D2R's blended ones.</small>
+          </label>
+          <label class="d2s-options-row">
             <span>Brightness</span>
             <input type="range" min="50" max="150" step="1" [value]="optionsBrightness"
               (input)="setOptionsBrightness($event)" aria-label="Brightness level" />

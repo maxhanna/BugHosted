@@ -503,6 +503,46 @@ describe("Act I can be walked, area to area", () => {
     expect(problems).toEqual([]);
   }, 240000);
 
+  it("chooses the nearest join when the town bridge and east trail overlap", () => {
+    const coop = component as any;
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const plains = D2_WORLDS_BY_AREA["Cold Plains"];
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    coop.campaignSeamCorridors.set(moor.slug, [
+      {
+        pair: coop.campaignSeamPairKey(moor.slug, plains.slug),
+        corridor: { ax: 0, ay: 100, bx: 1000, by: 100, halfWidth: 120 },
+      },
+      {
+        pair: coop.campaignSeamPairKey(moor.slug, town.slug),
+        corridor: { ax: 0, ay: 0, bx: 1000, by: 0, halfWidth: 120 },
+      },
+    ]);
+    spyOn(coop, "campaignWorldPointToImage").and.returnValue({ x: 500, y: 20 });
+
+    expect(coop.campaignWalkLegFor(0, 1)?.to).toBe("Rogue Encampment");
+  });
+
+  it("crosses at a laid seam on a shallower rim than the area's farthest edge", () => {
+    const coop = component as any;
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    coop.runActive = true;
+    coop.campaignWorldPendingCentre = false;
+    coop.campaignWaypointTravelPending = false;
+    spyOn(coop, "campaignWorldWalkable").and.returnValue(
+      { x: 100, y: 100, halfWidth: 100, halfHeight: 100 },
+    );
+    spyOn(coop, "campaignWorldPointToImage").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 150, y: 100 });
+    spyOn(coop, "campaignAreaDoorShare").and.returnValue(0.8);
+    spyOn(coop, "campaignSeamLegNearRamp").and.returnValue({ to: "Cold Plains" });
+    const cross = spyOn(coop, "crossCampaignSeam").and.returnValue(true);
+
+    expect(coop.crossCampaignEdge(10, 0)).toBeTrue();
+    expect(cross).toHaveBeenCalledWith(10, 0);
+  });
+
   it("lays one cleared ramp from the Blood Moor onto the Cold Plains", async () => {
     const coop = component as any;
     const moor = D2_WORLDS_BY_AREA["Blood Moor"];
