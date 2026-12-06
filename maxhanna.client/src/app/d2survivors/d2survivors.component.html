@@ -356,7 +356,7 @@
                       [attr.aria-label]="cell.offer.name + ', ' + cell.offer.cost + ' gold'"
                       (click)="selectGheedsOffer(cell.offer)" (contextmenu)="buyGheedsStock(cell.offer, $event)"
                       (mouseenter)="cell.item && onShopItemHover(cell.item, $event)"
-                      (mousemove)="onItemPreviewMove($event)" (mouseleave)="onItemPreviewLeave()">
+                      (mouseleave)="onItemPreviewLeave()">
                       <img *ngIf="cell.item as ware" class="d2s-inv-art" [src]="inventoryItemImage(ware)" alt=""
                         draggable="false" />
                       <ng-container *ngIf="hoveredItem === cell.item">
@@ -411,7 +411,7 @@
                       [class.set]="cell.offer.rarity === 'set'" [class.magic]="cell.offer.rarity === 'magic'"
                       [class.normal]="cell.offer.rarity === 'normal'" [attr.aria-label]="'Collect ' + cell.offer.name"
                       (click)="takeItemFromSanctuaryStash(cell.offer)"
-                      (mouseenter)="onShopItemHover(cell.offer, $event)" (mousemove)="onItemPreviewMove($event)"
+                      (mouseenter)="onShopItemHover(cell.offer, $event)"
                       (mouseleave)="onItemPreviewLeave()">
                       <img class="d2s-inv-art" [src]="inventoryItemImage(cell.offer)" alt="" draggable="false" />
                       <ng-container *ngIf="hoveredItem === cell.offer">
@@ -1087,7 +1087,7 @@
                 (click)="selectStashItem(cell.item ?? null, $event)"
                 (contextmenu)="onStashContextMenu(cell.slotIndex, $event)"
                 (mouseenter)="onStashItemHover(cell.slotIndex, cell.item ?? null, $event)"
-                (mousemove)="onItemPreviewMove($event)" (mouseleave)="onItemPreviewLeave()">
+                (mouseleave)="onItemPreviewLeave()">
                 <img *ngIf="cell.item as stashItem" class="d2s-inv-art" [src]="inventoryItemImage(stashItem)" alt=""
                   draggable="false" />
                 <ng-container *ngIf="cell.slotIndex === hoveredStashSlotIndex">
@@ -1230,7 +1230,7 @@
                 (dragend)="onInventoryDragEnd()" (dragover)="onEquipmentDragOver($event)"
                 (drop)="onEquipmentDrop(slot.slot, $event)" (contextmenu)="unequipEquipmentSlot(slot.slot, $event)"
                 (click)="onEquipmentItemClick(slot.slot, $event)" (mouseenter)="onEquipmentItemHover(slot.slot, $event)"
-                (mousemove)="onItemPreviewMove($event)" (mouseleave)="onItemPreviewLeave()">
+                (mouseleave)="onItemPreviewLeave()">
                 <img class="d2s-equipment-art" [class.empty]="!getEquipmentItem(slot.slot)"
                   [src]="getEquipmentItem(slot.slot) ? inventoryItemImage(getEquipmentItem(slot.slot)!) : equipmentSlotImage(slot.slot)"
                   [alt]="getEquipmentItem(slot.slot) ? '' : 'Empty ' + equipmentSlotLabel(slot.slot) + ' slot'" />
@@ -1278,7 +1278,7 @@
                 (lostpointercapture)="onInventoryPointerCancel($event)"
                 (click)="onInventoryItemClick(slot.slotIndex, slot.item ?? null, $event)"
                 (mouseenter)="onInventoryItemHover(slot.slotIndex, slot.item ?? null, $event)"
-                (mousemove)="onItemPreviewMove($event)" (mouseleave)="onItemPreviewLeave()"
+                (mouseleave)="onItemPreviewLeave()"
                 (contextmenu)="onInventoryContextMenu(slot.slotIndex, $event)">
                 <img *ngIf="slot.item as inventoryItem" class="d2s-inv-art" [src]="inventoryItemImage(inventoryItem)"
                   alt="" draggable="false" />

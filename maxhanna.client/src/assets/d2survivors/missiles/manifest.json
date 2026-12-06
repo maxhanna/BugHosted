@@ -4313,10 +4313,11 @@
   },
   "d2-twister": {
     "dccName": "twister",
-    "encodedFrames": 41,
+    "direction": 0,
+    "encodedFrames": 40,
     "frameDirectory": "d2-twister",
     "frameDurationMs": 60,
-    "frames": 41,
+    "frames": 40,
     "height": 97,
     "source": "d2r extract missile dcc",
     "width": 88

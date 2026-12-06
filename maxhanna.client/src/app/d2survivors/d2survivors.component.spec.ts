@@ -5578,6 +5578,69 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignSeamGates.delete("a1-cold-plains");
   });
 
+  it("places the Dark Wood to Monastery Gate route in the pictured layout", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    const pairs = [
+      { from: "Dark Wood", to: "Black Marsh", x: 1, y: 1 },
+      { from: "Black Marsh", to: "Tamoe Highland", x: 1, y: -1 },
+      { from: "Tamoe Highland", to: "Monastery Gate", x: 1, y: -1 },
+    ];
+    const walkable = { x: 160, y: 160, halfWidth: 160, halfHeight: 160 };
+    const layout = { walkable, spawn: { x: 160, y: 160 }, instances: [], seals: [] };
+    const blocked = new Uint8Array(320 * 320);
+    spyOn(coop, "draw");
+
+    for (const pair of pairs) {
+      coop.campaignWorlds.clear();
+      coop.campaignWorldOffsets.clear();
+      coop.campaignSeamGates.clear();
+      coop.campaignSeamCorridors.clear();
+      coop.campaignDoorPoints.clear();
+      coop.campaignDoorShares.clear();
+      coop.campaignReachableFloors.clear();
+      component.currentAreaIndex = act1AreaIndex(component, pair.from);
+
+      for (const name of [pair.from, pair.to]) {
+        const entry = D2_WORLDS_BY_AREA[name];
+        coop.campaignWorlds.set(entry.slug, {
+          ground: new Image(),
+          collision: { width: 320, height: 320, blocked },
+          layout,
+        });
+      }
+
+      coop.placeCampaignSeams();
+
+      const fromEntry = D2_WORLDS_BY_AREA[pair.from];
+      const toEntry = D2_WORLDS_BY_AREA[pair.to];
+      const fromMouth = coop.campaignSeamGates.get(fromEntry.slug)?.mouth;
+      const toMouth = coop.campaignSeamGates.get(toEntry.slug)?.mouth;
+      expect(coop.campaignWorldOffsets.has(toEntry.slug)).withContext(pair.to).toBeTrue();
+      expect(fromMouth).withContext(`${pair.from} exit`).toBeDefined();
+      expect(toMouth).withContext(`${pair.to} entry`).toBeDefined();
+      expect(Math.sign(fromMouth.x - walkable.x)).toBe(pair.x);
+      expect(Math.sign(fromMouth.y - walkable.y)).toBe(pair.y);
+      expect(Math.sign(toMouth.x - walkable.x)).toBe(-pair.x);
+      expect(Math.sign(toMouth.y - walkable.y)).toBe(-pair.y);
+
+      const fromWorld = coop.campaignImagePointToWorldFor(fromEntry, fromMouth.x, fromMouth.y);
+      const toWorld = coop.campaignImagePointToWorldFor(
+        toEntry, toMouth.x, toMouth.y, coop.campaignWorldOffset(toEntry.slug),
+      );
+      expect(toWorld.x).toBeCloseTo(fromWorld.x);
+      expect(toWorld.y).toBeCloseTo(fromWorld.y);
+    }
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignSeamCorridors.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+  });
+
   it("lays a trail seam on the rim itself, with the far floor running on ahead", () => {
     const coop = component as any;
     component.runActive = true;
@@ -38648,6 +38711,42 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(patches.every((patch: any) => patch.x >= 100)).toBeTrue();
     expect(patches.every((patch: any) => patch.x <= component.attackProjectiles[0].x + 1)).toBeTrue();
     expect(patches.every((patch: any) => patch.damagePerTick > 0)).toBeTrue();
+    expect(patches.every((patch: any) => patch.underBoulder === true)).toBeTrue();
+  });
+
+  it("draws the boulder's trail under the rock instead of in the middle of it", () => {
+    component.selectedClass = "druid";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    component.playerX = 250;
+    component.playerY = 250;
+    const coop = component as any;
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    coop.arenaRef = { nativeElement: canvas } as any;
+    // Fire on the ground the rock is rolling over: it keeps the rock's own depth,
+    // which is the case that used to paint the flames over the boulder's face.
+    coop.blazeFirePatches = [{
+      x: 250, y: 250, life: 4, maxLife: 6, radius: 30, seed: 0,
+      tickRemaining: 0, tickInterval: 0.5, damagePerTick: 1, underBoulder: true,
+    }];
+    component.attackProjectiles = [{
+      x: 250, y: 250, startX: 150, startY: 250, targetX: 350, targetY: 250,
+      speed: 300, damage: 40, life: 10, age: 0.2, radius: 24, color: "#ff9c50",
+      kind: "fire", missileId: "d2-moltenboulderroll", boulder: true,
+      headingX: 1, headingY: 0,
+    } as any];
+    component.enemies = [];
+    const order: string[] = [];
+    spyOn(coop, "drawAttackProjectile").and.callFake(() => order.push("boulder"));
+    spyOn(coop, "drawBlazeFirePatch").and.callFake(() => order.push("patch"));
+
+    component.draw();
+
+    expect(order).toEqual(["patch", "boulder"]);
   });
 
   it("throws a monster away from the druid rather than along the boulder's path", () => {

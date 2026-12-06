@@ -347,6 +347,24 @@ const CAMPAIGN_SEAM_CORRIDOR_OUTWARD = 140;
 const CAMPAIGN_BRIDGE_LANDING_RUN_OUT = 1300;
 /** Wall art this close to the bridge deck belongs to its parapets, not its gate. */
 const CAMPAIGN_BRIDGE_WALL_KEEP_RADIUS = 180;
+/**
+ * The gate a walled town is left by, in the act's shared world units: the deck
+ * the next map is laid on runs from `inside`, on the town's own plaza, through
+ * the arch past `outside`, so the area behind the gate meets it under the
+ * archway and the hero walks out through the gate the town draws. A town with
+ * a gate is not left over a rim: its way on is the arch itself.
+ */
+const CAMPAIGN_TOWN_GATES: Readonly<Record<string, {
+  inside: { x: number; y: number };
+  outside: { x: number; y: number };
+}>> = {
+  // Lut Gholein's main gate, where the desert road leaves for the Rocky Waste:
+  // the stone the hero walks to stands at (-73, -1178), the arch just past it.
+  "a2-lut-gholein": {
+    inside: { x: 204.8, y: -732.8 },
+    outside: { x: -178.1, y: -1345.9 },
+  },
+};
 const CAMPAIGN_DEPARTURE_VIEW_MARGIN_SCREENS = 2;
 /** A monster notices the hero within a share of the floor, never the whole map. */
 const MONSTER_SIGHT_SHARE = 0.36;
@@ -1944,6 +1962,12 @@ const TWISTER_ZIGZAG_STRENGTH = 0.4;
 const TWISTER_ZIGZAG_FREQUENCY = 3.8;
 const CAMPAIGN_TILE_WORLD_SIZE = 60;
 const SUB_TILE_WORLD_SIZE = CAMPAIGN_TILE_WORLD_SIZE / 5;
+// Image-space bearings from the provided Act I area layout.
+const CAMPAIGN_AREA_PLACEMENT_BEARINGS: Readonly<Record<string, { x: number; y: number }>> = {
+  "Dark Wood|Black Marsh": { x: 1, y: 1 },
+  "Black Marsh|Tamoe Highland": { x: 1, y: -1 },
+  "Tamoe Highland|Monastery Gate": { x: 1, y: -1 },
+};
 const PLAYER_BODY_SIZE = 2;
 const KNOCKBACK_SUB_TILES = 3;
 const KNOCKBACK_SIZE_SHARE: Record<number, number> = { 1: 0.5, 2: 0.25, 3: 0 };
@@ -2756,7 +2780,7 @@ const AMAZON_JAVELIN_SKILLS = new Set([
 const UPRIGHT_MISSILES = new Set(["d2-twister"]);
 const BOULDER_MISSILE_ID = "d2-moltenboulderroll";
 const MISSILE_SPRITE_SIZES: Record<string, { width: number; height: number }> = {
-  "d2-twister": { width: 44, height: 49 },
+  "d2-twister": { width: 56, height: 62 },
   "d2-arrow": { width: 30, height: 13 },
   "d2-xbowbolt": { width: 26, height: 13 },
   "d2-javelin": { width: 46, height: 19 },
@@ -2800,6 +2824,14 @@ const BOULDER_TRAIL_INTERVAL = 0.1;
 const BOULDER_TRAIL_LIFETIME = 1.8;
 const BOULDER_TRAIL_RADIUS = 30;
 const BOULDER_TRAIL_DAMAGE_FRACTION = 0.25;
+/**
+ * Screen pixels the boulder's trail is pushed back in the draw order. The rock rolls
+ * through the fire it leaves, so every patch of that trail is sorted under it: the
+ * flames sit under the boulder instead of drawing over it when the rock rolls to the
+ * left or right (where the trail keeps the same depth as the rock and used to win the
+ * tie).
+ */
+const BOULDER_TRAIL_SORT_BIAS = 96;
 const BOULDER_HERO_HEIGHT = 90;
 const BOULDER_EXPLOSION_RADIUS = 88;
 const BOULDER_EXPLOSION_DURATION = 0.55;
@@ -3110,10 +3142,10 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
   ] },
   { act: 2, name: "The Buried Caves", region: "Lut Gholein", levelLabel: "Rocky Waste", map: "assets/d2survivors/maps/act2-caves.png", mapAlpha: true, backdrop: "assets/d2survivors/maps/act2-caves.png", floorTiles: A2_TILES, baseFloorVariant: 2, enemies: ["sandRaider", "sandMaggot", "sandMaggotYoung", "scarab", "leaper", "blunderbore", "salamander", "skeleton", "spikeFiend"], boss: "duriel", areas: [
     { name: "Lut Gholein", level: 13, floorTiles: A2_TILES, baseFloorVariant: 2, safe: true },
-    // The town's gate opens on the desert, so the hills are the first walk out;
-    // the sewers lie further along the act's road, behind Rocky Waste.
-    { name: "Dry Hills", level: 14, floorTiles: A2_TILES, baseFloorVariant: 2 },
+    // The town's gate opens on the Rocky Waste, so the waste is the first walk
+    // out and the hills come after it; the sewers lie off the town's own road.
     { name: "Rocky Waste", level: 13, floorTiles: A2_TILES, baseFloorVariant: 2 },
+    { name: "Dry Hills", level: 14, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Sewers", level: 13, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
     { name: "Far Oasis", level: 14, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Lost City", level: 15, floorTiles: A2_TILES, baseFloorVariant: 2 },
@@ -5273,8 +5305,8 @@ private classPreviewResizeObserver?: ResizeObserver;
     "Cathedral",
     "Catacombs",
     "Lut Gholein",
-    "Dry Hills",
     "Rocky Waste",
+    "Dry Hills",
     "Far Oasis",
     "Lost City",
     "Valley of Snakes",
@@ -7709,9 +7741,20 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     if (cached) return cached;
     if (!assets?.layout?.walkable) return null;
     // The Rogue Encampment's bridge deck in town-map pixels, between the rails.
-    const deck = entry.slug === "a1-rogue-encampment"
-      ? { start: { x: 5736, y: 2920 }, end: { x: 6396, y: 3176 } }
-      : null;
+    let deck: { start: { x: number; y: number }; end: { x: number; y: number } } | null =
+      entry.slug === "a1-rogue-encampment"
+        ? { start: { x: 5736, y: 2920 }, end: { x: 6396, y: 3176 } }
+        : null;
+    // A walled town is left under its gate arch, not over a rim: its deck runs
+    // from the plaza, under the arch, and out past the ground the town keeps,
+    // so the next area is laid in the open beyond the gate instead of against
+    // the wall. Read in the town's own pixels, since the gate belongs to it.
+    const gate = CAMPAIGN_TOWN_GATES[entry.slug];
+    if (gate) {
+      const inside = this.campaignWorldPointToImageFor(entry, gate.inside.x, gate.inside.y);
+      const outside = this.campaignWorldPointToImageFor(entry, gate.outside.x, gate.outside.y);
+      deck = inside && outside ? { start: inside, end: outside } : null;
+    }
     if (!deck) return null;
     const length = Math.hypot(deck.end.x - deck.start.x, deck.end.y - deck.start.y) || 1;
     const bridge = {
@@ -8007,17 +8050,20 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       // direction is the deck's own, reversed.
       direction = this.campaignImageDirectionToWorld(-bridge.direction.x, -bridge.direction.y);
     } else {
-      // The road runs on from the mouth this map was entered at, across its
-      // floor, and leaves at the middle of the opposite rim edge. That is
-      // where the next map joins on: two floor diamonds meet edge to edge,
-      // rather than corner to corner with a black wedge between them.
-      const inGate = this.campaignSeamGates.get(current.slug);
-      const from = inGate ? inGate.mouth : door;
-      const dx = currentWalkable.x - from.x;
-      const dy = currentWalkable.y - from.y;
-      const length = Math.hypot(dx, dy);
-      if (!length) return;
-      direction = { x: dx / length, y: dy / length };
+      const plannedBearing = CAMPAIGN_AREA_PLACEMENT_BEARINGS[`${current.area}|${target.area}`];
+      if (plannedBearing) {
+        direction = plannedBearing;
+      } else {
+        // Continue from the arrival mouth through the floor to the opposite
+        // rim when this area has no authored position in the route layout.
+        const inGate = this.campaignSeamGates.get(current.slug);
+        const from = inGate ? inGate.mouth : door;
+        const dx = currentWalkable.x - from.x;
+        const dy = currentWalkable.y - from.y;
+        const length = Math.hypot(dx, dy);
+        if (!length) return;
+        direction = { x: dx / length, y: dy / length };
+      }
       exitImage = this.campaignSeamEdgeImage(currentWalkable, direction);
       // A map's floor does not always reach the rim edge the road runs to: the
       // gate map's timber stands well inside its diamond, and a rock lip holds
@@ -22246,7 +22292,6 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     void this.flushServerSave(true);
   }
   ngAfterViewInit(): void {
-    (window as any).__d2 = this; // TEMP debug hook
     // Only what the loading cel needs: this area's enemy sheets, the act's map
     // art, and the menu. Summon, missile, aura and combat-effect art waits for
     // the gate (startDeferredEffectArtLoads) so the hero model and the maps are
@@ -34107,6 +34152,7 @@ private dropMoltenBoulderTrail(projectile: AttackProjectile, seconds: number): v
     this.addGroundFirePatch(
       projectile.x, projectile.y, BOULDER_TRAIL_LIFETIME, BOULDER_TRAIL_RADIUS,
       Math.max(1, projectile.damage * BOULDER_TRAIL_DAMAGE_FRACTION), BLAZE_FIRE_TICK_INTERVAL,
+      true,
     );
   }
 private explodeMoltenBoulder(projectile: AttackProjectile): void {
@@ -34400,7 +34446,7 @@ private drawRockShowers(ctx: CanvasRenderingContext2D): void {
   }
   private addGroundFirePatch(
     x: number, y: number, lifetime: number, radius: number,
-    damagePerTick: number, tickInterval: number,
+    damagePerTick: number, tickInterval: number, underBoulder = false,
   ): void {
     if (damagePerTick <= 0) return;
     this.blazeFirePatches.push({
@@ -34413,6 +34459,7 @@ private drawRockShowers(ctx: CanvasRenderingContext2D): void {
       tickRemaining: 0,
       tickInterval,
       damagePerTick,
+      underBoulder,
     });
     if (this.blazeFirePatches.length > BLAZE_FIRE_PATCH_LIMIT) {
       this.blazeFirePatches.splice(0, this.blazeFirePatches.length - BLAZE_FIRE_PATCH_LIMIT);
@@ -41294,8 +41341,24 @@ private placeEquipmentSocketHoles(
       top: centreY + (point.top - centreY) * scale,
     }));
   }
-  onItemPreviewMove(event: MouseEvent): void {
-    if (this.hoveredItem) this.moveItemPreviewTo(event.clientX, event.clientY);
+  /**
+   * The item window rides the pointer. A slot reports the moves it receives,
+   * but once the pointer is on the window itself the window is what receives
+   * them - and it had no move handler - so the window stayed where it was
+   * touched instead of following. The document follows every move instead, so
+   * the window is never left behind, wherever the pointer goes.
+   */
+  @HostListener("document:mousemove", ["$event"])
+  onDocumentItemPreviewMove(event: MouseEvent): void {
+    if (!this.hoveredItem) return;
+    if (event instanceof PointerEvent && event.pointerType === "touch") return;
+    const preview = this.inventoryItemWindow?.nativeElement ?? this.shopItemWindow?.nativeElement;
+    // Touching the window is still hovering the item under it: the grace that
+    // keeps it up for the reach from the slot holds while it is being touched.
+    if (preview && event.target instanceof Node && preview.contains(event.target)) {
+      this.cancelItemPreviewHide();
+    }
+    this.moveItemPreviewTo(event.clientX, event.clientY);
   }
   onItemPreviewEnter(): void {
     this.cancelItemPreviewHide();
@@ -45059,7 +45122,8 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     for (const patch of this.blazeFirePatches) {
       const point = this.projectArenaPoint(patch.x, patch.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
-      drawOrder.push({ depth: point.y, order: 0.1, draw: () => this.drawBlazeFirePatch(ctx, patch) });
+      const depth = patch.underBoulder ? point.y - BOULDER_TRAIL_SORT_BIAS : point.y;
+      drawOrder.push({ depth, order: 0.1, draw: () => this.drawBlazeFirePatch(ctx, patch) });
     }
     for (const trail of this.firestormTrails) {
       const point = this.projectArenaPoint(trail.x, trail.y);
@@ -51074,6 +51138,8 @@ interface BlazeFirePatch {
   tickRemaining: number;
   tickInterval: number;
   damagePerTick: number;
+  /** Set on the trail a molten boulder leaves: it is drawn under the rock, never over it. */
+  underBoulder?: boolean;
 }
 interface FirestormTrail {
   x: number;

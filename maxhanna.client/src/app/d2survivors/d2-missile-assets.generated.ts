@@ -380,7 +380,7 @@ export const D2_MISSILE_FRAME_COUNTS: Record<string, number> = {
   "d2-throwingstarmissile": 7,
   "d2-tornado": 41,
   "d2-towerdebris": 1,
-  "d2-twister": 41,
+  "d2-twister": 40,
   "d2-twister_death": 11,
   "d2-unholybolt": 16,
   "d2-vampiremissile": 19,

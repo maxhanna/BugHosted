@@ -94,6 +94,12 @@ PALETTE_PATH = ("global", "palette", "units", "pal.dat")
 # additive halo that the game never draws as an opaque sprite.
 ADDITIVE_STEMS = {"bonespear", "bonespeartrail", "bonespirit", "poisonsparks"}
 
+# Twister's cel is near-black dust smoke. Diablo II blends it over the ground as
+# a pale whirl, so lift the colour away from black and soften the alpha; left as
+# authored it draws as a black blob, and fully keyed to alpha it vanishes.
+# stem -> (colour multiplier, colour lift, alpha multiplier)
+SMOKE_LIFT_STEMS: dict[str, tuple[float, int, float]] = {"twister": (0.5, 110, 0.9)}
+
 # D2 authors a diagonal side view in direction 0. The runtime rotates one cel to
 # the travel vector, so export a horizontal side view instead of inheriting that
 # fixed diagonal tilt.
@@ -174,6 +180,20 @@ def import_missile(path: Path, runtime_stem: str) -> dict:
         frame = direction["frames"][index]
         canvas = Image.new("RGBA", (direction["box"][2], direction["box"][3]), (0, 0, 0, 0))
         cel = dcc.frame_image(direction["bitmaps"][index], frame["width"], frame["height"], PALETTE)
+        smoke = SMOKE_LIFT_STEMS.get(path.stem.lower())
+        if smoke:
+            multiplier, lift, alpha_scale = smoke
+            for y in range(cel.height):
+                for x in range(cel.width):
+                    red, green, blue, alpha = cel.getpixel((x, y))
+                    if not alpha:
+                        continue
+                    cel.putpixel((x, y), (
+                        min(255, round(red * multiplier + lift)),
+                        min(255, round(green * multiplier + lift)),
+                        min(255, round(blue * multiplier + lift)),
+                        round(alpha * alpha_scale),
+                    ))
         if additive:
             # D2 draws these cels with additive blending. Keep the colour and
             # make the brightest channel the opacity so the black backdrop
