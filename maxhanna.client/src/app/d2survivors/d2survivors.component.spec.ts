@@ -6386,7 +6386,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The hero stands at the town's eastern rim. A save restored here remembers
     // no rim at all, so the placed maps have to say which way is home.
     const rim = coop.campaignImagePointToWorldFor(town, walkable.x + walkable.halfWidth * 0.9, walkable.y);
-    console.log("seam debug", rim, coop.campaignWorldPointToImageFor(town, rim.x, rim.y),
+    console.log("seam debug", coop.campaignWalkSeamForward(), coop.campaignWalkSeamBack(),
+      coop.campaignWalkLegFor(-1, 0), rim, coop.campaignWorldPointToImageFor(town, rim.x, rim.y),
       coop.campaignWorldPointToImageFor(D2_WORLDS_BY_AREA["Blood Moor"], rim.x, rim.y));
     coop.currentChunkCoordX = 0;
     coop.currentChunkCoordY = 0;
