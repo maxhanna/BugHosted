@@ -52,6 +52,7 @@ import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
 import { THUNDER_STORM_ART } from "./d2-thunderstorm.generated";
 import { HYDRA_ART } from "./d2-hydra.generated";
+import { D2_CREEPER_ART } from "./d2-creeper.generated";
 import { INFERNO_ART } from "./d2-inferno.generated";
 import { ASSASSIN_AURA_ART } from "./d2-assassin-auras.generated";
 import { CHARGE_ORB_ART } from "./d2-charge-orbs.generated";
@@ -15454,6 +15455,23 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(near.x).toBe(300);
   });
 
+  it("leaves a Hydra planted where it was cast when the hero walks off", () => {
+    component.playerX = 250;
+    component.playerY = 250;
+    const head = {
+      kind: "normal", species: "hydra1", spriteFrame: 0, summonType: "hydra",
+      summonSkill: "Hydra", x: 1500, y: 900, hp: 1, maxHp: 1,
+      speed: 0, r: 14, dmg: 10, hydraGroup: 1,
+    } as any;
+    component.enemies = [head];
+
+    (component as any).leashSummons();
+
+    // Well past the tether, and still standing on the ground it was cast on.
+    expect(head.x).toBe(1500);
+    expect(head.y).toBe(900);
+  });
+
   it("drops the whole army on the caster's sub-tile after a Teleport", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -27528,6 +27546,113 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).corpses).toHaveSize(0);
   });
 
+  it("bakes the vine beast's rise, stand and lash into one atlas", () => {
+    const art = D2_CREEPER_ART;
+    expect(art.path).toContain("poison-creeper.png");
+    expect(art.rows).toBe(8);
+    expect(art.columns).toBe(art.walkFrames + art.attackFrames);
+    expect(art.riseStart + art.riseFrames).toBeLessThanOrEqual(art.standStart);
+    expect(art.standStart + art.standFrames).toBeLessThanOrEqual(art.sinkStart);
+    expect(art.sinkStart + art.sinkFrames).toBeLessThanOrEqual(art.walkFrames);
+    expect(art.attackFrames).toBeGreaterThan(8);
+    expect(art.cellWidth).toBeGreaterThan(0);
+    expect(art.cellHeight).toBeGreaterThan(art.cellWidth);
+  });
+
+  it("digs to its quarry, breaches, lashes and sinks again", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    const vine = {
+      kind: "normal", species: "sandMaggot", spriteFrame: 0, summonType: "druid",
+      summonSkill: "Poison Creeper", x: 300, y: 250, hp: 100, maxHp: 100,
+      speed: 90, r: 15, dmg: 10, vineState: "submerged", vineSeconds: 0,
+    } as any;
+    const prey = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 380, y: 250,
+      hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 2,
+    } as any;
+    component.enemies = [vine, prey];
+    (component as any).rebuildEnemyGrid();
+    (component as any).summonAttackEffects.length = 0;
+
+    // Buried it travels with no body and bites nothing on the way.
+    (component as any).updateVineSummon(vine, 0.2);
+    expect(vine.vineState).toBe("submerged");
+    expect(vine.x).toBeGreaterThan(300);
+    expect(vine.vineDust?.length ?? 0).toBeGreaterThanOrEqual(0);
+    expect((component as any).summonAttackEffects.length).toBe(0);
+
+    // It arrives on the monster's tile and breaks the soil.
+    for (let step = 0; step < 20 && vine.vineState === "submerged"; step += 1) {
+      (component as any).updateVineSummon(vine, 0.1);
+    }
+    expect(vine.vineState).toBe("emerging");
+    (component as any).updateVineSummon(vine, 0.6);
+    expect(vine.vineState).toBe("surface");
+
+    // The lash lands the bite once, not once a frame.
+    (component as any).updateVineSummon(vine, 0.7);
+    expect((component as any).summonAttackEffects.length).toBe(1);
+    expect((component as any).summonAttackEffects[0].target).toBe(prey);
+    (component as any).updateVineSummon(vine, 0.2);
+    expect((component as any).summonAttackEffects.length).toBe(1);
+
+    // Then it pulls back under and is gone from the surface again.
+    (component as any).updateVineSummon(vine, 3);
+    expect(vine.vineState).toBe("retracting");
+    (component as any).updateVineSummon(vine, 0.5);
+    expect(vine.vineState).toBe("submerged");
+  });
+
+  it("digs up a corpse only when the hero is starving for it", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    (component as any).playerMaxHp = 200;
+    (component as any).playerHp = 20;
+    component.skillLevels = { "Carrion Vine": 1 };
+    const vine = {
+      kind: "normal", species: "painWorm", spriteFrame: 0, summonType: "druid",
+      summonSkill: "Carrion Vine", x: 300, y: 250, hp: 100, maxHp: 100,
+      speed: 90, r: 15, dmg: 10, vineState: "submerged", vineSeconds: 0,
+    } as any;
+    const corpse = { x: 360, y: 250, maxHp: 100, life: 8, seed: 0.4 } as any;
+    component.enemies = [vine];
+    (component as any).corpses = [corpse];
+    (component as any).rebuildEnemyGrid();
+    const before = component.playerHp;
+
+    for (let step = 0; step < 40; step += 1) {
+      (component as any).updateVineSummon(vine, 0.1);
+    }
+
+    // The body went under and the vine is healing the druid with it.
+    expect((component as any).corpses).toHaveSize(0);
+    expect(component.playerHp).toBeGreaterThan(before);
+  });
+
+  it("dives under the hero when it is left too far behind", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    const vine = {
+      kind: "normal", species: "sandMaggotYoung", spriteFrame: 0, summonType: "druid",
+      summonSkill: "Solar Creeper", x: 2000, y: 2000, hp: 100, maxHp: 100,
+      speed: 90, r: 15, dmg: 10, vineState: "surface", vineSeconds: 2,
+    } as any;
+    component.enemies = [vine];
+    (component as any).rebuildEnemyGrid();
+
+    (component as any).updateVineSummon(vine, 0.016);
+
+    expect(vine.vineState).toBe("submerged");
+    expect(Math.hypot(vine.x - 250, vine.y - 250)).toBeLessThan(90);
+  });
+
   it("applies the curse tables to radius, duration and resistances", () => {
     component.selectedClass = "necromancer";
     component.runActive = true;
@@ -33561,6 +33686,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(THUNDER_STORM_ART.originY).toBeLessThan(THUNDER_STORM_ART.cell);
   });
 
+  it("turns each Hydra head and plays its original breathing clip", () => {
+    const east = enemySpriteRow("hydra1", 1, 0);
+    const north = enemySpriteRow("hydra1", 0, -1);
+    expect(east).not.toBe(north);
+    for (const species of Object.keys(HYDRA_ART) as Array<keyof typeof HYDRA_ART>) {
+      const art = HYDRA_ART[species];
+      for (let facing = 0; facing < 8; facing += 1) {
+        expect(enemySpriteDirectionRow(species, "idle", art.rows, facing)).withContext(species).toBe(facing);
+        expect(enemySpriteDirectionRow(species, "attack", art.rows, facing)).withContext(species).toBe(facing + 8);
+      }
+    }
+  });
+
   it("imports all three original Hydra head variants as 12x16 summon atlases", () => {
     for (const [species, art] of Object.entries(HYDRA_ART)) {
       expect(art.path).withContext(species).toContain(`hydra-${species.slice(-1)}.png`);
@@ -33625,6 +33763,44 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     for (let cast = 0; cast < 7; cast += 1) component.activateOwnedSkill("Hydra");
     expect(component.enemies.filter((enemy) => enemy.summonType === "hydra").length).toBe(18);
+  });
+
+  it("fires a Hydra volley a second and prices the cast from the book", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Hydra"];
+    component.skillLevels = { Hydra: 1 };
+    component.enemies = [];
+    component.attackProjectiles = [];
+    (component as any).hydraGroupSequence = 0;
+    component.activateOwnedSkill("Hydra");
+    const heads = component.enemies.filter((enemy) => enemy.summonType === "hydra");
+    const target = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 340, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 2,
+    } as any;
+    component.enemies.push(target);
+    (component as any).rebuildEnemyGrid();
+    for (const head of heads) {
+      head.hydraStartup = 0;
+      head.hydraVolleyCooldown = 0;
+      (component as any).updateHydraHead(head, 0.01);
+    }
+    expect(component.attackProjectiles.length).toBe(3);
+
+    // Nine tenths of a second later the heads are still cooling down...
+    for (const head of heads) (component as any).updateHydraHead(head, 0.9);
+    expect(component.attackProjectiles.length).toBe(3);
+    // ...and a tenth more is the second volley.
+    for (const head of heads) (component as any).updateHydraHead(head, 0.11);
+    expect(component.attackProjectiles.length).toBe(6);
+
+    // Mana follows the printed progression: 20 at rank 1, 29 at rank 20.
+    expect(component.skillManaCost("Hydra", 1)).toBe(20);
+    expect(component.skillManaCost("Hydra", 11)).toBe(25);
+    expect(component.skillManaCost("Hydra", 20)).toBe(29);
   });
 
   it("scales Hydra bolts with Fire Bolt, Fire Ball and Fire Mastery ranks", () => {

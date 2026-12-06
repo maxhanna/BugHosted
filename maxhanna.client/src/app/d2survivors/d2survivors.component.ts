@@ -50,6 +50,7 @@ import { THUNDER_STORM_ART } from "./d2-thunderstorm.generated";
 import { THUNDER_STORM_BOLT_ART } from "./d2-thunderstorm-bolt.generated";
 import { D2_SKILL_LORE } from "./d2-skill-lore.generated";
 import { HYDRA_ART } from "./d2-hydra.generated";
+import { D2_CREEPER_ART } from "./d2-creeper.generated";
 import { INFERNO_ART } from "./d2-inferno.generated";
 import { POISON_CLOUD_ART } from "./d2-poison-cloud.generated";
 import { getHelmetVisualForItem } from "./d2-helmet-visuals.generated";
@@ -1101,11 +1102,25 @@ const HYDRA_LIMIT = 6;
 const HYDRA_DURATION_SECONDS = 10;
 const HYDRA_STARTUP_SECONDS = 1;
 const HYDRA_VOLLEYS = 8;
-const HYDRA_VOLLEY_INTERVAL = 0.55;
+/** The book's timing: one second to start up, a volley a second after that. */
+const HYDRA_VOLLEY_INTERVAL = 1;
 const HYDRA_CAST_RANGE = 240;
 const HYDRA_TARGET_RANGE = 360;
 const HYDRA_BOLT_SPEED = 340;
 const HYDRA_HEAD_OFFSETS: ReadonlyArray<readonly [number, number]> = [[-20, 8], [0, -12], [20, 8]];
+// A vine lives underground and only breaks the soil to feed: the whole summon
+// runs on these four states rather than a walk cycle.
+const VINE_EMERGE_SECONDS = 0.5;
+const VINE_STRIKE_SECONDS = 1.3;
+const VINE_WRITHE_SECONDS = 1.1;
+const VINE_RETRACT_SECONDS = 0.4;
+const VINE_UNDERGROUND_SPEED = 170;
+const VINE_REACH = 300;
+const VINE_SNAP_DISTANCE = 620;
+const VINE_BREACH_DISTANCE = 26;
+const VINE_ART_SCALE = 1.1;
+const VINE_WRITHE_RATE = 9;
+const VINE_DUST_SECONDS = 0.55;
 interface ThunderStormStrike {
   x: number;
   y: number;
@@ -2364,7 +2379,7 @@ const DRUID_ANIMATION_SOURCES: Record<DruidAnimationName, { url: string; columns
   werewolf: { url: "assets/d2survivors/models/druid/animations/werewolf.png", columns: 13, rows: 16 },
   werebear: { url: "assets/d2survivors/models/druid/animations/werebear.png", columns: 13, rows: 16 },
   raven: { url: "assets/d2survivors/models/druid/animations/raven.png", columns: 12 },
-  "poison-creeper": { url: "assets/d2survivors/models/druid/animations/poison-creeper.png", columns: 12 },
+  "poison-creeper": { url: "assets/d2survivors/models/druid/animations/poison-creeper.png", columns: D2_CREEPER_ART.columns },
 };
 const ENEMY_MISSILE_OVERLAY_IDS = [
   "d2-andarielspell",
@@ -3544,8 +3559,9 @@ const MANA_COST_BY_SKILL: Record<string, number> = {
   "Shiver Armor": 11, "Glacial Spike": 10, "Blizzard": 25,
   "Chilling Armor": 13, "Frozen Orb": 17,
   "Fire Bolt": 5, "Inferno": 12, "Blaze": 8, "Fire Ball": 10, "Fire Wall": 13,
-  // Meteor prices from its own rank table (SORCERESS_FIRE_MANA_COST_BY_RANK).
-  "Enchant": 25, "Hydra": 21,
+  // Meteor and Hydra price from their own rank tables
+  // (SORCERESS_FIRE_MANA_COST_BY_RANK).
+  "Enchant": 25,
   "Charged Bolt": 5, "Static Field": 10, "Telekinesis": 7, "Lightning": 10,
   "Nova": 18, "Chain Lightning": 16, "Teleport": 24, "Thunder Storm": 19,
   "Energy Shield": 20,
@@ -3554,6 +3570,8 @@ const SORCERESS_FIRE_MANA_COST_BY_RANK: Record<string, readonly number[]> = {
   // Meteor prints a mana table of its own: 17 at rank 1, a point every two
   // ranks, 26 at rank 20.
   Meteor: [17, 17, 18, 18, 19, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 25, 26, 26],
+  // Hydra's table from the book: 20 at rank 1, 29 at rank 20.
+  Hydra: [20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27, 28, 28, 29, 29],
 };
 const SORCERESS_LIGHTNING_MANA_COST_BY_RANK: Record<string, readonly number[]> = {
   "Charged Bolt": [3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12],
@@ -5758,8 +5776,6 @@ private pendingSeamEntry: { x: number; y: number } | null = null;
   private campaignActPlacementsReady = false;
   /** The last post handed to the warband standing past a town's gate. */
   private seamGuardStep = 0;
-  /** A seam neighbour's warband fills a group at a time, never in one frame. */
-  private seamGarrisonCooldownUntil = 0;
   private heroVoiceAudio: HTMLAudioElement | null = null;
 gheedSpeech: string | null = null;
   private gheedVoiceAudio: HTMLAudioElement | null = null;
@@ -7942,11 +7958,21 @@ private currentWorldEntry(): D2WorldEntry | undefined {
    */
   private campaignSeamSpawningHeld(): boolean {
     if (this.campaignSeamLegNearRamp()) return true;
+    const hold = CAMPAIGN_SEAM_ENTRY_CLEAR + CAMPAIGN_SEAM_SPAWN_HOLD;
+    // The seam behind him: the mouth of the ramp the hero walked in on.
     const mouth = this.campaignSeamEntryOf(this.currentWorldEntry());
-    if (!mouth) return false;
-    const hero = this.playerWorldPosition();
-    return Math.hypot(mouth.x - hero.x, mouth.y - hero.y)
-      <= CAMPAIGN_SEAM_ENTRY_CLEAR + CAMPAIGN_SEAM_SPAWN_HOLD;
+    if (mouth) {
+      const hero = this.playerWorldPosition();
+      if (Math.hypot(mouth.x - hero.x, mouth.y - hero.y) <= hold) return true;
+    }
+    // The seam ahead: the ground of the map he is about to walk onto, whose own
+    // mouth is where the two floors meet.
+    for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
+      if (!link) continue;
+      const target = D2_WORLDS_BY_AREA[link.to];
+      if (target && this.campaignSeamDistance(target) <= hold) return true;
+    }
+    return false;
   }
   private campaignSeamLegNearRamp(): CampaignAreaLink | undefined {
     const entry = this.currentWorldEntry();
@@ -20311,7 +20337,8 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         + Math.max(0, this.skillLevels["Fire Ball"] ?? 0);
       return [
         `Up to ${HYDRA_LIMIT} Hydras, each with three independent heads`,
-        `Each head fires ${HYDRA_VOLLEYS} Fire Bolts after a ${HYDRA_STARTUP_SECONDS}s startup`,
+        `Each head fires ${HYDRA_VOLLEYS} volleys, one a second, after a ${HYDRA_STARTUP_SECONDS}s startup`,
+        `${HYDRA_DURATION_SECONDS}s duration`,
         `${Math.floor(this.hydraBoltDamage())} fire damage per bolt`,
         `Fire Bolt + Fire Ball: +3% fire damage per rank (currently +${Math.round(synergyRanks * 3)}%)`,
         `Fire Mastery: +${Math.round((this.fireMasteryMultiplier() - 1) * 100)}% fire damage`,
@@ -23455,7 +23482,7 @@ private missileFrameDuration(id: string): number {
         this.druidAnimations[name] = {
           frames,
           columns: source.columns,
-          walkColumns: name === "raven" || name === "poison-creeper" ? 8 : undefined,
+          walkColumns: name === "raven" ? 8 : name === "poison-creeper" ? D2_CREEPER_ART.walkFrames : undefined,
           rows,
           frameDurationMs: 85,
           rowScales: rowBodyHeights.map((bodyHeight, rowIndex) => (
@@ -25940,6 +25967,12 @@ private summonFliesOverBodies(summon: Enemy): boolean {
 private leashSummons(): void {
     for (const summon of this.enemies) {
       if (!summon.summonType || summon.hp <= 0) continue;
+      // A Hydra is planted where it was cast. D2 never walks the heads after the
+      // sorceress: they burn out on their own ground instead.
+      if (summon.summonType === "hydra") continue;
+      // A vine dives and comes up under the hero on its own clock; it never
+      // walks the map after him (see updateVineSummon).
+      if (DRUID_VINE_SKILLS.has(summon.summonSkill ?? "")) continue;
       if (Math.hypot(summon.x - this.playerX, summon.y - this.playerY) <= SUMMON_LEASH_DISTANCE) continue;
       const landing = this.summonLandingPoint();
       summon.x = landing.x;
@@ -30503,6 +30536,12 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
       summonExpireSeconds: decoy ? DECOY_SECONDS_BY_RANK[summonSteps]
         : skill === "Revive" ? 180 : undefined,
     };
+    if (DRUID_VINE_SKILLS.has(skill)) {
+      // The vine breaks the soil where it was cast, lashes, then dives to hunt.
+      companion.vineState = "emerging";
+      companion.vineSeconds = 0;
+      companion.animationState = "attack";
+    }
     if (isGolem) {
       const velocity = golemMastery > 0 ? GOLEM_MASTERY_VELOCITY_BY_RANK[Math.min(19, golemMastery - 1)] : 0;
       companion.speed = Math.round(base.speed * (1 + velocity / 100));
@@ -33122,7 +33161,10 @@ private updateBaalEffigyLinks(): void {
     // included: whichever body stands nearest takes the swing.
     const combatSummons = summons.filter((summon) =>
       summon.summonType === "skeleton" || summon.summonType === "golem"
-      || summon.summonType === "druid" || summon.summonType === "warlock");
+      || (summon.summonType === "druid"
+        && (!DRUID_VINE_SKILLS.has(summon.summonSkill ?? "")
+          || summon.vineState === "surface"))
+      || summon.summonType === "warlock");
     for (let index = 0; index < summons.length; index += 1) {
       const summon = summons[index];
       summon.animationState = "idle";
@@ -33132,6 +33174,10 @@ private updateBaalEffigyLinks(): void {
       summon.summonAiDelayRemaining = Math.max(0, (summon.summonAiDelayRemaining ?? 0) - elapsedSeconds);
       if (summon.summonType === "hydra") {
         this.updateHydraHead(summon, elapsedSeconds);
+        continue;
+      }
+      if (DRUID_VINE_SKILLS.has(summon.summonSkill ?? "")) {
+        this.updateVineSummon(summon, elapsedSeconds);
         continue;
       }
       if (summon.summonSkill === "Fire Golem") this.updateFireGolemHolyFire(summon, elapsedSeconds);
@@ -42944,7 +42990,6 @@ private resetAreaGarrison(): void {
     this.areaGarrisonRefillInterval = null;
     this.areaGuardStep = 0;
     this.seamGuardStep = 0;
-    this.seamGarrisonCooldownUntil = 0;
     if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
   }
   /** Leave the warband as it stands: a seam is walked over, not reloaded. */
@@ -43004,15 +43049,7 @@ private resetAreaGarrison(): void {
       if (!this.enemyStandsOnSeamNeighbour(enemy, target, placed, walkable)) continue;
       standing += 1;
     }
-    if (standing >= population) {
-      this.seamGarrisonCooldownUntil = 0;
-      return;
-    }
-    // The ground past the seam fills in groups on the same clock as the hero's
-    // own warband. Topping it up in one frame is what made monsters appear in a
-    // bunch the moment he walked up to the seam.
-    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    if (now < this.seamGarrisonCooldownUntil) return;
+    if (standing >= population) return;
     const context = this.campaignWorldCollisionContext(target);
     if (!context) return;
     // Guards are posted where they will still stand once the hero walks out:
@@ -43020,8 +43057,7 @@ private resetAreaGarrison(): void {
     // seam never wipes the warband the town just showed.
     const standoff = Math.max(MONSTER_AGGRO_RADIUS + 96, Math.min(this.arenaW, this.arenaH) * 0.7);
     let attempts = 0;
-    let postedCount = 0;
-    while (standing < population && attempts < 48 && postedCount < AREA_GARRISON_REFILL_GROUP) {
+    while (standing < population && attempts < 48) {
       attempts += 1;
       // A prebaked stand comes first: the far warband stands its own ground
       // before the hero walks out, instead of scattering around him after.
@@ -43061,11 +43097,6 @@ private resetAreaGarrison(): void {
       guard.seamArea = target.slug;
       this.enemies.push(guard);
       standing += 1;
-      postedCount += 1;
-    }
-    if (postedCount > 0) {
-      this.seamGarrisonCooldownUntil = now
-        + this.garrisonRefillInterval(Math.max(1, population - standing)) * 1000;
     }
   }
   /**
@@ -48189,7 +48220,12 @@ private spellMissileKind(skill: string): AttackProjectile["kind"] {
       : 0;
     const frame = sprite?.frames[direction]?.[frameIndex];
     const bodyHeight = enemyD2PixelHeight(summon.species) * ENEMY_SOURCE_PIXEL_SCALE * this.worldZoom;
-    const spriteScale = sprite ? bodyHeight / Math.max(1, sprite.contentHeight || frame?.height || 1) : 0;
+    const hydraHead = summon.summonType === "hydra";
+    const fitScale = sprite ? bodyHeight / Math.max(1, sprite.contentHeight || frame?.height || 1) : 0;
+    // A Hydra cel is its own original pixels: drawn any smaller than that the
+    // thin flame loses rows to the nearest-neighbour downscale, which is what
+    // read as a blurry, chewed-up head.
+    const spriteScale = hydraHead ? Math.max(1, fitScale) : fitScale;
     const height = (frame && sprite ? frame.height * spriteScale : bodyHeight) * (look?.sizeScale ?? 1);
     const width = (frame && sprite ? frame.width * spriteScale : height * 0.8) * (look?.sizeScale ?? 1);
     const attackPulse = summon.animationState === "attack" ? Math.sin((1 - (summon.attackAnimationTime ?? 0) / 0.4) * Math.PI) : 0;
@@ -48224,12 +48260,16 @@ private spellMissileKind(skill: string): AttackProjectile["kind"] {
         ctx.shadowBlur = 10 * this.worldZoom;
       }
       const frameToDraw = this.tintedEnemyFrame(summon.species, direction, frameIndex, frame, this.summonSpriteTint(skill, summon.summonElement));
+      const top = ground.y - height * (sprite?.footFraction || 0.82) - attackPulse * bodyHeight * 0.06 + bob;
+      const left = ground.x - width / 2;
+      // Snapped to whole pixels for the Hydras: a half-pixel offset resamples the
+      // original art and softens it.
       ctx.drawImage(
         frameToDraw,
-        ground.x - width / 2,
-        ground.y - height * (sprite?.footFraction || 0.82) - attackPulse * bodyHeight * 0.06 + bob,
-        width,
-        height,
+        hydraHead ? Math.round(left) : left,
+        hydraHead ? Math.round(top) : top,
+        hydraHead ? Math.round(width) : width,
+        hydraHead ? Math.round(height) : height,
       );
       ctx.restore();
     }
@@ -48323,10 +48363,300 @@ private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
     if (summon.summonSkill === "Skeletal Mage" && summon.summonElement) return SKELETAL_MAGE_LOOKS[summon.summonElement].label;
     return summon.summonSkill ?? "Summon";
   }
+  /**
+   * A vine spends most of its life underground. Buried it has no body at all:
+   * the hero sees the soil rippling over it and the clods it drags along. Once
+   * it breaches, `pod_walk_1` grows it out of that same patch of ground, the
+   * lash from `pod_attack_1` comes over the quarry, and the walk clip's tail is
+   * played backwards to sink it again.
+   */
+  private drawVineSummon(
+    ctx: CanvasRenderingContext2D,
+    vine: Enemy,
+    ground: { x: number; y: number },
+  ): { width: number; height: number } | undefined {
+    this.drawVineGroundDisturbance(ctx, vine, ground);
+    const animation = this.druidAnimations["poison-creeper"];
+    const state = vine.vineState ?? "submerged";
+    if (!animation || state === "submerged") return undefined;
+    const art = D2_CREEPER_ART;
+    const seconds = vine.vineSeconds ?? 0;
+    let column: number;
+    if (state === "emerging") {
+      const progress = Math.min(1, seconds / VINE_EMERGE_SECONDS);
+      column = art.riseStart + Math.min(art.riseFrames - 1, Math.floor(progress * art.riseFrames));
+    } else if (state === "retracting") {
+      const progress = Math.min(1, seconds / VINE_RETRACT_SECONDS);
+      column = art.sinkStart + art.sinkFrames - 1
+        - Math.min(art.sinkFrames - 1, Math.floor(progress * art.sinkFrames));
+    } else if (seconds < VINE_STRIKE_SECONDS) {
+      const progress = seconds / VINE_STRIKE_SECONDS;
+      column = art.attackStart + Math.min(art.attackFrames - 1, Math.floor(progress * art.attackFrames));
+    } else {
+      // Stood up over the ground, the body keeps swaying while the effect lands.
+      const step = Math.floor((seconds - VINE_STRIKE_SECONDS) * VINE_WRITHE_RATE + vine.x * 0.02)
+        % art.standFrames;
+      column = art.standStart + step;
+    }
+    const row = druidDirection(vine.facingX ?? 1, vine.facingY ?? 0);
+    const frame = animation.frames[row]?.[column];
+    if (!frame) return undefined;
+    const scale = VINE_ART_SCALE * this.worldZoom;
+    const width = art.cellWidth * scale;
+    const height = art.cellHeight * scale;
+    const tint = this.druidSummonLook(vine.summonSkill ?? "")?.tint;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (tint) ctx.filter = tint;
+    ctx.drawImage(frame, ground.x - width / 2, ground.y - height, width, height);
+    ctx.restore();
+    return { width, height };
+  }
+  private drawVineGroundDisturbance(
+    ctx: CanvasRenderingContext2D,
+    vine: Enemy,
+    ground: { x: number; y: number },
+  ): void {
+    const zoom = this.worldZoom;
+    if ((vine.vineState ?? "submerged") === "submerged") {
+      ctx.save();
+      // The dark bulge of its back, so a buried head still has a place on the floor.
+      ctx.fillStyle = "rgba(38, 28, 20, 0.34)";
+      ctx.beginPath();
+      ctx.ellipse(ground.x, ground.y, 13 * zoom, 5.5 * zoom, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // A ripple that widens away from it as it travels.
+      const pulse = (this.runTime * 1.4 + vine.x * 0.01) % 1;
+      ctx.strokeStyle = `rgba(150, 116, 74, ${0.4 * (1 - pulse)})`;
+      ctx.lineWidth = Math.max(1, 1.2 * zoom);
+      ctx.beginPath();
+      ctx.ellipse(ground.x, ground.y, (9 + 16 * pulse) * zoom, (4 + 7 * pulse) * zoom, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const dust = vine.vineDust;
+    if (!dust?.length) return;
+    ctx.save();
+    for (const puff of dust) {
+      const fade = Math.max(0, Math.min(1, puff.life / VINE_DUST_SECONDS));
+      const point = this.projectArenaPoint(puff.x, puff.y);
+      const radius = puff.size * zoom * (1.6 - fade * 0.6);
+      ctx.fillStyle = `rgba(104, 82, 54, ${0.5 * fade})`;
+      ctx.beginPath();
+      ctx.ellipse(point.x, point.y, radius, radius * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  /** The vine's whole lifecycle: buried, breaching, lashing, sinking back. */
+  private updateVineSummon(vine: Enemy, seconds: number): void {
+    vine.attackAnimationTime = Math.max(0, (vine.attackAnimationTime ?? 0) - seconds);
+    this.ageVineDust(vine, seconds);
+    // Past the tether the head dives and comes up under the hero's feet instead
+    // of crawling across the whole map after him.
+    if (Math.hypot(vine.x - this.playerX, vine.y - this.playerY) > VINE_SNAP_DISTANCE) {
+      this.snapVineToHero(vine);
+      return;
+    }
+    if (!vine.vineState) {
+      vine.vineState = "emerging";
+      vine.vineSeconds = 0;
+    }
+    vine.vineSeconds = (vine.vineSeconds ?? 0) + seconds;
+    const state = vine.vineState;
+    if (state === "submerged") {
+      this.digVine(vine, seconds);
+      return;
+    }
+    if (state === "emerging") {
+      if (vine.vineSeconds >= VINE_EMERGE_SECONDS) {
+        vine.vineState = "surface";
+        vine.vineSeconds = 0;
+        vine.vineStruck = false;
+        vine.animationState = "attack";
+      }
+      return;
+    }
+    if (state === "surface") {
+      if (!vine.vineStruck && vine.vineSeconds >= VINE_STRIKE_SECONDS * 0.45) {
+        vine.vineStruck = true;
+        this.lashVine(vine);
+      }
+      if (vine.vineSeconds >= VINE_STRIKE_SECONDS + VINE_WRITHE_SECONDS) {
+        vine.vineState = "retracting";
+        vine.vineSeconds = 0;
+        vine.animationState = "move";
+      }
+      return;
+    }
+    if (vine.vineSeconds >= VINE_RETRACT_SECONDS) {
+      vine.vineState = "submerged";
+      vine.vineSeconds = 0;
+      vine.animationState = "move";
+    }
+  }
+  /** Buried movement: straight at its quarry, or trailing the druid. */
+  private digVine(vine: Enemy, seconds: number): void {
+    const quarry = this.vineQuarry(vine);
+    if (quarry) {
+      const dx = quarry.x - vine.x;
+      const dy = quarry.y - vine.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      vine.facingX = dx / distance;
+      vine.facingY = dy / distance;
+      const step = Math.min(distance, VINE_UNDERGROUND_SPEED * seconds);
+      vine.x += dx / distance * step;
+      vine.y += dy / distance * step;
+      vine.animationState = "move";
+      this.trailVineDirt(vine, seconds);
+      if (distance <= VINE_BREACH_DISTANCE) {
+        vine.vineState = "emerging";
+        vine.vineSeconds = 0;
+        vine.animationState = "attack";
+        this.spawnVineDirt(vine, 7, 18);
+      }
+      return;
+    }
+    const dx = this.playerX - vine.x;
+    const dy = this.playerY - vine.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance > 40) {
+      const step = Math.min(distance - 34, VINE_UNDERGROUND_SPEED * seconds);
+      vine.facingX = dx / distance;
+      vine.facingY = dy / distance;
+      vine.x += dx / distance * step;
+      vine.y += dy / distance * step;
+      vine.animationState = "move";
+    } else {
+      vine.animationState = "idle";
+    }
+    this.trailVineDirt(vine, seconds);
+  }
+  /** What a head digs towards: an enemy to bite, or a corpse it is starving for. */
+  private vineQuarry(vine: Enemy): { x: number; y: number; enemy?: Enemy; corpse?: Corpse } | undefined {
+    const corpse = this.vineCorpseQuarry(vine);
+    if (corpse) return { x: corpse.x, y: corpse.y, corpse };
+    let best: Enemy | undefined;
+    let bestDistance = VINE_REACH;
+    for (const enemy of this.collectEnemiesNear(vine.x, vine.y, VINE_REACH + 96)) {
+      if (enemy.summonType || enemy.hp <= 0 || enemy.eggProxy) continue;
+      const distance = Math.hypot(enemy.x - vine.x, enemy.y - vine.y);
+      if (distance > VINE_REACH || distance >= bestDistance) continue;
+      best = enemy;
+      bestDistance = distance;
+    }
+    return best ? { x: best.x, y: best.y, enemy: best } : undefined;
+  }
+  /**
+   * A corpse vine digs for what it is starving for and nothing else: Carrion Vine
+   * for the hero's life, Solar Creeper for his mana.
+   */
+  private vineCorpseQuarry(vine: Enemy): Corpse | undefined {
+    const skill = vine.summonSkill ?? "";
+    if (skill === "Carrion Vine") {
+      if (this.playerHp >= this.effectivePlayerMaxHp - 0.5) return undefined;
+    } else if (skill === "Solar Creeper") {
+      if (this.playerMana >= this.effectivePlayerMaxMana - 0.5) return undefined;
+    } else {
+      return undefined;
+    }
+    let best: Corpse | undefined;
+    let bestDistance = VINE_REACH;
+    for (const corpse of this.corpses) {
+      const distance = Math.hypot(corpse.x - vine.x, corpse.y - vine.y);
+      if (distance > bestDistance) continue;
+      best = corpse;
+      bestDistance = distance;
+    }
+    return best;
+  }
+  /** The head comes over the quarry: the bite, or the body going under. */
+  private lashVine(vine: Enemy): void {
+    const quarry = this.vineQuarry(vine);
+    if (quarry?.enemy) {
+      this.summonAttack(vine, quarry.enemy);
+      return;
+    }
+    if (quarry?.corpse) this.eatCorpseWithVine(vine, quarry.corpse);
+  }
+  private eatCorpseWithVine(vine: Enemy, corpse: Corpse): void {
+    const index = this.corpses.indexOf(corpse);
+    if (index < 0) return;
+    this.corpses.splice(index, 1);
+    const steps = this.druidSummonSteps(this.skillLevels[vine.summonSkill ?? ""] ?? 1);
+    if (vine.summonSkill === "Solar Creeper") {
+      this.playerMana = Math.min(
+        this.effectivePlayerMaxMana,
+        this.playerMana + this.effectivePlayerMaxMana * SOLAR_CREEPER_MANA_PERCENT_BY_RANK[steps] / 100,
+      );
+      this.floatingTexts.push({ x: corpse.x, y: corpse.y - 18, text: "MANA", color: "#6fa8ff", life: 0.9 });
+      return;
+    }
+    this.playerHp = Math.min(
+      this.effectivePlayerMaxHp,
+      this.playerHp + this.effectivePlayerMaxHp * CARRION_VINE_HEAL_PERCENT_BY_RANK[steps] / 100,
+    );
+    this.floatingTexts.push({ x: corpse.x, y: corpse.y - 18, text: "LIFE", color: "#7fc25a", life: 0.9 });
+  }
+  private trailVineDirt(vine: Enemy, seconds: number): void {
+    if (Math.random() > Math.min(1, seconds * 18)) return;
+    this.spawnVineDirt(vine, 1, 9);
+  }
+  private spawnVineDirt(vine: Enemy, count: number, spread: number): void {
+    const dust = vine.vineDust ?? (vine.vineDust = []);
+    for (let index = 0; index < count; index += 1) {
+      dust.push({
+        x: vine.x + (Math.random() - 0.5) * spread,
+        y: vine.y + (Math.random() - 0.5) * spread * 0.6,
+        life: VINE_DUST_SECONDS * (0.6 + Math.random() * 0.7),
+        size: 2.4 + Math.random() * 3.4,
+      });
+    }
+    if (dust.length > 26) dust.splice(0, dust.length - 26);
+  }
+  private ageVineDust(vine: Enemy, seconds: number): void {
+    const dust = vine.vineDust;
+    if (!dust?.length) return;
+    for (let index = dust.length - 1; index >= 0; index -= 1) {
+      dust[index].life -= seconds;
+      if (dust[index].life <= 0) dust.splice(index, 1);
+    }
+  }
+  private snapVineToHero(vine: Enemy): void {
+    const landing = this.summonLandingPoint();
+    vine.x = landing.x;
+    vine.y = landing.y;
+    vine.vineState = "submerged";
+    vine.vineSeconds = 0;
+    vine.vineStruck = false;
+    vine.animationState = "move";
+    vine.vineDust = undefined;
+    vine.summonLockedTarget = undefined;
+  }
   private drawDruidSummon(ctx: CanvasRenderingContext2D, summon: Enemy, ground: { x: number; y: number }): void {
     const skill = summon.summonSkill ?? "Raven";
     const isRaven = skill === "Raven";
     const look = this.druidSummonLook(skill);
+    if (!isRaven) {
+      const size = this.drawVineSummon(ctx, summon, ground);
+      if (size) {
+        const hpRatio = Math.max(0, summon.hp / this.effectiveSummonMaxHp(summon));
+        const barWidth = Math.max(30, size.width * 0.65);
+        const barY = ground.y - size.height - 7;
+        ctx.fillStyle = "#171311";
+        ctx.fillRect(ground.x - barWidth / 2, barY, barWidth, 4);
+        ctx.fillStyle = this.summonBarColor(summon);
+        ctx.fillRect(ground.x - barWidth / 2, barY, barWidth * hpRatio, 4);
+        ctx.fillStyle = "#c4e29c";
+        ctx.font = "bold 9px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.shadowColor = "#08090b";
+        ctx.shadowBlur = 3;
+        ctx.fillText(this.summonLabel(summon), ground.x, barY - 3);
+        ctx.shadowBlur = 0;
+      }
+      return;
+    }
     const animationName: DruidAnimationName = isRaven ? "raven" : "poison-creeper";
     const animation = this.druidAnimations[animationName];
     const frameRate = isRaven ? 16 : 9;
@@ -51438,6 +51768,10 @@ const ENEMY_MAGE_SPECIES = new Set<EnemySpecies>([
 const ENEMY_WALK_ATTACK_BLOCK_SPECIES = new Set<EnemySpecies>([
   "sandMaggot", "sandMaggotQueen",
   "shadowWarrior", "shadowMaster",
+  // A Hydra head has its own eight facings and a separate breathing clip: the
+  // second band of the atlas is that clip, so the head rears back as it fires
+  // and turns to face what it is burning.
+  "hydra1", "hydra2", "hydra3",
 ]);
 const DCC_EIGHT_DIRECTION_ROWS = [5, 1, 6, 2, 7, 3, 4, 0] as const;
 const DCC_EIGHT_DIRECTION_SPECIES = new Set<EnemySpecies>([
@@ -51448,6 +51782,7 @@ const DCC_EIGHT_DIRECTION_SPECIES = new Set<EnemySpecies>([
   "painWorm", "salamander", "radament", "deathMauler", "wendigo", "andariel", "duriel", "diablo", "baal", "mephisto",
   "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
   "shadowWarrior", "shadowMaster",
+  "hydra1", "hydra2", "hydra3",
 ]);
 export function enemySpriteRow(species: EnemySpecies, dx: number, dy: number): number {
   const layoutRows = ENEMY_SPRITE_LAYOUTS[species].rows
@@ -52108,6 +52443,14 @@ hydraGroup?: number;
   hydraStartup?: number;
   hydraVolleysFired?: number;
   hydraVolleyCooldown?: number;
+  /** Where a vine is in its underground lifecycle. */
+  vineState?: "submerged" | "emerging" | "surface" | "retracting";
+  /** Seconds spent in the current vine state. */
+  vineSeconds?: number;
+  /** The current breach has already bit or eaten. */
+  vineStruck?: boolean;
+  /** The earth the vine is dragging along with it. */
+  vineDust?: Array<{ x: number; y: number; life: number; size: number }>;
 eggProxy?: boolean;
 summonElement?: SkeletalMageElement;
   summonAttackCooldown?: number;
