@@ -27659,6 +27659,9 @@ private releaseBonePrison(cage: AttackProjectile): void {
     const matureCount = Math.max(1, frames.length - matureStart);
     ctx.save();
     ctx.globalAlpha = fade;
+    // Diablo II paints these ground-fire cels additively: their black is the
+    // backdrop, so over a lit floor it must not cover anything.
+    ctx.globalCompositeOperation = "lighter";
     if (this.attackProjectiles.length <= MISSILE_GLOW_LIMIT) {
       ctx.shadowColor = "#ff5a1f";
       ctx.shadowBlur = 6 * dpr;
@@ -37437,6 +37440,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
       const frames = this.missileOverlayImages.get(FIRE_WALL_MISSILE_ID) ?? [];
       const fallbackFrame = frames.find((frame) => this.isMissileFrameReady(frame));
       if (!fallbackFrame) continue;
+      // The wall cels are additive art on a black backdrop, like the spell's.
       const sourceWidth = fallbackFrame instanceof HTMLImageElement ? fallbackFrame.naturalWidth : fallbackFrame.width;
       const sourceHeight = fallbackFrame instanceof HTMLImageElement ? fallbackFrame.naturalHeight : fallbackFrame.height;
       if (!sourceWidth || !sourceHeight) continue;
@@ -37449,6 +37453,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
       const animationFrame = Math.floor(wall.time * 1000 / frameDuration);
       ctx.save();
       ctx.globalAlpha = fade;
+      ctx.globalCompositeOperation = "lighter";
       for (let column = 0; column < columnCount; column += 1) {
         const t = (column + 0.5) / columnCount;
         const baseX = left.x + (right.x - left.x) * t;
