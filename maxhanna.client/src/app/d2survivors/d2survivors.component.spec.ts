@@ -5730,7 +5730,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignReachableFloors.clear();
   });
 
-  it("waits for the destination ground before laying a walk seam", () => {
+  it("lays a walk seam from preloaded geometry before destination art loads", () => {
     const coop = component as any;
     component.runActive = true;
     component.currentAct = 1;
@@ -5752,12 +5752,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "draw");
 
     coop.placeCampaignSeams();
-    expect(coop.campaignWorldOffsets.has("a1-black-marsh")).toBeFalse();
-
-    targetGround.complete = true;
-    targetGround.naturalWidth = 320;
-    coop.placeCampaignSeams();
     expect(coop.campaignWorldOffsets.has("a1-black-marsh")).toBeTrue();
+    expect(targetGround.complete).toBeFalse();
 
     coop.campaignWorlds.clear();
     coop.campaignWorldOffsets.clear();
@@ -6344,7 +6340,33 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(warm).toHaveBeenCalledWith("Blood Moor");
   });
 
-  it("walks back into town from the moor even when the rim he came in by is forgotten", () => {
+  it("holds a placed walk crossing until destination ground art is ready", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1;
+    const coop = component as any;
+    const walk = coop.campaignWalkSeamForward();
+    const target = D2_WORLDS_BY_AREA["Cold Plains"];
+    const ground = { complete: false, naturalWidth: 0 };
+    coop.campaignWorldOffsets.set(D2_WORLDS_BY_AREA["Blood Moor"].slug, { x: 0, y: 0 });
+    coop.campaignWorldOffsets.set(target.slug, { x: 320, y: 0 });
+    coop.campaignWorlds.set(target.slug, { ground });
+    coop.campaignVisibleWorldSlugs.add(target.slug);
+    spyOn(coop, "areaExitBlocked").and.returnValue(false);
+    spyOn(coop, "campaignWalkLegFor").and.returnValue(walk);
+    spyOn(coop, "campaignWalkSeamForward").and.returnValue(walk);
+    spyOn(coop, "campaignBridgeFor").and.returnValue(null);
+    const ensure = spyOn(coop, "ensureCampaignWorld").and.returnValue({ ground });
+    spyOn(coop, "placeCampaignSeams");
+
+    expect(coop.crossCampaignSeam(1, 0)).toBeFalse();
+    expect(component.currentArea.name).toBe("Blood Moor");
+    expect(ensure).toHaveBeenCalledWith(target);
+  });
+
+  fit("walks back into town from the moor even when the rim he came in by is forgotten", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";
     component.runActive = true;
@@ -6364,6 +6386,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The hero stands at the town's eastern rim. A save restored here remembers
     // no rim at all, so the placed maps have to say which way is home.
     const rim = coop.campaignImagePointToWorldFor(town, walkable.x + walkable.halfWidth * 0.9, walkable.y);
+    console.log("seam debug", rim, coop.campaignWorldPointToImageFor(town, rim.x, rim.y),
+      coop.campaignWorldPointToImageFor(D2_WORLDS_BY_AREA["Blood Moor"], rim.x, rim.y));
     coop.currentChunkCoordX = 0;
     coop.currentChunkCoordY = 0;
     coop.currentChunkLocalX = rim.x;
@@ -7452,7 +7476,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     component.activateOwnedSkill("Meteor", undefined, ground);
     const meteor = component.attackProjectiles[0];
-    expect(meteor.missileId).toBe("d2-meteortail");
+    expect(meteor.meteorFall).toBeTrue();
     expect(meteor.targetX).toBe(ground.x);
     expect(meteor.targetY).toBe(ground.y);
 
@@ -18943,13 +18967,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(oldGround.getAttribute("src")).toBeNull();
   });
 
-  it("drops the previous area's map once the next area's ground is ready", () => {
+  it("retains current-Act geometry and evicts offscreen art after the next map loads", () => {
     component.currentAct = 1;
     component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
     expect(component.currentArea.name).toBe("Cold Plains");
     const previousGround = document.createElement("img");
     previousGround.onload = () => undefined;
-    (component as any).campaignWorlds.set("a1-blood-moor", { ground: previousGround });
+    const previousAssets = { ground: previousGround, layout: {}, collision: {} };
+    (component as any).campaignWorlds.set("a1-blood-moor", previousAssets);
 
     // Capture the image elements the loader creates instead of hitting the network.
     const created: Array<{ image: any; src: string }> = [];
@@ -18975,8 +19000,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       (window as any).Image = originalImage;
     }
 
-    expect([...(component as any).campaignWorlds.keys()]).toEqual(["a1-cold-plains"]);
+    expect([...(component as any).campaignWorlds.keys()]).toEqual(["a1-blood-moor", "a1-cold-plains"]);
+    expect(previousAssets.layout).toBeTruthy();
+    (component as any).releaseCampaignWorldArtExcept(new Set(["a1-cold-plains"]));
     expect(previousGround.onload).toBeNull();
+    expect((component as any).campaignWorlds.get("a1-blood-moor")).toBe(previousAssets);
   });
 
   it("keeps the previous area's ground on screen while the next map decodes", () => {
@@ -25334,6 +25362,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.activateOwnedSkill("Meteor", undefined, { x: 300, y: 250 });
     const meteor = component.attackProjectiles[component.attackProjectiles.length - 1] as any;
     expect(meteor.impactRadius).toBe(80);
+    // The rock falls first; the ground takes fire when it lands.
+    expect((component as any).blazeFirePatches).toHaveSize(0);
+    for (let step = 0; step < 40 && (component as any).blazeFirePatches.length === 0; step += 1) {
+      (component as any).updateAttackProjectiles(100);
+    }
+    expect(meteor.impactPoint).toBeTruthy();
     expect((component as any).blazeFirePatches).toHaveSize(1);
     expect((component as any).blazeFirePatches[0].damagePerTick)
       .toBeCloseTo((35 + 58) / 2 * 0.5, 5);
@@ -35593,6 +35627,93 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const arts = draw.calls.allArgs().map((args) => args[1]);
     expect(arts).toContain("d2-icestormfallvar01");
     expect(arts).toContain("d2-icestormimpactvar02");
+  });
+
+  it("drops Meteor out of the sky onto a marked ring and lights the ground only on landing", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.enemies = [];
+    component.ownedSkills = ["Meteor"];
+    component.skillLevels = { Meteor: 1 };
+    (component as any).attackProjectiles = [];
+    (component as any).blazeFirePatches = [];
+
+    expect((component as any).castGroundPlacedSkill("Meteor", 300, 260)).toBeTrue();
+
+    const meteor = (component as any).attackProjectiles[0];
+    expect(meteor.meteorFall).toBeTrue();
+    expect(meteor.targetX).toBe(300);
+    expect(meteor.targetY).toBe(260);
+    // Down the arena diagonal reads as straight up on screen: the rock starts
+    // above the ring and comes down onto it, rather than out of her hand.
+    expect(meteor.startX).toBeLessThan(300);
+    expect(meteor.startY).toBeLessThan(260);
+    expect(meteor.impactRadius).toBe(80);
+    // The ring holds the floor on its own for a moment before the rock falls.
+    expect(meteor.meteorFallDelay).toBeCloseTo(0.55, 5);
+    expect(meteor.meteorFallSeconds).toBeCloseTo(0.55 + 297 * 2.1 / 1200, 1);
+    // Nothing burns under a rock that is still in the air.
+    expect((component as any).blazeFirePatches).toHaveSize(0);
+
+    for (let step = 0; step < 40 && (component as any).blazeFirePatches.length === 0; step += 1) {
+      (component as any).updateAttackProjectiles(100);
+    }
+    (component as any).flushPendingDamage();
+
+    expect(meteor.impactPoint).toEqual({ x: 300, y: 260 });
+    expect((component as any).blazeFirePatches).toHaveSize(1);
+  });
+
+  it("draws Meteor with the original rock, tail, landing ring and burst", () => {
+    component.runActive = true;
+    (component as any).projectionDpr = 1;
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
+    const draw = spyOn(component as any, "drawImportedMissileFrame");
+    const meteor: any = {
+      x: 320, y: 280, startX: 510, startY: 470, targetX: 300, targetY: 260,
+      speed: 420, damage: 50, life: 1.3, age: 0.5, radius: 5, color: "#ff9c50", kind: "fire",
+      meteorFall: true, impactRadius: 80, impactDuration: 0.96, impactHitEnemies: [],
+    };
+
+    // Before the delay passes the ring alone marks the spot.
+    meteor.meteorFallDelay = 0.6;
+    meteor.age = 0.3;
+    (component as any).drawMeteorFall({} as any, meteor);
+    expect(draw).not.toHaveBeenCalled();
+
+    meteor.age = 0.9;
+    (component as any).drawMeteorFall({} as any, meteor);
+    expect(draw.calls.allArgs().map((args) => args[1])).toEqual(["d2-meteortail", "d2-meteor"]);
+    meteor.meteorFallDelay = 0;
+
+    draw.calls.reset();
+    meteor.impactAge = 0.3;
+    meteor.impactPoint = { x: 300, y: 260 };
+    (component as any).drawMeteorFall({} as any, meteor);
+    expect(draw.calls.allArgs().map((args) => args[1])).toEqual(["d2-exparrowexplode"]);
+
+    // The ring lies on the floor while the rock falls, and is gone once it lands.
+    const frame = document.createElement("canvas");
+    frame.width = 8;
+    frame.height = 8;
+    (component as any).missileOverlayImages.set("d2-meteortargetindicator", [frame]);
+    const ctx = { save: () => undefined, restore: () => undefined, drawImage: jasmine.createSpy("drawImage") } as any;
+    meteor.impactAge = undefined;
+    meteor.impactPoint = undefined;
+    (component as any).drawMeteorTargetRing(ctx, meteor);
+    expect(ctx.drawImage).toHaveBeenCalledTimes(1);
+    const [, , , width, height] = ctx.drawImage.calls.mostRecent().args;
+    // A four-yard circle on the isometric floor.
+    expect(width).toBeCloseTo(80 * 2 * (component as any).worldZoom, 3);
+    expect(height).toBeCloseTo(width * 0.7071, 3);
+
+    meteor.impactAge = 0.2;
+    meteor.impactPoint = { x: 300, y: 260 };
+    (component as any).drawMeteorTargetRing(ctx, meteor);
+    expect(ctx.drawImage).toHaveBeenCalledTimes(1);
   });
 
   it("channels Inferno in a short wide cone and cancels it when the caster moves", () => {

@@ -847,6 +847,31 @@ const METEOR_DPS_BY_RANK: [number, number][] = [
 ];
 const METEOR_RADIUS_YARDS = 4;
 const METEOR_BURN_SECONDS = 3;
+/**
+ * Meteor's four original pieces from `global/missiles`: the rock, its fire tail,
+ * the ring that marks the landing zone and the burst the rock lands in.
+ */
+const METEOR_ART = {
+  rock: "d2-meteor",
+  tail: "d2-meteortail",
+  ring: "d2-meteortargetindicator",
+  impact: "d2-exparrowexplode",
+} as const;
+const METEOR_ART_IDS = new Set<string>(Object.values(METEOR_ART));
+/**
+ * How far back down the arena diagonal the rock starts. The isometric projection
+ * turns that world offset into a straight drop down the screen, so the meteor
+ * falls from the sky onto the ring instead of flying out of the sorceress' hand.
+ * The offset is subtracted from the target: the far corner of the diagonal reads
+ * as higher on screen, which is where a falling rock comes from.
+ */
+const METEOR_FALL_OFFSET = 210;
+/** The ring alone marks the floor for this long before the rock is loosed. */
+const METEOR_FALL_DELAY = 0.55;
+const METEOR_FALL_SPEED = 1200;
+/** Sizes at world scale: the rock, and the tail that burns above it. */
+const METEOR_ROCK_SIZE = 18;
+const METEOR_TAIL_SIZE = 74;
 const HYDRA_DAMAGE_BY_RANK: [number, number][] = [
   [14, 19], [20, 27], [26, 34], [32, 41], [38, 48], [43, 55], [49, 62],
   [55, 68], [63, 77], [71, 86], [79, 95], [87, 104], [95, 113], [103, 122],
@@ -4644,6 +4669,8 @@ water?: Uint8Array;
     direction: { x: number; y: number };
   }>();
   private readonly campaignWorldLoads = new Set<string>();
+  private readonly campaignWorldArtLoads = new Set<string>();
+  private readonly campaignVisibleWorldSlugs = new Set<string>();
   private readonly campaignDoorShares = new Map<string, number>();
   /** Departed maps stay part of the shared field until the hero is far from their seam. */
   private readonly campaignRecentDepartures = new Map<string, { x: number; y: number }>();
@@ -5704,6 +5731,8 @@ private pendingSeamEntry: { x: number; y: number } | null = null;
   private campaignPrebakeSlugs = new Set<string>();
   /** The area whose walk chain is baked around the hero. */
   private campaignPrebakeArea = "";
+  private campaignPrebakeAct = 0;
+  private campaignActPlacementsReady = false;
   /** The last post handed to the warband standing past a town's gate. */
   private seamGuardStep = 0;
   private heroVoiceAudio: HTMLAudioElement | null = null;
@@ -7778,6 +7807,35 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const ramped = this.campaignSeamLegNearRamp();
     if (ramped) return ramped;
     const hero = this.playerWorldPosition();
+    const edgeGap = (link: CampaignAreaLink | undefined): number | null => {
+      const entry = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+      const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
+      const image = entry && this.campaignWorldOffsets.has(entry.slug)
+        ? this.campaignWorldPointToImageFor(entry, hero.x, hero.y)
+        : null;
+      if (!walkable || !image) return null;
+      const gapX = walkable.halfWidth - Math.abs(image.x - walkable.x);
+      const gapY = walkable.halfHeight - Math.abs(image.y - walkable.y);
+      return gapX < 0 || gapY < 0 ? null : Math.min(gapX, gapY);
+    };
+    const forwardEdgeGap = edgeGap(forward);
+    const backEdgeGap = edgeGap(backward);
+    if (forwardEdgeGap !== null && backEdgeGap === null) return forward;
+    if (backEdgeGap !== null && forwardEdgeGap === null) return backward;
+    const nearRim = (gap: number | null, link: CampaignAreaLink | undefined): boolean => {
+      const walkable = link
+        ? this.campaignWorlds.get(D2_WORLDS_BY_AREA[link.to]?.slug)?.layout?.walkable
+        : undefined;
+      return gap !== null && !!walkable && gap < Math.min(walkable.halfWidth, walkable.halfHeight) * 0.35;
+    };
+    const forwardNearRim = nearRim(forwardEdgeGap, forward);
+    const backNearRim = nearRim(backEdgeGap, backward);
+    const forwardGap = forwardEdgeGap ?? Infinity;
+    const backGap = backEdgeGap ?? Infinity;
+    if (forwardNearRim !== backNearRim) return forwardNearRim ? forward : backward;
+    if (forwardNearRim && backNearRim && Math.abs(forwardGap - backGap) > 64) {
+      return forwardGap < backGap ? forward : backward;
+    }
     const bearing = (link: CampaignAreaLink | undefined): number | null => {
       const entry = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
       const placed = entry ? this.campaignWorldOffsets.get(entry.slug) : undefined;
@@ -8215,7 +8273,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
    * area's bridge: both maps share ground, so the bridge and the moor past it
    * are already painted there to walk out onto. No load in between.
    */
-  private placeCampaignSeams(): void {
+  private placeCampaignSeams(draw = true): void {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
     const current = this.currentWorldEntry();
     const link = this.campaignWalkSeamForward();
@@ -8224,10 +8282,6 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     if (this.campaignWorldOffsets.has(target.slug)) return;
     const assets = this.campaignWorlds.get(target.slug);
     if (!assets || !assets.layout?.walkable) {
-      this.ensureCampaignWorld(target);
-      return;
-    }
-    if (!assets.ground.complete || !assets.ground.naturalWidth) {
       this.ensureCampaignWorld(target);
       return;
     }
@@ -8347,7 +8401,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     // map's timber and in through the next one's onto open ground.
     this.campaignCutSeamGate(current, exitImage);
     this.campaignCutSeamGate(target, entryImage);
-    this.draw();
+    if (draw) this.draw();
   }
   /**
    * The open run across one placed walk seam, on both maps' own pixels: from
@@ -8529,47 +8583,96 @@ private currentWorldEntry(): D2WorldEntry | undefined {
    */
   private prebakeCampaignWalkChain(): void {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
-    if (this.campaignPrebakeArea === (this.currentArea?.name ?? "") && this.campaignPrebakeSlugs.size) return;
-    this.campaignPrebakeArea = this.currentArea?.name ?? "";
-    const slugs = new Set<string>();
-    const current = this.currentWorldEntry();
-    if (current) slugs.add(current.slug);
-    const seen = new Set<string>([this.campaignPrebakeArea]);
-    // A window either side of the hero: enough that a seam is always painted
-    // before he reaches it, and small enough that the decoded maps stay in the
-    // image cache instead of being dropped and decoded again each frame.
-    const cap = CAMPAIGN_WALK_PREBAKE_MAPS;
-    let frontier = [this.campaignPrebakeArea];
-    while (frontier.length && seen.size < cap) {
-      const next: string[] = [];
-      for (const name of frontier) {
-        const forward = campaignMainNext(name);
-        const back = campaignWalkBack(name);
-        for (const link of [forward, back]) {
-          if (!link || link.method !== "walk" || seen.has(link.to)) continue;
-          seen.add(link.to);
-          next.push(link.to);
+    const areaName = this.currentArea?.name ?? "";
+    if (this.campaignPrebakeAct !== this.currentAct) {
+      this.campaignPrebakeAct = this.currentAct;
+      this.campaignPrebakeArea = "";
+      this.campaignActPlacementsReady = false;
+    }
+    const areas = this.currentActDetails.areas ?? [];
+    const entries = areas
+      .map((area) => D2_WORLDS_BY_AREA[area.name])
+      .filter((entry): entry is D2WorldEntry => !!entry);
+    this.campaignPrebakeSlugs = new Set(entries.map((entry) => entry.slug));
+    if (this.campaignPrebakeArea !== areaName) {
+      this.campaignPrebakeArea = areaName;
+      this.campaignActPlacementsReady = false;
+      for (const slug of [...this.campaignWorldOffsets.keys()]) {
+        if (!this.campaignPrebakeSlugs.has(slug) && !this.campaignRecentDepartures.has(slug)) {
+          this.campaignWorldOffsets.delete(slug);
         }
       }
-      frontier = next;
+      this.releaseCampaignWorldsExcept(this.wantedWorldSlugs());
+      for (const entry of entries) this.ensureCampaignWorld(entry, false);
     }
-    const entries: D2WorldEntry[] = [];
-    for (const name of seen) {
-      const entry = D2_WORLDS_BY_AREA[name];
-      if (!entry) continue;
-      slugs.add(entry.slug);
-      entries.push(entry);
+    this.tryPlaceCampaignWalkChain();
+  }
+  private tryPlaceCampaignWalkChain(): void {
+    if (this.campaignActPlacementsReady || !this.campaignPrebakeSlugs.size) return;
+    const areas = this.currentActDetails.areas ?? [];
+    const currentName = this.currentArea.name;
+    const chain = [currentName];
+    const seen = new Set(chain);
+    let cursor = currentName;
+    while (true) {
+      const back = campaignWalkBack(cursor);
+      if (!back || back.method !== "walk" || seen.has(back.to)
+        || !D2_WORLDS_BY_AREA[back.to]) break;
+      chain.unshift(back.to);
+      seen.add(back.to);
+      cursor = back.to;
     }
-    // The placed set follows the same window: a seam laid long ago is not kept
-    // painted off-screen for the rest of the act.
-    for (const slug of [...this.campaignWorldOffsets.keys()]) {
-      if (!slugs.has(slug) && !this.campaignRecentDepartures.has(slug)) {
-        this.campaignWorldOffsets.delete(slug);
+    cursor = currentName;
+    while (true) {
+      const forward = campaignMainNext(cursor);
+      if (!forward || forward.method !== "walk" || seen.has(forward.to)
+        || !D2_WORLDS_BY_AREA[forward.to]) break;
+      chain.push(forward.to);
+      seen.add(forward.to);
+      cursor = forward.to;
+    }
+    const chainEntries = chain.map((name) => D2_WORLDS_BY_AREA[name]);
+    if (chainEntries.some((entry) => {
+      const assets = this.campaignWorlds.get(entry.slug);
+      return !assets?.layout || !assets.collision;
+    })) return;
+
+    const currentEntry = D2_WORLDS_BY_AREA[currentName];
+    const currentOffset = currentEntry ? this.campaignWorldOffsets.get(currentEntry.slug) : undefined;
+    const anchor = currentOffset ?? { x: 0, y: 0 };
+    const originalAreaIndex = this.currentAreaIndex;
+    try {
+      const rootIndex = areas.findIndex((area) => area.name === chain[0]);
+      if (rootIndex < 0) return;
+      const rootEntry = D2_WORLDS_BY_AREA[chain[0]];
+      if (rootEntry && !this.campaignWorldOffsets.has(rootEntry.slug)) {
+        this.campaignWorldOffsets.set(rootEntry.slug, { x: 0, y: 0 });
+      }
+      for (const name of chain) {
+        const index = areas.findIndex((area) => area.name === name);
+        if (index < 0) continue;
+        this.currentAreaIndex = index;
+        this.placeCampaignSeams(false);
+      }
+    } finally {
+      this.currentAreaIndex = originalAreaIndex;
+    }
+    if (currentEntry) {
+      const placed = this.campaignWorldOffsets.get(currentEntry.slug) ?? { x: 0, y: 0 };
+      const shiftX = anchor.x - placed.x;
+      const shiftY = anchor.y - placed.y;
+      for (const entry of chainEntries) {
+        const offset = this.campaignWorldOffsets.get(entry.slug);
+        if (offset) {
+          this.campaignWorldOffsets.set(entry.slug, {
+            x: offset.x + shiftX,
+            y: offset.y + shiftY,
+          });
+        }
       }
     }
-    this.campaignPrebakeSlugs = slugs;
-    this.releaseCampaignWorldsExcept(this.wantedWorldSlugs());
-    for (const entry of entries) this.ensureCampaignWorld(entry);
+    this.campaignActPlacementsReady = true;
+    this.draw();
   }
   /** Retire departed ground only after the hero is far away and it is well off-screen. */
   private pruneCampaignRecentDepartures(): void {
@@ -8628,57 +8731,36 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const target = D2_WORLDS_BY_AREA[areaName];
     if (target) this.ensureCampaignWorld(target);
   }
-private ensureCampaignWorld(entry: D2WorldEntry): CampaignWorldAssets | undefined {
-    const cached = this.campaignWorlds.get(entry.slug);
-    if (cached) return cached;
-    if (this.campaignWorldLoads.has(entry.slug)) return undefined;
+private ensureCampaignWorld(entry: D2WorldEntry, loadArt = true): CampaignWorldAssets {
+    let assets = this.campaignWorlds.get(entry.slug);
+    if (!assets) {
+      assets = { ground: new Image() };
+      this.campaignWorlds.set(entry.slug, assets);
+    }
+    this.ensureCampaignWorldGeometry(entry, assets);
+    if (loadArt) this.ensureCampaignWorldArt(entry, assets);
+    return assets;
+  }
+private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAssets): void {
+    if ((assets.layout && assets.collision) || this.campaignWorldLoads.has(entry.slug)) return;
     this.campaignWorldLoads.add(entry.slug);
-    const assets: CampaignWorldAssets = { ground: new Image() };
     const isCurrent = (): boolean => this.currentWorldEntry()?.slug === entry.slug;
     const isWanted = (): boolean => isCurrent()
-        || this.pendingWorldEntry()?.slug === entry.slug
-        || this.campaignSeamNeighbourSlugs().includes(entry.slug)
-        || this.campaignWorldOffsets.has(entry.slug);
-    const redraw = (): void => {
-      if (this.activeTab === "run" && this.currentArea.name === entry.area) {
-        this.draw();
-        this.renderCharacter();
-        this.drawSkillVisualEffects();
-      }
-    };
-    assets.ground.onload = () => {
+      || this.campaignPrebakeSlugs.has(entry.slug)
+      || this.pendingWorldEntry()?.slug === entry.slug
+      || this.campaignWorldOffsets.has(entry.slug);
+    const finish = (): void => {
+      if (!assets.layout || !assets.collision) return;
       this.campaignWorldLoads.delete(entry.slug);
-      if (!isWanted()) {
-        this.disposeCampaignWorldAssets(assets);
-        return;
-      }
-      this.campaignWorlds.set(entry.slug, assets);
+      if (this.campaignPrebakeSlugs.has(entry.slug)) this.tryPlaceCampaignWalkChain();
       if (isCurrent()) {
-        this.releaseCampaignWorldsExcept(this.wantedWorldSlugs());
         this.settlePlayerOnCampaignWorld();
+        this.ensurePlayerInsideCampaignWorld();
       } else {
         this.placeCampaignSeams();
       }
-      redraw();
+      if (this.activeTab === "run") this.draw();
     };
-    assets.ground.onerror = () => {
-      this.campaignWorldLoads.delete(entry.slug);
-      this.campaignWorldFailures.add(entry.slug);
-      this.releaseCampaignWorldsExcept(this.wantedWorldSlugs());
-      console.warn(`Could not load ${entry.area} DS1 ground: ${entry.ground}`);
-    };
-    const walls = new Image();
-    walls.onload = () => {
-      if (!isWanted()) {
-        this.releaseWorldImage(walls);
-        return;
-      }
-      assets.walls = walls;
-      if (isCurrent()) redraw();
-      else this.placeCampaignSeams();
-    };
-    walls.onerror = () => console.warn(`Could not load ${entry.area} DS1 walls: ${entry.walls}`);
-    walls.src = entry.walls;
     fetch(entry.layout)
       .then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -8688,15 +8770,10 @@ private ensureCampaignWorld(entry: D2WorldEntry): CampaignWorldAssets | undefine
         if (!Array.isArray(layout?.instances)) throw new Error("missing wall instances");
         if (!isWanted()) return;
         assets.layout = layout;
-        if (!isCurrent()) {
-          this.placeCampaignSeams();
-          redraw();
-          return;
-        }
-        this.settlePlayerOnCampaignWorld();
-        redraw();
+        finish();
       })
       .catch((error) => {
+        this.campaignWorldLoads.delete(entry.slug);
         this.campaignWorldFailures.add(entry.slug);
         console.warn(`Could not load ${entry.area} DS1 wall placements: ${error}`);
       });
@@ -8704,13 +8781,20 @@ private ensureCampaignWorld(entry: D2WorldEntry): CampaignWorldAssets | undefine
     collision.onload = () => {
       if (!isWanted()) {
         this.releaseWorldImage(collision);
+        this.campaignWorldLoads.delete(entry.slug);
         return;
       }
       const canvas = document.createElement("canvas");
       canvas.width = collision.naturalWidth;
       canvas.height = collision.naturalHeight;
       const context = canvas.getContext("2d", { willReadFrequently: true });
-      if (!context) return;
+      if (!context) {
+        this.campaignWorldLoads.delete(entry.slug);
+        this.campaignWorldFailures.add(entry.slug);
+        console.warn(`Could not decode ${entry.area} DS1 collision: canvas context unavailable`);
+        this.releaseWorldImage(collision);
+        return;
+      }
       context.drawImage(collision, 0, 0);
       const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
       const blocked = new Uint8Array(canvas.width * canvas.height);
@@ -8718,19 +8802,64 @@ private ensureCampaignWorld(entry: D2WorldEntry): CampaignWorldAssets | undefine
         blocked[index] = pixels[index * 4] > 127 ? 1 : 0;
       }
       assets.collision = { width: canvas.width, height: canvas.height, blocked };
-      if (isCurrent()) {
-        this.settlePlayerOnCampaignWorld();
-        this.ensurePlayerInsideCampaignWorld();
-        redraw();
-      }
+      this.releaseWorldImage(collision);
+      finish();
     };
     collision.onerror = () => {
+      this.campaignWorldLoads.delete(entry.slug);
       this.campaignWorldFailures.add(entry.slug);
       console.warn(`Could not load ${entry.area} DS1 collision: ${entry.collision}`);
     };
     collision.src = entry.collision;
-    assets.ground.src = entry.ground;
-    return undefined;
+  }
+private ensureCampaignWorldArt(entry: D2WorldEntry, assets: CampaignWorldAssets): void {
+    if (this.campaignWorldFailures.has(entry.slug)
+      || (assets.ground.complete && assets.ground.naturalWidth > 0)
+      || this.campaignWorldArtLoads.has(entry.slug)) return;
+    this.campaignWorldArtLoads.add(entry.slug);
+    const isCurrent = (): boolean => this.currentWorldEntry()?.slug === entry.slug;
+    const isWanted = (): boolean => isCurrent()
+      || this.pendingWorldEntry()?.slug === entry.slug
+      || this.campaignSeamNeighbourSlugs().includes(entry.slug)
+      || this.campaignVisibleWorldSlugs.has(entry.slug);
+    const redraw = (): void => {
+      if (this.activeTab === "run" && isWanted()) {
+        this.draw();
+        this.renderCharacter();
+        this.drawSkillVisualEffects();
+      }
+    };
+    const ground = new Image();
+    assets.ground = ground;
+    ground.onload = () => {
+      this.campaignWorldArtLoads.delete(entry.slug);
+      if (!isWanted()) {
+        this.releaseWorldImage(ground);
+        assets.ground = new Image();
+        return;
+      }
+      if (isCurrent()) this.settlePlayerOnCampaignWorld();
+      redraw();
+    };
+    ground.onerror = () => {
+      this.campaignWorldArtLoads.delete(entry.slug);
+      this.campaignWorldFailures.add(entry.slug);
+      console.warn(`Could not load ${entry.area} DS1 ground: ${entry.ground}`);
+    };
+    const walls = new Image();
+    walls.onload = () => {
+      if (!isWanted()) {
+        this.releaseWorldImage(walls);
+        return;
+      }
+      assets.walls = walls;
+      redraw();
+    };
+    walls.onerror = () => {
+      console.warn(`Could not load ${entry.area} DS1 walls: ${entry.walls}`);
+    };
+    walls.src = entry.walls;
+    ground.src = entry.ground;
   }
 private switchCampaignWorld(centreOnLoad = true): void {
     this.pendingCampaignAreaIndex = null;
@@ -9308,6 +9437,16 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
       }
       return this.transitionCampaignArea(target, { x: stepX, y: stepY }, false);
     }
+    if (targetEntry) {
+      const ground = this.campaignWorlds.get(targetEntry.slug)?.ground;
+      if ((!ground?.complete || !ground.naturalWidth)
+        && (this.campaignVisibleWorldSlugs.has(targetEntry.slug)
+          || this.campaignWorldArtLoads.has(targetEntry.slug))
+        && !this.campaignWorldFailures.has(targetEntry.slug)) {
+        this.ensureCampaignWorld(targetEntry);
+        return false;
+      }
+    }
     // Placed ground is shared ground: both maps are drawn together, so the hero
     // keeps the exact point he stands on and the warband already in sight.
     return this.transitionCampaignArea(target, { x: stepX, y: stepY }, true);
@@ -9435,11 +9574,56 @@ private releaseCampaignWorldsExcept(slug?: string | readonly string[]): void {
     for (const [key, assets] of [...this.campaignWorlds]) {
       if (keep.has(key)) continue;
       this.campaignWorlds.delete(key);
-      // A map whose load was dropped must be fetchable again later.
       this.campaignWorldLoads.delete(key);
+    this.campaignWorldArtLoads.delete(key);
       this.disposeCampaignWorldAssets(assets);
     }
   }
+private releaseCampaignWorldArtExcept(slugs: ReadonlySet<string>): void {
+  for (const [slug, assets] of this.campaignWorlds) {
+    if (slugs.has(slug)) continue;
+    this.releaseWorldImage(assets.ground);
+    assets.ground = new Image();
+    if (assets.walls) {
+      this.releaseWorldImage(assets.walls);
+      assets.walls = undefined;
+    }
+    assets.groundCanvas = undefined;
+    assets.groundOverlayCanvas = undefined;
+    this.campaignWorldArtLoads.delete(slug);
+  }
+}
+private syncCampaignWorldArtForView(canvas: HTMLCanvasElement, tileWidth: number): void {
+  const keep = new Set<string>();
+  const current = this.currentWorldEntry();
+  if (current) keep.add(current.slug);
+  for (const slug of this.campaignSeamNeighbourSlugs()) keep.add(slug);
+  const marginX = canvas.width;
+  const marginY = canvas.height;
+  for (const area of this.currentActDetails.areas ?? []) {
+    const entry = D2_WORLDS_BY_AREA[area.name];
+    if (!entry || !this.campaignWorldOffsets.has(entry.slug)) continue;
+    const geometry = this.campaignWorldGeometry(
+      this.campaignWorldTileWidth(area, tileWidth),
+      entry.imageWidth,
+      entry.imageHeight,
+      entry.slug,
+    );
+    if (geometry.left + geometry.width < -marginX
+      || geometry.top + geometry.height < -marginY
+      || geometry.left > canvas.width + marginX
+      || geometry.top > canvas.height + marginY) continue;
+    keep.add(entry.slug);
+  }
+  this.campaignVisibleWorldSlugs.clear();
+  for (const slug of keep) this.campaignVisibleWorldSlugs.add(slug);
+  for (const area of this.currentActDetails.areas ?? []) {
+    const entry = D2_WORLDS_BY_AREA[area.name];
+    const assets = entry ? this.campaignWorlds.get(entry.slug) : undefined;
+    if (entry && assets && keep.has(entry.slug)) this.ensureCampaignWorldArt(entry, assets);
+  }
+  this.releaseCampaignWorldArtExcept(keep);
+}
 private disposeCampaignWorldAssets(assets: CampaignWorldAssets): void {
     assets.groundCanvas = undefined;
   assets.groundOverlayCanvas = undefined;
@@ -9603,6 +9787,7 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     clipToFloor = false,
     transparentBackground = false,
   ): void {
+    if (!(image instanceof HTMLImageElement)) return;
     const geometry = this.campaignWorldGeometry(
       tileWidth,
       image.naturalWidth,
@@ -22570,6 +22755,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     void this.flushServerSave(true);
   }
   ngAfterViewInit(): void {
+    (window as any).__d2 = this; // TEMP debug hook
     // Only what the loading cel needs: this area's enemy sheets, the act's map
     // art, and the menu. Summon, missile, aura and combat-effect art waits for
     // the gate (startDeferredEffectArtLoads) so the hero model and the maps are
@@ -22952,6 +23138,10 @@ private actArtReady(act: number): boolean {
   }
   private loadMissileOverlays(): void {
     const missileIds = new Set([
+      // Meteor's four strips come first: a sorceress can cast it within seconds
+      // of starting, and its ring and tail are dozens of cels long, so they must
+      // not queue behind the rest of the game's missile art.
+      ...Object.values(METEOR_ART),
       ...ENEMY_MISSILE_OVERLAY_IDS,
       ...TRAP_OVERLAY_IDS,
       ...ARCTIC_BLAST_MISSILE_IDS,
@@ -22996,7 +23186,9 @@ private actArtReady(act: number): boolean {
           };
           image.src = source;
         });
-        (frameIndex === 0 || id === "d2-poisonnova" ? firstFrames : remainingFrames).push(load);
+        (frameIndex === 0 || id === "d2-poisonnova" || METEOR_ART_IDS.has(id)
+          ? firstFrames
+          : remainingFrames).push(load);
         images.push(image);
       }
     }
@@ -23037,7 +23229,10 @@ private async runAssetTasks(tasks: Array<() => Promise<void>>, limit = 6): Promi
     };
     // Twister's smoke is authored dark blue-grey, which the matte key would read
     // as backdrop and eat, leaving a hollow outline: keep its own transparency.
-    const keepAuthoredAlpha = id === BOULDER_MISSILE_ID || id === "d2-twister";
+    // Meteor's landing ring is the same dark blue, and keying it left only a
+    // handful of its pixels, so the ring keeps the alpha the artists gave it.
+    const keepAuthoredAlpha = id === BOULDER_MISSILE_ID || id === "d2-twister"
+      || id === METEOR_ART.ring;
     const queue = new Int32Array(width * height);
     const visited = new Uint8Array(width * height);
     let read = 0;
@@ -26317,6 +26512,14 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
     for (let projectileIndex = 0; projectileIndex < existingProjectileCount; projectileIndex += 1) {
       const projectile = this.attackProjectiles[projectileIndex];
       if (projectile.missileId === "d2-bonespear") this.spawnBoneSpearTrailPuff(projectile, seconds);
+      // Meteor holds its rock back: the ring marks the floor for a moment and
+      // only then does the stone fall, so the timer runs without moving it.
+      if (projectile.meteorFall && projectile.impactAge === undefined
+        && projectile.age < (projectile.meteorFallDelay ?? 0)) {
+        projectile.life -= seconds;
+        projectile.age += seconds;
+        continue;
+      }
       if (projectile.cosmeticTrail) {
         projectile.life -= seconds;
         projectile.age += seconds;
@@ -26422,6 +26625,16 @@ private jumpChainLightning(projectile: AttackProjectile, from: Enemy): boolean {
                 projectile.immolationFire.seconds, 62,
                 projectile.immolationFire.damagePerSecond * BLAZE_FIRE_TICK_INTERVAL,
                 BLAZE_FIRE_TICK_INTERVAL,
+              );
+            }
+            // Meteor's ground fire belongs to the landing, so it waits with the
+            // rock instead of burning under a blast that is still in the air.
+            if (projectile.meteorGroundFire && !projectile.meteorFireSpawned) {
+              projectile.meteorFireSpawned = true;
+              const fire = projectile.meteorGroundFire;
+              this.addGroundFirePatch(
+                projectile.impactPoint.x, projectile.impactPoint.y,
+                fire.seconds, fire.radius, fire.damagePerTick, fire.tickInterval,
               );
             }
             const hitEnemies = projectile.impactHitEnemies ?? (projectile.impactHitEnemies = []);
@@ -27538,6 +27751,10 @@ private releaseBonePrison(cage: AttackProjectile): void {
   }
   private drawAttackProjectile(ctx: CanvasRenderingContext2D, projectile: AttackProjectile): void {
     if (projectile.wakeOfFireTrap || projectile.boneWall || projectile.bonePrison || projectile.kind === "melee" || (projectile.impactTrap && projectile.impactAge !== undefined)) return;
+    if (projectile.meteorFall) {
+      this.drawMeteorFall(ctx, projectile);
+      return;
+    }
     const renderPoint = projectile.blessedHammer
       ? this.blessedHammerOrbitPoint(projectile)
       : projectile.impactPoint ?? { x: projectile.x, y: projectile.y };
@@ -27649,6 +27866,64 @@ private releaseBonePrison(cage: AttackProjectile): void {
       ctx.restore();
       return;
     }
+  }
+  /**
+   * The sorceress' Meteor as Diablo II draws it: the rock drops out of the sky
+   * trailing fire, onto the ring that marks the landing, and bursts into the
+   * original explosion when it arrives.
+   */
+  private drawMeteorFall(ctx: CanvasRenderingContext2D, projectile: AttackProjectile): void {
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    if (projectile.impactAge !== undefined) {
+      if (!projectile.impactPoint) return;
+      const point = this.projectArenaPoint(projectile.impactPoint.x, projectile.impactPoint.y);
+      const duration = projectile.impactDuration ?? 0.96;
+      const fade = Math.max(0, 1 - projectile.impactAge / duration);
+      const size = Math.max(60, (projectile.impactRadius ?? METEOR_RADIUS_YARDS * 20) * 2.2) * scale;
+      this.drawImportedMissileFrame(
+        ctx, METEOR_ART.impact, projectile.impactAge,
+        point.x, point.y - 6 * scale, size, 0, fade, "center", "source-over",
+      );
+      return;
+    }
+    // Until the delay has passed the ring above is all there is to see.
+    const falling = projectile.age - (projectile.meteorFallDelay ?? 0);
+    if (falling <= 0) return;
+    const fade = Math.min(1, falling / 0.08);
+    const head = this.projectArenaPoint(projectile.x, projectile.y);
+    // The tail is authored upright, its flame spreading up from the rock.
+    this.drawImportedMissileFrame(
+      ctx, METEOR_ART.tail, falling,
+      head.x, head.y + 5 * scale, METEOR_TAIL_SIZE * scale, 0, 0.98 * fade, "bottom", "source-over",
+    );
+    this.drawImportedMissileFrame(
+      ctx, METEOR_ART.rock, falling,
+      head.x, head.y, METEOR_ROCK_SIZE * scale, 0, fade, "center", "source-over",
+    );
+  }
+  /** The landing ring, laid on the floor under the monsters the blast will catch. */
+  private drawMeteorTargetRing(ctx: CanvasRenderingContext2D, projectile: AttackProjectile): void {
+    if (projectile.impactAge !== undefined) return;
+    const frames = this.missileOverlayImages.get(METEOR_ART.ring) ?? [];
+    if (!frames.length) return;
+    const radius = projectile.impactRadius ?? METEOR_RADIUS_YARDS * 20;
+    const point = this.projectArenaPoint(projectile.targetX, projectile.targetY);
+    const air = Math.max(0.01, projectile.meteorFallSeconds ?? Math.max(projectile.age, 0.5));
+    const progress = Math.min(1, Math.max(0, projectile.age / air));
+    let frame: MissileOverlayFrame | undefined = frames[Math.min(frames.length - 1, Math.floor(progress * frames.length))];
+    if (!this.isMissileFrameReady(frame)) frame = frames.find((candidate) => this.isMissileFrameReady(candidate));
+    if (!this.isMissileFrameReady(frame)) return;
+    // A circle on the ground is an ellipse on screen: the same isometric squash
+    // the arena gives every footprint.
+    const width = radius * 2 * this.worldZoom * (this.projectionDpr || 1);
+    const height = width * 0.7071;
+    ctx.save();
+    ctx.globalAlpha = 0.95;
+    // The ring's cels are dark blue on the floor; lighting them like the game
+    // does keeps the circle readable over the moor's dark grass.
+    ctx.globalCompositeOperation = "lighter";
+    ctx.drawImage(frame, point.x - width / 2, point.y - height / 2, width, height);
+    ctx.restore();
   }
 private drawBlessedHammerGlow(ctx: CanvasRenderingContext2D, imageWidth: number, imageHeight: number): void {
     const glowRadius = Math.max(18, Math.max(imageWidth, imageHeight) * 0.62);
@@ -34118,30 +34393,40 @@ private castGroundPlacedSkill(skill: string, x: number, y: number): boolean {
       return true;
     }
     if (skill === "Meteor" && this.selectedClass === "sorceress") {
-      const startX = this.playerX;
-      const startY = this.playerY - 8;
+      // The rock comes down from the sky, not out of her hand: up the arena
+      // diagonal reads as straight up on screen, so the meteor falls onto the
+      // ring that marks the spot. The landing lights the ground, not the cast.
+      const startX = x - METEOR_FALL_OFFSET;
+      const startY = y - METEOR_FALL_OFFSET;
       const fallDistance = Math.hypot(x - startX, y - startY) || 1;
+      const fallSeconds = fallDistance * this.worldZoom / METEOR_FALL_SPEED;
+      const airSeconds = METEOR_FALL_DELAY + fallSeconds;
       this.attackProjectiles.push({
         x: startX, y: startY, startX, startY,
         targetX: x, targetY: y,
         targetId: this.attackSequence++,
-        speed: 420,
+        speed: METEOR_FALL_SPEED,
         damage,
-        life: fallDistance / 420 + 0.4,
+        life: airSeconds + 0.4,
         radius: 5,
         age: 0,
         color: "#ff9c50",
         kind: "fire",
-        missileId: "d2-meteortail",
+        meteorFall: true,
+        meteorFallDelay: METEOR_FALL_DELAY,
+        meteorFallSeconds: airSeconds,
         impactRadius: METEOR_RADIUS_YARDS * 20,
-        impactDuration: 0.5,
+        // The burst is sixteen cels of the original animation.
+        impactDuration: 0.96,
         impactHitEnemies: [],
         damageType: this.damageTypeForSkill(skill, "fire"),
+        meteorGroundFire: {
+          seconds: METEOR_BURN_SECONDS,
+          radius: METEOR_RADIUS_YARDS * 20,
+          damagePerTick: this.sorceressFireDps("Meteor") * BLAZE_FIRE_TICK_INTERVAL,
+          tickInterval: BLAZE_FIRE_TICK_INTERVAL,
+        },
       });
-      this.addGroundFirePatch(
-        x, y, METEOR_BURN_SECONDS, METEOR_RADIUS_YARDS * 20,
-        this.sorceressFireDps("Meteor") * BLAZE_FIRE_TICK_INTERVAL, BLAZE_FIRE_TICK_INTERVAL,
-      );
       return true;
     }
     return false;
@@ -45249,6 +45534,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     const minRow = Math.floor((this.currentChunkLocalY - reach) / tileWorldSize);
     const maxRow = Math.ceil((this.currentChunkLocalY + reach) / tileWorldSize);
     const worldEntry = this.currentWorldEntry();
+    this.syncCampaignWorldArtForView(canvas, tileWorldSize);
     const world = worldEntry ? this.ensureCampaignWorld(worldEntry) : undefined;
     const worldGround = world?.ground.complete && world.ground.naturalWidth > 0 ? world.ground : undefined;
     const heldWorld = !worldGround && worldEntry ? this.heldCampaignWorld(worldEntry) : undefined;
@@ -45549,6 +45835,17 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         const point = this.projectArenaPoint(projectile.impactPoint.x, projectile.impactPoint.y);
         if (this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) {
           drawOrder.push({ depth: point.y - 1, draw: () => this.drawLightningWeb(ctx, projectile) });
+        }
+      } else if (projectile.meteorFall) {
+        // The ring lies on the floor, so it is sorted ahead of the monsters it
+        // frames; the rock itself falls in front of whatever it passes.
+        const target = this.projectArenaPoint(projectile.targetX, projectile.targetY);
+        if (this.isArenaPointOnScreen(target, DRAW_CULL_MARGIN)) {
+          drawOrder.push({ depth: target.y, order: 0.05, draw: () => this.drawMeteorTargetRing(ctx, projectile) });
+        }
+        const fall = this.projectArenaPoint(projectile.x, projectile.y);
+        if (this.isArenaPointOnScreen(fall, DRAW_CULL_MARGIN * 3)) {
+          drawOrder.push({ depth: fall.y, order: 1, draw: () => this.drawAttackProjectile(ctx, projectile) });
         }
       } else {
         const point = this.projectArenaPoint(projectile.x, projectile.y);
@@ -51483,8 +51780,15 @@ volleyId?: number;
   impactPoint?: { x: number; y: number };
   impactAge?: number;
   impactRadius?: number;
-immolationFire?: { damagePerSecond: number; seconds: number };
+  immolationFire?: { damagePerSecond: number; seconds: number };
   immolationSpawned?: boolean;
+  /** Meteor: the rock falls from the sky onto a ring, then lights the ground. */
+  meteorFall?: boolean;
+  /** How long the ring shows before the rock drops, and the whole airtime. */
+  meteorFallDelay?: number;
+  meteorFallSeconds?: number;
+  meteorGroundFire?: { seconds: number; radius: number; damagePerTick: number; tickInterval: number };
+  meteorFireSpawned?: boolean;
   impactDuration?: number;
   impactHitEnemies?: Enemy[];
   impactStunSeconds?: number;
