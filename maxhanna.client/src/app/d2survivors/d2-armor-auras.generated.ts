@@ -14,5 +14,5 @@ export interface ArmorAuraArt {
 export const ARMOR_AURA_ART: Record<string, ArmorAuraArt> = {
   "Chilling Armor": { path: "assets/d2survivors/auras/armor/chilling-armor.png", columns: 24, rows: 1, frameRate: 16, cell: 128, originX: 64, originY: 112, scale: 1.0 },
   "Frozen Armor": { path: "assets/d2survivors/auras/armor/frozen-armor.png", columns: 24, rows: 1, frameRate: 16, cell: 128, originX: 64, originY: 112, scale: 1.0 },
-  "Shiver Armor": { path: "assets/d2survivors/auras/armor/shiver-armor.png", columns: 30, rows: 2, frameRate: 16, cell: 128, originX: 64, originY: 112, scale: 1.0 },
+  "Shiver Armor": { path: "assets/d2survivors/auras/armor/shiver-armor.png", columns: 24, rows: 1, frameRate: 16, cell: 128, originX: 64, originY: 112, scale: 1.0 },
 };

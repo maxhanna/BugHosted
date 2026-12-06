@@ -1,12 +1,13 @@
 """Build the sorceress armor aura sheets from the D2R overlay extraction.
 
 Diablo II draws Frozen Armor, Shiver Armor and Chilling Armor with the same
-`global/overlays/frozenarmor.dcc` sparkle overlay, while the extra extraction
-also ships a name-matched `extra/shiversoverlay.dcc` ring. This importer bakes
-one sheet per spell so each has its own art:
+`global/overlays/frozenarmor.dcc` sparkle overlay: overlay.txt gives the
+`frozenarmor` (38), `shiverarmor` (39) and `chillarmor` (40) rows the same
+Filename `FrozenArmor`, 24 frames, Trans 3 and a 200/200/255 tint. This
+importer bakes one sheet per spell so each has its own art:
 
 * Frozen Armor  - `frozenarmor.dcc`, the icy sparkles unchanged
-* Shiver Armor  - `extra/shiversoverlay.dcc`, the blue shiver ring
+* Shiver Armor  - `frozenarmor.dcc`, the same sparkles the game shows
 * Chilling Armor - `frozenarmor.dcc` graded toward a pale ice-white
 
 `units/pal.dat` stores BGR triples, so the palette is converted before the
@@ -40,30 +41,38 @@ DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
 
 CELL = 128
 ORIGIN = (64, 112)
-# Keep every row under the 4096px texture limit; 33-frame Shiver Armor wraps.
+# Keep every row under the 4096px texture limit.
 MAX_COLUMNS = 30
 FRAME_RATE = 16
 
 # skill, output slug, overlay path relative to `global/overlays`, tint.
 AURAS = (
     ("Frozen Armor", "frozen-armor", "frozenarmor.dcc", None),
-    ("Shiver Armor", "shiver-armor", "extra/shiversoverlay.dcc", None),
+    ("Shiver Armor", "shiver-armor", "frozenarmor.dcc", None),
     ("Chilling Armor", "chilling-armor", "frozenarmor.dcc", "frost"),
 )
 
 
 def frost_tint(image: Image.Image) -> Image.Image:
-    """Grade the Frozen Armor sparkles toward pale ice-white for Chilling Armor."""
+    """Grade the Frozen Armor sparkles toward pale ice-white for Chilling Armor.
+
+    The cels fill their dark body shadow with near-black palette entries, which
+    only disappear because the aura is drawn additively. A flat white mix lifts
+    those blacks to grey, leaving a pale patch under the sparkles, so the white
+    grade follows each pixel's own brightness instead: black stays black and
+    only the lit sparkles turn ice-white.
+    """
     pixels = image.load()
     for y in range(image.height):
         for x in range(image.width):
             red, green, blue, alpha = pixels[x, y]
             if alpha == 0:
                 continue
+            lit = (max(red, green, blue) / 255) ** 0.8
             pixels[x, y] = (
-                min(255, round(red * 0.55 + 205 * 0.45)),
-                min(255, round(green * 0.6 + 236 * 0.4)),
-                min(255, round(blue * 0.7 + 255 * 0.3)),
+                min(255, round(red * 0.55 + 205 * 0.45 * lit)),
+                min(255, round(green * 0.6 + 236 * 0.4 * lit)),
+                min(255, round(blue * 0.7 + 255 * 0.3 * lit)),
                 alpha,
             )
     return image

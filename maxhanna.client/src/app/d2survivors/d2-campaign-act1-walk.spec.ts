@@ -592,6 +592,32 @@ describe("Act I can be walked, area to area", () => {
     assetsTo.collision.blocked = new Uint8Array(0);
   }, 240000);
 
+  it("keeps the town bridge parapets visible when cutting its exit gate", async () => {
+    const coop = component as any;
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const assets = await loadAssets(town);
+    coop.campaignWorlds.clear();
+    coop.campaignSeamGates.clear();
+    component.currentAreaIndex = areaIndexFor(component, town.area);
+    coop.campaignWorlds.set(town.slug, { collision: assets.collision, layout: assets.layout });
+
+    const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
+    coop.campaignCutSeamGate(town, bridge.end);
+    const gate = coop.campaignSeamGates.get(town.slug);
+    const rails = assets.layout.instances as { order: number; x: number; y: number; w: number; h: number }[];
+
+    expect(gate).withContext("the bridge landing has an exit gate").toBeTruthy();
+    for (const order of [334, 350]) {
+      const rail = rails.find((wall) => wall.order === order);
+      if (!rail) throw new Error(`The town bridge is missing parapet ${order}`);
+      expect(coop.campaignGateWallHidden(town.slug, gate, rail))
+        .withContext(`bridge parapet ${order} remains visible`)
+        .toBeFalse();
+    }
+
+    assets.collision.blocked = new Uint8Array(0);
+  }, 240000);
+
   it("keeps cached ground pixels aligned when drawing a clipped map patch", () => {
     const coop = component as any;
     const source = document.createElement("canvas");
@@ -690,7 +716,7 @@ describe("Act I can be walked, area to area", () => {
     spyOn(coop, "campaignGroundSource").and.returnValue({ source: {} as CanvasImageSource, width: 100, height: 100 });
     spyOn(coop, "campaignGroundOverlaySource").and.returnValue({ source: {} as CanvasImageSource, width: 100, height: 100 });
     spyOn(coop, "drawCampaignWorldGroundPatch");
-    coop.drawCampaignWorldGround(context, new Image(), 1, moor.slug, true);
+    coop.drawCampaignWorldGround(context, new Image(), 1, moor.slug, true, true);
     const plains = D2_WORLDS_BY_AREA["Cold Plains"];
     coop.drawCampaignWorldGround(context, new Image(), 1, plains.slug);
 

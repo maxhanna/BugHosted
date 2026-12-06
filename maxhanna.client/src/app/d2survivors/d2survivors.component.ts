@@ -318,8 +318,11 @@ const CAMPAIGN_SEAM_CORRIDOR_INWARD = 1100;
 const CAMPAIGN_SEAM_CORRIDOR_OUTWARD = 140;
 /** How far the deck's landing keeps open into the area past the bridge. */
 const CAMPAIGN_BRIDGE_LANDING_RUN_OUT = 1300;
-/** Ground-only overlap past the bridge bank to cover the dark seam (map pixels). */
-const CAMPAIGN_BRIDGE_GROUND_BLEED = 280;
+/** Ground-only overlap at the bridge bank to cover its dark seam (map pixels). */
+const CAMPAIGN_BRIDGE_GROUND_BLEED = 96;
+/** Wall art this close to the bridge deck belongs to its parapets, not its gate. */
+const CAMPAIGN_BRIDGE_WALL_KEEP_RADIUS = 180;
+const CAMPAIGN_DEPARTURE_VIEW_MARGIN_SCREENS = 2;
 /** A monster notices the hero within a share of the floor, never the whole map. */
 const MONSTER_SIGHT_SHARE = 0.36;
 const MONSTER_SIGHT_MINIMUM = 140;
@@ -7652,7 +7655,13 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const dx = walkable.x - mouth.x;
     const dy = walkable.y - mouth.y;
     const length = Math.hypot(dx, dy) || 1;
-    const gate = this.campaignSeamGateAt(assets, mouth, { x: dx / length, y: dy / length });
+    const bridge = this.campaignBridgeFor(entry, assets);
+    const atBridgeLanding = bridge && Math.hypot(bridge.end.x - mouth.x, bridge.end.y - mouth.y) <= 1;
+    // The town's way on runs back down the deck, not diagonally toward its floor centre.
+    const inward = atBridgeLanding
+      ? { x: -bridge.direction.x, y: -bridge.direction.y }
+      : { x: dx / length, y: dy / length };
+    const gate = this.campaignSeamGateAt(assets, mouth, inward);
     if (!gate) return;
     this.campaignSeamGates.set(entry.slug, gate);
     // The way out of a gated map is measured again from the new lane.
@@ -7675,6 +7684,23 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       || this.campaignInsideSeamGate(gate, wall.x + wall.w / 2, wall.y)
       || this.campaignInsideSeamGate(gate, wall.x + wall.w / 2, wall.y + wall.h);
   }
+  /** A gate may clear the path, but it must not erase the bridge's parapets. */
+  private campaignWallOnBridge(slug: string, wall: TristramWallInstance): boolean {
+    const bridge = this.campaignBridges.get(slug);
+    if (!bridge) return false;
+    const spanX = bridge.end.x - bridge.start.x;
+    const spanY = bridge.end.y - bridge.start.y;
+    const length = Math.hypot(spanX, spanY);
+    if (!length) return false;
+    const footX = wall.x + wall.w / 2;
+    const footY = wall.y + wall.h;
+    const along = ((footX - bridge.start.x) * spanX + (footY - bridge.start.y) * spanY) / length;
+    if (along < -CAMPAIGN_BRIDGE_WALL_KEEP_RADIUS || along > length + CAMPAIGN_BRIDGE_WALL_KEEP_RADIUS) return false;
+    const clampedAlong = Math.max(0, Math.min(length, along));
+    const nearestX = bridge.start.x + spanX / length * clampedAlong;
+    const nearestY = bridge.start.y + spanY / length * clampedAlong;
+    return Math.hypot(footX - nearestX, footY - nearestY) <= CAMPAIGN_BRIDGE_WALL_KEEP_RADIUS;
+  }
   /**
    * True for a wall the gate's lane may hide: across the lane and standing on
    * closed ground. The lane reaches far inward to find open floor, so a prop
@@ -7686,6 +7712,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     gate: CampaignSeamGate,
     wall: TristramWallInstance,
   ): boolean {
+    if (this.campaignWallOnBridge(slug, wall)) return false;
     if (!this.campaignWallInSeamGate(gate, wall)) return false;
     const assets = this.campaignWorlds.get(slug);
     const mask = assets?.collision;
@@ -8153,7 +8180,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     this.releaseCampaignWorldsExcept(this.wantedWorldSlugs());
     for (const entry of entries) this.ensureCampaignWorld(entry);
   }
-  /** Retire a departed map only after the hero has moved beyond its unload band. */
+  /** Retire departed ground only after the hero is far away and it is well off-screen. */
   private pruneCampaignRecentDepartures(): void {
     if (!this.campaignRecentDepartures.size) return;
     const hero = this.playerWorldPosition();
@@ -8167,7 +8194,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
         continue;
       }
       if (slug === backSlug || Math.hypot(hero.x - seam.x, hero.y - seam.y)
-        <= CAMPAIGN_STREAM_UNLOAD_DISTANCE) continue;
+        <= CAMPAIGN_STREAM_UNLOAD_DISTANCE || !this.campaignWorldOutsideRetentionView(slug)) continue;
       this.campaignRecentDepartures.delete(slug);
       this.campaignWorldOffsets.delete(slug);
       this.campaignSeamCorridors.delete(slug);
@@ -8176,6 +8203,30 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       pruned = true;
     }
     if (pruned) this.releaseCampaignWorldsExcept(this.wantedWorldSlugs());
+  }
+  private campaignWorldOutsideRetentionView(slug: string): boolean {
+    const canvas = this.arenaRef?.nativeElement;
+    if (!canvas?.width || !canvas.height) return false;
+    const entry = (this.currentActDetails.areas ?? [])
+      .map((area) => D2_WORLDS_BY_AREA[area.name])
+      .find((world) => world?.slug === slug);
+    if (!entry) return false;
+    const area = this.currentArea;
+    const tileWorldSize = CAMPAIGN_TILE_WORLD_SIZE * (area.floorTileScale ?? 1);
+    const tileScreenSize = tileWorldSize * this.worldZoom * CAMPAIGN_TILE_RENDER_SCALE;
+    const tileWidth = tileScreenSize * Math.SQRT2;
+    const geometry = this.campaignWorldGeometry(
+      this.campaignWorldTileWidth(area, tileWidth),
+      entry.imageWidth,
+      entry.imageHeight,
+      slug,
+    );
+    const marginX = canvas.width * CAMPAIGN_DEPARTURE_VIEW_MARGIN_SCREENS;
+    const marginY = canvas.height * CAMPAIGN_DEPARTURE_VIEW_MARGIN_SCREENS;
+    return geometry.left + geometry.width < -marginX
+      || geometry.top + geometry.height < -marginY
+      || geometry.left > canvas.width + marginX
+      || geometry.top > canvas.height + marginY;
   }
   private warmCampaignSeamForward(): void {
     const link = this.campaignWalkSeamForward();
@@ -10763,6 +10814,8 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
       ? savedSecondaryAttackSpell : null;
     this.attackSlotKeyBinds = this.sanitizeAttackSlotKeyBinds(saved.attackSlotKeyBinds, classSkills);
     this.attackSlotKeyHands = this.sanitizeAttackSlotKeyHands(saved.attackSlotKeyHands);
+    // A saved aura comes back burning in whichever hand kept it.
+    this.syncPaladinHandAuras();
     this.basicAttackPickerOpen = false;
     this.basicAttackPickerSlot = "basic";
     this.basicAttackPickerHoveredSkill = null;
@@ -18296,7 +18349,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         stats.push("Poison and physical damage are untouched");
         stats.push(`Radius ${yards} yards`);
       }
-      stats.unshift(`Active duration: ${this.paladinAuraDurationForSkillRank(name, rank).toFixed(2)}s`);
+      stats.unshift("Always on while it fills the left or right hand slot");
       if (stats.length === 1) {
         stats.push(this.getSkillDescription(name) ?? "No additional rank-scaled gameplay effect is currently applied.");
       }
@@ -19835,7 +19888,11 @@ private recordRecentSkill(skill: string): void {
       if (activeBladeSentinel) return Math.max(0, Math.min(1, activeBladeSentinel.time / activeBladeSentinel.duration));
     }
     const activeAura = this.activePaladinAuras[skill];
-    if (activeAura) return Math.max(0, Math.min(1, 1 - activeAura.remaining / this.paladinAuraDuration(skill)));
+    // A worn aura never recharges: its slot stays lit for as long as it is in
+    // the hand, and only a legacy timed entry shows a shade.
+    if (activeAura) return Number.isFinite(activeAura.remaining)
+      ? Math.max(0, Math.min(1, 1 - activeAura.remaining / this.paladinAuraDuration(skill)))
+      : 1;
     // Nothing to recharge. The slots draw their shade as 1 - progress, so a
     // spell with no cast delay such as Teleport has to report ready, or its
     // icon sits under a full shade for as long as the spell is assigned.
@@ -19844,6 +19901,9 @@ private recordRecentSkill(skill: string): void {
   }
 getSkillCastDescriptor(skill: string): string {
     if (isPassiveSkill(skill)) return "always active, never cast";
+    if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) {
+      return "always on while it fills the left or right hand slot";
+    }
     if (skill === "Holy Shield" && this.selectedClass === "paladin") return "automatically recast after the shield expires";
     if (skill === "Cyclone Armor" && this.selectedClass === "druid") return "automatically recast after the shield expires";
     if (skill === "Thunder Storm" && this.selectedClass === "sorceress") {
@@ -19882,7 +19942,7 @@ getSkillCastDescriptor(skill: string): string {
       const activeBladeSentinel = this.skillVisualEffects.find((effect) => effect.name === skill && effect.orbiting);
       if (activeBladeSentinel) return `${Math.max(0, activeBladeSentinel.duration - activeBladeSentinel.time).toFixed(1)}s`;
     }
-    if (activeAura) return `${Math.max(0, activeAura.remaining).toFixed(1)}s`;
+    if (activeAura) return Number.isFinite(activeAura.remaining) ? `${Math.max(0, activeAura.remaining).toFixed(1)}s` : "active";
     const castDelay = this.getSkillCastInterval(skill);
     return castDelay > 0 ? `${castDelay.toFixed(1)}s` : "ready";
   }
@@ -19899,7 +19959,8 @@ getSkillCastDescriptor(skill: string): string {
   }
   private extendActiveVigorAuraOnRankUp(previousRank: number, nextRank: number): void {
     const activeAura = this.activePaladinAuras["Vigor"];
-    if (!activeAura || nextRank <= previousRank) return;
+    // A worn Vigor has no clock to extend; it burns until it leaves the hand.
+    if (!activeAura || !Number.isFinite(activeAura.remaining) || nextRank <= previousRank) return;
     const previousDuration = this.paladinAuraDurationForSkillRank("Vigor", previousRank);
     const nextDuration = this.paladinAuraDurationForSkillRank("Vigor", nextRank);
     activeAura.remaining = Math.min(nextDuration, activeAura.remaining + Math.max(0, nextDuration - previousDuration));
@@ -20817,6 +20878,7 @@ selectAttackSpell(skill: string | null): void {
     const chosen = skill && this.basicAttackPickerSpells.includes(skill) ? skill : null;
     if (slot === "secondary") this.secondaryAttackSpell = chosen;
     else this.basicAttackSpell = chosen;
+    this.syncPaladinHandAuras();
     this.persistRunProgress(true);
   }
 selectBasicAttackSpell(skill: string | null): void {
@@ -20869,6 +20931,7 @@ private equipAttackSlotSpell(hand: "basic" | "secondary", skill: string | null):
     if (current === skill) return false;
     if (hand === "secondary") this.secondaryAttackSpell = skill;
     else this.basicAttackSpell = skill;
+    this.syncPaladinHandAuras();
     this.persistRunProgress(true);
     return true;
   }
@@ -21029,7 +21092,12 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       return true;
     }
     if (isPassiveSkill(skill)) return false;
-    if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) this.focusPaladinAura(skill);
+    // A paladin's aura is worn, not cast: it is already burning while it fills
+    // a hand, so the cast command only confirms the hand still holds it.
+    if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) {
+      this.syncPaladinHandAuras();
+      return this.activePaladinAuras[skill] !== undefined;
+    }
     if (!this.hasRequiredWeaponForSkill(skill)) return false;
     if (this.isArcticBlastChanneling()) return false;
     if (this.movementRefusesCast(skill)) return false;
@@ -23663,7 +23731,9 @@ private tickSkillCastCooldowns(seconds: number): void {
       if (Number.isFinite(cooldown) && cooldown > 0) this.skillCastCooldowns[skill] = Math.max(0, cooldown - seconds);
     }
   }
-private updateAutomaticSkillCasts(dt: number): void {
+  private updateAutomaticSkillCasts(dt: number): void {
+    // The hands decide which auras burn, whatever path changed them.
+    this.syncPaladinHandAuras();
     const seconds = dt / 1000;
     if (this.heldAttackTarget) {
       this.tickSkillCastCooldowns(seconds);
@@ -24168,6 +24238,8 @@ private attackSlotHoldsSpell(skill: string): boolean {
   }
   private canBasicAttackCastSpell(skill: string): boolean {
     if (!this.attackSlotHoldsSpell(skill)) return false;
+    // A worn aura is never cast from its slot; the hand swings instead.
+    if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) return false;
     if (this.playerFrozenRemaining > 0) return false;
     if (this.isArcticBlastChanneling()) return false;
     if (this.playerChasingClickedTarget && !CLICK_PURSUIT_MOVEMENT_SKILLS.has(skill)) return false;
@@ -36447,14 +36519,30 @@ private drawImportedMissileFrame(
     this.drawImportedMissileFrame(ctx, "d2-cursearea", this.runTime, ground.x, ground.y, 50 * worldScale, 0, pulse);
     this.drawImportedMissileFrame(ctx, overlayId, this.runTime, ground.x, ground.y - 38 * scale, 60 * worldScale, 0, pulse + 0.18);
   }
-private focusPaladinAura(skill: string): void {
-    for (const other of Object.keys(this.activePaladinAuras)) {
-      if (other !== skill) delete this.activePaladinAuras[other];
+  /**
+   * A paladin wears an aura instead of casting it: while it fills the left or
+   * right hand slot it is always on, and it goes out the moment neither hand
+   * holds it. The entry's clock stays at infinity so the aura never times out.
+   */
+  private syncPaladinHandAuras(): void {
+    const hands = this.selectedClass === "paladin"
+      ? [this.basicAttackSpell, this.secondaryAttackSpell]
+        .filter((skill): skill is string => !!skill
+          && PALADIN_AURA_SKILLS.has(skill)
+          && this.canUseSkill(skill))
+      : [];
+    for (const skill of Object.keys(this.activePaladinAuras)) {
+      if (hands.includes(skill)) continue;
+      delete this.activePaladinAuras[skill];
+      delete this.skillCastCooldowns[skill];
     }
-    if (!this.activePaladinAuras[skill]) {
-      this.activePaladinAuras[skill] = { remaining: this.paladinAuraDuration(skill), tick: 0 };
+    for (const skill of hands) {
+      // A worn aura is never cast from its slot, so the slot is never shaded.
+      this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
+      if (this.activePaladinAuras[skill]) continue;
+      this.activePaladinAuras[skill] = { remaining: Number.POSITIVE_INFINITY, tick: 0 };
+      if (skill === "Redemption") this.redeemCorpses();
     }
-    if (skill === "Redemption") this.redeemCorpses();
   }
   private paladinAuraTablePercent(table: number[], rank: number): number {
     if (rank <= 0) return 0;

@@ -5953,7 +5953,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies.length).toBe(1);
   });
 
-  it("keeps the departed map and warband until the hero moves beyond their seam", () => {
+  it("keeps departed ground until it is off-screen and beyond the unload distance", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";
     component.runActive = true;
@@ -5973,6 +5973,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerY = 0;
     let heroWorld = { x: 100, y: 200 };
     spyOn(coop, "playerWorldPosition").and.callFake(() => heroWorld);
+    coop.arenaRef = {
+      nativeElement: { width: 800, height: 600, clientWidth: 800, clientHeight: 600 },
+    };
+    coop.projectionDpr = 1;
+    spyOn(coop, "campaignWorldGeometry").and.callFake(
+      (_tileWidth: number, _imageWidth: number, _imageHeight: number, slug?: string) => ({
+        scale: 1,
+        width: 800,
+        height: 600,
+        left: slug === moor.slug && heroWorld.x >= 5000 ? -2500 : 0,
+        top: 0,
+      }),
+    );
     spyOn(coop, "switchCampaignWorld");
     spyOn(coop, "ensureCampaignWorld");
     spyOn(coop, "keepAreaGarrison");
@@ -5992,6 +6005,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.transitionCampaignArea(act1AreaIndex(component, "Stony Field"), { x: 1, y: 0 }, true)).toBeTrue();
     coop.pruneCampaignRecentDepartures();
 
+    expect(coop.campaignWorldOffsets.has(moor.slug)).toBeTrue();
+    heroWorld = { x: 6000, y: 200 };
+    coop.pruneCampaignRecentDepartures();
     expect(coop.campaignWorldOffsets.has(moor.slug)).toBeFalse();
     expect(coop.campaignPrebakeSlugs.has(moor.slug)).toBeFalse();
     enemy.x = CAMPAIGN_STREAM_UNLOAD_DISTANCE + 1;
@@ -31160,7 +31176,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(rankSixStep / rankOneStep).toBeCloseTo(1.30 / 1.13, 5);
 
     const stats = (component as any).getSkillRankStats("Vigor", "aura", 6) as string[];
-    expect(stats).toContain("Active duration: 20.00s");
+    expect(stats).toContain("Always on while it fills the left or right hand slot");
     expect(stats).toContain("+30% walk and run speed");
   });
 
@@ -31239,10 +31255,50 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).applyPaladinAuraTick("Meditation");
     expect(component.playerMana).toBeCloseTo(56);
 
-    // Only one aura may burn: focusing Prayer drops the others.
+    // An aura burns only while a hand wears it: putting it away puts it out.
+    component.ownedSkills = ["Attack", "Prayer", "Vigor"];
+    component.basicAttackSpell = "Prayer";
     auras["Vigor"] = { remaining: 10, tick: 0 };
-    (component as any).focusPaladinAura("Prayer");
+    (component as any).syncPaladinHandAuras();
     expect(Object.keys(auras)).toEqual(["Prayer"]);
+  });
+
+  it("wears a paladin aura while it fills a hand instead of casting it", () => {
+    component.selectedClass = "paladin";
+    component.runActive = true;
+    component.ownedSkills = ["Attack", "Might", "Holy Fire"];
+    component.skillLevels = { Might: 1, "Holy Fire": 1 };
+    const auras = (component as any).activePaladinAuras as Record<string, { remaining: number; tick: number }>;
+
+    // Nothing burns until a hand takes the aura.
+    (component as any).syncPaladinHandAuras();
+    expect(Object.keys(auras)).toEqual([]);
+
+    // The left hand turns Might on for good: no cast, no delay, no mana.
+    component.basicAttackSpell = "Might";
+    (component as any).syncPaladinHandAuras();
+    expect(Object.keys(auras)).toEqual(["Might"]);
+    expect(auras["Might"].remaining).toBe(Number.POSITIVE_INFINITY);
+    expect((component as any).canBasicAttackCastSpell("Might")).withContext("the hand swings instead").toBeFalse();
+    const mana = component.playerMana;
+    expect(component.activateOwnedSkill("Might")).withContext("already worn").toBeTrue();
+    expect(component.playerMana).withContext("a worn aura costs nothing").toBe(mana);
+
+    // Each hand may wear one, and both keep burning.
+    component.secondaryAttackSpell = "Holy Fire";
+    (component as any).syncPaladinHandAuras();
+    expect(Object.keys(auras).sort()).toEqual(["Holy Fire", "Might"]);
+
+    // The clock never runs a worn aura out.
+    (component as any).updateAutomaticSkillCasts(30_000);
+    expect(auras["Might"].remaining).toBe(Number.POSITIVE_INFINITY);
+    expect(auras["Holy Fire"].remaining).toBe(Number.POSITIVE_INFINITY);
+
+    // Taking the aura out of its hand puts it out.
+    component.basicAttackSpell = null;
+    component.secondaryAttackSpell = null;
+    (component as any).syncPaladinHandAuras();
+    expect(Object.keys(auras)).toEqual([]);
   });
 
   it("refuses a raise on bare ground and spends the body it rose from", () => {
