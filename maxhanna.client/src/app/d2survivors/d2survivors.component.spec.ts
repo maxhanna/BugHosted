@@ -11820,6 +11820,51 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies.length).toBeLessThanOrEqual(8);
   });
 
+  it("posts no warband while the hero is walking a seam", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    component.runActive = true;
+    component.actTime = 0;
+    component.miniBossSpawned = true;
+    component.actBossSpawned = false;
+    component.enemies = [];
+    const coop = component as any;
+    coop.areaSuperUniquesSpawned.add(component.currentArea.name);
+    spyOn(coop, "campaignTownSafe").and.returnValue(false);
+    spyOn(coop, "campaignSeamSpawningHeld").and.returnValue(true);
+    const neighbour = spyOn(coop, "maintainSeamNeighbourGarrisons");
+    const make = spyOn(coop, "makeEnemy").and.callThrough();
+
+    // Half a minute standing at the seam: neither side posts a monster, so the
+    // ground ahead cannot fill in around the hero as the map changes.
+    for (let second = 0; second < 30; second += 1) component.spawnEnemies(1000);
+
+    expect(make).not.toHaveBeenCalled();
+    expect(component.enemies.length).toBe(0);
+    expect(neighbour).not.toHaveBeenCalled();
+  });
+
+  it("holds the warbands only near a seam", () => {
+    const coop = component as any;
+    spyOn(coop, "campaignSeamLegNearRamp").and.returnValue(undefined);
+    spyOn(coop, "currentWorldEntry").and.returnValue({ slug: "a1-blood-moor" } as any);
+    spyOn(coop, "campaignSeamEntryOf").and.returnValue({ x: 0, y: 0 });
+    const hero = spyOn(coop, "playerWorldPosition");
+
+    // Out on the field the warband keeps being posted as before.
+    hero.and.returnValue({ x: 900, y: 0 });
+    expect(coop.campaignSeamSpawningHeld()).toBeFalse();
+
+    // The seam's cleared mouth plus the hold is not ground to post into.
+    hero.and.returnValue({ x: 400, y: 0 });
+    expect(coop.campaignSeamSpawningHeld()).toBeTrue();
+
+    // And a ramp under the hero holds it wherever the mouth sits.
+    hero.and.returnValue({ x: 5000, y: 5000 });
+    coop.campaignSeamLegNearRamp.and.returnValue({ from: "a", to: "b" });
+    expect(coop.campaignSeamSpawningHeld()).toBeTrue();
+  });
+
   it("never posts a second warband for a seam the hero keeps crossing", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";

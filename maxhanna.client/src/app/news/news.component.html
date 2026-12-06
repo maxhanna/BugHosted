@@ -44,7 +44,7 @@
   <div class="newsList mainTableContainer" *ngIf="newsArticles != null" #newsList>
     <span class="smallFont">Results: {{newsArticles.totalResults}}</span>
     <div *ngFor="let newsArticle of newsArticles.articles">
-      <div class="articleContainer" (click)="selectArticle(newsArticle)">
+      <div class="articleContainer" (click)="showArticle(newsArticle)">
         <div class="articleTitle cursorPointer">{{ newsArticle.title }}</div>
         <div class="articleDescription cursorPointer" [innerHTML]="newsArticle.description"></div>
         <div>

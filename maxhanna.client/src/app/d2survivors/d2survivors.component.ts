@@ -2027,6 +2027,13 @@ const LEADERBOARD_HERO_SCROLL_SYNC_MS = 90;
 const CAMPAIGN_WORLD_TILE_WIDTH = 160;
 /** The ground around a seam's mouth, where a bridge lands, stays clear. */
 const CAMPAIGN_SEAM_ENTRY_CLEAR = 220;
+/**
+ * How close to a seam's mouth the warbands are held. While the hero is inside
+ * this range - or on the ramp through the seam - neither the area he stands in
+ * nor the ground past it posts a monster, so no group pops in around him as he
+ * crosses.
+ */
+const CAMPAIGN_SEAM_SPAWN_HOLD = 320;
 const CAMPAIGN_TILE_RENDER_SCALE = 1;
 const DRAW_CULL_MARGIN = 320;
 const BASE_LIGHT_RADIUS = 160;
@@ -5751,6 +5758,8 @@ private pendingSeamEntry: { x: number; y: number } | null = null;
   private campaignActPlacementsReady = false;
   /** The last post handed to the warband standing past a town's gate. */
   private seamGuardStep = 0;
+  /** A seam neighbour's warband fills a group at a time, never in one frame. */
+  private seamGarrisonCooldownUntil = 0;
   private heroVoiceAudio: HTMLAudioElement | null = null;
 gheedSpeech: string | null = null;
   private gheedVoiceAudio: HTMLAudioElement | null = null;
@@ -7925,6 +7934,20 @@ private currentWorldEntry(): D2WorldEntry | undefined {
    * nearest one is the join he is stepping through - a reading that does not
    * depend on where any other map's middle lies.
    */
+  /**
+   * True while the hero is walking a seam: on the ramp through one, or close
+   * enough to its mouth that a warband posted now would appear around him. Both
+   * the area's own refill and the ground past the seam stay quiet until he is
+   * clear of it.
+   */
+  private campaignSeamSpawningHeld(): boolean {
+    if (this.campaignSeamLegNearRamp()) return true;
+    const mouth = this.campaignSeamEntryOf(this.currentWorldEntry());
+    if (!mouth) return false;
+    const hero = this.playerWorldPosition();
+    return Math.hypot(mouth.x - hero.x, mouth.y - hero.y)
+      <= CAMPAIGN_SEAM_ENTRY_CLEAR + CAMPAIGN_SEAM_SPAWN_HOLD;
+  }
   private campaignSeamLegNearRamp(): CampaignAreaLink | undefined {
     const entry = this.currentWorldEntry();
     if (!entry) return undefined;
@@ -42921,6 +42944,7 @@ private resetAreaGarrison(): void {
     this.areaGarrisonRefillInterval = null;
     this.areaGuardStep = 0;
     this.seamGuardStep = 0;
+    this.seamGarrisonCooldownUntil = 0;
     if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
   }
   /** Leave the warband as it stands: a seam is walked over, not reloaded. */
@@ -42980,7 +43004,15 @@ private resetAreaGarrison(): void {
       if (!this.enemyStandsOnSeamNeighbour(enemy, target, placed, walkable)) continue;
       standing += 1;
     }
-    if (standing >= population) return;
+    if (standing >= population) {
+      this.seamGarrisonCooldownUntil = 0;
+      return;
+    }
+    // The ground past the seam fills in groups on the same clock as the hero's
+    // own warband. Topping it up in one frame is what made monsters appear in a
+    // bunch the moment he walked up to the seam.
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (now < this.seamGarrisonCooldownUntil) return;
     const context = this.campaignWorldCollisionContext(target);
     if (!context) return;
     // Guards are posted where they will still stand once the hero walks out:
@@ -42988,7 +43020,8 @@ private resetAreaGarrison(): void {
     // seam never wipes the warband the town just showed.
     const standoff = Math.max(MONSTER_AGGRO_RADIUS + 96, Math.min(this.arenaW, this.arenaH) * 0.7);
     let attempts = 0;
-    while (standing < population && attempts < 48) {
+    let postedCount = 0;
+    while (standing < population && attempts < 48 && postedCount < AREA_GARRISON_REFILL_GROUP) {
       attempts += 1;
       // A prebaked stand comes first: the far warband stands its own ground
       // before the hero walks out, instead of scattering around him after.
@@ -43028,6 +43061,11 @@ private resetAreaGarrison(): void {
       guard.seamArea = target.slug;
       this.enemies.push(guard);
       standing += 1;
+      postedCount += 1;
+    }
+    if (postedCount > 0) {
+      this.seamGarrisonCooldownUntil = now
+        + this.garrisonRefillInterval(Math.max(1, population - standing)) * 1000;
     }
   }
   /**
@@ -43269,6 +43307,10 @@ private resetAreaGarrison(): void {
       return;
     }
     this.despawnDistantEnemies();
+    // A seam is walked, not fought: at its mouth nothing new is posted by either
+    // side, which is what used to put a burst of monsters around the hero just
+    // before the map changed.
+    const seamHeld = this.campaignSeamSpawningHeld();
     // Only the act's last area summons its boss; every earlier area is walked on
     // through instead, so the timer belongs to the boss area alone.
     const bossArea = this.isCampaignBossArea();
@@ -43320,7 +43362,7 @@ private resetAreaGarrison(): void {
         text: areaSuperUnique.announcement, color: areaSuperUnique.color, life: 3,
       });
     }
-    if (!act5MinionPhaseEnded) {
+    if (!act5MinionPhaseEnded && !seamHeld) {
       const population = this.areaMonsterPopulation();
       let standing = 0;
       for (const enemy of this.enemies) {
@@ -43366,7 +43408,7 @@ private resetAreaGarrison(): void {
     }
     // The warband past the seam behind the hero stands too, so the ground he
     // walked from is never empty when he looks or steps back across it.
-    this.maintainSeamNeighbourGarrisons();
+    if (!seamHeld) this.maintainSeamNeighbourGarrisons();
     if (this.enemies.length > 220) this.enemies.length = 220;
   }
   openActPortal(): void {
