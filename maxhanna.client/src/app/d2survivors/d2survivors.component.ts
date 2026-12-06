@@ -101,7 +101,7 @@ import { D2_WAYPOINT_ACT_ICONS, D2_WAYPOINT_ART } from "./d2-waypoint-art.genera
 import { D2_SUMMON_PORTRAITS } from "./d2-summon-portraits.generated";
 import { D2_WAYPOINT_BASES, D2WaypointBase } from "./d2-waypoint-bases.generated";
 import { D2_TOWN_WAYPOINTS, D2TownWaypoint } from "./d2-town-waypoints.generated";
-import { D2_TOWN_HEALER_ART } from "./d2-town-healers.generated";
+import { D2_TOWN_NPC_ART } from "./d2-town-npcs.generated";
 import { D2_RUNEWORD_TABLE, type D2RunewordTableEntry } from "./d2-runeword-table";
 import { getD2BaseItemFootprint, getD2EquipmentTypeFootprint } from "./d2-item-footprints";
 import { eligibleAffixes, itemAffixTypes, rollAffix, type D2Affix, type D2ItemProc, type D2ItemProcTrigger } from "./d2-item-affixes";
@@ -2144,14 +2144,17 @@ const TOWN_STASH_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>
   "Lut Gholein": { x: 5910, y: 2160 },
 };
 /**
- * A town's healer, on the ground its own map paints for her, in image pixels: the
- * Rogue Encampment's Akara keeps the dirt in front of her tent's open end, and Lut
- * Gholein's Fara the paving in front of the market's stalls. A town not painted
- * here works her bearing off the hero's arrival cell as it always has.
+ * The townsfolk each town's own map paints, in image pixels: the Rogue Encampment's
+ * Akara keeps the dirt in front of her tent's open end, and Lut Gholein's Fara the
+ * paving in front of the market's stalls. A town not painted here works the NPC's
+ * own bearing off the hero's arrival cell instead.
  */
-const TOWN_HEALER_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  "Rogue Encampment": { x: 5937, y: 2354 },
-  "Lut Gholein": { x: 5855, y: 2250 },
+const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x: number; y: number }>>>> = {
+  "Rogue Encampment": { akara: { x: 5937, y: 2354 }, cain: { x: 4578, y: 2467 } },
+  "Lut Gholein": { fara: { x: 5855, y: 2250 }, cain: { x: 6418, y: 2587 } },
+  "Kurast Docks": { cain: { x: 5092, y: 2197 } },
+  "Pandemonium Fortress": { cain: { x: 2474, y: 1662 } },
+  "Harrogath": { cain: { x: 3652, y: 2117 } },
 };
 /**
  * How tall the scroll sits over its ground point, for the ALT label: its flippy
@@ -2172,18 +2175,18 @@ const TOWN_PORTAL_PAD_IMAGE_POINTS: Readonly<Record<string, { x: number; y: numb
   "Lut Gholein": { x: 6598, y: 2009 },
   "Kurast Docks": { x: 6000, y: 2700 },
 };
-/** The potion seller who keeps each act's town. */
-interface TownHealerConfig {
+/** A townsfolk who stands in each act's town: its potion seller, or Deckard Cain. */
+interface TownNpcConfig {
   readonly slug: string;
   readonly name: string;
   /** Where the NPC stands, as a bearing from the hero's arrival cell. */
   readonly angle: number;
   readonly gossip: readonly string[];
-  /** Her voice: a pitch and a pace of her own, so each healer sounds like herself. */
+  /** Their voice: a pitch and a pace of their own, so each townsfolk sounds like themselves. */
   readonly voicePitch: number;
   readonly voiceRate: number;
 }
-const TOWN_HEALERS: Readonly<Record<number, TownHealerConfig>> = {
+const TOWN_HEALERS: Readonly<Record<number, TownNpcConfig>> = {
   1: {
     slug: "akara", voicePitch: 0.96, voiceRate: 1.02, name: "Akara", angle: 2.45,
     gossip: [
@@ -2222,6 +2225,53 @@ const TOWN_HEALERS: Readonly<Record<number, TownHealerConfig>> = {
       "The Ancients guard the summit, and they do not bargain.",
       "Shenk's catapults have not stopped since the gates closed.",
       "Baal wears the mountain like a cloak. Do not trust the snow.",
+    ],
+  },
+};
+/**
+ * Deckard Cain keeps every act's town, from the Rogue Encampment to Harrogath. He
+ * is not a vendor: he trades in gossip and in the one Horadric service no town
+ * does without, naming the finds a hero is carrying.
+ */
+const TOWN_CAIN: Readonly<Record<number, TownNpcConfig>> = {
+  1: {
+    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, name: "Deckard Cain", angle: 0.9,
+    gossip: [
+      "I have seen the Wanderer's passing in my dreams, and the dreams were not kind.",
+      "The Horadrim bound the Three once. We were fewer than you might think.",
+      "Leave the Den be, if you can. There are things below it that should have stayed buried.",
+    ],
+  },
+  2: {
+    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, name: "Deckard Cain", angle: 0.9,
+    gossip: [
+      "The Horadric scroll speaks of a tomb, and the tomb speaks of a lie.",
+      "Tal Rasha took the Wanderer into himself so that we might live. Do not make his sacrifice small.",
+      "Duriel guards the true tomb. He was ever the eager one, and the hungry one.",
+    ],
+  },
+  3: {
+    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, name: "Deckard Cain", angle: 0.9,
+    gossip: [
+      "The Black Book of Lam Esen is older than the Zakarum, and far less forgiving.",
+      "A blade that drinks the light. I have read of it, and I wish I had not.",
+      "Mephisto's whispers arrive wrapped in prayer. Kurast has learned that the hard way.",
+    ],
+  },
+  4: {
+    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, name: "Deckard Cain", angle: 0.9,
+    gossip: [
+      "The River of Flame runs to the forge, and the forge remembers every blade it made.",
+      "Izual's fall was a long one, and he has been talking ever since.",
+      "Diablo walks. He always walks. It is the walking that should worry you.",
+    ],
+  },
+  5: {
+    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, name: "Deckard Cain", angle: 0.9,
+    gossip: [
+      "The Ancients do not test the weak. They test those who come to be tested.",
+      "Shenk's catapults have not stopped since the gates closed, and the mountain does not care.",
+      "The Worldstone hums louder each night. I do not care for the tune.",
     ],
   },
 };
@@ -3706,6 +3756,9 @@ const VENOM_DURATION_BY_RANK = [120, 124, 128, 132, 136, 140, 144, 148, 152, 156
 /** Venom's coat: the poison green its damage text uses, and the glow under it. */
 const VENOM_CLAW_TINT = 0x9be36b;
 const VENOM_CLAW_GLOW = 0x2f7a20;
+/** Enchant's coat: the fire red it lends the weapon while the buff burns. */
+const ENCHANT_WEAPON_TINT = 0xff6a4a;
+const ENCHANT_WEAPON_GLOW = 0x6e1400;
 const PSYCHIC_DAMAGE_BY_RANK = [3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 13.5, 14.5, 16.5, 17.5, 19.5, 20.5, 22.5, 24.5, 26.5, 28.5, 30.5];
 const CYCLONE_ARMOR_AURA = {
   path: "assets/d2survivors/auras/cyclone-armor.png",
@@ -4391,6 +4444,11 @@ private heldGroundSteer = false;
 private heldMoveOrder = false;
   private heldGroundSteerAt = 0;
 private heldMouseSince = 0;
+  /**
+   * The spot a held right button keeps aiming a channelled spell at, so Inferno
+   * goes on burning without a fresh click at every cast.
+   */
+private heldChannelCast: { skill: string; x: number; y: number } | null = null;
 private groundCastHandled = false;
 private suppressNextArenaContextMenu = false;
   private clickLootTarget: { radius: number; source: GroundDropSource } | null = null;
@@ -5589,6 +5647,11 @@ private saveCacheOverride: string | null = null;
   healerDialogOpen = false;
   healerSpeech: string | null = null;
   healerShopOpen = false;
+  cainDialogOpen = false;
+  cainSpeech: string | null = null;
+  /** Where Cain's overhead choices are pinned, in client pixels. */
+  cainDialogScreenX = 0;
+  cainDialogScreenY = 0;
   /**
    * The town chest's storage: a second pack of STASH_COLUMNS by STASH_ROWS
    * cells, kept with the account. An item sits at its top-left cell and covers
@@ -5615,10 +5678,13 @@ private saveCacheOverride: string | null = null;
   healerDialogScreenX = 0;
   healerDialogScreenY = 0;
   private healerSpeechTimer: number | null = null;
+  private cainSpeechTimer: number | null = null;
   private healerStockAct = 0;
   private healerApproachPending = false;
-  private healerAnchor: { key: string; x: number; y: number } | null = null;
-  private readonly healerArtCache = new Map<string, HTMLImageElement>();
+  private cainApproachPending = false;
+  /** Every town NPC's own anchored spot, kept per NPC so the two never share one. */
+  private readonly townNpcAnchors = new Map<string, { key: string; x: number; y: number }>();
+  private readonly townNpcArtCache = new Map<string, HTMLImageElement>();
   get currentActDetails(): CampaignAct {
     return CAMPAIGN_ACTS[this.currentAct - 1] ?? CAMPAIGN_ACTS[0];
   }
@@ -5966,39 +6032,55 @@ private settleWaypointApproach(): void {
     if (!this.clickGroundTarget) this.waypointApproachPending = false;
   }
   /** The healer who keeps this act's town, while the hero stands in it. */
-  get currentHealerConfig(): TownHealerConfig | null {
+  get currentHealerConfig(): TownNpcConfig | null {
     if (!this.currentArea?.safe) return null;
     return TOWN_HEALERS[this.currentAct] ?? null;
   }
   get townHealerName(): string | null {
     return this.currentHealerConfig?.name ?? null;
   }
-  private healerImage(slug: string, src: string): HTMLImageElement {
-    const cached = this.healerArtCache.get(slug);
+  /** Deckard Cain, who keeps every act's town. */
+  get currentCainConfig(): TownNpcConfig | null {
+    if (!this.currentArea?.safe) return null;
+    return TOWN_CAIN[this.currentAct] ?? null;
+  }
+  get townCainName(): string | null {
+    return this.currentCainConfig?.name ?? null;
+  }
+  /** Where the town's own map put the healer, remembered once its floor vouched for it. */
+  private get healerAnchor(): { key: string; x: number; y: number } | null {
+    const config = this.currentHealerConfig;
+    return config ? this.townNpcAnchors.get(config.slug) ?? null : null;
+  }
+  private townNpcImage(slug: string, src: string): HTMLImageElement {
+    const cached = this.townNpcArtCache.get(slug);
     if (cached) return cached;
     const image = new Image();
     image.src = src;
-    this.healerArtCache.set(slug, image);
+    this.townNpcArtCache.set(slug, image);
     return image;
   }
-  private healerWorldPoint(): { x: number; y: number } | null {
-    const config = this.currentHealerConfig;
-    if (!config) return null;
+  /**
+   * Where a town NPC stands: the ground the town's own map paints for it where it
+   * paints one, and its own bearing off the hero's arrival cell everywhere else.
+   * Every spot is checked against the town's own floor before it is taken, and
+   * remembered only once that floor has vouched for it.
+   */
+  private townNpcWorldPoint(config: TownNpcConfig): { x: number; y: number } | null {
     const entry = this.currentWorldEntry();
     const key = entry ? entry.slug : `area:${this.currentArea?.name ?? ""}`;
-    if (this.healerAnchor?.key === key) return { x: this.healerAnchor.x, y: this.healerAnchor.y };
-    // A town that paints her ground keeps her on it: the spot is checked against
-    // the town's own floor the moment that floor is loaded, and never moved after.
-    const painted = TOWN_HEALER_IMAGE_POINTS[this.currentArea?.name ?? ""];
+    const anchored = this.townNpcAnchors.get(config.slug);
+    if (anchored?.key === key) return { x: anchored.x, y: anchored.y };
+    const painted = TOWN_NPC_IMAGE_POINTS[this.currentArea?.name ?? ""]?.[config.slug];
     const paintedWorld = painted ? this.campaignImagePointToWorld(painted.x, painted.y) : null;
     if (paintedWorld) {
       const townContext = entry ? this.campaignWorldCollisionContext() : this.campaignCollisionContext();
-      // No floor has arrived yet: her painted spot is still the answer, but it is
+      // No floor has arrived yet: the painted spot is still the answer, but it is
       // not remembered until the town's own mask can vouch for it.
       if (!townContext) return paintedWorld;
       const placed = this.healerClearedSpot(paintedWorld, townContext);
       if (placed) {
-        this.healerAnchor = { key, x: placed.x, y: placed.y };
+        this.townNpcAnchors.set(config.slug, { key, x: placed.x, y: placed.y });
         return { x: placed.x, y: placed.y };
       }
     }
@@ -6014,19 +6096,27 @@ private settleWaypointApproach(): void {
     // Nothing could be checked yet, so nothing is remembered. The next frame
     // asks again with real collision instead of keeping a spot that may be a wall.
     if (!context) return { x: origin.x, y: origin.y };
-    const placed = this.healerStandPoint(origin, config, context);
+    const placed = this.townNpcStandPoint(origin, config, context);
     if (!placed) return { x: origin.x, y: origin.y };
-    this.healerAnchor = { key, x: placed.x, y: placed.y };
+    this.townNpcAnchors.set(config.slug, { key, x: placed.x, y: placed.y });
     return { x: placed.x, y: placed.y };
+  }
+  private healerWorldPoint(): { x: number; y: number } | null {
+    const config = this.currentHealerConfig;
+    return config ? this.townNpcWorldPoint(config) : null;
+  }
+  private cainWorldPoint(): { x: number; y: number } | null {
+    const config = this.currentCainConfig;
+    return config ? this.townNpcWorldPoint(config) : null;
   }
   /**
    * Where this town's healer can actually stand: out along her own bearing, and
    * failing that, on the nearest floor the town paints. Every spot is checked
    * before it is taken, so she can never be left inside a wall or off the map.
    */
-  private healerStandPoint(
+  private townNpcStandPoint(
     origin: { x: number; y: number },
-    config: TownHealerConfig,
+    config: TownNpcConfig,
     context: CampaignCollisionContext,
   ): { x: number; y: number } | null {
     for (const reach of [HEALER_SPAWN_OFFSET, HEALER_SPAWN_OFFSET * 1.35, HEALER_SPAWN_OFFSET * 0.7, HEALER_SPAWN_OFFSET * 1.7]) {
@@ -6102,15 +6192,22 @@ private settleWaypointApproach(): void {
     }
     return true;
   }
-  private currentHealerPoint(): { x: number; y: number } | null {
-    if (!this.runActive || !this.currentHealerConfig) return null;
-    const world = this.healerWorldPoint();
+  private townNpcPoint(config: TownNpcConfig | null): { x: number; y: number } | null {
+    if (!this.runActive || !config) return null;
+    const world = this.townNpcWorldPoint(config);
     return world ? this.worldToArenaPoint(world.x, world.y) : null;
   }
-  private healerSpriteBox(): { left: number; top: number; width: number; height: number } | null {
-    const point = this.currentHealerPoint();
-    const config = this.currentHealerConfig;
-    const art = config ? D2_TOWN_HEALER_ART[config.slug] : null;
+  private currentHealerPoint(): { x: number; y: number } | null {
+    return this.townNpcPoint(this.currentHealerConfig);
+  }
+  private currentCainPoint(): { x: number; y: number } | null {
+    return this.townNpcPoint(this.currentCainConfig);
+  }
+  private townNpcSpriteBox(
+    config: TownNpcConfig | null,
+    point: { x: number; y: number } | null,
+  ): { left: number; top: number; width: number; height: number } | null {
+    const art = config ? D2_TOWN_NPC_ART[config.slug] : null;
     if (!point || !art) return null;
     const ground = this.projectArenaPoint(point.x, point.y);
     const unit = ENEMY_SOURCE_PIXEL_SCALE * this.worldZoom;
@@ -6121,8 +6218,19 @@ private settleWaypointApproach(): void {
       height: art.cellHeight * unit,
     };
   }
-  private healerAtClientPoint(clientX: number, clientY: number): boolean {
-    const box = this.healerSpriteBox();
+  private healerSpriteBox(): { left: number; top: number; width: number; height: number } | null {
+    return this.townNpcSpriteBox(this.currentHealerConfig, this.currentHealerPoint());
+  }
+  private cainSpriteBox(): { left: number; top: number; width: number; height: number } | null {
+    return this.townNpcSpriteBox(this.currentCainConfig, this.currentCainPoint());
+  }
+  private townNpcAtClientPoint(
+    config: TownNpcConfig | null,
+    point: { x: number; y: number } | null,
+    clientX: number,
+    clientY: number,
+  ): boolean {
+    const box = this.townNpcSpriteBox(config, point);
     const canvas = this.arenaRef?.nativeElement;
     if (!box || !canvas || typeof canvas.getBoundingClientRect !== "function") return false;
     const rect = canvas.getBoundingClientRect();
@@ -6133,28 +6241,46 @@ private settleWaypointApproach(): void {
     return screenX >= box.left - pad && screenX <= box.left + box.width + pad
       && screenY >= box.top - pad && screenY <= box.top + box.height + pad;
   }
-  private beginHealerApproach(): void {
-    const healer = this.currentHealerPoint();
-    if (!healer) return;
-    if (Math.hypot(healer.x - this.playerX, healer.y - this.playerY) <= HEALER_INTERACT_REACH) {
-      this.openHealerDialog();
-      return;
+  private healerAtClientPoint(clientX: number, clientY: number): boolean {
+    return this.townNpcAtClientPoint(this.currentHealerConfig, this.currentHealerPoint(), clientX, clientY);
+  }
+  private cainAtClientPoint(clientX: number, clientY: number): boolean {
+    return this.townNpcAtClientPoint(this.currentCainConfig, this.currentCainPoint(), clientX, clientY);
+  }
+  /** Walk up to a town NPC and open its choices, or walk on to where it stands. */
+  private approachTownNpc(
+    point: { x: number; y: number } | null,
+    open: () => void,
+  ): "talked" | "walking" | "none" {
+    if (!point) return "none";
+    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= HEALER_INTERACT_REACH) {
+      open();
+      return "talked";
     }
-    let destination = healer;
+    let destination = point;
     const context = this.campaignWorldCollisionContext();
     if (context) {
-      const screen = this.projectArenaPoint(healer.x, healer.y);
+      const screen = this.projectArenaPoint(point.x, point.y);
       if (this.campaignBlockedAt(context, screen.x, screen.y)) {
-        destination = this.campaignClearSpawnPoint(healer.x, healer.y, false);
+        destination = this.campaignClearSpawnPoint(point.x, point.y, false);
       }
     }
-    if (!this.startClickGroundMove(destination.x, destination.y)) return;
-    this.healerApproachPending = true;
+    if (!this.startClickGroundMove(destination.x, destination.y)) return "none";
+    return "walking";
+  }
+  private beginHealerApproach(): void {
+    this.healerApproachPending =
+      this.approachTownNpc(this.currentHealerPoint(), () => this.openHealerDialog()) === "walking";
+  }
+  private beginCainApproach(): void {
+    this.cainApproachPending =
+      this.approachTownNpc(this.currentCainPoint(), () => this.openCainDialog()) === "walking";
   }
   private openHealerDialog(): void {
     if (!this.currentHealerPoint()) return;
     this.healerDialogOpen = true;
     this.healerShopOpen = false;
+    this.cainDialogOpen = false;
     // Talking to a town's healer closes every wound and fills the pool, with
     // the refill the game plays for it.
     this.playHealerHealSound();
@@ -6177,6 +6303,16 @@ private settleWaypointApproach(): void {
     // The dialog is where she talks: closing it takes her voice away with it.
     this.textToSpeech.stopSpeaking();
   }
+  private openCainDialog(): void {
+    if (!this.currentCainPoint()) return;
+    this.cainDialogOpen = true;
+    this.healerDialogOpen = false;
+    this.healerShopOpen = false;
+  }
+  closeCainDialog(): void {
+    this.cainDialogOpen = false;
+    this.textToSpeech.stopSpeaking();
+  }
   private settleHealerApproach(): void {
     const healer = this.currentHealerPoint();
     if (!healer) {
@@ -6197,6 +6333,26 @@ private settleWaypointApproach(): void {
     }
     // Talking only works at arm's length: step away and the choices close.
     if (this.healerDialogOpen && distance > HEALER_INTERACT_REACH + 24) this.closeHealerDialog();
+  }
+  private settleCainApproach(): void {
+    const cain = this.currentCainPoint();
+    if (!cain) {
+      this.cainApproachPending = false;
+      this.cainDialogOpen = false;
+      return;
+    }
+    const distance = Math.hypot(cain.x - this.playerX, cain.y - this.playerY);
+    if (this.cainApproachPending) {
+      if (distance <= HEALER_INTERACT_REACH) {
+        this.cainApproachPending = false;
+        this.clearClickGroundMove();
+        this.openCainDialog();
+        return;
+      }
+      if (!this.clickGroundTarget) this.cainApproachPending = false;
+    }
+    // His choices close the moment the hero walks out of earshot, as hers do.
+    if (this.cainDialogOpen && distance > HEALER_INTERACT_REACH + 24) this.closeCainDialog();
   }
   /**
    * Where the town's stash chest stands, in the town's own ground-image pixels: on
@@ -6278,6 +6434,7 @@ private settleWaypointApproach(): void {
     this.healerShopOpen = false;
     this.healerMessage = "";
     this.healerDialogOpen = false;
+    this.cainDialogOpen = false;
     this.escapeMenuOpen = false;
     this.inventoryOpen = true;
     this.keysDown.clear();
@@ -6323,6 +6480,50 @@ private settleWaypointApproach(): void {
       this.healerSpeech = null;
       this.healerSpeechTimer = null;
     }, 7000);
+  }
+  hearCainGossip(): void {
+    const config = this.currentCainConfig;
+    if (!config) return;
+    const line = config.gossip[Math.floor(Math.random() * config.gossip.length)] ?? "";
+    this.cainSpeech = `${config.name}: “${line}”`;
+    // The old man's own voice: low and unhurried, kept apart from the healers'.
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
+    if (this.cainSpeechTimer !== null) window.clearTimeout(this.cainSpeechTimer);
+    this.cainSpeechTimer = window.setTimeout(() => {
+      this.cainSpeech = null;
+      this.cainSpeechTimer = null;
+    }, 7000);
+  }
+  /**
+   * Cain's other service: the last of the Horadrim reads every unidentified find
+   * the hero is carrying and names them, so a pack of finds comes back ready to
+   * be worn, socketed or sold for what it is truly worth.
+   */
+  identifyInventoryItems(): void {
+    const config = this.currentCainConfig;
+    if (!config) return;
+    const finds = this.inventory.filter(
+      (item): item is D2InventoryItem => !!item && item.identified === false && itemNeedsIdentification(item),
+    );
+    if (!finds.length) {
+      this.cainSpeech = `${config.name}: “There is nothing in your pack I have not already named.”`;
+      return;
+    }
+    for (const item of finds) item.identified = true;
+    this.rebuildInventoryGrid();
+    this.inventoryStatus = finds.length === 1
+      ? `Cain identifies ${finds[0].name}.`
+      : `Cain identifies ${finds.length} items.`;
+    this.cainSpeech = finds.length === 1
+      ? `${config.name}: “${finds[0].name}. May it serve you better than it served its last owner.”`
+      : `${config.name}: “${finds.length} finds, every one of them named. The Horadrim did not read in vain.”`;
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: "IDENTIFIED", color: "#8fd3ff", life: 1.6 });
+    this.persistRunProgress(true);
+    this.draw();
   }
   private ensureHealerStock(): void {
     const config = this.currentHealerConfig;
@@ -8023,6 +8224,10 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     if (this.campaignWorldOffsets.has(target.slug)) return;
     const assets = this.campaignWorlds.get(target.slug);
     if (!assets || !assets.layout?.walkable) {
+      this.ensureCampaignWorld(target);
+      return;
+    }
+    if (!assets.ground.complete || !assets.ground.naturalWidth) {
       this.ensureCampaignWorld(target);
       return;
     }
@@ -14699,6 +14904,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             event.preventDefault();
             return;
           }
+          if (this.cainAtClientPoint(event.clientX, event.clientY)) {
+            this.beginCainApproach();
+            event.preventDefault();
+            return;
+          }
           if (this.stashAtClientPoint(event.clientX, event.clientY)) {
             this.beginStashApproach();
             event.preventDefault();
@@ -14826,6 +15036,7 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             : null;
           if (this.tryAttackSlotSpell("secondary", undefined, world)) {
             this.groundCastHandled = true;
+            this.rememberHeldChannelCast(this.secondaryAttackSpell, world);
             this.suppressNextArenaContextMenu = true;
             event.preventDefault();
           }
@@ -14841,6 +15052,13 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
     // a monster under the same finger still wins.
     if (!this.hoveredEnemy && this.healerAtClientPoint(event.clientX, event.clientY)) {
       this.beginHealerApproach();
+      this.draw();
+      event.preventDefault();
+      return;
+    }
+    // A finger on Cain offers his gossip and his reading, never the joystick.
+    if (!this.hoveredEnemy && this.cainAtClientPoint(event.clientX, event.clientY)) {
+      this.beginCainApproach();
       this.draw();
       event.preventDefault();
       return;
@@ -15883,6 +16101,45 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     if (held >= TOWN_PORTAL_TOME_CAP) return "full";
     tome.tomeScrolls = held + 1;
     return "stored";
+  }
+  /** The tome a dragged loose scroll would be read into, when it hangs over that book. */
+  private scrollTomeAt(drag: DragState | null, slotIndex: number): D2InventoryItem | null {
+    if (!drag || drag.source !== "inventory") return null;
+    const anchor = this.getItemAnchorAt(slotIndex);
+    const host = anchor >= 0 ? this.inventory[anchor] : this.inventory[slotIndex] ?? null;
+    if (!host || host.id === drag.item.id) return null;
+    if (this.isLooseTownPortalScroll(drag.item) && this.isTownPortalTome(host)) return host;
+    if (this.isIdentifyScroll(drag.item) && this.isIdentifyTome(host)) return host;
+    return null;
+  }
+  /**
+   * A loose scroll dropped on the tome it belongs to is read into the book: the
+   * sheet leaves the pack with the drag, so only the tome, one scroll heavier, is
+   * left showing. True when the drop landed on a tome and has been dealt with.
+   */
+  private storeDroppedScrollInTome(drag: DragState, slotIndex: number): boolean {
+    const tome = this.scrollTomeAt(drag, slotIndex);
+    if (!tome) return false;
+    const identify = this.isIdentifyTome(tome);
+    const name = identify ? IDENTIFY_TOME_NAME : TOWN_PORTAL_TOME_NAME;
+    const cap = identify ? IDENTIFY_TOME_CAP : TOWN_PORTAL_TOME_CAP;
+    const held = identify ? this.identifyTomeScrolls(tome) : this.townPortalTomeScrolls(tome);
+    if (held >= cap) {
+      // The book is full: the sheet stays where it was, and says why.
+      this.inventoryStatus = `${name} is full.`;
+      return true;
+    }
+    tome.tomeScrolls = held + 1;
+    this.inventory[drag.slotIndex] = null;
+    if (this.selectedItem?.id === drag.item.id) {
+      this.selectedItem = tome;
+      this.selectedSlotIndex = this.getItemAnchorAt(slotIndex);
+    }
+    if (this.hoveredItem?.id === drag.item.id) this.closeItemPreview();
+    this.rebuildInventoryGrid();
+    this.inventoryStatus = `${name}: ${tome.tomeScrolls} of ${cap} scrolls.`;
+    this.persistRunProgress(true);
+    return true;
   }
   private collectGroundGold(drop: GoldDrop): void {
     // A pile pays once. A second grab on this screen, or the same pile being
@@ -17636,13 +17893,22 @@ private isClawWeapon(item: any): boolean {
     const dexterity = this.attributeDexterity;
     const flatGear = this.equipmentStatTotal("attackRating") + this.equipmentStatTotal("attackRatingPerLevel") * this.playerLevel;
     const base = 20 + dexterity * 5 + this.playerLevel * 2;
-    const percent = Math.min(1_000, this.equipmentStatTotal("attackRatingPercent") + this.equipmentStatTotal("attackRatingPercentPerLevel") * this.playerLevel);
+    const gearPercent = Math.min(1_000, this.equipmentStatTotal("attackRatingPercent")
+      + this.equipmentStatTotal("attackRatingPercentPerLevel") * this.playerLevel);
+    const wolverinePercent = this.heartOfWolverineAttackPercent();
     const lines = [
       this.statTooltipLine("Level & Dexterity", `${base}`),
       this.statTooltipLine("Gear & charms", `+${Math.round(flatGear)}`),
-      this.statTooltipLine("Bonus to Attack Rating", `+${Math.round(percent)}%`),
-      this.statTooltipLine("Total Attack Rating", `${this.inventoryAttackRating}`, true),
+      this.statTooltipLine("Bonus to Attack Rating", `+${Math.round(gearPercent)}%`),
     ];
+    // The spirit's own promise, counted in the total below it.
+    if (wolverinePercent > 0) {
+      lines.push(this.statTooltipLine(
+        `Heart of Wolverine (rank ${this.skillLevels["Heart of Wolverine"] ?? 1})`,
+        `+${wolverinePercent}% attack rating`,
+      ));
+    }
+    lines.push(this.statTooltipLine("Total Attack Rating", `${this.inventoryAttackRating}`, true));
     const target = this.lastAttackedTarget;
     if (target) {
       const chance = this.chanceToHitPercent(
@@ -17908,6 +18174,15 @@ private bonusText(value: number): string {
       if (strength > 0) {
         lines.push(this.statTooltipLine(`Strength from gear & points (${strength})`, `+${strength}% melee damage`));
       }
+    }
+    // The spirit's damage is already in the total this tooltip reports, so it is
+    // named here the way Oak Sage's life is named in the Life tooltip.
+    const wolverinePercent = Math.round(this.heartOfWolverineDamageFraction() * 100);
+    if (wolverinePercent > 0) {
+      lines.push(this.statTooltipLine(
+        `Heart of Wolverine (rank ${this.skillLevels["Heart of Wolverine"] ?? 1})`,
+        `+${wolverinePercent}% damage`,
+      ));
     }
     return lines;
   }
@@ -21072,7 +21347,10 @@ get increasedSpeedPercent(): number {
     const percent = Math.min(1_000, this.equipmentStatTotal("attackRatingPercent")
       + this.equipmentStatTotal("attackRatingPercentPerLevel") * this.playerLevel
       + this.weaponMasteryAttackPercent + this.levitationMasteryAttackRatingPercent
-      + this.eldritchWeaponHexAttackRatingPercent());
+      + this.eldritchWeaponHexAttackRatingPercent()
+      // Heart of Wolverine's attack rating is the hero's own too, as the spirit's
+      // own skill description promises.
+      + this.heartOfWolverineAttackPercent());
     return Math.floor(flat * (1 + percent / 100));
   }
   get basicAttackIcon(): string {
@@ -24928,6 +25206,7 @@ private updateBasicAttack(): void {
         return;
       }
     }
+    if (this.updateHeldChannelCast()) return;
     if (this.updateHeldAttackCommand()) return;
     if (this.attackCooldown > 0 || this.movementRefusesCast(this.basicAttackSpell)
       || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return;
@@ -24950,6 +25229,40 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
     return this.bowWeaponEquipped ? this.bowWeaponRange
       : this.thrownWeaponKind ? this.thrownWeaponRange
         : enemy ? this.basicMeleeSwingReach(enemy) : BASIC_ATTACK_MELEE_REACH;
+  }
+  /**
+   * A channelled spell aimed at the floor is held, not clicked once: while the
+   * right button stays down Inferno is cast again the moment the last cone ends,
+   * paying its mana each time, and the cone follows the cursor.
+   */
+  private updateHeldChannelCast(): boolean {
+    const held = this.heldChannelCast;
+    if (!held) return false;
+    if (!this.runActive || this.heldMouseButton !== 2 || this.menuOwnsScreen
+      || this.secondaryAttackSpell !== held.skill) {
+      this.heldChannelCast = null;
+      return false;
+    }
+    if (this.isInfernoChanneling()) return true;
+    if (this.attackCooldown > 0 || this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0
+      || this.playerFrozenRemaining > 0 || this.playerLeapRemaining > 0
+      || this.playerChargeRemaining > 0 || this.movementRefusesCast(held.skill)) return true;
+    const aim = this.cursorWorldPoint ?? { x: held.x, y: held.y };
+    const distance = Math.hypot(aim.x - this.playerX, aim.y - this.playerY);
+    if (distance > 0) {
+      this.playerFacingX = (aim.x - this.playerX) / distance;
+      this.playerFacingY = (aim.y - this.playerY) / distance;
+    }
+    held.x = aim.x;
+    held.y = aim.y;
+    this.tryAttackSlotSpell("secondary", undefined, aim);
+    return true;
+  }
+  /** Only the sorceress' Inferno channels; every other slot casts on the press. */
+  private rememberHeldChannelCast(skill: string | null | undefined, point: { x: number; y: number }): void {
+    this.heldChannelCast = skill === "Inferno" && this.selectedClass === "sorceress"
+      ? { skill, x: point.x, y: point.y }
+      : null;
   }
 private updateHeldAttackCommand(): boolean {
     if (this.shiftAttackAim) {
@@ -28790,6 +29103,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
     }
     this.settleWaypointApproach();
     this.settleHealerApproach();
+    this.settleCainApproach();
     this.settleStashApproach();
     this.settleWalkInDoor();
     if (this.isPlayerMoving) {
@@ -29669,6 +29983,11 @@ private druidSummonTableStats(skill: string, rank: number): { health: number; da
     return rank > 0
       ? HEART_OF_WOLVERINE_DAMAGE_PERCENT_BY_RANK[this.druidSummonSteps(rank)] / 100
       : 0;
+  }
+  /** The spirit's attack rating, as the percent of the hero's own rating it grants. */
+  private heartOfWolverineAttackPercent(): number {
+    const rank = this.activeSupportSpiritRank("Heart of Wolverine");
+    return rank > 0 ? HEART_OF_WOLVERINE_ATTACK_PERCENT_BY_RANK[this.druidSummonSteps(rank)] : 0;
   }
   private spiritOfBarbsReflectPercent(): number {
     const rank = this.activeSupportSpiritRank("Spirit of Barbs");
@@ -39809,6 +40128,52 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     });
   }
   /**
+   * Enchant's other half: for as long as the buff burns, the weapon in the hand
+   * wears the fire's red. The meshes are shared with the armoury and with other
+   * heroes, so a burning weapon swaps in materials of its own for the dye and
+   * hands the originals back when the enchantment ends.
+   */
+  private syncEnchantedWeapon(): void {
+    // Enchant is the sorceress' alone, so this dye never meets Venom's on a mesh.
+    const enchanted = this.runActive && this.enchantRemaining > 0;
+    this.tintEnchantedWeapon(this.equippedWeaponVisual, enchanted);
+    this.tintEnchantedWeapon(this.equippedOffhandWeaponVisual, enchanted);
+    // A hero who owns no weapon shows the model's own staff in her hand.
+    for (const mesh of this.playerWeaponMeshes) this.tintEnchantedWeapon(mesh, enchanted);
+  }
+  private tintEnchantedWeapon(visual: THREE.Object3D | undefined, enchanted: boolean): void {
+    if (!visual) return;
+    visual.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const swapped = mesh.userData["d2sEnchantedWeapon"] as
+        { originals: THREE.Material[]; copies: THREE.Material[] } | undefined;
+      if (!enchanted) {
+        if (!swapped) return;
+        mesh.material = Array.isArray(mesh.material) ? swapped.originals : swapped.originals[0];
+        mesh.userData["d2sEnchantedWeapon"] = undefined;
+        for (const copy of swapped.copies) copy.dispose();
+        return;
+      }
+      if (swapped) return;
+      const many = Array.isArray(mesh.material);
+      const originals = many ? (mesh.material as THREE.Material[]) : [mesh.material as THREE.Material];
+      const copies = originals.map((material) => {
+        const copy = material.clone();
+        if (copy instanceof THREE.MeshStandardMaterial || copy instanceof THREE.MeshPhongMaterial
+          || copy instanceof THREE.MeshBasicMaterial) {
+          copy.color.set(ENCHANT_WEAPON_TINT);
+        }
+        if (copy instanceof THREE.MeshStandardMaterial || copy instanceof THREE.MeshPhongMaterial) {
+          copy.emissive.set(ENCHANT_WEAPON_GLOW);
+        }
+        return copy;
+      });
+      mesh.material = many ? copies : copies[0];
+      mesh.userData["d2sEnchantedWeapon"] = { originals, copies };
+    });
+  }
+  /**
    * Each charge-up hit banks one charge, and Diablo II shows it as a small globe
    * of light orbiting the Assassin, coloured by the skill that made it: white
    * Tiger Strike, red Fists of Fire, green Cobra Strike, white Claws of Thunder,
@@ -40734,6 +41099,12 @@ onInventoryPointerDown(slotIndex: number, event: PointerEvent): void {
     this.selectedEquipmentSlot = null;
     // The paperdoll and the chest keep the drag handlers' own checks and lines.
     const dropEvent = { preventDefault: () => undefined } as DragEvent;
+    if (target >= 0 && source === "inventory"
+      && this.storeDroppedScrollInTome({ source, slotIndex: sourceIndex, item }, target)) {
+      this.clearDragState();
+      this.moveItemPreviewTo(event.clientX, event.clientY, true);
+      return;
+    }
     if (equipmentSlot) {
       this.dragState = { source, slotIndex: sourceIndex, item };
       this.onEquipmentDrop(equipmentSlot, dropEvent);
@@ -41631,6 +42002,15 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
   }
   onInventoryDragOver(slotIndex: number, event: DragEvent): void {
     if (!this.dragState) return;
+    // A scroll over its own tome is going into the book, not onto a cell: the
+    // drop is accepted, and no landing ghost is drawn over the tome.
+    if (this.scrollTomeAt(this.dragState, slotIndex)) {
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      this.dragGhostSlotIndex = null;
+      this.dragGhostStashSlotIndex = null;
+      return;
+    }
     const socketHost = this.socketHostAt(this.dragState, slotIndex);
     if (socketHost || this.internalCanDrop(this.dragState.slotIndex, slotIndex, this.dragState.item)) {
       event.preventDefault();
@@ -41654,6 +42034,10 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   onInventoryDrop(slotIndex: number, event: DragEvent): void {
     event.preventDefault();
     const drag = this.dragState;
+    if (drag && this.storeDroppedScrollInTome(drag, slotIndex)) {
+      this.clearDragState();
+      return;
+    }
     if (drag?.source === "stash") {
       this.dropStashItemToInventory(drag.slotIndex, slotIndex, event);
       return;
@@ -45263,6 +45647,13 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         drawOrder.push({ depth: healerPoint.y, draw: () => this.drawTownHealer(ctx) });
       }
     }
+    const cain = this.currentCainPoint();
+    if (cain) {
+      const cainPoint = this.projectArenaPoint(cain.x, cain.y);
+      if (this.isArenaPointOnScreen(cainPoint, DRAW_CULL_MARGIN)) {
+        drawOrder.push({ depth: cainPoint.y, draw: () => this.drawTownCain(ctx) });
+      }
+    }
     const stashChest = this.townStashPoint();
     if (stashChest) {
       const stashChestPoint = this.projectArenaPoint(stashChest.x, stashChest.y);
@@ -46783,6 +47174,7 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
     }
     this.syncFadeOpacity();
     this.syncVenomClaws();
+    this.syncEnchantedWeapon();
     if (this.characterModel) {
       this.animatePlayerModel(this.playerAnimationDelta);
       const anchor = this.characterScenePoint(this.playerX, this.playerY);
@@ -49189,35 +49581,54 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     ctx.drawImage(image, point.x - size.width * scale / 2, point.y - size.height * scale, size.width * scale, size.height * scale);
     ctx.restore();
   }
-  private drawTownHealer(ctx: CanvasRenderingContext2D): void {
-    const point = this.currentHealerPoint();
-    const config = this.currentHealerConfig;
-    const art = config ? D2_TOWN_HEALER_ART[config.slug] : null;
-    if (!point || !config || !art) return;
-    const image = this.healerImage(config.slug, art.path);
+  /** One townsfolk's idle art, its shadow, and the choices pinned over its head. */
+  private drawTownNpc(
+    ctx: CanvasRenderingContext2D,
+    config: TownNpcConfig | null,
+    point: { x: number; y: number } | null,
+    box: { left: number; top: number; width: number; height: number } | null,
+    pin: (box: { left: number; top: number; width: number; height: number }) => void,
+  ): void {
+    const art = config ? D2_TOWN_NPC_ART[config.slug] : null;
+    if (!point || !config || !art || !box) return;
+    const image = this.townNpcImage(config.slug, art.path);
     const ground = this.projectArenaPoint(point.x, point.y);
-    const unit = ENEMY_SOURCE_PIXEL_SCALE * this.worldZoom;
-    const box = this.healerSpriteBox();
-    if (box) {
-      const shadowWidth = Math.max(10, box.width * 0.42);
-      this.drawGroundShadow(ctx, ground.x, ground.y + this.worldZoom, shadowWidth, shadowWidth * 0.32, 0.42);
-      if (image.complete && image.naturalWidth > 0) {
-        // She turns to face whoever is doing the asking.
-        const angle = Math.atan2(this.playerY - point.y, this.playerX - point.x);
-        const facing = (Math.round((angle + Math.PI) / (Math.PI / 4)) + 8) % 8;
-        const row = DCC_EIGHT_DIRECTION_ROWS[facing];
-        const frame = Math.floor(this.runTime * art.frameRate + Math.abs(point.x) * 0.017) % art.columns;
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(
-          image,
-          frame * art.cellWidth, row * art.cellHeight, art.cellWidth, art.cellHeight,
-          box.left, box.top, box.width, box.height,
-        );
-        ctx.restore();
-      }
-      this.pinHealerDialog(box);
+    const shadowWidth = Math.max(10, box.width * 0.42);
+    this.drawGroundShadow(ctx, ground.x, ground.y + this.worldZoom, shadowWidth, shadowWidth * 0.32, 0.42);
+    if (image.complete && image.naturalWidth > 0) {
+      // They turn to face whoever is doing the asking.
+      const angle = Math.atan2(this.playerY - point.y, this.playerX - point.x);
+      const facing = (Math.round((angle + Math.PI) / (Math.PI / 4)) + 8) % 8;
+      const row = DCC_EIGHT_DIRECTION_ROWS[facing];
+      const frame = Math.floor(this.runTime * art.frameRate + Math.abs(point.x) * 0.017) % art.columns;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(
+        image,
+        frame * art.cellWidth, row * art.cellHeight, art.cellWidth, art.cellHeight,
+        box.left, box.top, box.width, box.height,
+      );
+      ctx.restore();
     }
+    pin(box);
+  }
+  private drawTownHealer(ctx: CanvasRenderingContext2D): void {
+    this.drawTownNpc(ctx, this.currentHealerConfig, this.currentHealerPoint(), this.healerSpriteBox(),
+      (box) => this.pinHealerDialog(box));
+  }
+  private drawTownCain(ctx: CanvasRenderingContext2D): void {
+    this.drawTownNpc(ctx, this.currentCainConfig, this.currentCainPoint(), this.cainSpriteBox(),
+      (box) => this.pinCainDialog(box));
+  }
+  /** Keep Cain's overhead choices glued to his head, in client pixels. */
+  private pinCainDialog(box: { left: number; top: number; width: number; height: number }): void {
+    if (!this.cainDialogOpen) return;
+    const canvas = this.arenaRef?.nativeElement;
+    if (!canvas || typeof canvas.getBoundingClientRect !== "function") return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    this.cainDialogScreenX = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
+    this.cainDialogScreenY = rect.top + box.top * rect.height / canvas.height;
   }
   /** Keep the overhead choices glued to her head, in client pixels. */
   private pinHealerDialog(box: { left: number; top: number; width: number; height: number }): void {

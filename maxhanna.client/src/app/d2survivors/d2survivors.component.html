@@ -526,6 +526,17 @@
           <button type="button" (click)="hearHealerGossip()">Gossip</button>
         </div>
       </div>
+      <div class="d2s-healer-dialog" *ngIf="cainDialogOpen && !inventoryOpen && !escapeMenuOpen"
+        [style.left.px]="cainDialogScreenX" [style.top.px]="cainDialogScreenY"
+        (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()" role="dialog"
+        aria-label="Talk to Deckard Cain">
+        <p class="d2s-healer-dialog-name">{{ townCainName }}</p>
+        <p class="d2s-healer-dialog-speech" *ngIf="cainSpeech">{{ cainSpeech }}</p>
+        <div class="d2s-healer-dialog-actions">
+          <button type="button" (click)="hearCainGossip()">Gossip</button>
+          <button type="button" (click)="identifyInventoryItems()">Identify Items</button>
+        </div>
+      </div>
       <canvas #minimap class="d2s-minimap" *ngIf="minimapOpen" aria-hidden="true"></canvas>
       <p class="d2s-debug-coords" *ngIf="debugCoordinateText" aria-hidden="true">{{ debugCoordinateText }}</p>
       <div class="d2s-world-chat" *ngIf="worldChatVisible">
