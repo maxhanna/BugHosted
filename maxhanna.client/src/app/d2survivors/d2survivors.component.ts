@@ -414,6 +414,11 @@ const MEPHISTO_LIGHTNING_COOLDOWN = 2.3;
 const MEPHISTO_SKULL_MISSILE_SPEED = 220;
 const MEPHISTO_MELEE_REACH = 26;
 const BASIC_ATTACK_MELEE_REACH = 28;
+// A basic swing is aimed: a shift-attack lands on what stands in the arc the
+// cursor points at, not on whatever happens to be behind the hero.
+const BASIC_ATTACK_ARC_COS = Math.cos(Math.PI / 3);
+// How often a held shift-click swings again once the last blow has landed.
+const SHIFT_ATTACK_REPEAT_MS = 220;
 const BASIC_ATTACK_SPELL_RANGE = 520;
 const BASIC_ATTACK_SELF_SPELLS = new Set<string>([
   "Blaze", "Bone Armor", "Cyclone Armor", "Frozen Armor", "Shiver Armor", "Chilling Armor",
@@ -4301,6 +4306,9 @@ private heldAttackTarget: {
 swung?: boolean;
 oneShot?: boolean;
   } | null = null;
+  /** Where a held shift-click keeps swinging while the button stays down. */
+  private shiftAttackAim: { x: number; y: number } | null = null;
+  private shiftAttackAt = 0;
 private forceMoveHeld = false;
 private forceMoveBuffer: { x: number; y: number } | null = null;
 private cursorWorldPoint: { x: number; y: number } | null = null;
@@ -14461,8 +14469,17 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       if (event.shiftKey) {
         const shiftWorld = this.arenaWorldPointAt(event.clientX, event.clientY);
         if (shiftWorld) {
+          // Shift-attack plants the hero: the press aims a swing at the cursor
+          // and holding it keeps swinging there instead of starting a walk.
           this.clearClickMoveCommands();
+          this.heldMoveOrder = false;
+          this.heldGroundSteer = false;
+          this.heldAttackTarget = null;
+          this.isPlayerMoving = false;
+          this.shiftAttackAim = shiftWorld;
+          this.shiftAttackAt = 0;
           this.attackTowardPoint(shiftWorld.x, shiftWorld.y);
+          this.shiftAttackAt = performance.now();
           event.preventDefault();
           return;
         }
@@ -14712,7 +14729,25 @@ onArenaContextMenu(event: MouseEvent): void {
       this.updateHoveredChestTooltip(event);
       const cursor = this.arenaWorldPointAt(event.clientX, event.clientY);
       if (cursor) this.cursorWorldPoint = cursor;
-      if (this.heldMouseButton === 0 && this.heldGroundSteer) {
+      if (this.heldMouseButton === 0 && event.shiftKey && !this.shiftAttackAim) {
+        // Shift pressed after the button turns the walk in progress into a
+        // stand-and-swing at the cursor.
+        const aim = cursor ?? this.cursorWorldPoint;
+        if (aim) {
+          this.clearClickMoveCommands();
+          this.heldMoveOrder = false;
+          this.heldGroundSteer = false;
+          this.heldAttackTarget = null;
+          this.isPlayerMoving = false;
+          this.shiftAttackAim = aim;
+          this.shiftAttackAt = 0;
+        }
+      }
+      if (this.heldMouseButton === 0 && this.shiftAttackAim) {
+        // The swing follows the cursor for as long as the hold lasts.
+        const aim = cursor ?? this.cursorWorldPoint;
+        if (aim) this.shiftAttackAim = aim;
+      } else if (this.heldMouseButton === 0 && this.heldGroundSteer) {
         const now = performance.now();
         if (now - this.heldGroundSteerAt >= 80) {
           this.heldGroundSteerAt = now;
@@ -16139,6 +16174,7 @@ private pruneHoveredGroundPickup(): void {
         this.heldGroundSteer = false;
         this.heldMoveOrder = false;
         this.groundCastHandled = false;
+        this.shiftAttackAim = null;
         this.endHeldBasicOrder();
       }
     }
@@ -24406,6 +24442,17 @@ private heldAttackReach(hand: "basic" | "secondary", enemy?: Enemy): number {
         : enemy ? this.basicMeleeSwingReach(enemy) : BASIC_ATTACK_MELEE_REACH;
   }
 private updateHeldAttackCommand(): boolean {
+    if (this.shiftAttackAim) {
+      if (!this.runActive || this.heldMouseButton !== 0) {
+        this.shiftAttackAim = null;
+        return false;
+      }
+      if (this.attackCooldown > 0 || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
+      if (performance.now() - this.shiftAttackAt < SHIFT_ATTACK_REPEAT_MS) return true;
+      this.shiftAttackAt = performance.now();
+      this.attackTowardPoint(this.shiftAttackAim.x, this.shiftAttackAim.y);
+      return true;
+    }
     const heldHand: "basic" | "secondary" | null =
       this.heldMouseButton === 2 ? "secondary" : this.heldMouseButton === 0 ? "basic" : null;
     let command = this.heldAttackTarget;
@@ -24747,9 +24794,16 @@ private attackTowardPoint(x: number, y: number): void {
     const baseDamage = this.basicAttackDamage + (attackLevel - 1) * 2 + this.weaponMasteryDamageBonus + this.equippedWeaponDamage;
     const meleeDamage = this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(baseDamage), true) * this.decrepifyDamageDealtMultiplier;
     let landed = false;
+    const aimedX = this.playerFacingX;
+    const aimedY = this.playerFacingY;
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, BASIC_ATTACK_MELEE_REACH + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > this.basicMeleeSwingReach(enemy)) continue;
+      // The blow follows the cursor: only what stands in the aimed arc is hit.
+      const offsetX = enemy.x - this.playerX;
+      const offsetY = enemy.y - this.playerY;
+      const offset = Math.hypot(offsetX, offsetY) || 1;
+      if (offsetX * aimedX + offsetY * aimedY < offset * BASIC_ATTACK_ARC_COS) continue;
       const damage = meleeDamage * this.enemyTypeDamageMultiplier(enemy);
       if (this.boneWallStopsMeleeSwing(enemy.x, enemy.y, damage)) return;
       const swingDealt = this.dealMeleeDamage(enemy, damage);

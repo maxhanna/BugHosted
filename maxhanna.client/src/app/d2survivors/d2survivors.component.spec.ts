@@ -12129,6 +12129,85 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(missile.targetY).toBeCloseTo(world!.y, 1);
   });
 
+  it("swings a bare attack at the cursor's direction instead of everything in reach", () => {
+    component.runActive = true;
+    component.selectedClass = "barbarian";
+    component.basicAttackName = "Attack";
+    component.basicAttackSpell = null;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 1000;
+    component.playerMaxHp = 1000;
+    (component as any).attackCooldown = 0;
+    const front = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 288, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 0, awake: true,
+    } as any;
+    const behind = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 212, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 0, awake: true,
+    } as any;
+    component.enemies = [front, behind];
+    (component as any).rebuildEnemyGrid();
+
+    (component as any).attackTowardPoint(400, 250);
+
+    expect(front.hp).withContext("the aimed monster is hit").toBeLessThan(100);
+    expect(behind.hp).withContext("the swing does not reach behind the hero").toBe(100);
+    expect(component.playerX).withContext("the hero stands still").toBe(250);
+    expect(component.playerY).toBe(250);
+  });
+
+  it("keeps swinging while shift and the left button are held", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "barbarian";
+    component.basicAttackName = "Attack";
+    component.basicAttackSpell = null;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 1000;
+    component.playerMaxHp = 1000;
+    component.enemies = [];
+    (component as any).attackCooldown = 0;
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    canvas.className = "d2s-arena";
+    Object.defineProperty(canvas, "clientWidth", { value: 500 });
+    Object.defineProperty(canvas, "clientHeight", { value: 500 });
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 500 } as any);
+    (component as any).arenaRef = { nativeElement: canvas };
+    (component as any).projectArenaPoint(0, 0);
+
+    component.onArenaPointerDown({
+      pointerType: "mouse", button: 0, clientX: 340, clientY: 250,
+      target: canvas, pointerId: 1, shiftKey: true,
+      preventDefault: () => undefined,
+    } as any);
+
+    // The press aims a swing and the hero stays put: no walk is started.
+    expect((component as any).shiftAttackAim).toBeTruthy();
+    expect((component as any).heldMouseButton).toBe(0);
+    expect(component.playerX).toBe(250);
+    expect(component.playerY).toBe(250);
+
+    // A held press swings again once the last blow has settled.
+    const swing = spyOn(component as any, "attackTowardPoint").and.callThrough();
+    (component as any).attackCooldown = 0;
+    (component as any).shiftAttackAt = performance.now() - 1000;
+    expect((component as any).updateHeldAttackCommand()).toBeTrue();
+    expect(swing).toHaveBeenCalled();
+
+    // Releasing the button ends the hold instead of leaving it swinging.
+    component.onArenaPointerEnd({
+      pointerType: "mouse", button: 0, buttons: 0, pointerId: 1,
+      preventDefault: () => undefined,
+    } as any);
+    (component as any).updateHeldAttackCommand();
+    expect((component as any).shiftAttackAim).toBeNull();
+  });
+
   it("lifts the darkness over a warcry ring instead of glowing over monsters", () => {
     const stops: string[] = [];
     const gradient = { addColorStop: (_offset: number, color: string) => stops.push(color) };
