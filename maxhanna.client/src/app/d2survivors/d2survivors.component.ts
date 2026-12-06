@@ -25519,6 +25519,7 @@ private accuracyRoll: () => number = () => Math.random() * 100;
     this.applyOffensiveAuraAttackDamage(enemy);
     if (!(dealt > 0)) return 0;
     this.damageCoopMonster(enemy, dealt);
+    this.applyRabiesPoisonOnBlow(enemy);
     this.applyMeleeLeech(dealt);
     // A hit from a hexed weapon carries the page's hex onto the monster.
     this.applyEldritchWeaponHexHit(enemy);
