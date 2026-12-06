@@ -902,6 +902,75 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.basicAttackSlotSkill).toBe("Attack");
   });
 
+  it("offers Unsummon to every hero who keeps servants", () => {
+    component.selectedClass = "necromancer";
+    component.runActive = true;
+    component.basicAttackName = "Attack";
+    component.ownedSkills = ["Attack", "Fire Bolt"];
+    expect(component.basicAttackPickerSpells).not.toContain("Unsummon");
+
+    component.ownedSkills = ["Attack", "Raise Skeleton"];
+    expect(component.basicAttackPickerSpells).toContain("Unsummon");
+    // The icon is the original game's, from the shared spell sheet.
+    expect(component.hasSkillIconImage("Unsummon")).toBeTrue();
+    expect(component.skillIconPath("Unsummon")).toContain("skills/general/unsummon.webp");
+    // D2's Unsummon is free, and the picker says what it does.
+    expect(component.skillManaCost("Unsummon")).toBe(0);
+    expect(component.getSkillCastDescriptor("Unsummon")).toContain("unsummon it");
+
+    // A hero with no servants is offered none.
+    component.selectedClass = "sorceress";
+    component.ownedSkills = ["Fire Bolt"];
+    expect(component.basicAttackPickerSpells).not.toContain("Unsummon");
+  });
+
+  it("unsummons the servant under the cursor from the right hand, never a monster", () => {
+    component.selectedClass = "necromancer";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.basicAttackName = "Attack";
+    component.ownedSkills = ["Attack", "Raise Skeleton"];
+    component.basicAttackSpell = null;
+    component.selectAttackSpellForSlot("secondary", "Unsummon");
+    expect(component.secondaryAttackSpell).toBe("Unsummon");
+    expect(component.unsummonArmed).toBeTrue();
+
+    const skeleton = {
+      kind: "normal", species: "skeletonWarrior", spriteFrame: 0,
+      x: 300, y: 250, hp: 200, maxHp: 200, speed: 0, r: 12, dmg: 5, cd: 0,
+      summonType: "skeleton", summonSkill: "Raise Skeleton", summonAttackCooldown: 0,
+      summonSlot: 0, awake: true,
+    } as any;
+    const fallen = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: 270, y: 250, hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 30, cd: 0,
+      awake: true,
+    } as any;
+
+    // Monsters are not servants: with only a fallen in reach the order is refused.
+    component.hoveredSummon = null;
+    component.enemies = [fallen];
+    expect(component.activateOwnedSkill("Unsummon")).toBeFalse();
+    expect(fallen.hp).toBe(500);
+    expect(component.enemies).toContain(fallen);
+
+    // The servant under the cursor is taken back, and nothing else moves.
+    component.enemies = [skeleton, fallen];
+    
+    component.hoveredSummon = skeleton;
+    expect(component.activateOwnedSkill("Unsummon")).toBeTrue();
+    expect(component.enemies).not.toContain(skeleton);
+    expect(component.enemies).toContain(fallen);
+    expect(component.hoveredSummon).toBeNull();
+
+    // Unsummon only arms from the right hand: a left-hand copy leaves the
+    // servant hover alone.
+    component.basicAttackSpell = "Unsummon";
+    component.secondaryAttackSpell = null;
+    expect(component.unsummonArmed).toBeFalse();
+  });
+
   it("offers Teleport in the right attack panel once the sorceress has it", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -2744,6 +2813,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(component.playerHp).withContext("the hero is the target").toBeLessThan(1000);
     expect(skeleton.hp).withContext("the distant pet is left alone").toBe(200);
+  });
+
+  it("sends a monster at the nearer warlock demon instead of the hero", () => {
+    component.selectedClass = "warlock";
+    component.runActive = true;
+    component.playerLevel = 14;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 1000;
+    component.playerMaxHp = 1000;
+    // The goatman stands nearer the fallen than the hero does, so it is the body
+    // the monster has to swing at.
+    const goatman = {
+      kind: "normal", species: "goatman", spriteFrame: 0,
+      x: 340, y: 250, hp: 400, maxHp: 400, speed: 0, r: 14, dmg: 10, cd: 0,
+      summonType: "warlock", summonSkill: "Summon Goatman", summonAttackCooldown: 0,
+      summonSlot: 0, awake: true,
+    } as any;
+    const fallen = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: 300, y: 250, hp: 1000, maxHp: 1000, speed: 200, r: 14, dmg: 30, cd: 0,
+      awake: true,
+    } as any;
+    component.enemies = [goatman, fallen];
+    expect(Math.hypot(goatman.x - fallen.x, goatman.y - fallen.y))
+      .withContext("the demon is the nearer body").toBeLessThan(Math.hypot(component.playerX - fallen.x, component.playerY - fallen.y));
+
+    component.updateEnemies(16);
+    const demonHpBeforeTheSwing = goatman.hp;
+    for (let tick = 0; tick < 20; tick += 1) component.updateEnemies(16);
+
+    expect(goatman.hp).withContext("the demon takes the blow").toBeLessThan(demonHpBeforeTheSwing);
+    expect(component.playerHp).withContext("the hero is untouched").toBe(1000);
   });
 
   it("fills the defense hover from a monster's own swing, not just a damage call", () => {
@@ -5668,6 +5770,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(moorCall[2]).toBeGreaterThan(0);
     expect(moorCall[4]).toBeTrue();
     expect(moorCall[5]).toBeTrue();
+
+    // On the return crossing, keep the same bridge clipping as the map behind
+    // it so the Blood Moor cannot paint over the town's span or landing.
+    component.currentAreaIndex = 1;
+    coop.campaignWorldOffsets.set("a1-rogue-encampment", { x: 0, y: 0 });
+    ground.calls.reset();
+    component.draw();
+    const returnMoorCall = (ground.calls.allArgs() as any[][])
+      .find((args) => args[3] === "a1-blood-moor");
+    expect(returnMoorCall?.[4]).toBeTrue();
+    expect(returnMoorCall?.[5]).toBeTrue();
   });
 
   it("sorts the firestorm's fire with the monsters instead of under them", () => {
@@ -18538,6 +18651,29 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignDoorPoints.clear();
   });
 
+  it("does not add perimeter walls to the safe Act I town", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
+    const coop = component as any;
+    const layout = {
+      instances: [{ x: 0, y: 0, w: 128, h: 160, sx: 0, sy: 0, order: 0 }],
+      seals: Array.from({ length: 8 }, (_, index) => ({
+        x: index * 160, y: 0, w: 160, h: 80,
+      })),
+    };
+
+    const draws = coop.campaignWorldBorderDraws(
+      "a1-rogue-encampment",
+      layout,
+      { scale: 1, left: 0, top: 0 },
+      { naturalWidth: 128, naturalHeight: 160 } as HTMLImageElement,
+      { width: 800, height: 600 } as HTMLCanvasElement,
+      0,
+    );
+
+    expect(draws).toEqual([]);
+  });
+
   it("continues a saved run in the act's town, not the field it was saved in", () => {
     (component as any).currentAct = 2;
     const dryHills = areaIndexFor(component, "Dry Hills");
@@ -28675,7 +28811,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(edge.hp).toBeLessThan(2000);
   });
 
-  it("stands Ring of Fire around the caster as a wall of flame", () => {
+  it("throws Ring of Fire out of the caster as a ring of fireballs", () => {
     component.selectedClass = "warlock";
     component.playerX = 300;
     component.playerY = 300;
@@ -28687,24 +28823,29 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     };
     numbers.castRingOfFire();
     const ring = (component as any).chaosFields.find((field: any) => field.kind === "ring");
-    // The ring stands still six yards out instead of expanding as a nova.
+    // The damage field holds six yards out while its volley of balls spreads.
     expect(ring.radius).toBe(120);
     expect(ring.growPerSecond).toBeUndefined();
     expect(ring.life).toBeGreaterThan(2);
-    // It is stamped from the extract's ground-fire cels all around the caster's
-    // feet, so both the near and far arcs of the ellipse carry flames.
-    numbers.missileOverlayImages.set("d2-groundfirebig", [{ width: 63, height: 160 }, { width: 63, height: 160 }]);
+    // The extract's fireball cels are thrown in every direction, so both the near
+    // and far arcs of the ellipse carry balls.
+    numbers.missileOverlayImages.set("d2-fireball", [{ width: 34, height: 22 }, { width: 34, height: 22 }]);
     spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
     ring.life = ring.maxLife - 0.2;
     const flames = numbers.ringOfFireFlames(ring);
-    expect(flames.length).toBeGreaterThan(20);
+    expect(flames.length).toBeGreaterThan(14);
     const center = (component as any).projectArenaPoint(300, 300);
     expect(flames.some((flame) => flame.y < center.y)).toBeTrue();
     expect(flames.some((flame) => flame.y > center.y)).toBeTrue();
     for (const flame of flames) {
-      expect(flame.height).toBeGreaterThan(40);
+      expect(flame.height).toBeGreaterThan(20);
       expect(Math.abs(flame.x - center.x)).toBeLessThan(340);
     }
+    // They leave the caster first and reach the ring's edge within the blink.
+    const span = (list: Array<{ x: number }>): number => Math.max(...list.map((flame) => Math.abs(flame.x - center.x)));
+    const justCast = numbers.ringOfFireFlames({ ...ring, life: ring.maxLife - 0.01 });
+    expect(span(justCast)).withContext("still at the caster").toBeLessThan(40);
+    expect(span(flames)).withContext("out on the ring").toBeGreaterThan(150);
   });
 
   it("reads the Eldritch Weapons page's ten tables and nine casts", () => {
@@ -35234,7 +35375,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("paints the Warlock's chaos fields with the original missile art", () => {
     const art = {
       miasma: { width: 63, height: 63, tag: "d2-mist" },
-      ring: { width: 63, height: 160, tag: "d2-groundfirebig" },
+      ring: { width: 34, height: 22, tag: "d2-fireball" },
       sigil: { width: 96, height: 96, tag: "d2-grimwardmedium" },
       abyss: { width: 48, height: 48, tag: "d2-mist_fade_orb" },
       flameWave: { width: 63, height: 63, tag: "d2-flamethrower2" },
@@ -35266,13 +35407,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (const kind of kinds.filter((candidate) => candidate !== "ring")) {
       expect(drawn).toContain(art[kind].tag);
     }
-    // Ring of Fire is a standing wall of flame now, stamped in the depth pass
-    // instead of being painted as one ground disc.
+    // Ring of Fire throws the fireball cels outward in the depth pass instead
+    // of being painted as one ground disc.
     const ringField = (component as any).chaosFields.find((candidate: any) => candidate.kind === "ring");
     const flames = (component as any).ringOfFireFlames(ringField);
     expect(flames.length).toBeGreaterThan(0);
     (component as any).drawRingOfFireFlame(ctx, flames[0]);
-    expect((drawImage.calls.mostRecent().args[0] as any).tag).toBe("d2-groundfirebig");
+    expect((drawImage.calls.mostRecent().args[0] as any).tag).toBe("d2-fireball");
   });
 
   it("flies Miasma Bolt as a violet trail into the cloud it leaves", () => {

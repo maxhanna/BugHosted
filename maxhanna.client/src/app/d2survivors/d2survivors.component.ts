@@ -1607,6 +1607,8 @@ const RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT = 5;
 /** The wall of flame stands on the ground where it was cast, six yards out. */
 const RING_OF_FIRE_RADIUS_YARDS = 6;
 const RING_OF_FIRE_SECONDS = 2.6;
+/** The volley reaches the ring's full radius this fast, then holds it. */
+const RING_OF_FIRE_EXPAND_SECONDS = 0.35;
 const SIGIL_LETHARGY_MANA_COST = 4;
 const SIGIL_LETHARGY_ATTACK_SPEED_PERCENT = 50;
 const SIGIL_LETHARGY_SPEED_PERCENT = 50;
@@ -1634,7 +1636,7 @@ const CHAOS_FIELD_ART: Record<ChaosField["kind"], string> = {
   miasma: "d2-mist",
   flameWave: "d2-flamethrower2",
   abyss: "d2-mist_fade_orb",
-  ring: "d2-groundfirebig",
+  ring: "d2-fireball",
   sigil: "d2-grimwardmedium",
 };
 
@@ -2046,6 +2048,10 @@ const WORLD_CHAT_LINE_LIMIT = 6;
 const TOWN_PORTAL_TOME_ART = "assets/d2survivors/items/d2/invbbk.png";
 /** The scroll trick every hero knows: right-hand cast, one scroll, one portal. */
 const TOWN_PORTAL_SKILL = "Town Portal";
+// Unsummon is no class spell either: every hero who keeps servants can order
+// one of them back.
+const UNSUMMON_SKILL = "Unsummon";
+const UNSUMMON_REACH = 120;
 // A town's healer only talks while the hero stands at arm's length, and
 // stands far enough from the arrival cell that the walk over is deliberate.
 const HEALER_INTERACT_REACH = 78;
@@ -9407,6 +9413,10 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     canvas: HTMLCanvasElement,
     margin: number,
   ): TristramWallDraw[] {
+    const area = this.currentActDetails.areas.find(
+      (candidate) => D2_WORLDS_BY_AREA[candidate.name]?.slug === slug,
+    );
+    if (area?.safe) return [];
     const seals = layout.seals;
     if (!seals?.length || seals.length < 8) return [];
     const sprites = this.campaignWorldBorderSprites(layout);
@@ -13099,6 +13109,8 @@ private readonly coopLootToken = Math.random().toString(36).slice(2, 8);
   private readonly itemDropTintPending = new Set<string>();
   private readonly tintedItemDropArt = new Map<string, HTMLCanvasElement>();
   hoveredEnemy: Enemy | null = null;
+  /** A servant of the hero's under the cursor while Unsummon fills the right hand. */
+  hoveredSummon: Enemy | null = null;
   /** The body under the cursor, with the hands that could spend it. */
   hoveredCorpse: { x: number; y: number; text: string; hints: string[] } | null = null;
 hoveredGroundPickup: { text: string; x: number; y: number; height: number; radius: number; rarity?: string; source: GroundDropSource } | null = null;
@@ -14530,6 +14542,13 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       this.updateHoveredEnemy(event);
       const rightCursor = this.arenaWorldPointAt(event.clientX, event.clientY);
       if (rightCursor) this.cursorWorldPoint = rightCursor;
+      // Unsummon is an order to the servant under the cursor, not a cast.
+      if (this.unsummonArmed && this.hoveredSummon) {
+        this.unsummonServant();
+        this.suppressNextArenaContextMenu = true;
+        event.preventDefault();
+        return;
+      }
       this.heldMouseButton = 2;
       this.heldGroundSteer = false;
       this.heldMouseSince = performance.now();
@@ -14710,6 +14729,7 @@ onArenaContextMenu(event: MouseEvent): void {
   }
   onArenaPointerLeave(): void {
     this.hoveredEnemy = null;
+    this.hoveredSummon = null;
     this.hoveredCorpse = null;
     this.hoveredGroundPickup = null;
     this.hoveredPortalTooltip = null;
@@ -14729,8 +14749,14 @@ onArenaContextMenu(event: MouseEvent): void {
     const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
     let closest: Enemy | null = null;
     let closestDistance = Number.POSITIVE_INFINITY;
+    // Servants are scenery the cursor passes over, except while Unsummon fills
+    // the right hand: then the one under the pointer is the order's target.
+    const readingSummons = this.unsummonArmed;
+    let closestSummon: Enemy | null = null;
+    let closestSummonDistance = Number.POSITIVE_INFINITY;
     for (const enemy of this.enemies) {
-      if (enemy.hp <= 0 || enemy.summonType) continue;
+      if (enemy.hp <= 0) continue;
+      if (enemy.summonType && !readingSummons) continue;
       const ground = this.projectArenaPoint(enemy.x, enemy.y);
       const sprite = this.enemySprites[enemy.species];
       const spriteHeight = this.enemySpriteHeight(enemy);
@@ -14739,12 +14765,21 @@ onArenaContextMenu(event: MouseEvent): void {
       const dx = (pointerX - ground.x) / (spriteWidth * 0.55);
       const dy = (pointerY - (ground.y - spriteHeight * 0.39)) / (spriteHeight * 0.58);
       const distance = dx * dx + dy * dy;
-      if (distance <= 1 && distance < closestDistance) {
+      if (distance > 1) continue;
+      if (enemy.summonType) {
+        if (distance < closestSummonDistance) {
+          closestSummon = enemy;
+          closestSummonDistance = distance;
+        }
+        continue;
+      }
+      if (distance < closestDistance) {
         closest = enemy;
         closestDistance = distance;
       }
     }
     this.hoveredEnemy = closest;
+    this.hoveredSummon = closestSummon;
     this.updateHoveredCorpse(closest, canvas, rect, pointerX, pointerY);
   }
   /**
@@ -19835,6 +19870,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
   }
 private canUseSkill(skill: string): boolean {
     if (skill === TOWN_PORTAL_SKILL) return true;
+    if (skill === UNSUMMON_SKILL) return this.ownsSummonSkill;
     if (this.ownedSkills.includes(skill)) return true;
     if (this.equipmentNamedSkillBonus(skill) <= 0) return false;
     return getClassSkills(this.selectedClass).some((definition) => definition.name === skill);
@@ -19846,12 +19882,21 @@ private isAutomaticCastSkill(skill: string): boolean {
     if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) return true;
     return false;
   }
+  /** Whether the hero has learned a spell that keeps servants on the field. */
+  private get ownsSummonSkill(): boolean {
+    return getClassSkills(this.selectedClass).some((definition) =>
+      this.isPersistentSummonSkill(definition.name) && this.canUseSkill(definition.name));
+  }
   private get usableClassSkills(): string[] {
     const skills = getClassSkills(this.selectedClass)
       .map((definition) => definition.name)
       .filter((name) => this.canUseSkill(name));
     // The town portal is no class spell: every hero carries the scroll trick.
-    return skills.includes(TOWN_PORTAL_SKILL) ? skills : [...skills, TOWN_PORTAL_SKILL];
+    const withPortal = skills.includes(TOWN_PORTAL_SKILL) ? skills : [...skills, TOWN_PORTAL_SKILL];
+    // Nor is Unsummon: it is offered to every hero who commands servants.
+    return this.ownsSummonSkill && !withPortal.includes(UNSUMMON_SKILL)
+      ? [...withPortal, UNSUMMON_SKILL]
+      : withPortal;
   }
   get equippedSkills(): string[] {
     return this.recentSkillNames
@@ -19903,7 +19948,8 @@ private recordRecentSkill(skill: string): void {
     if (!(interval > 0)) return 1;
     return Number.isFinite(cooldown) ? Math.max(0, Math.min(1, cooldown / interval)) : 0;
   }
-getSkillCastDescriptor(skill: string): string {
+  getSkillCastDescriptor(skill: string): string {
+    if (skill === UNSUMMON_SKILL) return "right-click one of your own servants to unsummon it";
     if (isPassiveSkill(skill)) return "always active, never cast";
     if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) {
       return "always on while it fills the left or right hand slot";
@@ -20852,7 +20898,8 @@ get basicAttackPickerSpells(): string[] {
     return this.usableClassSkills.filter((skill) => skill !== this.basicAttackName
       && !isPassiveSkill(skill));
   }
-basicAttackSpellState(skill: string): string {
+  basicAttackSpellState(skill: string): string {
+    if (skill === UNSUMMON_SKILL) return "Right-click a servant of yours to unsummon it";
     if (skill === TOWN_PORTAL_SKILL && this.townPortalScrollCount() <= 0) {
       return "No scrolls of town portal in the pack";
     }
@@ -21083,6 +21130,7 @@ private sanitizeAttackSlotKeyBinds(binds: unknown, classSkills: Set<string>): Re
   }
 activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; y: number }, quiet = false): boolean {
     if (quiet) return false;
+    if (skill === UNSUMMON_SKILL) return this.unsummonServant();
     if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0) return false;
     if (!this.canUseSkill(skill)) return false;
     if (this.playerFrozenRemaining > 0) return false;
@@ -31188,11 +31236,56 @@ private recordSummonDeath(summon: Enemy): void {
       this.corpses.splice(0, this.corpses.length - CORPSE_LIMIT);
     }
   }
-private retireSummon(summon: Enemy): void {
+  private retireSummon(summon: Enemy): void {
     this.recordSummonDeath(summon);
     summon.hp = 0;
     const index = this.enemies.indexOf(summon);
     if (index >= 0) this.enemies.splice(index, 1);
+  }
+  /** Unsummon is armed while it fills the right hand, as in D2. */
+  get unsummonArmed(): boolean {
+    return this.secondaryAttackSpell === UNSUMMON_SKILL;
+  }
+  /**
+   * D2's Unsummon takes back one of the hero's own servants and nothing else:
+   * the body under the cursor, or the nearest one when a touch or a hotkey
+   * gives the order with no cursor to point with.
+   */
+  private unsummonServant(): boolean {
+    const pointed = this.hoveredSummon;
+    const summon = pointed && pointed.hp > 0 && pointed.summonType
+      ? pointed
+      : this.nearestOwnSummon(UNSUMMON_REACH);
+    if (!summon) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 34, text: "NO SERVANT", color: "#b9c7d6", life: 0.8,
+      });
+      return false;
+    }
+    const name = this.getEnemyDisplayName(summon);
+    this.retireSummon(summon);
+    if (this.hoveredSummon === summon) this.hoveredSummon = null;
+    this.floatingTexts.push({
+      x: summon.x,
+      y: summon.y - summon.r - 8,
+      text: `${name.toUpperCase()} UNSUMMONED`,
+      color: "#c9d8b8",
+      life: 1,
+    });
+    return true;
+  }
+  /** The closest living servant of the hero's, within arm's length. */
+  private nearestOwnSummon(reach: number): Enemy | undefined {
+    let nearest: Enemy | undefined;
+    let nearestDistance = reach;
+    for (const enemy of this.enemies) {
+      if (!enemy.summonType || enemy.hp <= 0) continue;
+      const distance = Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY);
+      if (distance > nearestDistance) continue;
+      nearest = enemy;
+      nearestDistance = distance;
+    }
+    return nearest;
   }
 private corpseAtPoint(x: number, y: number): Corpse | undefined {
     let nearest: Corpse | undefined;
@@ -31792,8 +31885,11 @@ private updateBaalEffigyLinks(): void {
       const maxHp = this.effectiveSummonMaxHp(summon);
       if (summon.hp > maxHp) summon.hp = maxHp;
     }
+    // Every fighting servant can draw a monster's blow, the Warlock's demons
+    // included: whichever body stands nearest takes the swing.
     const combatSummons = summons.filter((summon) =>
-      summon.summonType === "skeleton" || summon.summonType === "golem" || summon.summonType === "druid");
+      summon.summonType === "skeleton" || summon.summonType === "golem"
+      || summon.summonType === "druid" || summon.summonType === "warlock");
     for (let index = 0; index < summons.length; index += 1) {
       const summon = summons[index];
       summon.animationState = "idle";
@@ -34009,11 +34105,12 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     }
   }
   /**
-   * D2R's Ring of Fire is a standing wall of flame on the ground, not a tinted
-   * disc: the extract's ground-fire cels are stamped all the way around the
-   * caster, so the ring reads as an unbroken band of fire. Only the warm floor
-   * glow belongs with the other floor passes; the flames themselves are sorted
-   * into the depth pass so the near arc covers monsters and the far one does not.
+   * D2R's Ring of Fire is a volley of fireballs thrown out of the caster in
+   * every direction, not a standing band of ground fire: the extract's fireball
+   * cels are stamped around an ellipse that rushes from the caster's feet to the
+   * ring's radius, each ball trailing flame. Only a warm floor glow belongs with
+   * the floor passes; the balls themselves sort into the depth pass by the
+   * ground they fly over, so the near arc covers monsters and the far one not.
    */
   private drawRingOfFireGlow(
     ctx: CanvasRenderingContext2D,
@@ -34021,22 +34118,20 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     radius: number,
     fade: number,
   ): void {
-    const dpr = this.projectionDpr || 1;
-    const scale = this.worldZoom * dpr;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = fade * 0.5;
-    ctx.strokeStyle = "rgba(255, 108, 24, 0.6)";
-    ctx.lineWidth = 34 * scale;
+    const glow = ctx.createRadialGradient(
+      point.x, point.y, Math.max(1, radius * 0.18),
+      point.x, point.y, Math.max(2, radius * 1.18),
+    );
+    glow.addColorStop(0, `rgba(255, 148, 56, ${0.22 * fade})`);
+    glow.addColorStop(0.72, `rgba(255, 96, 24, ${0.12 * fade})`);
+    glow.addColorStop(1, "rgba(255, 96, 24, 0)");
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.ellipse(point.x, point.y, radius, radius * 0.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.globalAlpha = fade * 0.8;
-    ctx.strokeStyle = "rgba(255, 206, 128, 0.7)";
-    ctx.lineWidth = 11 * scale;
-    ctx.beginPath();
-    ctx.ellipse(point.x, point.y, radius, radius * 0.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.ellipse(point.x, point.y, radius * 1.18, radius * 0.62, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
   private ringOfFireFlames(field: ChaosField): RingOfFireFlame[] {
@@ -34045,54 +34140,65 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     if (!ready.length) return [];
     const dpr = this.projectionDpr || 1;
     const scale = this.worldZoom * dpr;
-    const screenRadius = Math.max(6, field.radius * scale);
+    const age = Math.max(0, field.maxLife - field.life);
+    const fade = Math.min(1, age * 6, field.life / 0.45);
+    if (!(fade > 0.01)) return [];
+    // The balls leave the caster at once and reach the ring in a blink.
+    const reach = Math.max(0, Math.min(1, age / RING_OF_FIRE_EXPAND_SECONDS));
+    const radius = field.radius * (1 - (1 - reach) * (1 - reach));
+    const center = this.projectArenaPoint(field.x, field.y);
+    const screenRadius = Math.max(6, radius * scale);
     const screenRadiusY = screenRadius * 0.5;
     const circumference = Math.PI * (3 * (screenRadius + screenRadiusY)
       - Math.sqrt((3 * screenRadius + screenRadiusY) * (screenRadius + 3 * screenRadiusY)));
-    const count = Math.max(18, Math.min(64, Math.round(circumference / Math.max(8, 13 * scale))));
-    const age = Math.max(0, field.maxLife - field.life);
-    const fade = Math.min(1, age * 5, field.life / 0.7);
-    if (!(fade > 0.01)) return [];
-    const frameDuration = Math.max(1, this.missileFrameDuration(CHAOS_FIELD_ART.ring));
-    const baseFrame = Math.floor(age * 1000 / frameDuration);
+    const count = Math.max(14, Math.min(36, Math.round(circumference / Math.max(8, 30 * scale))));
     const flames: RingOfFireFlame[] = [];
     for (let index = 0; index < count; index += 1) {
       const angle = (index / count) * Math.PI * 2;
       const point = this.projectArenaPoint(
-        field.x + Math.cos(angle) * field.radius,
-        field.y + Math.sin(angle) * field.radius,
+        field.x + Math.cos(angle) * radius,
+        field.y + Math.sin(angle) * radius,
       );
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
-      const frame = ready[(baseFrame + index * 5) % ready.length];
-      const naturalWidth = frame instanceof HTMLImageElement ? frame.naturalWidth : frame.width;
-      const naturalHeight = frame instanceof HTMLImageElement ? frame.naturalHeight : frame.height;
-      if (!naturalWidth || !naturalHeight) continue;
-      const height = (54 + 22 * (0.5 + 0.5 * Math.sin(age * 7.3 + index * 2.1))) * scale;
+      const screenAngle = Math.atan2(point.y - center.y, point.x - center.x);
+      const flicker = 0.5 + 0.5 * Math.sin(age * 9.5 + index * 2.3);
+      const size = (42 + 16 * flicker) * scale;
+      const lift = (14 + 6 * flicker) * scale;
+      const x = point.x;
+      const y = point.y - lift;
+      const tailX = Math.cos(screenAngle);
+      const tailY = Math.sin(screenAngle);
+      const trail: RingOfFireTrail[] = [];
+      for (let cel = 1; cel <= 2; cel += 1) {
+        trail.push({
+          x: x - tailX * size * 0.62 * cel,
+          y: y - tailY * size * 0.62 * cel,
+          width: size * (1 - cel * 0.26),
+          alpha: fade * (0.44 - cel * 0.15) * (0.6 + 0.4 * flicker),
+          age: age + cel * 0.05,
+        });
+      }
       flames.push({
-        x: point.x,
-        y: point.y,
+        x,
+        y,
         depth: point.y,
-        height,
-        width: height * naturalWidth / naturalHeight,
-        alpha: fade * (0.72 + 0.2 * Math.sin(age * 11 + index * 1.6)),
-        frame,
+        width: size,
+        height: size,
+        alpha: fade * (0.72 + 0.28 * flicker),
+        age: age + index * 0.037,
+        angle: screenAngle,
+        trail,
       });
     }
     return flames;
   }
   private drawRingOfFireFlame(ctx: CanvasRenderingContext2D, flame: RingOfFireFlame): void {
-    const dpr = this.projectionDpr || 1;
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, Math.min(1, flame.alpha));
-    ctx.globalCompositeOperation = "lighter";
-    ctx.drawImage(
-      flame.frame,
-      flame.x - flame.width / 2,
-      flame.y - flame.height + 3 * dpr,
-      flame.width,
-      flame.height,
-    );
-    ctx.restore();
+    const art = CHAOS_FIELD_ART.ring;
+    const rotation = flame.angle + FIRE_MISSILE_ROTATION;
+    for (const cel of flame.trail) {
+      this.drawImportedMissileFrame(ctx, art, cel.age, cel.x, cel.y, cel.width, rotation, cel.alpha);
+    }
+    this.drawImportedMissileFrame(ctx, art, flame.age, flame.x, flame.y, flame.width, rotation, flame.alpha);
   }
   /**
    * D2R's Miasma Chain is a web of jagged violet links: one hot arc from the
@@ -36631,6 +36737,8 @@ private paladinMaxResistanceBonus(skill: string): number {
     return this.playerDecrepifyRemaining > 0 ? BAAL_DECREPIFY_DAMAGE_DEALT_MULTIPLIER : 1;
   }
   skillManaCost(skill: string, rank = this.skillLevels[skill] ?? 1): number {
+    // Unsummon costs nothing in D2, and it costs nothing here.
+    if (skill === UNSUMMON_SKILL) return 0;
     const lightningCost = this.sorceressLightningManaCost(skill, rank);
     if (lightningCost !== undefined) return lightningCost;
     if (this.selectedClass === "barbarian") {
@@ -43954,12 +44062,14 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       }
     }
     if (groundImage) {
+      const clipPastBackBridge = !!backBridge && backPlaced;
       this.drawCampaignWorldGround(
         ctx,
         groundImage,
         worldTileWidth,
         worldGround ? worldEntry?.slug : heldWorld?.slug,
-        !!backBridge && backPlaced,
+        clipPastBackBridge,
+        clipPastBackBridge,
       );
     }
     if (forwardEntry && this.campaignWorldOffsets.has(forwardEntry.slug)) {
@@ -44175,8 +44285,8 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
       drawOrder.push({ depth: point.y, order: 0.12, draw: () => this.drawFirestormTrailHead(ctx, trail) });
     }
-    // Each flame of a Ring of Fire sorts by the ground it stands on, so the arc
-    // in front of the caster covers the monsters inside and the far arc does not.
+    // Each fireball of a Ring of Fire sorts by the ground it flies over, so the
+    // arc in front of the caster covers the monsters inside and the far one not.
     for (const field of this.chaosFields) {
       if (field.kind !== "ring") continue;
       for (const flame of this.ringOfFireFlames(field)) {
@@ -50228,6 +50338,13 @@ interface ChaosField {
   sigilEnragePercent?: number;
   collapseDamage?: number;
 }
+interface RingOfFireTrail {
+  x: number;
+  y: number;
+  width: number;
+  alpha: number;
+  age: number;
+}
 interface RingOfFireFlame {
   x: number;
   y: number;
@@ -50235,7 +50352,9 @@ interface RingOfFireFlame {
   width: number;
   height: number;
   alpha: number;
-  frame: MissileOverlayFrame;
+  age: number;
+  angle: number;
+  trail: RingOfFireTrail[];
 }
 interface ChaosState {
   sigils?: Partial<Record<"lethargy" | "rancor", ChaosSigilState>>;

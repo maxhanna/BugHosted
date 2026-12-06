@@ -601,6 +601,10 @@
         <span class="d2s-enemy-hover-immunities" *ngIf="getEnemyResistanceLabel(enemy)">{{
           getEnemyResistanceLabel(enemy) }}</span>
       </div>
+      <div class="d2s-enemy-hover-card unsummon" *ngIf="unsummonArmed && hoveredSummon as servant" aria-live="polite">
+        <strong>{{ getEnemyDisplayName(servant) }}</strong>
+        <span class="d2s-enemy-hover-traits">Unsummon · right-click</span>
+      </div>
       <div class="d2s-ground-pickup-label grab" *ngIf="!altLootLabelsHeld && hoveredGroundPickup as pickup"
         [class.magic]="pickup.rarity === 'magic'" [class.rare]="pickup.rarity === 'rare'"
         [class.unique]="pickup.rarity === 'unique'" [class.set]="pickup.rarity === 'set'" [style.left.px]="pickup.x"

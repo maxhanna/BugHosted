@@ -1197,6 +1197,11 @@
   text-shadow: 0 1px 3px #000;
   pointer-events: none;
 }
+/* The servant Unsummon would take back, named while the spell fills the hand. */
+.d2s-enemy-hover-card.unsummon {
+  border-color: #6d8a54;
+  color: #dce8c6;
+}
 /* The body under the cursor: whose it is, and which hand can spend it. */
 .d2s-corpse-tooltip {
   position: absolute;

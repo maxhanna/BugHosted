@@ -43,6 +43,12 @@ CLASS_SHEETS = {
     "war": ("warlock", "waskillicon.sprite"),
 }
 
+# Skills no class owns live in the shared spell sheet the game draws its
+# general icons from, not in a class sheet. Unsummon is the one this project
+# hands to every hero who keeps servants.
+GENERAL_SHEET = ("general", "submenu/skillicon.sprite")
+GENERAL_SKILLS = ("Unsummon",)
+
 # Skill labels the game writes one way and this project's skill tree names
 # another. Keyed by the game's label, valued with the name used here.
 PROJECT_SKILL_NAMES = {
@@ -150,6 +156,22 @@ def main() -> None:
     if duplicates:
         raise RuntimeError(f"duplicate skill icon names: {', '.join(duplicates)}")
 
+    general_folder, general_sprite = GENERAL_SHEET
+    frame_width, frame_height, atlas = load_sprite(spells_root / general_sprite)
+    frames = atlas.width // frame_width
+    for skill_name in GENERAL_SKILLS:
+        skill = next((row for row in skills if row["skill"] == skill_name), None)
+        if not skill:
+            raise RuntimeError(f"{skill_name} has no skills.txt row")
+        description = skill_desc.get(skill["skilldesc"])
+        if not description:
+            raise RuntimeError(f"{skill_name} has no skilldesc row")
+        icon_cel = int(description["IconCel"])
+        if not 0 <= icon_cel < frames:
+            raise RuntimeError(f"{skill_name} points at icon frame {icon_cel}, sheet has {frames}")
+        frame = atlas.crop((icon_cel * frame_width, 0, (icon_cel + 1) * frame_width, frame_height))
+        icons.append((general_folder, skill_name, general_folder, frame))
+
     if args.list:
         for class_id, name, folder, _frame in icons:
             print(f"{class_id}\t{folder}\t{name}")
@@ -174,7 +196,8 @@ def main() -> None:
             f'  {json.dumps(name)}: "assets/d2survivors/skills/{relative.as_posix()}",'
         )
     generated.extend(["};", ""])
-    GENERATED_MAP.write_text("\n".join(generated), encoding="utf-8")
+    # The generated map is committed with the repository's CRLF endings.
+    GENERATED_MAP.write_bytes("\r\n".join(generated).encode("utf-8"))
     print(f"Imported {len(icons)} skill icons into {ASSET_ROOT.relative_to(PROJECT_ROOT)}")
     print(f"Wrote {GENERATED_MAP.relative_to(PROJECT_ROOT)}")
 
