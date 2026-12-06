@@ -162,8 +162,9 @@ export class NewsComponent extends ChildComponent implements OnInit {
   }
   closeArticle() {
     this.selectedArticle = undefined;
-    this.parentRef?.showBodyOverflow?.();
+    this.parentRef?.restoreBodyOverflow();
   }
+  showArticle(article: Article) {
     if (this.selectedArticle) {
       this.selectedArticle = undefined;
       return;
