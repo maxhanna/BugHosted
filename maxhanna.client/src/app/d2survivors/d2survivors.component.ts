@@ -1936,6 +1936,12 @@ const TORNADO_PULSE_RADIUS = 46;
 const TORNADO_SPEED = 340;
 const TORNADO_ZIGZAG_STRENGTH = 0.55;
 const TORNADO_ZIGZAG_FREQUENCY = 3.2;
+// Twister is the small whirl: two of them leave the hand side by side and each
+// wanders its own way rather than sharing one given path.
+const TWISTER_CYCLONE_COUNT = 2;
+const TWISTER_CYCLONE_SPREAD = 26;
+const TWISTER_ZIGZAG_STRENGTH = 0.4;
+const TWISTER_ZIGZAG_FREQUENCY = 3.8;
 const CAMPAIGN_TILE_WORLD_SIZE = 60;
 const SUB_TILE_WORLD_SIZE = CAMPAIGN_TILE_WORLD_SIZE / 5;
 const PLAYER_BODY_SIZE = 2;
@@ -2750,7 +2756,7 @@ const AMAZON_JAVELIN_SKILLS = new Set([
 const UPRIGHT_MISSILES = new Set(["d2-twister"]);
 const BOULDER_MISSILE_ID = "d2-moltenboulderroll";
 const MISSILE_SPRITE_SIZES: Record<string, { width: number; height: number }> = {
-  "d2-twister": { width: 44, height: 82 },
+  "d2-twister": { width: 44, height: 49 },
   "d2-arrow": { width: 30, height: 13 },
   "d2-xbowbolt": { width: 26, height: 13 },
   "d2-javelin": { width: 46, height: 19 },
@@ -21821,7 +21827,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     const missileId = this.missileOverlayId(skill);
     const isChargedBolt = skill === "Charged Bolt";
     const isTornado = skill === "Tornado";
-    const isWindSkill = isTornado || skill === "Twister";
+    const isTwister = skill === "Twister" && this.selectedClass === "druid";
+    const isWindSkill = isTornado || isTwister;
     const windRange = isWindSkill ? this.windProjectileRange() : 0;
     const isPsychicHammer = skill === "Psychic Hammer" && this.selectedClass === "assassin";
     const rangedSkills = new Set([
@@ -21854,7 +21861,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         : undefined;
       const boltCount = multishotArrows ?? (skill === "Teeth"
         ? TEETH_COUNT_BY_RANK[Math.min(19, multiplier - 1)]
-        : isChargedBolt ? CHARGED_BOLT_COUNT_BY_RANK[Math.min(19, multiplier - 1)] : skill === "Lightning Fury" ? 6 : skill === "Blizzard" ? 3 : skill === "Double Throw" ? 2 : 1);
+        : isTwister ? TWISTER_CYCLONE_COUNT
+          : isChargedBolt ? CHARGED_BOLT_COUNT_BY_RANK[Math.min(19, multiplier - 1)] : skill === "Lightning Fury" ? 6 : skill === "Blizzard" ? 3 : skill === "Double Throw" ? 2 : 1);
       const color = isPsychicHammer ? "#c4b5ff"
         : kind === "lightning" ? "#a9dcff" : kind === "cold" ? "#8bdcff" : kind === "holy" ? "#fff0a8" : kind === "bone" ? "#ddd5c5"
           : COLD_DAMAGE_SKILLS.has(skill) ? "#8bdcff" : "#ff9c50";
@@ -21865,7 +21873,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       const fanStep = isChargedBolt ? 0.48 * fanScale / Math.max(1, boltCount - 1) : 0;
       const volleyId = multishotArrows !== undefined ? this.volleySequence++ : undefined;
       for (let index = 0; index < boltCount; index += 1) {
-        const spread = (index - (boltCount - 1) / 2) * (skill === "Teeth" ? 0.14 * fanScale : 13);
+        const spread = (index - (boltCount - 1) / 2) * (skill === "Teeth" ? 0.14 * fanScale : isTwister ? TWISTER_CYCLONE_SPREAD : 13);
         const rayX = skill === "Teeth" ? this.playerFacingX + perpendicularX * spread : 0;
         const rayY = skill === "Teeth" ? this.playerFacingY + perpendicularY * spread : 0;
         const rayLength = Math.hypot(rayX, rayY) || 1;
@@ -21880,16 +21888,19 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
           // A Bone Spear is thrown down the line the hero faces, not at one
           // monster: it runs its whole length and spends damage on every body
           // the shaft passes through.
-          targetX: isChargedBolt ? this.playerX + boltX * boltRange : isWindSkill ? this.playerX + this.playerFacingX * windRange : skill === "Bone Spear" ? this.playerX + this.playerFacingX * boltRange : skill === "Teeth" ? this.playerX + rayX / rayLength * teethRange : multishotArrows !== undefined ? this.playerX + this.playerFacingX * distance + perpendicularX * spread : nearest.x + spread,
-          targetY: isChargedBolt ? this.playerY + boltY * boltRange : isWindSkill ? this.playerY + this.playerFacingY * windRange : skill === "Bone Spear" ? this.playerY + this.playerFacingY * boltRange : skill === "Teeth" ? this.playerY + rayY / rayLength * teethRange : multishotArrows !== undefined ? this.playerY + this.playerFacingY * distance + perpendicularY * spread : nearest.y,
+          targetX: isChargedBolt ? this.playerX + boltX * boltRange : isWindSkill ? this.playerX + this.playerFacingX * windRange + (isTwister ? perpendicularX * spread : 0) : skill === "Bone Spear" ? this.playerX + this.playerFacingX * boltRange : skill === "Teeth" ? this.playerX + rayX / rayLength * teethRange : multishotArrows !== undefined ? this.playerX + this.playerFacingX * distance + perpendicularX * spread : nearest.x + spread,
+          targetY: isChargedBolt ? this.playerY + boltY * boltRange : isWindSkill ? this.playerY + this.playerFacingY * windRange + (isTwister ? perpendicularY * spread : 0) : skill === "Bone Spear" ? this.playerY + this.playerFacingY * boltRange : skill === "Teeth" ? this.playerY + rayY / rayLength * teethRange : multishotArrows !== undefined ? this.playerY + this.playerFacingY * distance + perpendicularY * spread : nearest.y,
           pathHit: isChargedBolt || isWindSkill || skill === "Bone Spear" || undefined,
           pierceLimit: skill === "Bone Spear" ? Number.POSITIVE_INFINITY : undefined,
           stopOnFirstHit: isChargedBolt || undefined,
           headingX: isChargedBolt ? boltX : undefined,
           headingY: isChargedBolt ? boltY : undefined,
-          driftStrength: isChargedBolt ? CHARGED_BOLT_DRIFT_STRENGTH : isTornado ? TORNADO_ZIGZAG_STRENGTH : undefined,
-          driftSeed: isChargedBolt ? this.attackSequence * 0.73 + index * 1.91 : isTornado ? this.tornadoPathSeed() : undefined,
-          driftFrequency: isTornado ? TORNADO_ZIGZAG_FREQUENCY : undefined,
+          driftStrength: isChargedBolt ? CHARGED_BOLT_DRIFT_STRENGTH
+            : isTornado ? TORNADO_ZIGZAG_STRENGTH : isTwister ? TWISTER_ZIGZAG_STRENGTH : undefined,
+          // Each cyclone gets its own seed, so the pair never walks the same curve.
+          driftSeed: isChargedBolt ? this.attackSequence * 0.73 + index * 1.91
+            : isTornado ? this.tornadoPathSeed() : isTwister ? this.attackSequence * 0.61 + index * 2.37 : undefined,
+          driftFrequency: isTornado ? TORNADO_ZIGZAG_FREQUENCY : isTwister ? TWISTER_ZIGZAG_FREQUENCY : undefined,
           stopsAtWalls: isTornado || undefined,
           pulseSeconds: isTornado ? TORNADO_PULSE_SECONDS : undefined,
           pulseRadius: isTornado ? TORNADO_PULSE_RADIUS : undefined,
@@ -22202,13 +22213,17 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
           this.releaseMartialCharges(nearest, kickDamage);
         }
       }
-      // Fire Claws is the one attack a druid keeps in either beast shape, and it
-      // is that shape's own blow: it swings the werewolf's claws or the bear's
-      // paws on the form's attack clock, the way Feral Rage and Maul do, instead
-      // of playing the two-legged cast.
-      if (skill === "Fire Claws" && this.selectedClass === "druid" && this.druidForm) {
+      // Fire Claws and Hunger are the blows a druid keeps in either beast shape:
+      // they swing that shape's own claws or paws on the form's attack clock, the
+      // way Feral Rage and Maul do, instead of playing the two-legged cast. On two
+      // legs Hunger is still a bite, so it plays the regular weapon attack.
+      const wereformBlow = (skill === "Fire Claws" || skill === "Hunger")
+        && this.selectedClass === "druid" && !!this.druidForm;
+      if (wereformBlow) {
         this.druidFormAttackTime = this.druidFormAttackSeconds;
         this.triggerAttackAnimation(this.druidForm === "werebear" ? "maceSmash" : "clawFlurry");
+      } else if (skill === "Hunger" && this.selectedClass === "druid") {
+        this.triggerAttackAnimation();
       } else {
         this.triggerAttackAnimation(isAssassinKickSkill
           ? "assassinKick"
@@ -22231,6 +22246,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     void this.flushServerSave(true);
   }
   ngAfterViewInit(): void {
+    (window as any).__d2 = this; // TEMP debug hook
     // Only what the loading cel needs: this area's enemy sheets, the act's map
     // art, and the menu. Summon, missile, aura and combat-effect art waits for
     // the gate (startDeferredEffectArtLoads) so the hero model and the maps are
@@ -22696,7 +22712,9 @@ private async runAssetTasks(tasks: Array<() => Promise<void>>, limit = 6): Promi
         && Math.max(red, green, blue) <= 48
         && Math.max(red, green, blue) - Math.min(red, green, blue) <= 28;
     };
-    const keepAuthoredAlpha = id === BOULDER_MISSILE_ID;
+    // Twister's smoke is authored dark blue-grey, which the matte key would read
+    // as backdrop and eat, leaving a hollow outline: keep its own transparency.
+    const keepAuthoredAlpha = id === BOULDER_MISSILE_ID || id === "d2-twister";
     const queue = new Int32Array(width * height);
     const visited = new Uint8Array(width * height);
     let read = 0;
@@ -23958,6 +23976,9 @@ private startZealSequence(target: Enemy, damage: number, strikes: number, color:
         this.attackGearIasPercent, this.attackSkillIasPercent, this.equippedWeaponSpeedModifier);
     this.addSkillVisualEffect("Fury", this.nearestZealTargetInReach());
     this.startRollbackRun(frames, (segmentSeconds) => {
+      // Every beat is the wolf's regular attack: his claws swing on the form's own
+      // clock, so the sprite bites with the flurry instead of standing still.
+      this.druidFormAttackTime = this.druidFormAttackSeconds;
       this.triggerAttackAnimation("clawFlurry", false, undefined, segmentSeconds);
       for (const enemy of this.enemies) {
         if (enemy.hp <= 0 || enemy.summonType || !this.enemyInMeleeReach(enemy)) continue;
@@ -29304,6 +29325,7 @@ private isDruidFormLockedSkill(skill: string): boolean {
   private druidFormRequiredFor(skill: string): "werewolf" | "werebear" | null {
     if (this.selectedClass !== "druid") return null;
     if (skill === "Feral Rage") return "werewolf";
+    if (skill === "Fury") return "werewolf";
     if (skill === "Rabies") return "werewolf";
     if (skill === "Maul") return "werebear";
     return null;
@@ -41461,13 +41483,20 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
     }
     this.selectEquipmentItem(slot, event);
   }
+  /**
+   * What a merchant pays for an item. An unidentified find is bought sight
+   * unseen: the merchant pays a tenth of the bare base's worth and nothing for
+   * affixes nobody has read, so identifying it is what makes it worth selling.
+   */
   getItemSellValue(item: D2InventoryItem): number {
     const rarityMultiplier = item.rarity === "unique" ? 8 : item.rarity === "set" ? 5 : item.rarity === "rare" ? 4 : item.rarity === "magic" ? 2 : 1;
+    const unidentified = item.identified === false;
     const stats = item.stats;
-    const statValue = Math.floor((stats?.damageMin ?? 0) + (stats?.damageMax ?? 0)
+    const statValue = unidentified ? 0 : Math.floor((stats?.damageMin ?? 0) + (stats?.damageMax ?? 0)
       + (stats?.armor ?? 0) + (stats?.plusDamage ?? 0) * 3
       + (stats?.plusStrength ?? 0) * 2 + (stats?.plusVitality ?? 0) * 2);
-    return Math.max(1, Math.min(100_000, (5 + statValue) * rarityMultiplier));
+    const worth = Math.max(1, Math.min(100_000, (5 + statValue) * rarityMultiplier));
+    return unidentified ? Math.max(1, Math.floor(worth / 10)) : worth;
   }
   sellInventoryItem(slotIndex: number): void {
     const inShop = this.menuPanel === "shop";

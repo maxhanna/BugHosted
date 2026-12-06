@@ -57,6 +57,7 @@ import { ASSASSIN_AURA_ART } from "./d2-assassin-auras.generated";
 import { CHARGE_ORB_ART } from "./d2-charge-orbs.generated";
 import { FERAL_RAGE_ORB_ART } from "./d2-feral-rage.generated";
 import { MAUL_ORB_ART } from "./d2-maul-orb.generated";
+import { RABIES_AURA_ART } from "./d2-rabies-aura.generated";
 import { DRUID_SPIRIT_AURA_ART } from "./d2-druid-auras.generated";
 import { D2_CLASS_SKILL_TREES, getClassSkills, isPassiveSkill } from "./d2survivors-skill-tree.data";
 import { ATTACK_CLIP_INFO, buildCharacterRig, gaitForClass, heldItemShare, heldMeshLength, poseCharacterRig } from "./character-animation";
@@ -7312,7 +7313,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).skillVisualEffects.length).toBe(0);
   });
 
-  it("sends Twister in a straight path through enemies to the screen edge", () => {
+  it("throws two Twister cyclones that wander their own paths through enemies", () => {
     component.selectedClass = "druid";
     component.playerX = 250;
     component.playerY = 250;
@@ -7323,15 +7324,26 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [near, far];
     (component as any).rebuildEnemyGrid();
     component.activateOwnedSkill("Twister");
-    const projectile = component.attackProjectiles[0];
 
-    expect(projectile).toBeDefined();
-    expect(projectile.pathHit).toBe(true);
-    expect(projectile.target).toBeUndefined();
-    expect(projectile.homing).toBe(false);
-    expect(Math.hypot(projectile.targetX - projectile.startX, projectile.targetY - projectile.startY)).toBeGreaterThan(
-      Math.hypot(far.x - projectile.startX, far.y - projectile.startY),
-    );
+    // The spell throws a pair, not one whirl.
+    expect(component.attackProjectiles.length).toBe(2);
+    const [first, second] = component.attackProjectiles;
+    for (const projectile of component.attackProjectiles) {
+      expect(projectile.pathHit).toBe(true);
+      expect(projectile.target).toBeUndefined();
+      expect(projectile.homing).toBe(false);
+      expect(projectile.driftStrength).toBeGreaterThan(0);
+      expect(Math.hypot(projectile.targetX - projectile.startX, projectile.targetY - projectile.startY)).toBeGreaterThan(
+        Math.hypot(far.x - projectile.startX, far.y - projectile.startY),
+      );
+    }
+    // Each cyclone has its own seed and its own line either side of the facing.
+    expect(first.driftSeed).not.toBe(second.driftSeed);
+    expect(first.targetY).not.toBe(second.targetY);
+
+    // Two paths, not one line: they separate as they travel.
+    for (let frame = 0; frame < 30; frame += 1) (component as any).updateAttackProjectiles(16);
+    expect(Math.hypot(first.x - second.x, first.y - second.y)).toBeGreaterThan(6);
 
     for (let frame = 0; frame < 300; frame += 1) (component as any).updateAttackProjectiles(16);
     (component as any).flushPendingDamage();
@@ -17553,6 +17565,26 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.inventory[3]).toBeNull();
     expect(component.sanctuaryGold).toBe(value);
     expect(component.shopMessage).toContain("sold to Gheed");
+  });
+
+  it("pays a tenth, and none of the unread affixes, for an unidentified find", () => {
+    const unique = {
+      id: "unid-unique", name: "Grim Wand of the Magus", baseName: "Grim Wand",
+      rarity: "unique", slot: "weapon",
+      stats: { damageMin: 10, damageMax: 20, plusStrength: 30, plusVitality: 30 },
+    } as any;
+    const identified = component.getItemSellValue({ ...unique, identified: true });
+    const unidentified = component.getItemSellValue({ ...unique, identified: false });
+
+    // The hidden roll buys nothing: the sight-unseen price is the bare base's tenth.
+    expect(identified).toBe((5 + 10 + 20 + 60 + 60) * 8);
+    expect(unidentified).toBe(Math.floor((5 * 8) / 10));
+    expect(unidentified * 100).toBeLessThan(identified);
+
+    // The same find once read is worth its affixes, whatever its rarity.
+    const magic = { id: "unid-magic", name: "Cap of Strength", baseName: "Cap", rarity: "magic", slot: "armor", stats: { armor: 40, plusStrength: 20 } } as any;
+    expect(component.getItemSellValue({ ...magic, identified: false })).toBe(1);
+    expect(component.getItemSellValue({ ...magic, identified: true })).toBe((5 + 40 + 40) * 2);
   });
 
   it("refuses to sell a piece of gear the hero has equipped", () => {
@@ -31196,6 +31228,90 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.druidFormAttackTime).toBe(0);
   });
 
+  it("bites with the regular attack when Hunger is cast, in either shape", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.playerMaxMana = 500;
+    component.ownedSkills = ["Hunger"];
+    component.skillLevels = { Hunger: 1 };
+    spyOn<any>(component as any, "rollMasteryCritical").and.returnValue(false);
+    spyOn(Math, "random").and.returnValue(0.5);
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 266, y: 250, hp: 5_000_000, maxHp: 5_000_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+    const coop = component as any;
+    const swing = spyOn(coop, "triggerAttackAnimation");
+
+    // Both beast shapes can bite with it, on their own attack clock.
+    coop.druidForm = "werewolf";
+    coop.druidFormAttackTime = 0;
+    expect(component.activateOwnedSkill("Hunger", target)).toBe(true);
+    expect(swing).toHaveBeenCalledWith("clawFlurry");
+    expect(coop.druidFormAttackTime).toBeCloseTo(coop.druidFormAttackSeconds, 5);
+
+    swing.calls.reset();
+    coop.skillCastCooldowns["Hunger"] = 0;
+    coop.druidForm = "werebear";
+    coop.druidFormAttackTime = 0;
+    expect(component.activateOwnedSkill("Hunger", target)).toBe(true);
+    expect(swing).toHaveBeenCalledWith("maceSmash");
+    expect(coop.druidFormAttackTime).toBeCloseTo(coop.druidFormAttackSeconds, 5);
+
+    // On two legs it is the weapon's regular attack, never a cast.
+    swing.calls.reset();
+    coop.skillCastCooldowns["Hunger"] = 0;
+    coop.druidForm = null;
+    coop.druidFormAttackTime = 0;
+    expect(component.activateOwnedSkill("Hunger", target)).toBe(true);
+    expect(swing).toHaveBeenCalledWith();
+    expect(swing).not.toHaveBeenCalledWith("cast");
+    expect(coop.druidFormAttackTime).toBe(0);
+  });
+
+  it("swings the wolf's own attack on every Fury beat, and only as a wolf", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.playerMaxMana = 500;
+    component.ownedSkills = ["Fury"];
+    component.skillLevels = { Fury: 1 };
+    spyOn<any>(component as any, "rollMasteryCritical").and.returnValue(false);
+    spyOn(Math, "random").and.returnValue(0.5);
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 266, y: 250, hp: 5_000_000, maxHp: 5_000_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+    const coop = component as any;
+    const swing = spyOn(coop, "triggerAttackAnimation");
+
+    // Only the wolf may cast it: neither two legs nor the bear.
+    coop.druidForm = null;
+    expect(component.activateOwnedSkill("Fury", target)).toBe(false);
+    coop.druidForm = "werebear";
+    expect(component.activateOwnedSkill("Fury", target)).toBe(false);
+    expect(component.getSkillRequirementLabel("Fury")).not.toBe("");
+
+    // The wolf's flurry is five regular claw attacks, each on the form's clock.
+    coop.druidForm = "werewolf";
+    coop.druidFormAttackTime = 0;
+    const hpBefore = target.hp;
+    expect(component.activateOwnedSkill("Fury", target)).toBe(true);
+    expect(swing).toHaveBeenCalledWith("clawFlurry", false, undefined, jasmine.any(Number));
+    expect(coop.druidFormAttackTime).toBeCloseTo(coop.druidFormAttackSeconds, 5);
+    let beats = 1;
+    while (coop.rollbackRun && beats < 10) {
+      coop.druidFormAttackTime = 0;
+      coop.updateRollbackRun(1000);
+      beats += 1;
+      expect(coop.druidFormAttackTime).withContext(`beat ${beats}`).toBeCloseTo(coop.druidFormAttackSeconds, 5);
+    }
+    expect(beats).toBe(5);
+    expect(swing).toHaveBeenCalledTimes(5);
+    expect(target.hp).toBeLessThan(hpBefore);
+  });
+
   it("leeches 4% on the first Feral Rage blow and 12% on the third", () => {
     component.selectedClass = "druid";
     component.runActive = true;
@@ -31485,6 +31601,105 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     drawImage.calls.reset();
     coop.maulCharges = 0;
     coop.drawMaulOrb(ctx);
+    expect(drawImage).not.toHaveBeenCalled();
+  });
+
+  it("lays Rabies' plague under the wolf while its poison window runs", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.playerMaxMana = 500;
+    component.ownedSkills = ["Rabies"];
+    component.skillLevels = { Rabies: 1, "Poison Creeper": 0 };
+    spyOn<any>(component as any, "rollMasteryCritical").and.returnValue(false);
+    spyOn(Math, "random").and.returnValue(0.5);
+    const coop = component as any;
+    coop.druidForm = "werewolf";
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 266, y: 250, hp: 5_000_000, maxHp: 5_000_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+
+    expect(component.activateOwnedSkill("Rabies", target)).toBe(true);
+    // The book's level 1 plague: 18-43 poison over 4 seconds, the window too.
+    expect(coop.rabiesRemaining).toBeCloseTo(4, 5);
+    expect(target.poisonRemaining).toBeCloseTo(4, 5);
+    const rolled = target.poisonDps * target.poisonRemaining;
+    expect(rolled).toBeGreaterThanOrEqual(18);
+    expect(rolled).toBeLessThanOrEqual(43);
+
+    // While the plague runs, every werewolf blow leaves its poison behind.
+    const second = { kind: "normal", species: "fallen", spriteFrame: 0, x: 262, y: 250, hp: 5_000_000, maxHp: 5_000_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies.push(second);
+    coop.dealMeleeDamage(second, 10, true);
+    expect(second.poisonRemaining).toBeCloseTo(4, 5);
+
+    // Poison Creeper's synergy raises the poison the blow leaves.
+    component.skillLevels = { Rabies: 1, "Poison Creeper": 5 };
+    coop.dealMeleeDamage(second, 10, true);
+    expect(second.poisonDps * second.poisonRemaining).toBeGreaterThan(43);
+
+    // The plague lifts when its seconds run out, and with the wolf's form.
+    coop.updateRabies(3.9);
+    expect(coop.rabiesRemaining).toBeGreaterThan(0);
+    coop.updateRabies(0.2);
+    expect(coop.rabiesRemaining).toBe(0);
+    coop.rabiesRemaining = 4;
+    coop.druidForm = "werebear";
+    coop.updateRabies(0.1);
+    expect(coop.rabiesRemaining).toBe(0);
+
+    // Only the wolf casts it, and only he carries the aura.
+    expect(component.getSkillRequirementLabel("Rabies")).not.toBe("");
+  });
+
+  it("draws the game's rabiesplague art as an aura under the wolf", () => {
+    const coop = component as any;
+    const art = RABIES_AURA_ART;
+    expect(art.path).toContain("assets/d2survivors/auras/druid/rabies-aura");
+    expect(art.columns).withContext("the overlay's own 30 frames").toBe(30);
+    coop.worldZoom = 1;
+    coop.runTime = 0;
+    coop.runActive = true;
+    coop.selectedClass = "druid";
+    coop.druidForm = "werewolf";
+    coop.rabiesRemaining = 4;
+    const image = { complete: true, naturalWidth: art.columns * art.cell, naturalHeight: art.cell };
+    coop.rabiesAuraImage = image;
+    const drawImage = jasmine.createSpy("drawImage");
+    const state = { composite: "source-over", alpha: 1 };
+    const ctx = {
+      save() {}, restore() {}, drawImage,
+      get globalCompositeOperation() { return state.composite; },
+      set globalCompositeOperation(value: string) { state.composite = value; },
+      get globalAlpha() { return state.alpha; },
+      set globalAlpha(value: number) { state.alpha = value; },
+    } as any;
+    spyOn(coop, "projectArenaPoint").and.returnValue({ x: 400, y: 300 });
+
+    coop.drawRabiesAura(ctx);
+    const width = 150;
+    const height = width * 0.62;
+    expect(drawImage).toHaveBeenCalledWith(
+      image, 0, 0, art.cell, art.cell,
+      400 - width / 2, 300 - height / 2 + 4, width, height,
+    );
+    expect(state.composite).withContext("burned in like light").toBe("lighter");
+
+    // The plague cycles through the overlay's frames at its own 16 fps.
+    coop.runTime = 2 / art.frameRate;
+    drawImage.calls.reset();
+    coop.drawRabiesAura(ctx);
+    expect(drawImage.calls.argsFor(0)[1]).toBe(art.cell * 2);
+
+    // No wolf, or no plague left: nothing on the floor.
+    drawImage.calls.reset();
+    coop.druidForm = null;
+    coop.drawRabiesAura(ctx);
+    coop.druidForm = "werewolf";
+    coop.rabiesRemaining = 0;
+    coop.drawRabiesAura(ctx);
     expect(drawImage).not.toHaveBeenCalled();
   });
 
