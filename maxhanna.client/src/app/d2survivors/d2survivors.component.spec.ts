@@ -56,6 +56,7 @@ import { INFERNO_ART } from "./d2-inferno.generated";
 import { ASSASSIN_AURA_ART } from "./d2-assassin-auras.generated";
 import { CHARGE_ORB_ART } from "./d2-charge-orbs.generated";
 import { FERAL_RAGE_ORB_ART } from "./d2-feral-rage.generated";
+import { MAUL_ORB_ART } from "./d2-maul-orb.generated";
 import { DRUID_SPIRIT_AURA_ART } from "./d2-druid-auras.generated";
 import { D2_CLASS_SKILL_TREES, getClassSkills, isPassiveSkill } from "./d2survivors-skill-tree.data";
 import { ATTACK_CLIP_INFO, buildCharacterRig, gaitForClass, heldItemShare, heldMeshLength, poseCharacterRig } from "./character-animation";
@@ -5455,6 +5456,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignSeamCorridors.delete("a1-blood-moor");
   });
 
+  it("draws scenery rails along both maps' sides of a walk ramp", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor
+    component.arenaW = 2000;
+    component.arenaH = 1000;
+    coop.arenaRef = { nativeElement: { width: 2000, height: 1000 } };
+    coop.projectionDpr = 1;
+    const atlas = { complete: true, naturalWidth: 512, naturalHeight: 512 } as HTMLImageElement;
+    const layout = {
+      atlasWidth: 512, atlasHeight: 512, backdropWidth: 2000, backdropHeight: 1000,
+      instances: [{ x: 100, y: 100, w: 96, h: 128, sx: 0, sy: 0, order: 1 }],
+      seals: [],
+    };
+    for (const slug of ["a1-blood-moor", "a1-cold-plains"]) {
+      coop.campaignWorlds.set(slug, { walls: atlas, layout });
+      coop.campaignWorldOffsets.set(slug, { x: 0, y: 0 });
+      coop.campaignSeamCorridors.set(slug, [{
+        pair: "a1-blood-moor>a1-cold-plains",
+        corridor: { ax: 300, ay: 500, bx: 1500, by: 500, halfWidth: 120 },
+      }]);
+    }
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, left: 0, top: 0, width: 2000, height: 1000,
+    });
+
+    const rails = (coop.campaignWorldWallDraws(160) as Array<{ order?: number }>)
+      .filter((draw) => draw.order === 0.5);
+
+    // The local path gets asset-backed markers on each map, not just one side
+    // of the seam. Three posts per side of each map outline the cleared lane.
+    expect(rails.length).toBe(12);
+    for (const slug of ["a1-blood-moor", "a1-cold-plains"]) {
+      coop.campaignWorldOffsets.delete(slug);
+      coop.campaignWorlds.delete(slug);
+      coop.campaignSeamCorridors.delete(slug);
+    }
+  });
+
   it("walks a seam ramp past the far mask's walls", () => {
     const coop = component as any;
     component.currentAct = 1;
@@ -5622,6 +5662,48 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     image.and.returnValue({ x: 4200, y: 2400 });
     expect(coop.campaignSeamLegNearRamp()).toBeUndefined();
     coop.campaignSeamCorridors.delete("a1-blood-moor");
+  });
+
+  it("finds the first ramp crossed by a fast step", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = 1; // Blood Moor
+    component.runActive = true;
+    coop.campaignSeamCorridors.set("a1-blood-moor", [
+      {
+        pair: "a1-blood-moor>a1-rogue-encampment",
+        corridor: { ax: 1800, ay: 500, bx: 1900, by: 500, halfWidth: 120 },
+      },
+      {
+        pair: "a1-blood-moor>a1-cold-plains",
+        corridor: { ax: 1400, ay: 500, bx: 1500, by: 500, halfWidth: 120 },
+      },
+    ]);
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 1000, y: 500 });
+    spyOn(coop, "campaignWorldPointToImage").and.callFake((x: number, y: number) => ({ x, y }));
+
+    // The start is outside the near-ramp radius; the long step crosses both
+    // corridors, so the first seam on the route must win.
+    expect(coop.campaignWalkLegFor(1, 0, 1000)?.to).toBe("Cold Plains");
+    coop.campaignSeamCorridors.delete("a1-blood-moor");
+  });
+
+  it("finishes a teleport movement after a successful area crossing", () => {
+    const coop = component as any;
+    spyOn(coop, "crossCampaignExitMouth").and.returnValue(false);
+    spyOn(coop, "campaignWorldWalkable").and.returnValue({});
+    spyOn(coop, "outsideCampaignWorld").and.returnValues(false, true, false, false);
+    spyOn(coop, "crossCampaignSeam").and.returnValue(true);
+    const translate = spyOn(coop, "translateWorldEntities");
+    coop.currentChunkLocalX = 1000;
+    coop.currentChunkLocalY = 1000;
+
+    coop.shiftWorldBy(100, 0, false, true);
+
+    expect(coop.crossCampaignSeam).toHaveBeenCalledWith(100, 0);
+    expect(translate).toHaveBeenCalled();
+    expect(translate.calls.mostRecent().args[0]).toBe(-100);
+    expect(Math.abs(Number(translate.calls.mostRecent().args[1]))).toBe(0);
   });
 
   it("loads the Cold Plains once the hero nears the moor's way on", () => {
@@ -31234,6 +31316,132 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     drawImage.calls.reset();
     coop.feralRageCharges = 0;
     coop.drawFeralRageOrb(ctx);
+    expect(drawImage).not.toHaveBeenCalled();
+  });
+
+  it("banks Maul charges as a growing green orb the bear's timer refreshes", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMaxHp = 500_000;
+    component.playerHp = 500_000;
+    component.playerMana = 500;
+    component.basicAttackDamage = 100;
+    component.ownedSkills = ["Maul"];
+    component.skillLevels = { Maul: 1 };
+    spyOn<any>(component as any, "rollMasteryCritical").and.returnValue(false);
+    spyOn(Math, "random").and.returnValue(0.5);
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 5_000_000, maxHp: 5_000_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+    const coop = component as any;
+
+    // The stack is the bear's: a man's swing banks nothing.
+    component.activateOwnedSkill("Maul", target);
+    expect(coop.maulCharges).toBe(0);
+
+    coop.druidForm = "werebear";
+    const hits: number[] = [];
+    for (let blow = 0; blow < 3; blow += 1) {
+      const before = target.hp;
+      expect(component.activateOwnedSkill("Maul", target)).withContext(`blow ${blow}`).toBe(true);
+      hits.push(before - target.hp);
+      // Every hit refreshes the 20 second window from the last one.
+      expect(coop.maulRemaining).toBe(20);
+    }
+    expect(coop.maulCharges).toBe(3);
+    // +20% damage a charge: the third blow lands at 1.6x the swing that first
+    // banked one, so the stack is what makes the hits bite harder.
+    expect(hits[1]).toBeGreaterThan(hits[0]);
+    expect(hits[2]).toBeGreaterThan(hits[1]);
+    expect(hits[2] / hits[0]).toBeCloseTo(1.6 / 1.2, 6);
+
+    // Rank one holds three: a fourth blow lands, but the orb cannot grow.
+    component.activateOwnedSkill("Maul", target);
+    expect(coop.maulCharges).toBe(3);
+    component.skillLevels = { Maul: 20 };
+    expect(coop.maulMaxCharges()).toBe(13);
+
+    // Twenty quiet seconds and the stack is gone.
+    coop.updateMaulCharges(19);
+    expect(coop.maulCharges).toBe(3);
+    coop.updateMaulCharges(1);
+    expect(coop.maulCharges).toBe(0);
+    expect(coop.maulRemaining).toBe(0);
+
+    // Leaving the bear drops it at once.
+    component.skillLevels = { Maul: 1 };
+    coop.addMaulCharge();
+    coop.druidForm = null;
+    coop.updateMaulCharges(0.05);
+    expect(coop.maulCharges).toBe(0);
+  });
+
+  it("quickens the werebear's swing and the run's area changes clear the Maul stack", () => {
+    const coop = component as any;
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.skillLevels = { Maul: 1 };
+    coop.druidForm = "werebear";
+    expect(coop.maulAttackSpeedPercent).toBe(0);
+    coop.maulCharges = 3;
+    // +3% attack speed a charge, fed to the shapeshift engine as skill IAS.
+    expect(coop.maulAttackSpeedPercent).toBe(9);
+    expect(coop.shapeshiftSpeedInput.skillIasPercent).toBeGreaterThanOrEqual(9);
+    const charged = coop.druidFormAttackSeconds;
+    coop.maulCharges = 0;
+    expect(coop.druidFormAttackSeconds).toBeGreaterThanOrEqual(charged);
+
+    // Both ways out of an area end the stack: walked over a seam or reloaded.
+    coop.maulCharges = 3;
+    coop.maulRemaining = 20;
+    spyOn(coop, "populateAreaGarrison");
+    coop.keepAreaGarrison();
+    expect(coop.maulCharges).toBe(0);
+    expect(coop.maulRemaining).toBe(0);
+    coop.maulCharges = 3;
+    coop.maulRemaining = 20;
+    coop.resetAreaGarrison();
+    expect(coop.maulCharges).toBe(0);
+    expect(coop.maulRemaining).toBe(0);
+  });
+
+  it("draws the game's own Maul orb, one sheet per banked charge", () => {
+    const coop = component as any;
+    const art = MAUL_ORB_ART;
+    expect(art.levels.length).withContext("one overlay per charge tier").toBe(5);
+    for (const path of art.levels) {
+      expect(path).toContain("assets/d2survivors/auras/druid/maul-");
+    }
+    coop.worldZoom = 1;
+    coop.runTime = 0;
+    coop.runActive = true;
+    coop.maulRemaining = 20;
+    coop.maulCharges = 1;
+    const images = art.levels.map(() => ({ complete: true, naturalWidth: art.columns * art.cell, naturalHeight: art.cell }));
+    art.levels.forEach((path, index) => coop.maulOrbImages.set(path, images[index]));
+    const drawImage = jasmine.createSpy("drawImage");
+    const ctx = { save() {}, restore() {}, drawImage } as any;
+    spyOn(coop, "projectArenaPoint").and.returnValue({ x: 400, y: 300 });
+
+    coop.drawMaulOrb(ctx);
+    const size = 88;
+    expect(drawImage.calls.argsFor(0)).toEqual([
+      images[0], 0, 0, art.cell, art.cell,
+      400 + 22 - size / 2, 300 - 30 - size / 2, size, size,
+    ]);
+
+    // The fifth charge is the broad flare, still on the same orbit.
+    drawImage.calls.reset();
+    coop.maulCharges = 5;
+    coop.drawMaulOrb(ctx);
+    expect(drawImage.calls.argsFor(0)[0]).toBe(images[4]);
+    expect(drawImage.calls.argsFor(0)[4]).toBe(art.cell);
+
+    // Nothing banked: nothing circles him.
+    drawImage.calls.reset();
+    coop.maulCharges = 0;
+    coop.drawMaulOrb(ctx);
     expect(drawImage).not.toHaveBeenCalled();
   });
 

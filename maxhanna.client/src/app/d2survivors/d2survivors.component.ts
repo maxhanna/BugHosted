@@ -60,6 +60,7 @@ import { ASSASSIN_AURA_ART } from "./d2-assassin-auras.generated";
 import { SORCERESS_AURA_ART } from "./d2-sorceress-auras.generated";
 import { CHARGE_ORB_ART } from "./d2-charge-orbs.generated";
 import { FERAL_RAGE_ORB_ART } from "./d2-feral-rage.generated";
+import { MAUL_ORB_ART } from "./d2-maul-orb.generated";
 import { DRUID_SPIRIT_AURA_ART } from "./d2-druid-auras.generated";
 import { BARBARIAN_COMBAT_EFFECT_ART, BARBARIAN_WARCRY_AURA_ART, GRIM_WARD_ART } from "./d2-barbarian-auras.generated";
 import { hasWarcryVoice, randomWarcryVoiceLine } from "./d2-warcry-voice";
@@ -3580,6 +3581,13 @@ const feralRageDamageBonusPercent = (rank: number, charges: number): number => {
   return FERAL_RAGE_DAMAGE_BOTTOM_PERCENT
     + (top - FERAL_RAGE_DAMAGE_BOTTOM_PERCENT) * (banked - 1) / (FERAL_RAGE_MAX_CHARGES - 1);
 };
+// Maul is the bear's power-up: every blow banks a charge for 20 seconds, worth
+// +20% damage and +3% attack speed, and the guidebook's top bonus is what caps
+// the stack (60% at rank one, 260% at twenty, so three charges to thirteen).
+const MAUL_CHARGE_SECONDS = 20;
+const MAUL_DAMAGE_PER_CHARGE_PERCENT = 20;
+const MAUL_ATTACK_SPEED_PER_CHARGE_PERCENT = 3;
+const MAUL_MAX_CHARGES_BY_RANK = [3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13];
 const TIGER_CHARGE_BY_CHARGE = [100, 200, 300];
 const TIGER_CHARGE_PER_RANK = [20, 40, 60];
 const FISTS_OF_FIRE_CHARGE_BY_RANK = [8, 13, 18, 23, 28, 33, 38, 43, 53.5, 64, 74.5, 85, 95.5, 106, 116.5, 127, 148, 169, 190, 211];
@@ -4246,6 +4254,8 @@ private martialCharges: Array<{ skill: string; rank: number }> = [];
   private martialChargeRemaining = 0;
   private feralRageCharges = 0;
   private feralRageRemaining = 0;
+  private maulCharges = 0;
+  private maulRemaining = 0;
   private burstOfSpeedRemaining = 0;
   private fadeRemaining = 0;
   private fadeOpacityApplied = 1;
@@ -4470,6 +4480,7 @@ private playerHitRecoveryRemaining = 0;
   /** Keyed by sheet path: the four orb colours come from one animation. */
   private readonly chargeOrbImages = new Map<string, HTMLImageElement>();
   private readonly feralRageOrbImages = new Map<string, HTMLImageElement>();
+  private readonly maulOrbImages = new Map<string, HTMLImageElement>();
   private readonly stunOverlayImage = new Image();
   private readonly innerSightOverlayImage = new Image();
   private innerSightOverlaySprite?: HTMLCanvasElement;
@@ -5187,7 +5198,7 @@ private classPreviewResizeObserver?: ResizeObserver;
     },
     {
       name: "Maul",
-      desc: "werebear for 15s: blows of 55, each more a charge up to 13",
+      desc: "werebear for 15s: blows of 55, each banking a bigger green orb (13 at most) for 20s",
     },
     {
       name: "Shock Wave",
@@ -7488,7 +7499,11 @@ private currentWorldEntry(): D2WorldEntry | undefined {
    * instead of his own gate. Where the step leaves both placed maps behind, the
    * remembered rim still has the last word.
    */
-  private campaignWalkLegFor(stepX: number, stepY: number): CampaignAreaLink | undefined {
+  private campaignWalkLegFor(
+    stepX: number,
+    stepY: number,
+    distance?: number,
+  ): CampaignAreaLink | undefined {
     const forward = this.campaignWalkSeamForward();
     const backward = this.campaignWalkSeamBack();
     // The seam under his feet is the join he is crossing, and it names the two
@@ -7505,6 +7520,8 @@ private currentWorldEntry(): D2WorldEntry | undefined {
         if (partner && far?.slug === partner) return link;
       }
     }
+    const crossed = distance === undefined ? undefined : this.campaignSeamLegOnStep(stepX, stepY, distance);
+    if (crossed) return crossed;
     // A ramp cut near the step names its own join, and a join is exactly one
     // pair of maps: the way on he is walking into is the one whose ramp stands
     // closest to him. That holds from a far rim too, where the ground behind
@@ -7553,6 +7570,60 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       nearest = { pair: ramp.pair, distance };
     }
     return nearest?.pair ?? null;
+  }
+  /**
+   * The ramp a movement step crosses, even when the hero starts too far away
+   * for a point-near-ramp check. A long step uses the first ramp it reaches.
+   */
+  private campaignSeamLegOnStep(
+    stepX: number,
+    stepY: number,
+    distance: number,
+  ): CampaignAreaLink | undefined {
+    const entry = this.currentWorldEntry();
+    if (!entry || distance <= 0) return undefined;
+    const hero = this.playerWorldPosition();
+    const start = this.campaignWorldPointToImage(hero.x, hero.y);
+    const end = this.campaignWorldPointToImage(
+      hero.x + stepX * distance,
+      hero.y + stepY * distance,
+    );
+    if (!start || !end) return undefined;
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    let firstRamp: { distance: number; pair: string } | undefined;
+    for (const run of this.campaignSeamCorridors.get(entry.slug) ?? []) {
+      const pointDistance = (t: number): number =>
+        this.campaignSeamCorridorDistance(run.corridor, start.x + dx * t, start.y + dy * t);
+      let low = 0;
+      let high = 1;
+      for (let iteration = 0; iteration < 32; iteration += 1) {
+        const left = (2 * low + high) / 3;
+        const right = (low + 2 * high) / 3;
+        if (pointDistance(left) <= pointDistance(right)) high = right;
+        else low = left;
+      }
+      const closest = (low + high) / 2;
+      if (pointDistance(closest) > run.corridor.halfWidth) continue;
+      let first = 0;
+      if (pointDistance(0) > run.corridor.halfWidth) {
+        low = 0;
+        high = closest;
+        for (let iteration = 0; iteration < 32; iteration += 1) {
+          const middle = (low + high) / 2;
+          if (pointDistance(middle) <= run.corridor.halfWidth) high = middle;
+          else low = middle;
+        }
+        first = high;
+      }
+      if (!firstRamp || first < firstRamp.distance) firstRamp = { distance: first, pair: run.pair };
+    }
+    if (!firstRamp) return undefined;
+    for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
+      const far = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+      if (far && this.campaignSeamPairKey(entry.slug, far.slug) === firstRamp.pair) return link;
+    }
+    return undefined;
   }
   /**
    * The walk leg whose ramp stands nearest the hero on this map, while he is
@@ -8901,7 +8972,7 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
     // A rim is only a way on where the act's graph draws a walk leg. A
     // staircase, a cave mouth or the palace door is a wall the hero has to
     // find and click, so walking into that rim does nothing but point at it.
-    const walk = this.campaignWalkLegFor(stepX, stepY);
+    const walk = this.campaignWalkLegFor(stepX, stepY, length);
     const target = walk ? areas.findIndex((area) => area.name === walk.to) : -1;
     if (!walk || target < 0) {
       this.announceCampaignDoorWayOn();
@@ -9367,6 +9438,7 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
       // The wall around the map is its own scenery: the rocks, trees and fences
       // it already paints, standing on the cells its collision mask seals.
       draws.push(...this.campaignWorldBorderDraws(slug, layout, geometry, atlas, canvas, margin));
+      draws.push(...this.campaignWorldSeamRailDraws(slug, layout, geometry, atlas, canvas, margin));
     }
     return draws;
   }
@@ -9472,6 +9544,62 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     }
     return draws;
   }
+/** Stand each map's own scenery along both sides of its cleared seam ramp. */
+private campaignWorldSeamRailDraws(
+  slug: string,
+  layout: TristramWallLayout,
+  geometry: { scale: number; left: number; top: number },
+  atlas: HTMLImageElement,
+  canvas: HTMLCanvasElement,
+  margin: number,
+): TristramWallDraw[] {
+  const runs = this.campaignSeamCorridors.get(slug);
+  if (!runs?.length) return [];
+  const pool = this.campaignWorldBorderSprites(layout);
+  if (!pool.length) return [];
+  const sprite = pool.reduce((smallest, candidate) =>
+    candidate.w * candidate.h < smallest.w * smallest.h ? candidate : smallest);
+  const draws: TristramWallDraw[] = [];
+  for (const { corridor, bridge } of runs) {
+    if (bridge) continue;
+    const spanX = corridor.bx - corridor.ax;
+    const spanY = corridor.by - corridor.ay;
+    const length = Math.hypot(spanX, spanY);
+    if (!length) continue;
+    const normalX = -spanY / length;
+    const normalY = spanX / length;
+    const railOffset = corridor.halfWidth + sprite.w / 2 + 24;
+    for (let along = CAMPAIGN_BORDER_SPACING; along < length - CAMPAIGN_BORDER_SPACING; along += CAMPAIGN_BORDER_SPACING) {
+      const centreX = corridor.ax + spanX / length * along;
+      const centreY = corridor.ay + spanY / length * along;
+      for (const side of [-1, 1]) {
+        const baseX = centreX + normalX * railOffset * side;
+        const baseY = centreY + normalY * railOffset * side;
+        const x = baseX - sprite.w / 2;
+        const y = baseY - sprite.h;
+        const dx = geometry.left + x * geometry.scale;
+        const dy = geometry.top + y * geometry.scale;
+        const dw = sprite.w * geometry.scale;
+        const dh = sprite.h * geometry.scale;
+        if (dx + dw < -margin || dy + dh < -margin
+          || dx > canvas.width + margin || dy > canvas.height + margin) continue;
+        draws.push({
+          ...sprite,
+          x,
+          y,
+          dx,
+          dy,
+          dw,
+          dh,
+          depth: geometry.top + baseY * geometry.scale,
+          order: 0.5,
+          atlas,
+        });
+      }
+    }
+  }
+  return draws;
+}
 private campaignWorldRoofedHut(
     layout: TristramWallLayout,
     geometry: { scale: number; left: number; top: number },
@@ -10599,6 +10727,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.druidFormRemaining = 0;
     // A restore starts a new session: the last one's banked rage stays behind.
     this.clearFeralRage();
+    this.clearMaul();
     this.druidFormAnimationTime = 0;
     this.druidFormAttackTime = 0;
     this.deathCount = Math.floor(numberValue(saved.deathCount, 0, 0, 1_000_000));
@@ -22014,9 +22143,16 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         return true;
       } else if (skill === "Maul" && this.selectedClass === "druid" && this.druidForm === "werebear") {
         this.addSkillVisualEffect(skill, nearest);
-        const maulDealt = this.dealMeleeDamage(nearest, damage);
+        // The blow climbs with the stack it earns: the guidebook pays +20% a
+        // charge and every hit banks one, so the swing that takes the stack to
+        // three lands at three charges' strength while the orb swells to match.
+        const maulCharge = Math.min(this.maulMaxCharges(), this.maulCharges + 1);
+        const maulDealt = this.dealMeleeDamage(
+          nearest, damage * (1 + maulCharge * MAUL_DAMAGE_PER_CHARGE_PERCENT / 100),
+        );
+        this.addMaulCharge();
         if (maulDealt > 0) {
-          this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(maulDealt), color: attack.color, life: 0.8 });
+          this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(maulDealt), color: "#8ce06a", life: 0.8 });
         }
         this.druidFormAttackTime = this.druidFormAttackSeconds;
         this.triggerAttackAnimation("maceSmash");
@@ -22868,6 +23004,22 @@ private loadBladeSentinelAura(): void {
       this.feralRageOrbImages.set(path, image);
     }
   }
+/**
+   * Maul's orb is the game's own maul overlay: five sheets, one per charge, from
+   * a small green glow to the broad flare the bear charges into.
+   */
+  private loadMaulOrbImages(): void {
+    for (const path of MAUL_ORB_ART.levels) {
+      const image = new Image();
+      image.decoding = "async";
+      image.onload = () => {
+        if (this.activeTab === "run") this.draw();
+      };
+      image.onerror = () => console.warn(`Could not load the Maul orb art ${path}.`);
+      image.src = path;
+      this.maulOrbImages.set(path, image);
+    }
+  }
 private loadBoneFetishDeathArt(): void {
     for (const key of Object.keys(BONE_FETISH_DEATH_ART) as Array<keyof typeof BONE_FETISH_DEATH_ART>) {
       const image = new Image();
@@ -23091,6 +23243,7 @@ private startDeferredEffectArtLoads(): void {
     if (classId === "druid") {
       this.loadCycloneArmorAura();
       this.loadFeralRageOrbImages();
+      this.loadMaulOrbImages();
     }
     if (classId === "assassin") {
       this.loadBladeSentinelAura();
@@ -23491,7 +23644,7 @@ private get attackGearIasPercent(): number {
       weaponClass: this.equippedWeaponClass,
       weaponIasPercent: this.weaponItemIasPercent,
       offWeaponIasPercent: this.offWeaponIasPercent,
-      skillIasPercent: this.attackSkillIasPercent,
+      skillIasPercent: this.attackSkillIasPercent + this.maulAttackSpeedPercent,
       weaponSpeedModifier: this.equippedWeaponSpeedModifier,
       ruleset: this.shapeshiftRuleset,
     };
@@ -27545,6 +27698,7 @@ private startActiveCharacter(): void {
     this.druidForm = null;
     this.druidFormRemaining = 0;
     this.clearFeralRage();
+    this.clearMaul();
     this.druidFormAnimationTime = 0;
     this.druidFormAttackTime = 0;
     for (const skill of Object.keys(this.skillCastCooldowns)) delete this.skillCastCooldowns[skill];
@@ -28720,9 +28874,20 @@ private settlePlayerOutOfScenery(): void {
     }
     this.centerPlayerOnCampaignWorld();
   }
-  private shiftWorldBy(dx: number, dy: number, airborne = false): void {
+  private shiftWorldBy(
+    dx: number,
+    dy: number,
+    airborne = false,
+    continueAcrossCampaignSeam = false,
+    seamHops = 0,
+  ): void {
     if (!dx && !dy) return;
-    if (!airborne && this.crossCampaignExitMouth(dx, dy)) return;
+    if (!airborne && this.crossCampaignExitMouth(dx, dy)) {
+      if (continueAcrossCampaignSeam && seamHops < CAMPAIGN_WALK_PREBAKE_MAPS) {
+        this.shiftWorldBy(dx, dy, false, true, seamHops + 1);
+      }
+      return;
+    }
     const chunkWidth = this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE;
     const chunkHeight = this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE;
     if (this.campaignWorldWalkable()) {
@@ -28732,7 +28897,10 @@ private settlePlayerOutOfScenery(): void {
         // The rim of the walkable floor is the area's doorway: the step that
         // would leave the map walks on into the next area of the act, and
         // only the act's last area has nothing beyond it.
-        if (!airborne) this.crossCampaignSeam(dx, dy);
+        const crossed = !airborne && this.crossCampaignSeam(dx, dy);
+        if (crossed && continueAcrossCampaignSeam && seamHops < CAMPAIGN_WALK_PREBAKE_MAPS) {
+          this.shiftWorldBy(dx, dy, false, true, seamHops + 1);
+        }
         return;
       }
     }
@@ -33302,7 +33470,7 @@ private castActiveTeleport(target?: { x: number; y: number }, preferred?: Enemy)
     const moveX = destinationX - originX;
     const moveY = destinationY - originY;
     if (Math.hypot(moveX, moveY) < 1) return;
-    this.shiftWorldBy(moveX, moveY);
+    this.shiftWorldBy(moveX, moveY, false, true);
     this.playerX = this.arenaW / 2;
     this.playerY = this.arenaH / 2;
     this.clearClickMoveCommands();
@@ -36218,6 +36386,7 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
     this.updateConvertedMonsters(seconds);
     this.updateMartialCharges(seconds);
     this.updateFeralRageCharges(seconds);
+    this.updateMaulCharges(seconds);
     for (let index = this.warcryAuraEffects.length - 1; index >= 0; index -= 1) {
       const effect = this.warcryAuraEffects[index];
       effect.time += seconds;
@@ -38356,6 +38525,35 @@ private addMartialCharge(skill: string, rank: number): void {
     if (dealt <= 0) return;
     this.playerHp = Math.min(this.playerMaxHp, this.playerHp + dealt * this.feralRageLeechPercent(charges) / 100);
   }
+  /** Maul's stack quickens the bear's own swing: +3% attack speed a charge. */
+  private get maulAttackSpeedPercent(): number {
+    if (!this.runActive || this.druidForm !== "werebear" || this.maulCharges <= 0) return 0;
+    return Math.min(this.maulMaxCharges(), this.maulCharges) * MAUL_ATTACK_SPEED_PER_CHARGE_PERCENT;
+  }
+  private maulMaxCharges(): number {
+    const rank = Math.max(1, this.skillLevels["Maul"] ?? 1);
+    return MAUL_MAX_CHARGES_BY_RANK[Math.min(MAUL_MAX_CHARGES_BY_RANK.length, rank) - 1];
+  }
+  private addMaulCharge(): void {
+    this.maulCharges = Math.min(this.maulMaxCharges(), this.maulCharges + 1);
+    this.maulRemaining = MAUL_CHARGE_SECONDS;
+  }
+  /** The stack belongs to the blow that banked it: nothing carries it over. */
+  private clearMaul(): void {
+    this.maulCharges = 0;
+    this.maulRemaining = 0;
+  }
+  private updateMaulCharges(seconds: number): void {
+    if (!this.maulCharges) return;
+    // The stack belongs to the bear: the moment the form drops, so does it.
+    if (this.druidForm !== "werebear") {
+      this.clearMaul();
+      return;
+    }
+    this.maulRemaining = Math.max(0, this.maulRemaining - seconds);
+    if (this.maulRemaining > 0) return;
+    this.clearMaul();
+  }
   /** A charged wolf runs faster: 19% on the first charge, its rank's top on the third. */
   private feralRageVelocityMultiplier(): number {
     if (!this.runActive || this.feralRageCharges <= 0 || this.druidForm !== "werewolf") return 1;
@@ -39519,6 +39717,38 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
     const x = centre.x + Math.cos(angle) * 19 * scale;
     const y = centre.y - 24 * scale + Math.sin(angle) * 6 * scale;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    // The overlay is a glow on black, so it is added to the scene like light.
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = fade;
+    ctx.drawImage(
+      image,
+      frame * art.cell, 0, art.cell, art.cell,
+      x - size / 2, y - size / 2, size, size,
+    );
+    ctx.restore();
+  }
+  /**
+   * Maul's orb: the game's own maul overlay circling the werebear, one sheet per
+   * charge, swelling from a fist-sized glow to a broad flare. It fades out over
+   * the last second of the 20 second window, like the wolf's rage.
+   */
+  private drawMaulOrb(ctx: CanvasRenderingContext2D): void {
+    if (!this.runActive || this.maulCharges <= 0) return;
+    const fade = Math.min(1, this.maulRemaining);
+    if (fade <= 0) return;
+    const art = MAUL_ORB_ART;
+    const level = Math.min(art.levels.length, this.maulCharges) - 1;
+    const image = this.maulOrbImages.get(art.levels[level]);
+    if (!image || !image.complete || image.naturalWidth === 0) return;
+    const centre = this.projectArenaPoint(this.playerX, this.playerY);
+    const scale = this.worldZoom;
+    const size = 88 * scale;
+    const angle = this.runTime * 2.2;
+    const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
+    const x = centre.x + Math.cos(angle) * 22 * scale;
+    const y = centre.y - 30 * scale + Math.sin(angle) * 7 * scale;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     // The overlay is a glow on black, so it is added to the scene like light.
@@ -41798,6 +42028,7 @@ private populateAreaGarrison(): void {
 private resetAreaGarrison(): void {
     // A new area's fight starts from nothing, so the banked rage stays behind.
     this.clearFeralRage();
+    this.clearMaul();
     this.enemies = this.enemies.filter((enemy) => !!enemy.summonType);
     // The dead lie where they fell: leaving an area takes its bodies with it, so
     // a waypoint or portal landing never opens onto the last area's corpses.
@@ -41813,6 +42044,7 @@ private resetAreaGarrison(): void {
     // The warband is walked over, but the rage is not: an area's banks end at
     // its rim, so the next field starts with no charge carried in.
     this.clearFeralRage();
+    this.clearMaul();
     this.spawnAcc = 0;
     this.areaGarrisonRefillInterval = null;
   }
@@ -44204,6 +44436,7 @@ dropInventoryItem(slotIndex: number): void {
     this.runActive = false;
     // The run takes its banked rage with it, whether it was won or lost.
     this.clearFeralRage();
+    this.clearMaul();
     this.saveCharacterProfile(this.selectedClass);
     if (!victory) {
       this.deathRecovery = false;
@@ -44767,6 +45000,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     }
     if (this.runActive && this.feralRageCharges > 0) {
       drawOrder.push({ depth: playerPoint.y, order: 0.57, draw: () => this.drawFeralRageOrb(ctx) });
+    }
+    if (this.runActive && this.maulCharges > 0) {
+      drawOrder.push({ depth: playerPoint.y, order: 0.58, draw: () => this.drawMaulOrb(ctx) });
     }
     if (this.runActive && this.teleportAuraRemaining > 0) {
       drawOrder.push({ depth: playerPoint.y, order: 0.55, draw: () => this.drawTeleportAura(ctx) });
