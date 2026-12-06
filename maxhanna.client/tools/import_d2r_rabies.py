@@ -40,7 +40,7 @@ STEM = "rabies"
 
 # The plague's green, lit from its own luminance so the wisps keep their shape:
 # the faint smoke stays dark and the hot streaks run to white-green.
-TINT = (150, 226, 96)
+TINT = (168, 240, 120)
 
 
 def tinted(image: Image.Image) -> Image.Image:
@@ -53,8 +53,8 @@ def tinted(image: Image.Image) -> Image.Image:
             if not a:
                 continue
             luma = (max(r, g, b) * 0.75 + min(r, g, b) * 0.25) / 255
-            glow = luma ** 0.85
-            core = luma ** 6
+            glow = luma ** 0.7
+            core = luma ** 5
             target[x, y] = (
                 min(255, int(round(TINT[0] * glow + 255 * core))),
                 min(255, int(round(TINT[1] * glow + 255 * core))),

@@ -61,6 +61,7 @@ import { SORCERESS_AURA_ART } from "./d2-sorceress-auras.generated";
 import { CHARGE_ORB_ART } from "./d2-charge-orbs.generated";
 import { FERAL_RAGE_ORB_ART } from "./d2-feral-rage.generated";
 import { MAUL_ORB_ART } from "./d2-maul-orb.generated";
+import { RABIES_AURA_ART } from "./d2-rabies-aura.generated";
 import { DRUID_SPIRIT_AURA_ART } from "./d2-druid-auras.generated";
 import { BARBARIAN_COMBAT_EFFECT_ART, BARBARIAN_WARCRY_AURA_ART, GRIM_WARD_ART } from "./d2-barbarian-auras.generated";
 import { hasWarcryVoice, randomWarcryVoiceLine } from "./d2-warcry-voice";
@@ -3588,6 +3589,13 @@ const MAUL_CHARGE_SECONDS = 20;
 const MAUL_DAMAGE_PER_CHARGE_PERCENT = 20;
 const MAUL_ATTACK_SPEED_PER_CHARGE_PERCENT = 3;
 const MAUL_MAX_CHARGES_BY_RANK = [3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13];
+// Rabies: the book gives 18-43 damage over 4 seconds at level 1, and 0.4 more
+// seconds of plague per rank up to 11.6 at 20. Poison Creeper adds 20% a level.
+const RABIES_BASE_SECONDS = 4;
+const RABIES_SECONDS_PER_RANK = 0.4;
+const RABIES_POISON_CREEPER_SYNERGY = 0.2;
+const RABIES_POISON_MIN_BY_RANK = [18, 34, 52, 73, 96, 121, 150, 180, 219, 261, 306, 354, 405, 460, 517, 578, 658, 742, 831, 924];
+const RABIES_POISON_MAX_BY_RANK = [43, 61, 82, 105, 131, 159, 190, 223, 264, 308, 356, 406, 460, 517, 577, 640, 723, 810, 901, 996];
 const TIGER_CHARGE_BY_CHARGE = [100, 200, 300];
 const TIGER_CHARGE_PER_RANK = [20, 40, 60];
 const FISTS_OF_FIRE_CHARGE_BY_RANK = [8, 13, 18, 23, 28, 33, 38, 43, 53.5, 64, 74.5, 85, 95.5, 106, 116.5, 127, 148, 169, 190, 211];
@@ -4256,6 +4264,7 @@ private martialCharges: Array<{ skill: string; rank: number }> = [];
   private feralRageRemaining = 0;
   private maulCharges = 0;
   private maulRemaining = 0;
+  private rabiesRemaining = 0;
   private burstOfSpeedRemaining = 0;
   private fadeRemaining = 0;
   private fadeOpacityApplied = 1;
@@ -4481,6 +4490,7 @@ private playerHitRecoveryRemaining = 0;
   private readonly chargeOrbImages = new Map<string, HTMLImageElement>();
   private readonly feralRageOrbImages = new Map<string, HTMLImageElement>();
   private readonly maulOrbImages = new Map<string, HTMLImageElement>();
+  private readonly rabiesAuraImage = new Image();
   private readonly stunOverlayImage = new Image();
   private readonly innerSightOverlayImage = new Image();
   private innerSightOverlaySprite?: HTMLCanvasElement;
@@ -10728,6 +10738,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     // A restore starts a new session: the last one's banked rage stays behind.
     this.clearFeralRage();
     this.clearMaul();
+    this.clearRabies();
     this.druidFormAnimationTime = 0;
     this.druidFormAttackTime = 0;
     this.deathCount = Math.floor(numberValue(saved.deathCount, 0, 0, 1_000_000));
@@ -22157,6 +22168,20 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         this.druidFormAttackTime = this.druidFormAttackSeconds;
         this.triggerAttackAnimation("maceSmash");
         return true;
+      } else if (skill === "Rabies" && this.selectedClass === "druid" && this.druidForm === "werewolf") {
+        this.addSkillVisualEffect(skill, nearest);
+        // The bite starts the plague: its poison rides every werewolf blow for
+        // the rank's few seconds, and the plague cloud pools under him the whole
+        // time it runs.
+        const rabiesRank = Math.max(1, this.skillLevels["Rabies"] ?? 1);
+        this.rabiesRemaining = this.rabiesPoisonSeconds(rabiesRank);
+        const rabiesDealt = this.dealMeleeDamage(nearest, damage);
+        if (rabiesDealt > 0) {
+          this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(rabiesDealt), color: "#9bdb56", life: 0.8 });
+        }
+        this.druidFormAttackTime = this.druidFormAttackSeconds;
+        this.triggerAttackAnimation("clawFlurry");
+        return true;
       } else {
         this.addSkillVisualEffect(skill, nearest);
         if (this.isMeleeDamageSkill(skill)) {
@@ -23253,6 +23278,7 @@ private startDeferredEffectArtLoads(): void {
       this.loadCycloneArmorAura();
       this.loadFeralRageOrbImages();
       this.loadMaulOrbImages();
+      this.loadRabiesAuraImage();
     }
     if (classId === "assassin") {
       this.loadBladeSentinelAura();
@@ -27708,6 +27734,7 @@ private startActiveCharacter(): void {
     this.druidFormRemaining = 0;
     this.clearFeralRage();
     this.clearMaul();
+    this.clearRabies();
     this.druidFormAnimationTime = 0;
     this.druidFormAttackTime = 0;
     for (const skill of Object.keys(this.skillCastCooldowns)) delete this.skillCastCooldowns[skill];
@@ -29276,6 +29303,7 @@ private isDruidFormLockedSkill(skill: string): boolean {
   private druidFormRequiredFor(skill: string): "werewolf" | "werebear" | null {
     if (this.selectedClass !== "druid") return null;
     if (skill === "Feral Rage") return "werewolf";
+    if (skill === "Rabies") return "werewolf";
     if (skill === "Maul") return "werebear";
     return null;
   }
@@ -36396,6 +36424,7 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
     this.updateMartialCharges(seconds);
     this.updateFeralRageCharges(seconds);
     this.updateMaulCharges(seconds);
+    this.updateRabies(seconds);
     for (let index = this.warcryAuraEffects.length - 1; index >= 0; index -= 1) {
       const effect = this.warcryAuraEffects[index];
       effect.time += seconds;
@@ -38563,6 +38592,45 @@ private addMartialCharge(skill: string, rank: number): void {
     if (this.maulRemaining > 0) return;
     this.clearMaul();
   }
+  /** Rabies' plague runs over its rank's seconds: 4 at level 1, 0.4 more a rank. */
+  private rabiesPoisonSeconds(rank: number): number {
+    return RABIES_BASE_SECONDS + (Math.min(20, Math.max(1, rank)) - 1) * RABIES_SECONDS_PER_RANK;
+  }
+  /** The book's poison range for the rank, raised by Poison Creeper's synergy. */
+  private rabiesPoisonDamage(rank: number): number {
+    const step = Math.min(RABIES_POISON_MIN_BY_RANK.length, Math.max(1, rank)) - 1;
+    const low = RABIES_POISON_MIN_BY_RANK[step];
+    const high = RABIES_POISON_MAX_BY_RANK[step];
+    const creeper = Math.max(0, this.skillLevels["Poison Creeper"] ?? 0);
+    return (low + Math.random() * (high - low)) * (1 + creeper * RABIES_POISON_CREEPER_SYNERGY);
+  }
+  /** While the plague runs, every werewolf blow leaves its poison in the wound. */
+  private applyRabiesPoisonOnBlow(enemy: Enemy): void {
+    if (!this.runActive || this.rabiesRemaining <= 0) return;
+    if (this.selectedClass !== "druid" || this.druidForm !== "werewolf") return;
+    const rank = Math.max(1, this.skillLevels["Rabies"] ?? 1);
+    this.applyEnemyPoison(enemy, this.rabiesPoisonDamage(rank), this.rabiesPoisonSeconds(rank));
+  }
+  /** The plague belongs to the wolf's bite: nothing carries it past his form. */
+  private clearRabies(): void {
+    this.rabiesRemaining = 0;
+  }
+  private updateRabies(seconds: number): void {
+    if (!this.rabiesRemaining) return;
+    if (this.druidForm !== "werewolf") {
+      this.clearRabies();
+      return;
+    }
+    this.rabiesRemaining = Math.max(0, this.rabiesRemaining - seconds);
+  }
+  private loadRabiesAuraImage(): void {
+    this.rabiesAuraImage.decoding = "async";
+    this.rabiesAuraImage.onload = () => {
+      if (this.activeTab === "run") this.draw();
+    };
+    this.rabiesAuraImage.onerror = () => console.warn(`Could not load the Rabies aura art ${RABIES_AURA_ART.path}.`);
+    this.rabiesAuraImage.src = RABIES_AURA_ART.path;
+  }
   /** A charged wolf runs faster: 19% on the first charge, its rank's top on the third. */
   private feralRageVelocityMultiplier(): number {
     if (!this.runActive || this.feralRageCharges <= 0 || this.druidForm !== "werewolf") return 1;
@@ -39767,6 +39835,34 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
       image,
       frame * art.cell, 0, art.cell, art.cell,
       x - size / 2, y - size / 2, size, size,
+    );
+    ctx.restore();
+  }
+  /**
+   * Rabies' plague pools under the wolf while his bite's poison runs: the game's
+   * rabiesplague overlay, flattened onto the floor beneath his feet and added to
+   * the scene like light, so he stands in a cloud of it until the plague lifts.
+   */
+  private drawRabiesAura(ctx: CanvasRenderingContext2D): void {
+    if (!this.runActive || this.rabiesRemaining <= 0) return;
+    if (this.selectedClass !== "druid" || this.druidForm !== "werewolf") return;
+    const art = RABIES_AURA_ART;
+    const image = this.rabiesAuraImage;
+    if (!image.complete || image.naturalWidth === 0) return;
+    const fade = Math.min(1, this.rabiesRemaining * 2);
+    const centre = this.projectArenaPoint(this.playerX, this.playerY);
+    const scale = this.worldZoom;
+    const width = 150 * scale;
+    const height = width * 0.62;
+    const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.75 * fade;
+    ctx.drawImage(
+      image,
+      frame * art.cell, 0, art.cell, art.cell,
+      centre.x - width / 2, centre.y - height / 2 + 4 * scale, width, height,
     );
     ctx.restore();
   }
@@ -42038,6 +42134,7 @@ private resetAreaGarrison(): void {
     // A new area's fight starts from nothing, so the banked rage stays behind.
     this.clearFeralRage();
     this.clearMaul();
+    this.clearRabies();
     this.enemies = this.enemies.filter((enemy) => !!enemy.summonType);
     // The dead lie where they fell: leaving an area takes its bodies with it, so
     // a waypoint or portal landing never opens onto the last area's corpses.
@@ -42054,6 +42151,7 @@ private resetAreaGarrison(): void {
     // its rim, so the next field starts with no charge carried in.
     this.clearFeralRage();
     this.clearMaul();
+    this.clearRabies();
     this.spawnAcc = 0;
     this.areaGarrisonRefillInterval = null;
   }
@@ -44446,6 +44544,7 @@ dropInventoryItem(slotIndex: number): void {
     // The run takes its banked rage with it, whether it was won or lost.
     this.clearFeralRage();
     this.clearMaul();
+    this.clearRabies();
     this.saveCharacterProfile(this.selectedClass);
     if (!victory) {
       this.deathRecovery = false;
@@ -45012,6 +45111,10 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     }
     if (this.runActive && this.maulCharges > 0) {
       drawOrder.push({ depth: playerPoint.y, order: 0.58, draw: () => this.drawMaulOrb(ctx) });
+    }
+    // The plague lies on the floor, so it goes under the shadow and the wolf.
+    if (this.runActive && this.rabiesRemaining > 0 && this.druidForm === "werewolf") {
+      drawOrder.push({ depth: playerPoint.y, order: 0.493, draw: () => this.drawRabiesAura(ctx) });
     }
     if (this.runActive && this.teleportAuraRemaining > 0) {
       drawOrder.push({ depth: playerPoint.y, order: 0.55, draw: () => this.drawTeleportAura(ctx) });
