@@ -4496,6 +4496,8 @@ water?: Uint8Array;
   }>();
   private readonly campaignWorldLoads = new Set<string>();
   private readonly campaignDoorShares = new Map<string, number>();
+  /** Departed maps stay part of the shared field until the hero is far from their seam. */
+  private readonly campaignRecentDepartures = new Map<string, { x: number; y: number }>();
   /** Where the way on stands on each area's floor, cached per map slug. */
   private readonly campaignDoorPoints = new Map<string, { x: number; y: number }>();
   /**
@@ -6957,6 +6959,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     // Both sides of the act's walk are baked ahead, so a crossing is always a
     // step over ground already painted, never a load that drops the hero in.
     this.prebakeCampaignWalkChain();
+    this.pruneCampaignRecentDepartures();
     this.warmCampaignSeamWhenNear();
     // The walk seam's own next area is warmed first, so crossing the bridge
     // never opens a load: its map is already painted on the far side.
@@ -8142,11 +8145,37 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     // The placed set follows the same window: a seam laid long ago is not kept
     // painted off-screen for the rest of the act.
     for (const slug of [...this.campaignWorldOffsets.keys()]) {
-      if (!slugs.has(slug)) this.campaignWorldOffsets.delete(slug);
+      if (!slugs.has(slug) && !this.campaignRecentDepartures.has(slug)) {
+        this.campaignWorldOffsets.delete(slug);
+      }
     }
     this.campaignPrebakeSlugs = slugs;
     this.releaseCampaignWorldsExcept(this.wantedWorldSlugs());
     for (const entry of entries) this.ensureCampaignWorld(entry);
+  }
+  /** Retire a departed map only after the hero has moved beyond its unload band. */
+  private pruneCampaignRecentDepartures(): void {
+    if (!this.campaignRecentDepartures.size) return;
+    const hero = this.playerWorldPosition();
+    const currentSlug = this.currentWorldEntry()?.slug;
+    const back = this.campaignWalkSeamBack();
+    const backSlug = back ? D2_WORLDS_BY_AREA[back.to]?.slug : undefined;
+    let pruned = false;
+    for (const [slug, seam] of this.campaignRecentDepartures) {
+      if (slug === currentSlug) {
+        this.campaignRecentDepartures.delete(slug);
+        continue;
+      }
+      if (slug === backSlug || Math.hypot(hero.x - seam.x, hero.y - seam.y)
+        <= CAMPAIGN_STREAM_UNLOAD_DISTANCE) continue;
+      this.campaignRecentDepartures.delete(slug);
+      this.campaignWorldOffsets.delete(slug);
+      this.campaignSeamCorridors.delete(slug);
+      this.campaignSeamGates.delete(slug);
+      this.campaignPrebakeSlugs.delete(slug);
+      pruned = true;
+    }
+    if (pruned) this.releaseCampaignWorldsExcept(this.wantedWorldSlugs());
   }
   private warmCampaignSeamForward(): void {
     const link = this.campaignWalkSeamForward();
@@ -8854,6 +8883,19 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
     const areas = this.currentActDetails.areas ?? [];
     const area = areas[target];
     if (!area) return false;
+    if (physical && seam) {
+      const departed = this.currentWorldEntry();
+      const crossing = this.playerWorldPosition();
+      if (departed) {
+        this.campaignRecentDepartures.set(departed.slug, crossing);
+        for (const enemy of this.enemies) {
+          if (enemy.summonType || enemy.eggProxy) continue;
+          if (!enemy.seamArea || enemy.seamArea === departed.slug) enemy.seamArea = departed.slug;
+        }
+      }
+      const arriving = D2_WORLDS_BY_AREA[area.name];
+      if (arriving) this.campaignRecentDepartures.delete(arriving.slug);
+    }
     this.speakHeroVoice(AREA_COMPLETE_VOICE_EVENTS[this.currentArea.name]);
     this.currentAreaIndex = target;
     this.townPortalOpen = false;
@@ -8887,6 +8929,7 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
     }
     // A door or a waypoint drops the hero into a fresh map, so forget the
     // shared ground's seam: every map is born at its own middle again.
+    this.campaignRecentDepartures.clear();
     this.campaignWorldOffsets.clear();
     this.campaignSeamCorridors.clear();
     this.pendingSeamEntry = seam;
@@ -9230,8 +9273,6 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
       }
       const { left, top, scale } = geometry;
       const insideHut = slug === current?.slug ? this.campaignWorldRoofedHut(layout, geometry) : null;
-      const entry = this.campaignWorldEntryForSlug(slug);
-      const bridge = entry ? this.campaignBridgeFor(entry, world) : null;
       const gate = this.campaignSeamGates.get(slug);
       for (const instance of layout.instances) {
         if (instance.roof && instance.hut === insideHut) continue;
@@ -9242,9 +9283,6 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
         // A laid seam's ramp stays visibly clear too: no trunk or rock stands
         // on the run the hero walks, on either map of the join.
         if (this.campaignImageInSeamCorridor(slug, instance.x + instance.w / 2, instance.y + instance.h / 2)) continue;
-        // The rock lip at the bridge's far end is a wall instance; the far area
-        // starts there, so it must not be painted across the way on.
-        if (bridge && Math.hypot(instance.x + instance.w / 2 - bridge.end.x, instance.y + instance.h / 2 - bridge.end.y) <= 220) continue;
         const dx = left + instance.x * scale;
         const dy = top + instance.y * scale;
         const dw = instance.w * scale;
@@ -9366,16 +9404,6 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
       lastY = centreY;
     }
     return draws;
-  }
-  /** The area whose world is filed under a slug, current one included. */
-  private campaignWorldEntryForSlug(slug: string): D2WorldEntry | undefined {
-    const current = this.currentWorldEntry();
-    if (current?.slug === slug) return current;
-    for (const area of this.currentActDetails.areas ?? []) {
-      const entry = D2_WORLDS_BY_AREA[area.name];
-      if (entry?.slug === slug) return entry;
-    }
-    return undefined;
   }
 private campaignWorldRoofedHut(
     layout: TristramWallLayout,

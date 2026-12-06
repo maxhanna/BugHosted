@@ -5259,6 +5259,46 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .withContext("the far bank is the moor's own rim").toBeCloseTo(1, 1);
   });
 
+  it("keeps the town bridge's parapets standing at its far bank", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
+    expect(component.currentArea.name).toBe("Rogue Encampment");
+    component.arenaW = 800;
+    component.arenaH = 600;
+    coop.arenaRef = {
+      nativeElement: { width: 800, height: 600, clientWidth: 800, clientHeight: 600 },
+    };
+    coop.projectionDpr = 1;
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 8000, height: 4200, left: -6000, top: -3000,
+    });
+    // The last pieces of both rails where the deck meets the far bank. They are
+    // the bridge's own stone, so the way on past them is no reason to unpaint
+    // them: the span has to end as a bridge, walled on both sides.
+    const rails = [
+      { x: 6224, y: 2952, w: 96, h: 128, sx: 288, sy: 2880, order: 334 },
+      { x: 6160, y: 3112, w: 160, h: 160, sx: 800, sy: 2144, order: 350 },
+    ];
+    coop.campaignWorlds.set("a1-rogue-encampment", {
+      walls: { complete: true, naturalWidth: 1024, naturalHeight: 3373 },
+      layout: {
+        atlasWidth: 1024,
+        atlasHeight: 3373,
+        backdropWidth: 7840,
+        backdropHeight: 4176,
+        tileWidth: 160,
+        tileHeight: 80,
+        walkable: { x: 3880, y: 1896, halfWidth: 3880, halfHeight: 1960 },
+        instances: rails,
+      },
+    });
+    const draws = coop.campaignWorldWallDraws(160) as Array<{ sy: number }>;
+    expect(draws.filter((draw) => draw.sy === 2880 || draw.sy === 2144).length)
+      .withContext("the deck keeps a parapet on both sides at its far bank")
+      .toBe(2);
+  });
+
   it("centres an area past a bridge on the middle of its rim edge", () => {
     const coop = component as any;
     const walkable = { x: 3880, y: 1896, halfWidth: 3880, halfHeight: 1960 };
@@ -5911,6 +5951,52 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(keep).toHaveBeenCalled();
     expect(reset).not.toHaveBeenCalled();
     expect(component.enemies.length).toBe(1);
+  });
+
+  it("keeps the departed map and warband until the hero moves beyond their seam", () => {
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    const coop = component as any;
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const plains = D2_WORLDS_BY_AREA["Cold Plains"];
+    const stony = D2_WORLDS_BY_AREA["Stony Field"];
+    coop.campaignWorldOffsets.set(moor.slug, { x: 0, y: 0 });
+    coop.campaignWorldOffsets.set(plains.slug, { x: 900, y: 0 });
+    coop.campaignWorldOffsets.set(stony.slug, { x: 1800, y: 0 });
+    coop.campaignPrebakeSlugs.add(moor.slug);
+    const enemy = { kind: "normal", hp: 10, maxHp: 10, x: 20, y: 0 } as any;
+    component.enemies = [enemy];
+    component.playerX = 0;
+    component.playerY = 0;
+    let heroWorld = { x: 100, y: 200 };
+    spyOn(coop, "playerWorldPosition").and.callFake(() => heroWorld);
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "ensureCampaignWorld");
+    spyOn(coop, "keepAreaGarrison");
+    spyOn(coop, "clearClickMoveCommands");
+    spyOn(coop, "announceZoneEntry");
+    spyOn(coop, "speakHeroVoice");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+
+    expect(coop.transitionCampaignArea(act1AreaIndex(component, "Cold Plains"), { x: 1, y: 0 }, true)).toBeTrue();
+    expect(coop.campaignWorldOffsets.has(moor.slug)).toBeTrue();
+    expect(enemy.seamArea).toBe(moor.slug);
+    coop.despawnDistantEnemies();
+    expect(component.enemies).toContain(enemy);
+
+    heroWorld = { x: 3901, y: 200 };
+    expect(coop.transitionCampaignArea(act1AreaIndex(component, "Stony Field"), { x: 1, y: 0 }, true)).toBeTrue();
+    coop.pruneCampaignRecentDepartures();
+
+    expect(coop.campaignWorldOffsets.has(moor.slug)).toBeFalse();
+    expect(coop.campaignPrebakeSlugs.has(moor.slug)).toBeFalse();
+    enemy.x = CAMPAIGN_STREAM_UNLOAD_DISTANCE + 1;
+    coop.despawnDistantEnemies();
+    expect(component.enemies).not.toContain(enemy);
   });
 
   it("keeps the town's floor and the ground past its gate clear", () => {
