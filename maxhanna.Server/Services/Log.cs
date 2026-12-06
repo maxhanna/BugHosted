@@ -261,16 +261,32 @@ public class Log
     {
       string token = GenerateSessionToken();
       await using var conn = new MySqlConnection(cs);
-      await conn.OpenAsync();
-      string? ua = string.IsNullOrWhiteSpace(userAgent) ? null : (userAgent.Length > 512 ? userAgent.Substring(0, 512) : userAgent);
+       await conn.OpenAsync();
+       int existingActive = 0;
+       await using (var cnt = new MySqlCommand("SELECT COUNT(*) FROM maxhanna.user_sessions WHERE user_id = @UserId AND expires_at > UTC_TIMESTAMP();", conn))
+       {
+         cnt.Parameters.AddWithValue("@UserId", userId);
+         existingActive = Convert.ToInt32(await cnt.ExecuteScalarAsync());
+       }
+       string? ua = string.IsNullOrWhiteSpace(userAgent) ? null : (userAgent.Length > 512 ? userAgent.Substring(0, 512) : userAgent);
       await using var cmd = new MySqlCommand(@"
         INSERT INTO maxhanna.user_sessions (token, user_id, expires_at, user_agent)
         VALUES (@Token, @UserId, UTC_TIMESTAMP() + INTERVAL 6 HOUR, @UserAgent);", conn);
       cmd.Parameters.AddWithValue("@Token", token);
       cmd.Parameters.AddWithValue("@UserId", userId);
       cmd.Parameters.AddWithValue("@UserAgent", (object?)ua ?? DBNull.Value);
-      await cmd.ExecuteNonQueryAsync();
-      // Bound the account's session count instead of evicting every other row:
+       await cmd.ExecuteNonQueryAsync();
+       if (existingActive > 0)
+       {
+         try
+         {
+           await using var notif = new MySqlCommand("INSERT INTO maxhanna.notifications (user_id, text, date, is_read) VALUES (@UserId, @Text, UTC_TIMESTAMP(), 0);", conn);
+           notif.Parameters.AddWithValue("@UserId", userId);
+           notif.Parameters.AddWithValue("@Text", "A new device logged into your account: " + (ua ?? "unknown device"));
+           await notif.ExecuteNonQueryAsync();
+         }
+         catch { }
+       }
       // drop expired rows and keep only the newest MaxSessionsPerUser, evicting
       // the oldest beyond that. A fresh login must not invalidate another
       // device's still-valid session. PurgeExpiredSessions still sweeps

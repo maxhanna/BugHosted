@@ -15,6 +15,7 @@ export class YoutubeSearchComponent extends ChildComponent implements OnChanges,
   videos: YoutubeVideo[] = []; 
   hasSearched = false;
   isSearchingYoutube = false;
+  addedVideos = new Set<string>();
 
   @Input() keyword: string = '';
   @Input() inputtedParentRef?: AppComponent;
@@ -73,8 +74,13 @@ export class YoutubeSearchComponent extends ChildComponent implements OnChanges,
 
   selectVideo(video: YoutubeVideo) {
     this.selectVideoEvent.emit(video);
-    const parent = this.inputtedParentRef ?? this.parentRef;
-    parent?.closeOverlay();
+    const key = video.url || (video as any).id || video.title;
+    this.addedVideos.add(key);
+    this.cdr.markForCheck();
+    setTimeout(() => {
+      this.addedVideos.delete(key);
+      this.cdr.markForCheck();
+    }, 2000);
   }
 
   async search() {

@@ -191,16 +191,13 @@ export class FileUploadComponent implements AfterViewInit {
               : ""),
         );
       }
-      if (nonDupCandidates.length === 0 && combinedCandidates.length > 0) {
-        // All candidates are duplicates: keep them visible so the existing
-        // "DUPLICATE / All files are duplicates" UX still applies.
-        this.uploadFileList = combinedCandidates.slice(
-          0,
-          this.maxSelectedFiles,
-        );
-      } else {
-        this.uploadFileList = nonDupCandidates.slice(0, this.maxSelectedFiles);
-      }
+       // Keep all candidates (including duplicates) visible, but cap total selection.
+       if (combinedCandidates.length > this.maxSelectedFiles) {
+         alert(
+           `Cannot add more than ${this.maxSelectedFiles} files! Took the first ${this.maxSelectedFiles} files.`,
+         );
+       }
+       this.uploadFileList = combinedCandidates.slice(0, this.maxSelectedFiles);
       // Keep duplicatesFound in sync with only the kept files.
       const keptNames = new Set(this.uploadFileList.map((f) => f.name));
       for (const name of Object.keys(this.duplicatesFound)) {
@@ -549,7 +546,7 @@ export class FileUploadComponent implements AfterViewInit {
   private async lastFileUploadedCheck(filesArray: File[], index: number) {
     const failedCount = Object.keys(this.uploadErrors).length;
     if (filesArray.length == this.nonDupUploadedCount + failedCount) {
-      const fileUploadCount = this.uploadedFileList.length;
+       const fileUploadCount = this.nonDupUploadedCount;
       if (this.fileUploadTopics.length > 0) {
         this.uploadedFileList.forEach((x) => {
           x.topics = this.fileUploadTopics;

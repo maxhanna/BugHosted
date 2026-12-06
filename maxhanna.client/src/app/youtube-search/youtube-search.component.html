@@ -12,7 +12,7 @@
     </button>
   </div>
 
-  <div *ngIf="isLoading || isSearchingYoutube" class="statusText">Searching YouTube...</div>
+  <div *ngIf="isLoading || isSearchingYoutube" class="statusText"><app-loading-spinner [icon]="'▶️'"></app-loading-spinner>Searching YouTube...</div>
 
   <div *ngIf="!isLoading && videos.length === 0 && hasSearched" class="statusText">
     No videos found.
@@ -36,7 +36,7 @@
       <div class="buttonRow">
         <button (click)="selectVideo(video)" class="playlistButton" title="Add '{{video.title}}' to music playlist."
           [disabled]="isLoading">
-          ➕ Add to Music Playlist
+          {{ addedVideos.has(video.url || video.title) ? '✅ Added to Music Playlist' : '➕ Add to Music Playlist' }}
         </button>
       </div>
     </div>

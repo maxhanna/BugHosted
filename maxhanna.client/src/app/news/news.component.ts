@@ -160,7 +160,10 @@ export class NewsComponent extends ChildComponent implements OnInit {
     this.selectedArticle = undefined;
     this.parentRef?.visitExternalLink(url);  
   }
-  selectArticle(article: Article): void {
+  closeArticle() {
+    this.selectedArticle = undefined;
+    this.parentRef?.showBodyOverflow?.();
+  }
     if (this.selectedArticle) {
       this.selectedArticle = undefined;
       return;

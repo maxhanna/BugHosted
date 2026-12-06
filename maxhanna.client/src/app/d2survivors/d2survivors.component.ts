@@ -866,9 +866,15 @@ const METEOR_ART_IDS = new Set<string>(Object.values(METEOR_ART));
  * as higher on screen, which is where a falling rock comes from.
  */
 const METEOR_FALL_OFFSET = 210;
-/** The ring alone marks the floor for this long before the rock is loosed. */
-const METEOR_FALL_DELAY = 0.55;
-const METEOR_FALL_SPEED = 1200;
+/**
+ * The guidebook's timing: the target marker holds the floor for 2.4 seconds
+ * between the action frame and the impact, and the rock's own drop is the last
+ * half second of that wait.
+ */
+const METEOR_LANDING_SECONDS = 2.4;
+const METEOR_FALL_SECONDS = 0.5;
+/** The burst is sixteen cels of the original animation, 60ms apiece. */
+const METEOR_IMPACT_SECONDS = 0.96;
 /** Sizes at world scale: the rock, and the tail that burns above it. */
 const METEOR_ROCK_SIZE = 18;
 const METEOR_TAIL_SIZE = 74;
@@ -1261,6 +1267,10 @@ const FIRE_WALL_DURATION = 3.6;
 const FIRE_WALL_RADIUS = 12;
 const FIRE_WALL_TICK_INTERVAL = 0.5;
 const FIRE_WALL_COLOR = "#ff8a32";
+// `missiles.txt` gives the Fire Wall missiles (`firewallmaker` and `firewall`)
+// the `groundFireBig` cells, so that strip is the wall's original art. The wall
+// used to bend it with a sine wobble and four staggered phases, which read as a
+// generated band; now every column plays its own cel of the real strip.
 const FIRE_WALL_MISSILE_ID = "d2-groundfirebig";
 const ARCTIC_BLAST_RANGE = 210;
 const ARCTIC_BLAST_HALF_ANGLE = Math.PI / 8;
@@ -3527,10 +3537,16 @@ const MANA_COST_BY_SKILL: Record<string, number> = {
   "Shiver Armor": 11, "Glacial Spike": 10, "Blizzard": 25,
   "Chilling Armor": 13, "Frozen Orb": 17,
   "Fire Bolt": 5, "Inferno": 12, "Blaze": 8, "Fire Ball": 10, "Fire Wall": 13,
-  "Enchant": 25, "Meteor": 20, "Hydra": 21,
+  // Meteor prices from its own rank table (SORCERESS_FIRE_MANA_COST_BY_RANK).
+  "Enchant": 25, "Hydra": 21,
   "Charged Bolt": 5, "Static Field": 10, "Telekinesis": 7, "Lightning": 10,
   "Nova": 18, "Chain Lightning": 16, "Teleport": 24, "Thunder Storm": 19,
   "Energy Shield": 20,
+};
+const SORCERESS_FIRE_MANA_COST_BY_RANK: Record<string, readonly number[]> = {
+  // Meteor prints a mana table of its own: 17 at rank 1, a point every two
+  // ranks, 26 at rank 20.
+  Meteor: [17, 17, 18, 18, 19, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 25, 26, 26],
 };
 const SORCERESS_LIGHTNING_MANA_COST_BY_RANK: Record<string, readonly number[]> = {
   "Charged Bolt": [3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12],
@@ -7807,35 +7823,6 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const ramped = this.campaignSeamLegNearRamp();
     if (ramped) return ramped;
     const hero = this.playerWorldPosition();
-    const edgeGap = (link: CampaignAreaLink | undefined): number | null => {
-      const entry = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
-      const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
-      const image = entry && this.campaignWorldOffsets.has(entry.slug)
-        ? this.campaignWorldPointToImageFor(entry, hero.x, hero.y)
-        : null;
-      if (!walkable || !image) return null;
-      const gapX = walkable.halfWidth - Math.abs(image.x - walkable.x);
-      const gapY = walkable.halfHeight - Math.abs(image.y - walkable.y);
-      return gapX < 0 || gapY < 0 ? null : Math.min(gapX, gapY);
-    };
-    const forwardEdgeGap = edgeGap(forward);
-    const backEdgeGap = edgeGap(backward);
-    if (forwardEdgeGap !== null && backEdgeGap === null) return forward;
-    if (backEdgeGap !== null && forwardEdgeGap === null) return backward;
-    const nearRim = (gap: number | null, link: CampaignAreaLink | undefined): boolean => {
-      const walkable = link
-        ? this.campaignWorlds.get(D2_WORLDS_BY_AREA[link.to]?.slug)?.layout?.walkable
-        : undefined;
-      return gap !== null && !!walkable && gap < Math.min(walkable.halfWidth, walkable.halfHeight) * 0.35;
-    };
-    const forwardNearRim = nearRim(forwardEdgeGap, forward);
-    const backNearRim = nearRim(backEdgeGap, backward);
-    const forwardGap = forwardEdgeGap ?? Infinity;
-    const backGap = backEdgeGap ?? Infinity;
-    if (forwardNearRim !== backNearRim) return forwardNearRim ? forward : backward;
-    if (forwardNearRim && backNearRim && Math.abs(forwardGap - backGap) > 64) {
-      return forwardGap < backGap ? forward : backward;
-    }
     const bearing = (link: CampaignAreaLink | undefined): number | null => {
       const entry = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
       const placed = entry ? this.campaignWorldOffsets.get(entry.slug) : undefined;
@@ -9545,18 +9532,18 @@ private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: strin
     }
     return undefined;
   }
-private campaignWorldReady(entry: D2WorldEntry): boolean {
+  private campaignWorldReady(entry: D2WorldEntry): boolean {
     const assets = this.campaignWorlds.get(entry.slug);
     if (!assets?.collision || !assets.layout) return false;
     return assets.ground.complete && assets.ground.naturalWidth > 0;
   }
-private pendingWorldEntry(): D2WorldEntry | undefined {
+  private pendingWorldEntry(): D2WorldEntry | undefined {
     const index = this.pendingCampaignAreaIndex;
     if (index === null) return undefined;
     const area = this.currentActDetails.areas?.[index];
     return area ? D2_WORLDS_BY_AREA[area.name] : undefined;
   }
-private wantedWorldSlugs(): string[] {
+  private wantedWorldSlugs(): string[] {
     const slugs: string[] = [];
     const current = this.currentWorldEntry();
     if (current) slugs.push(current.slug);
@@ -9569,64 +9556,64 @@ private wantedWorldSlugs(): string[] {
     }
     return slugs;
   }
-private releaseCampaignWorldsExcept(slug?: string | readonly string[]): void {
+  private releaseCampaignWorldsExcept(slug?: string | readonly string[]): void {
     const keep = new Set(typeof slug === "string" ? [slug] : slug ?? []);
     for (const [key, assets] of [...this.campaignWorlds]) {
       if (keep.has(key)) continue;
       this.campaignWorlds.delete(key);
       this.campaignWorldLoads.delete(key);
-    this.campaignWorldArtLoads.delete(key);
+      this.campaignWorldArtLoads.delete(key);
       this.disposeCampaignWorldAssets(assets);
     }
   }
-private releaseCampaignWorldArtExcept(slugs: ReadonlySet<string>): void {
-  for (const [slug, assets] of this.campaignWorlds) {
-    if (slugs.has(slug)) continue;
-    this.releaseWorldImage(assets.ground);
-    assets.ground = new Image();
-    if (assets.walls) {
-      this.releaseWorldImage(assets.walls);
-      assets.walls = undefined;
+  private releaseCampaignWorldArtExcept(slugs: ReadonlySet<string>): void {
+    for (const [slug, assets] of this.campaignWorlds) {
+      if (slugs.has(slug)) continue;
+      this.releaseWorldImage(assets.ground);
+      assets.ground = new Image();
+      if (assets.walls) {
+        this.releaseWorldImage(assets.walls);
+        assets.walls = undefined;
+      }
+      assets.groundCanvas = undefined;
+      assets.groundOverlayCanvas = undefined;
+      this.campaignWorldArtLoads.delete(slug);
     }
+  }
+  private syncCampaignWorldArtForView(canvas: HTMLCanvasElement, tileWidth: number): void {
+    const keep = new Set<string>();
+    const current = this.currentWorldEntry();
+    if (current) keep.add(current.slug);
+    for (const slug of this.campaignSeamNeighbourSlugs()) keep.add(slug);
+    const marginX = canvas.width;
+    const marginY = canvas.height;
+    for (const area of this.currentActDetails.areas ?? []) {
+      const entry = D2_WORLDS_BY_AREA[area.name];
+      if (!entry || !this.campaignWorldOffsets.has(entry.slug)) continue;
+      const geometry = this.campaignWorldGeometry(
+        this.campaignWorldTileWidth(area, tileWidth),
+        entry.imageWidth,
+        entry.imageHeight,
+        entry.slug,
+      );
+      if (geometry.left + geometry.width < -marginX
+        || geometry.top + geometry.height < -marginY
+        || geometry.left > canvas.width + marginX
+        || geometry.top > canvas.height + marginY) continue;
+      keep.add(entry.slug);
+    }
+    this.campaignVisibleWorldSlugs.clear();
+    for (const slug of keep) this.campaignVisibleWorldSlugs.add(slug);
+    for (const area of this.currentActDetails.areas ?? []) {
+      const entry = D2_WORLDS_BY_AREA[area.name];
+      const assets = entry ? this.campaignWorlds.get(entry.slug) : undefined;
+      if (entry && assets && keep.has(entry.slug)) this.ensureCampaignWorldArt(entry, assets);
+    }
+    this.releaseCampaignWorldArtExcept(keep);
+  }
+  private disposeCampaignWorldAssets(assets: CampaignWorldAssets): void {
     assets.groundCanvas = undefined;
     assets.groundOverlayCanvas = undefined;
-    this.campaignWorldArtLoads.delete(slug);
-  }
-}
-private syncCampaignWorldArtForView(canvas: HTMLCanvasElement, tileWidth: number): void {
-  const keep = new Set<string>();
-  const current = this.currentWorldEntry();
-  if (current) keep.add(current.slug);
-  for (const slug of this.campaignSeamNeighbourSlugs()) keep.add(slug);
-  const marginX = canvas.width;
-  const marginY = canvas.height;
-  for (const area of this.currentActDetails.areas ?? []) {
-    const entry = D2_WORLDS_BY_AREA[area.name];
-    if (!entry || !this.campaignWorldOffsets.has(entry.slug)) continue;
-    const geometry = this.campaignWorldGeometry(
-      this.campaignWorldTileWidth(area, tileWidth),
-      entry.imageWidth,
-      entry.imageHeight,
-      entry.slug,
-    );
-    if (geometry.left + geometry.width < -marginX
-      || geometry.top + geometry.height < -marginY
-      || geometry.left > canvas.width + marginX
-      || geometry.top > canvas.height + marginY) continue;
-    keep.add(entry.slug);
-  }
-  this.campaignVisibleWorldSlugs.clear();
-  for (const slug of keep) this.campaignVisibleWorldSlugs.add(slug);
-  for (const area of this.currentActDetails.areas ?? []) {
-    const entry = D2_WORLDS_BY_AREA[area.name];
-    const assets = entry ? this.campaignWorlds.get(entry.slug) : undefined;
-    if (entry && assets && keep.has(entry.slug)) this.ensureCampaignWorldArt(entry, assets);
-  }
-  this.releaseCampaignWorldArtExcept(keep);
-}
-private disposeCampaignWorldAssets(assets: CampaignWorldAssets): void {
-    assets.groundCanvas = undefined;
-  assets.groundOverlayCanvas = undefined;
     this.releaseWorldImage(assets.ground);
     if (assets.walls) this.releaseWorldImage(assets.walls);
     assets.layout = undefined;
@@ -9637,7 +9624,7 @@ private disposeCampaignWorldAssets(assets: CampaignWorldAssets): void {
     image.onerror = null;
     image.removeAttribute("src");
   }
-private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
+  private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     return tileWidth / Math.max(1, area.floorTileScale ?? 1);
   }
   private campaignWorldGeometry(
@@ -9684,6 +9671,7 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
       width: image.naturalWidth,
       height: image.naturalHeight,
     };
+    if (!(image instanceof HTMLImageElement)) return plain;
     const assets = slug ? this.campaignWorlds.get(slug) : undefined;
     if (!assets || !image.naturalWidth || !image.naturalHeight) return plain;
     const scale = geometry.scale;
@@ -9711,6 +9699,9 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     width: number,
     height: number,
   ): { source: CanvasImageSource; width: number; height: number } {
+    if (!(source instanceof HTMLImageElement) && !(source instanceof HTMLCanvasElement)) {
+      return { source, width, height };
+    }
     const assets = slug ? this.campaignWorlds.get(slug) : undefined;
     if (!assets || width <= 0 || height <= 0) return { source, width, height };
     const cached = assets.groundOverlayCanvas;
@@ -9751,6 +9742,7 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     sourceHeight: number,
     geometry: { scale: number; width: number; height: number; left: number; top: number },
   ): void {
+    if (!(source instanceof HTMLImageElement) && !(source instanceof HTMLCanvasElement)) return;
     // The canvas is the window the picture is seen through; without one (as in
     // a bare drawing context) the whole picture is the window.
     const canvasWidth = ctx.canvas?.width ?? geometry.left + geometry.width;
@@ -9787,7 +9779,6 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     clipToFloor = false,
     transparentBackground = false,
   ): void {
-    if (!(image instanceof HTMLImageElement)) return;
     const geometry = this.campaignWorldGeometry(
       tileWidth,
       image.naturalWidth,
@@ -20024,7 +20015,8 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         return [
           `${pair(METEOR_IMPACT_BY_RANK)} impact damage${masteryNote}`,
           `${pair(METEOR_DPS_BY_RANK)} fire damage per second on the ground`,
-          `${METEOR_RADIUS_YARDS}-yard blast, 1.2s casting delay`,
+          `${METEOR_RADIUS_YARDS}-yard blast, lands ${METEOR_LANDING_SECONDS}s after the cast`,
+          "1.2s casting delay",
         ];
       }
       return [
@@ -22755,7 +22747,6 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     void this.flushServerSave(true);
   }
   ngAfterViewInit(): void {
-    (window as any).__d2 = this; // TEMP debug hook
     // Only what the loading cel needs: this area's enemy sheets, the act's map
     // art, and the menu. Summon, missile, aura and combat-effect art waits for
     // the gate (startDeferredEffectArtLoads) so the hero model and the maps are
@@ -27651,32 +27642,40 @@ private releaseBonePrison(cage: AttackProjectile): void {
     const sourceWidth = fallbackFrame instanceof HTMLImageElement ? fallbackFrame.naturalWidth : fallbackFrame.width;
     const sourceHeight = fallbackFrame instanceof HTMLImageElement ? fallbackFrame.naturalHeight : fallbackFrame.height;
     if (!sourceWidth || !sourceHeight) return;
+    // Each column is one of the strip's own cels, so neighbouring flames are
+    // different drawings of real fire instead of the same cel scaled up and
+    // down. Mirrored neighbours keep a wall of one cel from looking stamped.
     const spriteHeight = 80 * scale;
-    const spriteWidth = spriteHeight * sourceWidth / sourceHeight;
-    const spacing = Math.max(6, spriteWidth * 0.55);
-    const lineLength = Math.hypot(right.x - left.x, right.y - left.y);
-    const columnCount = Math.max(3, Math.min(32, Math.ceil(lineLength / spacing)));
+    const spriteWidth = Math.max(6, spriteHeight * sourceWidth / Math.max(1, sourceHeight));
+    const spacing = Math.max(6, spriteWidth * 0.8);
+    const columnCount = Math.max(3, Math.min(48, Math.ceil(
+      Math.hypot(right.x - left.x, right.y - left.y) / spacing,
+    )));
     const frameDuration = this.missileFrameDuration(wall.missileId ?? FIRE_WALL_MISSILE_ID);
     const animationFrame = Math.floor(wall.age * 1000 / frameDuration);
+    // The strip grows from a spark; a wall is already burning, so it cycles the
+    // mature cels from the back half of the same original animation.
+    const matureStart = Math.floor(frames.length * 0.62);
+    const matureCount = Math.max(1, frames.length - matureStart);
     ctx.save();
     ctx.globalAlpha = fade;
     if (this.attackProjectiles.length <= MISSILE_GLOW_LIMIT) {
       ctx.shadowColor = "#ff5a1f";
       ctx.shadowBlur = 6 * dpr;
     }
+    const height = spriteHeight;
+    const width = spriteWidth;
     for (let column = 0; column < columnCount; column += 1) {
       const t = (column + 0.5) / columnCount;
       const baseX = left.x + (right.x - left.x) * t;
       const baseY = left.y + (right.y - left.y) * t;
-      const flicker = 0.94 + 0.06 * Math.sin(wall.age * 11 + column * 1.9);
-      const height = spriteHeight * flicker;
-      const width = height * sourceWidth / sourceHeight;
-      const columnDelay = Math.floor((column / columnCount) * 4);
-      const frameIndex = (animationFrame + columnDelay) % frames.length;
+      const frameIndex = matureStart + ((animationFrame + column * 3) % matureCount);
       let frame = frames[frameIndex];
       if (!this.isMissileFrameReady(frame)) frame = fallbackFrame;
-      const jitter = Math.sin(wall.age * 7 + column * 2.3) * 1.2 * dpr;
-      ctx.drawImage(frame, baseX - width / 2 + jitter, baseY - height + 2 * dpr, width, height);
+      const x = baseX - width / 2;
+      const y = baseY - height + 2 * dpr;
+      if (column % 2 === 0) ctx.drawImage(frame, x, y, width, height);
+      else ctx.drawImage(frame, x + width, y, -width, height);
     }
     ctx.restore();
   }
@@ -34399,25 +34398,29 @@ private castGroundPlacedSkill(skill: string, x: number, y: number): boolean {
       const startX = x - METEOR_FALL_OFFSET;
       const startY = y - METEOR_FALL_OFFSET;
       const fallDistance = Math.hypot(x - startX, y - startY) || 1;
-      const fallSeconds = fallDistance * this.worldZoom / METEOR_FALL_SPEED;
-      const airSeconds = METEOR_FALL_DELAY + fallSeconds;
+      // The marker holds the floor alone until the last half second, then the
+      // rock drops at whatever speed covers the screen distance in that time.
+      const fallSeconds = METEOR_FALL_SECONDS;
+      const fallDelay = Math.max(0, METEOR_LANDING_SECONDS - fallSeconds);
+      const airSeconds = fallDelay + fallSeconds;
+      const fallSpeed = fallDistance * this.worldZoom / fallSeconds;
       this.attackProjectiles.push({
         x: startX, y: startY, startX, startY,
         targetX: x, targetY: y,
         targetId: this.attackSequence++,
-        speed: METEOR_FALL_SPEED,
+        speed: fallSpeed,
         damage,
-        life: airSeconds + 0.4,
+        // The projectile must outlive the landing, or the burst is cut short.
+        life: airSeconds + METEOR_IMPACT_SECONDS,
         radius: 5,
         age: 0,
         color: "#ff9c50",
         kind: "fire",
         meteorFall: true,
-        meteorFallDelay: METEOR_FALL_DELAY,
+        meteorFallDelay: fallDelay,
         meteorFallSeconds: airSeconds,
         impactRadius: METEOR_RADIUS_YARDS * 20,
-        // The burst is sixteen cels of the original animation.
-        impactDuration: 0.96,
+        impactDuration: METEOR_IMPACT_SECONDS,
         impactHitEnemies: [],
         damageType: this.damageTypeForSkill(skill, "fire"),
         meteorGroundFire: {
@@ -37992,6 +37995,8 @@ private paladinMaxResistanceBonus(skill: string): number {
     if (skill === UNSUMMON_SKILL) return 0;
     const lightningCost = this.sorceressLightningManaCost(skill, rank);
     if (lightningCost !== undefined) return lightningCost;
+    const fireCost = this.sorceressFireManaCost(skill, rank);
+    if (fireCost !== undefined) return fireCost;
     if (this.selectedClass === "barbarian") {
       const steps = Math.min(19, Math.max(0, rank - 1));
       // The book prints these two costs rank by rank: Double Swing falls to
@@ -38020,7 +38025,13 @@ private paladinMaxResistanceBonus(skill: string): number {
     const listed = MANA_COST_BY_SKILL[skill];
     return listed === undefined ? MANA_COST_FALLBACK : listed;
   }
-private sorceressLightningManaCost(skill: string, rank = this.skillLevels[skill] ?? 1): number | undefined {
+  private sorceressFireManaCost(skill: string, rank = this.skillLevels[skill] ?? 1): number | undefined {
+    if (this.selectedClass !== "sorceress") return undefined;
+    const table = SORCERESS_FIRE_MANA_COST_BY_RANK[skill];
+    if (!table) return undefined;
+    return table[Math.min(table.length - 1, Math.max(1, rank) - 1)];
+  }
+  private sorceressLightningManaCost(skill: string, rank = this.skillLevels[skill] ?? 1): number | undefined {
     if (this.selectedClass !== "sorceress") return undefined;
     const level = Math.max(1, rank);
     // Teleport is the one price D2 lets fall to nothing: 24 at rank 1, one point

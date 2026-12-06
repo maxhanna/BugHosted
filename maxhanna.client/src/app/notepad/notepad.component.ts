@@ -93,6 +93,19 @@ export class NotepadComponent extends ChildComponent implements OnInit, OnDestro
     ta.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
+  // Stream interim (partial) speech into the textarea without waiting for final.
+  onVoiceInterim(text?: string) {
+    if (!text) return;
+    const ta = this.noteTextInput?.textarea;
+    if (!ta) return;
+    // Replace any trailing interim portion by tracking base; simplest: append to current base.
+    const base = this.currentNoteText || '';
+    const separator = base && !base.endsWith(' ') ? ' ' : '';
+    ta.value = base + separator + text;
+    ta.focus();
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
   clearInputs() {
     if (this.noteTextInput?.textarea) {
       this.noteTextInput.textarea.value = "";

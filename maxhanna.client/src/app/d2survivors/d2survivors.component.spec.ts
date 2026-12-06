@@ -6366,7 +6366,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(ensure).toHaveBeenCalledWith(target);
   });
 
-  fit("walks back into town from the moor even when the rim he came in by is forgotten", () => {
+  it("walks back into town from the moor even when the rim he came in by is forgotten", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";
     component.runActive = true;
@@ -6386,9 +6386,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The hero stands at the town's eastern rim. A save restored here remembers
     // no rim at all, so the placed maps have to say which way is home.
     const rim = coop.campaignImagePointToWorldFor(town, walkable.x + walkable.halfWidth * 0.9, walkable.y);
-    console.log("seam debug", coop.campaignWalkSeamForward(), coop.campaignWalkSeamBack(),
-      coop.campaignWalkLegFor(-1, 0), rim, coop.campaignWorldPointToImageFor(town, rim.x, rim.y),
-      coop.campaignWorldPointToImageFor(D2_WORLDS_BY_AREA["Blood Moor"], rim.x, rim.y));
     coop.currentChunkCoordX = 0;
     coop.currentChunkCoordY = 0;
     coop.currentChunkLocalX = rim.x;
@@ -26960,7 +26957,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("prices every class's actives and leaves passives, auras and Magic Arrow free", () => {
     component.selectedClass = "sorceress";
     expect(component.skillManaCost("Ice Bolt")).toBe(5);
-    expect(component.skillManaCost("Meteor")).toBe(20);
+    // Meteor prints its own table: 17 at rank 1, up to 26 at rank 20.
+    expect(component.skillManaCost("Meteor")).toBe(17);
+    expect(component.skillManaCost("Meteor", 11)).toBe(22);
     // Warmth is a passive and Teleport is a real cast, even though both are
     // listed as passive escapes in the skill data.
     expect(component.skillManaCost("Warmth")).toBe(0);
@@ -35652,10 +35651,20 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(meteor.startX).toBeLessThan(300);
     expect(meteor.startY).toBeLessThan(260);
     expect(meteor.impactRadius).toBe(80);
-    // The ring holds the floor on its own for a moment before the rock falls.
-    expect(meteor.meteorFallDelay).toBeCloseTo(0.55, 5);
-    expect(meteor.meteorFallSeconds).toBeCloseTo(0.55 + 297 * 2.1 / 1200, 1);
+    // The guidebook gives the marker 2.4 seconds before impact; the rock's own
+    // drop is the last half second of that wait.
+    expect(meteor.meteorFallSeconds).toBeCloseTo(2.4, 5);
+    expect(meteor.meteorFallDelay).toBeCloseTo(1.9, 5);
+    // 17 mana at rank 1, a point every two ranks, 26 at rank 20.
+    expect(component.skillManaCost("Meteor", 1)).toBe(17);
+    expect(component.skillManaCost("Meteor", 5)).toBe(19);
+    expect(component.skillManaCost("Meteor", 20)).toBe(26);
     // Nothing burns under a rock that is still in the air.
+    expect((component as any).blazeFirePatches).toHaveSize(0);
+
+    // 1.9s in, the marker still holds the floor alone: no rock, no damage.
+    for (let step = 0; step < 19; step += 1) (component as any).updateAttackProjectiles(100);
+    expect(meteor.impactPoint).toBeUndefined();
     expect((component as any).blazeFirePatches).toHaveSize(0);
 
     for (let step = 0; step < 40 && (component as any).blazeFirePatches.length === 0; step += 1) {
@@ -35665,6 +35674,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(meteor.impactPoint).toEqual({ x: 300, y: 260 });
     expect((component as any).blazeFirePatches).toHaveSize(1);
+    // D2 puts 2.4 seconds between the action frame and the impact.
+    expect(meteor.age).toBeGreaterThanOrEqual(2.4);
   });
 
   it("draws Meteor with the original rock, tail, landing ring and burst", () => {
@@ -36465,6 +36476,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     component.activateOwnedSkill("Fire Wall");
 
+    // `missiles.txt` assigns the Fire Wall the groundFireBig cells.
     expect(component.getSkillMissileOverlay("Fire Wall")).toBe("d2-groundfirebig");
     expect(component.attackProjectiles.length).toBe(1);
     const wall = component.attackProjectiles[0] as any;
@@ -36602,7 +36614,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
   });
 
-  it("draws the original 37-frame groundFireBig strip and advances its animation", () => {
+  it("tiles the original 37-frame groundFireBig strip along the wall and advances its animation", () => {
     const frames = Array.from({ length: 37 }, () => ({ width: 63, height: 160 }));
     (component as any).missileOverlayImages.set("d2-groundfirebig", frames);
     (component as any).worldZoom = 1;
