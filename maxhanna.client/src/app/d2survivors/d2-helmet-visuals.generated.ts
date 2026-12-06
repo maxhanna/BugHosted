@@ -46,6 +46,13 @@ export interface D2HelmetVisual {
   /** Extra head-local rotation for source meshes authored on another axis. */
   rotation?: [number, number, number];
   /**
+   * Where the piece's rim sits above the mesh's bounds bottom, in model units.
+   * A piece whose cloth hangs below the band that circles the head - the
+   * crown's lappets - would otherwise be seated by that cloth, which puts the
+   * band a brow too high.
+   */
+  rim?: number;
+  /**
    * Skip the skull-envelope clamp. Pieces whose horns or crest inflate the mesh
    * bounds would otherwise be shrunk by a bound the shell itself never reaches.
    */
@@ -137,6 +144,15 @@ export const D2_HELMET_VISUALS: Record<D2HelmetVisualId, D2HelmetVisual> = {
   falcon: helmet("falcon", "full", 0.0009, 0.02, 0.9, [0, 0, 0], 1.0222),
   spirit: helmet("spirit", "full", 0.0009, 0.02, 0.9, [0, 0, 0], 0.9503),
 };
+
+/**
+ * The crown's lappets hang about half a skull below its band, and they are the
+ * lowest thing on the mesh: seated by its bounds the band sat on the crown of
+ * the skull with the lappets hanging over the face. The lowest full ring of
+ * vertices - the band that circles the head - is 0.464 model units above the
+ * bounds bottom, so the seat is solved from the band and it lands on the brow.
+ */
+D2_HELMET_VISUALS.crown = { ...D2_HELMET_VISUALS.crown, rim: 0.464 };
 
 /**
  * The great helm's bowl (y -0.21..0.29 in the rip) measures 0.36 units wide

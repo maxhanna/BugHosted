@@ -2950,6 +2950,8 @@ const A5_WALL_ATLAS = "assets/d2survivors/maps/act5-worldstone-walls.png";
 const A5_WALL_LAYOUT = "assets/d2survivors/maps/act5-worldstone-walls.json";
 const A5_WALL_COLLISION = "assets/d2survivors/maps/act5-worldstone-walls-collision.png";
 const A5_GATE_PASSAGE = { x0: 283, y0: 0, x1: 318, y1: 145 };
+/** How far apart the map's own scenery stands along its sealed rim, in map pixels. */
+const CAMPAIGN_BORDER_SPACING = 240;
 interface TristramWallInstance {
   x: number;
   y: number;
@@ -3149,6 +3151,10 @@ const WAYPOINT_ART_BY_ACT: Readonly<Record<number, string>> = {
   7: "a2-wm",
   8: "a1-wn",
 };
+/** How far a waypoint stone keeps from the art of a boulder, tree or wall, in map pixels. */
+const WAYPOINT_ART_CLEARANCE = 40;
+/** Art shorter than a hero hides nothing a stone could stand under: grass, pebbles. */
+const WAYPOINT_ART_MIN_HEIGHT = 96;
 const WAYPOINT_SPAWN_OFFSET = 120;
 // A town paints its own waypoint pad; ours is laid over it, and this share of
 // extra covers the painted rim so none of it shows around our stone.
@@ -4477,7 +4483,9 @@ private sentryFrames: HTMLCanvasElement[][] = [];
     width: number; height: number; blocked: Uint8Array; blocksSight?: boolean;
 water?: Uint8Array;
   }>> = {};
-private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
+  private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
+  /** The scenery each map stands on its sealed rim, picked once per layout. */
+  private readonly campaignWorldBorderPools = new WeakMap<TristramWallLayout, TristramWallInstance[]>();
   /** Where each area's map stands in its act's shared ground, in world units. */
   private readonly campaignWorldOffsets = new Map<string, { x: number; y: number }>();
   /** The one bridge out of an area, read from its collision mask. */
@@ -5726,27 +5734,54 @@ private waypointAnchor: { key: string; x: number; y: number } | null = null;
       this.waypointAnchor = anchor;
       return { x: anchor.x, y: anchor.y };
     }
-    const spawn = this.campaignWorlds.get(entry.slug)?.layout?.spawn;
+    const layout = this.campaignWorlds.get(entry.slug)?.layout;
+    const spawn = layout?.spawn;
     const origin = (spawn ? this.campaignImagePointToWorld(spawn.x, spawn.y) : this.campaignWorldCentre())
       ?? {
         x: this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE / 2,
         y: this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE / 2,
       };
-    if (!this.campaignCollisionContext()) {
+    // A map that has not arrived yet has no ground to stand a stone on: leave
+    // the anchor to be worked out again once it does.
+    if (!layout || !this.campaignCollisionContext()) {
       return origin;
     }
-    for (const reach of [WAYPOINT_SPAWN_OFFSET, WAYPOINT_SPAWN_OFFSET * 1.4, WAYPOINT_SPAWN_OFFSET * 1.8]) {
-      for (let index = 0; index < 12; index += 1) {
-        const angle = Math.PI * 2 * index / 12;
-        const x = origin.x + Math.cos(angle) * reach;
-        const y = origin.y + Math.sin(angle) * reach;
-        if (this.outsideCampaignWorld(x, y)) continue;
-        const point = this.worldToArenaPoint(x, y);
-        const cleared = this.campaignClearSpawnPoint(point.x, point.y, false);
-        if (Math.hypot(cleared.x - point.x, cleared.y - point.y) > 24) continue;
-        this.waypointAnchor = { key, x, y };
-        return { x, y };
+    // The floor the hero can walk to from where he arrives: a stone he cannot
+    // reach is no waypoint at all.
+    const floor = this.campaignEnsureReachableFloor(entry);
+    // First a spot with no boulder, tree or wall art standing over the stone -
+    // a stone under a rock is one the hero cannot see, and often cannot get to.
+    // Then, in a corridor where every step is under some art, the same ring
+    // without that rule, so the stone still waits beside the arrival.
+    for (const clearOfArt of [true, false]) {
+      for (const reach of [WAYPOINT_SPAWN_OFFSET, WAYPOINT_SPAWN_OFFSET * 1.4, WAYPOINT_SPAWN_OFFSET * 1.8]) {
+        for (let index = 0; index < 12; index += 1) {
+          const angle = Math.PI * 2 * index / 12;
+          const x = origin.x + Math.cos(angle) * reach;
+          const y = origin.y + Math.sin(angle) * reach;
+          if (this.outsideCampaignWorld(x, y)) continue;
+          if (clearOfArt && layout) {
+            const image = this.campaignWorldPointToImage(x, y);
+            if (!image || this.campaignPropCoversImagePoint(layout, image.x, image.y)) continue;
+          }
+          if (floor && !this.campaignReachableAt(x, y)) continue;
+          const point = this.worldToArenaPoint(x, y);
+          const cleared = this.campaignClearSpawnPoint(point.x, point.y, false);
+          if (Math.hypot(cleared.x - point.x, cleared.y - point.y) > 24) continue;
+          this.waypointAnchor = { key, x, y };
+          return { x, y };
+        }
       }
+    }
+    // Nothing on the ring is floor he can walk to: the nearest reachable floor
+    // to the arrival cell, which the rim walk already knows.
+    const near = spawn && layout && floor
+      ? this.campaignReachableImagePointNear(entry, layout, spawn.x, spawn.y)
+      : null;
+    const placed = near ? this.campaignImagePointToWorld(near.x, near.y) : null;
+    if (placed) {
+      this.waypointAnchor = { key, x: placed.x, y: placed.y };
+      return { x: placed.x, y: placed.y };
     }
     this.waypointAnchor = { key, x: origin.x, y: origin.y };
     return { x: origin.x, y: origin.y };
@@ -6742,6 +6777,65 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const row = Math.round(imageY / floor.stride);
     if (column < 0 || row < 0 || column >= floor.columns || row >= floor.rows) return false;
     return floor.reached[row * floor.columns + column] === 1;
+  }
+  /** One map's walkable floor, flooded once and kept for the rest of the visit. */
+  private campaignEnsureReachableFloor(entry: D2WorldEntry | undefined): CampaignReachableFloor | null {
+    if (!entry) return null;
+    return this.campaignReachableFloors.get(entry.slug) ?? this.campaignFloodFloor(entry);
+  }
+  /**
+   * The nearest floor a map's hero can walk to, read off the rim walk's own
+   * flood: where a stone goes when the ring around the arrival is all rock, so
+   * there is always a way to walk to it.
+   */
+  private campaignReachableImagePointNear(
+    entry: D2WorldEntry,
+    layout: TristramWallLayout,
+    imageX: number,
+    imageY: number,
+  ): { x: number; y: number } | null {
+    const floor = this.campaignReachableFloors.get(entry.slug);
+    if (!floor) return null;
+    const baseColumn = Math.round(imageX / floor.stride);
+    const baseRow = Math.round(imageY / floor.stride);
+    for (let radius = 0; radius <= 24; radius += 1) {
+      for (let offsetRow = -radius; offsetRow <= radius; offsetRow += 1) {
+        for (let offsetColumn = -radius; offsetColumn <= radius; offsetColumn += 1) {
+          if (radius > 0 && Math.max(Math.abs(offsetRow), Math.abs(offsetColumn)) !== radius) continue;
+          const column = baseColumn + offsetColumn;
+          const row = baseRow + offsetRow;
+          if (column < 0 || row < 0 || column >= floor.columns || row >= floor.rows) continue;
+          if (floor.reached[row * floor.columns + column] !== 1) continue;
+          const x = column * floor.stride;
+          const y = row * floor.stride;
+          if (this.campaignPropCoversImagePoint(layout, x, y)) continue;
+          return { x, y };
+        }
+      }
+    }
+    return null;
+  }
+  /**
+   * Whether one of a map's painted props stands over a place: a boulder, a tree
+   * or a ruin's wall whose art reaches it and swallows whatever is set there.
+   * Asked of the rectangle each prop is drawn in with a margin to spare, so a
+   * stone keeps beside the art rather than under it. Ground clutter shorter
+   * than a hero is left out: grass and pebbles hide nothing.
+   */
+  private campaignPropCoversImagePoint(
+    layout: TristramWallLayout,
+    imageX: number,
+    imageY: number,
+  ): boolean {
+    for (const instance of layout.instances) {
+      if (instance.roof || instance.core || instance.hut !== undefined) continue;
+      if (instance.h < WAYPOINT_ART_MIN_HEIGHT) continue;
+      if (imageX >= instance.x - WAYPOINT_ART_CLEARANCE
+        && imageX <= instance.x + instance.w + WAYPOINT_ART_CLEARANCE
+        && imageY >= instance.y - WAYPOINT_ART_CLEARANCE
+        && imageY <= instance.y + instance.h + WAYPOINT_ART_CLEARANCE) return true;
+    }
+    return false;
   }
   /**
    * How far along the rim each of an area's doors stands, in door widths: no
@@ -9021,7 +9115,6 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     image: HTMLImageElement,
     tileWidth: number,
     slug = this.currentWorldEntry()?.slug,
-    rims = true,
     clipToFloor = false,
     clipPastBridge = false,
   ): void {
@@ -9057,18 +9150,6 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
       ctx, ground.source, ground.width, ground.height, geometry,
     );
     ctx.restore();
-    if (!rims) return;
-    const layout = slug ? this.campaignWorlds.get(slug)?.layout : undefined;
-    if (layout?.seals?.length) {
-      // Moor seals describe collision boundaries; outlining them creates a false fence grid.
-      if (slug !== "a1-blood-moor") this.drawCampaignWorldSeals(ctx, geometry, layout.seals, slug);
-    } else if (layout?.walkable) {
-      // The walk seam is the bridge itself: the deck runs on into the next
-      // map's floor, so no rock lip is painted across its mouth.
-      const seam = slug === this.currentWorldEntry()?.slug
-        && (this.campaignWalkSeamForward() || this.campaignWalkSeamBack());
-      if (!seam) this.drawCampaignWorldRim(ctx, geometry, layout.walkable);
-    }
   }
   /**
    * Keep the next area's floor on the far side of the bridge landing. Its
@@ -9110,69 +9191,6 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     });
     ctx.closePath();
     ctx.clip();
-  }
-private drawCampaignWorldSeals(
-    ctx: CanvasRenderingContext2D,
-    geometry: { scale: number; left: number; top: number },
-    seals: CampaignWorldSeal[],
-    slug?: string,
-  ): void {
-    const door = slug ? this.campaignDoorPoints.get(slug) : undefined;
-    const bridge = slug ? this.campaignBridges.get(slug) : undefined;
-    const nearDoor = (seal: CampaignWorldSeal): boolean => {
-      if (bridge && Math.hypot(seal.x + seal.w / 2 - bridge.end.x, seal.y + seal.h / 2 - bridge.end.y) <= 220) return true;
-      if (!door) return false;
-      return Math.abs(seal.x + seal.w / 2 - door.x) <= seal.w * 0.75
-        && Math.abs(seal.y + seal.h / 2 - door.y) <= seal.h * 0.75;
-    };
-    const ring = (seal: CampaignWorldSeal, inner: number, outer: number, color: string): void => {
-      const centreX = geometry.left + (seal.x + seal.w / 2) * geometry.scale;
-      const centreY = geometry.top + (seal.y + seal.h / 2) * geometry.scale;
-      const halfWidth = seal.w / 2 * geometry.scale;
-      const halfHeight = seal.h / 2 * geometry.scale;
-      ctx.beginPath();
-      this.traceCampaignWorldDiamond(ctx, centreX, centreY, halfWidth * outer, halfHeight * outer);
-      this.traceCampaignWorldDiamond(ctx, centreX, centreY, halfWidth * inner, halfHeight * inner);
-      ctx.fillStyle = color;
-      ctx.fill("evenodd");
-    };
-    ctx.save();
-    for (const seal of seals) if (!nearDoor(seal)) ring(seal, 0.98, 1.34, "rgba(48, 41, 30, 0.95)");
-    for (const seal of seals) if (!nearDoor(seal)) ring(seal, 0.94, 1.04, "rgba(139, 120, 86, 0.7)");
-    for (const seal of seals) if (!nearDoor(seal)) ring(seal, 0.8, 0.94, "rgba(0, 0, 0, 0.32)");
-    ctx.restore();
-  }
-private drawCampaignWorldRim(
-    ctx: CanvasRenderingContext2D,
-    geometry: { scale: number; left: number; top: number },
-    walkable: CampaignWorldDiamond,
-  ): void {
-    const centreX = geometry.left + walkable.x * geometry.scale;
-    const centreY = geometry.top + walkable.y * geometry.scale;
-    const halfWidth = walkable.halfWidth * geometry.scale;
-    const halfHeight = walkable.halfHeight * geometry.scale;
-    const ring = (inner: number, outer: number): void => {
-      ctx.beginPath();
-      this.traceCampaignWorldDiamond(ctx, centreX, centreY, halfWidth * outer, halfHeight * outer);
-      this.traceCampaignWorldDiamond(ctx, centreX, centreY, halfWidth * inner, halfHeight * inner);
-    };
-    ctx.save();
-    for (const [inner, outer, color] of [
-      [1, 1.045, "rgba(58, 50, 37, 0.92)"],
-      [1.045, 1.085, "rgba(31, 27, 20, 0.8)"],
-      [1.085, 1.12, "rgba(13, 12, 10, 0.6)"],
-    ] as const) {
-      ring(inner, outer);
-      ctx.fillStyle = color;
-      ctx.fill("evenodd");
-    }
-    ring(1, 1.015);
-    ctx.fillStyle = "rgba(139, 120, 86, 0.6)";
-    ctx.fill("evenodd");
-    ring(0.982, 1);
-    ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
-    ctx.fill("evenodd");
-    ctx.restore();
   }
   private traceCampaignWorldDiamond(
     ctx: CanvasRenderingContext2D,
@@ -9245,6 +9263,107 @@ private drawCampaignWorldRim(
           depth: top + (instance.depth ?? instance.y + instance.h) * scale,
         });
       }
+      // The wall around the map is its own scenery: the rocks, trees and fences
+      // it already paints, standing on the cells its collision mask seals.
+      draws.push(...this.campaignWorldBorderDraws(slug, layout, geometry, atlas, canvas, margin));
+    }
+    return draws;
+  }
+  /**
+   * The sprites a map already paints that read as scenery - its boulders,
+   * trees, log fences and stonework - for standing a wall on its sealed rim.
+   *
+   * They are picked from the map's own wall atlas by what a wilderness chunk
+   * repeats along its edges: mid-sized props, not the towers and buildings the
+   * roof, hut and core flags mark, and not the thin trims and rubble below a
+   * prop's size.
+   */
+  private campaignWorldBorderSprites(layout: TristramWallLayout): TristramWallInstance[] {
+    const cached = this.campaignWorldBorderPools.get(layout);
+    if (cached) return cached;
+    const counts = new Map<string, { sprite: TristramWallInstance; uses: number }>();
+    for (const instance of layout.instances) {
+      if (instance.roof || instance.core || instance.hut !== undefined) continue;
+      if (instance.w < 64 || instance.w > 192 || instance.h < 96 || instance.h > 448) continue;
+      const key = `${instance.sx}:${instance.sy}:${instance.w}:${instance.h}`;
+      const found = counts.get(key);
+      if (found) found.uses += 1;
+      else counts.set(key, { sprite: instance, uses: 1 });
+    }
+    const pool = [...counts.values()]
+      .sort((a, b) => b.uses - a.uses || a.sprite.h - b.sprite.h)
+      .slice(0, 8)
+      .map((entry) => entry.sprite);
+    this.campaignWorldBorderPools.set(layout, pool);
+    return pool;
+  }
+  /**
+   * A map's wall, built from its own art instead of drawn as a band: one prop
+   * from the map's scenery on every few sealed rim cells, so the ground the
+   * hero cannot cross is closed by rocks, trees or fences he can see.
+   *
+   * Props keep off the way on - the door, the bridge landing and a seam's ramp
+   * all stay open - and they go into the depth pass with the map's walls, so
+   * the hero walks in front of the ones nearer the camera and behind the rest.
+   */
+  private campaignWorldBorderDraws(
+    slug: string,
+    layout: TristramWallLayout,
+    geometry: { scale: number; left: number; top: number },
+    atlas: HTMLImageElement,
+    canvas: HTMLCanvasElement,
+    margin: number,
+  ): TristramWallDraw[] {
+    const seals = layout.seals;
+    if (!seals?.length || seals.length < 8) return [];
+    const sprites = this.campaignWorldBorderSprites(layout);
+    if (!sprites.length) return [];
+    const door = this.campaignDoorPoints.get(slug);
+    const bridge = this.campaignBridges.get(slug);
+    const gate = this.campaignSeamGates.get(slug);
+    const draws: TristramWallDraw[] = [];
+    let lastX = Number.POSITIVE_INFINITY;
+    let lastY = Number.POSITIVE_INFINITY;
+    for (const seal of seals) {
+      const centreX = seal.x + seal.w / 2;
+      const centreY = seal.y + seal.h / 2;
+      if (Math.hypot(centreX - lastX, centreY - lastY) < CAMPAIGN_BORDER_SPACING) continue;
+      // The way on is a way through: nothing stands across the door, the
+      // bridge's landing, the gate's lane or a seam's cleared ramp.
+      if (bridge && Math.hypot(centreX - bridge.end.x, centreY - bridge.end.y) <= 280) continue;
+      if (door && Math.abs(centreX - door.x) <= seal.w * 1.5 && Math.abs(centreY - door.y) <= seal.h * 1.5) continue;
+      if (gate && this.campaignInsideSeamGate(gate, centreX, centreY)) continue;
+      if (this.campaignImageInSeamCorridor(slug, centreX, centreY)) continue;
+      // The sprite is picked and placed off the cell itself, so the same rim is
+      // walled the same way every visit while neighbours differ from each other.
+      const pick = Math.abs(Math.sin(centreX * 0.071 - centreY * 0.013)) % 1;
+      const scatter = Math.abs(Math.sin(centreX * 0.017 + centreY * 0.031)) % 1;
+      const sprite = sprites[Math.floor(pick * sprites.length) % sprites.length];
+      const baseX = centreX + (scatter - 0.5) * seal.w * 0.5;
+      const baseY = centreY + (scatter * 3 % 1 - 0.5) * seal.h * 0.5;
+      const drawX = baseX - sprite.w / 2;
+      const drawY = baseY - sprite.h;
+      const dx = geometry.left + drawX * geometry.scale;
+      const dy = geometry.top + drawY * geometry.scale;
+      const dw = sprite.w * geometry.scale;
+      const dh = sprite.h * geometry.scale;
+      if (dx + dw < -margin || dy + dh < -margin
+        || dx > canvas.width + margin || dy > canvas.height + margin) {
+        continue;
+      }
+      draws.push({
+        ...sprite,
+        x: drawX,
+        y: drawY,
+        dx,
+        dy,
+        dw,
+        dh,
+        depth: geometry.top + baseY * geometry.scale,
+        order: 0.5,
+      });
+      lastX = centreX;
+      lastY = centreY;
     }
     return draws;
   }
@@ -43714,7 +43833,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         if (!this.campaignWorldOffsets.has(side)) continue;
         const sideGround = assets.ground;
         if (!sideGround.complete || !sideGround.naturalWidth) continue;
-        this.drawCampaignWorldGround(ctx, sideGround, worldTileWidth, side, false);
+        this.drawCampaignWorldGround(ctx, sideGround, worldTileWidth, side);
       }
     }
     if (groundImage) {
@@ -43723,7 +43842,6 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         groundImage,
         worldTileWidth,
         worldGround ? worldEntry?.slug : heldWorld?.slug,
-        true,
         !!backBridge && backPlaced,
       );
     }
@@ -43740,7 +43858,6 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           forwardAssets.ground,
           worldTileWidth,
           forwardEntry.slug,
-          false,
           true,
           true,
         );
@@ -44830,7 +44947,8 @@ private configureEquippedHelmet(model: THREE.Group, classId: string, rig?: Chara
       // the eyes or down across the face.
       const seatLift = visual.brow === undefined
         ? visual.lift
-        : browSeatLift(classId, visual.brow, (bounds.min.y - center.y) * baseScale * fit, seatScale, visual.lift);
+        : browSeatLift(classId, visual.brow,
+          (bounds.min.y - center.y + (visual.rim ?? 0)) * baseScale * fit, seatScale, visual.lift);
       group.position.copy(helmetSeatOffset({ lift: seatLift, hair: visual.hair }, headBindQuat, seatScale));
       group.quaternion.copy(helmetMountQuaternion(headBindQuat, visual.rotation));
       head.add(group);

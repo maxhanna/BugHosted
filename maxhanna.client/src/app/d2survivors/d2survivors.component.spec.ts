@@ -4303,6 +4303,60 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.waypointHitBox(stone)).toEqual(coop.waypointSpriteBox(stone));
   });
 
+  it("stands the field's stone on floor the hero can walk to, clear of the rocks", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Tamoe Highland");
+    component.runActive = true;
+    const coop = component as any;
+    const size = 800;
+    // One flat board: map pixels, world units and window points all agree, so
+    // the placement reads as the map does.
+    spyOn(coop, "currentWorldEntry").and.returnValue({
+      slug: "a1-tamoe-highland", name: "Tamoe Highland", act: 1, imageWidth: size, imageHeight: size,
+    });
+    spyOn(coop, "campaignImagePointToWorld").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "campaignWorldPointToImage").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({ scale: 1, width: size, height: size, left: 0, top: 0 });
+    spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    coop.waypointAnchor = null;
+    coop.campaignReachableFloors.clear();
+
+    // The map keeps its arrival cell at the middle. A pocket of clear floor is
+    // walled off near it, and a ruin's boulders stand over the next step round.
+    const blocked = new Uint8Array(size * size);
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const distance = Math.hypot(x - 520, y - 400);
+        if (distance >= 40 && distance <= 80) blocked[y * size + x] = 1;
+      }
+    }
+    const layout = {
+      atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+      instances: [{ x: 470, y: 370, w: 120, h: 140, sx: 0, sy: 0, order: 0 }],
+      walkable: { x: 400, y: 400, halfWidth: 400, halfHeight: 400 },
+      spawn: { x: 400, y: 400 },
+    };
+    coop.campaignWorlds.set("a1-tamoe-highland", {
+      ground: { complete: true, naturalWidth: size, naturalHeight: size } as any,
+      collision: { width: size, height: size, blocked },
+      layout,
+    });
+    coop.campaignEnsureReachableFloor(coop.currentWorldEntry());
+
+    const stone = coop.waypointWorldPoint();
+
+    // The stone is floor he can walk to, whatever rock or wall stands around it.
+    expect(coop.campaignReachableImageAt(stone.x, stone.y)).toBeTrue();
+    // The pocket the collision mask leaves clear is sealed off: no stone there.
+    expect(coop.campaignBlockedAt(coop.campaignCollisionContext(), 520, 400)).toBeFalse();
+    expect(coop.campaignReachableImageAt(520, 400)).toBeFalse();
+    expect(Math.hypot(stone.x - 520, stone.y - 400)).toBeGreaterThan(80);
+    // And no boulder's art is painted over it.
+    expect(coop.campaignPropCoversImagePoint(layout, 503.92, 460)).toBeTrue();
+    expect(coop.campaignPropCoversImagePoint(layout, stone.x, stone.y)).toBeFalse();
+  });
+
   it("sizes our pad over the pad a town paints so none of it shows through", () => {
     component.currentAct = 4;
     component.currentAreaIndex = act1AreaIndex(component, "Pandemonium Fortress");
@@ -5572,7 +5626,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const moorCall = calls[1];
     expect(moorCall[1]).toBe(moorGround);
     expect(moorCall[2]).toBeGreaterThan(0);
-    expect(moorCall[4]).toBeFalse();
+    expect(moorCall[4]).toBeTrue();
     expect(moorCall[5]).toBeTrue();
   });
 
@@ -18295,12 +18349,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       clip: () => undefined,
     } as unknown as CanvasRenderingContext2D;
 
-    coop.drawCampaignWorldGround(ctx, image, 100, slug, false, true);
+    coop.drawCampaignWorldGround(ctx, image, 100, slug, true);
 
     expect(clipPastBridge).not.toHaveBeenCalled();
     expect(overlay).not.toHaveBeenCalled();
 
-    coop.drawCampaignWorldGround(ctx, image, 100, slug, false, true, true);
+    coop.drawCampaignWorldGround(ctx, image, 100, slug, true, true);
 
     expect(clipPastBridge).toHaveBeenCalledTimes(1);
     expect(overlay).toHaveBeenCalledTimes(1);
@@ -18333,6 +18387,53 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The transparent corners of the exported rectangle are the void beyond it.
     expect((component as any).campaignBlockedAt(context, 0, 300)).toBeTrue();
     expect((component as any).campaignBlockedAt(context, 5300, 2600)).toBeTrue();
+  });
+
+  it("walls a map's sealed rim with scenery the map already paints", () => {
+    const coop = component as any;
+    coop.campaignDoorPoints.clear();
+    coop.campaignBridges.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignSeamCorridors.clear();
+    // Boulders and trees are the map's rim scenery; the roofed building is not.
+    const rock = { x: 0, y: 0, w: 128, h: 160, sx: 0, sy: 0, order: 0 };
+    const tree = { x: 0, y: 0, w: 96, h: 288, sx: 128, sy: 0, order: 0 };
+    const house = { x: 0, y: 0, w: 128, h: 160, sx: 224, sy: 0, order: 0, roof: 1 };
+    const seals: { x: number; y: number; w: number; h: number }[] = [];
+    for (let x = 160; x <= 1440; x += 320) seals.push({ x, y: 400 - (x - 800) / 2 - 80, w: 160, h: 80 });
+    for (let x = 160; x <= 1440; x += 320) seals.push({ x, y: 400 + (x - 160) / 2 - 80, w: 160, h: 80 });
+    const layout = {
+      atlasWidth: 320, atlasHeight: 288, backdropWidth: 1600, backdropHeight: 800,
+      walkable: { x: 800, y: 400, halfWidth: 800, halfHeight: 400 },
+      instances: [rock, rock, rock, tree, tree, house],
+      seals,
+    };
+    const atlas = { naturalWidth: 320, naturalHeight: 288 } as HTMLImageElement;
+    const canvas = { width: 1600, height: 800 } as HTMLCanvasElement;
+    const geometry = { scale: 1, left: 0, top: 0 };
+
+    const draws = coop.campaignWorldBorderDraws("a1-test", layout, geometry, atlas, canvas, 0);
+
+    // One prop every few sealed cells, all of them the map's own scenery.
+    expect(draws.length).toBe(seals.length);
+    expect(draws.every((draw: any) => draw.sx === 0 || draw.sx === 128)).toBeTrue();
+    // Each prop stands on a sealed cell, so the wall the hero sees is the edge
+    // the collision mask closes.
+    for (const draw of draws) {
+      const base = { x: draw.x + draw.w / 2, y: draw.y + draw.h };
+      const seal = seals.find((cell) => Math.abs(cell.x + cell.w / 2 - base.x) <= cell.w / 2
+        && Math.abs(cell.y + cell.h / 2 - base.y) <= cell.h / 2);
+      expect(seal).withContext("a prop's base stands on a sealed cell").toBeDefined();
+    }
+
+    // The way on stays open: the door's cell keeps no prop on it.
+    const door = { x: seals[4].x + seals[4].w / 2, y: seals[4].y + seals[4].h / 2 };
+    coop.campaignDoorPoints.set("a1-test", door);
+    const opened = coop.campaignWorldBorderDraws("a1-test", layout, geometry, atlas, canvas, 0);
+    expect(opened.length).toBe(draws.length - 1);
+    expect(opened.some((draw: any) => Math.abs(draw.x + draw.w / 2 - door.x) <= seals[4].w
+      && Math.abs(draw.y + draw.h - door.y) <= seals[4].h)).toBeFalse();
+    coop.campaignDoorPoints.clear();
   });
 
   it("continues a saved run in the act's town, not the field it was saved in", () => {
@@ -19838,9 +19939,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(skull.height).withContext(classId).toBeGreaterThan(skull.top);
       for (const id of ["crown", "circlet", "coronet", "tiara", "diadem"] as const) {
         const visual = D2_HELMET_VISUALS[id];
-        // A thin band's rim sits just under its bounds centre; the crown's rim is
-        // the bottom of its shell.
-        const rimLocal = id === "crown" ? -0.00189 : -0.0002;
+        // A thin band's rim sits just under its bounds centre. The crown's band
+        // sits 0.464 model units above its bounds bottom, because its lappets
+        // hang below the band and the seat is solved from the band.
+        const rimLocal = id === "crown" ? -0.000473 : -0.0002;
         const lift = browSeatLift(classId, visual.brow!, rimLocal, 1, visual.lift);
         const rim = lift + rimLocal;
         expect(rim).withContext(`${classId} ${id}`).toBeCloseTo(skull.top - visual.brow! * skull.height, 9);

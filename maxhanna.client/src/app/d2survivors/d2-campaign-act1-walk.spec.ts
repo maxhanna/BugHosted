@@ -690,11 +690,9 @@ describe("Act I can be walked, area to area", () => {
     spyOn(coop, "campaignGroundSource").and.returnValue({ source: {} as CanvasImageSource, width: 100, height: 100 });
     spyOn(coop, "campaignGroundOverlaySource").and.returnValue({ source: {} as CanvasImageSource, width: 100, height: 100 });
     spyOn(coop, "drawCampaignWorldGroundPatch");
-    const seals = spyOn(coop, "drawCampaignWorldSeals");
-    coop.drawCampaignWorldGround(context, new Image(), 1, moor.slug, true, true);
-    expect(seals).not.toHaveBeenCalled();
+    coop.drawCampaignWorldGround(context, new Image(), 1, moor.slug, true);
     const plains = D2_WORLDS_BY_AREA["Cold Plains"];
-    coop.drawCampaignWorldGround(context, new Image(), 1, plains.slug, false);
+    coop.drawCampaignWorldGround(context, new Image(), 1, plains.slug);
 
     const run = coop.campaignSeamCorridors.get(moor.slug).find((entry: any) => entry.bridge);
     const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));

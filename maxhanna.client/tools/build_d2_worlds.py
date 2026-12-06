@@ -314,13 +314,18 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   "bord4b", "bord1c", "bord3o", "bord2b", "bord1",
                   "bord3c", "bord2b", "bord4c", "bord1b", "bord3b"), 5, 5),
     # Tamoe Highland is the climb to the monastery: stone cliffs, ruins and the
-    # watchtowers that overlook the pass.
+    # watchtowers that overlook the pass.  The tower preset paints its courtyard
+    # and leaves the rest of its chunk blank; in the corner of the grid that void
+    # runs out to the map's edge, so the flood that pares a room level back to its
+    # own floor left it black ground with grass on every side.  It is paved like
+    # the interior holes, because the hero can see it and walk up to it.
     WorldSpec("Tamoe Highland", "a1-tamoe-highland", 1,
               ds1("act1/outdoors", "stnclfl1", "bord1", "bord2c", "bord3b", "tower1",
                   "bord4b", "stnclfr1", "bord1o", "bord3o", "bord4c",
                   "bord2o", "bord1oe", "stnclf6b", "bord2oe", "bord1o",
                   "bord3o", "bord4o", "bord2o", "ruin1", "bord2c",
-                  "bord1c", "stnclfr2", "bord3oe", "tower2", "bord2b"), 5, 5),
+                  "bord1c", "stnclfr2", "bord3oe", "tower2", "bord2b"), 5, 5,
+              pave_outside=True),
     # Catacomb rooms are 13x13 presets: the four-way junction room joins every
     # neighbour, and the open chamber preset is the middle the hero spawns in.
     # The variants are the same room built with different dressing, so the level
