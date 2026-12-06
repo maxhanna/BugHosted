@@ -28547,8 +28547,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .flatMap((tree) => tree.sections.flatMap((section) => section.skills));
     expect(skills.length).toBe(240);
     // 240 class skills, plus the Warlock's eight skills the game writes with a
-    // prefix ("Hex: Bane") and that the importer also files under a bare name.
-    expect(Object.keys(D2_SKILL_ICON_PATHS).length).toBe(248);
+    // prefix ("Hex: Bane") and that the importer also files under a bare name,
+    // plus Unsummon, which the game keeps on its shared spell sheet instead of
+    // a class sheet because every hero who keeps servants can cast it.
+    expect(Object.keys(D2_SKILL_ICON_PATHS).length).toBe(249);
+    expect(D2_SKILL_ICON_PATHS["Unsummon"])
+      .toMatch(/^assets\/d2survivors\/skills\/general\/unsummon\.webp$/);
     for (const skill of skills) {
       expect(D2_SKILL_ICON_PATHS[skill.name]).toMatch(/^assets\/d2survivors\/skills\/[a-z]+\/[a-z0-9-]+\.webp$/);
     }
