@@ -9221,7 +9221,11 @@ private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     const floor = slug ? this.campaignWorlds.get(slug)?.layout?.walkable : undefined;
-    if (clipToFloor && floor) {
+    const currentSlug = this.currentWorldEntry()?.slug;
+    const back = slug === currentSlug ? this.campaignWalkSeamBack() : undefined;
+    const backEntry = back ? D2_WORLDS_BY_AREA[back.to] : undefined;
+    const keepPreviousGround = !!backEntry && this.campaignWorldOffsets.has(backEntry.slug);
+    if ((clipToFloor || keepPreviousGround) && floor) {
       ctx.beginPath();
       this.traceCampaignWorldDiamond(
         ctx,
@@ -18303,7 +18307,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       }
       if (name === "Prayer") {
         stats.push(`Heals ${this.paladinAuraTablePercent(PRAYER_HEALING_BY_RANK, rank)} life a second to you, your hirelings and servants`);
-        stats.push(`Costs ${this.paladinAuraTablePercent(PRAYER_MANA_COST_BY_RANK, rank)} mana a second; the aura drops when the pool is empty`);
+        stats.push(`Costs ${this.paladinAuraTablePercent(PRAYER_MANA_COST_BY_RANK, rank)} mana a second; it stops healing while the pool is empty`);
         stats.push(`Radius ${yards} yards`);
       }
       if (name === "Resist Fire" || name === "Resist Cold" || name === "Resist Lightning") {
@@ -37050,11 +37054,8 @@ private paladinAuraPulseInterval(skill: string): number {
     const radius = this.paladinAuraRadius(skill, rank);
     if (skill === "Prayer") {
       const cost = this.paladinAuraTablePercent(PRAYER_MANA_COST_BY_RANK, rank);
-      if (this.playerMana < cost) {
-        delete this.activePaladinAuras[skill];
-        this.skillCastCooldowns[skill] = 2.5;
-        return;
-      }
+      // A worn Prayer stays on with an empty pool; it simply has nothing to heal with.
+      if (this.playerMana < cost) return;
       this.playerMana = Math.max(0, this.playerMana - cost);
       this.healWithinPaladinAura(radius, this.paladinAuraTablePercent(PRAYER_HEALING_BY_RANK, rank));
     }

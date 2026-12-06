@@ -672,6 +672,43 @@ describe("Act I can be walked, area to area", () => {
     coop.campaignWorlds.delete("a1-blood-moor");
   });
 
+  it("clips current-zone ground so the previous zone stays visible behind it", () => {
+    const coop = component as any;
+    const previous = D2_WORLDS_BY_AREA["Cold Plains"];
+    const current = D2_WORLDS_BY_AREA["Stony Field"];
+    component.currentAreaIndex = areaIndexFor(component, current.area);
+    coop.campaignWorldOffsets.set(previous.slug, { x: 200, y: 0 });
+    coop.campaignWorlds.set(current.slug, {
+      layout: { walkable: { x: 50, y: 40, halfWidth: 40, halfHeight: 30 } },
+    });
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 100, height: 100, left: 0, top: 0,
+    });
+    spyOn(coop, "campaignGroundSource").and.returnValue({
+      source: {} as CanvasImageSource, width: 100, height: 100,
+    });
+    spyOn(coop, "drawCampaignWorldGroundPatch");
+    let clips = 0;
+    const context = {
+      save: () => undefined,
+      restore: () => undefined,
+      beginPath: () => undefined,
+      moveTo: () => undefined,
+      lineTo: () => undefined,
+      closePath: () => undefined,
+      clip: () => { clips += 1; },
+      imageSmoothingEnabled: false,
+    } as any;
+
+    coop.drawCampaignWorldGround(context, new Image(), 1, current.slug);
+    expect(clips).withContext("the current floor is clipped around its map boundary").toBe(1);
+
+    coop.campaignWorldOffsets.delete(previous.slug);
+    clips = 0;
+    coop.drawCampaignWorldGround(context, new Image(), 1, current.slug);
+    expect(clips).withContext("a standalone map keeps its existing full-ground draw").toBe(0);
+  });
+
   it("joins Blood Moor ground to the Rogue Encampment bridge without false fence grids", async () => {
     const coop = component as any;
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
