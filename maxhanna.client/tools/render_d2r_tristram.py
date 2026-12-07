@@ -84,6 +84,9 @@ class Tile:
     height: int
     blocks: list[Block]
     data: bytes
+    #: How far above the floor a roof tile hangs, in pixels.  A roof is a floor
+    #: tile with a direction; the DT1 header stores this lift for roofs only.
+    roof_y: int = 0
 
 
 @dataclass
@@ -157,7 +160,12 @@ def read_dt1(path: Path) -> list[Tile]:
             x, y, _, _, fmt, length, data_offset = struct.unpack_from(
                 "<hh2xBBHi2xi", data, block_pointer + block_index * 20)
             blocks.append(Block(x, y, fmt, length, block_pointer + data_offset))
-        tiles.append(Tile(orientation, main_index, sub_index, width, height, blocks, data))
+        roof_y = struct.unpack_from("<h", data, record + 4)[0]
+        # 0, or 80..240 on the roofs of a town.  A stray value is noise.
+        if roof_y < 0 or roof_y > 400:
+            roof_y = 0
+        tiles.append(Tile(orientation, main_index, sub_index, width, height, blocks, data,
+                          roof_y))
     return tiles
 
 
@@ -423,12 +431,16 @@ def decode_block(data: bytes, block: Block, palette: list[tuple[int, int, int, i
 def tile_y_offset(tile: Tile) -> int:
     """How far above its cell a wall-layer tile is drawn.
 
-    Floors and roofs sit on the cell; upper walls and standalone objects hang a
-    wall's height below its top-left corner.  A roof is authored against the
-    cell it caps, so lifting it a wall's height stands every hut's thatch a
-    strip above the walls it belongs to and the town's props read as displaced.
+    A floor sits on the cell and an upper wall hangs a wall's height below its
+    top-left corner.  A roof is a floor tile with a direction: it covers its own
+    cell's diamond, and the DT1 header's roof height says how far above that
+    floor it hangs - 80 for a shop, 160 or 240 for a taller building, nothing
+    for a tent whose canvas stands on the ground.  Drawing every roof at floor
+    level lays the thatch in the street in front of the walls it caps.
     """
-    if tile.orientation in (0, 15):
+    if tile.orientation == 15:
+        return -tile.roof_y
+    if tile.orientation == 0:
         return 0
     return WALL_Y_OFFSET
 

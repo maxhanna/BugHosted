@@ -5,15 +5,13 @@ namespace maxhanna.Server.Hubs
 {
   /// <summary>
   /// Relay for Diablo II: Survivors co-op. Every hero standing in the same zone
-  /// joins one SignalR group; the hub keeps presence, elects one player as the
-  /// zone's host and forwards events to everyone else in that zone.
+  /// joins one SignalR group; the hub keeps presence and elects one player per
+  /// zone as its host. Monster state is relayed to every hero in the same act.
   ///
-  /// The hub also holds the zone's monster roster: the host reports what its
-  /// simulation sees, and the hub stores each monster's last known pose and
-  /// hands those poses to every guest. A guest that joins, reconnects or asks
-  /// for a resync is answered from the hub's own copy, so no screen has to
-  /// guess where a monster is: every client replays the same authoritative
-  /// reports. Loot is still the host's roster, mirrored by guests.
+  /// The hub holds each zone's monster roster: its host reports what its
+  /// simulation sees, and all heroes in the act replay the same reports.
+  /// Joining and resyncing returns rosters for every populated zone in the act.
+  /// Loot remains scoped to its owning zone.
   ///
   /// Nothing here lets a player damage another player: the only target of the
   /// <see cref="DamageMonster"/> forward is a monster id, and there is no
@@ -112,7 +110,9 @@ namespace maxhanna.Server.Hubs
       double Hp,
       double MaxHp,
       string Name,
-      bool Elite);
+      bool Elite,
+      string? Zone = null,
+      string? SpawnKey = null);
 
     /// <summary>
     /// The zone's authoritative picture of one monster: where it stands, how
@@ -128,7 +128,8 @@ namespace maxhanna.Server.Hubs
       double FacingX,
       double FacingY,
       /// <summary>Seconds left in the monster's current attack swing.</summary>
-      double Attack);
+      double Attack,
+      string? Zone = null);
 
     /// <summary>An item lying on the zone floor, shared by everyone.</summary>
     public sealed record CoopLootAdd(string ItemId, string ItemJson, double X, double Y);
@@ -152,7 +153,7 @@ namespace maxhanna.Server.Hubs
       string HostConnectionId,
       string ConnectionId,
       CoopPlayerState[] Players,
-      /// <summary>The zone's monsters, so a joining hero draws them at once.</summary>
+      /// <summary>The monsters in every populated area of the act.</summary>
       CoopMonsterSpawn[] Monsters,
       CoopMonsterPose[] Poses);
 
@@ -225,19 +226,25 @@ namespace maxhanna.Server.Hubs
         await Clients.OthersInGroup(GroupName(zone)).SendAsync("HostChanged", host);
       }
 
-      // The hub's roster is the zone's truth, so a hero walking in needs no
-      // help from the host to see the monsters already standing here.
+      // A joining hero draws monsters already standing in any area of this act.
       var neighbours = Zones
         .Where(entry => ZoneAct(entry.Key) == act)
         .SelectMany(entry => entry.Value.Players.Values)
+        .ToArray();
+      var actZones = Zones.Where(entry => ZoneAct(entry.Key) == act).ToArray();
+      var monsters = actZones
+        .SelectMany(entry => entry.Value.Monsters.Values.Select(monster => monster with { Zone = entry.Key }))
+        .ToArray();
+      var poses = actZones
+        .SelectMany(entry => entry.Value.Poses.Values.Select(pose => pose with { Zone = entry.Key }))
         .ToArray();
       return new CoopZoneSnapshot(
         zone,
         host,
         Context.ConnectionId,
         neighbours,
-        state.Monsters.Values.ToArray(),
-        state.Poses.Values.ToArray());
+        monsters,
+        poses);
     }
 
     public async Task LeaveZone(bool announce = true)
@@ -269,14 +276,23 @@ namespace maxhanna.Server.Hubs
         // The new host's simulation becomes the roster's source, so the old
         // host's monsters are forgotten rather than left behind as ghosts a
         // resync would hand back to everyone.
+        var removedIds = state.Monsters.Keys.ToArray();
         state.Monsters.Clear();
         state.Poses.Clear();
         await Clients.Group(GroupName(zone)).SendAsync("HostChanged", next);
+        if (removedIds.Length > 0)
+          await Clients.OthersInGroup(ActGroup(act)).SendAsync("MonstersRemoved", zone, removedIds);
       }
 
       // An empty zone takes its monster roster with it: the same area entered
       // again starts a fresh session with fresh monsters.
-      if (state.Players.IsEmpty) Zones.TryRemove(zone, out _);
+      if (state.Players.IsEmpty)
+      {
+        var removedIds = state.Monsters.Keys.ToArray();
+        if (removedIds.Length > 0)
+          await Clients.OthersInGroup(ActGroup(act)).SendAsync("MonstersRemoved", zone, removedIds);
+        Zones.TryRemove(zone, out _);
+      }
     }
 
     public async Task UpdatePlayer(CoopPlayerState me)
@@ -301,13 +317,24 @@ namespace maxhanna.Server.Hubs
       }
       foreach (var monster in monsters)
       {
-        state.Monsters[monster.Id] = monster;
+        var placed = monster with { Zone = zone };
+        if (!string.IsNullOrEmpty(placed.SpawnKey))
+        {
+          foreach (var old in state.Monsters.Values.Where(existing =>
+            existing.Id != placed.Id && existing.SpawnKey == placed.SpawnKey))
+          {
+            state.Monsters.TryRemove(old.Id, out _);
+            state.Poses.TryRemove(old.Id, out _);
+          }
+        }
+        state.Monsters[placed.Id] = placed;
         // A newly placed monster stands where the spawn put it until its first
         // pose arrives, so even a client that missed the next report is right.
-        state.Poses[monster.Id] = new CoopMonsterPose(
-          monster.Id, monster.X, monster.Y, monster.Hp, monster.MaxHp, "idle", 0, 1, 0);
+        state.Poses[placed.Id] = new CoopMonsterPose(
+          placed.Id, placed.X, placed.Y, placed.Hp, placed.MaxHp, "idle", 0, 1, 0, zone);
       }
-      await Clients.OthersInGroup(GroupName(zone)).SendAsync("MonstersSpawned", monsters);
+      var placedMonsters = monsters.Select(monster => monster with { Zone = zone }).ToArray();
+      await Clients.OthersInGroup(ActGroup(ZoneAct(zone))).SendAsync("MonstersSpawned", placedMonsters);
     }
 
     /// <summary>
@@ -324,8 +351,9 @@ namespace maxhanna.Server.Hubs
         await TellCallerWhoHosts(state);
         return;
       }
-      foreach (var pose in poses) state.Poses[pose.Id] = pose;
-      await Clients.OthersInGroup(GroupName(zone)).SendAsync("MonsterPoses", poses, NowMs());
+      var placedPoses = poses.Select(pose => pose with { Zone = zone }).ToArray();
+      foreach (var pose in placedPoses) state.Poses[pose.Id] = pose;
+      await Clients.OthersInGroup(ActGroup(ZoneAct(zone))).SendAsync("MonsterPoses", placedPoses, NowMs());
     }
 
     /// <summary>
@@ -336,13 +364,16 @@ namespace maxhanna.Server.Hubs
     public async Task RequestResync(string zone)
     {
       if (!ConnectionZones.TryGetValue(Context.ConnectionId, out var myZone) || myZone != zone) return;
-      if (Zones.TryGetValue(zone, out var state))
-      {
-        var monsters = state.Monsters.Values.ToArray();
-        if (monsters.Length > 0) await Clients.Caller.SendAsync("MonstersSpawned", monsters);
-        var poses = state.Poses.Values.ToArray();
-        if (poses.Length > 0) await Clients.Caller.SendAsync("MonsterPoses", poses, NowMs());
-      }
+      var act = ZoneAct(zone);
+      var actZones = Zones.Where(entry => ZoneAct(entry.Key) == act).ToArray();
+      var monsters = actZones
+        .SelectMany(entry => entry.Value.Monsters.Values.Select(monster => monster with { Zone = entry.Key }))
+        .ToArray();
+      if (monsters.Length > 0) await Clients.Caller.SendAsync("MonstersSpawned", monsters);
+      var poses = actZones
+        .SelectMany(entry => entry.Value.Poses.Values.Select(pose => pose with { Zone = entry.Key }))
+        .ToArray();
+      if (poses.Length > 0) await Clients.Caller.SendAsync("MonsterPoses", poses, NowMs());
       await Clients.OthersInGroup(GroupName(zone)).SendAsync("ResyncRequested", Context.ConnectionId);
     }
 
@@ -358,7 +389,7 @@ namespace maxhanna.Server.Hubs
           state.Poses.TryRemove(id, out _);
         }
       }
-      await Clients.OthersInGroup(GroupName(zone)).SendAsync("MonstersRemoved", ids);
+      await Clients.OthersInGroup(ActGroup(ZoneAct(zone))).SendAsync("MonstersRemoved", zone, ids);
     }
 
     /// <summary>
@@ -368,10 +399,12 @@ namespace maxhanna.Server.Hubs
     /// </summary>
     public async Task DamageMonster(string zone, int id, double amount)
     {
+      if (!ConnectionZones.TryGetValue(Context.ConnectionId, out var fromZone)
+        || ZoneAct(fromZone) != ZoneAct(zone)) return;
       if (!Zones.TryGetValue(zone, out var state) || string.IsNullOrEmpty(state.HostConnectionId)) return;
       if (state.HostConnectionId == Context.ConnectionId) return;
       await Clients.Client(state.HostConnectionId)
-        .SendAsync("MonsterDamaged", new { Id = id, Amount = amount, From = Context.ConnectionId });
+        .SendAsync("MonsterDamaged", new { Zone = zone, Id = id, Amount = amount, From = Context.ConnectionId });
     }
 
     /// <summary>Host only: loot the host has dropped on the floor.</summary>

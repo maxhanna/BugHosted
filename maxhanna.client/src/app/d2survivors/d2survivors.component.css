@@ -1513,8 +1513,7 @@
 }
 .d2s-touch-menu:hover,
 .d2s-touch-menu:focus-visible { color: #fff0c7; border-color: #d0ab69; outline: 1px solid #d0ab69; }
-/* TAB's automap: a full-screen canvas over the live game. It never takes a
-   click, and it paints only the map itself, so the field around it is untouched. */
+/* TAB's automap overlays the live game; door-marker hits are routed by arena input. */
 .d2s-minimap {
   position: absolute;
   inset: 0;
@@ -2927,38 +2926,6 @@
 }
 .d2s-resistance-line:nth-child(even) { border-left: 1px solid #3a2f1e; }
 .d2s-resistance-line:nth-child(n+3) { border-top: 1px solid #3a2f1e; }
-.d2s-character-stats .d2s-set-summary {
-  position: absolute;
-  z-index: 2;
-  top: 80%;
-  right: 7%;
-  bottom: 12%;
-  left: 7%;
-  margin: 0;
-  padding: 4px 7px;
-  overflow: auto;
-  border: 1px solid #4e412b;
-  background: rgba(8, 8, 8, 0.84);
-  box-shadow: inset 0 0 12px #000;
-  font: 400 clamp(8px, 1.6cqw, 11px) / 1.35 var(--d2s-ui-font);
-  scrollbar-width: thin;
-}
-.d2s-character-stats .d2s-set-summary h4 {
-  position: static;
-  width: auto;
-  height: auto;
-  margin: 0 0 2px;
-  overflow: visible;
-  clip-path: none;
-  color: #d7bd80;
-  font: 400 1.05em / 1.1 var(--d2s-ui-font);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.d2s-character-stats .d2s-set-summary-entry p {
-  margin: 0.1em 0;
-  line-height: 1.25;
-}
 .d2s-stat-tooltip {
   position: fixed;
   z-index: 125;
@@ -3467,36 +3434,6 @@
 .d2s-item-set-line.active span { color: #66b677; }
 .d2s-item-set-line.complete { color: #e8cf7e; }
 .d2s-item-set-line.complete span { color: #c7a94f; }
-.d2s-set-summary {
-  margin-top: 0.65rem;
-  padding: 0.5rem 0.55rem;
-  border: 1px solid #3f5c3c;
-  background: rgba(18, 35, 20, 0.6);
-  font-size: 0.72rem;
-}
-.d2s-set-summary h4 {
-  margin: 0 0 0.35rem;
-  color: #86d896;
-  font: 700 0.76rem/1 Georgia, serif;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-.d2s-set-summary-entry {
-  margin-top: 0.4rem;
-}
-.d2s-set-summary-entry p {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin: 0.1rem 0;
-  color: #8fe0a0;
-}
-.d2s-set-summary-entry p:first-child {
-  color: #e8cf7e;
-}
-.d2s-set-summary-entry p span {
-  color: #b7c4a7;
-}
 .d2s-inventory-status {
   width: min(1180px, 100%);
   min-height: 17px;
@@ -4482,6 +4419,19 @@
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* A worn set is listed with the sheet's own numbers: its name and how much of it
+   is worn in the sheet's gold, then each bonus it pays in the set's green. A
+   bonus is a sentence, so that line wraps instead of being cut short. */
+.d2s-advanced-stats-list li.d2s-advanced-stats-set { color: #e2c88f; }
+.d2s-advanced-stats-list li.d2s-advanced-stats-set-line {
+  color: #8fe0a0;
+  white-space: normal;
+}
+.d2s-advanced-stats-list li.d2s-advanced-stats-set-line span {
+  overflow: visible;
+  text-align: center;
+  white-space: normal;
 }
 
 /* The portal's hover label: the item tooltip's frame, sized to one name and hung

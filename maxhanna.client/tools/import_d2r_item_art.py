@@ -59,6 +59,32 @@ UNIQUE_ITEM_IDS_TO_SKIP = {
     "SuperKhalimFlail",
 }
 
+# Rows whose excel entry predates the patch the item shipped in.  Opalvein is a
+# Reign of the Warlock ring, and its row still carries the placeholder props the
+# expansion replaced (an attack skill read as a skill bonus, a magic-damage
+# random) instead of the Faster Cast Rate, the resistance range and the life and
+# mana after each kill it has now.  The last modifier is one of the two damage
+# picks, so the line carries the choice rather than a roll the excel cannot make.
+UNIQUE_ITEM_OVERRIDES: dict[str, dict] = {
+    "Opalvein": {
+        "requiredLevel": 58,
+        "stats": {
+            "fasterCastPercent": 10,
+            "allResistPercent": 8,
+            "lifeAfterEachKill": 3,
+            "manaAfterEachKill": 3,
+        },
+        "affixes": [
+            "2% Chance to Cast Level 15 Flame Wave on Attack",
+            "+10% Faster Cast Rate",
+            "All Resistances +8%",
+            "+3 to Life after Each Kill",
+            "+3 to Mana after Each Kill",
+            "+3-5% to Magic/Fire/Cold/Lightning/Poison Skill Damage or +20-40% Enhanced Damage",
+        ],
+    },
+}
+
 # Base names this game uses that have no row in the D2 excel tables but are
 # visually one of the classic base items, so they still get real cel art.
 ALIASES: dict[str, str] = {
@@ -687,14 +713,19 @@ def format_property(code: str, par: str, low: int, high: int, value: int) -> str
         return f"+{value} to {skill_tab_name(par)}".strip()
     if code == "charged":
         return f"Level {low or 1} {skill_name(par) or 'Skill'} ({high or 1} Charges)"
-    if code in ("hit-skill", "gethit-skill", "death-skill", "kill-skill", "levelup-skill"):
+    if code in ("hit-skill", "gethit-skill", "death-skill", "kill-skill", "levelup-skill", "att-skill"):
         trigger = {
             "hit-skill": "on Striking",
             "gethit-skill": "when Struck",
             "death-skill": "when You Die",
             "kill-skill": "when You Kill an Enemy",
             "levelup-skill": "when You Level Up",
+            "att-skill": "on Attack",
         }[code]
+        # att-skill fills min with the chance and max with the skill level, the
+        # way Opalvein reads 2% at level 15; the struck codes read the other way.
+        if code == "att-skill":
+            return f"{low or 1}% Chance to Cast Level {high or 1} {skill_name(par) or 'Skill'} {trigger}"
         return f"{high or 1}% Chance to Cast Level {low or 1} {skill_name(par) or 'Skill'} {trigger}"
     if code == "aura":
         return f"Level {value} {skill_name(par) or 'Skill'} Aura When Equipped"
@@ -941,6 +972,8 @@ def import_named_items(source: Path, palette: list[tuple[int, int, int]],
                 "affixes": lines,
                 "art": art,
             }
+            if rarity == "unique" and name in UNIQUE_ITEM_OVERRIDES:
+                item.update(UNIQUE_ITEM_OVERRIDES[name])
             if restricted:
                 item["restrictedClass"] = restricted
             if slot == "belt":
@@ -1075,6 +1108,7 @@ def write_generated_map(names: dict[str, str], ground_names: dict[str, str], gro
         "magicFindPercent", "goldFindPercent", "damageReductionFlat", "damageReductionPercent",
         "allResistPercent", "fireResistPercent", "coldResistPercent",
         "lightningResistPercent", "poisonResistPercent", "replenishLife", "thorns", "lightRadius",
+        "lifeAfterEachKill", "manaAfterEachKill",
         "extraExperiencePercent", "requiresStrength", "requiresDexterity",
     ):
         lines.append(f"  {key}?: number;")

@@ -102,6 +102,8 @@ export interface CoopCastShot {
 /** A monster the zone's host has placed; guests build the same one. */
 export interface CoopMonsterSpawn {
   id: number;
+  zone?: string;
+  spawnKey?: string;
   kind: 'normal' | 'champion' | 'boss';
   species: string;
   championType?: string | null;
@@ -121,6 +123,7 @@ export interface CoopMonsterSpawn {
  */
 export interface CoopMonsterPose {
   id: number;
+  zone?: string;
   x: number;
   y: number;
   hp: number;
@@ -146,7 +149,7 @@ export interface CoopZoneSnapshot {
   hostConnectionId: string;
   connectionId: string;
   players: CoopPlayerState[];
-  /** The zone's monsters, so a hero walking in draws them at once. */
+  /** Monsters in every populated area of the act, each tagged with its zone. */
   monsters?: CoopMonsterSpawn[];
   poses?: CoopMonsterPose[];
 }
@@ -159,8 +162,8 @@ export type CoopEvent =
   | { type: 'monstersSpawned'; monsters: CoopMonsterSpawn[] }
   | { type: 'monsterPoses'; poses: CoopMonsterPose[]; at: number }
   | { type: 'resyncRequested'; connectionId: string }
-  | { type: 'monstersRemoved'; ids: number[] }
-  | { type: 'monsterDamaged'; id: number; amount: number }
+  | { type: 'monstersRemoved'; zone: string; ids: number[] }
+  | { type: 'monsterDamaged'; zone: string; id: number; amount: number }
   | { type: 'lootAdded'; drops: CoopLootAdd[] }
   | { type: 'lootRemoved'; itemIds: string[] }
   | { type: 'lootTaken'; itemId: string }
@@ -175,8 +178,8 @@ export type CoopEvent =
 
 /**
  * The co-op session for Diablo II: Survivors. Every hero in the same zone joins
- * one hub group; the hub relays presence, the zone host's monster roster and
- * the loot lying on the floor. The hub also keeps the zone's monster roster and
+ * one hub group; the hub relays presence, each area's monster roster across the
+ * act, and the loot lying on the floor. The hub also keeps each zone's roster and
  * each monster's latest pose, so every guest stands them in the same place; the
  * host reports those poses and the hub hands them out. It has no
  * player-versus-player message: another hero can only ever be seen.
@@ -239,9 +242,10 @@ export class D2SurvivorsCoopService implements OnDestroy {
           this.events$.next({ type: 'monsterPoses', poses, at }));
         // A neighbour asked for the truth: tell the zone's host to dump its state now.
         hub.on('ResyncRequested', (connectionId: string) => this.events$.next({ type: 'resyncRequested', connectionId }));
-        hub.on('MonstersRemoved', (ids: number[]) => this.events$.next({ type: 'monstersRemoved', ids }));
-        hub.on('MonsterDamaged', (hit: { id: number; amount: number }) =>
-          this.events$.next({ type: 'monsterDamaged', id: hit.id, amount: hit.amount }));
+        hub.on('MonstersRemoved', (zone: string, ids: number[]) =>
+          this.events$.next({ type: 'monstersRemoved', zone, ids }));
+        hub.on('MonsterDamaged', (hit: { zone: string; id: number; amount: number }) =>
+          this.events$.next({ type: 'monsterDamaged', zone: hit.zone, id: hit.id, amount: hit.amount }));
         hub.on('LootAdded', (drops: CoopLootAdd[]) => this.events$.next({ type: 'lootAdded', drops }));
         hub.on('LootRemoved', (itemIds: string[]) => this.events$.next({ type: 'lootRemoved', itemIds }));
         hub.on('LootTakenByGuest', (taken: { itemId: string }) =>
@@ -292,8 +296,8 @@ export class D2SurvivorsCoopService implements OnDestroy {
       this.events$.next({ type: 'joined', player });
     }
     this.events$.next({ type: 'host', hostConnectionId: snapshot.hostConnectionId });
-    // The hub's roster is the zone's truth, so its monsters are drawn at once
-    // instead of waiting for the host's next report.
+    // The hub's act snapshot fills the current and neighbouring maps at once
+    // instead of waiting for each area's next report.
     if (snapshot.monsters?.length) this.events$.next({ type: 'monstersSpawned', monsters: snapshot.monsters });
     if (snapshot.poses?.length) this.events$.next({ type: 'monsterPoses', poses: snapshot.poses, at: 0 });
   }

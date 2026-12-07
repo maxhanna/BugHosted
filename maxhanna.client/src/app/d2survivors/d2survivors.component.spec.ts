@@ -79,6 +79,24 @@ function act1AreaIndex(component: any, name: string): number {
   return areaIndexFor(component, name);
 }
 
+function seedOpenCampaignMap(component: any, areaName: string): void {
+  const coop = component as any;
+  const entry = D2_WORLDS_BY_AREA[areaName];
+  const width = 5440;
+  const height = 2976;
+  coop.campaignWorlds.set(entry.slug, {
+    ground: {} as any,
+    collision: { width, height, blocked: new Uint8Array(width * height) },
+    layout: {
+      walkable: { x: width / 2, y: height / 2, halfWidth: width / 2, halfHeight: height / 2 },
+      spawn: { x: 120, y: 120 },
+      instances: [],
+      seals: [],
+    },
+  });
+  coop.campaignWorldOffsets.set(entry.slug, { x: 0, y: 0 });
+}
+
 /** Act I clock reading, in seconds, at which the named area becomes current. */
 function act1AreaStart(component: any, name: string): number {
   return (component as any).campaignAreaSeconds() * act1AreaIndex(component, name) + 1;
@@ -120,6 +138,51 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // clean hit: these tests describe what a blow does, not whether dice land.
     (component as any).accuracyRoll = () => 0;
     (component as any).blockRoll = () => 99;
+  });
+
+  it("shows another area's monsters while hosting the current area", () => {
+    const coop = component as any;
+    coop.coopIsHost = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    coop.coopZone = "A1:Cold Plains";
+    coop.currentChunkCoordX = 0;
+    coop.currentChunkCoordY = 0;
+    coop.currentChunkLocalX = coop.coopMapCentre().x;
+    coop.currentChunkLocalY = coop.coopMapCentre().y;
+    component.playerX = 0;
+    component.playerY = 0;
+
+    coop.coopApplyMonsterSpawns([{
+      id: 7, zone: "A1:Stony Field", spawnKey: "a1-stony-field:0",
+      kind: "normal", species: "fallen", championType: null, level: 1,
+      x: 100, y: 100, hp: 10, maxHp: 10, name: "Fallen", elite: false,
+    }]);
+    const monster = component.enemies.find((enemy) => enemy.coopZone === "A1:Stony Field");
+    expect(monster).toBeTruthy();
+
+    coop.coopApplyMonsterPoses([{
+      id: 7, zone: "A1:Stony Field", x: 130, y: 100, hp: 10, maxHp: 10,
+      animation: "move", facingX: 1, facingY: 0, attack: 0,
+    }]);
+    coop.updateGuestMonsters(16);
+    expect(monster!.x).toBeCloseTo(130, 0);
+  });
+
+  it("routes damage and removals to the monster's source area", () => {
+    const coop = component as any;
+    coop.coopIsHost = false;
+    coop.coopZone = "A1:Cold Plains";
+    const local = { ...coop.makeEnemy("normal", false, "fallen"), coopId: 7, coopZone: "A1:Cold Plains" };
+    const remote = { ...coop.makeEnemy("normal", false, "fallen"), coopId: 7, coopZone: "A1:Stony Field" };
+    component.enemies = [local, remote];
+    const reported = spyOn(coop.coopService, "damageMonster");
+
+    coop.damageCoopMonster(remote, 5);
+    coop.coopApplyMonsterRemovals("A1:Stony Field", [7]);
+
+    expect(reported).toHaveBeenCalledWith("A1:Stony Field", 7, 5);
+    expect(component.enemies).toEqual([local]);
   });
 
   afterEach(() => fixture.destroy());
@@ -1923,7 +1986,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // And the kill is paid out once, not on every frame the body waits.
     expect(corpse).toHaveBeenCalledTimes(1);
 
-    coop.coopApplyMonsterRemovals([7]);
+    coop.coopApplyMonsterRemovals("A1:Blood Moor", [7]);
     expect(component.enemies).not.toContain(monster);
   });
 
@@ -5612,6 +5675,55 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .toBe(2);
   });
 
+  it("keeps Lut Gholein's gate arch visible while clearing obstructions from its ramp", () => {
+    const coop = component as any;
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Lut Gholein");
+    component.arenaW = 800;
+    component.arenaH = 900;
+    coop.arenaRef = { nativeElement: { width: 800, height: 900 } };
+    coop.projectionDpr = 1;
+    const slug = "a2-lut-gholein";
+    const layout = {
+      atlasWidth: 512,
+      atlasHeight: 512,
+      backdropWidth: 800,
+      backdropHeight: 900,
+      instances: [
+        { x: 250, y: 400, w: 100, h: 100, sx: 0, sy: 0, order: 1 },
+        { x: 250, y: 580, w: 96, h: 128, sx: 0, sy: 0, order: 2 },
+      ],
+    };
+    coop.campaignWorlds.set(slug, {
+      walls: { complete: true, naturalWidth: 512, naturalHeight: 512 },
+      layout,
+    });
+    coop.campaignBridges.set(slug, {
+      start: { x: 0, y: 500 },
+      end: { x: 500, y: 500 },
+      direction: { x: 1, y: 0 },
+    });
+    coop.campaignSeamCorridors.set(slug, [{
+      pair: "a2-lut-gholein>a2-rocky-waste",
+      corridor: { ax: 0, ay: 500, bx: 500, by: 500, halfWidth: 240 },
+    }]);
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 800, height: 900, left: 0, top: 0,
+    });
+
+    const draws = coop.campaignWorldWallDraws(160) as Array<{ order?: number }>;
+
+    expect(draws.some((draw) => draw.order === 1))
+      .withContext("the bridge's gate arch remains visible")
+      .toBeTrue();
+    expect(draws.some((draw) => draw.order === 2))
+      .withContext("unrelated scenery across the ramp is cleared")
+      .toBeFalse();
+    coop.campaignWorlds.delete(slug);
+    coop.campaignBridges.delete(slug);
+    coop.campaignSeamCorridors.delete(slug);
+  });
+
   it("centres an area past a bridge on the middle of its rim edge", () => {
     const coop = component as any;
     const walkable = { x: 3880, y: 1896, halfWidth: 3880, halfHeight: 1960 };
@@ -6868,6 +6980,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const guardOnStand = stands.some((stand: any) =>
       Math.abs(stand.x - guardImage.x) < 1 && Math.abs(stand.y - guardImage.y) < 1);
     expect(guardOnStand).toBeTrue();
+
+    component.playerX = 3200;
+    component.playerY = 2800;
+    const sameStand = coop.areaGuardPoint();
+    const sameWorld = coop.arenaToWorldPoint(sameStand.x, sameStand.y);
+    const sameImage = coop.campaignWorldPointToImage(sameWorld.x, sameWorld.y);
+    expect(sameImage.x).toBeCloseTo(guardImage.x, 3);
+    expect(sameImage.y).toBeCloseTo(guardImage.y, 3);
   });
 
   it("posts the far map's warband on its own stands", () => {
@@ -7551,9 +7671,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).playerBlizzards[0].x).toBe(clicked.x);
     expect((component as any).playerBlizzards[0].y).toBe(clicked.y);
 
-    // Meteor flies at it.
+    // Meteor comes down from the sky onto it rather than flying out of her hand.
     component.activateOwnedSkill("Meteor", clicked);
-    expect(component.attackProjectiles[0].target).toBe(clicked);
+    const meteor = component.attackProjectiles[0];
+    expect(meteor.meteorFall).toBeTrue();
+    expect(meteor.target).toBeUndefined();
+    expect(meteor.targetX).toBe(clicked.x);
+    expect(meteor.targetY).toBe(clicked.y);
 
     // Lightning turns the hero and lays the rail through it.
     component.activateOwnedSkill("Lightning", clicked);
@@ -7580,6 +7704,48 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.activateOwnedSkill("Poison Explosion", clicked);
     expect((component as any).poisonClouds[0].x).toBe(clicked.x);
     expect((component as any).poisonClouds[0].y).toBe(clicked.y);
+  });
+
+  it("raises Fire Wall on the spot the cursor points at", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    (component as any).playerFacingX = 1;
+    (component as any).playerFacingY = 0;
+    (component as any).clickMoveTarget = null;
+    component.ownedSkills = ["Attack", "Fire Wall"];
+    component.skillLevels = { Attack: 1, "Fire Wall": 1 };
+    component.enemies = [];
+    component.attackProjectiles = [];
+    (component as any).clickMoveTarget = null;
+
+    // The clicked floor is where the barricade stands, not a fixed step ahead of
+    // the hero, and it stands across her aim rather than along it.
+    const ground = { x: 620, y: 380 };
+    component.activateOwnedSkill("Fire Wall", undefined, ground);
+    const wall = component.attackProjectiles[0] as any;
+    expect(wall.fireWall).toBeTrue();
+    expect(wall.x).toBe(ground.x);
+    expect(wall.y).toBe(ground.y);
+    expect(Math.hypot(wall.wallNormalX, wall.wallNormalY)).toBeCloseTo(1, 5);
+    expect(wall.wallNormalX).toBeCloseTo((ground.x - 250) / Math.hypot(ground.x - 250, ground.y - 250), 5);
+    expect(wall.wallNormalY).toBeCloseTo((ground.y - 250) / Math.hypot(ground.x - 250, ground.y - 250), 5);
+
+    // A monster clicked is the spot: the wall is raised under it.
+    component.attackProjectiles = [];
+    const monster = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 430, y: 300,
+      hp: 100, maxHp: 100, speed: 0, r: 12, dmg: 0,
+    } as any;
+    component.enemies = [monster];
+    component.activateOwnedSkill("Fire Wall", monster);
+    const pinned = component.attackProjectiles[0] as any;
+    expect(pinned.fireWall).toBeTrue();
+    expect(pinned.x).toBe(monster.x);
+    expect(pinned.y).toBe(monster.y);
   });
 
   it("places ground-targeted spells on the empty floor a right-click lands on", () => {
@@ -9642,6 +9808,52 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(context.quadraticCurveTo).toHaveBeenCalled();
     expect(context.fill).toHaveBeenCalled();
+    expect(coop.minimapDoorTargets.length).toBe(1);
+  });
+
+  it("lets a minimap door marker show its destination and walk the hero there", () => {
+    const coop = component as any;
+    const minimap = document.createElement("canvas");
+    minimap.width = 400;
+    minimap.height = 300;
+    spyOn(minimap, "getBoundingClientRect").and.returnValue({
+      left: 100, top: 50, width: 400, height: 300,
+    } as DOMRect);
+    const arena = document.createElement("canvas");
+    coop.minimapRef = { nativeElement: minimap };
+    coop.arenaRef = { nativeElement: arena };
+    coop.activeTab = "run";
+    coop.runActive = true;
+    coop.minimapOpen = true;
+    const door = {
+      x: 10,
+      y: 20,
+      area: "Underground Passage Level 1",
+      label: "The cliff cave entrance · Underground Passage Level 1",
+      native: true,
+      torch: true,
+    };
+    coop.minimapDoorTargets = [{ door, x: 50, y: 60, radius: 12 }];
+    const event = {
+      clientX: 150,
+      clientY: 110,
+      button: 0,
+      pointerType: "mouse",
+      target: arena,
+      preventDefault: jasmine.createSpy(),
+    } as unknown as PointerEvent;
+
+    const hoveredDoor = coop.minimapDoorAtClientPoint(event.clientX, event.clientY);
+    expect(hoveredDoor).toBe(door);
+    coop.updateHoveredMinimapDoorTooltip(event, hoveredDoor);
+    expect(coop.hoveredPortalTooltip.name).toBe(door.label);
+
+    spyOn(coop, "portalWithinReach").and.returnValue(false);
+    spyOn(coop, "startClickGroundMove");
+    spyOn(coop, "draw");
+    coop.onArenaPointerDown(event);
+
+    expect(coop.startClickGroundMove).toHaveBeenCalledWith(door.x, door.y);
   });
 
   it("shows the destination tooltip across the native door's click target", () => {
@@ -9666,6 +9878,37 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(coop.clickedCampaignDoor(event)?.area).toBe("Underground Passage Level 1");
     expect(coop.hoveredPortalTooltip.name).toBe("The cliff cave entrance · Underground Passage Level 1");
+  });
+
+  it("draws native cave doors and their torches above the area artwork", () => {
+    const coop = component as any;
+    const context = jasmine.createSpyObj("canvas context", ["drawImage"]);
+    const marker = document.createElement("img");
+    Object.defineProperties(marker, {
+      complete: { value: true },
+      naturalWidth: { value: 16 },
+      naturalHeight: { value: 16 },
+    });
+    spyOn(coop, "campaignRampTorch").and.returnValue(marker);
+    spyOn(coop, "projectArenaPoint").and.returnValues(
+      { x: 100, y: 100 },
+      { x: 58, y: 142 },
+      { x: 142, y: 58 },
+    );
+    spyOn(coop, "isArenaPointOnScreen").and.returnValue(true);
+    spyOn(coop, "drawCampaignDoor");
+
+    coop.drawCampaignNativeDoorOverlays(context, [{
+      x: 10,
+      y: 20,
+      area: "Underground Passage Level 1",
+      label: "The cliff cave entrance · Underground Passage Level 1",
+      native: true,
+      torch: true,
+    }]);
+
+    expect(context.drawImage).toHaveBeenCalledTimes(2);
+    expect(coop.drawCampaignDoor).toHaveBeenCalledWith(context, 10, 20, 2.2);
   });
 
   it("leaves a hero's overflow in the shared chest, not only in the shop", () => {
@@ -12002,11 +12245,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAct = 1;
     // Garrisons belong to the field; the town keeps none.
     component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    seedOpenCampaignMap(component, "Blood Moor");
     component.actTime = 0;
     component.actBossSpawned = false;
     component.miniBossSpawned = true;
     component.enemies = [];
     const population = (component as any).areaMonsterPopulation();
+    expect((component as any).campaignGuardPostsFor(D2_WORLDS_BY_AREA["Blood Moor"]).length)
+      .withContext("prebaked posts fit the map's garrison").toBeGreaterThanOrEqual(population);
     // A field map opens with a warband, not a handful of stragglers.
     expect(population).toBeGreaterThanOrEqual(30);
 
@@ -12139,11 +12385,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         + Math.abs(image.y - walk.y) / walk.halfHeight <= 1;
     }).length;
 
-    // The ground behind the hero is not posted any more: walking on into Cold
-    // Plains leaves the moor exactly as he left it, instead of filling it with
-    // a fresh warband the moment his back is turned.
+    // Both sides of the seam are preloaded from their own fixed stands.
     component.spawnEnemies(0);
-    expect(guardsOnMoor()).withContext("nothing is posted what he walked from").toBe(0);
+    const postedOnMoor = guardsOnMoor();
+    expect(postedOnMoor).withContext("the adjacent map has its fixed warband").toBeGreaterThan(0);
 
     // Back and forth again and again: crossing a seam never plants a warband on
     // the ground behind, so nothing piles up there however often he crosses.
@@ -12153,13 +12398,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
       component.spawnEnemies(0);
     }
-    expect(component.enemies.some((enemy) => enemy.seamArea === "a1-blood-moor" && enemy.hp > 0))
-      .withContext("no warband is posted across the seam")
-      .toBeFalse();
-    expect(guardsOnMoor()).withContext("the field he left stays as it was").toBe(0);
+    expect(component.enemies.filter((enemy) =>
+      enemy.campaignAreaSlug === "a1-blood-moor" && enemy.hp > 0).length)
+      .withContext("crossing does not duplicate the adjacent warband")
+      .toBe(postedOnMoor);
+    expect(guardsOnMoor()).withContext("the map keeps its same roster").toBe(postedOnMoor);
   });
 
-  it("despawns distant monsters but keeps bosses and summons", () => {
+  it("keeps the whole current-map garrison and unloads monsters from distant maps", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
@@ -12178,6 +12424,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const farPosted = coop.makeEnemy("normal", false, "fallen");
     farPosted.x = 800;
     farPosted.y = 800;
+    farPosted.campaignAreaSlug = "a1-dark-wood";
     const boss = coop.makeEnemy("boss", true, "andariel");
     boss.x = 800;
     boss.y = 800;
@@ -12192,7 +12439,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.despawnDistantEnemies();
 
     expect(component.enemies).toContain(near);
-    expect(component.enemies).not.toContain(farAwake);
+    expect(component.enemies).toContain(farAwake);
     expect(component.enemies).not.toContain(farPosted);
     expect(component.enemies).toContain(boss);
     expect(component.enemies).toContain(summon);
@@ -12674,7 +12921,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(component.enemies).not.toContain(far);
       expect(removed).toHaveBeenCalledWith("A2:Sewers", [evictedId]);
       coop.coopIsHost = false;
-      coop.coopApplyMonsterRemovals([evictedId!]);
+      coop.coopApplyMonsterRemovals("A2:Sewers", [evictedId!]);
       expect(component.enemies.some((enemy: any) => enemy.coopId === evictedId)).toBeFalse();
       expect(radamentIn()).toBeDefined();
     });
@@ -15362,7 +15609,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       hp: 80, maxHp: 100, speed: 0, r: 14, dmg: 0, coopId: 42,
     } as any;
     component.enemies = [monster];
-    coop.coopMonsterMirror.set(42, {
+    monster.coopZone = "A1:Blood Moor";
+    coop.coopZone = "A1:Blood Moor";
+    coop.coopMonsterMirror.set("A1:Blood Moor:42", {
       fromX: 350, fromY: 340, toX: 360, toY: 340, vx: 0, vy: 0,
       interval: 100, sampledAt: performance.now(),
       hp: 70, maxHp: 100, animation: "walk", facingX: 1, facingY: 0, attack: 0,
@@ -16751,6 +17000,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(ITEM_DROP_SOUNDS["key"]).toBe("assets/d2survivors/audio/items/key.ogg");
     expect(ITEM_DROP_SOUNDS["key"]).not.toBe(ITEM_DROP_SOUNDS["charm"]);
     expect(coop.itemDropSoundKey(coop.createUtilityItem("key"))).withContext("a key is not a charm").toBe("key");
+    // A scroll of Identify is paper, not a charm: it lands with the scroll's own
+    // take, and so does a loose Scroll of Town Portal or the tome that holds them.
+    expect(ITEM_DROP_SOUNDS["scroll"]).toBe("assets/d2survivors/audio/items/scroll.ogg");
+    expect(ITEM_DROP_SOUNDS["scroll"]).not.toBe(ITEM_DROP_SOUNDS["charm"]);
+    expect(coop.itemDropSoundKey(coop.createUtilityItem("identify"))).withContext("a scroll is not a charm").toBe("scroll");
+    expect(coop.itemDropSoundKey({ id: "s", name: "Scroll of Town Portal", rarity: "normal", slot: "tome", desc: "" } as any))
+      .toBe("scroll");
+    expect(coop.itemDropSoundKey({ id: "t", name: "Tome of Identify", rarity: "normal", slot: "tome", equipmentType: "tome", desc: "" } as any))
+      .toBe("scroll");
   });
 
   it("thuds when a potion touches the floor, not while it is in the air", () => {
@@ -18251,6 +18509,48 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.shopMessage).toContain("sold to Gheed");
   });
 
+  it("offers a phone a sell button on the pack items its tooltip shows", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.sanctuaryGold = 0;
+    component.playerGold = 0;
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    spyOn(component as any, "persistRunProgress");
+    const packItem = { id: "phone-sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal", slot: "weapon", desc: "A blade." } as any;
+    component.inventory[0] = packItem;
+    (component as any).rebuildInventoryGrid();
+    // A tapped find is a hover, not a picked-up selection.
+    (component as any).hoveredItem = packItem;
+    component.selectedItem = null;
+
+    // A mouse is not a phone, and the desktop button still owns its own case.
+    expect((component as any).showsMobileSellButton).withContext("a mouse never sees it").toBeFalse();
+    spyOn(component as any, "coarsePointerDevice").and.returnValue(true);
+    expect((component as any).showsMobileSellButton).toBeTrue();
+
+    const value = component.getItemSellValue(packItem);
+    expect(value).toBeGreaterThan(0);
+    component.sellPreviewItem();
+    expect(component.inventory[0]).toBeNull();
+    expect(component.playerGold).toBe(value);
+
+    // Worn gear is not pack stock: its tooltip never offers to sell it.
+    const wornHelm = {
+      id: "phone-worn-helm", name: "Worn Helm", baseName: "Cap", rarity: "normal",
+      slot: "armor", equipmentType: "helmet", desc: "A cap.",
+    } as any;
+    component.equipment.helmet = wornHelm;
+    (component as any).hoveredItem = wornHelm;
+    expect((component as any).showsMobileSellButton).withContext("worn gear is not for sale").toBeFalse();
+
+    // A picked-up pack item keeps the desktop button alone, never two of them.
+    component.inventory[1] = { ...packItem, id: "phone-picked" };
+    (component as any).hoveredItem = component.inventory[1];
+    component.selectedItem = component.inventory[1];
+    expect((component as any).showsMobileSellButton).toBeFalse();
+  });
+
   it("pays a tenth, and none of the unread affixes, for an unidentified find", () => {
     const unique = {
       id: "unid-unique", name: "Grim Wand of the Magus", baseName: "Grim Wand",
@@ -19193,6 +19493,56 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).currentChunkLocalY = 240;
     expect((component as any).campaignWorldRoofedHut(layout, geometry)).toBeNull();
     expect((component as any).campaignWorldWallDraws(160).length).toBe(4);
+  });
+
+  it("lifts Lut Gholein's bar and temple roofs when the hero enters", () => {
+    const coop = component as any;
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Lut Gholein");
+    component.arenaW = 800;
+    component.arenaH = 600;
+    coop.arenaRef = {
+      nativeElement: { width: 800, height: 600, clientWidth: 800, clientHeight: 600 },
+    };
+    coop.projectionDpr = 1;
+    const projectedPoint = { x: 400, y: 300 };
+    const geometry = {
+      scale: 1, width: 9120, height: 4816, left: -2800, top: -1556,
+    };
+    spyOn(coop, "projectArenaPoint").and.returnValue(projectedPoint);
+    spyOn(coop, "campaignWorldGeometry").and.returnValue(geometry);
+    const layout = {
+      atlasWidth: 64,
+      atlasHeight: 64,
+      backdropWidth: 9120,
+      backdropHeight: 4816,
+      tileWidth: 160,
+      tileHeight: 80,
+      cellOrigin: { x: 4560, y: 296 },
+      huts: [
+        { hut: 1, column0: 8, column1: 15, row0: 25, row1: 31 },
+        { hut: 5, column0: 23, column1: 31, row0: 4, row1: 10 },
+      ],
+      instances: [
+        { x: 3150, y: 1800, w: 100, h: 100, sx: 0, sy: 0, order: 0, roof: 1, hut: 1 },
+        { x: 6110, y: 1600, w: 100, h: 100, sx: 0, sy: 0, order: 1, roof: 1, hut: 5 },
+      ],
+    };
+    coop.campaignWorlds.set("a2-lut-gholein", {
+      walls: { complete: true, naturalWidth: 64 },
+      layout,
+    });
+
+    expect(coop.campaignWorldRoofedHut(layout, geometry)).toBe(1);
+    expect((coop.campaignWorldWallDraws(160) as Array<{ hut?: number }>)
+      .some((draw) => draw.hut === 1)).toBeFalse();
+
+    geometry.left = -5760;
+    geometry.top = -1356;
+    expect(coop.campaignWorldRoofedHut(layout, geometry)).toBe(5);
+    expect((coop.campaignWorldWallDraws(160) as Array<{ hut?: number }>)
+      .some((draw) => draw.hut === 5)).toBeFalse();
+    coop.campaignWorlds.delete("a2-lut-gholein");
   });
 
   it("blocks the Worldstone courtyard walls but leaves the Frigid Highlands spawn open", () => {
@@ -40797,6 +41147,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("posts the area's monsters across the whole map instead of around the hero", () => {
     component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    seedOpenCampaignMap(component, "Cold Plains");
     component.arenaW = 1600;
     component.arenaH = 1200;
     component.playerX = 800;
@@ -40805,11 +41156,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).populateAreaGarrison();
 
     const guards = component.enemies.filter((enemy) => !enemy.summonType && enemy.hp > 0);
-    const sight: number = (component as any).monsterSightRadius();
     expect(guards.length).toBeGreaterThan(20);
     for (const guard of guards) {
-      // Nothing is posted already in sight of the landing spot.
-      expect(Math.hypot(guard.x - 800, guard.y - 600)).toBeGreaterThanOrEqual(sight + 24);
+      expect(guard.campaignAreaSlug).toBe(D2_WORLDS_BY_AREA["Cold Plains"].slug);
+      expect(guard.campaignSpawnKey).toBeDefined();
     }
     const xs = guards.map((guard) => guard.x);
     const ys = guards.map((guard) => guard.y);

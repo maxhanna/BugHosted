@@ -44,6 +44,8 @@ export interface D2GeneratedItemStats {
   replenishLife?: number;
   thorns?: number;
   lightRadius?: number;
+  lifeAfterEachKill?: number;
+  manaAfterEachKill?: number;
   extraExperiencePercent?: number;
   requiresStrength?: number;
   requiresDexterity?: number;
@@ -8831,18 +8833,20 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "width": 1,
   "height": 1,
   "desc": "A unique Ring from Diablo II.",
-  "requiredLevel": 50,
+  "requiredLevel": 58,
   "stats": {
     "fasterCastPercent": 10,
-    "allResistPercent": 8
+    "allResistPercent": 8,
+    "lifeAfterEachKill": 3,
+    "manaAfterEachKill": 3
   },
   "affixes": [
-    "+15 Att Skill (Flame Wave)",
-    "+1 Magdam Rand",
+    "2% Chance to Cast Level 15 Flame Wave on Attack",
     "+10% Faster Cast Rate",
     "All Resistances +8%",
     "+3 to Life after Each Kill",
-    "+3 to Mana after Each Kill"
+    "+3 to Mana after Each Kill",
+    "+3-5% to Magic/Fire/Cold/Lightning/Poison Skill Damage or +20-40% Enhanced Damage"
   ],
   "art": "assets/d2survivors/items/d2/invrin.png"
 },

@@ -196,6 +196,13 @@ class WorldSpec:
     #: Chunk layout; the chunk count must equal ``columns * rows``.
     columns: int
     rows: int
+    #: Ways down into the water that the sea wall would otherwise seal, as pixel
+    #: lines kept open on the exported map: (ramp start, landing) per ramp.
+    open_ramps: tuple[tuple[tuple[int, int], tuple[int, int]], ...] = ()
+    #: Stamp whole cells that hold open water instead of the flat colour alone.
+    #: A town's quay paints its reflection into the cells below the stone lip,
+    #: so the colour stops short of the edge the hero should be stopped at.
+    water_cells: bool = False
     #: Flat art colour of open water: impassable except where a bridge is painted
     #: over it.
     water: tuple[int, int, int] | None = None
@@ -630,7 +637,11 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
     # quay, not the sea, while the stone quay, its sewer ramp and the landing at
     # the bottom of the ramp stay open.
     WorldSpec("Lut Gholein", "a2-lut-gholein", 2,
-              ("global/tiles/act2/town/lutn.ds1",), 1, 1, water=(52, 61, 40)),
+              ("global/tiles/act2/town/lutn.ds1",), 1, 1, water=(52, 61, 40),
+              water_cells=True,
+              # The sewer steps: the quay's ramp down to the landing the town
+              # paints its sewer door on, kept open through the sea wall.
+              open_ramps=(((5455, 3230), (5165, 3455)),)),
     WorldSpec("Sewers", "a2-sewers", 2,
               ds1("act2/sewer", "sewnsew", "sewsew", "sewsw",
                   "sewnse", "sewnsewtheme", "sewnsw",
@@ -1930,6 +1941,14 @@ WATER_COLOUR_TOLERANCE = 6
 # The dithered ice around deep water throws stray pixels of the water colour;
 # a pool has to be at least this many pixels wide to count as water.
 WATER_SPECKLE_RADIUS = 3
+# A ramp a sea wall would otherwise seal: the treads stay open along a line this
+# wide, and the landing at the foot of the ramp opens out to this radius.
+OPEN_RAMP_WIDTH = 74
+OPEN_RAMP_LANDING = 50
+# How much of a cell's diamond open water has to cover before the whole cell is sea.
+# A quay's reflection band is a tenth of its cell, and a stray shimmer pixel is
+# none of one, so this sits between the two.
+WATER_CELL_SHARE = 0.02
 # Alpha a wall sprite needs before its pixels count as something in the way.
 WALL_ART_ALPHA = 96
 # The hero's body stops this far short of the art, so it never clips into it.
@@ -1992,6 +2011,57 @@ def water_collision(ground: Image.Image, colour: tuple[int, int, int]) -> Image.
     # the walkable shore.
     speck = 2 * WATER_SPECKLE_RADIUS + 1
     return near.filter(ImageFilter.MinFilter(speck)).filter(ImageFilter.MaxFilter(speck))
+
+
+def water_cell_collision(scene: tristram.Scene, ground: Image.Image,
+                         colour: tuple[int, int, int]) -> Image.Image:
+    """Whole cells that hold open water, stamped as their own diamonds.
+
+    A harbour is drawn as one flat sheet, but the drop in front of a quay is
+    painted into the water cells as well: the wall's stone face and its
+    reflection, neither of them the water colour.  A mask of the flat colour
+    therefore stops short of the stone lip and leaves the hero walking out onto
+    the water's own reflection.  A cell that holds any water is a sea cell, and
+    the cell in front of a quay - the face and reflection - belongs to the drop
+    too, so the invisible wall stands where the stone pavement ends.
+    """
+    left, top, width, height = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    near = water_collision(ground, colour)
+    diamond = cell_diamond()
+    sea: set[tuple[int, int]] = set()
+    for row in range(scene.height):
+        for column in range(scene.width):
+            tile_x = origin_x + (column - row) * TILE_WIDTH // 2 - left
+            tile_y = origin_y + (column + row) * TILE_HEIGHT // 2 - top
+            cell = (max(0, tile_x), max(0, tile_y),
+                    min(width, tile_x + TILE_WIDTH), min(height, tile_y + TILE_HEIGHT))
+            if cell[2] <= cell[0] or cell[3] <= cell[1]:
+                continue
+            share = ImageChops.multiply(
+                near.crop(cell),
+                diamond.crop((cell[0] - tile_x, cell[1] - tile_y,
+                              cell[2] - tile_x, cell[3] - tile_y)),
+            )
+            covered = share.histogram()[255]
+            if not covered or covered / (TILE_WIDTH * TILE_HEIGHT / 2) < WATER_CELL_SHARE:
+                continue
+            sea.add((column, row))
+    quay = set(sea)
+    for column, row in sea:
+        for neighbour in ((column - 1, row), (column + 1, row),
+                          (column, row - 1), (column, row + 1)):
+            quay.add(neighbour)
+    mask = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(mask)
+    for column, row in quay:
+        if not (0 <= column < scene.width and 0 <= row < scene.height):
+            continue
+        draw_diamond(draw,
+                     origin_x + (column - row) * TILE_WIDTH // 2 - left,
+                     origin_y + (column + row) * TILE_HEIGHT // 2 - top)
+    return mask
 
 
 def floor_void_mask(scene: tristram.Scene) -> Image.Image:
@@ -2489,6 +2559,9 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         collision = ImageChops.lighter(collision, water)
     elif spec.water is not None:
         collision = ImageChops.lighter(collision, water_collision(ground, spec.water))
+        if spec.water_cells:
+            collision = ImageChops.lighter(
+                collision, water_cell_collision(scene, ground, spec.water))
     elif spec.backdrop is not None:
         # The backdrop is the open sea a town is built over: every pixel of it is
         # impassable, while the quays, planks and bridges painted on top stay open.
@@ -2496,6 +2569,15 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         # after the palette and gamma pass rather than guessing at it.
         sea = ground.convert("RGB").getpixel((2, 2))
         collision = ImageChops.lighter(collision, water_collision(ground, sea))
+    if spec.open_ramps:
+        # A town's ramp runs down the face the sea wall stands on, so the wall
+        # has to open for it: the treads are walked, and the landing at their
+        # foot is where the town paints the door the ramp goes to.
+        ramps = ImageDraw.Draw(collision)
+        for start, landing in spec.open_ramps:
+            ramps.line([start, landing], fill=0, width=OPEN_RAMP_WIDTH)
+            ramps.ellipse((landing[0] - OPEN_RAMP_LANDING, landing[1] - OPEN_RAMP_LANDING,
+                           landing[0] + OPEN_RAMP_LANDING, landing[1] + OPEN_RAMP_LANDING), fill=0)
     if walk_route is not None:
         collision.paste(0, mask=walk_route)
     # The only invisible wall in the game: the gaps at the area's rim that would

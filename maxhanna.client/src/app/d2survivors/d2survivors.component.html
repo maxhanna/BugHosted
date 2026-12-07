@@ -1290,13 +1290,6 @@
               <div class="d2s-resistance-line"><span>Poison Resistance</span><b>{{ sheetPoisonResistance }}%</b></div>
             </div>
           </div>
-          <div class="d2s-set-summary" *ngIf="sheetSetSummaries.length">
-            <h4>Set Bonuses</h4>
-            <div class="d2s-set-summary-entry" *ngFor="let setSummary of sheetSetSummaries">
-              <p><strong>{{ setSummary.name }}</strong><span>{{ setSummary.count }} / {{ setSummary.total }}</span></p>
-              <p *ngFor="let line of setSummary.lines">{{ line }}</p>
-            </div>
-          </div>
           <p class="d2s-attribute-bar" *ngIf="attributePointsRemaining > 0">
             {{ attributePointsRemaining }} {{ attributePointsRemaining === 1 ? 'ATTRIBUTE POINT' : 'ATTRIBUTE POINTS' }}
             TO SPEND
@@ -1311,6 +1304,16 @@
             <li *ngFor="let row of advancedStatRows; trackBy: trackByAdvancedStat">
               <span>{{ row.label }}</span><b>{{ row.value }}</b>
             </li>
+            <!-- A worn set pays its bonuses into the sheet like any other number,
+                 so it is listed here rather than crowding the character panel. -->
+            <ng-container *ngFor="let setSummary of sheetSetSummaries">
+              <li class="d2s-advanced-stats-set">
+                <span>{{ setSummary.name }}</span><b>{{ setSummary.count }} / {{ setSummary.total }}</b>
+              </li>
+              <li class="d2s-advanced-stats-set-line" *ngFor="let line of setSummary.lines">
+                <span>{{ line }}</span>
+              </li>
+            </ng-container>
           </ul>
         </section>
         <div class="d2s-inventory-right">
@@ -1493,6 +1496,9 @@
           <button type="button" class="d2s-equip-belt"
             *ngIf="selectedItem === previewItem && !isHoradricCube(previewItem)"
             (click)="sellSelectedItem()">Sell for {{ getItemSellValue(previewItem) }} gold</button>
+          <button type="button" class="d2s-equip-belt"
+            *ngIf="showsMobileSellButton && !isHoradricCube(previewItem)"
+            (click)="sellPreviewItem()">Sell for {{ getItemSellValue(previewItem) }} gold</button>
           <button type="button" class="d2s-equip-belt" *ngIf="selectedItem === previewItem && selectedEquipmentSlot"
             (click)="unequipItem(selectedEquipmentSlot)">Unequip</button>
           <div class="d2s-item-window-stats">

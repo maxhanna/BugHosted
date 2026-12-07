@@ -1405,6 +1405,8 @@ const FIRE_WALL_COLOR = "#ff8a32";
 // used to bend it with a sine wobble and four staggered phases, which read as a
 // generated band; now every column plays its own cel of the real strip.
 const FIRE_WALL_MISSILE_ID = "d2-groundfirebig";
+/** How far ahead of the sorceress a Fire Wall stands when no spot was aimed at. */
+const FIRE_WALL_DEFAULT_DISTANCE = 78;
 const ARCTIC_BLAST_RANGE = 210;
 const ARCTIC_BLAST_HALF_ANGLE = Math.PI / 8;
 const ARCTIC_BLAST_COLOR = "#8bdcff";
@@ -5107,6 +5109,12 @@ minimapOpen = false;
 /** Tab put the Display minimap option's map away for now. */
 private minimapOptionDismissed = false;
 private minimapFog = new Map<string, Set<number>>();
+private minimapDoorTargets: Array<{
+  door: CampaignDoorHit;
+  x: number;
+  y: number;
+  radius: number;
+}> = [];
   private minimapRevealAt: { key: string; x: number; y: number } | null = null;
   private minimapLayer: {
     key: string;
@@ -6593,6 +6601,38 @@ private settleWaypointApproach(): void {
         };
         if (this.townStandClear(near, context)) return near;
       }
+    }
+    return null;
+  }
+  /** The next unoccupied, map-owned stand, independent of the hero's position. */
+  private campaignFixedGuardSpawn(
+    entry: D2WorldEntry,
+  ): { x: number; y: number; areaSlug: string; spawnKey: string } | null {
+    const posts = this.campaignGuardPostsFor(entry);
+    const offset = this.campaignWorldOffset(entry.slug) ?? { x: 0, y: 0 };
+    for (let index = 0; index < posts.length; index += 1) {
+      const post = posts[index];
+      const world = this.campaignImagePointToWorldFor(entry, post.x, post.y);
+      if (!world || this.nearCampaignSeamEntry(entry, world.x, world.y)) continue;
+      const image = this.campaignWorldPointToImageFor(entry, world.x - offset.x, world.y - offset.y);
+      if (!image || this.campaignImageInSeamCorridor(entry.slug, image.x, image.y)) continue;
+      let occupied = false;
+      for (const enemy of this.enemies) {
+        if (enemy.summonType || enemy.eggProxy || enemy.hp <= 0) continue;
+        const at = this.arenaToWorldPoint(enemy.x, enemy.y);
+        if (Math.hypot(at.x - world.x, at.y - world.y) < CAMPAIGN_GUARD_POST_OCCUPANCY) {
+          occupied = true;
+          break;
+        }
+      }
+      if (occupied) continue;
+      const arena = this.worldToArenaPoint(world.x, world.y);
+      return {
+        x: arena.x,
+        y: arena.y,
+        areaSlug: entry.slug,
+        spawnKey: `${entry.slug}:${index}`,
+      };
     }
     return null;
   }
@@ -9691,6 +9731,7 @@ private minimapRevealedCell(
     return cells.has(row * MINIMAP_FOG_COLUMNS + column);
   }
   private drawMinimap(): void {
+    this.minimapDoorTargets = [];
     if (!this.minimapVisible) return;
     const canvas = this.minimapRef?.nativeElement;
     if (!canvas) return;
@@ -9783,6 +9824,12 @@ private minimapRevealedCell(
       const image = this.campaignWorldPointToImage(door.x, door.y);
       if (!image) continue;
       const point = toOverlay(image);
+      this.minimapDoorTargets.push({
+        door,
+        x: point.x,
+        y: point.y,
+        radius: Math.max(10, 12 * density),
+      });
       const halfWidth = Math.max(3, 3.6 * density);
       const halfHeight = Math.max(4, 4.8 * density);
       // The map's own stairs are amber, a doorway posted or born on the rim is
@@ -9814,6 +9861,23 @@ private minimapRevealedCell(
       ctx.fill();
       ctx.restore();
     }
+  }
+  private minimapDoorAtClientPoint(clientX: number, clientY: number): CampaignDoorHit | null {
+    const canvas = this.minimapRef?.nativeElement;
+    const rect = canvas?.getBoundingClientRect?.();
+    if (!this.minimapVisible || !canvas || !rect || rect.width <= 0 || rect.height <= 0) return null;
+    const x = (clientX - rect.left) * canvas.width / rect.width;
+    const y = (clientY - rect.top) * canvas.height / rect.height;
+    return this.minimapDoorTargets.find((target) =>
+      Math.hypot(x - target.x, y - target.y) <= target.radius,
+    )?.door ?? null;
+  }
+  private updateHoveredMinimapDoorTooltip(event: PointerEvent, door: CampaignDoorHit): void {
+    this.hoveredPortalTooltip = {
+      name: door.label,
+      x: Math.max(8, Math.min(event.clientX + 12, window.innerWidth - 8)),
+      y: Math.max(8, Math.min(event.clientY + 12, window.innerHeight - 30)),
+    };
   }
 
   /**
@@ -10570,7 +10634,10 @@ private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: strin
         if (gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
         // A laid seam's ramp stays visibly clear too: no trunk or rock stands
         // on the run the hero walks, on either map of the join.
-        if (this.campaignWallOverlapsSeamRamp(slug, instance)) continue;
+        // The gate arch and its parapets are part of the bridge, not scenery
+        // standing across the ramp.
+        if (!this.campaignWallOnBridge(slug, instance)
+          && this.campaignWallOverlapsSeamRamp(slug, instance)) continue;
         const dx = left + instance.x * scale;
         const dy = top + instance.y * scale;
         const dw = instance.w * scale;
@@ -14857,7 +14924,7 @@ private remoteSummons = new Map<string, Enemy>();
     animation: string; facingX: number; facingY: number; attack: number; at: number;
   }>();
 private coopSentShots = new Set<AttackProjectile>();
-private coopMonsterMirror = new Map<number, {
+private coopMonsterMirror = new Map<string, {
     fromX: number; fromY: number; toX: number; toY: number;
     vx: number; vy: number; interval: number; sampledAt: number;
     hp: number; maxHp: number;
@@ -16175,6 +16242,17 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       this.basicAttackPickerOpen = false;
       this.basicAttackPickerHoveredSkill = null;
     }
+    if (this.activeTab === "run" && this.runActive && event.button === 0 && !this.menuOwnsScreen
+      && !(this.actTransitionReady && !this.actPortalOpen) && !this.campaignVictory) {
+      const minimapDoor = this.minimapDoorAtClientPoint(event.clientX, event.clientY);
+      if (minimapDoor) {
+        if (this.portalWithinReach(minimapDoor.x, minimapDoor.y)) this.enterCampaignDoor(minimapDoor);
+        else this.startClickGroundMove(minimapDoor.x, minimapDoor.y);
+        this.draw();
+        event.preventDefault();
+        return;
+      }
+    }
     if (this.heldBeltPotionSlot !== null && event.button === 0 && event.target === this.arenaRef?.nativeElement) {
       this.throwHeldBeltPotionAt(event);
       event.preventDefault();
@@ -16491,6 +16569,17 @@ onArenaContextMenu(event: MouseEvent): void {
       this.updateJoystickDirection(event);
       event.preventDefault();
       return;
+    }
+    if (event.pointerType === "mouse" && this.activeTab === "run" && this.runActive) {
+      const minimapDoor = this.minimapDoorAtClientPoint(event.clientX, event.clientY);
+      if (minimapDoor) {
+        this.hoveredEnemy = null;
+        this.hoveredSummon = null;
+        this.hoveredCorpse = null;
+        this.hoveredGroundPickup = null;
+        this.updateHoveredMinimapDoorTooltip(event, minimapDoor);
+        return;
+      }
     }
     if (event.pointerType === "mouse" && this.activeTab === "run" && this.runActive) {
       this.updateHoveredEnemy(event);
@@ -17141,6 +17230,30 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     const item = this.itemPreviewItem;
     return !!item && item.identified === false && itemNeedsIdentification(item)
       && this.mobileIdentifyScrollSource() !== null;
+  }
+  /**
+   * A phone cannot ctrl-click a pack item, and a tapped find is a hover rather
+   * than a picked-up selection, so the desktop's selected-item sell button never
+   * comes up for it. The window carries a sell button of its own instead - for
+   * what lies in the pack, never for the gear the hero is wearing.
+   */
+  get showsMobileSellButton(): boolean {
+    if (!this.coarsePointerDevice()) return false;
+    const item = this.itemPreviewItem;
+    // A picked-up pack item already wears the desktop's own sell button.
+    if (!item || item === this.selectedItem) return false;
+    return this.packSlotOf(item) >= 0;
+  }
+  /** The pack cell an item lies in, or -1 when it is worn rather than carried. */
+  private packSlotOf(item: D2InventoryItem): number {
+    return this.inventory.findIndex((carried) => !!carried && carried.id === item.id);
+  }
+  /** The phone's button: it sells the pack item the window shows. */
+  sellPreviewItem(): void {
+    const item = this.itemPreviewItem;
+    if (!item) return;
+    const slot = this.packSlotOf(item);
+    if (slot >= 0) this.sellInventoryItem(slot);
   }
   /** The phone's button: it spends a spare scroll, else a tome reading, on the item the window shows. */
   identifyPreviewItem(): void {
@@ -23610,7 +23723,9 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       return true;
     }
     if (skill === "Fire Wall" && this.selectedClass === "sorceress") {
-      this.plantFireWall();
+      // The wall is raised where the cursor points, not a fixed step ahead of
+      // the hero: the aim is the clicked floor, or the monster clicked on it.
+      this.plantFireWall(groundPoint, preferred);
       this.triggerAttackAnimation("sorceressCast");
       return true;
     }
@@ -23798,6 +23913,14 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     const distance = Math.hypot(nearest.x - this.playerX, nearest.y - this.playerY);
     this.playerFacingX = (nearest.x - this.playerX) / Math.max(1, distance);
     this.playerFacingY = (nearest.y - this.playerY) / Math.max(1, distance);
+    if (skill === "Meteor" && this.selectedClass === "sorceress") {
+      // Meteor is a call from the sky, not a thrown fireball: clicking a monster
+      // brings the rock down onto the ring under its feet, exactly as clicking
+      // the floor does.
+      this.castGroundPlacedSkill(skill, nearest.x, nearest.y);
+      this.triggerAttackAnimation(castAnimation);
+      return true;
+    }
     if (skill === "Fissure" && this.selectedClass === "druid") {
       this.castFissure(nearest);
       this.triggerAttackAnimation(castAnimation);
@@ -28948,21 +29071,21 @@ private castBonePrison(): void {
     target.bonePrisonRemaining = BONE_WALL_SECONDS;
     this.draw();
   }
-  private plantFireWall(): void {
+  private plantFireWall(groundPoint?: { x: number; y: number }, preferred?: Enemy): void {
     const rank = Math.max(1, this.skillLevels["Fire Wall"] ?? 1);
     const rankSteps = Math.max(0, rank - 1);
-    const target = this.enemies
-      .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
-      .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
-    const directionX = target ? target.x - this.playerX : this.playerFacingX;
-    const directionY = target ? target.y - this.playerY : this.playerFacingY;
+    // The barricade stands on the spot the player aimed at. Only a cast with no
+    // aim at all - the skill pressed from the bar, or a phone tap - falls back to
+    // the monster in front of her, and then to the way she is facing.
+    const clicked = preferred && preferred.hp > 0 && !preferred.summonType ? preferred : undefined;
+    const spot = groundPoint ?? (clicked ? { x: clicked.x, y: clicked.y } : undefined);
+    const directionX = spot ? spot.x - this.playerX : this.playerFacingX;
+    const directionY = spot ? spot.y - this.playerY : this.playerFacingY;
     const directionLength = Math.hypot(directionX, directionY);
     const normalX = directionLength > 0.001 ? directionX / directionLength : 1;
     const normalY = directionLength > 0.001 ? directionY / directionLength : 0;
-    const targetDistance = target ? Math.hypot(target.x - this.playerX, target.y - this.playerY) : 78;
-    const wallDistance = target ? Math.max(34, Math.min(86, targetDistance * 0.5)) : 78;
-    const wallX = this.playerX + normalX * wallDistance;
-    const wallY = this.playerY + normalY * wallDistance;
+    const wallX = spot ? spot.x : this.playerX + normalX * FIRE_WALL_DEFAULT_DISTANCE;
+    const wallY = spot ? spot.y : this.playerY + normalY * FIRE_WALL_DEFAULT_DISTANCE;
     const tickDamage = Math.max(1, this.sorceressFireDps("Fire Wall") * FIRE_WALL_TICK_INTERVAL);
     this.attackProjectiles.push({
       x: wallX, y: wallY, startX: wallX, startY: wallY,
@@ -40486,7 +40609,13 @@ private playPotionDropSound(): void {
 // The take Diablo II gives a base as it hits the floor, one per item family.
 private itemDropSoundKey(item: D2InventoryItem): string {
     // A key is a loose iron key, not a charm: it lands with its own take.
-    if (this.utilityItemKind(item) === "key") return "key";
+    const utility = this.utilityItemKind(item);
+    if (utility === "key") return "key";
+    // A scroll rides in the pack's tome slot, which is no reason to hand it the
+    // charm's soft flip: paper lands with sounds.txt's own scroll take, and so
+    // does the tome that holds it.
+    const name = `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase();
+    if (utility === "identify" || /\bscroll\b/.test(name) || /\btome\b/.test(name)) return "scroll";
     const type = getEquipmentType(item);
     switch (type) {
       case "weapon":
@@ -44830,12 +44959,19 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     if (this.socketHostAt(this.dragState, targetIndex)) return true;
     return this.internalCanDrop(sourceIndex, targetIndex, sourceItem);
   }
-private areaMonsterPopulation(): number {
-    const areaLevel = this.currentArea?.level ?? 1;
+private areaMonsterPopulation(areaLevel = this.currentArea?.level ?? 1): number {
     return Math.min(
       AREA_GARRISON_MAX,
       AREA_GARRISON_BASE + (this.currentAct - 1) * AREA_GARRISON_PER_ACT + Math.min(6, Math.floor(areaLevel / 10)),
     );
+  }
+  private campaignAdjacentAreaSlugs(): Set<string> {
+    const slugs = new Set<string>();
+    for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
+      const entry = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+      if (entry) slugs.add(entry.slug);
+    }
+    return slugs;
   }
 /**
  * How long one trickle step waits: the missing monsters come back in groups of
@@ -44875,25 +45011,15 @@ private campaignGuardPostsFor(entry: D2WorldEntry): { x: number; y: number }[] {
       seed = Math.imul(seed, 31) + entry.slug.charCodeAt(index);
     }
     const random = this.campaignGuardPostRandom(seed);
-    const step = Math.min(
-      700,
-      Math.max(300, Math.min(walkable.halfWidth, walkable.halfHeight) * 2 / 9),
-    );
+    const spacing = CAMPAIGN_GUARD_POST_SPACING + 8;
+    const rowStep = spacing * Math.sqrt(3) / 2;
+    const minX = walkable.x - walkable.halfWidth * 0.95;
+    const maxX = walkable.x + walkable.halfWidth * 0.95;
+    const minY = walkable.y - walkable.halfHeight * 0.95;
+    const maxY = walkable.y + walkable.halfHeight * 0.95;
     const candidates: { x: number; y: number }[] = [];
-    for (let gx = walkable.x - walkable.halfWidth * 0.95; gx <= walkable.x + walkable.halfWidth * 0.95; gx += step) {
-      for (let gy = walkable.y - walkable.halfHeight * 0.95; gy <= walkable.y + walkable.halfHeight * 0.95; gy += step) {
-        const jx = gx + (random() * 2 - 1) * step * 0.22;
-        const jy = gy + (random() * 2 - 1) * step * 0.22;
-        if (Math.abs(jx - walkable.x) / Math.max(1, walkable.halfWidth)
-          + Math.abs(jy - walkable.y) / Math.max(1, walkable.halfHeight) > CAMPAIGN_GUARD_POST_RIM_SHARE) continue;
-        if (jx < 2 || jy < 2 || jx > mask.width - 3 || jy > mask.height - 3) continue;
-        candidates.push({ x: jx, y: jy });
-      }
-    }
-    for (let index = candidates.length - 1; index > 0; index -= 1) {
-      const swap = Math.floor(random() * (index + 1));
-      [candidates[index], candidates[swap]] = [candidates[swap], candidates[index]];
-    }
+    const startX = minX + random() * spacing;
+    const startY = minY + random() * rowStep;
     const spawn = assets?.layout?.spawn;
     const clear = (x: number, y: number): boolean => {
       for (const [offsetX, offsetY] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -44904,11 +45030,26 @@ private campaignGuardPostsFor(entry: D2WorldEntry): { x: number; y: number }[] {
       }
       return true;
     };
+    let row = 0;
+    for (let y = startY; y <= maxY; y += rowStep, row += 1) {
+      const offsetX = row % 2 ? spacing / 2 : 0;
+      for (let x = startX + offsetX; x <= maxX; x += spacing) {
+        if (Math.abs(x - walkable.x) / Math.max(1, walkable.halfWidth)
+          + Math.abs(y - walkable.y) / Math.max(1, walkable.halfHeight) > CAMPAIGN_GUARD_POST_RIM_SHARE) continue;
+        if (x < 2 || y < 2 || x > mask.width - 3 || y > mask.height - 3) continue;
+        if (spawn && Math.hypot(x - spawn.x, y - spawn.y) < CAMPAIGN_GUARD_POST_SPAWN_CLEAR) continue;
+        if (clear(x, y)) candidates.push({ x, y });
+      }
+    }
+    for (let index = candidates.length - 1; index > 0; index -= 1) {
+      const swap = Math.floor(random() * (index + 1));
+      [candidates[index], candidates[swap]] = [candidates[swap], candidates[index]];
+    }
     for (const candidate of candidates) {
       if (posts.length >= CAMPAIGN_GUARD_POST_COUNT) break;
-      if (spawn && Math.hypot(candidate.x - spawn.x, candidate.y - spawn.y) < CAMPAIGN_GUARD_POST_SPAWN_CLEAR) continue;
-      if (posts.some((post) => Math.hypot(post.x - candidate.x, post.y - candidate.y) < CAMPAIGN_GUARD_POST_SPACING)) continue;
-      if (!clear(candidate.x, candidate.y)) continue;
+      if (posts.some((post) => Math.hypot(post.x - candidate.x, post.y - candidate.y) < CAMPAIGN_GUARD_POST_SPACING)) {
+        continue;
+      }
       posts.push(candidate);
     }
   }
@@ -44991,56 +45132,25 @@ private farthestGuardPostFrom(entry: D2WorldEntry | undefined): { x: number; y: 
   }
   return best;
 }
-/**
- * The post of the next garrison monster: an R2 low-discrepancy point, so
- * successive guards cover the whole floor instead of bunching into one ring,
- * and none of them lands inside the sight of where the hero stands.
- */
+/** A map's fixed campaign stand, or a deterministic arena-grid fallback. */
 private areaGuardPoint(): { x: number; y: number } {
-    // A prebaked stand comes first: the guard is already posted on the floor
-    // when the hero walks in, instead of ringing him wherever he stands.
     const entry = this.currentWorldEntry();
-    const keepClear = this.monsterSightRadius() + 24;
     if (entry) {
-      const posted = this.campaignPostedGuardImage(entry, this.campaignWorldCollisionContext(), true, keepClear);
-      if (posted) {
-        const world = this.campaignImagePointToWorld(posted.x, posted.y);
-        if (world) return this.worldToArenaPoint(world.x, world.y);
-      }
+      const posted = this.campaignFixedGuardSpawn(entry);
+      if (posted) return { x: posted.x, y: posted.y };
+      const walkable = this.campaignWorlds.get(entry.slug)?.layout?.walkable;
+      const center = walkable
+        ? this.campaignImagePointToWorldFor(entry, walkable.x, walkable.y)
+        : null;
+      if (center) return this.worldToArenaPoint(center.x, center.y);
     }
-    const margin = Math.max(36, Math.min(this.arenaW, this.arenaH) * 0.06);
-    const width = Math.max(1, this.arenaW - margin * 2);
-    const height = Math.max(1, this.arenaH - margin * 2);
-    let best = { x: margin, y: margin };
-    let bestDistance = -1;
-    for (let attempt = 0; attempt < 32; attempt += 1) {
-      const step = this.areaGuardStep;
-      this.areaGuardStep += 1;
-      const x = margin + width * ((0.5 + step * AREA_GUARD_STEP_X) % 1);
-      const y = margin + height * ((0.5 + step * AREA_GUARD_STEP_Y) % 1);
-      const distance = Math.hypot(x - this.playerX, y - this.playerY);
-      if (distance >= keepClear) {
-        // The way the hero walked in stays empty: no monster is posted on the
-        // bridge's landing, so the entry is always seen clear.
-        // A guard of this area is posted on this area's own floor: a point on
-        // the ground past a seam is the area he came from, not a stand here.
-        if (this.onSeamNeighbourGround(x, y)) continue;
-        const world = this.arenaToWorldPoint(x, y);
-        const entry = this.currentWorldEntry();
-        if (!this.nearCampaignSeamEntry(entry, world.x, world.y)) {
-          const image = this.campaignWorldPointToImage(world.x, world.y);
-          if (!image || !entry
-            || !this.campaignImageInSeamCorridor(entry.slug, image.x, image.y)) return { x, y };
-        }
-      }
-      if (distance > bestDistance) {
-        best = { x, y };
-        bestDistance = distance;
-      }
-    }
-    // A floor too cramped to keep the whole sight radius clear still gets the
-    // point that stands furthest from the hero, never a pile in one corner.
-    return best;
+    const count = Math.max(1, Math.ceil(Math.sqrt(this.areaMonsterPopulation())));
+    const index = this.areaGuardStep++;
+    const spacing = 96;
+    return {
+      x: this.arenaW / 2 + ((index % count) - (count - 1) / 2) * spacing,
+      y: this.arenaH / 2 + (Math.floor(index / count) - (count - 1) / 2) * spacing,
+    };
   }
   /** How far a monster notices the hero: a share of the floor, capped by the aggro range. */
   private monsterSightRadius(): number {
@@ -45049,14 +45159,13 @@ private areaGuardPoint(): { x: number; y: number } {
       Math.min(MONSTER_AGGRO_RADIUS, Math.min(this.arenaW, this.arenaH) * MONSTER_SIGHT_SHARE),
     );
   }
-  /**
-   * A garrison is posted across the whole floor, but a monster left well behind
-   * is no longer part of the fight around the hero. Dropping it frees a slot for
-   * the refill, while bosses, summons and eggs stay put.
-   */
+  /** Retain the current and adjacent maps; release streamed monsters beyond them. */
   private despawnDistantEnemies(): void {
     const limit = Math.max(MONSTER_AGGRO_RADIUS + 96, Math.min(this.arenaW, this.arenaH) * 0.7);
-    const current = this.currentWorldEntry()?.slug;
+    const currentEntry = this.currentWorldEntry();
+    const current = currentEntry?.slug;
+    const retainedAreas = this.campaignAdjacentAreaSlugs();
+    if (current) retainedAreas.add(current);
     for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.enemies[index];
       // The ground the hero now stands on is not streamed ground any more:
@@ -45064,6 +45173,10 @@ private areaGuardPoint(): { x: number; y: number } {
       if (enemy.seamArea && current && enemy.seamArea === current) delete enemy.seamArea;
       if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy
         || enemy.kind === "boss" || enemy.campaignBoss || enemy.miniBoss) continue;
+      if (enemy.campaignAreaSlug) {
+        if (!retainedAreas.has(enemy.campaignAreaSlug)) this.enemies.splice(index, 1);
+        continue;
+      }
       const distance = Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY);
       if (enemy.seamArea) {
         // A warband posted for the ground past a seam leaves with the rest of
@@ -45091,11 +45204,19 @@ private areaGuardPoint(): { x: number; y: number } {
 private populateAreaGarrison(): void {
     if (this.currentArea?.safe) return;
     const population = this.areaMonsterPopulation();
+    const entry = this.currentWorldEntry();
     let standing = this.enemies
       .filter((enemy) => !enemy.summonType && !enemy.eggProxy && enemy.hp > 0 && !this.garrisonElsewhere(enemy))
       .length;
-    while (standing < population) {
-      this.enemies.push(this.makeEnemy("normal", false, undefined, undefined, this.areaGuardPoint()));
+    while (standing < population && this.enemies.length < 220) {
+      const posted = entry ? this.campaignFixedGuardSpawn(entry) : null;
+      if (entry && !posted) break;
+      const enemy = this.makeEnemy("normal", false, undefined, undefined, posted ?? this.areaGuardPoint());
+      if (posted) {
+        enemy.campaignAreaSlug = posted.areaSlug;
+        enemy.campaignSpawnKey = posted.spawnKey;
+      }
+      this.enemies.push(enemy);
       standing += 1;
     }
   }
@@ -45113,6 +45234,7 @@ private resetAreaGarrison(): void {
     this.areaGuardStep = 0;
     this.seamGuardStep = 0;
     if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
+    this.maintainSeamNeighbourGarrisons();
   }
   /** Leave the warband as it stands: a seam is walked over, not reloaded. */
   private keepAreaGarrison(): void {
@@ -45139,11 +45261,9 @@ private resetAreaGarrison(): void {
   private maintainSeamNeighbourGarrisons(): void {
     // A town is sanctuary: standing in it never posts a warband anywhere.
     if (this.campaignTownSafe()) return;
-    // Only the ground ahead is posted.  Filling the ground behind the hero as
-    // well put a fresh warband in the area he had just left - in plain view, on
-    // every crossing - so what he left standing there stays as he left it.
-    const forward = this.campaignWalkSeamForward();
-    if (forward) this.maintainSeamNeighbourGarrison(forward);
+    for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
+      if (link) this.maintainSeamNeighbourGarrison(link);
+    }
     this.maintainSeamNeighbourFurniture();
   }
   /**
@@ -45165,7 +45285,8 @@ private resetAreaGarrison(): void {
     if (!target || !placed || !walkable) return;
     // A town holds no monsters, so its floor is never posted from here.
     if (this.currentActDetails.areas?.find((entry) => entry.name === link.to)?.safe) return;
-    const population = this.areaMonsterPopulation();
+    const areaLevel = this.currentActDetails.areas?.find((area) => area.name === link.to)?.level;
+    const population = this.areaMonsterPopulation(areaLevel);
     let standing = 0;
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy) continue;
@@ -45173,51 +45294,13 @@ private resetAreaGarrison(): void {
       standing += 1;
     }
     if (standing >= population) return;
-    const context = this.campaignWorldCollisionContext(target);
-    if (!context) return;
-    // Guards are posted where they will still stand once the hero walks out:
-    // inside the view and no further off than the cull keeps, so crossing the
-    // seam never wipes the warband the town just showed.
-    const standoff = Math.max(MONSTER_AGGRO_RADIUS + 96, Math.min(this.arenaW, this.arenaH) * 0.7);
-    let attempts = 0;
-    while (standing < population && attempts < 48) {
-      attempts += 1;
-      // A prebaked stand comes first: the far warband stands its own ground
-      // before the hero walks out, instead of scattering around him after.
-      const posted = this.campaignPostedGuardImage(target, context, true, 0);
-      let imageX: number;
-      let imageY: number;
-      if (posted) {
-        imageX = posted.x;
-        imageY = posted.y;
-      } else {
-        const step = this.seamGuardStep;
-        this.seamGuardStep += 1;
-        imageX = walkable.x - walkable.halfWidth * 0.92
-          + walkable.halfWidth * 1.84 * ((0.5 + step * AREA_GUARD_STEP_X) % 1);
-        imageY = walkable.y - walkable.halfHeight * 0.92
-          + walkable.halfHeight * 1.84 * ((0.5 + step * AREA_GUARD_STEP_Y) % 1);
-      }
-      // The image point is already mapped through the far map's own offset, so
-      // the guard stands exactly where that map is drawn.
-      const standingAt = this.campaignImagePointToWorldFor(target, imageX, imageY);
-      if (!standingAt) continue;
-      // The town's own walls stay clear: a guard stands on the far map only.
-      if (!this.outsideCampaignWorld(standingAt.x, standingAt.y)) continue;
-      // The bridge's landing stays clear, so walking out is a short step into
-      // the field rather than into a guard posted on the town's own gate.
-      if (this.nearCampaignSeamEntry(target, standingAt.x, standingAt.y)) continue;
-      // The ramp across the seam stays clear too: no guard is posted on the
-      // run the hero walks in on.
-      const corridorImage = this.campaignWorldPointToImageFor(target, standingAt.x - placed.x, standingAt.y - placed.y);
-      if (corridorImage && this.campaignImageInSeamCorridor(target.slug, corridorImage.x, corridorImage.y)) continue;
-      const arena = this.worldToArenaPoint(standingAt.x, standingAt.y);
-      if (arena.x < 24 || arena.y < 24 || arena.x > this.arenaW - 24 || arena.y > this.arenaH - 24) continue;
-      if (Math.hypot(arena.x - this.playerX, arena.y - this.playerY) > standoff) continue;
-      const screen = this.projectArenaPoint(arena.x, arena.y);
-      if (this.campaignBlockedSamples(context, screen.x, screen.y) > 0) continue;
-      const guard = this.makeEnemy("normal", false, undefined, undefined, arena, false);
+    while (standing < population && this.enemies.length < 220) {
+      const posted = this.campaignFixedGuardSpawn(target);
+      if (!posted) break;
+      const guard = this.makeEnemy("normal", false, undefined, undefined, posted, false);
       guard.seamArea = target.slug;
+      guard.campaignAreaSlug = posted.areaSlug;
+      guard.campaignSpawnKey = posted.spawnKey;
       this.enemies.push(guard);
       standing += 1;
     }
@@ -45230,12 +45313,12 @@ private resetAreaGarrison(): void {
    * fresh warband on every crossing. The floor is the book, tagged or not.
    */
   private enemyStandsOnSeamNeighbour(
-    enemy: { x: number; y: number; seamArea?: string },
+    enemy: { x: number; y: number; seamArea?: string; campaignAreaSlug?: string },
     target: D2WorldEntry,
     placed: { x: number; y: number },
     walkable: { x: number; y: number; halfWidth: number; halfHeight: number },
   ): boolean {
-    if (enemy.seamArea === target.slug) return true;
+    if (enemy.seamArea === target.slug || enemy.campaignAreaSlug === target.slug) return true;
     const world = this.arenaToWorldPoint(enemy.x, enemy.y);
     const image = this.campaignWorldPointToImageFor(target, world.x - placed.x, world.y - placed.y);
     if (!image) return false;
@@ -45428,7 +45511,9 @@ private resetAreaGarrison(): void {
   }
   /** A monster posted on another map's floor, not this area's own warband. */
   private garrisonElsewhere(enemy: Enemy): boolean {
-    return !!enemy.seamArea && enemy.seamArea !== this.currentWorldEntry()?.slug;
+    const current = this.currentWorldEntry()?.slug;
+    return (!!enemy.seamArea && enemy.seamArea !== current)
+      || (!!enemy.campaignAreaSlug && enemy.campaignAreaSlug !== current);
   }
   /** The town is sanctuary: no monster is ever spawned while the hero is in it. */
   private campaignTownSafe(): boolean {
@@ -45478,9 +45563,16 @@ private resetAreaGarrison(): void {
         this.actBossSpawned = true;
         if (this.enemies.length >= 220) this.enemies.splice(0, this.enemies.length - 219);
         const bosses = this.currentActDetails.bosses ?? [this.currentActDetails.boss];
+        const entry = this.currentWorldEntry();
         for (const species of bosses) {
           if (this.enemies.length >= 224) break;
-          this.enemies.push(this.makeEnemy("boss", true, species));
+          const posted = entry ? this.campaignFixedGuardSpawn(entry) : null;
+          const boss = this.makeEnemy("boss", true, species, undefined, posted ?? this.areaGuardPoint(), false);
+          if (entry) {
+            boss.campaignAreaSlug = entry.slug;
+            boss.campaignSpawnKey = `${entry.slug}:boss:${species}`;
+          }
+          this.enemies.push(boss);
         }
         this.campaignBossKills = 0;
         this.floatingTexts.push({
@@ -45494,7 +45586,14 @@ private resetAreaGarrison(): void {
     if (miniBoss && !this.miniBossSpawned && !act5MinionPhaseEnded && !this.actBossSpawned
       && this.actTime >= miniBoss.time && this.enemies.length < 220) {
       this.miniBossSpawned = true;
-      this.enemies.push(this.makeMiniBoss(miniBoss));
+      const entry = this.currentWorldEntry();
+      const posted = entry ? this.campaignFixedGuardSpawn(entry) : null;
+      const boss = this.makeMiniBoss(miniBoss, posted ?? this.areaGuardPoint());
+      if (entry) {
+        boss.campaignAreaSlug = entry.slug;
+        boss.campaignSpawnKey = `${entry.slug}:mini-boss`;
+      }
+      this.enemies.push(boss);
       this.floatingTexts.push({ x: this.playerX, y: this.playerY - 54, text: miniBoss.announcement, color: miniBoss.color, life: 3 });
     }
     const areaSuperUnique = AREA_SUPER_UNIQUES[this.currentAct]?.[this.currentArea.name];
@@ -45523,15 +45622,15 @@ private resetAreaGarrison(): void {
         posted = this.farthestGuardPostFrom(entry);
       }
       if (!posted && areaSuperUnique.atPortal) {
-        const portal = this.campaignDoorHits().find((door) => door.portal);
-        if (portal) {
-          const outX = this.playerX - portal.x;
-          const outY = this.playerY - portal.y;
-          const away = Math.hypot(outX, outY) || 1;
-          posted = { x: portal.x + (outX / away) * 70, y: portal.y + (outY / away) * 70 };
-        }
+        const stand = entry ? this.campaignFixedGuardSpawn(entry) : null;
+        if (stand) posted = stand;
       }
-      const guarding = this.makeMiniBoss(areaSuperUnique, posted ?? undefined);
+      const stand = entry ? this.campaignFixedGuardSpawn(entry) : null;
+      const guarding = this.makeMiniBoss(areaSuperUnique, posted ?? stand ?? this.areaGuardPoint());
+      if (entry) {
+        guarding.campaignAreaSlug = entry.slug;
+        guarding.campaignSpawnKey = `${entry.slug}:super:${this.currentArea.name}`;
+      }
       this.enemies.push(guarding);
       // His own kind walk in with him, the way a super unique's pack does.
       const minions = areaSuperUnique.minions ?? 0;
@@ -45543,6 +45642,7 @@ private resetAreaGarrison(): void {
         minion.y = Math.max(minion.r, Math.min(this.arenaH - minion.r, guarding.y + Math.sin(angle) * reach));
         this.placeSpawnedEnemy(minion);
         minion.animationState = "idle";
+        if (entry) minion.campaignAreaSlug = entry.slug;
         this.enemies.push(minion);
       }
       this.floatingTexts.push({
@@ -45572,15 +45672,36 @@ private resetAreaGarrison(): void {
           const group = Math.max(1, Math.min(
             AREA_GARRISON_REFILL_GROUP, population - standing, 220 - this.enemies.length,
           ));
+          let spawned = 0;
+          const entry = this.currentWorldEntry();
           for (let index = 0; index < group; index += 1) {
+            const posted = entry ? this.campaignFixedGuardSpawn(entry) : null;
+            if (entry && !posted) break;
             const champion = Math.random() < AREA_GARRISON_CHAMPION_CHANCE;
             const species = champion
               ? this.currentActDetails.enemies[Math.floor(Math.random() * this.currentActDetails.enemies.length)]
               : undefined;
-            this.enemies.push(this.makeEnemy(champion ? "champion" : "normal", false, species, undefined, this.areaGuardPoint()));
+            const enemy = this.makeEnemy(
+              champion ? "champion" : "normal",
+              false,
+              species,
+              undefined,
+              posted ?? this.areaGuardPoint(),
+            );
+            if (posted) {
+              enemy.campaignAreaSlug = posted.areaSlug;
+              enemy.campaignSpawnKey = posted.spawnKey;
+            }
+            this.enemies.push(enemy);
+            spawned += 1;
           }
-          standing += group;
+          standing += spawned;
           groups += 1;
+          if (spawned === 0) {
+            this.spawnAcc = 0;
+            this.areaGarrisonRefillInterval = null;
+            break;
+          }
         }
         if (standing >= population) {
           this.spawnAcc = 0;
@@ -45962,6 +46083,7 @@ private areaHealthScale(): number {
     const base: Enemy = {
       kind: "normal",
       species,
+      campaignAreaSlug: this.currentWorldEntry()?.slug,
       immunities: immunities ? [...immunities] : undefined,
       resistances: championType === "ghostly"
         ? { ...(resistances ?? {}), physical: Math.max(GHOSTLY_PHYSICAL_RESIST, resistances?.physical ?? 0) }
@@ -46271,6 +46393,12 @@ private coopHeroState(): CoopPlayerState {
     // them until the snapshot confirms who is still standing in the act.
     const sameAct = !!this.coopZone && this.coopZone.split(":", 1)[0] === zone.split(":", 1)[0];
     this.coopZone = zone;
+    for (const key of this.coopMonsterMirror.keys()) {
+      const sourceZone = key.slice(0, key.lastIndexOf(":"));
+      if (!this.coopMonsterZoneLoaded(sourceZone)) this.coopMonsterMirror.delete(key);
+    }
+    this.despawnDistantEnemies();
+    this.maintainSeamNeighbourGarrisons();
     if (!sameAct) this.coopPlayers = [];
     this.coopAnnouncedMonsters.clear();
     this.coopAnnouncedLoot.clear();
@@ -46349,10 +46477,22 @@ private coopHeroState(): CoopPlayerState {
         break;
       case "host":
         this.coopIsHost = this.coopService.isHost;
-        if (!this.coopIsHost) this.enemies = this.enemies.filter((enemy) => !!enemy.summonType);
+        if (!this.coopIsHost) {
+          const current = this.currentWorldEntry()?.slug;
+          const adjacent = this.campaignAdjacentAreaSlugs();
+          this.enemies = this.enemies.filter((enemy) => !!enemy.summonType
+            || (!!enemy.coopZone && enemy.coopZone !== this.coopZone)
+            || (!!enemy.campaignAreaSlug && enemy.campaignAreaSlug !== current
+              && adjacent.has(enemy.campaignAreaSlug)));
+        }
         this.coopAnnouncedMonsters.clear();
         this.coopAnnouncedLoot.clear();
-        this.coopMonsterMirror.clear();
+        if (this.coopZone) {
+          const currentPrefix = `${this.coopZone}:`;
+          for (const key of this.coopMonsterMirror.keys()) {
+            if (key.startsWith(currentPrefix)) this.coopMonsterMirror.delete(key);
+          }
+        }
         this.coopRosterAcc = 0;
         if (!this.coopIsHost && this.coopZone) this.coopService.requestResync(this.coopZone);
         break;
@@ -46366,10 +46506,10 @@ private coopHeroState(): CoopPlayerState {
         this.coopHandleResyncRequest();
         break;
       case "monstersRemoved":
-        this.coopApplyMonsterRemovals(event.ids);
+        this.coopApplyMonsterRemovals(event.zone, event.ids);
         break;
       case "monsterDamaged":
-        this.coopApplyRemoteDamage(event.id, event.amount);
+        this.coopApplyRemoteDamage(event.zone, event.id, event.amount);
         break;
       case "lootAdded":
         this.coopApplyRemoteLoot(event.drops);
@@ -46451,7 +46591,11 @@ private coopReconcileRoster(dt: number): void {
   }
 private coopDropLocalMonsters(): void {
     if (!this.enemies.some((enemy) => !enemy.summonType && enemy.coopId === undefined)) return;
-    this.enemies = this.enemies.filter((enemy) => !!enemy.summonType || enemy.coopId !== undefined);
+    const current = this.currentWorldEntry()?.slug;
+    const adjacent = this.campaignAdjacentAreaSlugs();
+    this.enemies = this.enemies.filter((enemy) => !!enemy.summonType || enemy.coopId !== undefined
+      || (!!enemy.campaignAreaSlug && enemy.campaignAreaSlug !== current
+        && adjacent.has(enemy.campaignAreaSlug)));
   }
   /**
    * Neighbours' town portals ride their own act channel rather than the zone's
@@ -46582,6 +46726,23 @@ private coopNextMonsterIdForSpawn(): number {
     }
     return this.coopNextMonsterId++;
   }
+ private coopMonsterKey(zone: string, id: number): string {
+   return `${zone}:${id}`;
+ }
+  private coopAreaSlugForZone(zone: string): string | undefined {
+    const separator = zone.indexOf(":");
+    const areaName = separator >= 0 ? zone.slice(separator + 1) : "";
+    return D2_WORLDS_BY_AREA[areaName]?.slug;
+  }
+  private coopMonsterZoneLoaded(zone: string): boolean {
+    if (!this.coopZone) return false;
+    const separator = this.coopZone.indexOf(":");
+    if (separator < 0 || !zone.startsWith(`${this.coopZone.slice(0, separator)}:`)) return false;
+    if (zone === this.coopZone) return true;
+    const areaName = zone.slice(separator + 1);
+    const entry = D2_WORLDS_BY_AREA[areaName];
+    return !!entry && this.campaignAdjacentAreaSlugs().has(entry.slug);
+  }
 private coopAnnounceMonsters(): void {
     if (!this.coopIsHost || !this.coopZone) return;
     const full = this.coopForceMonsterRoster;
@@ -46589,13 +46750,18 @@ private coopAnnounceMonsters(): void {
     const live = new Set<number>();
     const spawned: CoopMonsterSpawn[] = [];
     const poses: CoopMonsterPose[] = [];
+    const currentSlug = this.currentWorldEntry()?.slug;
     for (const enemy of this.enemies) {
       if (enemy.summonType) continue;
+      if (enemy.coopZone && enemy.coopZone !== this.coopZone) continue;
+      if (enemy.campaignAreaSlug && currentSlug && enemy.campaignAreaSlug !== currentSlug) continue;
+      enemy.coopZone = this.coopZone;
       if (enemy.coopId === undefined) enemy.coopId = this.coopNextMonsterIdForSpawn();
       live.add(enemy.coopId);
       const world = this.coopZonePointOf(enemy.x, enemy.y);
       poses.push({
         id: enemy.coopId,
+        zone: this.coopZone,
         hp: enemy.hp,
         maxHp: enemy.maxHp,
         x: world.x,
@@ -46609,6 +46775,8 @@ private coopAnnounceMonsters(): void {
       this.coopAnnouncedMonsters.add(enemy.coopId);
       spawned.push({
         id: enemy.coopId,
+        zone: this.coopZone,
+        spawnKey: enemy.campaignSpawnKey,
         kind: enemy.kind,
         species: enemy.species,
         championType: enemy.championType ?? null,
@@ -46881,14 +47049,44 @@ private coopApplyCastShots(shots: CoopCastShot[]): void {
     }
   }
 private coopApplyMonsterSpawns(monsters: CoopMonsterSpawn[]): void {
-    if (this.coopIsHost) return;
     // A partner's monsters never arrive on the town's floor either.
     if (this.campaignTownSafe()) return;
     for (const spawn of monsters) {
-      const existing = this.enemies.find((enemy) => enemy.coopId === spawn.id);
+      const zone = spawn.zone ?? this.coopZone ?? "";
+      if (!this.coopMonsterZoneLoaded(zone)) continue;
+      if (this.coopIsHost && zone === this.coopZone) continue;
+      const existing = this.enemies.find((enemy) =>
+        (enemy.coopId === spawn.id && (enemy.coopZone ?? this.coopZone) === zone)
+        || (!!spawn.spawnKey && enemy.campaignSpawnKey === spawn.spawnKey));
       if (existing) {
+        if (existing.coopId !== spawn.id || existing.coopZone !== zone) {
+          if (existing.coopId !== undefined) {
+            this.coopMonsterMirror.delete(this.coopMonsterKey(existing.coopZone ?? this.coopZone ?? "", existing.coopId));
+          }
+          existing.coopId = spawn.id;
+          existing.coopZone = zone;
+        }
+        if (spawn.spawnKey) existing.campaignSpawnKey = spawn.spawnKey;
+        const areaSlug = spawn.spawnKey?.split(":", 1)[0] ?? this.coopAreaSlugForZone(zone);
+        if (areaSlug) existing.campaignAreaSlug = areaSlug;
+        existing.kind = spawn.kind;
+        existing.species = spawn.species as EnemySpecies;
+        existing.spriteFrame = Math.floor(ENEMY_SPRITE_LAYOUTS[existing.species].columns * 0.12);
+        existing.championType = (spawn.championType ?? undefined) as ChampionType | undefined;
+        existing.championTint = existing.championType
+          ? this.championTintFor(existing.championType)
+          : undefined;
         existing.hp = spawn.hp;
         existing.maxHp = spawn.maxHp;
+        const local = this.coopWindowPointOf(spawn.x, spawn.y);
+        existing.x = local.x;
+        existing.y = local.y;
+        this.coopMonsterMirror.set(this.coopMonsterKey(zone, spawn.id), {
+          fromX: spawn.x, fromY: spawn.y, toX: spawn.x, toY: spawn.y,
+          vx: 0, vy: 0, interval: 100, sampledAt: performance.now(),
+          hp: spawn.hp, maxHp: spawn.maxHp,
+          animation: "idle", facingX: 0, facingY: 1, attack: 0,
+        });
         if (spawn.hp > 0) this.paidDeaths.delete(existing);
         continue;
       }
@@ -46899,13 +47097,16 @@ private coopApplyMonsterSpawns(monsters: CoopMonsterSpawn[]): void {
         (spawn.championType ?? undefined) as unknown as ChampionType | undefined,
       );
       enemy.coopId = spawn.id;
+      enemy.coopZone = zone;
+      enemy.campaignSpawnKey = spawn.spawnKey;
+      enemy.campaignAreaSlug = spawn.spawnKey?.split(":", 1)[0] ?? this.coopAreaSlugForZone(zone);
       const local = this.coopWindowPointOf(spawn.x, spawn.y);
       enemy.x = local.x;
       enemy.y = local.y;
       enemy.hp = spawn.hp;
       enemy.maxHp = spawn.maxHp;
       if (spawn.championType) enemy.championType = spawn.championType as unknown as ChampionType;
-      this.coopMonsterMirror.set(spawn.id, {
+      this.coopMonsterMirror.set(this.coopMonsterKey(zone, spawn.id), {
         fromX: spawn.x, fromY: spawn.y, toX: spawn.x, toY: spawn.y,
         vx: 0, vy: 0, interval: 100, sampledAt: performance.now(),
         hp: spawn.hp, maxHp: spawn.maxHp,
@@ -46915,19 +47116,26 @@ private coopApplyMonsterSpawns(monsters: CoopMonsterSpawn[]): void {
     }
   }
 private coopApplyMonsterPoses(poses: CoopMonsterPose[]): void {
-    if (this.coopIsHost) return;
     const now = performance.now();
-    const byId = new Map<number, Enemy>();
-    for (const enemy of this.enemies) if (enemy.coopId !== undefined) byId.set(enemy.coopId, enemy);
+    const byId = new Map<string, Enemy>();
+    for (const enemy of this.enemies) {
+      if (enemy.coopId !== undefined) {
+        byId.set(this.coopMonsterKey(enemy.coopZone ?? this.coopZone ?? "", enemy.coopId), enemy);
+      }
+    }
     for (const pose of poses) {
-      const previous = this.coopMonsterMirror.get(pose.id);
+      const zone = pose.zone ?? this.coopZone ?? "";
+      if (!this.coopMonsterZoneLoaded(zone)) continue;
+      if (this.coopIsHost && zone === this.coopZone) continue;
+      const key = this.coopMonsterKey(zone, pose.id);
+      const previous = this.coopMonsterMirror.get(key);
       const interval = previous ? Math.min(400, Math.max(20, now - previous.sampledAt)) : 100;
       const fromX = previous ? previous.toX : pose.x;
       const fromY = previous ? previous.toY : pose.y;
       const stepX = pose.x - fromX;
       const stepY = pose.y - fromY;
       const teleported = Math.hypot(stepX, stepY) > 240;
-      this.coopMonsterMirror.set(pose.id, {
+      this.coopMonsterMirror.set(key, {
         fromX, fromY,
         toX: pose.x, toY: pose.y,
         vx: teleported ? 0 : stepX * 1000 / interval,
@@ -46940,7 +47148,7 @@ private coopApplyMonsterPoses(poses: CoopMonsterPose[]): void {
         facingY: pose.facingY,
         attack: pose.attack,
       });
-      const enemy = byId.get(pose.id);
+      const enemy = byId.get(key);
       if (!enemy) continue;
       enemy.hp = Math.min(enemy.hp, pose.hp);
       enemy.maxHp = pose.maxHp;
@@ -46986,11 +47194,13 @@ private syncCoopPlayerWindowPoint(player: CoopPlayerView): void {
     player.y = local.y;
   }
 private updateGuestMonsters(dt: number): void {
-    if (this.coopIsHost || !this.coopZone) return;
+    if (!this.coopZone) return;
     const now = performance.now();
     for (const enemy of this.enemies) {
       if (enemy.summonType || enemy.coopId === undefined) continue;
-      const mirror = this.coopMonsterMirror.get(enemy.coopId);
+      const zone: string = enemy.coopZone ?? this.coopZone ?? "";
+      if (this.coopIsHost && zone === this.coopZone) continue;
+      const mirror = this.coopMonsterMirror.get(this.coopMonsterKey(zone, enemy.coopId));
       if (!mirror) continue;
       const age = Math.max(0, now - mirror.sampledAt) / 1000;
       const ahead = Math.min(age, (mirror.interval / 1000) * 1.5);
@@ -47025,7 +47235,9 @@ private coopSnapToAuthoritative(): number {
     let snapped = 0;
     for (const enemy of this.enemies) {
       if (enemy.summonType || enemy.coopId === undefined) continue;
-      const mirror = this.coopMonsterMirror.get(enemy.coopId);
+      const zone: string = enemy.coopZone ?? this.coopZone ?? "";
+      if (this.coopIsHost && zone === this.coopZone) continue;
+      const mirror = this.coopMonsterMirror.get(this.coopMonsterKey(zone, enemy.coopId));
       if (!mirror) continue;
       const local = this.coopWindowPointOf(mirror.toX, mirror.toY);
       if (Math.hypot(local.x - enemy.x, local.y - enemy.y) > 1) snapped += 1;
@@ -47053,28 +47265,33 @@ private coopHandleResyncRequest(): void {
     this.coopForceMonsterRoster = true;
     this.coopAnnounceMonsters();
   }
-  private coopApplyMonsterRemovals(ids: number[]): void {
-    if (this.coopIsHost) return;
+  private coopApplyMonsterRemovals(zone: string, ids: number[]): void {
+    if (this.coopIsHost && zone === this.coopZone) return;
     const gone = new Set(ids);
-    for (const id of ids) this.coopMonsterMirror.delete(id);
+    for (const id of ids) this.coopMonsterMirror.delete(this.coopMonsterKey(zone, id));
     for (const enemy of this.enemies) {
-      if (enemy.summonType && enemy.coopId !== undefined && gone.has(enemy.coopId)) {
+      if (enemy.summonType && enemy.coopId !== undefined && gone.has(enemy.coopId)
+        && (enemy.coopZone ?? this.coopZone) === zone) {
         this.recordSummonDeath(enemy);
       }
     }
-    this.enemies = this.enemies.filter((enemy) => enemy.coopId === undefined || !gone.has(enemy.coopId));
+    this.enemies = this.enemies.filter((enemy) => enemy.coopId === undefined || !gone.has(enemy.coopId)
+      || (enemy.coopZone ?? this.coopZone) !== zone);
   }
-private coopApplyRemoteDamage(id: number, amount: number): void {
-    if (!this.coopIsHost || !(amount > 0)) return;
-    const enemy = this.enemies.find((candidate) => candidate.coopId === id);
+private coopApplyRemoteDamage(zone: string, id: number, amount: number): void {
+    if (!this.coopIsHost || zone !== this.coopZone || !(amount > 0)) return;
+    const enemy = this.enemies.find((candidate) => candidate.coopId === id
+      && (candidate.coopZone ?? this.coopZone) === zone);
     if (!enemy || enemy.hp <= 0) return;
     const pending = this.pendingDamage.get(enemy);
     if (pending) pending.damage += amount;
     else this.pendingDamage.set(enemy, { damage: amount, color: "#ffd27a", meleeDamage: 0 });
   }
 private coopReportDamage(enemy: Enemy, amount: number): void {
-    if (this.coopIsHost || !this.coopZone || enemy.coopId === undefined || !(amount > 0)) return;
-    this.coopService.damageMonster(this.coopZone, enemy.coopId, amount);
+    const zone = enemy.coopZone ?? this.coopZone;
+    if (!zone || enemy.coopId === undefined || !(amount > 0)) return;
+    if (this.coopIsHost && zone === this.coopZone) return;
+    this.coopService.damageMonster(zone, enemy.coopId, amount);
   }
 private damageCoopMonster(enemy: Enemy, amount: number): void {
     if (!(amount > 0)) return;
@@ -48007,6 +48224,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     floorLoot.sort((a, b) => a.y - b.y);
     for (const loot of floorLoot) loot.draw();
     const drawOrder: Array<{ depth: number; order?: number; draw: () => void }> = [];
+    const nativeCampaignDoorOverlays: CampaignDoorHit[] = [];
     for (const wall of this.tristramWallDraws(tileWidth)) {
       drawOrder.push({
         depth: wall.depth,
@@ -48232,7 +48450,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     for (const door of this.campaignDoorHits()) {
       const point = this.projectArenaPoint(door.x, door.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
-      if (door.torch) {
+      if (door.torch && (!door.native || door.portal)) {
         const marker = this.campaignRampTorch();
         if (marker.complete && marker.naturalWidth > 0 && marker.naturalHeight > 0) {
           const scale = this.worldZoom * this.projectionDpr;
@@ -48262,11 +48480,15 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         }
         continue;
       }
-      if (!door.quiet && (!door.native || door.torch)) {
+      if (door.native && door.torch) {
+        nativeCampaignDoorOverlays.push(door);
+        continue;
+      }
+      if (!door.quiet && !door.native) {
         drawOrder.push({
           depth: point.y,
           order: 0.42,
-          draw: () => this.drawCampaignDoor(ctx, door.x, door.y, door.native ? 1.3 : 1),
+          draw: () => this.drawCampaignDoor(ctx, door.x, door.y),
         });
       }
     }
@@ -48336,6 +48558,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     // depth pass instead of being buried by the monster standing on it.
     this.drawPoisonClouds(ctx);
     this.drawAreaDarkness(ctx, canvas);
+    this.drawCampaignNativeDoorOverlays(ctx, nativeCampaignDoorOverlays);
     this.drawBarbarianCombatOverlays(ctx);
     for (const floatingText of this.floatingTexts) {
       const point = this.projectArenaPoint(floatingText.x, floatingText.y);
@@ -48454,6 +48677,25 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     ctx.arc(ground.x, ground.y - height * 0.16, width * 0.95, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+  }
+  private drawCampaignNativeDoorOverlays(ctx: CanvasRenderingContext2D, doors: CampaignDoorHit[]): void {
+    const marker = this.campaignRampTorch();
+    const hasTorchArt = marker.complete && marker.naturalWidth > 0 && marker.naturalHeight > 0;
+    const scale = this.worldZoom * this.projectionDpr;
+    const width = hasTorchArt ? marker.naturalWidth * scale : 0;
+    const height = hasTorchArt ? marker.naturalHeight * scale : 0;
+    for (const door of doors) {
+      const point = this.projectArenaPoint(door.x, door.y);
+      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
+      if (hasTorchArt) {
+        for (const side of [-1, 1]) {
+          const torchPoint = this.projectArenaPoint(door.x + side * 42, door.y - side * 42);
+          if (!this.isArenaPointOnScreen(torchPoint, DRAW_CULL_MARGIN)) continue;
+          ctx.drawImage(marker, torchPoint.x - width / 2, torchPoint.y - height, width, height);
+        }
+      }
+      this.drawCampaignDoor(ctx, door.x, door.y, 2.2);
+    }
   }
   private drawActPortal(ctx: CanvasRenderingContext2D): void {
     this.drawPortal(ctx, this.actPortalX, this.actPortalY, D2_PORTAL_ART);
@@ -54668,6 +54910,7 @@ type CampaignImagePolygon = readonly (readonly [number, number])[];
 interface Enemy {
   kind: EnemyKind;
 coopId?: number;
+  coopZone?: string;
   species: EnemySpecies;
 diabloChannelRemaining?: number;
 pathSide?: 1 | -1;
@@ -54691,6 +54934,8 @@ customName?: string;
   campaignBoss?: boolean;
   /** The map whose floor the monster was posted on, when it is not this area's. */
   seamArea?: string;
+  campaignAreaSlug?: string;
+  campaignSpawnKey?: string;
 miniBoss?: boolean;
 lightningEnchanted?: boolean;
 fireEnchanted?: boolean;
