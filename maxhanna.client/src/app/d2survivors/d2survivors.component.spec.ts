@@ -70,6 +70,7 @@ import { AREA_COMPLETE_VOICE_EVENTS, AREA_VOICE_EVENTS, BOSS_VOICE_EVENTS, HERO_
 import { GHEED_VOICE_LINES, randomGheedVoiceLine } from "./d2-gheed-voice";
 
 const testMonsterEntityLimit = 220;
+const testAreaGarrisonRespawnSeconds = 120;
 
 /** The acts open in their towns, so areas are looked up by name, not index. */
 function areaIndexFor(component: any, name: string): number {
@@ -2200,6 +2201,27 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     })).toContain("two-handed");
   });
 
+  it("mounts nothing on the hero for a quiver in the second hand", () => {
+    const coop = component as any;
+    const holder = new THREE.Group();
+    const cel = spyOn(coop, "attachHeldItemCel");
+    const mesh = spyOn(coop, "attachHeldItemMesh");
+
+    coop.attachHeldItemArt(holder, coop.createUtilityItem("arrows"), "shield");
+    coop.attachHeldItemArt(holder, coop.createUtilityItem("bolts"), "shield");
+
+    expect(holder.children.length).withContext("no arrows or bolts ride the arm").toBe(0);
+    expect(cel).not.toHaveBeenCalled();
+    expect(mesh).not.toHaveBeenCalled();
+
+    // Everything else in the off hand still takes its art.
+    coop.attachHeldItemArt(holder, {
+      id: "kite", name: "Kite Shield", baseName: "Kite Shield", slot: "shield",
+      rarity: "normal", desc: "A shield.", stats: {},
+    } as any, "shield");
+    expect(cel.calls.count() + mesh.calls.count()).toBe(1);
+  });
+
   it("drops keys, quivers and Identify scrolls from monsters", () => {
     const coop = component as any;
     spyOn(Math, "random").and.returnValue(0);
@@ -3310,6 +3332,100 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     wheel(120);
     expect(component.secondaryAttackSpell).toBe("Ice Bolt");
     component.skillTreeOpen = false;
+  });
+
+  it("counts the Den of Evil's fifty monsters and pays Akara's point on the turn-in", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.questLogAct = 1;
+    component.questLogSelected = 0;
+
+    // Act I opens on the den's errand, and its log page keeps the tally.
+    expect(component.questLogEntries[0].entry.id).toBe("den");
+    expect(component.questLogEntries[0].entry.title).toBe("The Den of Evil");
+    expect(component.questLogState(component.questLogEntries[0].entry)).toBe("active");
+    component.questLogOpen = true;
+    fixture.detectChanges();
+    const counter = fixture.nativeElement.querySelector(".d2s-quest-log-count") as HTMLElement;
+    expect(counter.textContent).toContain("0 /");
+    expect(counter.textContent).toContain("50");
+    component.questLogOpen = false;
+
+    // Kills outside the den are not the quest's.
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    coop.recordDenOfEvilKills(5);
+    expect(component.denOfEvilKills).toBe(0);
+
+    // Inside it, every monster counts, and the tally stops at fifty.
+    component.currentAreaIndex = act1AreaIndex(component, "Den of Evil");
+    coop.recordDenOfEvilKills(30);
+    expect(component.denOfEvilKills).toBe(30);
+    coop.recordDenOfEvilKills(30);
+    expect(component.denOfEvilKills).toBe(50);
+
+    // Akara pays nothing until the hero is in town with her.
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    coop.awardDenOfEvilReward();
+    expect(component.denOfEvilRewardClaimed).toBeFalse();
+
+    component.currentAreaIndex = (component.currentActDetails.areas ?? []).findIndex((area) => area.safe);
+    const points = component.skillPoints;
+    coop.awardDenOfEvilReward();
+    expect(component.skillPoints).toBe(points + 1);
+    expect(component.denOfEvilRewardClaimed).toBeTrue();
+    expect(component.questLogState(component.questLogEntries[0].entry)).toBe("complete");
+
+    // Talking to her again pays nothing more.
+    coop.awardDenOfEvilReward();
+    expect(component.skillPoints).toBe(points + 1);
+  });
+
+  it("pays a quest's reward once per character and difficulty", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.difficulty = "normal";
+    // A clean ledger for this hero, whatever earlier specs left behind.
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    const safeIndex = (component.currentActDetails.areas ?? []).findIndex((area) => area.safe);
+
+    component.currentAreaIndex = act1AreaIndex(component, "Den of Evil");
+    coop.recordDenOfEvilKills(50);
+    component.currentAreaIndex = safeIndex;
+    const points = component.skillPoints;
+    coop.awardDenOfEvilReward();
+    expect(component.skillPoints).toBe(points + 1);
+    expect(coop.questCompletedInDifficulty("den")).toBeTrue();
+
+    // A new run at the same difficulty starts the errand over, but pays nothing.
+    component.denOfEvilRewardClaimed = false;
+    component.denOfEvilKills = 50;
+    coop.awardDenOfEvilReward();
+    expect(component.skillPoints).toBe(points + 1);
+    // Nor does the den count its monsters again.
+    component.denOfEvilRewardClaimed = false;
+    component.denOfEvilKills = 0;
+    component.currentAreaIndex = act1AreaIndex(component, "Den of Evil");
+    coop.recordDenOfEvilKills(3);
+    expect(component.denOfEvilKills).toBe(0);
+
+    // Nightmare keeps its own ledger, so the den pays there.
+    component.difficulty = "nightmare";
+    component.denOfEvilRewardClaimed = false;
+    coop.recordDenOfEvilKills(50);
+    component.currentAreaIndex = safeIndex;
+    coop.awardDenOfEvilReward();
+    expect(component.skillPoints).toBe(points + 2);
+    expect(coop.questCompletedInDifficulty("den", "normal")).toBeTrue();
+    expect(coop.questCompletedInDifficulty("den", "nightmare")).toBeTrue();
+
+    // An act quest this hero finished stays finished at that difficulty.
+    component.currentAct = 2;
+    coop.syncQuestLedger();
+    component.currentAct = 1;
+    const andariel = component.questLogEntries.find((entry) => entry.entry.id === "andariel");
+    expect(component.questLogState(andariel!.entry)).toBe("complete");
   });
 
   it("speaks a healer's gossip in her own voice, and stops with the dialog", () => {
@@ -5020,13 +5136,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.healerShopOpen).toBeTrue();
     expect(component.inventoryOpen).toBeTrue();
     expect(fixture.nativeElement.querySelector(".d2s-healer-shop")).toBeTruthy();
-    // Four rolled pieces of gear and, beside them, both tomes and the scrolls
-    // that go with them.
-    expect(component.healerStock.filter((offer) => offer.kind === "item").length).toBe(12);
+    // Four rolled pieces of gear and, beside them, both tomes, the scrolls
+    // that go with them and the quivers a bow or crossbow lives on.
+    expect(component.healerStock.filter((offer) => offer.kind === "item").length).toBe(16);
     expect(component.healerStock.some((offer) => offer.name === "Tome of Town Portal")).toBeTrue();
     expect(component.healerStock.filter((offer) => offer.name === "Scroll of Town Portal").length).toBe(3);
     expect(component.healerStock.some((offer) => offer.name === "Tome of Identify")).toBeTrue();
     expect(component.healerStock.filter((offer) => offer.name === "Scroll of Identify").length).toBe(3);
+    expect(component.healerStock.filter((offer) => offer.name === "Arrows").length).toBe(2);
+    expect(component.healerStock.filter((offer) => offer.name === "Bolts").length).toBe(2);
 
     const potion = component.healerStock.find((offer) => offer.potion === "health")!;
     const goldBefore = component.playerGold;
@@ -5036,6 +5154,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.beltSlots.some((slot) => slot.kind === "health")).toBeTrue();
     expect(component.healerStock.includes(potion)).toBeFalse();
     expect(component.healerMessage).toContain("bought");
+
+    // A quiver bought here comes full, so a hunter can leave town shooting.
+    const arrows = component.healerStock.find((offer) => offer.name === "Arrows")!;
+    const goldBeforeArrows = component.playerGold;
+    component.buyHealerOffer(arrows);
+    expect(component.playerGold).toBe(goldBeforeArrows - arrows.price);
+    expect(component.inventory.some((item) => item?.name === "Arrows" && item.quantity === 350)).toBeTrue();
+    expect(component.healerStock.includes(arrows)).toBeFalse();
+  });
+
+  it("puts the panel buttons on the desktop bar, including quest log and inventory", () => {
+    fixture.detectChanges();
+    // After the first render, so the run view is the one on screen.
+    component.activeTab = "run";
+    component.runActive = true;
+    component.skillPoints = 0;
+    fixture.detectChanges();
+
+    const tools = fixture.nativeElement.querySelector(".d2s-hud-tools") as HTMLElement;
+    expect(tools).withContext("the buttons sit on the bottom bar").toBeTruthy();
+    expect(tools.closest(".d2s-classic-hud")).toBeTruthy();
+    const buttons = Array.from(tools.querySelectorAll("button")) as HTMLButtonElement[];
+    expect(buttons.map((button) => button.title)).toEqual([
+      "Skill tree (T)", "Quest log (Q)", "Inventory (I)", "Game menu (Esc)",
+    ]);
+
+    buttons[1].click();
+    expect(component.questLogOpen).withContext("Q opens the quest log").toBeTrue();
+    component.toggleQuestLog();
+    fixture.detectChanges();
+
+    (fixture.nativeElement.querySelectorAll(".d2s-hud-tools button")[2] as HTMLButtonElement).click();
+    expect(component.inventoryOpen).withContext("I opens the pack").toBeTrue();
   });
 
   it("closes the healer's counter when escape shuts the pack", () => {
@@ -12420,17 +12571,21 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(population).toBeGreaterThanOrEqual(basePopulation);
     expect(population).toBeLessThanOrEqual(basePopulation + 3);
 
-    // The first group waits out its slice of the window instead of a twelfth.
-    for (let second = 0; second < 3; second += 1) component.spawnEnemies(1000);
+    // The first group waits out its slice of the full two-minute window.
+    const firstRefillMs = Math.ceil((component as any).garrisonRefillInterval(population) * 1000);
+    component.spawnEnemies(firstRefillMs - 1);
     expect(component.enemies.length).toBe(0);
 
     // Then the warband comes back a small group at a time, never in one frame.
-    component.spawnEnemies(1000);
+    component.spawnEnemies(1);
     expect(component.enemies.length).toBeGreaterThan(0);
     expect(component.enemies.length).toBeLessThanOrEqual(4);
 
     // Two thirds of a window later most, but never all, of it stands again.
-    for (let second = 0; second < 18; second += 1) {
+    const partialElapsedSeconds = Math.ceil(
+      testAreaGarrisonRespawnSeconds * 2 / 3 - firstRefillMs / 1000,
+    );
+    for (let second = 0; second < partialElapsedSeconds; second += 1) {
       const before = component.enemies.length;
       component.spawnEnemies(1000);
       expect(component.enemies.length - before).toBeLessThanOrEqual(4);
@@ -12438,12 +12593,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies.length).toBeLessThan(population);
 
     // By the end of the window the whole garrison stands again.
-    for (let second = 0; second < 20; second += 1) component.spawnEnemies(1000);
+    const remainingWindowSeconds = Math.ceil(
+      testAreaGarrisonRespawnSeconds - firstRefillMs / 1000 - partialElapsedSeconds,
+    ) + 1;
+    for (let second = 0; second < remainingWindowSeconds; second += 1) component.spawnEnemies(1000);
     expect(component.enemies.filter((enemy) => !enemy.summonType).length).toBe(population);
 
     // One straggler waits out the whole window too, not a slice of it.
     component.enemies.length = population - 1;
-    for (let second = 0; second < 35; second += 1) component.spawnEnemies(1000);
+    for (let second = 0; second < testAreaGarrisonRespawnSeconds - 1; second += 1) {
+      component.spawnEnemies(1000);
+    }
     expect(component.enemies.length).toBe(population - 1);
     component.spawnEnemies(1000);
     expect(component.enemies.length).toBe(population);
@@ -21108,6 +21268,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       x: effect.x + 900, y: effect.y, hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 2, cd: 0,
     } as any;
     component.enemies = [inside, outside];
+    c.rebuildEnemyGrid();
     c.updateBlazeFirePatches(0.6);
     c.flushPendingDamage();
     expect(inside.hp).toBeLessThan(500);

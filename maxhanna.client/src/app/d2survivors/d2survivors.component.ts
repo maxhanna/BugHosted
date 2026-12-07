@@ -288,7 +288,7 @@ const ACT5_BAAL_WAVE_END_SECONDS = 180;
 const AREA_GARRISON_BASE = 34;
 const AREA_GARRISON_PER_ACT = 6;
 const AREA_GARRISON_MAX = 64;
-const AREA_GARRISON_RESPAWN_SECONDS = 36;
+const AREA_GARRISON_RESPAWN_SECONDS = 120;
 /**
  * A guardian who comes back waits this long after his death before he may
  * spawn again: the body is given its minute before the next one walks in.
@@ -2357,6 +2357,8 @@ const TOWN_PORTAL_TOME_CAP = 20;
 const KEY_STACK_CAP = 20;
 /** The most arrows or bolts one pack in the off hand can hold. */
 const QUIVER_CAP = 350;
+/** A full quiver's price at the healer's counter, in Diablo II's coin. */
+const QUIVER_PRICE = 40;
 const TOWN_PORTAL_TOME_PRICE = 200;
 const TOWN_PORTAL_SCROLL_PRICE = 80;
 const IDENTIFY_TOME_NAME = "Tome of Identify";
@@ -2426,6 +2428,9 @@ const QUEST_LOG_SEALS = {
 } as const;
 /** The book's page order: the five acts of the campaign. */
 const QUEST_LOG_ACTS = [1, 2, 3, 4, 5] as const;
+/** The Den of Evil's errand: this many of the den's monsters put down, then Akara pays. */
+const DEN_OF_EVIL_AREA = "Den of Evil";
+const DEN_OF_EVIL_KILL_GOAL = 50;
 type QuestLogState = "complete" | "active" | "pending";
 interface QuestLogEntry {
   id: string;
@@ -2439,6 +2444,7 @@ interface QuestLogEntry {
  * Act II puts in his hands.
  */
 const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
+  { id: "den", act: 1, title: "The Den of Evil", note: "Clear the Den of Evil of its monsters, then return to Akara in the Rogue Encampment for her blessing." },
   { id: "andariel", act: 1, title: "Sisters to the Slaughter", note: "Slay Andariel in the Catacombs and the road east opens." },
   { id: "cube", act: 2, title: "The Horadric Cube", note: "Take the Horadric Cube. Twelve cells of its own, and it transmutes whatever is put inside." },
   { id: "staff", act: 2, title: "The Staff of Kings", note: "Coldworm the Burrower holds the shaft of the Horadric Staff in the Maggot Lair." },
@@ -2448,6 +2454,7 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "diablo", act: 4, title: "Terror's End", note: "Slay Diablo in the Chaos Sanctuary." },
   { id: "baal", act: 5, title: "Eve of Destruction", note: "Slay Baal atop the Worldstone Keep." },
 ];
+const QUEST_LOG_IDS: ReadonlySet<string> = new Set(QUEST_LOG_ENTRIES.map((entry) => entry.id));
 
 /** Every shop shelf is drawn as a pack: this many cells across. */
 const SHOP_STOCK_COLUMNS = 10;
@@ -5983,6 +5990,10 @@ private classPreviewResizeObserver?: ResizeObserver;
   // and again in the lobby chat.
   private runRecorded = false;
   private runKillCount = 0;
+  /** The Den of Evil's errand: monsters put down inside the den, and Akara's paid. */
+  denOfEvilKills = 0;
+  denOfEvilRewardClaimed = false;
+  readonly denOfEvilKillGoal = DEN_OF_EVIL_KILL_GOAL;
   private lastLeaderboardRefreshAt = 0;
   private lobbyHeroCache: D2LeaderboardEntry[] = [];
   private lobbyHeroCacheSource?: D2LeaderboardEntry[];
@@ -6876,6 +6887,63 @@ private settleWaypointApproach(): void {
     this.playerHp = this.effectivePlayerMaxHp;
     this.playerMana = this.effectivePlayerMaxMana;
     this.healPlayerSummons();
+    this.awardDenOfEvilReward();
+  }
+  /**
+   * The Den of Evil's tally: every monster the hero puts down inside the den
+   * counts toward Akara's fifty, and the last of them says where the reward waits.
+   */
+  private recordDenOfEvilKills(defeated: number): void {
+    if (this.denOfEvilRewardClaimed || this.denOfEvilKills >= this.denOfEvilKillGoal) return;
+    // A hero who has already cleared the den at this difficulty has nothing to
+    // prove there, and nothing more to earn.
+    if (this.questCompletedInDifficulty("den")) return;
+    if (this.currentArea?.name !== DEN_OF_EVIL_AREA) return;
+    const before = this.denOfEvilKills;
+    this.denOfEvilKills = Math.min(this.denOfEvilKillGoal, before + defeated);
+    if (before < this.denOfEvilKillGoal && this.denOfEvilKills >= this.denOfEvilKillGoal) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: "THE DEN OF EVIL IS CLEAR · SPEAK TO AKARA", color: "#ffd27a", life: 4,
+      });
+      this.persistRunProgress(true);
+    }
+  }
+  /**
+   * Akara pays for the den not when the last monster falls, but when the hero
+   * walks back to her in town and hears her blessing: one skill point, once.
+   */
+  private awardDenOfEvilReward(): void {
+    if (this.denOfEvilRewardClaimed) return;
+    // Paid once per character and difficulty: a later run at the same tier sees
+    // the den already cleared and gets no second point.
+    if (this.questCompletedInDifficulty("den")) {
+      this.denOfEvilRewardClaimed = true;
+      return;
+    }
+    if (this.denOfEvilKills < this.denOfEvilKillGoal) return;
+    if (!this.currentArea?.safe) return;
+    const config = this.currentHealerConfig;
+    if (!config || config.slug !== "akara") return;
+    this.denOfEvilRewardClaimed = true;
+    this.skillPoints += 1;
+    // The ledger keeps the point paid even if the hero starts the act again.
+    this.saveCharacterProfile();
+    this.recordQuestCompleted("den");
+    const line = "The Den of Evil is cleansed, and the Sightless Eye owes you more than thanks. Take this point, and spend it well.";
+    this.healerSpeech = `${config.name}: “${line}”`;
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
+    if (this.healerSpeechTimer !== null) window.clearTimeout(this.healerSpeechTimer);
+    this.healerSpeechTimer = window.setTimeout(() => {
+      this.healerSpeech = null;
+      this.healerSpeechTimer = null;
+    }, 7000);
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: "+1 SKILL POINT", color: "#ffe9a8", life: 3 });
+    this.persistRunProgress(true);
   }
   /**
    * Her care reaches the hero's servants: every summon he owns that still
@@ -7170,6 +7238,15 @@ private settleWaypointApproach(): void {
         name: TOWN_PORTAL_SCROLL_NAME,
         price: TOWN_PORTAL_SCROLL_PRICE,
       })),
+      // Quivers beside the scrolls: a bow or a crossbow eats arrows and bolts
+      // faster than they drop, so the healer keeps two of each in stock.
+      ...(["arrows", "bolts"] as const).flatMap((ammo) => Array.from({ length: 2 }, (_unused, index) => ({
+        id: `healer-${config.slug}-${ammo}-${index + 1}`,
+        kind: "item" as const,
+        item: this.createUtilityItem(ammo),
+        name: ammo === "arrows" ? "Arrows" : "Bolts",
+        price: QUIVER_PRICE,
+      }))),
     ];
     // Her wares beyond the potions are rolled fresh each act, at its level.
     for (let index = 0; index < 4; index += 1) {
@@ -12284,7 +12361,10 @@ private sanitizeSpentAttributes(raw: unknown, level: number): [number, number, n
     if (classId === this.selectedClass) {
       const key = this.characterProfileKey(classId);
       const carried = this.runActive || this.hasSavedRun ? undefined : this.characterProfiles[key]?.progress;
+      // The quest ledger outlives every run at this character's side.
+      const quests = this.characterProfiles[key]?.quests;
       this.characterProfiles[key] = {
+        ...(quests ? { quests } : {}),
         gold: Math.max(0, Math.min(1_000_000_000, Math.floor(this.playerGold))),
         minimap: this.minimapSnapshot(),
         inventory: this.inventory.slice(0, this.inventoryColumns * this.inventoryRows).map((item) => item ? sanitizeInventoryItem(item) : null),
@@ -12343,6 +12423,8 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     const startingStats = this.classStartingStats[savedClass] ?? this.classStartingStats["amazon"];
     this.lobbyRunId = typeof saved.runId === "string" && saved.runId ? saved.runId : createRunId();
     this.runKillCount = typeof saved.runKillCount === "number" && Number.isFinite(saved.runKillCount) ? Math.max(0, Math.floor(saved.runKillCount)) : 0;
+    this.denOfEvilKills = Math.floor(numberValue(saved.denOfEvilKills, 0, 0, DEN_OF_EVIL_KILL_GOAL));
+    this.denOfEvilRewardClaimed = saved.denOfEvilReward === true;
     const basicAttack = this.basicAttackForClass(savedClass);
     this.selectedClass = savedClass;
     this.playerLevel = Math.floor(numberValue(saved.playerLevel, 1, 1, 10000));
@@ -12711,6 +12793,7 @@ private startActivityPing(): void {
     const itemsChanged = itemSignature !== this.savedItemSignature;
     try {
       this.saveCharacterProfile();
+      this.syncQuestLedger();
       const run: D2SavedRun | null = this.runActive || this.activeTab === "run"
         ? this.hasSavedRun ? {
         hasSavedRun: true,
@@ -12747,6 +12830,8 @@ private startActivityPing(): void {
         difficulty: this.difficulty,
         completedDifficulties: [...this.completedDifficulties],
         runKillCount: this.runKillCount,
+        denOfEvilKills: this.denOfEvilKills,
+        denOfEvilReward: this.denOfEvilRewardClaimed,
         playerLevel: this.playerLevel,
         spentAttributes: [...this.spentAttributes],
         playerXp: this.playerXp,
@@ -19865,6 +19950,42 @@ openCharacterSheet(): void {
    * whether he has them.
    */
   questLogState(entry: QuestLogEntry): QuestLogState {
+    // A quest this hero has already seen through at this difficulty stays seen
+    // through, whatever the run in front of him is doing.
+    if (this.questCompletedInDifficulty(entry.id)) return "complete";
+    return this.questStateFromRun(entry);
+  }
+  /**
+   * The quests this hero has finished at one difficulty: a hero can earn each
+   * quest's reward once per tier, and a fresh run at the same tier is not a
+   * second chance at it.
+   */
+  questCompletedInDifficulty(questId: string, difficulty = this.difficulty): boolean {
+    const profile = this.characterProfiles[this.characterProfileKey(this.selectedClass)];
+    return (profile?.quests?.[difficulty] ?? []).includes(questId);
+  }
+  private recordQuestCompleted(questId: string, difficulty = this.difficulty): void {
+    const profile = this.characterProfiles[this.characterProfileKey(this.selectedClass)];
+    if (!profile) return;
+    const quests = profile.quests ?? (profile.quests = {});
+    const finished = quests[difficulty] ?? (quests[difficulty] = []);
+    if (!finished.includes(questId)) finished.push(questId);
+  }
+  /**
+   * Writes down every quest the run itself says is done, so the book keeps it
+   * when a new run of the same difficulty starts.
+   */
+  private syncQuestLedger(): void {
+    for (const entry of QUEST_LOG_ENTRIES) {
+      if (this.questCompletedInDifficulty(entry.id)) continue;
+      if (this.questStateFromRun(entry) === "complete") this.recordQuestCompleted(entry.id);
+    }
+  }
+  private questStateFromRun(entry: QuestLogEntry): QuestLogState {
+    if (entry.id === "den") {
+      if (this.denOfEvilRewardClaimed) return "complete";
+      return this.currentAct === 1 ? "active" : "complete";
+    }
     if (entry.id === "cube") return this.findHoradricCube() ? "complete" : this.questLogItemOpen(entry.act);
     if (entry.id === "staff") return this.carriesStaffOfKings() ? "complete" : this.questLogItemOpen(entry.act);
     if (entry.id === "amulet") return this.carriesAmuletOfTheViper() ? "complete" : this.questLogItemOpen(entry.act);
@@ -30474,6 +30595,8 @@ private startActiveCharacter(): void {
     this.lobbyRunId = createRunId();
     this.runRecorded = false;
     this.runKillCount = 0;
+    this.denOfEvilKills = 0;
+    this.denOfEvilRewardClaimed = false;
     this.stopLeaderboardHeroLineup();
     this.stopMenuHeroPreview();
     this.runActive = false;
@@ -36145,6 +36268,7 @@ private updateBaalEffigyLinks(): void {
       }
     }
     this.runKillCount += defeatedCount;
+    if (defeatedCount > 0) this.recordDenOfEvilKills(defeatedCount);
     const campaignBossCount = this.currentActDetails.bosses?.length ?? 1;
     if (defeatedCampaignBoss && this.campaignBossKills >= campaignBossCount) {
       this.actTransitionReady = true;
@@ -50002,6 +50126,9 @@ private orientWeaponInHand(weapon: THREE.Group, hand: THREE.Object3D, handName: 
     return weapon;
   }
 private attachHeldItemArt(visual: THREE.Group, item: D2InventoryItem, kind: "weapon" | "shield"): void {
+    // A quiver is bookkeeping, not a thing on the arm: arrows and bolts fed to a
+    // bow ride in the second hand out of sight, so nothing is mounted for them.
+    if (kind === "shield" && ammoPackKind(item)) return;
     const meshVisual = getWeaponVisualForItem(item);
     if (meshVisual) {
       this.attachHeldItemMesh(visual, item, meshVisual, kind);
@@ -53632,6 +53759,8 @@ completedDifficulties?: string[];
   run: D2SavedRun | null;
 }
 interface D2CharacterProfile {
+  /** Quests finished, kept per difficulty so each is earned once a tier. */
+  quests?: Partial<Record<D2Difficulty, string[]>>;
   gold: number;
   inventory: Array<D2InventoryItem | null>;
   equipment: Record<PaperdollSlot, D2InventoryItem | null>;
@@ -53682,6 +53811,9 @@ uberTristramStatsScaled?: boolean;
 nihlathakSpawned?: boolean;
   actTransitionReady?: boolean;
   runKillCount: number;
+  /** The Den of Evil's tally and whether Akara has already paid for it. */
+  denOfEvilKills?: number;
+  denOfEvilReward?: boolean;
   playerLevel?: number;
   playerXp?: number;
 skillPoints?: number;
@@ -53778,9 +53910,25 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
   });
   const progress = sanitizeCharacterProgress(value["progress"]);
   const minimap = sanitizeCharacterMinimap(value["minimap"]);
-  return minimap
-    ? { gold, inventory, equipment, beltSlots, progress, minimap }
+  const quests = sanitizeCharacterQuests(value["quests"]);
+  const profile: D2CharacterProfile = quests
+    ? { gold, inventory, equipment, beltSlots, progress, quests }
     : { gold, inventory, equipment, beltSlots, progress };
+  return minimap ? { ...profile, minimap } : profile;
+}
+function sanitizeCharacterQuests(value: unknown): Partial<Record<D2Difficulty, string[]>> | undefined {
+  if (!isRecord(value)) return undefined;
+  const quests: Partial<Record<D2Difficulty, string[]>> = {};
+  let kept = false;
+  for (const difficulty of D2_DIFFICULTY_ORDER) {
+    const ids = value[difficulty];
+    if (!Array.isArray(ids)) continue;
+    const finished = Array.from(new Set(ids.filter((id): id is string => typeof id === "string" && QUEST_LOG_IDS.has(id))));
+    if (!finished.length) continue;
+    quests[difficulty] = finished;
+    kept = true;
+  }
+  return kept ? quests : undefined;
 }
 function sanitizeCharacterMinimap(value: unknown): Record<string, string> | undefined {
   if (!isRecord(value)) return undefined;

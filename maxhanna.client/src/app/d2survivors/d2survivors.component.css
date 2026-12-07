@@ -517,11 +517,16 @@
 .d2s-gheeds-shop > .d2s-panel-heading { gap: 12px; font-size: 17px; }
 .d2s-gheeds-shop > .d2s-panel-heading > small { color: #a99572; font: 10px ui-monospace, monospace; white-space: nowrap; }
 .d2s-shop-greeting { color: #e6cf9c; margin-left: auto; font-family: 'D2 Exocet'; white-space: nowrap; }
-.d2s-shop-columns { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr); gap: 12px; min-height: 325px; align-items: start; }
+.d2s-shop-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-height: 325px; align-items: start; }
 .d2s-shop-quest, .d2s-shop-stash { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #4b3925; }
 .d2s-shop-inventory { min-width: 0; }
 .d2s-shop-inventory .d2s-inventory-layout { flex-wrap: wrap; align-items: flex-start; justify-content: center; height: auto; gap: 8px; padding-top: 6px; }
 .d2s-shop-inventory .d2s-inventory-right { width: min(100%, 380px); }
+/* The pack and the shelf draw the same 1162 x 1507 sheet art, whose painted
+   cells are 98 units square, so one cap on both keeps a ware's footprint the
+   same size wherever it sits: a 2 by 3 sword covers the same screen in Gheed's
+   stock as in the hero's own pack. */
+.d2s-gheeds-shop .d2s-shop-section .d2s-sheet { width: min(100%, 380px); }
 .d2s-shop-inventory .d2s-inventory-status { margin: 6px 0 0; text-align: center; }
 .d2s-shop-section { display: flex; flex-direction: column; min-width: 0; padding: 11px; border: 1px solid #57452e; background: linear-gradient(150deg, #151214ed, #09090cf5); box-shadow: inset 0 0 0 2px #090809, 0 5px 14px #0009; }
 .d2s-shop-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid #4b3925; }
@@ -1587,6 +1592,38 @@
 .d2s-skill-tree-button:hover,
 .d2s-skill-tree-button:focus-visible { color: #fff0c7; border-color: #d0ab69; outline: 1px solid #d0ab69; }
 .d2s-skill-tree-button.has-points { color: #ffe9b4; border-color: #d0ab69; box-shadow: inset 0 0 6px #000, 0 0 12px #d6a44d66; }
+/* A mouse has the panel buttons on the bar itself, beside the skill slots; the
+   corner pair above is the touch layout's, where the bar has no room for them. */
+.d2s-hud-tools {
+  display: none;
+  z-index: 9;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+}
+.d2s-hud-tool {
+  position: relative;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  padding: 0;
+  color: #e5d1a5;
+  border: 2px ridge #75603d;
+  background: linear-gradient(145deg, #282018, #0c0b0b);
+  box-shadow: inset 0 0 6px #000, 0 2px 6px #000b;
+  font: bold 14px Georgia, serif;
+  cursor: pointer;
+}
+.d2s-hud-tool.menu-tool { font: 16px Georgia, serif; }
+.d2s-hud-tool:hover,
+.d2s-hud-tool:focus-visible { color: #fff0c7; border-color: #d0ab69; outline: 1px solid #d0ab69; }
+.d2s-hud-tool.has-points { color: #ffe9b4; border-color: #d0ab69; box-shadow: inset 0 0 6px #000, 0 0 12px #d6a44d66; }
+@media (any-pointer: fine) {
+  .d2s-touch-menu,
+  .d2s-skill-tree-button { display: none; }
+  .d2s-hud-tools { display: flex; }
+}
 .d2s-skill-point-badge { position: absolute; top: -7px; right: -7px; display: grid; min-width: 16px; height: 16px; place-items: center; padding: 0 3px; border: 1px solid #8b7045; border-radius: 9px; background: #7a2314; color: #ffe9b4; font: 10px/1 ui-monospace, monospace; box-shadow: 0 1px 4px #000c; }
 /* Unspent attribute points: the red "+" that stands at the bottom of the HUD
    and opens the character sheet. */
@@ -4599,6 +4636,13 @@
     right: 2px;
     bottom: calc(100% + 8px);
   }
+  /* The panel buttons rest on the bar's left end, the way the unspent-point
+     "+" rests on its right end, instead of floating over the world. */
+  .d2s-hud-tools {
+    position: absolute;
+    left: 2.4%;
+    bottom: 44%;
+  }
   .d2s-orb {
     width: 100%;
     height: auto;
@@ -5137,6 +5181,7 @@
 .d2s-quest-log-state.active { color: #e3b168; }
 .d2s-quest-log-state.complete { color: #9fc27b; }
 .d2s-quest-log-note { margin: 0; color: #b7a98a; font: clamp(11px, 1.15vw, 13px)/1.45 Georgia, serif; }
+.d2s-quest-log-count { margin: 0; color: #e6c98a; font: 700 clamp(11px, 1.15vw, 13px)/1.45 Georgia, serif; letter-spacing: 0.02em; }
 .d2s-quest-log-acts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
 .d2s-quest-log-act {
   min-width: 0;

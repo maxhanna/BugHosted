@@ -746,6 +746,20 @@
               </div>
             </div>
           </div>
+          <div class="d2s-hud-tools" *ngIf="!escapeMenuOpen && !inventoryOpen && !skillTreeOpen && !questLogOpen"
+            role="group" aria-label="Game panels">
+            <button type="button" class="d2s-hud-tool" [class.has-points]="skillPoints > 0"
+              (click)="toggleSkillTree()"
+              [attr.aria-label]="skillPoints > 0 ? 'Open skill tree, ' + skillPoints + ' unspent skill points' : 'Open skill tree'"
+              [attr.title]="skillPoints > 0 ? skillPoints + ' skill point' + (skillPoints === 1 ? '' : 's') + ' to spend (T)' : 'Skill tree (T)'">T<span
+                *ngIf="skillPoints > 0" class="d2s-skill-point-badge" aria-hidden="true">{{ skillPoints }}</span></button>
+            <button type="button" class="d2s-hud-tool" (click)="toggleQuestLog()"
+              aria-label="Open quest log" title="Quest log (Q)">Q</button>
+            <button type="button" class="d2s-hud-tool" (click)="toggleInventory()"
+              aria-label="Open inventory" title="Inventory (I)">I</button>
+            <button type="button" class="d2s-hud-tool menu-tool" (click)="showEscapeMenu()"
+              aria-label="Open game menu" title="Game menu (Esc)">☰</button>
+          </div>
           <button type="button" class="d2s-attribute-notice" *ngIf="attributePointsRemaining > 0"
             (click)="openCharacterSheet()"
             [attr.aria-label]="'Open the character panel, ' + attributePointsRemaining + ' unspent attribute point' + (attributePointsRemaining === 1 ? '' : 's')"
@@ -964,6 +978,8 @@
             <p class="d2s-quest-log-state" [class.complete]="detail.state === 'complete'"
               [class.active]="detail.state === 'active'">{{ questLogStateLabel(detail.state) }}</p>
             <p class="d2s-quest-log-note">{{ detail.entry.note }}</p>
+            <p class="d2s-quest-log-count" *ngIf="detail.entry.id === 'den' && detail.state !== 'complete'">Monsters slain:
+              {{ denOfEvilKills }} / {{ denOfEvilKillGoal }}</p>
           </div>
         </div>
         <div class="d2s-quest-log-acts" role="tablist" aria-label="Acts">
