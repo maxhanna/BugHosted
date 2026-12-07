@@ -1006,6 +1006,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.basicAttackPickerSpells).not.toContain("Teleport");
   });
 
+  it("sends a phone's Teleport its full reach in the direction the hero faces", () => {
+    const coop = component as any;
+    component.selectedClass = "sorceress";
+    component.ownedSkills = ["Teleport"];
+    coop.playerX = 800;
+    coop.playerY = 900;
+    coop.playerFacingX = 0;
+    coop.playerFacingY = -1;
+    spyOn(coop, "paySkillManaCost").and.returnValue(true);
+    spyOn(coop, "recordRecentSkill");
+    spyOn(coop, "playSkillSound");
+    spyOn(coop, "triggerAttackAnimation");
+    const cast = spyOn(coop, "castActiveTeleport");
+    spyOn(component, "onMobile").and.returnValue(true);
+
+    expect(component.activateOwnedSkill("Teleport")).toBeTrue();
+    // All of the spell's 320 units, straight up the way the hero faces — and no
+    // monster is handed over as the aim, so a nearer one cannot shorten it.
+    expect(cast).toHaveBeenCalledWith({ x: 800, y: 900 - 320 }, undefined);
+  });
+
+  it("leaves the desktop Teleport aimed where it was clicked", () => {
+    const coop = component as any;
+    component.selectedClass = "sorceress";
+    component.ownedSkills = ["Teleport"];
+    coop.playerFacingX = 1;
+    coop.playerFacingY = 0;
+    spyOn(coop, "paySkillManaCost").and.returnValue(true);
+    spyOn(coop, "recordRecentSkill");
+    spyOn(coop, "playSkillSound");
+    spyOn(coop, "triggerAttackAnimation");
+    const cast = spyOn(coop, "castActiveTeleport");
+    spyOn(component, "onMobile").and.returnValue(false);
+
+    const enemy = { id: "aim", x: 900, y: 900, hp: 10, r: 10 } as any;
+    expect(component.activateOwnedSkill("Teleport", enemy, { x: 850, y: 950 })).toBeTrue();
+    expect(cast).toHaveBeenCalledWith({ x: 850, y: 950 }, enemy);
+  });
+
   it("gives a carried hero back the ranked spells its owned list lost", () => {
     component.selectedClass = "sorceress";
     component.basicAttackName = "Attack";
@@ -5635,9 +5674,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const rails = (coop.campaignWorldWallDraws(160) as Array<{ order?: number }>)
       .filter((draw) => draw.order === 0.5);
 
-    // The local path gets asset-backed markers on each map, not just one side
-    // of the seam. Three posts per side of each map outline the cleared lane.
-    expect(rails.length).toBe(12);
+    // Dense repeated wall pieces make both sides of the lane read as a passage.
+    expect(rails.length).toBeGreaterThan(12);
     for (const slug of ["a1-blood-moor", "a1-cold-plains"]) {
       coop.campaignWorldOffsets.delete(slug);
       coop.campaignWorlds.delete(slug);
@@ -5845,6 +5883,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const blocked = new Uint8Array(320 * 320);
     const geometry = { scale: 1, left: 0, top: 0 };
     const canvas = { width: 640, height: 480 } as HTMLCanvasElement;
+    const torch = { complete: true, naturalWidth: 32, naturalHeight: 89 } as HTMLImageElement;
+    spyOn(coop, "campaignRampTorch").and.returnValue(torch);
     spyOn(coop, "draw");
 
     for (const [from, to] of pairs) {
@@ -5878,9 +5918,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         const rails = coop.campaignWorldSeamRailDraws(
           entry.slug, layout, geometry, walls, canvas, 0,
         );
-        expect(rails.length).withContext(`${entry.area} has visible ramp sides`).toBeGreaterThan(0);
-        expect(rails.every((rail: any) => rail.atlas === walls))
-          .withContext(`${entry.area} rails use its game assets`).toBeTrue();
+        const wallRails = rails.filter((rail: any) => rail.order === 0.5);
+        const torchMarkers = rails.filter((rail: any) => rail.order === 0.6);
+        expect(wallRails.length).withContext(`${entry.area} has visible ramp sides`).toBeGreaterThan(0);
+        expect(torchMarkers.length).withContext(`${entry.area} marks both sides of the crossing`).toBe(2);
+        const sharedWallAtlas = coop.campaignWorlds.get(fromRuns[0].pair.split(">").sort()[0]).walls;
+        expect(wallRails.every((rail: any) => rail.atlas === sharedWallAtlas))
+          .withContext(`${entry.area} rails repeat the same original game wall piece`).toBeTrue();
+        expect(torchMarkers.every((rail: any) => rail.atlas === torch))
+          .withContext(`${entry.area} crossing markers use the torch asset`).toBeTrue();
       }
     }
 
@@ -6686,7 +6732,28 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies.length).withContext("the town stays clear").toBe(0);
   });
 
-  it("posts the warband behind the hero as well as ahead", () => {
+  it("keeps a warband posted across a seam asleep until the hero stands on its ground", () => {
+    component.selectedClass = "amazon";
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    const coop = component as any;
+    const guard = coop.makeEnemy("normal", false, "fallen");
+    guard.x = component.playerX + 10;
+    guard.y = component.playerY;
+    guard.awake = false;
+    guard.seamArea = "a1-blood-moor";
+
+    // The ground behind the join is not this area: its guards sleep, however
+    // close the hero stands, instead of pouring over the seam after him.
+    expect(coop.monsterWakes(guard)).toBeFalse();
+
+    // Standing on that ground makes its warband the area's own, and it wakes as
+    // any other monster does.
+    guard.seamArea = undefined;
+    expect(coop.monsterWakes(guard)).toBeTrue();
+  });
+
+  it("leaves the ground behind the hero as he left it instead of posting a warband there", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";
     component.runActive = true;
@@ -6709,9 +6776,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     coop.maintainSeamNeighbourGarrisons();
 
-    // Walking on into Cold Plains leaves the moor behind, and its warband is
-    // standing there: stepping back over the seam finds the field as he left it.
-    expect(component.enemies.some((enemy) => enemy.seamArea === "a1-blood-moor")).toBeTrue();
+    // Walking on into Cold Plains leaves the moor behind, and nothing fresh is
+    // posted on it: the warband he fought through is what stands there, so no
+    // burst of monsters appears in the area he has just left.
+    expect(component.enemies.some((enemy) => enemy.seamArea === "a1-blood-moor")).toBeFalse();
   });
 
   it("prebakes fixed guard stands across a map's floor", () => {
@@ -12105,11 +12173,49 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const spots = new Set(doors.map((door) => `${Math.round(door.x)},${Math.round(door.y)}`));
     expect(spots.size).withContext("two doors stand on one dot").toBe(2);
     for (const door of doors) {
+      // The sewers door stands on the quay the town's art paints; every other
+      // way out is born on the rim and must land on floor the hero can reach.
+      if (door.area === "Sewers") continue;
       expect(coop.campaignDoorPlaceClear(door.x, door.y)).withContext(door.area).toBeTrue();
       expect(coop.campaignReachableAt(door.x, door.y)).withContext(door.area).toBeTrue();
     }
     // The sealed half is not a place the hero can walk to at all.
     expect(coop.campaignReachableAt(230, 160)).toBeFalse();
+  });
+
+  it("stands Lut Gholein's sewer door on the doorway its own map paints", () => {
+    const coop = component as any;
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Lut Gholein");
+    expect(component.currentArea.name).toBe("Lut Gholein");
+
+    const size = 320;
+    coop.campaignWorlds.set("a2-lut-gholein", {
+      ground: new Image(),
+      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+        walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+        spawn: { x: 160, y: 160 },
+        instances: [],
+      },
+    });
+    coop.campaignDoorPoints.delete("a2-lut-gholein");
+    coop.campaignDoorShares.delete("a2-lut-gholein");
+    coop.campaignReachableFloors.delete("a2-lut-gholein");
+
+    const doors = coop.campaignDoorHits() as { x: number; y: number; area: string }[];
+    const sewers = doors.find((door) => door.area === "Sewers");
+    expect(sewers).withContext("no sewer door in Lut Gholein").toBeDefined();
+    // The quay doorway the town's art paints, at world (1374, 800), chunk 1, 1.
+    expect(Math.round(sewers!.x)).toBe(1374);
+    expect(Math.round(sewers!.y)).toBe(800);
+
+    // Clicking it opens the Sewers in the act's own order.
+    component.runActive = true;
+    const transition = spyOn(coop, "transitionCampaignArea");
+    coop.enterCampaignDoor(sewers);
+    expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Sewers"), null);
   });
 
   it("stands each way out at its own place on the rim, never on the way on", () => {
@@ -16327,6 +16433,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .and.returnValue(Promise.resolve({ userId: 42, token: "token", username: "hero" }));
 
     component.setDebugCoordinates({ target: { checked: true } } as any);
+    component.setDisplayMinimap({ target: { checked: true } } as any);
     component.setMinimapExits({ target: { checked: true } } as any);
     component.setOptionsSoundLevel({ target: { value: "35" } } as any);
     component.setOptionsBrightness({ target: { value: "120" } } as any);
@@ -16337,16 +16444,51 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const [userId, payload] = save.calls.mostRecent().args as [number, string];
     expect(userId).toBe(42);
     expect(JSON.parse(payload)).toEqual({
-      debugCoordinates: true, minimapExits: true, worldChat: true, soundLevel: 35, brightness: 120,
-      shapeshiftLegacy: true,
+      debugCoordinates: true, displayMinimap: true, minimapExits: true, worldChat: true, soundLevel: 35,
+      brightness: 120, shapeshiftLegacy: true,
     });
     expect(component.shapeshiftRuleset).toBe("LEGACY");
     expect(component.optionsSoundLevel).toBe(35);
     expect(component.arenaBrightnessFilter).toBe("brightness(1.20)");
   });
 
+  it("keeps the minimap up for the display option, and Tab still puts it away", () => {
+    component.runActive = true;
+    component.activeTab = "run";
+    spyOn(component as any, "drawMinimap");
+    spyOn(component as any, "persistRunProgress");
+    spyOn(component as any, "scheduleGameOptionsSave");
+
+    // The option alone raises the map, with no Tab pressed at all.
+    component.setDisplayMinimap({ target: { checked: true } } as any);
+    expect(component.minimapVisible).toBeTrue();
+
+    // A dialog owns the screen, so the map steps back while one is open.
+    component.inventoryOpen = true;
+    expect(component.minimapVisible).toBeFalse();
+    component.inventoryOpen = false;
+    expect(component.minimapVisible).toBeTrue();
+
+    // Tab still puts the option's map away, and the next Tab brings it back.
+    component.toggleMinimap();
+    expect(component.minimapVisible).toBeFalse();
+    component.toggleMinimap();
+    expect(component.minimapVisible).toBeTrue();
+
+    // The map belongs to the field, not to the menus.
+    component.activeTab = "menu";
+    expect(component.minimapVisible).toBeFalse();
+    component.activeTab = "run";
+
+    // Switching the option off is the same as never having pressed Tab.
+    component.toggleMinimap();
+    component.setDisplayMinimap({ target: { checked: false } } as any);
+    expect(component.minimapVisible).toBeFalse();
+  });
+
   it("puts the hero's world coordinates on the map when the debug option is on", () => {
     component.runActive = true;
+    component.activeTab = "run";
     component.minimapOpen = true;
     (component as any).currentChunkCoordX = 2;
     (component as any).currentChunkCoordY = 3;
@@ -19338,7 +19480,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     const draws = coop.campaignWorldBorderDraws("a1-test", layout, geometry, atlas, canvas, 0);
 
-    // One prop every few sealed cells, all of them the map's own scenery.
+    // Every sealed cell gets overlapping original map scenery, with no gaps.
     expect(draws.length).toBe(seals.length);
     expect(draws.every((draw: any) => draw.sx === 0 || draw.sx === 128)).toBeTrue();
     // Each prop stands on a sealed cell, so the wall the hero sees is the edge
@@ -19350,17 +19492,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(seal).withContext("a prop's base stands on a sealed cell").toBeDefined();
     }
 
-    // The way on stays open: the door's cell keeps no prop on it.
+    // A guessed door point alone never punches a hole in the rim.
     const door = { x: seals[4].x + seals[4].w / 2, y: seals[4].y + seals[4].h / 2 };
     coop.campaignDoorPoints.set("a1-test", door);
     const opened = coop.campaignWorldBorderDraws("a1-test", layout, geometry, atlas, canvas, 0);
-    expect(opened.length).toBe(draws.length - 1);
+    expect(opened.length).toBe(draws.length);
     expect(opened.some((draw: any) => Math.abs(draw.x + draw.w / 2 - door.x) <= seals[4].w
-      && Math.abs(draw.y + draw.h - door.y) <= seals[4].h)).toBeFalse();
+      && Math.abs(draw.y + draw.h - door.y) <= seals[4].h)).toBeTrue();
     coop.campaignDoorPoints.clear();
   });
 
-  it("does not add perimeter walls to the safe Act I town", () => {
+  it("adds perimeter walls to the safe Act I town", () => {
     component.currentAct = 1;
     component.currentAreaIndex = 0;
     const coop = component as any;
@@ -19380,7 +19522,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       0,
     );
 
-    expect(draws).toEqual([]);
+    expect(draws.length).toBeGreaterThan(0);
   });
 
   it("continues a saved run in the act's town, not the field it was saved in", () => {
@@ -23025,6 +23167,71 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.armIdentifyScroll(tome);
     expect(component.identifyScrollArmed).toBeFalse();
     expect(coop.inventoryStatus).toContain("no scrolls");
+  });
+
+  it("gives a phone's item window an Identify button that spends a spare scroll before a tome reading", () => {
+    spyOn(window, "matchMedia").and.callFake((query: string) => ({
+      matches: query.includes("coarse"), media: query, onchange: null,
+      addListener: () => undefined, removeListener: () => undefined,
+      addEventListener: () => undefined, removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    } as unknown as MediaQueryList));
+    const coop = component as any;
+    coop.inventory = new Array(40).fill(null);
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    const scroll = {
+      id: "phone-scroll", name: "Scroll of Identify", rarity: "normal", slot: "tome", desc: "", width: 1, height: 1,
+    } as any;
+    const tome = coop.createIdentifyTome();
+    const first = {
+      id: "phone-find", name: "Bloodletter", baseName: "Broad Sword", rarity: "unique",
+      slot: "weapon", desc: "", stats: { damageMin: 9, damageMax: 22 }, identified: false,
+    } as any;
+    coop.inventory[0] = scroll;
+    coop.inventory[1] = tome;
+    coop.inventory[2] = first;
+    coop.selectedItem = first;
+    coop.selectedSlotIndex = 2;
+
+    // The window offers the button while the find is unnamed and a scroll is at hand.
+    expect(component.showsIdentifyButton).toBeTrue();
+    component.identifyPreviewItem();
+    // The loose scroll goes first; the book keeps all twenty of its readings.
+    expect(coop.inventory[0]).toBeNull();
+    expect(component.identifyTomeScrolls(tome)).toBe(20);
+    expect(first.identified).toBeTrue();
+    expect(component.itemDisplayName(first)).toBe("Bloodletter");
+    expect(component.showsIdentifyButton).toBeFalse();
+
+    // With no spare scroll left in the pack, the next press tears a reading out.
+    const second = { ...first, id: "phone-find-2", identified: false } as any;
+    coop.inventory[3] = second;
+    coop.selectedItem = second;
+    coop.selectedSlotIndex = 3;
+    expect(component.showsIdentifyButton).toBeTrue();
+    component.identifyPreviewItem();
+    expect(second.identified).toBeTrue();
+    expect(component.identifyTomeScrolls(tome)).toBe(19);
+  });
+
+  it("leaves the item window's Identify button off the desktop", () => {
+    spyOn(window, "matchMedia").and.callFake((query: string) => ({
+      matches: false, media: query, onchange: null,
+      addListener: () => undefined, removeListener: () => undefined,
+      addEventListener: () => undefined, removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    } as unknown as MediaQueryList));
+    const coop = component as any;
+    coop.inventory = new Array(40).fill(null);
+    coop.inventory[0] = {
+      id: "desk-scroll", name: "Scroll of Identify", rarity: "normal", slot: "tome", desc: "", width: 1, height: 1,
+    } as any;
+    coop.selectedItem = {
+      id: "desk-find", name: "Bloodletter", baseName: "Broad Sword", rarity: "unique",
+      slot: "weapon", desc: "", identified: false,
+    } as any;
+    expect(component.showsIdentifyButton).toBeFalse();
   });
 
   it("lays an area's chests on the stands baked into its own map", () => {
@@ -34934,6 +35141,31 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.settleWalkInDoor();
     expect(enter).toHaveBeenCalledTimes(1);
     expect((enter.calls.mostRecent().args[0] as any).area).toBe("Claw Viper Temple");
+  });
+
+  it("takes the hero down Lut Gholein's sewer steps once he reaches the landing", () => {
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Lut Gholein");
+    component.runActive = true;
+    const coop = component as any;
+    coop.campaignSeamGraceUntil = 0;
+    spyOn(coop, "campaignWalkLedByOther").and.returnValue(false);
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 1374, y: 800 });
+    spyOn(coop, "campaignDoorHits").and.returnValue([
+      { x: 1374, y: 800, area: "Sewers", label: "The trapdoor to the Sewers · Sewers" },
+    ]);
+    const enter = spyOn(coop, "enterCampaignDoor");
+
+    // Still up on the quay, a few steps from the top of the ramp.
+    const image = spyOn(coop, "campaignWorldPointToImage").and.returnValue({ x: 5500, y: 3300 });
+    coop.settleWalkInDoor();
+    expect(enter).not.toHaveBeenCalled();
+
+    // Down the ramp, standing on the landing: the steps lead into the sewers.
+    image.and.returnValue({ x: 5165, y: 3457 });
+    coop.settleWalkInDoor();
+    expect(enter).toHaveBeenCalledTimes(1);
+    expect((enter.calls.mostRecent().args[0] as any).area).toBe("Sewers");
   });
 
   it("sells a Tome of Town Portal from every act's healer", () => {

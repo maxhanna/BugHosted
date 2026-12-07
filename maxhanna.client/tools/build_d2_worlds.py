@@ -43,6 +43,7 @@ import render_d2r_tristram as tristram
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ASSET_ROOT = PROJECT_ROOT / "src" / "assets" / "d2survivors" / "maps" / "worlds"
 GENERATED_TS = PROJECT_ROOT / "src" / "app" / "d2survivors" / "d2-worlds.generated.ts"
+RAMP_TORCH = ASSET_ROOT / "campaign-ramp-torch.png"
 DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
 
 TILE_WIDTH = tristram.TILE_WIDTH
@@ -559,9 +560,12 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
 # whole cells put invisible walls across doorway cells the ground clearly opens.
 ACT2_WORLDS: tuple[WorldSpec, ...] = (
     # Lut Gholein is the town map itself: one authored 57x57 preset with the
-    # palace, the market, the walls, the gate and the docks.
+    # palace, the market, the walls, the gate and the docks.  The harbour is the
+    # preset's own flat water colour, and it is impassable: the hero walks the
+    # quay, not the sea, while the stone quay, its sewer ramp and the landing at
+    # the bottom of the ramp stay open.
     WorldSpec("Lut Gholein", "a2-lut-gholein", 2,
-              ("global/tiles/act2/town/lutn.ds1",), 1, 1),
+              ("global/tiles/act2/town/lutn.ds1",), 1, 1, water=(52, 61, 40)),
     WorldSpec("Sewers", "a2-sewers", 2,
               ds1("act2/sewer", "sewnsew", "sewsew", "sewsw",
                   "sewnse", "sewnsewtheme", "sewnsw",
@@ -998,6 +1002,20 @@ WORLDS: dict[int, tuple[WorldSpec, ...]] = {
 
 def load_palette(source: Path, act: int) -> list[tuple[int, int, int, int]]:
     return tristram.load_palette(source / "global" / "palette" / f"act{act}" / "pal.dat")
+
+
+def write_campaign_ramp_torch(source: Path) -> None:
+    """Export Act I's own freestanding Tiki Torch prop for walk seam markers."""
+    object_palette = tristram.load_object_palette(source, load_palette(source, 1))
+    loaded = tristram.load_object_frame(source, "TO")
+    if not loaded:
+        raise SystemExit("The D2R extraction has no Tiki Torch object frame (TO)")
+    frame, bitmap = loaded
+    image = tristram.d2r_dcc.frame_image(bitmap, frame["width"], frame["height"], object_palette)
+    if image.getchannel("A").getbbox() is None:
+        raise SystemExit("The D2R Tiki Torch frame has no visible pixels")
+    RAMP_TORCH.parent.mkdir(parents=True, exist_ok=True)
+    image.save(RAMP_TORCH, optimize=True)
 
 
 def load_chunk_tiles(source: Path, relative: str,
@@ -2376,6 +2394,8 @@ def main(argv: list[str]) -> int:
         specs = [spec for spec in specs if spec.area.lower() == args.area.lower()]
     if not specs:
         raise SystemExit("No worlds selected")
+
+    write_campaign_ramp_torch(args.source)
 
     entries = []
     for spec in specs:

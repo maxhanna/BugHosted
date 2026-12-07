@@ -542,7 +542,7 @@
           <button type="button" (click)="identifyInventoryItems()">Identify Items</button>
         </div>
       </div>
-      <canvas #minimap class="d2s-minimap" *ngIf="minimapOpen" aria-hidden="true"></canvas>
+      <canvas #minimap class="d2s-minimap" *ngIf="minimapVisible" aria-hidden="true"></canvas>
       <p class="d2s-debug-coords" *ngIf="debugCoordinateText" aria-hidden="true">{{ debugCoordinateText }}</p>
       <div class="d2s-world-chat" *ngIf="worldChatVisible">
         <p class="d2s-world-chat-line" *ngFor="let line of worldChatLines; trackBy: trackWorldChatLine">
@@ -992,6 +992,12 @@
             <small>Shows the hero's world coordinates at the bottom left of the map (Tab).</small>
           </label>
           <label class="d2s-options-row">
+            <span>Display minimap</span>
+            <input type="checkbox" [checked]="optionsDisplayMinimap" (change)="setDisplayMinimap($event)"
+              aria-label="Always display the minimap" />
+            <small>Keeps the map up on the field without holding Tab; Tab still puts it away.</small>
+          </label>
+          <label class="d2s-options-row">
             <span>Display exits on Minimap</span>
             <input type="checkbox" [checked]="optionsMinimapExits" (change)="setMinimapExits($event)"
               aria-label="Show exits on the minimap" />
@@ -1372,6 +1378,8 @@
           <p class="d2s-item-window-description" *ngIf="previewItem.identified !== false">{{ previewItem.desc }}</p>
           <p class="d2s-item-window-description" *ngIf="previewItem.identified === false">Unidentified — right-click a
             Scroll of Identify, then click this item to name it.</p>
+          <button type="button" class="d2s-equip-belt" *ngIf="showsIdentifyButton"
+            (click)="identifyPreviewItem()">Identify</button>
           <p class="d2s-item-window-price" *ngIf="hoveredShopPriceLabel as price">{{ price }}</p>
           <p class="d2s-item-window-description" *ngIf="isSocketable(previewItem)">Drag this {{
             itemTypeLabel(previewItem).toLowerCase() }} onto an item with an open socket, or click that item, to set it.

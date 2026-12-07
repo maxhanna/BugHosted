@@ -340,13 +340,17 @@ const CAMPAIGN_SEAM_WARM_RADIUS = 900;
 // invisible rail that had to be approached from just the right angle.
 const CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH = 168;
 /** How far a seam corridor reaches back into each map from its rim (map pixels). */
-const CAMPAIGN_SEAM_CORRIDOR_INWARD = 1100;
+const CAMPAIGN_SEAM_CORRIDOR_INWARD = 640;
 /**
  * How far a seam corridor reaches past the rim onto the next map's ground, so
  * the two maps' open ground overlaps and the step across never lands on a
  * wall the far mask still closes (map pixels).
  */
 const CAMPAIGN_SEAM_CORRIDOR_OUTWARD = 140;
+/** Spacing of original-game wall pieces along each side of a trail crossing. */
+const CAMPAIGN_SEAM_RAIL_SPACING = 80;
+/** The torch pair sits just inside each map's end of an outdoor crossing. */
+const CAMPAIGN_SEAM_TORCH_INSET = 88;
 /** How far the deck's landing keeps open into the area past the bridge. */
 const CAMPAIGN_BRIDGE_LANDING_RUN_OUT = 1300;
 /** Wall art this close to the bridge deck belongs to its parapets, not its gate. */
@@ -2097,6 +2101,7 @@ const PORTAL_ENTRY_REACH = 60;
 /** The way on's own marker: a doorway, staircase or cave mouth on the floor. */
 const CAMPAIGN_DOOR_ART_WIDTH = 46;
 const CAMPAIGN_DOOR_ART_HEIGHT = 66;
+const CAMPAIGN_RAMP_TORCH_ART = "assets/d2survivors/maps/worlds/campaign-ramp-torch.png";
 /** The painted doorway stays true to scale; its click target is generous. */
 const CAMPAIGN_DOOR_HIT_WIDTH = 104;
 const CAMPAIGN_DOOR_HIT_HEIGHT = 116;
@@ -2109,6 +2114,9 @@ const CAMPAIGN_DOOR_SPREAD = 46;
 const CAMPAIGN_WALK_IN_DOORS: Readonly<Record<string, { to: string; x: number; y: number }>> = {
   // The Claw Viper Temple's doors, at the head of the valley's stone steps.
   "Valley of Snakes": { to: "Claw Viper Temple", x: 3665, y: 1674 },
+  // Lut Gholein's sewer steps: the ramp down from the quay ends on the landing
+  // the town paints its sewer door on, and reaching it takes the hero below.
+  "Lut Gholein": { to: "Sewers", x: 5165, y: 3457 },
 };
 /** How close the hero's feet come to a walk-in doorway before it takes him. */
 const CAMPAIGN_WALK_IN_REACH = 48;
@@ -2149,6 +2157,7 @@ const IDENTIFY_SCROLL_PRICE = 80;
 /** The game options as a fresh install has them: what "restore defaults" means. */
 const GAME_OPTION_DEFAULTS = {
   debugCoordinates: false,
+  displayMinimap: false,
   minimapExits: false,
   worldChat: true,
   soundLevel: 100,
@@ -3132,6 +3141,7 @@ const A5_WALL_COLLISION = "assets/d2survivors/maps/act5-worldstone-walls-collisi
 const A5_GATE_PASSAGE = { x0: 283, y0: 0, x1: 318, y1: 145 };
 /** How far apart the map's own scenery stands along its sealed rim, in map pixels. */
 const CAMPAIGN_BORDER_SPACING = 240;
+const CAMPAIGN_EMPTY_COLLISION_PIXELS = new Uint8Array(0);
 interface TristramWallInstance {
   x: number;
   y: number;
@@ -3193,6 +3203,8 @@ interface CampaignSeamCorridor {
   bx: number;
   by: number;
   halfWidth: number;
+  /** Which end of this map's corridor points back toward its walkable interior. */
+  insideAt?: "start" | "end";
 }
 /** Coarse samples of the floor the hero can walk to in the loaded area. */
 interface CampaignReachableFloor {
@@ -4393,6 +4405,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   optionsOpen = false;
   optionsStatus = "";
   debugShowCoordinates: boolean = GAME_OPTION_DEFAULTS.debugCoordinates;
+  /** Keep the map on the field, the way a held Tab keeps it open. */
+  optionsDisplayMinimap: boolean = GAME_OPTION_DEFAULTS.displayMinimap;
   optionsMinimapExits: boolean = GAME_OPTION_DEFAULTS.minimapExits;
   optionsWorldChat: boolean = GAME_OPTION_DEFAULTS.worldChat;
   optionsSoundLevel: number = GAME_OPTION_DEFAULTS.soundLevel;
@@ -4739,6 +4753,8 @@ water?: Uint8Array;
   private readonly campaignWorlds = new Map<string, CampaignWorldAssets>();
   /** The scenery each map stands on its sealed rim, picked once per layout. */
   private readonly campaignWorldBorderPools = new WeakMap<TristramWallLayout, TristramWallInstance[]>();
+  private readonly campaignWorldSeamRailSprites = new WeakMap<TristramWallLayout, TristramWallInstance>();
+  private campaignRampTorchImage?: HTMLImageElement;
   /** Where each area's map stands in its act's shared ground, in world units. */
   private readonly campaignWorldOffsets = new Map<string, { x: number; y: number }>();
   /** The one bridge out of an area, read from its collision mask. */
@@ -4836,6 +4852,8 @@ private detourSearchesLeft = 0;
   actTransitionReady = false;
   actPortalOpen = false;
 minimapOpen = false;
+/** Tab put the Display minimap option's map away for now. */
+private minimapOptionDismissed = false;
 private minimapFog = new Map<string, Set<number>>();
   private minimapRevealAt: { key: string; x: number; y: number } | null = null;
   private minimapLayer: {
@@ -8571,6 +8589,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       bx: exitImage.x + ox * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
       by: exitImage.y + oy * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
       halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
+      insideAt: "start",
     });
     const assets = this.campaignWorlds.get(target.slug);
     const walkable = assets?.layout?.walkable;
@@ -8586,6 +8605,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       bx: entryImage.x + ux * CAMPAIGN_SEAM_CORRIDOR_INWARD,
       by: entryImage.y + uy * CAMPAIGN_SEAM_CORRIDOR_INWARD,
       halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
+      insideAt: "end",
     });
   }
   /**
@@ -9145,8 +9165,19 @@ private announceZoneEntry(): void {
 private minimapAreaKey(): string {
     return this.currentWorldEntry()?.slug ?? `area:${this.currentArea?.name ?? ""}`;
   }
-toggleMinimap(open = !this.minimapOpen): void {
+/**
+   * Whether the map is on the field: raised by Tab, or kept up by the Display
+   * minimap option. A dialog owns the screen, so the map steps back for it.
+   */
+  get minimapVisible(): boolean {
+    if (!this.runActive || this.activeTab !== "run") return false;
+    if (this.inventoryOpen || this.skillTreeOpen || this.escapeMenuOpen || this.optionsOpen) return false;
+    return this.minimapOpen || (this.optionsDisplayMinimap && !this.minimapOptionDismissed);
+  }
+  toggleMinimap(open = !this.minimapVisible): void {
     if (open && (!this.runActive || this.activeTab !== "run")) return;
+    // Tab still puts the option's map away; the next Tab brings it back.
+    this.minimapOptionDismissed = this.optionsDisplayMinimap && !open;
     this.minimapOpen = open;
     if (open) {
       this.drawMinimap();
@@ -9208,8 +9239,8 @@ private minimapRevealedCell(
     if (column < 0 || row < 0 || column >= MINIMAP_FOG_COLUMNS || row >= MINIMAP_FOG_ROWS) return false;
     return cells.has(row * MINIMAP_FOG_COLUMNS + column);
   }
-private drawMinimap(): void {
-    if (!this.minimapOpen) return;
+  private drawMinimap(): void {
+    if (!this.minimapVisible) return;
     const canvas = this.minimapRef?.nativeElement;
     if (!canvas) return;
     const wrap = canvas.parentElement;
@@ -9995,7 +10026,7 @@ private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: strin
         if (gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
         // A laid seam's ramp stays visibly clear too: no trunk or rock stands
         // on the run the hero walks, on either map of the join.
-        if (this.campaignImageInSeamCorridor(slug, instance.x + instance.w / 2, instance.y + instance.h / 2)) continue;
+        if (this.campaignWallOverlapsSeamRamp(slug, instance)) continue;
         const dx = left + instance.x * scale;
         const dy = top + instance.y * scale;
         const dw = instance.w * scale;
@@ -10049,6 +10080,37 @@ private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: strin
     this.campaignWorldBorderPools.set(layout, pool);
     return pool;
   }
+  /** Pick the map's most common compact stone wall, even when it is rarer than its trees. */
+  private campaignWorldSeamRailSprite(layout: TristramWallLayout): TristramWallInstance | null {
+    const cached = this.campaignWorldSeamRailSprites.get(layout);
+    if (cached) return cached;
+    const counts = new Map<string, { sprite: TristramWallInstance; uses: number }>();
+    for (const instance of layout.instances) {
+      if (instance.roof || instance.core || instance.hut !== undefined) continue;
+      if (instance.w < 80 || instance.w > 192 || instance.h < 96 || instance.h > 448) continue;
+      if (instance.h < instance.w * 1.2 || instance.h > instance.w * 1.6) continue;
+      const key = `${instance.sx}:${instance.sy}:${instance.w}:${instance.h}`;
+      const found = counts.get(key);
+      if (found) found.uses += 1;
+      else counts.set(key, { sprite: instance, uses: 1 });
+    }
+    const selected = [...counts.values()]
+      .sort((a, b) => b.uses - a.uses || a.sprite.w - b.sprite.w)[0]?.sprite;
+    const sprite = selected ?? this.campaignWorldBorderSprites(layout)[0] ?? null;
+    if (sprite) this.campaignWorldSeamRailSprites.set(layout, sprite);
+    return sprite;
+  }
+  /** A wall sprite is kept out of the lane when any part of it would hang over the ramp. */
+  private campaignWallOverlapsSeamRamp(slug: string, wall: Pick<TristramWallInstance, "x" | "y" | "w" | "h">): boolean {
+    const runs = this.campaignSeamCorridors.get(slug);
+    if (!runs?.length) return false;
+    const centreX = wall.x + wall.w / 2;
+    const centreY = wall.y + wall.h / 2;
+    const radius = Math.hypot(wall.w, wall.h) / 2 + 10;
+    return runs.some(({ corridor }) =>
+      this.campaignSeamCorridorDistance(corridor, centreX, centreY) <= corridor.halfWidth + radius,
+    );
+  }
   /**
    * A map's wall, built from its own art instead of drawn as a band: one prop
    * from the map's scenery on every few sealed rim cells, so the ground the
@@ -10066,37 +10128,28 @@ private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: strin
     canvas: HTMLCanvasElement,
     margin: number,
   ): TristramWallDraw[] {
-    const area = this.currentActDetails.areas.find(
-      (candidate) => D2_WORLDS_BY_AREA[candidate.name]?.slug === slug,
-    );
-    if (area?.safe) return [];
     const seals = layout.seals;
-    if (!seals?.length || seals.length < 8) return [];
-    const sprites = this.campaignWorldBorderSprites(layout);
-    if (!sprites.length) return [];
-    const door = this.campaignDoorPoints.get(slug);
+    if (!seals?.length) return [];
+    // Use a wall segment from this map's own packed game art on every sealed
+    // rim cell. Spacing these at 240 pixels left visible gaps a hero could
+    // mistake for another exit; adjacent seal cells overlap the native piece.
+    const sprite = this.campaignWorldSeamRailSprite(layout);
+    if (!sprite) return [];
     const bridge = this.campaignBridges.get(slug);
     const gate = this.campaignSeamGates.get(slug);
     const draws: TristramWallDraw[] = [];
-    let lastX = Number.POSITIVE_INFINITY;
-    let lastY = Number.POSITIVE_INFINITY;
     for (const seal of seals) {
       const centreX = seal.x + seal.w / 2;
       const centreY = seal.y + seal.h / 2;
-      if (Math.hypot(centreX - lastX, centreY - lastY) < CAMPAIGN_BORDER_SPACING) continue;
-      // The way on is a way through: nothing stands across the door, the
-      // bridge's landing, the gate's lane or a seam's cleared ramp.
+      // The only holes are actual placed seams or the native town bridge.
+      if (bridge && this.campaignOnBridgeDeck({ x: centreX, y: centreY }, bridge)) continue;
       if (bridge && Math.hypot(centreX - bridge.end.x, centreY - bridge.end.y) <= 280) continue;
-      if (door && Math.abs(centreX - door.x) <= seal.w * 1.5 && Math.abs(centreY - door.y) <= seal.h * 1.5) continue;
       if (gate && this.campaignInsideSeamGate(gate, centreX, centreY)) continue;
-      if (this.campaignImageInSeamCorridor(slug, centreX, centreY)) continue;
-      // The sprite is picked and placed off the cell itself, so the same rim is
-      // walled the same way every visit while neighbours differ from each other.
-      const pick = Math.abs(Math.sin(centreX * 0.071 - centreY * 0.013)) % 1;
-      const scatter = Math.abs(Math.sin(centreX * 0.017 + centreY * 0.031)) % 1;
-      const sprite = sprites[Math.floor(pick * sprites.length) % sprites.length];
-      const baseX = centreX + (scatter - 0.5) * seal.w * 0.5;
-      const baseY = centreY + (scatter * 3 % 1 - 0.5) * seal.h * 0.5;
+      if (this.campaignWallOverlapsSeamRamp(slug, seal)) continue;
+      // Each cell contributes a piece, with the native artwork's footprint
+      // overlapping its neighbours to close the whole rim without a band.
+      const baseX = centreX;
+      const baseY = centreY;
       const drawX = baseX - sprite.w / 2;
       const drawY = baseY - sprite.h;
       const dx = geometry.left + drawX * geometry.scale;
@@ -10118,12 +10171,10 @@ private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: strin
         depth: geometry.top + baseY * geometry.scale,
         order: 0.5,
       });
-      lastX = centreX;
-      lastY = centreY;
     }
     return draws;
   }
-/** Stand each map's own scenery along both sides of its cleared seam ramp. */
+/** Stand one consistent set of original game wall pieces on both sides of an outdoor crossing. */
 private campaignWorldSeamRailDraws(
   slug: string,
   layout: TristramWallLayout,
@@ -10134,26 +10185,60 @@ private campaignWorldSeamRailDraws(
 ): TristramWallDraw[] {
   const runs = this.campaignSeamCorridors.get(slug);
   if (!runs?.length) return [];
-  const pool = this.campaignWorldBorderSprites(layout);
-  if (!pool.length) return [];
-  const sprite = pool.reduce((smallest, candidate) =>
-    candidate.w * candidate.h < smallest.w * smallest.h ? candidate : smallest);
+  // These native stone walls repeat with a small overlap so the passage reads
+  // as two walls instead of isolated rocks or trees.
   const draws: TristramWallDraw[] = [];
-  for (const { corridor, bridge } of runs) {
+  for (const { corridor, bridge, pair } of runs) {
     if (bridge) continue;
+    const canonicalSlug = pair.split(">").sort()[0];
+    const canonicalWorld = this.campaignWorlds.get(canonicalSlug);
+    const canonicalLayout = canonicalWorld?.layout ?? layout;
+    const railAtlas = canonicalWorld?.walls?.complete ? canonicalWorld.walls : atlas;
+    const sprite = this.campaignWorldSeamRailSprite(canonicalLayout);
+    if (!sprite) continue;
     const spanX = corridor.bx - corridor.ax;
     const spanY = corridor.by - corridor.ay;
     const length = Math.hypot(spanX, spanY);
     if (!length) continue;
     const normalX = -spanY / length;
     const normalY = spanX / length;
-    const railOffset = corridor.halfWidth + sprite.w / 2 + 24;
-    for (let along = CAMPAIGN_BORDER_SPACING; along < length - CAMPAIGN_BORDER_SPACING; along += CAMPAIGN_BORDER_SPACING) {
+    const railOffset = corridor.halfWidth + sprite.w / 2 + 10;
+    const insideAlong = corridor.insideAt === "end" ? length - CAMPAIGN_SEAM_TORCH_INSET : CAMPAIGN_SEAM_TORCH_INSET;
+    const marker = this.campaignRampTorch();
+    const markerReady = marker.complete && marker.naturalWidth > 0 && marker.naturalHeight > 0;
+    const markerWidth = markerReady ? marker.naturalWidth : 0;
+    const markerHeight = markerReady ? marker.naturalHeight : 0;
+    const markerPoints: Array<{ x: number; y: number }> = [];
+    if (markerReady) {
+      const centreX = corridor.ax + spanX / length * insideAlong;
+      const centreY = corridor.ay + spanY / length * insideAlong;
+      for (const side of [-1, 1]) {
+        const baseX = centreX + normalX * railOffset * side;
+        const baseY = centreY + normalY * railOffset * side;
+        const x = baseX - markerWidth / 2;
+        const y = baseY - markerHeight;
+        const dx = geometry.left + x * geometry.scale;
+        const dy = geometry.top + y * geometry.scale;
+        const dw = markerWidth * geometry.scale;
+        const dh = markerHeight * geometry.scale;
+        markerPoints.push({ x: baseX, y: baseY });
+        if (dx + dw < -margin || dy + dh < -margin
+          || dx > canvas.width + margin || dy > canvas.height + margin) continue;
+        draws.push({
+          x, y, w: markerWidth, h: markerHeight, sx: 0, sy: 0, order: 0.6,
+          atlas: marker, dx, dy, dw, dh, depth: geometry.top + baseY * geometry.scale,
+        });
+      }
+    }
+    const step = Math.max(CAMPAIGN_SEAM_RAIL_SPACING, sprite.w - 8);
+    for (let along = step / 2; along < length - step / 2; along += step) {
+      if (Math.abs(along - insideAlong) < step * 0.65) continue;
       const centreX = corridor.ax + spanX / length * along;
       const centreY = corridor.ay + spanY / length * along;
       for (const side of [-1, 1]) {
         const baseX = centreX + normalX * railOffset * side;
         const baseY = centreY + normalY * railOffset * side;
+        if (markerPoints.some((point) => Math.hypot(point.x - baseX, point.y - baseY) < step)) continue;
         const x = baseX - sprite.w / 2;
         const y = baseY - sprite.h;
         const dx = geometry.left + x * geometry.scale;
@@ -10172,12 +10257,23 @@ private campaignWorldSeamRailDraws(
           dh,
           depth: geometry.top + baseY * geometry.scale,
           order: 0.5,
-          atlas,
+          atlas: railAtlas,
         });
       }
     }
   }
   return draws;
+}
+private campaignRampTorch(): HTMLImageElement {
+  if (!this.campaignRampTorchImage) {
+    const image = new Image();
+    image.src = CAMPAIGN_RAMP_TORCH_ART;
+    image.onload = () => {
+      if (this.runActive) this.draw();
+    };
+    this.campaignRampTorchImage = image;
+  }
+  return this.campaignRampTorchImage;
 }
 private campaignWorldRoofedHut(
     layout: TristramWallLayout,
@@ -10213,7 +10309,14 @@ private campaignWorldGroundDrawn(): boolean {
   private campaignWorldCollisionContext(entry = this.currentWorldEntry()): CampaignCollisionContext | null {
     if (!entry) return null;
     const assets = this.campaignWorlds.get(entry.slug);
-    const mask = assets?.collision;
+    const layout = assets?.layout;
+    // Keep the map rim closed while its detailed collision PNG is loading; the
+    // empty interior mask still applies the walkable-diamond boundary below.
+    const mask = assets?.collision ?? (layout ? {
+      width: Math.max(1, Math.round(layout.backdropWidth)),
+      height: Math.max(1, Math.round(layout.backdropHeight)),
+      blocked: CAMPAIGN_EMPTY_COLLISION_PIXELS,
+    } : undefined);
     if (!mask) return null;
     const tileWidth = CAMPAIGN_TILE_WORLD_SIZE * this.worldZoom
       * CAMPAIGN_TILE_RENDER_SCALE * Math.SQRT2;
@@ -10226,7 +10329,11 @@ private campaignWorldGroundDrawn(): boolean {
       clearance: 12 * geometry.scale,
       blocksSight: true,
       edgeBlocks: true,
-      bounds: assets?.layout?.seals?.length ? undefined : assets?.layout?.walkable,
+      // The collision image seals authored walls inside the map, but its rim
+      // can be sparse (or absent on a room map). The walkable diamond is the
+      // hard world boundary for every movement mode; seam corridors and the
+      // town bridge are explicitly admitted earlier in campaignBlockedAt.
+      bounds: layout?.walkable,
     };
   }
   private refreshTristramDepthPass(): void {
@@ -16065,6 +16172,41 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     this.draw();
   }
   /**
+   * The scroll a phone's Identify button spends: a spare loose scroll in the
+   * pack first, and only then a reading torn out of the Tome of Identify.
+   */
+  private mobileIdentifyScrollSource(): D2InventoryItem | null {
+    const loose = this.inventory.find((carried) => !!carried && this.isIdentifyScroll(carried));
+    if (loose) return loose;
+    return this.inventory.find(
+      (carried) => !!carried && this.isIdentifyTome(carried) && this.identifyTomeScrolls(carried) > 0,
+    ) ?? null;
+  }
+  /**
+   * A phone has no right click to raise a scroll with, so its item window
+   * carries an Identify button instead — while the find shown is still unnamed
+   * and a scroll (or a reading in the tome) is there to spend.
+   */
+  get showsIdentifyButton(): boolean {
+    if (!this.coarsePointerDevice()) return false;
+    const item = this.itemPreviewItem;
+    return !!item && item.identified === false && itemNeedsIdentification(item)
+      && this.mobileIdentifyScrollSource() !== null;
+  }
+  /** The phone's button: it spends a spare scroll, else a tome reading, on the item the window shows. */
+  identifyPreviewItem(): void {
+    const item = this.itemPreviewItem;
+    if (!item) return;
+    const source = this.mobileIdentifyScrollSource();
+    if (!source) {
+      this.inventoryStatus = "No Scroll of Identify to spend — the healer keeps them.";
+      return;
+    }
+    // The raised-scroll path already words the pack, the tome and the find.
+    this.identifyScrollId = source.id;
+    this.identifyScrollTarget(this.inventory.indexOf(source), item);
+  }
+  /**
    * The plain noun an unidentified find wears: some bases carry a flavour word
    * of their own ("Gold Amulet", "Colossal Jewel"), and spelling that out on the
    * floor would name the find's magic before a scroll ever reads it.
@@ -20590,6 +20732,12 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.debugShowCoordinates = !!(event.target as HTMLInputElement | null)?.checked;
     this.scheduleGameOptionsSave();
   }
+  setDisplayMinimap(event: Event): void {
+    this.optionsDisplayMinimap = !!(event.target as HTMLInputElement | null)?.checked;
+    // Turning the option on raises the map at once, whatever Tab last did.
+    this.minimapOptionDismissed = false;
+    this.scheduleGameOptionsSave();
+  }
   setMinimapExits(event: Event): void {
     this.optionsMinimapExits = !!(event.target as HTMLInputElement | null)?.checked;
     this.scheduleGameOptionsSave();
@@ -20626,6 +20774,8 @@ skillTreeSectionArt(sectionName: string | undefined): string {
    */
   restoreDefaultGameOptions(): void {
     this.debugShowCoordinates = GAME_OPTION_DEFAULTS.debugCoordinates;
+    this.optionsDisplayMinimap = GAME_OPTION_DEFAULTS.displayMinimap;
+    this.minimapOptionDismissed = false;
     this.optionsMinimapExits = GAME_OPTION_DEFAULTS.minimapExits;
     this.optionsWorldChat = GAME_OPTION_DEFAULTS.worldChat;
     this.optionsSoundLevel = GAME_OPTION_DEFAULTS.soundLevel;
@@ -20637,7 +20787,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
   }
   /** The hero's world coordinates, for pointing at a glitch on the open map. */
   get debugCoordinateText(): string {
-    if (!this.debugShowCoordinates || !this.minimapOpen || !this.runActive) return "";
+    if (!this.debugShowCoordinates || !this.minimapVisible || !this.runActive) return "";
     const world = this.playerWorldPosition();
     const area = this.currentArea?.name ?? "";
     return `${area ? area + " · " : ""}X ${Math.round(world.x)} · Y ${Math.round(world.y)}`
@@ -20673,6 +20823,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     try {
       const saved = JSON.parse(payload) as {
         debugCoordinates?: boolean;
+        displayMinimap?: boolean;
         minimapExits?: boolean;
         worldChat?: boolean;
         soundLevel?: number;
@@ -20680,6 +20831,8 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         shapeshiftLegacy?: boolean;
       };
       this.debugShowCoordinates = saved.debugCoordinates === true;
+      this.optionsDisplayMinimap = saved.displayMinimap === true;
+      this.minimapOptionDismissed = false;
       this.optionsMinimapExits = saved.minimapExits === true;
       this.optionsWorldChat = saved.worldChat !== false;
       const sound = Number(saved.soundLevel);
@@ -20704,6 +20857,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     }
     const payload = JSON.stringify({
       debugCoordinates: this.debugShowCoordinates,
+      displayMinimap: this.optionsDisplayMinimap,
       minimapExits: this.optionsMinimapExits,
       worldChat: this.optionsWorldChat,
       soundLevel: this.optionsSoundLevel,
@@ -21985,7 +22139,16 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (skill === TOWN_PORTAL_SKILL) return this.castTownPortalSkill();
     if (skill === "Teleport" && this.selectedClass === "sorceress") {
       if (!this.paySkillManaCost(skill, quiet)) return false;
-      this.castActiveTeleport(groundPoint, preferred);
+      // A phone has no cursor to drop the landing on, so the spell always
+      // carries the hero its full reach the way the hero is facing — past a
+      // nearer monster rather than stopping short of it.
+      const phoneAim = this.onMobile()
+        ? {
+          x: this.playerX + this.playerFacingX * TELEPORT_RANGE,
+          y: this.playerY + this.playerFacingY * TELEPORT_RANGE,
+        }
+        : undefined;
+      this.castActiveTeleport(phoneAim ?? groundPoint, phoneAim ? undefined : preferred);
       this.recordRecentSkill(skill);
       this.playSkillSound(skill);
       this.triggerAttackAnimation("sorceressCast");
@@ -28940,11 +29103,7 @@ airborne = false,
     let imageX = Math.round((screenX - geometry.left) / geometry.scale);
     let imageY = Math.round((screenY - geometry.top) / geometry.scale);
     if (this.campaignSeamCorridorAt(imageX, imageY)) return false;
-    const bounds = context.bounds;
-    if (bounds && Math.abs(imageX - bounds.x) / Math.max(1, bounds.halfWidth)
-      + Math.abs(imageY - bounds.y) / Math.max(1, bounds.halfHeight) > 1) {
-      return true;
-    }
+    if (this.campaignImageBeyondWalkableBounds(context, imageX, imageY)) return true;
     if (wraps) {
       imageX = ((imageX % mask.width) + mask.width) % mask.width;
       imageY = ((imageY % mask.height) + mask.height) % mask.height;
@@ -28963,6 +29122,16 @@ airborne = false,
     if (mask.water?.[imageY * mask.width + imageX] === 1) return !airborne;
     if (airborne && context.blocksSight === false) return false;
     return mask.blocked[imageY * mask.width + imageX] === 1;
+  }
+  /** Image-space edge test shared by ordinary collision, Teleport and leap. */
+  private campaignImageBeyondWalkableBounds(
+    context: CampaignCollisionContext,
+    imageX: number,
+    imageY: number,
+  ): boolean {
+    const bounds = context.bounds;
+    return !!bounds && Math.abs(imageX - bounds.x) / Math.max(1, bounds.halfWidth)
+      + Math.abs(imageY - bounds.y) / Math.max(1, bounds.halfHeight) > 1;
   }
 private campaignPointInImagePolygon(
     imageX: number,
@@ -29015,7 +29184,12 @@ private campaignLeapPathBlocked(
         from.y + (to.y - from.y) * t,
         true,
       )) continue;
-      if (!stuck) return true;
+      const screenX = from.x + (to.x - from.x) * t;
+      const screenY = from.y + (to.y - from.y) * t;
+      const imageX = Math.round((screenX - context.geometry.left) / context.geometry.scale);
+      const imageY = Math.round((screenY - context.geometry.top) / context.geometry.scale);
+      if (!stuck || (this.campaignImageBeyondWalkableBounds(context, imageX, imageY)
+        && !this.campaignSeamCorridorAt(imageX, imageY))) return true;
     }
     return false;
   }
@@ -31661,6 +31835,10 @@ private monsterWakes(enemy: Enemy): boolean {
     // The act's boss comes for the hero; everyone else, champions included,
     // stands their post until the hero comes near.
     if (enemy.kind === "boss" || enemy.campaignBoss || enemy.miniBoss) return true;
+    // A warband posted on the ground past a seam holds that ground: it wakes
+    // when the hero stands on it, never a sight across the join, so the field
+    // behind him never pours over the seam he has just walked.
+    if (this.garrisonElsewhere(enemy)) return false;
     const radius = enemy.curseName === "Dim Vision" || (enemy.cloakOfShadowsRemaining ?? 0) > 0
       ? 30
       : this.monsterSightRadius();
@@ -34494,8 +34672,23 @@ private teleportLanding(x: number, y: number): { x: number; y: number } | null {
     if (!context) return { x, y };
     const start = this.projectArenaPoint(this.playerX, this.playerY);
     const baseline = this.campaignBlockedSamples(context, start.x, start.y);
+    const outsideRim = (screenX: number, screenY: number): boolean => {
+      const beyond = (x: number, y: number): boolean => {
+        const imageX = Math.round((x - context.geometry.left) / context.geometry.scale);
+        const imageY = Math.round((y - context.geometry.top) / context.geometry.scale);
+        return this.campaignImageBeyondWalkableBounds(context, imageX, imageY)
+          && !this.campaignSeamCorridorAt(imageX, imageY);
+      };
+      if (beyond(screenX, screenY)) return true;
+      return CAMPAIGN_COLLISION_PROBES.some(([offsetX, offsetY]) =>
+        beyond(screenX + offsetX * context.clearance, screenY + offsetY * context.clearance),
+      );
+    };
     const walkable = (candidateX: number, candidateY: number): boolean => {
       const projected = this.projectArenaPoint(candidateX, candidateY);
+      // Do not let the stuck-start recovery teleport over a rim wall. The
+      // crossing itself remains a valid landing because its corridor is open.
+      if (outsideRim(projected.x, projected.y)) return false;
       const blocked = this.campaignBlockedSamples(context, projected.x, projected.y);
       return baseline > 0 ? blocked <= baseline : blocked === 0;
     };
@@ -43127,6 +43320,9 @@ private areaGuardPoint(): { x: number; y: number } {
       if (distance >= keepClear) {
         // The way the hero walked in stays empty: no monster is posted on the
         // bridge's landing, so the entry is always seen clear.
+        // A guard of this area is posted on this area's own floor: a point on
+        // the ground past a seam is the area he came from, not a stand here.
+        if (this.onSeamNeighbourGround(x, y)) continue;
         const world = this.arenaToWorldPoint(x, y);
         const entry = this.currentWorldEntry();
         if (!this.nearCampaignSeamEntry(entry, world.x, world.y)) {
@@ -43241,10 +43437,11 @@ private resetAreaGarrison(): void {
   private maintainSeamNeighbourGarrisons(): void {
     // A town is sanctuary: standing in it never posts a warband anywhere.
     if (this.campaignTownSafe()) return;
-    for (const link of [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()]) {
-      if (!link) continue;
-      this.maintainSeamNeighbourGarrison(link);
-    }
+    // Only the ground ahead is posted.  Filling the ground behind the hero as
+    // well put a fresh warband in the area he had just left - in plain view, on
+    // every crossing - so what he left standing there stays as he left it.
+    const forward = this.campaignWalkSeamForward();
+    if (forward) this.maintainSeamNeighbourGarrison(forward);
     this.maintainSeamNeighbourFurniture();
   }
   /**
