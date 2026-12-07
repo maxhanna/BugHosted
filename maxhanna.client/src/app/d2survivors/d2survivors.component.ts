@@ -23199,6 +23199,22 @@ get secondaryAttackSlotArt(): { kind: "icon" | "overlay" | "glyph"; value: strin
   get secondaryAttackSlotCastProgress(): number {
     return this.secondaryAttackSpell ? this.skillCastProgress(this.secondaryAttackSpell) : 0;
   }
+  /**
+   * A spell whose cast delay is still running is drawn dark, and lights up the
+   * moment it can be cast again - the shade over it is the timer, not the
+   * ready mark. Auras and other spells with nothing to recharge never dim.
+   */
+  skillRecharging(skill: string): boolean {
+    if (!(this.getSkillCastInterval(skill) > 0)) return false;
+    const cooldown = this.skillCastCooldowns[skill] ?? 0;
+    return Number.isFinite(cooldown) && cooldown > 0;
+  }
+  get basicAttackSlotRecharging(): boolean {
+    return !!this.basicAttackSpell && this.skillRecharging(this.basicAttackSpell);
+  }
+  get secondaryAttackSlotRecharging(): boolean {
+    return !!this.secondaryAttackSpell && this.skillRecharging(this.secondaryAttackSpell);
+  }
   get secondaryAttackSlotUnaffordable(): boolean {
     return !!this.secondaryAttackSpell && !this.skillIsAffordable(this.secondaryAttackSpell);
   }

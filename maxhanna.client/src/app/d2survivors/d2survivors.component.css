@@ -1939,9 +1939,12 @@
 .d2s-mobile-attack .d2s-skill-overlay { width: 44px; height: 44px; }
 .d2s-mobile-attack .d2s-skill-icon { font-size: 30px; }
 .d2s-mobile-attack .d2s-skill-cooldown { border-radius: 50%; }
+.d2s-mobile-attack.recharging .d2s-skill-art,
+.d2s-mobile-attack.recharging .d2s-skill-overlay,
+.d2s-mobile-attack.recharging .d2s-skill-icon { filter: grayscale(0.5) brightness(0.55); }
 .d2s-mobile-attack.unaffordable .d2s-skill-art,
 .d2s-mobile-attack.unaffordable .d2s-skill-overlay,
-.d2s-mobile-attack.unaffordable .d2s-skill-icon { filter: grayscale(0.55) brightness(0.75); }
+.d2s-mobile-attack.unaffordable .d2s-skill-icon { filter: grayscale(0.85) brightness(0.5); }
 /* Appears between the attack buttons only while the hero stands on a door. */
 .d2s-mobile-interact {
   align-self: center;
@@ -2021,13 +2024,21 @@
   letter-spacing: 0.02em;
   pointer-events: none;
 }
+/* A slot is lit only while its spell can be cast: a running cast delay draws the
+   icon dark, and the shade over it climbs away as the timer runs out. */
+.d2s-skill-slot.recharging .d2s-skill-art,
+.d2s-skill-slot.recharging .d2s-skill-overlay,
+.d2s-skill-slot.recharging .d2s-skill-icon {
+  filter: grayscale(0.5) brightness(0.55);
+}
 .d2s-skill-slot.unaffordable .d2s-skill-mana-cost {
   color: #ff8b8b;
 }
+/* No mana means no light in the slot, whatever the timer says. */
 .d2s-skill-slot.unaffordable .d2s-skill-art,
 .d2s-skill-slot.unaffordable .d2s-skill-overlay,
 .d2s-skill-slot.unaffordable .d2s-skill-icon {
-  filter: grayscale(0.55) brightness(0.75);
+  filter: grayscale(0.85) brightness(0.5);
 }
 .d2s-skill-bind {
   position: absolute;

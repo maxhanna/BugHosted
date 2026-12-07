@@ -12749,8 +12749,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(component.attackProjectiles.length).toBe(1);
     const missile = component.attackProjectiles[0];
-    expect(missile.targetX).toBeCloseTo(world!.x, 1);
-    expect(missile.targetY).toBeCloseTo(world!.y, 1);
+    // The bolt keeps the direction of the click but does not die on it: an ice
+    // bolt flies on to the edge of the view, so the click is a bearing, not the
+    // end of the path.
+    const clickX = world!.x - component.playerX;
+    const clickY = world!.y - component.playerY;
+    const clickDistance = Math.hypot(clickX, clickY);
+    const flightX = missile.targetX - component.playerX;
+    const flightY = missile.targetY - component.playerY;
+    const flightDistance = Math.hypot(flightX, flightY);
+    expect(flightDistance).toBeGreaterThan(clickDistance);
+    expect(flightX / flightDistance).toBeCloseTo(clickX / clickDistance, 3);
+    expect(flightY / flightDistance).toBeCloseTo(clickY / clickDistance, 3);
     // The press is spent: the context menu that follows must not cast again.
     component.onArenaContextMenu(event as any);
     expect(component.attackProjectiles.length).toBe(1);
@@ -12860,8 +12870,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(component.attackProjectiles.length).toBe(1);
     const missile = component.attackProjectiles[0];
-    expect(missile.targetX).toBeCloseTo(world!.x, 1);
-    expect(missile.targetY).toBeCloseTo(world!.y, 1);
+    // Fire Bolt carries the click's direction on to the edge of the view rather
+    // than stopping on the ground point under the cursor.
+    const clickX = world!.x - component.playerX;
+    const clickY = world!.y - component.playerY;
+    const clickDistance = Math.hypot(clickX, clickY);
+    const flightX = missile.targetX - component.playerX;
+    const flightY = missile.targetY - component.playerY;
+    const flightDistance = Math.hypot(flightX, flightY);
+    expect(flightDistance).toBeGreaterThan(clickDistance);
+    expect(flightX / flightDistance).toBeCloseTo(clickX / clickDistance, 3);
+    expect(flightY / flightDistance).toBeCloseTo(clickY / clickDistance, 3);
   });
 
   it("swings a bare attack at the cursor's direction instead of everything in reach", () => {

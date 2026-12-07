@@ -577,6 +577,7 @@
         aria-label="Touch attack and action buttons">
         <button type="button" class="d2s-mobile-attack basic-skill"
           [class.unaffordable]="!!basicAttackSpell && !skillIsAffordable(basicAttackSpell)"
+          [class.recharging]="basicAttackSlotRecharging"
           [attr.aria-label]="'Left attack: ' + basicAttackSlotSkill + '. Casts at the closest monster in front.'"
           [attr.title]="basicAttackSlotSkill" (pointerdown)="onMobileAttackPress('basic', $event)"
           (pointerup)="onMobileAttackRelease('basic', $event)" (pointercancel)="onMobileAttackRelease('basic', $event)"
@@ -594,6 +595,7 @@
           (click)="onMobileInteract()">{{ action.label }}</button>
         <button type="button" class="d2s-mobile-attack secondary-skill"
           [class.unaffordable]="!!secondaryAttackSpell && !skillIsAffordable(secondaryAttackSpell)"
+          [class.recharging]="secondaryAttackSlotRecharging"
           [attr.aria-label]="'Right attack: ' + secondaryAttackSlotSkill + '. Casts at the closest monster in front.'"
           [attr.title]="secondaryAttackSlotSkill" (pointerdown)="onMobileAttackPress('secondary', $event)"
           (pointerup)="onMobileAttackRelease('secondary', $event)"
@@ -695,7 +697,7 @@
           </div>
           <div class="d2s-skill-bar" aria-label="Melee attack and recently cast skills">
             <button type="button" class="d2s-skill-slot basic-skill" [class.assigned]="!!basicAttackSpell"
-              [class.unaffordable]="basicAttackSlotUnaffordable"
+              [class.unaffordable]="basicAttackSlotUnaffordable" [class.recharging]="basicAttackSlotRecharging"
               aria-haspopup="dialog" [attr.aria-expanded]="basicAttackPickerOpen && basicAttackPickerSlot === 'basic'"
               [attr.title]="basicAttackSlotTitle" [attr.aria-label]="basicAttackSlotTitle"
               (click)="toggleBasicAttackPicker()">
@@ -711,6 +713,7 @@
             </button>
             <button type="button" class="d2s-skill-slot basic-skill secondary-skill"
               [class.assigned]="!!secondaryAttackSpell" [class.unaffordable]="secondaryAttackSlotUnaffordable"
+              [class.recharging]="secondaryAttackSlotRecharging"
               aria-haspopup="dialog"
               [attr.aria-expanded]="basicAttackPickerOpen && basicAttackPickerSlot === 'secondary'"
               [attr.title]="secondaryAttackSlotTitle" [attr.aria-label]="secondaryAttackSlotTitle"
@@ -727,7 +730,7 @@
             </button>
             <div class="d2s-skill-recent">
               <div class="d2s-skill-slot" *ngFor="let skill of equippedSkills"
-                [class.unaffordable]="!skillIsAffordable(skill)"
+                [class.unaffordable]="!skillIsAffordable(skill)" [class.recharging]="skillRecharging(skill)"
                 [attr.title]="skill + ' · ' + getSkillCastDescriptor(skill) + skillManaCostLabel(skill) + (getSkillRequirementLabel(skill) ? ' · ' + getSkillRequirementLabel(skill) : '')"
                 [attr.aria-label]="skill + ', ' + getSkillCastDescriptor(skill) + (skillManaCost(skill) > 0 ? ', ' + skillManaCost(skill) + ' mana' : '') + (getSkillRequirementLabel(skill) ? '. ' + getSkillRequirementLabel(skill) : '')">
                 <img *ngIf="hasSkillIconImage(skill); else skillMissile" class="d2s-skill-art"
