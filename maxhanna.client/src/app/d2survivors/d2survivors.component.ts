@@ -651,14 +651,14 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
     // out for every other hero standing in the lair.
     "Maggot Lair": {
       name: "Coldworm the Burrower",
-      species: "sandMaggotQueen",
+      species: "coldworm",
       time: 32,
       announcement: "COLDWORM THE BURROWER SURFACES",
       color: "#d7e6a6",
       health: 220,
       damage: 7,
-      radius: 30,
-      speed: 44,
+      radius: 44,
+      speed: 40,
     },
   },
 };
@@ -2220,6 +2220,11 @@ const STAFF_OF_KINGS_NAME = "Staff of Kings";
 const COLDWORM_NAME = "Coldworm the Burrower";
 /** D2R's own quest-staff sprite, imported by tools/import_d2r_staff_of_kings.py. */
 const STAFF_OF_KINGS_ART = "assets/d2survivors/items/staff-of-kings.png";
+/** Fangskin drops this: the viper's head that caps the Horadric staff. */
+const AMULET_OF_THE_VIPER_NAME = "Amulet of the Viper";
+const FANGSKIN_NAME = "Fangskin";
+/** D2R's own amulet sprite, already in the imported item art. */
+const AMULET_OF_THE_VIPER_ART = "assets/d2survivors/items/d2/invvip.png";
 
 /** Every shop shelf is drawn as a pack: this many cells across. */
 const SHOP_STOCK_COLUMNS = 10;
@@ -3485,6 +3490,9 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   sandMaggot: "assets/d2survivors/enemies/animated/maggot.png?v=3",
   sandMaggotYoung: "assets/d2survivors/enemies/animated/sand-maggot-young.png?v=5",
   sandMaggotQueen: "assets/d2survivors/enemies/animated/maggot.png?v=3",
+  // Coldworm's own model: the only monster in the game that uses the Maggot
+  // Queen's DCCs, imported by tools/import_d2_coldworm_animations.py.
+  coldworm: "assets/d2survivors/enemies/animated/coldworm.png?v=1",
   maggotEgg: "assets/d2survivors/enemies/animated/maggot-egg.png",
   spiderDemon: "assets/d2survivors/enemies/animated/spider-demon.png?v=3",
   spikeFiend: "assets/d2survivors/enemies/animated/spike-fiend.png?v=4",
@@ -3539,6 +3547,8 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   sandMaggot: { columns: 18, rows: 40, animated: true },
   sandMaggotYoung: { columns: 18, rows: 32, animated: true },
   sandMaggotQueen: { columns: 18, rows: 40, animated: true },
+  // Three bands of eight facings: neutral, spawn and death.
+  coldworm: { columns: 31, rows: 24, animated: true },
   maggotEgg: { columns: 12, rows: 8, animated: true },
   spiderDemon: { columns: 12, rows: 32, animated: true },
   spikeFiend: { columns: 16, rows: 32, animated: true },
@@ -3573,7 +3583,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   hydra3: { columns: HYDRA_ART.hydra3.columns, rows: HYDRA_ART.hydra3.rows, animated: true },
 };
 export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
-  "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "balrog", "vileChild", "vileMother", "bloodLord", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "radament", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal", "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
+  "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "coldworm", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "balrog", "vileChild", "vileMother", "bloodLord", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "radament", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal", "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
 ]);
 const PALADIN_AURA_SKILLS = new Set([
   "Might", "Holy Fire", "Holy Freeze", "Holy Shock", "Concentration", "Fanaticism", "Conviction", "Thorns",
@@ -3933,6 +3943,7 @@ const ENEMY_SPRITE_CELLS: Record<EnemySpecies, { width: number; height: number }
   golem: { width: 91, height: 102 },
   sandRaider: { width: 114, height: 180 }, sandMaggot: { width: 120, height: 120 }, scarab: { width: 128, height: 128 }, leaper: { width: 120, height: 120 },
   sandMaggotQueen: { width: 120, height: 120 },
+  coldworm: { width: 240, height: 144 },
   maggotEgg: { width: 120, height: 120 },
   spiderDemon: { width: 160, height: 128 },
   spikeFiend: { width: 96, height: 80 },
@@ -3958,7 +3969,7 @@ const ENEMY_SPRITE_CELLS: Record<EnemySpecies, { width: number; height: number }
 };
 const ENEMY_SPECIES: EnemySpecies[] = Object.keys(ENEMY_SPRITE_PATHS) as EnemySpecies[];
 const RANGED_ENEMY_SPECIES: ReadonlySet<EnemySpecies> = new Set([
-  "andariel", "fetishShaman", "spikeFiend", "sandMaggot", "sandMaggotQueen",
+  "andariel", "fetishShaman", "spikeFiend", "sandMaggot", "sandMaggotQueen", "coldworm",
   "sandMaggotYoung", "mephisto", "diablo", "baal", "nihlathak",
 ]);
 const CLICK_PURSUIT_MOVEMENT_SKILLS = new Set([
@@ -4016,7 +4027,7 @@ const ENEMY_SPECIES_BY_KIND: Record<EnemyKind, EnemySpecies[]> = {
     fallen: "Fallen", goatman: "Goatman", skeleton: "Skeleton", sandRaider: "Sand Raider",
     skeletonWarrior: "Skeleton Warrior", skeletalMageCold: "Skeletal Mage (Cold)", skeletalMageFire: "Skeletal Mage (Fire)",
     skeletalMageLightning: "Skeletal Mage (Lightning)", skeletalMagePoison: "Skeletal Mage (Poison)", golem: "Golem",
-    sandMaggot: "Sand Maggot", sandMaggotQueen: "Sand Maggot Queen", sandMaggotYoung: "Sand Maggot Young", maggotEgg: "Sand Maggot Egg", scarab: "Sand Scarab", spiderDemon: "Spider Demon", spikeFiend: "Spike Fiend", leaper: "Leaper", blunderbore: "Blunderbore", fetish: "Fetish", boneFetish: "Bone Fetish", fetishShaman: "Fetish Shaman",
+    sandMaggot: "Sand Maggot", sandMaggotQueen: "Sand Maggot Queen", coldworm: "Coldworm the Burrower", sandMaggotYoung: "Sand Maggot Young", maggotEgg: "Sand Maggot Egg", scarab: "Sand Scarab", spiderDemon: "Spider Demon", spikeFiend: "Spike Fiend", leaper: "Leaper", blunderbore: "Blunderbore", fetish: "Fetish", boneFetish: "Bone Fetish", fetishShaman: "Fetish Shaman",
     council: "Council Member", balrog: "Balrog", vileChild: "Vile Child", vileMother: "Vile Mother",
     bloodLord: "Blood Lord", minotaur: "Minotaur", deathMauler: "Death Mauler", wendigo: "Wendigo",
     nihlathak: "Nihlathak", painWorm: "Pain Worm", regurgitator: "Regurgitator", salamander: "Salamander", radament: "Radament", siegeBeast: "Siege Beast", andariel: "Andariel", duriel: "Duriel", mephisto: "Mephisto", diablo: "Diablo",
@@ -8659,15 +8670,30 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       ? { x: -bridge.direction.x, y: -bridge.direction.y }
       : { x: -direction.x, y: -direction.y };
     let entryImage = this.campaignSeamEdgeImage(targetWalkable, entryDirection);
+    const coldPlainsLanding = target.area === "Cold Plains";
+    if (coldPlainsLanding) this.campaignEnsureReachableFloor(target);
+    const landingOpens = (mouth: { x: number; y: number }): boolean => {
+      const gate = this.campaignSeamGateAt(
+        assets, mouth, this.campaignInwardAt(targetWalkable, mouth),
+      );
+      return !!gate && (!coldPlainsLanding
+        || this.campaignReachableFor(target, gate.inner.x, gate.inner.y));
+    };
     // A walled map holds the ground behind its rim solid, so the bearing the
     // road runs in on can be rock all the way through: a landing cut there is
-    // a wall to stand in, not a way in. The seam then comes in at the nearest
-    // place on that rim whose lane does open through.
-    if (!bridge && !this.campaignSeamGateAt(assets, entryImage, this.campaignInwardAt(targetWalkable, entryImage))) {
+    // a wall to stand in, not a way in. Cold Plains also requires the landing
+    // lane to join the floor reached from its spawn: an open gate on an isolated
+    // patch of grass is still an impassable entrance to the rest of the map.
+    // Its open route can reach a different part of the rim, so search the whole
+    // perimeter when the authored bearing lands in a disconnected pocket.
+    if (!bridge && !landingOpens(entryImage)) {
       entryImage = this.campaignSeamEntryNear(
         targetWalkable,
         entryImage,
-        (mouth) => this.campaignSeamGateAt(assets, mouth, this.campaignInwardAt(targetWalkable, mouth)) !== null,
+        landingOpens,
+        coldPlainsLanding
+          ? Math.hypot(targetWalkable.halfWidth * 2, targetWalkable.halfHeight * 2)
+          : undefined,
       ) ?? entryImage;
     }
     const entryWorld = this.campaignImagePointToWorldFor(target, entryImage.x, entryImage.y);
@@ -8822,15 +8848,17 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     walkable: CampaignWorldDiamond,
     ideal: { x: number; y: number },
     opens: (mouth: { x: number; y: number }) => boolean,
+    maxDistance?: number,
   ): { x: number; y: number } | null {
     const halfWidth = Math.max(1, walkable.halfWidth);
     const halfHeight = Math.max(1, walkable.halfHeight);
-    const reach = Math.max(240, Math.min(halfWidth, halfHeight));
+    const reach = maxDistance ?? Math.max(240, Math.min(halfWidth, halfHeight));
+    const samples = maxDistance ? 384 : 96;
     const candidates: { x: number; y: number; distance: number }[] = [];
     // The map's floor is a diamond, so its rim is read by bearing: the point
     // the ray meets the diamond at, all the way round.
-    for (let step = 0; step < 96; step += 1) {
-      const angle = step / 96 * Math.PI * 2;
+    for (let step = 0; step < samples; step += 1) {
+      const angle = step / samples * Math.PI * 2;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const radius = 1 / (Math.abs(cos) / halfWidth + Math.abs(sin) / halfHeight);
@@ -17259,6 +17287,11 @@ private applySharedGold(amount: number): void {
       this.floatingTexts.push({ x: drop.x, y: drop.y - 22, text: "ONE STAFF EACH", color: "#ffcf72", life: 1.8 });
       return;
     }
+    if (this.isAmuletOfTheViper(drop.item) && this.carriesAmuletOfTheViper()) {
+      this.inventoryStatus = "You already wear the Amulet of the Viper; one is all a hero needs.";
+      this.floatingTexts.push({ x: drop.x, y: drop.y - 22, text: "ONE AMULET EACH", color: "#ffcf72", life: 1.8 });
+      return;
+    }
     if (!this.addInventoryItem(drop.item)) {
       // The drop stays on the floor and the hero barks the class's own refusal,
       // the same line a potion gets when there is nothing for it to heal.
@@ -17988,52 +18021,123 @@ private endHeldBasicOrder(): void {
     return null;
   }
   /**
-   * Coldworm's death: Diablo II hands the Staff of Kings to every hero who was
-   * in the lair when he died, one staff each. A hero already carrying one is
+   * A quest guardian's death: Diablo II hands its quest item to every hero who
+   * was in the area when it died, one each. A hero already carrying one is
    * skipped, so the rest of the party still gets theirs and nobody gets two.
    */
-  private dropStaffOfKings(enemy: Enemy): void {
+  private dropQuestItemForParty(
+    enemy: Enemy,
+    label: string,
+    create: () => D2InventoryItem,
+    carried: () => boolean,
+    alreadyMessage: string,
+  ): void {
+    // The zone's host owns the floor's loot: a guest's copy of the kill would
+    // hand out items only that guest can see.
+    if (!this.coopIsHost && this.coopZone) return;
     const present = this.heroesPresentInArea();
-    const drops = Math.max(0, this.carriesStaffOfKings() ? present - 1 : present);
+    const drops = Math.max(0, carried() ? present - 1 : present);
     for (let index = 0; index < drops; index += 1) {
       // A quest item comes off the floor named: no Scroll of Identify names it.
-      this.spawnItemDrop(enemy.x, enemy.y, this.createStaffOfKings(), index, drops, false);
+      this.spawnItemDrop(enemy.x, enemy.y, create(), index, drops, false);
     }
     this.floatingTexts.push({
       x: enemy.x, y: enemy.y - 40,
-      text: drops === 1 ? "THE STAFF OF KINGS" : `THE STAFF OF KINGS ×${drops}`,
+      text: drops === 1 ? label : `${label} ×${drops}`,
       color: "#b8860b", life: 3.2,
     });
-    if (drops === 0) {
-      this.inventoryStatus = "Coldworm falls, but you already carry the Staff of Kings.";
-    }
+    if (drops === 0) this.inventoryStatus = alreadyMessage;
+  }
+  private dropStaffOfKings(enemy: Enemy): void {
+    this.dropQuestItemForParty(enemy, "THE STAFF OF KINGS", () => this.createStaffOfKings(),
+      () => this.carriesStaffOfKings(), "Coldworm falls, but you already carry the Staff of Kings.");
+  }
+  private dropAmuletOfTheViper(enemy: Enemy): void {
+    this.dropQuestItemForParty(enemy, "AMULET OF THE VIPER", () => this.createAmuletOfViper(),
+      () => this.carriesAmuletOfTheViper(), "Fangskin falls, but you already wear the Amulet of the Viper.");
+  }
+  /**
+   * The Amulet of the Viper as it lies in the pack: the head of the Horadric
+   * staff, which D2 also lets the hero wear. +25% poison resistance, +10 Life
+   * and +10 Mana while it hangs around his neck.
+   */
+  private createAmuletOfViper(): D2InventoryItem {
+    return {
+      id: createRunId(),
+      name: AMULET_OF_THE_VIPER_NAME,
+      baseName: AMULET_OF_THE_VIPER_NAME,
+      rarity: "unique",
+      slot: "amulet",
+      equipmentType: "amulet",
+      width: 1,
+      height: 1,
+      art: AMULET_OF_THE_VIPER_ART,
+      stats: { poisonResistPercent: 25, plusLife: 10, plusMana: 10 },
+      affixes: ["Poison Resist +25%", "+10 to Life", "+10 to Mana"],
+      desc: "The viper's head, the cap of the Horadric Staff, taken from Fangskin in the Claw Viper Temple.",
+    };
+  }
+  isAmuletOfTheViper(item: D2InventoryItem | null | undefined): boolean {
+    if (!item) return false;
+    return (item.baseName ?? item.name) === AMULET_OF_THE_VIPER_NAME || item.name === AMULET_OF_THE_VIPER_NAME;
+  }
+  /** One amulet per character, worn, packed or stowed. */
+  private carriesAmuletOfTheViper(): boolean {
+    return this.inventory.some((item) => !!item && this.isAmuletOfTheViper(item))
+      || Object.values(this.equipment).some((item) => !!item && this.isAmuletOfTheViper(item))
+      || this.stash.some((item) => !!item && this.isAmuletOfTheViper(item));
   }
   /** How many heroes stood in this area when it happened: this one and its zone. */
   private heroesPresentInArea(): number {
     const zone = this.coopZoneId();
     return 1 + this.coopPlayers.filter((player) => !player.zone || player.zone === zone).length;
   }
-  /** The Staff of Kings as it lies in the pack: a 1 by 4 quest item. */
+  /**
+   * The Staff of Kings as it lies in the pack: D2's own quest staff, which the
+   * hero can also lift and swing. Two-handed for 10-15, very fast (+50% attack
+   * speed), +10 to every resistance, +50% damage to the undead, and 25 Strength
+   * to raise it — its requirements come from the game's own weapons table.
+   */
   private createStaffOfKings(): D2InventoryItem {
     return {
       id: createRunId(),
       name: STAFF_OF_KINGS_NAME,
       baseName: STAFF_OF_KINGS_NAME,
       rarity: "unique",
-      slot: "charm",
+      slot: "weapon",
+      equipmentType: "weapon",
       width: 1,
       height: 4,
       art: STAFF_OF_KINGS_ART,
-      desc: "The Staff of Kings, taken from Coldworm's lair. Its head is cut for the Viper Amulet: the assembled staff opens Tal Rasha's tomb.",
+      stats: {
+        damageMin: 10,
+        damageMax: 15,
+        attackSpeedPercent: 50,
+        allResistPercent: 10,
+        damageToUndeadPercent: 50,
+        requiresStrength: 25,
+      },
+      affixes: [
+        "10–15 Two-Handed Damage",
+        "+50% Increased Attack Speed",
+        "All Resistances +10",
+        "+50% Damage to Undead",
+      ],
+      desc: "The wooden shaft of the Horadric Staff, taken from Coldworm's lair. Its head is cut for the Viper Amulet: the assembled staff opens Tal Rasha's tomb.",
     };
   }
   isStaffOfKings(item: D2InventoryItem | null | undefined): boolean {
     if (!item) return false;
     return (item.baseName ?? item.name) === STAFF_OF_KINGS_NAME || item.name === STAFF_OF_KINGS_NAME;
   }
-  /** One staff per character: this hero carries his own or none. */
+  /**
+   * One staff per character: this hero carries his own or none. A staff he has
+   * equipped or stowed away counts too, or he could take a second from the lair.
+   */
   private carriesStaffOfKings(): boolean {
-    return this.inventory.some((item) => !!item && this.isStaffOfKings(item));
+    return this.inventory.some((item) => !!item && this.isStaffOfKings(item))
+      || Object.values(this.equipment).some((item) => !!item && this.isStaffOfKings(item))
+      || this.stash.some((item) => !!item && this.isStaffOfKings(item));
   }
   /** A key, a quiver or an Identify scroll as it lies in the pack. */
   private createUtilityItem(kind: "key" | "arrows" | "bolts" | "identify"): D2InventoryItem {
@@ -32169,7 +32273,7 @@ private assignLeapReactions(): void {
       const enemy = this.enemies[index];
       if (enemy.summonType || enemy.hp <= 0) continue;
       const ranged = enemy.species === "fetishShaman" || enemy.species === "spikeFiend"
-        || enemy.species === "sandMaggot" || enemy.species === "sandMaggotQueen";
+        || enemy.species === "sandMaggot" || enemy.species === "sandMaggotQueen" || enemy.species === "coldworm";
       const waits = enemy.kind === "normal" && (ranged ? index % 4 !== 0 : index % 3 === 1);
       enemy.leapReaction = waits ? "wait" : "chase";
       enemy.leapReactionDelay = waits ? 0 : index % 4 === 0 ? 0.16 : 0;
@@ -34684,7 +34788,10 @@ private updateBaalEffigyLinks(): void {
         * (diabloChargeActive ? DIABLO_CHARGE_SPEED_MULTIPLIER : 1);
       const isFetishShaman = enemy.species === "fetishShaman";
       const isSpikeFiend = enemy.species === "spikeFiend";
-      const isSandMaggot = enemy.species === "sandMaggot" || enemy.species === "sandMaggotQueen";
+      // Coldworm fights from the maggot family's own playbook: her whole brood
+      // comes out of the eggs she lays.
+      const isSandMaggot = enemy.species === "sandMaggot" || enemy.species === "sandMaggotQueen"
+        || enemy.species === "coldworm";
       const isSandMaggotYoung = enemy.species === "sandMaggotYoung";
       const isAndariel = enemy.species === "andariel";
       const isBaal = enemy.species === "baal";
@@ -35024,6 +35131,7 @@ private updateBaalEffigyLinks(): void {
       this.maybeDropGold(enemy);
       this.maybeDropPotion(enemy);
       if (enemy.miniBoss && enemy.customName === COLDWORM_NAME) this.dropStaffOfKings(enemy);
+      if (enemy.miniBoss && enemy.customName === FANGSKIN_NAME) this.dropAmuletOfTheViper(enemy);
       if (enemy.kind === "champion") {
         if (this.coopIsHost || !this.coopZone) this.spawnItemDrop(enemy.x, enemy.y, this.randomItem());
       } else if (enemy.kind === "boss") {
@@ -43476,6 +43584,10 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
       this.inventoryStatus = "The Staff of Kings stays with you; no merchant will take it.";
       return;
     }
+    if (this.isAmuletOfTheViper(item)) {
+      this.inventoryStatus = "The Amulet of the Viper stays with you; no merchant will take it.";
+      return;
+    }
     if (inShop) {
       this.sellShopItem({ item, source: "Pack", inventoryIndex: anchor });
       if (this.selectedItem?.id === item.id) {
@@ -43506,6 +43618,15 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
     if (!this.runActive || this.activeTab !== "run") return;
     const item = this.equipment[slot];
     if (!item) return;
+    // Worn or carried, the quest pieces are not merchant stock.
+    if (this.isStaffOfKings(item)) {
+      this.inventoryStatus = "The Staff of Kings stays with you; no merchant will take it.";
+      return;
+    }
+    if (this.isAmuletOfTheViper(item)) {
+      this.inventoryStatus = "The Amulet of the Viper stays with you; no merchant will take it.";
+      return;
+    }
     if (slot === "belt" && this.beltSlots.slice(4).some((potion) => potion.kind !== null)) {
       this.inventoryStatus = "Use or move potions from the extra rows before selling this belt.";
       return;
@@ -46723,6 +46844,10 @@ dropInventoryItem(slotIndex: number): void {
     }
     if (this.isStaffOfKings(item)) {
       this.inventoryStatus = "The Staff of Kings cannot be dropped; it is the key to Tal Rasha's tomb.";
+      return;
+    }
+    if (this.isAmuletOfTheViper(item)) {
+      this.inventoryStatus = "The Amulet of the Viper cannot be dropped; it belongs to the Horadric Staff.";
       return;
     }
     this.inventory[anchor] = null;
@@ -52874,7 +52999,7 @@ function druidAnimationFrame(
         : Math.min(animation.columns - 1, Math.floor(animation.columns * 0.12));
   return animation.frames[direction]?.[frameIndex];
 }
-type EnemySpecies = "fallen" | "goatman" | "skeleton" | "sandRaider" | "sandMaggot" | "sandMaggotQueen" | "sandMaggotYoung" | "maggotEgg" | "scarab" | "spiderDemon" | "spikeFiend" | "leaper" | "blunderbore" | "fetish" | "boneFetish" | "fetishShaman" | "council" | "balrog" | "vileChild" | "vileMother" | "bloodLord" | "minotaur" | "nihlathak" | "painWorm" | "regurgitator" | "salamander" | "radament" | "siegeBeast" | "deathMauler" | "wendigo" | "andariel" | "duriel" | "mephisto" | "diablo" | "baalsMinion" | "baal" | "wolf" | "grizzly" | "bloodGolem" | "fireGolem" | "ironGolem" | "oakSage" | "heartOfWolverine" | "spiritOfBarbs" | "skeletonWarrior" | "skeletalMageCold" | "skeletalMageFire" | "skeletalMageLightning" | "skeletalMagePoison" | "golem" | "shadowWarrior" | "shadowMaster" | "hydra1" | "hydra2" | "hydra3";
+type EnemySpecies = "fallen" | "goatman" | "skeleton" | "sandRaider" | "sandMaggot" | "sandMaggotQueen" | "coldworm" | "sandMaggotYoung" | "maggotEgg" | "scarab" | "spiderDemon" | "spikeFiend" | "leaper" | "blunderbore" | "fetish" | "boneFetish" | "fetishShaman" | "council" | "balrog" | "vileChild" | "vileMother" | "bloodLord" | "minotaur" | "nihlathak" | "painWorm" | "regurgitator" | "salamander" | "radament" | "siegeBeast" | "deathMauler" | "wendigo" | "andariel" | "duriel" | "mephisto" | "diablo" | "baalsMinion" | "baal" | "wolf" | "grizzly" | "bloodGolem" | "fireGolem" | "ironGolem" | "oakSage" | "heartOfWolverine" | "spiritOfBarbs" | "skeletonWarrior" | "skeletalMageCold" | "skeletalMageFire" | "skeletalMageLightning" | "skeletalMagePoison" | "golem" | "shadowWarrior" | "shadowMaster" | "hydra1" | "hydra2" | "hydra3";
 type EnemyDamageType = "physical" | "fire" | "cold" | "lightning" | "poison" | "magic";
 type EnemyResistances = Partial<Record<EnemyDamageType, number>>;
 const ENEMY_DAMAGE_TYPE_LABELS: Record<EnemyDamageType, string> = {
@@ -52950,6 +53075,9 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   shadowWarrior: [8, 12], shadowMaster: [8, 12],
   hydra1: [12, 12, 12], hydra2: [12, 12, 12], hydra3: [12, 12, 12],
 };
+/** The Maggot Queen's neutral and spawn cycles, out of her own imported sheet. */
+const COLDWORM_IDLE_FRAMES = 21;
+const COLDWORM_SPAWN_FRAMES = 31;
 const ENEMY_WALK_ONLY_FRAMES: Partial<Record<EnemySpecies, number>> = {
   oakSage: 7, heartOfWolverine: 7, spiritOfBarbs: 7,
 };
@@ -52972,6 +53100,16 @@ function enemySpriteFrame(enemy: Enemy, columns: number, runTime: number): numbe
   const idleTailFrames = ENEMY_IDLE_TAIL_FRAMES[enemy.species] ?? 0;
   if (state === "idle" && idleTailFrames > 0) {
     return Math.floor(runTime * ENEMY_IDLE_RATE + phaseOffset) % idleTailFrames;
+  }
+  if (enemy.species === "coldworm") {
+    // Her sheet holds one neutral breath cycle and one spawning cycle; the
+    // death band is a single drawn pose, played by the corpse renderer.
+    if (state === "attack") {
+      const duration = enemy.attackDuration ?? 1;
+      const progress = 1 - Math.max(0, Math.min(1, (enemy.attackAnimationTime ?? duration) / duration));
+      return Math.min(COLDWORM_SPAWN_FRAMES - 1, Math.floor(progress * COLDWORM_SPAWN_FRAMES));
+    }
+    return Math.floor(runTime * 6 + phaseOffset) % COLDWORM_IDLE_FRAMES;
   }
   if (enemy.species === "sandMaggot" || enemy.species === "sandMaggotQueen") {
     const block = enemy.spriteBlock ?? (state === "attack" ? 1 : 0);
@@ -53181,7 +53319,7 @@ const ENEMY_MAGE_SPECIES = new Set<EnemySpecies>([
   "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison",
 ]);
 const ENEMY_WALK_ATTACK_BLOCK_SPECIES = new Set<EnemySpecies>([
-  "sandMaggot", "sandMaggotQueen",
+  "sandMaggot", "sandMaggotQueen", "coldworm",
   "shadowWarrior", "shadowMaster",
   // A Hydra head has its own eight facings and a separate breathing clip: the
   // second band of the atlas is that clip, so the head rears back as it fires

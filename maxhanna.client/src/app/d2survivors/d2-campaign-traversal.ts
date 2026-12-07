@@ -108,6 +108,8 @@ export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
   "Far Oasis|Dry Hills": "The road to the oasis",
   "Far Oasis|Lost City": "The path to the lost city",
   "Lost City|Far Oasis": "The path to the lost city",
+  "Far Oasis|Maggot Lair": "The hole down into the Maggot Lair",
+  "Maggot Lair|Far Oasis": "The climb back up into the Far Oasis",
   "Lost City|Valley of Snakes": "The valley path",
   "Valley of Snakes|Lost City": "The valley path",
   "Valley of Snakes|Claw Viper Temple": "The temple entrance",
