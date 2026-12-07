@@ -934,6 +934,43 @@
           </section>
         </div>
       </section>
+      <!-- The quest log: D2R's own book panel, its six seals laid over the six
+           sockets the art draws, one page per act. -->
+      <section class="d2s-quest-log" *ngIf="questLogOpen" role="dialog" aria-label="Quest log"
+        (click)="$event.stopPropagation()">
+        <header class="d2s-quest-log-header">
+          <div>
+            <span>{{ selectedClassName }} · ACT {{ questLogAct }}</span>
+            <h2>Quest Log</h2>
+            <small>{{ questLogSummary }}</small>
+          </div>
+          <button type="button" class="d2s-skill-tree-close" (click)="toggleQuestLog()"
+            aria-label="Close quest log">Close <kbd>Q</kbd></button>
+        </header>
+        <div class="d2s-quest-log-board" [style.background-image]="'url(' + questLogArt + ')'">
+          <div class="d2s-quest-log-sockets" role="tablist" aria-label="Quests of this act">
+            <button type="button" role="tab" *ngFor="let quest of questLogEntries; let index = index; trackBy: trackByQuestId"
+              class="d2s-quest-log-socket" [class.complete]="quest.state === 'complete'"
+              [class.active]="quest.state === 'active'" [class.selected]="index === questLogSelected"
+              [attr.aria-selected]="index === questLogSelected"
+              [attr.aria-label]="quest.entry.title + ', ' + questLogStateLabel(quest.state)"
+              (click)="selectQuestLogEntry(index)">
+              <img [src]="quest.icon" alt="" draggable="false" />
+            </button>
+          </div>
+          <div class="d2s-quest-log-text" *ngIf="questLogDetail as detail">
+            <h3>{{ detail.entry.title }}</h3>
+            <p class="d2s-quest-log-state" [class.complete]="detail.state === 'complete'"
+              [class.active]="detail.state === 'active'">{{ questLogStateLabel(detail.state) }}</p>
+            <p class="d2s-quest-log-note">{{ detail.entry.note }}</p>
+          </div>
+        </div>
+        <div class="d2s-quest-log-acts" role="tablist" aria-label="Acts">
+          <button type="button" role="tab" *ngFor="let act of questLogActs" class="d2s-quest-log-act"
+            [class.active]="act === questLogAct" [attr.aria-selected]="act === questLogAct"
+            (click)="selectQuestLogAct(act)">{{ questLogActLabel(act) }}</button>
+        </div>
+      </section>
       <aside #skillTooltip class="d2s-skill-tooltip" *ngIf="hoveredSkillTooltip as tooltip"
         [style.transform]="'translate3d(' + tooltip.x + 'px, ' + tooltip.y + 'px, 0)'"
         [style.backgroundImage]="tooltip.art ? 'linear-gradient(145deg, #211a14d9, #09090af2 78%), url(' + tooltip.art + ')' : null"

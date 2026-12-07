@@ -5044,3 +5044,118 @@
   .d2s-stage-ember,
   .d2s-roster-stage-hint { animation: none; }
 }
+
+/* The quest log: D2R's book panel, its sockets and its page of text. */
+.d2s-quest-log {
+  position: fixed;
+  z-index: 21;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  flex-direction: column;
+  gap: 8px;
+  padding: clamp(12px, 1.2vw, 18px);
+  overflow: auto;
+  color: #d8c49b;
+  background: radial-gradient(ellipse at 50% 0, #211710fa, #080809fb 72%);
+  border: clamp(14px, 1.5vw, 22px) solid transparent;
+  border-image: url('../../assets/d2survivors/ui/panel-frame.webp') 64 stretch;
+  box-shadow: 0 10px 32px #000d;
+  box-sizing: border-box;
+}
+.d2s-quest-log-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-bottom: 8px;
+}
+.d2s-quest-log-header > div { display: grid; gap: 4px; }
+.d2s-quest-log-header span { color: #ae8650; font: 9px Georgia, serif; letter-spacing: .22em; }
+.d2s-quest-log-header h2 { margin: 0; color: #f0d6a0; font: clamp(18px, 2vw, 24px) Georgia, serif; }
+.d2s-quest-log-header small { color: #aa9874; font: 11px Georgia, serif; }
+.d2s-quest-log-board {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1785 / 1410;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+}
+.d2s-quest-log-sockets {
+  position: absolute;
+  left: 20.2%;
+  top: 15.9%;
+  width: 58.9%;
+  height: 38.3%;
+  display: grid;
+  grid-template-columns: repeat(3, 21.9%);
+  grid-template-rows: 43.7% 47.6%;
+  justify-content: space-between;
+  align-content: space-between;
+}
+.d2s-quest-log-socket {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  opacity: .38;
+  transition: opacity .12s, transform .12s;
+}
+.d2s-quest-log-socket img { width: 74%; height: auto; }
+.d2s-quest-log-socket:hover,
+.d2s-quest-log-socket:focus-visible { opacity: .8; outline: none; }
+.d2s-quest-log-socket.active,
+.d2s-quest-log-socket.complete { opacity: .85; }
+.d2s-quest-log-socket.complete { filter: drop-shadow(0 0 6px #d9b25e66); }
+.d2s-quest-log-socket.selected {
+  opacity: 1;
+  transform: scale(1.06);
+  filter: drop-shadow(0 0 8px #f0d6a0aa);
+}
+.d2s-quest-log-text {
+  position: absolute;
+  left: 7%;
+  right: 7%;
+  top: 69.3%;
+  bottom: 6.5%;
+  overflow: auto;
+  padding: 2% 3%;
+  color: #cfc0a0;
+  box-sizing: border-box;
+}
+.d2s-quest-log-text h3 { margin: 0 0 4px; color: #f0d6a0; font: clamp(13px, 1.5vw, 17px) Georgia, serif; }
+.d2s-quest-log-state { margin: 0 0 6px; color: #9d8f70; font: 9px Georgia, serif; letter-spacing: .18em; text-transform: uppercase; }
+.d2s-quest-log-text h3 + .d2s-quest-log-state { margin-top: 0; }
+.d2s-quest-log-state.active { color: #e3b168; }
+.d2s-quest-log-state.complete { color: #9fc27b; }
+.d2s-quest-log-note { margin: 0; color: #b7a98a; font: clamp(11px, 1.15vw, 13px)/1.45 Georgia, serif; }
+.d2s-quest-log-acts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.d2s-quest-log-act {
+  min-width: 0;
+  padding: 7px 4px;
+  overflow: hidden;
+  border: 1px solid #4d3d28;
+  border-bottom-color: #806843;
+  background: linear-gradient(180deg, #1c1712, #0d0c0b);
+  color: #9d8965;
+  font: 11px/1.15 Georgia, serif;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px #000;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color .12s, border-color .12s, background .12s;
+}
+.d2s-quest-log-act:hover,
+.d2s-quest-log-act:focus-visible { border-color: #8a6e43; color: #e3c793; outline: none; }
+.d2s-quest-log-act.active {
+  border-color: #9b7b48;
+  background: linear-gradient(180deg, #322619, #17120e);
+  color: #f0d6a0;
+  box-shadow: inset 0 0 0 1px #0a0908, 0 0 12px #000a;
+}

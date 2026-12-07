@@ -2225,6 +2225,36 @@ const AMULET_OF_THE_VIPER_NAME = "Amulet of the Viper";
 const FANGSKIN_NAME = "Fangskin";
 /** D2R's own amulet sprite, already in the imported item art. */
 const AMULET_OF_THE_VIPER_ART = "assets/d2survivors/items/d2/invvip.png";
+/** D2R's quest log: the panel the book is drawn on and its two quest seals. */
+const QUEST_LOG_ART = "assets/d2survivors/items/questlog-bg.webp";
+const QUEST_LOG_SEALS = {
+  pending: "assets/d2survivors/items/questlog-icon-0.png",
+  active: "assets/d2survivors/items/questlog-icon-3.png",
+} as const;
+/** The book's page order: the five acts of the campaign. */
+const QUEST_LOG_ACTS = [1, 2, 3, 4, 5] as const;
+type QuestLogState = "complete" | "active" | "pending";
+interface QuestLogEntry {
+  id: string;
+  act: number;
+  title: string;
+  note: string;
+}
+/**
+ * The quests this game actually gives a hero: the five acts' ends, and the
+ * three pieces the Horadric Staff is made of, which are the only quest objects
+ * Act II puts in his hands.
+ */
+const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
+  { id: "andariel", act: 1, title: "Sisters to the Slaughter", note: "Slay Andariel in the Catacombs and the road east opens." },
+  { id: "cube", act: 2, title: "The Horadric Cube", note: "Take the Horadric Cube. Twelve cells of its own, and it transmutes whatever is put inside." },
+  { id: "staff", act: 2, title: "The Staff of Kings", note: "Coldworm the Burrower holds the shaft of the Horadric Staff in the Maggot Lair." },
+  { id: "amulet", act: 2, title: "The Amulet of the Viper", note: "Fangskin guards the viper's head in the Claw Viper Temple." },
+  { id: "duriel", act: 2, title: "The Seven Tombs", note: "Slay Duriel beneath Tal Rasha's Tomb." },
+  { id: "mephisto", act: 3, title: "The Guardian", note: "Slay Mephisto in the Durance of Hate." },
+  { id: "diablo", act: 4, title: "Terror's End", note: "Slay Diablo in the Chaos Sanctuary." },
+  { id: "baal", act: 5, title: "Eve of Destruction", note: "Slay Baal atop the Worldstone Keep." },
+];
 
 /** Every shop shelf is drawn as a pack: this many cells across. */
 const SHOP_STOCK_COLUMNS = 10;
@@ -4479,6 +4509,9 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private optionsSaveTimer: ReturnType<typeof setTimeout> | null = null;
   inventoryOpen = false;
   skillTreeOpen = false;
+  questLogOpen = false;
+  questLogAct = 1;
+  questLogSelected = 0;
   selectedSkillTreeTab = "";
   hoveredSkillTooltip: { name: string; description: string; lore: string; reason: string; rank: number; currentStats: string[]; nextStats: string[]; nextRankLabel: string; prerequisites: string[]; art: string; icon: string; x: number; y: number } | null = null;
   private skillTooltipAnchorX = 0;
@@ -5907,6 +5940,8 @@ private saveCacheOverride: string | null = null;
   readonly cubeColumns = CUBE_COLUMNS;
   readonly cubeRows = CUBE_ROWS;
   readonly horadricCubePanelArt = HORADRIC_CUBE_PANEL_ART;
+  readonly questLogArt = QUEST_LOG_ART;
+  readonly questLogActs = QUEST_LOG_ACTS;
   healerStock: HealerOffer[] = [];
   healerMessage = "";
   /** Where the overhead dialog is pinned, in client pixels. */
@@ -8669,33 +8704,34 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const entryDirection = bridge
       ? { x: -bridge.direction.x, y: -bridge.direction.y }
       : { x: -direction.x, y: -direction.y };
-    let entryImage = this.campaignSeamEdgeImage(targetWalkable, entryDirection);
-    const coldPlainsLanding = target.area === "Cold Plains";
-    if (coldPlainsLanding) this.campaignEnsureReachableFloor(target);
-    const landingOpens = (mouth: { x: number; y: number }): boolean => {
-      const gate = this.campaignSeamGateAt(
-        assets, mouth, this.campaignInwardAt(targetWalkable, mouth),
-      );
-      return !!gate && (!coldPlainsLanding
-        || this.campaignReachableFor(target, gate.inner.x, gate.inner.y));
-    };
-    // A walled map holds the ground behind its rim solid, so the bearing the
-    // road runs in on can be rock all the way through: a landing cut there is
-    // a wall to stand in, not a way in. Cold Plains also requires the landing
-    // lane to join the floor reached from its spawn: an open gate on an isolated
-    // patch of grass is still an impassable entrance to the rest of the map.
-    // Its open route can reach a different part of the rim, so search the whole
-    // perimeter when the authored bearing lands in a disconnected pocket.
-    if (!bridge && !landingOpens(entryImage)) {
-      entryImage = this.campaignSeamEntryNear(
-        targetWalkable,
-        entryImage,
-        landingOpens,
-        coldPlainsLanding
-          ? Math.hypot(targetWalkable.halfWidth * 2, targetWalkable.halfHeight * 2)
-          : undefined,
-      ) ?? entryImage;
-    }
+     let entryImage = this.campaignSeamEdgeImage(
+       targetWalkable,
+       entryDirection,
+     );
+     // A walled map holds the ground behind its rim solid, so the bearing the
+     // road runs in on can be rock all the way through: a landing cut there is
+     // a wall to stand in, not a way in. The seam then comes in at the nearest
+     // place on that rim whose lane does open through.
+     if (
+       !bridge &&
+       !this.campaignSeamGateAt(
+         assets,
+         entryImage,
+         this.campaignInwardAt(targetWalkable, entryImage),
+       )
+     ) {
+       entryImage =
+         this.campaignSeamEntryNear(
+           targetWalkable,
+           entryImage,
+           (mouth) =>
+             this.campaignSeamGateAt(
+               assets,
+               mouth,
+               this.campaignInwardAt(targetWalkable, mouth),
+             ) !== null,
+         ) ?? entryImage;
+     }
     const entryWorld = this.campaignImagePointToWorldFor(target, entryImage.x, entryImage.y);
     if (!entryWorld) return;
     this.campaignWorldOffsets.set(target.slug, { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y });
@@ -8839,26 +8875,22 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const length = Math.hypot(dx, dy) || 1;
     return { x: dx / length, y: dy / length };
   }
-  /**
-   * The nearest place on a map's rim whose lane opens through its timber to
-   * the map's floor, walked round from the place the road would meet. A rim
-   * that cannot be cut is no way in, so a seam takes the nearest one that can.
-   */
   private campaignSeamEntryNear(
     walkable: CampaignWorldDiamond,
     ideal: { x: number; y: number },
     opens: (mouth: { x: number; y: number }) => boolean,
-    maxDistance?: number,
+    // How far round the rim the search may reach: a wide map whose authored
+    // bearing lands in a pocket has to be able to look across its whole rim.
+    reachOverride?: number,
   ): { x: number; y: number } | null {
     const halfWidth = Math.max(1, walkable.halfWidth);
     const halfHeight = Math.max(1, walkable.halfHeight);
-    const reach = maxDistance ?? Math.max(240, Math.min(halfWidth, halfHeight));
-    const samples = maxDistance ? 384 : 96;
+    const reach = reachOverride ?? Math.max(240, Math.min(halfWidth, halfHeight));
     const candidates: { x: number; y: number; distance: number }[] = [];
     // The map's floor is a diamond, so its rim is read by bearing: the point
     // the ray meets the diamond at, all the way round.
-    for (let step = 0; step < samples; step += 1) {
-      const angle = step / samples * Math.PI * 2;
+    for (let step = 0; step < 96; step += 1) {
+      const angle = step / 96 * Math.PI * 2;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const radius = 1 / (Math.abs(cos) / halfWidth + Math.abs(sin) / halfHeight);
@@ -17691,7 +17723,7 @@ get actPortalLead(): string {
     return nextAct ? `journey to Act ${this.currentAct + 1} — ${nextAct.name}` : "finish the campaign";
   }
 private get menuOwnsScreen(): boolean {
-    return this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen;
+    return this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen;
   }
 private groundPickupAlive(source: GroundDropSource): boolean {
     return (this.goldDrops as Array<GroundDropSource>).includes(source)
@@ -17789,7 +17821,7 @@ private endHeldBasicOrder(): void {
     const key = event.key?.toLowerCase();
     if (!key) return;
     if (["1", "2", "3", "4"].includes(key)) return;
-    if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen) return;
+    if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen) return;
     if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
       event.preventDefault();
       this.keysDown.add(key);
@@ -18729,6 +18761,8 @@ private releaseMovementKey(event: KeyboardEvent): void {
         this.closeWaypointPanel();
       } else if (this.skillTreeOpen) {
         this.closeSkillTree();
+      } else if (this.questLogOpen) {
+        this.toggleQuestLog();
       } else if (this.inventoryOpen) {
         // Closing the pack this way also ends a visit to the healer's counter or
         // the stash: leaving either open made the next pack show their sheet
@@ -18745,7 +18779,7 @@ private releaseMovementKey(event: KeyboardEvent): void {
     if (key === "enter") {
       // Enter on the field opens the world-chat line; the input it opens takes
       // the next Enter to send, and an empty one only closes it again.
-      if (!this.optionsWorldChat || this.escapeMenuOpen || this.inventoryOpen) return;
+      if (!this.optionsWorldChat || this.escapeMenuOpen || this.inventoryOpen || this.questLogOpen) return;
       if (this.skillTreeOpen || this.waypointPanelOpen || this.worldChatTyping) return;
       event.preventDefault();
       this.beginWorldChat();
@@ -18754,13 +18788,13 @@ private releaseMovementKey(event: KeyboardEvent): void {
     if (this.worldChatTyping) return;
     if (key === "tab") {
       event.preventDefault();
-      if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen) return;
+      if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen) return;
       this.toggleMinimap();
       return;
     }
     const functionKey = /^f([1-8])$/.exec(key);
     if (functionKey) {
-      if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen) return;
+      if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen) return;
       event.preventDefault();
       // The wheel walks the same bar, so a key he presses is where it steps next.
       this.spellWheelSlot = Number(functionKey[1]);
@@ -18773,7 +18807,7 @@ private releaseMovementKey(event: KeyboardEvent): void {
       return;
     }
     if (["1", "2", "3", "4"].includes(key)) {
-      if (!this.escapeMenuOpen && !this.inventoryOpen && !this.skillTreeOpen) {
+      if (!this.escapeMenuOpen && !this.inventoryOpen && !this.skillTreeOpen && !this.questLogOpen) {
         event.preventDefault();
         this.drinkBeltColumn(Number(key) - 1);
       }
@@ -18785,6 +18819,7 @@ private releaseMovementKey(event: KeyboardEvent): void {
       this.hideStatTooltip();
       this.inventoryOpen = !this.inventoryOpen;
       this.escapeMenuOpen = false;
+      this.questLogOpen = false;
       this.closeSkillTree();
       this.keysDown.clear();
       requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
@@ -18796,15 +18831,21 @@ private releaseMovementKey(event: KeyboardEvent): void {
       this.toggleSkillTree();
       return;
     }
+    if (key === "q") {
+      event.preventDefault();
+      this.minimapOpen = false;
+      this.toggleQuestLog();
+      return;
+    }
     // The belt is part of the pack: its key works with the inventory open
     // too, the same as hovering the belt frame does.
     if (key === "`" || key === "~" || event.code === "Backquote") {
-      if (this.escapeMenuOpen || this.skillTreeOpen) return;
+      if (this.escapeMenuOpen || this.skillTreeOpen || this.questLogOpen) return;
       event.preventDefault();
       this.beltExpanded = !this.beltExpanded;
       return;
     }
-    if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen) return;
+    if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.questLogOpen) return;
     if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
       event.preventDefault();
       this.keysDown.add(key);
@@ -18987,6 +19028,74 @@ openCharacterSheet(): void {
       { label: "Skill Points", value: flat(this.skillPoints) },
     ];
   }
+  /** Q opens the quest log: D2R's own book, one page per act. */
+  toggleQuestLog(): void {
+    if (this.activeTab !== "run" || !this.runActive || this.escapeMenuOpen) return;
+    this.questLogOpen = !this.questLogOpen;
+    if (this.questLogOpen) {
+      this.questLogAct = Math.min(QUEST_LOG_ACTS.length, Math.max(1, this.currentAct));
+      const firstOpen = this.questLogEntries.findIndex((entry) => entry.state !== "complete");
+      this.questLogSelected = Math.max(0, firstOpen);
+      this.inventoryOpen = false;
+      this.closeSkillTree();
+      this.hideStatTooltip();
+      this.escapeMenuOpen = false;
+      this.minimapOpen = false;
+      this.keysDown.clear();
+    }
+    requestAnimationFrame(() => this.arenaRef?.nativeElement.focus());
+  }
+  selectQuestLogAct(act: number): void {
+    if (act === this.questLogAct) return;
+    this.questLogAct = act;
+    this.questLogSelected = 0;
+  }
+  selectQuestLogEntry(index: number): void {
+    this.questLogSelected = index;
+  }
+  questLogActLabel(act: number): string {
+    return `Act ${["I", "II", "III", "IV", "V"][act - 1] ?? act}`;
+  }
+  questLogStateLabel(state: QuestLogState): string {
+    return state === "complete" ? "Complete" : state === "active" ? "In progress" : "Not started";
+  }
+  trackByQuestId(_index: number, quest: { entry: QuestLogEntry }): string {
+    return quest.entry.id;
+  }
+  /** The act's page: each of its quests with the state this run has reached. */
+  get questLogEntries(): Array<{ entry: QuestLogEntry; state: QuestLogState; icon: string }> {
+    return QUEST_LOG_ENTRIES
+      .filter((entry) => entry.act === this.questLogAct)
+      .map((entry) => {
+        const state = this.questLogState(entry);
+        return { entry, state, icon: state === "active" ? QUEST_LOG_SEALS.active : QUEST_LOG_SEALS.pending };
+      });
+  }
+  get questLogDetail(): { entry: QuestLogEntry; state: QuestLogState; icon: string } | null {
+    const entries = this.questLogEntries;
+    return entries[Math.min(this.questLogSelected, entries.length - 1)] ?? null;
+  }
+  get questLogSummary(): string {
+    const entries = this.questLogEntries;
+    if (!entries.length) return "No quests stand open in this act";
+    const done = entries.filter((entry) => entry.state === "complete").length;
+    return `${done} of ${entries.length} complete${this.currentAct === this.questLogAct ? " in this act" : ""}`;
+  }
+  /**
+   * A quest's state, read off the run itself: the acts the hero has left behind
+   * are done, the act he stands in is open, and the three quest pieces say
+   * whether he has them.
+   */
+  questLogState(entry: QuestLogEntry): QuestLogState {
+    if (entry.id === "cube") return this.findHoradricCube() ? "complete" : this.questLogItemOpen(entry.act);
+    if (entry.id === "staff") return this.carriesStaffOfKings() ? "complete" : this.questLogItemOpen(entry.act);
+    if (entry.id === "amulet") return this.carriesAmuletOfTheViper() ? "complete" : this.questLogItemOpen(entry.act);
+    if (this.campaignVictory || this.currentAct > entry.act) return "complete";
+    return this.currentAct === entry.act ? "active" : "pending";
+  }
+  private questLogItemOpen(act: number): QuestLogState {
+    return this.currentAct === act ? "active" : "pending";
+  }
 toggleSkillTree(): void {
     if (this.activeTab !== "run" || !this.runActive || this.escapeMenuOpen) return;
     if (this.skillTreeOpen) {
@@ -18994,6 +19103,7 @@ toggleSkillTree(): void {
     } else {
       this.skillTreeOpen = true;
       this.inventoryOpen = false;
+      this.questLogOpen = false;
       this.hideStatTooltip();
     }
     this.hideSkillTooltip();
