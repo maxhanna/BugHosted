@@ -116,6 +116,8 @@ export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
   "Valley of Snakes|Lost City": "The valley path",
   "Valley of Snakes|Claw Viper Temple": "The temple entrance",
   "Claw Viper Temple|Valley of Snakes": "The temple exit",
+  "Lut Gholein|Palace Cellar": "The temple doorway down to the Palace Cellar",
+  "Palace Cellar|Lut Gholein": "The temple stairs back up into Lut Gholein",
   "Harem|Palace Cellar": "Stairs down to the Palace Cellar",
   "Palace Cellar|Harem": "Stairs up to the Harem",
   "Palace Cellar|Arcane Sanctuary": "The portal to the Arcane Sanctuary",

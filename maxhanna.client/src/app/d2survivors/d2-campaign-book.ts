@@ -124,7 +124,10 @@ const ACT_AREAS: Readonly<Record<number, readonly (readonly [string, CampaignAre
     ["Claw Viper Temple Level 2", "dungeon", false, "Claw Viper Temple Level 1"],
     ["Harem Level 1", "dungeon", false, "Lut Gholein", "Harem Level 2"],
     ["Harem Level 2", "dungeon", false, "Harem Level 1", "Palace Cellar Level 1"],
-    ["Palace Cellar Level 1", "dungeon", true, "Harem Level 2", "Palace Cellar Level 2"],
+    // The temple door in Lut Gholein is walked straight into the cellar: the
+    // palace's own doorway stands on the town floor, so the dungeon can be
+    // entered from the temple as well as from the harem's stairs.
+    ["Palace Cellar Level 1", "dungeon", true, "Harem Level 2", "Lut Gholein", "Palace Cellar Level 2"],
     ["Palace Cellar Level 2", "dungeon", false, "Palace Cellar Level 1", "Palace Cellar Level 3"],
     ["Palace Cellar Level 3", "dungeon", false, "Palace Cellar Level 2", "Arcane Sanctuary (Portal)"],
     ["Arcane Sanctuary", "special", true, "Palace Cellar Level 3 (Portal)", "Canyon of the Magi (Portal)"],

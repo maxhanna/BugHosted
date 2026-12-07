@@ -2169,9 +2169,11 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, { to: string; x: number; y:
   // (3743, 1681). The art already paints the doorway, so nothing is drawn over
   // it; the name comes up under the cursor instead.
   "Valley of Snakes": { to: "Claw Viper Temple", x: 3743, y: 1681, quiet: true },
-  // Lut Gholein's sewer steps: the ramp down from the quay ends on the landing
-  // the town paints its sewer door on, and reaching it takes the hero below.
-  "Lut Gholein": { to: "Sewers", x: 5165, y: 3457 },
+  // Lut Gholein's temple: the palace doorway the map paints on the town floor is
+  // walked through into the Palace Cellar, so the cellar is entered from the
+  // temple itself.  The pixel is the one the hero stands on inside the doors
+  // (world X -557, Y 411), and the art is already there, so it stays quiet.
+  "Lut Gholein": { to: "Palace Cellar", x: 3441, y: 1745, quiet: true },
 };
 /** How close the hero's feet come to a walk-in doorway before it takes him. */
 const CAMPAIGN_WALK_IN_REACH = 48;
