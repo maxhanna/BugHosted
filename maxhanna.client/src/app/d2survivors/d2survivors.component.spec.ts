@@ -69,7 +69,7 @@ import { socketCapacityForBase } from "./d2-socket-caps";
 import { AREA_COMPLETE_VOICE_EVENTS, AREA_VOICE_EVENTS, BOSS_VOICE_EVENTS, HERO_VOICE_LINES, heroVoiceLine } from "./d2-hero-voice";
 import { GHEED_VOICE_LINES, randomGheedVoiceLine } from "./d2-gheed-voice";
 
-const testMonsterEntityLimit = 64 * 4 * 3 + 32;
+const testMonsterEntityLimit = 220;
 
 /** The acts open in their towns, so areas are looked up by name, not index. */
 function areaIndexFor(component: any, name: string): number {
@@ -7127,6 +7127,30 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(nextPack.y).toBe(posts[1].y);
   });
 
+  it("keeps a waypoint-loaded area garrison bounded to its normal population", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    seedOpenCampaignMap(component, "Blood Moor");
+    component.enemies = [];
+    const coop = component as any;
+    spyOn(coop, "maintainSeamNeighbourGarrisons");
+    const entry = D2_WORLDS_BY_AREA["Blood Moor"];
+    const population = coop.campaignAreaGarrisonPopulation(entry, coop.areaMonsterPopulation());
+
+    coop.resetAreaGarrison();
+
+    expect(component.enemies.length).toBe(population);
+    expect(component.enemies.length).toBeLessThan(testMonsterEntityLimit);
+    const packs = new Map<string, number>();
+    for (const enemy of component.enemies) {
+      expect(enemy.campaignSpawnKey).toBeDefined();
+      if (!enemy.campaignSpawnKey) continue;
+      const pack = enemy.campaignSpawnKey.split(":").slice(0, 2).join(":");
+      packs.set(pack, (packs.get(pack) ?? 0) + 1);
+    }
+    expect([...packs.values()].every((count) => count === 3 || count === 4)).toBeTrue();
+  });
+
   it("posts the far map's warband on its own stands", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";
@@ -12393,16 +12417,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).campaignGuardPostsFor(entry).length)
       .withContext("prebaked posts fit the map's garrison").toBeGreaterThanOrEqual(basePopulation);
     // A field map opens with a warband, not a handful of stragglers.
-    expect(population).toBeGreaterThanOrEqual(basePopulation * 3);
-    expect(population).toBeLessThanOrEqual(basePopulation * 4);
+    expect(population).toBeGreaterThanOrEqual(basePopulation);
+    expect(population).toBeLessThanOrEqual(basePopulation + 3);
 
     // The first group waits out its slice of the window instead of a twelfth.
-    const firstRefillMs = Math.ceil((component as any).garrisonRefillInterval(population) * 1000);
-    component.spawnEnemies(firstRefillMs - 1);
+    for (let second = 0; second < 3; second += 1) component.spawnEnemies(1000);
     expect(component.enemies.length).toBe(0);
 
     // Then the warband comes back a small group at a time, never in one frame.
-    component.spawnEnemies(1);
+    component.spawnEnemies(1000);
     expect(component.enemies.length).toBeGreaterThan(0);
     expect(component.enemies.length).toBeLessThanOrEqual(4);
 
@@ -13673,6 +13696,77 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(flightDistance).toBeGreaterThan(clickDistance);
     expect(flightX / flightDistance).toBeCloseTo(clickX / clickDistance, 3);
     expect(flightY / flightDistance).toBeCloseTo(clickY / clickDistance, 3);
+  });
+
+  const shiftCastSetup = (skill: string) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    canvas.className = "d2s-arena";
+    Object.defineProperty(canvas, "clientWidth", { value: 500 });
+    Object.defineProperty(canvas, "clientHeight", { value: 500 });
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 500 } as any);
+    (component as any).arenaRef = { nativeElement: canvas };
+    (component as any).projectArenaPoint(0, 0);
+    component.activeTab = "run";
+    component.runActive = true;
+    component.selectedClass = "sorceress";
+    component.basicAttackName = "Attack";
+    component.ownedSkills = ["Attack", skill];
+    component.skillLevels = { Attack: 1, [skill]: 1 };
+    component.selectBasicAttackSpell(skill);
+    component.playerMana = 500;
+    component.playerMaxMana = 500;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.attackProjectiles = [];
+    const monster = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 400, y: 250,
+      hp: 1000, maxHp: 1000, speed: 0, r: 12, dmg: 0,
+    } as any;
+    component.enemies = [monster];
+    const c = component as any;
+    c.updateHoveredEnemy = () => { c.hoveredEnemy = monster; };
+    c.updateHoveredGroundPickup = () => { c.hoveredGroundPickup = null; };
+    c.rebuildEnemyGrid();
+    c.attackCooldown = 0;
+    c.playerAttackLockRemaining = 0;
+    c.skillCastCooldowns[skill] = 0;
+    // The cursor sits on the monster's body, so the ground point under it is a
+    // little off the monster's feet — a plain ground cast would miss it.
+    c.arenaWorldPointAt = () => ({ x: monster.x + 6, y: monster.y - 12 });
+    return { canvas, monster };
+  };
+
+  it("aims a shift-cast spell at the monster under the cursor instead of the floor", () => {
+    const { canvas, monster } = shiftCastSetup("Chain Lightning");
+    (component as any).skillVisualEffects.length = 0;
+
+    component.onArenaPointerDown({
+      pointerType: "mouse", button: 0, clientX: 340, clientY: 250,
+      target: canvas, pointerId: 1, shiftKey: true,
+      preventDefault: () => undefined,
+    } as any);
+
+    expect(component.attackProjectiles.length).toBe(1);
+    // The chained strike, not the bare-ground missile: the bolt hops and the
+    // link from the sorceress to it is drawn.
+    expect(component.attackProjectiles[0].target).toBe(monster);
+    expect((component as any).skillVisualEffects.some((effect: any) => effect.chainLink)).toBeTrue();
+  });
+
+  it("drops a shift-cast meteor on the monster under the cursor", () => {
+    const { canvas, monster } = shiftCastSetup("Meteor");
+
+    component.onArenaPointerDown({
+      pointerType: "mouse", button: 0, clientX: 340, clientY: 250,
+      target: canvas, pointerId: 1, shiftKey: true,
+      preventDefault: () => undefined,
+    } as any);
+
+    expect(component.attackProjectiles.length).toBe(1);
+    expect(component.attackProjectiles[0].targetX).toBe(monster.x);
+    expect(component.attackProjectiles[0].targetY).toBe(monster.y);
   });
 
   it("swings a bare attack at the cursor's direction instead of everything in reach", () => {
@@ -20978,6 +21072,51 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(showers[1].followsPlayer).toBeTrue();
     expect(showers[1].rocks[0].fallArt).toBe("d2-armageddon_rock");
     expect(showers[1].rocks[0].impactArt).toBe("d2-armageddon_fire");
+  });
+
+  it("scatters Volcano into fire craters that each burn what stands in them", () => {
+    component.selectedClass = "druid";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Volcano"];
+    component.skillLevels = { Volcano: 1 };
+    const anchor = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: 330, y: 250, hp: 10000, maxHp: 10000, speed: 0, r: 14, dmg: 2, cd: 0,
+    } as any;
+    component.enemies = [anchor];
+    (component as any).blazeFirePatches.length = 0;
+
+    component.activateOwnedSkill("Volcano");
+
+    const c = component as any;
+    const effect = c.rockShowers[0];
+    const craters = (c.blazeFirePatches as any[]).filter((patch) => patch.art === "volcano");
+    // The cone opens several separate craters, not one pool under the caster.
+    expect(craters.length).toBe(6);
+    expect(craters.every((patch) => patch.radius === 38)).toBeTrue();
+    expect(craters.some((patch) => Math.hypot(patch.x - effect.x, patch.y - effect.y) > 40)).toBeTrue();
+
+    // Each crater burns its own ring: a monster on one takes fire, one far away does not.
+    const crater = craters[0];
+    const inside = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: crater.x + 4, y: crater.y, hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 2, cd: 0,
+    } as any;
+    const outside = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: effect.x + 900, y: effect.y, hp: 500, maxHp: 500, speed: 0, r: 14, dmg: 2, cd: 0,
+    } as any;
+    component.enemies = [inside, outside];
+    c.updateBlazeFirePatches(0.6);
+    c.flushPendingDamage();
+    expect(inside.hp).toBeLessThan(500);
+    expect(outside.hp).toBe(500);
+
+    // The eruption keeps opening new craters for as long as it lasts.
+    c.updateRockShowers(2.3);
+    const later = (c.blazeFirePatches as any[]).filter((patch: any) => patch.art === "volcano");
+    expect(later.length).toBeGreaterThan(craters.length);
   });
 
   it("always casts Firestorm as three lines with a straight middle", () => {

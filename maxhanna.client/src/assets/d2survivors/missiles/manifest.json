@@ -3761,16 +3761,18 @@
   },
   "d2-rock_lava_explosion": {
     "dccName": "rock_lava_explosion",
-    "encodedFrames": 18,
+    "direction": 0,
+    "encodedFrames": 17,
     "frameDirectory": "d2-rock_lava_explosion",
     "frameDurationMs": 60,
-    "frames": 18,
+    "frames": 17,
     "height": 106,
     "source": "d2r extract missile dcc",
     "width": 109
   },
   "d2-rock_lava_pool": {
     "dccName": "rock_lava_pool",
+    "direction": 0,
     "encodedFrames": 18,
     "frameDirectory": "d2-rock_lava_pool",
     "frameDurationMs": 60,
@@ -4384,6 +4386,7 @@
   },
   "d2-volcano_base": {
     "dccName": "volcano_base",
+    "direction": 0,
     "encodedFrames": 30,
     "frameDirectory": "d2-volcano_base",
     "frameDurationMs": 60,
@@ -4394,16 +4397,18 @@
   },
   "d2-volcano_fire": {
     "dccName": "volcano_fire",
-    "encodedFrames": 30,
+    "direction": 0,
+    "encodedFrames": 29,
     "frameDirectory": "d2-volcano_fire",
     "frameDurationMs": 60,
-    "frames": 30,
+    "frames": 29,
     "height": 119,
     "source": "d2r extract missile dcc",
     "width": 118
   },
   "d2-volcano_rock": {
     "dccName": "volcano_rock",
+    "direction": 0,
     "encodedFrames": 15,
     "frameDirectory": "d2-volcano_rock",
     "frameDurationMs": 60,

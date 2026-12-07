@@ -309,8 +309,7 @@ const AREA_GUARD_STEP_Y = 0.5698402909980532;
 const CAMPAIGN_GUARD_POST_COUNT = 64;
 const CAMPAIGN_GUARD_PACK_MIN = 3;
 const CAMPAIGN_GUARD_PACK_MAX = 4;
-// Holds the current and two seam-neighbour garrisons, plus boss/summon headroom.
-const MONSTER_ENTITY_LIMIT = CAMPAIGN_GUARD_POST_COUNT * CAMPAIGN_GUARD_PACK_MAX * 3 + 32;
+const MONSTER_ENTITY_LIMIT = 220;
 /** Stands keep this far apart, so the warband spreads over the floor (map pixels). */
 const CAMPAIGN_GUARD_POST_SPACING = 420;
 /** Stands stay this far inside the walkable diamond, as a share of it. */
@@ -533,8 +532,15 @@ const FROZEN_ORB_BURST_RANGE = 170;
 const FROZEN_ORB_BOLT_SPEED = 260;
 const FROZEN_ORB_BURST_SECONDS = 0.6;
 const VOLCANO_DURATION = 5;
-const VOLCANO_RADIUS = 96;
+// The eruption covers a wide cone: craters of fire open across it and burn
+// whatever stands in each one.
+const VOLCANO_RADIUS = 130;
 const VOLCANO_ROCKS = 14;
+const VOLCANO_CRATERS = 6;
+const VOLCANO_CRATER_RADIUS = 38;
+const VOLCANO_CRATER_SECONDS = 2.4;
+const VOLCANO_CRATER_INTERVAL = 2.2;
+const VOLCANO_CRATER_TICK = 0.5;
 const VOLCANO_VENT_ART = "d2-volcano_base";
 const VOLCANO_FIRE_ART = "d2-volcano_fire";
 const VOLCANO_LAVA_ART = "d2-rock_lava_pool";
@@ -4880,6 +4886,8 @@ oneShot?: boolean;
   } | null = null;
   /** Where a held shift-click keeps swinging while the button stays down. */
   private shiftAttackAim: { x: number; y: number } | null = null;
+  /** The monster the shift press landed on, so its spell casts at it, not the floor. */
+  private shiftAttackTarget: Enemy | null = null;
   private shiftAttackAt = 0;
 private forceMoveHeld = false;
 private forceMoveBuffer: { x: number; y: number } | null = null;
@@ -6744,9 +6752,8 @@ private settleWaypointApproach(): void {
   }
   private campaignAreaGarrisonPopulation(entry: D2WorldEntry, basePopulation: number): number {
     const posts = this.campaignGuardPostsFor(entry);
-    const packCount = Math.min(Math.max(0, basePopulation), posts.length);
     let population = 0;
-    for (let index = 0; index < packCount; index += 1) {
+    for (let index = 0; index < posts.length && population < basePopulation; index += 1) {
       population += this.campaignGuardPackSize(entry, index);
     }
     return population;
@@ -16641,8 +16648,12 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
           this.heldAttackTarget = null;
           this.isPlayerMoving = false;
           this.shiftAttackAim = shiftWorld;
+          // Shift only stops the hero's feet: the press still names whatever
+          // monster the cursor is on, so a targeted spell casts at it instead
+          // of falling back to its bare-ground form.
+          this.shiftAttackTarget = this.hoveredEnemy;
           this.shiftAttackAt = 0;
-          this.attackTowardPoint(shiftWorld.x, shiftWorld.y);
+          this.attackTowardPoint(shiftWorld.x, shiftWorld.y, this.shiftAttackTarget ?? undefined);
           this.shiftAttackAt = performance.now();
           event.preventDefault();
           return;
@@ -16929,6 +16940,7 @@ onArenaContextMenu(event: MouseEvent): void {
           this.heldAttackTarget = null;
           this.isPlayerMoving = false;
           this.shiftAttackAim = aim;
+          this.shiftAttackTarget = this.hoveredEnemy;
           this.shiftAttackAt = 0;
         }
       }
@@ -16936,6 +16948,7 @@ onArenaContextMenu(event: MouseEvent): void {
         // The swing follows the cursor for as long as the hold lasts.
         const aim = cursor ?? this.cursorWorldPoint;
         if (aim) this.shiftAttackAim = aim;
+        this.shiftAttackTarget = this.hoveredEnemy;
       } else if (this.heldMouseButton === 0 && this.heldGroundSteer) {
         const now = performance.now();
         if (now - this.heldGroundSteerAt >= 80) {
@@ -18530,6 +18543,7 @@ private pruneHoveredGroundPickup(): void {
         this.heldMoveOrder = false;
         this.groundCastHandled = false;
         this.shiftAttackAim = null;
+        this.shiftAttackTarget = null;
         this.endHeldBasicOrder();
       }
     }
@@ -27525,12 +27539,13 @@ private updateHeldAttackCommand(): boolean {
     if (this.shiftAttackAim) {
       if (!this.runActive || this.heldMouseButton !== 0) {
         this.shiftAttackAim = null;
+        this.shiftAttackTarget = null;
         return false;
       }
       if (this.attackCooldown > 0 || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return true;
       if (performance.now() - this.shiftAttackAt < SHIFT_ATTACK_REPEAT_MS) return true;
       this.shiftAttackAt = performance.now();
-      this.attackTowardPoint(this.shiftAttackAim.x, this.shiftAttackAim.y);
+      this.attackTowardPoint(this.shiftAttackAim.x, this.shiftAttackAim.y, this.shiftAttackTarget ?? undefined);
       return true;
     }
     const heldHand: "basic" | "secondary" | null =
@@ -27853,14 +27868,17 @@ private basicAttackSpellReach(skill: string): number {
       default: return BASIC_ATTACK_SPELL_RANGE;
     }
   }
-private attackTowardPoint(x: number, y: number): void {
+private attackTowardPoint(x: number, y: number, preferred?: Enemy): void {
     if (!this.runActive || this.attackCooldown > 0) return;
     if (this.playerFrozenRemaining > 0 || this.movementRefusesCast(this.basicAttackSpell)
       || this.playerLeapRemaining > 0 || this.playerChargeRemaining > 0) return;
     const distance = Math.hypot(x - this.playerX, y - this.playerY) || 1;
     this.playerFacingX = (x - this.playerX) / distance;
     this.playerFacingY = (y - this.playerY) / distance;
-    if (this.tryBasicAttackSpell(undefined, { x, y })) return;
+    // The monster under the cursor comes first: a spell that wants a target
+    // would otherwise take its bare-ground cast and lose its own animation.
+    const aimed = preferred && preferred.hp > 0 && !preferred.summonType ? preferred : undefined;
+    if (this.tryBasicAttackSpell(aimed, { x, y })) return;
     // A spell in the hand is the attack: when it is recharging or out of mana
     // the hero waits, instead of swinging a weapon the player never asked for.
     if (this.basicAttackSpell && this.attackSlotHoldsSpell(this.basicAttackSpell)) return;
@@ -36820,7 +36838,6 @@ private castPlayerFrozenOrb(aim: { x: number; y: number } | undefined, damage: n
       orbBoltDamage: damage * 0.4,
       pathHitEnemies: [],
     });
-    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 34, text: "FROZEN ORB", color: "#bfeaff", life: 0.8 });
   }
 private updateFrozenOrb(
     projectile: AttackProjectile,
@@ -37211,17 +37228,44 @@ private updateFirestormTrails(seconds: number): void {
       if (trail.traveled >= (trail.length ?? FIRESTORM_TRAIL_LENGTH)) this.firestormTrails.splice(index, 1);
     }
   }
-private castVolcano(damage: number, target: { x: number; y: number }, rank: number): void {
+  private castVolcano(damage: number, target: { x: number; y: number }, rank: number): void {
     const rankSteps = Math.max(0, Math.max(1, rank) - 1);
-    this.rockShowers.push(this.makeRockShower(
+    const effect = this.makeRockShower(
       "volcano",
       { x: target.x, y: target.y },
       damage,
       VOLCANO_RADIUS * (1 + Math.min(0.4, rankSteps * 0.05)),
       Math.round(VOLCANO_ROCKS * (1 + Math.min(0.6, rankSteps * 0.08))),
       VOLCANO_DURATION,
-    ));
+    );
+    this.rockShowers.push(effect);
+    // The first craters open with the cast, before the first rock lands.
+    this.spawnVolcanoCraters(effect);
     this.floatingTexts.push({ x: target.x, y: target.y - 28, text: "VOLCANO", color: "#ff9c50", life: 0.9 });
+  }
+  /**
+   * One wave of the eruption. Each crater is its own patch of fire with the
+   * volcano art standing in it, so a monster parked on one burns while the
+   * next craters open somewhere else in the cone.
+   */
+  private spawnVolcanoCraters(effect: RockShowerEffect): void {
+    const spread = effect.radius * 0.82;
+    const seed = effect.seed + effect.time * 1.7;
+    const seconds = Math.min(VOLCANO_CRATER_SECONDS, Math.max(0.6, effect.duration - effect.time));
+    for (let index = 0; index < VOLCANO_CRATERS; index += 1) {
+      const angle = seed + index * 2.399963229728653;
+      const distance = spread * Math.sqrt((index + 0.7) / VOLCANO_CRATERS);
+      this.addGroundFirePatch(
+        effect.x + Math.cos(angle) * distance,
+        effect.y + Math.sin(angle) * distance,
+        seconds,
+        VOLCANO_CRATER_RADIUS,
+        effect.damagePerRock * 0.16,
+        VOLCANO_CRATER_TICK,
+        false,
+        "volcano",
+      );
+    }
   }
 private castArmageddon(damage: number, rank: number): void {
     const rankSteps = Math.max(0, Math.max(1, rank) - 1);
@@ -37269,7 +37313,7 @@ private castArmageddon(damage: number, rank: number): void {
       seed,
       rocks,
       followsPlayer: !volcano,
-      tickRemaining: volcano ? 0 : undefined,
+      craterTimer: volcano ? VOLCANO_CRATER_INTERVAL : undefined,
     };
   }
 private updateRockShowers(seconds: number): void {
@@ -37281,13 +37325,10 @@ private updateRockShowers(seconds: number): void {
         effect.y = this.playerY;
       }
       if (effect.kind === "volcano") {
-        effect.tickRemaining = (effect.tickRemaining ?? 0) - seconds;
-        while (effect.tickRemaining <= 0) {
-          this.addGroundFirePatch(
-            effect.x, effect.y, 1.6, effect.radius * 0.72,
-            effect.damagePerRock * 0.16, 0.5,
-          );
-          effect.tickRemaining += 0.55;
+        effect.craterTimer = (effect.craterTimer ?? 0) - seconds;
+        while (effect.craterTimer <= 0) {
+          this.spawnVolcanoCraters(effect);
+          effect.craterTimer += VOLCANO_CRATER_INTERVAL;
         }
       }
       for (const rock of effect.rocks) {
@@ -37368,6 +37409,7 @@ private drawRockShowers(ctx: CanvasRenderingContext2D): void {
   private addGroundFirePatch(
     x: number, y: number, lifetime: number, radius: number,
     damagePerTick: number, tickInterval: number, underBoulder = false,
+    art?: "volcano",
   ): void {
     if (damagePerTick <= 0) return;
     this.blazeFirePatches.push({
@@ -37381,6 +37423,7 @@ private drawRockShowers(ctx: CanvasRenderingContext2D): void {
       tickInterval,
       damagePerTick,
       underBoulder,
+      art,
     });
     if (this.blazeFirePatches.length > BLAZE_FIRE_PATCH_LIMIT) {
       this.blazeFirePatches.splice(0, this.blazeFirePatches.length - BLAZE_FIRE_PATCH_LIMIT);
@@ -37414,6 +37457,19 @@ private updateBlazeFirePatches(seconds: number): void {
     if (fade <= 0.01) return;
     const scale = this.worldZoom * (this.projectionDpr || 1);
     const size = Math.max(30, patch.radius * 2.4) * scale;
+    if (patch.art === "volcano") {
+      // A crater is the volcano itself: the scorched vent with its own column
+      // of fire in it, animated on the crater's own age.
+      this.drawImportedMissileFrame(
+        ctx, VOLCANO_VENT_ART, age, point.x, point.y + 2 * scale,
+        size, 0, fade * 0.9, "bottom",
+      );
+      this.drawImportedMissileFrame(
+        ctx, VOLCANO_FIRE_ART, age, point.x, point.y + 1.5 * scale,
+        size * 0.9, 0, fade * 0.85, "bottom",
+      );
+      return;
+    }
     this.drawImportedMissileFrame(ctx, "d2-groundfiresmall", age, point.x, point.y + 1.5 * scale, size, 0, fade, "bottom");
   }
   private poisonCloudRadiusForRank(rank: number): number {
@@ -45975,7 +46031,7 @@ private resetAreaGarrison(): void {
         const bosses = this.currentActDetails.bosses ?? [this.currentActDetails.boss];
         const entry = this.currentWorldEntry();
         for (const species of bosses) {
-          if (this.enemies.length >= MONSTER_ENTITY_LIMIT) break;
+          if (this.enemies.length >= MONSTER_ENTITY_LIMIT + 4) break;
           const posted = entry ? this.campaignFixedGuardSpawn(entry) : null;
           const boss = this.makeEnemy("boss", true, species, undefined, posted ?? this.areaGuardPoint(), false);
           if (entry) {
@@ -55279,6 +55335,8 @@ interface BlazeFirePatch {
   damagePerTick: number;
   /** Set on the trail a molten boulder leaves: it is drawn under the rock, never over it. */
   underBoulder?: boolean;
+  /** A volcano crater wears the extracted volcano sheet instead of small ground fire. */
+  art?: "volcano";
 }
 interface FirestormTrail {
   x: number;
@@ -55399,7 +55457,8 @@ interface RockShowerEffect {
   seed: number;
   rocks: FallingRock[];
 followsPlayer: boolean;
-tickRemaining?: number;
+  /** Volcano only: time until the next wave of fire craters opens. */
+  craterTimer?: number;
 }
 interface MephistoBlizzardEffect {
   source: Enemy;
