@@ -12940,6 +12940,51 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     });
   });
 
+  describe("the Horadric Staff", () => {
+    const fillCubeWithParts = (): { staff: any; viper: any } => {
+      const staff = (component as any).createStaffOfKings();
+      const viper = (component as any).createAmuletOfViper();
+      component.cube = Array.from({ length: component.cubeSlotCount }, () => null);
+      component.cube[0] = staff;
+      component.cube[3] = viper;
+      return { staff, viper };
+    };
+
+    it("is assembled in the cube from both halves, which are spent", () => {
+      fillCubeWithParts();
+
+      component.transmuteHoradricCube();
+
+      const made = component.cube.filter((item): item is any => !!item);
+      expect(made).toHaveSize(1);
+      expect(made[0].name).toBe("Horadric Staff");
+      expect(made[0].baseName).toBe("Horadric Staff");
+      expect(made[0].slot).toBe("weapon");
+      expect(made[0].art).toBe("assets/d2survivors/items/horadric-staff.png");
+      expect(made[0].stats).toEqual(jasmine.objectContaining({
+        damageMin: 12, damageMax: 20, attackSpeedPercent: 50,
+        plusLife: 10, plusMana: 10,
+        fireResistPercent: 10, coldResistPercent: 10, lightningResistPercent: 10,
+        poisonResistPercent: 35, damageToUndeadPercent: 50, requiresStrength: 30,
+      }));
+      const lines = component.itemStatText(made[0]);
+      expect(lines).toContain("Two-Handed — occupies both hands");
+      expect(lines).toContain("Durability: 50");
+      expect(lines).toContain("+50% Damage to Undead");
+    });
+
+    it("stays half-built while the cube holds only one half", () => {
+      const { staff } = fillCubeWithParts();
+      component.cube[3] = null;
+
+      component.transmuteHoradricCube();
+
+      expect(component.cube.filter((item) => !!item)).toHaveSize(1);
+      expect(component.cube[0]).toBe(staff);
+      expect(component.cubeStatus).toContain("nothing the cube knows");
+    });
+  });
+
   describe("the red portal an act boss leaves behind", () => {
     const fallenDiablo = (): any => ({
       kind: "boss", species: "diablo", campaignBoss: true, spriteFrame: 0,
