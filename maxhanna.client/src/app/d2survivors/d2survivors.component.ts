@@ -17252,6 +17252,13 @@ private applySharedGold(amount: number): void {
       this.persistRunProgress(true);
       return;
     }
+    // A hero carries one staff and no more: the second lies there for the rest
+    // of the party, exactly as it does in Diablo II.
+    if (this.isStaffOfKings(drop.item) && this.carriesStaffOfKings()) {
+      this.inventoryStatus = "You already carry the Staff of Kings; one is all a hero can hold.";
+      this.floatingTexts.push({ x: drop.x, y: drop.y - 22, text: "ONE STAFF EACH", color: "#ffcf72", life: 1.8 });
+      return;
+    }
     if (!this.addInventoryItem(drop.item)) {
       // The drop stays on the floor and the hero barks the class's own refusal,
       // the same line a potion gets when there is nothing for it to heal.
@@ -35016,6 +35023,7 @@ private updateBaalEffigyLinks(): void {
       this.grantExperience(enemy.kind === "boss" ? 8 : enemy.kind === "champion" ? 3 : 1);
       this.maybeDropGold(enemy);
       this.maybeDropPotion(enemy);
+      if (enemy.miniBoss && enemy.customName === COLDWORM_NAME) this.dropStaffOfKings(enemy);
       if (enemy.kind === "champion") {
         if (this.coopIsHost || !this.coopZone) this.spawnItemDrop(enemy.x, enemy.y, this.randomItem());
       } else if (enemy.kind === "boss") {
@@ -43463,6 +43471,11 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
       this.inventoryStatus = "The Horadric Cube stays with you; no merchant will take it.";
       return;
     }
+    // So is the Staff of Kings: the Horadrim's own quest steel, not merchant stock.
+    if (this.isStaffOfKings(item)) {
+      this.inventoryStatus = "The Staff of Kings stays with you; no merchant will take it.";
+      return;
+    }
     if (inShop) {
       this.sellShopItem({ item, source: "Pack", inventoryIndex: anchor });
       if (this.selectedItem?.id === item.id) {
@@ -46706,6 +46719,10 @@ dropInventoryItem(slotIndex: number): void {
     if (!item) return;
     if (this.isHoradricCube(item)) {
       this.inventoryStatus = "The Horadric Cube cannot be dropped; it belongs to the hero who found it.";
+      return;
+    }
+    if (this.isStaffOfKings(item)) {
+      this.inventoryStatus = "The Staff of Kings cannot be dropped; it is the key to Tal Rasha's tomb.";
       return;
     }
     this.inventory[anchor] = null;

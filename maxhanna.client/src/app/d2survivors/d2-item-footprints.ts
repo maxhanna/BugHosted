@@ -372,6 +372,7 @@ export const D2_BASE_ITEM_FOOTPRINTS: Readonly<Record<string, D2ItemFootprint>> 
   "Spirit Mask": { width: 2, height: 2 },
   "Splint Mail": { width: 2, height: 3 },
   "Staff": { width: 1, height: 3 },
+  "Staff of Kings": { width: 1, height: 4 },
   "Stilleto": { width: 1, height: 3 },
   "Studded Leather": { width: 2, height: 3 },
   "Succubus Skull": { width: 2, height: 2 },
