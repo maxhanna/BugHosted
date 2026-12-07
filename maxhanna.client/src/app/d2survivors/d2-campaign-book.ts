@@ -102,7 +102,7 @@ const ACT_AREAS: Readonly<Record<number, readonly (readonly [string, CampaignAre
     ["Secret Cow Level", "special", false, "Rogue Encampment (Portal)"],
   ],
   2: [
-    ["Lut Gholein", "town", true, "Rocky Waste", "Sewers Level 1", "Harem Level 1"],
+    ["Lut Gholein", "town", true, "Rocky Waste", "Sewers Level 1", "Harem Level 1", "Palace Cellar Level 1"],
     ["Sewers Level 1", "dungeon", false, "Lut Gholein", "Sewers Level 2"],
     ["Sewers Level 2", "dungeon", true, "Sewers Level 1", "Sewers Level 3"],
     ["Sewers Level 3", "dungeon", false, "Sewers Level 2"],

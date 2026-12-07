@@ -605,10 +605,18 @@ interface MiniBossSchedule {
   species: EnemySpecies;
 name?: string;
 lightningEnchanted?: boolean;
+/** Fire Enchanted: his blows burn, and his body bursts in flame when he falls. */
+fireEnchanted?: boolean;
+/** The plain members of his own kind that walk in beside him. */
+minions?: number;
+/** What he shrugs off, in percent of each damage type - 75 is 75%. */
+resistances?: EnemyResistances;
 /** The area's portal waits for this super unique to die. */
 blocksAreaExit?: boolean;
 /** The area's own map pixel he is posted at, rather than a spot of the floor. */
 pin?: { x: number; y: number };
+/** He guards the area's portal, wherever the map ends up placing it. */
+atPortal?: boolean;
 time: number;
   announcement: string;
   color: string;
@@ -679,19 +687,26 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
       speed: 70,
     },
     // Fire Eye holds the Palace Cellar, and the red portal to the Arcane
-    // Sanctuary is shut until he falls.  He is a sand raider himself - the
-    // game's own class for him is sandraider3 - so he leads the raiders the
-    // cellar is stocked with.
+    // Sanctuary is shut until he falls. He is a sand raider himself - the
+    // game's own class for him is sandraider3 - and he stands at the portal he
+    // guards, with three of his kind beside him. His two affixes are the game's
+    // own: Extra Fast, which is the speed below, and Fire Enchanted, which
+    // burns the hero who stands over him when he dies. His flesh is 75% fire
+    // and nothing else on Normal.
     "Palace Cellar": {
       name: "Fire Eye",
       species: "sandRaider",
+      atPortal: true,
+      minions: 3,
+      fireEnchanted: true,
+      resistances: { fire: 75 },
       time: 30,
       announcement: "FIRE EYE GUARDS THE PORTAL TO THE ARCANE SANCTUARY",
       color: "#ffb066",
       health: 230,
       damage: 8,
       radius: 28,
-      speed: 86,
+      speed: 112,
       blocksAreaExit: true,
     },
     // Coldworm is the lair's own guardian: the sand maggot queen the desert's
@@ -2068,6 +2083,9 @@ const TELEPORT_ESCAPE_MIN_DISTANCE = 160;
 const TELEPORT_ESCAPE_MAX_DISTANCE = 280;
 const BONE_FETISH_DEATH_BLAST_RADIUS = 54;
 const BONE_FETISH_DEATH_BLAST_MAX_LIFE_FRACTION = 0.2;
+/** Fire Enchanted dies in a burst of flame: how far it reaches and how hard. */
+const FIRE_ENCHANTED_BLAST_RADIUS = 96;
+const FIRE_ENCHANTED_MAX_LIFE_FRACTION = 0.14;
 const CHARGED_BOLT_PROJECTILE_SPEED = 360;
 const CHARGED_BOLT_DRIFT_STRENGTH = 0.16;
 const CHARGED_BOLT_DRIFT_FREQUENCY = 5.2;
@@ -2192,14 +2210,24 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   // it; the name comes up under the cursor instead.
   "Valley of Snakes": [{ to: "Claw Viper Temple", x: 3743, y: 1681, quiet: true }],
   // The town's own doors. The sewer steps are the ramp down from the quay ends
-  // on the landing the town paints its sewer door on. The temple doorway is the
-  // palace doors the map paints on the town floor: it is walked through into the
-  // Palace Cellar, so the cellar is entered from the temple itself. Its pixel is
-  // the one the hero stands on inside those doors (world X -557, Y 411), and the
-  // art is already there, so it stays quiet.
+  // on the landing the town paints its sewer door on. The temple doorway stands
+  // inside the palace, on the courtyard floor the hero walks (world X -557,
+  // Y 411), and takes him down into the Palace Cellar: the cellar is entered
+  // from the temple itself, not only from the harem's stairs.
   "Lut Gholein": [
     { to: "Sewers", x: 5165, y: 3457 },
-    { to: "Palace Cellar", x: 3441, y: 1745, quiet: true },
+    { to: "Palace Cellar", x: 3109, y: 1911 },
+  ],
+  // The monastery cloister has three ways on, and the rim walk put all three
+  // within a stride of one another, so the Jail's door was hidden behind the
+  // Barracks' and could not be clicked. They are posted apart instead: the
+  // Jail's stairs down stand where the far rim is first reached, the Barracks'
+  // door off the west wall and the Catacombs' steps by the south walk. Every
+  // pixel is floor the hero can walk to from where he arrives in the cloister.
+  "Outer Cloister": [
+    { to: "Jail Level 1", x: 7224, y: 2304 },
+    { to: "Barracks", x: 5928, y: 1632 },
+    { to: "Catacombs Level 1", x: 6024, y: 2904 },
   ],
 };
 /** A way on that the book itself calls a portal: it opens as a red doorway. */
@@ -7326,6 +7354,11 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const gate = AREA_SUPER_UNIQUES[this.currentAct]?.[this.currentArea.name];
     if (!gate?.blocksAreaExit) return false;
     if (!this.areaSuperUniquesSpawned.has(this.currentArea.name)) return true;
+    // The gate is the super unique himself, not his pack: Fire Eye's own raiders
+    // are the same species he is, so the boss is named rather than typed.
+    if (gate.name) {
+      return this.enemies.some((enemy) => enemy.miniBoss && enemy.customName === gate.name && enemy.hp > 0);
+    }
     return this.enemies.some((enemy) => enemy.species === gate.species && enemy.hp > 0);
   }
   private announceAreaExitBlocked(): void {
@@ -7430,6 +7463,12 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const alongLength = Math.hypot(alongX, alongY) || 1;
     const dirX = alongX / alongLength;
     const dirY = alongY / alongLength;
+    // Doors stand a doorway apart along the rim: ways on that all crowd the
+    // deepest point are one marker on the floor and only one clickable door.
+    const spacing = Math.max(
+      CAMPAIGN_DOOR_SPREAD * 2,
+      Math.min(200, Math.abs(walkable.halfWidth) * 0.04),
+    );
     const spread = this.campaignDoorSpread(rimLinks.length);
     const doors = rimLinks.map((link, index) => {
       const offset = spread[index] ?? 0;
@@ -7439,8 +7478,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       // sealed off behind a wall, is no way on at all. The deep point is the
       // last resort, being the one place the hero is known to reach.
       for (const reach of [1, 0.8, 0.6, 0.45, 0.3, 0]) {
-        const x = point.x + dirX * offset * CAMPAIGN_DOOR_SPREAD * reach;
-        const y = point.y + dirY * offset * CAMPAIGN_DOOR_SPREAD * reach;
+        const x = point.x + dirX * offset * spacing * reach;
+        const y = point.y + dirY * offset * spacing * reach;
         if (reach > 0 && (!this.campaignDoorPlaceClear(x, y) || !this.campaignReachableAt(x, y))) continue;
         door = { x, y };
         break;
@@ -9639,7 +9678,7 @@ private minimapRevealedCell(
         ctx.stroke();
       }
     }
-    this.drawMinimapTorchWays(ctx, key, mask, toOverlay, density);
+    this.drawMinimapDoors(ctx, toOverlay, density);
     if (this.optionsMinimapExits) this.drawMinimapExits(ctx, key, mask, toOverlay, density);
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy) continue;
@@ -9661,38 +9700,151 @@ private minimapRevealedCell(
     ctx.strokeStyle = "rgba(10, 14, 20, 0.9)";
     ctx.stroke();
   }
-  /** Show the map's torch-marked native stairs and cave mouths once uncovered. */
-  private drawMinimapTorchWays(
+  /**
+   * Every doorway out of this area is marked on the chart, before its map cell
+   * is uncovered as well: the map's own painted stairs and cave mouths, the
+   * doors the project posts on its pixels, the rim's own ways on, and the red
+   * portals the act's road runs through. A portal whose guardian still holds
+   * the area is left off, exactly as it is on the floor.
+   */
+  private drawMinimapDoors(
     ctx: CanvasRenderingContext2D,
-    key: string,
-    mask: { width: number; height: number },
     toOverlay: (point: { x: number; y: number }) => { x: number; y: number },
     density: number,
   ): void {
     for (const door of this.campaignDoorHits()) {
-      if (!door.torch) continue;
+      if (door.portal && this.areaExitBlocked()) continue;
       const image = this.campaignWorldPointToImage(door.x, door.y);
-      if (!image || !this.minimapRevealedCell(key, image.x, image.y, mask)) continue;
+      if (!image) continue;
       const point = toOverlay(image);
-      const radius = Math.max(3.2, 4.2 * density);
+      const halfWidth = Math.max(3, 3.6 * density);
+      const halfHeight = Math.max(4, 4.8 * density);
+      // The map's own stairs are amber, a doorway posted or born on the rim is
+      // pale stone, and a portal burns red.
+      const frame = door.portal ? "#e05445" : door.native ? "#f3a448" : "#d6c9a4";
+      ctx.save();
       ctx.beginPath();
-      ctx.moveTo(point.x, point.y - radius);
-      ctx.lineTo(point.x + radius, point.y);
-      ctx.lineTo(point.x, point.y + radius);
-      ctx.lineTo(point.x - radius, point.y);
+      ctx.moveTo(point.x - halfWidth, point.y + halfHeight);
+      ctx.lineTo(point.x - halfWidth, point.y - halfHeight * 0.35);
+      ctx.quadraticCurveTo(point.x, point.y - halfHeight * 1.25, point.x + halfWidth, point.y - halfHeight * 0.35);
+      ctx.lineTo(point.x + halfWidth, point.y + halfHeight);
       ctx.closePath();
-      ctx.fillStyle = "#f3a448";
+      ctx.fillStyle = frame;
       ctx.fill();
       ctx.strokeStyle = "rgba(10, 14, 20, 0.95)";
       ctx.lineWidth = Math.max(1, density);
       ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(point.x - halfWidth * 0.55, point.y + halfHeight);
+      ctx.lineTo(point.x - halfWidth * 0.55, point.y - halfHeight * 0.2);
+      ctx.quadraticCurveTo(point.x, point.y - halfHeight * 0.75, point.x + halfWidth * 0.55, point.y - halfHeight * 0.2);
+      ctx.lineTo(point.x + halfWidth * 0.55, point.y + halfHeight);
+      ctx.closePath();
+      ctx.fillStyle = "#2a1c12";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(point.x + halfWidth * 0.28, point.y + halfHeight * 0.2, Math.max(0.7, density * 0.7), 0, Math.PI * 2);
+      ctx.fillStyle = "#fff0bd";
+      ctx.fill();
+      ctx.restore();
     }
   }
 
   /**
-   * The way out of this area, once the map has been walked far enough to uncover
-   * where the road leaves it. The exit is the deepest floor the hero can reach,
-   * the same point the field treats as the door, so the map and the edge agree.
+   * One cleared ramp across a walk seam, drawn on the chart: the run between the
+   * walls it was cut through and an arrow along the walk. The arrow points off
+   * the map on the ramp ahead; on the ramp the hero walked in by it points back
+   * onto the map, so the way he came is never a blank edge.
+   */
+  private drawMinimapRamp(
+    ctx: CanvasRenderingContext2D,
+    entry: D2WorldEntry,
+    key: string,
+    mask: { width: number; height: number },
+    toOverlay: (point: { x: number; y: number }) => { x: number; y: number },
+    density: number,
+    walk: CampaignAreaLink,
+    inbound: boolean,
+  ): boolean {
+    const far = D2_WORLDS_BY_AREA[walk.to];
+    if (!far) return false;
+    const pair = this.campaignSeamPairKey(entry.slug, far.slug);
+    const ramp = (this.campaignSeamCorridors.get(entry.slug) ?? []).find((run) => run.pair === pair && run.seam);
+    if (!ramp?.seam) return false;
+    // The ramp is the way on, so make the walkable clearing visible as a short,
+    // legible route between its own walls on the chart.
+    const seam = ramp.seam;
+    const heroWorld = this.playerWorldPosition();
+    const hero = this.campaignWorldPointToImage(heroWorld.x, heroWorld.y);
+    const knowsRamp = this.minimapRevealedCell(key, seam.x, seam.y, mask)
+      || !!hero && this.campaignImageInSeamCorridor(entry.slug, hero.x, hero.y);
+    if (!knowsRamp) return false;
+    const { corridor } = ramp;
+    const spanX = corridor.bx - corridor.ax;
+    const spanY = corridor.by - corridor.ay;
+    const length = Math.hypot(spanX, spanY) || 1;
+    const normalX = -spanY / length * corridor.halfWidth * 0.72;
+    const normalY = spanX / length * corridor.halfWidth * 0.72;
+    const start = toOverlay({ x: corridor.ax, y: corridor.ay });
+    const end = toOverlay({ x: corridor.bx, y: corridor.by });
+    const drawRail = (side: -1 | 1): void => {
+      const railStart = toOverlay({
+        x: corridor.ax + normalX * side,
+        y: corridor.ay + normalY * side,
+      });
+      const railEnd = toOverlay({
+        x: corridor.bx + normalX * side,
+        y: corridor.by + normalY * side,
+      });
+      ctx.beginPath();
+      ctx.moveTo(railStart.x, railStart.y);
+      ctx.lineTo(railEnd.x, railEnd.y);
+      ctx.stroke();
+    };
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(18, 14, 8, 0.92)";
+    ctx.lineWidth = Math.max(4, density * 7);
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
+    ctx.stroke();
+    ctx.strokeStyle = inbound ? "rgba(198, 214, 242, 0.96)" : "rgba(242, 198, 99, 0.96)";
+    ctx.lineWidth = Math.max(1.4, density * 2);
+    drawRail(-1);
+    drawRail(1);
+    ctx.strokeStyle = inbound ? "rgba(214, 230, 255, 0.96)" : "rgba(255, 225, 150, 0.96)";
+    ctx.lineWidth = Math.max(2, density * 3.2);
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
+    ctx.stroke();
+    const out = corridor.insideAt === "end" ? -1 : 1;
+    const direction = out * (inbound ? -1 : 1);
+    const unitX = spanX / length * direction;
+    const unitY = spanY / length * direction;
+    const tip = toOverlay(seam);
+    const arrow = Math.max(3, density * 4.5);
+    const alongX = unitX * arrow;
+    const alongY = unitY * arrow;
+    const perpX = -unitY * arrow * 0.8;
+    const perpY = unitX * arrow * 0.8;
+    ctx.fillStyle = inbound ? "#dceaff" : "#fff0bd";
+    ctx.beginPath();
+    ctx.moveTo(tip.x + alongX, tip.y + alongY);
+    ctx.lineTo(tip.x - alongX + perpX, tip.y - alongY + perpY);
+    ctx.lineTo(tip.x - alongX - perpX, tip.y - alongY - perpY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    return true;
+  }
+  /**
+   * The ways on of this area on the chart: both ends of every walk seam it holds
+   * - the ramp ahead and the ramp the hero walked in by - and, where a leg is a
+   * door rather than a road, the rim's own mark at the deepest floor the hero
+   * can reach, which is the same point the field treats as the door.
    */
   private drawMinimapExits(
     ctx: CanvasRenderingContext2D,
@@ -9703,84 +9855,17 @@ private minimapRevealedCell(
   ): void {
     const entry = this.currentWorldEntry();
     if (!entry) return;
-    // A map only has an exit to paint where a road walks out of it.
-    if (!this.campaignWalkSeamForward() && !this.campaignWalkSeamBack()) return;
+    // A map is only charted with ramps where a road walks through it.
     const forward = this.campaignWalkSeamForward();
-    const forwardEntry = forward ? D2_WORLDS_BY_AREA[forward.to] : undefined;
-    const forwardPair = forwardEntry ? this.campaignSeamPairKey(entry.slug, forwardEntry.slug) : null;
-    const ramp = forwardPair
-      ? (this.campaignSeamCorridors.get(entry.slug) ?? []).find((run) => run.pair === forwardPair && run.seam)
-      : undefined;
-    if (ramp?.seam) {
-      // The ramp is the way out, so make the walkable clearing visible as a
-      // short, legible route between its own walls on the chart.
-      const seam = ramp.seam;
-      const heroWorld = this.playerWorldPosition();
-      const hero = this.campaignWorldPointToImage(heroWorld.x, heroWorld.y);
-      const knowsRamp = this.minimapRevealedCell(key, seam.x, seam.y, mask)
-        || !!hero && this.campaignImageInSeamCorridor(entry.slug, hero.x, hero.y);
-      if (knowsRamp) {
-        const { corridor } = ramp;
-        const spanX = corridor.bx - corridor.ax;
-        const spanY = corridor.by - corridor.ay;
-        const length = Math.hypot(spanX, spanY) || 1;
-        const normalX = -spanY / length * corridor.halfWidth * 0.72;
-        const normalY = spanX / length * corridor.halfWidth * 0.72;
-        const start = toOverlay({ x: corridor.ax, y: corridor.ay });
-        const end = toOverlay({ x: corridor.bx, y: corridor.by });
-        const drawRail = (side: -1 | 1): void => {
-          const railStart = toOverlay({
-            x: corridor.ax + normalX * side,
-            y: corridor.ay + normalY * side,
-          });
-          const railEnd = toOverlay({
-            x: corridor.bx + normalX * side,
-            y: corridor.by + normalY * side,
-          });
-          ctx.beginPath();
-          ctx.moveTo(railStart.x, railStart.y);
-          ctx.lineTo(railEnd.x, railEnd.y);
-          ctx.stroke();
-        };
-        ctx.save();
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.strokeStyle = "rgba(18, 14, 8, 0.92)";
-        ctx.lineWidth = Math.max(4, density * 7);
-        ctx.beginPath();
-        ctx.moveTo(start.x, start.y);
-        ctx.lineTo(end.x, end.y);
-        ctx.stroke();
-        ctx.strokeStyle = "rgba(242, 198, 99, 0.96)";
-        ctx.lineWidth = Math.max(1.4, density * 2);
-        drawRail(-1);
-        drawRail(1);
-        ctx.strokeStyle = "rgba(255, 225, 150, 0.96)";
-        ctx.lineWidth = Math.max(2, density * 3.2);
-        ctx.beginPath();
-        ctx.moveTo(start.x, start.y);
-        ctx.lineTo(end.x, end.y);
-        ctx.stroke();
-        const direction = ramp.corridor.insideAt === "end" ? -1 : 1;
-        const unitX = spanX / length * direction;
-        const unitY = spanY / length * direction;
-        const tip = toOverlay(seam);
-        const arrow = Math.max(3, density * 4.5);
-        const alongX = unitX * arrow;
-        const alongY = unitY * arrow;
-        const perpX = -unitY * arrow * 0.8;
-        const perpY = unitX * arrow * 0.8;
-        ctx.fillStyle = "#fff0bd";
-        ctx.beginPath();
-        ctx.moveTo(tip.x + alongX, tip.y + alongY);
-        ctx.lineTo(tip.x - alongX + perpX, tip.y - alongY + perpY);
-        ctx.lineTo(tip.x - alongX - perpX, tip.y - alongY - perpY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-        return;
-      }
-    }
+    const back = this.campaignWalkSeamBack();
+    if (!forward && !back) return;
+    // The ramp ahead is the act's way on; the one behind is how the hero came,
+    // and it is charted whether or not the way ahead has been uncovered yet.
+    const chartedAhead = forward
+      ? this.drawMinimapRamp(ctx, entry, key, mask, toOverlay, density, forward, false)
+      : false;
+    if (back) this.drawMinimapRamp(ctx, entry, key, mask, toOverlay, density, back, true);
+    if (chartedAhead) return;
     // The rim walk already maps the floor; asking it here fills the door point.
     this.campaignAreaDoorShare();
     const door = this.campaignDoorPoints.get(entry.slug);
@@ -11929,6 +12014,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
             miniBoss: enemy["miniBoss"] === true,
             customName: typeof enemy["customName"] === "string" ? enemy["customName"] : undefined,
             lightningEnchanted: enemy["lightningEnchanted"] === true ? true : undefined,
+            fireEnchanted: enemy["fireEnchanted"] === true ? true : undefined,
             championType,
             championTint,
             championLevel: championType
@@ -13942,6 +14028,10 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
   private stageCamera?: THREE.PerspectiveCamera;
   private stageFireLight?: THREE.PointLight;
   private stageChosenLight?: THREE.PointLight;
+  /** The warm glow standing behind the chosen hero, so the marking is light and
+      never a colour painted over the hero himself. */
+  private stageChosenHalo?: THREE.Sprite;
+  private stageHaloMap?: THREE.Texture;
   private stageFrameId = 0;
   private stageLastFrameAt = 0;
   private stageElapsed = 0;
@@ -14035,6 +14125,15 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
       const chosen = new THREE.PointLight(0xffd7a0, 0, 460, 2);
       chosen.position.set(0, 96, 96);
       scene.add(chosen);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.stageHaloTexture(),
+        color: 0xffd9a6,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }));
+      halo.visible = false;
+      scene.add(halo);
       const camera = new THREE.PerspectiveCamera(30, 1, 1, 3000);
       camera.position.set(0, 40, 520);
       camera.lookAt(0, 40, 0);
@@ -14043,6 +14142,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
       this.stageCamera = camera;
       this.stageFireLight = fire;
       this.stageChosenLight = chosen;
+      this.stageChosenHalo = halo;
       this.stageGeneration += 1;
       this.stageElapsed = 0;
       this.stageLastWidth = 0;
@@ -14079,6 +14179,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     this.stageCamera = undefined;
     this.stageFireLight = undefined;
     this.stageChosenLight = undefined;
+    this.stageChosenHalo = undefined;
     this.stageAttackTime = Number.POSITIVE_INFINITY;
     this.stageLastWidth = 0;
     this.stageLastHeight = 0;
@@ -14146,22 +14247,40 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     this.stageScene?.remove(model);
     this.disposeLeaderboardHeroGroup(model);
   }
-  /** The chosen hero glows; the rest stand in the firelight alone. */
+  /**
+   * The chosen hero is marked by a glow around them, never by colour poured over
+   * them: the models keep their own paint and the halo stands behind the chosen
+   * one, so the hero under it stays readable - armour, face and all.
+   */
   private applyRosterStageGlow(): void {
-    for (const record of this.stageModels.values()) {
-      const lit = record.classId === this.stageChosenClass;
-      record.model.traverse((object) => {
-        const mesh = object as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        for (const material of materials) {
-          const standard = material as THREE.MeshStandardMaterial;
-          if (!standard || !("emissive" in standard) || !standard.emissive) continue;
-          standard.emissive.setHex(lit ? 0xffca8c : 0x000000);
-          standard.emissiveIntensity = lit ? 0.55 : 0;
-        }
-      });
+    const halo = this.stageChosenHalo;
+    if (!halo) return;
+    halo.visible = !!this.stageChosenClass && this.stageModels.has(this.stageChosenClass);
+  }
+  /**
+   * The halo's own disc: a warm glow that fades to nothing at its rim, so it
+   * reads as light behind the hero rather than a shape laid over him.
+   */
+  private stageHaloTexture(): THREE.Texture {
+    if (this.stageHaloMap) return this.stageHaloMap;
+    const size = 128;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const glow = ctx.createRadialGradient(size / 2, size / 2, size * 0.02, size / 2, size / 2, size / 2);
+      glow.addColorStop(0, "rgba(255, 226, 176, 0.5)");
+      glow.addColorStop(0.42, "rgba(255, 178, 104, 0.28)");
+      glow.addColorStop(0.72, "rgba(226, 120, 52, 0.1)");
+      glow.addColorStop(1, "rgba(226, 120, 52, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, size, size);
     }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    this.stageHaloMap = texture;
+    return texture;
   }
   private resizeCharacterStage(): void {
     const canvas = this.rosterStageCanvasRef?.nativeElement;
@@ -14222,10 +14341,21 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     }
     this.stageAttackTime += dt;
     if (this.stageChosenLight) {
+      // A warm rim, not a floodlight: strong enough to pick the hero out of the
+      // line, soft enough that his own colours still read.
       this.stageChosenLight.position.x = chosenX;
       this.stageChosenLight.intensity = chosen
-        ? 16 + (this.reducedMotion ? 0 : Math.sin(time * 2.3) * 2)
+        ? 3.4 + (this.reducedMotion ? 0 : Math.sin(time * 2.3) * 0.6)
         : 0;
+    }
+    if (this.stageChosenHalo) {
+      const standing = chosen ? this.stageModels.get(chosen) : undefined;
+      this.stageChosenHalo.visible = !!standing;
+      if (standing) {
+        const pulse = this.reducedMotion ? 1 : 1 + Math.sin(time * 1.7) * 0.04;
+        this.stageChosenHalo.position.set(standing.model.position.x, standing.model.position.y + 58, -80);
+        this.stageChosenHalo.scale.set(250 * pulse, 250 * pulse, 1);
+      }
     }
     this.resizeCharacterStage();
     this.stageRenderer.render(this.stageScene, this.stageCamera);
@@ -19454,6 +19584,17 @@ private isClawWeapon(item: any): boolean {
     if (auraRank > 0) {
       lines.push(this.statTooltipLine("Active aura on hit (not shown above)", `+${auraRank * 8}%`));
     }
+    // The spirit's promise reaches the blow itself, so it belongs beside the
+    // aura in the attack's own tooltip - both bonuses it grants, the damage and
+    // the attack rating that finds the target.
+    const wolverineDamage = Math.round(this.heartOfWolverineDamageFraction() * 100);
+    const wolverineRating = this.heartOfWolverineAttackPercent();
+    if (wolverineDamage > 0 || wolverineRating > 0) {
+      lines.push(this.statTooltipLine(
+        `Heart of Wolverine (rank ${this.skillLevels["Heart of Wolverine"] ?? 1}) on hit (not shown above)`,
+        `+${wolverineDamage}% damage, +${wolverineRating}% attack rating`,
+      ));
+    }
     return lines;
   }
   private defenseStatTooltipLines(): D2StatTooltipLine[] {
@@ -19606,7 +19747,9 @@ private bonusText(value: number): string {
       && SORCERESS_LIGHTNING_DAMAGE_SKILLS.has(skill);
     const lines: D2StatTooltipLine[] = [];
     if (base) lines.push(this.statTooltipLine(`Skill rank ${rank}`, base));
-    lines.push(...this.skillDamageModifierTooltipLines(skill));
+    // A basic attack is swung with the hero's own weapon, so the spirit's attack
+    // rating belongs in its tooltip as much as its damage.
+    lines.push(...this.skillDamageModifierTooltipLines(skill, slot === "basic"));
     for (const detail of details) {
       if (!detail || detail === damageLabel || detail === base) continue;
       if (lightningSpell && /mastery|synerg/i.test(detail)) continue;
@@ -19619,7 +19762,7 @@ private bonusText(value: number): string {
     return lines;
   }
   /** The class masteries, synergies and other buffs that feed a spell's total. */
-  private skillDamageModifierTooltipLines(skill: string): D2StatTooltipLine[] {
+  private skillDamageModifierTooltipLines(skill: string, withAttackRating = false): D2StatTooltipLine[] {
     const lines: D2StatTooltipLine[] = [];
     const rankOf = (name: string): number => this.skillLevels[name] ?? 0;
     const energyPercent = Math.min(500, Math.max(0, this.equippedEnergyBonus + this.attributePointEnergyBonus));
@@ -19686,9 +19829,10 @@ private bonusText(value: number): string {
     // named here the way Oak Sage's life is named in the Life tooltip.
     const wolverinePercent = Math.round(this.heartOfWolverineDamageFraction() * 100);
     if (wolverinePercent > 0) {
+      const rating = withAttackRating ? this.heartOfWolverineAttackPercent() : 0;
       lines.push(this.statTooltipLine(
         `Heart of Wolverine (rank ${this.skillLevels["Heart of Wolverine"] ?? 1})`,
-        `+${wolverinePercent}% damage`,
+        rating > 0 ? `+${wolverinePercent}% damage, +${rating}% attack rating` : `+${wolverinePercent}% damage`,
       ));
     }
     return lines;
@@ -31232,6 +31376,30 @@ private addPoisonExplosionBurst(target: { x: number; y: number }): void {
       this.rafId = requestAnimationFrame((time) => this.loop(time));
     }
   }
+/**
+   * Fire Enchanted: the body goes up where it falls, burning whatever stands
+   * over it - the affix's whole danger, and the reason not to trade blows in
+   * its face. A wall between the two keeps the flame off the hero.
+   */
+  private explodeFireEnchanted(enemy: Enemy): void {
+    this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 10, text: "FIRE ENCHANTED", color: "#ff8a3c", life: 1.4 });
+    if (this.playerHp <= 0) return;
+    const wallContext = this.campaignCollisionContext();
+    if (wallContext
+      && this.campaignLineBlocked(wallContext, enemy.x, enemy.y, this.playerX, this.playerY)) return;
+    if (Math.hypot(this.playerX - enemy.x, this.playerY - enemy.y) > FIRE_ENCHANTED_BLAST_RADIUS) return;
+    const damage = Math.max(6, Math.ceil(enemy.maxHp * FIRE_ENCHANTED_MAX_LIFE_FRACTION));
+    const dealt = this.applyIncomingDamage(damage);
+    if (dealt <= 0) return;
+    this.playerHp -= dealt;
+    this.floatingTexts.push({
+      x: this.playerX,
+      y: this.playerY - 28,
+      text: `-${Math.ceil(dealt)}`,
+      color: "#ff8a3c",
+      life: 0.8,
+    });
+  }
 private explodeBoneFetish(enemy: Enemy): void {
     this.addBoneFetishExplosionEffect(enemy.x, enemy.y);
     if (this.playerHp <= 0) return;
@@ -35353,6 +35521,7 @@ private updateBaalEffigyLinks(): void {
       defeatedCount += 1;
       this.recordWarcryCorpse(enemy);
       if (enemy.species === "boneFetish") this.explodeBoneFetish(enemy);
+      if (enemy.fireEnchanted) this.explodeFireEnchanted(enemy);
       this.grantExperience(enemy.kind === "boss" ? 8 : enemy.kind === "champion" ? 3 : 1);
       this.maybeDropGold(enemy);
       this.maybeDropPotion(enemy);
@@ -45135,12 +45304,35 @@ private resetAreaGarrison(): void {
       }
       this.areaSuperUniquesSpawned.add(this.currentArea.name);
       // A pinned super unique stands where the map paints him, not on a random
-      // patch of floor: Woodfist is posted at the Tree of Inifuss itself.
+      // patch of floor: Woodfist is posted at the Tree of Inifuss itself. One
+      // posted at the area's portal guards it from a pace inside the room.
       const entry = areaSuperUnique.pin ? this.currentWorldEntry() : undefined;
-      const posted = entry && areaSuperUnique.pin
+      let posted = entry && areaSuperUnique.pin
         ? this.campaignImagePointToWorldFor(entry, areaSuperUnique.pin.x, areaSuperUnique.pin.y)
         : null;
-      this.enemies.push(this.makeMiniBoss(areaSuperUnique, posted ?? undefined));
+      if (!posted && areaSuperUnique.atPortal) {
+        const portal = this.campaignDoorHits().find((door) => door.portal);
+        if (portal) {
+          const outX = this.playerX - portal.x;
+          const outY = this.playerY - portal.y;
+          const away = Math.hypot(outX, outY) || 1;
+          posted = { x: portal.x + (outX / away) * 70, y: portal.y + (outY / away) * 70 };
+        }
+      }
+      const guarding = this.makeMiniBoss(areaSuperUnique, posted ?? undefined);
+      this.enemies.push(guarding);
+      // His own kind walk in with him, the way a super unique's pack does.
+      const minions = areaSuperUnique.minions ?? 0;
+      for (let index = 0; index < minions; index += 1) {
+        const angle = (Math.PI * 2 * index) / minions + Math.random() * 0.3;
+        const minion = this.makeEnemy("normal", false, areaSuperUnique.species);
+        const reach = guarding.r + minion.r + 14;
+        minion.x = Math.max(minion.r, Math.min(this.arenaW - minion.r, guarding.x + Math.cos(angle) * reach));
+        minion.y = Math.max(minion.r, Math.min(this.arenaH - minion.r, guarding.y + Math.sin(angle) * reach));
+        this.placeSpawnedEnemy(minion);
+        minion.animationState = "idle";
+        this.enemies.push(minion);
+      }
       this.floatingTexts.push({
         x: this.playerX, y: this.playerY - 54,
         text: areaSuperUnique.announcement, color: areaSuperUnique.color, life: 3,
@@ -45648,6 +45840,10 @@ makeMiniBoss(schedule: MiniBossSchedule, postedAt?: { x: number; y: number }): E
       miniBoss: true,
       customName: schedule.name,
       lightningEnchanted: schedule.lightningEnchanted || undefined,
+      fireEnchanted: schedule.fireEnchanted || undefined,
+      resistances: schedule.resistances
+        ? { ...(enemy.resistances ?? {}), ...schedule.resistances }
+        : enemy.resistances,
       hp: health,
       maxHp: health,
       speed: schedule.speed,
@@ -54247,6 +54443,7 @@ customName?: string;
   seamArea?: string;
 miniBoss?: boolean;
 lightningEnchanted?: boolean;
+fireEnchanted?: boolean;
 nextLightningBoltAt?: number;
 championType?: ChampionType;
 championTint?: string;

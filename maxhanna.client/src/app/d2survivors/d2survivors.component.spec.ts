@@ -9627,6 +9627,23 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .withContext("the first hero's chart comes back").toEqual([0]);
   });
 
+  it("shows native campaign doors on the minimap before their cells are uncovered", () => {
+    const coop = component as any;
+    spyOn(coop, "campaignDoorHits").and.returnValue([{
+      x: 10, y: 20, area: "Underground Passage Level 1", native: true,
+    }]);
+    spyOn(coop, "campaignWorldPointToImage").and.returnValue({ x: 100, y: 120 });
+    const context = jasmine.createSpyObj("minimap context", [
+      "save", "restore", "beginPath", "moveTo", "lineTo", "quadraticCurveTo",
+      "closePath", "fill", "stroke", "arc",
+    ]);
+
+    coop.drawMinimapDoors(context, (point: { x: number; y: number }) => point, 1);
+
+    expect(context.quadraticCurveTo).toHaveBeenCalled();
+    expect(context.fill).toHaveBeenCalled();
+  });
+
   it("leaves a hero's overflow in the shared chest, not only in the shop", () => {
     const coop = component as any;
     component.characters = [];
@@ -12186,15 +12203,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignReachableFloors.delete("a2-lut-gholein");
 
     const doors = coop.campaignDoorHits() as { x: number; y: number; area: string }[];
-    expect(doors.length).toBe(2);
-    // Two doors never stand on one dot, and neither stands in the wall or in
-    // the half the hero cannot walk to.
+    // The town has three ways on: the quay's sewer door and the temple's
+    // Palace Cellar doorway are both posted on map pixels, and the harem's
+    // door is the rim's to place.
+    expect(doors.length).toBe(3);
+    // No two doors stand on one dot, and none of the rim's stands in the wall
+    // or in the half the hero cannot walk to.
     const spots = new Set(doors.map((door) => `${Math.round(door.x)},${Math.round(door.y)}`));
-    expect(spots.size).withContext("two doors stand on one dot").toBe(2);
+    expect(spots.size).withContext("two doors stand on one dot").toBe(3);
     for (const door of doors) {
-      // The sewers door stands on the quay the town's art paints; every other
-      // way out is born on the rim and must land on floor the hero can reach.
-      if (door.area === "Sewers") continue;
+      // The posted doors stand on the pixels the town's own map paints, which
+      // this pretend map does not have; every other way out is born on the rim
+      // and must land on floor the hero can reach.
+      if (door.area === "Sewers" || door.area === "Palace Cellar") continue;
       expect(coop.campaignDoorPlaceClear(door.x, door.y)).withContext(door.area).toBeTrue();
       expect(coop.campaignReachableAt(door.x, door.y)).withContext(door.area).toBeTrue();
     }

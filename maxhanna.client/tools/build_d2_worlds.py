@@ -282,6 +282,8 @@ class WorldSpec:
     #: radius).  Props rooted inside it are dropped, so the landmark stands in the
     #: open the way the game places it instead of buried in the field's trees.
     clearing: tuple[int, int, int] | None = None
+    #: Blend the preset's hard-edged shadow layer like the game does.
+    blend_shadows: bool = False
 
 
 def ds1(folder: str, *names: str) -> tuple[str, ...]:
@@ -401,11 +403,9 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # cell 40,40 on the eight-cell field, so the ring stands where the game puts
     # it, once, on open ground the hero can walk into from the field around it.
     WorldSpec("Stony Field", "a1-stony-field", 1,
-              seeded_field_grid(ds1("act1/outdoors", "bord4", "4rock", "bord2c", "6rock", "bord1b",
-                  "4rock", "bord1o", "ruin1", "bord3o", "xrock",
-                  "bord2o", "bord2oe", "cairn2", "bord1oe", "bord4o",
-                  "xrock", "bord3o", "bord1o", "6rock", "bord2",
-                  "bord3b", "6rock", "bord2b", "4rock", "bord1c"),
+              seeded_field_grid(ds1("act1/outdoors", "4rock", "6rock", "xrock",
+                  "bord1o", "bord1oe", "bord2o", "bord2oe", "bord3o", "bord3oe",
+                  "bord4o", "bord4oe", "bord1", "bord3b", "bord4b", "cairn2"),
                                 10, 10, 0xA15A0F13, {"cairn2": (5, 5)}), 10, 10, step=8,
               # The ring stands in a clearing: trees and rock piles crowd the rest
               # of the field, and a cairn buried in them cannot be walked around.
@@ -426,7 +426,8 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               ways=(("Underground Passage Level 1", 7, 1, 5.4, 4.2),),
               torch_ways=("Underground Passage Level 1",),
               walk_route=((5760 / 12960, 2896 / 6736),
-                          (10416 / 12960, 3240 / 6736))),
+                          (10416 / 12960, 3240 / 6736)),
+              blend_shadows=True),
     # Dark Wood is the deep forest: every chunk but one carries trees, and the
     # Tree of Inifuss stands in the single clearing.
     WorldSpec("Dark Wood", "a1-dark-wood", 1,
@@ -1368,10 +1369,8 @@ STREAM_BED_TILESETS = ("river.dt1", "water.dt1")
 #: render at a mean luma of 20-30 and its bank and edging tiles at 46 and up, so
 #: this cut tells the water from the stones without touching either.
 STREAM_BED_CUT = 40
-#: Shadows are translucent in the game: the preset's shadow art is solid black
-#: and the engine blends it at low opacity.  Opaque, the bridge's shadow is a
-#: black smear across the road.
-STREAM_SHADOW_ALPHA = 0.45
+# The preset's shadow art is solid black; the game blends it at low opacity.
+SHADOW_LAYER_ALPHA = 0.45
 
 
 def tile_mean_luma(tile: tristram.Tile, palette: list[tuple[int, int, int, int]]) -> float:
@@ -1457,7 +1456,8 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
                   backdrop: tuple[int, int, int] | None = None,
                   backdrop_from: tuple[int, int, int] | None = None,
                   stream: tuple[int, int, int] | None = None,
-                  water_cells: list[int] | None = None) -> tuple[Image.Image, Image.Image | None]:
+                  water_cells: list[int] | None = None,
+                  shadow_alpha: float | None = None) -> tuple[Image.Image, Image.Image | None]:
     """Crop the shared base terrain pass and flatten it for the client.
 
     ``render_scene`` already paints the base terrain in the editor's order
@@ -1469,10 +1469,8 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
     stone bed, the mask of the water laid over that bed.
     """
     left, top, width, height = crop_origin(scene)
-    # A town whose stream is painted below is rendered without its shadow layer:
-    # the shadows are blended back afterwards, over the water, at the opacity the
-    # engine uses.
-    shadow_layers = [layer for layer in scene.layers if layer.kind == "shadow"] if stream is not None else []
+    shadow_layers = [layer for layer in scene.layers if layer.kind == "shadow"] \
+        if shadow_alpha is not None else []
     base_layers = [layer for layer in scene.layers if layer.kind != "shadow"] if shadow_layers else scene.layers
     base_scene = tristram.Scene(scene.width, scene.height, base_layers, scene.tilesets, scene.act, scene.objects)
     cropped = tristram.render_scene(base_scene, catalogue, palette, None, False).crop(
@@ -1497,14 +1495,14 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
         if not water_cells:
             raise SystemExit("the preset's stream found no river-bed cells to paint")
         brightened, water = paint_stream(brightened, stream, scene, water_cells)
-        if shadow_layers:
-            shadow_scene = tristram.Scene(scene.width, scene.height, shadow_layers,
-                                          scene.tilesets, scene.act, ())
-            shadows = tristram.render_scene(shadow_scene, catalogue, palette, None, False).crop(
-                (left, top, left + width, top + height))
-            shadows.putalpha(shadows.getchannel("A").point(
-                lambda value: round(value * STREAM_SHADOW_ALPHA)))
-            brightened = Image.alpha_composite(brightened.convert("RGBA"), shadows).convert("RGB")
+    if shadow_layers:
+        shadow_scene = tristram.Scene(scene.width, scene.height, shadow_layers,
+                                      scene.tilesets, scene.act, ())
+        shadows = tristram.render_scene(shadow_scene, catalogue, palette, None, False).crop(
+            (left, top, left + width, top + height))
+        shadows.putalpha(shadows.getchannel("A").point(
+            lambda value: round(value * shadow_alpha)))
+        brightened = Image.alpha_composite(brightened.convert("RGBA"), shadows).convert("RGB")
     return (brightened.quantize(colors=256, method=Image.Quantize.FASTOCTREE,
                                 dither=Image.Dither.NONE), water)
 
@@ -2439,8 +2437,9 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         print(f"preview {preview} {image.width}x{image.height}")
 
     ASSET_ROOT.mkdir(parents=True, exist_ok=True)
+    shadow_alpha = SHADOW_LAYER_ALPHA if spec.blend_shadows or spec.stream is not None else None
     ground, water = export_ground(scene, catalogue, palette, spec.backdrop,
-                                  spec.backdrop_from, spec.stream, water_cells)
+                                  spec.backdrop_from, spec.stream, water_cells, shadow_alpha)
     # Keep authored coordinates in the layout, but bound the ground image's
     # decoded size. Three full-resolution RGBA fields can exhaust browser memory.
     runtime_ground = ground.convert("RGBA")

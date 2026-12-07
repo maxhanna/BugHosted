@@ -4836,6 +4836,52 @@
   isolation: isolate;
 }
 
+/* While a hero is being made the clearing is the whole screen: the fire, the
+   line of heroes and the name card fill the viewport, instead of standing in
+   the menu's own panel with the title above them. */
+.d2s-menu-scene:has(.d2s-roster-stage) {
+  place-items: stretch;
+  align-content: stretch;
+  --d2s-menu-pad-y: 0px;
+  padding: 0;
+}
+
+.d2s-menu-scene:has(.d2s-roster-stage)::after,
+.d2s-menu-scene:has(.d2s-roster-stage) .d2s-menu-title { display: none; }
+
+.d2s-menu-scene:has(.d2s-roster-stage) .d2s-menu-frame {
+  display: grid;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.d2s-menu-scene:has(.d2s-roster-stage) .d2s-menu-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+  align-items: stretch;
+  min-height: 0;
+  gap: 0;
+  padding: 0;
+}
+
+.d2s-menu-scene:has(.d2s-roster-stage) .d2s-create-character.d2s-roster-stage {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  border: 0;
+}
+
+.d2s-create-character.d2s-roster-stage .d2s-roster-stage-card {
+  max-height: calc(100% - 96px);
+  overflow-y: auto;
+}
+
 .d2s-roster-stage-bg {
   position: absolute;
   inset: 0;
