@@ -4252,6 +4252,96 @@
 }
 .d2s-stash .d2s-healer-shop-leave:hover { border-color: #c7a75e; color: #f4e6bd; }
 
+/* The Horadric Cube's window: D2R's own cube panel, with the live 3 by 4 grid
+   laid exactly over the grid the panel art paints (measured on the imported
+   581x753 sprite: 35.97% from the left, 34.53% from the top, 27.37% by
+   26.83%). */
+.d2s-cube {
+  container-type: inline-size;
+  flex: 0 0 auto;
+  width: min(33vw, calc((100dvh - 20px) * 0.771));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75em;
+  padding: 1.05em 1em 0.85em;
+  box-sizing: border-box;
+  border: 1px solid #4a4433;
+  background:
+    radial-gradient(ellipse at 50% 0%, #22242a, #0b0b0d 64%),
+    linear-gradient(180deg, #101014, #060607);
+  box-shadow: inset 0 0 0 1px #000000e6, inset 0 0 36px #000000e0, 0 12px 30px #000c;
+  color: #cfc9ba;
+  font-size: clamp(10px, 1.1cqw, 15px);
+}
+.d2s-cube-board {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 581 / 753;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+}
+.d2s-cube-grid {
+  position: absolute;
+  left: 35.97%;
+  top: 34.53%;
+  width: 27.37%;
+  height: 26.83%;
+  display: grid;
+  grid-template-columns: repeat(var(--cube-columns, 3), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--cube-rows, 4), minmax(0, 1fr));
+  user-select: none;
+  -webkit-user-select: none;
+}
+.d2s-cube-cell {
+  padding: 0;
+  background: #05050666;
+  box-shadow: inset 0 0 0 1px #c7a75e14;
+}
+.d2s-cube-cell.filled {
+  background: #0a0a0c99;
+  box-shadow: inset 0 0 0 1px #c7a75e66;
+}
+.d2s-cube-cell:hover,
+.d2s-cube-cell:focus-visible {
+  background: radial-gradient(ellipse at 50% 50%, #d1ad5c33, #0b0b0d99 74%);
+  box-shadow: inset 0 0 0 1px #c7a75e99;
+}
+.d2s-cube-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6em;
+  align-items: center;
+}
+.d2s-cube-transmute {
+  border: 1px solid #7a6231;
+  background: linear-gradient(#3a2f18, #171207);
+  color: #f0d79a;
+  padding: 0.5em 1.1em;
+  font: inherit;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.d2s-cube-transmute:hover,
+.d2s-cube-transmute:focus-visible {
+  border-color: #c7a75e;
+  color: #fff2cf;
+}
+.d2s-cube-status {
+  margin: 0;
+  color: #d9c48c;
+  font-size: 0.85em;
+}
+.d2s-cube .d2s-healer-shop-leave {
+  align-self: flex-start;
+  border: 1px solid #4a4433;
+  background: linear-gradient(#18181c, #0a0a0c);
+  color: #cbb98a;
+}
+.d2s-cube .d2s-healer-shop-leave:hover { border-color: #c7a75e; color: #f4e6bd; }
+
 /* The character window is D2R's sheet: a name over the level and experience
    lines, the two mouse-button slots above the derived stats, and the advanced
    sheet sliding out from the arrow on the panel's right border. */

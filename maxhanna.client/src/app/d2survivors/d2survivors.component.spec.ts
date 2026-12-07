@@ -35120,18 +35120,25 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     });
     // The flood's rim point is somewhere else on the map; the temple's doors
     // are painted at their own place, and that is where the door stands.
-    spyOn(coop, "campaignAreaDoorPoint").and.returnValue({ x: 100, y: 100 });
+    const rim = spyOn(coop, "campaignAreaDoorPoint").and.returnValue({ x: 100, y: 100 });
     spyOn(coop, "campaignWorldPointToImage").and.returnValue({ x: 3560, y: 2056 });
-    spyOn(coop, "campaignImagePointToWorldFor").and.returnValue({ x: 200, y: 100 });
-    const painted = spyOn(coop, "campaignImagePointToWorld").and.returnValue({ x: 194, y: 25 });
+    const pinned = spyOn(coop, "campaignImagePointToWorldFor").and.returnValue({ x: 228, y: 1 });
 
     const temple = coop.campaignDoorHits().find((hit: any) => hit.area === "Claw Viper Temple");
 
     expect(temple).withContext("the temple is a way out of the valley").toBeDefined();
-    expect(painted).withContext("read from the map's own pixels").toHaveBeenCalledWith(3665, 1674);
-    expect(temple.x).toBe(194);
-    expect(temple.y).toBe(25);
-    expect(temple.label).toBe("The temple entrance · Claw Viper Temple");
+    expect(pinned).withContext("read from the map's own pixels").toHaveBeenCalledWith(jasmine.anything(), 3743, 1681);
+    expect(temple.x).withContext("the valley's own X 228").toBe(228);
+    expect(temple.y).withContext("the valley's own Y 1").toBe(1);
+    expect(temple.quiet).withContext("the map paints the door, so nothing is drawn over it").toBeTrue();
+    expect(temple.label).withContext("the tooltip names the place").toBe("Claw Viper Temple");
+
+    // The rim the flood reaches is the hero's walk, and it moves; the temple's
+    // door does not, whatever the rim says.
+    rim.and.returnValue({ x: 900, y: 900 });
+    const moved = coop.campaignDoorHits().find((hit: any) => hit.area === "Claw Viper Temple");
+    expect(moved.x).toBe(228);
+    expect(moved.y).toBe(1);
   });
 
   it("takes the hero into the Claw Viper Temple when he walks to its doors", () => {
@@ -35154,7 +35161,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(enter).not.toHaveBeenCalled();
 
     // Standing at the temple's own doors walks him inside.
-    image.and.returnValue({ x: 3665, y: 1674 });
+    image.and.returnValue({ x: 3743, y: 1681 });
     coop.settleWalkInDoor();
     expect(enter).toHaveBeenCalledTimes(1);
     expect((enter.calls.mostRecent().args[0] as any).area).toBe("Claw Viper Temple");

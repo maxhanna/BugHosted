@@ -16,7 +16,7 @@ the client needs to draw it exactly as the editor would:
     <slug>-ground.png       floors, shadows and lower walls, in tile order
     <slug>-walls.png        packed upper walls / solid props for depth sorting
     <slug>-walls.json       backdrop-relative placements for those strips
-    <slug>-walls-collision.png   wall-footprint mask in the same pixel space
+    <slug>-walls-collision.bin   compressed one-bit mask in the same pixel space
 
 Usage:
     python tools/build_d2_worlds.py                 # every campaign act
@@ -32,6 +32,7 @@ import random
 import re
 import struct
 import sys
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -608,7 +609,19 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                   "oasis4", "desert2", "desert5", "oasis1", "desert10",
                   "desert7", "oasis3", "desert9", "oasis2", "desert1",
                   "desert4", "desert8", "oasis4", "desert5", "desert6"), 5, 5,
-              overlays=(("global/tiles/act2/outdoors/oasis5.ds1", 1, 1),)),
+              overlays=(("global/tiles/act2/outdoors/oasis5.ds1", 1, 1),
+                        # The lair's own hole, cut into the sand the way the real
+                        # oasis opens down onto the Maggot Lair.
+                        ("global/tiles/act2/maggot/hole1.ds1", 3, 3)),
+              ways=(("Maggot Lair", 3, 3, 3.15, 3.4),)),
+    # The Maggot Lair is the game's own sand-worm maze: ten-cell tunnel rooms
+    # named after the sides they open on, laid on their nine-cell stride so the
+    # doorways meet, with the lair's own up and down stair rooms at the ends.
+    WorldSpec("Maggot Lair", "a2-maggot-lair", 2,
+              (), 3, 3, step=9,
+              maze=("act2/maggot", "mag", 3, 3, 0xA2A6C0DE),
+              maze_exits=("warpprev", "warpnext"),
+              wall_footprint=True),
     # The Lost City is a city grid: ruined blocks and colonnades standing on
     # streets of sand, the way the real area's walled quarters are laid out.
     WorldSpec("Lost City", "a2-lost-city", 2,
@@ -2226,7 +2239,21 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     ASSET_ROOT.mkdir(parents=True, exist_ok=True)
     ground, water = export_ground(scene, catalogue, palette, spec.backdrop,
                                   spec.backdrop_from, spec.stream, water_cells)
-    ground.save(ASSET_ROOT / f"{spec.slug}-ground.png", optimize=True)
+    # Keep authored coordinates in the layout, but bound the ground image's
+    # decoded size. Three full-resolution RGBA fields can exhaust browser memory.
+    runtime_ground = ground.convert("RGBA")
+    colors = np.asarray(runtime_ground.convert("RGB"), dtype=np.uint8)
+    background = colors[0, 0].copy()
+    alpha = np.asarray(runtime_ground.getchannel("A"), dtype=np.uint8).copy()
+    alpha[np.all(colors == background, axis=2)] = 0
+    runtime_ground.putalpha(Image.fromarray(alpha, "L"))
+    if runtime_ground.width > 5120:
+        target_width = 5120
+        target_height = max(1, round(runtime_ground.height * target_width / runtime_ground.width))
+        runtime_ground = runtime_ground.resize(
+            (target_width, target_height), Image.Resampling.LANCZOS,
+        )
+    runtime_ground.save(ASSET_ROOT / f"{spec.slug}-ground.png", optimize=True)
     # Walls first: a footprint area's mask is stamped out of the very atlas and
     # placements the client draws, so it cannot drift from the picture.
     walls, layout = export_walls(scene, catalogue, palette, (0, 0), source,
@@ -2265,7 +2292,15 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     # lead into the next area.  They also go into the layout so the client can
     # draw a rock lip over them.
     seals = seal_exits(scene, collision)
-    collision.save(ASSET_ROOT / f"{spec.slug}-walls-collision.png", optimize=True)
+    # Avoid decoding an 87M-pixel image through a browser canvas for every map.
+    # The runtime reads this compressed one-bit mask directly.
+    collision_bits = np.packbits(
+        np.asarray(collision, dtype=np.uint8).reshape(-1) > 127,
+        bitorder="little",
+    ).tobytes()
+    collision_blob = struct.pack("<II", collision.width, collision.height) \
+        + zlib.compress(collision_bits, level=9)
+    (ASSET_ROOT / f"{spec.slug}-walls-collision.bin").write_bytes(collision_blob)
     # The mask is what the hero actually feels, so it decides where they start:
     # the open floor the mask leaves rather than a doorway gap.
     layout["spawn"] = spawn_point(scene, spawn_anchor(scene, collision))
@@ -2290,7 +2325,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         "ground": f"assets/d2survivors/maps/worlds/{spec.slug}-ground.png",
         "walls": f"assets/d2survivors/maps/worlds/{spec.slug}-walls.png",
         "layout": f"assets/d2survivors/maps/worlds/{spec.slug}-walls.json",
-        "collision": f"assets/d2survivors/maps/worlds/{spec.slug}-walls-collision.png",
+        "collision": f"assets/d2survivors/maps/worlds/{spec.slug}-walls-collision.bin",
+        "groundTransparent": True,
         "imageWidth": layout["imageWidth"],
         "imageHeight": layout["imageHeight"],
         "tileWidth": TILE_WIDTH,
@@ -2313,7 +2349,7 @@ def existing_world_entry(spec: WorldSpec) -> dict:
         "ground": f"assets/d2survivors/maps/worlds/{spec.slug}-ground.png",
         "walls": f"assets/d2survivors/maps/worlds/{spec.slug}-walls.png",
         "layout": f"assets/d2survivors/maps/worlds/{spec.slug}-walls.json",
-        "collision": f"assets/d2survivors/maps/worlds/{spec.slug}-walls-collision.png",
+        "collision": f"assets/d2survivors/maps/worlds/{spec.slug}-walls-collision.bin",
         "imageWidth": layout["imageWidth"],
         "imageHeight": layout["imageHeight"],
         "tileWidth": TILE_WIDTH,
@@ -2336,6 +2372,7 @@ def write_manifest(entries: list[dict]) -> None:
         "  readonly walls: string;",
         "  readonly layout: string;",
         "  readonly collision: string;",
+        "  readonly groundTransparent?: boolean;",
         "  readonly imageWidth: number;",
         "  readonly imageHeight: number;",
         "  readonly tileWidth: number;",
@@ -2347,8 +2384,10 @@ def write_manifest(entries: list[dict]) -> None:
     for entry in entries:
         lines.append(f"  {json.dumps(entry['area'])}: {{")
         for key in ("area", "slug", "columns", "rows", "ground", "walls", "layout",
-                    "collision", "imageWidth", "imageHeight", "tileWidth", "tileHeight"):
-            lines.append(f"    {key}: {json.dumps(entry[key])},")
+                    "collision", "imageWidth", "imageHeight", "tileWidth", "tileHeight",
+                    "groundTransparent"):
+            if key in entry:
+                lines.append(f"    {key}: {json.dumps(entry[key])},")
         lines.append("  },")
     lines.append("};")
     lines.append("")
@@ -2397,10 +2436,18 @@ def main(argv: list[str]) -> int:
 
     write_campaign_ramp_torch(args.source)
 
+    prior_entries = {entry["area"]: entry for entry in read_manifest()}
     entries = []
     for spec in specs:
+        # The Rogue Encampment's bridge to the Blood Moor was already verified
+        # in the client. A whole Act I refresh must carry its existing manifest
+        # row and assets forward; an explicit --area build can still replace it.
+        if (args.act == 1 and not args.area and spec.area == "Rogue Encampment"
+                and spec.area in prior_entries):
+            entries.append(prior_entries[spec.area])
+            continue
         outputs = [ASSET_ROOT / f"{spec.slug}-{suffix}" for suffix in (
-            "ground.png", "walls.png", "walls.json", "walls-collision.png")]
+            "ground.png", "walls.png", "walls.json", "walls-collision.bin")]
         if args.skip_existing and all(path.is_file() for path in outputs):
             entries.append(existing_world_entry(spec))
         else:

@@ -1,6 +1,6 @@
 .articles {
     list-style: none;
-    margin: 0; 
+    margin: 0;
     border: var(--main-border);
     padding: 3px;
 }
@@ -19,10 +19,17 @@
     }
 }
 
+.articleHeader {
+    padding: 10px;
+    border: var(--main-border);
+    font-weight: bold;
+    font-size: smaller;
+}
+
 .articles.collapsed {
     max-height: 300px;
     overflow: auto
-} 
+}
 
 @media only screen and (max-width : 1000px) {
     .articles.collapsed {
@@ -33,7 +40,7 @@
 .article {
     display: flex;
     flex-direction: column;
-    gap: 8px; 
+    gap: 8px;
     border: var(--main-border);
     margin: 10px;
     border-radius: 8px;
@@ -141,7 +148,7 @@
 
 .iconBtn {
     background: transparent;
-    border: 1px solid rgba(255,255,255,0.06);
+    border: 1px solid rgba(255, 255, 255, 0.06);
     color: var(--main-font-color);
     padding: 4px 6px;
     border-radius: 6px;
@@ -166,11 +173,12 @@
         max-width: 300px;
     }
 }
+
 .pillsAndListControls {
     display: flex;
     justify-content: space-around;
     align-items: baseline;
-    flex-direction: row-reverse; 
+    flex-direction: row-reverse;
 }
 
 .selectedArticleContent {

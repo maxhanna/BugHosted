@@ -1082,9 +1082,44 @@
           <p class="d2s-healer-shop-empty" *ngIf="!healerStock.length">Sold out.</p>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeHealerShop()">Leave</button>
         </section>
+        <!-- The Horadric Cube opens its own 3 by 4 store, drawn on the panel
+             D2R paints for it, with the live grid laid over the painted one. -->
+        <section class="d2s-cube" *ngIf="!shop && !healerShopOpen && cubeOpen" aria-label="Horadric Cube">
+          <header class="d2s-stash-heading">
+            <h3 class="d2s-inventory-heading">Horadric Cube</h3>
+            <p class="d2s-stash-kicker">{{ cubeUsed }} ingredients &middot; {{ cubeSlotCount }} cells &middot; three of
+              a kind make the next</p>
+          </header>
+          <div class="d2s-cube-board" [style.background-image]="'url(' + horadricCubePanelArt + ')'">
+            <div class="d2s-cube-grid" role="grid" [attr.aria-label]="cubeColumns + ' by ' + cubeRows + ' Horadric Cube'"
+              [style.--cube-columns]="cubeColumns" [style.--cube-rows]="cubeRows">
+              <div *ngFor="let cell of cubePockets; trackBy: trackCubePocket" class="d2s-cube-cell d2s-inv-slot"
+                role="gridcell" [attr.data-cube-slot]="cell.slotIndex" [attr.title]="cell.item?.name || null"
+                [attr.aria-label]="cell.item ? cell.item.name + ', ' + cell.item.rarity : 'Empty cube cell'"
+                [ngStyle]="cubeGridStyle(cell)" [class.filled]="!!cell.item"
+                (dragover)="onCubeDragOver(cell.slotIndex, $event)" (drop)="onCubeDrop(cell.slotIndex, $event)"
+                (click)="selectCubeItem(cell.item ?? null, $event)"
+                (contextmenu)="takeCubeItem(cell.slotIndex, $event)"
+                (mouseenter)="onCubeItemHover(cell.slotIndex, cell.item ?? null, $event)"
+                (mouseleave)="onItemPreviewLeave()">
+                <img *ngIf="cell.item as cubeItem" class="d2s-inv-art" [src]="inventoryItemImage(cubeItem)" alt=""
+                  draggable="false" />
+              </div>
+            </div>
+          </div>
+          <div class="d2s-cube-actions">
+            <button type="button" class="d2s-cube-transmute" (click)="transmuteHoradricCube()">Transmute</button>
+            <button type="button" class="d2s-healer-shop-leave" (click)="closeHoradricCube()">Close the cube</button>
+          </div>
+          <p class="d2s-cube-status" *ngIf="cubeStatus">{{ cubeStatus }}</p>
+          <p class="d2s-stash-hint">Drag an item from the pack or the chest into the cube, or right-click a pack item
+            while the cube is open. Right-click an ingredient inside to take it back. Three runes of one kind become
+            the next rune (a gem is spent too from Thul up); three gems of one colour and grade become the next
+            grade.</p>
+        </section>
         <!-- The town chest takes the sheet's place while it is open: the stash
              on the left, the pack and the paperdoll on the right. -->
-        <section class="d2s-stash" *ngIf="!shop && !healerShopOpen && stashChestOpen" aria-label="Personal stash">
+        <section class="d2s-stash" *ngIf="!shop && !healerShopOpen && stashChestOpen && !cubeOpen" aria-label="Personal stash">
           <header class="d2s-stash-heading">
             <h3 class="d2s-inventory-heading">Stash</h3>
             <p class="d2s-stash-kicker">{{ stashUsed }} items &middot; {{ stashSlotCount }} cells &middot; shared by
@@ -1137,7 +1172,7 @@
             whole footprint here as it does there. On touch, long-press an item and drag it.</p>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeStashChest()">Leave the stash</button>
         </section>
-        <section class="d2s-character-stats" *ngIf="!shop && !healerShopOpen && !stashChestOpen"
+        <section class="d2s-character-stats" *ngIf="!shop && !healerShopOpen && !stashChestOpen && !cubeOpen"
           aria-label="Character stats">
           <h3 class="d2s-inventory-heading">Character</h3>
           <p class="d2s-stats-name">{{ activeCharacter?.name || selectedClassName }}</p>
@@ -1364,6 +1399,10 @@
       [style.top.px]="chestTooltip.y" role="tooltip">
       <strong>{{ chestTooltip.name }}</strong>
     </aside>
+    <aside class="d2s-portal-tooltip" *ngIf="hoveredDoorTooltip as doorTooltip" [style.left.px]="doorTooltip.x"
+      [style.top.px]="doorTooltip.y" role="tooltip">
+      <strong>{{ doorTooltip.name }}</strong>
+    </aside>
     <div #inventoryItemWindow class="d2s-item-window" *ngIf="inventoryOpen && itemPreviewItem"
       [class.is-hover-preview]="!!hoveredItem" [class.preview-left]="itemPreviewLeft"
       [class.preview-below]="itemPreviewBelow" [class.preview-above]="itemPreviewAbove" [style.left.px]="itemPreviewX"
@@ -1408,9 +1447,13 @@
             *ngIf="selectedItem === previewItem && isPotionItem(previewItem) && canStorePotionInBelt(previewItem)"
             (click)="moveSelectedPotionToBelt()">Put in belt</button>
           <button type="button" class="d2s-equip-belt"
+            *ngIf="selectedItem === previewItem && isHoradricCube(previewItem)"
+            (click)="openHoradricCube()">Open the Horadric Cube</button>
+          <button type="button" class="d2s-equip-belt"
             *ngIf="selectedItem === previewItem && isTownPortalTome(previewItem) && townPortalTomeScrolls(previewItem) > 0"
             (click)="useTownPortalTome(previewItem)">Open a town portal</button>
-          <button type="button" class="d2s-equip-belt" *ngIf="selectedItem === previewItem"
+          <button type="button" class="d2s-equip-belt"
+            *ngIf="selectedItem === previewItem && !isHoradricCube(previewItem)"
             (click)="sellSelectedItem()">Sell for {{ getItemSellValue(previewItem) }} gold</button>
           <button type="button" class="d2s-equip-belt" *ngIf="selectedItem === previewItem && selectedEquipmentSlot"
             (click)="unequipItem(selectedEquipmentSlot)">Unequip</button>

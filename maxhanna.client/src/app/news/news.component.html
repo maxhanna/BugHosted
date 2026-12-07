@@ -85,7 +85,7 @@
   <div *ngIf="selectedArticle" class="articlePopupPanel">
     <div class="popupPanelTitle selectedArticleTitle">{{ selectedArticle.title }}</div>
     <div class="selectedArticleContent">
-      <div class="articleContent" [innerHTML]="selectedArticle.content"></div>
+      <div class="articleContent articleHeader" [innerHTML]="selectedArticle.content"></div>
       <div class="articleContent" [innerHTML]="selectedArticle.description"></div>
       <div class="articleDetails">
         <div class="articleDetailData">
@@ -106,14 +106,13 @@
       </div>
     </div>
     <div class="newsArticleActionButtons">
-      <button id="closeOverlay" (click)="closeArticle()">Close</button>
+      <button id="closeOverlay" (click)="closeArticle()" class="closeButton">Close</button>
       <button (click)="saveArticle(selectedArticle)">💾Save</button>
       <button (click)="openSource(selectedArticle.url)">📰Read</button>
       <button
         (click)="parentRef?.addFavourite(selectedArticle.url, selectedArticle.urlToImage, selectedArticle.source?.name ?? undefined)"
         title="Add to Favourites" class="cursorPointer">❤️</button>
-    </div>
-    <div class="closeButton" (click)="closeArticle()"></div>
+    </div> 
   </div>
 
   <div *ngIf="!isLoading && (newsArticles == null || !newsArticles)">

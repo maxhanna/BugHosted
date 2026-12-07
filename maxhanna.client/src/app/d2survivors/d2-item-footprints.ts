@@ -222,6 +222,8 @@ export const D2_BASE_ITEM_FOOTPRINTS: Readonly<Record<string, D2ItemFootprint>> 
   "Helm": { width: 2, height: 2 },
   "Heraldic Shield": { width: 2, height: 4 },
   "Holy Water Sprinkler": { width: 1, height: 3 },
+  // The Horadric Cube is a 2x2 quest item in D2's misc.txt.
+  "Horadric Cube": { width: 2, height: 2 },
   "Horned Helm": { width: 2, height: 2 },
   "Hunter's Bow": { width: 2, height: 3 },
   "Hunter's Guise": { width: 2, height: 2 },

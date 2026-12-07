@@ -95,6 +95,7 @@ import {
 import type { D2ItemStats } from "./d2-item-stats";
 import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
 import { d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
+import { horadricCubeRecipe } from "./d2-horadric-cube";
 import { findRuneword, runewordAcceptsBase, runewordBaseKind, runewordSocketCapacity } from "./d2-runewords";
 import { socketCapacityForBase } from "./d2-socket-caps";
 import { d2BaseRequirements, d2WeaponHands, d2WeaponType } from "./d2-base-requirements.generated";
@@ -644,6 +645,20 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
       radius: 26,
       speed: 58,
       blocksAreaExit: true,
+    },
+    // Coldworm is the lair's own guardian: the sand maggot queen the desert's
+    // tunnels belong to, and the hero who kills him carries the Staff of Kings
+    // out for every other hero standing in the lair.
+    "Maggot Lair": {
+      name: "Coldworm the Burrower",
+      species: "sandMaggotQueen",
+      time: 32,
+      announcement: "COLDWORM THE BURROWER SURFACES",
+      color: "#d7e6a6",
+      health: 220,
+      damage: 7,
+      radius: 30,
+      speed: 44,
     },
   },
 };
@@ -2109,13 +2124,19 @@ const CAMPAIGN_DOOR_HIT_WIDTH = 104;
 const CAMPAIGN_DOOR_HIT_HEIGHT = 116;
 const CAMPAIGN_DOOR_SPREAD = 46;
 /**
- * Doorways the hero walks into instead of clicking, in the area's own map
- * pixels: the place is the entrance the map paints, and the area the act's
- * link takes him to.
+ * Doorways pinned to a place of their own in the area's own map pixels: where
+ * the map paints the entrance, and the area the act's link takes the hero to.
+ * A pinned place is read off the map, never off the hero's walk, so the door
+ * stays put no matter which way he wandered in. A `quiet` door paints no
+ * marker of its own - the map's own art is the door - and only names itself
+ * under the cursor.
  */
-const CAMPAIGN_WALK_IN_DOORS: Readonly<Record<string, { to: string; x: number; y: number }>> = {
-  // The Claw Viper Temple's doors, at the head of the valley's stone steps.
-  "Valley of Snakes": { to: "Claw Viper Temple", x: 3665, y: 1674 },
+const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, { to: string; x: number; y: number; quiet?: boolean }>> = {
+  // The Claw Viper Temple's stairs down, at the head of the valley's stone
+  // steps: chunk 0,0, map world X 228 Y 1, which is the valley's own pixel
+  // (3743, 1681). The art already paints the doorway, so nothing is drawn over
+  // it; the name comes up under the cursor instead.
+  "Valley of Snakes": { to: "Claw Viper Temple", x: 3743, y: 1681, quiet: true },
   // Lut Gholein's sewer steps: the ramp down from the quay ends on the landing
   // the town paints its sewer door on, and reaching it takes the hero below.
   "Lut Gholein": { to: "Sewers", x: 5165, y: 3457 },
@@ -2186,6 +2207,20 @@ const STASH_INTERACT_REACH = 78;
 /** The chest is the sheet's own painted grid: ten cells across, eleven down. */
 const STASH_COLUMNS = 10;
 const STASH_ROWS = 11;
+/** The Horadric Cube's own store: Diablo II's 3 by 4 cells. */
+const CUBE_COLUMNS = 3;
+const CUBE_ROWS = 4;
+const HORADRIC_CUBE_NAME = "Horadric Cube";
+const HORADRIC_CUBE_ART = "assets/d2survivors/items/horadric-cube.png";
+/** D2R's own cube panel, imported by tools/import_d2r_horadric_cube.py. */
+const HORADRIC_CUBE_PANEL_ART = "assets/d2survivors/items/horadric-cube-panel.png";
+const HORADRIC_CUBE_QUOTE = "The Horadric Cube is quite a treasure. It took many years of research and study to uncover its secrets. And it's also a charming footrest! — Deckard Cain";
+/** Coldworm drops this: the staff the Horadric staff is built around. */
+const STAFF_OF_KINGS_NAME = "Staff of Kings";
+const COLDWORM_NAME = "Coldworm the Burrower";
+/** D2R's own quest-staff sprite, imported by tools/import_d2r_staff_of_kings.py. */
+const STAFF_OF_KINGS_ART = "assets/d2survivors/items/staff-of-kings.png";
+
 /** Every shop shelf is drawn as a pack: this many cells across. */
 const SHOP_STOCK_COLUMNS = 10;
 const SANCTUARY_STOCK_COLUMNS = 8;
@@ -3304,6 +3339,7 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Dry Hills", level: 14, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Sewers", level: 13, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
     { name: "Far Oasis", level: 14, floorTiles: A2_TILES, baseFloorVariant: 2 },
+    { name: "Maggot Lair", level: 14, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
     { name: "Lost City", level: 15, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Valley of Snakes", level: 16, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 8 },
     { name: "Claw Viper Temple", level: 16, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 4, dark: true },
@@ -3394,6 +3430,7 @@ const WAYPOINT_ART_BY_AREA: Readonly<Record<string, string>> = {
   Sewers: "a2-qm",
   "Dry Hills": "a2-wm",
   "Far Oasis": "a2-wm",
+  "Maggot Lair": "a2-yi",
   "Lost City": "a2-wm",
   "Arcane Sanctuary": "a2-w7",
   "Tal Rasha's Tomb": "a2-yi",
@@ -4442,6 +4479,8 @@ private skillTooltipSize?: { width: number; height: number };
   hoveredPortalTooltip: { name: string; x: number; y: number } | null = null;
   /** The name over a chest: "Locked Chest" until a key turns it. */
   hoveredChestTooltip: { name: string; x: number; y: number } | null = null;
+  /** The name of a door the map itself paints, under the cursor. */
+  hoveredDoorTooltip: { name: string; x: number; y: number } | null = null;
   /**
    * The ink a name on the floor is written in: its rarity, whether the find has
    * been identified yet or not, so a blue, gold, yellow or green name says what
@@ -5530,6 +5569,7 @@ private classPreviewResizeObserver?: ResizeObserver;
     "Rocky Waste",
     "Dry Hills",
     "Far Oasis",
+    "Maggot Lair",
     "Lost City",
     "Valley of Snakes",
     "Claw Viper Temple",
@@ -5843,6 +5883,19 @@ private saveCacheOverride: string | null = null;
   get stashUsed(): number {
     return this.stash.filter((item) => !!item).length;
   }
+  /**
+   * What the Horadric Cube holds: a smaller pack of CUBE_COLUMNS by CUBE_ROWS
+   * cells. The cube lives with the account's stash, so what it carries is saved
+   * beside the chest rather than with any one hero.
+   */
+  cube: Array<D2InventoryItem | null> = Array.from({ length: CUBE_COLUMNS * CUBE_ROWS }, () => null);
+  /** The cube's cells, drawn the way the pack draws its own. */
+  cubeGrid: InventoryGridCell[] = [];
+  cubeOpen = false;
+  cubeStatus = "";
+  readonly cubeColumns = CUBE_COLUMNS;
+  readonly cubeRows = CUBE_ROWS;
+  readonly horadricCubePanelArt = HORADRIC_CUBE_PANEL_ART;
   healerStock: HealerOffer[] = [];
   healerMessage = "";
   /** Where the overhead dialog is pinned, in client pixels. */
@@ -7060,6 +7113,8 @@ travelToWaypoint(areaName: string): void {
 // is left behind leaves its clock, boss and garrison with it.
 private enterActWaypoint(act: number): void {
     this.currentAct = act;
+    // A waypoint trip into Act II's town finds the cube the way walking there does.
+    this.revealHoradricCubeInActTwo();
     this.actBossSpawned = false;
     this.actTransitionReady = false;
     this.actPortalOpen = false;
@@ -7180,15 +7235,38 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
    * way on leaves, and the doorways stand either side of it along that rim,
    * in the order the book gives them. Every place is floor the hero can walk
    * to, so a door is never left standing in a wall or behind one.
+   *
+   * A pinned door is the exception: it stands where its map paints it, read
+   * from the map's pixels alone, and a quiet one is named by the cursor rather
+   * than marked on the floor.
    */
   private campaignDoorHits(): CampaignDoorHit[] {
-    const point = this.campaignAreaDoorPoint();
     const entry = this.currentWorldEntry();
     const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
-    if (!entry || !point || !walkable) return [];
+    if (!entry || !walkable) return [];
     const areas = this.currentActDetails.areas ?? [];
     const links = campaignInteractLinks(this.currentArea.name)
       .filter((link) => areas.some((area) => area.name === link.to));
+    // A pinned door is placed before any rim or stair walk is asked, out of the
+    // map's own pixels alone, so where the hero stands can never move it.
+    const pinned = CAMPAIGN_PINNED_DOORS[this.currentArea.name];
+    const pinnedLink = pinned ? links.find((link) => link.to === pinned.to) : undefined;
+    const pinnedHits: CampaignDoorHit[] = [];
+    if (pinned && pinnedLink) {
+      const placed = this.campaignImagePointToWorldFor(entry, pinned.x, pinned.y);
+      if (placed) {
+        pinnedHits.push({
+          x: placed.x,
+          y: placed.y,
+          area: pinned.to,
+          label: pinned.quiet ? pinned.to : `${pinnedLink.detail} · ${pinnedLink.to}`,
+          quiet: !!pinned.quiet,
+        });
+      }
+    }
+    const open = pinnedLink ? links.filter((link) => link !== pinnedLink) : links;
+    const point = this.campaignAreaDoorPoint();
+    if (!point) return pinnedHits;
     const nativeWays = this.campaignWorlds.get(entry.slug)?.layout?.ways;
     // The map's own stairs stand where its art paints them. A way the book has
     // added since — the Jail's stair up into the Outer Cloister, the cloister's
@@ -7196,7 +7274,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     // as many ways as the map paints stand on its stairs; the rest keep to the
     // rim, where every other unpainted door already stands.
     const native: CampaignDoorHit[] = [];
-    for (const [index, link] of links.slice(0, nativeWays?.length ?? 0).entries()) {
+    for (const [index, link] of open.slice(0, nativeWays?.length ?? 0).entries()) {
       const way = nativeWays?.find((candidate) => candidate.area === link.to) ?? nativeWays?.[index];
       const placed = way ? this.campaignImagePointToWorldFor(entry, way.x, way.y) : null;
       if (!placed) {
@@ -7205,12 +7283,12 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       }
       native.push({ x: placed.x, y: placed.y, area: link.to, label: `${link.detail} · ${link.to}`, native: true });
     }
-    const rimLinks = links.slice(native.length);
-    if (!rimLinks.length) return native;
+    const rimLinks = open.slice(native.length);
+    if (!rimLinks.length) return [...pinnedHits, ...native];
     // The deepest point is the world's, but the rim is the map's own pixels:
     // the point is read back into the map before the rim's line is taken.
     const rim = this.campaignWorldPointToImage(point.x, point.y);
-    if (!rim) return native;
+    if (!rim) return [...pinnedHits, ...native];
     const outX = rim.x - walkable.x;
     const outY = rim.y - walkable.y;
     const length = Math.hypot(outX, outY) || 1;
@@ -7219,7 +7297,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const acrossX = -outY / length;
     const acrossY = outX / length;
     const acrossWorld = this.campaignImagePointToWorldFor(entry, rim.x + acrossX, rim.y + acrossY);
-    if (!acrossWorld) return native;
+    if (!acrossWorld) return [...pinnedHits, ...native];
     const alongX = acrossWorld.x - point.x;
     const alongY = acrossWorld.y - point.y;
     const alongLength = Math.hypot(alongX, alongY) || 1;
@@ -7227,13 +7305,6 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const dirY = alongY / alongLength;
     const spread = this.campaignDoorSpread(rimLinks.length);
     const doors = rimLinks.map((link, index) => {
-      // An entrance the map paints at a known place stands there, not on the
-      // rim the flood reached: the temple's doors are part of its art.
-      const painted = CAMPAIGN_WALK_IN_DOORS[this.currentArea.name];
-      if (painted && painted.to === link.to) {
-        const placed = this.campaignImagePointToWorld(painted.x, painted.y);
-        if (placed) return { x: placed.x, y: placed.y, area: link.to, label: `${link.detail} · ${link.to}` };
-      }
       const offset = spread[index] ?? 0;
       let door = point;
       // Step back toward the deep point until the place is clear floor the
@@ -7254,7 +7325,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         label: `${link.detail} · ${link.to}`,
       };
     });
-    return [...native, ...doors];
+    return [...pinnedHits, ...native, ...doors];
   }
   /**
    * Whether the hero can walk from where he arrives in this area to a place:
@@ -7364,7 +7435,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       const probeX = Math.round(image.x + offsetX * AREA_EDGE_CLEARANCE);
       const probeY = Math.round(image.y + offsetY * AREA_EDGE_CLEARANCE);
       if (probeX < 0 || probeY < 0 || probeX >= mask.width || probeY >= mask.height) return false;
-      if (mask.blocked[probeY * mask.width + probeX] === 1) return false;
+      if (this.campaignMaskBlocked(mask, probeY * mask.width + probeX)) return false;
     }
     return true;
   }
@@ -7412,6 +7483,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const areas = this.currentActDetails.areas ?? [];
     const target = areas.findIndex((area) => area.name === door.area);
     if (target < 0) return;
+    this.hoveredDoorTooltip = null;
     this.transitionCampaignArea(target, null);
     this.draw();
   }
@@ -7423,7 +7495,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
     if (this.campaignWalkLedByOther() || this.menuOwnsScreen || this.escapeMenuOpen) return;
     if (performance.now() < this.campaignSeamGraceUntil) return;
-    const walked = CAMPAIGN_WALK_IN_DOORS[this.currentArea?.name ?? ""];
+    const walked = CAMPAIGN_PINNED_DOORS[this.currentArea?.name ?? ""];
     const entry = this.currentWorldEntry();
     if (!walked || !entry) return;
     const hero = this.playerWorldPosition();
@@ -7529,7 +7601,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         const probeX = Math.round(x + offsetX * AREA_EDGE_CLEARANCE);
         const probeY = Math.round(y + offsetY * AREA_EDGE_CLEARANCE);
         if (probeX < 0 || probeY < 0 || probeX >= mask.width || probeY >= mask.height) return false;
-        if (mask.blocked[probeY * mask.width + probeX] === 1) return false;
+        if (this.campaignMaskBlocked(mask, probeY * mask.width + probeX)) return false;
       }
       return true;
     };
@@ -8246,7 +8318,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
         const pixelX = Math.round(x + (across.x * side + inward.x * along) * CAMPAIGN_SEAM_GATE_CLEARANCE);
         const pixelY = Math.round(y + (across.y * side + inward.y * along) * CAMPAIGN_SEAM_GATE_CLEARANCE);
         if (pixelX < 0 || pixelY < 0 || pixelX >= mask.width || pixelY >= mask.height) return false;
-        if (mask.blocked[pixelY * mask.width + pixelX] === 1) return false;
+        if (this.campaignMaskBlocked(mask, pixelY * mask.width + pixelX)) return false;
       }
       return true;
     };
@@ -8300,6 +8372,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const gate = this.campaignSeamGateAt(assets, mouth, inward);
     if (!gate) return;
     this.campaignSeamGates.set(entry.slug, gate);
+    this.minimapLayer = null;
     // The way out of a gated map is measured again from the new lane.
     this.campaignDoorPoints.delete(entry.slug);
     this.campaignReachableFloors.delete(entry.slug);
@@ -8369,7 +8442,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       const maskX = Math.round(point.x * scaleX);
       const maskY = Math.round(point.y * scaleY);
       if (maskX < 0 || maskY < 0 || maskX >= mask.width || maskY >= mask.height) continue;
-      if (mask.blocked[maskY * mask.width + maskX] === 1) return true;
+      if (this.campaignMaskBlocked(mask, maskY * mask.width + maskX)) return true;
     }
     return false;
   }
@@ -8410,9 +8483,21 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     bridge = false,
     seam?: { x: number; y: number },
   ): void {
-    const corridors = (this.campaignSeamCorridors.get(slug) ?? []).filter((entry) => entry.pair !== pair);
+    const existingCorridors = this.campaignSeamCorridors.get(slug) ?? [];
+    const existing = existingCorridors.find((entry) => entry.pair === pair);
+    if (existing
+      && Math.abs(existing.corridor.ax - corridor.ax) <= 1
+      && Math.abs(existing.corridor.ay - corridor.ay) <= 1
+      && Math.abs(existing.corridor.bx - corridor.bx) <= 1
+      && Math.abs(existing.corridor.by - corridor.by) <= 1
+      && Math.abs(existing.corridor.halfWidth - corridor.halfWidth) <= 1
+      && existing.bridge === bridge
+      && Math.abs((existing.seam?.x ?? 0) - (seam?.x ?? 0)) <= 1
+      && Math.abs((existing.seam?.y ?? 0) - (seam?.y ?? 0)) <= 1) return;
+    const corridors = existingCorridors.filter((entry) => entry.pair !== pair);
     corridors.push({ pair, corridor, bridge, ...(seam ? { seam } : {}) });
     this.campaignSeamCorridors.set(slug, corridors);
+    this.minimapLayer = null;
   }
   /**
    * One key per join, whichever side of it the hero walked: laying the seam
@@ -8814,9 +8899,12 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       this.campaignPrebakeArea = "";
       this.campaignActPlacementsReady = false;
     }
-    const areas = this.currentActDetails.areas ?? [];
-    const entries = areas
-      .map((area) => D2_WORLDS_BY_AREA[area.name])
+    const adjacentNames = [
+      campaignWalkBack(areaName)?.to,
+      campaignMainNext(areaName)?.to,
+    ].filter((name): name is string => !!name);
+    const entries = [areaName, ...adjacentNames]
+      .map((name) => D2_WORLDS_BY_AREA[name])
       .filter((entry): entry is D2WorldEntry => !!entry);
     this.campaignPrebakeSlugs = new Set(entries.map((entry) => entry.slug));
     if (this.campaignPrebakeArea !== areaName) {
@@ -8825,6 +8913,8 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       for (const slug of [...this.campaignWorldOffsets.keys()]) {
         if (!this.campaignPrebakeSlugs.has(slug) && !this.campaignRecentDepartures.has(slug)) {
           this.campaignWorldOffsets.delete(slug);
+          this.campaignSeamCorridors.delete(slug);
+          this.campaignSeamGates.delete(slug);
         }
       }
       this.releaseCampaignWorldsExcept(this.wantedWorldSlugs());
@@ -9002,6 +9092,34 @@ private ensureCampaignWorldGeometry(entry: D2WorldEntry, assets: CampaignWorldAs
         this.campaignWorldFailures.add(entry.slug);
         console.warn(`Could not load ${entry.area} DS1 wall placements: ${error}`);
       });
+    if (entry.collision.endsWith(".bin")) {
+      fetch(entry.collision)
+        .then(async (response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const bytes = await response.arrayBuffer();
+          if (bytes.byteLength < 8) throw new Error("truncated collision mask");
+          const header = new DataView(bytes);
+          const width = header.getUint32(0, true);
+          const height = header.getUint32(4, true);
+          const stream = new Blob([bytes.slice(8)]).stream();
+          const inflated = await new Response(stream.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
+          if (inflated.byteLength !== Math.ceil(width * height / 8)) {
+            throw new Error("collision mask dimensions do not match its payload");
+          }
+          if (!isWanted()) {
+            this.campaignWorldLoads.delete(entry.slug);
+            return;
+          }
+          assets.collision = { width, height, packedBlocked: new Uint8Array(inflated) };
+          finish();
+        })
+        .catch((error) => {
+          this.campaignWorldLoads.delete(entry.slug);
+          this.campaignWorldFailures.add(entry.slug);
+          console.warn(`Could not load ${entry.area} DS1 collision: ${error}`);
+        });
+      return;
+    }
     const collision = new Image();
     collision.onload = () => {
       if (!isWanted()) {
@@ -9583,9 +9701,11 @@ private minimapTerrain(context: CampaignCollisionContext): HTMLCanvasElement | n
           const imageX = Math.min(mask.width - 1, Math.floor(x / scaleX));
           const index = imageY * mask.width + imageX;
           const offset = ((y - y0) * (x1 - x0) + (x - x0)) * 4;
-          if (mask.water?.[index]) {
+          if (this.campaignSeamCorridorAt(imageX, imageY)) {
+            data[offset] = 52; data[offset + 1] = 80; data[offset + 2] = 112; data[offset + 3] = 165;
+          } else if (mask.water?.[index]) {
             data[offset] = 44; data[offset + 1] = 92; data[offset + 2] = 148; data[offset + 3] = 190;
-          } else if (mask.blocked[index]) {
+          } else if (this.campaignMaskBlocked(mask, index)) {
             data[offset] = 196; data[offset + 1] = 214; data[offset + 2] = 238; data[offset + 3] = 245;
           } else {
             data[offset] = 52; data[offset + 1] = 80; data[offset + 2] = 112; data[offset + 3] = 165;
@@ -9885,7 +10005,6 @@ private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: strin
         this.releaseWorldImage(assets.walls);
         assets.walls = undefined;
       }
-      assets.groundCanvas = undefined;
       assets.groundOverlayCanvas = undefined;
       this.campaignWorldArtLoads.delete(slug);
     }
@@ -9922,8 +10041,6 @@ private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: strin
     this.releaseCampaignWorldArtExcept(keep);
   }
   private disposeCampaignWorldAssets(assets: CampaignWorldAssets): void {
-    assets.groundCanvas = undefined;
-    assets.groundOverlayCanvas = undefined;
     this.releaseWorldImage(assets.ground);
     if (assets.walls) this.releaseWorldImage(assets.walls);
     assets.layout = undefined;
@@ -9933,6 +10050,37 @@ private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: strin
     image.onload = null;
     image.onerror = null;
     image.removeAttribute("src");
+  }
+  /** Transparent ground baked from older opaque exports, capped to avoid another full-map canvas. */
+  private campaignLegacyGroundOverlay(
+    slug: string | undefined,
+    image: HTMLImageElement,
+  ): { source: CanvasImageSource; width: number; height: number } | null {
+    const assets = slug ? this.campaignWorlds.get(slug) : undefined;
+    if (!assets || !image.naturalWidth || !image.naturalHeight) return null;
+    const width = Math.min(5120, image.naturalWidth);
+    const height = Math.max(1, Math.round(image.naturalHeight * width / image.naturalWidth));
+    let canvas = assets.groundOverlayCanvas;
+    if (canvas?.width === width && canvas.height === height) {
+      return { source: canvas, width, height };
+    }
+    canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return null;
+    context.imageSmoothingEnabled = false;
+    context.drawImage(image, 0, 0, width, height);
+    const pixels = context.getImageData(0, 0, width, height);
+    const background = pixels.data.slice(0, 4);
+    for (let index = 0; index < pixels.data.length; index += 4) {
+      if (pixels.data[index] === background[0]
+        && pixels.data[index + 1] === background[1]
+        && pixels.data[index + 2] === background[2]) pixels.data[index + 3] = 0;
+    }
+    context.putImageData(pixels, 0, 0);
+    assets.groundOverlayCanvas = canvas;
+    return { source: canvas, width, height };
   }
   private campaignWorldTileWidth(area: CampaignArea, tileWidth: number): number {
     return tileWidth / Math.max(1, area.floorTileScale ?? 1);
@@ -9962,82 +10110,6 @@ private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: strin
       left: anchor.x - imageWidth / 2 * scale,
       top: anchor.y - imageHeight / 2 * scale,
     };
-  }
-  /**
-   * The pixels a map's picture is drawn from: a canvas cut once at the size it
-   * is shown at. The PNGs are thousands of pixels across (a 8640x4576 moor is
-   * 158MB decoded, and one is more than Chrome's image cache will hold), so
-   * drawing the PNG itself every frame re-decodes it again and again while the
-   * hero walks. The canvas needs no decode, and is exactly the resolution the
-   * picture is drawn at, so nothing is lost to the bake.
-   */
-  private campaignGroundSource(
-    slug: string | undefined,
-    image: HTMLImageElement,
-    geometry: { scale: number },
-  ): { source: CanvasImageSource; width: number; height: number } {
-    const plain = {
-      source: image as CanvasImageSource,
-      width: image.naturalWidth,
-      height: image.naturalHeight,
-    };
-    if (!(image instanceof HTMLImageElement)) return plain;
-    const assets = slug ? this.campaignWorlds.get(slug) : undefined;
-    if (!assets || !image.naturalWidth || !image.naturalHeight) return plain;
-    const scale = geometry.scale;
-    if (!(scale > 0) || !Number.isFinite(scale)) return plain;
-    const width = Math.max(1, Math.round(image.naturalWidth * scale));
-    const height = Math.max(1, Math.round(image.naturalHeight * scale));
-    const baked = assets.groundCanvas;
-    if (baked && baked.width === width && baked.height === height) {
-      return { source: baked, width, height };
-    }
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext("2d");
-    if (!context) return plain;
-    context.imageSmoothingEnabled = false;
-    context.drawImage(image, 0, 0, width, height);
-    assets.groundCanvas = canvas;
-    assets.groundOverlayCanvas = undefined;
-    return { source: canvas, width, height };
-  }
-  private campaignGroundOverlaySource(
-    slug: string | undefined,
-    source: CanvasImageSource,
-    width: number,
-    height: number,
-  ): { source: CanvasImageSource; width: number; height: number } {
-    if (!(source instanceof HTMLImageElement) && !(source instanceof HTMLCanvasElement)) {
-      return { source, width, height };
-    }
-    const assets = slug ? this.campaignWorlds.get(slug) : undefined;
-    if (!assets || width <= 0 || height <= 0) return { source, width, height };
-    const cached = assets.groundOverlayCanvas;
-    if (cached?.width === width && cached.height === height) {
-      return { source: cached, width, height };
-    }
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const context = canvas.getContext("2d");
-    if (!context) return { source, width, height };
-    context.imageSmoothingEnabled = false;
-    context.drawImage(source, 0, 0, width, height);
-    const pixels = context.getImageData(0, 0, width, height);
-    const background = pixels.data.slice(0, 4);
-    for (let index = 0; index < pixels.data.length; index += 4) {
-      if (pixels.data[index + 3] === 0) continue;
-      if (pixels.data[index] === background[0]
-        && pixels.data[index + 1] === background[1]
-        && pixels.data[index + 2] === background[2]) {
-        pixels.data[index + 3] = 0;
-      }
-    }
-    context.putImageData(pixels, 0, 0);
-    assets.groundOverlayCanvas = canvas;
-    return { source: canvas, width, height };
   }
   /**
    * A map's picture, painted only where it meets the canvas. The pictures are
@@ -10089,10 +10161,11 @@ private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: strin
     clipToFloor = false,
     transparentBackground = false,
   ): void {
+    const worldEntry = Object.values(D2_WORLDS_BY_AREA).find((entry) => entry.slug === slug);
     const geometry = this.campaignWorldGeometry(
       tileWidth,
-      image.naturalWidth,
-      image.naturalHeight,
+      worldEntry?.imageWidth ?? image.naturalWidth,
+      worldEntry?.imageHeight ?? image.naturalHeight,
       slug,
     );
     ctx.save();
@@ -10113,13 +10186,14 @@ private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: strin
       );
       ctx.clip();
     }
-    const baked = this.campaignGroundSource(slug, image, geometry);
-    const ground = transparentBackground
-      ? this.campaignGroundOverlaySource(slug, baked.source, baked.width, baked.height)
-      : baked;
-    this.drawCampaignWorldGroundPatch(
-      ctx, ground.source, ground.width, ground.height, geometry,
-    );
+    const transparentExport = !!worldEntry?.groundTransparent;
+    const legacyOverlay = transparentBackground && !transparentExport
+      ? this.campaignLegacyGroundOverlay(slug, image)
+      : null;
+    const source = legacyOverlay?.source ?? image;
+    const sourceWidth = legacyOverlay?.width ?? image.naturalWidth;
+    const sourceHeight = legacyOverlay?.height ?? image.naturalHeight;
+    this.drawCampaignWorldGroundPatch(ctx, source, sourceWidth, sourceHeight, geometry);
     ctx.restore();
   }
   private traceCampaignWorldDiamond(
@@ -11357,6 +11431,8 @@ private applySavePayload(raw: string): void {
         : [];
       const savedStash = Array.isArray(save.stash) ? save.stash : [];
       this.normalizeStashLayout(savedStash.map((entry: unknown) => sanitizeInventoryItem(entry)));
+      const savedCube = Array.isArray(save.cube) ? save.cube : [];
+      this.normalizeCubeLayout(savedCube.map((entry: unknown) => sanitizeInventoryItem(entry)));
       if (!restoredFromRoster && savedRun && typeof save.run === "object" && !Array.isArray(save.run)) {
         const legacyRun = save.run as Partial<D2SavedRun>;
         this.restoreRunState(legacyRun);
@@ -11960,6 +12036,7 @@ private startActivityPing(): void {
         sanctuaryGold: this.sanctuaryGold,
         sanctuaryStash: this.sanctuaryStash,
         stash: this.stash,
+        cube: this.cube,
         characterProfiles: this.characterProfiles,
         completedDifficulties: [...this.completedDifficulties],
         run,
@@ -11993,6 +12070,7 @@ private itemStateSignature(): string {
       this.sanctuaryGold,
       this.sanctuaryStash.map((item) => item.id).join(","),
       this.stash.map((item) => item?.id ?? "-").join(","),
+      this.cube.map((item) => item?.id ?? "-").join(","),
     ].join("|");
   }
 private queueServerSave(serialized: string): void {
@@ -12581,6 +12659,7 @@ private async warmMenuTheme(): Promise<void> {
     this.chestAreaKey = "";
     this.spawnAcc = 0;
     this.lightActTownWaypoint();
+    this.revealHoradricCubeInActTwo();
     this.resetAreaGarrison();
     return true;
   }
@@ -16026,6 +16105,7 @@ onArenaContextMenu(event: MouseEvent): void {
       this.updateHoveredGroundPickup(event);
       this.updateHoveredPortalTooltip(event);
       this.updateHoveredChestTooltip(event);
+      this.updateHoveredDoorTooltip(event);
       const cursor = this.arenaWorldPointAt(event.clientX, event.clientY);
       if (cursor) this.cursorWorldPoint = cursor;
       if (this.heldMouseButton === 0 && event.shiftKey && !this.shiftAttackAim) {
@@ -16068,6 +16148,7 @@ onArenaContextMenu(event: MouseEvent): void {
     this.hoveredGroundPickup = null;
     this.hoveredPortalTooltip = null;
     this.hoveredChestTooltip = null;
+    this.hoveredDoorTooltip = null;
     this.heldWhirlwindGround = null;
     this.groundCastHandled = false;
   }
@@ -17305,6 +17386,35 @@ private portalArtBox(
       y: Math.max(8, Math.min(y, window.innerHeight - 30)),
     };
   }
+  /**
+   * The name over a door the map's own art draws: the floor paints no marker
+   * for it, so the cursor is the only thing that says what the place is.
+   */
+  private updateHoveredDoorTooltip(event: PointerEvent): void {
+    const canvas = this.arenaRef?.nativeElement;
+    const rect = canvas?.getBoundingClientRect?.();
+    if (!canvas || !rect || rect.width <= 0 || rect.height <= 0 || !this.currentWorldEntry()) {
+      this.hoveredDoorTooltip = null;
+      return;
+    }
+    const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
+    const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
+    for (const door of this.campaignDoorHits()) {
+      if (!door.quiet) continue;
+      const box = this.campaignDoorBox(door.x, door.y, door.native);
+      if (pointerX < box.left || pointerX > box.left + box.width
+        || pointerY < box.top || pointerY > box.top + box.height) continue;
+      const x = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
+      const y = rect.top + box.top * rect.height / canvas.height - 8;
+      this.hoveredDoorTooltip = {
+        name: door.label,
+        x: Math.max(8, Math.min(x, window.innerWidth - 8)),
+        y: Math.max(8, Math.min(y, window.innerHeight - 30)),
+      };
+      return;
+    }
+    this.hoveredDoorTooltip = null;
+  }
   /** The name over a chest: a locked lid says so until a Key turns it. */
   private updateHoveredChestTooltip(event: PointerEvent): void {
     const chest = this.chestAtClientPoint(event.clientX, event.clientY);
@@ -17811,6 +17921,112 @@ private endHeldBasicOrder(): void {
     if (name === "key") return "key";
     if (name === "scroll of identify") return "identify";
     return null;
+  }
+  /** A key, a quiver or an Identify scroll as it lies in the pack. */
+  /**
+   * Diablo II hands the cube over in Act II's Halls of the Dead; a run here
+   * finds it on first reaching Lut Gholein, once for the whole account.
+   */
+  private revealHoradricCubeInActTwo(): void {
+    if (this.currentAct !== 2 || this.findHoradricCube()) return;
+    const cube = this.createHoradricCube();
+    const packIndex = this.findInventoryPlacement(cube);
+    if (packIndex >= 0) {
+      this.inventory[packIndex] = cube;
+      this.rebuildInventoryGrid();
+    } else {
+      const stashIndex = this.findStashPlacement(cube);
+      if (stashIndex >= 0) {
+        this.stash[stashIndex] = cube;
+        this.rebuildStashGrid();
+      } else {
+        this.spawnItemDrop(this.playerX, this.playerY, cube);
+      }
+    }
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: "THE HORADRIC CUBE", color: "#b8860b", life: 3.2,
+    });
+    this.inventoryStatus = "You found the Horadric Cube: twelve cells of its own, and it transmutes what is put inside.";
+    this.persistRunProgress(true);
+  }
+  /** The Horadric Cube as it lies in the pack: a 2 by 2 key item with its own store. */
+  private createHoradricCube(): D2InventoryItem {
+    return {
+      id: createRunId(),
+      name: HORADRIC_CUBE_NAME,
+      baseName: HORADRIC_CUBE_NAME,
+      rarity: "unique",
+      slot: "charm",
+      width: 2,
+      height: 2,
+      art: HORADRIC_CUBE_ART,
+      desc: `The Horadrim's transmutation vessel. "${HORADRIC_CUBE_QUOTE}"`,
+    };
+  }
+  isHoradricCube(item: D2InventoryItem | null | undefined): boolean {
+    if (!item) return false;
+    return (item.baseName ?? item.name) === HORADRIC_CUBE_NAME || item.name === HORADRIC_CUBE_NAME;
+  }
+  /** The cube never duplicates: at most one exists, in the pack, the chest or itself. */
+  private findHoradricCube(): D2InventoryItem | null {
+    for (const grid of [this.inventory, this.stash, this.cube]) {
+      const found = grid.find((item) => !!item && this.isHoradricCube(item));
+      if (found) return found;
+    }
+    for (const slot of PAPERDOLL_SLOTS) {
+      const item = this.equipment[slot];
+      if (item && this.isHoradricCube(item)) return item;
+    }
+    return null;
+  }
+  /**
+   * Coldworm's death: Diablo II hands the Staff of Kings to every hero who was
+   * in the lair when he died, one staff each. A hero already carrying one is
+   * skipped, so the rest of the party still gets theirs and nobody gets two.
+   */
+  private dropStaffOfKings(enemy: Enemy): void {
+    const present = this.heroesPresentInArea();
+    const drops = Math.max(0, this.carriesStaffOfKings() ? present - 1 : present);
+    for (let index = 0; index < drops; index += 1) {
+      // A quest item comes off the floor named: no Scroll of Identify names it.
+      this.spawnItemDrop(enemy.x, enemy.y, this.createStaffOfKings(), index, drops, false);
+    }
+    this.floatingTexts.push({
+      x: enemy.x, y: enemy.y - 40,
+      text: drops === 1 ? "THE STAFF OF KINGS" : `THE STAFF OF KINGS ×${drops}`,
+      color: "#b8860b", life: 3.2,
+    });
+    if (drops === 0) {
+      this.inventoryStatus = "Coldworm falls, but you already carry the Staff of Kings.";
+    }
+  }
+  /** How many heroes stood in this area when it happened: this one and its zone. */
+  private heroesPresentInArea(): number {
+    const zone = this.coopZoneId();
+    return 1 + this.coopPlayers.filter((player) => !player.zone || player.zone === zone).length;
+  }
+  /** The Staff of Kings as it lies in the pack: a 1 by 4 quest item. */
+  private createStaffOfKings(): D2InventoryItem {
+    return {
+      id: createRunId(),
+      name: STAFF_OF_KINGS_NAME,
+      baseName: STAFF_OF_KINGS_NAME,
+      rarity: "unique",
+      slot: "charm",
+      width: 1,
+      height: 4,
+      art: STAFF_OF_KINGS_ART,
+      desc: "The Staff of Kings, taken from Coldworm's lair. Its head is cut for the Viper Amulet: the assembled staff opens Tal Rasha's tomb.",
+    };
+  }
+  isStaffOfKings(item: D2InventoryItem | null | undefined): boolean {
+    if (!item) return false;
+    return (item.baseName ?? item.name) === STAFF_OF_KINGS_NAME || item.name === STAFF_OF_KINGS_NAME;
+  }
+  /** One staff per character: this hero carries his own or none. */
+  private carriesStaffOfKings(): boolean {
+    return this.inventory.some((item) => !!item && this.isStaffOfKings(item));
   }
   /** A key, a quiver or an Identify scroll as it lies in the pack. */
   private createUtilityItem(kind: "key" | "arrows" | "bolts" | "identify"): D2InventoryItem {
@@ -29601,7 +29817,17 @@ airborne = false,
     }
     if (mask.water?.[imageY * mask.width + imageX] === 1) return !airborne;
     if (airborne && context.blocksSight === false) return false;
-    return mask.blocked[imageY * mask.width + imageX] === 1;
+    return this.campaignMaskBlocked(mask, imageY * mask.width + imageX);
+  }
+  private campaignMaskBlocked(
+    mask: { width: number; height: number; blocked?: Uint8Array; packedBlocked?: Uint8Array },
+    index: number,
+  ): boolean {
+    if (index < 0 || index >= mask.width * mask.height) return true;
+    if (mask.packedBlocked) {
+      return (mask.packedBlocked[index >> 3] & (1 << (index & 7))) !== 0;
+    }
+    return mask.blocked?.[index] === 1;
   }
   /** Image-space edge test shared by ordinary collision, Teleport and leap. */
   private campaignImageBeyondWalkableBounds(
@@ -43125,6 +43351,13 @@ private positionItemPreviewAt(anchorX: number, anchorY: number): void {
     const anchor = this.getItemAnchorAt(slotIndex);
     const item = anchor >= 0 ? this.inventory[anchor] : null;
     if (!item) return;
+    // With the cube open a right click is the quick way in: the pack item is
+    // placed wherever its footprint fits inside the cube.
+    if (this.cubeOpen) {
+      this.cubeItemFromPack(anchor, item);
+      this.retargetInventoryHover(anchor, event);
+      return;
+    }
     // At the open chest a right click is the quick trade across: the pack item
     // goes in, wherever its footprint fits.  Worn gear is never part of it.
     if (this.stashChestOpen) {
@@ -43225,6 +43458,11 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
     if (anchor < 0) return;
     const item = this.inventory[anchor];
     if (!item) return;
+    // The cube is a key item: no merchant buys it and it cannot be thrown away.
+    if (this.isHoradricCube(item)) {
+      this.inventoryStatus = "The Horadric Cube stays with you; no merchant will take it.";
+      return;
+    }
     if (inShop) {
       this.sellShopItem({ item, source: "Pack", inventoryIndex: anchor });
       if (this.selectedItem?.id === item.id) {
@@ -43363,6 +43601,231 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   }
   onInventoryDragEnd(): void {
     this.clearDragState();
+  }
+  // --- The Horadric Cube ---------------------------------------------------
+  get cubeSlotCount(): number {
+    return this.cubeColumns * this.cubeRows;
+  }
+  get cubeUsed(): number {
+    return this.cube.filter((item) => !!item).length;
+  }
+  get cubePockets(): InventoryGridCell[] {
+    return this.cubeGrid;
+  }
+  trackCubePocket(index: number, cell: InventoryGridCell): string {
+    return `${index}:${cell.item?.id ?? ""}`;
+  }
+  cubeGridStyle(cell: InventoryGridCell): Record<string, string> {
+    return {
+      gridColumn: `${(cell.slotIndex % this.cubeColumns) + 1} / span ${cell.width}`,
+      gridRow: `${Math.floor(cell.slotIndex / this.cubeColumns) + 1} / span ${cell.height}`,
+    };
+  }
+  private rebuildCubeGrid(): void {
+    const cells: InventoryGridCell[] = [];
+    for (let index = 0; index < this.cubeSlotCount; index += 1) {
+      const item = this.cube[index];
+      if (item) {
+        const { width, height } = this.itemSize(item);
+        cells.push({ slotIndex: index, item, width, height });
+      } else if (this.cubeAnchorAt(index) < 0) {
+        cells.push({ slotIndex: index, width: 1, height: 1 });
+      }
+    }
+    this.cubeGrid = cells;
+  }
+  private cubeAnchorAt(index: number): number {
+    return this.gridAnchorAt(this.cube, this.cubeColumns, index);
+  }
+  private canPlaceInCube(item: D2InventoryItem, index: number): boolean {
+    return this.canPlaceInGrid(this.cube, this.cubeColumns, this.cubeRows, item, index);
+  }
+  private findCubePlacement(item: D2InventoryItem): number {
+    for (let index = 0; index < this.cubeSlotCount; index += 1) {
+      if (this.canPlaceInCube(item, index)) return index;
+    }
+    return -1;
+  }
+  /** A saved cube opens the way a saved chest does: every item placed again. */
+  private normalizeCubeLayout(items: Array<D2InventoryItem | null>): void {
+    this.cube = Array.from({ length: this.cubeSlotCount }, () => null);
+    for (const item of items) {
+      if (!item) continue;
+      const index = this.findCubePlacement(item);
+      if (index >= 0) this.cube[index] = item;
+    }
+    this.rebuildCubeGrid();
+  }
+  openHoradricCube(): void {
+    this.cubeOpen = true;
+    this.cubeStatus = "";
+    this.closeItemPreview();
+  }
+  closeHoradricCube(): void {
+    this.cubeOpen = false;
+    this.cubeStatus = "";
+  }
+  onCubeItemHover(_slotIndex: number, item: D2InventoryItem | null, event: MouseEvent): void {
+    this.onInventoryItemHover(-1, item, event);
+    this.hoveredSlotIndex = null;
+  }
+  selectCubeItem(item: D2InventoryItem | null, event?: MouseEvent): void {
+    if (!item) return;
+    this.selectedItem = item;
+    this.selectedSlotIndex = null;
+    this.selectedEquipmentSlot = null;
+    this.itemPreviewDismissed = false;
+    if (event) this.moveItemPreviewTo(event.clientX, event.clientY, true);
+  }
+  /** Whether the cube will take this item at this anchor, and why not. */
+  private putItemInCube(item: D2InventoryItem, index: number): boolean {
+    if (this.isHoradricCube(item)) {
+      this.cubeStatus = "The cube will not hold itself.";
+      return false;
+    }
+    if (!this.canPlaceInCube(item, index)) {
+      this.cubeStatus = "That does not fit in the cube there.";
+      return false;
+    }
+    this.cube[index] = item;
+    this.rebuildCubeGrid();
+    this.cubeStatus = `${item.name} placed in the cube.`;
+    return true;
+  }
+  /** A pack item put in with a right click while the cube is open. */
+  cubeItemFromPack(slotIndex: number, item: D2InventoryItem): void {
+    const index = this.findCubePlacement(item);
+    if (index < 0) {
+      this.cubeStatus = "The cube is full.";
+      return;
+    }
+    if (!this.putItemInCube(item, index)) return;
+    if (this.inventory[slotIndex]?.id === item.id) this.inventory[slotIndex] = null;
+    this.rebuildInventoryGrid();
+    this.selectedItem = null;
+    this.selectedSlotIndex = null;
+    this.persistRunProgress(true);
+  }
+  onCubeDragOver(index: number, event: DragEvent): void {
+    const drag = this.dragState;
+    if (!drag || drag.source === "equipment") return;
+    if (this.isHoradricCube(drag.item) || !this.canPlaceInCube(drag.item, index)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  }
+  onCubeDrop(index: number, event: DragEvent): void {
+    event.preventDefault();
+    const drag = this.dragState;
+    if (!drag || (drag.source !== "inventory" && drag.source !== "stash")) return;
+    if (!this.putItemInCube(drag.item, index)) {
+      this.clearDragState();
+      return;
+    }
+    if (drag.source === "inventory") {
+      if (this.inventory[drag.slotIndex]?.id === drag.item.id) this.inventory[drag.slotIndex] = null;
+      this.rebuildInventoryGrid();
+    } else {
+      const anchor = this.stashAnchorAt(drag.slotIndex);
+      if (anchor >= 0 && this.stash[anchor]?.id === drag.item.id) this.stash[anchor] = null;
+      this.rebuildStashGrid();
+    }
+    this.selectedItem = null;
+    this.selectedSlotIndex = null;
+    this.persistRunProgress(true);
+    this.clearDragState();
+  }
+  /** A right click inside the cube sends an ingredient back to the pack or chest. */
+  takeCubeItem(index: number, event: MouseEvent): void {
+    event.preventDefault();
+    const item = this.cube[index] ?? null;
+    if (!item) return;
+    const target = this.findInventoryPlacement(item);
+    this.cube[index] = null;
+    if (target >= 0) {
+      this.inventory[target] = item;
+      this.rebuildInventoryGrid();
+      this.cubeStatus = `${item.name} returned to the pack.`;
+    } else {
+      const stashIndex = this.findStashPlacement(item);
+      if (stashIndex >= 0) {
+        this.stash[stashIndex] = item;
+        this.rebuildStashGrid();
+        this.cubeStatus = `${item.name} went to the stash; the pack is full.`;
+      } else {
+        this.cube[index] = item;
+        this.cubeStatus = "No room in the pack or the stash for that.";
+        return;
+      }
+    }
+    this.rebuildCubeGrid();
+    this.selectedItem = null;
+    this.persistRunProgress(true);
+  }
+  /**
+   * Transmute: what this game's items can actually make. Three runes of one
+   * kind climb a tier, spending a gem from Thul up; three gems of one colour
+   * and grade climb a grade, short of Perfect.
+   */
+  transmuteHoradricCube(): void {
+    const items = this.cube.filter((item): item is D2InventoryItem => !!item);
+    if (!items.length) {
+      this.cubeStatus = "Put ingredients in the cube first.";
+      return;
+    }
+    const recipe = horadricCubeRecipe(items);
+    const result = recipe?.rune ? this.cubeRuneItem(recipe.rune)
+      : recipe?.gem ? this.cubeGemItem(recipe.gem) : null;
+    if (!result) {
+      this.cubeStatus = "Those ingredients make nothing the cube knows.";
+      return;
+    }
+    this.cube = Array.from({ length: this.cubeSlotCount }, () => null);
+    const index = this.findCubePlacement(result);
+    if (index >= 0) this.cube[index] = result;
+    this.rebuildCubeGrid();
+    this.cubeStatus = `The cube made ${result.name}.`;
+    this.selectedItem = result;
+    this.persistRunProgress(true);
+  }
+  private cubeRuneItem(name: string): D2InventoryItem | null {
+    const rune = d2Rune(name);
+    if (!rune) return null;
+    return {
+      id: createRunId(),
+      name: rune.name,
+      baseName: rune.name,
+      rarity: "normal",
+      slot: "rune",
+      equipmentType: "rune",
+      requiredLevel: rune.requiredLevel,
+      desc: `${rune.inWeapon.lines.join(", ")} in a weapon; ${rune.inArmor.lines.join(", ")} in armor; ${rune.inShield.lines.join(", ")} in a shield.`,
+      stats: {},
+      affixes: [
+        `Weapon: ${rune.inWeapon.lines.join("; ")}`,
+        `Armor: ${rune.inArmor.lines.join("; ")}`,
+        `Shield: ${rune.inShield.lines.join("; ")}`,
+      ],
+    };
+  }
+  private cubeGemItem(name: string): D2InventoryItem | null {
+    const gem = D2_GEM_BY_NAME[name];
+    if (!gem) return null;
+    return {
+      id: createRunId(),
+      name: gem.name,
+      baseName: gem.name,
+      rarity: "normal",
+      slot: "gem",
+      equipmentType: "gem",
+      requiredLevel: gem.requiredLevel,
+      desc: `${gem.inWeapon.lines.join(", ")} in a weapon; ${gem.inHelm.lines.join(", ")} in a helm or body armor; ${gem.inShield.lines.join(", ")} in a shield.`,
+      stats: {},
+      affixes: [
+        `Weapon: ${gem.inWeapon.lines.join("; ")}`,
+        `Helm / body armor: ${gem.inHelm.lines.join("; ")}`,
+        `Shield: ${gem.inShield.lines.join("; ")}`,
+      ],
+    };
   }
   get stashPockets(): InventoryGridCell[] {
     return this.stashGrid;
@@ -43519,6 +43982,9 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     if (slotIndex < 0 || slotIndex >= this.stashSlotCount) return false;
     // A worn piece comes off first; the stash only trades with the pack.
     if (drag.source === "equipment") return false;
+    // The stash keeps one Horadric Cube, never a second beside it.
+    if (this.isHoradricCube(drag.item)
+      && this.stash.some((stored) => !!stored && stored.id !== drag.item.id && this.isHoradricCube(stored))) return false;
     const targetAnchor = this.stashAnchorAt(slotIndex);
     const target = targetAnchor >= 0 ? this.stash[targetAnchor] : null;
     if (target?.id === drag.item.id) return false;
@@ -43726,7 +44192,7 @@ private campaignGuardPostsFor(entry: D2WorldEntry): { x: number; y: number }[] {
         const pixelX = Math.round(x + offsetX * 48);
         const pixelY = Math.round(y + offsetY * 48);
         if (pixelX < 0 || pixelY < 0 || pixelX >= mask.width || pixelY >= mask.height) return false;
-        if (mask.blocked[pixelY * mask.width + pixelX] === 1) return false;
+        if (this.campaignMaskBlocked(mask, pixelY * mask.width + pixelX)) return false;
       }
       return true;
     };
@@ -44492,6 +44958,8 @@ private stopHeroVoice(): void {
     this.campaignDoorHints.clear();
     this.currentAreaIndex = 0;
     this.lightActTownWaypoint();
+    // Act II is where the Horadric Cube is found, on stepping into Lut Gholein.
+    this.revealHoradricCubeInActTwo();
     this.campaignBossKills = 0;
     this.switchCampaignWorld();
     this.speakHeroVoice(AREA_VOICE_EVENTS[this.currentArea.name]);
@@ -46236,6 +46704,10 @@ dropInventoryItem(slotIndex: number): void {
     const anchor = this.getItemAnchorAt(slotIndex);
     const item = anchor >= 0 ? this.inventory[anchor] : null;
     if (!item) return;
+    if (this.isHoradricCube(item)) {
+      this.inventoryStatus = "The Horadric Cube cannot be dropped; it belongs to the hero who found it.";
+      return;
+    }
     this.inventory[anchor] = null;
     this.rebuildInventoryGrid();
     if (this.selectedItem?.id === item.id) {
@@ -46977,7 +47449,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     for (const door of this.campaignDoorHits()) {
       const point = this.projectArenaPoint(door.x, door.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
-      if (!door.native) {
+      if (!door.native && !door.quiet) {
         drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawCampaignDoor(ctx, door.x, door.y) });
       }
     }
@@ -51480,6 +51952,7 @@ savedAt?: number;
   sanctuaryGold?: number;
   sanctuaryStash?: unknown[];
   stash?: unknown[];
+  cube?: unknown[];
   characterProfiles?: Record<string, unknown>;
 completedDifficulties?: string[];
   run: D2SavedRun | null;
@@ -53309,15 +53782,17 @@ interface MephistoBlizzardEffect {
 }
 interface CampaignWorldAssets {
   ground: HTMLImageElement;
-  /** The ground picture, already scaled to the size it is drawn at. */
-  groundCanvas?: HTMLCanvasElement;
-  groundOverlayCanvas?: HTMLCanvasElement;
   walls?: HTMLImageElement;
   layout?: TristramWallLayout;
-  collision?: { width: number; height: number; blocked: Uint8Array; blocksSight?: boolean };
+  collision?: {
+    width: number; height: number; blocked?: Uint8Array; packedBlocked?: Uint8Array; blocksSight?: boolean;
+  };
+  groundOverlayCanvas?: HTMLCanvasElement;
 }
 interface CampaignCollisionContext {
-mask: { width: number; height: number; blocked: Uint8Array; water?: Uint8Array };
+  mask: {
+    width: number; height: number; blocked?: Uint8Array; packedBlocked?: Uint8Array; water?: Uint8Array;
+  };
   geometry: { scale: number; width: number; height: number; left: number; top: number };
   wraps: boolean;
   clearance: number;
@@ -53673,6 +54148,8 @@ interface CampaignDoorHit {
   label: string;
   /** The extracted map already draws this stair/door at the hotspot. */
   native?: boolean;
+  /** The map's art is the whole door: no marker is drawn, only the name. */
+  quiet?: boolean;
 }
 interface TownPortalScrollDrop {
   /** The area past a seam this was laid out for, until that ground is under foot. */
