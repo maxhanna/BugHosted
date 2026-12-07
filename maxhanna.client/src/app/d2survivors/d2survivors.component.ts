@@ -678,6 +678,22 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
       radius: 30,
       speed: 70,
     },
+    // Fire Eye holds the Palace Cellar, and the red portal to the Arcane
+    // Sanctuary is shut until he falls.  He is a sand raider himself - the
+    // game's own class for him is sandraider3 - so he leads the raiders the
+    // cellar is stocked with.
+    "Palace Cellar": {
+      name: "Fire Eye",
+      species: "sandRaider",
+      time: 30,
+      announcement: "FIRE EYE GUARDS THE PORTAL TO THE ARCANE SANCTUARY",
+      color: "#ffb066",
+      health: 230,
+      damage: 8,
+      radius: 28,
+      speed: 86,
+      blocksAreaExit: true,
+    },
     // Coldworm is the lair's own guardian: the sand maggot queen the desert's
     // tunnels belong to, and the hero who kills him carries the Staff of Kings
     // out for every other hero standing in the lair.
@@ -2163,18 +2179,31 @@ const CAMPAIGN_DOOR_SPREAD = 46;
  * marker of its own - the map's own art is the door - and only names itself
  * under the cursor.
  */
-const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, { to: string; x: number; y: number; quiet?: boolean }>> = {
+interface CampaignPinnedDoor {
+  to: string;
+  x: number;
+  y: number;
+  quiet?: boolean;
+}
+const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor[]>> = {
   // The Claw Viper Temple's stairs down, at the head of the valley's stone
   // steps: chunk 0,0, map world X 228 Y 1, which is the valley's own pixel
   // (3743, 1681). The art already paints the doorway, so nothing is drawn over
   // it; the name comes up under the cursor instead.
-  "Valley of Snakes": { to: "Claw Viper Temple", x: 3743, y: 1681, quiet: true },
-  // Lut Gholein's temple: the palace doorway the map paints on the town floor is
-  // walked through into the Palace Cellar, so the cellar is entered from the
-  // temple itself.  The pixel is the one the hero stands on inside the doors
-  // (world X -557, Y 411), and the art is already there, so it stays quiet.
-  "Lut Gholein": { to: "Palace Cellar", x: 3441, y: 1745, quiet: true },
+  "Valley of Snakes": [{ to: "Claw Viper Temple", x: 3743, y: 1681, quiet: true }],
+  // The town's own doors. The sewer steps are the ramp down from the quay ends
+  // on the landing the town paints its sewer door on. The temple doorway is the
+  // palace doors the map paints on the town floor: it is walked through into the
+  // Palace Cellar, so the cellar is entered from the temple itself. Its pixel is
+  // the one the hero stands on inside those doors (world X -557, Y 411), and the
+  // art is already there, so it stays quiet.
+  "Lut Gholein": [
+    { to: "Sewers", x: 5165, y: 3457 },
+    { to: "Palace Cellar", x: 3441, y: 1745, quiet: true },
+  ],
 };
+/** A way on that the book itself calls a portal: it opens as a red doorway. */
+const isPortalLeg = (detail: string): boolean => /\bportal\b/i.test(detail);
 /** How close the hero's feet come to a walk-in doorway before it takes him. */
 const CAMPAIGN_WALK_IN_REACH = 48;
 /** How near the walkable rim the hero is at the area's edge, 1 at the wall. */
@@ -7336,22 +7365,25 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       .filter((link) => areas.some((area) => area.name === link.to));
     // A pinned door is placed before any rim or stair walk is asked, out of the
     // map's own pixels alone, so where the hero stands can never move it.
-    const pinned = CAMPAIGN_PINNED_DOORS[this.currentArea.name];
-    const pinnedLink = pinned ? links.find((link) => link.to === pinned.to) : undefined;
+    const pinnedDoors = CAMPAIGN_PINNED_DOORS[this.currentArea.name] ?? [];
+    const pinnedLinks = new Set<string>();
     const pinnedHits: CampaignDoorHit[] = [];
-    if (pinned && pinnedLink) {
+    for (const pinned of pinnedDoors) {
+      const pinnedLink = links.find((link) => link.to === pinned.to);
+      if (!pinnedLink) continue;
       const placed = this.campaignImagePointToWorldFor(entry, pinned.x, pinned.y);
-      if (placed) {
-        pinnedHits.push({
-          x: placed.x,
-          y: placed.y,
-          area: pinned.to,
-          label: pinned.quiet ? pinned.to : `${pinnedLink.detail} · ${pinnedLink.to}`,
-          quiet: !!pinned.quiet,
-        });
-      }
+      if (!placed) continue;
+      pinnedLinks.add(pinnedLink.to);
+      pinnedHits.push({
+        x: placed.x,
+        y: placed.y,
+        area: pinned.to,
+        label: pinned.quiet ? pinned.to : `${pinnedLink.detail} · ${pinnedLink.to}`,
+        quiet: !!pinned.quiet,
+        portal: isPortalLeg(pinnedLink.detail),
+      });
     }
-    const open = pinnedLink ? links.filter((link) => link !== pinnedLink) : links;
+    const open = links.filter((link) => !pinnedLinks.has(link.to));
     const point = this.campaignAreaDoorPoint();
     if (!point) return pinnedHits;
     const nativeWays = this.campaignWorlds.get(entry.slug)?.layout?.ways;
@@ -7375,6 +7407,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         label: `${link.detail} · ${link.to}`,
         native: true,
         torch: way?.torch,
+        portal: isPortalLeg(link.detail),
       });
     }
     const rimLinks = open.slice(native.length);
@@ -7417,6 +7450,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         y: door.y,
         area: link.to,
         label: `${link.detail} · ${link.to}`,
+        portal: isPortalLeg(link.detail),
       };
     });
     return [...pinnedHits, ...native, ...doors];
@@ -7595,9 +7629,13 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const hero = this.playerWorldPosition();
     const image = this.campaignWorldPointToImage(hero.x, hero.y);
     if (!image) return;
-    if (Math.hypot(image.x - walked.x, image.y - walked.y) > CAMPAIGN_WALK_IN_REACH) return;
-    const door = this.campaignDoorHits().find((hit) => hit.area === walked.to);
-    if (door) this.enterCampaignDoor(door);
+    for (const pinned of walked) {
+      if (Math.hypot(image.x - pinned.x, image.y - pinned.y) > CAMPAIGN_WALK_IN_REACH) continue;
+      const door = this.campaignDoorHits().find((hit) => hit.area === pinned.to);
+      if (!door) continue;
+      this.enterCampaignDoor(door);
+      return;
+    }
   }
   private announceCampaignDoorWayOn(): void {
     const area = this.currentArea.name;
@@ -47805,6 +47843,15 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           }
         }
       }
+      if (door.portal) {
+        // A portal of the campaign's own is the game's red doorway, and it is
+        // not on the floor at all while the area's gate boss still lives: the
+        // way to the Arcane Sanctuary opens when Fire Eye falls.
+        if (!this.areaExitBlocked()) {
+          drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawPortal(ctx, door.x, door.y, D2_PORTAL_ART) });
+        }
+        continue;
+      }
       if (!door.native && !door.quiet) {
         drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawCampaignDoor(ctx, door.x, door.y) });
       }
@@ -54521,6 +54568,8 @@ interface CampaignDoorHit {
   quiet?: boolean;
   /** Draw the game's torch pair and a minimap marker at this native way. */
   torch?: boolean;
+  /** The way on is a portal: it is drawn as the game's red doorway. */
+  portal?: boolean;
 }
 interface TownPortalScrollDrop {
   /** The area past a seam this was laid out for, until that ground is under foot. */
