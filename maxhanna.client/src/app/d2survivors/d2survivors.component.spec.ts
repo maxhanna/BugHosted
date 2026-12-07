@@ -4915,6 +4915,20 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(fixture.nativeElement.querySelector(".d2s-healer-shop")).toBeFalsy();
   });
 
+  it("leaves the hero roster for the lobby when escape is pressed", () => {
+    component.activeTab = "menu";
+    component.menuPanel = "characters";
+    component.characters = [
+      { id: "hero-1", name: "Ashe", classId: "amazon", level: 3, updatedAt: 1, run: null },
+    ];
+
+    component.onGlobalAttackKey({
+      key: "Escape", repeat: false, target: null, preventDefault: () => undefined,
+    } as any);
+
+    expect(component.menuPanel).toBe("lobby");
+  });
+
   it("sells potions into the pack when the belt has no room left", () => {
     component.runActive = true;
     component.currentAct = 1;
@@ -5187,6 +5201,51 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.activeCharacter?.name).toBe("Borin");
     expect(component.deleteCharacterConfirmOpen).toBeFalse();
     expect(coop.persistRunProgress).toHaveBeenCalled();
+  });
+
+  it("reorders the roster when a held hero card is dropped in another slot", () => {
+    component.characters = [
+      { id: "hero-1", name: "Ashe", classId: "amazon", level: 3, updatedAt: 1, run: null },
+      { id: "hero-2", name: "Borin", classId: "barbarian", level: 1, updatedAt: 1, run: null },
+      { id: "hero-3", name: "Cyra", classId: "sorceress", level: 2, updatedAt: 1, run: null },
+    ];
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+
+    component.rosterDragFrom = 0;
+    component.rosterDragOver = 2;
+    coop.endRosterDrag({} as PointerEvent);
+
+    expect(component.characters.map((hero) => hero.id)).toEqual(["hero-2", "hero-3", "hero-1"]);
+    expect(component.rosterDragFrom).toBeNull();
+    expect(component.rosterDragOver).toBeNull();
+    expect(coop.persistRunProgress).toHaveBeenCalledWith(true);
+
+    // The drop answers its own click: the card it lands on is not chosen.
+    spyOn(component, "selectCharacter");
+    component.chooseRosterSlot("hero-2");
+    expect(component.selectCharacter).not.toHaveBeenCalled();
+    component.chooseRosterSlot("hero-2");
+    expect(component.selectCharacter).toHaveBeenCalledWith("hero-2");
+  });
+
+  it("arms a roster pick-up only after the hold, never on a quick click", () => {
+    jasmine.clock().install();
+    try {
+      const slot = document.createElement("button");
+      const event = { button: 0, pointerId: 1, clientX: 0, clientY: 0, currentTarget: slot } as any;
+      component.beginRosterDrag(event, 1);
+      expect(component.rosterDragFrom).toBeNull();
+      jasmine.clock().tick(200);
+      expect(component.rosterDragFrom).toBeNull();
+      jasmine.clock().tick(400);
+      expect(component.rosterDragFrom).toBe(1);
+      expect(component.rosterDragOver).toBe(1);
+      component.cancelRosterDrag();
+      expect(component.rosterDragFrom).toBeNull();
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it("puts the delete button beside Continue Journey and asks before erasing", () => {
@@ -5645,7 +5704,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // runs on past the rim onto the far map's ground.
     for (const [slug, runs] of [["a1-blood-moor", moorRuns], ["a1-cold-plains", coldRuns]] as const) {
       const run = runs[0].corridor;
-      expect(run.halfWidth).toBe(120);
+      expect(run.halfWidth).toBe(168);
       const mouth = coop.campaignSeamGates.get(slug).mouth;
       expect(coop.campaignInsideSeamCorridor(run, mouth.x, mouth.y))
         .withContext(`${slug} ramp covers its mouth`).toBeTrue();
@@ -8876,6 +8935,24 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.getPreviewItemStatDelta("vitality")).toBeNull();
   });
 
+  it("paints the loading cel before a journey's own setup begins", async () => {
+    const coop = component as any;
+    const order: string[] = [];
+    const raised = spyOn(coop, "raiseRunGate").and.callThrough();
+
+    coop.startBehindGate(() => order.push("run"));
+    fixture.detectChanges();
+
+    // The cel is up, and the run has not begun in the task that raised it.
+    expect(raised).toHaveBeenCalled();
+    expect(order).toEqual([]);
+    expect(component.loadingScreenActive).toBeTrue();
+    expect(fixture.nativeElement.querySelector(".d2s-loading-screen")).toBeTruthy();
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(order).toEqual(["run"]);
+  });
+
   it("keeps the run shut for a visitor who is not signed in", async () => {
     const requestLogin = jasmine.createSpy("requestLogin");
     component.inputtedParentRef = { user: null, requestLogin } as any;
@@ -9574,7 +9651,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect((event as any).preventDefault).toHaveBeenCalled();
     expect(component.inventory[2]).toBeNull();
-    expect(spawned).toHaveBeenCalledWith(300, 260, sword);
+    // Not a new find: the floor takes the item as the pack had it.
+    expect(spawned).toHaveBeenCalledWith(300, 260, sword, 0, 1, false);
     expect(component.inventoryStatus).toContain("dropped on the ground");
   });
 
@@ -34163,6 +34241,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       ...saved, id: "c", name: "Small Charm of Vita", baseName: "Small Charm", slot: "charm", equipmentType: "charm",
     })!;
     expect(component.inventoryItemImage(charm)).toBe("assets/d2survivors/items/small-charm.png");
+  });
+
+  it("shows a flavoured base as its plain kind until a scroll names it", () => {
+    const coop = component as any;
+    coop.runActive = true;
+    coop.activeTab = "run";
+    coop.itemDrops = [];
+    coop.inventory = new Array(40).fill(null);
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "playItemDropSound");
+    const amulet = {
+      id: "gold-amulet", name: "Gold Amulet of the Sun", baseName: "Gold Amulet", rarity: "magic",
+      slot: "amulet", equipmentType: "amulet", desc: "An old amulet bearing a faint golden glow.",
+    } as any;
+    const jewel = {
+      id: "colossal-jewel", name: "Colossal Jewel of Restoration", baseName: "Colossal Jewel", rarity: "magic",
+      slot: "jewel", equipmentType: "jewel", desc: "A jewel cut from a colossus's heart.",
+    } as any;
+
+    coop.spawnItemDrop(400, 400, amulet, 0, 2);
+    coop.spawnItemDrop(420, 400, jewel, 1, 2);
+    const floorAmulet = coop.itemDrops[0].item;
+    const floorJewel = coop.itemDrops[1].item;
+
+    // The flavour word of the base is part of the magic, not of the kind.
+    expect(coop.groundItemName(floorAmulet)).toBe("Amulet");
+    expect(coop.groundItemName(floorJewel)).toBe("Jewel");
+    expect(coop.itemDisplayName(floorAmulet)).toBe("Unidentified Amulet");
+
+    // Laid back down after a scroll named it, the find keeps the name it earned.
+    const named = { ...amulet, identified: true };
+    coop.itemDrops = [];
+    coop.inventory[0] = named;
+    coop.rebuildInventoryGrid();
+    coop.dropInventoryItemAt(0, 400, 400);
+    expect(coop.itemDrops).toHaveSize(1);
+    expect(coop.itemDrops[0].item.identified).toBeTrue();
+    expect(coop.groundItemName(coop.itemDrops[0].item)).toBe("Gold Amulet of the Sun");
   });
 
   it("leaves a magic find unnamed on the floor until a Scroll of Identify is spent on it", () => {

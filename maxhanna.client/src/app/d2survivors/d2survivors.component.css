@@ -3681,6 +3681,47 @@
   max-height: 210px;
   overflow-y: auto;
   padding: 2px;
+  /* The hero lineup's scrollbar: a sunken bronze track with a beveled thumb. */
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #76603f #17120d;
+}
+
+.d2s-roster-grid::-webkit-scrollbar {
+  width: 9px;
+}
+
+.d2s-roster-grid::-webkit-scrollbar-track {
+  border: 1px solid #2f261d;
+  background: linear-gradient(90deg, #0a0908, #17120d);
+  box-shadow: inset 0 0 4px #000;
+}
+
+.d2s-roster-grid::-webkit-scrollbar-thumb {
+  border: 1px solid #80643c;
+  background: linear-gradient(90deg, #76603f, #2a1e13);
+  box-shadow: inset 0 0 3px #000;
+}
+
+.d2s-roster-grid::-webkit-scrollbar-thumb:hover {
+  border-color: #b08a55;
+  background: linear-gradient(90deg, #96794d, #362619);
+}
+
+.d2s-roster-slot {
+  /* A held card is picked up, but a swipe still scrolls the roster. */
+  touch-action: pan-y;
+}
+
+.d2s-roster-slot.is-dragging {
+  border-color: rgba(240, 208, 140, 0.9);
+  box-shadow: 0 0 18px rgba(240, 208, 140, 0.3);
+  opacity: 0.55;
+}
+
+.d2s-roster-slot.is-drag-over {
+  border-color: rgba(150, 220, 120, 0.9);
+  box-shadow: inset 0 0 16px rgba(150, 220, 120, 0.24);
 }
 
 .d2s-roster-slot {

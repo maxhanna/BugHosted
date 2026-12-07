@@ -190,9 +190,14 @@
                 : ' the ' + classDisplayName(activeCharacter.classId)) : 'No hero on this account yet' }}</strong>
             </div>
             <div class="d2s-roster-grid" aria-label="Character roster">
-              <button type="button" *ngFor="let hero of characters" class="d2s-roster-slot"
+              <button type="button" *ngFor="let hero of characters; let i = index" class="d2s-roster-slot"
+                [attr.data-roster-index]="i"
                 [class.chosen]="hero.id === activeCharacterId" [attr.aria-pressed]="hero.id === activeCharacterId"
-                (click)="selectCharacter(hero.id)">
+                [class.is-dragging]="rosterDragFrom === i"
+                [class.is-drag-over]="rosterDragFrom !== null && rosterDragOver === i && rosterDragFrom !== i"
+                (pointerdown)="beginRosterDrag($event, i)" (pointermove)="moveRosterDrag($event)"
+                (pointerup)="endRosterDrag($event)" (pointercancel)="cancelRosterDrag($event)"
+                (click)="chooseRosterSlot(hero.id)">
                 <span class="d2s-class-gem"><img class="d2s-class-portrait" [src]="coopPortraitPath(hero.classId)"
                     alt="" aria-hidden="true" draggable="false" /></span>
                 <strong>{{ hero.name }}</strong>

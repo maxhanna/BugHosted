@@ -315,7 +315,7 @@ const CAMPAIGN_WALK_PREBAKE_MAPS = 4;
  * mouth the hero arrives at, through the timber ringing the map, onto its own
  * open floor. Widths and reach are in map pixels.
  */
-const CAMPAIGN_SEAM_GATE_HALF_WIDTH = 58;
+const CAMPAIGN_SEAM_GATE_HALF_WIDTH = 76;
 const CAMPAIGN_SEAM_GATE_REACH = 1400;
 /** The lane has to fit the hero's body, not one lucky pixel (map pixels). */
 const CAMPAIGN_SEAM_GATE_CLEARANCE = 13;
@@ -335,7 +335,10 @@ const CAMPAIGN_SEAM_WARM_RADIUS = 900;
  * the hero's stride, the trees crowding the lane and the bend where two
  * centre-bound lanes meet all fit inside it (map pixels).
  */
-const CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH = 120;
+// Keep enough room for the hero's body and diagonal collision probes across
+// the whole join. A narrow centreline made the original wall mask feel like an
+// invisible rail that had to be approached from just the right angle.
+const CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH = 168;
 /** How far a seam corridor reaches back into each map from its rim (map pixels). */
 const CAMPAIGN_SEAM_CORRIDOR_INWARD = 1100;
 /**
@@ -1121,6 +1124,8 @@ const VINE_BREACH_DISTANCE = 26;
 const VINE_ART_SCALE = 1.1;
 const VINE_WRITHE_RATE = 9;
 const VINE_DUST_SECONDS = 0.55;
+/** How long a roster card has to be held before it can be dragged. */
+const ROSTER_DRAG_HOLD_MS = 360;
 interface ThunderStormStrike {
   x: number;
   y: number;
@@ -2092,6 +2097,9 @@ const PORTAL_ENTRY_REACH = 60;
 /** The way on's own marker: a doorway, staircase or cave mouth on the floor. */
 const CAMPAIGN_DOOR_ART_WIDTH = 46;
 const CAMPAIGN_DOOR_ART_HEIGHT = 66;
+/** The painted doorway stays true to scale; its click target is generous. */
+const CAMPAIGN_DOOR_HIT_WIDTH = 104;
+const CAMPAIGN_DOOR_HIT_HEIGHT = 116;
 const CAMPAIGN_DOOR_SPREAD = 46;
 /**
  * Doorways the hero walks into instead of clicking, in the area's own map
@@ -5620,6 +5628,13 @@ playerPoisonRemaining = 0;
   sanctuaryStash: D2InventoryItem[] = [];
   private characterProfiles: Record<string, D2CharacterProfile> = {};
 characters: D2Character[] = [];
+  /** The roster card being held, and the slot it would land in. */
+  rosterDragFrom: number | null = null;
+  rosterDragOver: number | null = null;
+  private rosterDragTimer?: number;
+  private rosterDragStart = { x: 0, y: 0 };
+  /** A drop has already answered its own click; the next click is the hero's. */
+  private rosterDragMoved = false;
   activeCharacterId: string | null = null;
   /** Seconds still to hold before the delete confirmation unlocks. */
   deleteCharacterHoldRemaining = 0;
@@ -7254,11 +7269,13 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   private campaignDoorBox(x: number, y: number): { left: number; top: number; width: number; height: number } {
     const ground = this.projectArenaPoint(x, y);
     const scale = this.worldZoom * this.projectionDpr * PORTAL_ART_WORLD_SCALE;
+    const width = CAMPAIGN_DOOR_HIT_WIDTH * scale;
+    const height = CAMPAIGN_DOOR_HIT_HEIGHT * scale;
     return {
-      left: ground.x - CAMPAIGN_DOOR_ART_WIDTH * scale / 2,
-      top: ground.y - CAMPAIGN_DOOR_ART_HEIGHT * scale,
-      width: CAMPAIGN_DOOR_ART_WIDTH * scale,
-      height: CAMPAIGN_DOOR_ART_HEIGHT * scale,
+      left: ground.x - width / 2,
+      top: ground.y - height,
+      width,
+      height,
     };
   }
   private clickedCampaignDoor(event: PointerEvent): CampaignDoorHit | null {
@@ -15977,11 +15994,29 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     this.persistRunProgress(true);
     this.draw();
   }
+  /**
+   * The plain noun an unidentified find wears: some bases carry a flavour word
+   * of their own ("Gold Amulet", "Colossal Jewel"), and spelling that out on the
+   * floor would name the find's magic before a scroll ever reads it.
+   */
+  private unidentifiedBaseLabel(item: D2InventoryItem): string {
+    const type = getEquipmentType(item);
+    if (type === "jewel") return "Jewel";
+    if (type === "ring") return "Ring";
+    if (type === "amulet") return "Amulet";
+    if (type === "charm" || item.slot === "charm") {
+      const base = (item.baseName ?? "").toLowerCase();
+      if (base.includes("grand")) return "Grand Charm";
+      if (base.includes("large")) return "Large Charm";
+      if (base.includes("small")) return "Small Charm";
+      return "Charm";
+    }
+    return (item.baseName ?? "").trim() || item.name;
+  }
   /** An unidentified find shows only its base type, never the name it will carry. */
   itemDisplayName(item: D2InventoryItem): string {
     if (item.identified !== false) return item.name;
-    const base = (item.baseName ?? "").trim();
-    return `Unidentified ${base || this.itemTypeLabel(item) || "Item"}`;
+    return `Unidentified ${this.unidentifiedBaseLabel(item) || this.itemTypeLabel(item) || "Item"}`;
   }
   /**
    * The name a find wears on the floor: its base type while it is unidentified,
@@ -15989,7 +16024,7 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
    */
   groundItemName(item: D2InventoryItem): string {
     if (item.identified !== false) return item.name;
-    return (item.baseName ?? "").trim() || this.itemTypeLabel(item) || "Item";
+    return this.unidentifiedBaseLabel(item) || this.itemTypeLabel(item) || "Item";
   }
   private consumeTownPortalScroll(): boolean {
     const loose = this.inventory.findIndex((item) => !!item && this.isLooseTownPortalScroll(item));
@@ -17652,6 +17687,12 @@ private releaseMovementKey(event: KeyboardEvent): void {
     if (key === "escape" && this.activeTab === "menu" && this.menuPanel === "shop") {
       event.preventDefault();
       this.closeGheedsShop();
+      return;
+    }
+    if (key === "escape" && this.activeTab === "menu" && this.menuPanel === "characters") {
+      // The roster is a page of the lobby: escape is the way back to it.
+      event.preventDefault();
+      this.returnToLobby();
       return;
     }
     if (key === "escape" && this.activeTab === "menu" && this.menuPanel === "lobby") {
@@ -23041,6 +23082,31 @@ private beginAreaLoadingScreen(): void {
     this.loadingScreenActive = true;
     this.warmLoadingScreenArt();
   }
+  /**
+   * Puts the cel up and lets the browser draw it before the run's own setup is
+   * allowed to start. That setup - the map masks, the hero's renderer, the
+   * garrison - is one long synchronous block, so raising the flag and starting
+   * the block in the same task meant the freeze came first and the cel only
+   * flashed after it, which on a phone read as no loading screen at all.
+   */
+  private startBehindGate(work: () => void): void {
+    this.raiseRunGate();
+    let started = false;
+    const start = (): void => {
+      if (started || this.componentDestroyed) return;
+      started = true;
+      // The sign-in round trip can resolve outside Angular's zone, and a flag
+      // set there is not painted until something else wakes change detection.
+      this.ngZone.run(work);
+    };
+    // Two frames: the first paints the cel, the second starts the run on the
+    // far side of that paint. A hidden tab is never handed a frame, so a timer
+    // is there to open the way for it.
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => requestAnimationFrame(start));
+    }
+    setTimeout(start, 300);
+  }
 private async awaitWorldReady(): Promise<void> {
     const classId = this.selectedClass;
     const preload = this.preloadRunAssets(classId);
@@ -24083,6 +24149,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
       window.clearTimeout(this.leaderboardScrollbarSyncTimer);
       this.leaderboardScrollbarSyncTimer = undefined;
     }
+    this.cancelRosterDragTimer();
     void this.flushServerSave(true);
     void this.d2SurvivorsService.disconnectLobby();    this.runActive = false;
     this.arenaResizeObserver?.disconnect();
@@ -28075,13 +28142,13 @@ private loginBlocksPlay(action: () => void): boolean {
     return true;
   }
 async requestStartRun(): Promise<void> {
-    await this.playAfterLogin(() => this.startActiveCharacter());
+    await this.playAfterLogin(() => this.startBehindGate(() => this.startActiveCharacter()));
   }
 async requestResumeRun(): Promise<void> {
-    await this.playAfterLogin(() => this.resumeRun());
+    await this.playAfterLogin(() => this.startBehindGate(() => this.resumeRun()));
   }
 async requestRestartRunFromLastSave(): Promise<void> {
-    await this.playAfterLogin(() => this.restartRunFromLastSave());
+    await this.playAfterLogin(() => this.startBehindGate(() => this.restartRunFromLastSave()));
   }
 get activeCharacter(): D2Character | null {
     return this.characters.find((character) => character.id === this.activeCharacterId) ?? null;
@@ -28264,6 +28331,93 @@ chooseNewCharacterClass(classId: string): void {
     this.saveStatus = `${character.name} was deleted.`;
     this.persistRunProgress(true);
     this.refreshCharacterSelectPreview(true);
+  }
+  /**
+   * A short press still chooses the hero; a held card is picked up instead, and
+   * dropping it on another slot moves the hero to that place in the roster.
+   */
+  beginRosterDrag(event: PointerEvent, index: number): void {
+    // A fresh press is a fresh gesture: a drop that never fired its click cannot
+    // go on swallowing the presses after it.
+    this.rosterDragMoved = false;
+    if (this.rosterDragTimer !== undefined) window.clearTimeout(this.rosterDragTimer);
+    this.rosterDragTimer = undefined;
+    this.rosterDragFrom = null;
+    this.rosterDragOver = null;
+    if (event.button !== undefined && event.button > 0) return;
+    this.rosterDragStart = { x: event.clientX, y: event.clientY };
+    const target = event.currentTarget;
+    if (target instanceof HTMLElement) {
+      try {
+        target.setPointerCapture(event.pointerId);
+      } catch {
+      }
+    }
+    this.rosterDragTimer = window.setTimeout(() => {
+      this.rosterDragTimer = undefined;
+      this.rosterDragFrom = index;
+      this.rosterDragOver = index;
+    }, ROSTER_DRAG_HOLD_MS);
+  }
+  moveRosterDrag(event: PointerEvent): void {
+    if (this.rosterDragFrom === null) {
+      // The press turned into a swipe over the roster, so it was never a pick-up.
+      if (this.rosterDragTimer !== undefined
+        && Math.hypot(event.clientX - this.rosterDragStart.x, event.clientY - this.rosterDragStart.y) > 10) {
+        this.cancelRosterDragTimer();
+      }
+      return;
+    }
+    const slot = this.rosterSlotAt(event.clientX, event.clientY);
+    if (slot !== null) this.rosterDragOver = slot;
+  }
+  endRosterDrag(event: PointerEvent): void {
+    this.cancelRosterDragTimer();
+    const from = this.rosterDragFrom;
+    const to = this.rosterDragOver;
+    this.rosterDragFrom = null;
+    this.rosterDragOver = null;
+    if (from === null) return;
+    // The drop answers its own click: the hero it lands on is not chosen.
+    this.rosterDragMoved = true;
+    if (to !== null && to !== from) this.moveCharacterTo(from, to);
+  }
+  cancelRosterDrag(event?: Event): void {
+    const carried = this.rosterDragFrom !== null;
+    this.cancelRosterDragTimer();
+    this.rosterDragFrom = null;
+    this.rosterDragOver = null;
+    if (carried) this.rosterDragMoved = true;
+  }
+  chooseRosterSlot(id: string): void {
+    if (this.rosterDragMoved) {
+      this.rosterDragMoved = false;
+      return;
+    }
+    this.selectCharacter(id);
+  }
+  /** Drops a held card where it was let go; the roster order is the save's order. */
+  moveCharacterTo(from: number, to: number): void {
+    if (from === to || from < 0 || from >= this.characters.length) return;
+    const characters = [...this.characters];
+    const [moved] = characters.splice(from, 1);
+    if (!moved) return;
+    characters.splice(Math.max(0, Math.min(characters.length, to)), 0, moved);
+    this.characters = characters;
+    this.persistRunProgress(true);
+  }
+  private rosterSlotAt(x: number, y: number): number | null {
+    const element = typeof document === "undefined" ? null : document.elementFromPoint(x, y);
+    const slot = element instanceof Element ? element.closest("[data-roster-index]") : null;
+    if (!(slot instanceof HTMLElement)) return null;
+    const index = Number(slot.dataset["rosterIndex"]);
+    return Number.isFinite(index) ? index : null;
+  }
+  private cancelRosterDragTimer(): void {
+    if (this.rosterDragTimer !== undefined) {
+      window.clearTimeout(this.rosterDragTimer);
+      this.rosterDragTimer = undefined;
+    }
   }
 selectCharacter(id: string): void {
     if (id === this.activeCharacterId) return;
@@ -43987,15 +44141,16 @@ private maybeDropPotion(enemy: Enemy): void {
       pickupDelay: 0.6,
     });
   }
-private spawnItemDrop(x: number, y: number, item: D2InventoryItem, index = 0, count = 1): void {
+private spawnItemDrop(x: number, y: number, item: D2InventoryItem, index = 0, count = 1, freshFind = true): void {
     const angle = Math.random() * Math.PI * 2 + index * (Math.PI * 2 / count);
     const distance = 34 + index % 2 * 8 + Math.random() * 16;
     this.itemDrops.push({
       x: Math.max(24, Math.min(this.arenaW - 24, x + Math.cos(angle) * distance)),
       y: Math.max(24, Math.min(this.arenaH - 24, y + Math.sin(angle) * distance)),
-      // A magic, set, rare or unique find on the floor is unidentified until a
-      // Scroll of Identify is spent on it.
-      item: itemNeedsIdentification(item) ? { ...item, identified: false } : item,
+      // A magic, set, rare or unique find off a kill or a chest is unidentified
+      // until a Scroll of Identify is spent on it; a find the hero already had
+      // named keeps that name when he lays it back on the ground.
+      item: freshFind && itemNeedsIdentification(item) ? { ...item, identified: false } : item,
       bob: 0,
       life: 45,
       pickupDelay: 0.8,
@@ -45323,7 +45478,9 @@ dropInventoryItem(slotIndex: number): void {
       this.selectedEquipmentSlot = null;
     }
     if (this.hoveredItem?.id === item.id) this.closeItemPreview();
-    this.spawnItemDrop(x, y, item);
+    // Dropping from the pack is not a new find: whatever the pack called the
+    // item, the floor calls it too.
+    this.spawnItemDrop(x, y, item, 0, 1, false);
     if (!this.coopIsHost && this.coopZone) {
       const drop = this.itemDrops[this.itemDrops.length - 1];
       if (drop) {
