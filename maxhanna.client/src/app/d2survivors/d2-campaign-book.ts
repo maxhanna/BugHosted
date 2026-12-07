@@ -7,19 +7,16 @@
  * and `d2-campaign-book.spec.ts` holds the two to each other, so an area
  * cannot quietly stop connecting to the next one the book gives it.
  *
- * The book's ground is not always one map here: the Jail's three levels, the
- * Catacombs' four, the Sewers' three and the Palace Cellar's three are painted
- * on one map each. `CAMPAIGN_AREA_HOMES` says which of this project's areas a
- * book area's ground is laid on, and an area with no home is one this project
- * has no map for at all: its legs are folded onto the road that passes it by
- * or left out, never invented on new ground.
+ * `CAMPAIGN_AREA_HOMES` says which of this project's areas a book area's
+ * ground is laid on. Act I has a static map for every book area. A few areas
+ * in other acts still share a map or fold over ground the project has not
+ * built yet.
  *
  * Two kinds of leg are not a direct exit of the book:
  *
  * - `via`  the book's road runs through ground this project has no map for
- *          (the Underground Passage). The two fields either side of it are
- *          joined by the road instead, and the leg says which ground it
- *          stands in for.
+ *          (such as the Halls of the Dead). The areas either side are joined
+ *          by the road instead, and the leg says which ground it stands in for.
  * - unlaid a leg between two areas this project *does* lay, which one fixed
  *          map per area cannot hold (the book rolls the Spider Forest onto
  *          the Flayer Jungle only some games). It is listed with its reason
@@ -44,7 +41,7 @@ export interface CampaignBookArea {
   readonly exits: readonly string[];
 }
 
-/** One step from an area to the next, folded onto this project's own maps. */
+/** One step from an area to the next, resolved to the maps this project has. */
 export interface CampaignBookLeg {
   readonly from: string;
   readonly to: string;
@@ -217,15 +214,6 @@ const AREA_ALIASES: Readonly<Record<string, readonly string[]>> = {
 
 /** The area this project's map paints a book area's ground on, if it has one. */
 const AREA_HOMES: Readonly<Record<string, string>> = {
-  // The Jail is one map here: the book's three levels are walked through it.
-  "1|Jail Level 1": "Jail",
-  "1|Jail Level 2": "Jail",
-  "1|Jail Level 3": "Jail",
-  // So are the Catacombs' four levels, on the way down to Andariel.
-  "1|Catacombs Level 1": "Catacombs",
-  "1|Catacombs Level 2": "Catacombs",
-  "1|Catacombs Level 3": "Catacombs",
-  "1|Catacombs Level 4": "Catacombs",
   "2|Sewers Level 1": "Sewers",
   "2|Sewers Level 2": "Sewers",
   "2|Sewers Level 3": "Sewers",
@@ -256,8 +244,7 @@ const AREA_HOMES: Readonly<Record<string, string>> = {
  * Each act's road, step by step, in the order the story walks it: the act's
  * town out to the boss's door, and the side roads the story sends the hero
  * down. A step into ground this project has no map for folds the two areas
- * either side of it into one `via` leg, and a step inside one of this
- * project's maps (the Jail's levels) is walked within it.
+ * either side of it into one `via` leg.
  */
 const ACT_ROADS: Readonly<Record<number, readonly (readonly [string, string])[]>> = {
   1: [
@@ -471,15 +458,14 @@ interface RoadFolds {
   readonly ways: ReadonlyMap<string, ReadonlyMap<string, RoadWay>>;
   /**
    * The ground a map's road dives into when it has no map here, and the area
-   * it comes out on: the Underground Passage, and the wood beyond it.
+   * it comes out on.
    */
   readonly folds: ReadonlyMap<string, { ground: string; to: string; via: string }>;
 }
 
 /**
  * The act's road walked end to end and folded onto this project's maps: a run
- * of book areas with no map here joins the two areas either side of it, and a
- * step inside one map here (the Jail's levels) is walked within that map.
+ * of book areas with no map here joins the two areas either side of it.
  */
 function roadFolds(act: number): RoadFolds {
   const steps = ACT_ROADS[act] ?? [];

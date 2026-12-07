@@ -3161,6 +3161,8 @@ interface TristramWallLayout {
 tileWidth?: number;
   tileHeight?: number;
   instances: TristramWallInstance[];
+  /** Click points in the same order as the preset's native transition rooms. */
+  ways?: Array<{ x: number; y: number; area?: string }>;
 walkable?: CampaignWorldDiamond;
 seals?: CampaignWorldSeal[];
 spawn?: { x: number; y: number };
@@ -3242,18 +3244,43 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
   { act: 1, name: "The Monastery Gate", region: "Rogue Encampment", levelLabel: "Blood Moor", map: "assets/d2survivors/maps/act1-barracks.png", mapAlpha: true, backdrop: "assets/d2survivors/maps/act1-barracks.png", floorTiles: A1_TILES, baseFloorVariant: 5, enemies: ["fallen", "goatman", "skeleton"], boss: "andariel", areas: [
     { name: "Rogue Encampment", level: 1, floorTiles: A1_TILES, baseFloorVariant: 5, safe: true },
     { name: "Blood Moor", level: 1, floorTiles: A1_TILES, baseFloorVariant: 5 },
+    { name: "Den of Evil", level: 1, floorTiles: A1_TILES, baseFloorVariant: 5, dark: true },
     { name: "Cold Plains", level: 2, floorTiles: A1_TILES, baseFloorVariant: 5 },
+    { name: "Burial Grounds", level: 3, floorTiles: A1_TILES, baseFloorVariant: 5 },
+    { name: "The Crypt", level: 3, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
+    { name: "Mausoleum", level: 3, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
+    { name: "The Cave Level 1", level: 4, floorTiles: A1_TILES, baseFloorVariant: 5, dark: true },
+    { name: "The Cave Level 2", level: 4, floorTiles: A1_TILES, baseFloorVariant: 5, dark: true },
     { name: "Stony Field", level: 4, floorTiles: A1_TILES, baseFloorVariant: 5 },
+    { name: "Tristram", level: 6, floorTiles: A1_TILES, baseFloorVariant: 5, dark: true },
+    { name: "Underground Passage Level 1", level: 4, floorTiles: A1_TILES, baseFloorVariant: 5, dark: true },
+    { name: "Underground Passage Level 2", level: 4, floorTiles: A1_TILES, baseFloorVariant: 5, dark: true },
     { name: "Dark Wood", level: 5, floorTiles: A1_TILES, baseFloorVariant: 5 },
+    { name: "The Hole Level 1", level: 5, floorTiles: A1_TILES, baseFloorVariant: 5, dark: true },
+    { name: "The Hole Level 2", level: 5, floorTiles: A1_TILES, baseFloorVariant: 5, dark: true },
     { name: "Black Marsh", level: 6, floorTiles: A1_TILES, baseFloorVariant: 5 },
+    { name: "Forgotten Tower", level: 5, floorTiles: A1_TILES, baseFloorVariant: 5, dark: true },
+    { name: "Tower Cellar Level 1", level: 5, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
+    { name: "Tower Cellar Level 2", level: 5, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
+    { name: "Tower Cellar Level 3", level: 6, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
+    { name: "Tower Cellar Level 4", level: 6, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
+    { name: "Tower Cellar Level 5", level: 6, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
     { name: "Tamoe Highland", level: 7, floorTiles: A1_TILES, baseFloorVariant: 5 },
+    { name: "Pit Level 1", level: 7, floorTiles: A1_TILES, baseFloorVariant: 5, dark: true },
+    { name: "Pit Level 2", level: 7, floorTiles: A1_TILES, baseFloorVariant: 5, dark: true },
     { name: "Monastery Gate", level: 7, floorTiles: A1_TILES, baseFloorVariant: 5 },
     { name: "Outer Cloister", level: 8, floorTiles: A1_TILES, baseFloorVariant: 5 },
     { name: "Barracks", level: 8, floorTiles: A1_TILES, baseFloorVariant: 5 },
-    { name: "Jail", level: 9, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
+    { name: "Jail Level 1", level: 9, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
+    { name: "Jail Level 2", level: 9, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
+    { name: "Jail Level 3", level: 9, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
     { name: "Inner Cloister", level: 10, floorTiles: A1_TILES, baseFloorVariant: 5 },
     { name: "Cathedral", level: 10, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
-    { name: "Catacombs", level: 11, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
+    { name: "Catacombs Level 1", level: 11, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
+    { name: "Catacombs Level 2", level: 11, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
+    { name: "Catacombs Level 3", level: 12, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
+    { name: "Catacombs Level 4", level: 12, floorTiles: A1_CATACOMBS_TILES, baseFloorVariant: 11, dark: true },
+    { name: "Secret Cow Level", level: 9, floorTiles: A1_TILES, baseFloorVariant: 5 },
   ] },
   { act: 2, name: "The Buried Caves", region: "Lut Gholein", levelLabel: "Rocky Waste", map: "assets/d2survivors/maps/act2-caves.png", mapAlpha: true, backdrop: "assets/d2survivors/maps/act2-caves.png", floorTiles: A2_TILES, baseFloorVariant: 2, enemies: ["sandRaider", "sandMaggot", "sandMaggotYoung", "scarab", "leaper", "blunderbore", "salamander", "skeleton", "spikeFiend"], boss: "duriel", areas: [
     { name: "Lut Gholein", level: 13, floorTiles: A2_TILES, baseFloorVariant: 2, safe: true },
@@ -3346,7 +3373,10 @@ const WAYPOINT_ART_BY_AREA: Readonly<Record<string, string>> = {
   "Stony Field": "a1-wn",
   "Dark Wood": "a1-wn",
   "Tamoe Highland": "a1-wn",
-  Catacombs: "a1-wi",
+  "Catacombs Level 1": "a1-wi",
+  "Catacombs Level 2": "a1-wi",
+  "Catacombs Level 3": "a1-wi",
+  "Catacombs Level 4": "a1-wi",
   Sewers: "a2-qm",
   "Dry Hills": "a2-wm",
   "Far Oasis": "a2-wm",
@@ -5426,18 +5456,43 @@ private classPreviewResizeObserver?: ResizeObserver;
   mapAreas = [
     "Rogue Encampment",
     "Blood Moor",
+    "Den of Evil",
     "Cold Plains",
+    "Burial Grounds",
+    "The Crypt",
+    "Mausoleum",
+    "The Cave Level 1",
+    "The Cave Level 2",
     "Stony Field",
+    "Tristram",
+    "Underground Passage Level 1",
+    "Underground Passage Level 2",
     "Dark Wood",
+    "The Hole Level 1",
+    "The Hole Level 2",
     "Black Marsh",
+    "Forgotten Tower",
+    "Tower Cellar Level 1",
+    "Tower Cellar Level 2",
+    "Tower Cellar Level 3",
+    "Tower Cellar Level 4",
+    "Tower Cellar Level 5",
     "Tamoe Highland",
+    "Pit Level 1",
+    "Pit Level 2",
     "Monastery Gate",
     "Outer Cloister",
     "Barracks",
-    "Jail",
+    "Jail Level 1",
+    "Jail Level 2",
+    "Jail Level 3",
     "Inner Cloister",
     "Cathedral",
-    "Catacombs",
+    "Catacombs Level 1",
+    "Catacombs Level 2",
+    "Catacombs Level 3",
+    "Catacombs Level 4",
+    "Secret Cow Level",
     "Lut Gholein",
     "Rocky Waste",
     "Dry Hills",
@@ -7098,6 +7153,21 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const areas = this.currentActDetails.areas ?? [];
     const links = campaignInteractLinks(this.currentArea.name)
       .filter((link) => areas.some((area) => area.name === link.to));
+    const nativeWays = this.campaignWorlds.get(entry.slug)?.layout?.ways;
+    if (nativeWays && nativeWays.length >= links.length) {
+      const placed = links.map((link, index) => {
+        const way = nativeWays.find((candidate) => candidate.area === link.to) ?? nativeWays[index];
+        const point = this.campaignImagePointToWorldFor(entry, way.x, way.y);
+        return point ? {
+          x: point.x,
+          y: point.y,
+          area: link.to,
+          label: `${link.detail} · ${link.to}`,
+          native: true,
+        } : null;
+      });
+      if (placed.every((door) => door !== null)) return placed as CampaignDoorHit[];
+    }
     // The deepest point is the world's, but the rim is the map's own pixels:
     // the point is read back into the map before the rim's line is taken.
     const rim = this.campaignWorldPointToImage(point.x, point.y);
@@ -7266,11 +7336,11 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const image = this.campaignDoorPoints.get(entry.slug);
     return image ? this.campaignImagePointToWorld(image.x, image.y) : null;
   }
-  private campaignDoorBox(x: number, y: number): { left: number; top: number; width: number; height: number } {
+  private campaignDoorBox(x: number, y: number, native = false): { left: number; top: number; width: number; height: number } {
     const ground = this.projectArenaPoint(x, y);
     const scale = this.worldZoom * this.projectionDpr * PORTAL_ART_WORLD_SCALE;
-    const width = CAMPAIGN_DOOR_HIT_WIDTH * scale;
-    const height = CAMPAIGN_DOOR_HIT_HEIGHT * scale;
+    const width = (native ? 168 : CAMPAIGN_DOOR_HIT_WIDTH) * scale;
+    const height = (native ? 140 : CAMPAIGN_DOOR_HIT_HEIGHT) * scale;
     return {
       left: ground.x - width / 2,
       top: ground.y - height,
@@ -7285,7 +7355,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
     const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
     for (const door of this.campaignDoorHits()) {
-      const box = this.campaignDoorBox(door.x, door.y);
+      const box = this.campaignDoorBox(door.x, door.y, door.native);
       if (pointerX >= box.left && pointerX <= box.left + box.width
         && pointerY >= box.top && pointerY <= box.top + box.height) return door;
     }
@@ -16591,7 +16661,7 @@ private portalArtBox(
         this.hoveredPortalTooltip = null;
         return;
       }
-      const box = this.campaignDoorBox(door.x, door.y);
+      const box = this.campaignDoorBox(door.x, door.y, door.native);
       const x = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
       const y = rect.top + (box.top + box.height) * rect.height / canvas.height + 6;
       this.hoveredPortalTooltip = {
@@ -46211,7 +46281,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     for (const door of this.campaignDoorHits()) {
       const point = this.projectArenaPoint(door.x, door.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
-      drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawCampaignDoor(ctx, door.x, door.y) });
+      if (!door.native) {
+        drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawCampaignDoor(ctx, door.x, door.y) });
+      }
     }
     const ownTownPortal = this.ownTownPortalFieldPoint();
     if (ownTownPortal) {
@@ -52903,6 +52975,8 @@ interface CampaignDoorHit {
   area: string;
   /** What stands there, with the area it leads to. */
   label: string;
+  /** The extracted map already draws this stair/door at the hotspot. */
+  native?: boolean;
 }
 interface TownPortalScrollDrop {
   /** The area past a seam this was laid out for, until that ground is under foot. */

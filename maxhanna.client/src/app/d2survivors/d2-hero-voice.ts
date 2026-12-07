@@ -331,7 +331,7 @@ export const AREA_VOICE_EVENTS: Record<string, string> = {
   "Blood Moor": "act1_entry_wilderness",
   "Stony Field": "act1_find_cairnstones",
   "Dark Wood": "act1_find_treeofinifuss",
-  Catacombs: "act1_entry_catacombs",
+  "Catacombs Level 1": "act1_entry_catacombs",
   Tristram: "act1_find_tristram",
   "Claw Viper Temple": "act2_entry_clawviperlair",
   "Arcane Sanctuary": "act2_entry_arcanesanctuary",

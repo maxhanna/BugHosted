@@ -15,11 +15,9 @@
  *
  * Which areas connect is not decided here: `d2-campaign-book.ts` holds the
  * book's own map of the campaign, and every leg below is read off it. Where
- * the book's route runs through ground this project never built (the
- * Underground Passage, the Halls of the Dead, the Maggot Lair and so on) the
- * book's legs fold onto one `walk` whose `via` names the missing ground it
- * stands in for, and where its ground is one map here (the Jail's three
- * levels, the Catacombs' four) the leg is walked within that map.
+ * the book's route runs through ground this project has not built, its legs
+ * fold onto one `walk` whose `via` names that missing ground. Act I now has a
+ * distinct world for every area, including every Jail and Catacombs level.
  *
  * `d2-campaign-book.spec.ts` holds this walk to the book, so an area cannot
  * quietly stop opening onto the next one: the two are checked leg for leg.
@@ -56,11 +54,12 @@ export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
   "Cold Plains|Blood Moor": "The trail east",
   "Cold Plains|Stony Field": "The road past the stones",
   "Stony Field|Cold Plains": "The road past the stones",
-  // The original route dives through the Underground Passage; the passage
-  // itself has no map here, so the fields are joined by the road instead, and
-  // its trees are cut open along the way on the hero walks.
-  "Stony Field|Dark Wood": "The path from the stones into the wood",
-  "Dark Wood|Stony Field": "The path back to the stones",
+  "Stony Field|Underground Passage Level 1": "The cave entrance to the Underground Passage",
+  "Underground Passage Level 1|Stony Field": "The cave exit to the Stony Field",
+  "Underground Passage Level 1|Underground Passage Level 2": "The stairs down into the passage",
+  "Underground Passage Level 2|Underground Passage Level 1": "The stairs back up",
+  "Underground Passage Level 1|Dark Wood": "The cave exit into the Dark Wood",
+  "Dark Wood|Underground Passage Level 1": "The cave entrance to the passage",
   "Dark Wood|Black Marsh": "The marsh road",
   "Black Marsh|Dark Wood": "The marsh road",
   "Black Marsh|Tamoe Highland": "The highland path",
@@ -71,14 +70,24 @@ export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
   "Outer Cloister|Monastery Gate": "Through the gate",
   "Outer Cloister|Barracks": "The monastery door",
   "Barracks|Outer Cloister": "The monastery door",
-  "Barracks|Jail": "Stairs down to the Jail",
-  "Jail|Barracks": "Stairs up to the Barracks",
-  "Jail|Inner Cloister": "Stairs up to the Inner Cloister",
-  "Inner Cloister|Jail": "Stairs down to the Jail",
+  "Barracks|Jail Level 1": "Stairs down to the Jail",
+  "Jail Level 1|Barracks": "Stairs up to the Barracks",
+  "Jail Level 1|Jail Level 2": "Stairs down to Jail Level 2",
+  "Jail Level 2|Jail Level 1": "Stairs up to Jail Level 1",
+  "Jail Level 2|Jail Level 3": "Stairs down to Jail Level 3",
+  "Jail Level 3|Jail Level 2": "Stairs up to Jail Level 2",
+  "Jail Level 3|Inner Cloister": "Stairs up to the Inner Cloister",
+  "Inner Cloister|Jail Level 3": "Stairs down to Jail Level 3",
   "Inner Cloister|Cathedral": "The Cathedral doors",
   "Cathedral|Inner Cloister": "The Cathedral doors",
-  "Cathedral|Catacombs": "Stairs down to the Catacombs",
-  "Catacombs|Cathedral": "Stairs up to the Cathedral",
+  "Cathedral|Catacombs Level 1": "Stairs down to the Catacombs",
+  "Catacombs Level 1|Cathedral": "Stairs up to the Cathedral",
+  "Catacombs Level 1|Catacombs Level 2": "Stairs down to Catacombs Level 2",
+  "Catacombs Level 2|Catacombs Level 1": "Stairs up to Catacombs Level 1",
+  "Catacombs Level 2|Catacombs Level 3": "Stairs down to Catacombs Level 3",
+  "Catacombs Level 3|Catacombs Level 2": "Stairs up to Catacombs Level 2",
+  "Catacombs Level 3|Catacombs Level 4": "Stairs down to Catacombs Level 4",
+  "Catacombs Level 4|Catacombs Level 3": "Stairs up to Catacombs Level 3",
 
   // --------------------------------------------------------------- Act II
   "Lut Gholein|Rocky Waste": "The main desert gate",
@@ -169,7 +178,7 @@ export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
 
 /** The area at the end of each act's road: the act's boss waits there. */
 export const CAMPAIGN_BOSS_AREAS: ReadonlySet<string> = new Set([
-  "Catacombs",
+  "Catacombs Level 4",
   "Tal Rasha's Tomb",
   "Durance of Hate",
   "Chaos Sanctuary",
@@ -178,7 +187,7 @@ export const CAMPAIGN_BOSS_AREAS: ReadonlySet<string> = new Set([
 
 /** The story's leaps between acts. */
 export const CAMPAIGN_ACT_TRANSITIONS: ReadonlyArray<{ from: string; to: string; detail: string }> = [
-  { from: "Catacombs", to: "Lut Gholein", detail: "Return to town and talk to Warriv" },
+  { from: "Catacombs Level 4", to: "Lut Gholein", detail: "Return to town and talk to Warriv" },
   { from: "Tal Rasha's Tomb", to: "Kurast Docks", detail: "Talk to Jerhyn, then Meshif, in Lut Gholein" },
   { from: "Durance of Hate", to: "Pandemonium Fortress", detail: "The red portal over the blood bridge" },
   { from: "Chaos Sanctuary", to: "Harrogath", detail: "Talk to Tyrael for the red portal" },

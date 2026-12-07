@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import re
 import struct
 import sys
 from dataclasses import dataclass
@@ -219,7 +220,7 @@ class WorldSpec:
     #: walls meet in one line (the sewers are 13x13 rooms laid on a 12x12 grid).
     #: ``None`` steps by the chunk's own size, which is what every open preset
     #: wants.
-    step: int | None = None
+    step: int | tuple[int, int] | None = None
     #: Pave the void cells that reach the grid's edge too, not just the ones
     #: fenced in by the rooms.  A sewers preset leaves its chambers' backfill
     #: open, and that backfill runs out to the level's edge: unpaved it is black,
@@ -246,6 +247,17 @@ class WorldSpec:
     #: bases and rubble standing on open floor, and fencing their cells put
     #: invisible walls across ground the hero can plainly see.
     wall_footprint: bool = False
+    #: A seeded room graph selected from the native directional DS1 presets.
+    #: (folder, filename prefix, columns, rows, seed).
+    maze: tuple[str, str, int, int, int] | None = None
+    #: Native terminal-room variants to place at separate leaves of that graph.
+    #: For example Catacombs use their upward-warp and down-stairs presets.
+    maze_exits: tuple[str, ...] = ()
+    #: Authored outdoor entrances, as (area, chunk column, chunk row, local x,
+    #: local y). Coordinates inside a DS1 chunk are measured in tile cells.
+    #: These keep a clickable transition on the visible cave mouth/tower door,
+    #: rather than on an unrelated map edge.
+    ways: tuple[tuple[str, int, int, float, float], ...] = ()
 
 
 def ds1(folder: str, *names: str) -> tuple[str, ...]:
@@ -256,6 +268,61 @@ def ds1(folder: str, *names: str) -> tuple[str, ...]:
 def tile(*paths: str) -> tuple[str, ...]:
     """Chunks from several extract folders, for areas that mix them."""
     return tuple(f"global/tiles/{path}.ds1" for path in paths)
+
+
+def seeded_field_grid(pool: tuple[str, ...], columns: int, rows: int, seed: int,
+                      landmarks: dict[str, tuple[int, int]] | None = None
+                      ) -> tuple[str, ...]:
+    """Lay an Act I wilderness field at its native 8-cell preset step.
+
+    D2's Act I fields are 80x80 levels built from 9x9 DS1 edge pieces whose
+    LvlPrest SizeX/SizeY are 8: adjacent presets share their last row and
+    column.  The old 5x5, edge-to-edge mosaic both halved the authored field
+    and left tile seams where the game expects a shared cell.  This keeps the
+    game's DS1 pieces, uses a fixed seed per level, and pins authored landmarks
+    to stable cells while the surrounding terrain varies deterministically.
+    """
+    if len(pool) == 0 or columns < 1 or rows < 1:
+        raise ValueError("A seeded field needs presets and a positive grid")
+    rng = random.Random(seed)
+    pinned = landmarks or {}
+    grid: list[str | None] = [None] * (columns * rows)
+    remaining = list(pool)
+    for stem, (column, row) in pinned.items():
+        if not (0 <= column < columns and 0 <= row < rows):
+            raise ValueError(f"Landmark {stem} is outside the {columns}x{rows} field")
+        matches = [path for path in remaining if Path(path).stem.lower() == stem.lower()]
+        if not matches:
+            raise ValueError(f"Landmark {stem} is missing from its field preset pool")
+        chosen = matches[0]
+        remaining.remove(chosen)
+        grid[row * columns + column] = chosen
+
+    candidates = list(dict.fromkeys(remaining or pool))
+    if not candidates:
+        raise ValueError("A seeded field needs at least one unpinned preset")
+    # Shuffle once so equally used compatible chunks still have a stable,
+    # seed-specific order rather than repeating the pool's hand-authored order.
+    rng.shuffle(candidates)
+    uses = {path: 0 for path in candidates}
+    for index, current in enumerate(grid):
+        if current is not None:
+            uses.setdefault(current, 0)
+            uses[current] += 1
+            continue
+        column, row = index % columns, index // columns
+        adjacent = set()
+        if column and grid[index - 1] is not None:
+            adjacent.add(grid[index - 1])
+        if row and grid[index - columns] is not None:
+            adjacent.add(grid[index - columns])
+        options = [path for path in candidates if path not in adjacent]
+        # Least-used first spreads unique DS1 pieces across the static map;
+        # the shuffled order resolves ties and is stable for this seed.
+        chosen = min(options or candidates, key=lambda path: uses.get(path, 0))
+        grid[index] = chosen
+        uses[chosen] = uses.get(chosen, 0) + 1
+    return tuple(path for path in grid if path is not None)
 
 
 # Every campaign area is built from the real chunk presets for its act.  The
@@ -283,65 +350,83 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # and lone trees on its rim.  No deep forest - that starts past the Cold
     # Plains, so only the outer rows carry the woodsy border chunks.
     WorldSpec("Blood Moor", "a1-blood-moor", 1,
-              ds1("act1/outdoors", "bord5", "bord6", "bord2c", "bord6", "bord7", "bord1b",
+              seeded_field_grid(ds1("act1/outdoors", "bord5", "bord6", "bord2c", "bord6", "bord7", "bord1b",
                   "bord8", "bord1o", "bord3o", "bord2oe", "bord1oe", "bord9",
                   "6rock", "bord4o", "4rock", "bord1o", "bord3o", "xrock",
                   "bord2o", "fallcmp", "bord1oe", "bord2o", "bord4oe", "bord3b",
                   "4rock", "bord3oe", "pond1", "bord1o", "bord2o", "bord6",
-                  "bord7", "bord2o", "bord4o", "bord3oe", "bord1c", "bord8"), 6, 6),
+                  "bord7", "bord2o", "bord4o", "bord3oe", "bord1c", "bord8"),
+                                10, 10, 0xA100B100, {"fallcmp": (5, 4)}), 10, 10, step=8),
     # Cold Plains is the treeline: the border chunks carry the woods on every
     # edge and the standing stones stand in the clearing at its heart.
     WorldSpec("Cold Plains", "a1-cold-plains", 1,
-              ds1("act1/outdoors", "bord1", "bord2c", "bord3", "bord2b", "bord4",
+              seeded_field_grid(ds1("act1/outdoors", "bord1", "bord2c", "bord3", "bord2b", "bord4",
                   "bord1b", "bord1oe", "bord2o", "bord3oe", "bord3b",
                   "bord1c", "bord4o", "circle", "bord2oe", "bord4c",
                   "bord2", "bord3o", "bord4oe", "bord1oe", "bord2c",
-                  "bord4", "bord2oe", "bord3o", "bord1o", "bord3b"), 5, 5),
+                  "bord4", "bord2oe", "bord3o", "bord1o", "bord3b"),
+                                10, 10, 0xA1C01D01), 10, 10, step=8),
     # Stony Field is rock and ruin around the Cairn Stones, which stand in the
     # middle of the grid the way the cairn field sits in the real area.
     WorldSpec("Stony Field", "a1-stony-field", 1,
-              ds1("act1/outdoors", "bord4", "4rock", "bord2c", "6rock", "bord1b",
+              seeded_field_grid(ds1("act1/outdoors", "bord4", "4rock", "bord2c", "6rock", "bord1b",
                   "4rock", "bord1o", "ruin1", "bord3o", "xrock",
                   "bord2o", "bord2oe", "cairn2", "bord1oe", "bord4o",
                   "xrock", "bord3o", "bord1o", "6rock", "bord2",
-                  "bord3b", "6rock", "bord2b", "4rock", "bord1c"), 5, 5),
+                  "bord3b", "6rock", "bord2b", "4rock", "bord1c"),
+                                10, 10, 0xA15A0F13, {"cairn2": (5, 5)}), 10, 10, step=8),
     # Dark Wood is the deep forest: every chunk but one carries trees, and the
     # Tree of Inifuss stands in the single clearing.
     WorldSpec("Dark Wood", "a1-dark-wood", 1,
-              ds1("act1/outdoors", "bord1", "bord2c", "bord3", "bord2b", "bord4",
+              seeded_field_grid(ds1("act1/outdoors", "bord1", "bord2c", "bord3", "bord2b", "bord4",
                   "bord1b", "bord3c", "bord1c", "bord4b", "bord3b",
                   "bord3", "bord2c", "funktree", "bord1b", "bord4c",
                   "bord4b", "bord1c", "bord3o", "bord2b", "bord1",
-                  "bord3c", "bord2b", "bord4c", "bord1b", "bord3b"), 5, 5),
-    # Tamoe Highland is the climb to the monastery: stone cliffs, ruins and the
-    # watchtowers that overlook the pass.  The tower preset paints its courtyard
-    # and leaves the rest of its chunk blank; in the corner of the grid that void
-    # runs out to the map's edge, so the flood that pares a room level back to its
-    # own floor left it black ground with grass on every side.  It is paved like
-    # the interior holes, because the hero can see it and walk up to it.
+                  "bord3c", "bord2b", "bord4c", "bord1b", "bord3b"),
+                                10, 10, 0xA1DA4B42, {"funktree": (5, 5)}), 10, 10, step=8),
+    # Tamoe Highland is the rocky climb to the monastery. Its native cliff-cave
+    # mouth marks the Pit entrance; tower set pieces belong in Black Marsh.
     WorldSpec("Tamoe Highland", "a1-tamoe-highland", 1,
-              ds1("act1/outdoors", "stnclfl1", "bord1", "bord2c", "bord3b", "tower1",
-                  "bord4b", "stnclfr1", "bord1o", "bord3o", "bord4c",
-                  "bord2o", "bord1oe", "stnclf6b", "bord2oe", "bord1o",
-                  "bord3o", "bord4o", "bord2o", "ruin1", "bord2c",
-                  "bord1c", "stnclfr2", "bord3oe", "tower2", "bord2b"), 5, 5,
-              pave_outside=True),
-    # Catacomb rooms are 13x13 presets: the four-way junction room joins every
-    # neighbour, and the open chamber preset is the middle the hero spawns in.
-    # The variants are the same room built with different dressing, so the level
-    # does not repeat one identical hall nine times.
-    WorldSpec("Catacombs", "a1-catacombs", 1,
-              ds1("act1/catacomb", "catnsew", "catnsew2", "catnsew3",
-                  "catnsew4", "cate", "catnsewtheme1",
-                  "catnsew", "catnsew3", "catnsew2"), 3, 3),
-    # Black Marsh is the waterlogged wood before the monastery wall: the same
-    # open wilderness pieces as the Cold Plains, laid in their own order.
+              seeded_field_grid(tile("act1/outdoors/stnclfl1", "act1/outdoors/bord1", "act1/outdoors/bord2c",
+                  "act1/outdoors/bord3b", "act1/caves/clfcave2",
+                  "act1/outdoors/bord4b", "act1/outdoors/stnclfr1", "act1/outdoors/bord1o",
+                  "act1/outdoors/bord3o", "act1/outdoors/bord4c",
+                  "act1/outdoors/bord2o", "act1/outdoors/bord1oe", "act1/outdoors/stnclf6b",
+                  "act1/outdoors/bord2oe", "act1/outdoors/bord1o",
+                  "act1/outdoors/bord3o", "act1/outdoors/bord4o", "act1/outdoors/bord2o",
+                  "act1/outdoors/ruin1", "act1/outdoors/bord2c",
+                  "act1/outdoors/bord1c", "act1/outdoors/stnclfr2", "act1/outdoors/bord3oe",
+                  "act1/outdoors/bord2b"),
+                                10, 10, 0xA1A0E005,
+                                {"clfcave2": (4, 4)}), 10, 10, step=8,
+              ways=(("Pit Level 1", 4, 4, 4.5, 4.5),)),
+    # Catacomb rooms are connected by the real directional room presets. One
+    # fixed seed chooses the openings and room dressing for a 64-room static
+    # layout, instead of repeating an open four-way room across a small lattice.
+    WorldSpec("Catacombs Level 1", "a1-catacombs-level-1", 1,
+              (), 5, 5, step=12,
+              maze=("act1/catacomb", "cat", 5, 5, 0xA1CA7A40),
+              maze_exits=("up", "down")),
+    # Black Marsh uses the swamp fill and the native Tower 1 approach found in
+    # its wilderness level type. The cliff-cave piece marks the Hole entrance.
     WorldSpec("Black Marsh", "a1-black-marsh", 1,
-              ds1("act1/outdoors", "bord4", "bord1b", "bord7", "bord2c", "bord6",
-                  "4rock", "bord3o", "bord1c", "bord2oe", "cairn2",
-                  "bord1oe", "pond1", "bord3b", "bord2o", "ruin1",
-                  "bord3oe", "bord4o", "bord1", "xrock", "bord2b",
-                  "bord4oe", "bord1o", "bord3", "bord2", "bord4c"), 5, 5),
+              seeded_field_grid(tile("act1/outdoors/bord4", "act1/outdoors/bord1b", "act1/outdoors/bord7",
+                  "act1/outdoors/bord2c", "act1/outdoors/bord6",
+                  "act1/outdoors/4rock", "act1/outdoors/bord3o", "act1/outdoors/bord1c",
+                  "act1/outdoors/bord2oe", "act1/outdoors/swamp3",
+                  "act1/outdoors/bord1oe", "act1/outdoors/pond1", "act1/outdoors/bord3b",
+                  "act1/outdoors/bord2o", "act1/outdoors/ruin1",
+                  "act1/outdoors/bord3oe", "act1/outdoors/bord4o", "act1/outdoors/bord1",
+                  "act1/outdoors/xrock", "act1/outdoors/bord2b",
+                  "act1/outdoors/bord4oe", "act1/outdoors/bord1o", "act1/outdoors/bord3",
+                  "act1/outdoors/bord2", "act1/outdoors/bord4c",
+                  "act1/outdoors/tower1", "act1/outdoors/swamp4", "act1/caves/clfcave"),
+                                10, 10, 0xA1B1AC45,
+                                {"tower1": (3, 3), "pond1": (6, 5),
+                                 "swamp3": (2, 7), "swamp4": (7, 7),
+                                 "clfcave": (7, 3)}), 10, 10, step=8,
+              ways=(("The Hole Level 1", 7, 3, 4.5, 4.5),
+                    ("Forgotten Tower", 3, 3, 6.4, 2.0))),
     # The Monastery Gate is the facade the hero walks through to reach the
     # cloister, and it is one authored piece on the monastery wall.
     WorldSpec("Monastery Gate", "a1-monastery-gate", 1,
@@ -350,16 +435,26 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # on the grid the way the cloister's own two rooms meet.
     WorldSpec("Outer Cloister", "a1-outer-cloister", 1,
               ds1("act1/court", "court1a", "court1c", "court1c", "court1a"), 2, 2),
-    # The Barracks are the monastery's own halls: the four 11x15 rooms open on
-    # their neighbours, with the forge hall in the middle of the layout.
+    # The Barracks' native 11x15 rooms have one-cell shared edges on a 10x14
+    # stride. A fixed room graph chooses the actual east/west/north/south halls.
     WorldSpec("Barracks", "a1-barracks", 1,
-              ds1("act1/barracks", "bare", "barn", "bars", "barw"), 2, 2),
-    # The Jail is the 13-cell dungeon under the barracks, joined the way the
-    # catacombs are: four-way rooms in a 3x3 grid.
-    WorldSpec("Jail", "a1-jail", 1,
-              ds1("act1/barracks", "jailnsew", "jailnsew2", "jailnsew3",
-                  "jailnsew4", "jailnsewtheme", "jailnsew",
-                  "jailnsew2", "jailnsew3", "jailnsew4"), 3, 3),
+              (), 5, 2, step=(10, 14),
+              maze=("act1/barracks", "bar", 5, 2, 0xA1BA2210),
+              maze_exits=("warp",)),
+    # Every Jail floor is its own level, with native directional 13x13 rooms
+    # on the shared 12-cell step, as in the game.
+    WorldSpec("Jail Level 1", "a1-jail-level-1", 1,
+              (), 4, 4, step=12,
+              maze=("act1/barracks", "jail", 4, 4, 0xA1BA1190),
+              maze_exits=("warpprev", "warpnext")),
+    WorldSpec("Jail Level 2", "a1-jail-level-2", 1,
+              (), 4, 4, step=12,
+              maze=("act1/barracks", "jail", 4, 4, 0xA1BA2190),
+              maze_exits=("warpprev", "warpnext")),
+    WorldSpec("Jail Level 3", "a1-jail-level-3", 1,
+              (), 4, 4, step=12,
+              maze=("act1/barracks", "jail", 4, 4, 0xA1BA3190),
+              maze_exits=("warpprev", "warpcath")),
     # The Inner Cloister is the cathedral's own court, the walled yard the
     # monastery's waypoint stands in.
     WorldSpec("Inner Cloister", "a1-inner-cloister", 1,
@@ -367,6 +462,87 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # The Cathedral's nave is one authored 29x35 preset.
     WorldSpec("Cathedral", "a1-cathedral", 1,
               ds1("act1/cathedrl", "cathy3"), 1, 1),
+    # The remaining Act I levels are their own static worlds too. Open caves
+    # use the native 25-cell directional rooms at their authored 24-cell step;
+    # catacombs and crypts use their own 13/9-cell room families and shared
+    # edges. Each level has its own fixed seed, so exits and landmarks stay put.
+    WorldSpec("Den of Evil", "a1-den-of-evil", 1,
+              (), 3, 3, step=24,
+              maze=("act1/caves", "cave", 3, 3, 0xA1DE0E11),
+              maze_exits=("pre",)),
+    WorldSpec("The Cave Level 1", "a1-cave-level-1", 1,
+              (), 3, 3, step=24,
+              maze=("act1/caves", "cave", 3, 3, 0xA1CA7E01),
+              maze_exits=("pre", "down")),
+    WorldSpec("The Cave Level 2", "a1-cave-level-2", 1,
+              ds1("act1/caves", "caveroom2"), 1, 1),
+    WorldSpec("Underground Passage Level 1", "a1-underground-passage-level-1", 1,
+              (), 3, 3, step=24,
+              maze=("act1/caves", "cave", 3, 3, 0xA1A55A01),
+              maze_exits=("pre", "down", "next")),
+    WorldSpec("Underground Passage Level 2", "a1-underground-passage-level-2", 1,
+              ds1("act1/caves", "caveroom3"), 1, 1),
+    WorldSpec("The Hole Level 1", "a1-hole-level-1", 1,
+              (), 3, 3, step=24,
+              maze=("act1/caves", "cave", 3, 3, 0xA1A01101),
+              maze_exits=("pre", "down")),
+    WorldSpec("The Hole Level 2", "a1-hole-level-2", 1,
+              ds1("act1/caves", "caveroom4"), 1, 1),
+    WorldSpec("Pit Level 1", "a1-pit-level-1", 1,
+              (), 3, 3, step=24,
+              maze=("act1/caves", "cave", 3, 3, 0xA1A11701),
+              maze_exits=("pre", "down")),
+    WorldSpec("Pit Level 2", "a1-pit-level-2", 1,
+              ds1("act1/caves", "caveroom5"), 1, 1),
+    WorldSpec("Burial Grounds", "a1-burial-grounds", 1,
+              ds1("act1/graveyard", "gravey"), 1, 1),
+    WorldSpec("The Crypt", "a1-crypt", 1,
+              (), 7, 7, step=8,
+              maze=("act1/crypt", "crypt", 7, 7, 0xA1C12A70),
+              maze_exits=("warpprev",)),
+    WorldSpec("Mausoleum", "a1-mausoleum", 1,
+              (), 7, 7, step=8,
+              maze=("act1/crypt", "crypt", 7, 7, 0xA1A0501E),
+              maze_exits=("warpprev",)),
+    WorldSpec("Forgotten Tower", "a1-forgotten-tower", 1,
+              ds1("act1/outdoors", "tower2"), 1, 1),
+    WorldSpec("Tower Cellar Level 1", "a1-tower-cellar-level-1", 1,
+              (), 7, 7, step=8,
+              maze=("act1/crypt", "crypt", 7, 7, 0xA1CE1101),
+              maze_exits=("warpprev", "warpnext")),
+    WorldSpec("Tower Cellar Level 2", "a1-tower-cellar-level-2", 1,
+              (), 7, 7, step=8,
+              maze=("act1/crypt", "crypt", 7, 7, 0xA1CE1102),
+              maze_exits=("warpprev", "warpnext")),
+    WorldSpec("Tower Cellar Level 3", "a1-tower-cellar-level-3", 1,
+              (), 7, 7, step=8,
+              maze=("act1/crypt", "crypt", 7, 7, 0xA1CE1103),
+              maze_exits=("warpprev", "warpnext")),
+    WorldSpec("Tower Cellar Level 4", "a1-tower-cellar-level-4", 1,
+              (), 7, 7, step=8,
+              maze=("act1/crypt", "crypt", 7, 7, 0xA1CE1104),
+              maze_exits=("warpprev", "warpnext")),
+    WorldSpec("Tower Cellar Level 5", "a1-tower-cellar-level-5", 1,
+              ds1("act1/crypt", "cryptcountess1"), 1, 1),
+    WorldSpec("Catacombs Level 2", "a1-catacombs-level-2", 1,
+              (), 5, 5, step=12,
+              maze=("act1/catacomb", "cat", 5, 5, 0xA1CA7A42),
+              maze_exits=("up", "down")),
+    WorldSpec("Catacombs Level 3", "a1-catacombs-level-3", 1,
+              (), 5, 5, step=12,
+              maze=("act1/catacomb", "cat", 5, 5, 0xA1CA7A43),
+              maze_exits=("up", "down")),
+    WorldSpec("Catacombs Level 4", "a1-catacombs-level-4", 1,
+              ds1("act1/catacomb", "andy3"), 1, 1),
+    WorldSpec("Tristram", "a1-tristram", 1,
+              ds1("act1/tristram", "tri_town4"), 1, 1),
+    # Moo Moo Farm uses the Act I outdoor wilderness set; the cows are the
+    # area's monsters, while the game's map itself is seeded open ground.
+    WorldSpec("Secret Cow Level", "a1-secret-cow-level", 1,
+              seeded_field_grid(ds1("act1/outdoors", "bord1", "bord2c", "bord3", "bord4",
+                  "bord1b", "bord1o", "bord2o", "bord3o", "bord4o", "bord2oe", "bord3oe",
+                  "corral1", "corral2", "cott1", "cott2", "cott3", "cott4", "cott5", "cott6"),
+                  10, 10, 0xA1C0A5E5), 10, 10, step=8),
 )
 
 # Act II: the desert and city chunks are 9-cell squares, so their areas are 5x5;
@@ -605,7 +781,29 @@ CAVE_DIRECTIONS = {"n": "N", "s": "S", "e": "E", "w": "W"}
 #: Presets that carry a stairs, a cave mouth or a monster slot instead of a plain
 #: room: they are named after the nearest side too, so a side parser would file
 #: them as corridors and break a grid on them.
-CAVE_SPECIAL = ("ahead", "back", "down", "up", "dreh", "test", "theme")
+CAVE_SPECIAL = (
+    "ahead", "back", "down", "up", "dreh", "test", "theme", "warp", "prev",
+    "next", "cath", "forge", "way", "exit", "portal", "bonebreak", "consol",
+    "rakanishu", "crow", "spec", "countess",
+)
+
+
+def cave_openings(stem: str, prefix: str) -> frozenset[str]:
+    """Read the directional room mask before a preset's special-room suffix."""
+    tail = stem[len(prefix):].lower()
+    markers = ("warpprev", "warpnext", "warpcath", "bonebreak", "rakanishu",
+               "countess", "portal", "consol", "forge", "theme", "ahead",
+               "back", "down", "next", "prev", "cath", "crow", "spec",
+               "exit", "test", "dreh", "way", "warp", "up")
+    cuts = [tail.find(marker) for marker in markers if marker in tail]
+    if cuts:
+        tail = tail[:min(cuts)]
+    sides = set()
+    for char in tail:
+        if char not in CAVE_DIRECTIONS:
+            break
+        sides.add(CAVE_DIRECTIONS[char])
+    return frozenset(sides)
 
 
 def scatter(names: tuple[str, ...], columns: int, rows: int, seed: int) -> tuple[str, ...]:
@@ -635,7 +833,8 @@ def scatter(names: tuple[str, ...], columns: int, rows: int, seed: int) -> tuple
 
 
 def cave_chunks(source: Path, folder: str, prefix: str, columns: int, rows: int,
-                seed: int) -> tuple[str, ...]:
+                seed: int, exit_tags: tuple[str, ...] = (),
+                return_terminals: bool = False):
     """Lay out a cave or keep whose rooms all join.
 
     The extracted cave and Worldstone presets are named after the sides they
@@ -649,13 +848,9 @@ def cave_chunks(source: Path, folder: str, prefix: str, columns: int, rows: int,
         stem = path.stem
         if not stem.startswith(prefix) or any(word in stem for word in CAVE_SPECIAL):
             continue
-        sides = set()
-        for char in stem[len(prefix):]:
-            if char not in CAVE_DIRECTIONS:
-                break
-            sides.add(CAVE_DIRECTIONS[char])
+        sides = cave_openings(stem, prefix)
         if sides:
-            table.setdefault(frozenset(sides), []).append(stem)
+            table.setdefault(sides, []).append(stem)
     rng = random.Random(seed)
     opposite = {"N": "S", "S": "N", "E": "W", "W": "E"}
     steps = {"N": (0, -1), "S": (0, 1), "E": (1, 0), "W": (-1, 0)}
@@ -679,9 +874,35 @@ def cave_chunks(source: Path, folder: str, prefix: str, columns: int, rows: int,
         sides[neighbour].add(opposite[side])
         seen.add(neighbour)
         stack.append(neighbour)
+    terminals: dict[tuple[int, int], str] = {}
+    terminal_locations: dict[str, tuple[int, int]] = {}
+    rng.shuffle(cells)
+    for tag in exit_tags:
+        options_by_cell = []
+        for cell in cells:
+            if cell in terminals:
+                continue
+            openings = frozenset(sides[cell])
+            choices = [path for path in sorted((source / "global" / "tiles" / folder).glob("*.ds1"))
+                       if path.stem.startswith(prefix)
+                       and tag in path.stem.lower()
+                       and cave_openings(path.stem, prefix) == openings]
+            if choices:
+                distance = min((abs(cell[0] - chosen[0]) + abs(cell[1] - chosen[1])
+                                for chosen in terminals), default=0)
+                options_by_cell.append((distance, rng.random(), cell, choices))
+        if not options_by_cell:
+            raise SystemExit(f"{folder} has no {tag} transition room for {prefix} openings")
+        _, _, cell, choices = max(options_by_cell, key=lambda option: (option[0], option[1]))
+        terminals[cell] = rng.choice(choices).relative_to(source).as_posix()
+        terminal_locations[tag] = cell
     chunks: list[str] = []
     for row in range(rows):
         for column in range(columns):
+            terminal = terminals.get((column, row))
+            if terminal:
+                chunks.append(terminal)
+                continue
             want = frozenset(sides[(column, row)])
             choices = table.get(want)
             if not choices:
@@ -689,6 +910,8 @@ def cave_chunks(source: Path, folder: str, prefix: str, columns: int, rows: int,
             chunks.append(
                 f"global/tiles/{folder}/{rng.choice(choices)}.ds1"
             )
+    if return_terminals:
+        return tuple(chunks), terminal_locations
     return tuple(chunks)
 
 
@@ -820,13 +1043,22 @@ def assemble(spec: WorldSpec, source: Path,
     dropped into a wilderness room.  Nothing is random: the same chunk list
     always produces the same world.
     """
-    if len(spec.chunks) != spec.columns * spec.rows:
-        raise SystemExit(f"{spec.area} lists {len(spec.chunks)} chunks for a "
-                         f"{spec.columns}x{spec.rows} grid")
+    columns, rows = spec.columns, spec.rows
+    chunks = spec.chunks
+    terminal_locations: dict[str, tuple[int, int]] = {}
+    if spec.maze:
+        folder, prefix, columns, rows, seed = spec.maze
+        chunks, terminal_locations = cave_chunks(
+            source, folder, prefix, columns, rows, seed, spec.maze_exits, True)
+    if len(chunks) != columns * rows:
+        raise SystemExit(f"{spec.area} lists {len(chunks)} chunks for a "
+                         f"{columns}x{rows} grid")
     catalogue: dict[tuple[int, int, int], tristram.Tile] = {}
     grid: list[tuple[tristram.Scene, int, int, bool]] = []
+    objects: list[tristram.SceneObject] = []
+    maze_way_cells: dict[str, tuple[float, float]] = {}
     chunk_width = chunk_height = None
-    for index, relative in enumerate(spec.chunks):
+    for index, relative in enumerate(chunks):
         scene = load_chunk_tiles(source, relative, catalogue, origins)
         if chunk_width is None:
             chunk_width, chunk_height = scene.width, scene.height
@@ -834,10 +1066,41 @@ def assemble(spec: WorldSpec, source: Path,
             raise SystemExit(
                 f"{relative} is {scene.width}x{scene.height}; every chunk in {spec.area} "
                 f"must be {chunk_width}x{chunk_height}")
-        step_x = spec.step or scene.width
-        step_y = spec.step or scene.height
-        grid.append((scene, (index % spec.columns) * step_x,
-                     (index // spec.columns) * step_y, False))
+        if isinstance(spec.step, tuple):
+            step_x, step_y = spec.step
+        else:
+            step_x = step_y = spec.step or 0
+        step_x = step_x or scene.width
+        step_y = step_y or scene.height
+        offset_x = (index % columns) * step_x
+        offset_y = (index // columns) * step_y
+        grid.append((scene, offset_x, offset_y, False))
+        # DS1 object coordinates are measured in fifths of a tile. Move the
+        # original prop with its preset so doors, stairs, trees and landmarks
+        # keep the position the map author gave them in the assembled level.
+        objects.extend(tristram.SceneObject(obj.kind, obj.object_id,
+                                             obj.x + offset_x * 5,
+                                             obj.y + offset_y * 5, obj.flags)
+                       for obj in scene.objects)
+
+    for tag, (column, row) in terminal_locations.items():
+        room, offset_x, offset_y, _ = grid[row * columns + column]
+        maze_way_cells[tag] = (offset_x + room.width / 2,
+                               offset_y + room.height / 2)
+
+    campaign_way_points = [
+        {"x": x, "y": y} for x, y in maze_way_cells.values()
+    ]
+    for area, column, row, local_x, local_y in spec.ways:
+        if not (0 <= column < columns and 0 <= row < rows):
+            raise SystemExit(f"{area} transition is outside the {columns}x{rows} field")
+        chunk_x = column * step_x
+        chunk_y = row * step_y
+        campaign_way_points.append({
+            "x": chunk_x + local_x,
+            "y": chunk_y + local_y,
+            "area": area,
+        })
 
     # A preset that runs on past the map's edge (the town's east transition
     # strip, which carries its stream and bridge to the far bank) widens the
@@ -879,9 +1142,12 @@ def assemble(spec: WorldSpec, source: Path,
                 for column in range(scene.width):
                     source_index = row * scene.width + column
                     cell = layer.cells[source_index]
-                    # A set piece only paints where it has content, so the
-                    # wilderness under its empty cells keeps its own ground.
-                    if overlay and not cell:
+                    # Presets on the native 8/10/12-cell step share their
+                    # boundary row and column. A blank cell at that shared rim
+                    # means "this piece has no art here", not "erase the
+                    # neighbouring piece's floor/wall"; only occupied DS1
+                    # cells are authoritative when chunks overlap.
+                    if not cell:
                         continue
                     target = (offset_y + row) * width + offset_x + column
                     cells_out[target] = cell
@@ -900,7 +1166,9 @@ def assemble(spec: WorldSpec, source: Path,
     layers.append(tristram.Layer("shadow", tuple(shadow_cells), None))
 
     void_cells = fill_ground_holes(layers, width, height, spec.pave_outside)
-    scene = tristram.Scene(width, height, layers, [], max(0, spec.act - 1))
+    scene = tristram.Scene(width, height, layers, [], max(0, spec.act - 1),
+                           tuple(objects))
+    scene.campaign_ways = campaign_way_points
     return scene, catalogue, void_cells
 
 
@@ -1264,6 +1532,7 @@ def is_water_art(tile: tristram.Tile, palette: list[tuple[int, int, int, int]]) 
 def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tristram.Tile],
                  palette: list[tuple[int, int, int, int]],
                  spawn_cell: tuple[int, int],
+                 source: Path,
                  drop_water_art: bool = False) -> tuple[Image.Image, dict]:
     """Pack every upper-wall tile once and list the cells that use it.
 
@@ -1341,7 +1610,12 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
         sprites[key] = sprite
         boxes[key] = bbox
 
-    atlas_width = 1024
+    # DS1 objects use the same extracted DCC props as the game. Pack them next
+    # to the tile strips so the client can depth-sort the original scenery with
+    # walls instead of drawing generic replacement props at runtime.
+    object_palette = tristram.load_object_palette(source, palette)
+    object_sprites = tristram.build_object_sprites(scene, source, object_palette)
+    atlas_width = max(1024, max((sprite.image.width for sprite in object_sprites), default=0))
     positions: dict[tuple[int, int, int], tuple[int, int]] = {}
     cursor_x = cursor_y = row_height = 0
     for key, sprite in sorted(sprites.items(), key=lambda item: (-item[1].height, -item[1].width, item[0])):
@@ -1352,10 +1626,22 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
         positions[key] = (cursor_x, cursor_y)
         cursor_x += sprite.width
         row_height = max(row_height, sprite.height)
-    if sprites:
+    object_positions: list[tuple[int, int]] = []
+    for sprite in object_sprites:
+        if cursor_x + sprite.image.width > atlas_width:
+            cursor_x = 0
+            cursor_y += row_height
+            row_height = 0
+        object_positions.append((cursor_x, cursor_y))
+        cursor_x += sprite.image.width
+        row_height = max(row_height, sprite.image.height)
+
+    if sprites or object_sprites:
         atlas = Image.new("RGBA", (atlas_width, cursor_y + row_height), (0, 0, 0, 0))
         for key, sprite in sprites.items():
             atlas.alpha_composite(sprite, positions[key])
+        for sprite, position in zip(object_sprites, object_positions):
+            atlas.alpha_composite(sprite.image, position)
     else:
         # A preset whose walls are all lower walls (the Arcane Sanctuary) has no
         # depth-sorted strips; keep a 1x1 atlas so the client can still load it.
@@ -1395,6 +1681,18 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                 instance["core"] = 1
         instances.append(instance)
 
+    for index, (sprite, (atlas_x, atlas_y)) in enumerate(zip(object_sprites, object_positions)):
+        instances.append({
+            "x": sprite.x - left,
+            "y": sprite.y - top,
+            "w": sprite.image.width,
+            "h": sprite.image.height,
+            "sx": atlas_x,
+            "sy": atlas_y,
+            "depth": origin_y - top + (sprite.row + sprite.column) * TILE_HEIGHT / 2 + TILE_HEIGHT,
+            "order": len(placements_by_cell) + index,
+        })
+
     half_step_x = TILE_WIDTH // 2
     half_step_y = TILE_HEIGHT // 2
     walkable = walkable_diamond(scene)
@@ -1415,6 +1713,14 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
         "walkable": walkable,
         "spawn": spawn,
         "instances": instances,
+        "ways": [
+            {
+                "x": origin_x + (way["x"] - way["y"]) * TILE_WIDTH / 2 - left + TILE_WIDTH / 2,
+                "y": origin_y + (way["x"] + way["y"]) * TILE_HEIGHT / 2 - top + TILE_HEIGHT / 2,
+                **({"area": way["area"]} if "area" in way else {}),
+            }
+            for way in getattr(scene, "campaign_ways", [])
+        ],
     }
     return atlas, layout
 
@@ -1905,7 +2211,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     ground.save(ASSET_ROOT / f"{spec.slug}-ground.png", optimize=True)
     # Walls first: a footprint area's mask is stamped out of the very atlas and
     # placements the client draws, so it cannot drift from the picture.
-    walls, layout = export_walls(scene, catalogue, palette, (0, 0),
+    walls, layout = export_walls(scene, catalogue, palette, (0, 0), source,
                                  bool(spec.stream) and not spec.keep_water_walls)
     if spec.wall_footprint:
         art = wall_footprint_collision(scene, catalogue, palette)
@@ -1974,6 +2280,29 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     }
 
 
+def existing_world_entry(spec: WorldSpec) -> dict:
+    """Read manifest dimensions from an already-rendered world's layout."""
+    layout_path = ASSET_ROOT / f"{spec.slug}-walls.json"
+    layout = json.loads(layout_path.read_text(encoding="utf-8"))
+    walkable = layout["walkable"]
+    columns = round(walkable["halfWidth"] / (TILE_WIDTH // 2) + 0.5)
+    rows = round((walkable["y"] - TOP_MARGIN) / (TILE_HEIGHT // 2))
+    return {
+        "area": spec.area,
+        "slug": spec.slug,
+        "columns": columns,
+        "rows": rows,
+        "ground": f"assets/d2survivors/maps/worlds/{spec.slug}-ground.png",
+        "walls": f"assets/d2survivors/maps/worlds/{spec.slug}-walls.png",
+        "layout": f"assets/d2survivors/maps/worlds/{spec.slug}-walls.json",
+        "collision": f"assets/d2survivors/maps/worlds/{spec.slug}-walls-collision.png",
+        "imageWidth": layout["imageWidth"],
+        "imageHeight": layout["imageHeight"],
+        "tileWidth": TILE_WIDTH,
+        "tileHeight": TILE_HEIGHT,
+    }
+
+
 def write_manifest(entries: list[dict]) -> None:
     lines = [
         "// Generated by tools/build_d2_worlds.py -- do not edit by hand.",
@@ -2009,12 +2338,31 @@ def write_manifest(entries: list[dict]) -> None:
     print(f"manifest {GENERATED_TS} ({len(entries)} worlds)")
 
 
+def read_manifest() -> list[dict]:
+    """Read the generated TS rows so a filtered act build can update itself."""
+    if not GENERATED_TS.is_file():
+        return []
+    source = GENERATED_TS.read_text(encoding="utf-8")
+    entries: list[dict] = []
+    block_pattern = re.compile(r'^  ("(?:\\.|[^"\\])*"): \{\n(.*?)^  \},', re.M | re.S)
+    for block in block_pattern.finditer(source):
+        entry = {"area": json.loads(block.group(1))}
+        for line in block.group(2).splitlines():
+            field = re.match(r"    (\w+): (.*),$", line)
+            if field:
+                entry[field.group(1)] = json.loads(field.group(2))
+        entries.append(entry)
+    return entries
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
     parser.add_argument("--act", type=int, default=None,
                         help="Only build one act's worlds (default: all configured).")
     parser.add_argument("--area", default=None, help="Only build one area by name.")
+    parser.add_argument("--skip-existing", action="store_true",
+                        help="Reuse complete rendered worlds and only build missing outputs.")
     parser.add_argument("--preview", type=Path, default=None,
                         help="Write the uncropped render for inspection.")
     args = parser.parse_args(argv)
@@ -2029,14 +2377,29 @@ def main(argv: list[str]) -> int:
     if not specs:
         raise SystemExit("No worlds selected")
 
-    entries = [write_world(spec, args.source, args.preview) for spec in specs]
+    entries = []
+    for spec in specs:
+        outputs = [ASSET_ROOT / f"{spec.slug}-{suffix}" for suffix in (
+            "ground.png", "walls.png", "walls.json", "walls-collision.png")]
+        if args.skip_existing and all(path.is_file() for path in outputs):
+            entries.append(existing_world_entry(spec))
+        else:
+            entries.append(write_world(spec, args.source, args.preview))
     everything = [spec for act, act_specs in sorted(WORLDS.items()) for spec in act_specs]
     if len(specs) == len(everything):
         write_manifest(entries)
     else:
-        # A filtered run only knows the areas it built, so rewriting the manifest
-        # from it would delete every other world from the generated table.
-        print("manifest unchanged (filtered run; build every area to rewrite it)")
+        # Preserve worlds in the other acts while replacing every generated
+        # area from this filtered build, including newly added map entries.
+        replacements = {entry["area"]: entry for entry in entries}
+        obsolete = {"Jail", "Catacombs"} if args.act == 1 else set()
+        merged = []
+        for entry in read_manifest():
+            if entry["area"] in obsolete:
+                continue
+            merged.append(replacements.pop(entry["area"], entry))
+        merged.extend(replacements.values())
+        write_manifest(merged)
     return 0
 
 
