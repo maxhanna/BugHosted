@@ -283,9 +283,13 @@ describe("Act I can be walked, area to area", () => {
 
   it("uses the Rogue Encampment's baked waypoint instead of painting a duplicate", () => {
     component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
+    component.runActive = true;
     const coop = component as any;
+    spyOn(coop, "drawGroundShadow");
     const drawImage = jasmine.createSpy("drawImage");
-    const waypointImage = spyOn(coop, "waypointImage");
+    const waypointImage = spyOn(coop, "waypointImage").and.callFake(
+      (src: string) => ({ src, complete: true, naturalWidth: 640, naturalHeight: 400 }) as any,
+    );
     const context = {
       save: () => undefined,
       restore: () => undefined,
@@ -293,11 +297,15 @@ describe("Act I can be walked, area to area", () => {
       imageSmoothingEnabled: false,
     } as any;
 
+    // The town paints its own pad under the stone, so no second pad is laid.
     coop.drawWaypointBase(context, { x: 100, y: 80 });
-    coop.drawWaypoint(context, { x: 100, y: 80 });
-
     expect(waypointImage).not.toHaveBeenCalled();
     expect(drawImage).not.toHaveBeenCalled();
+
+    // Its blue flames still stand on that painted pad, always lit.
+    coop.drawWaypoint(context, { x: 100, y: 80 });
+    expect(waypointImage.calls.mostRecent().args[0]).toContain("-lit.png");
+    expect(drawImage).toHaveBeenCalledTimes(1);
   });
 
   it("walks each area's own seam, both ways, on its real map", async () => {

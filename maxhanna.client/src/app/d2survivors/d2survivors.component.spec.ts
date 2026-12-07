@@ -24,6 +24,7 @@ import {
 } from "./d2-campaign-traversal";
 import { D2_TOWN_WAYPOINTS } from "./d2-town-waypoints.generated";
 import { D2_WAYPOINT_BASES } from "./d2-waypoint-bases.generated";
+import { D2_WAYPOINT_ART } from "./d2-waypoint-art.generated";
 import { getD2BaseItemFootprint } from "./d2-item-footprints";
 import { D2_HELMET_VISUALS, getHelmetVisualForItem } from "./d2-helmet-visuals.generated";
 import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
@@ -4537,13 +4538,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(box.top + box.height / 2).toBeCloseTo(80, 5);
   });
 
-  it("leaves a town's baked waypoint alone and draws a pad in the field", () => {
+  it("lights a town's baked waypoint, and draws a pad of its own in the field", () => {
     component.currentAct = 1;
     component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
     component.runActive = true;
+    component.discoveredWaypoints = [];
     const coop = component as any;
     spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
     spyOn(coop, "waypointBaseStoneSize").and.returnValue({ width: 190, height: 92 });
+    spyOn(coop, "drawGroundShadow");
     const loaded = spyOn(coop, "waypointImage").and.callFake(
       (src: string) => ({ src, complete: true, naturalWidth: 640, naturalHeight: 400 }) as any,
     );
@@ -4556,15 +4559,27 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any;
     const base = D2_WAYPOINT_BASES[1];
 
+    // The town paints its own pad under the stone: the run lays no cut over it.
     coop.drawWaypointBase(ctx, { x: 100, y: 80 });
-    coop.drawWaypoint(ctx, { x: 100, y: 80 });
     expect(loaded).not.toHaveBeenCalled();
     expect(drawImage).not.toHaveBeenCalled();
+    // Its blue flames still burn on that pad, lit although the town is not in
+    // the hero's discovered list: a town's waypoint always looks discovered.
+    coop.drawWaypoint(ctx, { x: 100, y: 80 });
+    expect(loaded.calls.mostRecent().args[0]).toBe(D2_WAYPOINT_ART["a1-wn"].src);
+    expect(drawImage).toHaveBeenCalledTimes(1);
 
     component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    loaded.calls.reset();
+    drawImage.calls.reset();
     coop.drawWaypointBase(ctx, { x: 100, y: 80 });
     expect(loaded.calls.mostRecent().args[0]).toBe(base.src);
-    expect(drawImage).toHaveBeenCalled();
+    expect(drawImage).toHaveBeenCalledTimes(1);
+    // In the field an undiscovered stone is not lit, so no flames are painted.
+    drawImage.calls.reset();
+    coop.drawWaypoint(ctx, { x: 100, y: 80 });
+    expect(loaded.calls.mostRecent().args[0]).toBe(D2_WAYPOINT_ART["a1-wn"].unlitSrc);
+    expect(drawImage).toHaveBeenCalledTimes(1);
   });
 
   it("puts each act's healer in that act's town and nowhere else", () => {

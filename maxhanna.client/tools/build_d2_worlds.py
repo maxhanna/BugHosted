@@ -366,7 +366,7 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   "bord1c", "bord4o", "circle", "bord2oe", "bord4c",
                   "bord2", "bord3o", "bord4oe", "bord1oe", "bord2c",
                   "bord4", "bord2oe", "bord3o", "bord1o", "bord3b"),
-                                10, 10, 0xA1C01D01), 10, 10, step=8),
+                                10, 10, 0xA1C01D01, {"circle": (5, 5)}), 10, 10, step=8),
     # Stony Field is rock and ruin around the Cairn Stones, which stand in the
     # middle of the grid the way the cairn field sits in the real area.
     WorldSpec("Stony Field", "a1-stony-field", 1,

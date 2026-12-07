@@ -7098,11 +7098,14 @@ private playWaypointIgniteSound(): void {
     this.waypointIgniteRemaining = Math.max(0, this.waypointIgniteRemaining - seconds);
   }
 private drawWaypoint(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
-    if (this.townWaypoint()) return;
     const art = this.currentWaypointArt();
     const box = this.waypointSpriteBox(point, art);
     if (!art || !box) return;
-    const lit = this.waypointDiscovered();
+    // A town paints the pad its waypoint stands on, so the run lays none of its
+    // own there — but the flames still stand on that painted pad, and a town's
+    // waypoint is always one the hero has found: it burns from the moment he
+    // arrives, whether its stone is in his discovered list yet or not.
+    const lit = this.townWaypoint() !== null || this.waypointDiscovered();
     const image = this.waypointImage(lit ? art.src : art.unlitSrc);
     if (!image.complete || !image.naturalWidth) return;
     const igniting = this.waypointIgniteRemaining > 0 && this.waypointIgniteArea === this.currentArea.name;
@@ -9384,6 +9387,82 @@ private minimapRevealedCell(
     if (!entry) return;
     // A map only has an exit to paint where a road walks out of it.
     if (!this.campaignWalkSeamForward() && !this.campaignWalkSeamBack()) return;
+    const forward = this.campaignWalkSeamForward();
+    const forwardEntry = forward ? D2_WORLDS_BY_AREA[forward.to] : undefined;
+    const forwardPair = forwardEntry ? this.campaignSeamPairKey(entry.slug, forwardEntry.slug) : null;
+    const ramp = forwardPair
+      ? (this.campaignSeamCorridors.get(entry.slug) ?? []).find((run) => run.pair === forwardPair && run.seam)
+      : undefined;
+    if (ramp?.seam) {
+      // The ramp is the way out, so make the walkable clearing visible as a
+      // short, legible route between its own walls on the chart.
+      const seam = ramp.seam;
+      const heroWorld = this.playerWorldPosition();
+      const hero = this.campaignWorldPointToImage(heroWorld.x, heroWorld.y);
+      const knowsRamp = this.minimapRevealedCell(key, seam.x, seam.y, mask)
+        || !!hero && this.campaignImageInSeamCorridor(entry.slug, hero.x, hero.y);
+      if (knowsRamp) {
+        const { corridor } = ramp;
+        const spanX = corridor.bx - corridor.ax;
+        const spanY = corridor.by - corridor.ay;
+        const length = Math.hypot(spanX, spanY) || 1;
+        const normalX = -spanY / length * corridor.halfWidth * 0.72;
+        const normalY = spanX / length * corridor.halfWidth * 0.72;
+        const start = toOverlay({ x: corridor.ax, y: corridor.ay });
+        const end = toOverlay({ x: corridor.bx, y: corridor.by });
+        const drawRail = (side: -1 | 1): void => {
+          const railStart = toOverlay({
+            x: corridor.ax + normalX * side,
+            y: corridor.ay + normalY * side,
+          });
+          const railEnd = toOverlay({
+            x: corridor.bx + normalX * side,
+            y: corridor.by + normalY * side,
+          });
+          ctx.beginPath();
+          ctx.moveTo(railStart.x, railStart.y);
+          ctx.lineTo(railEnd.x, railEnd.y);
+          ctx.stroke();
+        };
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "rgba(18, 14, 8, 0.92)";
+        ctx.lineWidth = Math.max(4, density * 7);
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(242, 198, 99, 0.96)";
+        ctx.lineWidth = Math.max(1.4, density * 2);
+        drawRail(-1);
+        drawRail(1);
+        ctx.strokeStyle = "rgba(255, 225, 150, 0.96)";
+        ctx.lineWidth = Math.max(2, density * 3.2);
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.stroke();
+        const direction = ramp.corridor.insideAt === "end" ? -1 : 1;
+        const unitX = spanX / length * direction;
+        const unitY = spanY / length * direction;
+        const tip = toOverlay(seam);
+        const arrow = Math.max(3, density * 4.5);
+        const alongX = unitX * arrow;
+        const alongY = unitY * arrow;
+        const perpX = -unitY * arrow * 0.8;
+        const perpY = unitX * arrow * 0.8;
+        ctx.fillStyle = "#fff0bd";
+        ctx.beginPath();
+        ctx.moveTo(tip.x + alongX, tip.y + alongY);
+        ctx.lineTo(tip.x - alongX + perpX, tip.y - alongY + perpY);
+        ctx.lineTo(tip.x - alongX - perpX, tip.y - alongY - perpY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+    }
     // The rim walk already maps the floor; asking it here fills the door point.
     this.campaignAreaDoorShare();
     const door = this.campaignDoorPoints.get(entry.slug);
@@ -9619,6 +9698,10 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     // waits on the rim for it and the step becomes shared ground: a walk never
     // falls back to the old load, because a load drops him in at another point.
     if (!targetPlaced && targetEntry) {
+      if (crossedPair) {
+        this.warmCampaignSeam(walk.to);
+        return false;
+      }
       if (!this.campaignWorldFailures.has(targetEntry.slug)
         && this.campaignPrebakeSlugs.has(targetEntry.slug)) {
         this.warmCampaignSeam(walk.to);
@@ -30406,6 +30489,25 @@ private settlePlayerOutOfScenery(): void {
     const crossedPair = !airborne
       ? this.campaignSeamCrossedByWorldStep(fromWorld, { x: fromWorld.x + dx, y: fromWorld.y + dy })
       : null;
+    if (crossedPair) {
+      const here = this.currentWorldEntry();
+      const link = here
+        ? [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()].find((candidate) => {
+          const far = candidate ? D2_WORLDS_BY_AREA[candidate.to] : undefined;
+          return !!far && this.campaignSeamPairKey(here.slug, far.slug) === crossedPair;
+        })
+        : undefined;
+      const far = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+      if (link && far && !this.campaignWorldOffsets.has(far.slug)) {
+        // A real crossing is a shared-field step. Hold at the bank until the
+        // far map is laid in place; the loading fallback recentred the hero.
+        this.placeCampaignSeams(false);
+        if (!this.campaignWorldOffsets.has(far.slug)) {
+          this.warmCampaignSeam(link.to);
+          return;
+        }
+      }
+    }
     const chunkWidth = this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE;
     const chunkHeight = this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE;
     if (this.campaignWorldWalkable()) {
