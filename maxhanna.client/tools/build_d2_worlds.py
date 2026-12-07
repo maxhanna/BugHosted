@@ -62,6 +62,9 @@ BODY_CLEARANCE = 12
 BODY_PROBES = ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1),
                (0.707, 0.707), (-0.707, 0.707), (0.707, -0.707), (-0.707, -0.707))
 BODY_STEPS = ((1, 0), (-1, 0), (0, 1), (0, -1))
+WALK_ROUTE_WIDTH = 240
+WALK_ROUTE_CLEARING_RADIUS = 360
+WALK_ROUTE_WAYPOINT_OFFSET = 400
 
 # Diablo II marks the space outside a preset's rooms with its "blank" tile: main
 # index 30 of the shared outdoor blank.dt1, a flat black diamond.  Every catacomb
@@ -260,6 +263,10 @@ class WorldSpec:
     #: These keep a clickable transition on the visible cave mouth/tower door,
     #: rather than on an unrelated map edge.
     ways: tuple[tuple[str, int, int, float, float], ...] = ()
+    #: An outdoor route through the map, as normalized entry and exit points.
+    #: The builder clears its wall strips and collision around this route and
+    #: the area's centre, so a waypoint and both ramps share walkable ground.
+    walk_route: tuple[tuple[float, float], tuple[float, float]] | None = None
 
 
 def ds1(folder: str, *names: str) -> tuple[str, ...]:
@@ -367,7 +374,8 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   "bord1c", "bord4o", "circle", "bord2oe", "bord4c",
                   "bord2", "bord3o", "bord4oe", "bord1oe", "bord2c",
                   "bord4", "bord2oe", "bord3o", "bord1o", "bord3b"),
-                                10, 10, 0xA1C01D01, {"circle": (5, 5)}), 10, 10, step=8),
+                                10, 10, 0xA1C01D01, {"circle": (5, 5)}), 10, 10, step=8,
+              walk_route=((0.343, 0.402), (0.317, 0.244))),
     # Stony Field is rock and ruin around the Cairn Stones, which stand in the
     # middle of the grid the way the cairn field sits in the real area.
     WorldSpec("Stony Field", "a1-stony-field", 1,
@@ -600,7 +608,12 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                   "edge4", "burm4", "edge3", "burm5", "edge7", "edge9",
                   "edge8", "burm1", "burm6", "burm4", "burm7", "edge7",
                   "edge3", "burm2", "burm5", "burm1", "burm6", "edge12",
-                  "edge6", "edge1", "burm4", "desert5", "burm3", "edge5"), 6, 6),
+                  "edge6", "edge1", "burm4", "desert5", "burm3", "edge5"), 6, 6,
+              # The Halls of the Dead's own stairway, stamped into open sand: the
+              # game's tomb entrance preset, its two urns standing either side of
+              # the mouth the hero walks down into the halls.
+              overlays=(("global/tiles/act2/outdoors/tombent1.ds1", 2, 4),),
+              ways=(("Halls of the Dead", 2, 4, 6.25, 5.0),)),
     # Far Oasis is the palm basin: the oasis chunks carry the scrub and pools,
     # and the basin preset itself is stamped into the middle where the water is.
     WorldSpec("Far Oasis", "a2-far-oasis", 2,
@@ -621,6 +634,17 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
               (), 3, 3, step=9,
               maze=("act2/maggot", "mag", 3, 3, 0xA2A6C0DE),
               maze_exits=("warpprev", "warpnext"),
+              wall_footprint=True),
+    # The Halls of the Dead are the tombs under the Dry Hills. They are built
+    # from the game's own junction rooms (17 cells square): a room's letter names
+    # the sides its corridor runs out on, and the rooms share their boundary
+    # cells, so every doorway meets the room beside it and the halls are one
+    # connected level instead of sealed boxes. The top row opens south and east
+    # or west, the bottom row north, and nothing opens onto the level's rim.
+    WorldSpec("Halls of the Dead", "a2-halls-of-the-dead", 2,
+              ds1("act2/tomb", "tombse", "tombsw",
+                  "tombnse", "tombnsw",
+                  "tombntheme", "tombn"), 2, 3,
               wall_footprint=True),
     # The Lost City is a city grid: ruined blocks and colonnades standing on
     # streets of sand, the way the real area's walled quarters are laid out.
@@ -2225,6 +2249,62 @@ def drawn_wall_collision(layout: dict, atlas: Image.Image) -> Image.Image:
     return mask
 
 
+def clear_authored_walk_route(
+    layout: dict,
+    route: tuple[tuple[float, float], tuple[float, float]] | None,
+) -> Image.Image | None:
+    """Clear a broad, visible route from an outdoor area's entry to its exit.
+
+    The route passes through the middle clearing, where the generated waypoint
+    is placed. Walls are removed as complete props when their art overlaps the
+    lane, so the hero never walks through a tree that is still drawn.
+    """
+    if route is None:
+        return None
+
+    width = layout["imageWidth"]
+    height = layout["imageHeight"]
+    floor = layout["walkable"]
+    waypoint = (round(floor["x"]), round(floor["y"] - WALK_ROUTE_WAYPOINT_OFFSET))
+    points = [
+        (round(route[0][0] * width), round(route[0][1] * height)),
+        waypoint,
+        (round(route[1][0] * width), round(route[1][1] * height)),
+    ]
+    lane = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(lane)
+    draw.line(points, fill=255, width=WALK_ROUTE_WIDTH, joint="curve")
+    centre_x, centre_y = waypoint
+    radius = WALK_ROUTE_CLEARING_RADIUS
+    draw.ellipse((centre_x - radius, centre_y - radius,
+                  centre_x + radius, centre_y + radius), fill=255)
+
+    inside = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(inside)
+    draw.polygon([
+        (floor["x"], floor["y"] - floor["halfHeight"]),
+        (floor["x"] + floor["halfWidth"], floor["y"]),
+        (floor["x"], floor["y"] + floor["halfHeight"]),
+        (floor["x"] - floor["halfWidth"], floor["y"]),
+    ], fill=255)
+    lane = ImageChops.multiply(lane, inside)
+
+    kept = []
+    removed = 0
+    for instance in layout["instances"]:
+        left = max(0, instance["x"])
+        top = max(0, instance["y"])
+        right = min(width, instance["x"] + instance["w"])
+        bottom = min(height, instance["y"] + instance["h"])
+        if right > left and bottom > top and lane.crop((left, top, right, bottom)).getbbox():
+            removed += 1
+        else:
+            kept.append(instance)
+    layout["instances"] = kept
+    print(f"  walk route: removed {removed} wall props")
+    return lane
+
+
 def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     palette = load_palette(source, spec.act)
     origins: dict[tuple[int, int, int], str] = {}
@@ -2258,6 +2338,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     # placements the client draws, so it cannot drift from the picture.
     walls, layout = export_walls(scene, catalogue, palette, (0, 0), source,
                                  bool(spec.stream) and not spec.keep_water_walls)
+    walk_route = clear_authored_walk_route(layout, spec.walk_route)
     if spec.wall_footprint:
         art = wall_footprint_collision(scene, catalogue, palette)
         collision = ImageChops.lighter(art, floor_void_mask(scene))
@@ -2288,6 +2369,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         # after the palette and gamma pass rather than guessing at it.
         sea = ground.convert("RGB").getpixel((2, 2))
         collision = ImageChops.lighter(collision, water_collision(ground, sea))
+    if walk_route is not None:
+        collision.paste(0, mask=walk_route)
     # The only invisible wall in the game: the gaps at the area's rim that would
     # lead into the next area.  They also go into the layout so the client can
     # draw a rock lip over them.
@@ -2303,7 +2386,11 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     (ASSET_ROOT / f"{spec.slug}-walls-collision.bin").write_bytes(collision_blob)
     # The mask is what the hero actually feels, so it decides where they start:
     # the open floor the mask leaves rather than a doorway gap.
-    layout["spawn"] = spawn_point(scene, spawn_anchor(scene, collision))
+    layout["spawn"] = (
+        {"x": layout["walkable"]["x"],
+         "y": layout["walkable"]["y"] - WALK_ROUTE_WAYPOINT_OFFSET}
+        if spec.walk_route else spawn_point(scene, spawn_anchor(scene, collision))
+    )
     layout["seals"] = seals
     walls.save(ASSET_ROOT / f"{spec.slug}-walls.png", optimize=True)
     with (ASSET_ROOT / f"{spec.slug}-walls.json").open("w", encoding="utf-8") as handle:

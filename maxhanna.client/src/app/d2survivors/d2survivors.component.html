@@ -657,7 +657,7 @@
             <div class="d2s-orb-gloss"></div>
           </div>
           <img class="d2s-orb-chrome" src="assets/d2survivors/ui/hud-left-orb.webp" alt="" aria-hidden="true" />
-          <div class="d2s-orb-text"><strong>Life</strong><span>{{ playerHp | number:'1.0-0' }} / {{ sheetMaxLife
+          <div class="d2s-orb-text"><span>{{ playerHp | number:'1.0-0' }} / {{ sheetMaxLife
               }}</span></div>
         </div>
         <div class="d2s-hud-center">
@@ -793,7 +793,7 @@
             <div class="d2s-orb-gloss"></div>
           </div>
           <img class="d2s-orb-chrome" src="assets/d2survivors/ui/hud-right-orb.webp" alt="" aria-hidden="true" />
-          <div class="d2s-orb-text"><strong>Mana</strong><span>{{ playerMana | number:'1.0-0' }} / {{ sheetMaxMana
+          <div class="d2s-orb-text"><span>{{ playerMana | number:'1.0-0' }} / {{ sheetMaxMana
               }}</span></div>
         </div>
       </div>
@@ -839,9 +839,7 @@
       </div>
       <div class="d2s-waypoint-panel" *ngIf="waypointPanelOpen" role="dialog" aria-modal="true"
         aria-labelledby="d2s-waypoint-title" (click)="closeWaypointPanel()">
-        <section class="d2s-waypoint-frame" (click)="$event.stopPropagation()">
-          <!-- The window, its title plate and the tab rail are the original
-               waypoint panel's own art; only the lettering and rows are drawn. -->
+        <section class="d2s-waypoint-frame" (click)="$event.stopPropagation()"> 
           <h2 id="d2s-waypoint-title" class="d2s-waypoint-title">Waypoint</h2>
           <button type="button" class="d2s-waypoint-close" aria-label="Close waypoint" title="Close"
             (click)="closeWaypointPanel()">&#10005;</button>

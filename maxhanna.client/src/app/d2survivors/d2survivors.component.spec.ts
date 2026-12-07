@@ -19407,10 +19407,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).campaignWorlds.size).toBe(1);
   });
 
-  it("draws transparent ground overlays without clipping a bridge-aligned plane", () => {
+  it("keeps transparent ground exports intact when clipping their floor", () => {
     const coop = component as any;
     const slug = "a1-blood-moor";
-    const image = { naturalWidth: 100, naturalHeight: 100 } as HTMLImageElement;
+    const image = new Image();
+    Object.defineProperties(image, {
+      naturalWidth: { configurable: true, value: 100 },
+      naturalHeight: { configurable: true, value: 100 },
+    });
     coop.campaignWorlds.set(slug, {
       layout: { walkable: { x: 50, y: 50, halfWidth: 50, halfHeight: 50 } },
     });
@@ -19423,13 +19427,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       scale: 1, width: 100, height: 100, left: 0, top: 0,
     });
     spyOn(coop, "traceCampaignWorldDiamond");
-    spyOn(coop, "campaignGroundSource").and.returnValue({
-      source: {} as CanvasImageSource, width: 100, height: 100,
-    });
-    spyOn(coop, "drawCampaignWorldGroundPatch");
-    const overlay = spyOn(coop, "campaignGroundOverlaySource").and.returnValue({
-      source: {} as CanvasImageSource, width: 100, height: 100,
-    });
+    const patch = spyOn(coop, "drawCampaignWorldGroundPatch");
+    const overlay = spyOn(coop, "campaignLegacyGroundOverlay");
     const ctx = {
       save: () => undefined,
       restore: () => undefined,
@@ -19440,10 +19439,46 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.drawCampaignWorldGround(ctx, image, 100, slug, true);
 
     expect(overlay).not.toHaveBeenCalled();
+    expect(patch.calls.mostRecent().args[1]).toBe(image);
 
     coop.drawCampaignWorldGround(ctx, image, 100, slug, true, true);
 
-    expect(overlay).toHaveBeenCalledTimes(1);
+    expect(overlay).not.toHaveBeenCalled();
+    expect(patch.calls.mostRecent().args[1]).toBe(image);
+  });
+
+  it("keys out opaque map borders when adjacent campaign maps are joined", () => {
+    const coop = component as any;
+    const slug = "a1-rogue-encampment";
+    const image = new Image();
+    Object.defineProperties(image, {
+      naturalWidth: { configurable: true, value: 100 },
+      naturalHeight: { configurable: true, value: 100 },
+    });
+    const terrain = document.createElement("canvas");
+    terrain.width = 100;
+    terrain.height = 100;
+    coop.campaignWorldOffsets.set(slug, { x: 0, y: 0 });
+    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 100, y: 0 });
+    coop.campaignWorlds.set(slug, {});
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 100, height: 100, left: 0, top: 0,
+    });
+    const keyed = spyOn(coop, "campaignLegacyGroundOverlay").and.returnValue({
+      source: terrain, width: 100, height: 100,
+    });
+    const patch = spyOn(coop, "drawCampaignWorldGroundPatch");
+    const ctx = {
+      save: () => undefined,
+      restore: () => undefined,
+      beginPath: () => undefined,
+      clip: () => undefined,
+    } as unknown as CanvasRenderingContext2D;
+
+    coop.drawCampaignWorldGround(ctx, image, 100, slug);
+
+    expect(keyed).toHaveBeenCalledWith(slug, image);
+    expect(patch.calls.mostRecent().args[1]).toBe(terrain);
   });
 
   it("seals each DS1 area at the edge of its exported map", () => {

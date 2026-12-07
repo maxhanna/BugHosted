@@ -646,6 +646,19 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
       speed: 58,
       blocksAreaExit: true,
     },
+    // Bloodwitch the Wild holds the halls the Dry Hills open onto, and the
+    // Horadric Cube she keeps is the whole reason the tombs are walked.
+    "Halls of the Dead": {
+      name: "Bloodwitch the Wild",
+      species: "vileMother",
+      time: 40,
+      announcement: "BLOODWITCH THE WILD GUARDS THE HORADRIC CUBE",
+      color: "#ffb9a4",
+      health: 210,
+      damage: 7,
+      radius: 30,
+      speed: 70,
+    },
     // Coldworm is the lair's own guardian: the sand maggot queen the desert's
     // tunnels belong to, and the hero who kills him carries the Staff of Kings
     // out for every other hero standing in the lair.
@@ -2223,6 +2236,8 @@ const STAFF_OF_KINGS_ART = "assets/d2survivors/items/staff-of-kings.png";
 /** Fangskin drops this: the viper's head that caps the Horadric staff. */
 const AMULET_OF_THE_VIPER_NAME = "Amulet of the Viper";
 const FANGSKIN_NAME = "Fangskin";
+/** The Halls of the Dead's guardian, who holds the Horadric Cube. */
+const BLOODWITCH_NAME = "Bloodwitch the Wild";
 /** D2R's own amulet sprite, already in the imported item art. */
 const AMULET_OF_THE_VIPER_ART = "assets/d2survivors/items/d2/invvip.png";
 /** D2R's quest log: the panel the book is drawn on and its two quest seals. */
@@ -3372,6 +3387,9 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     // out and the hills come after it; the sewers lie off the town's own road.
     { name: "Rocky Waste", level: 13, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Dry Hills", level: 14, floorTiles: A2_TILES, baseFloorVariant: 2 },
+    // The Dry Hills' stairway leads down into the tombs where the Horadric Cube
+    // waits, guarded by Bloodwitch the Wild.
+    { name: "Halls of the Dead", level: 15, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 4, dark: true },
     { name: "Sewers", level: 13, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
     { name: "Far Oasis", level: 14, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Maggot Lair", level: 14, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
@@ -7159,8 +7177,6 @@ travelToWaypoint(areaName: string): void {
 // is left behind leaves its clock, boss and garrison with it.
 private enterActWaypoint(act: number): void {
     this.currentAct = act;
-    // A waypoint trip into Act II's town finds the cube the way walking there does.
-    this.revealHoradricCubeInActTwo();
     this.actBossSpawned = false;
     this.actTransitionReady = false;
     this.actPortalOpen = false;
@@ -10247,7 +10263,8 @@ private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: strin
       ctx.clip();
     }
     const transparentExport = !!worldEntry?.groundTransparent;
-    const legacyOverlay = transparentBackground && !transparentExport
+    const joinedMapGround = transparentBackground || this.campaignWorldOffsets.size > 1;
+    const legacyOverlay = joinedMapGround && !transparentExport
       ? this.campaignLegacyGroundOverlay(slug, image)
       : null;
     const source = legacyOverlay?.source ?? image;
@@ -12719,7 +12736,6 @@ private async warmMenuTheme(): Promise<void> {
     this.chestAreaKey = "";
     this.spawnAcc = 0;
     this.lightActTownWaypoint();
-    this.revealHoradricCubeInActTwo();
     this.resetAreaGarrison();
     return true;
   }
@@ -17996,31 +18012,13 @@ private endHeldBasicOrder(): void {
   }
   /** A key, a quiver or an Identify scroll as it lies in the pack. */
   /**
-   * Diablo II hands the cube over in Act II's Halls of the Dead; a run here
-   * finds it on first reaching Lut Gholein, once for the whole account.
+   * Diablo II keeps the cube in Act II's Halls of the Dead, on Bloodwitch the
+   * Wild; her death hands it to every hero standing in the halls, one each.
    */
-  private revealHoradricCubeInActTwo(): void {
-    if (this.currentAct !== 2 || this.findHoradricCube()) return;
-    const cube = this.createHoradricCube();
-    const packIndex = this.findInventoryPlacement(cube);
-    if (packIndex >= 0) {
-      this.inventory[packIndex] = cube;
-      this.rebuildInventoryGrid();
-    } else {
-      const stashIndex = this.findStashPlacement(cube);
-      if (stashIndex >= 0) {
-        this.stash[stashIndex] = cube;
-        this.rebuildStashGrid();
-      } else {
-        this.spawnItemDrop(this.playerX, this.playerY, cube);
-      }
-    }
-    this.floatingTexts.push({
-      x: this.playerX, y: this.playerY - 48,
-      text: "THE HORADRIC CUBE", color: "#b8860b", life: 3.2,
-    });
-    this.inventoryStatus = "You found the Horadric Cube: twelve cells of its own, and it transmutes what is put inside.";
-    this.persistRunProgress(true);
+  private dropHoradricCube(enemy: Enemy): void {
+    this.dropQuestItemForParty(enemy, "THE HORADRIC CUBE", () => this.createHoradricCube(),
+      () => this.findHoradricCube() !== null,
+      "Bloodwitch falls, but you already carry the Horadric Cube.");
   }
   /** The Horadric Cube as it lies in the pack: a 2 by 2 key item with its own store. */
   private createHoradricCube(): D2InventoryItem {
@@ -35242,6 +35240,7 @@ private updateBaalEffigyLinks(): void {
       this.maybeDropPotion(enemy);
       if (enemy.miniBoss && enemy.customName === COLDWORM_NAME) this.dropStaffOfKings(enemy);
       if (enemy.miniBoss && enemy.customName === FANGSKIN_NAME) this.dropAmuletOfTheViper(enemy);
+      if (enemy.miniBoss && enemy.customName === BLOODWITCH_NAME) this.dropHoradricCube(enemy);
       if (enemy.kind === "champion") {
         if (this.coopIsHost || !this.coopZone) this.spawnItemDrop(enemy.x, enemy.y, this.randomItem());
       } else if (enemy.kind === "boss") {
@@ -45202,8 +45201,6 @@ private stopHeroVoice(): void {
     this.campaignDoorHints.clear();
     this.currentAreaIndex = 0;
     this.lightActTownWaypoint();
-    // Act II is where the Horadric Cube is found, on stepping into Lut Gholein.
-    this.revealHoradricCubeInActTwo();
     this.campaignBossKills = 0;
     this.switchCampaignWorld();
     this.speakHeroVoice(AREA_VOICE_EVENTS[this.currentArea.name]);

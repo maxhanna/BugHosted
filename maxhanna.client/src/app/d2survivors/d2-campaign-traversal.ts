@@ -104,6 +104,8 @@ export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
   "Harem|Lut Gholein": "The palace door back into town",
   "Rocky Waste|Dry Hills": "The hills road",
   "Dry Hills|Rocky Waste": "The hills road",
+  "Dry Hills|Halls of the Dead": "The stairs down into the Halls of the Dead",
+  "Halls of the Dead|Dry Hills": "The stairs back up to the Dry Hills",
   "Dry Hills|Far Oasis": "The road to the oasis",
   "Far Oasis|Dry Hills": "The road to the oasis",
   "Far Oasis|Lost City": "The path to the lost city",

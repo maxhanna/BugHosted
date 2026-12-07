@@ -44,8 +44,8 @@ describe("D2SurvivorsComponent characters and waypoints", () => {
     ]);
     openAct(2);
     expect(component.currentActDetails.areas.map((area) => area.name)).toEqual([
-      "Lut Gholein", "Rocky Waste", "Dry Hills", "Sewers", "Far Oasis", "Maggot Lair",
-      "Lost City", "Valley of Snakes", "Claw Viper Temple", "Harem", "Palace Cellar",
+      "Lut Gholein", "Rocky Waste", "Dry Hills", "Halls of the Dead", "Sewers", "Far Oasis",
+      "Maggot Lair", "Lost City", "Valley of Snakes", "Claw Viper Temple", "Harem", "Palace Cellar",
       "Arcane Sanctuary", "Canyon of the Magi", "Tal Rasha's Tomb",
     ]);
   });
