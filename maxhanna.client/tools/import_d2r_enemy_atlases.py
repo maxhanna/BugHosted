@@ -1226,36 +1226,42 @@ def build_duriel(source: Path) -> str:
 
 SAND_MAGGOT_COLUMNS = 18
 SAND_MAGGOT_CELL = 120
-SAND_MAGGOT_BLOCKS = (("wl", 8, 0), ("a1", 18, 8), ("a2", 10, 16), ("s1", 12, 24))
+SAND_MAGGOT_BLOCKS = (("wl", 8, 0), ("a1", 18, 8), ("a2", 10, 16), ("s1", 12, 24),
+                      ("nu", 8, 32))
 
 
 def build_sand_maggot(source: Path) -> str:
-    """Rebuild the Sand Maggot with its bite, poison spit and burrow bands.
+    """Rebuild the Sand Maggot with its bite, poison spit, burrow and idle bands.
 
     The old sheet held only the walk and ``a1`` bite, so the arena had no
     original art for either the goo spit or the ``s1`` burrow.  Diablo II keeps
-    those as separate COF/DCC animations; stack all four sequences into one
-    thirty-two-row atlas so the runtime can select a block without swapping
-    images.  ``s1`` is a layered COF (body plus the dirt spray), so it is
-    flattened the same way as the boss composites above.
+    those as separate COF/DCC animations; stack the walk, bite, spit, burrow and
+    ``nu`` neutral sequences into one forty-row atlas, which is the layout the
+    runtime's ``sandMaggot`` row count expects, so it can select a block without
+    swapping images.  ``s1`` is a layered COF (body plus the dirt spray), so it
+    is flattened the same way as the boss composites above.
     """
     monster_dir = source / "global" / "monsters" / "sm"
     global CURRENT_PALETTE
     previous = CURRENT_PALETTE
-    CURRENT_PALETTE = dcc.load_palette(source / "global" / "palette" / "units" / "pal.dat")
+    # `units/pal.dat` stores its triples BGR: read straight in, the maggot and
+    # the queen both come out cold blue instead of the rust-brown brood the game
+    # draws, which is the colour Coldworm is already built with.
+    CURRENT_PALETTE = load_units_palette(source / "global" / "palette" / "units" / "pal.dat")
     try:
         animations = {
             "wl": dcc.parse((monster_dir / "tr" / "smtrlitwlhth.dcc").read_bytes()),
             "a1": dcc.parse((monster_dir / "tr" / "smtrlita1hth.dcc").read_bytes()),
             "a2": dcc.parse((monster_dir / "tr" / "smtrlita2hth.dcc").read_bytes()),
             "s1": load_cof_animation(monster_dir, "SM", "s1"),
+            "nu": dcc.parse((monster_dir / "tr" / "smtrlitnuhth.dcc").read_bytes()),
         }
         if animations["s1"] is None:
             raise ValueError("SM burrow COF is incomplete")
 
         sheet = Image.new(
             "RGBA",
-            (SAND_MAGGOT_COLUMNS * SAND_MAGGOT_CELL, 32 * SAND_MAGGOT_CELL),
+            (SAND_MAGGOT_COLUMNS * SAND_MAGGOT_CELL, 40 * SAND_MAGGOT_CELL),
             (0, 0, 0, 0),
         )
 
@@ -1282,7 +1288,8 @@ def build_sand_maggot(source: Path) -> str:
         return (f"{'sandMaggot':16s} SM  maggot.png              {sheet.width}x{sheet.height} "
                 f"cell {SAND_MAGGOT_CELL}x{SAND_MAGGOT_CELL} "
                 f"walk {frame_counts['wl']}f bite {frame_counts['a1']}f "
-                f"spit {frame_counts['a2']}f burrow {frame_counts['s1']}f")
+                f"spit {frame_counts['a2']}f burrow {frame_counts['s1']}f "
+                f"idle {frame_counts['nu']}f")
     finally:
         CURRENT_PALETTE = previous
 

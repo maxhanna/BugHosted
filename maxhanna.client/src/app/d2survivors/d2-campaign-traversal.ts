@@ -124,7 +124,7 @@ export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
   "Arcane Sanctuary|Palace Cellar": "The portal back to the Palace Cellar",
   "Arcane Sanctuary|Canyon of the Magi": "The red portal to the Canyon",
   "Canyon of the Magi|Arcane Sanctuary": "The red portal back to the Arcane Sanctuary",
-  "Canyon of the Magi|Tal Rasha's Tomb": "The true tomb's entrance",
+  "Canyon of the Magi|Tal Rasha's Tomb": "To Tal Rasha's Tomb",
   "Tal Rasha's Tomb|Canyon of the Magi": "Back out to the Canyon",
 
   // -------------------------------------------------------------- Act III

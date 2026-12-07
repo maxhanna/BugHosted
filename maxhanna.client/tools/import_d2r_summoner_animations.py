@@ -1,0 +1,126 @@
+"""Build The Summoner's atlas from the game's own monster DCCs.
+
+The Summoner is monster code `SU` in `monstats.txt` - the Horadrim mage who
+holds the Arcane Sanctuary's platform in Act II. His folder
+`global/monsters/su/tr` holds every clip the game plays for him, eight facings
+each: the neutral stance (NU, eight frames), his walk (WL, eight), the cast he
+attacks with (SC, twelve) and his death (DT, sixteen).
+
+The renderer addresses four bands of eight facing rows, in this order:
+
+  rows  0-7   idle    (NU)
+  rows  8-15  move    (WL)
+  rows 16-23  attack  (SC)
+  rows 24-31  death   (DT)
+
+so the sheet is laid out in that order, every cel placed on the object's own
+origin inside the union of the clips' boxes, which keeps his feet on one ground
+line and his staff in the same hand across the clips.
+
+The extract stores monster palettes as BGR triples; `units/pal.dat` is swapped
+back to RGB here, exactly as the Council Member import does, so his robe and
+staff keep the colours the game draws rather than a shifted palette.
+
+Usage:
+    python tools/import_d2r_summoner_animations.py
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+import d2r_dcc
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+ASSET_PATH = Path("assets/d2survivors/enemies/animated/summoner.png")
+GENERATED = PROJECT_ROOT / "src" / "app" / "d2survivors" / "d2-summoner-sprite.generated.ts"
+DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
+MONSTER_DIR = Path("global") / "monsters" / "su" / "tr"
+PALETTE_PATH = (("global", "palette", "units", "pal.dat"))
+# state in the atlas -> file suffix of `sutrlit<suffix>.dcc`
+SEQUENCES = (("idle", "nuhth"), ("move", "wlhth"), ("attack", "schth"), ("death", "dthth"))
+DIRECTIONS = 8
+
+
+def palette(source: Path) -> list[tuple[int, int, int]]:
+    """`units/pal.dat` stores BGR triples, so the channels are swapped here."""
+    path = source.joinpath(*PALETTE_PATH)
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing unit palette: {path}")
+    return [(red, green, blue) for blue, green, red in d2r_dcc.load_palette(path)]
+
+
+def decode_clip(source: Path, suffix: str, colors: list[tuple[int, int, int]]) -> list[dict]:
+    path = source / MONSTER_DIR / f"sutrlit{suffix}.dcc"
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing Summoner clip: {path}")
+    animation = d2r_dcc.parse(path.read_bytes())
+    if len(animation["dirs"]) != DIRECTIONS:
+        raise ValueError(f"{path.name} has {len(animation['dirs'])} directions, expected {DIRECTIONS}")
+    return animation["dirs"]
+
+
+def main() -> int:
+    source = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_SOURCE
+    colors = palette(source)
+    clips = {state: decode_clip(source, suffix, colors) for state, suffix in SEQUENCES}
+
+    # One cell for every clip: the union of their boxes on the object's origin.
+    box_x = min(direction["box"][0] for clip in clips.values() for direction in clip)
+    box_y = min(direction["box"][1] for clip in clips.values() for direction in clip)
+    cell_width = max(direction["box"][0] + direction["box"][2]
+                     for clip in clips.values() for direction in clip) - box_x
+    cell_height = max(direction["box"][1] + direction["box"][3]
+                      for clip in clips.values() for direction in clip) - box_y
+    columns = max(len(direction["frames"]) for clip in clips.values() for direction in clip)
+    rows = len(SEQUENCES) * DIRECTIONS
+
+    sheet = Image.new("RGBA", (columns * cell_width, rows * cell_height), (0, 0, 0, 0))
+    for band, (state, _) in enumerate(SEQUENCES):
+        for direction_index, direction in enumerate(clips[state]):
+            for index, (frame, bitmap) in enumerate(zip(direction["frames"], direction["bitmaps"])):
+                image = d2r_dcc.frame_image(bitmap, frame["width"], frame["height"], colors)
+                sheet.alpha_composite(
+                    image,
+                    (index * cell_width + frame["xmin"] - box_x,
+                     (band * DIRECTIONS + direction_index) * cell_height + frame["ymin"] - box_y),
+                )
+            # The clip may be shorter than the widest band; hold its last cel.
+            for index in range(len(direction["frames"]), columns):
+                last = direction["frames"][-1]
+                image = d2r_dcc.frame_image(direction["bitmaps"][-1],
+                                            last["width"], last["height"], colors)
+                sheet.alpha_composite(
+                    image,
+                    (index * cell_width + last["xmin"] - box_x,
+                     (band * DIRECTIONS + direction_index) * cell_height + last["ymin"] - box_y),
+                )
+
+    output = PROJECT_ROOT / "src" / ASSET_PATH
+    output.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(output, "PNG", optimize=True)
+    lines = [
+        "// Generated by tools/import_d2r_summoner_animations.py. Do not edit by hand.",
+        "// The Summoner's own monster art (monstats.txt code SU): idle, walk, cast and",
+        "// death bands, eight facings each, cut from the game's monster cels.",
+        "",
+        "export const D2_SUMMONER_SPRITE = {",
+        f'  path: "{ASSET_PATH.as_posix()}",',
+        f"  columns: {columns},",
+        f"  rows: {rows},",
+        f"  cellWidth: {cell_width},",
+        f"  cellHeight: {cell_height},",
+        "} as const;",
+        "",
+    ]
+    GENERATED.write_text("\n".join(lines), encoding="utf-8")
+    counts = ", ".join(f"{state} {len(clips[state][0]['frames'])}" for state, _ in SEQUENCES)
+    print(f"{ASSET_PATH.as_posix()}: {sheet.width}x{sheet.height}, cell {cell_width}x{cell_height}; {counts}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

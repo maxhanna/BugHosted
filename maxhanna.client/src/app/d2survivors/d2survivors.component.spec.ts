@@ -8,7 +8,7 @@ import {
   BERSERK_SIGIL_SWIRL_CENTRE_X,
   BERSERK_SIGIL_SWIRL_CENTRE_Y,
   BERSERK_SIGIL_SWIRL_RADIUS,
-  D2SurvivorsComponent, characterBodyHeight, enemyD2PixelHeight, enemySpriteDirectionRow, enemySpriteRow, sanitizeInventoryItem, wereformAttackRowScale, wereformRow,
+  D2SurvivorsComponent, characterBodyHeight, enemyD2PixelHeight, enemySpriteDirectionRow, enemySpriteRow, sanitizeInventoryItem, waypointFlameNudge, wereformAttackRowScale, wereformRow,
 } from "./d2survivors.component";
 
 import { D2_ITEM_ART, D2_SET_ITEMS, D2_UNIQUE_ITEMS } from "./d2-item-assets.generated";
@@ -68,6 +68,8 @@ import { D2_RUNE_BY_NAME } from "./d2-runes";
 import { socketCapacityForBase } from "./d2-socket-caps";
 import { AREA_COMPLETE_VOICE_EVENTS, AREA_VOICE_EVENTS, BOSS_VOICE_EVENTS, HERO_VOICE_LINES, heroVoiceLine } from "./d2-hero-voice";
 import { GHEED_VOICE_LINES, randomGheedVoiceLine } from "./d2-gheed-voice";
+
+const testMonsterEntityLimit = 64 * 4 * 3 + 32;
 
 /** The acts open in their towns, so areas are looked up by name, not index. */
 function areaIndexFor(component: any, name: string): number {
@@ -4851,6 +4853,36 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.cainSpeech).toContain("nothing in your pack");
   });
 
+  it("speaks what Cain says when he reads the pack, in his own voice", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    const config = (component as any).currentCainConfig;
+    const speak = spyOn((component as any).textToSpeech, "speakMessage");
+    component.inventory = [{
+      id: "cain-spoken", name: "Raven Frost", baseName: "Ring",
+      slot: "ring", equipmentType: "ring", rarity: "unique", identified: false,
+    } as any, null];
+    (component as any).rebuildInventoryGrid();
+
+    component.identifyInventoryItems();
+
+    // The named find is said aloud, in Deckard Cain's own pitch and rate.
+    expect(speak).toHaveBeenCalledTimes(1);
+    const [line, options] = speak.calls.mostRecent().args as [string, any];
+    expect(component.cainSpeech).toContain(line);
+    expect(line).toContain("Raven Frost");
+    expect(options.speaker).toBe(config.slug);
+    expect(options.pitch).toBe(config.voicePitch);
+    expect(options.rate).toBe(config.voiceRate);
+
+    // And an empty pack is answered aloud too, not just in print.
+    speak.calls.reset();
+    component.identifyInventoryItems();
+    expect(speak).toHaveBeenCalledTimes(1);
+    expect((speak.calls.mostRecent().args as [string, any])[0]).toContain("nothing in your pack");
+  });
+
   it("fills life and mana when the hero talks to the healer", () => {
     component.runActive = true;
     component.currentAct = 1;
@@ -5770,6 +5802,74 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignSetSeamCorridor("a1-blood-moor", "a>c", run);
     expect(coop.campaignSeamCorridors.get("a1-blood-moor")?.length).toBe(2);
     coop.campaignSeamCorridors.delete("a1-blood-moor");
+  });
+
+  it("clears the Lost City-Valley ramp through the full native gate opening", () => {
+    const coop = component as any;
+    const current = D2_WORLDS_BY_AREA["Lost City"];
+    const target = D2_WORLDS_BY_AREA["Valley of Snakes"];
+    coop.campaignWorlds.set(current.slug, {
+      layout: { walkable: { x: 4280, y: 2416, halfWidth: 4280, halfHeight: 2160 } },
+    });
+    coop.campaignWorlds.set(target.slug, {
+      layout: { walkable: { x: 3560, y: 2056, halfWidth: 3560, halfHeight: 1800 } },
+    });
+    spyOn(coop, "campaignSeamGateAt").and.callFake((
+      _assets: unknown,
+      mouth: { x: number; y: number },
+      inward: { x: number; y: number },
+    ) => ({
+      mouth,
+      inner: { x: mouth.x + inward.x * 900, y: mouth.y + inward.y * 900 },
+      halfWidth: 76,
+    }));
+
+    coop.campaignLaySeamCorridors(
+      current,
+      target,
+      null,
+      { x: 1, y: 0 },
+      { x: 8424, y: 2416 },
+      { x: 0, y: 2056 },
+    );
+
+    const pair = "a2-lost-city>a2-valley-of-snakes";
+    const source = coop.campaignSeamCorridors.get(current.slug)
+      .find((run: { pair: string }) => run.pair === pair).corridor;
+    const destination = coop.campaignSeamCorridors.get(target.slug)
+      .find((run: { pair: string }) => run.pair === pair).corridor;
+    expect(source.ax).toBeCloseTo(7384);
+    expect(destination.bx).toBeCloseTo(1040);
+    coop.campaignWorlds.delete(current.slug);
+    coop.campaignWorlds.delete(target.slug);
+    coop.campaignSeamCorridors.delete(current.slug);
+    coop.campaignSeamCorridors.delete(target.slug);
+  });
+
+  it("omits extra stone rails at the native Lost City-Valley pass", () => {
+    const coop = component as any;
+    const slug = "a2-lost-city";
+    const pair = coop.campaignSeamPairKey(slug, "a2-valley-of-snakes");
+    const layout = {
+      atlasWidth: 512,
+      atlasHeight: 512,
+      backdropWidth: 800,
+      backdropHeight: 600,
+      instances: [{ x: 300, y: 200, w: 96, h: 128, sx: 0, sy: 0, order: 0 }],
+    };
+    const atlas = { complete: true, naturalWidth: 512, naturalHeight: 512 } as HTMLImageElement;
+    const canvas = { width: 800, height: 600 } as HTMLCanvasElement;
+    coop.campaignSeamCorridors.set(slug, [{
+      pair,
+      corridor: { ax: 100, ay: 300, bx: 700, by: 300, halfWidth: 168 },
+    }]);
+
+    const draws = coop.campaignWorldSeamRailDraws(
+      slug, layout, { scale: 1, left: 0, top: 0 }, atlas, canvas, 96,
+    );
+
+    expect(draws).toEqual([]);
+    coop.campaignSeamCorridors.delete(slug);
   });
 
   it("draws scenery rails along both maps' sides of a walk ramp", () => {
@@ -6988,6 +7088,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const sameImage = coop.campaignWorldPointToImage(sameWorld.x, sameWorld.y);
     expect(sameImage.x).toBeCloseTo(guardImage.x, 3);
     expect(sameImage.y).toBeCloseTo(guardImage.y, 3);
+  });
+
+  it("posts three or four monsters together at each fixed guard stand", () => {
+    const coop = component as any;
+    const entry = D2_WORLDS_BY_AREA["Blood Moor"];
+    const posts = [{ x: 1000, y: 1000 }, { x: 1600, y: 1000 }];
+    spyOn(coop, "campaignGuardPostsFor").and.returnValue(posts);
+    spyOn(coop, "campaignWorldOffset").and.returnValue({ x: 0, y: 0 });
+    spyOn(coop, "campaignImagePointToWorldFor")
+      .and.callFake((_entry: unknown, x: number, y: number) => ({ x, y }));
+    spyOn(coop, "campaignWorldPointToImageFor")
+      .and.callFake((_entry: unknown, x: number, y: number) => ({ x, y }));
+    spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "nearCampaignSeamEntry").and.returnValue(false);
+    spyOn(coop, "campaignImageInSeamCorridor").and.returnValue(false);
+    component.enemies = [];
+
+    const packSize = coop.campaignGuardPackSize(entry, 0);
+    expect(packSize).toBeGreaterThanOrEqual(3);
+    expect(packSize).toBeLessThanOrEqual(4);
+    for (let member = 0; member < packSize; member += 1) {
+      const spawn = coop.campaignFixedGuardSpawn(entry);
+      expect(spawn.x).toBe(posts[0].x);
+      expect(spawn.y).toBe(posts[0].y);
+      expect(spawn.spawnKey).toBe(`${entry.slug}:0:${member}`);
+      component.enemies.push({
+        x: spawn.x,
+        y: spawn.y,
+        hp: 10,
+        campaignAreaSlug: entry.slug,
+        campaignSpawnKey: spawn.spawnKey,
+      } as any);
+    }
+
+    const nextPack = coop.campaignFixedGuardSpawn(entry);
+    expect(nextPack.x).toBe(posts[1].x);
+    expect(nextPack.y).toBe(posts[1].y);
   });
 
   it("posts the far map's warband on its own stands", () => {
@@ -12250,18 +12387,22 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.actBossSpawned = false;
     component.miniBossSpawned = true;
     component.enemies = [];
-    const population = (component as any).areaMonsterPopulation();
-    expect((component as any).campaignGuardPostsFor(D2_WORLDS_BY_AREA["Blood Moor"]).length)
-      .withContext("prebaked posts fit the map's garrison").toBeGreaterThanOrEqual(population);
+    const basePopulation = (component as any).areaMonsterPopulation();
+    const entry = D2_WORLDS_BY_AREA["Blood Moor"];
+    const population = (component as any).campaignAreaGarrisonPopulation(entry, basePopulation);
+    expect((component as any).campaignGuardPostsFor(entry).length)
+      .withContext("prebaked posts fit the map's garrison").toBeGreaterThanOrEqual(basePopulation);
     // A field map opens with a warband, not a handful of stragglers.
-    expect(population).toBeGreaterThanOrEqual(30);
+    expect(population).toBeGreaterThanOrEqual(basePopulation * 3);
+    expect(population).toBeLessThanOrEqual(basePopulation * 4);
 
     // The first group waits out its slice of the window instead of a twelfth.
-    for (let second = 0; second < 3; second += 1) component.spawnEnemies(1000);
+    const firstRefillMs = Math.ceil((component as any).garrisonRefillInterval(population) * 1000);
+    component.spawnEnemies(firstRefillMs - 1);
     expect(component.enemies.length).toBe(0);
 
     // Then the warband comes back a small group at a time, never in one frame.
-    component.spawnEnemies(1000);
+    component.spawnEnemies(1);
     expect(component.enemies.length).toBeGreaterThan(0);
     expect(component.enemies.length).toBeLessThanOrEqual(4);
 
@@ -12595,6 +12736,359 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   });
 
 
+  describe("Fire Eye and the Arcane Sanctuary portal", () => {
+    const walkIntoPalaceCellar = (): void => {
+      const coop = component as any;
+      component.activeTab = "run";
+      component.runActive = true;
+      component.selectedClass = "amazon";
+      component.currentAct = 2;
+      component.currentAreaIndex = areaIndexFor(component, "Palace Cellar");
+      component.actTime = 30;
+      component.actBossSpawned = false;
+      component.actTransitionReady = false;
+      component.campaignVictory = false;
+      component.miniBossSpawned = true;
+      component.enemies = [];
+      (component as any).corpses = [];
+      component.arenaW = 900;
+      component.arenaH = 700;
+      component.playerX = 450;
+      component.playerY = 350;
+      component.playerHp = component.effectivePlayerMaxHp;
+      coop.areaSuperUniquesSpawned.clear();
+      coop.areaSuperUniqueRespawnAt.clear();
+      spyOn(coop, "persistRunProgress");
+      spyOn(coop, "draw");
+    };
+    const fireEyeIn = (): any => component.enemies.find((enemy) => enemy.customName === "Fire Eye");
+    const slayHim = (fireEye: any): void => {
+      (component as any).queueEnemyDamage(fireEye, fireEye.maxHp * 10, "#ffb066");
+      (component as any).flushPendingDamage();
+      component.updateEnemies(16);
+    };
+
+    it("is the way out of the Palace Cellar", () => {
+      expect(component.currentAct).toBeDefined();
+      expect(campaignInteractLinks("Palace Cellar").map((link) => link.to)).toContain("Arcane Sanctuary");
+    });
+
+    it("posts him at the portal he guards instead of a guard post", () => {
+      walkIntoPalaceCellar();
+      const coop = component as any;
+      spyOn(coop, "campaignDoorHits").and.returnValue([
+        { x: 620, y: 300, area: "Arcane Sanctuary", label: "The portal to the Arcane Sanctuary", portal: true },
+      ]);
+      spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+
+      component.spawnEnemies(16);
+
+      const fireEye = fireEyeIn();
+      expect(fireEye).toBeDefined();
+      expect(fireEye.miniBoss).toBeTrue();
+      // A pace off the portal's own anchor, not across the room from it.
+      expect(Math.hypot(fireEye.x - 620, fireEye.y - 300)).toBeLessThan(80);
+    });
+
+    it("walks the hero through the portal to the Arcane Sanctuary", () => {
+      walkIntoPalaceCellar();
+      const coop = component as any;
+      const transition = spyOn(coop, "transitionCampaignArea");
+
+      coop.enterCampaignDoor({
+        x: component.playerX, y: component.playerY, area: "Arcane Sanctuary",
+        label: "The portal to the Arcane Sanctuary · Arcane Sanctuary", portal: true,
+      });
+
+      expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Arcane Sanctuary"), null);
+    });
+
+    it("leaves the portal open whether he lives or falls", () => {
+      walkIntoPalaceCellar();
+      component.spawnEnemies(16);
+      const fireEye = fireEyeIn();
+      // The game's portal is not Fire Eye's to lock: he holds the floor, not
+      // the way, so the doorway is on the floor beside him from the start.
+      expect((component as any).areaExitBlocked()).toBeFalse();
+
+      slayHim(fireEye);
+
+      expect(fireEye.hp).toBeLessThanOrEqual(0);
+      expect((component as any).areaExitBlocked()).toBeFalse();
+    });
+
+    it("waits a minute after his death before he is posted again", () => {
+      walkIntoPalaceCellar();
+      component.spawnEnemies(16);
+      slayHim(fireEyeIn());
+
+      // He fell at 30 seconds, so the cellar stays clear of him until 90.
+      component.actTime = 89;
+      component.spawnEnemies(16);
+      expect(fireEyeIn()).toBeUndefined();
+
+      component.actTime = 90;
+      component.spawnEnemies(16);
+      const again = fireEyeIn();
+      expect(again).toBeDefined();
+      expect(again.hp).toBeGreaterThan(0);
+      expect(again.miniBoss).toBeTrue();
+    });
+  });
+
+  describe("The Summoner and the Arcane Sanctuary's tome", () => {
+    const walkIntoSanctuary = (): void => {
+      const coop = component as any;
+      component.activeTab = "run";
+      component.runActive = true;
+      component.selectedClass = "amazon";
+      component.currentAct = 2;
+      component.currentAreaIndex = areaIndexFor(component, "Arcane Sanctuary");
+      component.actTime = 26;
+      component.actBossSpawned = false;
+      component.actTransitionReady = false;
+      component.campaignVictory = false;
+      component.miniBossSpawned = true;
+      component.enemies = [];
+      (component as any).corpses = [];
+      component.arenaW = 900;
+      component.arenaH = 700;
+      component.playerX = 450;
+      component.playerY = 350;
+      component.playerHp = component.effectivePlayerMaxHp;
+      coop.areaSuperUniquesSpawned.clear();
+      coop.areaSuperUniqueRespawnAt.clear();
+      coop.arcaneTomeOpen = false;
+      spyOn(coop, "persistRunProgress");
+      spyOn(coop, "draw");
+    };
+    const summonerIn = (): any => component.enemies.find((enemy) => enemy.customName === "The Summoner");
+    const canyonDoor = (): any => ({
+      x: 0, y: 0, area: "Canyon of the Magi", label: "The red portal to the Canyon", portal: true,
+    });
+    const slayHim = (summoner: any): void => {
+      (component as any).queueEnemyDamage(summoner, summoner.maxHp * 10, "#c7a2ff");
+      (component as any).flushPendingDamage();
+      component.updateEnemies(16);
+    };
+
+    it("holds the platform as the area's own mage", () => {
+      walkIntoSanctuary();
+      component.spawnEnemies(16);
+
+      const summoner = summonerIn();
+      expect(component.currentArea.name).toBe("Arcane Sanctuary");
+      expect(summoner).toBeDefined();
+      expect(summoner.miniBoss).toBeTrue();
+      // The game's own monster sheet, not one of the other mages.
+      expect(summoner.species).toBe("summoner");
+      expect(component.getEnemyDisplayName(summoner)).toBe("The Summoner");
+    });
+
+    it("keeps the tome shut and the red portal off the floor while he stands", () => {
+      walkIntoSanctuary();
+      component.spawnEnemies(16);
+      const coop = component as any;
+      expect(coop.arcaneSummonerAlive()).toBeTrue();
+
+      coop.readArcaneTome();
+
+      expect(coop.arcaneTomeOpen).toBeFalse();
+      expect(coop.campaignPortalShows(canyonDoor())).toBeFalse();
+      expect(component.floatingTexts.some((entry) => entry.text === "THE SUMMONER MUST FALL BEFORE THE TOME OPENS")).toBeTrue();
+    });
+
+    it("opens the red portal to the Canyon once his body is on the floor", () => {
+      walkIntoSanctuary();
+      component.spawnEnemies(16);
+      const coop = component as any;
+      slayHim(summonerIn());
+
+      expect(coop.arcaneSummonerAlive()).toBeFalse();
+      coop.readArcaneTome();
+
+      expect(coop.arcaneTomeOpen).toBeTrue();
+      expect(coop.campaignPortalShows(canyonDoor())).toBeTrue();
+      // Walking through it is the campaign's own leg into the Canyon.
+      const transition = spyOn(coop, "transitionCampaignArea");
+      coop.enterCampaignDoor(canyonDoor());
+      expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Canyon of the Magi"), null);
+    });
+
+    it("shuts the portal again when he comes back", () => {
+      walkIntoSanctuary();
+      component.spawnEnemies(16);
+      const coop = component as any;
+      slayHim(summonerIn());
+      coop.readArcaneTome();
+      expect(coop.arcaneTomeOpen).toBeTrue();
+
+      // He fell at 26 seconds: inside the minute the platform stays clear.
+      component.actTime = 85;
+      component.spawnEnemies(16);
+      expect(summonerIn()).toBeUndefined();
+      expect(coop.arcaneTomeOpen).toBeTrue();
+
+      component.actTime = 86;
+      component.spawnEnemies(16);
+      expect(summonerIn()).toBeDefined();
+      expect(coop.arcaneTomeOpen).toBeFalse();
+      expect(coop.campaignPortalShows(canyonDoor())).toBeFalse();
+      // And the book will not turn again until he is down once more.
+      coop.readArcaneTome();
+      expect(coop.arcaneTomeOpen).toBeFalse();
+    });
+  });
+
+  describe("the red portal an act boss leaves behind", () => {
+    const fallenDiablo = (): any => ({
+      kind: "boss", species: "diablo", campaignBoss: true, spriteFrame: 0,
+      x: 400, y: 250, hp: 0, maxHp: 100, r: 34, dmg: 0, speed: 0, awake: true,
+    });
+    const standIn = (act: number, area: string): void => {
+      component.currentAct = act;
+      component.currentAreaIndex = areaIndexFor(component, area);
+      component.runActive = true;
+      component.actTransitionReady = false;
+      component.actPortalOpen = false;
+      component.campaignBossKills = 0;
+      component.playerX = 380;
+      component.playerY = 260;
+    };
+
+    it("opens by itself when Diablo falls in the Chaos Sanctuary, and leads into Harrogath", () => {
+      standIn(4, "Chaos Sanctuary");
+      component.enemies = [fallenDiablo()];
+
+      (component as any).updateEnemies(16);
+
+      expect(component.actTransitionReady).toBeTrue();
+      expect(component.actPortalOpen).toBeTrue();
+
+      (component as any).advanceAct();
+
+      expect(component.currentAct).toBe(5);
+      expect(component.currentArea.name).toBe("Harrogath");
+    });
+
+    it("opens by itself when Duriel falls in Tal Rasha's Tomb, and leads into Kurast Docks", () => {
+      standIn(2, "Tal Rasha's Tomb");
+      component.enemies = [{ ...fallenDiablo(), species: "duriel" }];
+
+      (component as any).updateEnemies(16);
+
+      expect(component.actTransitionReady).toBeTrue();
+      expect(component.actPortalOpen).toBeTrue();
+
+      (component as any).advanceAct();
+
+      expect(component.currentAct).toBe(3);
+      expect(component.currentArea.name).toBe("Kurast Docks");
+    });
+
+    it("opens by itself when Mephisto falls in the Durance of Hate, and leads into Pandemonium Fortress", () => {
+      standIn(3, "Durance of Hate");
+      component.enemies = [{ ...fallenDiablo(), species: "mephisto" }];
+
+      (component as any).updateEnemies(16);
+
+      expect(component.actTransitionReady).toBeTrue();
+      expect(component.actPortalOpen).toBeTrue();
+
+      (component as any).advanceAct();
+
+      expect(component.currentAct).toBe(4);
+      expect(component.currentArea.name).toBe("Pandemonium Fortress");
+    });
+
+    it("is not opened by another act's boss", () => {
+      standIn(1, "Catacombs Level 4");
+      component.enemies = [{
+        ...fallenDiablo(), species: "andariel",
+      }];
+
+      (component as any).updateEnemies(16);
+
+      // The act is cleared, and the hero opens that portal himself.
+      expect(component.actTransitionReady).toBeTrue();
+      expect(component.actPortalOpen).toBeFalse();
+    });
+  });
+
+  describe("the minimap's walls", () => {
+    it("keeps a one-pixel wall line when the chart steps down the mask", () => {
+      // A 400x200 mask reduced to 100x50: every chart pixel stands for a 4x4
+      // block, and the single blocked row in the middle must survive that.
+      const width = 400;
+      const height = 200;
+      const blocked = new Uint8Array(width * height);
+      for (let x = 0; x < width; x += 1) blocked[100 * width + x] = 1;
+      const walls = (component as any).minimapWallPixels(
+        { width, height, blocked }, 100, 50,
+      ) as Uint8Array;
+      expect(Array.from(walls).filter((wall) => wall === 1).length).toBe(100);
+      // The floor either side of the line stays clear, so nothing tints it.
+      expect(walls[10 * 100 + 10]).toBe(0);
+      expect(walls[40 * 100 + 10]).toBe(0);
+    });
+  });
+
+  describe("waypoint flame placement", () => {
+    it("nudges Act I's flames further right than the other acts'", () => {
+      expect(waypointFlameNudge(1)).toBeGreaterThan(waypointFlameNudge(2));
+      // Every later act shares the same nudge, so nothing else moved.
+      expect(waypointFlameNudge(2)).toBe(waypointFlameNudge(5));
+      expect(waypointFlameNudge(1)).toBe(16);
+    });
+  });
+
+  describe("the entrance to Tal Rasha's Tomb", () => {
+    const walkIntoCanyon = (): void => {
+      component.currentAct = 2;
+      component.currentAreaIndex = areaIndexFor(component, "Canyon of the Magi");
+      component.runActive = true;
+    };
+    const tombDoor = (): any => ({
+      x: 0, y: 0, area: "Tal Rasha's Tomb", label: "To Tal Rasha's Tomb · Tal Rasha's Tomb",
+    });
+
+    it("is the Canyon's own way on", () => {
+      expect(component.currentAct).toBeDefined();
+      expect(campaignInteractLinks("Canyon of the Magi").map((link) => link.to)).toContain("Tal Rasha's Tomb");
+    });
+
+    it("is drawn as the game's own doorway prop, and nowhere else", () => {
+      walkIntoCanyon();
+      const coop = component as any;
+      expect(component.currentArea.name).toBe("Canyon of the Magi");
+      expect(coop.isTombEntranceDoor(tombDoor())).toBeTrue();
+      // Another way out of the canyon keeps its ordinary marker.
+      expect(coop.isTombEntranceDoor({ x: 0, y: 0, area: "Arcane Sanctuary", label: "" })).toBeFalse();
+
+      // The same doorway in another area is just a door.
+      component.currentAreaIndex = areaIndexFor(component, "Lost City");
+      expect(coop.isTombEntranceDoor(tombDoor())).toBeFalse();
+    });
+
+    it("names the entrance under the cursor", () => {
+      walkIntoCanyon();
+      const coop = component as any;
+      coop.arenaRef = {
+        nativeElement: {
+          width: 200, height: 200,
+          getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 200 }),
+        },
+      };
+      spyOn(coop, "currentWorldEntry").and.returnValue({ slug: "a2-canyon-of-the-magi" });
+      spyOn(coop, "campaignDoorHits").and.returnValue([{ ...tombDoor(), tombEntrance: true }]);
+      spyOn(coop, "campaignDoorBox").and.returnValue({ left: 0, top: 0, width: 120, height: 120 });
+
+      coop.updateHoveredDoorTooltip({ clientX: 60, clientY: 60 } as PointerEvent);
+
+      expect(component.hoveredDoorTooltip?.name).toBe("To Tal Rasha's Tomb · Tal Rasha's Tomb");
+    });
+  });
+
   describe("an actual Act II run through the Sewers", () => {
     function walkIntoSewers(): void {
       component.activeTab = "run";
@@ -12864,7 +13358,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     it("makes room for Radament when the floor already stands at the crowd cap", () => {
       walkIntoSewers();
-      component.enemies = Array.from({ length: 220 }, () => ({
+      const crowdCap = testMonsterEntityLimit;
+      component.enemies = Array.from({ length: crowdCap }, () => ({
         kind: "normal", species: "sandRaider", x: 200, y: 200, hp: 10, maxHp: 10, r: 14, dmg: 1, spriteFrame: 0,
       } as any));
       component.actTime = 16;
@@ -12881,9 +13376,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       } as any);
       const near = plain(component.playerX + 12, component.playerY);
       const far = plain(component.playerX - 260, component.playerY - 200);
+      const crowdCap = testMonsterEntityLimit;
       component.enemies = [
         near, far,
-        ...Array.from({ length: 218 }, () => plain(component.playerX + 40, component.playerY)),
+        ...Array.from({ length: crowdCap - 2 }, () => plain(component.playerX + 40, component.playerY)),
       ];
       component.actTime = 16;
 
@@ -12893,7 +13389,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       // The monster in front of the hero stays; the one across the floor goes.
       expect(component.enemies).toContain(near);
       expect(component.enemies).not.toContain(far);
-      expect(component.enemies.length).toBe(220);
+      expect(component.enemies.length).toBe(crowdCap);
     });
 
     it("tells the zone when the crowd cap drops a monster for Radament", () => {
@@ -12905,8 +13401,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       const plain = (x: number, y: number) => ({
         kind: "normal", species: "sandRaider", x, y, hp: 10, maxHp: 10, r: 14, dmg: 1, spriteFrame: 0,
       } as any);
+      const crowdCap = testMonsterEntityLimit;
       const far = plain(component.playerX - 260, component.playerY - 200);
-      component.enemies = [far, ...Array.from({ length: 219 }, () => plain(component.playerX + 40, component.playerY))];
+      component.enemies = [
+        far,
+        ...Array.from({ length: crowdCap - 1 }, () => plain(component.playerX + 40, component.playerY)),
+      ];
       coop.coopAnnounceMonsters();
       const evictedId = far.coopId as number | undefined;
       expect(evictedId).toBeDefined();
@@ -18507,6 +19007,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.inventory[3]).toBeNull();
     expect(component.sanctuaryGold).toBe(value);
     expect(component.shopMessage).toContain("sold to Gheed");
+  });
+
+  it("leaves the item tooltip's action buttons to touch screens", () => {
+    // A tooltip that follows the cursor cannot be pressed with a mouse.
+    expect((component as any).showsItemWindowActions).toBeFalse();
+    spyOn(component as any, "coarsePointerDevice").and.returnValue(true);
+    expect((component as any).showsItemWindowActions).toBeTrue();
+  });
+
+  it("keeps a tall item tooltip inside the viewport", () => {
+    spyOnProperty(window, "innerWidth").and.returnValue(1200);
+    spyOnProperty(window, "innerHeight").and.returnValue(800);
+    (component as any).inventoryItemWindow = { nativeElement: { getBoundingClientRect: () => ({ width: 340, height: 700 }) } };
+
+    // A cursor in the bottom right corner: the window flips left and up, and
+    // neither edge of it leaves the screen.
+    (component as any).moveItemPreviewTo(1190, 790);
+    expect(component.itemPreviewX).toBeGreaterThanOrEqual(12);
+    expect(component.itemPreviewX + 340).toBeLessThanOrEqual(1188);
+    expect(component.itemPreviewY).toBeGreaterThanOrEqual(12);
+    expect(component.itemPreviewY + 700).toBeLessThanOrEqual(788);
+
+    // A cursor at the top left: it still stays on screen.
+    (component as any).moveItemPreviewTo(2, 2);
+    expect(component.itemPreviewX).toBeGreaterThanOrEqual(12);
+    expect(component.itemPreviewY).toBeGreaterThanOrEqual(12);
   });
 
   it("offers a phone a sell button on the pack items its tooltip shows", () => {

@@ -4,8 +4,23 @@ import { D2_RUNES } from "./d2-runes";
 
 const rune = (name: string) => ({ name, slot: "rune" });
 const gem = (name: string) => ({ name, slot: "gem" });
+const shaft = () => ({ name: "Staff of Kings", baseName: "Staff of Kings", slot: "weapon" });
+const head = () => ({ name: "Amulet of the Viper", baseName: "Amulet of the Viper", slot: "amulet" });
 
 describe("Horadric Cube recipes", () => {
+  it("assembles the Horadric Staff from the Staff of Kings and the Viper Amulet", () => {
+    expect(horadricCubeRecipe([shaft(), head()])).toEqual({ quest: "horadricStaff" });
+    // The cube reads the whole grid, so the order of the two does not matter.
+    expect(horadricCubeRecipe([head(), shaft()])).toEqual({ quest: "horadricStaff" });
+  });
+
+  it("will not assemble the staff from half of it or with a third ingredient", () => {
+    expect(horadricCubeRecipe([shaft()])).toBeNull();
+    expect(horadricCubeRecipe([head()])).toBeNull();
+    expect(horadricCubeRecipe([shaft(), shaft()])).toBeNull();
+    expect(horadricCubeRecipe([shaft(), head(), rune("El")])).toBeNull();
+  });
+
   it("upgrades three El into one Eld with no gem", () => {
     expect(horadricCubeRecipe([rune("El"), rune("El"), rune("El")])).toEqual({ rune: "Eld" });
   });

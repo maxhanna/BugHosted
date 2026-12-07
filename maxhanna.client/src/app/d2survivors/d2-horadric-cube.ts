@@ -38,6 +38,7 @@ export const HORADRIC_RUNE_UPGRADES: Readonly<Record<string, { runes: number; ge
 /** The part of a pack item a recipe reads: its name and its slot. */
 export interface D2CubeIngredient {
   name: string;
+  baseName?: string;
   slot?: string;
 }
 
@@ -45,7 +46,15 @@ export interface D2CubeIngredient {
 export interface D2CubeRecipe {
   rune?: string;
   gem?: string;
+  /** A quest item the cube assembles rather than upgrades. */
+  quest?: "horadricStaff";
 }
+
+/** The two halves of the Horadric Staff, as the quest names them. */
+export const HORADRIC_STAFF_PARTS = {
+  shaft: "Staff of Kings",
+  head: "Amulet of the Viper",
+} as const;
 
 /**
  * The one recipe these ingredients make, or null. Extra ingredients spoil the
@@ -53,6 +62,14 @@ export interface D2CubeRecipe {
  */
 export function horadricCubeRecipe(items: readonly D2CubeIngredient[]): D2CubeRecipe | null {
   if (!items.length) return null;
+  // The quest recipe reads the whole grid too: the shaft and the head together,
+  // and nothing else, are the Horadric Staff.
+  const partName = (item: D2CubeIngredient): string => item.baseName ?? item.name;
+  const shaft = items.filter((item) => partName(item) === HORADRIC_STAFF_PARTS.shaft);
+  const head = items.filter((item) => partName(item) === HORADRIC_STAFF_PARTS.head);
+  if (items.length === 2 && shaft.length === 1 && head.length === 1) {
+    return { quest: "horadricStaff" };
+  }
   const runes = items.filter((item) => item.slot === "rune");
   const gems = items.filter((item) => item.slot === "gem");
   if (runes.length + gems.length !== items.length) return null;

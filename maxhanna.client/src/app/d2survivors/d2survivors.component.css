@@ -3307,12 +3307,12 @@
   background: rgba(180, 55, 46, 0.2);
   box-shadow: inset 0 0 10px rgba(255, 107, 107, 0.3), 0 0 6px rgba(0, 0, 0, 0.7);
 }
+/* The whole item, however long, in one look: no scrollbar, no cut-off. The
+   window is placed inside the viewport instead (positionItemPreviewAt). */
 .d2s-item-window {
   position: fixed;
   z-index: 120;
   width: min(340px, calc(100vw - 24px));
-  max-height: min(70vh, 520px);
-  overflow-y: auto;
   left: 0;
   top: 0;
   background: linear-gradient(145deg, #171719, #09090b);
@@ -3477,11 +3477,6 @@
   .d2s-inventory-overlay-header { top: 6px; right: 8px; }
   .d2s-inventory-close { font-size: 10px; padding: 4px 8px 3px; }
   .d2s-inv-panel > .d2s-hint { font-size: 8px; }
-  .d2s-item-window {
-    width: min(340px, calc(100vw - 24px));
-    max-height: calc(100vh - 24px);
-    max-height: calc(100dvh - 24px);
-  }
   .d2s-skill-tree {
     top: 6px;
     right: 6px;

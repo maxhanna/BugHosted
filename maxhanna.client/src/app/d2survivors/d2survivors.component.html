@@ -1419,8 +1419,8 @@
       <ng-container *ngTemplateOutlet="inventoryPanel"></ng-container>
       <p class="d2s-hint">Drag gear to equip · the + beside an attribute spends a point · touch: long-press an item,
         then drag to move it · right-click a weapon or armor to equip or swap · drag a gem, jewel or rune onto an item
-        with an open socket to set it · Ctrl-click or use the item preview to sell · right-click equipped gear to
-        unequip</p>
+        with an open socket to set it · Ctrl-click to sell, or the preview's Sell button on touch · right-click
+        equipped gear to unequip</p>
     </section>
     <aside class="d2s-stat-tooltip" *ngIf="visibleStatTooltip as statTooltip" [style.left.px]="statTooltip.x"
       [style.top.px]="statTooltip.y" role="tooltip">
@@ -1476,31 +1476,35 @@
             identifyTomeScrolls(previewItem) }} / 20</p>
           <p class="d2s-item-window-description" *ngIf="getEquipmentType(previewItem) === 'belt'">{{
             previewItem.beltQuality }} belt · {{ getBeltRows(previewItem) }} potion rows</p>
-          <button type="button" class="d2s-equip-belt"
-            *ngIf="selectedItem === previewItem && selectedSlotIndex !== null && isEquipableFromPack(previewItem) && !isSocketable(previewItem)"
-            (click)="equipSelectedItem(selectedSlotIndex)">Equip {{ getEquipmentType(previewItem) }}</button>
+          <!-- A tooltip that follows the cursor cannot be clicked on a desktop, so
+               its action buttons belong to touch screens alone. -->
+          <ng-container *ngIf="showsItemWindowActions">
+            <button type="button" class="d2s-equip-belt"
+              *ngIf="selectedItem === previewItem && selectedSlotIndex !== null && isEquipableFromPack(previewItem) && !isSocketable(previewItem)"
+              (click)="equipSelectedItem(selectedSlotIndex)">Equip {{ getEquipmentType(previewItem) }}</button>
+            <button type="button" class="d2s-equip-belt" *ngIf="selectedItem === previewItem && isPotionItem(previewItem)"
+              (click)="drinkInventoryPotion(previewItem)">Drink {{ previewItem.name }}</button>
+            <button type="button" class="d2s-equip-belt"
+              *ngIf="selectedItem === previewItem && isPotionItem(previewItem) && canStorePotionInBelt(previewItem)"
+              (click)="moveSelectedPotionToBelt()">Put in belt</button>
+            <button type="button" class="d2s-equip-belt"
+              *ngIf="selectedItem === previewItem && isHoradricCube(previewItem)"
+              (click)="openHoradricCube()">Open the Horadric Cube</button>
+            <button type="button" class="d2s-equip-belt"
+              *ngIf="selectedItem === previewItem && isTownPortalTome(previewItem) && townPortalTomeScrolls(previewItem) > 0"
+              (click)="useTownPortalTome(previewItem)">Open a town portal</button>
+            <button type="button" class="d2s-equip-belt"
+              *ngIf="selectedItem === previewItem && !isHoradricCube(previewItem)"
+              (click)="sellSelectedItem()">Sell for {{ getItemSellValue(previewItem) }} gold</button>
+            <button type="button" class="d2s-equip-belt"
+              *ngIf="showsMobileSellButton && !isHoradricCube(previewItem)"
+              (click)="sellPreviewItem()">Sell for {{ getItemSellValue(previewItem) }} gold</button>
+            <button type="button" class="d2s-equip-belt" *ngIf="selectedItem === previewItem && selectedEquipmentSlot"
+              (click)="unequipItem(selectedEquipmentSlot)">Unequip</button>
+          </ng-container>
           <p class="d2s-equip-blocked"
             *ngIf="isEquipableFromPack(previewItem) && !isSocketable(previewItem) && equipBlockReason(previewItem) as blockedReason">
             {{ blockedReason }}</p>
-          <button type="button" class="d2s-equip-belt" *ngIf="selectedItem === previewItem && isPotionItem(previewItem)"
-            (click)="drinkInventoryPotion(previewItem)">Drink {{ previewItem.name }}</button>
-          <button type="button" class="d2s-equip-belt"
-            *ngIf="selectedItem === previewItem && isPotionItem(previewItem) && canStorePotionInBelt(previewItem)"
-            (click)="moveSelectedPotionToBelt()">Put in belt</button>
-          <button type="button" class="d2s-equip-belt"
-            *ngIf="selectedItem === previewItem && isHoradricCube(previewItem)"
-            (click)="openHoradricCube()">Open the Horadric Cube</button>
-          <button type="button" class="d2s-equip-belt"
-            *ngIf="selectedItem === previewItem && isTownPortalTome(previewItem) && townPortalTomeScrolls(previewItem) > 0"
-            (click)="useTownPortalTome(previewItem)">Open a town portal</button>
-          <button type="button" class="d2s-equip-belt"
-            *ngIf="selectedItem === previewItem && !isHoradricCube(previewItem)"
-            (click)="sellSelectedItem()">Sell for {{ getItemSellValue(previewItem) }} gold</button>
-          <button type="button" class="d2s-equip-belt"
-            *ngIf="showsMobileSellButton && !isHoradricCube(previewItem)"
-            (click)="sellPreviewItem()">Sell for {{ getItemSellValue(previewItem) }} gold</button>
-          <button type="button" class="d2s-equip-belt" *ngIf="selectedItem === previewItem && selectedEquipmentSlot"
-            (click)="unequipItem(selectedEquipmentSlot)">Unequip</button>
           <div class="d2s-item-window-stats">
             <p *ngFor="let line of itemStatText(previewItem)" [class.unmet]="requirementLineUnmet(previewItem, line)">{{
               line }}</p>
@@ -1553,8 +1557,10 @@
         <p class="d2s-item-window-price" *ngIf="hoveredShopPriceLabel as price">{{ price }}</p>
         <p class="d2s-item-window-description" *ngIf="getEquipmentType(shopPreviewItem) === 'belt'">{{
           shopPreviewItem.beltQuality }} belt · {{ getBeltRows(shopPreviewItem) }} potion rows</p>
-        <button type="button" class="d2s-equip-belt" *ngIf="shopHoverSellValue(shopPreviewItem) as sellValue"
-          (click)="sellHoveredShopItem()">Sell for {{ sellValue }} gold</button>
+        <ng-container *ngIf="showsItemWindowActions">
+          <button type="button" class="d2s-equip-belt" *ngIf="shopHoverSellValue(shopPreviewItem) as sellValue"
+            (click)="sellHoveredShopItem()">Sell for {{ sellValue }} gold</button>
+        </ng-container>
         <div class="d2s-item-window-stats">
           <p *ngFor="let line of itemStatText(shopPreviewItem)">{{ line }}</p>
         </div>

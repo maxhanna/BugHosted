@@ -78,6 +78,10 @@ import { D2_SKILL_ICON_PATHS } from "./d2-skill-icons.generated";
 import { AREA_COMPLETE_VOICE_EVENTS, AREA_VOICE_EVENTS, BOSS_VOICE_EVENTS, heroVoiceLine } from "./d2-hero-voice";
 import { randomGheedVoiceLine } from "./d2-gheed-voice";
 import { D2_LOOT_ART, D2_LOOT_ART_SIZE } from "./d2-loot-assets.generated";
+import { D2_ARCANE_PORTAL_ART } from "./d2-arcane-portal-assets.generated";
+import { D2_ARCANE_TOME_ART } from "./d2-arcane-tome-assets.generated";
+import { D2_SUMMONER_SPRITE } from "./d2-summoner-sprite.generated";
+import { D2_TAL_RASHA_ENTRANCE_ART } from "./d2-tal-rasha-entrance-assets.generated";
 import { D2_BLUE_PORTAL_ART, D2_PORTAL_ART } from "./d2-portal-assets.generated";
 import {
   D2_GROUND_ITEM_ANIMATIONS,
@@ -285,12 +289,17 @@ const AREA_GARRISON_BASE = 34;
 const AREA_GARRISON_PER_ACT = 6;
 const AREA_GARRISON_MAX = 64;
 const AREA_GARRISON_RESPAWN_SECONDS = 36;
+/**
+ * A guardian who comes back waits this long after his death before he may
+ * spawn again: the body is given its minute before the next one walks in.
+ */
+const AREA_SUPER_UNIQUE_RESPAWN_SECONDS = 60;
 /** The most monsters one trickle step puts back. */
 const AREA_GARRISON_REFILL_GROUP = 4;
 const AREA_GARRISON_CHAMPION_CHANCE = 0.18;
 /**
- * A garrison's monsters belong to the floor, not to the hero: each one is posted
- * on its own ground and stays there until the hero walks into its sight, so a
+ * A garrison's monsters belong to the floor, not to the hero: each pack is posted
+ * at a fixed stand and stays there until the hero walks into its sight, so a
  * waypoint or portal landing opens onto an area to cross rather than a warband
  * already swinging.
  */
@@ -298,13 +307,17 @@ const AREA_GUARD_STEP_X = 0.7548776662466927;
 const AREA_GUARD_STEP_Y = 0.5698402909980532;
 /** Fixed guard stands per map: the warband is prebaked onto the floor. */
 const CAMPAIGN_GUARD_POST_COUNT = 64;
+const CAMPAIGN_GUARD_PACK_MIN = 3;
+const CAMPAIGN_GUARD_PACK_MAX = 4;
+// Holds the current and two seam-neighbour garrisons, plus boss/summon headroom.
+const MONSTER_ENTITY_LIMIT = CAMPAIGN_GUARD_POST_COUNT * CAMPAIGN_GUARD_PACK_MAX * 3 + 32;
 /** Stands keep this far apart, so the warband spreads over the floor (map pixels). */
 const CAMPAIGN_GUARD_POST_SPACING = 420;
 /** Stands stay this far inside the walkable diamond, as a share of it. */
 const CAMPAIGN_GUARD_POST_RIM_SHARE = 0.92;
 /** Stands keep clear of the hero's arrival point (map pixels). */
 const CAMPAIGN_GUARD_POST_SPAWN_CLEAR = 350;
-/** A living monster holds its stand: nothing else posts within this reach (world units). */
+/** Keep separate packs apart while allowing each pack to share its stand (world units). */
 const CAMPAIGN_GUARD_POST_OCCUPANCY = 40;
 /**
  * The fewest maps of an act's walk chain fetched ahead: every map joined to
@@ -624,6 +637,8 @@ blocksAreaExit?: boolean;
 pin?: { x: number; y: number };
 /** He guards the area's portal, wherever the map ends up placing it. */
 atPortal?: boolean;
+/** He comes back after a cooldown instead of falling once a visit. */
+respawns?: boolean;
 time: number;
   announcement: string;
   color: string;
@@ -715,17 +730,21 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
       radius: 30,
       speed: 70,
     },
-    // Fire Eye holds the Palace Cellar, and the red portal to the Arcane
-    // Sanctuary is shut until he falls. He is a sand raider himself - the
-    // game's own class for him is sandraider3 - and he stands at the portal he
-    // guards, with three of his kind beside him. His two affixes are the game's
-    // own: Extra Fast, which is the speed below, and Fire Enchanted, which
-    // burns the hero who stands over him when he dies. His flesh is 75% fire
-    // and nothing else on Normal.
+    // Fire Eye holds the Palace Cellar, where the portal to the Arcane
+    // Sanctuary stands. He is a sand raider himself - the game's own class for
+    // him is sandraider3 - and he is always posted at the portal he guards,
+    // with three of his kind beside him. His two affixes are the game's own:
+    // Extra Fast, which is the speed below, and Fire Enchanted, which burns the
+    // hero who stands over him when he dies. His flesh is 75% fire and nothing
+    // else on Normal. The portal is the game's own: it stands open beside him
+    // and takes the hero through whether he lives or not, so he holds the
+    // floor rather than the way. He is the one guardian who comes back: a
+    // minute after he falls, the cellar's floor posts another at the door.
     "Palace Cellar": {
       name: "Fire Eye",
       species: "sandRaider",
       atPortal: true,
+      respawns: true,
       minions: 3,
       fireEnchanted: true,
       resistances: { fire: 75 },
@@ -736,7 +755,25 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
       damage: 8,
       radius: 28,
       speed: 112,
-      blocksAreaExit: true,
+    },
+    // The Summoner holds the Arcane Sanctuary's platform, and the tome stand
+    // beside him is the way on: reading it opens the red portal to the Canyon
+    // of the Magi, but only once he has fallen. He casts rather than swings, so
+    // his art is the game's own monster sheet for code SU. Like Fire Eye he
+    // comes back, and when he does the portal he opened closes behind him.
+    "Arcane Sanctuary": {
+      name: "The Summoner",
+      species: "summoner",
+      atPortal: true,
+      respawns: true,
+      spectralHit: true,
+      time: 26,
+      announcement: "THE SUMMONER HOLDS THE ARCANE SANCTUARY",
+      color: "#c7a2ff",
+      health: 380,
+      damage: 9,
+      radius: 26,
+      speed: 96,
     },
     // Coldworm is the lair's own guardian: the sand maggot queen the desert's
     // tunnels belong to, and the hero who kills him carries the Staff of Kings
@@ -2221,6 +2258,19 @@ const PORTAL_ART_WORLD_SCALE = 0.64;
 const PORTAL_ENTRY_REACH = 60;
 /** The way on's own marker: a doorway, staircase or cave mouth on the floor. */
 const CAMPAIGN_DOOR_ART_WIDTH = 46;
+/** How far from the portal's own anchor its guardian is posted, in world units. */
+const CAMPAIGN_PORTAL_GUARD_OFFSET = 46;
+/** The areas whose way on is read from a tome stand rather than a door. */
+const ARCANE_TOME_AREAS: ReadonlySet<string> = new Set(["Arcane Sanctuary"]);
+/** Where the tome stand sits from the area's way on, in world units. */
+const CAMPAIGN_TOME_OFFSET_X = 74;
+const CAMPAIGN_TOME_OFFSET_Y = 34;
+const TOME_FRAME_SECONDS = 0.22;
+const TOME_ART_WORLD_SCALE = 1.6;
+/** The canyon whose true tomb stands behind the game's own doorway prop. */
+const TAL_RASHA_CANYON = "Canyon of the Magi";
+const TAL_RASHA_ENTRANCE_AREA = "Tal Rasha's Tomb";
+const TOMB_ENTRANCE_ART_WORLD_SCALE = 1.35;
 const CAMPAIGN_DOOR_ART_HEIGHT = 66;
 const CAMPAIGN_RAMP_TORCH_ART = "assets/d2survivors/maps/worlds/campaign-ramp-torch.png";
 /** The painted doorway stays true to scale; its click target is generous. */
@@ -2358,6 +2408,10 @@ const FANGSKIN_NAME = "Fangskin";
 const BLOODWITCH_NAME = "Bloodwitch the Wild";
 /** D2R's own amulet sprite, already in the imported item art. */
 const AMULET_OF_THE_VIPER_ART = "assets/d2survivors/items/d2/invvip.png";
+/** The shaft and the head, cubbed together: the key to Tal Rasha's Chamber. */
+const HORADRIC_STAFF_NAME = "Horadric Staff";
+/** D2R's own assembled staff sprite, imported by tools/import_d2r_horadric_staff.py. */
+const HORADRIC_STAFF_ART = "assets/d2survivors/items/horadric-staff.png";
 /** D2R's quest log: the panel the book is drawn on and its two quest seals. */
 const QUEST_LOG_ART = "assets/d2survivors/items/questlog-bg.webp";
 const QUEST_LOG_SEALS = {
@@ -2400,6 +2454,17 @@ const DELETE_CHARACTER_HOLD_SECONDS = 10;
 const HEALER_SPAWN_OFFSET = 96;
 const PORTAL_OPEN_DISTANCE = 54;
 const PORTAL_CHEST_CLEARANCE = 80;
+/**
+ * The areas whose boss's fall opens the next act's red portal with no errand
+ * between the two: Duriel in the true tomb, Mephisto over the Durance of Hate's
+ * blood bridge and Diablo in the Chaos Sanctuary all stand the way on where
+ * they fell, the way it happens in the game.
+ */
+const BOSS_RED_PORTAL_AREAS: ReadonlySet<string> = new Set([
+  "Tal Rasha's Tomb",
+  "Durance of Hate",
+  "Chaos Sanctuary",
+]);
 /**
  * A town's portal pad: the ground between its waypoint stone and its stash chest,
  * laid out as a grid of mouths. Every hero's return portal takes its own slot, so
@@ -3650,6 +3715,15 @@ const WAYPOINT_FLAME_FPS = 14;
 // the lit frames are nudged right by a few of the art's own pixels to sit centred
 // on the stone. In the art's pixels, so the nudge holds at every zoom.
 const WAYPOINT_FLAME_X_NUDGE = 6;
+/**
+ * How far right of its cell the lit flame sheet is drawn, per act. The pads are
+ * not symmetric under their stones, and Act I's blue flames sit further left of
+ * the pad's middle than every other act's, so they take a wider nudge.
+ */
+const WAYPOINT_FLAME_X_NUDGE_BY_ACT: Readonly<Record<number, number>> = { 1: 16 };
+export function waypointFlameNudge(act: number): number {
+  return WAYPOINT_FLAME_X_NUDGE_BY_ACT[act] ?? WAYPOINT_FLAME_X_NUDGE;
+}
 const WAYPOINT_IGNITE_SOUND = "assets/d2survivors/audio/ui/waypoint-ignite.ogg";
 const WAYPOINT_INTERACT_REACH = 72;
 const WAYPOINT_TRAVEL_WAIT_SECONDS = 2.5;
@@ -3668,9 +3742,9 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   skeletalMagePoison: "assets/d2survivors/enemies/animated/skeletal-mage-poison.png?v=2",
   golem: "assets/d2survivors/enemies/animated/golem.png?v=2",
   sandRaider: "assets/d2survivors/enemies/animated/raider.png?v=2",
-  sandMaggot: "assets/d2survivors/enemies/animated/maggot.png?v=3",
+  sandMaggot: "assets/d2survivors/enemies/animated/maggot.png?v=4",
   sandMaggotYoung: "assets/d2survivors/enemies/animated/sand-maggot-young.png?v=5",
-  sandMaggotQueen: "assets/d2survivors/enemies/animated/maggot.png?v=3",
+  sandMaggotQueen: "assets/d2survivors/enemies/animated/maggot.png?v=4",
   // Coldworm's own model: the only monster in the game that uses the Maggot
   // Queen's DCCs, imported by tools/import_d2_coldworm_animations.py.
   coldworm: "assets/d2survivors/enemies/animated/coldworm.png?v=1",
@@ -3684,6 +3758,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   boneFetish: "assets/d2survivors/enemies/animated/bone-fetish.png?v=2",
   fetishShaman: "assets/d2survivors/enemies/animated/fetish-shaman.png?v=2",
   council: "assets/d2survivors/enemies/animated/council.png?v=3",
+  summoner: `${D2_SUMMONER_SPRITE.path}?v=1`,
   balrog: "assets/d2survivors/enemies/animated/balrog.png?v=2",
   vileChild: "assets/d2survivors/enemies/animated/vile-child.png?v=2",
   vileMother: "assets/d2survivors/enemies/animated/vile-mother.png?v=2",
@@ -3737,6 +3812,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   leaper: { columns: 20, rows: 32, animated: true },
   blunderbore: { columns: 16, rows: 32, animated: true },
   fetish: { columns: 13, rows: 32, animated: true }, boneFetish: { columns: 13, rows: 32, animated: true },  fetishShaman: { columns: 17, rows: 32, animated: true }, council: { columns: 20, rows: 32, animated: true },
+  summoner: { columns: D2_SUMMONER_SPRITE.columns, rows: D2_SUMMONER_SPRITE.rows, animated: true },
   balrog: { columns: 16, rows: 32, animated: true },
   vileChild: { columns: 10, rows: 32, animated: true }, vileMother: { columns: 17, rows: 32, animated: true },
   bloodLord: { columns: 16, rows: 32, animated: true },
@@ -3764,7 +3840,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   hydra3: { columns: HYDRA_ART.hydra3.columns, rows: HYDRA_ART.hydra3.rows, animated: true },
 };
 export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
-  "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "coldworm", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "balrog", "vileChild", "vileMother", "bloodLord", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "radament", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal", "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
+  "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "coldworm", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "summoner", "balrog", "vileChild", "vileMother", "bloodLord", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "radament", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal", "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
 ]);
 const PALADIN_AURA_SKILLS = new Set([
   "Might", "Holy Fire", "Holy Freeze", "Holy Shock", "Concentration", "Fanaticism", "Conviction", "Thorns",
@@ -4135,6 +4211,7 @@ const ENEMY_SPRITE_CELLS: Record<EnemySpecies, { width: number; height: number }
   sandMaggotYoung: { width: 128, height: 128 },
   fetish: { width: 91, height: 101 }, boneFetish: { width: 91, height: 101 },
   fetishShaman: { width: 112, height: 96 }, council: { width: 104, height: 105 },
+  summoner: { width: D2_SUMMONER_SPRITE.cellWidth, height: D2_SUMMONER_SPRITE.cellHeight },
   balrog: { width: 224, height: 152 }, vileChild: { width: 120, height: 80 }, vileMother: { width: 152, height: 112 },
   bloodLord: { width: 64, height: 64 }, minotaur: { width: 128, height: 128 }, deathMauler: { width: 112, height: 100 },
   blunderbore: { width: 85, height: 117 }, nihlathak: { width: 128, height: 128 },
@@ -4213,7 +4290,7 @@ const ENEMY_SPECIES_BY_KIND: Record<EnemyKind, EnemySpecies[]> = {
     skeletonWarrior: "Skeleton Warrior", skeletalMageCold: "Skeletal Mage (Cold)", skeletalMageFire: "Skeletal Mage (Fire)",
     skeletalMageLightning: "Skeletal Mage (Lightning)", skeletalMagePoison: "Skeletal Mage (Poison)", golem: "Golem",
     sandMaggot: "Sand Maggot", sandMaggotQueen: "Sand Maggot Queen", coldworm: "Coldworm the Burrower", sandMaggotYoung: "Sand Maggot Young", maggotEgg: "Sand Maggot Egg", scarab: "Sand Scarab", spiderDemon: "Spider Demon", spikeFiend: "Spike Fiend", leaper: "Leaper", blunderbore: "Blunderbore", fetish: "Fetish", boneFetish: "Bone Fetish", fetishShaman: "Fetish Shaman",
-    council: "Council Member", balrog: "Balrog", vileChild: "Vile Child", vileMother: "Vile Mother",
+    council: "Council Member", summoner: "The Summoner", balrog: "Balrog", vileChild: "Vile Child", vileMother: "Vile Mother",
     bloodLord: "Blood Lord", minotaur: "Minotaur", deathMauler: "Death Mauler", wendigo: "Wendigo",
     nihlathak: "Nihlathak", painWorm: "Pain Worm", regurgitator: "Regurgitator", salamander: "Salamander", radament: "Radament", siegeBeast: "Siege Beast", andariel: "Andariel", duriel: "Duriel", mephisto: "Mephisto", diablo: "Diablo",
     baalsMinion: "Minion of Destruction", baal: "Baal",
@@ -4438,7 +4515,7 @@ interface EnemySprite {
   footFraction: number;
 deathFootFraction?: number;
 }
-type PortalArt = typeof D2_PORTAL_ART | typeof D2_BLUE_PORTAL_ART;
+type PortalArt = typeof D2_PORTAL_ART | typeof D2_BLUE_PORTAL_ART | typeof D2_ARCANE_PORTAL_ART;
 /** Every pile the arena's cursor can find on the floor. */
 type GroundDropSource = GoldDrop | PotionDrop | ItemDrop | TownPortalScrollDrop;
 interface DruidAnimation {
@@ -5082,6 +5159,8 @@ private pendingCampaignAreaIndex: number | null = null;
   private readonly campaignBackgroundCanvases: Partial<Record<number, HTMLCanvasElement>> = {};
   private readonly lootArtImages = new Map<string, HTMLImageElement>();
   private readonly portalArtImages = new Map<string, HTMLImageElement>();
+  /** The game's floor objects, keyed by path: the tome stand and its kin. */
+  private readonly objectArtImages = new Map<string, HTMLImageElement>();
   private campaignTileBitmaps: Partial<Record<number, HTMLCanvasElement[]>> = {};
   private readonly campaignAreaTileBitmaps = new Map<string, HTMLCanvasElement[]>();
 private readonly campaignArtFailures = new Set<string>();
@@ -5122,6 +5201,8 @@ private minimapDoorTargets: Array<{
     height: number;
     canvas: HTMLCanvasElement;
     painted: Set<number>;
+    /** One bit per layer pixel: the walls, and nothing else, as they are drawn. */
+    walls: Uint8Array;
   } | null = null;
   private actPortalX = 0;
   private actPortalY = 0;
@@ -5146,6 +5227,10 @@ baalVictory: { name: string; title: string; difficulty: string; unlocked: string
   actBossSpawned = false;
   miniBossSpawned = false;
 private areaSuperUniquesSpawned = new Set<string>();
+/** When each respawning guardian may be posted again, on the area's clock. */
+private areaSuperUniqueRespawnAt = new Map<string, number>();
+/** True once the Arcane Sanctuary's tome has been read and its red portal stands. */
+private arcaneTomeOpen = false;
 private areaExitBlockHints = new Set<string>();
   private uberTristramStatsScaled = false;
   modelLoadError = false;
@@ -6604,7 +6689,7 @@ private settleWaypointApproach(): void {
     }
     return null;
   }
-  /** The next unoccupied, map-owned stand, independent of the hero's position. */
+  /** The next open member slot at a map-owned stand, independent of the hero. */
   private campaignFixedGuardSpawn(
     entry: D2WorldEntry,
   ): { x: number; y: number; areaSlug: string; spawnKey: string } | null {
@@ -6616,25 +6701,55 @@ private settleWaypointApproach(): void {
       if (!world || this.nearCampaignSeamEntry(entry, world.x, world.y)) continue;
       const image = this.campaignWorldPointToImageFor(entry, world.x - offset.x, world.y - offset.y);
       if (!image || this.campaignImageInSeamCorridor(entry.slug, image.x, image.y)) continue;
-      let occupied = false;
+      const packPrefix = `${entry.slug}:${index}:`;
+      const packSize = this.campaignGuardPackSize(entry, index);
+      const occupiedSlots = new Set<number>();
+      let occupiedByOther = false;
       for (const enemy of this.enemies) {
         if (enemy.summonType || enemy.eggProxy || enemy.hp <= 0) continue;
         const at = this.arenaToWorldPoint(enemy.x, enemy.y);
-        if (Math.hypot(at.x - world.x, at.y - world.y) < CAMPAIGN_GUARD_POST_OCCUPANCY) {
-          occupied = true;
+        const distance = Math.hypot(at.x - world.x, at.y - world.y);
+        const slot = enemy.campaignSpawnKey?.startsWith(packPrefix)
+          ? Number(enemy.campaignSpawnKey.slice(packPrefix.length))
+          : -1;
+        if (enemy.campaignAreaSlug === entry.slug && Number.isInteger(slot)
+          && slot >= 0 && slot < packSize) {
+          occupiedSlots.add(slot);
+          continue;
+        }
+        if (distance < CAMPAIGN_GUARD_POST_OCCUPANCY) {
+          occupiedByOther = true;
           break;
         }
       }
-      if (occupied) continue;
+      if (occupiedByOther || occupiedSlots.size >= packSize) continue;
+      let member = 0;
+      while (occupiedSlots.has(member)) member += 1;
       const arena = this.worldToArenaPoint(world.x, world.y);
       return {
         x: arena.x,
         y: arena.y,
         areaSlug: entry.slug,
-        spawnKey: `${entry.slug}:${index}`,
+        spawnKey: `${entry.slug}:${index}:${member}`,
       };
     }
     return null;
+  }
+  private campaignGuardPackSize(entry: D2WorldEntry, postIndex: number): number {
+    let seed = postIndex + 1;
+    for (let index = 0; index < entry.slug.length; index += 1) {
+      seed = Math.imul(seed, 31) + entry.slug.charCodeAt(index);
+    }
+    return (seed >>> 0) % 2 === 0 ? CAMPAIGN_GUARD_PACK_MIN : CAMPAIGN_GUARD_PACK_MAX;
+  }
+  private campaignAreaGarrisonPopulation(entry: D2WorldEntry, basePopulation: number): number {
+    const posts = this.campaignGuardPostsFor(entry);
+    const packCount = Math.min(Math.max(0, basePopulation), posts.length);
+    let population = 0;
+    for (let index = 0; index < packCount; index += 1) {
+      population += this.campaignGuardPackSize(entry, index);
+    }
+    return population;
   }
   /** True when the town's floor under a world point is open, with room for her feet. */
   private townStandClear(
@@ -6948,17 +7063,23 @@ private settleWaypointApproach(): void {
       this.healerSpeechTimer = null;
     }, 7000);
   }
-  hearCainGossip(): void {
+  /** Cain's words said aloud, in the old man's own voice rather than a healer's. */
+  private speakCainLine(line: string): void {
     const config = this.currentCainConfig;
-    if (!config) return;
-    const line = config.gossip[Math.floor(Math.random() * config.gossip.length)] ?? "";
-    this.cainSpeech = `${config.name}: “${line}”`;
-    // The old man's own voice: low and unhurried, kept apart from the healers'.
+    if (!config || !line) return;
+    // Low and unhurried, kept apart from the healers'.
     this.textToSpeech.speakMessage(line, {
       speaker: config.slug,
       pitch: config.voicePitch,
       rate: config.voiceRate,
     });
+  }
+  hearCainGossip(): void {
+    const config = this.currentCainConfig;
+    if (!config) return;
+    const line = config.gossip[Math.floor(Math.random() * config.gossip.length)] ?? "";
+    this.cainSpeech = `${config.name}: “${line}”`;
+    this.speakCainLine(line);
     if (this.cainSpeechTimer !== null) window.clearTimeout(this.cainSpeechTimer);
     this.cainSpeechTimer = window.setTimeout(() => {
       this.cainSpeech = null;
@@ -6977,7 +7098,10 @@ private settleWaypointApproach(): void {
       (item): item is D2InventoryItem => !!item && item.identified === false && itemNeedsIdentification(item),
     );
     if (!finds.length) {
-      this.cainSpeech = `${config.name}: “There is nothing in your pack I have not already named.”`;
+      const line = "There is nothing in your pack I have not already named.";
+      this.cainSpeech = `${config.name}: “${line}”`;
+      // What he says is spoken, not only printed.
+      this.speakCainLine(line);
       return;
     }
     for (const item of finds) item.identified = true;
@@ -6985,9 +7109,11 @@ private settleWaypointApproach(): void {
     this.inventoryStatus = finds.length === 1
       ? `Cain identifies ${finds[0].name}.`
       : `Cain identifies ${finds.length} items.`;
-    this.cainSpeech = finds.length === 1
-      ? `${config.name}: “${finds[0].name}. May it serve you better than it served its last owner.”`
-      : `${config.name}: “${finds.length} finds, every one of them named. The Horadrim did not read in vain.”`;
+    const line = finds.length === 1
+      ? `${finds[0].name}. May it serve you better than it served its last owner.`
+      : `${finds.length} finds, every one of them named. The Horadrim did not read in vain.`;
+    this.cainSpeech = `${config.name}: “${line}”`;
+    this.speakCainLine(line);
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: "IDENTIFIED", color: "#8fd3ff", life: 1.6 });
     this.persistRunProgress(true);
     this.draw();
@@ -7360,6 +7486,8 @@ private enterActWaypoint(act: number): void {
     this.townPortalOpen = false;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
+    this.areaSuperUniqueRespawnAt.clear();
+    this.arcaneTomeOpen = false;
     this.areaExitBlockHints.clear();
     this.campaignDoorHints.clear();
     this.campaignSeamEntry = null;
@@ -7416,7 +7544,7 @@ private drawWaypoint(ctx: CanvasRenderingContext2D, point: { x: number; y: numbe
       ctx.drawImage(
         image,
         frame * art.cellWidth, 0, art.cellWidth, art.cellHeight,
-        box.left + WAYPOINT_FLAME_X_NUDGE * box.scale, box.top, box.width, box.height,
+        box.left + waypointFlameNudge(this.currentAct) * box.scale, box.top, box.width, box.height,
       );
     } else {
       const stoneWidth = image.naturalWidth * box.scale;
@@ -7456,6 +7584,43 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     }
     return this.enemies.some((enemy) => enemy.species === gate.species && enemy.hp > 0);
   }
+  /**
+   * Whether the area's super unique may be posted again: once a visit for every
+   * one of them but a guardian who respawns, and for him once his cooldown has
+   * run and no other of him is already standing over the portal.
+   */
+  private areaSuperUniqueSpawnReady(area: string, config: MiniBossSchedule): boolean {
+    if (!this.areaSuperUniquesSpawned.has(area)) return true;
+    if (!config.respawns) return false;
+    const respawnAt = this.areaSuperUniqueRespawnAt.get(area);
+    if (respawnAt !== undefined && this.actTime < respawnAt) return false;
+    return !this.enemies.some((enemy) =>
+      enemy.miniBoss && enemy.customName === config.name && enemy.hp > 0);
+  }
+  /**
+   * The stand beside the area's portal its guardian holds: Fire Eye waits at
+   * the door itself, a couple of paces off its anchor so he stands over it
+   * rather than hiding it.
+   */
+  private campaignPortalGuardPost(): { x: number; y: number } | null {
+    const portal = this.campaignDoorHits().find((door) => door.portal);
+    if (!portal) return null;
+    const stand = this.worldToArenaPoint(portal.x, portal.y);
+    return {
+      x: Math.max(40, Math.min(this.arenaW - 40, stand.x - CAMPAIGN_PORTAL_GUARD_OFFSET)),
+      y: Math.max(40, Math.min(this.arenaH - 40, stand.y + CAMPAIGN_PORTAL_GUARD_OFFSET * 0.5)),
+    };
+  }
+  /** Starts a respawning guardian's cooldown, which runs on the area's clock. */
+  private recordSuperUniqueDeath(enemy: Enemy): void {
+    if (!enemy.miniBoss || !enemy.customName) return;
+    const gate = AREA_SUPER_UNIQUES[this.currentAct]?.[this.currentArea.name];
+    if (!gate?.respawns || gate.name !== enemy.customName) return;
+    this.areaSuperUniqueRespawnAt.set(
+      this.currentArea.name,
+      this.actTime + AREA_SUPER_UNIQUE_RESPAWN_SECONDS,
+    );
+  }
   private announceAreaExitBlocked(): void {
     const area = this.currentArea.name;
     if (this.areaExitBlockHints.has(area)) return;
@@ -7485,6 +7650,89 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
    * than marked on the floor.
    */
   private campaignDoorHits(): CampaignDoorHit[] {
+    const hits = this.campaignDoorHitsWithoutTome().map((hit) =>
+      this.isTombEntranceDoor(hit)
+        // The game names the doorway itself: "To Tal Rasha's Tomb".
+        ? { ...hit, tombEntrance: true, label: "To Tal Rasha's Tomb" }
+        : hit);
+    const tome = this.campaignTomeHit();
+    return tome ? [...hits, tome] : hits;
+  }
+  /** The Canyon's way on is the true tomb's own doorway, drawn as that prop. */
+  private isTombEntranceDoor(door: CampaignDoorHit): boolean {
+    return this.currentArea.name === TAL_RASHA_CANYON && door.area === TAL_RASHA_ENTRANCE_AREA;
+  }
+  /**
+   * The tome stand of an area whose way on is read rather than walked: it
+   * stands beside the portal it opens, and is the game's own ArcaneTome object.
+   */
+  private campaignTomeHit(): CampaignDoorHit | null {
+    if (!ARCANE_TOME_AREAS.has(this.currentArea.name)) return null;
+    const point = this.campaignTomePoint();
+    if (!point) return null;
+    return {
+      x: point.x,
+      y: point.y,
+      area: "",
+      label: this.arcaneTomeOpen
+        ? "The tome's red portal · Canyon of the Magi"
+        : "The Summoner's tome",
+      tome: true,
+    };
+  }
+  /** The stand itself, in the arena's own pixels. */
+  private campaignTomePoint(): { x: number; y: number } | null {
+    if (!ARCANE_TOME_AREAS.has(this.currentArea.name)) return null;
+    const wayOn = this.campaignAreaDoorPoint();
+    if (!wayOn) return null;
+    const stand = this.worldToArenaPoint(wayOn.x, wayOn.y);
+    return { x: stand.x + CAMPAIGN_TOME_OFFSET_X, y: stand.y + CAMPAIGN_TOME_OFFSET_Y };
+  }
+  /** Whether the area's own guardian still stands, so its tome stays shut. */
+  private arcaneSummonerAlive(): boolean {
+    const summoner = AREA_SUPER_UNIQUES[this.currentAct]?.["Arcane Sanctuary"];
+    return this.enemies.some((enemy) =>
+      enemy.miniBoss && enemy.customName === summoner?.name && enemy.hp > 0);
+  }
+  /**
+   * Reading the tome: the way on to the Canyon of the Magi is the door the
+   * Summoner's death opens. While he stands, the book will not turn.
+   */
+  private readArcaneTome(): void {
+    if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
+    if (this.arcaneSummonerAlive()) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: "THE SUMMONER MUST FALL BEFORE THE TOME OPENS", color: "#c7a2ff", life: 3,
+      });
+      return;
+    }
+    if (this.arcaneTomeOpen) return;
+    this.arcaneTomeOpen = true;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: "THE TOME OPENS A RED PORTAL TO THE CANYON OF THE MAGI", color: "#ff8a5c", life: 3.4,
+    });
+  }
+  /** A guardian who comes back shuts the tome's portal behind him. */
+  private closeArcaneTomeOnRespawn(name: string | undefined): void {
+    if (!ARCANE_TOME_AREAS.has(this.currentArea.name) || !this.arcaneTomeOpen) return;
+    this.arcaneTomeOpen = false;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: `${(name ?? "THE AREA'S GUARDIAN").toUpperCase()} RETURNS · THE RED PORTAL CLOSES`,
+      color: "#ff8a5c", life: 3,
+    });
+  }
+  /** Whether a portal leg is on the floor at all: a tome's way must be read. */
+  private campaignPortalShows(door: CampaignDoorHit): boolean {
+    if (this.areaExitBlocked()) return false;
+    if (ARCANE_TOME_AREAS.has(this.currentArea.name) && door.area === "Canyon of the Magi") {
+      return this.arcaneTomeOpen;
+    }
+    return true;
+  }
+  private campaignDoorHitsWithoutTome(): CampaignDoorHit[] {
     const entry = this.currentWorldEntry();
     const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
     if (!entry || !walkable) return [];
@@ -7738,8 +7986,21 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   private enterCampaignDoor(door: CampaignDoorHit): void {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
     if (this.campaignWalkLedByOther()) return;
+    // The tome is not a door: clicking it opens the area's way on instead.
+    if (door.tome) {
+      this.readArcaneTome();
+      return;
+    }
     if (this.areaExitBlocked()) {
       this.announceAreaExitBlocked();
+      return;
+    }
+    // A portal that the area's tome has not opened is not on the floor at all.
+    if (door.portal && !this.campaignPortalShows(door)) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: "THE WAY ON IS NOT OPEN YET", color: "#c7a2ff", life: 2.6,
+      });
       return;
     }
     const areas = this.currentActDetails.areas ?? [];
@@ -9043,9 +9304,21 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const outLength = Math.hypot(outX, outY) || 1;
     const ox = outX / outLength;
     const oy = outY / outLength;
+    const sourceGate = this.campaignSeamGateAt(
+      this.campaignWorlds.get(current.slug),
+      exitImage,
+      { x: -ox, y: -oy },
+    );
+    const sourceInward = Math.max(
+      CAMPAIGN_SEAM_CORRIDOR_INWARD,
+      sourceGate
+        ? Math.hypot(sourceGate.inner.x - exitImage.x, sourceGate.inner.y - exitImage.y)
+          + CAMPAIGN_SEAM_CORRIDOR_OUTWARD
+        : 0,
+    );
     this.campaignSetSeamCorridor(current.slug, pair, {
-      ax: exitImage.x - ox * CAMPAIGN_SEAM_CORRIDOR_INWARD,
-      ay: exitImage.y - oy * CAMPAIGN_SEAM_CORRIDOR_INWARD,
+      ax: exitImage.x - ox * sourceInward,
+      ay: exitImage.y - oy * sourceInward,
       bx: exitImage.x + ox * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
       by: exitImage.y + oy * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
       halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
@@ -9059,11 +9332,19 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const length = Math.hypot(inwardX, inwardY) || 1;
     const ux = inwardX / length;
     const uy = inwardY / length;
+    const targetGate = this.campaignSeamGateAt(assets, entryImage, { x: ux, y: uy });
+    const targetInward = Math.max(
+      CAMPAIGN_SEAM_CORRIDOR_INWARD,
+      targetGate
+        ? Math.hypot(targetGate.inner.x - entryImage.x, targetGate.inner.y - entryImage.y)
+          + CAMPAIGN_SEAM_CORRIDOR_OUTWARD
+        : 0,
+    );
     this.campaignSetSeamCorridor(target.slug, pair, {
       ax: entryImage.x - ux * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
       ay: entryImage.y - uy * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
-      bx: entryImage.x + ux * CAMPAIGN_SEAM_CORRIDOR_INWARD,
-      by: entryImage.y + uy * CAMPAIGN_SEAM_CORRIDOR_INWARD,
+      bx: entryImage.x + ux * targetInward,
+      by: entryImage.y + uy * targetInward,
       halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
       insideAt: "end",
     }, false, entryImage);
@@ -9758,13 +10039,12 @@ private minimapRevealedCell(
     const top = (height - mapHeight) / 2;
     const layer = this.minimapTerrain(context);
     if (!layer) return;
+    // No frame around the chart: it is the walls and the marks only, laid over
+    // the running game the way D2's automap is.
     ctx.save();
-    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingEnabled = false;
     ctx.drawImage(layer, left, top, mapWidth, mapHeight);
     ctx.restore();
-    ctx.strokeStyle = "rgba(214, 190, 130, 0.5)";
-    ctx.lineWidth = Math.max(1, density);
-    ctx.strokeRect(left - 1, top - 1, mapWidth + 2, mapHeight + 2);
     const key = this.minimapAreaKey();
     const arenaToImage = (x: number, y: number): { x: number; y: number } => {
       const point = this.projectArenaPoint(x, y);
@@ -9820,7 +10100,7 @@ private minimapRevealedCell(
     density: number,
   ): void {
     for (const door of this.campaignDoorHits()) {
-      if (door.portal && this.areaExitBlocked()) continue;
+      if (door.portal && !this.campaignPortalShows(door)) continue;
       const image = this.campaignWorldPointToImage(door.x, door.y);
       if (!image) continue;
       const point = toOverlay(image);
@@ -10063,7 +10343,10 @@ private minimapTerrain(context: CampaignCollisionContext): HTMLCanvasElement | n
       const canvas = document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
-      layer = { key, width, height, canvas, painted: new Set<number>() };
+      layer = {
+        key, width, height, canvas, painted: new Set<number>(),
+        walls: this.minimapWallPixels(mask, width, height),
+      };
       this.minimapLayer = layer;
     }
     const ctx = layer.canvas.getContext("2d");
@@ -10085,26 +10368,67 @@ private minimapTerrain(context: CampaignCollisionContext): HTMLCanvasElement | n
       const y1 = Math.min(height, Math.max(y0 + 1, Math.ceil((row + 1) * cellHeight * scaleY)));
       const patch = ctx.createImageData(x1 - x0, y1 - y0);
       const data = patch.data;
+      // The chart shows the walls the hero has walked and nothing else: no
+      // ground, no water, no tint under the marks, so the game shows through.
       for (let y = y0; y < y1; y += 1) {
-        const imageY = Math.min(mask.height - 1, Math.floor(y / scaleY));
         for (let x = x0; x < x1; x += 1) {
-          const imageX = Math.min(mask.width - 1, Math.floor(x / scaleX));
-          const index = imageY * mask.width + imageX;
+          if (!layer.walls[y * width + x]) continue;
           const offset = ((y - y0) * (x1 - x0) + (x - x0)) * 4;
-          if (this.campaignSeamCorridorAt(imageX, imageY)) {
-            data[offset] = 52; data[offset + 1] = 80; data[offset + 2] = 112; data[offset + 3] = 165;
-          } else if (mask.water?.[index]) {
-            data[offset] = 44; data[offset + 1] = 92; data[offset + 2] = 148; data[offset + 3] = 190;
-          } else if (this.campaignMaskBlocked(mask, index)) {
-            data[offset] = 196; data[offset + 1] = 214; data[offset + 2] = 238; data[offset + 3] = 245;
-          } else {
-            data[offset] = 52; data[offset + 1] = 80; data[offset + 2] = 112; data[offset + 3] = 165;
-          }
+          data[offset] = 214; data[offset + 1] = 206; data[offset + 2] = 186; data[offset + 3] = 240;
         }
       }
       ctx.putImageData(patch, x0, y0);
     }
     return layer.canvas;
+  }
+  /**
+   * The walls of the area, reduced to the chart's own resolution and cut down to
+   * their outline: D2's automap draws the wall line and leaves the rooms it
+   * encloses empty, so the game reads through them.
+   *
+   * A wall line is one pixel wide in the collision mask, so each chart pixel
+   * takes the walls of the whole block it stands for; reading a single source
+   * pixel would drop most of a fence between two chart pixels and leave a
+   * dotted line.
+   */
+  private minimapWallPixels(
+    mask: { width: number; height: number; blocked?: Uint8Array; packedBlocked?: Uint8Array },
+    width: number,
+    height: number,
+  ): Uint8Array {
+    const walls = new Uint8Array(width * height);
+    const blockedAt = (index: number): boolean => mask.packedBlocked
+      ? (mask.packedBlocked[index >> 3] & (1 << (index & 7))) !== 0
+      : mask.blocked?.[index] === 1;
+    const stepX = mask.width / width;
+    const stepY = mask.height / height;
+    for (let y = 0; y < height; y += 1) {
+      const y0 = Math.floor(y * stepY);
+      const y1 = Math.min(mask.height, Math.max(y0 + 1, Math.ceil((y + 1) * stepY)));
+      for (let x = 0; x < width; x += 1) {
+        const x0 = Math.floor(x * stepX);
+        const x1 = Math.min(mask.width, Math.max(x0 + 1, Math.ceil((x + 1) * stepX)));
+        let wall = 0;
+        for (let imageY = y0; imageY < y1 && !wall; imageY += 1) {
+          for (let imageX = x0; imageX < x1; imageX += 1) {
+            if (blockedAt(imageY * mask.width + imageX)) { wall = 1; break; }
+          }
+        }
+        walls[y * width + x] = wall;
+      }
+    }
+    const outline = new Uint8Array(width * height);
+    const solid = (x: number, y: number): boolean =>
+      x >= 0 && y >= 0 && x < width && y < height && walls[y * width + x] === 1;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (!solid(x, y)) continue;
+        if (!solid(x - 1, y) || !solid(x + 1, y) || !solid(x, y - 1) || !solid(x, y + 1)) {
+          outline[y * width + x] = 1;
+        }
+      }
+    }
+    return outline;
   }
 private minimapSnapshot(): Record<string, string> {
     const snapshot: Record<string, string> = {};
@@ -10834,6 +11158,9 @@ private campaignWorldSeamRailDraws(
   const draws: TristramWallDraw[] = [];
   for (const { corridor, bridge, pair } of runs) {
     if (bridge) continue;
+    // The Valley's native cliffs already frame this pass; duplicate rails
+    // make the entrance crowded instead of reading as a natural opening.
+    if (pair === "a2-lost-city>a2-valley-of-snakes") continue;
     const canonicalSlug = pair.split(">").sort()[0];
     const canonicalWorld = this.campaignWorlds.get(canonicalSlug);
     const canonicalLayout = canonicalWorld?.layout ?? layout;
@@ -13055,6 +13382,8 @@ private async warmMenuTheme(): Promise<void> {
     this.actBossSpawned = false;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
+    this.areaSuperUniqueRespawnAt.clear();
+    this.arcaneTomeOpen = false;
     this.areaExitBlockHints.clear();
     this.campaignDoorHints.clear();
     this.pendingCampaignAreaIndex = null;
@@ -17237,6 +17566,14 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
    * comes up for it. The window carries a sell button of its own instead - for
    * what lies in the pack, never for the gear the hero is wearing.
    */
+  /**
+   * Only a touch screen presses a button inside a tooltip: on a desktop the
+   * window follows the cursor and vanishes as the mouse leaves the item, so a
+   * button in it can never be reached. Its actions are left out there.
+   */
+  get showsItemWindowActions(): boolean {
+    return this.coarsePointerDevice();
+  }
   get showsMobileSellButton(): boolean {
     if (!this.coarsePointerDevice()) return false;
     const item = this.itemPreviewItem;
@@ -17917,7 +18254,7 @@ private portalArtBox(
     const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
     const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
     for (const door of this.campaignDoorHits()) {
-      if (!door.quiet) continue;
+      if (!door.quiet && !door.tombEntrance) continue;
       const box = this.campaignDoorBox(door.x, door.y, door.native);
       if (pointerX < box.left || pointerX > box.left + box.width
         || pointerY < box.top || pointerY > box.top + box.height) continue;
@@ -24581,6 +24918,9 @@ private runAssetUrls(classId: string): Set<string> {
     for (const key of Object.keys(D2_LOOT_ART) as Array<keyof typeof D2_LOOT_ART>) urls.add(this.lootArtUrl(key));
     urls.add(this.portalArtUrl(D2_PORTAL_ART));
     urls.add(this.portalArtUrl(D2_BLUE_PORTAL_ART));
+    urls.add(this.portalArtUrl(D2_ARCANE_PORTAL_ART));
+    urls.add(`${D2_ARCANE_TOME_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    urls.add(`${D2_TAL_RASHA_ENTRANCE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(POISON_CLOUD_ART.path);
     urls.add(BONE_ARMOR_ART.path);
     urls.add(BONE_WALL_ART.path);
@@ -30137,6 +30477,8 @@ private startActiveCharacter(): void {
     this.actBossSpawned = false;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
+    this.areaSuperUniqueRespawnAt.clear();
+    this.arcaneTomeOpen = false;
     this.areaExitBlockHints.clear();
     this.campaignDoorHints.clear();
     this.currentAreaIndex = 0;
@@ -32080,7 +32422,7 @@ private castSummonedServant(skill: string): void {
       if (!oldest) break;
       this.retireSummon(oldest);
     }
-    if (this.enemies.length >= 220) return;
+    if (this.enemies.length >= MONSTER_ENTITY_LIMIT) return;
     this.summonCompanion(skill);
     this.addSkillVisualEffect(skill);
   }
@@ -32117,7 +32459,8 @@ private restoringSummons = false;
         if (!this.isPersistentSummonSkill(skill)) continue;
         if (this.isCastSummonSkill(skill)) continue;
         if (this.isGolemSkill(skill)) continue;
-        while (this.activeSummonCount(skill) < this.summonLimitForSkill(skill) && this.enemies.length < 220) {
+        while (this.activeSummonCount(skill) < this.summonLimitForSkill(skill)
+          && this.enemies.length < MONSTER_ENTITY_LIMIT) {
           this.summonCompanion(skill);
         }
       }
@@ -33197,7 +33540,7 @@ private tryStartMaggotBurrow(enemy: Enemy, playerDistance: number): boolean {
       this.maggotEggs.splice(index, 1);
       const proxyIndex = this.enemies.indexOf(egg.proxy);
       if (proxyIndex >= 0) this.enemies.splice(proxyIndex, 1);
-      if (this.enemies.length >= 220) continue;
+      if (this.enemies.length >= MONSTER_ENTITY_LIMIT) continue;
       const young = this.makeEnemy("normal", false, "sandMaggotYoung");
       const angle = Math.random() * Math.PI * 2;
       young.x = Math.max(young.r, Math.min(this.arenaW - young.r, egg.x + Math.cos(angle) * 16));
@@ -34135,11 +34478,15 @@ private castNihlathakArcticBlast(enemy: Enemy): void {
   }
 private summonNihlathakMinions(enemy: Enemy): boolean {
     const livingMinions = this.enemies.filter((candidate) => candidate.nihlathakMinion && candidate.hp > 0).length;
-    if (livingMinions >= NIHLATHAK_MINION_LIMIT || this.enemies.length >= 220) return false;
+    if (livingMinions >= NIHLATHAK_MINION_LIMIT || this.enemies.length >= MONSTER_ENTITY_LIMIT) return false;
     enemy.animationState = "attack";
     enemy.attackAnimationTime = 0.66;
     enemy.cd = 2.4;
-    const summonCount = Math.min(2, NIHLATHAK_MINION_LIMIT - livingMinions, 220 - this.enemies.length);
+    const summonCount = Math.min(
+      2,
+      NIHLATHAK_MINION_LIMIT - livingMinions,
+      MONSTER_ENTITY_LIMIT - this.enemies.length,
+    );
     for (let index = 0; index < summonCount; index += 1) {
       const angle = (Math.random() * Math.PI * 2) + index * Math.PI;
       const minion = this.makeEnemy("normal", false, "skeleton");
@@ -35712,7 +36059,7 @@ private updateBaalEffigyLinks(): void {
       mother.hatchCooldown = Math.max(0, (mother.hatchCooldown ?? 6) - elapsedSeconds);
       if (mother.hatchCooldown > 0) continue;
       mother.hatchCooldown = 8 + Math.random() * 4;
-      if (vileChildCount >= vileChildCapacity || this.enemies.length >= 220) continue;
+      if (vileChildCount >= vileChildCapacity || this.enemies.length >= MONSTER_ENTITY_LIMIT) continue;
       const angle = Math.random() * Math.PI * 2;
       const child = this.makeEnemy("normal", false, "vileChild");
       child.x = Math.max(child.r, Math.min(this.arenaW - child.r, mother.x + Math.cos(angle) * (mother.r + child.r + 8)));
@@ -35735,6 +36082,7 @@ private updateBaalEffigyLinks(): void {
       if (enemy.nihlathakMinion) continue;
       this.paidDeaths.add(enemy);
       this.recordCorpse(enemy);
+      this.recordSuperUniqueDeath(enemy);
       defeatedCount += 1;
       this.recordWarcryCorpse(enemy);
       if (enemy.species === "boneFetish") this.explodeBoneFetish(enemy);
@@ -35783,6 +36131,10 @@ private updateBaalEffigyLinks(): void {
     if (defeatedCampaignBoss && this.campaignBossKills >= campaignBossCount) {
       this.actTransitionReady = true;
       this.floatingTexts.push({ x: this.playerX, y: this.playerY - 48, text: `ACT ${this.currentAct} BOSS DEFEATED`, color: "#ffd27a", life: 3 });
+      // The boss's fall is itself the way on where the story says so: his red
+      // portal opens beside the hero and carries him straight into the next
+      // act's town.
+      if (BOSS_RED_PORTAL_AREAS.has(this.currentArea.name)) this.openActPortal();
       this.persistRunProgress(true);
     }
     if (this.playerHp <= 0 && !this.consumeRejuvenationPotion()) {
@@ -44610,7 +44962,8 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
       return;
     }
     const recipe = horadricCubeRecipe(items);
-    const result = recipe?.rune ? this.cubeRuneItem(recipe.rune)
+    const result = recipe?.quest === "horadricStaff" ? this.cubeHoradricStaffItem()
+      : recipe?.rune ? this.cubeRuneItem(recipe.rune)
       : recipe?.gem ? this.cubeGemItem(recipe.gem) : null;
     if (!result) {
       this.cubeStatus = "Those ingredients make nothing the cube knows.";
@@ -44620,7 +44973,10 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     const index = this.findCubePlacement(result);
     if (index >= 0) this.cube[index] = result;
     this.rebuildCubeGrid();
-    this.cubeStatus = `The cube made ${result.name}.`;
+    // Both halves are spent: the shaft and the head become the one staff.
+    this.cubeStatus = recipe?.quest === "horadricStaff"
+      ? "The Staff of Kings takes the Amulet of the Viper as its head: the Horadric Staff is whole."
+      : `The cube made ${result.name}.`;
     this.selectedItem = result;
     this.persistRunProgress(true);
   }
@@ -44642,6 +44998,52 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
         `Armor: ${rune.inArmor.lines.join("; ")}`,
         `Shield: ${rune.inShield.lines.join("; ")}`,
       ],
+    };
+  }
+  /**
+   * The Horadric Staff as it lies in the pack: the Staff of Kings with the
+   * Viper Amulet set into its head. Two-handed for 12-20 at very fast speed,
+   * 30 Strength to raise it, +10 Life and Mana, +10 to fire, cold and lightning
+   * resistance, +35 poison resistance and +50% damage to the undead.
+   */
+  private cubeHoradricStaffItem(): D2InventoryItem {
+    return {
+      id: createRunId(),
+      name: HORADRIC_STAFF_NAME,
+      baseName: HORADRIC_STAFF_NAME,
+      rarity: "unique",
+      slot: "weapon",
+      equipmentType: "weapon",
+      width: 1,
+      height: 4,
+      art: HORADRIC_STAFF_ART,
+      stats: {
+        damageMin: 12,
+        damageMax: 20,
+        attackSpeedPercent: 50,
+        plusLife: 10,
+        plusMana: 10,
+        fireResistPercent: 10,
+        coldResistPercent: 10,
+        lightningResistPercent: 10,
+        poisonResistPercent: 35,
+        damageToUndeadPercent: 50,
+        requiresStrength: 30,
+      },
+      affixes: [
+        "12–20 Two-Handed Damage",
+        "Durability: 50",
+        "Staff Class — Very Fast Attack Speed",
+        "+50% Increased Attack Speed",
+        "+10 to Life",
+        "+10 to Mana",
+        "Cold Resist +10%",
+        "Lightning Resist +10%",
+        "Fire Resist +10%",
+        "Poison Resist +35%",
+        "+50% Damage to Undead",
+      ],
+      desc: "The Staff of Kings and the Amulet of the Viper, joined by the cube. Set into the Orifice, it opens the way to Tal Rasha's Chamber.",
     };
   }
   private cubeGemItem(name: string): D2InventoryItem | null {
@@ -45203,12 +45605,15 @@ private areaGuardPoint(): { x: number; y: number } {
   }
 private populateAreaGarrison(): void {
     if (this.currentArea?.safe) return;
-    const population = this.areaMonsterPopulation();
     const entry = this.currentWorldEntry();
+    const basePopulation = this.areaMonsterPopulation();
+    const population = entry
+      ? this.campaignAreaGarrisonPopulation(entry, basePopulation)
+      : basePopulation;
     let standing = this.enemies
       .filter((enemy) => !enemy.summonType && !enemy.eggProxy && enemy.hp > 0 && !this.garrisonElsewhere(enemy))
       .length;
-    while (standing < population && this.enemies.length < 220) {
+    while (standing < population && this.enemies.length < MONSTER_ENTITY_LIMIT) {
       const posted = entry ? this.campaignFixedGuardSpawn(entry) : null;
       if (entry && !posted) break;
       const enemy = this.makeEnemy("normal", false, undefined, undefined, posted ?? this.areaGuardPoint());
@@ -45286,7 +45691,10 @@ private resetAreaGarrison(): void {
     // A town holds no monsters, so its floor is never posted from here.
     if (this.currentActDetails.areas?.find((entry) => entry.name === link.to)?.safe) return;
     const areaLevel = this.currentActDetails.areas?.find((area) => area.name === link.to)?.level;
-    const population = this.areaMonsterPopulation(areaLevel);
+    const population = this.campaignAreaGarrisonPopulation(
+      target,
+      this.areaMonsterPopulation(areaLevel),
+    );
     let standing = 0;
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy) continue;
@@ -45294,7 +45702,7 @@ private resetAreaGarrison(): void {
       standing += 1;
     }
     if (standing >= population) return;
-    while (standing < population && this.enemies.length < 220) {
+    while (standing < population && this.enemies.length < MONSTER_ENTITY_LIMIT) {
       const posted = this.campaignFixedGuardSpawn(target);
       if (!posted) break;
       const guard = this.makeEnemy("normal", false, undefined, undefined, posted, false);
@@ -45561,11 +45969,13 @@ private resetAreaGarrison(): void {
         && !this.garrisonElsewhere(enemy));
       if (!act5MinionPhaseEnded || !remainingMonsters) {
         this.actBossSpawned = true;
-        if (this.enemies.length >= 220) this.enemies.splice(0, this.enemies.length - 219);
+        if (this.enemies.length >= MONSTER_ENTITY_LIMIT) {
+          this.enemies.splice(0, this.enemies.length - MONSTER_ENTITY_LIMIT + 1);
+        }
         const bosses = this.currentActDetails.bosses ?? [this.currentActDetails.boss];
         const entry = this.currentWorldEntry();
         for (const species of bosses) {
-          if (this.enemies.length >= 224) break;
+          if (this.enemies.length >= MONSTER_ENTITY_LIMIT) break;
           const posted = entry ? this.campaignFixedGuardSpawn(entry) : null;
           const boss = this.makeEnemy("boss", true, species, undefined, posted ?? this.areaGuardPoint(), false);
           if (entry) {
@@ -45584,7 +45994,7 @@ private resetAreaGarrison(): void {
     }
     const miniBoss = MINI_BOSSES[this.currentAct];
     if (miniBoss && !this.miniBossSpawned && !act5MinionPhaseEnded && !this.actBossSpawned
-      && this.actTime >= miniBoss.time && this.enemies.length < 220) {
+      && this.actTime >= miniBoss.time && this.enemies.length < MONSTER_ENTITY_LIMIT) {
       this.miniBossSpawned = true;
       const entry = this.currentWorldEntry();
       const posted = entry ? this.campaignFixedGuardSpawn(entry) : null;
@@ -45597,13 +46007,13 @@ private resetAreaGarrison(): void {
       this.floatingTexts.push({ x: this.playerX, y: this.playerY - 54, text: miniBoss.announcement, color: miniBoss.color, life: 3 });
     }
     const areaSuperUnique = AREA_SUPER_UNIQUES[this.currentAct]?.[this.currentArea.name];
-    if (areaSuperUnique && !this.areaSuperUniquesSpawned.has(this.currentArea.name)
+    if (areaSuperUnique && this.areaSuperUniqueSpawnReady(this.currentArea.name, areaSuperUnique)
       && !act5MinionPhaseEnded && !this.actBossSpawned
       && this.actTime >= areaSuperUnique.time) {
       // The gate waits on this death, so he always gets a slot: a floor held at
       // the crowd cap gives up the plain monster farthest from the hero rather
       // than keep him away, so the fight in front of the hero keeps its enemies.
-      while (this.enemies.length >= 220) {
+      while (this.enemies.length >= MONSTER_ENTITY_LIMIT) {
         const plain = this.farthestPlainMonster();
         if (!plain) break;
         this.enemies.splice(this.enemies.indexOf(plain), 1);
@@ -45621,9 +46031,14 @@ private resetAreaGarrison(): void {
       if (!posted && areaSuperUnique.farFromEntry) {
         posted = this.farthestGuardPostFrom(entry);
       }
+      // A guardian of the area's portal stands at that portal itself, not at a
+      // guard post somewhere on the floor: Fire Eye waits beside the door, and
+      // the Summoner stands at the tome stand the way his own platform shows.
       if (!posted && areaSuperUnique.atPortal) {
-        const stand = entry ? this.campaignFixedGuardSpawn(entry) : null;
-        if (stand) posted = stand;
+        const tome = this.campaignTomePoint();
+        posted = tome
+          ? { x: Math.max(40, tome.x - 34), y: Math.min(this.arenaH - 40, tome.y + 22) }
+          : this.campaignPortalGuardPost();
       }
       const stand = entry ? this.campaignFixedGuardSpawn(entry) : null;
       const guarding = this.makeMiniBoss(areaSuperUnique, posted ?? stand ?? this.areaGuardPoint());
@@ -45632,6 +46047,9 @@ private resetAreaGarrison(): void {
         guarding.campaignSpawnKey = `${entry.slug}:super:${this.currentArea.name}`;
       }
       this.enemies.push(guarding);
+      // A guardian who has just walked back in shuts the way his last death
+      // opened: the tome must be read again over his body.
+      if (areaSuperUnique.respawns) this.closeArcaneTomeOnRespawn(areaSuperUnique.name);
       // His own kind walk in with him, the way a super unique's pack does.
       const minions = areaSuperUnique.minions ?? 0;
       for (let index = 0; index < minions; index += 1) {
@@ -45651,7 +46069,11 @@ private resetAreaGarrison(): void {
       });
     }
     if (!act5MinionPhaseEnded && !seamHeld) {
-      const population = this.areaMonsterPopulation();
+      const entry = this.currentWorldEntry();
+      const basePopulation = this.areaMonsterPopulation();
+      const population = entry
+        ? this.campaignAreaGarrisonPopulation(entry, basePopulation)
+        : basePopulation;
       let standing = 0;
       for (const enemy of this.enemies) {
         if (enemy.summonType || enemy.eggProxy || enemy.hp <= 0) continue;
@@ -45667,13 +46089,14 @@ private resetAreaGarrison(): void {
           ?? (this.areaGarrisonRefillInterval = this.garrisonRefillInterval(population - standing));
         let groups = 0;
         while (this.spawnAcc >= interval && standing < population
-          && this.enemies.length < 220 && groups < 2) {
+          && this.enemies.length < MONSTER_ENTITY_LIMIT && groups < 2) {
           this.spawnAcc -= interval;
           const group = Math.max(1, Math.min(
-            AREA_GARRISON_REFILL_GROUP, population - standing, 220 - this.enemies.length,
+            AREA_GARRISON_REFILL_GROUP,
+            population - standing,
+            MONSTER_ENTITY_LIMIT - this.enemies.length,
           ));
           let spawned = 0;
-          const entry = this.currentWorldEntry();
           for (let index = 0; index < group; index += 1) {
             const posted = entry ? this.campaignFixedGuardSpawn(entry) : null;
             if (entry && !posted) break;
@@ -45718,7 +46141,7 @@ private resetAreaGarrison(): void {
     // The warband past the seam behind the hero stands too, so the ground he
     // walked from is never empty when he looks or steps back across it.
     if (!seamHeld) this.maintainSeamNeighbourGarrisons();
-    if (this.enemies.length > 220) this.enemies.length = 220;
+    if (this.enemies.length > MONSTER_ENTITY_LIMIT) this.enemies.length = MONSTER_ENTITY_LIMIT;
   }
   openActPortal(): void {
     if (!this.actTransitionReady || this.actPortalOpen || this.campaignVictory) return;
@@ -45846,6 +46269,8 @@ private stopHeroVoice(): void {
     this.actBossSpawned = false;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
+    this.areaSuperUniqueRespawnAt.clear();
+    this.arcaneTomeOpen = false;
     this.areaExitBlockHints.clear();
     this.campaignDoorHints.clear();
     this.currentAreaIndex = 0;
@@ -47880,6 +48305,8 @@ private respawnInActTown(): boolean {
     this.actBossSpawned = false;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
+    this.areaSuperUniqueRespawnAt.clear();
+    this.arcaneTomeOpen = false;
     this.areaExitBlockHints.clear();
     this.campaignDoorHints.clear();
     this.pendingCampaignAreaIndex = null;
@@ -48471,12 +48898,30 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           }
         }
       }
+      if (door.tombEntrance) {
+        // The way into the true tomb is the game's own doorway prop: the two
+        // carved leaves that stand in the canyon wall.
+        drawOrder.push({
+          depth: point.y, order: 0.42,
+          draw: () => this.drawTombEntrance(ctx, door.x, door.y),
+        });
+        continue;
+      }
+      if (door.tome) {
+        // The Summoner's tome stands on its own pedestal, and is dull until the
+        // book is read.
+        drawOrder.push({
+          depth: point.y, order: 0.42,
+          draw: () => this.drawArcaneTome(ctx, door.x, door.y, this.arcaneTomeOpen),
+        });
+        continue;
+      }
       if (door.portal) {
-        // A portal of the campaign's own is the game's red doorway, and it is
-        // not on the floor at all while the area's gate boss still lives: the
-        // way to the Arcane Sanctuary opens when Fire Eye falls.
-        if (!this.areaExitBlocked()) {
-          drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawPortal(ctx, door.x, door.y, D2_PORTAL_ART) });
+        // A portal of the campaign's own is the game's own portal object - the
+        // stone arch with the blue whirl for the Arcane Sanctuary - and it is
+        // not on the floor at all while its way is shut.
+        if (this.campaignPortalShows(door)) {
+          drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawPortal(ctx, door.x, door.y, D2_ARCANE_PORTAL_ART) });
         }
         continue;
       }
@@ -48637,6 +49082,90 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     image.src = this.portalArtUrl(art);
     this.portalArtImages.set(art.path, image);
     return image;
+  }
+  private objectArtImage(path: string): HTMLImageElement {
+    const cached = this.objectArtImages.get(path);
+    if (cached) return cached;
+    const image = new Image();
+    image.src = path;
+    this.objectArtImages.set(path, image);
+    return image;
+  }
+  /**
+   * The true tomb's entrance in the Canyon of the Magi: the game's own pair of
+   * carved tomb doors, stood on the ground the way the game stands them.
+   */
+  private drawTombEntrance(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const art = D2_TAL_RASHA_ENTRANCE_ART;
+    const ground = this.projectArenaPoint(x, y);
+    const scale = this.worldZoom * this.projectionDpr * TOMB_ENTRANCE_ART_WORLD_SCALE;
+    const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    if (!image.complete || image.naturalWidth <= 0) return;
+    const width = art.width * scale;
+    const height = art.height * scale;
+    this.drawGroundShadow(ctx, ground.x, ground.y + 1.5 * this.worldZoom, width * 0.5, width * 0.18, 0.4);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(
+      image,
+      ground.x - art.anchorX * scale,
+      ground.y - art.anchorY * scale,
+      width, height,
+    );
+    // The mouth itself is dark ground the hero walks into, not part of the art.
+    const mouth = ctx.createRadialGradient(
+      ground.x, ground.y, 1, ground.x, ground.y, width * 0.9,
+    );
+    mouth.addColorStop(0, "rgba(0, 0, 0, 0.34)");
+    mouth.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = mouth;
+    ctx.beginPath();
+    ctx.arc(ground.x, ground.y, width * 0.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  /**
+   * The Summoner's tome stand: the game's own pedestal with the open book on
+   * it. Once it has been read its pages burn the colour of the way it opened.
+   */
+  private drawArcaneTome(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    open: boolean,
+  ): void {
+    const art = D2_ARCANE_TOME_ART;
+    const ground = this.projectArenaPoint(x, y);
+    const scale = this.worldZoom * this.projectionDpr * TOME_ART_WORLD_SCALE;
+    const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    if (!image.complete || image.naturalWidth <= 0) return;
+    const width = art.frameWidth * scale;
+    const height = art.frameHeight * scale;
+    const frame = Math.floor(performance.now() / 1000 / TOME_FRAME_SECONDS) % art.frames;
+    this.drawGroundShadow(ctx, ground.x, ground.y + 1.5 * this.worldZoom, width * 0.52, width * 0.18, 0.34);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(
+      image,
+      frame * art.frameWidth, 0,
+      art.frameWidth, art.frameHeight,
+      ground.x - art.anchorX * scale,
+      ground.y - art.anchorY * scale,
+      width, height,
+    );
+    if (open) {
+      // The book's pages burn once it has been read: the red of the way on.
+      const bookX = ground.x;
+      const bookY = ground.y - height * 0.78;
+      const glow = ctx.createRadialGradient(bookX, bookY, 1, bookX, bookY, width * 1.7);
+      glow.addColorStop(0, "rgba(255, 122, 72, 0.42)");
+      glow.addColorStop(1, "rgba(255, 122, 72, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(bookX, bookY, width * 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
   /** A stone arch around a dark mouth: the built way on, not a gap in a wall. */
   private drawCampaignDoor(ctx: CanvasRenderingContext2D, x: number, y: number, size = 1): void {
@@ -53946,7 +54475,7 @@ function druidAnimationFrame(
         : Math.min(animation.columns - 1, Math.floor(animation.columns * 0.12));
   return animation.frames[direction]?.[frameIndex];
 }
-type EnemySpecies = "fallen" | "goatman" | "skeleton" | "sandRaider" | "sandMaggot" | "sandMaggotQueen" | "coldworm" | "sandMaggotYoung" | "maggotEgg" | "scarab" | "spiderDemon" | "spikeFiend" | "leaper" | "blunderbore" | "fetish" | "boneFetish" | "fetishShaman" | "council" | "balrog" | "vileChild" | "vileMother" | "bloodLord" | "minotaur" | "nihlathak" | "painWorm" | "regurgitator" | "salamander" | "radament" | "siegeBeast" | "deathMauler" | "wendigo" | "andariel" | "duriel" | "mephisto" | "diablo" | "baalsMinion" | "baal" | "wolf" | "grizzly" | "bloodGolem" | "fireGolem" | "ironGolem" | "oakSage" | "heartOfWolverine" | "spiritOfBarbs" | "skeletonWarrior" | "skeletalMageCold" | "skeletalMageFire" | "skeletalMageLightning" | "skeletalMagePoison" | "golem" | "shadowWarrior" | "shadowMaster" | "hydra1" | "hydra2" | "hydra3";
+type EnemySpecies = "fallen" | "goatman" | "skeleton" | "sandRaider" | "sandMaggot" | "sandMaggotQueen" | "coldworm" | "sandMaggotYoung" | "maggotEgg" | "scarab" | "spiderDemon" | "spikeFiend" | "leaper" | "blunderbore" | "fetish" | "boneFetish" | "fetishShaman" | "council" | "summoner" | "balrog" | "vileChild" | "vileMother" | "bloodLord" | "minotaur" | "nihlathak" | "painWorm" | "regurgitator" | "salamander" | "radament" | "siegeBeast" | "deathMauler" | "wendigo" | "andariel" | "duriel" | "mephisto" | "diablo" | "baalsMinion" | "baal" | "wolf" | "grizzly" | "bloodGolem" | "fireGolem" | "ironGolem" | "oakSage" | "heartOfWolverine" | "spiritOfBarbs" | "skeletonWarrior" | "skeletalMageCold" | "skeletalMageFire" | "skeletalMageLightning" | "skeletalMagePoison" | "golem" | "shadowWarrior" | "shadowMaster" | "hydra1" | "hydra2" | "hydra3";
 type EnemyDamageType = "physical" | "fire" | "cold" | "lightning" | "poison" | "magic";
 type EnemyResistances = Partial<Record<EnemyDamageType, number>>;
 const ENEMY_DAMAGE_TYPE_LABELS: Record<EnemyDamageType, string> = {
@@ -53983,7 +54512,7 @@ const ENEMY_D2_PIX_HEIGHTS: Partial<Record<EnemySpecies, number>> = {
   skeletalMageCold: 80, skeletalMageFire: 80, skeletalMageLightning: 80, skeletalMagePoison: 80,
   golem: 75, sandRaider: 144, sandMaggot: 48, sandMaggotYoung: 32, sandMaggotQueen: 48, maggotEgg: 32,
   scarab: 104, spiderDemon: 120, spikeFiend: 48, leaper: 64, blunderbore: 161,
-  fetish: 48, boneFetish: 48, fetishShaman: 64, council: 123,
+  fetish: 48, boneFetish: 48, fetishShaman: 64, council: 123, summoner: 122,
   balrog: 152, baalsMinion: 136, bloodLord: 118,
   vileChild: 48, vileMother: 96, minotaur: 122, nihlathak: 80,
   shadowWarrior: 80, shadowMaster: 88,
@@ -54254,7 +54783,7 @@ export function enemySpriteDirectionRow(
     (state === "attack" ? ENEMY_BLOCK_ROWS * 2 : state === "move" ? ENEMY_BLOCK_ROWS : 0) + directionRow;
   if (ENEMY_MAGE_SPECIES.has(species)) return block();
   if (species === "fetish" || species === "boneFetish") return block();
-  if (species === "council" || species === "mephisto") return block();
+  if (species === "council" || species === "mephisto" || species === "summoner") return block();
   if (species === "diablo" && rows === 24) return block();
   if (species === "baalsMinion" || species === "baal") return block();
   if (ENEMY_WALK_ATTACK_BLOCK_SPECIES.has(species)) {
@@ -54279,7 +54808,7 @@ const DCC_EIGHT_DIRECTION_SPECIES = new Set<EnemySpecies>([
   "goatman", "regurgitator", "siegeBeast", "minotaur", "baalsMinion", "leaper",
   "scarab", "sandRaider", "sandMaggot", "sandMaggotQueen", "sandMaggotYoung", "spiderDemon", "spikeFiend", "blunderbore",
   "fetish", "boneFetish", "fetishShaman", "council", "balrog", "vileChild", "vileMother", "bloodLord", "nihlathak",
-  "painWorm", "salamander", "radament", "deathMauler", "wendigo", "andariel", "duriel", "diablo", "baal", "mephisto",
+  "painWorm", "salamander", "radament", "deathMauler", "wendigo", "andariel", "duriel", "diablo", "baal", "mephisto", "summoner",
   "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
   "shadowWarrior", "shadowMaster",
   "hydra1", "hydra2", "hydra3",
@@ -54289,7 +54818,7 @@ export function enemySpriteRow(species: EnemySpecies, dx: number, dy: number): n
     - (ENEMY_DEATH_SPECIES.has(species) ? ENEMY_BLOCK_ROWS : 0);
   const directions = ENEMY_IDLE_TAIL_SPECIES.has(species) || ENEMY_MAGE_SPECIES.has(species) ? layoutRows / 3
     : ENEMY_WALK_ATTACK_BLOCK_SPECIES.has(species) ? layoutRows / 2
-    : species === "fetish" || species === "boneFetish" || species === "council" || species === "mephisto" || (species === "diablo" && layoutRows === 24) || species === "baalsMinion" || species === "baal" ? layoutRows / 3 : layoutRows;
+    : species === "fetish" || species === "boneFetish" || species === "council" || species === "mephisto" || species === "summoner" || (species === "diablo" && layoutRows === 24) || species === "baalsMinion" || species === "baal" ? layoutRows / 3 : layoutRows;
   if (directions === 8) {
     const angle = Math.atan2(dy, dx);
     const row = (Math.round((angle + Math.PI) / (Math.PI / 4)) + 8) % 8;
@@ -55265,6 +55794,10 @@ interface CampaignDoorHit {
   torch?: boolean;
   /** The way on is a portal: it is drawn as the game's red doorway. */
   portal?: boolean;
+  /** This is not a doorway at all but a tome stand that opens the area's way. */
+  tome?: boolean;
+  /** The way on is a tomb mouth, drawn with the game's own doorway prop. */
+  tombEntrance?: boolean;
 }
 interface TownPortalScrollDrop {
   /** The area past a seam this was laid out for, until that ground is under foot. */
