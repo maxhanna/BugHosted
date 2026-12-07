@@ -355,6 +355,8 @@ const CAMPAIGN_SEAM_TORCH_INSET = 88;
 const CAMPAIGN_BRIDGE_LANDING_RUN_OUT = 1300;
 /** Wall art this close to the bridge deck belongs to its parapets, not its gate. */
 const CAMPAIGN_BRIDGE_WALL_KEEP_RADIUS = 180;
+/** Shared half-width for bridge collision, seam detection and transition checks. */
+const CAMPAIGN_BRIDGE_DECK_HALF_WIDTH = 90;
 /**
  * The gate a walled town is left by, in the act's shared world units: the deck
  * the next map is laid on runs from `inside`, on the town's own plaza, through
@@ -8085,7 +8087,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const end = this.campaignWorldPointToImage(to.x, to.y);
     if (!start || !end) return null;
     for (const run of this.campaignSeamCorridors.get(entry.slug) ?? []) {
-      if (run.bridge || !run.seam || !run.corridor.insideAt) continue;
+      if (!run.seam || !run.corridor.insideAt) continue;
       const spanX = run.corridor.bx - run.corridor.ax;
       const spanY = run.corridor.by - run.corridor.ay;
       const length = Math.hypot(spanX, spanY);
@@ -8610,24 +8612,47 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   private campaignLaySeamCorridors(
     current: D2WorldEntry,
     target: D2WorldEntry,
-    bridge: { direction: { x: number; y: number } } | null,
+    bridge: {
+      start: { x: number; y: number };
+      end: { x: number; y: number };
+      direction: { x: number; y: number };
+    } | null,
     direction: { x: number; y: number },
     exitImage: { x: number; y: number },
     entryImage: { x: number; y: number },
   ): void {
     const pair = this.campaignSeamPairKey(current.slug, target.slug);
     if (bridge) {
-      // The deck runs on across the shared rim: the landing is the next map's
-      // own rim edge held open, plus the run the deck needs past it, so the
-      // far half of the span is walked on the far map's ground.
+      // The authored bridge is the ramp on the town side. Its far bank is the
+      // crossing line; detect that crossing on the source map before changing
+      // the active area.
+      this.campaignSetSeamCorridor(current.slug, pair, {
+        ax: bridge.start.x,
+        ay: bridge.start.y,
+        bx: bridge.end.x + bridge.direction.x * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
+        by: bridge.end.y + bridge.direction.y * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
+        halfWidth: CAMPAIGN_BRIDGE_DECK_HALF_WIDTH,
+        insideAt: "start",
+      }, true, bridge.end);
+
+      // Continue the same clearing on the field's own bank edge. Its inner
+      // direction comes from this map's geometry, so the return walk is valid
+      // even when the town and field presets use different image bearings.
       const dirX = bridge.direction.x;
       const dirY = bridge.direction.y;
+      const walkable = this.campaignWorlds.get(target.slug)?.layout?.walkable;
+      const inwardX = walkable ? walkable.x - entryImage.x : -dirX;
+      const inwardY = walkable ? walkable.y - entryImage.y : -dirY;
+      const inwardLength = Math.hypot(inwardX, inwardY) || 1;
+      const ux = inwardX / inwardLength;
+      const uy = inwardY / inwardLength;
       this.campaignSetSeamCorridor(target.slug, pair, {
-        ax: entryImage.x,
-        ay: entryImage.y,
-        bx: entryImage.x + dirX * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
-        by: entryImage.y + dirY * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
+        ax: entryImage.x - ux * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
+        ay: entryImage.y - uy * CAMPAIGN_BRIDGE_LANDING_RUN_OUT,
+        bx: entryImage.x + ux * CAMPAIGN_SEAM_CORRIDOR_INWARD,
+        by: entryImage.y + uy * CAMPAIGN_SEAM_CORRIDOR_INWARD,
         halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
+        insideAt: "end",
       }, true, entryImage);
       return;
     }
@@ -8770,7 +8795,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const along = ((point.x - bridge.start.x) * alongX + (point.y - bridge.start.y) * alongY) / lengthSquared;
     if (along < -0.2 || along > 1.35) return false;
     const perpendicular = Math.abs((point.x - bridge.start.x) * alongY - (point.y - bridge.start.y) * alongX) / length;
-    return perpendicular <= 90;
+    return perpendicular <= CAMPAIGN_BRIDGE_DECK_HALF_WIDTH;
   }
   /**
    * The maps an act's walk legs join are one field, so the maps around the
@@ -9665,7 +9690,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       // Along 1 is the deck's far bank, where the town's own picture stops and
       // the next map begins: that is the seam. Its landing at along 0 is inside
       // the town and no way off, and the stream between them is no floor either.
-      if (offDeck > 56 || along < 0.9) return false;
+      if (offDeck > CAMPAIGN_BRIDGE_DECK_HALF_WIDTH || along < 0.9) return false;
     }
     // The area past a bridge opens at that bridge's far end only: the far
     // bank is the one piece of its ground that meets this map, so a step in
