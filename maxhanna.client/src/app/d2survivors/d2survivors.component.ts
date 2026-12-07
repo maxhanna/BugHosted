@@ -12241,8 +12241,7 @@ private applySavePayload(raw: string): void {
           const item = snapshotEquipment[slot];
           if (!item || this.equipment[slot]) continue;
           if (!isCompatibleWithEquipment(item, slot, rosterCharacter.classId)) continue;
-          if (slot === "shield" && this.equipment.weapon
-            && isTwoHandedWeapon(this.equipment.weapon, rosterCharacter.classId)) continue;
+          if (slot === "shield" && twoHandedRefusesOffHand(this.equipment.weapon, item, rosterCharacter.classId)) continue;
           if (this.inventory.some((carried) => carried?.id === item.id)) continue;
           this.equipment[slot] = item;
         }
@@ -12325,7 +12324,7 @@ private applySavePayload(raw: string): void {
       for (const slot of PAPERDOLL_SLOTS) {
         const item = profile.equipment[slot];
         if (!item || !isCompatibleWithEquipment(item, slot, classId)) continue;
-        if (slot === "shield" && this.equipment.weapon && isTwoHandedWeapon(this.equipment.weapon, this.selectedClass)) {
+        if (slot === "shield" && twoHandedRefusesOffHand(this.equipment.weapon, item, this.selectedClass)) {
           const targetIndex = this.findInventoryPlacement(item);
           if (targetIndex >= 0) this.inventory[targetIndex] = item;
           else this.addItemToSharedStash(item);
@@ -12677,7 +12676,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
       for (const slot of PAPERDOLL_SLOTS) {
         const item = sanitizeInventoryItem(saved.equipment[slot]);
         if (!item) continue;
-        if (isCompatibleWithEquipment(item, slot, savedClass) && !(slot === "shield" && this.equipment.weapon && isTwoHandedWeapon(this.equipment.weapon, savedClass))) this.equipment[slot] = item;
+        if (isCompatibleWithEquipment(item, slot, savedClass) && !(slot === "shield" && twoHandedRefusesOffHand(this.equipment.weapon, item, savedClass))) this.equipment[slot] = item;
         else unwearableEquipment.push(item);
       }
     }
@@ -53890,7 +53889,7 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
     for (const slot of PAPERDOLL_SLOTS) {
       const item = sanitizeInventoryItem(value["equipment"][slot]);
       if (!item) continue;
-      if (isCompatibleWithEquipment(item, slot, classId) && !(slot === "shield" && equipment.weapon && isTwoHandedWeapon(equipment.weapon, classId))) equipment[slot] = item;
+      if (isCompatibleWithEquipment(item, slot, classId) && !(slot === "shield" && twoHandedRefusesOffHand(equipment.weapon, item, classId))) equipment[slot] = item;
       else {
         const existingIndex = inventory.findIndex((inventoryItem) => inventoryItem?.id === item.id);
         if (existingIndex < 0) {
@@ -54504,6 +54503,21 @@ function ammoPackKind(item: D2InventoryItem | null | undefined): "arrows" | "bol
   if (name === "arrows") return "arrows";
   if (name === "bolts") return "bolts";
   return null;
+}
+/**
+ * Whether a weapon already in the main hand leaves the off hand no room. A
+ * two-handed weapon takes both hands, so no shield goes beside it - but a
+ * quiver is not held: it is slung at the hero's side, feeding the bow it hangs
+ * beside, and both hands can carry one.
+ */
+function twoHandedRefusesOffHand(
+  weapon: D2InventoryItem | null | undefined,
+  offHand: D2InventoryItem | null | undefined,
+  classId: string,
+): boolean {
+  if (!weapon || !offHand) return false;
+  if (ammoPackKind(offHand)) return false;
+  return isTwoHandedWeapon(weapon, classId);
 }
 /** The pack this ranged weapon spends, or null when it is not a ranged weapon. */
 function ammoKindForWeapon(item: D2InventoryItem | null | undefined): "arrows" | "bolts" | null {

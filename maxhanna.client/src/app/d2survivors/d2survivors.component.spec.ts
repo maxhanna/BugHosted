@@ -25631,6 +25631,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(stats?.necromancerClassSkillLevel).toBe(1);
   });
 
+  it("keeps arrows in the off hand beside a bow when a game is rejoined", () => {
+    const bow = {
+      id: "saved-short-bow", name: "Short Bow", baseName: "Short Bow", rarity: "normal",
+      slot: "weapon", equipmentType: "bow", desc: "A bow.",
+      stats: { damageMin: 3, damageMax: 8 },
+    };
+    const quiver = {
+      id: "saved-arrows", name: "Arrows", baseName: "Arrows", rarity: "normal",
+      // A quiver is a two-cell pack item that rides in the second hand.
+      slot: "charm", width: 1, height: 2, quantity: 180,
+      desc: "A quiver of arrows.", stats: {},
+    };
+
+    (component as any).restoreRunState({
+      selectedClass: "amazon",
+      playerLevel: 12,
+      equipment: { weapon: bow, shield: quiver },
+      inventory: [],
+      beltSlots: [],
+    });
+
+    // The bow takes both hands, but the quiver rides beside it all the same.
+    expect(component.equipment.weapon?.baseName).toBe("Short Bow");
+    expect(component.equipment.shield?.baseName).toBe("Arrows");
+
+    // The character's own saved gear keeps it equipped too.
+    const coop = component as any;
+    component.equipment = coop.createEmptyEquipment();
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    coop.characterProfiles[coop.characterProfileKey("amazon")] = {
+      gold: 0, inventory: [], equipment: { weapon: bow, shield: quiver }, beltSlots: [],
+    };
+    coop.selectedClass = "amazon";
+    expect(coop.loadCharacterProfile("amazon")).toBeTrue();
+    expect(component.equipment.shield?.baseName).toBe("Arrows");
+  });
+
   it("scales orb sorceress staffmods with the item level", () => {
     const rolls: number[] = [];
     spyOn(Math, "random").and.callFake(() => rolls.shift() ?? 0);
