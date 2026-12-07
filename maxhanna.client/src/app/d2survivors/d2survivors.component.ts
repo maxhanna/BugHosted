@@ -607,6 +607,8 @@ name?: string;
 lightningEnchanted?: boolean;
 /** The area's portal waits for this super unique to die. */
 blocksAreaExit?: boolean;
+/** The area's own map pixel he is posted at, rather than a spot of the floor. */
+pin?: { x: number; y: number };
 time: number;
   announcement: string;
   color: string;
@@ -621,6 +623,23 @@ const MINI_BOSSES: Partial<Record<number, MiniBossSchedule>> = {
   5: { species: "nihlathak", time: 90, announcement: "NIHLATHAK APPEARS", color: "#a9d8ff", health: 90, damage: 5, radius: 20, speed: 74 },
 };
 const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBossSchedule>>>> = {
+  1: {
+    // Woodfist keeps the Tree of Inifuss, so he stands at the tree itself: the
+    // wood's one clearing, on the map pixel the roots are painted on (layout
+    // 6372, 3900 - the trunk's foot, a pace toward the camera).
+    "Dark Wood": {
+      name: "Treehead Woodfist",
+      species: "goatman",
+      pin: { x: 6372, y: 3900 },
+      time: 24,
+      announcement: "TREEHEAD WOODFIST GUARDS THE TREE OF INIFUSS",
+      color: "#c8e6a0",
+      health: 170,
+      damage: 6,
+      radius: 26,
+      speed: 84,
+    },
+  },
   2: {
     "Claw Viper Temple": {
       name: "Fangskin",
@@ -3256,10 +3275,14 @@ interface TristramWallLayout {
   backdropWidth: number;
   backdropHeight: number;
 tileWidth?: number;
-  tileHeight?: number;
+tileHeight?: number;
+  /** Cell (0, 0)'s centre in the layout's own pixels. */
+  cellOrigin?: { x: number; y: number };
+  /** Every roofed building's plot, in cells: the roofs stand on these. */
+  huts?: Array<{ hut: number; column0: number; column1: number; row0: number; row1: number }>;
   instances: TristramWallInstance[];
   /** Click points in the same order as the preset's native transition rooms. */
-  ways?: Array<{ x: number; y: number; area?: string }>;
+  ways?: Array<{ x: number; y: number; area?: string; torch?: boolean }>;
 walkable?: CampaignWorldDiamond;
 seals?: CampaignWorldSeal[];
 spawn?: { x: number; y: number };
@@ -7343,7 +7366,14 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         native.length = 0;
         break;
       }
-      native.push({ x: placed.x, y: placed.y, area: link.to, label: `${link.detail} · ${link.to}`, native: true });
+      native.push({
+        x: placed.x,
+        y: placed.y,
+        area: link.to,
+        label: `${link.detail} · ${link.to}`,
+        native: true,
+        torch: way?.torch,
+      });
     }
     const rimLinks = open.slice(native.length);
     if (!rimLinks.length) return [...pinnedHits, ...native];
@@ -9569,6 +9599,7 @@ private minimapRevealedCell(
         ctx.stroke();
       }
     }
+    this.drawMinimapTorchWays(ctx, key, mask, toOverlay, density);
     if (this.optionsMinimapExits) this.drawMinimapExits(ctx, key, mask, toOverlay, density);
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy) continue;
@@ -9590,6 +9621,34 @@ private minimapRevealedCell(
     ctx.strokeStyle = "rgba(10, 14, 20, 0.9)";
     ctx.stroke();
   }
+  /** Show the map's torch-marked native stairs and cave mouths once uncovered. */
+  private drawMinimapTorchWays(
+    ctx: CanvasRenderingContext2D,
+    key: string,
+    mask: { width: number; height: number },
+    toOverlay: (point: { x: number; y: number }) => { x: number; y: number },
+    density: number,
+  ): void {
+    for (const door of this.campaignDoorHits()) {
+      if (!door.torch) continue;
+      const image = this.campaignWorldPointToImage(door.x, door.y);
+      if (!image || !this.minimapRevealedCell(key, image.x, image.y, mask)) continue;
+      const point = toOverlay(image);
+      const radius = Math.max(3.2, 4.2 * density);
+      ctx.beginPath();
+      ctx.moveTo(point.x, point.y - radius);
+      ctx.lineTo(point.x + radius, point.y);
+      ctx.lineTo(point.x, point.y + radius);
+      ctx.lineTo(point.x - radius, point.y);
+      ctx.closePath();
+      ctx.fillStyle = "#f3a448";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(10, 14, 20, 0.95)";
+      ctx.lineWidth = Math.max(1, density);
+      ctx.stroke();
+    }
+  }
+
   /**
    * The way out of this area, once the map has been walked far enough to uncover
    * where the road leaves it. The exit is the deepest floor the hero can reach,
@@ -10606,13 +10665,32 @@ private campaignWorldRoofedHut(
     layout: TristramWallLayout,
     geometry: { scale: number; left: number; top: number },
   ): number | null {
-    if (!layout.instances.some((instance) => instance.core)) return null;
+    if (!layout.instances.some((instance) => instance.roof || instance.core)) return null;
     const player = this.playerWorldPosition();
     const point = this.projectArenaPoint(player.x, player.y);
     const x = (point.x - geometry.left) / geometry.scale;
     const y = (point.y - geometry.top) / geometry.scale;
     const halfWidth = (layout.tileWidth ?? 160) / 2;
     const halfHeight = (layout.tileHeight ?? 80) / 2;
+    // Roofs come off while the hero stands inside the building itself: its own
+    // plot of cells, courtyard and enclosed hall included, not only the interior
+    // cells a solid plate happens to roof.  A palace is walked into through its
+    // gate, so that is where its roof has to lift - and it is back the moment he
+    // steps out to the street.
+    const origin = layout.cellOrigin;
+    if (origin && layout.huts?.length) {
+      const across = (x - origin.x) / halfWidth;
+      const down = (y - origin.y) / halfHeight;
+      const column = (across + down) / 2;
+      const row = (down - across) / 2;
+      for (const hut of layout.huts) {
+        if (column >= hut.column0 && column <= hut.column1
+          && row >= hut.row0 && row <= hut.row1) {
+          return hut.hut;
+        }
+      }
+      return null;
+    }
     for (const instance of layout.instances) {
       if (!instance.core || instance.hut === undefined) continue;
       const dx = Math.abs(x - (instance.hx ?? 0)) / halfWidth;
@@ -45016,7 +45094,13 @@ private resetAreaGarrison(): void {
         this.enemies.splice(this.enemies.indexOf(plain), 1);
       }
       this.areaSuperUniquesSpawned.add(this.currentArea.name);
-      this.enemies.push(this.makeMiniBoss(areaSuperUnique));
+      // A pinned super unique stands where the map paints him, not on a random
+      // patch of floor: Woodfist is posted at the Tree of Inifuss itself.
+      const entry = areaSuperUnique.pin ? this.currentWorldEntry() : undefined;
+      const posted = entry && areaSuperUnique.pin
+        ? this.campaignImagePointToWorldFor(entry, areaSuperUnique.pin.x, areaSuperUnique.pin.y)
+        : null;
+      this.enemies.push(this.makeMiniBoss(areaSuperUnique, posted ?? undefined));
       this.floatingTexts.push({
         x: this.playerX, y: this.playerY - 54,
         text: areaSuperUnique.announcement, color: areaSuperUnique.color, life: 3,
@@ -45514,8 +45598,8 @@ private randomChampionType(): ChampionType {
   private championRingColor(enemy: Enemy): string {
     return CHAMPION_RING_COLORS[enemy.championType ?? "champion"];
   }
-makeMiniBoss(schedule: MiniBossSchedule): Enemy {
-    const enemy = this.makeEnemy("boss", false, schedule.species);
+makeMiniBoss(schedule: MiniBossSchedule, postedAt?: { x: number; y: number }): Enemy {
+    const enemy = this.makeEnemy("boss", false, schedule.species, undefined, postedAt);
     const uberTristram = this.currentActDetails.uber === true && this.currentAct === 8;
     const health = Math.round(schedule.health * this.areaHealthScale()
       * (uberTristram ? UBER_TRISTRAM_HEALTH_MULTIPLIER : 1));
@@ -47698,6 +47782,27 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     for (const door of this.campaignDoorHits()) {
       const point = this.projectArenaPoint(door.x, door.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
+      if (door.torch) {
+        const marker = this.campaignRampTorch();
+        if (marker.complete && marker.naturalWidth > 0 && marker.naturalHeight > 0) {
+          const scale = this.worldZoom * this.projectionDpr;
+          const width = marker.naturalWidth * scale;
+          const height = marker.naturalHeight * scale;
+          for (const side of [-1, 1]) {
+            const torchX = door.x + side * 42;
+            const torchY = door.y - side * 42;
+            const torchPoint = this.projectArenaPoint(torchX, torchY);
+            if (!this.isArenaPointOnScreen(torchPoint, DRAW_CULL_MARGIN)) continue;
+            drawOrder.push({
+              depth: torchPoint.y,
+              order: 0.6,
+              draw: () => ctx.drawImage(
+                marker, torchPoint.x - width / 2, torchPoint.y - height, width, height,
+              ),
+            });
+          }
+        }
+      }
       if (!door.native && !door.quiet) {
         drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawCampaignDoor(ctx, door.x, door.y) });
       }
@@ -54412,6 +54517,8 @@ interface CampaignDoorHit {
   native?: boolean;
   /** The map's art is the whole door: no marker is drawn, only the name. */
   quiet?: boolean;
+  /** Draw the game's torch pair and a minimap marker at this native way. */
+  torch?: boolean;
 }
 interface TownPortalScrollDrop {
   /** The area past a seam this was laid out for, until that ground is under foot. */

@@ -206,11 +206,12 @@ export const D2_WORLDS_BY_AREA: Readonly<Record<string, D2WorldEntry>> = {
     ground: "assets/d2survivors/maps/worlds/a2-lut-gholein-ground.png",
     walls: "assets/d2survivors/maps/worlds/a2-lut-gholein-walls.png",
     layout: "assets/d2survivors/maps/worlds/a2-lut-gholein-walls.json",
-    collision: "assets/d2survivors/maps/worlds/a2-lut-gholein-walls-collision.png",
+    collision: "assets/d2survivors/maps/worlds/a2-lut-gholein-walls-collision.bin",
     imageWidth: 9120,
     imageHeight: 4816,
     tileWidth: 160,
     tileHeight: 80,
+    groundTransparent: true,
   },
   "Sewers": {
     area: "Sewers",

@@ -258,15 +258,30 @@ class WorldSpec:
     #: Native terminal-room variants to place at separate leaves of that graph.
     #: For example Catacombs use their upward-warp and down-stairs presets.
     maze_exits: tuple[str, ...] = ()
+    #: The area reached by each native terminal, keyed by its exit tag.
+    maze_exit_areas: tuple[tuple[str, str], ...] = ()
     #: Authored outdoor entrances, as (area, chunk column, chunk row, local x,
     #: local y). Coordinates inside a DS1 chunk are measured in tile cells.
     #: These keep a clickable transition on the visible cave mouth/tower door,
     #: rather than on an unrelated map edge.
     ways: tuple[tuple[str, int, int, float, float], ...] = ()
+    #: Native ways that should be highlighted with the game's torch marker.
+    torch_ways: tuple[str, ...] = ()
     #: An outdoor route through the map, as normalized entry and exit points.
     #: The builder clears its wall strips and collision around this route and
     #: the area's centre, so a waypoint and both ramps share walkable ground.
     walk_route: tuple[tuple[float, float], tuple[float, float]] | None = None
+    #: Props Diablo II draws from tiles instead of DCC sprites.  A preset lists its
+    #: stone landmarks (the Cairn Stones) only as objects, and the game paints
+    #: those out of the act's ``objects.dt1``; each entry is that tileset plus the
+    #: world cells it stands on, as (column, row, orientation, main, sub).  They
+    #: are packed as depth-sorted scenery, so the hero passes behind a stone he
+    #: walks above and is stopped by the one he walks into.
+    tile_props: tuple[str, tuple[tuple[int, int, int, int, int], ...]] | None = None
+    #: A circle of clear ground kept around a set piece, in cells: (column, row,
+    #: radius).  Props rooted inside it are dropped, so the landmark stands in the
+    #: open the way the game places it instead of buried in the field's trees.
+    clearing: tuple[int, int, int] | None = None
 
 
 def ds1(folder: str, *names: str) -> tuple[str, ...]:
@@ -378,13 +393,40 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               walk_route=((0.343, 0.402), (0.317, 0.244))),
     # Stony Field is rock and ruin around the Cairn Stones, which stand in the
     # middle of the grid the way the cairn field sits in the real area.
+    #
+    # The cairn preset carries its stones as objects, and Diablo II paints
+    # those out of the act's objects.dt1 rather than as sprites, so the preset
+    # alone leaves the ring bare ground.  They are stamped here at the cells the
+    # preset gives them, in its own order and alternation: chunk 5,5 starts at
+    # cell 40,40 on the eight-cell field, so the ring stands where the game puts
+    # it, once, on open ground the hero can walk into from the field around it.
     WorldSpec("Stony Field", "a1-stony-field", 1,
               seeded_field_grid(ds1("act1/outdoors", "bord4", "4rock", "bord2c", "6rock", "bord1b",
                   "4rock", "bord1o", "ruin1", "bord3o", "xrock",
                   "bord2o", "bord2oe", "cairn2", "bord1oe", "bord4o",
                   "xrock", "bord3o", "bord1o", "6rock", "bord2",
                   "bord3b", "6rock", "bord2b", "4rock", "bord1c"),
-                                10, 10, 0xA15A0F13, {"cairn2": (5, 5)}), 10, 10, step=8),
+                                10, 10, 0xA15A0F13, {"cairn2": (5, 5)}), 10, 10, step=8,
+              # The ring stands in a clearing: trees and rock piles crowd the rest
+              # of the field, and a cairn buried in them cannot be walked around.
+              clearing=(43, 45, 7),
+              tile_props=("global/tiles/act1/outdoors/objects.dt1", (
+                  # (4.6, 3.0), (5.8, 4.8), (2.0, 7.0), (3.0, 4.6),
+                  # (4.6, 6.0), (3.0, 3.0) in the preset, plus the chunk offset.
+                  (44, 43, 12, 0x5, 0x1),
+                  (45, 44, 12, 0x5, 0x0),
+                  (42, 47, 12, 0x5, 0x1),
+                  (43, 44, 12, 0x5, 0x0),
+                  (44, 46, 12, 0x5, 0x1),
+                  (43, 43, 12, 0x5, 0x0),
+              )),
+              # The native cliff-cave preset paints the hole into the field's
+              # eastern rocks; its DS1 object is the exact entrance hotspot.
+              overlays=(("global/tiles/act1/caves/clfcave.ds1", 7, 1),),
+              ways=(("Underground Passage Level 1", 7, 1, 5.4, 4.2),),
+              torch_ways=("Underground Passage Level 1",),
+              walk_route=((5760 / 12960, 2896 / 6736),
+                          (10416 / 12960, 3240 / 6736))),
     # Dark Wood is the deep forest: every chunk but one carries trees, and the
     # Tree of Inifuss stands in the single clearing.
     WorldSpec("Dark Wood", "a1-dark-wood", 1,
@@ -393,7 +435,10 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   "bord3", "bord2c", "funktree", "bord1b", "bord4c",
                   "bord4b", "bord1c", "bord3o", "bord2b", "bord1",
                   "bord3c", "bord2b", "bord4c", "bord1b", "bord3b"),
-                                10, 10, 0xA1DA4B42, {"funktree": (5, 5)}), 10, 10, step=8),
+                                10, 10, 0xA1DA4B42, {"funktree": (5, 5)}), 10, 10, step=8,
+              # The tree stands alone in the wood's one clearing, the way the game
+              # puts it at the end of a path with no thicket across its roots.
+              clearing=(44, 44, 6)),
     # Tamoe Highland is the rocky climb to the monastery. Its native cliff-cave
     # mouth marks the Pit entrance; tower set pieces belong in Black Marsh.
     WorldSpec("Tamoe Highland", "a1-tamoe-highland", 1,
@@ -489,7 +534,11 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("Underground Passage Level 1", "a1-underground-passage-level-1", 1,
               (), 3, 3, step=24,
               maze=("act1/caves", "cave", 3, 3, 0xA1A55A01),
-              maze_exits=("pre", "down", "next")),
+              maze_exits=("pre", "down", "next"),
+              maze_exit_areas=(("pre", "Stony Field"),
+                               ("down", "Underground Passage Level 2"),
+                               ("next", "Dark Wood")),
+              torch_ways=("Stony Field", "Dark Wood")),
     WorldSpec("Underground Passage Level 2", "a1-underground-passage-level-2", 1,
               ds1("act1/caves", "caveroom3"), 1, 1),
     WorldSpec("The Hole Level 1", "a1-hole-level-1", 1,
@@ -1143,19 +1192,29 @@ def assemble(spec: WorldSpec, source: Path,
         maze_way_cells[tag] = (offset_x + room.width / 2,
                                offset_y + room.height / 2)
 
-    campaign_way_points = [
-        {"x": x, "y": y} for x, y in maze_way_cells.values()
-    ]
+    maze_way_areas = dict(spec.maze_exit_areas)
+    campaign_way_points = []
+    for tag, (x, y) in maze_way_cells.items():
+        way = {"x": x, "y": y}
+        area = maze_way_areas.get(tag)
+        if area:
+            way["area"] = area
+            if area in spec.torch_ways:
+                way["torch"] = True
+        campaign_way_points.append(way)
     for area, column, row, local_x, local_y in spec.ways:
         if not (0 <= column < columns and 0 <= row < rows):
             raise SystemExit(f"{area} transition is outside the {columns}x{rows} field")
         chunk_x = column * step_x
         chunk_y = row * step_y
-        campaign_way_points.append({
+        way = {
             "x": chunk_x + local_x,
             "y": chunk_y + local_y,
             "area": area,
-        })
+        }
+        if area in spec.torch_ways:
+            way["torch"] = True
+        campaign_way_points.append(way)
 
     # A preset that runs on past the map's edge (the town's east transition
     # strip, which carries its stream and bridge to the far bank) widens the
@@ -1224,7 +1283,37 @@ def assemble(spec: WorldSpec, source: Path,
     scene = tristram.Scene(width, height, layers, [], max(0, spec.act - 1),
                            tuple(objects))
     scene.campaign_ways = campaign_way_points
+    scene.tile_props = spec.tile_props
+    scene.clearing = spec.clearing
     return scene, catalogue, void_cells
+
+
+def tile_prop_objects(scene: tristram.Scene, source: Path,
+                      palette: list[tuple[int, int, int, int]],
+                      ) -> list[tristram.ObjectSprite]:
+    """The spec's tile-drawn props, as sprites the wall atlas can depth-sort."""
+    props = getattr(scene, "tile_props", None)
+    if not props:
+        return []
+    relative, cells = props
+    path = source / relative
+    if not path.is_file():
+        raise SystemExit(f"Missing prop tileset {relative}")
+    tiles = {(tile.orientation, tile.main, tile.sub): tile
+             for tile in tristram.read_dt1(path)}
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    sprites: list[tristram.ObjectSprite] = []
+    for column, row, orientation, main, sub in cells:
+        tile = tiles.get((orientation, main, sub))
+        if tile is None:
+            raise SystemExit(f"{relative} has no tile {orientation}/{main:#x}/{sub:#x}")
+        image, (x0, y0, _, _) = tristram.render_wall_sprite(tile, palette)
+        tile_x = origin_x + (column - row) * TILE_WIDTH // 2
+        tile_y = origin_y + (column + row) * TILE_HEIGHT // 2
+        sprites.append(tristram.ObjectSprite(float(row), float(column),
+                                             tile_x + x0, tile_y + y0, image))
+    return sprites
 
 
 def render_world(spec: WorldSpec, source: Path,
@@ -1232,7 +1321,8 @@ def render_world(spec: WorldSpec, source: Path,
                  ) -> tuple[Image.Image, tristram.Scene, dict[tuple[int, int, int], tristram.Tile]]:
     """Render the assembled chunks with the editor's layer order."""
     scene, catalogue, _ = assemble(spec, source)
-    image = tristram.render_scene(scene, catalogue, palette, None, True)
+    sprites = tile_prop_objects(scene, source, palette)
+    image = tristram.render_scene(scene, catalogue, palette, sprites or None, True)
     return image, scene, catalogue
 
 
@@ -1605,6 +1695,7 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
     origin_y = 512
 
     water_keys: dict[tuple[int, int, int], bool] = {}
+    clearing = getattr(scene, "clearing", None)
     placements_by_cell: list[tuple[float, float, tuple[int, int, int], int, int, bool]] = []
     for layer in scene.layers:
         if layer.kind != "wall" or not layer.orientations:
@@ -1628,6 +1719,11 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                 if water_keys[key]:
                     continue
             column, row = index % scene.width, index // scene.width
+            if clearing is not None:
+                clear_column, clear_row, clear_radius = clearing
+                if ((column - clear_column) ** 2 + (row - clear_row) ** 2
+                        <= clear_radius ** 2):
+                    continue
             placements_by_cell.append((float(row + column), float(column), key, column, row,
                                        orientation == 15))
     placements_by_cell.sort(key=lambda entry: entry[:2])
@@ -1670,6 +1766,7 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
     # walls instead of drawing generic replacement props at runtime.
     object_palette = tristram.load_object_palette(source, palette)
     object_sprites = tristram.build_object_sprites(scene, source, object_palette)
+    object_sprites.extend(tile_prop_objects(scene, source, palette))
     atlas_width = max(1024, max((sprite.image.width for sprite in object_sprites), default=0))
     positions: dict[tuple[int, int, int], tuple[int, int]] = {}
     cursor_x = cursor_y = row_height = 0
@@ -1748,6 +1845,10 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
             "order": len(placements_by_cell) + index,
         })
 
+    hut_boxes: dict[int, list[tuple[int, int]]] = {}
+    for cell, hut in hut_of.items():
+        hut_boxes.setdefault(hut, []).append(cell)
+
     half_step_x = TILE_WIDTH // 2
     half_step_y = TILE_HEIGHT // 2
     walkable = walkable_diamond(scene)
@@ -1768,11 +1869,32 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
         "walkable": walkable,
         "spawn": spawn,
         "instances": instances,
+        # Cell (0, 0)'s centre, so the client can read the hero's own cell back
+        # out of his map pixel and tell whether he stands inside a building.
+        "cellOrigin": {
+            "x": origin_x - left + TILE_WIDTH // 2,
+            "y": origin_y - top + TILE_HEIGHT // 2,
+        },
+        # Every roofed building's plot, in cells: the box its roofs stand on,
+        # courtyard and inner hall included.  A building's roof comes off while
+        # the hero is anywhere inside that plot, which is what lets him walk into
+        # a palace's courtyard and see the hall behind the roof plates.
+        "huts": [
+            {
+                "hut": hut,
+                "column0": min(box[0] for box in hut_boxes[hut]),
+                "column1": max(box[0] for box in hut_boxes[hut]),
+                "row0": min(box[1] for box in hut_boxes[hut]),
+                "row1": max(box[1] for box in hut_boxes[hut]),
+            }
+            for hut in sorted(hut_boxes)
+        ],
         "ways": [
             {
                 "x": origin_x + (way["x"] - way["y"]) * TILE_WIDTH / 2 - left + TILE_WIDTH / 2,
                 "y": origin_y + (way["x"] + way["y"]) * TILE_HEIGHT / 2 - top + TILE_HEIGHT / 2,
                 **({"area": way["area"]} if "area" in way else {}),
+                **({"torch": True} if way.get("torch") else {}),
             }
             for way in getattr(scene, "campaign_ways", [])
         ],
