@@ -9644,6 +9644,30 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(context.fill).toHaveBeenCalled();
   });
 
+  it("shows the destination tooltip across the native door's click target", () => {
+    const coop = component as any;
+    const canvas = document.createElement("canvas");
+    canvas.width = 400;
+    canvas.height = 300;
+    spyOn(canvas, "getBoundingClientRect").and.returnValue({
+      left: 0, top: 0, width: 400, height: 300,
+    } as DOMRect);
+    coop.arenaRef = { nativeElement: canvas };
+    coop.worldZoom = 1;
+    coop.projectionDpr = 1;
+    spyOn(coop, "projectArenaPoint").and.returnValue({ x: 200, y: 200 });
+    spyOn(coop, "campaignDoorHits").and.returnValue([{
+      x: 10, y: 20, area: "Underground Passage Level 1",
+      label: "The cliff cave entrance · Underground Passage Level 1", native: true,
+    }]);
+    const event = { clientX: 269, clientY: 150 } as PointerEvent;
+
+    coop.updateHoveredPortalTooltip(event);
+
+    expect(coop.clickedCampaignDoor(event)?.area).toBe("Underground Passage Level 1");
+    expect(coop.hoveredPortalTooltip.name).toBe("The cliff cave entrance · Underground Passage Level 1");
+  });
+
   it("leaves a hero's overflow in the shared chest, not only in the shop", () => {
     const coop = component as any;
     component.characters = [];
@@ -35246,6 +35270,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.settleWalkInDoor();
     expect(enter).toHaveBeenCalledTimes(1);
     expect((enter.calls.mostRecent().args[0] as any).area).toBe("Sewers");
+  });
+
+  it("takes the hero into Underground Passage when a clicked cave entrance is reached", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Stony Field");
+    component.runActive = true;
+    const coop = component as any;
+    coop.campaignSeamGraceUntil = 0;
+    spyOn(coop, "campaignWalkLedByOther").and.returnValue(false);
+    const hero = spyOn(coop, "playerWorldPosition").and.returnValue({ x: 1000, y: 1000 });
+    const door = {
+      x: 1200, y: 1100, area: "Underground Passage Level 1",
+      label: "The cliff cave entrance · Underground Passage Level 1", native: true,
+    };
+    spyOn(coop, "campaignDoorHits").and.returnValue([door]);
+    coop.clickGroundTarget = { x: door.x, y: door.y };
+    const enter = spyOn(coop, "enterCampaignDoor");
+
+    coop.settleWalkInDoor();
+    expect(enter).not.toHaveBeenCalled();
+
+    hero.and.returnValue({ x: door.x + 40, y: door.y });
+    coop.settleWalkInDoor();
+
+    expect(enter).toHaveBeenCalledTimes(1);
+    expect(enter.calls.mostRecent().args[0]).toBe(door);
   });
 
   it("sells a Tome of Town Portal from every act's healer", () => {

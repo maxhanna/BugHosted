@@ -45,6 +45,7 @@ import { ENERGY_SHIELD_ART, ENERGY_SHIELD_HIT_ART } from "./d2-energy-shield.gen
 import { BONE_PRISON_ART } from "./d2-bone-prison.generated";
 import { BONE_WALL_ART } from "./d2-bone-wall.generated";
 import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
+import { FIRE_ENCHANT_ART } from "./d2-fire-enchant.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
 import { THUNDER_STORM_ART } from "./d2-thunderstorm.generated";
 import { THUNDER_STORM_BOLT_ART } from "./d2-thunderstorm-bolt.generated";
@@ -607,6 +608,12 @@ name?: string;
 lightningEnchanted?: boolean;
 /** Fire Enchanted: his blows burn, and his body bursts in flame when he falls. */
 fireEnchanted?: boolean;
+/** Spectral Hit: his blows carry fire, cold or lightning past the hero's armour. */
+spectralHit?: boolean;
+/** The colour his sprite is tinted with, when his kind is not his species'. */
+tint?: string;
+/** He waits in the ground farthest from the entrance, not in the first room. */
+farFromEntry?: boolean;
 /** The plain members of his own kind that walk in beside him. */
 minions?: number;
 /** What he shrugs off, in percent of each damage type - 75 is 75%. */
@@ -646,6 +653,28 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
       damage: 6,
       radius: 26,
       speed: 84,
+    },
+    // Corpsefire is the Den of Evil's own super unique: a blue zombie that waits
+    // in the room farthest from the cave mouth, with a pack of his own kind
+    // around him and the Spectral Hit the game gives him - his blow carries
+    // fire, cold or lightning with the physical strike. Killing him is the whole
+    // of the Den of Evil quest. The game's zombie art is not one of the imported
+    // enemy models, so he wears the act's skeleton, tinted blue the way the
+    // game's own zombies are and plain beside his untinted pack.
+    "Den of Evil": {
+      name: "Corpsefire",
+      species: "skeleton",
+      farFromEntry: true,
+      minions: 3,
+      spectralHit: true,
+      tint: "sepia(0.6) hue-rotate(175deg) saturate(2.6) brightness(1.02)",
+      time: 20,
+      announcement: "CORPSEFIRE STIRS IN THE DEN OF EVIL",
+      color: "#8fc4ff",
+      health: 220,
+      damage: 7,
+      radius: 26,
+      speed: 62,
     },
   },
   2: {
@@ -2086,6 +2115,13 @@ const BONE_FETISH_DEATH_BLAST_MAX_LIFE_FRACTION = 0.2;
 /** Fire Enchanted dies in a burst of flame: how far it reaches and how hard. */
 const FIRE_ENCHANTED_BLAST_RADIUS = 96;
 const FIRE_ENCHANTED_MAX_LIFE_FRACTION = 0.14;
+/**
+ * Spectral Hit: a super unique's blow carries an element with the steel - fire,
+ * cold or lightning, rolled per blow - and no armour turns that part of it.
+ */
+const SPECTRAL_HIT_DAMAGE_SHARE = 0.5;
+const SPECTRAL_HIT_ELEMENTS: readonly EnemyDamageType[] = ["fire", "cold", "lightning"];
+const SPECTRAL_HIT_CHILL_SECONDS = 1.2;
 const CHARGED_BOLT_PROJECTILE_SPEED = 360;
 const CHARGED_BOLT_DRIFT_STRENGTH = 0.16;
 const CHARGED_BOLT_DRIFT_FREQUENCY = 5.2;
@@ -2188,6 +2224,8 @@ const CAMPAIGN_RAMP_TORCH_ART = "assets/d2survivors/maps/worlds/campaign-ramp-to
 /** The painted doorway stays true to scale; its click target is generous. */
 const CAMPAIGN_DOOR_HIT_WIDTH = 104;
 const CAMPAIGN_DOOR_HIT_HEIGHT = 116;
+const CAMPAIGN_NATIVE_DOOR_HIT_WIDTH = 220;
+const CAMPAIGN_NATIVE_DOOR_HIT_HEIGHT = 180;
 const CAMPAIGN_DOOR_SPREAD = 46;
 /**
  * Doorways pinned to a place of their own in the area's own map pixels: where
@@ -2538,6 +2576,17 @@ interface HealerOffer {
   readonly name: string;
   readonly price: number;
 }
+/**
+ * The sorceress' straight fire and ice bolts do not die on the point the mouse
+ * named: they run on until they strike a body or leave the view, the way
+ * Diablo II's do. These are the missile ids those five skills draw with.
+ */
+const SCREEN_EDGE_MISSILES = new Set([
+  "d2-firebolt", "d2-fireball", "d2-icebolt", "d2-glacialspike", "d2-iceblast",
+]);
+/** Step and ceiling used to walk a bolt's heading out to the visible edge. */
+const MISSILE_VIEW_EDGE_STEP = 40;
+const MISSILE_VIEW_EDGE_MAX = 2400;
 const MISSILE_TRAIL_CEL_LIMIT = 140;
 const MISSILE_GLOW_LIMIT = 90;
 const BONE_SPEAR_TRAIL_MISSILE_ID = "d2-bonespeartrail";
@@ -4054,6 +4103,10 @@ const VENOM_CLAW_GLOW = 0x2f7a20;
 /** Enchant's coat: the fire red it lends the weapon while the buff burns. */
 const ENCHANT_WEAPON_TINT = 0xff6a4a;
 const ENCHANT_WEAPON_GLOW = 0x6e1400;
+/** Enchant's cast: the game's own fire overlay, drawn this tall around the hero. */
+const ENCHANT_CAST_HEIGHT = 230;
+/** How far above his feet the overlay's origin sits, where the flame begins. */
+const ENCHANT_CAST_ORIGIN_LIFT = 34;
 const PSYCHIC_DAMAGE_BY_RANK = [3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 13.5, 14.5, 16.5, 17.5, 19.5, 20.5, 22.5, 24.5, 26.5, 28.5, 30.5];
 const CYCLONE_ARMOR_AURA = {
   path: "assets/d2survivors/auras/cyclone-armor.png",
@@ -4920,6 +4973,8 @@ private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_
   private readonly armorAuraImages = new Map<string, HTMLImageElement>();
   private readonly frostNovaSheet = new Image();
   private frostNovaSheetRequested = false;
+  private readonly fireEnchantSheet = new Image();
+  private fireEnchantSheetRequested = false;
   private readonly novaRingSheet = new Image();
   private novaRingSheetRequested = false;
   private readonly infernoSheet = new Image();
@@ -7617,8 +7672,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   private campaignDoorBox(x: number, y: number, native = false): { left: number; top: number; width: number; height: number } {
     const ground = this.projectArenaPoint(x, y);
     const scale = this.worldZoom * this.projectionDpr * PORTAL_ART_WORLD_SCALE;
-    const width = (native ? 168 : CAMPAIGN_DOOR_HIT_WIDTH) * scale;
-    const height = (native ? 140 : CAMPAIGN_DOOR_HIT_HEIGHT) * scale;
+    const width = (native ? CAMPAIGN_NATIVE_DOOR_HIT_WIDTH : CAMPAIGN_DOOR_HIT_WIDTH) * scale;
+    const height = (native ? CAMPAIGN_NATIVE_DOOR_HIT_HEIGHT : CAMPAIGN_DOOR_HIT_HEIGHT) * scale;
     return {
       left: ground.x - width / 2,
       top: ground.y - height,
@@ -7662,10 +7717,21 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
     if (this.campaignWalkLedByOther() || this.menuOwnsScreen || this.escapeMenuOpen) return;
     if (performance.now() < this.campaignSeamGraceUntil) return;
-    const walked = CAMPAIGN_PINNED_DOORS[this.currentArea?.name ?? ""];
     const entry = this.currentWorldEntry();
-    if (!walked || !entry) return;
+    if (!entry) return;
     const hero = this.playerWorldPosition();
+    const clickTarget = this.clickGroundTarget;
+    if (clickTarget) {
+      const requestedDoor = this.campaignDoorHits().find((door) => door.native
+        && Math.hypot(clickTarget.x - door.x, clickTarget.y - door.y) <= CLICK_GROUND_ARRIVAL_DISTANCE);
+      if (requestedDoor
+        && Math.hypot(hero.x - requestedDoor.x, hero.y - requestedDoor.y) <= CAMPAIGN_WALK_IN_REACH) {
+        this.enterCampaignDoor(requestedDoor);
+        return;
+      }
+    }
+    const walked = CAMPAIGN_PINNED_DOORS[this.currentArea?.name ?? ""];
+    if (!walked) return;
     const image = this.campaignWorldPointToImage(hero.x, hero.y);
     if (!image) return;
     for (const pinned of walked) {
@@ -12015,6 +12081,8 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
             customName: typeof enemy["customName"] === "string" ? enemy["customName"] : undefined,
             lightningEnchanted: enemy["lightningEnchanted"] === true ? true : undefined,
             fireEnchanted: enemy["fireEnchanted"] === true ? true : undefined,
+            spectralHit: enemy["spectralHit"] === true ? true : undefined,
+            tint: typeof enemy["tint"] === "string" && enemy["tint"] ? enemy["tint"] : undefined,
             championType,
             championTint,
             championLevel: championType
@@ -29377,14 +29445,24 @@ private releaseBonePrison(cage: AttackProjectile): void {
       if (missileId === "d2-fsexplode") ctx.filter = FIRE_BLAST_MISSILE_FILTER;
       else if (missileId === "d2-shamanfireball") ctx.filter = SHAMAN_FIREBALL_MISSILE_FILTER;
       if (!sourceOnlyArt && !upright && !isBoulder && !projectile.blessedHammer && overlays?.length && this.attackProjectiles.length <= MISSILE_TRAIL_CEL_LIMIT) {
+        // The ghosts belong behind the bolt, so they are pushed back down the
+        // path it has flown. The sprite's own orientation is not the travel
+        // axis - a fire cel faces a diagonal of its own - and reading it in the
+        // rotated frame put the wake ahead of the head instead of behind it.
+        // This context is already turned by the sprite's own orientation, so the
+        // travel heading is turned back into its frame before it can be used.
+        const behind = (traveledPixels > 0 ? Math.atan2(travelY, travelX) : 0) - direction;
         for (const trail of [1, 2]) {
           const trailAge = Math.max(0, renderAge - trail * 0.085);
           const trailFrameIndex = Math.floor(trailAge * 1000 / frameDuration) % overlays.length;
           const trailFrame = overlays[trailFrameIndex];
           if (traveledPixels < trail * 7 || !this.isMissileFrameReady(trailFrame)) continue;
+          const gap = traveledPixels * trail * 0.12;
+          ctx.save();
+          ctx.translate(-Math.cos(behind) * gap, -Math.sin(behind) * gap);
           ctx.globalAlpha = trail === 1 ? 0.16 : 0.08;
-          const back = trail * 0.12;
-          ctx.drawImage(trailFrame, -imageWidth / 2 - traveledPixels * back, -imageHeight / 2, imageWidth, imageHeight);
+          ctx.drawImage(trailFrame, -imageWidth / 2, -imageHeight / 2, imageWidth, imageHeight);
+          ctx.restore();
         }
       }
       const spriteAlpha = missileId === "d2-chargedbolt" ? CHARGED_BOLT_OPACITY : 1;
@@ -35799,6 +35877,25 @@ private castEnchant(): void {
     this.enchantAttackRatingPercent = ENCHANT_ATTACK_RATING_BY_RANK[steps];
     this.skillCastCooldowns["Enchant"] = this.getSkillCastInterval("Enchant");
     this.addSkillVisualEffect("Enchant");
+    // The skill's own overlay: Enchant is classified as an aura, which
+    // addSkillVisualEffect leaves to the aura code, so the cast puts the game's
+    // fire animation on the field itself.
+    this.skillVisualEffects.push({
+      name: "Enchant",
+      kind: "burst",
+      x: this.playerX,
+      y: this.playerY,
+      targetX: this.playerX,
+      targetY: this.playerY,
+      facingX: this.playerFacingX,
+      facingY: this.playerFacingY,
+      time: 0,
+      duration: FIRE_ENCHANT_ART.duration,
+      color: "#ff9a5a",
+      seed: 0,
+      stationary: true,
+      fireEnchantCast: true,
+    });
     this.triggerAttackAnimation("sorceressCast");
   }
 private lightningSteps(skill: string, rank = this.skillLevels[skill] ?? 1): number {
@@ -38622,6 +38719,57 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
     }
     return this.frostNovaSheet;
   }
+  private ensureEnchantCastSheet(): HTMLImageElement {
+    if (!this.fireEnchantSheetRequested) {
+      this.fireEnchantSheetRequested = true;
+      this.fireEnchantSheet.decoding = "async";
+      this.fireEnchantSheet.onload = () => {
+        if (this.activeTab === "run") {
+          this.draw();
+          this.drawSkillVisualEffects();
+        }
+      };
+      this.fireEnchantSheet.onerror = () => console.warn("Could not load the Enchant cast art.");
+      this.fireEnchantSheet.src = FIRE_ENCHANT_ART.path;
+    }
+    return this.fireEnchantSheet;
+  }
+  /**
+   * Enchant's cast: the game's own FireEnchant overlay, played once around the
+   * hero the way the skill plays it - a ring of flame that rises off him and
+   * dies out, leaving the weapon lit red for its duration.
+   */
+  private drawEnchantCast(
+    ctx: CanvasRenderingContext2D,
+    effect: SkillVisualEffect,
+    center: { x: number; y: number },
+  ): void {
+    const image = this.ensureEnchantCastSheet();
+    if (!image.complete || image.naturalWidth === 0) return;
+    const progress = Math.max(0, Math.min(1, effect.time / effect.duration));
+    const frame = Math.min(FIRE_ENCHANT_ART.frames - 1, Math.floor(progress * FIRE_ENCHANT_ART.frames));
+    const fade = Math.min(1, effect.time / 0.04, Math.max(0, (effect.duration - effect.time) / 0.12));
+    if (fade <= 0.01) return;
+    const dpr = this.projectionDpr || 1;
+    const scale = (ENCHANT_CAST_HEIGHT * dpr) / FIRE_ENCHANT_ART.frameHeight;
+    const width = FIRE_ENCHANT_ART.frameWidth * scale;
+    const height = FIRE_ENCHANT_ART.frameHeight * scale;
+    // The overlay's origin is where the caster stands, not the cel's corner: the
+    // flame is authored rising above him, so the box hangs off that point.
+    const left = center.x - FIRE_ENCHANT_ART.originX * scale;
+    const top = center.y - ENCHANT_CAST_ORIGIN_LIFT * dpr - FIRE_ENCHANT_ART.originY * scale;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = fade;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(
+      image,
+      frame * FIRE_ENCHANT_ART.frameWidth, 0,
+      FIRE_ENCHANT_ART.frameWidth, FIRE_ENCHANT_ART.frameHeight,
+      left, top, width, height,
+    );
+    ctx.restore();
+  }
   private async preloadThunderStormAura(): Promise<void> {
     try {
       await this.ensureThunderStormAuraImage().decode();
@@ -39971,6 +40119,16 @@ damageType: EnemyDamageType = "physical",
         }
         this.applyHeroBlock(this.playerBlockFrames);
         return 0;
+      }
+    }
+    // Spectral Hit: the steel in the blow is the only part the armour turns -
+    // the rest is fire, cold or lightning, and it lands on its own.
+    if (attacker?.spectralHit && damageType === "physical" && damage > 0) {
+      const element = SPECTRAL_HIT_ELEMENTS[Math.floor(Math.random() * SPECTRAL_HIT_ELEMENTS.length)];
+      reducedDamage += damage * SPECTRAL_HIT_DAMAGE_SHARE * curseVulnerability
+        * (1 - resistanceReduction) * (1 - percentReduction);
+      if (element === "cold") {
+        this.playerChilledRemaining = Math.max(this.playerChilledRemaining, SPECTRAL_HIT_CHILL_SECONDS);
       }
     }
     if (damage > 0) this.triggerItemProcs("struck");
@@ -42680,6 +42838,10 @@ private drawFistOfTheHeavensArt(
       this.drawFrostNovaRing(ctx, effect, origin);
       return;
     }
+    if (effect.fireEnchantCast) {
+      this.drawEnchantCast(ctx, effect, origin);
+      return;
+    }
     if (effect.lightningNova) {
       this.drawLightningNovaRing(ctx, effect, origin);
       return;
@@ -44785,6 +44947,35 @@ private campaignPostedGuardImage(
   return null;
 }
 /**
+ * The prebaked stand farthest from the ground the hero walks in on. A super
+ * unique who waits at the far end of his area - Corpsefire in the Den of Evil -
+ * is posted there, so the room by the entrance is never his.
+ */
+private farthestGuardPostFrom(entry: D2WorldEntry | undefined): { x: number; y: number } | null {
+  if (!entry) return null;
+  const spawn = this.campaignWorlds.get(entry.slug)?.layout?.spawn;
+  const mouth = spawn ? this.campaignImagePointToWorldFor(entry, spawn.x, spawn.y) : null;
+  if (!mouth) return null;
+  const posts = this.campaignGuardPostsFor(entry);
+  const context = this.campaignWorldCollisionContext();
+  let best: { x: number; y: number } | null = null;
+  let bestDistance = -1;
+  for (const post of posts) {
+    const world = this.campaignImagePointToWorldFor(entry, post.x, post.y);
+    if (!world) continue;
+    const arena = this.worldToArenaPoint(world.x, world.y);
+    if (context) {
+      const screen = this.projectArenaPoint(arena.x, arena.y);
+      if (this.campaignBlockedSamples(context, screen.x, screen.y) > 0) continue;
+    }
+    const distance = Math.hypot(world.x - mouth.x, world.y - mouth.y);
+    if (distance <= bestDistance) continue;
+    bestDistance = distance;
+    best = arena;
+  }
+  return best;
+}
+/**
  * The post of the next garrison monster: an R2 low-discrepancy point, so
  * successive guards cover the whole floor instead of bunching into one ring,
  * and none of them lands inside the sight of where the hero stands.
@@ -45306,10 +45497,15 @@ private resetAreaGarrison(): void {
       // A pinned super unique stands where the map paints him, not on a random
       // patch of floor: Woodfist is posted at the Tree of Inifuss itself. One
       // posted at the area's portal guards it from a pace inside the room.
-      const entry = areaSuperUnique.pin ? this.currentWorldEntry() : undefined;
+      const entry = this.currentWorldEntry();
       let posted = entry && areaSuperUnique.pin
         ? this.campaignImagePointToWorldFor(entry, areaSuperUnique.pin.x, areaSuperUnique.pin.y)
         : null;
+      // The far end of his area: a super unique who waits away from the door the
+      // hero came in by is posted on the stand farthest from that door.
+      if (!posted && areaSuperUnique.farFromEntry) {
+        posted = this.farthestGuardPostFrom(entry);
+      }
       if (!posted && areaSuperUnique.atPortal) {
         const portal = this.campaignDoorHits().find((door) => door.portal);
         if (portal) {
@@ -45841,6 +46037,8 @@ makeMiniBoss(schedule: MiniBossSchedule, postedAt?: { x: number; y: number }): E
       customName: schedule.name,
       lightningEnchanted: schedule.lightningEnchanted || undefined,
       fireEnchanted: schedule.fireEnchanted || undefined,
+      spectralHit: schedule.spectralHit || undefined,
+      tint: schedule.tint,
       resistances: schedule.resistances
         ? { ...(enemy.resistances ?? {}), ...schedule.resistances }
         : enemy.resistances,
@@ -48048,8 +48246,12 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         }
         continue;
       }
-      if (!door.native && !door.quiet) {
-        drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawCampaignDoor(ctx, door.x, door.y) });
+      if (!door.quiet && (!door.native || door.torch)) {
+        drawOrder.push({
+          depth: point.y,
+          order: 0.42,
+          draw: () => this.drawCampaignDoor(ctx, door.x, door.y, door.native ? 1.3 : 1),
+        });
       }
     }
     const ownTownPortal = this.ownTownPortalFieldPoint();
@@ -48198,11 +48400,11 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     return image;
   }
   /** A stone arch around a dark mouth: the built way on, not a gap in a wall. */
-  private drawCampaignDoor(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  private drawCampaignDoor(ctx: CanvasRenderingContext2D, x: number, y: number, size = 1): void {
     const ground = this.projectArenaPoint(x, y);
     const scale = this.worldZoom * this.projectionDpr * PORTAL_ART_WORLD_SCALE;
-    const width = CAMPAIGN_DOOR_ART_WIDTH * scale;
-    const height = CAMPAIGN_DOOR_ART_HEIGHT * scale;
+    const width = CAMPAIGN_DOOR_ART_WIDTH * scale * size;
+    const height = CAMPAIGN_DOOR_ART_HEIGHT * scale * size;
     const left = ground.x - width / 2;
     const top = ground.y - height;
     this.drawGroundShadow(ctx, ground.x, ground.y + 1, width * 0.58, width * 0.2, 0.38);
@@ -49571,7 +49773,7 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
     this.renderTristramDepthLayer();
   }
 private enemyBaseTint(e: Enemy, championTint?: string): string {
-    return championTint ?? (e.species === "andariel"
+    return championTint ?? e.tint ?? (e.species === "andariel"
           ? "brightness(1.04) contrast(1.06) saturate(1.05)"
           : e.species === "duriel"
             ? "brightness(1.08) contrast(1.08) saturate(1.06)"
@@ -50113,6 +50315,24 @@ getEnemyChampionStatLabel(enemy: Enemy): string {
     if (kind === "holy" || kind === "bone") return "magic";
     return "physical";
   }
+/**
+ * How far a straight missile travels before it leaves the view, in arena units:
+ * the heading is walked out in steps through the same projection the bolts are
+ * drawn with, so the answer follows the isometric view instead of guessing at a
+ * radius.
+ */
+private missileFlightToViewEdge(directionX: number, directionY: number): number {
+  let reach = 0;
+  for (let step = MISSILE_VIEW_EDGE_STEP; step <= MISSILE_VIEW_EDGE_MAX; step += MISSILE_VIEW_EDGE_STEP) {
+    const point = this.projectArenaPoint(
+      this.playerX + directionX * step,
+      this.playerY + directionY * step,
+    );
+    if (!this.isArenaPointOnScreen(point, 24)) break;
+    reach = step;
+  }
+  return reach;
+}
 private castUntargetedMissile(skill: string, groundPoint?: { x: number; y: number }): void {
     const missileId = this.missileOverlayId(skill);
     if (!missileId) return;
@@ -50127,9 +50347,16 @@ private castUntargetedMissile(skill: string, groundPoint?: { x: number; y: numbe
     const aimX = groundPoint?.x ?? this.playerX + facingX * range;
     const aimY = groundPoint?.y ?? this.playerY + facingY * range;
     const aimDistance = Math.hypot(aimX - this.playerX, aimY - this.playerY) || 1;
-    const flight = Math.max(1, Math.min(range, aimDistance));
-    const targetX = this.playerX + (aimX - this.playerX) / aimDistance * flight;
-    const targetY = this.playerY + (aimY - this.playerY) / aimDistance * flight;
+    const directionX = (aimX - this.playerX) / aimDistance;
+    const directionY = (aimY - this.playerY) / aimDistance;
+    // A bolt that flies to the screen's edge treats the cursor as a bearing, not
+    // as the end of its path; anything a monster stops first still stops it.
+    const screenEdge = SCREEN_EDGE_MISSILES.has(missileId);
+    const flight = screenEdge
+      ? Math.max(MISSILE_VIEW_EDGE_STEP, this.missileFlightToViewEdge(directionX, directionY))
+      : Math.max(1, Math.min(range, aimDistance));
+    const targetX = this.playerX + directionX * flight;
+    const targetY = this.playerY + directionY * flight;
     const color = kind === "cold" ? "#8bdcff" : kind === "lightning" ? "#a9dcff"
       : kind === "holy" ? "#fff0a8" : kind === "bone" ? "#ddd5c5" : "#ff9c50";
     if (skill === "Bone Spirit" && this.selectedClass === "necromancer") {
@@ -50149,11 +50376,16 @@ private castUntargetedMissile(skill: string, groundPoint?: { x: number; y: numbe
       });
       return;
     }
+    const speed = 420;
     this.attackProjectiles.push({
       x: this.playerX, y: this.playerY - 8, startX: this.playerX, startY: this.playerY - 8,
       targetX, targetY,
       targetId: this.attackSequence++,
-      speed: 420, damage, life: flight / 420 + 1, radius: 5, age: 0,
+      speed, damage,
+      // The life has to cover the flight at the speed the bolt is actually drawn
+      // moving at, which is the speed over the camera zoom.
+      life: screenEdge ? flight / (speed / this.worldZoom) + 0.3 : flight / speed + 1,
+      radius: 5, age: 0,
       color, kind, missileId,
       cold: COLD_DAMAGE_SKILLS.has(skill) || undefined,
       damageType: this.damageTypeForSkill(skill, kind),
@@ -53932,6 +54164,8 @@ enemyCast?: boolean;
 playerConeDamage?: boolean;
 sourceEnemy?: Enemy;
   frostNova?: boolean;
+  /** Enchant's own cast overlay, rising around the caster. */
+  fireEnchantCast?: boolean;
   lightningNova?: boolean;
   poisonNova?: boolean;
   staticField?: boolean;
@@ -54444,9 +54678,12 @@ customName?: string;
 miniBoss?: boolean;
 lightningEnchanted?: boolean;
 fireEnchanted?: boolean;
+spectralHit?: boolean;
 nextLightningBoltAt?: number;
 championType?: ChampionType;
 championTint?: string;
+  /** A tint of his own, for a monster whose kind outgrew his species' art. */
+  tint?: string;
 championLevel?: number;
   summonType?: "skeleton" | "golem" | "druid" | "hydra" | "warlock";
   summonSkill?: string;

@@ -382,7 +382,13 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   "bord2o", "fallcmp", "bord1oe", "bord2o", "bord4oe", "bord3b",
                   "4rock", "bord3oe", "pond1", "bord1o", "bord2o", "bord6",
                   "bord7", "bord2o", "bord4o", "bord3oe", "bord1c", "bord8"),
-                                10, 10, 0xA100B100, {"fallcmp": (5, 4)}), 10, 10, step=8),
+                                10, 10, 0xA100B100, {"fallcmp": (5, 4)}), 10, 10, step=8,
+              # The Den of Evil's mouth is the game's own cliff-cave preset, the
+              # one Diablo II stamps into a field's rocks for every cave level
+              # that opens onto one; its DS1 object is the exact entrance
+              # hotspot, so the way below stands on the painted hole.
+              overlays=(("global/tiles/act1/caves/clfcave.ds1", 7, 6),),
+              ways=(("Den of Evil", 7, 6, 5.4, 4.2),)),
     # Cold Plains is the treeline: the border chunks carry the woods on every
     # edge and the standing stones stand in the clearing at its heart.
     WorldSpec("Cold Plains", "a1-cold-plains", 1,
