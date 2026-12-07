@@ -294,11 +294,31 @@
           </div>
         </ng-template>
 
-        <section class="d2s-menu-subpanel d2s-character-select d2s-create-character"
+        <section class="d2s-menu-subpanel d2s-character-select d2s-create-character d2s-roster-stage"
           *ngIf="menuPanel === 'create-character'">
-          <div class="d2s-panel-heading"><button type="button" class="d2s-back-button"
-              (click)="openCharacterSelect()">&#8249; Characters</button><span>Create Character</span></div>
-          <div class="d2s-character-details">
+          <img class="d2s-roster-stage-bg" src="assets/d2survivors/ui/char-create-bg.jpg" alt="" draggable="false" />
+          <div class="d2s-roster-stage-fire" aria-hidden="true">
+            <span class="d2s-stage-flame f1"></span>
+            <span class="d2s-stage-flame f2"></span>
+            <span class="d2s-stage-flame f3"></span>
+            <span class="d2s-stage-flame f4"></span>
+            <span class="d2s-stage-ember"></span>
+          </div>
+          <canvas #rosterStageCanvas class="d2s-roster-stage-canvas"
+            aria-label="The heroes of Sanctuary stand around the campfire. Choose one to begin."
+            (pointerdown)="onRosterStagePointerDown($event)"></canvas>
+          <div class="d2s-roster-stage-top">
+            <button type="button" class="d2s-back-button" (click)="openCharacterSelect()">&#8249; Characters</button>
+            <span>Create Character</span>
+            <small class="d2s-roster-stage-error" *ngIf="stageLoadError">Some heroes could not be summoned</small>
+          </div>
+          <p class="d2s-roster-stage-hint" *ngIf="!stageChosenClass">Choose your hero</p>
+          <div class="d2s-roster-stage-card" *ngIf="stageChosenClass as chosen">
+            <div class="d2s-roster-stage-title">
+              <span class="d2s-class-gem"><img class="d2s-class-portrait" [src]="coopPortraitPath(chosen)" alt=""
+                  aria-hidden="true" draggable="false" /></span>
+              <div><small>NEW HERO</small><strong>{{ classDisplayName(chosen) }}</strong></div>
+            </div>
             <label class="d2s-name-field">
               <small>CHARACTER NAME</small>
               <input type="text" name="newCharacterName" maxlength="16" autocomplete="off" spellcheck="false"
@@ -308,19 +328,6 @@
             <p class="d2s-name-hint" [class.error]="!!newCharacterNameError" role="status">{{ newCharacterNameError ||
               'Letters, spaces, apostrophes and hyphens &middot; 2 to 16 characters &middot; every name is unique' }}
             </p>
-            <div class="d2s-class-grid" aria-label="Available classes">
-              <button type="button" *ngFor="let cls of classes" class="d2s-class-choice"
-                [class.chosen]="newCharacterClassId === cls.id" [attr.aria-pressed]="newCharacterClassId === cls.id"
-                (click)="chooseNewCharacterClass(cls.id)">
-                <span class="d2s-class-gem"><img class="d2s-class-portrait" [src]="coopPortraitPath(cls.id)" alt=""
-                    aria-hidden="true" draggable="false" /></span>
-                <span>{{ cls.name }}</span>
-              </button>
-            </div>
-            <div class="d2s-class-description">
-              <p>{{ classDisplayName(newCharacterClassId) }}</p>
-              <small>LEVEL 1 &middot; {{ newCharacterName.trim() || 'UNNAMED' }}</small>
-            </div>
             <div class="d2s-difficulty-picker" role="group" aria-label="Difficulty">
               <button type="button" *ngFor="let option of difficulties" class="d2s-difficulty-choice"
                 [class.chosen]="difficulty === option.id" [disabled]="!difficultyUnlocked(option.id)"
@@ -330,12 +337,11 @@
                   'Cleared' : option.title }}</small>
               </button>
             </div>
-            <button type="button" class="d2s-menu-button primary d2s-begin-button" [disabled]="!canCreateCharacter"
-              (click)="createCharacter()"><span>Create Character</span><small>{{ newCharacterName.trim() ?
-                newCharacterName.trim() + ' the ' + classDisplayName(newCharacterClassId) : 'Name your hero first'
-                }}</small></button>
+            <button type="button" class="d2s-menu-button primary d2s-begin-button d2s-save-character"
+              [disabled]="!canCreateCharacter" (click)="createCharacter()"><span>Save Character</span><small>{{
+                newCharacterName.trim() ? newCharacterName.trim() + ' the ' + classDisplayName(chosen) :
+                'Name your hero first' }}</small></button>
           </div>
-          <ng-container *ngTemplateOutlet="classPreviewPanel"></ng-container>
         </section>
 
         <section class="d2s-menu-subpanel d2s-gheeds-shop" *ngIf="menuPanel === 'shop'"

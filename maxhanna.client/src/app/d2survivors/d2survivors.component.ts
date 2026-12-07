@@ -4306,6 +4306,18 @@ interface LeaderboardHeroModel {
   weaponless: boolean;
   offhandHeld: boolean;
 }
+/**
+ * One class standing in the creator's clearing: its model, its own rig, and the
+ * ground it stands on, so the line-up can breathe and strike independently.
+ */
+interface RosterStageModel {
+  model: THREE.Group;
+  rig: CharacterRig;
+  classId: string;
+  baseY: number;
+  weaponless: boolean;
+  offhandHeld: boolean;
+}
 const ARCHIVE_STOCK_GEAR: Record<string, { weapon?: D2InventoryItem; offhand?: D2InventoryItem; shield?: D2InventoryItem }> = {
   amazon: {
     weapon: { id: "archive-amazon-spear", name: "Spear", baseName: "Spear", rarity: "normal", slot: "weapon", desc: "A simple spear with a broad leaf blade." },
@@ -4436,7 +4448,7 @@ private skillTooltipSize?: { width: number; height: number };
   lootNameColour(rarity: string | undefined): string {
     return rarity === "magic" ? "#8fb4ed"
       : rarity === "rare" ? "#f0bf62"
-        : rarity === "unique" ? "#f0c96a"
+        : rarity === "unique" ? "#b8860b"
           : rarity === "set" ? "#7edb96"
             : "#f0d6a0";
   }
@@ -4890,6 +4902,7 @@ private areaExitBlockHints = new Set<string>();
   private uberTristramStatsScaled = false;
   modelLoadError = false;
   @ViewChild("classPreviewCanvas") private classPreviewCanvasRef?: ElementRef<HTMLCanvasElement>;
+  @ViewChild("rosterStageCanvas") private rosterStageCanvasRef?: ElementRef<HTMLCanvasElement>;
   @ViewChild("menuHeroCanvas") private menuHeroCanvasRef?: ElementRef<HTMLCanvasElement>;
   @ViewChild("leaderboardHeroCanvas") private leaderboardHeroCanvasRef?: ElementRef<HTMLCanvasElement>;
   @ViewChild("leaderboardScroll") private leaderboardScrollRef?: ElementRef<HTMLDivElement>;
@@ -7172,24 +7185,27 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const links = campaignInteractLinks(this.currentArea.name)
       .filter((link) => areas.some((area) => area.name === link.to));
     const nativeWays = this.campaignWorlds.get(entry.slug)?.layout?.ways;
-    if (nativeWays && nativeWays.length >= links.length) {
-      const placed = links.map((link, index) => {
-        const way = nativeWays.find((candidate) => candidate.area === link.to) ?? nativeWays[index];
-        const point = this.campaignImagePointToWorldFor(entry, way.x, way.y);
-        return point ? {
-          x: point.x,
-          y: point.y,
-          area: link.to,
-          label: `${link.detail} · ${link.to}`,
-          native: true,
-        } : null;
-      });
-      if (placed.every((door) => door !== null)) return placed as CampaignDoorHit[];
+    // The map's own stairs stand where its art paints them. A way the book has
+    // added since — the Jail's stair up into the Outer Cloister, the cloister's
+    // steps down into the Catacombs — has no painted stair of its own, so only
+    // as many ways as the map paints stand on its stairs; the rest keep to the
+    // rim, where every other unpainted door already stands.
+    const native: CampaignDoorHit[] = [];
+    for (const [index, link] of links.slice(0, nativeWays?.length ?? 0).entries()) {
+      const way = nativeWays?.find((candidate) => candidate.area === link.to) ?? nativeWays?.[index];
+      const placed = way ? this.campaignImagePointToWorldFor(entry, way.x, way.y) : null;
+      if (!placed) {
+        native.length = 0;
+        break;
+      }
+      native.push({ x: placed.x, y: placed.y, area: link.to, label: `${link.detail} · ${link.to}`, native: true });
     }
+    const rimLinks = links.slice(native.length);
+    if (!rimLinks.length) return native;
     // The deepest point is the world's, but the rim is the map's own pixels:
     // the point is read back into the map before the rim's line is taken.
     const rim = this.campaignWorldPointToImage(point.x, point.y);
-    if (!rim) return [];
+    if (!rim) return native;
     const outX = rim.x - walkable.x;
     const outY = rim.y - walkable.y;
     const length = Math.hypot(outX, outY) || 1;
@@ -7198,14 +7214,14 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const acrossX = -outY / length;
     const acrossY = outX / length;
     const acrossWorld = this.campaignImagePointToWorldFor(entry, rim.x + acrossX, rim.y + acrossY);
-    if (!acrossWorld) return [];
+    if (!acrossWorld) return native;
     const alongX = acrossWorld.x - point.x;
     const alongY = acrossWorld.y - point.y;
     const alongLength = Math.hypot(alongX, alongY) || 1;
     const dirX = alongX / alongLength;
     const dirY = alongY / alongLength;
-    const spread = this.campaignDoorSpread(links.length);
-    return links.map((link, index) => {
+    const spread = this.campaignDoorSpread(rimLinks.length);
+    const doors = rimLinks.map((link, index) => {
       // An entrance the map paints at a known place stands there, not on the
       // rim the flood reached: the temple's doors are part of its art.
       const painted = CAMPAIGN_WALK_IN_DOORS[this.currentArea.name];
@@ -7233,6 +7249,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         label: `${link.detail} · ${link.to}`,
       };
     });
+    return [...native, ...doors];
   }
   /**
    * Whether the hero can walk from where he arrives in this area to a place:
@@ -7579,6 +7596,11 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (this.campaignWalkLedByOther()) return false;
     if (this.campaignWorldPendingCentre || this.campaignWaypointTravelPending) return false;
     if (this.actBossSpawned) return false;
+    if (this.currentWorldEntry()) {
+      // Outdoor map edges are walls except at configured seam lanes. A blocked
+      // step into a ramp mouth is still just a failed movement.
+      return false;
+    }
     const walkable = this.campaignWorldWalkable();
     const hero = this.playerWorldPosition();
     const image = this.campaignWorldPointToImage(hero.x, hero.y);
@@ -8048,6 +8070,38 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       if (far && this.campaignSeamPairKey(entry.slug, far.slug) === firstRamp.pair) return link;
     }
     return undefined;
+  }
+  /** Return a join only when this movement step actually passes its rim seam. */
+  private campaignSeamCrossedByWorldStep(
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+  ): string | null {
+    const entry = this.currentWorldEntry();
+    if (!entry) return null;
+    const start = this.campaignWorldPointToImage(from.x, from.y);
+    const end = this.campaignWorldPointToImage(to.x, to.y);
+    if (!start || !end) return null;
+    for (const run of this.campaignSeamCorridors.get(entry.slug) ?? []) {
+      if (run.bridge || !run.seam || !run.corridor.insideAt) continue;
+      const spanX = run.corridor.bx - run.corridor.ax;
+      const spanY = run.corridor.by - run.corridor.ay;
+      const length = Math.hypot(spanX, spanY);
+      if (!length) continue;
+      // The target map's interior points toward the corridor's end; its exit
+      // back across the same join therefore faces the opposite direction.
+      const outward = run.corridor.insideAt === "end" ? -1 : 1;
+      const directionX = spanX / length * outward;
+      const directionY = spanY / length * outward;
+      const before = (start.x - run.seam.x) * directionX + (start.y - run.seam.y) * directionY;
+      const after = (end.x - run.seam.x) * directionX + (end.y - run.seam.y) * directionY;
+      if (before > 0 || after <= 0) continue;
+      const t = before / (before - after || -1);
+      const crossX = start.x + (end.x - start.x) * t;
+      const crossY = start.y + (end.y - start.y) * t;
+      if (Math.hypot(crossX - run.seam.x, crossY - run.seam.y) > run.corridor.halfWidth) continue;
+      return run.pair;
+    }
+    return null;
   }
   /**
    * The walk leg whose ramp stands nearest the hero on this map, while he is
@@ -8590,7 +8644,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       by: exitImage.y + oy * CAMPAIGN_SEAM_CORRIDOR_OUTWARD,
       halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
       insideAt: "start",
-    });
+    }, false, exitImage);
     const assets = this.campaignWorlds.get(target.slug);
     const walkable = assets?.layout?.walkable;
     if (!walkable) return;
@@ -8606,7 +8660,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       by: entryImage.y + uy * CAMPAIGN_SEAM_CORRIDOR_INWARD,
       halfWidth: CAMPAIGN_SEAM_CORRIDOR_HALF_WIDTH,
       insideAt: "end",
-    });
+    }, false, entryImage);
   }
   /**
    * The middle of the walkable diamond's edge facing a direction, in map
@@ -9477,32 +9531,7 @@ private applyCarriedMinimap(classId = this.selectedClass): void {
     this.minimapLayer = null;
     this.minimapRevealAt = null;
   }
-private crossCampaignExitMouth(dx: number, dy: number): boolean {
-    const entry = this.currentWorldEntry();
-    const seam = this.campaignWalkSeamForward();
-    if (seam && this.campaignWorldOffsets.size) return false;
-    const seals = entry ? this.campaignWorlds.get(entry.slug)?.layout?.seals : undefined;
-    if (!seals?.length) return false;
-    const hero = this.playerWorldPosition();
-    const image = this.campaignWorldPointToImage(hero.x, hero.y);
-    const ahead = this.campaignWorldPointToImage(hero.x + dx, hero.y + dy);
-    if (!image || !ahead) return false;
-    const moveX = ahead.x - image.x;
-    const moveY = ahead.y - image.y;
-    if (!moveX && !moveY) return false;
-    for (const seal of seals) {
-      const mouthX = seal.x + seal.w / 2;
-      const mouthY = seal.y + seal.h / 2;
-      if (Math.abs(image.x - mouthX) > seal.w * 0.9 || Math.abs(image.y - mouthY) > seal.h * 0.9) continue;
-      const reach = Math.hypot(mouthX - image.x, mouthY - image.y) || 1;
-      const towards = (moveX * (mouthX - image.x) + moveY * (mouthY - image.y)) / reach;
-      if (towards <= Math.hypot(moveX, moveY) * 0.4) continue;
-      // The seam reads world units, the same as the step it was handed.
-      return this.crossCampaignSeam(dx, dy);
-    }
-    return false;
-  }
-private crossCampaignSeam(dx: number, dy: number): boolean {
+private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return false;
     if (this.actBossSpawned) return false;
     if (this.campaignWalkLedByOther()) return false;
@@ -9517,15 +9546,21 @@ private crossCampaignSeam(dx: number, dy: number): boolean {
     const stepX = dx / length;
     const stepY = dy / length;
     const enteredFrom = this.campaignSeamEntry;
-    if (performance.now() < this.campaignSeamGraceUntil && enteredFrom
+    if (!crossedPair && performance.now() < this.campaignSeamGraceUntil && enteredFrom
       && stepX * enteredFrom.x + stepY * enteredFrom.y >= 0) return false;
     // A rim is only a way on where the act's graph draws a walk leg. A
     // staircase, a cave mouth or the palace door is a wall the hero has to
     // find and click, so walking into that rim does nothing but point at it.
-    const walk = this.campaignWalkLegFor(stepX, stepY, length);
+    const currentEntry = this.currentWorldEntry();
+    const walk = crossedPair && currentEntry
+      ? [this.campaignWalkSeamForward(), this.campaignWalkSeamBack()].find((link) => {
+        const far = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+        return !!far && this.campaignSeamPairKey(currentEntry.slug, far.slug) === crossedPair;
+      })
+      : this.campaignWalkLegFor(stepX, stepY, length);
     const target = walk ? areas.findIndex((area) => area.name === walk.to) : -1;
     if (!walk || target < 0) {
-      this.announceCampaignDoorWayOn();
+      if (!crossedPair) this.announceCampaignDoorWayOn();
       return false;
     }
     const targetEntry = D2_WORLDS_BY_AREA[walk.to];
@@ -10128,26 +10163,59 @@ private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: strin
     canvas: HTMLCanvasElement,
     margin: number,
   ): TristramWallDraw[] {
-    const seals = layout.seals;
-    if (!seals?.length) return [];
-    // Use a wall segment from this map's own packed game art on every sealed
-    // rim cell. Spacing these at 240 pixels left visible gaps a hero could
-    // mistake for another exit; adjacent seal cells overlap the native piece.
     const sprite = this.campaignWorldSeamRailSprite(layout);
     if (!sprite) return [];
+    const walkable = layout.walkable;
+    const borderPoints: Array<{ x: number; y: number }> = [];
+    if (walkable) {
+      // Follow the complete diamond boundary, not just collision-mask seal
+      // cells: some generated maps record only a few of their rim positions.
+      const corners = [
+        { x: walkable.x, y: walkable.y - walkable.halfHeight },
+        { x: walkable.x + walkable.halfWidth, y: walkable.y },
+        { x: walkable.x, y: walkable.y + walkable.halfHeight },
+        { x: walkable.x - walkable.halfWidth, y: walkable.y },
+      ];
+      const spacing = Math.max(56, Math.min(80, sprite.w * 0.8));
+      for (let side = 0; side < corners.length; side += 1) {
+        const from = corners[side];
+        const to = corners[(side + 1) % corners.length];
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        const steps = Math.max(1, Math.ceil(length / spacing));
+        for (let step = 0; step < steps; step += 1) {
+          const t = step / steps;
+          borderPoints.push({
+            x: from.x + (to.x - from.x) * t,
+            y: from.y + (to.y - from.y) * t,
+          });
+        }
+      }
+    } else {
+      borderPoints.push(...(layout.seals ?? []).map((seal) => ({
+        x: seal.x + seal.w / 2,
+        y: seal.y + seal.h / 2,
+      })));
+    }
+    if (!borderPoints.length) return [];
     const bridge = this.campaignBridges.get(slug);
     const gate = this.campaignSeamGates.get(slug);
     const draws: TristramWallDraw[] = [];
-    for (const seal of seals) {
-      const centreX = seal.x + seal.w / 2;
-      const centreY = seal.y + seal.h / 2;
+    for (const point of borderPoints) {
+      const centreX = point.x;
+      const centreY = point.y;
       // The only holes are actual placed seams or the native town bridge.
       if (bridge && this.campaignOnBridgeDeck({ x: centreX, y: centreY }, bridge)) continue;
-      if (bridge && Math.hypot(centreX - bridge.end.x, centreY - bridge.end.y) <= 280) continue;
+      if (bridge && Math.hypot(centreX - bridge.end.x, centreY - bridge.end.y)
+        <= Math.max(280, sprite.h)) continue;
       if (gate && this.campaignInsideSeamGate(gate, centreX, centreY)) continue;
-      if (this.campaignWallOverlapsSeamRamp(slug, seal)) continue;
-      // Each cell contributes a piece, with the native artwork's footprint
-      // overlapping its neighbours to close the whole rim without a band.
+      if (this.campaignWallOverlapsSeamRamp(slug, {
+        x: centreX - sprite.w / 2,
+        y: centreY - sprite.h,
+        w: sprite.w,
+        h: sprite.h,
+      })) continue;
+      // Native wall pieces overlap all the way around the rim; the clear seam
+      // alone is omitted, where its two parallel rails take over.
       const baseX = centreX;
       const baseY = centreY;
       const drawX = baseX - sprite.w / 2;
@@ -12868,6 +12936,7 @@ private archiveRunLevel(): number {
   openCharacterSelect(): void {
     this.stopLeaderboardHeroLineup();
     this.menuPanel = "characters";
+    this.stopCharacterStage();
     this.stopMenuHeroPreview();
     // The create screen tears its canvas down with its panel, so the preview is
     // built again on this screen's own canvas once Angular has put it in place.
@@ -12880,6 +12949,7 @@ private archiveRunLevel(): number {
   closeCharacterSelect(): void {
     this.menuPanel = "lobby";
     this.stopClassPreview();
+    this.stopCharacterStage();
     this.stopMenuHeroPreview();
     this.scheduleLeaderboardHeroLineup();
     this.scheduleLeaderboardScrollbarSync();
@@ -13481,6 +13551,304 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     }
     this.leaderboardHeroRenderer.setScissorTest(false);
     this.leaderboardHeroFrameId = requestAnimationFrame((time) => this.animateLeaderboardHeroLineup(time));
+  }
+  // ── The character creator's clearing ──────────────────────────────────────
+  // The creator is a scene, not a form: every class stands in the campfire
+  // clearing, drawn from its own 3D model, and the one the player picks steps
+  // into the light, strikes once, and is named.
+  private stageRenderer?: THREE.WebGLRenderer;
+  private stageScene?: THREE.Scene;
+  private stageCamera?: THREE.PerspectiveCamera;
+  private stageFireLight?: THREE.PointLight;
+  private stageChosenLight?: THREE.PointLight;
+  private stageFrameId = 0;
+  private stageLastFrameAt = 0;
+  private stageElapsed = 0;
+  private stageGeneration = 0;
+  private stageStartTimer?: number;
+  private stageStartAttempts = 0;
+  private stageLastWidth = 0;
+  private stageLastHeight = 0;
+  private stageAttackTime = Number.POSITIVE_INFINITY;
+  private stageAttackSide: -1 | 1 = -1;
+  private readonly stageModels = new Map<string, RosterStageModel>();
+  private readonly stageLoading = new Set<string>();
+  private readonly stageFailed = new Set<string>();
+  /** The class the player has picked in the clearing; the naming card waits on it. */
+  stageChosenClass: string | null = null;
+  stageLoadError = false;
+  /** The class is chosen: it lights up, strikes once, and the card opens. */
+  selectStageClass(classId: string): void {
+    if (!CLASS_MODEL[classId]) return;
+    this.chooseNewCharacterClass(classId);
+    this.newCharacterClassId = classId;
+    this.newCharacterNameError = "";
+    this.stageChosenClass = classId;
+    this.stageAttackSide = this.stageAttackSide === -1 ? 1 : -1;
+    this.stageAttackTime = 0;
+    this.applyRosterStageGlow();
+  }
+  onRosterStagePointerDown(event: PointerEvent): void {
+    if (!this.stageRenderer || !this.stageCamera || !this.stageScene) return;
+    const canvas = event.currentTarget as HTMLCanvasElement;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const pointer = new THREE.Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(pointer, this.stageCamera);
+    const roots = [...this.stageModels.values()].map((record) => record.model);
+    const hit = raycaster.intersectObjects(roots, true)[0];
+    if (!hit) return;
+    let node: THREE.Object3D | null = hit.object;
+    while (node && typeof node.userData["d2sStageClass"] !== "string") node = node.parent;
+    const classId = node?.userData["d2sStageClass"];
+    if (typeof classId === "string") this.selectStageClass(classId);
+  }
+  private stageIndex(classId: string): number {
+    const index = this.classes.findIndex((cls) => cls.id === classId);
+    return index < 0 ? 0 : index;
+  }
+  /** Where a class stands in the line: the order the classes are listed in. */
+  private stageSlotX(index: number): number {
+    const count = Math.max(1, this.classes.length);
+    return (index - (count - 1) / 2) * 58;
+  }
+  private startCharacterStage(): void {
+    if (this.activeTab !== "menu" || this.menuPanel !== "create-character") return;
+    const canvas = this.rosterStageCanvasRef?.nativeElement;
+    if (!canvas) {
+      if (this.stageStartAttempts >= 10) return;
+      this.stageStartAttempts += 1;
+      this.stageStartTimer = window.setTimeout(() => {
+        this.stageStartTimer = undefined;
+        this.startCharacterStage();
+      }, 40);
+      return;
+    }
+    this.stageStartAttempts = 0;
+    if (this.stageRenderer) {
+      if (this.stageRenderer.domElement !== canvas) this.stopCharacterStage();
+      else {
+        this.resizeCharacterStage();
+        this.syncRosterStageModels();
+        return;
+      }
+    }
+    try {
+      const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setClearColor(0x000000, 0);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      const scene = new THREE.Scene();
+      // Night air and a cold sky; the warm light in the clearing is the fire's.
+      scene.add(new THREE.HemisphereLight(0x8ea8c8, 0x140f0b, 0.6));
+      const moon = new THREE.DirectionalLight(0xa9c6ef, 0.55);
+      moon.position.set(-160, 220, -160);
+      scene.add(moon);
+      const fire = new THREE.PointLight(0xff9a3c, 2.6, 640, 2);
+      fire.position.set(0, 18, 120);
+      scene.add(fire);
+      const chosen = new THREE.PointLight(0xffd7a0, 0, 460, 2);
+      chosen.position.set(0, 96, 96);
+      scene.add(chosen);
+      const camera = new THREE.PerspectiveCamera(30, 1, 1, 3000);
+      camera.position.set(0, 40, 520);
+      camera.lookAt(0, 40, 0);
+      this.stageRenderer = renderer;
+      this.stageScene = scene;
+      this.stageCamera = camera;
+      this.stageFireLight = fire;
+      this.stageChosenLight = chosen;
+      this.stageGeneration += 1;
+      this.stageElapsed = 0;
+      this.stageLastWidth = 0;
+      this.stageLastHeight = 0;
+      this.stageLoadError = false;
+      this.resizeCharacterStage();
+      this.syncRosterStageModels();
+      this.stageLastFrameAt = performance.now();
+      this.animateCharacterStage(this.stageLastFrameAt);
+    } catch (error) {
+      console.error("Could not initialize the character stage", error);
+      this.stageLoadError = true;
+      this.stopCharacterStage();
+    }
+  }
+  private stopCharacterStage(): void {
+    if (this.stageStartTimer !== undefined) {
+      window.clearTimeout(this.stageStartTimer);
+      this.stageStartTimer = undefined;
+    }
+    this.stageStartAttempts = 0;
+    if (this.stageFrameId) {
+      cancelAnimationFrame(this.stageFrameId);
+      this.stageFrameId = 0;
+    }
+    this.stageGeneration += 1;
+    this.stageLoading.clear();
+    this.stageFailed.clear();
+    for (const record of this.stageModels.values()) this.disposeRosterStageModel(record.model);
+    this.stageModels.clear();
+    this.stageRenderer?.dispose();
+    this.stageRenderer = undefined;
+    this.stageScene = undefined;
+    this.stageCamera = undefined;
+    this.stageFireLight = undefined;
+    this.stageChosenLight = undefined;
+    this.stageAttackTime = Number.POSITIVE_INFINITY;
+    this.stageLastWidth = 0;
+    this.stageLastHeight = 0;
+  }
+  /** Summon the line one hero at a time: eight models at once would stall the scene. */
+  private syncRosterStageModels(): void {
+    if (!this.stageScene || this.stageLoading.size) return;
+    const next = this.classes.find((cls) => CLASS_MODEL[cls.id]
+      && !this.stageModels.has(cls.id) && !this.stageFailed.has(cls.id));
+    if (next) this.loadRosterStageModel(next.id);
+  }
+  private loadRosterStageModel(classId: string): void {
+    const definition = CLASS_MODEL[classId];
+    if (!definition || !this.stageScene) return;
+    const generation = this.stageGeneration;
+    this.stageLoading.add(classId);
+    new GLTFLoader().load(definition.model, async (gltf) => {
+      const model = gltf.scene;
+      const isCurrent = (): boolean => generation === this.stageGeneration && !!this.stageScene
+        && this.activeTab === "menu" && this.menuPanel === "create-character";
+      try {
+        await this.applyClassTextures(model, classId);
+        if (!isCurrent()) {
+          this.disposeRosterStageModel(model);
+          return;
+        }
+        // The clearing shows the class as he leaves home: his own armour, his
+        // stock weapon and shield, and nothing borrowed from an old run.
+        this.applyLeaderboardHeroLoadout(model, classId, null);
+        this.configureClassArmor(model, classId, true, null);
+        this.normalizeCharacterModel(model, 88, classId === "amazon");
+        const rig = buildCharacterRig(model, classId);
+        this.attachBarbarianShoulderPads(model, classId, rig);
+        const offhandHeld = this.attachLeaderboardHeroStockGear(model, classId);
+        model.position.x = this.stageSlotX(this.stageIndex(classId));
+        model.userData["d2sStageClass"] = classId;
+        this.stageScene?.add(model);
+        this.stageModels.set(classId, {
+          model,
+          rig,
+          classId,
+          baseY: model.position.y,
+          weaponless: !this.modelHasVisibleWeapon(model),
+          offhandHeld,
+        });
+        this.applyRosterStageGlow();
+      } catch (error) {
+        this.disposeRosterStageModel(model);
+        this.stageFailed.add(classId);
+        this.stageLoadError = true;
+        console.error(`Could not summon the ${classId} into the character stage`, error);
+      } finally {
+        this.stageLoading.delete(classId);
+        this.syncRosterStageModels();
+      }
+    }, undefined, (error: unknown) => {
+      this.stageLoading.delete(classId);
+      this.stageFailed.add(classId);
+      this.stageLoadError = true;
+      console.warn(`Could not load the ${classId} character stage model`, error);
+      this.syncRosterStageModels();
+    });
+  }
+  private disposeRosterStageModel(model: THREE.Group): void {
+    this.stageScene?.remove(model);
+    this.disposeLeaderboardHeroGroup(model);
+  }
+  /** The chosen hero glows; the rest stand in the firelight alone. */
+  private applyRosterStageGlow(): void {
+    for (const record of this.stageModels.values()) {
+      const lit = record.classId === this.stageChosenClass;
+      record.model.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const material of materials) {
+          const standard = material as THREE.MeshStandardMaterial;
+          if (!standard || !("emissive" in standard) || !standard.emissive) continue;
+          standard.emissive.setHex(lit ? 0xffca8c : 0x000000);
+          standard.emissiveIntensity = lit ? 0.55 : 0;
+        }
+      });
+    }
+  }
+  private resizeCharacterStage(): void {
+    const canvas = this.rosterStageCanvasRef?.nativeElement;
+    const renderer = this.stageRenderer;
+    const camera = this.stageCamera;
+    if (!canvas || !renderer || !camera) return;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const width = Math.round(rect.width);
+    const height = Math.round(rect.height);
+    if (width === this.stageLastWidth && height === this.stageLastHeight) return;
+    this.stageLastWidth = width;
+    this.stageLastHeight = height;
+    renderer.setSize(width, height, false);
+    const aspect = width / Math.max(1, height);
+    camera.aspect = aspect;
+    // Eight heroes have to fit whatever the panel's shape: back the camera off
+    // rather than let the outer two stand outside the clearing.
+    const halfFov = THREE.MathUtils.degToRad(camera.fov) / 2;
+    camera.position.z = Math.max(520, 470 / (2 * Math.tan(halfFov) * aspect));
+    camera.updateProjectionMatrix();
+  }
+  private animateCharacterStage(now: number): void {
+    if (!this.stageRenderer || !this.stageScene || !this.stageCamera) return;
+    if (this.activeTab !== "menu" || this.menuPanel !== "create-character") {
+      this.stopCharacterStage();
+      return;
+    }
+    const dt = Math.min(50, now - this.stageLastFrameAt) / 1000;
+    this.stageLastFrameAt = now;
+    this.stageElapsed += dt;
+    const time = this.stageElapsed;
+    // The fire breathes with two slow waves and a fast lick, as a real one does.
+    const flicker = this.reducedMotion ? 0
+      : Math.sin(time * 7.7) * 0.16 + Math.sin(time * 13.3 + 1.1) * 0.08 + Math.sin(time * 3.1 + 0.6) * 0.06;
+    if (this.stageFireLight) this.stageFireLight.intensity = 2.6 + flicker * 6;
+    const chosen = this.stageChosenClass;
+    let chosenX = 0;
+    for (const record of this.stageModels.values()) {
+      const index = this.stageIndex(record.classId);
+      const isChosen = record.classId === chosen;
+      if (isChosen) chosenX = record.model.position.x;
+      const pose = poseCharacterRig(record.rig, {
+        time: time + index * 0.7,
+        walkPhase: 0,
+        walk: 0,
+        attackStyle: CLASS_ATTACK_ANIMATION[record.classId] ?? "amazonJab",
+        attackTime: isChosen ? this.stageAttackTime : Number.POSITIVE_INFINITY,
+        attackSide: this.stageAttackSide,
+        gait: gaitForClass(record.classId),
+        weaponless: record.weaponless,
+        offhandHeld: record.offhandHeld,
+        motionScale: this.reducedMotion ? 0.35 : 1,
+      });
+      record.model.rotation.y = pose.rootSpin;
+      record.model.position.y = record.baseY
+        + (this.reducedMotion ? 0 : Math.sin(time * 1.2 + index) * 0.12);
+    }
+    this.stageAttackTime += dt;
+    if (this.stageChosenLight) {
+      this.stageChosenLight.position.x = chosenX;
+      this.stageChosenLight.intensity = chosen
+        ? 16 + (this.reducedMotion ? 0 : Math.sin(time * 2.3) * 2)
+        : 0;
+    }
+    this.resizeCharacterStage();
+    this.stageRenderer.render(this.stageScene, this.stageCamera);
+    this.stageFrameId = requestAnimationFrame((stamp) => this.animateCharacterStage(stamp));
   }
   private startClassPreview(): void {
     if (!this.classPreviewCanvasRef) {
@@ -24341,6 +24709,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
   }
   ngOnDestroy(): void {
     this.componentDestroyed = true;
+    this.stopCharacterStage();
     if (this.optionsSaveTimer !== null) {
       clearTimeout(this.optionsSaveTimer);
       this.optionsSaveTimer = null;
@@ -28415,10 +28784,13 @@ characterNameProblem(name: string): string {
     this.newCharacterName = "";
     this.newCharacterNameError = "";
     this.newCharacterClassId = this.selectedClass;
+    // No hero is picked yet: the clearing stands in the firelight until one is.
+    this.stageChosenClass = null;
     this.menuPanel = "create-character";
-    // Same as the roster: the new panel brings its own canvas, so wait for it.
+    // The panel brings its own canvas, so wait for Angular to put it in place.
     this.stopClassPreview();
-    requestAnimationFrame(() => this.startClassPreview());
+    this.stopCharacterStage();
+    requestAnimationFrame(() => this.startCharacterStage());
   }
 chooseNewCharacterClass(classId: string): void {
     if (!CLASS_MODEL[classId]) return;
@@ -30030,25 +30402,18 @@ private settlePlayerOutOfScenery(): void {
     seamHops = 0,
   ): void {
     if (!dx && !dy) return;
-    if (!airborne && this.crossCampaignExitMouth(dx, dy)) {
-      if (continueAcrossCampaignSeam && seamHops < CAMPAIGN_WALK_PREBAKE_MAPS) {
-        this.shiftWorldBy(dx, dy, false, true, seamHops + 1);
-      }
-      return;
-    }
+    const fromWorld = this.playerWorldPosition();
+    const crossedPair = !airborne
+      ? this.campaignSeamCrossedByWorldStep(fromWorld, { x: fromWorld.x + dx, y: fromWorld.y + dy })
+      : null;
     const chunkWidth = this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE;
     const chunkHeight = this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE;
     if (this.campaignWorldWalkable()) {
       const current = this.playerWorldPosition();
       if (!this.outsideCampaignWorld(current.x, current.y)
-        && this.outsideCampaignWorld(current.x + dx, current.y + dy)) {
-        // The rim of the walkable floor is the area's doorway: the step that
-        // would leave the map walks on into the next area of the act, and
-        // only the act's last area has nothing beyond it.
-        const crossed = !airborne && this.crossCampaignSeam(dx, dy);
-        if (crossed && continueAcrossCampaignSeam && seamHops < CAMPAIGN_WALK_PREBAKE_MAPS) {
-          this.shiftWorldBy(dx, dy, false, true, seamHops + 1);
-        }
+        && this.outsideCampaignWorld(current.x + dx, current.y + dy)
+        && !crossedPair) {
+        // A map rim is a wall everywhere except a placed, walkable seam.
         return;
       }
     }
@@ -30067,6 +30432,13 @@ private settlePlayerOutOfScenery(): void {
     while (this.currentChunkLocalY < 0) { this.currentChunkLocalY += chunkHeight; this.currentChunkCoordY -= 1; }
     while (this.currentChunkLocalY >= chunkHeight) { this.currentChunkLocalY -= chunkHeight; this.currentChunkCoordY += 1; }
     this.translateWorldEntities(-dx, -dy);
+    // Area names change only after the hero's centre has passed through the
+    // seam line. Approaching its seal or entering the ramp is not a crossing.
+    if (crossedPair && this.crossCampaignSeam(dx, dy, crossedPair)) {
+      if (continueAcrossCampaignSeam && seamHops < CAMPAIGN_WALK_PREBAKE_MAPS) {
+        this.shiftWorldBy(dx, dy, false, true, seamHops + 1);
+      }
+    }
   }
 private tristramPositionBlocked(worldX: number, worldY: number, airborne = false): boolean {
     const mask = this.campaignCollisionMasks[8];
@@ -47728,7 +48100,7 @@ private addHolyShieldOverlay(visual: THREE.Group, width: number, height: number,
       ? /leather|hide|padded/i.test(`${item.baseName ?? ""} ${item.name}`) ? 0x98704f
         : /chain|mail|scale|ring/i.test(`${item.baseName ?? ""} ${item.name}`) ? 0xb8c1cb
           : /plate|splint|gothic|ancient/i.test(`${item.baseName ?? ""} ${item.name}`) ? 0xd4c28f
-            : item.rarity === "unique" ? 0xf0c96a : item.rarity === "set" ? 0x7edb96
+            : item.rarity === "unique" ? 0xb8860b : item.rarity === "set" ? 0x7edb96
               : item.rarity === "rare" ? 0xf0bf62 : item.rarity === "magic" ? 0x8fb4ed : 0xc7aa7b
       : undefined;
     model.traverse((object) => {
@@ -50945,7 +51317,7 @@ private tintGroundCelPixels(pixels: Uint8ClampedArray, color: [number, number, n
       const drawY = activeAnimation ? point.y - activeAnimation.anchorY * scale : point.y - height;
       ctx.drawImage(cel, sourceX, 0, cellWidth, cellHeight, drawX, drawY, width, height);
     } else {
-      ctx.fillStyle = drop.item.rarity === "unique" ? "#f0cf70" : drop.item.rarity === "set" ? "#6fe08a" : drop.item.rarity === "rare" ? "#e7c46b" : drop.item.rarity === "magic" ? "#78bbff" : "#ded8cb";
+      ctx.fillStyle = drop.item.rarity === "unique" ? "#b8860b" : drop.item.rarity === "set" ? "#6fe08a" : drop.item.rarity === "rare" ? "#e7c46b" : drop.item.rarity === "magic" ? "#78bbff" : "#ded8cb";
       ctx.beginPath();
       ctx.arc(point.x, point.y - 10 * scale, 5 * scale, 0, Math.PI * 2);
       ctx.fill();

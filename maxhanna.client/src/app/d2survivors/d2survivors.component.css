@@ -845,7 +845,7 @@
 }
 .d2s-menu-hero-gear.magic b { color: #8fb4ed; }
 .d2s-menu-hero-gear.rare b { color: #f0bf62; }
-.d2s-menu-hero-gear.unique b { color: #f0c96a; }
+.d2s-menu-hero-gear.unique b { color: #b8860b; }
 .d2s-menu-hero-gear.set b { color: #7edb96; }
 .d2s-menu-hero-hint {
   position: absolute;
@@ -1259,7 +1259,7 @@
 }
 .d2s-ground-pickup-label.magic { --loot-name-color: #8fb4ed; }
 .d2s-ground-pickup-label.rare { --loot-name-color: #f0bf62; }
-.d2s-ground-pickup-label.unique { --loot-name-color: #f0c96a; }
+.d2s-ground-pickup-label.unique { --loot-name-color: #b8860b; }
 .d2s-ground-pickup-label.set { --loot-name-color: #7edb96; }
 .d2s-enemy-hover-health {
   display: block;
@@ -3120,7 +3120,7 @@
 .d2s-equipment-slot.equipped { background: radial-gradient(ellipse at 50% 50%, #b58d4614, transparent 74%); }
 .d2s-equipment-slot.magic:hover, .d2s-equipment-slot.magic:focus-visible { outline-color: #5fa7d8; }
 .d2s-equipment-slot.rare:hover, .d2s-equipment-slot.rare:focus-visible { outline-color: #d0a34c; }
-.d2s-equipment-slot.unique:hover, .d2s-equipment-slot.unique:focus-visible { outline-color: #e0bc5b; }
+.d2s-equipment-slot.unique:hover, .d2s-equipment-slot.unique:focus-visible { outline-color: #b8860b; }
 .d2s-equipment-slot.set:hover, .d2s-equipment-slot.set:focus-visible { outline-color: #64c57b; }
 .d2s-equipment-art {
   display: block;
@@ -3238,8 +3238,8 @@
 .d2s-inv-slot.filled.unique:focus-visible,
 .d2s-stock-cell.filled.unique:hover,
 .d2s-stock-cell.filled.unique:focus-visible {
-  background: radial-gradient(ellipse at 50% 50%, #c08b275c, transparent 74%) !important;
-  box-shadow: inset 0 0 0 1px #ffd36acc, inset 0 0 14px #c08b2755 !important;
+  background: radial-gradient(ellipse at 50% 50%, #8a61165c, transparent 74%) !important;
+  box-shadow: inset 0 0 0 1px #b8860bcc, inset 0 0 14px #8a611655 !important;
   outline: none;
 }
 .d2s-inv-art {
@@ -3392,7 +3392,7 @@
 }
 .d2s-item-window-title.magic { color: #8fb4ed; }
 .d2s-item-window-title.rare { color: #f0bf62; }
-.d2s-item-window-title.unique { color: #f0c96a; }
+.d2s-item-window-title.unique { color: #b8860b; }
 .d2s-item-window-title.set { color: #7edb96; }
 .d2s-item-window-title.normal { color: #ded8cb; }
 .d2s-item-window-title.runeword { color: #d8b45a; }
@@ -4729,3 +4729,228 @@
 }
 .d2s-healer-shop .d2s-stock-scroll,
 .d2s-shop-section .d2s-stock-scroll { padding: 0; }
+
+/* ── Character creator: the clearing by the fire ────────────────────────────
+   The creator is a scene, not a form: eight heroes stand in the campfire
+   clearing, drawn from their own 3D models over this painted night. */
+.d2s-create-character.d2s-roster-stage {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: clamp(420px, 66vh, 680px);
+  padding: 0;
+  overflow: hidden;
+  border: 2px ridge #786442;
+  background: #05060a;
+  box-shadow: inset 0 0 0 5px #0b090a, inset 0 0 70px #000;
+  isolation: isolate;
+}
+
+.d2s-roster-stage-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 44%;
+  filter: brightness(0.8) saturate(0.9);
+  user-select: none;
+  pointer-events: none;
+}
+
+.d2s-roster-stage-fire {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 11%;
+  width: clamp(74px, 12%, 150px);
+  height: clamp(74px, 19%, 170px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.d2s-stage-flame {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  border-radius: 50% 50% 44% 44% / 68% 68% 32% 32%;
+  mix-blend-mode: screen;
+  animation: d2s-stage-flame 900ms ease-in-out infinite;
+}
+
+.d2s-stage-flame.f1 { background: radial-gradient(ellipse at 50% 78%, #ffd27a 0%, #ff9a2e 32%, #d2541a 58%, transparent 74%); }
+.d2s-stage-flame.f2 {
+  width: 72%;
+  height: 84%;
+  background: radial-gradient(ellipse at 50% 72%, #fff0b8 0%, #ffb64a 30%, #e2621f 60%, transparent 78%);
+  animation-duration: 700ms;
+  animation-delay: -180ms;
+  animation-direction: reverse;
+}
+.d2s-stage-flame.f3 {
+  width: 44%;
+  height: 62%;
+  background: radial-gradient(ellipse at 50% 66%, #ffffff 0%, #ffd98c 34%, #ef7a24 64%, transparent 80%);
+  animation-duration: 560ms;
+  animation-delay: -120ms;
+}
+.d2s-stage-flame.f4 {
+  width: 62%;
+  height: 40%;
+  opacity: 0.3;
+  background: radial-gradient(ellipse at 50% 60%, #8fd6ff 0%, #2f7fd0 26%, transparent 60%);
+  animation-duration: 1200ms;
+  animation-delay: -420ms;
+  animation-direction: reverse;
+}
+
+.d2s-stage-ember {
+  position: absolute;
+  left: 50%;
+  bottom: -8%;
+  width: 170%;
+  height: 48%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #ff9a3c88 0%, #ff7a2a33 42%, transparent 72%);
+  animation: d2s-stage-glow 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes d2s-stage-flame {
+  0%, 100% { transform: translateX(-50%) scale(0.92, 1) skewX(-2deg); opacity: 0.85; }
+  35% { transform: translateX(-50%) scale(1.05, 1.16) skewX(3deg); opacity: 1; }
+  65% { transform: translateX(-50%) scale(0.97, 1.05) skewX(-1deg); opacity: 0.92; }
+}
+
+@keyframes d2s-stage-glow {
+  0%, 100% { opacity: 0.55; transform: translateX(-50%) scale(1); }
+  50% { opacity: 0.95; transform: translateX(-50%) scale(1.08); }
+}
+
+.d2s-roster-stage-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.d2s-roster-stage-top {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px 22px;
+  color: #e3cb98;
+  background: linear-gradient(#08080bcc, #08080b00);
+  font: 15px Georgia, serif;
+  letter-spacing: 0.1em;
+  pointer-events: none;
+}
+
+.d2s-roster-stage-top .d2s-back-button { pointer-events: auto; }
+
+.d2s-roster-stage-top > span {
+  color: #bba57e;
+  font-size: 12px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+.d2s-roster-stage-error {
+  margin-left: auto;
+  color: #c98a6a;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.d2s-roster-stage-hint {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  margin: 0;
+  color: #e6d3ab;
+  text-shadow: 0 2px 10px #000, 0 0 18px #000;
+  font: 12px Georgia, serif;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  animation: d2s-stage-hint 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes d2s-stage-hint {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.d2s-roster-stage-card {
+  position: absolute;
+  z-index: 5;
+  right: 18px;
+  bottom: 18px;
+  display: grid;
+  gap: 8px;
+  width: min(330px, calc(100% - 36px));
+  padding: 14px 16px 16px;
+  border: 1px solid #7c6440;
+  background: linear-gradient(#0d0b0ae8, #161110f2);
+  box-shadow: inset 0 0 0 1px #241a11, 0 14px 40px #000b;
+  animation: d2s-stage-card 260ms ease-out both;
+}
+
+@keyframes d2s-stage-card {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+.d2s-roster-stage-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.d2s-roster-stage-title .d2s-class-gem {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+}
+
+.d2s-roster-stage-title small {
+  display: block;
+  color: #8f7a55;
+  font: 8px Georgia, serif;
+  letter-spacing: 0.22em;
+}
+
+.d2s-roster-stage-title strong {
+  color: #efdcb4;
+  font: 15px Georgia, serif;
+  letter-spacing: 0.08em;
+}
+
+.d2s-roster-stage-card .d2s-difficulty-picker { margin: 0; }
+
+@media (max-width: 720px) {
+  .d2s-create-character.d2s-roster-stage { min-height: clamp(380px, 62vh, 580px); }
+  .d2s-roster-stage-card { right: 10px; bottom: 10px; left: 10px; width: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .d2s-stage-flame,
+  .d2s-stage-ember,
+  .d2s-roster-stage-hint { animation: none; }
+}

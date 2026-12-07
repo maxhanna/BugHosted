@@ -6054,7 +6054,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("finishes a teleport movement after a successful area crossing", () => {
     const coop = component as any;
-    spyOn(coop, "crossCampaignExitMouth").and.returnValue(false);
     spyOn(coop, "campaignWorldWalkable").and.returnValue({});
     spyOn(coop, "outsideCampaignWorld").and.returnValues(false, true, false, false);
     spyOn(coop, "crossCampaignSeam").and.returnValue(true);
@@ -6983,28 +6982,17 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.coopIsHost = false;
   });
 
-  it("crosses into the next area when the hero walks into an exit mouth", () => {
+  it("does not change areas just because a blocked step reaches the ramp mouth", () => {
     component.selectedClass = "amazon";
     component.activeTab = "run";
     component.runActive = true;
     component.currentAct = 1;
     component.currentAreaIndex = 1;
     const coop = component as any;
-    // One sealed exit mouth of the area's DS1, with the hero in the cell beside
-    // it walking at it.
-    coop.campaignWorlds.set("a1-blood-moor", { layout: { seals: [{ x: 100, y: 100, w: 160, h: 80 }] } });
-    spyOn(coop, "campaignWorldPointToImage").and.returnValues({ x: 110, y: 140 }, { x: 150, y: 140 });
-    spyOn(coop, "switchCampaignWorld");
-    spyOn(coop, "settlePlayerOnCampaignWorld");
-    spyOn(coop, "resetAreaGarrison");
-    spyOn(coop, "draw");
-    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "campaignSeamLegNearRamp").and.returnValue(true);
 
-    const walked = coop.crossCampaignExitMouth(4, 2);
-
-    expect(walked).toBeTrue();
-    expect(component.currentArea.name).toBe("Cold Plains");
-    coop.campaignWorlds.delete("a1-blood-moor");
+    expect(coop.crossCampaignEdge(4, 2)).toBeFalse();
+    expect(component.currentArea.name).toBe("Blood Moor");
   });
 
   it("sends a dead hero back to the town of the act they fell in", () => {
@@ -9092,24 +9080,57 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.previewClassName).toBe("Amazon");
   });
 
-  it("stands the 3D hero beside the classes on the create screen", () => {
+  it("stands every class in the campfire clearing of the create screen", () => {
     component.activeTab = "menu";
     component.menuPanel = "create-character";
-    component.newCharacterClassId = "barbarian";
+    component.stageChosenClass = null;
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    const preview = root.querySelector(".d2s-create-character .d2s-class-preview");
-    expect(preview).toBeTruthy();
-    expect(preview!.querySelector("canvas.d2s-class-preview-canvas")).toBeTruthy();
-    expect(preview!.textContent).toContain("Barbarian");
-    expect(root.querySelectorAll(".d2s-class-preview").length).toBe(1);
-
-    // One shared block: the roster draws it in the same place, and only one
-    // canvas ever exists at a time.
+    const stage = root.querySelector(".d2s-create-character.d2s-roster-stage");
+    expect(stage).withContext("the creator is a scene of its own").toBeTruthy();
+    // The painted clearing sits under the line of heroes, and the live fire is
+    // its own element so it can burn while the models stand still.
+    expect(stage!.querySelector("img.d2s-roster-stage-bg")).toBeTruthy();
+    expect(stage!.querySelector("canvas.d2s-roster-stage-canvas")).toBeTruthy();
+    expect(stage!.querySelectorAll(".d2s-stage-flame").length).toBeGreaterThan(1);
+    // No hero is chosen yet: the naming card is not on the scene.
+    expect(stage!.querySelector(".d2s-roster-stage-card")).toBeFalsy();
+    expect(stage!.querySelector(".d2s-roster-stage-hint")).toBeTruthy();
+    // The roster panel keeps the single-class preview.
     component.menuPanel = "characters";
     fixture.detectChanges();
-    expect(root.querySelectorAll(".d2s-class-preview").length).toBe(1);
     expect(root.querySelectorAll("canvas.d2s-class-preview-canvas").length).toBe(1);
+  });
+
+  it("lights the chosen hero, strikes once and opens his naming card", () => {
+    component.activeTab = "menu";
+    component.menuPanel = "create-character";
+    component.newCharacterName = "";
+    component.stageChosenClass = null;
+    const coop = component as any;
+    coop.stageAttackTime = Number.POSITIVE_INFINITY;
+    const glow = spyOn(coop, "applyRosterStageGlow").and.callThrough();
+
+    component.selectStageClass("paladin");
+
+    expect(component.stageChosenClass as string | null).toBe("paladin");
+    expect(component.newCharacterClassId).toBe("paladin");
+    expect(coop.stageAttackTime).withContext("he strikes once as he is chosen").toBe(0);
+    expect(glow).withContext("and steps into the firelight").toHaveBeenCalled();
+    fixture.detectChanges();
+    const card = (fixture.nativeElement as HTMLElement).querySelector(".d2s-roster-stage-card");
+    expect(card).withContext("the naming card opens").toBeTruthy();
+    expect(card!.textContent).toContain("Paladin");
+    expect(card!.querySelector("input[name=newCharacterName]")).toBeTruthy();
+    expect(card!.querySelector("button.d2s-save-character")).toBeTruthy();
+
+    // Choosing another hero turns the light, and clicking the same one strikes
+    // again rather than doing nothing.
+    component.selectStageClass("amazon");
+    expect(component.stageChosenClass as string | null).toBe("amazon");
+    coop.stageAttackTime = Number.POSITIVE_INFINITY;
+    component.selectStageClass("amazon");
+    expect(coop.stageAttackTime).toBe(0);
   });
 
   it("opens the town's personal stash from its chest, with the pack beside it", () => {
@@ -12053,15 +12074,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const moorArena = coop.worldToArenaPoint(moorMiddle.x, moorMiddle.y);
     const shift = { x: moorArena.x - component.playerX, y: moorArena.y - component.playerY };
     coop.campaignWorldOffsets.set("a1-blood-moor", shift);
-    // The map's own prebaked stands, spread over its floor as they are in play:
-    // enough of them for the whole warband, none of them in the scenery.
-    const stands: Array<{ x: number; y: number }> = [];
-    for (let column = 0; column < 8; column += 1) {
-      for (let row = 0; row < 5; row += 1) {
-        stands.push({ x: 1000 + (column - 3.5) * 100, y: 1000 + (row - 2) * 100 });
-      }
-    }
-    spyOn(coop, "campaignGuardPostsFor").and.returnValue(stands);
     // Every living monster holding ground on the moor's own floor.
     const guardsOnMoor = (): number => component.enemies.filter((enemy) => {
       if (enemy.hp <= 0 || enemy.summonType || enemy.eggProxy) return false;
@@ -12071,32 +12083,24 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         + Math.abs(image.y - walk.y) / walk.halfHeight <= 1;
     }).length;
 
-    // The ground behind the hero carries its full warband before he steps back
-    // on it.
-    const population = coop.areaMonsterPopulation();
+    // The ground behind the hero is not posted any more: walking on into Cold
+    // Plains leaves the moor exactly as he left it, instead of filling it with
+    // a fresh warband the moment his back is turned.
     component.spawnEnemies(0);
-    expect(guardsOnMoor()).toBe(population);
+    expect(guardsOnMoor()).withContext("nothing is posted what he walked from").toBe(0);
 
-    // Walking onto that ground makes its warband the area's own: the seam tag
-    // goes, so the posting pass has only the floor to read.
-    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
-    component.spawnEnemies(0);
-    expect(component.enemies.some((enemy) => enemy.seamArea === "a1-blood-moor" && enemy.hp > 0))
-      .toBeFalse();
-    const held = guardsOnMoor();
-    expect(held).toBe(population);
-
-    // Back and forth again and again: the moor's warband already stands on its
-    // floor, so no crossing posts a second one on top of it.
+    // Back and forth again and again: crossing a seam never plants a warband on
+    // the ground behind, so nothing piles up there however often he crosses.
     for (let crossing = 0; crossing < 4; crossing += 1) {
-      component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
-      component.spawnEnemies(0);
       component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
       component.spawnEnemies(0);
+      component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
+      component.spawnEnemies(0);
     }
-    component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
-    component.spawnEnemies(0);
-    expect(guardsOnMoor()).toBe(held);
+    expect(component.enemies.some((enemy) => enemy.seamArea === "a1-blood-moor" && enemy.hp > 0))
+      .withContext("no warband is posted across the seam")
+      .toBeFalse();
+    expect(guardsOnMoor()).withContext("the field he left stays as it was").toBe(0);
   });
 
   it("despawns distant monsters but keeps bosses and summons", () => {
@@ -12503,7 +12507,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(campaignLinkBetween("Outer Cloister", "Barracks")?.method).toBe("interact");
       expect(campaignLinkBetween("Lut Gholein", "Sewers")?.method).toBe("interact");
       expect(campaignWalkOn("Outer Cloister")).toBeUndefined();
-      expect(campaignInteractLinks("Outer Cloister").map((link) => link.to)).toEqual(["Barracks"]);
+      expect(campaignInteractLinks("Outer Cloister").map((link) => link.to))
+        .toEqual(["Barracks", "Jail Level 1", "Catacombs Level 1"]);
       // Acts are never walked: they are the story's own doors.
       expect(campaignActTransitionFrom("Catacombs")?.to).toBe("Lut Gholein");
       expect(campaignActTransitionFrom("Durance of Hate")?.to).toBe("Pandemonium Fortress");
@@ -19480,16 +19485,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     const draws = coop.campaignWorldBorderDraws("a1-test", layout, geometry, atlas, canvas, 0);
 
-    // Every sealed cell gets overlapping original map scenery, with no gaps.
-    expect(draws.length).toBe(seals.length);
-    expect(draws.every((draw: any) => draw.sx === 0 || draw.sx === 128)).toBeTrue();
-    // Each prop stands on a sealed cell, so the wall the hero sees is the edge
-    // the collision mask closes.
+    // The complete diamond gets dense native wall art, even between sparse
+    // collision-mask seal cells.
+    expect(draws.length).toBeGreaterThan(seals.length);
+    expect(draws.every((draw: any) => draw.sx === 0)).toBeTrue();
+    // Every base follows the same diamond edge the movement boundary closes.
     for (const draw of draws) {
       const base = { x: draw.x + draw.w / 2, y: draw.y + draw.h };
-      const seal = seals.find((cell) => Math.abs(cell.x + cell.w / 2 - base.x) <= cell.w / 2
-        && Math.abs(cell.y + cell.h / 2 - base.y) <= cell.h / 2);
-      expect(seal).withContext("a prop's base stands on a sealed cell").toBeDefined();
+      const edge = Math.abs(base.x - 800) / 800 + Math.abs(base.y - 400) / 400;
+      expect(edge).withContext("a prop's base follows the walkable rim").toBeCloseTo(1, 6);
     }
 
     // A guessed door point alone never punches a hole in the rim.
@@ -19497,8 +19501,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignDoorPoints.set("a1-test", door);
     const opened = coop.campaignWorldBorderDraws("a1-test", layout, geometry, atlas, canvas, 0);
     expect(opened.length).toBe(draws.length);
-    expect(opened.some((draw: any) => Math.abs(draw.x + draw.w / 2 - door.x) <= seals[4].w
-      && Math.abs(draw.y + draw.h - door.y) <= seals[4].h)).toBeTrue();
     coop.campaignDoorPoints.clear();
   });
 

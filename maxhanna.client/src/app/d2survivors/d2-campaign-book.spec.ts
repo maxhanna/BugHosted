@@ -242,6 +242,13 @@ describe("the campaign's own map of its areas", () => {
     expect(method("Monastery Gate", "Outer Cloister")).toBe("walk");
     expect(method("Outer Cloister", "Barracks")).toBe("interact");
     expect(method("Barracks", "Jail")).toBe("interact");
+    // The monastery's own stairways are taken, never walked: down from the
+    // gate's courtyard into the Jail, up out of the Jail into the cloister,
+    // and down from the cloister into the Catacombs.
+    expect(method("Monastery Gate", "Jail Level 1")).toBe("interact");
+    expect(method("Jail Level 1", "Outer Cloister")).toBe("interact");
+    expect(method("Outer Cloister", "Catacombs Level 1")).toBe("interact");
+    expect(method("Catacombs Level 1", "Outer Cloister")).toBe("interact");
     expect(method("Lut Gholein", "Rocky Waste")).toBe("walk");
     expect(method("Lut Gholein", "Harem")).toBe("interact");
     expect(method("Kurast Docks", "Spider Forest")).toBe("walk");

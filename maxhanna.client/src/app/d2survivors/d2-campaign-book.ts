@@ -84,15 +84,18 @@ const ACT_AREAS: Readonly<Record<number, readonly (readonly [string, CampaignAre
     ["Tamoe Highland", "surface", false, "Black Marsh", "Pit Level 1", "Monastery Gate"],
     ["Pit Level 1", "dungeon", false, "Tamoe Highland", "Pit Level 2"],
     ["Pit Level 2", "dungeon", false, "Pit Level 1"],
-    ["Monastery Gate", "surface", false, "Tamoe Highland", "Outer Cloister"],
-    ["Outer Cloister", "surface", true, "Monastery Gate", "Barracks"],
+    // The monastery's own stairways, as this project lays them: the gate's
+    // courtyard steps go down into the Jail, the Jail's stairs up come out in
+    // the Outer Cloister, and the cloister's steps lead down to the Catacombs.
+    ["Monastery Gate", "surface", false, "Tamoe Highland", "Outer Cloister", "Jail Level 1"],
+    ["Outer Cloister", "surface", true, "Monastery Gate", "Barracks", "Jail Level 1", "Catacombs Level 1"],
     ["Barracks", "dungeon", false, "Outer Cloister", "Jail Level 1"],
-    ["Jail Level 1", "dungeon", true, "Barracks", "Jail Level 2"],
+    ["Jail Level 1", "dungeon", true, "Barracks", "Jail Level 2", "Monastery Gate", "Outer Cloister"],
     ["Jail Level 2", "dungeon", false, "Jail Level 1", "Jail Level 3"],
     ["Jail Level 3", "dungeon", false, "Jail Level 2", "Inner Cloister"],
     ["Inner Cloister", "surface", true, "Jail Level 3", "Cathedral"],
     ["Cathedral", "dungeon", false, "Inner Cloister", "Catacombs Level 1"],
-    ["Catacombs Level 1", "dungeon", false, "Cathedral", "Catacombs Level 2"],
+    ["Catacombs Level 1", "dungeon", false, "Cathedral", "Catacombs Level 2", "Outer Cloister"],
     ["Catacombs Level 2", "dungeon", true, "Catacombs Level 1", "Catacombs Level 3"],
     ["Catacombs Level 3", "dungeon", false, "Catacombs Level 2", "Catacombs Level 4"],
     ["Catacombs Level 4", "boss_arena", false, "Catacombs Level 3"],
