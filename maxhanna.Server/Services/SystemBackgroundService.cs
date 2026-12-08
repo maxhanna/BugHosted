@@ -175,6 +175,9 @@ namespace maxhanna.Server.Services
             }
             try
             {
+                try { await _dbQueue.EnqueueAsync(async () => { await _newsService.CreateDailyNewsStoryAsync(); }); }
+                catch (Exception ex) { _ = _log.Db($"Error in CreateDailyNewsStoryAsync: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
+                
                 try { await _dbQueue.EnqueueAsync(async () => { await FetchWebsiteMetadata(); }); }
                 catch (Exception ex) { _ = _log.Db($"Error in FetchWebsiteMetadata: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
             }

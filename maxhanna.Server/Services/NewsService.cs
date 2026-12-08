@@ -807,17 +807,24 @@ public class NewsService
       _ = _log.Db("Attempting to CreateDailyNewsStoryAsync while loadLock active. News post Cancelled.", null, "NEWSSERVICE", outputToConsole: true);
       return;
     }
-
+   
+    try { await CreateDailyMusicStoryAsync(); }
+    catch (Exception ex) { await _log.Db("Error in CreateDailyMusicStoryAsync: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
+   
+    try { await CreateDailyCryptoNewsStoryAsync(); }
+    catch (Exception ex) { await _log.Db("Error in CreateDailyCryptoNewsStoryAsync: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
+   
+    try { await PostDailyMemeAsync(); }
+    catch (Exception ex) { await _log.Db("Error in PostDailyMemeAsync: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
+   
     try
     {
-      await CreateDailyMusicStoryAsync();
-      await CreateDailyCryptoNewsStoryAsync();
-      await PostDailyMemeAsync();
       try
       {
         // Fast pre-check: verify we have at least 20 recent articles (last 24h)
         if (!await HasAtleast20NewsArticlesIn24HrsAsync())
         {
+          await _log.Db("Not Enough news articles in last 24 hours to create daily news story. Skipping creation.", null, "NEWSSERVICE", outputToConsole: true);
           return;
         }
 
@@ -1429,8 +1436,10 @@ public class NewsService
       // Fast pre-check: verify we have at least 20 recent articles (last 24h)
       if (!await HasAtleast20NewsArticlesIn24HrsAsync())
       {
+        await _log.Db("Not Enough Daily News Articles Yet. Skipping creation.", null, "NEWSSERVICE", outputToConsole: true);
         return;
-      }      await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+      }
+      await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
 
       // Check if a social story already exists for today (user_id = {cryptoNewsServiceAccountNo}, contains marker text)
