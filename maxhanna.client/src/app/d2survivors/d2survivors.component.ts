@@ -294,21 +294,16 @@ const AREA_GARRISON_RESPAWN_SECONDS = 120;
  * spawn again: the body is given its minute before the next one walks in.
  */
 const AREA_SUPER_UNIQUE_RESPAWN_SECONDS = 60;
-/** The most monsters one trickle step puts back. */
-const AREA_GARRISON_REFILL_GROUP = 4;
+/** A refill brings back one monster at a time. */
 const AREA_GARRISON_CHAMPION_CHANCE = 0.18;
 /**
- * A garrison's monsters belong to the floor, not to the hero: each pack is posted
- * at a fixed stand and stays there until the hero walks into its sight, so a
- * waypoint or portal landing opens onto an area to cross rather than a warband
- * already swinging.
+ * A garrison's monsters belong to the floor, not to the hero: each monster is
+ * posted at a fixed stand and waits there until the hero comes into sight.
  */
 const AREA_GUARD_STEP_X = 0.7548776662466927;
 const AREA_GUARD_STEP_Y = 0.5698402909980532;
 /** Fixed guard stands per map: the warband is prebaked onto the floor. */
 const CAMPAIGN_GUARD_POST_COUNT = 64;
-const CAMPAIGN_GUARD_PACK_MIN = 3;
-const CAMPAIGN_GUARD_PACK_MAX = 4;
 const MONSTER_ENTITY_LIMIT = 220;
 /** Stands keep this far apart, so the warband spreads over the floor (map pixels). */
 const CAMPAIGN_GUARD_POST_SPACING = 420;
@@ -316,7 +311,7 @@ const CAMPAIGN_GUARD_POST_SPACING = 420;
 const CAMPAIGN_GUARD_POST_RIM_SHARE = 0.92;
 /** Stands keep clear of the hero's arrival point (map pixels). */
 const CAMPAIGN_GUARD_POST_SPAWN_CLEAR = 350;
-/** Keep separate packs apart while allowing each pack to share its stand (world units). */
+/** Keep monsters at separate stands apart (world units). */
 const CAMPAIGN_GUARD_POST_OCCUPANCY = 40;
 /**
  * The fewest maps of an act's walk chain fetched ahead: every map joined to
@@ -6722,54 +6717,32 @@ private settleWaypointApproach(): void {
       if (!world || this.nearCampaignSeamEntry(entry, world.x, world.y)) continue;
       const image = this.campaignWorldPointToImageFor(entry, world.x - offset.x, world.y - offset.y);
       if (!image || this.campaignImageInSeamCorridor(entry.slug, image.x, image.y)) continue;
-      const packPrefix = `${entry.slug}:${index}:`;
-      const packSize = this.campaignGuardPackSize(entry, index);
-      const occupiedSlots = new Set<number>();
+      const postPrefix = `${entry.slug}:${index}:`;
       let occupiedByOther = false;
       for (const enemy of this.enemies) {
         if (enemy.summonType || enemy.eggProxy || enemy.hp <= 0) continue;
         const at = this.arenaToWorldPoint(enemy.x, enemy.y);
         const distance = Math.hypot(at.x - world.x, at.y - world.y);
-        const slot = enemy.campaignSpawnKey?.startsWith(packPrefix)
-          ? Number(enemy.campaignSpawnKey.slice(packPrefix.length))
-          : -1;
-        if (enemy.campaignAreaSlug === entry.slug && Number.isInteger(slot)
-          && slot >= 0 && slot < packSize) {
-          occupiedSlots.add(slot);
-          continue;
-        }
-        if (distance < CAMPAIGN_GUARD_POST_OCCUPANCY) {
+        if ((enemy.campaignAreaSlug === entry.slug && enemy.campaignSpawnKey?.startsWith(postPrefix))
+          || distance < CAMPAIGN_GUARD_POST_OCCUPANCY) {
           occupiedByOther = true;
           break;
         }
       }
-      if (occupiedByOther || occupiedSlots.size >= packSize) continue;
-      let member = 0;
-      while (occupiedSlots.has(member)) member += 1;
+      if (occupiedByOther) continue;
       const arena = this.worldToArenaPoint(world.x, world.y);
       return {
         x: arena.x,
         y: arena.y,
         areaSlug: entry.slug,
-        spawnKey: `${entry.slug}:${index}:${member}`,
+        spawnKey: `${entry.slug}:${index}:0`,
       };
     }
     return null;
   }
-  private campaignGuardPackSize(entry: D2WorldEntry, postIndex: number): number {
-    let seed = postIndex + 1;
-    for (let index = 0; index < entry.slug.length; index += 1) {
-      seed = Math.imul(seed, 31) + entry.slug.charCodeAt(index);
-    }
-    return (seed >>> 0) % 2 === 0 ? CAMPAIGN_GUARD_PACK_MIN : CAMPAIGN_GUARD_PACK_MAX;
-  }
   private campaignAreaGarrisonPopulation(entry: D2WorldEntry, basePopulation: number): number {
     const posts = this.campaignGuardPostsFor(entry);
-    let population = 0;
-    for (let index = 0; index < posts.length && population < basePopulation; index += 1) {
-      population += this.campaignGuardPackSize(entry, index);
-    }
-    return population;
+    return Math.min(Math.max(0, basePopulation), posts.length);
   }
   /** True when the town's floor under a world point is open, with room for her feet. */
   private townStandClear(
@@ -18378,7 +18351,10 @@ private portalArtBox(
   }
   /**
    * The name over a door the map's own art draws: the floor paints no marker
-   * for it, so the cursor is the only thing that says what the place is.
+   * for it, so the cursor is the only thing that says what the place is.  A
+   * way the extracted map already paints - the Den of Evil's cave mouth in the
+   * moor, a stair, a doorway - is one of those, exactly like a door the art is
+   * the whole of.
    */
   private updateHoveredDoorTooltip(event: PointerEvent): void {
     const canvas = this.arenaRef?.nativeElement;
@@ -18390,14 +18366,17 @@ private portalArtBox(
     const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
     const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
     for (const door of this.campaignDoorHits()) {
-      if (!door.quiet && !door.tombEntrance) continue;
+      if (!door.quiet && !door.tombEntrance && !door.native) continue;
       const box = this.campaignDoorBox(door.x, door.y, door.native);
       if (pointerX < box.left || pointerX > box.left + box.width
         || pointerY < box.top || pointerY > box.top + box.height) continue;
       const x = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
       const y = rect.top + box.top * rect.height / canvas.height - 8;
       this.hoveredDoorTooltip = {
-        name: door.label,
+        // A way the map itself paints is named by the place it leads to - the
+        // name the game puts over a cave mouth - rather than by the phrase a
+        // floor marker would carry.
+        name: door.native && door.area ? door.area : door.label,
         x: Math.max(8, Math.min(x, window.innerWidth - 8)),
         y: Math.max(8, Math.min(y, window.innerHeight - 30)),
       };
@@ -45619,13 +45598,12 @@ private areaMonsterPopulation(areaLevel = this.currentArea?.level ?? 1): number 
     return slugs;
   }
 /**
- * How long one trickle step waits: the missing monsters come back in groups of
- * AREA_GARRISON_REFILL_GROUP, spread across one whole respawn window, so a lone
- * straggler waits out the window and a wiped warband refills by its end.
+ * How long one monster's arrival waits: the missing monsters return one at a
+ * time across one whole respawn window, so a lone straggler waits it out too.
  */
 private garrisonRefillInterval(missing: number): number {
-    const groups = Math.max(1, Math.ceil(missing / AREA_GARRISON_REFILL_GROUP));
-    return AREA_GARRISON_RESPAWN_SECONDS / groups;
+    const arrivals = Math.max(1, Math.ceil(missing));
+    return AREA_GARRISON_RESPAWN_SECONDS / arrivals;
   }
 /** Deterministic stand picker: the same map always prebakes the same warband. */
 private campaignGuardPostRandom(seed: number): () => number {
@@ -46326,23 +46304,17 @@ private resetAreaGarrison(): void {
       }
       if (standing < population) {
         this.spawnAcc += dt / 1000;
-        // The spacing is fixed for this refill: one group per slice of the
+        // The interval spreads single-monster arrivals across the refill
         // window, so the whole warband is back only once the window is over.
         const interval = this.areaGarrisonRefillInterval
           ?? (this.areaGarrisonRefillInterval = this.garrisonRefillInterval(population - standing));
-        let groups = 0;
+        let spawnedThisFrame = false;
         while (this.spawnAcc >= interval && standing < population
-          && this.enemies.length < MONSTER_ENTITY_LIMIT && groups < 2) {
+          && this.enemies.length < MONSTER_ENTITY_LIMIT && !spawnedThisFrame) {
           this.spawnAcc -= interval;
-          const group = Math.max(1, Math.min(
-            AREA_GARRISON_REFILL_GROUP,
-            population - standing,
-            MONSTER_ENTITY_LIMIT - this.enemies.length,
-          ));
           let spawned = 0;
-          for (let index = 0; index < group; index += 1) {
-            const posted = entry ? this.campaignFixedGuardSpawn(entry) : null;
-            if (entry && !posted) break;
+          const posted = entry ? this.campaignFixedGuardSpawn(entry) : null;
+          if (!entry || posted) {
             const champion = Math.random() < AREA_GARRISON_CHAMPION_CHANCE;
             const species = champion
               ? this.currentActDetails.enemies[Math.floor(Math.random() * this.currentActDetails.enemies.length)]
@@ -46359,10 +46331,10 @@ private resetAreaGarrison(): void {
               enemy.campaignSpawnKey = posted.spawnKey;
             }
             this.enemies.push(enemy);
-            spawned += 1;
+            spawned = 1;
           }
           standing += spawned;
-          groups += 1;
+          spawnedThisFrame = spawned > 0;
           if (spawned === 0) {
             this.spawnAcc = 0;
             this.areaGarrisonRefillInterval = null;

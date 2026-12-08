@@ -7292,7 +7292,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(sameImage.y).toBeCloseTo(guardImage.y, 3);
   });
 
-  it("posts three or four monsters together at each fixed guard stand", () => {
+  it("posts only one monster at each well-spaced fixed guard stand", () => {
     const coop = component as any;
     const entry = D2_WORLDS_BY_AREA["Blood Moor"];
     const posts = [{ x: 1000, y: 1000 }, { x: 1600, y: 1000 }];
@@ -7307,26 +7307,22 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "campaignImageInSeamCorridor").and.returnValue(false);
     component.enemies = [];
 
-    const packSize = coop.campaignGuardPackSize(entry, 0);
-    expect(packSize).toBeGreaterThanOrEqual(3);
-    expect(packSize).toBeLessThanOrEqual(4);
-    for (let member = 0; member < packSize; member += 1) {
-      const spawn = coop.campaignFixedGuardSpawn(entry);
-      expect(spawn.x).toBe(posts[0].x);
-      expect(spawn.y).toBe(posts[0].y);
-      expect(spawn.spawnKey).toBe(`${entry.slug}:0:${member}`);
-      component.enemies.push({
-        x: spawn.x,
-        y: spawn.y,
-        hp: 10,
-        campaignAreaSlug: entry.slug,
-        campaignSpawnKey: spawn.spawnKey,
-      } as any);
-    }
+    const first = coop.campaignFixedGuardSpawn(entry);
+    expect(first.x).toBe(posts[0].x);
+    expect(first.y).toBe(posts[0].y);
+    expect(first.spawnKey).toBe(`${entry.slug}:0:0`);
+    component.enemies.push({
+      x: first.x,
+      y: first.y,
+      hp: 10,
+      campaignAreaSlug: entry.slug,
+      campaignSpawnKey: first.spawnKey,
+    } as any);
 
-    const nextPack = coop.campaignFixedGuardSpawn(entry);
-    expect(nextPack.x).toBe(posts[1].x);
-    expect(nextPack.y).toBe(posts[1].y);
+    const next = coop.campaignFixedGuardSpawn(entry);
+    expect(next.x).toBe(posts[1].x);
+    expect(next.y).toBe(posts[1].y);
+    expect(next.spawnKey).toBe(`${entry.slug}:1:0`);
   });
 
   it("keeps a waypoint-loaded area garrison bounded to its normal population", () => {
@@ -7343,14 +7339,42 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(component.enemies.length).toBe(population);
     expect(component.enemies.length).toBeLessThan(testMonsterEntityLimit);
-    const packs = new Map<string, number>();
+    const posts = new Set<string>();
     for (const enemy of component.enemies) {
       expect(enemy.campaignSpawnKey).toBeDefined();
       if (!enemy.campaignSpawnKey) continue;
-      const pack = enemy.campaignSpawnKey.split(":").slice(0, 2).join(":");
-      packs.set(pack, (packs.get(pack) ?? 0) + 1);
+      const post = enemy.campaignSpawnKey.split(":").slice(0, 2).join(":");
+      expect(posts.has(post)).withContext(`${post} has one monster`).toBeFalse();
+      posts.add(post);
     }
-    expect([...packs.values()].every((count) => count === 3 || count === 4)).toBeTrue();
+    expect(posts.size).toBe(population);
+  });
+
+  it("wakes a posted monster and lets it attack when the player approaches", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 1000;
+    component.playerMaxHp = 1000;
+    const coop = component as any;
+    spyOn(coop, "currentWorldEntry").and.returnValue(D2_WORLDS_BY_AREA["Blood Moor"]);
+    spyOn(coop, "campaignCollisionContext").and.returnValue(null);
+    const guard = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: 650, y: 250, hp: 1000, maxHp: 1000, speed: 0, r: 14, dmg: 30, cd: 0,
+      campaignAreaSlug: D2_WORLDS_BY_AREA["Blood Moor"].slug,
+    } as any;
+    component.enemies = [guard];
+
+    component.updateEnemies(16);
+    expect(component.playerHp).toBe(1000);
+    expect(guard.awake).toBeUndefined();
+
+    component.playerX = 640;
+    component.updateEnemies(16);
+    expect(guard.awake).toBeTrue();
+    expect(component.playerHp).toBeLessThan(1000);
   });
 
   it("posts the far map's warband on its own stands", () => {
@@ -12638,18 +12662,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).campaignGuardPostsFor(entry).length)
       .withContext("prebaked posts fit the map's garrison").toBeGreaterThanOrEqual(basePopulation);
     // A field map opens with a warband, not a handful of stragglers.
-    expect(population).toBeGreaterThanOrEqual(basePopulation);
-    expect(population).toBeLessThanOrEqual(basePopulation + 3);
+    expect(population).toBe(basePopulation);
 
-    // The first group waits out its slice of the full two-minute window.
+    // The first monster waits out its slice of the full two-minute window.
     const firstRefillMs = Math.ceil((component as any).garrisonRefillInterval(population) * 1000);
     component.spawnEnemies(firstRefillMs - 1);
     expect(component.enemies.length).toBe(0);
 
-    // Then the warband comes back a small group at a time, never in one frame.
+    // Then the warband comes back one monster at a time.
     component.spawnEnemies(1);
-    expect(component.enemies.length).toBeGreaterThan(0);
-    expect(component.enemies.length).toBeLessThanOrEqual(4);
+    expect(component.enemies.length).toBe(1);
 
     // Two thirds of a window later most, but never all, of it stands again.
     const partialElapsedSeconds = Math.ceil(
@@ -12658,7 +12680,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (let second = 0; second < partialElapsedSeconds; second += 1) {
       const before = component.enemies.length;
       component.spawnEnemies(1000);
-      expect(component.enemies.length - before).toBeLessThanOrEqual(4);
+      expect(component.enemies.length - before).toBeLessThanOrEqual(1);
     }
     expect(component.enemies.length).toBeLessThan(population);
 
@@ -12681,7 +12703,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // A single long frame never dumps the whole warband back into the arena.
     component.enemies = [];
     component.spawnEnemies(3_600_000);
-    expect(component.enemies.length).toBeLessThanOrEqual(8);
+    expect(component.enemies.length).toBeLessThanOrEqual(1);
   });
 
   it("posts no warband while the hero is walking a seam", () => {
@@ -13384,6 +13406,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       coop.updateHoveredDoorTooltip({ clientX: 60, clientY: 60 } as PointerEvent);
 
       expect(component.hoveredDoorTooltip?.name).toBe("To Tal Rasha's Tomb · Tal Rasha's Tomb");
+    });
+  });
+
+  describe("the entrance to the Den of Evil", () => {
+    const hoverDoor = (door: Record<string, unknown>): void => {
+      const coop = component as any;
+      coop.arenaRef = {
+        nativeElement: {
+          width: 200, height: 200,
+          getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 200 }),
+        },
+      };
+      spyOn(coop, "currentWorldEntry").and.returnValue({ slug: "a1-blood-moor" });
+      spyOn(coop, "campaignDoorHits").and.returnValue([door]);
+      spyOn(coop, "campaignDoorBox").and.returnValue({ left: 0, top: 0, width: 120, height: 120 });
+      coop.updateHoveredDoorTooltip({ clientX: 60, clientY: 60 } as PointerEvent);
+    };
+
+    it("names the moor's own painted cave mouth under the cursor", () => {
+      // The map's art is the whole door: no marker stands on the floor there.
+      hoverDoor({
+        x: 0, y: 0, area: "Den of Evil", label: "The way on to Den of Evil · Den of Evil", native: true,
+      });
+      expect(component.hoveredDoorTooltip?.name).toBe("Den of Evil");
+    });
+
+    it("leaves the name off a rim door the floor already marks", () => {
+      hoverDoor({ x: 0, y: 0, area: "Cold Plains", label: "The Cold Plains · Cold Plains" });
+      expect(component.hoveredDoorTooltip).toBeNull();
     });
   });
 

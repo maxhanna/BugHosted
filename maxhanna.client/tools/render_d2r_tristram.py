@@ -428,7 +428,7 @@ def decode_block(data: bytes, block: Block, palette: list[tuple[int, int, int, i
     return image
 
 
-def tile_y_offset(tile: Tile) -> int:
+def tile_y_offset(tile: Tile, wall_lift: int = WALL_Y_OFFSET) -> int:
     """How far above its cell a wall-layer tile is drawn.
 
     A floor sits on the cell and an upper wall hangs a wall's height below its
@@ -437,12 +437,17 @@ def tile_y_offset(tile: Tile) -> int:
     floor it hangs - 80 for a shop, 160 or 240 for a taller building, nothing
     for a tent whose canvas stands on the ground.  Drawing every roof at floor
     level lays the thatch in the street in front of the walls it caps.
+
+    ``wall_lift`` is how far the preset's upper walls stand above their cells.
+    Act I's presets draw a wall's base a storey above its cell, so they need the
+    lift; act II's town tileset already draws every storey in place, and lifting
+    those too stood the shops' counters and awnings a storey off the pavement.
     """
     if tile.orientation == 15:
         return -tile.roof_y
     if tile.orientation == 0:
         return 0
-    return WALL_Y_OFFSET
+    return wall_lift
 
 
 def draw_tile(image: Image.Image, tile: Tile, x: int, y: int,
@@ -664,8 +669,8 @@ def brighten_layer(image: Image.Image) -> Image.Image:
     return rgb
 
 
-def wall_tile_bbox(tile: Tile) -> tuple[int, int, int, int]:
-    y_add = tile_y_offset(tile)
+def wall_tile_bbox(tile: Tile, wall_lift: int = WALL_Y_OFFSET) -> tuple[int, int, int, int]:
+    y_add = tile_y_offset(tile, wall_lift)
     x0 = min(block.x for block in tile.blocks)
     y0 = min(block.y for block in tile.blocks) + y_add
     x1 = max(block.x + 32 for block in tile.blocks)
@@ -673,11 +678,12 @@ def wall_tile_bbox(tile: Tile) -> tuple[int, int, int, int]:
     return x0, y0, x1, y1
 
 
-def render_wall_sprite(tile: Tile, palette: list[tuple[int, int, int, int]]) -> tuple[Image.Image, tuple[int, int, int, int]]:
+def render_wall_sprite(tile: Tile, palette: list[tuple[int, int, int, int]],
+                       wall_lift: int = WALL_Y_OFFSET) -> tuple[Image.Image, tuple[int, int, int, int]]:
     """Render one wall tile on its own so the runtime can depth-sort it."""
-    x0, y0, x1, y1 = wall_tile_bbox(tile)
+    x0, y0, x1, y1 = wall_tile_bbox(tile, wall_lift)
     image = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0))
-    y_add = tile_y_offset(tile)
+    y_add = tile_y_offset(tile, wall_lift)
     for block in tile.blocks:
         image.alpha_composite(decode_block(tile.data, block, palette),
                               (block.x - x0, block.y + y_add - y0))

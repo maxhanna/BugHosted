@@ -246,6 +246,11 @@ class WorldSpec:
     #: with it, and the water it leaves is impassable except where a bridge is
     #: painted over it.  ``None`` leaves an ordinary map alone.
     stream: tuple[int, int, int] | None = None
+    #: Lay that water colour over the bed.  Off for a preset whose own tileset
+    #: already paints its stream (the town's river and its animated water
+    #: strips): the ground keeps exactly the water the level author drew, and
+    #: only the impassable mask is still read from the bed cells.
+    paint_stream: bool = True
     #: Keep the water art the preset authors in its wall layer even when the
     #: stream above is painted into the ground.  The Rogue Encampment's river
     #: bank is built from the preset's own water strips; dropping them leaves the
@@ -291,6 +296,11 @@ class WorldSpec:
     clearing: tuple[int, int, int] | None = None
     #: Blend the preset's hard-edged shadow layer like the game does.
     blend_shadows: bool = False
+    #: How far the preset's upper walls stand above their cells.  Act I's presets
+    #: draw a wall's base a storey above its cell, so they take the default lift;
+    #: act II's town tileset draws every storey in place and takes 0, or the
+    #: shops' counters and awnings hang a storey off the pavement.
+    wall_lift: int = tristram.WALL_Y_OFFSET
 
 
 def ds1(folder: str, *names: str) -> tuple[str, ...]:
@@ -377,7 +387,7 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # town's edge column they replaced the town's own cells with its own.
     WorldSpec("Rogue Encampment", "a1-rogue-encampment", 1,
               ("global/tiles/act1/town/towne1.ds1",), 1, 1, stream=(0, 32, 68),
-              keep_water_walls=True),
+              paint_stream=False, keep_water_walls=True),
     # Blood Moor is the open ground outside the camp: mostly open wilderness
     # chunks with trails, a pond, boulder fields, ruined walls, the fallen camp
     # and lone trees on its rim.  No deep forest - that starts past the Cold
@@ -390,12 +400,14 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   "4rock", "bord3oe", "pond1", "bord1o", "bord2o", "bord6",
                   "bord7", "bord2o", "bord4o", "bord3oe", "bord1c", "bord8"),
                                 10, 10, 0xA100B100, {"fallcmp": (5, 4)}), 10, 10, step=8,
-              # The Den of Evil's mouth is the game's own cliff-cave preset, the
-              # one Diablo II stamps into a field's rocks for every cave level
-              # that opens onto one; its DS1 object is the exact entrance
-              # hotspot, so the way below stands on the painted hole.
-              overlays=(("global/tiles/act1/caves/clfcave.ds1", 7, 6),),
-              ways=(("Den of Evil", 7, 6, 5.4, 4.2),)),
+              # The Den of Evil's mouth is the game's own entrance preset - the
+              # one its LvlPrest table names "Act 1 - DOE Entrance" and loads
+              # from ``Act1/Caves/DenEnt.ds1`` - not the cliff-cave preset other
+              # cave mouths in a field reuse.  Its DS1 object is the exact
+              # entrance hotspot (cell 4.8, 3.2 of the chunk), so the way below
+              # stands on the painted hole.
+              overlays=(("global/tiles/act1/caves/denent.ds1", 7, 6),),
+              ways=(("Den of Evil", 7, 6, 4.8, 3.2),)),
     # Cold Plains is the treeline: the border chunks carry the woods on every
     # edge and the standing stones stand in the clearing at its heart.
     WorldSpec("Cold Plains", "a1-cold-plains", 1,
@@ -638,7 +650,7 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
     # the bottom of the ramp stay open.
     WorldSpec("Lut Gholein", "a2-lut-gholein", 2,
               ("global/tiles/act2/town/lutn.ds1",), 1, 1, water=(52, 61, 40),
-              water_cells=True,
+              water_cells=True, wall_lift=0,
               # The sewer steps: the quay's ramp down to the landing the town
               # paints its sewer door on, kept open through the sea wall.
               open_ramps=(((5455, 3230), (5165, 3455)),)),
@@ -1386,6 +1398,11 @@ STREAM_BED_TILESETS = ("river.dt1", "water.dt1")
 #: render at a mean luma of 20-30 and its bank and edging tiles at 46 and up, so
 #: this cut tells the water from the stones without touching either.
 STREAM_BED_CUT = 40
+#: How opaque the painted stream is over its bed.  The game lays a moving sheet
+#: over the stones and the rocks standing in the shallows, so they read through
+#: it; painting the sheet solid hid the bed, the gravel and every rock the wall
+#: pass stands in the water, leaving a flat blue slab.
+STREAM_WATER_ALPHA = 0.6
 # The preset's shadow art is solid black; the game blends it at low opacity.
 SHADOW_LAYER_ALPHA = 0.45
 
@@ -1434,33 +1451,48 @@ def stream_water_cells(scene: tristram.Scene,
 
 
 def paint_stream(image: Image.Image, colour: tuple[int, int, int],
-                 scene: tristram.Scene, cells: list[int]) -> tuple[Image.Image, Image.Image]:
+                 scene: tristram.Scene, cells: list[int],
+                 paint: bool = True) -> tuple[Image.Image, Image.Image]:
     """Lay the preset's water over the cells its own river bed occupies.
 
-    The water is the flat sheet the game draws: one diamond per bed cell in the
-    palette's water colour.  Returns the picture and the mask of the water,
-    which is the impassable part of the stream.
+    The water is the sheet the game draws: one diamond per bed cell in the
+    palette's water colour, tinted over the bed instead of blotted onto it, so
+    the stones, the gravel and the rocks in the shallows keep showing through.
+    Returns the picture and the mask of the water, which is the impassable part
+    of the stream - the tint is faint, the mask is not.
+
+    With ``paint`` off the picture comes back untouched: a preset whose own
+    tileset already paints its stream keeps exactly the water the level author
+    drew, and only the mask is read from the bed cells, so the river still
+    stops the hero at its bank.
     """
     left, top, _, _ = crop_origin(scene)
     origin_x = scene.height * TILE_WIDTH // 2
     origin_y = 512
-    overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
+    overlay = Image.new("RGBA", image.size, (0, 0, 0, 0)) if paint else None
+    draw = ImageDraw.Draw(overlay) if overlay is not None else None
+    mask = Image.new("L", image.size, 0)
+    mask_draw = ImageDraw.Draw(mask)
     water = gamma_colour(colour)
+    tint = round(255 * STREAM_WATER_ALPHA)
     for index in cells:
         column, row = index % scene.width, index // scene.width
         centre_x = origin_x + (column - row) * TILE_WIDTH // 2 - left + TILE_WIDTH // 2
         centre_y = origin_y + (column + row) * TILE_HEIGHT // 2 - top + TILE_HEIGHT // 2
         # The diamond is a pixel wider than the cell so neighbouring water cells
         # meet without a hairline of bed between them.
-        draw.polygon([
+        diamond = [
             (centre_x, centre_y - TILE_HEIGHT // 2 - 1),
             (centre_x + TILE_WIDTH // 2 + 1, centre_y),
             (centre_x, centre_y + TILE_HEIGHT // 2 + 1),
             (centre_x - TILE_WIDTH // 2 - 1, centre_y),
-        ], fill=water + (255,))
-    painted = Image.alpha_composite(image.convert("RGBA"), overlay).convert("RGB")
-    return painted, overlay.getchannel("A")
+        ]
+        if draw is not None:
+            draw.polygon(diamond, fill=water + (tint,))
+        mask_draw.polygon(diamond, fill=255)
+    painted = image if overlay is None else Image.alpha_composite(
+        image.convert("RGBA"), overlay).convert("RGB")
+    return painted, mask
 
 
 def gamma_colour(colour: tuple[int, int, int]) -> tuple[int, int, int]:
@@ -1474,7 +1506,8 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
                   backdrop_from: tuple[int, int, int] | None = None,
                   stream: tuple[int, int, int] | None = None,
                   water_cells: list[int] | None = None,
-                  shadow_alpha: float | None = None) -> tuple[Image.Image, Image.Image | None]:
+                  shadow_alpha: float | None = None,
+                  paint_water: bool = True) -> tuple[Image.Image, Image.Image | None]:
     """Crop the shared base terrain pass and flatten it for the client.
 
     ``render_scene`` already paints the base terrain in the editor's order
@@ -1511,7 +1544,7 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
     if stream is not None:
         if not water_cells:
             raise SystemExit("the preset's stream found no river-bed cells to paint")
-        brightened, water = paint_stream(brightened, stream, scene, water_cells)
+        brightened, water = paint_stream(brightened, stream, scene, water_cells, paint_water)
     if shadow_layers:
         shadow_scene = tristram.Scene(scene.width, scene.height, shadow_layers,
                                       scene.tilesets, scene.act, ())
@@ -1693,7 +1726,8 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                  palette: list[tuple[int, int, int, int]],
                  spawn_cell: tuple[int, int],
                  source: Path,
-                 drop_water_art: bool = False) -> tuple[Image.Image, dict]:
+                 drop_water_art: bool = False,
+                 wall_lift: int = tristram.WALL_Y_OFFSET) -> tuple[Image.Image, dict]:
     """Pack every upper-wall tile once and list the cells that use it.
 
     Orientation 15 marks a roof: the thatch a hut hangs over its own floor.  It
@@ -1772,7 +1806,7 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
     for _, _, key, _, _, _ in placements_by_cell:
         if key in sprites:
             continue
-        sprite, bbox = tristram.render_wall_sprite(catalogue[key], palette)
+        sprite, bbox = tristram.render_wall_sprite(catalogue[key], palette, wall_lift)
         sprites[key] = sprite
         boxes[key] = bbox
 
@@ -2515,7 +2549,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     ASSET_ROOT.mkdir(parents=True, exist_ok=True)
     shadow_alpha = SHADOW_LAYER_ALPHA if spec.blend_shadows or spec.stream is not None else None
     ground, water = export_ground(scene, catalogue, palette, spec.backdrop,
-                                  spec.backdrop_from, spec.stream, water_cells, shadow_alpha)
+                                  spec.backdrop_from, spec.stream, water_cells, shadow_alpha,
+                                  spec.paint_stream)
     # Keep authored coordinates in the layout, but bound the ground image's
     # decoded size. Three full-resolution RGBA fields can exhaust browser memory.
     runtime_ground = ground.convert("RGBA")
@@ -2534,7 +2569,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     # Walls first: a footprint area's mask is stamped out of the very atlas and
     # placements the client draws, so it cannot drift from the picture.
     walls, layout = export_walls(scene, catalogue, palette, (0, 0), source,
-                                 bool(spec.stream) and not spec.keep_water_walls)
+                                 bool(spec.stream) and not spec.keep_water_walls,
+                                 spec.wall_lift)
     walk_route = clear_authored_walk_route(layout, spec.walk_route)
     if spec.wall_footprint:
         art = wall_footprint_collision(scene, catalogue, palette)
