@@ -38,6 +38,11 @@ const SOCKET_CAP_GROUPS: readonly SocketCapGroup[] = [
   {
     caps: [2, 2, 2],
     bases: [
+      // The Warlock grimoires: two holes apiece at every item level.
+      "Blasphemous Compendium", "Blasphemous Grimoire", "Burnt Text", "Codex",
+      "Compendium", "Dark Codex", "Dark Tome", "Forgotten Volume", "Grimoire",
+      "Occult Codex", "Occult Tome", "Old Book", "Possessed Compendium",
+      "Possessed Grimoire", "Tome",
       "Armet", "Ataghan", "Barbed Shield", "Basinet", "Battle Cestus", "Blade",
       "Bloodlord Skull", "Bone Helm", "Bone Shield", "Bone Wand", "Cantor Trophy",
       "Cap", "Hat", "Casque", "Cestus", "Chain Mail", "Club", "Cudgel", "Cutlass",

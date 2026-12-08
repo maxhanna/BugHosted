@@ -13,6 +13,16 @@ export interface D2ItemFootprint {
 }
 
 export const D2_BASE_ITEM_FOOTPRINTS: Readonly<Record<string, D2ItemFootprint>> = {
+  "Old Book": { width: 2, height: 2 },
+  "Tome": { width: 2, height: 2 },
+  "Codex": { width: 2, height: 2 },
+  "Compendium": { width: 2, height: 2 },
+  "Grimoire": { width: 2, height: 2 },
+  "Dark Tome": { width: 2, height: 2 },
+  "Dark Codex": { width: 2, height: 2 },
+  "Possessed Compendium": { width: 2, height: 2 },
+  "Possessed Grimoire": { width: 2, height: 2 },
+  "Forgotten Volume": { width: 2, height: 2 },
   "Aegis": { width: 2, height: 3 },
   "Aerin Shield": { width: 2, height: 4 },
   "Amulet": { width: 1, height: 1 },

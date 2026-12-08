@@ -430,7 +430,6 @@
 }
 
 .search-input-group {
-  margin-bottom: 20px;
   position: relative;
   display: flex;
 }
@@ -476,7 +475,11 @@
   border: var(--main-border);
   border-radius: 6px;
 }
-
+.searchFilterContainer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
 .search-tips {
   border-radius: 6px;
 }
@@ -680,11 +683,7 @@
   border: 1px solid rgba(255, 255, 255, .15);
   box-shadow: 0 0 6px #0000004d;
   cursor: pointer;
-}
-
-.romTitleText {
-  margin-left: 4px;
-}
+} 
 
 /* Options popup ROM metadata panel */
 .romMetaPanel {

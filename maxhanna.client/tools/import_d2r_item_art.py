@@ -212,7 +212,8 @@ CLASS_RESTRICTED_TYPES = {
     "abow": "amazon", "aspe": "amazon", "ajav": "amazon",
     "h2h2": "assassin", "orb": "sorceress",
     "phlm": "barbarian", "pelt": "druid", "ashd": "paladin",
-    "head": "necromancer", "grim": "necromancer",
+    # Reign of the Warlock makes the grimoires the Warlock's own off-hand tomes.
+    "head": "necromancer", "grim": "warlock",
 }
 
 

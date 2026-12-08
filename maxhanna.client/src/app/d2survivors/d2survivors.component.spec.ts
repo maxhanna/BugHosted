@@ -791,7 +791,48 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(socketCapacityForBase("Kris", 41)).toBe(3);
     expect(socketCapacityForBase("Succubus Skull", 41)).toBe(2);
     expect(socketCapacityForBase("Mithral Point", 41)).toBe(1);
-    expect(socketCapacityForBase("Blasphemous Grimoire", 41)).toBeUndefined();
+    // The Warlock grimoires are two-hole bases at every item level.
+    expect(socketCapacityForBase("Blasphemous Grimoire", 41)).toBe(2);
+    expect(socketCapacityForBase("Old Book", 10)).toBe(2);
+  });
+
+  it("imports the Warlock grimoires with their own art, sockets and rules", () => {
+    const coop = component as any;
+    const grimoire = {
+      id: "grimoire-spec", name: "Blasphemous Grimoire", baseName: "Blasphemous Grimoire",
+      rarity: "normal", slot: "armor", equipmentType: "shield", desc: "",
+    } as any;
+
+    // Its own HD icon, not the classic book cel the shared catalogue carries.
+    expect(component.inventoryItemImage(grimoire))
+      .toBe("assets/d2survivors/items/grimoire/grimoire.png");
+    expect(getD2BaseItemFootprint("Blasphemous Grimoire")).toEqual({ width: 2, height: 2 });
+    expect(getD2BaseItemFootprint("Old Book")).toEqual({ width: 2, height: 2 });
+
+    // Warlock-only off-hand tome, whatever restriction its catalogue row says.
+    component.selectedClass = "warlock";
+    component.equipment.weapon = null;
+    component.equipment.shield = null;
+    expect(coop.equipmentSlotConflict("shield", grimoire))
+      .withContext("the Warlock's own").toBeNull();
+    component.selectedClass = "necromancer";
+    expect(coop.equipBlockReason(grimoire, "shield"))
+      .withContext("no one else's")
+      .toContain("cannot");
+    const unique = D2_UNIQUE_ITEMS.find((entry) => entry.name === "Ars Al'Diabolos")!;
+    expect(unique.restrictedClass).toBeDefined();
+    expect(component.inventoryItemImage(unique as any))
+      .toBe("assets/d2survivors/items/grimoire/ars-al-diabolos.png");
+
+    // Levitation keeps a grimoire beside a two-handed staff, for a Warlock only.
+    const staff = { id: "staff-spec", name: "Staff", baseName: "Staff", slot: "weapon", desc: "" } as any;
+    component.equipment.weapon = staff;
+    component.selectedClass = "warlock";
+    expect(coop.equipmentSlotConflict("shield", grimoire))
+      .withContext("the grimoire floats beside the staff").toBeNull();
+    component.selectedClass = "paladin";
+    expect(coop.equipmentSlotConflict("shield", grimoire)).toContain("two-handed");
+    component.equipment.weapon = null;
   });
 
   it("rolls one or two sockets into a magic base", () => {

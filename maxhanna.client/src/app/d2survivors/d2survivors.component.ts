@@ -102,6 +102,7 @@ import {
   type D2GroundItemAnimation,
   type D2SetBonus,
 } from "./d2-item-assets.generated";
+import { GRIMOIRE_ITEM_ART } from "./d2-grimoire-art.generated";
 import type { D2ItemStats } from "./d2-item-stats";
 import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
 import { d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
@@ -15864,6 +15865,11 @@ private itemArtKey(item: D2InventoryItem): string {
     const named = item.rarity === "unique" ? D2_UNIQUE_ITEM_BY_NAME[item.name]
       : item.rarity === "set" ? D2_SET_ITEM_BY_NAME[item.name] : undefined;
     const type = getEquipmentType(item);
+    // The Warlock's grimoires are drawn from their own HD art, base or unique,
+    // before the classic book cel the shared catalogue still points at.
+    const grimoireArt = GRIMOIRE_ITEM_ART[item.name.trim().toLowerCase()]
+      ?? GRIMOIRE_ITEM_ART[this.itemArtKey(item)];
+    if (grimoireArt) return grimoireArt;
     if (named?.art) return named.art;
     if (item.art) return item.art;
     // A save keeps no art for the loose sheets and stacks a pack holds, so a
@@ -16447,6 +16453,12 @@ get imbueItemLevel(): number {
       ...PALADIN_SHIELD_BASES.map((name) => ({
         name, slot: "armor" as const, equipmentType: "paladinShield" as const, restrictedClass: "paladin" as const,
         stats: { armor: 16, requiresStrength: 16 }, desc: "A Paladin-only shield, naturally suited to holy defenses.",
+      })),
+      ...GRIMOIRE_DROP_BASES.map((grimoire) => ({
+        name: grimoire.name, slot: "armor" as const, equipmentType: "shield" as const,
+        restrictedClass: "warlock" as const, requiredLevel: grimoire.level,
+        stats: { armor: grimoire.armor, requiresStrength: grimoire.strength },
+        desc: "A Warlock-only grimoire, carried in the off hand beside a weapon.",
       })),
       ...NECROMANCER_HEAD_DROP_BASES.map((head) => ({
         name: head.name, slot: "armor" as const, equipmentType: "necromancerHead" as const,
@@ -23977,7 +23989,9 @@ get increasedSpeedPercent(): number {
     const other = otherSlot ? this.equipment[otherSlot] : null;
     if (!other) return null;
     if (isTwoHandedWeapon(item, this.selectedClass)) return `${item.name} is two-handed — unequip your ${other.name} first.`;
-    if (isTwoHandedWeapon(other, this.selectedClass)) return `${other.name} is two-handed — unequip it before equipping ${item.name}.`;
+    // A grimoire weighs nothing in a Warlock's hand, so a two-handed weapon does
+    // not shut the off hand to him; every other second hand is still refused.
+    if (twoHandedRefusesOffHand(other, item, this.selectedClass)) return `${other.name} is two-handed — unequip it before equipping ${item.name}.`;
     return null;
   }
   getItemStatDelta(item: D2InventoryItem, stat: D2PreviewStat): number | null {
@@ -54988,6 +55002,35 @@ const PAPERDOLL_SLOTS: PaperdollSlot[] = ["weapon", "helmet", "shield", "ringLef
 function createEmptyEquipment(): Record<PaperdollSlot, D2InventoryItem | null> {
   return { weapon: null, helmet: null, shield: null, ringLeft: null, amulet: null, ringRight: null, gloves: null, body: null, boots: null, belt: null };
 }
+/**
+ * The Warlock's grimoires, in the three tiers the game ships: five base lines
+ * (book, tome, codex, compendium, grimoire) repeated as exceptional and elite
+ * copies. Every one is an off-hand tome for the Warlock alone and takes two
+ * sockets; `armor` is the middle of the base's defense range.
+ */
+const GRIMOIRE_DROP_BASES: ReadonlyArray<{ name: string; level: number; strength: number; armor: number }> = [
+  { name: "Old Book", level: 3, strength: 12, armor: 4 },
+  { name: "Tome", level: 6, strength: 14, armor: 6 },
+  { name: "Codex", level: 12, strength: 18, armor: 8 },
+  { name: "Compendium", level: 15, strength: 20, armor: 13 },
+  { name: "Grimoire", level: 18, strength: 25, armor: 18 },
+  { name: "Burnt Text", level: 24, strength: 38, armor: 43 },
+  { name: "Dark Tome", level: 29, strength: 41, armor: 47 },
+  { name: "Dark Codex", level: 33, strength: 47, armor: 50 },
+  { name: "Possessed Compendium", level: 36, strength: 50, armor: 57 },
+  { name: "Possessed Grimoire", level: 40, strength: 58, armor: 64 },
+  { name: "Forgotten Volume", level: 44, strength: 77, armor: 117 },
+  { name: "Occult Tome", level: 49, strength: 82, armor: 119 },
+  { name: "Occult Codex", level: 50, strength: 91, armor: 120 },
+  { name: "Blasphemous Compendium", level: 60, strength: 95, armor: 123 },
+  { name: "Blasphemous Grimoire", level: 65, strength: 106, armor: 126 },
+];
+const GRIMOIRE_BASE_NAMES = new Set(GRIMOIRE_DROP_BASES.map((base) => base.name.toLowerCase()));
+/** A grimoire, whatever tier and whatever a stale row says its class is. */
+function isGrimoireItem(item: D2InventoryItem | null | undefined): boolean {
+  if (!item) return false;
+  return GRIMOIRE_BASE_NAMES.has((item.baseName ?? item.name ?? "").trim().toLowerCase());
+}
 const ASSASSIN_CLAW_BASES = ["Katar", "Wrist Blade", "Hatchet Hands", "Cestus", "Claws", "Blade Talons", "Scissors Katar"];
 const BARBARIAN_HELM_BASES = ["Jawbone Cap", "Fanged Helm", "Horned Helm", "Assault Helmet", "Avenger Guard"];
 const DRUID_PELT_BASES = ["Wolf Head", "Hawk Helm", "Antlers", "Falcon Mask", "Spirit Mask"];
@@ -55152,6 +55195,9 @@ function isClassId(value: unknown): value is D2ClassId {
   return typeof value === "string" && ["amazon", "assassin", "barbarian", "druid", "necromancer", "paladin", "sorceress", "warlock"].includes(value);
 }
 function isClassItemAllowed(item: D2InventoryItem, classId: string): boolean {
+  // A grimoire is Warlock-only by the class's own rule; the shared catalogue
+  // carries a stale necromancer restriction on the unique grimoires.
+  if (isGrimoireItem(item)) return classId === "warlock";
   if (item.restrictedClass) return item.restrictedClass === classId;
   const type = getEquipmentType(item);
   if (type === "necromancerHead") return classId === "necromancer";
@@ -55215,6 +55261,9 @@ function twoHandedRefusesOffHand(
 ): boolean {
   if (!weapon || !offHand) return false;
   if (ammoPackKind(offHand)) return false;
+  // The Warlock's levitation holds a grimoire in the air beside a two-handed
+  // staff or maul, so the off hand is not taken from him.
+  if (classId === "warlock" && isGrimoireItem(offHand)) return false;
   return isTwoHandedWeapon(weapon, classId);
 }
 /** The pack this ranged weapon spends, or null when it is not a ranged weapon. */

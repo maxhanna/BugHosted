@@ -159,6 +159,9 @@
   .file-entry-shell .romRowArtwork {
     height: 250px;
   }
+  .romTitleText {
+    font-size: xx-large;
+  }
 }
 
 .file-entry-shell .romRowArtwork img {

@@ -87,216 +87,6 @@
               (fileHydrated)="onFileEntryHydrated($event)"></app-file-entry>
           </ng-container>
         </ng-container>
-        <ng-container *ngIf="false">
-        <ng-container *ngIf="displayAsTable; else gridView">
-          <ng-container *ngFor="let file of (directory?.data ?? []); let i = index">
-            <div class="draggableDiv" draggable="true" (dragstart)="onDragStart($event, file.fileName ?? '')">
-              <div class="fileNameDiv {{ file.isFolder ? 'folder' : '' }}" (dragover)="onDragOver($event)"
-                (drop)="onDrop(file.fileName ?? '')" [id]="'fileIdDiv'+file.id"
-                [attr.data-content]="file?.givenFileName ?? file?.fileName ?? ''"
-                (mouseenter)="handleFileHoverEnter($event, file)" (mouseleave)="handleFileHoverLeave($event)">
-                <span class="fileNameWrapperSpan">
-                  <input *ngIf="massDeleteMode" type="checkbox" [checked]="selectedForDelete.has(file.id)"
-                    (click)="toggleSelectForDelete(file, $event)" />
-                  <input type="text"
-                    [placeholder]="file?.givenFileName ?? (file && file.fileName ? file.fileName.split('.')[0]! : 'New file name')"
-                    [value]="" [style.display]="isEditing.includes(file.id) ? 'inline-block':'none' "
-                    (keyup)="editFileKeyUp($event, file.id)" (click)="$event.stopPropagation()"
-                    [id]="'editFileNameInput'+file.id" />
-
-                  <span *ngIf="!isEditing.includes(file.id)"
-                    class="fileFolderNameSpan {{file.isFolder ? 'folder' : ''}}"
-                    (click)="!disabled && selectFile(file);" [id]="'fileIdName'+file.id">
-                    <span class="bookViewLibraryInlineActions" *ngIf="isBookView && userIsLoggedIn()">
-                      <button class="bookLibraryBtn"
-                        [disabled]="isAddingToLibrary || isRemovingFromLibrary"
-                        [title]="isInMyLibrary(file) ? 'Remove from My Library' : (file.isFolder ? 'Add folder to My Library' : 'Add book to My Library')"
-                        (click)="toggleLibrary(file, $event)">
-                        {{ isInMyLibrary(file) ? '🧡 Remove from My Library' : '📚 Add to My Library' }}
-                      </button>
-                      <span class="bookViewLibraryInlineSpacer"></span>
-                    </span>
-                    <span>
-                      <ng-container
-                        *ngIf="isBookView && showPdfFirstPageCovers && file.isFolder && folderPdfCoverSrc(file) as folderRowCover; else folderRowIcon">
-                        <img class="file-search-folder-row-cover" [src]="folderRowCover"
-                          [alt]="file.givenFileName ?? file.fileName" loading="lazy" (error)="hideBrokenImg($event)" />
-                      </ng-container>
-                      <ng-template #folderRowIcon>{{ file.isFolder ? '📁' : '' }}</ng-template>
-                      <span [innerHTML]="(displaySystemIcons && !file.isFolder) ? getFileIcon(file) : ''"></span>
-
-                      <span [style.fontSize]="shouldShowRomMetadata() && !onMobile() ? 'x-large' : ''"
-                        class="romTitleText">
-                        {{ file?.givenFileName ?? getFileWithoutExtension(file.fileName ?? '') }}
-                      </span>
-                      <span *ngIf="localFolderBadgeFor(file.fileName, file) as localBadge" [class]="localBadge.cls"
-                        [title]="localBadge.title">{{ localBadge.icon }}</span>
-                      <span *ngIf="!file.isFolder && offlineBadgeFor(file.fileName) as ob" [class]="ob.cls"
-                        [title]="ob.title">{{ ob.icon }}</span>
-                    </span>
-
-                    <!-- ✅ inline ROM thumbs: single thumb on mobile, full strip on desktop -->
-                    <span
-                      *ngIf="shouldShowRomMetadata() && file && !file.isFolder && (file.romInlineThumbs?.length ?? 0) > 0"
-                      class="romThumbStrip" title="Show ROM artwork"
-                      (click)="$event.stopPropagation(); onMobile() ? showOptionsPanel(file) : (optionsFile = file);">
-
-                      <ng-container
-                        *ngIf="onMobile() && (file?.romInlineThumbs?.length ?? 0) > 0; else desktopThumbnails">
-                        <img class="romThumb"
-                          [src]="file.romInlineThumbs && file.romInlineThumbs.length ? file.romInlineThumbs[0] : ''"
-                          loading="lazy" (error)="hideBrokenImg($event)" />
-                      </ng-container>
-
-                      <ng-template #desktopThumbnails>
-                        <img *ngFor="let img of file.romInlineThumbs" class="romThumb" [src]="img" loading="lazy"
-                          (error)="hideBrokenImg($event)" />
-                      </ng-template>
-                    </span>
-                  </span>
-                </span>
-                <div class="fileExtras fileOptionsActionWrapper">
-                  <app-reaction *ngIf="displayReactions && !file.isFolder" [user]="currentUser"
-                    [inputtedParentRef]="inputtedParentRef ?? parentRef" [currentReactions]="file.reactions"
-                    [component]="file" [fileId]="file.id" (click)="$event.stopPropagation()">
-                  </app-reaction>
-                  <div *ngIf="displayComments && !file.isFolder"
-                    class="fileOptionsAction fileOptionsActionText coloredBgButton"
-                    (click)="openFileWithComments(file); $event.stopPropagation()">
-                    🗨️{{file.commentsCount ?? getTotalCommentCount(file.fileComments)}}
-                  </div>
-                  <div *ngIf="!file.isFolder && file.favouriteCount"
-                    class="fileOptionsAction fileOptionsActionText coloredBgButton"
-                    (click)="getFavouritedBy(file); $event.stopPropagation()">
-                    ❤️{{file.favouriteCount}}
-                  </div>
-                  <div *ngIf="!file.isFolder && getFileNotesCount(file) > 0"
-                    class="fileOptionsAction fileOptionsActionText coloredBgButton"
-                    title="View file notes"
-                    (click)="showFileNotes(file); $event.stopPropagation()">
-                    📝{{getFileNotesCount(file)}}
-                  </div>
-                  <div *ngIf="displayRatings && !file.isFolder && file.ratingCount"
-                    [class.fileOptionsAction]="!starsComponent.isRatingsPanelOpen"
-                    [class.fileOptionsActionText]="!starsComponent.isRatingsPanelOpen"
-                    [class.coloredBgButton]="!starsComponent.isRatingsPanelOpen"
-                    (click)="starsComponent.isRatingsPanelOpen ? $event.preventDefault() : starsComponent.openRatingsPanel();">
-                    <app-rating-stars #starsComponent [rating]="{ value: file.averageRating ?? 0, user: currentUser }"
-                      [inputtedParentRef]="parentRef" [readOnly]="true" [showRatingValueOnly]="true"
-                      [ratingFile]="file">
-                    </app-rating-stars>
-                  </div>
-                  <div *ngIf="displayFileActions" (click)="showOptionsPanel(file); $event.stopPropagation();"
-                    class="fileOptionsAction fileOptionsCogIcon coloredBgButton"
-                    [title]="'Show Options for \'' + (file.givenFileName && file.givenFileName != '' ? file.givenFileName : getFileWithoutExtension(file.fileName ?? '')) + '\' file.'">
-                    ...
-                  </div>
-                  <div class="typeTd fileOptionsAction"
-                    (click)="(file.user?.id == parentRef?.user?.id ? openVisibilityDropdown(file) : selectFile(file)); $event.stopPropagation();"
-                    *ngIf="displayFileType && file.visibility == 'Private'" title="This is a private file.">
-                    🔒
-                  </div>
-                </div>
-              </div>
-              <div *ngIf="!file.isFolder && !(file.isHidden && !showHiddenFiles) &&
-                   (
-                    (!autoload && viewMediaFile && openedFiles.includes(file.id)) || autoload || ((fileId ?? 0) == file.id)
-                   )" class="mediaViewDiv" (click)="selectFileNoPropagation($event, file);">
-                <app-media-viewer #mediaViewerComponent [fileId]="file.id" [autoplay]="true"
-                  [blockExpand]="fileSearchMode ? true : false" [showCommentSection]="true"
-                  [showCommentSectionOnLoad]="fileId ? true:false || showCommentsInOpenedFiles.includes(file.id)"
-                  [showCommentSectionHeader]="fileSearchMode ? false : displayComments" [showTopics]="showTopics"
-                  [inputtedParentRef]="parentRef" [canScroll]="fileId ? true : false" [displayExpander]="false"
-                  [displayExtraInfo]="false" [commentId]="commentId" [displayLoading]="true" [showMediaLoading]="true"
-                  (emittedNotification)="emittedNotification($event)"
-                  (commentHeaderClickedEvent)="addOrRemoveIdFromOpenedComments(file.id, $event)"
-                  (expandClickedEvent)="expandClickedEvent.emit($event)" (topicClickedEvent)="fileTopicClicked($event)"
-                  class="mediaViewer">
-                </app-media-viewer>
-              </div>
-            </div>
-          </ng-container>
-        </ng-container>
-
-        <ng-template #gridView>
-          <div class="file-grid">
-            <div *ngFor="let file of (directory?.data ?? [])" class="grid-item" [class.selected]="optionsFile?.id === file.id || selectedSharedFile?.id === file.id" [class.folder]="file.isFolder" [class.video]="!file.isFolder && isVideoFileOnly(file.fileName)" (click)="onGridItemClick(file)">
-              <div class="grid-thumb"
-                [style.aspect-ratio]="file.mediaAspect ? file.mediaAspect : null">
-                <!-- Show image thumbnail for image/media files -->
-                <ng-container *ngIf="!file.isFolder && isMediaFile(file.fileName)">
-                  <app-media-viewer [fileId]="file.id" [displayExpander]="false" [displayExtraInfo]="false"
-                    [displayLoading]="false" [showMediaLoading]="true" [autoplay]="false" [showCommentSection]="false"
-                    [showTopics]="false" [blockExpand]="true" [inputtedParentRef]="inputtedParentRef ?? parentRef"
-                    (videoMetadataEvent)="onVideoMetadataEvent($event)"
-                    (mediaRenderedEvent)="onGridMediaRendered($event)">
-                  </app-media-viewer>
-                </ng-container>
-                <!-- Play badge overlay for video thumbs -->
-                <span class="grid-video-play" *ngIf="!file.isFolder && isVideoFileOnly(file.fileName)"
-                  title="Play video">▶</span>
-                <!-- Video duration badge (populated from the loaded video's metadata) -->
-                <span class="grid-video-duration"
-                  *ngIf="!file.isFolder && isVideoFileOnly(file.fileName) && file.videoDuration"
-                  title="Video duration">⏱ {{ formatVideoDuration(file.videoDuration) }}</span>
-                <!-- ROM game thumbnail -->
-                <ng-container
-                  *ngIf="shouldShowRomMetadata() && file && file.romInlineThumbs && file.romInlineThumbs.length > 0">
-                  <img *ngIf="file && file.romInlineThumbs[0]" [src]="file.romInlineThumbs[0]" loading="lazy"
-                    (error)="hideBrokenImg($event)" />
-                </ng-container>
-                <!-- Book view folders show the first PDF's first-page cover
-                     instead of a plain folder tile. Falls back to the folder
-                     placeholder while resolving or when no PDF is inside. -->
-                <ng-container *ngIf="isBookView && showPdfFirstPageCovers && file.isFolder">
-                  <ng-container *ngIf="folderPdfCoverSrc(file) as folderCover; else folderGridPlaceholder">
-                    <img class="file-search-pdf-cover file-search-folder-cover" [src]="folderCover"
-                      [alt]="file.givenFileName ?? file.fileName" loading="lazy" (error)="hideBrokenImg($event)" />
-                    <span class="folder-cover-badge" title="Folder">📁</span>
-                  </ng-container>
-                  <ng-template #folderGridPlaceholder>
-                    <div class="grid-thumb-placeholder"><span class="placeholder-icon">📁</span><span
-                        class="placeholder-name">{{ file?.givenFileName ?? getFileWithoutExtension(file.fileName ?? '') }}</span>
-                    </div>
-                  </ng-template>
-                </ng-container>
-                <!-- PDF books use the actual first page as their cover. The
-                     service caches and deduplicates the render per file id. -->
-                <ng-container *ngIf="showPdfFirstPageCovers && !file.isFolder && isPdfFile(file.fileName); else nonPdfPlaceholder">
-                  <ng-container *ngIf="pdfCoverSrc(file) as pdfCover; else pdfCoverLoading">
-                    <img class="file-search-pdf-cover" [src]="pdfCover" [alt]="file.givenFileName ?? file.fileName" />
-                  </ng-container>
-                  <ng-template #pdfCoverLoading>
-                    <div class="grid-thumb-placeholder"><span class="placeholder-icon">📄</span><span class="placeholder-name">Loading cover…</span></div>
-                  </ng-template>
-                </ng-container>
-                <ng-template #nonPdfPlaceholder>
-                  <ng-container *ngIf="!shouldShowRomMetadata() && !file.isFolder && !isImageFile(file.fileName)">
-                    <div class="grid-thumb-placeholder">
-                      <span class="placeholder-icon">{{ getFileEmoji(file.fileName ?? '') }}</span>
-                      <span class="placeholder-name">{{ file?.givenFileName ?? getFileWithoutExtension(file.fileName ?? '') }}</span>
-                    </div>
-                  </ng-container>
-                </ng-template>
-                <span *ngIf="localFolderBadgeFor(file.fileName, file) as localBadge" [class]="localBadge.cls"
-                  [title]="localBadge.title">{{ localBadge.icon }}</span>
-                <span *ngIf="!file.isFolder && offlineBadgeFor(file.fileName) as ob" [class]="ob.cls"
-                  [title]="ob.title">{{ ob.icon }}</span>
-                <!-- File type badge -->
-                <div class="file-type-badge" *ngIf="!file.isFolder && file.fileType">{{ file.fileType }}</div>
-              </div>
-              <div class="grid-label">{{ file?.givenFileName ?? getFileWithoutExtension(file.fileName ?? '') }}</div>
-              <button *ngIf="isBookView && userIsLoggedIn()" class="bookLibraryBtn gridLibraryBtn"
-                [disabled]="isAddingToLibrary || isRemovingFromLibrary"
-                [title]="isInMyLibrary(file) ? 'Remove from My Library' : (file.isFolder ? 'Add folder to My Library' : 'Add book to My Library')"
-                (click)="toggleLibrary(file, $event)">
-                {{ isInMyLibrary(file) ? '🧡 Remove' : '📚 Add' }}
-              </button>
-            </div>
-          </div>
-        </ng-template>
-        </ng-container>
-
         <div *ngIf="!isLoading && currentPage < totalPages && directory?.data?.length">
           <button appInView (inView)="appendNextPage();" (click)="appendNextPage(); $event.preventDefault()">
             Load More Results
@@ -853,39 +643,53 @@
       </div>
     </div>
 
-    <div class="search-tips" style="margin-top:20px">
-      <span class="pageSizeInputContainer">
-        <label for="pageSizeSelect">Page Size:</label>
-        <select id="pageSizeSelect" (change)="onPageSizeChange($event)" [value]="maxResults">
-          <option value="1" [selected]="maxResults == 1">1</option>
-          <option value="5" [selected]="maxResults == 5">5</option>
-          <option value="10" [selected]="maxResults == 10">10</option>
-          <option value="25" [selected]="maxResults == 25">25</option>
-          <option value="50" [selected]="maxResults == 50">50</option>
-          <option value="100" [selected]="maxResults == 100">100</option>
-        </select>
-      </span>
+    <div *ngIf="isInRomDirectory" class="spaceAroundFlex spaceAroundSystemFilters search-tips">
+      <span style="width:100%">Filter by system:</span>
+      <div class="systemFilters">
+        <button *ngFor="let s of getSupportedRomSystems()" class="toggle-switch-small" [title]="getSystemLabel(s).title"
+          (click)="onSystemFilterClick(s)">
+          <span class="xxSmallFont" (click)="onSystemFilterClick(s); $event.stopPropagation()">{{ activeRomSystems.includes(s) ? '❌' : '' }}</span>
+          <span class="system-icon" (click)="onSystemFilterClick(s); $event.stopPropagation()"
+            [innerHTML]="getSystemEmoji(s, 'width:25px;height:25px;vertical-align:middle;', s)"></span>
+        </button>
+      </div>
     </div>
 
-    <div class="search-filters search-tips">
-      <div class="filter-group" style="margin-top:15px">
-        <label for="sort-select" class="filter-label">Sort by:</label>
-        <select id="sort-select" class="filter-select" (change)="setSortOption($event)">
-          <option value="Latest" [selected]="sortOption === 'Latest'">Latest</option>
-          <option value="Oldest" [selected]="sortOption === 'Oldest'">Oldest</option>
-          <option value="Random" [selected]="sortOption === 'Random'">Random</option>
-          <option value="Most Views" [selected]="sortOption === 'Most Views'">Most Views</option>
-          <option value="Filesize ASC" [selected]="sortOption === 'Filesize ASC'">Filesize (Small → Large)</option>
-          <option value="Filesize DESC" [selected]="sortOption === 'Filesize DESC'">Filesize (Large → Small)</option>
-          <option value="Last Updated ASC" [selected]="sortOption === 'Last Updated ASC'">Last Updated (Old → New)
-          </option>
-          <option value="Last Updated DESC" [selected]="sortOption === 'Last Updated DESC'">Last Updated (New → Old)
-          </option>
-          <option value="Last Access" [selected]="sortOption === 'Last Access'">Last Access (Recent → Old)</option>
-          <option value="Most Comments" [selected]="sortOption === 'Most Comments'">Most Comments</option>
-          <option value="A-Z" [selected]="sortOption === 'A-Z'">Name (A → Z)</option>
-          <option value="Z-A" [selected]="sortOption === 'Z-A'">Name (Z → A)</option>
-        </select>
+    <div class="searchFilterContainer">
+      <div class="search-tips" style="margin-top:20px">
+        <span class="pageSizeInputContainer">
+          <label for="pageSizeSelect">Page Size:</label>
+          <select id="pageSizeSelect" (change)="onPageSizeChange($event)" [value]="maxResults">
+            <option value="1" [selected]="maxResults == 1">1</option>
+            <option value="5" [selected]="maxResults == 5">5</option>
+            <option value="10" [selected]="maxResults == 10">10</option>
+            <option value="25" [selected]="maxResults == 25">25</option>
+            <option value="50" [selected]="maxResults == 50">50</option>
+            <option value="100" [selected]="maxResults == 100">100</option>
+          </select>
+        </span>
+      </div>
+
+      <div class="search-filters search-tips">
+        <div class="filter-group" style="margin-top:15px">
+          <label for="sort-select" class="filter-label">Sort by:</label>
+          <select id="sort-select" class="filter-select" (change)="setSortOption($event)">
+            <option value="Latest" [selected]="sortOption === 'Latest'">Latest</option>
+            <option value="Oldest" [selected]="sortOption === 'Oldest'">Oldest</option>
+            <option value="Random" [selected]="sortOption === 'Random'">Random</option>
+            <option value="Most Views" [selected]="sortOption === 'Most Views'">Most Views</option>
+            <option value="Filesize ASC" [selected]="sortOption === 'Filesize ASC'">Filesize (Small → Large)</option>
+            <option value="Filesize DESC" [selected]="sortOption === 'Filesize DESC'">Filesize (Large → Small)</option>
+            <option value="Last Updated ASC" [selected]="sortOption === 'Last Updated ASC'">Last Updated (Old → New)
+            </option>
+            <option value="Last Updated DESC" [selected]="sortOption === 'Last Updated DESC'">Last Updated (New → Old)
+            </option>
+            <option value="Last Access" [selected]="sortOption === 'Last Access'">Last Access (Recent → Old)</option>
+            <option value="Most Comments" [selected]="sortOption === 'Most Comments'">Most Comments</option>
+            <option value="A-Z" [selected]="sortOption === 'A-Z'">Name (A → Z)</option>
+            <option value="Z-A" [selected]="sortOption === 'Z-A'">Name (Z → A)</option>
+          </select>
+        </div>
       </div>
 
       <div class="filter-group search-tips">
@@ -908,19 +712,7 @@
           <input type="button" (click)="fileIdFilter = undefined; getDirectory()" value="❌" class="search-clear-button"
             title="Clear File ID" />
         </div>
-      </div>
-
-    </div>
-
-    <div *ngIf="isInRomDirectory" class="spaceAroundFlex spaceAroundSystemFilters search-tips">
-      <span style="width:100%">Filter by system:</span>
-      <div class="systemFilters">
-        <button *ngFor="let s of getSupportedRomSystems()" class="toggle-switch-small" [title]="getSystemLabel(s).title"
-          (click)="onSystemFilterClick(s)">
-          <span class="xxSmallFont">{{ activeRomSystems.includes(s) ? '❌' : '' }}</span>
-          <span class="system-icon" [innerHTML]="getSystemEmoji(s, 'width:25px;height:25px;vertical-align:middle;', s)"></span>
-        </button>
-      </div>
+      </div> 
     </div>
 
     <div class="optionsStatsDiv search-tips">

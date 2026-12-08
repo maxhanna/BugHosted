@@ -2493,7 +2493,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+5 to Apocalypse"
   ],
   "art": "assets/d2survivors/items/d2/invbbb.png",
-  "restrictedClass": "necromancer"
+  "restrictedClass": "warlock"
 },
 {
   "name": "Ars Dul'Mephistos",
@@ -2525,7 +2525,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "25% Better Chance of Getting Magic Items"
   ],
   "art": "assets/d2survivors/items/d2/invbbb.png",
-  "restrictedClass": "necromancer"
+  "restrictedClass": "warlock"
 },
 {
   "name": "Ars Tor'Baalos",
@@ -2556,7 +2556,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "Damage Reduced by 10%"
   ],
   "art": "assets/d2survivors/items/d2/invbbb.png",
-  "restrictedClass": "necromancer"
+  "restrictedClass": "warlock"
 },
 {
   "name": "Astreon's Iron Ward",
@@ -8489,7 +8489,7 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "All Resistances +30%"
   ],
   "art": "assets/d2survivors/items/d2/invbbb.png",
-  "restrictedClass": "necromancer"
+  "restrictedClass": "warlock"
 },
 {
   "name": "Medusa's Gaze",
@@ -15916,7 +15916,7 @@ export const D2_SET_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+50 to Life"
   ],
   "art": "assets/d2survivors/items/d2/invbbb.png",
-  "restrictedClass": "necromancer",
+  "restrictedClass": "warlock",
   "setName": "Horazon's Splendor",
   "partialStats": {
     "plusEnergy": 15
