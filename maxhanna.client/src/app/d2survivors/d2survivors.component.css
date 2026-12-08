@@ -4894,78 +4894,99 @@
   pointer-events: none;
 }
 
+/* The campfire is D2R's own ground fire: the game's 37 missile frames of
+   missiles/d2-groundfirebig, laid end to end in one sprite and stepped through
+   by the browser. The blurred gradients this clearing used to burn with are
+   gone, along with the cold blue tongue that sat in the middle of them. */
 .d2s-roster-stage-fire {
   position: absolute;
   z-index: 1;
   left: 50%;
-  bottom: 11%;
-  width: clamp(74px, 12%, 150px);
-  height: clamp(74px, 19%, 170px);
+  bottom: 10.5%;
+  width: clamp(58px, 8.4vw, 108px);
+  aspect-ratio: 63 / 160;
   transform: translateX(-50%);
   pointer-events: none;
 }
 
-.d2s-stage-flame {
+.d2s-stage-fire-sprite {
   position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: 100%;
+  inset: 0;
+  overflow: hidden;
+  filter: drop-shadow(0 0 14px #ff8a2a4d);
+}
+
+.d2s-stage-fire-sprite i {
+  display: block;
+  width: 3700%;
   height: 100%;
-  transform: translateX(-50%);
-  transform-origin: 50% 100%;
-  border-radius: 50% 50% 44% 44% / 68% 68% 32% 32%;
-  mix-blend-mode: screen;
-  animation: d2s-stage-flame 900ms ease-in-out infinite;
+  background: url('../../assets/d2survivors/ui/campfire-flame.webp') 0 0 / 100% 100% no-repeat;
+  animation: d2s-stage-fire-frames 1.48s steps(37) infinite;
 }
 
-.d2s-stage-flame.f1 { background: radial-gradient(ellipse at 50% 78%, #ffd27a 0%, #ff9a2e 32%, #d2541a 58%, transparent 74%); }
-.d2s-stage-flame.f2 {
-  width: 72%;
-  height: 84%;
-  background: radial-gradient(ellipse at 50% 72%, #fff0b8 0%, #ffb64a 30%, #e2621f 60%, transparent 78%);
-  animation-duration: 700ms;
-  animation-delay: -180ms;
-  animation-direction: reverse;
-}
-.d2s-stage-flame.f3 {
-  width: 44%;
-  height: 62%;
-  background: radial-gradient(ellipse at 50% 66%, #ffffff 0%, #ffd98c 34%, #ef7a24 64%, transparent 80%);
-  animation-duration: 560ms;
-  animation-delay: -120ms;
-}
-.d2s-stage-flame.f4 {
-  width: 62%;
-  height: 40%;
-  opacity: 0.3;
-  background: radial-gradient(ellipse at 50% 60%, #8fd6ff 0%, #2f7fd0 26%, transparent 60%);
-  animation-duration: 1200ms;
-  animation-delay: -420ms;
-  animation-direction: reverse;
-}
-
-.d2s-stage-ember {
+/* The light it throws on the stones around the logs. */
+.d2s-stage-fire-glow {
   position: absolute;
   left: 50%;
-  bottom: -8%;
-  width: 170%;
-  height: 48%;
+  bottom: -7%;
+  width: 330%;
+  height: 42%;
   transform: translateX(-50%);
   border-radius: 50%;
-  background: radial-gradient(ellipse, #ff9a3c88 0%, #ff7a2a33 42%, transparent 72%);
+  background: radial-gradient(ellipse, #ff9a3c5c 0%, #c8501a2b 46%, transparent 74%);
   animation: d2s-stage-glow 2.6s ease-in-out infinite;
   pointer-events: none;
 }
 
-@keyframes d2s-stage-flame {
-  0%, 100% { transform: translateX(-50%) scale(0.92, 1) skewX(-2deg); opacity: 0.85; }
-  35% { transform: translateX(-50%) scale(1.05, 1.16) skewX(3deg); opacity: 1; }
-  65% { transform: translateX(-50%) scale(0.97, 1.05) skewX(-1deg); opacity: 0.92; }
+@keyframes d2s-stage-fire-frames {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); }
 }
 
 @keyframes d2s-stage-glow {
   0%, 100% { opacity: 0.55; transform: translateX(-50%) scale(1); }
   50% { opacity: 0.95; transform: translateX(-50%) scale(1.08); }
+}
+
+/* While the eight heroes are still being summoned, the clearing says so: a
+   small plate over the dark, with a turning rune and the count of who has come. */
+.d2s-roster-stage-loading {
+  position: absolute;
+  z-index: 3;
+  top: 46%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  padding: 12px 22px;
+  transform: translate(-50%, -50%);
+  color: #e6cf9c;
+  border: 1px solid #57452e;
+  background: linear-gradient(160deg, #16120ee6, #08080af5);
+  box-shadow: inset 0 0 0 1px #090809, 0 10px 26px #000b;
+  font: 13px Georgia, serif;
+  letter-spacing: 0.04em;
+  text-align: center;
+  pointer-events: none;
+}
+
+.d2s-roster-stage-loading small {
+  color: #9c8154;
+  font: 10px ui-monospace, monospace;
+  letter-spacing: 0.1em;
+}
+
+.d2s-stage-loading-rune {
+  width: 20px;
+  height: 20px;
+  border: 1px solid #6b5636;
+  border-top-color: #ffcf7d;
+  border-radius: 50%;
+  animation: d2s-stage-loading-spin 0.9s linear infinite;
+}
+
+@keyframes d2s-stage-loading-spin {
+  to { transform: rotate(360deg); }
 }
 
 .d2s-roster-stage-canvas {
@@ -5086,8 +5107,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .d2s-stage-flame,
-  .d2s-stage-ember,
+  /* A still frame from the middle of the burn, rather than the fire's embers. */
+  .d2s-stage-fire-sprite i { animation: none; transform: translateX(-48.65%); }
+  .d2s-stage-loading-rune,
+  .d2s-stage-fire-glow,
   .d2s-roster-stage-hint { animation: none; }
 }
 

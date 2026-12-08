@@ -5229,6 +5229,20 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.menuPanel).toBe("lobby");
   });
 
+  it("steps out of the creator onto the hero roster when escape is pressed", () => {
+    component.activeTab = "menu";
+    component.menuPanel = "create-character";
+    component.stageChosenClass = null;
+
+    component.onGlobalAttackKey({
+      key: "Escape", repeat: false, target: null, preventDefault: () => undefined,
+    } as any);
+
+    // Back on the line of heroes, with no hero made.
+    expect(component.menuPanel).toBe("characters");
+    expect(component.stageChosenClass).toBeNull();
+  });
+
   it("sells potions into the pack when the belt has no room left", () => {
     component.runActive = true;
     component.currentAct = 1;
@@ -9585,9 +9599,28 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // its own element so it can burn while the models stand still.
     expect(stage!.querySelector("img.d2s-roster-stage-bg")).toBeTruthy();
     expect(stage!.querySelector("canvas.d2s-roster-stage-canvas")).toBeTruthy();
-    expect(stage!.querySelectorAll(".d2s-stage-flame").length).toBeGreaterThan(1);
+    expect(stage!.querySelector(".d2s-roster-stage-fire .d2s-stage-fire-sprite i")).toBeTruthy();
+    expect(stage!.querySelector(".d2s-roster-stage-fire .d2s-stage-fire-glow")).toBeTruthy();
     // No hero is chosen yet: the naming card is not on the scene.
     expect(stage!.querySelector(".d2s-roster-stage-card")).toBeFalsy();
+
+    // The clearing says it is still summoning, and only asks the player to pick
+    // a hero once the whole line stands in it.
+    const coop = component as any;
+    coop.startCharacterStage = () => undefined;
+    coop.stageLoadError = false;
+    coop.stageFailed.clear();
+    coop.stageLoading.clear();
+    fixture.detectChanges();
+    const plate = stage!.querySelector(".d2s-roster-stage-loading") as HTMLElement;
+    expect(plate).withContext("the clearing shows what it is waiting for").toBeTruthy();
+    expect(plate.textContent).toContain("Summoning");
+    expect(stage!.querySelector(".d2s-roster-stage-hint")).toBeFalsy();
+    // Every hero has either come in or failed: the plate comes down.
+    coop.stageRenderer = { dispose: () => undefined };
+    for (const cls of component.classes) coop.stageFailed.add(cls.id);
+    fixture.detectChanges();
+    expect(stage!.querySelector(".d2s-roster-stage-loading")).toBeFalsy();
     expect(stage!.querySelector(".d2s-roster-stage-hint")).toBeTruthy();
     // The roster panel keeps the single-class preview.
     component.menuPanel = "characters";
@@ -25658,7 +25691,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     // The character's own saved gear keeps it equipped too.
     const coop = component as any;
-    component.equipment = coop.createEmptyEquipment();
+    component.equipment = {
+      weapon: null, helmet: null, shield: null, ringLeft: null, amulet: null,
+      ringRight: null, gloves: null, body: null, boots: null, belt: null,
+    };
     component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
     coop.characterProfiles[coop.characterProfileKey("amazon")] = {
       gold: 0, inventory: [], equipment: { weapon: bow, shield: quiver }, beltSlots: [],

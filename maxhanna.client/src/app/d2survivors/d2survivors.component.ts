@@ -14603,6 +14603,24 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
   /** The class the player has picked in the clearing; the naming card waits on it. */
   stageChosenClass: string | null = null;
   stageLoadError = false;
+  /** The heroes the clearing can summon, and how many of them already stand. */
+  get stageHeroCount(): number {
+    return this.classes.filter((cls) => CLASS_MODEL[cls.id]).length;
+  }
+  get stageSummonedCount(): number {
+    return this.stageModels.size;
+  }
+  /**
+   * True until the line is complete: a model still coming in, or a class whose
+   * model has neither arrived nor failed yet, keeps the clearing's loading plate
+   * up. A scene that could not start at all says so instead.
+   */
+  get stageSummoning(): boolean {
+    // A scene that never started cannot summon anyone: the error note speaks then.
+    if (!this.stageRenderer) return !this.stageLoadError;
+    if (this.stageLoading.size) return true;
+    return this.stageSummonedCount + this.stageFailed.size < this.stageHeroCount;
+  }
   /** The class is chosen: it lights up, strikes once, and the card opens. */
   selectStageClass(classId: string): void {
     if (!CLASS_MODEL[classId]) return;
@@ -19596,6 +19614,13 @@ private releaseMovementKey(event: KeyboardEvent): void {
     if (key === "escape" && this.activeTab === "menu" && this.menuPanel === "shop") {
       event.preventDefault();
       this.closeGheedsShop();
+      return;
+    }
+    if (key === "escape" && this.activeTab === "menu" && this.menuPanel === "create-character") {
+      // The creator is a page of the roster: escape steps back to the line of
+      // heroes without saving the one being made.
+      event.preventDefault();
+      this.openCharacterSelect();
       return;
     }
     if (key === "escape" && this.activeTab === "menu" && this.menuPanel === "characters") {
@@ -54499,9 +54524,12 @@ function isBowWeapon(item: D2InventoryItem | null | undefined): boolean {
 /** A pack of ammunition: the quiver a bow or a crossbow draws from. */
 function ammoPackKind(item: D2InventoryItem | null | undefined): "arrows" | "bolts" | null {
   if (!item) return null;
-  const name = `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase();
-  if (name === "arrows") return "arrows";
-  if (name === "bolts") return "bolts";
+  // Either field on its own: a saved quiver may carry the same name twice.
+  const names = [item.baseName, item.name]
+    .filter((name): name is string => typeof name === "string")
+    .map((name) => name.trim().toLowerCase());
+  if (names.includes("arrows")) return "arrows";
+  if (names.includes("bolts")) return "bolts";
   return null;
 }
 /**

@@ -298,21 +298,23 @@
           *ngIf="menuPanel === 'create-character'">
           <img class="d2s-roster-stage-bg" src="assets/d2survivors/ui/char-create-bg.jpg" alt="" draggable="false" />
           <div class="d2s-roster-stage-fire" aria-hidden="true">
-            <span class="d2s-stage-flame f1"></span>
-            <span class="d2s-stage-flame f2"></span>
-            <span class="d2s-stage-flame f3"></span>
-            <span class="d2s-stage-flame f4"></span>
-            <span class="d2s-stage-ember"></span>
+            <span class="d2s-stage-fire-glow"></span>
+            <div class="d2s-stage-fire-sprite"><i></i></div>
           </div>
           <canvas #rosterStageCanvas class="d2s-roster-stage-canvas"
             aria-label="The heroes of Sanctuary stand around the campfire. Choose one to begin."
             (pointerdown)="onRosterStagePointerDown($event)"></canvas>
+          <div class="d2s-roster-stage-loading" *ngIf="stageSummoning" role="status" aria-live="polite">
+            <span class="d2s-stage-loading-rune" aria-hidden="true"></span>
+            <span>Summoning the heroes of Sanctuary…</span>
+            <small>{{ stageSummonedCount }} / {{ stageHeroCount }}</small>
+          </div>
           <div class="d2s-roster-stage-top">
             <button type="button" class="d2s-back-button" (click)="openCharacterSelect()">&#8249; Characters</button>
             <span>Create Character</span>
             <small class="d2s-roster-stage-error" *ngIf="stageLoadError">Some heroes could not be summoned</small>
           </div>
-          <p class="d2s-roster-stage-hint" *ngIf="!stageChosenClass">Choose your hero</p>
+          <p class="d2s-roster-stage-hint" *ngIf="!stageChosenClass && !stageSummoning">Choose your hero</p>
           <div class="d2s-roster-stage-card" *ngIf="stageChosenClass as chosen">
             <div class="d2s-roster-stage-title">
               <span class="d2s-class-gem"><img class="d2s-class-portrait" [src]="coopPortraitPath(chosen)" alt=""
