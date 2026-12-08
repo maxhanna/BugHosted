@@ -1452,7 +1452,8 @@
     <div #inventoryItemWindow class="d2s-item-window" *ngIf="inventoryOpen && itemPreviewItem"
       [class.is-hover-preview]="!!hoveredItem" [class.preview-left]="itemPreviewLeft"
       [class.preview-below]="itemPreviewBelow" [class.preview-above]="itemPreviewAbove" [style.left.px]="itemPreviewX"
-      [style.top.px]="itemPreviewY" (mouseenter)="onItemPreviewEnter()" (mouseleave)="onItemPreviewLeave()">
+      [style.top.px]="itemPreviewY" [style.transform]="'scale(' + itemPreviewScale + ')'"
+      (mouseenter)="onItemPreviewEnter()" (mouseleave)="onItemPreviewLeave()">
       <div class="d2s-item-window-inner">
         <ng-container *ngIf="itemPreviewItem as previewItem">
           <button type="button" class="d2s-item-window-close" (click)="closeItemPreview()"
@@ -1546,7 +1547,8 @@
     <div #shopItemWindow class="d2s-item-window is-hover-preview d2s-shop-item-window"
       *ngIf="hoveredItem as shopPreviewItem" [class.preview-left]="itemPreviewLeft"
       [class.preview-below]="itemPreviewBelow" [class.preview-above]="itemPreviewAbove" [style.left.px]="itemPreviewX"
-      [style.top.px]="itemPreviewY" (mouseenter)="onItemPreviewEnter()" (mouseleave)="onItemPreviewLeave()">
+      [style.top.px]="itemPreviewY" [style.transform]="'scale(' + itemPreviewScale + ')'"
+      (mouseenter)="onItemPreviewEnter()" (mouseleave)="onItemPreviewLeave()">
       <div class="d2s-item-window-inner">
         <button type="button" class="d2s-item-window-close" (click)="closeItemPreview()" aria-label="Close item tooltip"
           title="Close">×</button>

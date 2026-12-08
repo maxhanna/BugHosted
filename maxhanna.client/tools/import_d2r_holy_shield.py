@@ -36,6 +36,9 @@ COMPRESSION = {
     98: (98, 16),  # BC7
     99: (99, 16),  # BC7 sRGB
 }
+# Gradient maps and other lookup textures are stored uncompressed: one 32-bit
+# BGRA pixel per texel, no DDS blocks to unpack.
+UNCOMPRESSED_BGRA = 31
 DDS_FLAGS = 0x1 | 0x2 | 0x4 | 0x1000 | 0x80000
 
 # Shield silhouette in the 512px reference layout. It includes the ornate rim
@@ -59,12 +62,16 @@ def decode_texture(path: Path) -> Image.Image:
     code = struct.unpack_from("<H", raw, 4)[0]
     mip_count = raw[7]
     width, height = struct.unpack_from("<II", raw, 8)
+    data_start = 0x24 + mip_count * 8
+    if code == UNCOMPRESSED_BGRA:
+        body = raw[data_start : data_start + width * height * 4]
+        if len(body) < width * height * 4:
+            raise ValueError(f"{path}: mip 0 does not fit in the file")
+        return Image.frombytes("RGBA", (width, height), body, "raw", "BGRA", 0, 1)
     compression = COMPRESSION.get(code)
     if compression is None:
         raise ValueError(f"{path}: unsupported D2R texture compression code {code}")
     dxgi, block_bytes = compression
-
-    data_start = 0x24 + mip_count * 8
     mip_bytes = math.ceil(width / 4) * math.ceil(height / 4) * block_bytes
     if data_start + mip_bytes > len(raw):
         raise ValueError(f"{path}: mip 0 does not fit in the file")

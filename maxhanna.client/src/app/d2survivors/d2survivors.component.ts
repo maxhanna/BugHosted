@@ -22,6 +22,8 @@ import { CoopCastShot, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn
 import { UserEventService } from "../../services/user-event.service";
 import { TextToSpeechService } from "../../services/text-to-speech.service";
 import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
+import { d2SellPrice, type D2SellPriceItem, type D2SellPriceQuality } from "./d2-sell-price";
+import { D2_SELL_PRICE_TABLES } from "./d2-sell-price-tables.generated";
 import { D2_WORLD_CHESTS } from "./d2-chests.generated";
 import {
   CampaignAreaLink, CAMPAIGN_BOSS_AREAS, campaignInteractLinks, campaignLinks, campaignMainNext, campaignWalkBack, campaignWalkOn,
@@ -96,6 +98,7 @@ import {
   D2_UNIQUE_ITEM_BY_NAME,
   D2_UNIQUE_ITEMS,
   type D2GeneratedItem,
+  type D2GeneratedItemVariant,
   type D2GroundItemAnimation,
   type D2SetBonus,
 } from "./d2-item-assets.generated";
@@ -287,9 +290,9 @@ const ACT_BOSS_TIME_SECONDS = 135;
 const ACT5_BAAL_WAVE_END_SECONDS = 180;
 // Every field map is meant to feel occupied: a garrison starts at a full
 // warband and refills at a trickle, so a wipe never lands back in one frame.
-const AREA_GARRISON_BASE = 34;
-const AREA_GARRISON_PER_ACT = 6;
-const AREA_GARRISON_MAX = 64;
+const AREA_GARRISON_BASE = 68;
+const AREA_GARRISON_PER_ACT = 12;
+const AREA_GARRISON_MAX = 128;
 const AREA_GARRISON_RESPAWN_SECONDS = 120;
 /**
  * A guardian who comes back waits this long after his death before he may
@@ -306,7 +309,7 @@ const AREA_GUARD_STEP_X = 0.7548776662466927;
 const AREA_GUARD_STEP_Y = 0.5698402909980532;
 /** Fixed guard stands per map: the warband is prebaked onto the floor. */
 const CAMPAIGN_GUARD_POST_COUNT = 384;
-const MONSTER_ENTITY_LIMIT = 220;
+const MONSTER_ENTITY_LIMIT = 440;
 /** Minimum separation between stands across the map floor (map pixels). */
 const CAMPAIGN_GUARD_POST_SPACING = 320;
 /** Stands stay this far inside the walkable diamond, as a share of it. */
@@ -2358,7 +2361,27 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   // both born on the rim, within a stride of each other at the map's north-west
   // corner - so the stair is posted on clear floor the hero walks to (world
   // X 898, Y -148) at the cloister's east end, a body's width from any wall.
-  "Inner Cloister": [{ to: "Catacombs Level 1", x: 2834, y: 1028 }],
+  // The stair back down into the Jail stands in the same walk, a stride west of
+  // it, so the level's two ways down are two stairs on its floor and neither is
+  // a rim door born on the corner.
+  "Inner Cloister": [
+    { to: "Catacombs Level 1", x: 2834, y: 1028 },
+    { to: "Jail Level 3", x: 2700, y: 1150 },
+  ],
+  // The Jail's two ways on, posted apart in the one room this level's floor
+  // actually reaches. The map paints a single stair - the flight at (4070,
+  // 1690) climbing into the arch beside where the hero arrives - and that is the
+  // way up: its foot at (3960, 1730) is drawn, marked and walked into as one,
+  // the way the Barracks' stair into this Jail is. The leg back up to Jail
+  // Level 2 stands on its own floor at (3550, 1920), a marked stair across the
+  // room, 450 map pixels from the one above, so the two legs are two doors and
+  // never one marker: the level's extracted second way sits at (4880, 3216),
+  // which is off the built map in the black, and posted there it was a door the
+  // hero could neither see nor reach.
+  "Jail Level 3": [
+    { to: "Inner Cloister", x: 3960, y: 1730, native: true },
+    { to: "Jail Level 2", x: 3550, y: 1920 },
+  ],
   // The cellar is one open hall, so its rim walk reaches the far western tip
   // first and the three ways on fall over one another there, with the rock at
   // their backs and the portal's art hanging over the black beyond the floor.
@@ -2366,23 +2389,36 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   // portal at the hall's far end where the hero comes down from the temple,
   // the harem's stairs across the south-east floor and the temple stairs back
   // up mid-hall. Every pixel is floor the hero walks to from where he arrives.
+  // The portal's post used to sit on the map's western rim at (616, 1744), which
+  // is inside the cellar's boundary rock by the collision mask's own reading:
+  // the hero could not get to it, and its art hung in the wall. It stands at
+  // (1000, 1700) now, on the open floor of the hall's west room, a body's width
+  // clear of every side.
   "Palace Cellar": [
-    { to: "Arcane Sanctuary", x: 616, y: 1744 },
+    { to: "Arcane Sanctuary", x: 1000, y: 1700 },
     { to: "Harem", x: 3296, y: 2272 },
     { to: "Lut Gholein", x: 2088, y: 1344 },
   ],
+  // The Summoner's platform, the wide diamond at the sanctuary's north end. The
+  // map leaves a room's worth of floor there - some 1,900 map pixels across,
+  // walked to from the south edge where the hero arrives - so the two red
+  // portals are posted apart on it rather than crowded onto the ledge the rim
+  // walk used to find, and the tome stand (CAMPAIGN_PINNED_TOMES) stands to the
+  // west of them: no two of the three share a dot, and each is a walk away.
+  "Arcane Sanctuary": [
+    { to: "Canyon of the Magi", x: 3560, y: 1120 },
+    { to: "Palace Cellar", x: 3730, y: 1120 },
+  ],
 };
 /**
- * Ways on that keep another door's company instead of standing out along the
- * rim. The Arcane Sanctuary's two red portals are one place on the floor, as in
- * the game: the way back to the Palace Cellar stands a doorway from the Canyon
- * of the Magi's, where the Summoner's tome opens it.
+ * A tome stand with a place of its own in the area's map pixels, rather than an
+ * offset from the rim the area's way on is read at. The Arcane Sanctuary's tome
+ * stands on the Summoner's platform, where the game stands it, a room away from
+ * the portals it opens the way to.
  */
-const CAMPAIGN_BESIDE_DOORS: Readonly<Record<string, readonly { to: string; beside: string }[]>> = {
-  "Arcane Sanctuary": [{ to: "Palace Cellar", beside: "Canyon of the Magi" }],
+const CAMPAIGN_PINNED_TOMES: Readonly<Record<string, { x: number; y: number }>> = {
+  "Arcane Sanctuary": { x: 3260, y: 1060 },
 };
-/** How far a beside door stands from the door it keeps, in world units. */
-const CAMPAIGN_BESIDE_GAP = 76;
 /**
  * Ways on the book gives an area that this project's own map stands no door
  * for. The cloister's map paints the monastery's door alone: the Jail is
@@ -2483,6 +2519,22 @@ const BLOODWITCH_NAME = "Bloodwitch the Wild";
 const AMULET_OF_THE_VIPER_ART = "assets/d2survivors/items/d2/invvip.png";
 /** The shaft and the head, cubbed together: the key to Tal Rasha's Chamber. */
 const HORADRIC_STAFF_NAME = "Horadric Staff";
+/**
+ * The base names the game spells its own way, and the Weapons.txt/Armor.txt/
+ * Misc.txt row each one is priced on. Nothing else changes hands by a name the
+ * extract does not carry.
+ */
+const D2_SELL_PRICE_BASE_ALIASES: Readonly<Record<string, string>> = {
+  "leather cap": "cap",
+  "kris": "kriss",
+  "mithril point": "mithral point",
+  "gold amulet": "amulet",
+  "chain hauberk": "chain mail",
+  "azure small charm": "small charm",
+  "crimson small charm": "small charm",
+  "ring of the artisan": "ring",
+  "staff": "short staff",
+};
 /** D2R's own assembled staff sprite, imported by tools/import_d2r_horadric_staff.py. */
 const HORADRIC_STAFF_ART = "assets/d2survivors/items/horadric-staff.png";
 /** D2R's quest log: the panel the book is drawn on and its two quest seals. */
@@ -3227,9 +3279,11 @@ const D2_SPELL_MISSILE_OVERLAYS: Record<string, string> = {
   "Blade Fury": "d2-bladefury", "Blade Shield": "d2-blade_shield_missile",
   "Blades of Ice": "d2-glacialspike", "Fists of Fire": "d2-firearrowexplode", "Fire Claws": "d2-firearrowexplode",
   // The Warlock's book. D2R ships these as HD particle systems, which this
-  // canvas pipeline cannot play, so each bolt wears the closest original
-  // missile art from the extract rather than the generic sorceress bolt.
-  "Eldritch Blast": "d2-unholybolt", "Miasma Bolt": "d2-skullpoison",
+  // canvas pipeline cannot play. Eldritch Blast wears the extract's unholy bolt;
+  // Miasma Bolt keeps its own art, baked frame by frame from the smoke masks,
+  // goopy noise and chaos-missile gradient its particle system is built from
+  // (tools/import_d2r_miasma_bolt.py) rather than borrowing another missile.
+  "Eldritch Blast": "d2-unholybolt", "Miasma Bolt": "d2-miasmabolt",
 };
 // Every curse hangs the game's own mark over the head of each monster it holds:
 // the effect overlays sit side by side in the extract's `global/overlays`.
@@ -4283,10 +4337,15 @@ const VENOM_CLAW_GLOW = 0x2f7a20;
 /** Enchant's coat: the fire red it lends the weapon while the buff burns. */
 const ENCHANT_WEAPON_TINT = 0xff6a4a;
 const ENCHANT_WEAPON_GLOW = 0x6e1400;
-/** Enchant's cast: the game's own fire overlay, drawn this tall around the hero. */
-const ENCHANT_CAST_HEIGHT = 230;
-/** How far above his feet the overlay's origin sits, where the flame begins. */
-const ENCHANT_CAST_ORIGIN_LIFT = 34;
+/**
+ * Enchant's cast: the game's own fire overlay, drawn this many hero heights tall.
+ * Its cels are cut in the hero's own D2 pixel grid, so a fixed pixel size towered
+ * over a short window and looked small on a tall one; against his rendered height
+ * the flame always wraps him.
+ */
+const ENCHANT_CAST_HEIGHT = 1.2;
+/** How far above his feet the overlay's origin sits, in hero heights. */
+const ENCHANT_CAST_ORIGIN_LIFT = 0.08;
 const PSYCHIC_DAMAGE_BY_RANK = [3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 13.5, 14.5, 16.5, 17.5, 19.5, 20.5, 22.5, 24.5, 26.5, 28.5, 30.5];
 const CYCLONE_ARMOR_AURA = {
   path: "assets/d2survivors/auras/cyclone-armor.png",
@@ -7907,6 +7966,13 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   /** The stand itself, in the arena's own pixels. */
   private campaignTomePoint(): { x: number; y: number } | null {
     if (!ARCANE_TOME_AREAS.has(this.currentArea.name)) return null;
+    // A tome with a place on the map's own floor stands there, not at the rim.
+    const pinned = CAMPAIGN_PINNED_TOMES[this.currentArea.name];
+    const entry = this.currentWorldEntry();
+    if (pinned && entry) {
+      const placed = this.campaignImagePointToWorldFor(entry, pinned.x, pinned.y);
+      if (placed) return this.worldToArenaPoint(placed.x, placed.y);
+    }
     const wayOn = this.campaignAreaDoorPoint();
     if (!wayOn) return null;
     const stand = this.worldToArenaPoint(wayOn.x, wayOn.y);
@@ -8155,21 +8221,6 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         portal: isPortalLeg(link.detail),
       };
     });
-    // A way on that keeps another's company stands beside it, a doorway apart:
-    // a pair of portals is one place on the floor, not two ends of the rim.
-    for (const beside of CAMPAIGN_BESIDE_DOORS[this.currentArea.name] ?? []) {
-      const anchor = doors.find((door) => door.area === beside.beside);
-      const kept = doors.find((door) => door.area === beside.to);
-      if (!anchor || !kept) continue;
-      for (const [stepX, stepY] of [[dirX, dirY], [-dirX, -dirY], [-dirY, dirX], [dirY, -dirX]]) {
-        const x = anchor.x + stepX * CAMPAIGN_BESIDE_GAP;
-        const y = anchor.y + stepY * CAMPAIGN_BESIDE_GAP;
-        if (!this.campaignDoorPlaceClear(x, y) || !this.campaignReachableAt(x, y)) continue;
-        kept.x = x;
-        kept.y = y;
-        break;
-      }
-    }
     return [...pinnedHits, ...native, ...doors];
   }
   /**
@@ -16949,6 +17000,9 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
   }
   private createNamedItem(named: D2GeneratedItem, rarity: "unique" | "set"): D2InventoryItem {
     const sockets = socketCountFromAffixes(named.affixes);
+    // Some named items pick their last modifier per drop: the roll decides which
+    // variant the item wears, so no drop ever prints the whole choice as a line.
+    const variant = named.variants?.length ? this.rollNamedItemVariant(named.variants) : undefined;
     return withBaseRequirements({
       id: createRunId(),
       name: named.name,
@@ -16968,9 +17022,23 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       requiredLevel: named.requiredLevel,
       desc: named.desc,
       ...(sockets ? { sockets } : {}),
-      stats: { ...named.stats } as D2ItemStats,
-      affixes: [...named.affixes],
+      stats: { ...named.stats, ...(variant?.stats ?? {}) } as D2ItemStats,
+      affixes: [...named.affixes, ...(variant ? [variant.affix] : [])],
     });
+  }
+  /**
+   * One of a named item's interchangeable modifiers, rolled for this drop: the
+   * variant is drawn evenly and its number rolled inside the variant's range.
+   */
+  private rollNamedItemVariant(
+    variants: ReadonlyArray<D2GeneratedItemVariant>,
+  ): { affix: string; stats: D2ItemStats } {
+    const variant = variants[Math.min(variants.length - 1, Math.floor(Math.random() * variants.length))];
+    const span = Math.max(0, variant.max - variant.min);
+    const value = variant.min + (span > 0 ? Math.floor(Math.random() * (span + 1)) : 0);
+    const stats: D2ItemStats = {};
+    if (variant.stat) (stats as Record<string, number>)[variant.stat] = value;
+    return { affix: variant.affix.split("{value}").join(String(value)), stats };
   }
   onArenaPointerDown(event: PointerEvent): void {
     const pressed = event.target instanceof Element ? event.target : null;
@@ -17995,8 +18063,11 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
   get showsMobileSellButton(): boolean {
     if (!this.coarsePointerDevice()) return false;
     const item = this.itemPreviewItem;
-    // A picked-up pack item already wears the desktop's own sell button.
-    if (!item || item === this.selectedItem) return false;
+    // A picked-up pack item already wears the desktop's own sell button. The
+    // pick is matched by id, not by reference: a grid rebuild hands out new item
+    // objects, and the hovered one would otherwise stop reading as the pick and
+    // put both sell buttons on screen.
+    if (!item || (!!this.selectedItem && item.id === this.selectedItem.id)) return false;
     return this.packSlotOf(item) >= 0;
   }
   /** The pack cell an item lies in, or -1 when it is worn rather than carried. */
@@ -24530,8 +24601,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       return true;
     }
     if (skill === "Bone Wall" && this.selectedClass === "necromancer") {
-      // The cast raises the barricade itself; without this the hero only waved.
-      this.plantBoneWall();
+      // The cast raises the barricade itself, on the floor that was aimed at.
+      this.plantBoneWall(groundPoint, preferred);
       this.triggerAttackAnimation("necromancerCast");
       return true;
     }
@@ -29967,27 +30038,49 @@ private updateFireWall(wall: AttackProjectile, seconds: number): void {
     }
     return inside;
   }
-  private plantBoneWall(): void {
+  private plantBoneWall(groundPoint?: { x: number; y: number }, preferred?: Enemy): void {
     const rank = this.boneWallLimit();
     const activeWalls = this.activeBoneWalls();
     if (activeWalls.length >= rank) return;
-    const target = this.enemies
-      .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
-      .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
-    const directionX = target
-      ? (target.x - this.playerX) / (Math.hypot(target.x - this.playerX, target.y - this.playerY) || 1)
-      : this.playerFacingX;
-    const directionY = target
-      ? (target.y - this.playerY) / (Math.hypot(target.x - this.playerX, target.y - this.playerY) || 1)
-      : this.playerFacingY;
-    const baseAngle = Math.atan2(directionY, directionX);
-    const wallAngle = baseAngle + activeWalls.length * Math.PI / 4;
-    const normalX = Math.cos(wallAngle);
-    const normalY = Math.sin(wallAngle);
-    const enemyDistance = target ? Math.hypot(target.x - this.playerX, target.y - this.playerY) : 152;
-    const wallDistance = Math.max(30, Math.min(76, enemyDistance * 0.5));
-    const wallX = this.playerX + normalX * wallDistance;
-    const wallY = this.playerY + normalY * wallDistance;
+    // The barricade rises on the spot the player aimed at, the way Fire Wall
+    // stands on its own aim: the clicked floor, or the monster clicked on it.
+    // Only a cast with no aim at all - the skill pressed from the bar, or a
+    // phone tap - falls back to the monster in front of her, and then to the
+    // way she is facing.
+    const clicked = preferred && preferred.hp > 0 && !preferred.summonType ? preferred : undefined;
+    const spot = groundPoint ?? (clicked ? { x: clicked.x, y: clicked.y } : undefined);
+    let wallX: number;
+    let wallY: number;
+    let normalX: number;
+    let normalY: number;
+    if (spot) {
+      // The wall crosses the hero's line to the aim, so it stands between them.
+      const aimX = spot.x - this.playerX;
+      const aimY = spot.y - this.playerY;
+      const aimLength = Math.hypot(aimX, aimY);
+      normalX = aimLength > 0.001 ? aimX / aimLength : this.playerFacingX;
+      normalY = aimLength > 0.001 ? aimY / aimLength : this.playerFacingY;
+      wallX = spot.x;
+      wallY = spot.y;
+    } else {
+      const target = this.enemies
+        .filter((enemy) => enemy.hp > 0 && !enemy.summonType)
+        .sort((a, b) => Math.hypot(a.x - this.playerX, a.y - this.playerY) - Math.hypot(b.x - this.playerX, b.y - this.playerY))[0];
+      const directionX = target
+        ? (target.x - this.playerX) / (Math.hypot(target.x - this.playerX, target.y - this.playerY) || 1)
+        : this.playerFacingX;
+      const directionY = target
+        ? (target.y - this.playerY) / (Math.hypot(target.x - this.playerX, target.y - this.playerY) || 1)
+        : this.playerFacingY;
+      const baseAngle = Math.atan2(directionY, directionX);
+      const wallAngle = baseAngle + activeWalls.length * Math.PI / 4;
+      normalX = Math.cos(wallAngle);
+      normalY = Math.sin(wallAngle);
+      const enemyDistance = target ? Math.hypot(target.x - this.playerX, target.y - this.playerY) : 152;
+      const wallDistance = Math.max(30, Math.min(76, enemyDistance * 0.5));
+      wallX = this.playerX + normalX * wallDistance;
+      wallY = this.playerY + normalY * wallDistance;
+    }
     this.attackProjectiles.push({
       x: wallX, y: wallY, startX: wallX, startY: wallY,
       targetX: wallX, targetY: wallY,
@@ -39907,14 +40000,8 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
     const frame = Math.min(FIRE_ENCHANT_ART.frames - 1, Math.floor(progress * FIRE_ENCHANT_ART.frames));
     const fade = Math.min(1, effect.time / 0.04, Math.max(0, (effect.duration - effect.time) / 0.12));
     if (fade <= 0.01) return;
-    const dpr = this.projectionDpr || 1;
-    const scale = (ENCHANT_CAST_HEIGHT * dpr) / FIRE_ENCHANT_ART.frameHeight;
-    const width = FIRE_ENCHANT_ART.frameWidth * scale;
-    const height = FIRE_ENCHANT_ART.frameHeight * scale;
-    // The overlay's origin is where the caster stands, not the cel's corner: the
-    // flame is authored rising above him, so the box hangs off that point.
-    const left = center.x - FIRE_ENCHANT_ART.originX * scale;
-    const top = center.y - ENCHANT_CAST_ORIGIN_LIFT * dpr - FIRE_ENCHANT_ART.originY * scale;
+    const box = this.enchantCastBox(center);
+    if (!box) return;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = fade;
@@ -39923,9 +40010,27 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
       image,
       frame * FIRE_ENCHANT_ART.frameWidth, 0,
       FIRE_ENCHANT_ART.frameWidth, FIRE_ENCHANT_ART.frameHeight,
-      left, top, width, height,
+      box.left, box.top, box.width, box.height,
     );
     ctx.restore();
+  }
+  /**
+   * The flame's box on the arena: sized against the hero's rendered height and
+   * hung off the cel's own origin, where he stands, so the fire wraps him.
+   */
+  private enchantCastBox(
+    center: { x: number; y: number },
+  ): { left: number; top: number; width: number; height: number } | null {
+    const heroHeight = this.playerScreenHeight();
+    if (heroHeight <= 0) return null;
+    const height = heroHeight * ENCHANT_CAST_HEIGHT;
+    const scale = height / FIRE_ENCHANT_ART.frameHeight;
+    return {
+      left: center.x - FIRE_ENCHANT_ART.originX * scale,
+      top: center.y - heroHeight * ENCHANT_CAST_ORIGIN_LIFT - FIRE_ENCHANT_ART.originY * scale,
+      width: FIRE_ENCHANT_ART.frameWidth * scale,
+      height,
+    };
   }
   private async preloadThunderStormAura(): Promise<void> {
     try {
@@ -44093,6 +44198,8 @@ equipmentSocketHoles: Array<{ left: number; top: number }> = [];
   itemPreviewLeft = false;
   itemPreviewBelow = false;
   itemPreviewAbove = false;
+  /** How much the tooltip is shrunk so all of it fits the window, 1 when it does. */
+  itemPreviewScale = 1;
   private itemPreviewAnchorX = 0;
   private itemPreviewAnchorY = 0;
   private itemPreviewLayoutTimer?: number;
@@ -45110,8 +45217,15 @@ private positionItemPreviewAt(anchorX: number, anchorY: number): void {
     const rect = element?.getBoundingClientRect();
     const maxWidth = Math.max(1, viewportWidth - margin * 2);
     const maxHeight = Math.max(1, viewportHeight - margin * 2);
-    const width = Math.min(rect?.width || 340, maxWidth);
-    const height = Math.min(rect?.height || Math.min(viewportHeight * 0.7, 520), maxHeight);
+    // The tooltip's own layout size, which a transform does not change: a set
+    // list can be taller than a short window, so its whole height is measured
+    // and the window is scaled to fit rather than left running off the screen.
+    const naturalWidth = element?.offsetWidth || rect?.width || 340;
+    const naturalHeight = element?.offsetHeight || rect?.height || Math.min(viewportHeight * 0.7, 520);
+    const scale = Math.min(1, maxWidth / Math.max(1, naturalWidth), maxHeight / Math.max(1, naturalHeight));
+    this.itemPreviewScale = Math.round(scale * 1000) / 1000;
+    const width = naturalWidth * this.itemPreviewScale;
+    const height = naturalHeight * this.itemPreviewScale;
     const x = Math.max(margin, Math.min(anchorX, viewportWidth - margin));
     const y = Math.max(margin, Math.min(anchorY, viewportHeight - margin));
     const roomRight = x + horizontalGap + width <= viewportWidth - margin;
@@ -45246,19 +45360,55 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
     this.selectEquipmentItem(slot, event);
   }
   /**
-   * What a merchant pays for an item. An unidentified find is bought sight
-   * unseen: the merchant pays a tenth of the bare base's worth and nothing for
-   * affixes nobody has read, so identifying it is what makes it worth selling.
+   * What a merchant pays for an item: the game's own sell price, read off the
+   * extracted tables - the base's cost, an armour's rolled defence, a set or
+   * unique's own cost columns, Gheed's sell mult and the act's gold cap - at the
+   * act and difficulty the hero stands in. An unidentified find is priced as the
+   * bare base it sits on, since nothing the scroll would name has been read yet:
+   * identifying it is what lets its rarity and affixes pay.
    */
   getItemSellValue(item: D2InventoryItem): number {
-    const rarityMultiplier = item.rarity === "unique" ? 8 : item.rarity === "set" ? 5 : item.rarity === "rare" ? 4 : item.rarity === "magic" ? 2 : 1;
-    const unidentified = item.identified === false;
-    const stats = item.stats;
-    const statValue = unidentified ? 0 : Math.floor((stats?.damageMin ?? 0) + (stats?.damageMax ?? 0)
-      + (stats?.armor ?? 0) + (stats?.plusDamage ?? 0) * 3
-      + (stats?.plusStrength ?? 0) * 2 + (stats?.plusVitality ?? 0) * 2);
-    const worth = Math.max(1, Math.min(100_000, (5 + statValue) * rarityMultiplier));
-    return unidentified ? Math.max(1, Math.floor(worth / 10)) : worth;
+    return d2SellPrice(
+      this.sellPriceItem(item),
+      { act: this.currentAct, difficulty: this.difficulty, npc: "gheed" },
+      D2_SELL_PRICE_TABLES,
+    );
+  }
+  /** The item in the terms the game's sell price reads it. */
+  private sellPriceItem(item: D2InventoryItem): D2SellPriceItem {
+    const base = this.sellPriceBase(item);
+    if (item.identified === false) return { base, quality: "normal" };
+    const quality: D2SellPriceQuality = item.rarity === "unique" || item.rarity === "set"
+      ? item.rarity
+      : item.rarity === "magic" || item.rarity === "rare" ? item.rarity : "normal";
+    const maxStack = D2_SELL_PRICE_TABLES.bases[base]?.maxStack ?? 0;
+    return {
+      base,
+      quality,
+      // A set or unique is priced by its own SetItems/UniqueItems row, which the
+      // tables key by the item's name.
+      setOrUnique: quality === "set" || quality === "unique" ? item.name.trim().toLowerCase() : undefined,
+      // The defence the sheet shows against the base's own range.
+      displayedArmor: item.stats?.armor,
+      // The affix lines as the sheet spells them: the ones that spell a price
+      // table's name are priced, the rest are read out and paid nothing for.
+      affixes: item.affixes,
+      // Arrows, bolts and other stacks are priced by what is left in them.
+      quantity: item.quantity !== undefined && maxStack > 0 ? { current: item.quantity, max: maxStack } : undefined,
+      // A socketed rune, gem or jewel is worth its own row, not a share of the
+      // host's price.
+      sockets: item.socketed?.map((socketed) => socketed.name),
+    };
+  }
+  /**
+   * The row a base is priced on. A few of the game's base names are its own
+   * spelling of a row the extract names differently, and a Barbarian's class
+   * weapons are the plain base under their own name.
+   */
+  private sellPriceBase(item: D2InventoryItem): string {
+    const name = (item.baseName ?? item.name ?? "").trim().toLowerCase();
+    const plain = name.startsWith("barbarian ") ? name.slice("barbarian ".length) : name;
+    return D2_SELL_PRICE_BASE_ALIASES[plain] ?? plain;
   }
   sellInventoryItem(slotIndex: number): void {
     const inShop = this.menuPanel === "shop";
@@ -46044,53 +46194,54 @@ private campaignGuardPostsFor(entry: D2WorldEntry): { x: number; y: number }[] {
   const assets = this.campaignWorlds.get(entry.slug);
   const mask = assets?.collision;
   const walkable = assets?.layout?.walkable;
-  if (mask && walkable && mask.width > 0 && mask.height > 0) {
-    let seed = 0;
-    for (let index = 0; index < entry.slug.length; index += 1) {
-      seed = Math.imul(seed, 31) + entry.slug.charCodeAt(index);
+  // Geometry is loaded asynchronously; a temporary empty result must not
+  // become the permanent post list for a map.
+  if (!mask || !walkable || mask.width <= 0 || mask.height <= 0) return posts;
+  let seed = 0;
+  for (let index = 0; index < entry.slug.length; index += 1) {
+    seed = Math.imul(seed, 31) + entry.slug.charCodeAt(index);
+  }
+  const random = this.campaignGuardPostRandom(seed);
+  const spacing = CAMPAIGN_GUARD_POST_SPACING + 8;
+  const rowStep = spacing * Math.sqrt(3) / 2;
+  const minX = walkable.x - walkable.halfWidth * 0.95;
+  const maxX = walkable.x + walkable.halfWidth * 0.95;
+  const minY = walkable.y - walkable.halfHeight * 0.95;
+  const maxY = walkable.y + walkable.halfHeight * 0.95;
+  const candidates: { x: number; y: number }[] = [];
+  const startX = minX + random() * spacing;
+  const startY = minY + random() * rowStep;
+  const spawn = assets?.layout?.spawn;
+  const clear = (x: number, y: number): boolean => {
+    for (const [offsetX, offsetY] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const pixelX = Math.round(x + offsetX * 48);
+      const pixelY = Math.round(y + offsetY * 48);
+      if (pixelX < 0 || pixelY < 0 || pixelX >= mask.width || pixelY >= mask.height) return false;
+      if (this.campaignMaskBlocked(mask, pixelY * mask.width + pixelX)) return false;
     }
-    const random = this.campaignGuardPostRandom(seed);
-    const spacing = CAMPAIGN_GUARD_POST_SPACING + 8;
-    const rowStep = spacing * Math.sqrt(3) / 2;
-    const minX = walkable.x - walkable.halfWidth * 0.95;
-    const maxX = walkable.x + walkable.halfWidth * 0.95;
-    const minY = walkable.y - walkable.halfHeight * 0.95;
-    const maxY = walkable.y + walkable.halfHeight * 0.95;
-    const candidates: { x: number; y: number }[] = [];
-    const startX = minX + random() * spacing;
-    const startY = minY + random() * rowStep;
-    const spawn = assets?.layout?.spawn;
-    const clear = (x: number, y: number): boolean => {
-      for (const [offsetX, offsetY] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const pixelX = Math.round(x + offsetX * 48);
-        const pixelY = Math.round(y + offsetY * 48);
-        if (pixelX < 0 || pixelY < 0 || pixelX >= mask.width || pixelY >= mask.height) return false;
-        if (this.campaignMaskBlocked(mask, pixelY * mask.width + pixelX)) return false;
-      }
-      return true;
-    };
-    let row = 0;
-    for (let y = startY; y <= maxY; y += rowStep, row += 1) {
-      const offsetX = row % 2 ? spacing / 2 : 0;
-      for (let x = startX + offsetX; x <= maxX; x += spacing) {
-        if (Math.abs(x - walkable.x) / Math.max(1, walkable.halfWidth)
-          + Math.abs(y - walkable.y) / Math.max(1, walkable.halfHeight) > CAMPAIGN_GUARD_POST_RIM_SHARE) continue;
-        if (x < 2 || y < 2 || x > mask.width - 3 || y > mask.height - 3) continue;
-        if (spawn && Math.hypot(x - spawn.x, y - spawn.y) < CAMPAIGN_GUARD_POST_SPAWN_CLEAR) continue;
-        if (clear(x, y)) candidates.push({ x, y });
-      }
+    return true;
+  };
+  let row = 0;
+  for (let y = startY; y <= maxY; y += rowStep, row += 1) {
+    const offsetX = row % 2 ? spacing / 2 : 0;
+    for (let x = startX + offsetX; x <= maxX; x += spacing) {
+      if (Math.abs(x - walkable.x) / Math.max(1, walkable.halfWidth)
+        + Math.abs(y - walkable.y) / Math.max(1, walkable.halfHeight) > CAMPAIGN_GUARD_POST_RIM_SHARE) continue;
+      if (x < 2 || y < 2 || x > mask.width - 3 || y > mask.height - 3) continue;
+      if (spawn && Math.hypot(x - spawn.x, y - spawn.y) < CAMPAIGN_GUARD_POST_SPAWN_CLEAR) continue;
+      if (clear(x, y)) candidates.push({ x, y });
     }
-    for (let index = candidates.length - 1; index > 0; index -= 1) {
-      const swap = Math.floor(random() * (index + 1));
-      [candidates[index], candidates[swap]] = [candidates[swap], candidates[index]];
+  }
+  for (let index = candidates.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(random() * (index + 1));
+    [candidates[index], candidates[swap]] = [candidates[swap], candidates[index]];
+  }
+  for (const candidate of candidates) {
+    if (posts.length >= CAMPAIGN_GUARD_POST_COUNT) break;
+    if (posts.some((post) => Math.hypot(post.x - candidate.x, post.y - candidate.y) < CAMPAIGN_GUARD_POST_SPACING)) {
+      continue;
     }
-    for (const candidate of candidates) {
-      if (posts.length >= CAMPAIGN_GUARD_POST_COUNT) break;
-      if (posts.some((post) => Math.hypot(post.x - candidate.x, post.y - candidate.y) < CAMPAIGN_GUARD_POST_SPACING)) {
-        continue;
-      }
-      posts.push(candidate);
-    }
+    posts.push(candidate);
   }
   this.campaignGuardPosts.set(entry.slug, posts);
   return posts;

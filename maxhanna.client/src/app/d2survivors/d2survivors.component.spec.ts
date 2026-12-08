@@ -12,6 +12,7 @@ import {
 } from "./d2survivors.component";
 
 import { D2_ITEM_ART, D2_SET_ITEMS, D2_UNIQUE_ITEMS } from "./d2-item-assets.generated";
+import { FIRE_ENCHANT_ART } from "./d2-fire-enchant.generated";
 import { d2BaseRequirements } from "./d2-base-requirements.generated";
 import { D2_WORLDS_BY_AREA } from "./d2-worlds.generated";
 import { D2_WORLD_CHESTS } from "./d2-chests.generated";
@@ -25,7 +26,8 @@ import {
 import { D2_TOWN_WAYPOINTS } from "./d2-town-waypoints.generated";
 import { D2_WAYPOINT_BASES } from "./d2-waypoint-bases.generated";
 import { D2_WAYPOINT_ART } from "./d2-waypoint-art.generated";
-import { getD2BaseItemFootprint } from "./d2-item-footprints";
+import { D2_BASE_ITEM_FOOTPRINTS, getD2BaseItemFootprint } from "./d2-item-footprints";
+import { D2_SELL_PRICE_TABLES } from "./d2-sell-price-tables.generated";
 import { D2_HELMET_VISUALS, getHelmetVisualForItem } from "./d2-helmet-visuals.generated";
 import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
 import { D2_SKULL_SEAT, browSeatLift, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale } from "./d2-helmet-mount";
@@ -69,7 +71,7 @@ import { socketCapacityForBase } from "./d2-socket-caps";
 import { AREA_COMPLETE_VOICE_EVENTS, AREA_VOICE_EVENTS, BOSS_VOICE_EVENTS, HERO_VOICE_LINES, heroVoiceLine } from "./d2-hero-voice";
 import { GHEED_VOICE_LINES, randomGheedVoiceLine } from "./d2-gheed-voice";
 
-const testMonsterEntityLimit = 220;
+const testMonsterEntityLimit = 440;
 const testAreaGarrisonRespawnSeconds = 120;
 
 /** The acts open in their towns, so areas are looked up by name, not index. */
@@ -7426,6 +7428,79 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(next.spawnKey).toBe(`${entry.slug}:1:0`);
   });
 
+  it("retries Den of Evil guard posts after its map geometry loads", () => {
+    const coop = component as any;
+    const entry = D2_WORLDS_BY_AREA["Den of Evil"];
+    coop.campaignWorlds.delete(entry.slug);
+    coop.campaignGuardPosts.delete(entry.slug);
+
+    expect(coop.campaignGuardPostsFor(entry)).toEqual([]);
+    expect(coop.campaignGuardPosts.has(entry.slug)).toBeFalse();
+
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Den of Evil");
+    seedOpenCampaignMap(component, "Den of Evil");
+    component.enemies = [];
+    spyOn(coop, "maintainSeamNeighbourGarrisons");
+
+    coop.resetAreaGarrison();
+
+    expect(component.enemies.some((enemy) => !enemy.summonType && enemy.hp > 0)).toBeTrue();
+  });
+
+  it("posts Corpsefire in the Den of Evil as its super unique, away from the cave mouth", () => {
+    const coop = component as any;
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Den of Evil");
+    seedOpenCampaignMap(component, "Den of Evil");
+    coop.arenaW = 8000;
+    coop.arenaH = 8000;
+    component.playerX = 4000;
+    component.playerY = 4000;
+    component.enemies = [];
+    component.actTime = 25;
+    const entry = D2_WORLDS_BY_AREA["Den of Evil"];
+
+    component.spawnEnemies(0);
+
+    const found = component.enemies.find((enemy) => enemy.customName === "Corpsefire");
+    expect(found).withContext("Corpsefire is the Den of Evil's super unique").toBeDefined();
+    const corpsefire = found!;
+    expect(corpsefire.miniBoss).toBeTrue();
+    expect(corpsefire.species).toBe("skeleton");
+    expect(coop.areaSuperUniquesSpawned.has("Den of Evil")).toBeTrue();
+    expect(component.floatingTexts.some((notice) => notice.text === "CORPSEFIRE STIRS IN THE DEN OF EVIL")).toBeTrue();
+
+    // Spectral hit: the physical blow carries an element with it, and he is the
+    // only monster posted there born with it.
+    expect(corpsefire.spectralHit).toBeTrue();
+    expect(component.enemies.filter((enemy) => enemy.spectralHit)).toEqual([corpsefire]);
+
+    // Three of his own kind walk in with him, ringing his stand.
+    const minions = component.enemies.filter((enemy) => !enemy.miniBoss
+      && enemy.species === "skeleton"
+      && Math.hypot(enemy.x - corpsefire.x, enemy.y - corpsefire.y) <= corpsefire.r + enemy.r + 15);
+    expect(minions).withContext("his pack is three skeletons").toHaveSize(3);
+
+    // The stand farthest from the cave mouth, not the room by the door.
+    const farthest = coop.farthestGuardPostFrom(entry) as { x: number; y: number };
+    expect(corpsefire.x).toBeCloseTo(farthest.x, 5);
+    expect(corpsefire.y).toBeCloseTo(farthest.y, 5);
+    const mouth = coop.campaignImagePointToWorldFor(entry, 120, 120);
+    const mouthArena = coop.worldToArenaPoint(mouth.x, mouth.y);
+    const standDistances: number[] = coop.campaignGuardPostsFor(entry).map((post: { x: number; y: number }) => {
+      const world = coop.campaignImagePointToWorldFor(entry, post.x, post.y);
+      const arena = coop.worldToArenaPoint(world.x, world.y);
+      return Math.hypot(arena.x - mouthArena.x, arena.y - mouthArena.y);
+    });
+    const bossDistance = Math.hypot(corpsefire.x - mouthArena.x, corpsefire.y - mouthArena.y);
+    expect(bossDistance).toBeCloseTo(Math.max(...standDistances), 3);
+    expect(bossDistance).toBeGreaterThan(Math.min(...standDistances) * 2);
+  });
+
   it("keeps a waypoint-loaded area garrison bounded to its normal population", () => {
     component.currentAct = 1;
     component.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
@@ -7439,6 +7514,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.resetAreaGarrison();
 
     expect(component.enemies.length).toBe(population);
+    expect(population).toBeGreaterThanOrEqual(68);
     expect(component.enemies.length).toBeLessThan(testMonsterEntityLimit);
     const posts = new Set<string>();
     for (const enemy of component.enemies) {
@@ -13210,6 +13286,151 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Jail Level 1"), null);
   });
 
+  it("stands the Jail's own stair up into the Inner Cloister", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Jail Level 3");
+    expect(component.currentArea.name).toBe("Jail Level 3");
+
+    // The jail's own map at its own size, with nothing blocked: a posted pixel
+    // reads back as the pixel it was posted on.
+    const width = 7840;
+    const height = 4176;
+    coop.campaignWorlds.set("a1-jail-level-3", {
+      ground: new Image(),
+      collision: { width, height, blocked: new Uint8Array(width * height) },
+      layout: {
+        atlasWidth: 1024, atlasHeight: 256, backdropWidth: width, backdropHeight: height,
+        walkable: { x: 3880, y: 2216, halfWidth: 3880, halfHeight: 1960 },
+        spawn: { x: 3680, y: 1856 },
+        instances: [],
+        ways: [],
+      },
+    });
+    coop.campaignDoorPoints.delete("a1-jail-level-3");
+    coop.campaignDoorShares.delete("a1-jail-level-3");
+    coop.campaignReachableFloors.delete("a1-jail-level-3");
+
+    const doors = coop.campaignDoorHits() as
+      { x: number; y: number; area: string; label: string; native?: boolean }[];
+    const stair = doors.find((door) => door.area === "Inner Cloister");
+    expect(stair).withContext("no stair up to the Inner Cloister").toBeDefined();
+    const pixel = coop.campaignWorldPointToImage(stair!.x, stair!.y);
+    // The foot of the flight the jail's art paints, beside the room the hero
+    // arrives in at (3680, 1856).
+    expect(Math.round(pixel.x)).toBe(3960);
+    expect(Math.round(pixel.y)).toBe(1730);
+    expect(stair!.label).toContain("Stairs up to the Inner Cloister");
+    // It is the map's own stair: drawn, marked and walked into as one, and on
+    // floor the hero reaches from where he arrives.
+    expect(stair!.native).toBeTrue();
+    expect(coop.campaignDoorPlaceClear(stair!.x, stair!.y)).toBeTrue();
+    expect(coop.campaignReachableAt(stair!.x, stair!.y)).toBeTrue();
+
+    component.runActive = true;
+    const transition = spyOn(coop, "transitionCampaignArea");
+    coop.enterCampaignDoor(stair);
+    expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Inner Cloister"), null);
+  });
+
+  it("posts the leg back to Jail Level 2 on its own floor, off the stair up", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Jail Level 3");
+    expect(component.currentArea.name).toBe("Jail Level 3");
+
+    const width = 7840;
+    const height = 4176;
+    coop.campaignWorlds.set("a1-jail-level-3", {
+      ground: new Image(),
+      collision: { width, height, blocked: new Uint8Array(width * height) },
+      layout: {
+        atlasWidth: 1024, atlasHeight: 256, backdropWidth: width, backdropHeight: height,
+        walkable: { x: 3880, y: 2216, halfWidth: 3880, halfHeight: 1960 },
+        spawn: { x: 3680, y: 1856 },
+        instances: [],
+        // The level's own extract names two ways; the second is off the built map.
+        ways: [],
+      },
+    });
+    coop.campaignDoorPoints.delete("a1-jail-level-3");
+    coop.campaignDoorShares.delete("a1-jail-level-3");
+    coop.campaignReachableFloors.delete("a1-jail-level-3");
+
+    const doors = coop.campaignDoorHits() as
+      { x: number; y: number; area: string; label: string; native?: boolean }[];
+    const down = doors.find((door) => door.area === "Jail Level 2");
+    expect(down).withContext("no way down to Jail Level 2").toBeDefined();
+    const downPixel = coop.campaignWorldPointToImage(down!.x, down!.y);
+    // Posted on the room's floor, not on the extracted way that lies in the black.
+    expect(Math.round(downPixel.x)).toBe(3550);
+    expect(Math.round(downPixel.y)).toBe(1920);
+    // The book's own word for the leg: from the third level the way back to the
+    // second climbs, as the stair up to the Inner Cloister does.
+    expect(down!.label).toContain("Stairs up to Jail Level 2");
+    expect(coop.campaignDoorPlaceClear(down!.x, down!.y)).toBeTrue();
+    expect(coop.campaignReachableAt(down!.x, down!.y)).toBeTrue();
+
+    // The two legs stand on two doors of their own: the stair up keeps the map's
+    // own flight, and the way down is a long stride off it, not the same marker.
+    const up = doors.find((door) => door.area === "Inner Cloister");
+    expect(up).withContext("no stair up to the Inner Cloister").toBeDefined();
+    expect(up!.native).toBeTrue();
+    const upPixel = coop.campaignWorldPointToImage(up!.x, up!.y);
+    expect(Math.hypot(upPixel.x - downPixel.x, upPixel.y - downPixel.y))
+      .withContext("both legs stand on the arrival stair").toBeGreaterThan(400);
+
+    component.runActive = true;
+    const transition = spyOn(coop, "transitionCampaignArea");
+    coop.enterCampaignDoor(down);
+    expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Jail Level 2"), null);
+  });
+
+  it("stands the Inner Cloister's stair back down into the Jail, beside the Catacombs'", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Inner Cloister");
+    expect(component.currentArea.name).toBe("Inner Cloister");
+
+    const width = 3200;
+    const height = 1856;
+    coop.campaignWorlds.set("a1-inner-cloister", {
+      ground: new Image(),
+      collision: { width, height, blocked: new Uint8Array(width * height) },
+      layout: {
+        atlasWidth: 1024, atlasHeight: 256, backdropWidth: width, backdropHeight: height,
+        walkable: { x: 1560, y: 1096, halfWidth: 1560, halfHeight: 800 },
+        spawn: { x: 1280, y: 896 },
+        instances: [],
+        ways: [],
+      },
+    });
+    coop.campaignDoorPoints.delete("a1-inner-cloister");
+    coop.campaignDoorShares.delete("a1-inner-cloister");
+    coop.campaignReachableFloors.delete("a1-inner-cloister");
+
+    const doors = coop.campaignDoorHits() as { x: number; y: number; area: string; label: string }[];
+    const jail = doors.find((door) => door.area === "Jail Level 3");
+    expect(jail).withContext("no stair back down into the Jail").toBeDefined();
+    const pixel = coop.campaignWorldPointToImage(jail!.x, jail!.y);
+    expect(Math.round(pixel.x)).toBe(2700);
+    expect(Math.round(pixel.y)).toBe(1150);
+    expect(jail!.label).toContain("Stairs down to Jail Level 3");
+    expect(coop.campaignDoorPlaceClear(jail!.x, jail!.y)).toBeTrue();
+    expect(coop.campaignReachableAt(jail!.x, jail!.y)).toBeTrue();
+
+    // The Catacombs' stair keeps its own place in the walk: the two ways down
+    // are two stairs, not one marker.
+    const catacombs = doors.find((door) => door.area === "Catacombs Level 1");
+    expect(catacombs).withContext("the Catacombs' stair went missing").toBeDefined();
+    expect(Math.hypot(catacombs!.x - jail!.x, catacombs!.y - jail!.y)).toBeGreaterThan(40);
+
+    component.runActive = true;
+    const transition = spyOn(coop, "transitionCampaignArea");
+    coop.enterCampaignDoor(jail);
+    expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Jail Level 3"), null);
+  });
+
   it("stands each way out at its own place on the rim, never on the way on", () => {
     const coop = component as any;
     expect(coop.campaignDoorSpread(3)).toEqual([0.5, -0.5, 1.5]);
@@ -13313,6 +13534,53 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(campaignInteractLinks("Palace Cellar").map((link) => link.to)).toContain("Arcane Sanctuary");
     });
 
+    it("posts the portal clear of the cellar's wall, where the hero walks to it", () => {
+      const coop = component as any;
+      component.currentAct = 2;
+      component.currentAreaIndex = areaIndexFor(component, "Palace Cellar");
+      expect(component.currentArea.name).toBe("Palace Cellar");
+
+      const width = 5440;
+      const height = 2976;
+      // The cellar's western boundary, the way the map paints its rim: rock from
+      // the edge in to x 700. A door posted on that rim is a door in the wall.
+      const wall = 700;
+      const blocked = new Uint8Array(width * height);
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < wall; x += 1) blocked[y * width + x] = 1;
+      }
+      coop.campaignWorlds.set("a2-palace-cellar", {
+        ground: new Image(),
+        collision: { width, height, blocked },
+        layout: {
+          atlasWidth: 1024, atlasHeight: 256, backdropWidth: width, backdropHeight: height,
+          walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+          spawn: { x: 2400, y: 1736 },
+          instances: [],
+        },
+      });
+      coop.campaignDoorPoints.delete("a2-palace-cellar");
+      coop.campaignDoorShares.delete("a2-palace-cellar");
+      coop.campaignReachableFloors.delete("a2-palace-cellar");
+
+      const doors = coop.campaignDoorHits() as
+        { x: number; y: number; area: string; label: string; portal?: boolean }[];
+      const portal = doors.find((door) => door.area === "Arcane Sanctuary");
+      expect(portal).withContext("no portal to the Arcane Sanctuary").toBeDefined();
+      const pixel = coop.campaignWorldPointToImage(portal!.x, portal!.y);
+      expect(Math.round(pixel.x)).toBe(1000);
+      expect(Math.round(pixel.y)).toBe(1700);
+      expect(portal!.portal).toBeTrue();
+      // Open floor, a walk from where the hero arrives in the cellar.
+      expect(coop.campaignDoorPlaceClear(portal!.x, portal!.y)).toBeTrue();
+      expect(coop.campaignReachableAt(portal!.x, portal!.y)).toBeTrue();
+      // The post this replaced stood in the rock, which is why it never read as
+      // a doorway the hero could walk up to.
+      const oldPost = coop.campaignImagePointToWorldFor(coop.currentWorldEntry(), 616, 1744);
+      expect(coop.campaignDoorPlaceClear(oldPost.x, oldPost.y))
+        .withContext("the old post was not in the wall").toBeFalse();
+    });
+
     it("posts him at the portal he guards instead of a guard post", () => {
       walkIntoPalaceCellar();
       const coop = component as any;
@@ -13412,20 +13680,23 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.updateEnemies(16);
     };
 
-    it("stands its two red portals side by side on the platform", () => {
+    it("sets the tome and its two red portals apart on the platform", () => {
       const coop = component as any;
       component.currentAct = 2;
       component.currentAreaIndex = areaIndexFor(component, "Arcane Sanctuary");
       expect(component.currentArea.name).toBe("Arcane Sanctuary");
 
-      const size = 320;
+      // The sanctuary's own map size, with nothing blocked: the room's floor is
+      // the map's, so a posted pixel reads back as the pixel it was posted on.
+      const width = 6240;
+      const height = 3376;
       coop.campaignWorlds.set("a2-arcane-sanctuary", {
         ground: new Image(),
-        collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+        collision: { width, height, blocked: new Uint8Array(width * height) },
         layout: {
-          atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
-          walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
-          spawn: { x: 160, y: 160 },
+          atlasWidth: 1024, atlasHeight: 256, backdropWidth: width, backdropHeight: height,
+          walkable: { x: 3080, y: 1816, halfWidth: 3080, halfHeight: 1560 },
+          spawn: { x: 3360, y: 1216 },
           instances: [],
         },
       });
@@ -13434,15 +13705,37 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       coop.campaignReachableFloors.delete("a2-arcane-sanctuary");
 
       const doors = coop.campaignDoorHitsWithoutTome() as { x: number; y: number; area: string }[];
-      const cellar = doors.find((door) => door.area === "Palace Cellar");
       const canyon = doors.find((door) => door.area === "Canyon of the Magi");
-      expect(cellar).withContext("no way back to the Palace Cellar").toBeDefined();
+      const cellar = doors.find((door) => door.area === "Palace Cellar");
       expect(canyon).withContext("no portal to the Canyon").toBeDefined();
-      // The cellar's portal keeps the Canyon's company, a doorway away, instead
-      // of standing at the other end of the rim the way a spread pair would.
-      expect(Math.hypot(cellar!.x - canyon!.x, cellar!.y - canyon!.y)).toBeCloseTo(76, 1);
-      expect(coop.campaignDoorPlaceClear(cellar!.x, cellar!.y)).toBeTrue();
-      expect(coop.campaignReachableAt(cellar!.x, cellar!.y)).toBeTrue();
+      expect(cellar).withContext("no way back to the Palace Cellar").toBeDefined();
+
+      const pixel = (point: { x: number; y: number }): { x: number; y: number } =>
+        coop.campaignWorldPointToImage(point.x, point.y);
+      const canyonPixel = pixel(canyon!);
+      const cellarPixel = pixel(cellar!);
+      // The two red portals are posted on the platform, a doorway apart, instead
+      // of being spread with the rim doors or heaped onto the ledge it found.
+      expect(Math.round(canyonPixel.x)).toBe(3560);
+      expect(Math.round(canyonPixel.y)).toBe(1120);
+      expect(Math.round(cellarPixel.x)).toBe(3730);
+      expect(Math.hypot(cellarPixel.x - canyonPixel.x, cellarPixel.y - canyonPixel.y))
+        .withContext("the portals stand on one dot").toBeGreaterThan(140);
+
+      // The tome stand is west of them in the same room, not over either portal.
+      const tome = coop.campaignTomePoint() as { x: number; y: number };
+      const tomePixel = pixel(coop.arenaToWorldPoint(tome.x, tome.y));
+      expect(Math.round(tomePixel.x)).toBe(3260);
+      expect(Math.round(tomePixel.y)).toBe(1060);
+      expect(Math.hypot(tomePixel.x - canyonPixel.x, tomePixel.y - canyonPixel.y))
+        .withContext("the tome stands on the portal").toBeGreaterThan(140);
+      // Every one of them is floor the hero walks to from where he arrives.
+      for (const door of [canyon!, cellar!]) {
+        expect(coop.campaignDoorPlaceClear(door.x, door.y)).toBeTrue();
+        expect(coop.campaignReachableAt(door.x, door.y)).toBeTrue();
+      }
+      expect(coop.campaignReachableAt(coop.arenaToWorldPoint(tome.x, tome.y).x,
+        coop.arenaToWorldPoint(tome.x, tome.y).y)).toBeTrue();
     });
 
     it("holds the platform as the area's own mage", () => {
@@ -15938,6 +16231,42 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (const tile of painted) expect(tile[1] % 100).toBe(0);
   });
 
+  it("stands Bone Wall where the cursor points, not by the nearest monster", () => {
+    component.selectedClass = "necromancer";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.ownedSkills = ["Bone Wall"];
+    component.skillLevels = { "Bone Wall": 1 };
+    const near = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250,
+      hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 2,
+    } as any;
+    component.enemies = [near];
+    component.attackProjectiles = [];
+    (component as any).rebuildEnemyGrid();
+
+    // Aimed at empty floor well past the monster: the wall belongs on the aim.
+    expect(component.activateOwnedSkill("Bone Wall", undefined, { x: 250, y: 470 })).toBeTrue();
+    const walls = (component as any).activeBoneWalls();
+    expect(walls).toHaveSize(1);
+    expect(walls[0].x).toBeCloseTo(250, 5);
+    expect(walls[0].y).toBeCloseTo(470, 5);
+    // It stands across the line from the hero to the aim, not beside it.
+    expect(walls[0].wallNormalX).toBeCloseTo(0, 5);
+    expect(walls[0].wallNormalY).toBeCloseTo(1, 5);
+
+    // A monster clicked without a floor point gets the wall on itself.
+    component.attackProjectiles = [];
+    (component as any).boneWallQueryStep = -1;
+    expect(component.activateOwnedSkill("Bone Wall", near)).toBeTrue();
+    const clickedWall = (component as any).activeBoneWalls();
+    expect(clickedWall).toHaveSize(1);
+    expect(clickedWall[0].x).toBeCloseTo(near.x, 5);
+    expect(clickedWall[0].y).toBeCloseTo(near.y, 5);
+  });
+
   it("stops the hero from walking through a Bone Wall", () => {
     component.playerX = 250;
     component.playerY = 250;
@@ -16882,6 +17211,41 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The sigil belongs to the exposed window, so it goes when the rage ends.
     (component as any).berserkRemaining = 0;
     expect((component as any).berserkStateIconPlacement()).toBeNull();
+  });
+
+  it("wraps Enchant's cast flame on the hero's own rendered height", () => {
+    component.runActive = true;
+    const canvas = {
+      width: 900, height: 900,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 900 }),
+    } as any;
+    (component as any).arenaRef = { nativeElement: canvas };
+    (component as any).projectionWidth = 900;
+    (component as any).projectionCenterX = 450;
+    (component as any).projectionCenterY = 450;
+    (component as any).projectionDpr = 1;
+    const center = { x: 450, y: 500 };
+    const heroHeight = (component as any).playerScreenHeight();
+    const box = (component as any).enchantCastBox(center) as { left: number; top: number; width: number; height: number };
+    const scale = box.height / FIRE_ENCHANT_ART.frameHeight;
+    const originY = box.top + FIRE_ENCHANT_ART.originY * scale;
+    const originX = box.left + FIRE_ENCHANT_ART.originX * scale;
+
+    // The cel hangs off the hero's feet, barely lifted, not 34px above them.
+    expect(originX).toBeCloseTo(center.x, 5);
+    expect(originY).toBeCloseTo(center.y - heroHeight * 0.08, 5);
+    // Its flame tops out just over his head instead of twice his height.
+    const flameTop = center.y - box.top;
+    expect(flameTop / heroHeight).toBeGreaterThan(0.9);
+    expect(flameTop / heroHeight).toBeLessThan(1.1);
+    // And it is about as wide as he is tall at the widest frame, not twice.
+    expect(box.width / heroHeight).toBeGreaterThan(0.9);
+    expect(box.width / heroHeight).toBeLessThan(1.15);
+
+    // A shorter window draws a smaller hero and so a smaller flame.
+    (component as any).projectionCenterY = 300;
+    const shorter = (component as any).enchantCastBox(center) as { height: number };
+    expect(shorter.height).toBeCloseTo(box.height * (300 / 450), 5);
   });
 
   it("raises Defense with Concentrate and lets Berserk throw it away", () => {
@@ -20045,6 +20409,33 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.itemPreviewY).toBeGreaterThanOrEqual(12);
   });
 
+  it("shrinks a full set tooltip to fit a short window, with nothing scrolled or cut off", () => {
+    spyOnProperty(window, "innerWidth").and.returnValue(1200);
+    spyOnProperty(window, "innerHeight").and.returnValue(700);
+    // A whole set list is taller than the window: 940px of tooltip in 700px.
+    const setTooltip = { offsetWidth: 340, offsetHeight: 940, getBoundingClientRect: () => ({ width: 340, height: 940 }) };
+    (component as any).inventoryItemWindow = { nativeElement: setTooltip };
+
+    (component as any).moveItemPreviewTo(600, 350);
+
+    // There is no scrollbar to reach the rest: the window is scaled down whole.
+    const scale = component.itemPreviewScale;
+    expect(scale).toBeLessThan(1);
+    expect(scale).toBeCloseTo((700 - 24) / 940, 3);
+    // The scaled window, last set line included, sits inside the margins.
+    expect(component.itemPreviewX).toBeGreaterThanOrEqual(12);
+    expect(component.itemPreviewY).toBeGreaterThanOrEqual(12);
+    expect(component.itemPreviewX + 340 * scale).toBeLessThanOrEqual(1200 - 12 + 0.5);
+    expect(component.itemPreviewY + 940 * scale).toBeLessThanOrEqual(700 - 12 + 0.5);
+
+    // A tooltip that already fits is left at its own size.
+    (component as any).inventoryItemWindow = {
+      nativeElement: { offsetWidth: 340, offsetHeight: 400, getBoundingClientRect: () => ({ width: 340, height: 400 }) },
+    };
+    (component as any).moveItemPreviewTo(600, 350);
+    expect(component.itemPreviewScale).toBe(1);
+  });
+
   it("offers a phone a sell button on the pack items its tooltip shows", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -20085,26 +20476,70 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).hoveredItem = component.inventory[1];
     component.selectedItem = component.inventory[1];
     expect((component as any).showsMobileSellButton).toBeFalse();
+
+    // A grid rebuild hands out a fresh object for the same item: the pick is
+    // read by id, so the hover still counts as the picked-up one.
+    const rebuilt = { ...(component.inventory[1] as any) };
+    component.inventory[1] = rebuilt as any;
+    (component as any).hoveredItem = rebuilt;
+    expect(rebuilt).not.toBe(component.selectedItem);
+    expect((component as any).showsMobileSellButton).withContext("a rebuilt grid shows one sell button").toBeFalse();
+    // And another item in the pack still gets its own.
+    component.inventory[2] = { ...packItem, id: "phone-other" };
+    (component as any).hoveredItem = component.inventory[2];
+    expect((component as any).showsMobileSellButton).toBeTrue();
   });
 
-  it("pays a tenth, and none of the unread affixes, for an unidentified find", () => {
+  it("pays\ the\ game\'s\ own\ price\ for\ a\ plain\ base\,\ not\ a\ formula\ of\ its\ stats", () => {
+    component.currentAct = 1;
+    component.difficulty = "normal";
+    const sell = (item: Record<string, unknown>): number => component.getItemSellValue(item as any);
+    // A Short Sword costs 72 in Weapons.txt and Gheed pays 1088/1024 of a base's
+    // worth, so a plain blade fetches 76 gold however its damage rolled.
+    expect(sell({ id: "plain-sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal", slot: "weapon" })).toBe(76);
+    expect(sell({ id: "heavy-sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal", slot: "weapon", stats: { damageMin: 40, damageMax: 60 } })).toBe(76);
+    // A hand axe's own 170 is 180 at her counter.
+    expect(sell({ id: "plain-axe", name: "Hand Axe", baseName: "Hand Axe", rarity: "normal", slot: "weapon" })).toBe(180);
+    // Armour is priced by the defence it rolled against the base's range: a Cap
+    // costs 64 and tops out at 5, so 20 defence is a 256-gold cap.
+    expect(sell({ id: "cap", name: "Cap", baseName: "Cap", rarity: "normal", slot: "armor", stats: { armor: 20 } })).toBe(272);
+    // A stack is worth its share of the stack: 20 of the 500 arrows a 256-cost
+    // base holds.
+    expect(sell({ id: "arrows", name: "Arrows", baseName: "Arrows", rarity: "normal", slot: "weapon", quantity: 20 })).toBe(10);
+  });
+
+  it("holds\ a\ sale\ to\ the\ act\'s\ gold\ cap\ and\ lifts\ it\ as\ the\ hero\ goes\ on", () => {
+    const pike = { id: "pike", name: "War Pike", baseName: "War Pike", rarity: "normal", slot: "weapon" } as any;
+    component.difficulty = "normal";
+    component.currentAct = 1;
+    // A 16070 base is 17074 at Gheed's counter, and act one caps a sale at 5000.
+    expect(component.getItemSellValue(pike)).toBe(5_000);
+    component.currentAct = 2;
+    expect(component.getItemSellValue(pike)).toBe(10_000);
+    component.difficulty = "nightmare";
+    expect(component.getItemSellValue(pike)).toBe(17_074);
+  });
+
+  it("pays\ the\ bare\ base\ for\ a\ find\ nobody\ has\ read\,\ and\ its\ own\ price\ once\ it\ is\ read", () => {
+    component.currentAct = 1;
+    component.difficulty = "normal";
+    // The Gnasher, a unique Hand Axe: UniqueItems gives 5/1024 of the base plus
+    // 5000, which the act's cap holds to 5000.
     const unique = {
-      id: "unid-unique", name: "Grim Wand of the Magus", baseName: "Grim Wand",
+      id: "unid-unique", name: "The Gnasher", baseName: "Hand Axe",
       rarity: "unique", slot: "weapon",
       stats: { damageMin: 10, damageMax: 20, plusStrength: 30, plusVitality: 30 },
     } as any;
-    const identified = component.getItemSellValue({ ...unique, identified: true });
-    const unidentified = component.getItemSellValue({ ...unique, identified: false });
 
-    // The hidden roll buys nothing: the sight-unseen price is the bare base's tenth.
-    expect(identified).toBe((5 + 10 + 20 + 60 + 60) * 8);
-    expect(unidentified).toBe(Math.floor((5 * 8) / 10));
-    expect(unidentified * 100).toBeLessThan(identified);
+    expect(component.getItemSellValue({ ...unique, identified: true })).toBe(5_000);
+    // Read out untouched, the merchant is buying the bare axe: no rarity column.
+    expect(component.getItemSellValue({ ...unique, identified: false })).toBe(180);
+  });
 
-    // The same find once read is worth its affixes, whatever its rarity.
-    const magic = { id: "unid-magic", name: "Cap of Strength", baseName: "Cap", rarity: "magic", slot: "armor", stats: { armor: 40, plusStrength: 20 } } as any;
-    expect(component.getItemSellValue({ ...magic, identified: false })).toBe(1);
-    expect(component.getItemSellValue({ ...magic, identified: true })).toBe((5 + 40 + 40) * 2);
+  it("prices\ every\ base\ the\ game\ can\ hold\ on\ a\ row\ the\ tables\ name", () => {
+    const unpriced = Object.keys(D2_BASE_ITEM_FOOTPRINTS).filter((base) =>
+      !D2_SELL_PRICE_TABLES.bases[(component as any).sellPriceBase({ baseName: base, name: base })]);
+    expect(unpriced).toEqual([]);
   });
 
   it("refuses to sell a piece of gear the hero has equipped", () => {
@@ -26809,6 +27244,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   });
 
   it("keeps a tall item tooltip inside the viewport and on the pointer's other side", () => {
+    spyOnProperty(window, "innerWidth").and.returnValue(1200);
+    spyOnProperty(window, "innerHeight").and.returnValue(900);
     const preview = document.createElement("div");
     spyOn(preview, "getBoundingClientRect").and.returnValue({ width: 340, height: 520 } as DOMRect);
     (component as any).inventoryItemWindow = { nativeElement: preview };
@@ -27557,6 +27994,41 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.equipSelectedItem(0);
     expect(component.equipment.weapon).toBeNull();
     expect(component.inventoryStatus).toContain("requires level 5");
+  });
+
+  it("rolls Opalvein's last modifier per drop instead of printing the choice", () => {
+    const opalvein = D2_UNIQUE_ITEMS.find((item) => item.name === "Opalvein")!;
+    // The catalogue carries the picks as data, and no line reads as an either/or.
+    expect(opalvein.variants?.length).toBe(6);
+    expect(opalvein.affixes.some((line) => line.includes(" or "))).toBeFalse();
+    expect(opalvein.variants!.map((variant) => variant.affix)).toEqual([
+      "+{value}% to Magic Skill Damage",
+      "+{value}% to Fire Skill Damage",
+      "+{value}% to Cold Skill Damage",
+      "+{value}% to Lightning Skill Damage",
+      "+{value}% to Poison Skill Damage",
+      "+{value}% Enhanced Damage",
+    ]);
+
+    // Every variant is reachable, prints only itself, and rolls inside its range.
+    const random = spyOn(Math, "random");
+    for (let index = 0; index < 6; index += 1) {
+      for (const roll of [0, 0.999]) {
+        random.and.returnValues((index + 0.5) / 6, roll);
+        const item = (component as any).createNamedItem(opalvein, "unique");
+        const expected = opalvein.variants![index];
+        const value = roll === 0 ? expected.min : expected.max;
+        const line = expected.affix.split("{value}").join(String(value));
+        expect(item.affixes).withContext(line).toContain(line);
+        expect(item.affixes.filter((entry: string) => entry.includes("Skill Damage") || entry.includes("Enhanced Damage")))
+          .withContext(line).toEqual([line]);
+        // Enhanced damage is a real stat; the skill damages are lines, as elsewhere.
+        expect(item.stats?.enhancedDamagePercent ?? 0).toBe(expected.stat ? value : 0);
+        // The fixed lines still ride along untouched.
+        expect(item.stats?.fasterCastPercent).toBe(10);
+        expect(item.affixes).toContain("+3 to Life after Each Kill");
+      }
+    }
   });
 
   it("does not offer named drops above the hero's level", () => {
@@ -32514,7 +32986,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "warlock";
     // Both bolts are projectile casts, so their art is what the game draws.
     expect(numbers.missileOverlayId("Eldritch Blast")).toBe("d2-unholybolt");
-    expect(numbers.missileOverlayId("Miasma Bolt")).toBe("d2-skullpoison");
+    // Miasma Bolt keeps its own art: the strip baked from its particle textures.
+    expect(numbers.missileOverlayId("Miasma Bolt")).toBe("d2-miasmabolt");
+    expect((component as any).missileFrameCount("d2-miasmabolt")).toBe(12);
 
     // The bound demon climbs out of the original binding channel.
     component.skillLevels = { "Summon Goatman": 1, "Demonic Mastery": 1 };

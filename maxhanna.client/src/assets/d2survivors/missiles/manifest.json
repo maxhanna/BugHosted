@@ -3071,6 +3071,21 @@
     "source": "d2r extract missile dcc",
     "width": 112
   },
+  "d2-miasmabolt": {
+    "encodedFrames": 12,
+    "frameDirectory": "d2-miasmabolt",
+    "frameDurationMs": 60,
+    "frames": 12,
+    "height": 88,
+    "source": "d2r extract hd particle textures",
+    "textureSet": [
+      "mask/T_FX_Generic_Smoke_Mask_01.texture",
+      "noise/T_FX_smokey_01_noglitter.texture",
+      "noise/T_FX_noise_goopy_mono.texture",
+      "gradient/T_FX_gradientMap_ChaosMissile_01.texture"
+    ],
+    "width": 88
+  },
   "d2-mindblast": {
     "dccName": "mindblast",
     "encodedFrames": 16,

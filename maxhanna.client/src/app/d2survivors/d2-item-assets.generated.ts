@@ -51,6 +51,15 @@ export interface D2GeneratedItemStats {
   requiresDexterity?: number;
 }
 
+export interface D2GeneratedItemVariant {
+  /** The modifier's line, with `{value}` where the rolled number goes. */
+  affix: string;
+  min: number;
+  max: number;
+  /** The stat that takes the rolled number, when the modifier grants one. */
+  stat?: keyof D2GeneratedItemStats;
+}
+
 export interface D2GeneratedItem {
   name: string;
   baseName: string;
@@ -65,6 +74,8 @@ export interface D2GeneratedItem {
   requiredLevel: number;
   stats: D2GeneratedItemStats;
   affixes: string[];
+  /** Interchangeable last modifiers the drop rolls one of, instead of listing them all. */
+  variants?: D2GeneratedItemVariant[];
   setName?: string;
   partialStats?: D2GeneratedItemStats;
   partialAffixes?: string[];
@@ -2467,7 +2478,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "fasterCastPercent": 25,
     "armorPercent": 200,
     "lightRadius": 10,
-    "fireResistPercent": 30
+    "fireResistPercent": 30,
+    "manaAfterEachKill": 10
   },
   "affixes": [
     "+2 to Warlock Chaos Skills",
@@ -3279,7 +3291,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 15,
     "movementSpeedPercent": 30,
     "elementalDamageMin": 3,
-    "elementalDamageMax": 6
+    "elementalDamageMax": 6,
+    "manaAfterEachKill": 1
   },
   "affixes": [
     "+50 Defense vs. Missile",
@@ -3431,7 +3444,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 122,
     "enhancedDamagePercent": 260,
     "lifeStealPercent": 15,
-    "openWoundsPercent": 50
+    "openWoundsPercent": 50,
+    "lifeAfterEachKill": 13
   },
   "affixes": [
     "+260% Enhanced Damage",
@@ -4625,7 +4639,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresDexterity": 59,
     "enhancedDamagePercent": 280,
     "deadlyStrikePercent": 66,
-    "attackSpeedPercent": 40
+    "attackSpeedPercent": 40,
+    "lifeAfterEachKill": 9
   },
   "affixes": [
     "+280% Enhanced Damage",
@@ -4676,7 +4691,9 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
   "stats": {
     "damageMin": 22,
     "damageMax": 28,
-    "requiresStrength": 25
+    "requiresStrength": 25,
+    "lifeAfterEachKill": 12,
+    "manaAfterEachKill": 12
   },
   "affixes": [
     "+2 to All Skills",
@@ -4732,7 +4749,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 11,
     "requiresStrength": 32,
     "plusDamageMin": 8,
-    "enhancedDamagePercent": 70
+    "enhancedDamagePercent": 70,
+    "manaAfterEachKill": 4
   },
   "affixes": [
     "1% Chance to Cast Dim Vision when Struck",
@@ -5056,7 +5074,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armorPercent": 120,
     "lifeStealPercent": 10,
     "openWoundsPercent": 25,
-    "plusStrength": 15
+    "plusStrength": 15,
+    "lifeAfterEachKill": 10
   },
   "affixes": [
     "+120% Enhanced Defense",
@@ -6688,7 +6707,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 586,
     "requiresStrength": 106,
     "poisonResistPercent": 40,
-    "fireResistPercent": 30
+    "fireResistPercent": 30,
+    "lifeAfterEachKill": 7
   },
   "affixes": [
     "+420 Defense",
@@ -7046,7 +7066,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 55,
     "fasterCastPercent": 20,
     "attackSpeedPercent": 20,
-    "armorPercent": 215
+    "armorPercent": 215,
+    "manaAfterEachKill": 6
   },
   "affixes": [
     "+1 to All Skills",
@@ -7164,7 +7185,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 58,
     "armorPercent": 200,
     "plusEnergy": 20,
-    "allResistPercent": 40
+    "allResistPercent": 40,
+    "manaAfterEachKill": 5
   },
   "affixes": [
     "+2 to Necromancer Skill Levels",
@@ -7580,7 +7602,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armorPercent": 200,
     "plusStrength": 20,
     "plusEnergy": 20,
-    "allResistPercent": 30
+    "allResistPercent": 30,
+    "manaAfterEachKill": 5
   },
   "affixes": [
     "+2 to Druid Skill Levels",
@@ -8102,7 +8125,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "fasterCastPercent": 20,
     "armorPercent": 130,
     "plusEnergy": 10,
-    "manaPercent": 10
+    "manaPercent": 10,
+    "manaAfterEachKill": 5
   },
   "affixes": [
     "+1 to Light Radius",
@@ -8449,7 +8473,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "fasterCastPercent": 25,
     "armorPercent": 180,
     "plusVitality": 20,
-    "allResistPercent": 30
+    "allResistPercent": 30,
+    "lifeAfterEachKill": 5
   },
   "affixes": [
     "+1 to Warlock Skill Levels",
@@ -8781,7 +8806,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusStrength": 15,
     "lifeStealPercent": 7,
     "attackSpeedPercent": 10,
-    "lightRadius": -3
+    "lightRadius": -3,
+    "manaAfterEachKill": 2
   },
   "affixes": [
     "+15 to Strength",
@@ -8845,8 +8871,40 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "+10% Faster Cast Rate",
     "All Resistances +8%",
     "+3 to Life after Each Kill",
-    "+3 to Mana after Each Kill",
-    "+3-5% to Magic/Fire/Cold/Lightning/Poison Skill Damage or +20-40% Enhanced Damage"
+    "+3 to Mana after Each Kill"
+  ],
+  "variants": [
+    {
+      "affix": "+{value}% to Magic Skill Damage",
+      "min": 3,
+      "max": 5
+    },
+    {
+      "affix": "+{value}% to Fire Skill Damage",
+      "min": 3,
+      "max": 5
+    },
+    {
+      "affix": "+{value}% to Cold Skill Damage",
+      "min": 3,
+      "max": 5
+    },
+    {
+      "affix": "+{value}% to Lightning Skill Damage",
+      "min": 3,
+      "max": 5
+    },
+    {
+      "affix": "+{value}% to Poison Skill Damage",
+      "min": 3,
+      "max": 5
+    },
+    {
+      "affix": "+{value}% Enhanced Damage",
+      "min": 20,
+      "max": 40,
+      "stat": "enhancedDamagePercent"
+    }
   ],
   "art": "assets/d2survivors/items/d2/invrin.png"
 },
@@ -9017,7 +9075,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "plusLife": 10,
     "lightRadius": 2,
     "manaStealPercent": 3,
-    "attackSpeedPercent": 25
+    "attackSpeedPercent": 25,
+    "manaAfterEachKill": 2
   },
   "affixes": [
     "+28 to Attack Rating",
@@ -9163,7 +9222,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 55,
     "fasterCastPercent": 20,
     "plusEnergy": 15,
-    "armorPercent": 160
+    "armorPercent": 160,
+    "manaAfterEachKill": 3
   },
   "affixes": [
     "+20% Faster Cast Rate",
@@ -10260,7 +10320,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMax": 42,
     "requiresStrength": 110,
     "requiresDexterity": 110,
-    "enhancedDamagePercent": 220
+    "enhancedDamagePercent": 220,
+    "manaAfterEachKill": 15
   },
   "affixes": [
     "+220% Enhanced Damage",
@@ -10372,7 +10433,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 65,
     "armorPercent": 190,
     "manaPercent": 10,
-    "movementSpeedPercent": 30
+    "movementSpeedPercent": 30,
+    "manaAfterEachKill": 5
   },
   "affixes": [
     "+190% Enhanced Defense",
@@ -10483,7 +10545,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "damageMin": 1,
     "damageMax": 2,
     "requiresStrength": 25,
-    "manaPercent": 20
+    "manaPercent": 20,
+    "manaAfterEachKill": 20
   },
   "affixes": [
     "+20% to Maximum Mana",
@@ -12034,7 +12097,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "allResistPercent": 20,
     "attackSpeedPercent": 20,
     "elementalDamageMin": 1,
-    "elementalDamageMax": 40
+    "elementalDamageMax": 40,
+    "manaAfterEachKill": 6
   },
   "affixes": [
     "+100% Enhanced Damage",
@@ -12630,7 +12694,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armorPercent": 20,
     "plusVitality": 20,
     "plusEnergy": 20,
-    "magicFindPercent": 50
+    "magicFindPercent": 50,
+    "manaAfterEachKill": 5
   },
   "affixes": [
     "+3 to Sorceress Skill Levels",
@@ -12811,7 +12876,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "enhancedDamagePercent": 200,
     "attackSpeedPercent": 20,
     "openWoundsPercent": 33,
-    "lifeStealPercent": 6
+    "lifeStealPercent": 6,
+    "manaAfterEachKill": 4
   },
   "affixes": [
     "Replenishes Quantity",
@@ -13149,7 +13215,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "lightRadius": 4,
     "enhancedDamagePercent": 280,
     "magicFindPercent": 80,
-    "allResistPercent": 50
+    "allResistPercent": 50,
+    "lifeAfterEachKill": 14
   },
   "affixes": [
     "+60% Increased Attack Speed",
@@ -13407,7 +13474,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "armor": 92,
     "requiresStrength": 115,
     "armorPercent": 200,
-    "movementSpeedPercent": 20
+    "movementSpeedPercent": 20,
+    "manaAfterEachKill": 4
   },
   "affixes": [
     "+200% Enhanced Defense",
@@ -13636,7 +13704,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "manaStealPercent": 3,
     "fasterCastPercent": 20,
     "poisonResistPercent": 20,
-    "armorPercent": 40
+    "armorPercent": 40,
+    "manaAfterEachKill": 5
   },
   "affixes": [
     "+5 to Mana after Each Kill",
@@ -14134,7 +14203,8 @@ export const D2_UNIQUE_ITEMS: ReadonlyArray<D2GeneratedItem> = [
     "requiresStrength": 89,
     "requiresDexterity": 137,
     "enhancedDamagePercent": 190,
-    "lifeStealPercent": 13
+    "lifeStealPercent": 13,
+    "manaAfterEachKill": 15
   },
   "affixes": [
     "+190% Enhanced Damage",

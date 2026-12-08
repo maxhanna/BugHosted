@@ -25,6 +25,24 @@ The named D2R extraction is `~/Desktop/d2/d2r extract/data`; it exposes original
 
 The D2R extract provides named missile files under `data/global/missiles`; both Arctic Blast variants are imported directly from those files. Opaque-file candidates remain best matches for skills without a named source. Do not assume every existing runtime missile sheet maps to the exact `CelFile` in `Missiles.txt`; continue to search and verify, and document unresolved skills rather than substituting unrelated art.
 
+## Bolts that have no cel: Miasma Bolt
+
+`Missiles.txt` gives the Warlock's `miasmabolt` a `CelFile` of `HolyBoltMissile`,
+but that is a stand-in: Resurrected draws the bolt from
+`hd/missiles/miasma_bolt_missile.json`, which names a particle system
+(`hd/vfx/particles/missiles/chaos_miasma/vfx_chaos_miasma_bolt_missile.particles`)
+and no DCC, so there is no cel animation to import. Borrowing another skill's
+missile is what made it read as a poison skull.
+
+`python tools/import_d2r_miasma_bolt.py` bakes the strip from the textures that
+particle system is built from - the smoke mask that shapes the cloud, the smokey
+and goopy noise that churns it, the glow card and glow dot for its core and
+sparks, and `T_FX_gradientMap_ChaosMissile_01`, the ramp the bolt is coloured by.
+It writes `missiles/d2-miasmabolt/` (12 frames of 88px, 60 ms each), records the
+texture set in `manifest.json`, and refreshes the shared frame-count table. This
+is a bake from the original effect's own inputs, not a cel import: record it as
+such if the results are ever audited.
+
 ## Elemental missiles: the D1 import mistake
 
 `Data/Global/Missiles` in the local game data is a *mod* overlay, not the base

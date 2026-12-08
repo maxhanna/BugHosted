@@ -63,8 +63,9 @@ UNIQUE_ITEM_IDS_TO_SKIP = {
 # Reign of the Warlock ring, and its row still carries the placeholder props the
 # expansion replaced (an attack skill read as a skill bonus, a magic-damage
 # random) instead of the Faster Cast Rate, the resistance range and the life and
-# mana after each kill it has now.  The last modifier is one of the two damage
-# picks, so the line carries the choice rather than a roll the excel cannot make.
+# mana after each kill it has now.  Its last modifier is a real pick per drop -
+# one of the five skill damages or enhanced damage - so it ships as `variants`
+# with the rolls the excel cannot express, rather than one printed either/or.
 UNIQUE_ITEM_OVERRIDES: dict[str, dict] = {
     "Opalvein": {
         "requiredLevel": 58,
@@ -80,7 +81,14 @@ UNIQUE_ITEM_OVERRIDES: dict[str, dict] = {
             "All Resistances +8%",
             "+3 to Life after Each Kill",
             "+3 to Mana after Each Kill",
-            "+3-5% to Magic/Fire/Cold/Lightning/Poison Skill Damage or +20-40% Enhanced Damage",
+        ],
+        "variants": [
+            {"affix": "+{value}% to Magic Skill Damage", "min": 3, "max": 5},
+            {"affix": "+{value}% to Fire Skill Damage", "min": 3, "max": 5},
+            {"affix": "+{value}% to Cold Skill Damage", "min": 3, "max": 5},
+            {"affix": "+{value}% to Lightning Skill Damage", "min": 3, "max": 5},
+            {"affix": "+{value}% to Poison Skill Damage", "min": 3, "max": 5},
+            {"affix": "+{value}% Enhanced Damage", "min": 20, "max": 40, "stat": "enhancedDamagePercent"},
         ],
     },
 }
@@ -834,6 +842,10 @@ def apply_property(prop: str, par: str, minimum: str, maximum: str, stats: dict[
         add("thorns", value)
     elif code == "addxp":
         add("extraExperiencePercent", value)
+    elif code == "heal-kill":
+        add("lifeAfterEachKill", value)
+    elif code == "mana-kill":
+        add("manaAfterEachKill", value)
     elif code == "ease":
         strength = stats.get("requiresStrength", 0)
         if strength:
@@ -1115,6 +1127,15 @@ def write_generated_map(names: dict[str, str], ground_names: dict[str, str], gro
     lines.extend([
         "}",
         "",
+        "export interface D2GeneratedItemVariant {",
+        "  /** The modifier's line, with `{value}` where the rolled number goes. */",
+        "  affix: string;",
+        "  min: number;",
+        "  max: number;",
+        "  /** The stat that takes the rolled number, when the modifier grants one. */",
+        "  stat?: keyof D2GeneratedItemStats;",
+        "}",
+        "",
         "export interface D2GeneratedItem {",
         "  name: string;",
         "  baseName: string;",
@@ -1129,6 +1150,8 @@ def write_generated_map(names: dict[str, str], ground_names: dict[str, str], gro
         "  requiredLevel: number;",
         "  stats: D2GeneratedItemStats;",
         "  affixes: string[];",
+        "  /** Interchangeable last modifiers the drop rolls one of, instead of listing them all. */",
+        "  variants?: D2GeneratedItemVariant[];",
         "  setName?: string;",
         "  partialStats?: D2GeneratedItemStats;",
         "  partialAffixes?: string[];",
