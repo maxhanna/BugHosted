@@ -562,6 +562,19 @@ const MEPHISTO_SPELL_CYCLE = [
   "poisonNova",
 ] as const;
 type MephistoSpell = typeof MEPHISTO_SPELL_CYCLE[number];
+/**
+ * The Summoner casts, and only casts: he holds his platform at spell range and
+ * works through his cold workings, so the hero is met with ice long before he
+ * can lay a sword on him.  His three spells in the game are Weaken, Glacial
+ * Spike and Frost Nova; this project has no curse that can be laid on the hero,
+ * so the two cold ones are the cycle.
+ */
+const SUMMONER_CAST_RANGE = 430;
+const SUMMONER_SPELL_CYCLE = ["glacialSpike", "frostNova", "glacialSpike"] as const;
+type SummonerSpell = typeof SUMMONER_SPELL_CYCLE[number];
+const SUMMONER_GLACIAL_SPIKE_SPEED = 300;
+const SUMMONER_FROST_NOVA_RADIUS = 190;
+const SUMMONER_CHILL_SECONDS = 2.2;
 const NIHLATHAK_ENGAGE_RANGE = 300;
 const SHAMAN_INFERNO_TRIGGER_RANGE = 72;
 const SHAMAN_INFERNO_RANGE = 96;
@@ -33697,7 +33710,8 @@ private assignLeapReactions(): void {
       const enemy = this.enemies[index];
       if (enemy.summonType || enemy.hp <= 0) continue;
       const ranged = enemy.species === "fetishShaman" || enemy.species === "spikeFiend"
-        || enemy.species === "sandMaggot" || enemy.species === "sandMaggotQueen" || enemy.species === "coldworm";
+        || enemy.species === "sandMaggot" || enemy.species === "sandMaggotQueen" || enemy.species === "coldworm"
+        || enemy.species === "summoner";
       const waits = enemy.kind === "normal" && (ranged ? index % 4 !== 0 : index % 3 === 1);
       enemy.leapReaction = waits ? "wait" : "chase";
       enemy.leapReactionDelay = waits ? 0 : index % 4 === 0 ? 0.16 : 0;
@@ -35568,6 +35582,88 @@ private castBaalDestructiveStrike(enemy: Enemy): void {
       life: 1.1,
     });
   }
+  private castSummonerSpell(
+    enemy: Enemy,
+    spell: SummonerSpell,
+    targetX: number,
+    targetY: number,
+    target: Enemy | undefined,
+  ): void {
+    if (spell === "frostNova") {
+      this.castSummonerFrostNova(enemy);
+      return;
+    }
+    this.castSummonerGlacialSpike(enemy, targetX, targetY, target);
+  }
+  /** A spear of ice across the platform: it chills whatever it reaches. */
+  private castSummonerGlacialSpike(
+    enemy: Enemy,
+    targetX: number,
+    targetY: number,
+    target: Enemy | undefined,
+  ): void {
+    const distance = Math.hypot(targetX - enemy.x, targetY - enemy.y) || 1;
+    enemy.animationState = "attack";
+    enemy.attackAnimationTime = 0.5;
+    enemy.cd = 2.2;
+    this.attackProjectiles.push({
+      x: enemy.x,
+      y: enemy.y,
+      startX: enemy.x,
+      startY: enemy.y,
+      targetX,
+      targetY,
+      target,
+      source: enemy,
+      targetPlayer: !target,
+      speed: SUMMONER_GLACIAL_SPIKE_SPEED,
+      damage: enemy.dmg * 1.15,
+      life: Math.max(0.6, distance / SUMMONER_GLACIAL_SPIKE_SPEED + 0.8),
+      age: 0,
+      radius: 9,
+      color: "#a8e8ff",
+      kind: "cold",
+      damageType: "cold",
+      missileId: "d2-glacialspike",
+      sourceOnlyArt: true,
+      cold: true,
+    });
+  }
+  /** The ring of frost around him, for a hero who has closed the distance. */
+  private castSummonerFrostNova(enemy: Enemy): void {
+    enemy.animationState = "attack";
+    enemy.attackAnimationTime = 0.62;
+    enemy.cd = 3.2;
+    if (this.playerLeapRemaining <= 0
+      && Math.hypot(this.playerX - enemy.x, this.playerY - enemy.y) <= SUMMONER_FROST_NOVA_RADIUS) {
+      this.playerHp -= this.applyIncomingDamage(enemy.dmg * 0.7, enemy, undefined, "cold");
+      this.playerChilledRemaining = Math.max(this.playerChilledRemaining, SUMMONER_CHILL_SECONDS);
+    }
+    this.skillVisualEffects.push({
+      name: "Frost Nova",
+      kind: "burst",
+      x: enemy.x,
+      y: enemy.y,
+      targetX: enemy.x,
+      targetY: enemy.y,
+      facingX: enemy.facingX ?? 0,
+      facingY: enemy.facingY ?? 1,
+      seed: Math.random(),
+      color: "#9fe5ff",
+      time: 0,
+      duration: FROST_NOVA_ART.duration,
+      fieldRadius: SUMMONER_FROST_NOVA_RADIUS,
+      frostNova: true,
+      stationary: true,
+    });
+    this.floatingTexts.push({
+      x: enemy.x,
+      y: enemy.y - enemy.r - 12,
+      text: "FROST NOVA",
+      color: "#bfeaff",
+      life: 1.0,
+    });
+  }
   private castMephistoSpell(
     enemy: Enemy,
     spell: MephistoSpell,
@@ -36233,6 +36329,7 @@ private updateBaalEffigyLinks(): void {
       const isAndariel = enemy.species === "andariel";
       const isBaal = enemy.species === "baal";
       const isMephisto = enemy.species === "mephisto";
+      const isSummoner = enemy.species === "summoner";
       const isNihlathak = enemy.species === "nihlathak";
       const andarielMeleeRange = enemy.r + 18 + 8;
       const mephistoMeleeRange = enemy.r + MEPHISTO_MELEE_REACH;
@@ -36250,6 +36347,8 @@ private updateBaalEffigyLinks(): void {
             ? baalMeleeRange
             : isMephisto
               ? MEPHISTO_LIGHTNING_RANGE
+              : isSummoner
+                ? SUMMONER_CAST_RANGE
               : isNihlathak
                 ? NIHLATHAK_ENGAGE_RANGE
                 : isFetishShaman
@@ -36386,6 +36485,23 @@ private updateBaalEffigyLinks(): void {
             );
             enemy.mephistoSpellCycle = cycle + 1;
           }
+        }
+        continue;
+      }
+      if (isSummoner) {
+        // A caster first and last: whatever the hero does, the Summoner answers
+        // with a spell, and never with a swing.
+        if (clearShotAfterMoving && distanceAfterMoving <= SUMMONER_CAST_RANGE
+          && (enemy.cd ?? 0) <= 0 && (enemy.attackAnimationTime ?? 0) <= 0) {
+          const cycle = enemy.summonerSpellCycle ?? 0;
+          this.castSummonerSpell(
+            enemy,
+            SUMMONER_SPELL_CYCLE[cycle % SUMMONER_SPELL_CYCLE.length],
+            targetX,
+            targetY,
+            targetSummon,
+          );
+          enemy.summonerSpellCycle = cycle + 1;
         }
         continue;
       }
@@ -56036,7 +56152,8 @@ baalSpellCycle?: number;
 baalStrikeCycle?: number;
 baalClone?: boolean;
   baalOriginal?: Enemy;
-mephistoSpellCycle?: number;
+  mephistoSpellCycle?: number;
+  summonerSpellCycle?: number;
 nihlathakSpellCycle?: number;
 nihlathakTeleportCooldown?: number;
 nihlathakMinion?: boolean;

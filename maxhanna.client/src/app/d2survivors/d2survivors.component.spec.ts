@@ -15451,6 +15451,53 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.floatingTexts.some((entry) => entry.text === "CORPSE EXPLOSION")).toBeTrue();
   });
 
+  it("casts at the hero from spell range instead of walking in to swing", () => {
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 500;
+    component.playerMaxHp = 500;
+    const summoner = {
+      kind: "boss", species: "summoner", miniBoss: true, spriteFrame: 0,
+      x: 650, y: 250, hp: 380, maxHp: 380, speed: 96, r: 26, dmg: 9, cd: 0,
+      facingX: 1, facingY: 0,
+    } as any;
+    component.enemies = [summoner];
+    (component as any).attackProjectiles = [];
+
+    component.updateEnemies(16);
+
+    const bolts = (component as any).attackProjectiles as any[];
+    expect(bolts.length).withContext("the Summoner cast nothing").toBeGreaterThan(0);
+    expect(bolts[0].kind).toBe("cold");
+    expect(bolts[0].targetPlayer).toBeTrue();
+    // He stood his ground at range and made no contact: a caster, not a brawler.
+    expect(summoner.x).toBe(650);
+    expect(component.playerHp).toBe(500);
+  });
+
+  it("rings himself in frost, not a sword, when the hero closes in", () => {
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 500;
+    component.playerMaxHp = 500;
+    const summoner = {
+      kind: "boss", species: "summoner", miniBoss: true, spriteFrame: 0,
+      x: 320, y: 250, hp: 380, maxHp: 380, speed: 96, r: 26, dmg: 9, cd: 0,
+      facingX: -1, facingY: 0, summonerSpellCycle: 1,
+    } as any;
+    component.enemies = [summoner];
+    component.floatingTexts = [];
+
+    component.updateEnemies(16);
+
+    // The cold working names itself and chills the hero; nothing swings.
+    expect(component.floatingTexts.some((entry) => entry.text === "FROST NOVA")).toBeTrue();
+    expect((component as any).playerChilledRemaining).toBeGreaterThan(0);
+    expect(component.playerHp).toBeLessThan(500);
+  });
+
   it("leaves a corpse for every monster that falls", () => {
     component.runActive = true;
     component.playerX = 250;

@@ -1358,7 +1358,7 @@ public class NewsService
     // Build the dynamic SQL query
     var sql = new StringBuilder(@"
         SELECT 
-            id,
+            file_uploads.id,
             (
                 IFNULL((
                     SELECT SUM(
@@ -1397,14 +1397,14 @@ public class NewsService
                     WHERE token <> '' AND token IS NOT NULL
                 ), 0)
             ) AS score
-        FROM file_uploads
+        FROM file_uploads file_uploads
         LEFT JOIN maxhanna.file_topics ft ON file_uploads.id = ft.file_id
         LEFT JOIN maxhanna.topics t ON ft.topic_id = t.id AND t.topic = 'NSFW'
-        WHERE is_folder = 0
-        AND is_public = 1
-        AND folder_path = '{MemeFolderPath}' 
-        AND (file_name IS NOT NULL OR given_file_name IS NOT NULL) 
-        AND file_type IN (
+        WHERE file_uploads.is_folder = 0
+        AND file_uploads.is_public = 1
+        AND file_uploads.folder_path = '{MemeFolderPath}' 
+        AND (file_uploads.file_name IS NOT NULL OR file_uploads.given_file_name IS NOT NULL) 
+        AND file_uploads.file_type IN (
             'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tiff', 'tif', 'svg', 'ico', 'heic', 'heif', 'raw', 'cr2', 'nef', 'orf', 'arw',
             'mp4', 'm4v', 'mov', 'avi', 'wmv', 'flv', 'webm', 'mkv', 'mpeg', 'mpg', '3gp', '3g2', 'mts', 'm2ts', 'ts', 'vob', 'ogv'
         )
