@@ -8,7 +8,7 @@ import {
   BERSERK_SIGIL_SWIRL_CENTRE_X,
   BERSERK_SIGIL_SWIRL_CENTRE_Y,
   BERSERK_SIGIL_SWIRL_RADIUS,
-  D2SurvivorsComponent, characterBodyHeight, enemyD2PixelHeight, enemySpriteDirectionRow, enemySpriteRow, sanitizeInventoryItem, waypointFlameNudge, wereformAttackRowScale, wereformRow,
+  D2SurvivorsComponent, characterBodyHeight, enemyD2PixelHeight, enemySpriteDirectionRow, enemySpriteRow, sanitizeCharacterProfile, sanitizeInventoryItem, waypointFlameNudge, wereformAttackRowScale, wereformRow,
 } from "./d2survivors.component";
 
 import { D2_ITEM_ART, D2_SET_ITEMS, D2_UNIQUE_ITEMS } from "./d2-item-assets.generated";
@@ -3426,6 +3426,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAct = 1;
     const andariel = component.questLogEntries.find((entry) => entry.entry.id === "andariel");
     expect(component.questLogState(andariel!.entry)).toBe("complete");
+  });
+
+  it("keeps a hero's finished quests at their own difficulty through a save reload", () => {
+    const coop = component as any;
+    component.selectedClass = "amazon";
+    component.activeTab = "menu";
+    component.currentAct = 1;
+    // A clean ledger for this hero, whatever earlier specs left behind.
+    coop.saveCharacterProfile("amazon");
+    const key = coop.characterProfileKey("amazon");
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+
+    // Two quests seen through on nightmare, none on the other tiers.
+    coop.recordQuestCompleted("den", "nightmare");
+    coop.recordQuestCompleted("andariel", "nightmare");
+
+    // The account row keeps every profile as JSON, and loading it runs the save
+    // sanitizer over each one again before it is used.
+    const saved = JSON.parse(JSON.stringify(coop.characterProfiles[key]));
+    expect(saved.quests).toEqual({ nightmare: ["den", "andariel"] });
+    const reloaded = sanitizeCharacterProfile(saved, "amazon");
+    expect(reloaded).toBeTruthy();
+    coop.characterProfiles[key] = reloaded!;
+
+    // Nightmare still remembers both errands...
+    component.difficulty = "nightmare";
+    expect(component.questCompletedInDifficulty("den")).toBeTrue();
+    expect(component.questCompletedInDifficulty("andariel")).toBeTrue();
+    const andariel = component.questLogEntries.find((entry) => entry.entry.id === "andariel");
+    expect(component.questLogState(andariel!.entry)).toBe("complete");
+
+    // ...and the tiers this hero never took them read as unfinished.
+    for (const difficulty of ["normal", "hell"] as const) {
+      expect(component.questCompletedInDifficulty("den", difficulty)).toBeFalse();
+      expect(component.questCompletedInDifficulty("andariel", difficulty)).toBeFalse();
+    }
+    component.difficulty = "normal";
   });
 
   it("speaks a healer's gossip in her own voice, and stops with the dialog", () => {
@@ -20721,7 +20758,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("keys out opaque map borders when adjacent campaign maps are joined", () => {
     const coop = component as any;
-    const slug = "a1-rogue-encampment";
+    // A map whose ground export is opaque, so its rim is keyed out where the
+    // map it joins shows through.  The Act I towns export transparent ground
+    // now and skip this pass entirely.
+    const slug = "a3-kurast-docks";
     const image = new Image();
     Object.defineProperties(image, {
       naturalWidth: { configurable: true, value: 100 },
@@ -20731,7 +20771,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     terrain.width = 100;
     terrain.height = 100;
     coop.campaignWorldOffsets.set(slug, { x: 0, y: 0 });
-    coop.campaignWorldOffsets.set("a1-blood-moor", { x: 100, y: 0 });
+    coop.campaignWorldOffsets.set("a3-spider-forest", { x: 100, y: 0 });
     coop.campaignWorlds.set(slug, {});
     spyOn(coop, "campaignWorldGeometry").and.returnValue({
       scale: 1, width: 100, height: 100, left: 0, top: 0,
@@ -21265,6 +21305,49 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(showers[1].followsPlayer).toBeTrue();
     expect(showers[1].rocks[0].fallArt).toBe("d2-armageddon_rock");
     expect(showers[1].rocks[0].impactArt).toBe("d2-armageddon_fire");
+  });
+
+  it("refuses to open a volcano in a wall", () => {
+    component.selectedClass = "druid";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Volcano"];
+    component.skillLevels = { Volcano: 1 };
+    const blocked = new Uint8Array(500 * 500);
+    for (let y = 0; y < 500; y += 1) {
+      for (let x = 300; x <= 340; x += 1) blocked[y * 500 + x] = 1;
+    }
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(component as any, "campaignCollisionContext").and.returnValue({
+      mask: { width: 500, height: 500, blocked },
+      geometry: { scale: 1, width: 500, height: 500, left: 0, top: 0 },
+      wraps: false,
+      clearance: 4,
+      blocksSight: true,
+      edgeBlocks: true,
+    } as any);
+    const pack = {
+      kind: "normal", species: "fallen", spriteFrame: 0,
+      x: 320, y: 250, hp: 10000, maxHp: 10000, speed: 0, r: 14, dmg: 2, cd: 0,
+    } as any;
+    component.enemies = [pack];
+    (component as any).rockShowers.length = 0;
+    (component as any).blazeFirePatches.length = 0;
+
+    // The pack stands in the wall band: no floor, no vent.
+    component.activateOwnedSkill("Volcano");
+    expect((component as any).rockShowers.length).toBe(0);
+    expect(((component as any).blazeFirePatches as any[])
+      .filter((patch) => patch.art === "volcano").length).toBe(0);
+    expect(component.floatingTexts.some((text) => text.text === "NO GROUND THERE")).toBeTrue();
+
+    // The same pack on open floor still takes the eruption.
+    pack.x = 250;
+    component.playerMana = 1000;
+    delete (component as any).skillCastCooldowns["Volcano"];
+    component.activateOwnedSkill("Volcano");
+    expect((component as any).rockShowers.length).toBe(1);
+    expect(Math.round((component as any).rockShowers[0].x)).toBe(250);
   });
 
   it("scatters Volcano into fire craters that each burn what stands in them", () => {
@@ -25702,6 +25785,89 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.selectedClass = "amazon";
     expect(coop.loadCharacterProfile("amazon")).toBeTrue();
     expect(component.equipment.shield?.baseName).toBe("Arrows");
+  });
+
+  it("gives a returning hero's bow the quiver their pack still carried", () => {
+    // A save written by the older build left the arrows in the pack when the
+    // hero rejoined; the hand they were carried in gets them back.
+    const bow = {
+      id: "saved-short-bow", name: "Short Bow", baseName: "Short Bow", rarity: "normal",
+      slot: "weapon", equipmentType: "bow", desc: "A bow.",
+      stats: { damageMin: 3, damageMax: 8 },
+    };
+    const arrows = {
+      id: "packed-arrows", name: "Arrows", baseName: "Arrows", rarity: "normal",
+      slot: "charm", width: 1, height: 2, quantity: 180,
+      desc: "A quiver of arrows.", stats: {},
+    };
+
+    (component as any).restoreRunState({
+      selectedClass: "amazon",
+      playerLevel: 12,
+      equipment: { weapon: bow },
+      inventory: [arrows],
+      beltSlots: [],
+    });
+
+    expect(component.equipment.weapon?.baseName).toBe("Short Bow");
+    expect(component.equipment.shield?.baseName).toBe("Arrows");
+    expect(component.inventory.some((item) => item?.id === "packed-arrows")).toBeFalse();
+  });
+
+  it("gives a loaded hero's bow the quiver their profile carried in the pack", () => {
+    const coop = component as any;
+    const bow = {
+      id: "profile-bow", name: "Short Bow", baseName: "Short Bow", rarity: "normal",
+      slot: "weapon", desc: "A bow.",
+      stats: { damageMin: 3, damageMax: 8 },
+    };
+    const arrows = {
+      id: "profile-arrows", name: "Arrows", baseName: "Arrows", rarity: "normal",
+      slot: "charm", width: 1, height: 2, quantity: 95,
+      desc: "A quiver of arrows.", stats: {},
+    };
+    coop.characterProfiles[coop.characterProfileKey("amazon")] = {
+      gold: 0,
+      inventory: [arrows],
+      equipment: {
+        weapon: bow, helmet: null, shield: null, ringLeft: null, amulet: null,
+        ringRight: null, gloves: null, body: null, boots: null, belt: null,
+      },
+      beltSlots: [],
+    };
+
+    expect(coop.loadCharacterProfile("amazon")).toBeTrue();
+
+    expect(component.equipment.shield?.baseName).toBe("Arrows");
+    expect(component.equipment.shield?.quantity).toBe(95);
+    expect(component.inventory.some((item) => item?.id === "profile-arrows")).toBeFalse();
+  });
+
+  it("leaves a packed quiver where it lies when the hand is not free for it", () => {
+    const sword = {
+      id: "saved-sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal",
+      slot: "weapon", desc: "A sword.", stats: { damageMin: 2, damageMax: 6 },
+    };
+    const buckler = {
+      id: "saved-buckler", name: "Buckler", baseName: "Buckler", rarity: "normal",
+      slot: "armor", desc: "A small shield.", stats: { armor: 10 },
+    };
+    const bolts = {
+      id: "packed-bolts", name: "Bolts", baseName: "Bolts", rarity: "normal",
+      slot: "charm", width: 1, height: 2, quantity: 40,
+      desc: "A quiver of bolts.", stats: {},
+    };
+
+    (component as any).restoreRunState({
+      selectedClass: "amazon",
+      playerLevel: 12,
+      equipment: { weapon: sword, shield: buckler },
+      inventory: [bolts],
+      beltSlots: [],
+    });
+
+    expect(component.equipment.shield?.baseName).toBe("Buckler");
+    expect(component.inventory.some((item) => item?.id === "packed-bolts")).toBeTrue();
   });
 
   it("scales orb sorceress staffmods with the item level", () => {

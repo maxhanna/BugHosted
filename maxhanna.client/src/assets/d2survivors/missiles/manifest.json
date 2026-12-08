@@ -482,6 +482,7 @@
   },
   "d2-andarielflamedeath": {
     "dccName": "andarielflamedeath",
+    "direction": 0,
     "encodedFrames": 15,
     "frameDirectory": "d2-andarielflamedeath",
     "frameDurationMs": 60,
@@ -533,6 +534,7 @@
   },
   "d2-armageddon_fire": {
     "dccName": "armageddon_fire",
+    "direction": 0,
     "encodedFrames": 16,
     "frameDirectory": "d2-armageddon_fire",
     "frameDurationMs": 60,
@@ -543,6 +545,7 @@
   },
   "d2-armageddon_rock": {
     "dccName": "armageddon_rock",
+    "direction": 0,
     "encodedFrames": 16,
     "frameDirectory": "d2-armageddon_rock",
     "frameDurationMs": 60,
@@ -1666,6 +1669,7 @@
   },
   "d2-eruption2_crack": {
     "dccName": "eruption2_crack",
+    "direction": 0,
     "encodedFrames": 41,
     "frameDirectory": "d2-eruption2_crack",
     "frameDurationMs": 60,
@@ -1676,16 +1680,18 @@
   },
   "d2-eruption2_smoke": {
     "dccName": "eruption2_smoke",
-    "encodedFrames": 41,
+    "direction": 0,
+    "encodedFrames": 39,
     "frameDirectory": "d2-eruption2_smoke",
     "frameDurationMs": 60,
-    "frames": 41,
+    "frames": 39,
     "height": 47,
     "source": "d2r extract missile dcc",
     "width": 60
   },
   "d2-eruption_crack": {
     "dccName": "eruption_crack",
+    "direction": 0,
     "encodedFrames": 41,
     "frameDirectory": "d2-eruption_crack",
     "frameDurationMs": 60,
@@ -1696,16 +1702,18 @@
   },
   "d2-eruption_smoke": {
     "dccName": "eruption_smoke",
-    "encodedFrames": 41,
+    "direction": 0,
+    "encodedFrames": 39,
     "frameDirectory": "d2-eruption_smoke",
     "frameDurationMs": 60,
-    "frames": 41,
+    "frames": 39,
     "height": 127,
     "source": "d2r extract missile dcc",
     "width": 72
   },
   "d2-eruptioncrack": {
     "dccName": "eruptioncrack",
+    "direction": 0,
     "encodedFrames": 41,
     "frameDirectory": "d2-eruptioncrack",
     "frameDurationMs": 60,
@@ -1716,10 +1724,11 @@
   },
   "d2-eruptionsmoke": {
     "dccName": "eruptionsmoke",
-    "encodedFrames": 41,
+    "direction": 0,
+    "encodedFrames": 39,
     "frameDirectory": "d2-eruptionsmoke",
     "frameDurationMs": 60,
-    "frames": 41,
+    "frames": 39,
     "height": 97,
     "source": "d2r extract missile dcc",
     "width": 54
@@ -1877,6 +1886,7 @@
   },
   "d2-fireexplodeejecta": {
     "dccName": "fireexplodeejecta",
+    "direction": 0,
     "encodedFrames": 15,
     "frameDirectory": "d2-fireexplodeejecta",
     "frameDurationMs": 60,
@@ -1907,6 +1917,7 @@
   },
   "d2-firespikeexplode": {
     "dccName": "firespikeexplode",
+    "direction": 0,
     "encodedFrames": 14,
     "frameDirectory": "d2-firespikeexplode",
     "frameDurationMs": 60,
@@ -1917,6 +1928,7 @@
   },
   "d2-firespikes": {
     "dccName": "firespikes",
+    "direction": 0,
     "encodedFrames": 8,
     "frameDirectory": "d2-firespikes",
     "frameDurationMs": 60,
@@ -1947,6 +1959,7 @@
   },
   "d2-firetraumaground": {
     "dccName": "firetraumaground",
+    "direction": 0,
     "encodedFrames": 1,
     "frameDirectory": "d2-firetraumaground",
     "frameDurationMs": 60,
@@ -1957,6 +1970,7 @@
   },
   "d2-firetraumamissile": {
     "dccName": "firetraumamissile",
+    "direction": 0,
     "encodedFrames": 20,
     "frameDirectory": "d2-firetraumamissile",
     "frameDurationMs": 60,
@@ -1967,10 +1981,11 @@
   },
   "d2-firetraumaxplosion": {
     "dccName": "firetraumaxplosion",
-    "encodedFrames": 20,
+    "direction": 0,
+    "encodedFrames": 19,
     "frameDirectory": "d2-firetraumaxplosion",
     "frameDurationMs": 60,
-    "frames": 20,
+    "frames": 19,
     "height": 112,
     "source": "d2r extract missile dcc",
     "width": 87
@@ -2727,6 +2742,7 @@
   },
   "d2-impfireball": {
     "dccName": "impfireball",
+    "direction": 0,
     "encodedFrames": 20,
     "frameDirectory": "d2-impfireball",
     "frameDurationMs": 60,
@@ -2737,6 +2753,7 @@
   },
   "d2-impmissile01": {
     "dccName": "impmissile01",
+    "direction": 0,
     "encodedFrames": 10,
     "frameDirectory": "d2-impmissile01",
     "frameDurationMs": 60,
@@ -2747,6 +2764,7 @@
   },
   "d2-impmissile2": {
     "dccName": "impmissile2",
+    "direction": 0,
     "encodedFrames": 8,
     "frameDirectory": "d2-impmissile2",
     "frameDurationMs": 60,
@@ -2979,26 +2997,29 @@
   },
   "d2-meteorlavaburst": {
     "dccName": "meteorlavaburst",
-    "encodedFrames": 11,
+    "direction": 0,
+    "encodedFrames": 8,
     "frameDirectory": "d2-meteorlavaburst",
     "frameDurationMs": 60,
-    "frames": 11,
+    "frames": 8,
     "height": 49,
     "source": "d2r extract missile dcc",
     "width": 69
   },
   "d2-meteorlavaburst2": {
     "dccName": "meteorlavaburst2",
-    "encodedFrames": 11,
+    "direction": 0,
+    "encodedFrames": 10,
     "frameDirectory": "d2-meteorlavaburst2",
     "frameDurationMs": 60,
-    "frames": 11,
+    "frames": 10,
     "height": 84,
     "source": "d2r extract missile dcc",
     "width": 28
   },
   "d2-meteorlavadown": {
     "dccName": "meteorlavadown",
+    "direction": 0,
     "encodedFrames": 9,
     "frameDirectory": "d2-meteorlavadown",
     "frameDurationMs": 60,
@@ -3009,6 +3030,7 @@
   },
   "d2-meteorlavarock": {
     "dccName": "meteorlavarock",
+    "direction": 0,
     "encodedFrames": 9,
     "frameDirectory": "d2-meteorlavarock",
     "frameDurationMs": 60,
@@ -3019,6 +3041,7 @@
   },
   "d2-meteorlavaup": {
     "dccName": "meteorlavaup",
+    "direction": 0,
     "encodedFrames": 9,
     "frameDirectory": "d2-meteorlavaup",
     "frameDurationMs": 60,
@@ -3039,10 +3062,11 @@
   },
   "d2-meteortargetindicator": {
     "dccName": "meteortargetindicator",
-    "encodedFrames": 17,
+    "direction": 0,
+    "encodedFrames": 16,
     "frameDirectory": "d2-meteortargetindicator",
     "frameDurationMs": 60,
-    "frames": 17,
+    "frames": 16,
     "height": 74,
     "source": "d2r extract missile dcc",
     "width": 112
@@ -3119,6 +3143,7 @@
   },
   "d2-missileflamesword": {
     "dccName": "missileflamesword",
+    "direction": 0,
     "encodedFrames": 8,
     "frameDirectory": "d2-missileflamesword",
     "frameDurationMs": 60,
@@ -3259,6 +3284,7 @@
   },
   "d2-moltenboulderemerge": {
     "dccName": "moltenboulderemerge",
+    "direction": 0,
     "encodedFrames": 6,
     "frameDirectory": "d2-moltenboulderemerge",
     "frameDurationMs": 60,
@@ -3269,6 +3295,7 @@
   },
   "d2-moltenboulderexplode04": {
     "dccName": "moltenboulderexplode04",
+    "direction": 0,
     "encodedFrames": 13,
     "frameDirectory": "d2-moltenboulderexplode04",
     "frameDurationMs": 60,
@@ -3279,6 +3306,7 @@
   },
   "d2-moltenboulderroll": {
     "dccName": "moltenboulderroll",
+    "direction": 0,
     "encodedFrames": 10,
     "frameDirectory": "d2-moltenboulderroll",
     "frameDurationMs": 60,
@@ -3289,6 +3317,7 @@
   },
   "d2-moltenfragmentd": {
     "dccName": "moltenfragmentd",
+    "direction": 0,
     "encodedFrames": 16,
     "frameDirectory": "d2-moltenfragmentd",
     "frameDurationMs": 60,
@@ -3783,6 +3812,7 @@
   },
   "d2-rock_lava_small": {
     "dccName": "rock_lava_small",
+    "direction": 0,
     "encodedFrames": 15,
     "frameDirectory": "d2-rock_lava_small",
     "frameDurationMs": 60,
@@ -3873,6 +3903,7 @@
   },
   "d2-shamanfireball": {
     "dccName": "shamanfireball",
+    "direction": 0,
     "encodedFrames": 3,
     "frameDirectory": "d2-shamanfireball",
     "frameDurationMs": 60,
@@ -3883,6 +3914,7 @@
   },
   "d2-shamanfireballexplodefinal": {
     "dccName": "shamanfireballexplodefinal",
+    "direction": 0,
     "encodedFrames": 12,
     "frameDirectory": "d2-shamanfireballexplodefinal",
     "frameDurationMs": 60,
@@ -3893,6 +3925,7 @@
   },
   "d2-shamanfireballfinal": {
     "dccName": "shamanfireballfinal",
+    "direction": 0,
     "encodedFrames": 3,
     "frameDirectory": "d2-shamanfireballfinal",
     "frameDurationMs": 60,
@@ -3933,6 +3966,7 @@
   },
   "d2-siegrock": {
     "dccName": "siegrock",
+    "direction": 0,
     "encodedFrames": 11,
     "frameDirectory": "d2-siegrock",
     "frameDurationMs": 60,
@@ -3983,6 +4017,7 @@
   },
   "d2-skullfire": {
     "dccName": "skullfire",
+    "direction": 0,
     "encodedFrames": 12,
     "frameDirectory": "d2-skullfire",
     "frameDurationMs": 60,
@@ -4376,6 +4411,7 @@
   },
   "d2-volcano rock medium": {
     "dccName": "volcano rock medium",
+    "direction": 0,
     "encodedFrames": 15,
     "frameDirectory": "d2-volcano rock medium",
     "frameDurationMs": 60,

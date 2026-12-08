@@ -2591,6 +2591,7 @@
 }
 .d2s-inv-panel {
   --d2s-ui-font: 'D2 Exocet', Georgia, serif;
+  --d2s-pack-width: min(33vw, calc((100dvh - 20px) * 0.771));
   display: none;
   position: fixed;
   z-index: 30;
@@ -2692,10 +2693,14 @@
   box-sizing: border-box;
   margin: 0;
 }
+/* One width for every panel that stands beside the pack: the pack itself, the
+   character sheet, the stash sheet and the healer's shelf. The sheet arts all
+   paint the same 98px cells, so a ware's footprint is the same size wherever it
+   sits only while every one of these is drawn at the pack's own width. */
 .d2s-inventory-right,
 .d2s-character-stats {
   flex: 0 0 auto;
-  width: min(33vw, calc((100dvh - 20px) * 0.771));
+  width: var(--d2s-pack-width, min(33vw, calc((100dvh - 20px) * 0.771)));
 }
 .d2s-inventory-right {
   container-type: inline-size;
@@ -3504,9 +3509,14 @@
     gap: 10px;
     margin: 0 auto;
   }
+  /* The pack is the widest panel a phone can show; the shelf and the stash
+     take that same width, so their cells stay the pack's cells. */
+  .d2s-inv-panel {
+    --d2s-pack-width: min(520px, calc(100vw - 20px));
+  }
   .d2s-inventory-right,
   .d2s-character-stats {
-    width: min(520px, calc(100vw - 20px));
+    width: var(--d2s-pack-width, min(520px, calc(100vw - 20px)));
   }
   .d2s-character-stats { min-height: 0; }
   .d2s-paperdoll-board { min-height: 0; }
@@ -4046,9 +4056,12 @@
 }
 .d2s-healer-shop {
   display: flex;
+  flex: 0 0 auto;
   flex-direction: column;
   gap: 6px;
-  width: min(100%, 430px);
+  /* The shelf is the pack's width, not a panel of its own: its cells are the
+     pack's cells, so a quiver or a helm covers the same screen in both. */
+  width: min(100%, var(--d2s-pack-width, min(33vw, calc((100dvh - 20px) * 0.771))));
   max-height: 100%;
   padding: 10px;
   overflow-y: auto;
@@ -4719,7 +4732,7 @@
      panel to the foot: a ware packed into it starts at its top-left cell. */
   --d2s-sheet-rows: 11;
   position: relative;
-  width: min(100%, 33vw, calc((100dvh - 20px) * 0.771));
+  width: min(100%, var(--d2s-pack-width, min(33vw, calc((100dvh - 20px) * 0.771))));
   aspect-ratio: 1162 / 1507;
   background: url('../../assets/d2survivors/ui/stash-sheet.webp') center / 100% 100% no-repeat;
   filter: drop-shadow(0 10px 24px #000d);
@@ -4802,7 +4815,8 @@
   text-shadow: 0 1px 2px #000, 0 0 6px #000000aa;
 }
 .d2s-stash {
-  width: min(33vw, calc((100dvh - 20px) * 0.771));
+  flex: 0 0 auto;
+  width: min(100%, var(--d2s-pack-width, min(33vw, calc((100dvh - 20px) * 0.771))));
   padding: 0;
   border: 0;
   background: none;
@@ -5107,8 +5121,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* A still frame from the middle of the burn, rather than the fire's embers. */
-  .d2s-stage-fire-sprite i { animation: none; transform: translateX(-48.65%); }
+  /* The campfire keeps its frames: the flicker stays inside the fire's own
+     little box, and a frozen flame reads as a broken sprite rather than as a
+     calm scene. The motions that sweep across the screen stop. */
   .d2s-stage-loading-rune,
   .d2s-stage-fire-glow,
   .d2s-roster-stage-hint { animation: none; }

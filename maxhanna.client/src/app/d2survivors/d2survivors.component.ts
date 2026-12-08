@@ -5190,6 +5190,8 @@ private readonly campaignArtFailures = new Set<string>();
   private readonly bowWeaponRange = 520;
   /** When the bow last complained about an empty quiver, so it says it once. */
   private ammoNoticeAt = 0;
+  /** When Volcano last said the ground it was aimed at was not floor. */
+  private volcanoRefusalAt = 0;
   private readonly act1Gate = { x: 410, y: 240 };
   private readonly playerWorldScale = 1.16;
 private detourSearchesLeft = 0;
@@ -12335,7 +12337,25 @@ private applySavePayload(raw: string): void {
     }
     this.normalizeBeltSlots();
     this.rebuildInventoryGrid();
+    this.restoreQuiverToSecondHand();
     return !!profile;
+  }
+  /**
+   * A bow in the first hand wants the quiver it feeds in the second. A save
+   * written while the arrows sat in the pack - the off hand emptied by an
+   * older build that read the bow as taking both hands - brings them back to
+   * the hand they were carried in when the hero is loaded again.
+   */
+  private restoreQuiverToSecondHand(): void {
+    const weapon = this.equipment.weapon;
+    if (!weapon || this.equipment.shield) return;
+    const kind = ammoKindForWeapon(weapon);
+    if (!kind) return;
+    const index = this.inventory.findIndex((item) => ammoPackKind(item) === kind);
+    if (index < 0) return;
+    this.equipment.shield = this.inventory[index];
+    this.inventory[index] = null;
+    this.rebuildInventoryGrid();
   }
 private sanitizeSpentAttributes(raw: unknown, level: number): [number, number, number, number] {
     const values = Array.isArray(raw) ? raw : [];
@@ -12754,6 +12774,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
       else this.addItemToSharedStash(item);
     }
     this.rebuildInventoryGrid();
+    this.restoreQuiverToSecondHand();
     this.openChestCount = this.chests.filter((chest) => !chest.open).length;
     this.hasSavedRun = true;
     this.runActive = false;
@@ -24502,6 +24523,14 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       return true;
     }
     if (skill === "Volcano" && this.selectedClass === "druid") {
+      // A volcano opens the floor under the pack, so that floor has to be floor
+      // the hero could walk on: no vent in a wall or on the rim of the map, as
+      // in D2. It is the same passable-ground test Firestorm's trail asks to
+      // keep its fire on walkable ground.
+      if (!this.campaignGroundPassable(nearest.x, nearest.y)) {
+        this.refuseVolcanoGround();
+        return true;
+      }
       this.castVolcano(damage, nearest, multiplier);
       this.triggerAttackAnimation(castAnimation);
       return true;
@@ -37390,6 +37419,16 @@ private updateFirestormTrails(seconds: number): void {
     // The first craters open with the cast, before the first rock lands.
     this.spawnVolcanoCraters(effect);
     this.floatingTexts.push({ x: target.x, y: target.y - 28, text: "VOLCANO", color: "#ff9c50", life: 0.9 });
+  }
+  /** Says why no vent opened, once in a while, instead of nothing at all. */
+  private refuseVolcanoGround(): void {
+    const now = performance.now();
+    if (now - this.volcanoRefusalAt < 1200) return;
+    this.volcanoRefusalAt = now;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 46,
+      text: "NO GROUND THERE", color: "#ffb066", life: 1.4,
+    });
   }
   /**
    * One wave of the eruption. Each crater is its own patch of fire with the
@@ -53901,7 +53940,7 @@ function sanitizeCharacterArchive(value: unknown): D2ArchivedRun | undefined {
     at: whole(value["at"], 0, 8_640_000_000_000, 0),
   };
 }
-function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterProfile | null {
+export function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterProfile | null {
   if (!isRecord(value)) return null;
   const gold = typeof value["gold"] === "number" && Number.isFinite(value["gold"])
     ? Math.floor(Math.max(0, Math.min(1_000_000_000, value["gold"])))

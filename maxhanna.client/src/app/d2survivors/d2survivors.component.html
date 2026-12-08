@@ -1105,7 +1105,9 @@
         <!-- Gheed's shop only needs the pack itself; the arena's inventory
              overlay still carries the attribute sheet beside it. -->
         <section class="d2s-healer-shop" *ngIf="!shop && healerShopOpen" aria-label="Merchant wares"> 
-          <div class="d2s-sheet" style="width:100%">
+          <!-- The shelf's sheet follows the pack's own width, the same cell size
+               as the pack beside it. -->
+          <div class="d2s-sheet">
             <div class="d2s-stock-scroll">
               <div class="d2s-stock-grid" role="grid" aria-label="Merchant wares"
                 [style.--stock-columns]="shopStockColumns">
