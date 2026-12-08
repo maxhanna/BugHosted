@@ -730,42 +730,27 @@
               <span *ngIf="attackBindLabel(secondaryAttackSlotSkill) as bind" class="d2s-skill-bind"
                 aria-hidden="true">{{ bind }}</span>
             </button>
-            <div class="d2s-skill-recent">
-              <div class="d2s-skill-slot" *ngFor="let skill of equippedSkills"
-                [class.unaffordable]="!skillIsAffordable(skill)" [class.recharging]="skillRecharging(skill)"
-                [attr.title]="skill + ' · ' + getSkillCastDescriptor(skill) + skillManaCostLabel(skill) + (getSkillRequirementLabel(skill) ? ' · ' + getSkillRequirementLabel(skill) : '')"
-                [attr.aria-label]="skill + ', ' + getSkillCastDescriptor(skill) + (skillManaCost(skill) > 0 ? ', ' + skillManaCost(skill) + ' mana' : '') + (getSkillRequirementLabel(skill) ? '. ' + getSkillRequirementLabel(skill) : '')">
-                <img *ngIf="hasSkillIconImage(skill); else skillMissile" class="d2s-skill-art"
-                  [src]="skillIconPath(skill)" alt="" />
-                <ng-template #skillMissile><img *ngIf="skillIcon(skill) === ''; else skillIconFallback"
-                    class="d2s-skill-overlay" [src]="missileOverlayPath(getSkillMissileOverlay(skill))"
-                    alt="" /></ng-template><ng-template #skillIconFallback><span class="d2s-skill-icon">{{
-                    skillIcon(skill) }}</span></ng-template>
-                <span class="d2s-skill-cooldown" [style.transform]="'scaleY(' + (1 - skillCastProgress(skill)) + ') '"
-                  aria-hidden="true"></span>
-                <span *ngIf="skillManaCost(skill) > 0" class="d2s-skill-mana-cost" aria-hidden="true">{{
-                  skillManaCost(skill) }}</span>
+            <div class="d2s-hud-actions">
+              <div class="d2s-hud-tools" *ngIf="!escapeMenuOpen && !inventoryOpen && !skillTreeOpen && !questLogOpen"
+                role="group" aria-label="Game panels">
+                <button type="button" class="d2s-hud-tool" [class.has-points]="skillPoints > 0"
+                  (click)="toggleSkillTree()"
+                  [attr.aria-label]="skillPoints > 0 ? 'Open skill tree, ' + skillPoints + ' unspent skill points' : 'Open skill tree'"
+                  [attr.title]="skillPoints > 0 ? skillPoints + ' skill point' + (skillPoints === 1 ? '' : 's') + ' to spend (T)' : 'Skill tree (T)'">T<span
+                    *ngIf="skillPoints > 0" class="d2s-skill-point-badge" aria-hidden="true">{{ skillPoints }}</span></button>
+                <button type="button" class="d2s-hud-tool" (click)="toggleQuestLog()"
+                  aria-label="Open quest log" title="Quest log (Q)">Q</button>
+                <button type="button" class="d2s-hud-tool" (click)="toggleInventory()"
+                  aria-label="Open inventory" title="Inventory (I)">I</button>
+                <button type="button" class="d2s-hud-tool menu-tool" (click)="showEscapeMenu()"
+                  aria-label="Open game menu" title="Game menu (Esc)">☰</button>
               </div>
+              <button type="button" class="d2s-attribute-notice" *ngIf="attributePointsRemaining > 0"
+                (click)="openCharacterSheet()"
+                [attr.aria-label]="'Open the character panel, ' + attributePointsRemaining + ' unspent attribute point' + (attributePointsRemaining === 1 ? '' : 's')"
+                [attr.title]="attributePointsRemaining + ' attribute point' + (attributePointsRemaining === 1 ? '' : 's') + ' to spend (C)'"></button>
             </div>
           </div>
-          <div class="d2s-hud-tools" *ngIf="!escapeMenuOpen && !inventoryOpen && !skillTreeOpen && !questLogOpen"
-            role="group" aria-label="Game panels">
-            <button type="button" class="d2s-hud-tool" [class.has-points]="skillPoints > 0"
-              (click)="toggleSkillTree()"
-              [attr.aria-label]="skillPoints > 0 ? 'Open skill tree, ' + skillPoints + ' unspent skill points' : 'Open skill tree'"
-              [attr.title]="skillPoints > 0 ? skillPoints + ' skill point' + (skillPoints === 1 ? '' : 's') + ' to spend (T)' : 'Skill tree (T)'">T<span
-                *ngIf="skillPoints > 0" class="d2s-skill-point-badge" aria-hidden="true">{{ skillPoints }}</span></button>
-            <button type="button" class="d2s-hud-tool" (click)="toggleQuestLog()"
-              aria-label="Open quest log" title="Quest log (Q)">Q</button>
-            <button type="button" class="d2s-hud-tool" (click)="toggleInventory()"
-              aria-label="Open inventory" title="Inventory (I)">I</button>
-            <button type="button" class="d2s-hud-tool menu-tool" (click)="showEscapeMenu()"
-              aria-label="Open game menu" title="Game menu (Esc)">☰</button>
-          </div>
-          <button type="button" class="d2s-attribute-notice" *ngIf="attributePointsRemaining > 0"
-            (click)="openCharacterSheet()"
-            [attr.aria-label]="'Open the character panel, ' + attributePointsRemaining + ' unspent attribute point' + (attributePointsRemaining === 1 ? '' : 's')"
-            [attr.title]="attributePointsRemaining + ' attribute point' + (attributePointsRemaining === 1 ? '' : 's') + ' to spend (C)'"></button>
           <div class="d2s-basic-attack-picker" *ngIf="basicAttackPickerOpen" role="dialog"
             [attr.aria-label]="'Choose the spell the ' + basicAttackPickerTitle.toLowerCase() + ' casts'">
             <div class="d2s-basic-attack-picker-head">

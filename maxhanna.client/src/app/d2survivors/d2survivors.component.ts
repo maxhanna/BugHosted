@@ -81,6 +81,7 @@ import { D2_LOOT_ART, D2_LOOT_ART_SIZE } from "./d2-loot-assets.generated";
 import { D2_ARCANE_PORTAL_ART } from "./d2-arcane-portal-assets.generated";
 import { D2_RAMP_TORCH_ART } from "./d2-ramp-torch-assets.generated";
 import { D2_ARCANE_TOME_ART } from "./d2-arcane-tome-assets.generated";
+import { D2_SEVEN_TOMBS_RECEPTACLE_ART } from "./d2-seven-tombs-receptacle-assets.generated";
 import { D2_SUMMONER_SPRITE } from "./d2-summoner-sprite.generated";
 import { D2_TAL_RASHA_ENTRANCE_ART } from "./d2-tal-rasha-entrance-assets.generated";
 import { D2_BLUE_PORTAL_ART, D2_PORTAL_ART } from "./d2-portal-assets.generated";
@@ -2269,6 +2270,16 @@ const CAMPAIGN_TOME_OFFSET_X = 74;
 const CAMPAIGN_TOME_OFFSET_Y = 34;
 const TOME_FRAME_SECONDS = 0.22;
 const TOME_ART_WORLD_SCALE = 1.6;
+/**
+ * The true tomb's own way on. The passage down to Tal Rasha's Chamber is the
+ * receptacle the Horadric Staff is set into, so nothing behind it can be
+ * reached until the staff is spent in the wall.
+ */
+const ORIFICE_AREAS: ReadonlySet<string> = new Set(["Tal Rasha's Tomb"]);
+/** Where the orifice's mouth sits from the area's way on, in arena pixels. */
+const CAMPAIGN_ORIFICE_OFFSET_X = -34;
+const CAMPAIGN_ORIFICE_OFFSET_Y = -30;
+const ORIFICE_ART_WORLD_SCALE = 1.6;
 /** The canyon whose true tomb stands behind the game's own doorway prop. */
 const TAL_RASHA_CANYON = "Canyon of the Magi";
 const TAL_RASHA_ENTRANCE_AREA = "Tal Rasha's Tomb";
@@ -2278,8 +2289,13 @@ const CAMPAIGN_RAMP_TORCH_ART = D2_RAMP_TORCH_ART.path;
 /** The painted doorway stays true to scale; its click target is generous. */
 const CAMPAIGN_DOOR_HIT_WIDTH = 104;
 const CAMPAIGN_DOOR_HIT_HEIGHT = 116;
-const CAMPAIGN_NATIVE_DOOR_HIT_WIDTH = 220;
-const CAMPAIGN_NATIVE_DOOR_HIT_HEIGHT = 180;
+// A way the map's own art draws - a cave mouth, a tomb stair - is the whole of
+// the door: there is no marker on the floor to aim at, so the target is the
+// painted entrance itself, a stone arch's worth of rock and stair either side
+// and a storey or two up.  The smaller box covered only the foot of the art:
+// the cursor over the doorway named nothing and a click on it went nowhere.
+const CAMPAIGN_NATIVE_DOOR_HIT_WIDTH = 340;
+const CAMPAIGN_NATIVE_DOOR_HIT_HEIGHT = 320;
 const CAMPAIGN_DOOR_SPREAD = 46;
 /**
  * Doorways pinned to a place of their own in the area's own map pixels: where
@@ -2515,7 +2531,7 @@ const TOWN_STASH_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>
  * own bearing off the hero's arrival cell instead.
  */
 const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x: number; y: number }>>>> = {
-  "Rogue Encampment": { akara: { x: 5937, y: 2354 }, cain: { x: 4578, y: 2467 } },
+  "Rogue Encampment": { akara: { x: 5937, y: 2354 }, cain: { x: 708, y: 137 } },
   "Lut Gholein": { fara: { x: 5855, y: 2250 }, cain: { x: 6418, y: 2587 } },
   "Kurast Docks": { cain: { x: 5092, y: 2197 } },
   "Pandemonium Fortress": { cain: { x: 2474, y: 1662 } },
@@ -5256,6 +5272,12 @@ private areaSuperUniquesSpawned = new Set<string>();
 private areaSuperUniqueRespawnAt = new Map<string, number>();
 /** True once the Arcane Sanctuary's tome has been read and its red portal stands. */
 private arcaneTomeOpen = false;
+/**
+ * True once the Horadric Staff is spent in the true tomb's orifice. The staff
+ * is in the wall, so nothing short of a new run seals the tomb again: the way
+ * down stays open through a death or a waypoint back to town.
+ */
+private talRashaOrificeOpen = false;
 private areaExitBlockHints = new Set<string>();
   private uberTristramStatsScaled = false;
   modelLoadError = false;
@@ -7727,8 +7749,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         // The game names the doorway itself: "To Tal Rasha's Tomb".
         ? { ...hit, tombEntrance: true, label: "To Tal Rasha's Tomb" }
         : hit);
-    const tome = this.campaignTomeHit();
-    return tome ? [...hits, tome] : hits;
+    const extras = [this.campaignTomeHit(), this.campaignOrificeHit()].filter(
+      (hit): hit is CampaignDoorHit => !!hit,
+    );
+    return [...hits, ...extras];
   }
   /** The Canyon's way on is the true tomb's own doorway, drawn as that prop. */
   private isTombEntranceDoor(door: CampaignDoorHit): boolean {
@@ -7795,6 +7819,92 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       text: `${(name ?? "THE AREA'S GUARDIAN").toUpperCase()} RETURNS · THE RED PORTAL CLOSES`,
       color: "#ff8a5c", life: 3,
     });
+  }
+  /**
+   * The true tomb's receptacle: the carved mouth in the wall that the Horadric
+   * Staff is set into, and the only way down to Tal Rasha's Chamber.
+   */
+  private campaignOrificeHit(): CampaignDoorHit | null {
+    if (!ORIFICE_AREAS.has(this.currentArea.name)) return null;
+    const point = this.campaignOrificePoint();
+    if (!point) return null;
+    return {
+      x: point.x,
+      y: point.y,
+      area: "",
+      label: this.talRashaOrificeOpen
+        ? "The Orifice · Tal Rasha's Chamber lies open"
+        : "The Orifice · set the Horadric Staff in it",
+      orifice: true,
+    };
+  }
+  /** The mouth's own place, in the arena's pixels, in the wall past the far end. */
+  private campaignOrificePoint(): { x: number; y: number } | null {
+    if (!ORIFICE_AREAS.has(this.currentArea.name)) return null;
+    // The chamber lies past the far end of the tomb, so the mouth is cut into
+    // the wall there: the same deep point the area's own way on stands at.
+    const wayOn = this.campaignAreaDoorPoint();
+    if (!wayOn) return null;
+    const stand = this.worldToArenaPoint(wayOn.x, wayOn.y);
+    return { x: stand.x + CAMPAIGN_ORIFICE_OFFSET_X, y: stand.y + CAMPAIGN_ORIFICE_OFFSET_Y };
+  }
+  /**
+   * Whether the act's boss can be reached at all: the true tomb's passage to
+   * the chamber stays sealed until the staff is set in the orifice.
+   */
+  private campaignBossPassageOpen(): boolean {
+    return !ORIFICE_AREAS.has(this.currentArea.name) || this.talRashaOrificeOpen;
+  }
+  /**
+   * Setting the staff in the orifice. Only the finished Horadric Staff fits:
+   * its shaft and head on their own are parts, not the staff. The staff is
+   * spent in the wall, so it leaves the pack as the passage opens.
+   */
+  private placeHoradricStaffInOrifice(): void {
+    if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
+    if (this.talRashaOrificeOpen) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: "THE WAY TO TAL RASHA'S CHAMBER STANDS OPEN", color: "#ffd28a", life: 2.8,
+      });
+      return;
+    }
+    const anchor = this.inventory.findIndex(
+      (item) => !!item && (item.baseName ?? item.name) === HORADRIC_STAFF_NAME,
+    );
+    if (anchor < 0) {
+      const part = this.inventory.some((item) => !!item
+        && (this.isStaffOfKings(item) || this.isAmuletOfTheViper(item)));
+      const held = Object.values(this.equipment).some(
+        (item) => !!item && (item.baseName ?? item.name) === HORADRIC_STAFF_NAME,
+      );
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: held
+          ? "THE ORIFICE TAKES THE STAFF OUT OF THE PACK"
+          : part
+            ? "THE ORIFICE TAKES THE WHOLE HORADRIC STAFF, NOT ITS PARTS"
+            : "THE ORIFICE IS CUT FOR THE HORADRIC STAFF",
+        color: "#ffcf72", life: 3.2,
+      });
+      return;
+    }
+    const staff = this.inventory[anchor];
+    this.inventory[anchor] = null;
+    this.rebuildInventoryGrid();
+    if (staff && this.selectedItem?.id === staff.id) {
+      this.selectedItem = null;
+      this.selectedSlotIndex = null;
+      this.selectedEquipmentSlot = null;
+    }
+    if (staff && this.hoveredItem?.id === staff.id) this.closeItemPreview();
+    this.talRashaOrificeOpen = true;
+    this.hoveredDoorTooltip = null;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: "THE STAFF SETS INTO THE ORIFICE · TAL RASHA'S CHAMBER OPENS", color: "#ffd28a", life: 3.6,
+    });
+    this.persistRunProgress(true);
   }
   /** Whether a portal leg is on the floor at all: a tome's way must be read. */
   private campaignPortalShows(door: CampaignDoorHit): boolean {
@@ -8061,6 +8171,11 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   private enterCampaignDoor(door: CampaignDoorHit): void {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
     if (this.campaignWalkLedByOther()) return;
+    // The orifice is not a door either: it is where the staff is set.
+    if (door.orifice) {
+      this.placeHoradricStaffInOrifice();
+      return;
+    }
     // The tome is not a door: clicking it opens the area's way on instead.
     if (door.tome) {
       this.readArcaneTome();
@@ -8315,9 +8430,12 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   get actProgress(): number {
     if (!this.actBossTimerVisible) return 0;
     const bossArrivalTime = this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS;
-    return this.actBossSpawned ? 100 : Math.min(100, this.actTime / bossArrivalTime * 100);
+    if (this.actBossSpawned) return 100;
+    if (!this.campaignBossPassageOpen()) return 0;
+    return Math.min(100, this.actTime / bossArrivalTime * 100);
   }
   get actSecondsRemaining(): number {
+    if (!this.campaignBossPassageOpen()) return 0;
     const bossArrivalTime = this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS;
     return Math.max(0, bossArrivalTime - this.actTime);
   }
@@ -8332,6 +8450,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         : `${next.detail} · ${next.to}`;
     }
     if (this.actBossSpawned) return "Boss battle";
+    // The tomb's boss waits behind the orifice: the banner names the way in.
+    if (!this.campaignBossPassageOpen()) return "Set the Horadric Staff in the Orifice";
     return this.actMinionClearPrompt || `Area boss in ${Math.ceil(this.actSecondsRemaining)}s`;
   }
 get actMinionClearPrompt(): string {
@@ -12537,8 +12657,10 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     const savedDifficulty = D2_DIFFICULTY_ORDER.find((id) => id === saved.difficulty);
     this.difficulty = savedDifficulty && this.difficultyUnlocked(savedDifficulty) ? savedDifficulty : "normal";
     const hasSavedCampaignBoss = Boolean(saved.enemies?.some((enemy) => isRecord(enemy) && enemy["campaignBoss"] === true));
+    this.talRashaOrificeOpen = saved.talRashaOrificeOpen === true;
     this.actBossSpawned = saved.actBossSpawned === true && (this.currentAct !== 5 || hasSavedCampaignBoss || saved.actTransitionReady === true)
-      || this.isCampaignBossArea() && this.currentAct !== 5 && this.actTime >= ACT_BOSS_TIME_SECONDS;
+      || this.isCampaignBossArea() && this.currentAct !== 5 && this.actTime >= ACT_BOSS_TIME_SECONDS
+        && this.campaignBossPassageOpen();
     if (this.actBossSpawned && !this.actTransitionReady && !hasSavedCampaignBoss) {
       this.actTransitionReady = true;
     }
@@ -12838,6 +12960,7 @@ private startActivityPing(): void {
         currentAct: this.currentAct,
         actTime: this.actTime,
         actBossSpawned: this.actBossSpawned,
+        talRashaOrificeOpen: this.talRashaOrificeOpen,
         miniBossSpawned: this.miniBossSpawned,
         areaSuperUniquesSpawned: [...this.areaSuperUniquesSpawned],
         uberTristramStatsScaled: this.uberTristramStatsScaled,
@@ -24102,7 +24225,6 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         this.markSlowMissiles(SLOW_MISSILES_SECONDS_BY_RANK[steps]);
         this.sightCastArt = "slowMissiles";
         this.sightCastUntil = this.runTime + SIGHT_CAST_OVERLAY_SECONDS;
-        this.floatingTexts.push({ x: this.playerX, y: this.playerY - 46, text: "SLOW MISSILES", color: "#bfe9ff", life: 1.2 });
         this.addSkillVisualEffect(skill);
       }
       this.triggerAttackAnimation("amazonJab");
@@ -25120,6 +25242,7 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(this.portalArtUrl(D2_BLUE_PORTAL_ART));
     urls.add(this.portalArtUrl(D2_ARCANE_PORTAL_ART));
     urls.add(`${D2_ARCANE_TOME_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    urls.add(`${D2_SEVEN_TOMBS_RECEPTACLE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_TAL_RASHA_ENTRANCE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(POISON_CLOUD_ART.path);
     urls.add(BONE_ARMOR_ART.path);
@@ -30685,6 +30808,7 @@ private startActiveCharacter(): void {
     this.areaSuperUniquesSpawned.clear();
     this.areaSuperUniqueRespawnAt.clear();
     this.arcaneTomeOpen = false;
+    this.talRashaOrificeOpen = false;
     this.areaExitBlockHints.clear();
     this.campaignDoorHints.clear();
     this.currentAreaIndex = 0;
@@ -32501,7 +32625,6 @@ private summonHydra(): void {
         facingX: directionX, facingY: directionY,
       });
     }
-    this.floatingTexts.push({ x: centerX, y: centerY - 28, text: "HYDRA", color: "#ff9a3c", life: 1 });
     this.draw();
   }
   private updateHydraHead(head: Enemy, seconds: number): void {
@@ -32993,7 +33116,6 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
       // The demon climbs out of the Warlock's binding channel.
       this.addSummonRiseEffect(skill, position.x, position.y, WARLOCK_BIND_DEMON_ART);
     }
-    this.floatingTexts.push({ x: position.x, y: position.y - 18, text: skill.toUpperCase(), color: "#d7c5aa", life: 1.2 });
   }
 private nextSkeletalMageElement(): SkeletalMageElement {
     const element = SKELETAL_MAGE_ELEMENTS[this.skeletalMageElementIndex % SKELETAL_MAGE_ELEMENTS.length];
@@ -33562,16 +33684,17 @@ private resolveLeapLanding(): void {
   }
   /** The ring, shout and line every completed warcry cast leaves behind. */
   private finishWarcryCast(
-    skill: string, text: string, color: string, x = this.playerX, y = this.playerY - 42,
+    skill: string, text: string | null, color: string, x = this.playerX, y = this.playerY - 42,
   ): void {
     this.castWarcry(skill);
     this.triggerAttackAnimation("warcryShout");
-    this.floatingTexts.push({ x, y, text, color, life: 1.1 });
+    // Only the casts with something to report still print a line: a skill no
+    // longer writes its own name over the hero.
+    if (text) this.floatingTexts.push({ x, y, text, color, life: 1.1 });
   }
 private castHowl(): void {
     const rank = Math.max(1, this.skillLevels["Howl"] ?? 1);
     const fearSeconds = this.howlFearSecondsForRank(rank);
-    let terrified = 0;
     this.rebuildEnemyGrid();
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, HOWL_RADIUS + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
@@ -33580,17 +33703,9 @@ private castHowl(): void {
       enemy.fearDistance = Math.max(enemy.fearDistance ?? 0, this.howlRetreatUnitsForRank(rank));
       enemy.animationState = "move";
       enemy.attackAnimationTime = 0;
-      terrified += 1;
     }
     this.castWarcry("Howl");
     this.triggerAttackAnimation("warcryShout");
-    this.floatingTexts.push({
-      x: this.playerX,
-      y: this.playerY - 42,
-      text: terrified > 0 ? `HOWL · ${terrified} TERRIFIED` : "HOWL",
-      color: "#c9a8ff",
-      life: 0.9,
-    });
   }
 private tryStartMaggotBurrow(enemy: Enemy, playerDistance: number): boolean {
     if ((enemy.burrowCooldown ?? 0) > 0 || (enemy.burrowRemaining ?? 0) > 0) return false;
@@ -35056,7 +35171,6 @@ private detonateCorpse(corpse: Corpse): void {
       if (Math.hypot(enemy.x - corpse.x, enemy.y - corpse.y) > radius + enemy.r) continue;
       this.queueEnemyDamage(enemy, damage, "#c9a2ff");
     }
-    this.floatingTexts.push({ x: corpse.x, y: corpse.y - 20, text: "CORPSE EXPLOSION", color: "#c9a2ff", life: 1 });
   }
 private raiseSkeletonFromCorpse(skill: string, corpse: Corpse): void {
     // The servant rises on the body it was raised from, and the rise overlay
@@ -36833,7 +36947,6 @@ private castFissure(target: { x: number; y: number }): void {
         FISSURE_SECONDS, 60, damagePerTick, 0.5,
       );
     }
-    this.floatingTexts.push({ x: target.x, y: target.y - 26, text: "FISSURE", color: "#ff9c50", life: 0.9 });
   }
   private skillCastDamage(skill: string): number {
     const multiplier = Math.max(1, this.skillLevels[skill] ?? 1);
@@ -36978,7 +37091,6 @@ private castPlayerBlizzard(target: { x: number; y: number }, damage: number): vo
       seed,
       shards,
     });
-    this.floatingTexts.push({ x: target.x, y: target.y - 26, text: "BLIZZARD", color: "#bfeaff", life: 0.9 });
   }
   private updatePlayerBlizzards(seconds: number): void {
     for (let index = this.playerBlizzards.length - 1; index >= 0; index -= 1) {
@@ -37430,7 +37542,6 @@ private updateFirestormTrails(seconds: number): void {
     this.rockShowers.push(effect);
     // The first craters open with the cast, before the first rock lands.
     this.spawnVolcanoCraters(effect);
-    this.floatingTexts.push({ x: target.x, y: target.y - 28, text: "VOLCANO", color: "#ff9c50", life: 0.9 });
   }
   /** Says why no vent opened, once in a while, instead of nothing at all. */
   private refuseVolcanoGround(): void {
@@ -37476,7 +37587,6 @@ private castArmageddon(damage: number, rank: number): void {
       Math.round(ARMAGEDDON_ROCKS * (1 + Math.min(0.6, rankSteps * 0.08))),
       this.armageddonDurationSeconds(),
     ));
-    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 34, text: "ARMAGEDDON", color: "#ff9c50", life: 0.9 });
   }
   private makeRockShower(
     kind: "volcano" | "armageddon",
@@ -41471,13 +41581,6 @@ get shoutAvoidChance(): number {
     }
     this.castWarcry(skill);
     this.triggerAttackAnimation("warcryShout");
-    this.floatingTexts.push({
-      x: this.playerX,
-      y: this.playerY - 46,
-      text: `${skill.toUpperCase()} · ${Math.round(seconds)}s`,
-      color: skill === "Battle Orders" ? "#9fc7ff" : skill === "Battle Command" ? "#e8c979" : "#f0d089",
-      life: 1.2,
-    });
   }
   private castWarCry(): void {
     const rank = this.warcryRank("War Cry");
@@ -41488,24 +41591,15 @@ get shoutAvoidChance(): number {
     const damage = this.applyEnergyToSpellDamage((minDamage + maxDamage) / 2)
       * (1 + synergyRanks * WARCRY_DAMAGE_SYNERGY);
     const stunSeconds = WARCRY_STUN_BASE_SECONDS + (rank - 1) * WARCRY_STUN_PER_RANK;
-    let stunned = 0;
     this.rebuildEnemyGrid();
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, WARCRY_SHORT_RADIUS + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > WARCRY_SHORT_RADIUS + enemy.r) continue;
       this.queueEnemyDamage(enemy, damage, "#e8c979", "physical");
       this.applyEnemyStun(enemy, stunSeconds);
-      stunned += 1;
     }
     this.castWarcry("War Cry");
     this.triggerAttackAnimation("warcryWarCry");
-    this.floatingTexts.push({
-      x: this.playerX,
-      y: this.playerY - 42,
-      text: stunned > 0 ? `WAR CRY · ${stunned} STUNNED` : "WAR CRY",
-      color: "#e8c979",
-      life: 1.1,
-    });
   }
 private recordWarcryCorpse(enemy: Enemy): void {
     this.warcryCorpses.push({ x: enemy.x, y: enemy.y, time: 0 });
@@ -41538,7 +41632,6 @@ private recordWarcryCorpse(enemy: Enemy): void {
     if (this.grimWards.length > 4) this.grimWards.splice(0, this.grimWards.length - 4);
     this.playWarcryVoice("Grim Ward");
     this.triggerAttackAnimation("warcryGrimWard");
-    this.floatingTexts.push({ x: corpse.x, y: corpse.y - 40, text: "GRIM WARD", color: "#d6c28a", life: 1.1 });
   }
   /** The corpse Find Potion, Find Item and Grim Ward all reach for first. */
   private takeWarcryCorpse(): { x: number; y: number; time: number } | undefined {
@@ -41575,7 +41668,7 @@ private recordWarcryCorpse(enemy: Enemy): void {
       target.tauntRemaining = Math.max(target.tauntRemaining ?? 0, TAUNT_SECONDS);
       target.tauntPercent = Math.max(target.tauntPercent ?? 0, percent);
     }
-    this.finishWarcryCast("Taunt", target ? `TAUNT · -${percent}% DAMAGE` : "NO MONSTER TO TAUNT", "#ff9d7a",
+    this.finishWarcryCast("Taunt", target ? null : "NO MONSTER TO TAUNT", "#ff9d7a",
       target?.x ?? this.playerX, (target?.y ?? this.playerY) - 40);
   }
   /** Battle Cry prints its own duration and -% defense and -% damage. */
@@ -41584,7 +41677,6 @@ private recordWarcryCorpse(enemy: Enemy): void {
     const duration = this.battleCryDurationForRank(rank);
     const defense = this.battleCryDefensePercentForRank(rank);
     const damage = this.battleCryDamagePercentForRank(rank);
-    let cried = 0;
     this.rebuildEnemyGrid();
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, WARCRY_RADIUS + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
@@ -41597,9 +41689,8 @@ private recordWarcryCorpse(enemy: Enemy): void {
       if (!enemy.campaignBoss) {
         enemy.fearRemaining = Math.max(enemy.fearRemaining ?? 0, BATTLE_CRY_FEAR_SECONDS);
       }
-      cried += 1;
     }
-    this.finishWarcryCast("Battle Cry", cried > 0 ? `BATTLE CRY · ${cried} BROKEN` : "BATTLE CRY", "#f0a878");
+    this.finishWarcryCast("Battle Cry", null, "#f0a878");
   }
   /** Find Item prints the chance a corpse gives up an item. */
   private castFindItem(): void {
@@ -41688,27 +41779,21 @@ private castShadowDiscipline(skill: string): void {
     if (skill === "Burst of Speed") {
       this.fadeRemaining = 0;
       this.burstOfSpeedRemaining = BURST_OF_SPEED_DURATION_BY_RANK[steps];
-      this.floatingTexts.push({ x: this.playerX, y: this.playerY - 46, text: "BURST OF SPEED", color: "#ffe27a", life: 1.1 });
     } else if (skill === "Fade") {
       this.burstOfSpeedRemaining = 0;
       this.fadeRemaining = FADE_DURATION_BY_RANK[steps];
-      this.floatingTexts.push({ x: this.playerX, y: this.playerY - 46, text: "FADE", color: "#b9c7ff", life: 1.1 });
     } else if (skill === "Venom") {
       this.venomRemaining = VENOM_DURATION_BY_RANK[steps];
-      this.floatingTexts.push({ x: this.playerX, y: this.playerY - 46, text: "VENOM", color: "#9be36b", life: 1.1 });
     } else {
       const seconds = CLOAK_OF_SHADOWS_DURATION_BY_RANK[steps];
       this.cloakOfShadowsRemaining = seconds;
       this.cloakEnemyDefensePercent = CLOAK_OF_SHADOWS_ENEMY_DEFENSE_BY_RANK[steps];
       this.rebuildEnemyGrid();
-      let shrouded = 0;
       for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, CLOAK_OF_SHADOWS_RADIUS + 96)) {
         if (enemy.hp <= 0 || enemy.summonType) continue;
         if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > CLOAK_OF_SHADOWS_RADIUS + enemy.r) continue;
         enemy.cloakOfShadowsRemaining = Math.max(enemy.cloakOfShadowsRemaining ?? 0, seconds);
-        shrouded += 1;
       }
-      this.floatingTexts.push({ x: this.playerX, y: this.playerY - 46, text: `CLOAK OF SHADOWS · ${shrouded}`, color: "#9aa4c4", life: 1.2 });
     }
     this.addSkillVisualEffect(skill);
   }
@@ -42146,7 +42231,6 @@ private castInnerSight(rank: number): void {
     const seconds = INNER_SIGHT_SECONDS_BY_RANK[steps];
     const defense = INNER_SIGHT_DEFENSE_BY_RANK[steps];
     this.rebuildEnemyGrid();
-    let marked = 0;
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, INNER_SIGHT_RADIUS + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
       if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > INNER_SIGHT_RADIUS + enemy.r) continue;
@@ -42154,11 +42238,9 @@ private castInnerSight(rank: number): void {
         enemy.innerSightRemaining = seconds;
         enemy.innerSightDefense = defense;
       }
-      marked += 1;
     }
     this.sightCastArt = "innerSight";
     this.sightCastUntil = this.runTime + SIGHT_CAST_OVERLAY_SECONDS;
-    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 46, text: `INNER SIGHT · ${marked}`, color: "#cfe6ff", life: 1.2 });
     this.addSkillVisualEffect("Inner Sight");
   }
 private markSlowMissiles(seconds: number): void {
@@ -46216,7 +46298,7 @@ private resetAreaGarrison(): void {
     // through instead, so the timer belongs to the boss area alone.
     const bossArea = this.isCampaignBossArea();
     const act5MinionPhaseEnded = this.currentAct === 5 && bossArea && this.actTime >= ACT5_BAAL_WAVE_END_SECONDS;
-    if (bossArea && !this.actBossSpawned
+    if (bossArea && !this.actBossSpawned && this.campaignBossPassageOpen()
       && this.actTime >= (this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS)) {
       this.spawnAcc = 0;
       const remainingMonsters = this.enemies.some((enemy) => !enemy.summonType && enemy.hp > 0
@@ -46519,6 +46601,7 @@ private stopHeroVoice(): void {
     this.areaSuperUniquesSpawned.clear();
     this.areaSuperUniqueRespawnAt.clear();
     this.arcaneTomeOpen = false;
+    this.talRashaOrificeOpen = false;
     this.areaExitBlockHints.clear();
     this.campaignDoorHints.clear();
     this.currentAreaIndex = 0;
@@ -49159,6 +49242,15 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         });
         continue;
       }
+      if (door.orifice) {
+        // The receptacle is the game's own object: the mouth in the wall, lit
+        // once the staff is set into it.
+        drawOrder.push({
+          depth: point.y, order: 0.42,
+          draw: () => this.drawSevenTombsReceptacle(ctx, door.x, door.y, this.talRashaOrificeOpen),
+        });
+        continue;
+      }
       if (door.tome) {
         // The Summoner's tome stands on its own pedestal, and is dull until the
         // book is read.
@@ -49415,6 +49507,50 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
       ctx.fillStyle = glow;
       ctx.beginPath();
       ctx.arc(bookX, bookY, width * 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  /**
+   * The true tomb's receptacle: the game's own `SevenTombsReceptacle` object, a
+   * carved mouth in the wall. Once the staff is set in it the mouth takes the
+   * game's lit cel and burns with the light of the way it opened.
+   */
+  private drawSevenTombsReceptacle(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    open: boolean,
+  ): void {
+    const art = D2_SEVEN_TOMBS_RECEPTACLE_ART;
+    const ground = this.projectArenaPoint(x, y);
+    const scale = this.worldZoom * this.projectionDpr * ORIFICE_ART_WORLD_SCALE;
+    const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    if (!image.complete || image.naturalWidth <= 0) return;
+    const width = art.frameWidth * scale;
+    const height = art.frameHeight * scale;
+    const frame = open ? art.openFrame : 0;
+    this.drawGroundShadow(ctx, ground.x, ground.y + 1.5 * this.worldZoom, width * 0.58, width * 0.2, 0.34);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(
+      image,
+      frame * art.frameWidth, 0,
+      art.frameWidth, art.frameHeight,
+      ground.x - art.anchorX * scale,
+      ground.y - art.anchorY * scale,
+      width, height,
+    );
+    if (open) {
+      // The mouth burns once the staff is set: the light of the chamber below.
+      const mouthX = ground.x;
+      const mouthY = ground.y - height * 0.6;
+      const glow = ctx.createRadialGradient(mouthX, mouthY, 1, mouthX, mouthY, width * 1.5);
+      glow.addColorStop(0, "rgba(255, 196, 104, 0.4)");
+      glow.addColorStop(1, "rgba(255, 196, 104, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(mouthX, mouthY, width * 1.5, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -52137,7 +52273,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       ally.summonAttackCooldown = 0;
     }
     this.skillCastCooldowns["Death Mark"] = Math.max(this.skillCastCooldowns["Death Mark"] ?? 0, DEATH_MARK_CAST_DELAY_SECONDS);
-    this.floatingTexts.push({ x: target.x, y: target.y - target.r - 10, text: "DEATH MARK", color: "#c9a3ff", life: 0.9 });
     this.addSkillVisualEffect("Death Mark");
   }
   /** "Erupt your Demon's blood to damage nearby enemies." */
@@ -52163,7 +52298,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       this.queueEnemyDamage(enemy, damage, "#e0555a", "fire");
     }
     demon.hp -= cost;
-    this.floatingTexts.push({ x: demon.x, y: demon.y - demon.r - 10, text: "BLOOD BOIL", color: "#e0555a", life: 0.9 });
     this.addSkillVisualEffect("Blood Boil");
   }
   /** "Heal and empower your Demon by feeding it a corpse." */
@@ -52319,7 +52453,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const aim = this.chaosAimPoint(preferred);
     if (target) this.queueEnemyDamage(target, damage, "#a76bd6", "magic");
     this.spawnMiasma(aim.x, aim.y, this.chaosSkillAverageDamage("Miasma Bolt") ?? 0);
-    this.floatingTexts.push({ x: aim.x, y: aim.y - 16, text: "MIASMA", color: "#a76bd6", life: 0.8 });
     this.addSkillVisualEffect("Miasma Bolt", target, aim);
   }
   /** "Releases a volley of expanding Hellfire in all directions that pushes." */
@@ -52327,13 +52460,11 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const rank = Math.max(1, this.skillLevels["Ring of Fire"] ?? 1);
     const pair = this.chaosPair(RING_OF_FIRE_DAMAGE_BY_RANK, rank);
     const base = this.applyEnergyToSpellDamage(this.chaosPairAverage(pair, "Ring of Fire"));
-    let hits = 0;
     for (const enemy of this.enemies) {
       if (enemy.summonType || enemy.hp <= 0) continue;
       const yards = Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) / CHAOS_PX_PER_YARD;
       this.queueEnemyDamage(enemy, base * (1 + yards * RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT / 100), "#ff9c50", "fire");
       this.knockEnemyBack(enemy, RING_OF_FIRE_PUSH_PX);
-      hits += 1;
     }
     this.chaosFields.push({
       kind: "ring",
@@ -52349,7 +52480,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       color: "#ff9c50",
     });
     this.trimChaosFields();
-    if (hits > 0) this.floatingTexts.push({ x: this.playerX, y: this.playerY - 40, text: "RING OF FIRE", color: "#ff9c50", life: 0.9 });
     this.addSkillVisualEffect("Ring of Fire");
   }
   private castSigilLethargy(preferred?: Enemy): void {
@@ -52375,7 +52505,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       sigilSlowPercent: SIGIL_LETHARGY_SPEED_PERCENT,
     });
     this.trimChaosFields();
-    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 40, text: "SIGIL: LETHARGY", color: "#7c6be0", life: 0.9 });
     this.addSkillVisualEffect("Sigil Lethargy");
   }
   private castSigilRancor(preferred?: Enemy): void {
@@ -52401,7 +52530,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       sigilEnragePercent: SIGIL_RANCOR_ENRAGE_PERCENT,
     });
     this.trimChaosFields();
-    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 40, text: "SIGIL: RANCOR", color: "#e07a55", life: 0.9 });
     this.addSkillVisualEffect("Sigil Rancor");
   }
   /** The chains lay miasma between the caster and the target. */
@@ -52504,7 +52632,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       color: "#e0555a",
     });
     this.trimChaosFields();
-    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 40, text: "SIGIL: DEATH", color: "#e0555a", life: 0.9 });
     this.addSkillVisualEffect("Sigil Death");
   }
   /** "Create a pentagram that engulfs all enemies in Hellfire." */
@@ -52515,7 +52642,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const damage = this.applyEnergyToSpellDamage(this.chaosPairAverage(pair, "Apocalypse"));
     const radius = APOCALYPSE_RADIUS_YARDS_BY_RANK[steps] * CHAOS_PX_PER_YARD;
     const resistFire = APOCALYPSE_RESIST_FIRE_PERCENT_BY_RANK[steps];
-    let hits = 0;
     for (const enemy of this.enemies) {
       if (enemy.summonType || enemy.hp <= 0) continue;
       if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > radius + enemy.r) continue;
@@ -52526,7 +52652,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
         const cut = this.apocalypseResistanceMultiplier(enemy, resistFire);
         this.queueEnemyDamage(enemy, damage * cut / without, "#ff6a30", "fire");
       }
-      hits += 1;
     }
     this.chaosFields.push({
       kind: "ring",
@@ -52544,7 +52669,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       color: "#ff6a30",
     });
     this.trimChaosFields();
-    if (hits > 0) this.floatingTexts.push({ x: this.playerX, y: this.playerY - 46, text: "APOCALYPSE", color: "#ff6a30", life: 0.9 });
     this.skillCastCooldowns["Apocalypse"] = Math.max(
       this.skillCastCooldowns["Apocalypse"] ?? 0, APOCALYPSE_CAST_DELAY_SECONDS);
     this.addSkillVisualEffect("Apocalypse");
@@ -52571,7 +52695,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       collapseDamage: damage,
     });
     this.trimChaosFields();
-    this.floatingTexts.push({ x: aim.x, y: aim.y - 18, text: "ABYSS", color: "#7a4bd6", life: 0.9 });
     this.skillCastCooldowns["Abyss"] = Math.max(this.skillCastCooldowns["Abyss"] ?? 0, ABYSS_CAST_DELAY_SECONDS);
     this.addSkillVisualEffect("Abyss");
   }
@@ -52624,8 +52747,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const skill = name === "bane" ? "Hex Bane" : name === "purge" ? "Hex Purge" : "Hex Siphon";
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
     this.eldritchWeaponHex = { name, remaining: this.eldritchTable(ELDRITCH_WEAPON_SECONDS_BY_RANK, rank) };
-    const label = name === "bane" ? "HEX: BANE" : name === "purge" ? "HEX: PURGE" : "HEX: SIPHON";
-    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: label, color: "#b99cff", life: 0.9 });
     this.addSkillVisualEffect(skill);
     this.triggerAttackAnimation("necromancerCast");
   }
@@ -52738,7 +52859,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     this.playerFacingY = facingY;
     const half = degrees * Math.PI / 360;
     const reach = Math.max(CLEAVE_REACH, this.meleeReachAgainst());
-    let hits = 0;
     this.rebuildEnemyGrid();
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, reach + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
@@ -52747,11 +52867,10 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       if (Math.hypot(enemyDx, enemyDy) > reach + enemy.r) continue;
       const angle = Math.abs(Math.atan2(enemyDx * facingY - enemyDy * facingX, enemyDx * facingX + enemyDy * facingY));
       if (angle > half) continue;
-      if (this.eldritchWeaponStrike(enemy, damage, attackRating) > 0) hits += 1;
+      this.eldritchWeaponStrike(enemy, damage, attackRating);
     }
     this.triggerAttackAnimation("paladinStrike");
     this.shortenEldritchSwing(this.eldritchTable(CLEAVE_ATTACK_SPEED_PERCENT_BY_RANK, rank));
-    if (hits > 0) this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: "CLEAVE", color: "#c9a3ff", life: 0.8 });
     this.addSkillVisualEffect("Cleave");
   }
   /** "Create echoes of your melee weapon that pierce through enemies." */
@@ -52813,7 +52932,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       this.queueEnemyDamage(enemy, damage, "#a5c9ff", "magic");
       this.applyEldritchWeaponHexHit(enemy);
     }
-    this.floatingTexts.push({ x: aim.x, y: aim.y - 20, text: "ASTRAL WARP", color: "#a5c9ff", life: 0.9 });
     this.addSkillVisualEffect("Blade Warp");
     // The weapon strikes the spot and the hero follows it there.
     this.castActiveTeleport(aim);
@@ -52824,7 +52942,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const rank = Math.max(1, this.skillLevels["Psychic Ward"] ?? 1);
     this.psychicWardAbsorption = this.psychicWardAbsorbForRank(rank);
     this.skillCastCooldowns["Psychic Ward"] = Number.POSITIVE_INFINITY;
-    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: "PSYCHIC WARD", color: "#a5c9ff", life: 0.9 });
     this.addSkillVisualEffect("Psychic Ward");
     this.triggerAttackAnimation("necromancerCast");
   }
@@ -52848,7 +52965,6 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     this.playerFacingY = facingY;
     let life = 0;
     let mana = 0;
-    let hits = 0;
     this.rebuildEnemyGrid();
     for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, ELDRITCH_BLAST_RANGE + 96)) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
@@ -52863,13 +52979,9 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       hex.remaining = Math.max(hex.remaining, refresh);
       life += damage * lifeSteal / 100;
       mana += damage * manaSteal / 100;
-      hits += 1;
     }
     if (life > 0) this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + life);
     if (mana > 0) this.playerMana = Math.min(this.effectivePlayerMaxMana, this.playerMana + mana);
-    if (hits > 0) {
-      this.floatingTexts.push({ x: aim.x, y: aim.y - 24, text: "ELDRITCH BLAST", color: "#8f6be0", life: 0.9 });
-    }
     this.triggerAttackAnimation("necromancerCast");
     this.addSkillVisualEffect("Eldritch Blast");
   }
@@ -52896,9 +53008,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       best = distance;
       struck = enemy;
     }
-    if (struck && this.eldritchWeaponStrike(struck, damage) > 0) {
-      this.floatingTexts.push({ x: this.playerX, y: this.playerY - 44, text: "MIRRORED BLADES", color: "#c9a3ff", life: 0.8 });
-    }
+    if (struck) this.eldritchWeaponStrike(struck, damage);
     this.triggerAttackAnimation("paladinStrike");
     this.shortenEldritchSwing(attackSpeed);
     this.addSkillVisualEffect("Mirrored Blades");
@@ -53879,6 +53989,7 @@ difficulty?: string;
   completedDifficulties?: string[];
   actTime?: number;
   actBossSpawned?: boolean;
+  talRashaOrificeOpen?: boolean;
   miniBossSpawned?: boolean;
 areaSuperUniquesSpawned?: string[];
 uberTristramStatsScaled?: boolean;
@@ -56097,6 +56208,8 @@ interface CampaignDoorHit {
   portal?: boolean;
   /** This is not a doorway at all but a tome stand that opens the area's way. */
   tome?: boolean;
+  /** The true tomb's receptacle, which takes the Horadric Staff. */
+  orifice?: boolean;
   /** The way on is a tomb mouth, drawn with the game's own doorway prop. */
   tombEntrance?: boolean;
 }

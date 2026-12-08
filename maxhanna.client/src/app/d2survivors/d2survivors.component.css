@@ -2337,10 +2337,11 @@
 .d2s-hud-bar {
   display: none;
 }
-.d2s-skill-recent {
-  display: flex;
-  align-items: center;
-  gap: inherit;
+/* The panel buttons and the unspent-point "+" travel together. This box is a
+   pass-through on the touch layout, where each stands in one of the HUD's
+   corners; the bar gathers both into its own left recess on the desktop one. */
+.d2s-hud-actions {
+  display: contents;
 }
 .d2s-orb {
   position: relative;
@@ -4623,8 +4624,10 @@
   .d2s-skill-bar .d2s-skill-overlay { width: 68%; height: 68%; }
   .d2s-skill-bar .d2s-skill-icon { font-size: clamp(14px, 1.9vw, 26px); }
   .d2s-skill-bar .d2s-skill-mana-cost { font-size: 8px; }
-  /* The art's long left recess (image x 79-583, y 287-404). */
-  .d2s-skill-recent {
+  /* The art's long left recess (image x 79-583, y 287-404): the panel buttons
+     and the unspent-point "+" stand in it together, where the HUD art leaves
+     room for them, instead of floating over the world. */
+  .d2s-skill-bar .d2s-hud-actions {
     position: absolute;
     top: 47.76%;
     left: 4.78%;
@@ -4636,25 +4639,18 @@
     gap: 2.5%;
     pointer-events: none;
   }
-  .d2s-skill-recent .d2s-skill-slot {
+  .d2s-skill-bar .d2s-hud-actions .d2s-hud-tool,
+  .d2s-skill-bar .d2s-hud-actions .d2s-attribute-notice {
     position: relative;
     top: auto;
+    right: auto;
+    bottom: auto;
+    flex: 0 0 auto;
     width: auto;
-    height: 84%;
+    height: 74%;
     aspect-ratio: 1;
-    transform: none;
+    font-size: clamp(9px, 1.1vw, 15px);
     pointer-events: auto;
-  }
-  .d2s-attribute-notice {
-    right: 2px;
-    bottom: calc(100% + 8px);
-  }
-  /* The panel buttons rest on the bar's left end, the way the unspent-point
-     "+" rests on its right end, instead of floating over the world. */
-  .d2s-hud-tools {
-    position: absolute;
-    left: 2.4%;
-    bottom: 44%;
   }
   .d2s-orb {
     width: 100%;

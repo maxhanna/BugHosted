@@ -406,10 +406,10 @@ class WorldSpec:
     entrance_clear: int | None = None
     #: Blend the preset's hard-edged shadow layer like the game does.
     blend_shadows: bool = False
-    #: How far the preset's upper walls stand above their cells.  Act I's presets
-    #: draw a wall's base a storey above its cell, so they take the default lift;
-    #: act II's town tileset draws every storey in place and takes 0, or the
-    #: shops' counters and awnings hang a storey off the pavement.
+    #: How far the preset's walls stand above their cells.  The preset's baked
+    #: shadow layer is authored in that same plane, so this one lift moves the
+    #: props and the shadows they cast together; a map drawn at one lift and
+    #: shadowed at another floats its buildings above their own shadows.
     wall_lift: int = tristram.WALL_Y_OFFSET
 
 
@@ -771,9 +771,13 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
     # preset's own flat water colour, and it is impassable: the hero walks the
     # quay, not the sea, while the stone quay, its sewer ramp and the landing at
     # the bottom of the ramp stay open.
+    # The town takes the same storey lift as every other preset: its baked
+    # shadow layer is authored in the plane its walls stand in, so drawing the
+    # shops, huts and palms at the floor while their shadows hang a storey lower
+    # stood the whole town above the shadows it casts.
     WorldSpec("Lut Gholein", "a2-lut-gholein", 2,
               ("global/tiles/act2/town/lutn.ds1",), 1, 1, water=(52, 61, 40),
-              water_cells=True, wall_lift=0,
+              water_cells=True,
               # The sewer steps: the quay's ramp down to the landing the town
               # paints its sewer door on, kept open through the sea wall.
               open_ramps=(((5455, 3230), (5165, 3455)),)),
@@ -1517,7 +1521,8 @@ def render_world(spec: WorldSpec, source: Path,
     """Render the assembled chunks with the editor's layer order."""
     scene, catalogue, _ = assemble(spec, source)
     sprites = tile_prop_objects(scene, source, palette)
-    image = tristram.render_scene(scene, catalogue, palette, sprites or None, True)
+    image = tristram.render_scene(scene, catalogue, palette, sprites or None, True,
+                                  spec.wall_lift)
     return image, scene, catalogue
 
 
@@ -1672,7 +1677,9 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
                   stream: tuple[int, int, int] | None = None,
                   water_cells: list[int] | None = None,
                   shadow_alpha: float | None = None,
-                  paint_water: bool = True) -> tuple[Image.Image, Image.Image | None]:
+                  paint_water: bool = True,
+                  wall_lift: int = tristram.WALL_Y_OFFSET
+                  ) -> tuple[Image.Image, Image.Image | None]:
     """Crop the shared base terrain pass and flatten it for the client.
 
     ``render_scene`` already paints the base terrain in the editor's order
@@ -1688,7 +1695,8 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
         if shadow_alpha is not None else []
     base_layers = [layer for layer in scene.layers if layer.kind != "shadow"] if shadow_layers else scene.layers
     base_scene = tristram.Scene(scene.width, scene.height, base_layers, scene.tilesets, scene.act, scene.objects)
-    cropped = tristram.render_scene(base_scene, catalogue, palette, None, False).crop(
+    cropped = tristram.render_scene(base_scene, catalogue, palette, None, False,
+                                    wall_lift).crop(
         (left, top, left + width, top + height))
     background = Image.new("RGBA", cropped.size, backdrop or ARENA_BACKGROUND)
     background.alpha_composite(cropped)
@@ -1713,7 +1721,8 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
     if shadow_layers:
         shadow_scene = tristram.Scene(scene.width, scene.height, shadow_layers,
                                       scene.tilesets, scene.act, ())
-        shadows = tristram.render_scene(shadow_scene, catalogue, palette, None, False).crop(
+        shadows = tristram.render_scene(shadow_scene, catalogue, palette, None, False,
+                                        wall_lift).crop(
             (left, top, left + width, top + height))
         shadows.putalpha(shadows.getchannel("A").point(
             lambda value: round(value * shadow_alpha)))
@@ -2733,7 +2742,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     shadow_alpha = SHADOW_LAYER_ALPHA if spec.blend_shadows or spec.stream is not None else None
     ground, water = export_ground(scene, catalogue, palette, spec.backdrop,
                                   spec.backdrop_from, spec.stream, water_cells, shadow_alpha,
-                                  spec.paint_stream)
+                                  spec.paint_stream, spec.wall_lift)
     # Keep authored coordinates in the layout, but bound the ground image's
     # decoded size. Three full-resolution RGBA fields can exhaust browser memory.
     runtime_ground = ground.convert("RGBA")

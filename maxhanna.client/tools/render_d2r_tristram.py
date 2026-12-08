@@ -451,8 +451,9 @@ def tile_y_offset(tile: Tile, wall_lift: int = WALL_Y_OFFSET) -> int:
 
 
 def draw_tile(image: Image.Image, tile: Tile, x: int, y: int,
-              palette: list[tuple[int, int, int, int]]) -> None:
-    y_add = tile_y_offset(tile)
+              palette: list[tuple[int, int, int, int]],
+              wall_lift: int = WALL_Y_OFFSET) -> None:
+    y_add = tile_y_offset(tile, wall_lift)
     for block in tile.blocks:
         fragment = decode_block(tile.data, block, palette)
         image.alpha_composite(fragment, (x + block.x, y + y_add + block.y))
@@ -465,7 +466,15 @@ def cell_key(cell: int, orientation: int) -> tuple[int, int, int]:
 def render_scene(scene: Scene, catalogue: dict[tuple[int, int, int], Tile],
                  palette: list[tuple[int, int, int, int]],
                  object_sprites: list[ObjectSprite] | None = None,
-                 include_upper_walls: bool = True) -> Image.Image:
+                 include_upper_walls: bool = True,
+                 wall_lift: int = WALL_Y_OFFSET) -> Image.Image:
+    """Render a preset, in the editor's layer order.
+
+    ``wall_lift`` is the preset's own wall lift, and it applies to the shadow
+    layer too: a preset's shadows are authored in the plane its walls stand in,
+    so lifting the walls and leaving the shadows on the floor (or the reverse)
+    slides every baked shadow a storey off the prop that casts it.
+    """
     # Tile (0, 0) sits at (height * 80, WALL_MARGIN).  The extra rows/columns
     # keep negative-x diamonds and tall walls inside the canvas.
     origin_x = scene.height * TILE_WIDTH // 2
@@ -496,7 +505,7 @@ def render_scene(scene: Scene, catalogue: dict[tuple[int, int, int], Tile],
                     continue
                 if layer.kind == "wall" and orientation == 15:
                     continue
-                draw_tile(image, tile, *tile_origins[index], palette)
+                draw_tile(image, tile, *tile_origins[index], palette, wall_lift)
 
     # Lower walls belong to the base terrain pass and are drawn before floors.
     for layer in scene.layers:
@@ -510,7 +519,7 @@ def render_scene(scene: Scene, catalogue: dict[tuple[int, int, int], Tile],
                 continue
             tile = catalogue.get(cell_key(cell, orientation))
             if tile and tile.blocks:
-                draw_tile(image, tile, *tile_origins[index], palette)
+                draw_tile(image, tile, *tile_origins[index], palette, wall_lift)
 
     for layer in scene.layers:
         if layer.kind == "floor":
@@ -547,7 +556,7 @@ def render_scene(scene: Scene, catalogue: dict[tuple[int, int, int], Tile],
     stack.sort(key=lambda entry: entry[:3])
     for _, _, _, item, x, y in stack:
         if isinstance(item, Tile):
-            draw_tile(image, item, x, y, palette)
+            draw_tile(image, item, x, y, palette, wall_lift)
         else:
             image.alpha_composite(item.image, (x, y))
 
@@ -561,7 +570,7 @@ def render_scene(scene: Scene, catalogue: dict[tuple[int, int, int], Tile],
                 continue
             tile = catalogue.get(cell_key(cell, 15))
             if tile and tile.blocks:
-                draw_tile(image, tile, *tile_origins[index], palette)
+                draw_tile(image, tile, *tile_origins[index], palette, wall_lift)
     return image
 
 

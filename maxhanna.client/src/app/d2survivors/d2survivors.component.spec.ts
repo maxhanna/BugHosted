@@ -13266,6 +13266,112 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     });
   });
 
+  describe("the Orifice in the true tomb", () => {
+    const walkIntoTomb = (): void => {
+      const coop = component as any;
+      component.activeTab = "run";
+      component.selectedClass = "amazon";
+      component.currentAct = 2;
+      component.currentAreaIndex = areaIndexFor(component, "Tal Rasha's Tomb");
+      component.runActive = true;
+      component.actTransitionReady = false;
+      component.campaignVictory = false;
+      component.actBossSpawned = false;
+      component.actTime = 0;
+      component.arenaW = 900;
+      component.arenaH = 700;
+      component.playerX = 450;
+      component.playerY = 350;
+      component.playerHp = component.effectivePlayerMaxHp;
+      component.enemies = [];
+      component.inventory = component.inventory.map(() => null);
+      coop.talRashaOrificeOpen = false;
+      spyOn(coop, "persistRunProgress");
+      spyOn(coop, "draw");
+    };
+    const carry = (item: any): void => { component.inventory[0] = item; };
+    const staff = (): any => (component as any).cubeHoradricStaffItem();
+
+    it("spends the finished staff and opens the way to the chamber", () => {
+      walkIntoTomb();
+      const coop = component as any;
+      carry(staff());
+
+      coop.placeHoradricStaffInOrifice();
+
+      expect(coop.talRashaOrificeOpen).toBeTrue();
+      // The staff is in the wall: the pack keeps nothing of it.
+      expect(component.inventory.filter((item) => !!item)).toHaveSize(0);
+      expect(component.floatingTexts.some((entry) => entry.text === "THE STAFF SETS INTO THE ORIFICE · TAL RASHA'S CHAMBER OPENS")).toBeTrue();
+      expect(coop.persistRunProgress).toHaveBeenCalled();
+    });
+
+    it("will not take the staff's two parts in place of the whole staff", () => {
+      walkIntoTomb();
+      const coop = component as any;
+      carry(coop.createStaffOfKings());
+
+      coop.placeHoradricStaffInOrifice();
+
+      expect(coop.talRashaOrificeOpen).toBeFalse();
+      expect(component.inventory.filter((item) => !!item)).toHaveSize(1);
+      expect(component.floatingTexts.some((entry) => entry.text === "THE ORIFICE TAKES THE WHOLE HORADRIC STAFF, NOT ITS PARTS")).toBeTrue();
+    });
+
+    it("is set by clicking it, and is a wall rather than a door", () => {
+      walkIntoTomb();
+      const coop = component as any;
+      carry(staff());
+      spyOn(coop, "transitionCampaignArea");
+
+      coop.enterCampaignDoor({
+        x: 0, y: 0, area: "", label: "The Orifice · set the Horadric Staff in it", orifice: true,
+      });
+
+      expect(coop.talRashaOrificeOpen).toBeTrue();
+      expect(coop.transitionCampaignArea).not.toHaveBeenCalled();
+    });
+
+    it("keeps the chamber's boss behind the sealed passage until the staff is set", () => {
+      walkIntoTomb();
+      const coop = component as any;
+      component.actTime = 1000;
+
+      component.spawnEnemies(16);
+
+      expect(component.enemies.some((enemy) => enemy.campaignBoss)).toBeFalse();
+      expect(component.actObjectiveLine).toBe("Set the Horadric Staff in the Orifice");
+
+      coop.talRashaOrificeOpen = true;
+      component.spawnEnemies(16);
+
+      expect(component.enemies.some((enemy) => enemy.campaignBoss)).toBeTrue();
+    });
+
+    it("stands at the tomb's far wall and names itself to the cursor", () => {
+      walkIntoTomb();
+      const coop = component as any;
+      spyOn(coop, "campaignAreaDoorPoint").and.returnValue({ x: 900, y: 900 });
+
+      const sealed = coop.campaignOrificeHit();
+
+      expect(sealed?.orifice).toBeTrue();
+      expect(sealed?.label).toBe("The Orifice · set the Horadric Staff in it");
+      expect(coop.campaignDoorHits().some((door: any) => door.orifice)).toBeTrue();
+
+      coop.talRashaOrificeOpen = true;
+      expect(coop.campaignOrificeHit()?.label).toBe("The Orifice · Tal Rasha's Chamber lies open");
+    });
+
+    it("only stands in the true tomb", () => {
+      walkIntoTomb();
+      const coop = component as any;
+      component.currentAreaIndex = areaIndexFor(component, "Canyon of the Magi");
+
+      expect(coop.campaignOrificeHit()).toBeNull();
+    });
+  });
+
   describe("the red portal an act boss leaves behind", () => {
     const fallenDiablo = (): any => ({
       kind: "boss", species: "diablo", campaignBoss: true, spriteFrame: 0,
@@ -13974,6 +14080,83 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect((component as any).playerLeapRemaining).toBeGreaterThan(0);
     expect((component as any).playerLeapDistance).toBeGreaterThan(0);
+  });
+
+  it("casts the right-hand spell the same with shift held as without it", () => {
+    // Shift is only ever a right click's business when the slot holds a *melee*
+    // skill on bare ground: there it stands the hero still and casts instead of
+    // walking him to the cursor.  A spell has nothing to choose, so a shifted
+    // press must land on exactly the state an unshifted one does - the same
+    // cast, the same clip, and the same mana and recharge spent.
+    const castOnce = (shiftKey: boolean, overMonster: boolean) => {
+      component.activeTab = "run";
+      component.runActive = true;
+      component.selectedClass = "sorceress";
+      component.ownedSkills = ["Ice Bolt"];
+      component.skillLevels = { "Ice Bolt": 1 };
+      component.secondaryAttackSpell = "Ice Bolt";
+      component.playerMana = 200;
+      component.playerMaxMana = 200;
+      component.playerX = 250;
+      component.playerY = 250;
+      component.attackProjectiles = [];
+      (component as any).skillCastCooldowns = {};
+      (component as any).isPlayerMoving = false;
+      (component as any).attackCooldown = 0;
+      (component as any).playerChargeRemaining = 0;
+      (component as any).heldAttackTarget = null;
+      (component as any).heldWhirlwindGround = null;
+      (component as any).clickGroundTarget = null;
+      (component as any).groundCastHandled = false;
+      (component as any).attackAnimationStyle = undefined;
+      (component as any).attackAnimationTime = 0;
+      const canvas = document.createElement("canvas");
+      canvas.width = 500;
+      canvas.height = 500;
+      canvas.className = "d2s-arena";
+      canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 500 } as any);
+      (component as any).arenaRef = { nativeElement: canvas };
+      (component as any).projectArenaPoint(0, 0);
+      const monster = {
+        kind: "normal", species: "fallen", spriteFrame: 0, x: 300, y: 250,
+        hp: 100, maxHp: 100, speed: 0, r: 14, dmg: 0,
+      } as any;
+      component.enemies = overMonster ? [monster] : [];
+      (component as any).updateHoveredEnemy = () => {
+        (component as any).hoveredEnemy = overMonster ? monster : null;
+      };
+
+      component.onArenaPointerDown({
+        pointerType: "mouse", button: 2, clientX: 300, clientY: 250,
+        target: canvas, pointerId: 1, shiftKey,
+        preventDefault: () => undefined,
+      } as any);
+
+      const missile = component.attackProjectiles[0];
+      return {
+        cast: component.attackProjectiles.length,
+        target: missile ? (missile.target === monster ? "monster" : "ground") : "none",
+        animation: (component as any).attackAnimationStyle,
+        animationTime: (component as any).attackAnimationTime,
+        mana: component.playerMana,
+        recharge: component.skillCastCooldowns["Ice Bolt"] ?? 0,
+        walking: !!((component as any).clickGroundTarget),
+      };
+    };
+
+    const plainOnMonster = castOnce(false, true);
+    const shiftedOnMonster = castOnce(true, true);
+    expect(plainOnMonster.cast).toBe(1);
+    expect(plainOnMonster.target).toBe("monster");
+    expect(plainOnMonster.animation).toBe("sorceressCast");
+    expect(shiftedOnMonster).toEqual(plainOnMonster);
+
+    const plainOnGround = castOnce(false, false);
+    const shiftedOnGround = castOnce(true, false);
+    expect(plainOnGround.cast).toBe(1);
+    expect(plainOnGround.target).toBe("ground");
+    expect(plainOnGround.walking).toBeFalse();
+    expect(shiftedOnGround).toEqual(plainOnGround);
   });
 
   it("casts the left-hand spell at bare ground on a shift click", () => {
@@ -14982,6 +15165,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(damage).toBeGreaterThanOrEqual(50);
     expect(damage).toBeLessThanOrEqual(100);
     expect((component as any).corpses).toHaveSize(0);
+    // Nihlathak's own cast still names itself; it is the hero's corpse blast
+    // that no longer writes a name over the hero.
     expect(component.floatingTexts.some((entry) => entry.text === "CORPSE EXPLOSION")).toBeTrue();
   });
 
@@ -15697,7 +15882,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(near.fearRemaining).toBeCloseTo(3);
     expect(far.fearRemaining).toBeUndefined();
     expect(near.hp).toBe(100);
-    expect(component.floatingTexts.some((entry) => entry.text.includes("TERRIFIED"))).toBeTrue();
+    expect(component.floatingTexts.some((entry) => entry.text.includes("TERRIFIED"))).toBeFalse();
     expect((component as any).getSkillRankStats("Howl", "wave", 1)).toContain("Fear duration: 3.0s");
 
     // The book's retreat table sends the monster 16 yards off at rank 1.
