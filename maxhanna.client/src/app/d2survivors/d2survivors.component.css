@@ -5135,7 +5135,6 @@
   letter-spacing: 0.08em;
 }
 
-.d2s-roster-stage-card .d2s-difficulty-picker { margin: 0; }
 
 @media (max-width: 720px) {
   .d2s-create-character.d2s-roster-stage { min-height: clamp(380px, 62vh, 580px); }

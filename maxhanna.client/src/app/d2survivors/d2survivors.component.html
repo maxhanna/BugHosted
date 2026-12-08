@@ -330,15 +330,6 @@
             <p class="d2s-name-hint" [class.error]="!!newCharacterNameError" role="status">{{ newCharacterNameError ||
               'Letters, spaces, apostrophes and hyphens &middot; 2 to 16 characters &middot; every name is unique' }}
             </p>
-            <div class="d2s-difficulty-picker" role="group" aria-label="Difficulty">
-              <button type="button" *ngFor="let option of difficulties" class="d2s-difficulty-choice"
-                [class.chosen]="difficulty === option.id" [disabled]="!difficultyUnlocked(option.id)"
-                [attr.aria-pressed]="difficulty === option.id" (click)="chooseDifficulty(option.id)">
-                <span>{{ option.name }}</span>
-                <small>{{ !difficultyUnlocked(option.id) ? 'Locked' : completedDifficulties.includes(option.id) ?
-                  'Cleared' : option.title }}</small>
-              </button>
-            </div>
             <button type="button" class="d2s-menu-button primary d2s-begin-button d2s-save-character"
               [disabled]="!canCreateCharacter" (click)="createCharacter()"><span>Save Character</span><small>{{
                 newCharacterName.trim() ? newCharacterName.trim() + ' the ' + classDisplayName(chosen) :

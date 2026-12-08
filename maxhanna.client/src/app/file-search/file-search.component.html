@@ -918,8 +918,7 @@
         <button *ngFor="let s of getSupportedRomSystems()" class="toggle-switch-small" [title]="getSystemLabel(s).title"
           (click)="onSystemFilterClick(s)">
           <span class="xxSmallFont">{{ activeRomSystems.includes(s) ? '❌' : '' }}</span>
-          <span class="system-icon" [innerHTML]="getSystemEmoji(s, undefined, s)"></span>
-          {{ getSystemLabel(s).label }}
+          <span class="system-icon" [innerHTML]="getSystemEmoji(s, 'width:25px;height:25px;vertical-align:middle;', s)"></span>
         </button>
       </div>
     </div>

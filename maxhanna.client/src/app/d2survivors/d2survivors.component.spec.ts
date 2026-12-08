@@ -9875,7 +9875,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(root.querySelectorAll("canvas.d2s-class-preview-canvas").length).toBe(1);
   });
 
-  fit("lights the chosen hero, strikes once and opens his naming card", () => {
+  it("lights the chosen hero, strikes once and opens his naming card", () => {
     component.activeTab = "menu";
     component.menuPanel = "create-character";
     component.newCharacterName = "";
@@ -9918,6 +9918,26 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(paint.color.r).withContext("the chosen hero stands brighter").toBeGreaterThan(plainRed + 0.01);
     component.selectStageClass("amazon");
     expect(paint.color.r).withContext("and gives his paint back").toBeCloseTo(plainRed, 5);
+  });
+
+  it("starts every new hero on normal, whatever tier the last hero reached", () => {
+    const coop = component as any;
+    component.difficulty = "nightmare";
+    component.newCharacterName = "Normalborn";
+    component.newCharacterClassId = "paladin";
+    spyOn(coop, "openCharacterSelect").and.callThrough();
+
+    component.createCharacter();
+
+    expect(component.difficulty).withContext("the new hero opens on normal").toBe("normal");
+    expect(component.activeCharacter?.name).toBe("Normalborn");
+    // The creator offers no difficulty buttons: the tier is not a choice there.
+    component.menuPanel = "create-character";
+    component.stageChosenClass = "paladin";
+    fixture.detectChanges();
+    const card = (fixture.nativeElement as HTMLElement).querySelector(".d2s-roster-stage-card");
+    expect(card).toBeTruthy();
+    expect(card!.querySelector(".d2s-difficulty-picker")).withContext("no difficulty buttons").toBeFalsy();
   });
 
   it("opens the town's personal stash from its chest, with the pack beside it", () => {

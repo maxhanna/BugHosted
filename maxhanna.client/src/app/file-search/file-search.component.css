@@ -655,9 +655,8 @@
 }
 
 .systemFilters {
-  display: grid;
-  justify-items: stretch;
-  grid-template-columns: 135px 110px;
+  display: flex;
+  flex-wrap: wrap;
 }
 
 .toggle-switch-small {

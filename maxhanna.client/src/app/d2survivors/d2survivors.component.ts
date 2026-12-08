@@ -30808,6 +30808,9 @@ chooseNewCharacterClass(classId: string): void {
     this.activeCharacterId = character.id;
     this.activeRunSnapshot = null;
     this.hasSavedRun = false;
+    // A new hero walks out of the camp on normal, whatever tier the hero before
+    // him had reached: the creator has no difficulty choice of its own.
+    this.difficulty = "normal";
     this.discoveredWaypoints = [];
     this.selectedClass = character.classId;
     this.playerLevel = 1;
