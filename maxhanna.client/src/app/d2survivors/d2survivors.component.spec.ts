@@ -4368,6 +4368,89 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.campaignWaypointTravelPending).toBeFalse();
   });
 
+  it("stands the stone only on floor the hero can stand on", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Outer Cloister");
+    component.discoveredWaypoints = ["Outer Cloister"];
+    const coop = component as any;
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({ scale: 1, width: 5440, height: 2976, left: 0, top: 0 });
+    spyOn(coop, "ensureCampaignWorld");
+    spyOn(coop, "draw");
+    const width = 5440;
+    const height = 2976;
+    const blocked = new Uint8Array(width * height);
+    const spawnX = 2400;
+    const spawnY = 1400;
+    coop.campaignWorlds.set("a1-outer-cloister", {
+      ground: { complete: true, naturalWidth: width, naturalHeight: height } as any,
+      collision: { width, height, blocked },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: width, backdropHeight: height,
+        instances: [],
+        walkable: { x: width / 2, y: height / 2, halfWidth: width / 2, halfHeight: height / 2 },
+        spawn: { x: spawnX, y: spawnY },
+      },
+    });
+    // The first stand the ring would take sits in the map's own wall: the floor
+    // will not hold his feet on it.
+    const origin = coop.campaignImagePointToWorld(spawnX, spawnY);
+    const first = { x: origin.x + 60, y: origin.y };
+    const firstArena = coop.worldToArenaPoint(first.x, first.y);
+    spyOn(coop, "campaignClearSpawnPoint").and.callFake((x: number, y: number) => (
+      Math.abs(x - firstArena.x) < 0.5 && Math.abs(y - firstArena.y) < 0.5
+        ? { x: x + 14, y: y + 8 }
+        : { x, y }
+    ));
+    coop.waypointAnchor = null;
+
+    const stone = coop.waypointWorldPoint();
+
+    // Not the stand in the wall: a stone the map pushes him off of is no stone.
+    expect(Math.hypot(stone.x - first.x, stone.y - first.y)).toBeGreaterThan(1);
+  });
+
+  it("takes the stone with the hero when the floor will not hold him on it", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.activeTab = "run";
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    component.discoveredWaypoints = ["Cold Plains", "Outer Cloister"];
+    const coop = component as any;
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({ scale: 1, width: 5440, height: 2976, left: 0, top: 0 });
+    spyOn(coop, "ensureCampaignWorld");
+    spyOn(coop, "draw");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "resetAreaGarrison");
+    coop.campaignWorlds.set("a1-outer-cloister", {
+      ground: { complete: true, naturalWidth: 5440, naturalHeight: 2976 } as any,
+      collision: { width: 5440, height: 2976, blocked: new Uint8Array(5440 * 2976) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: 5440, backdropHeight: 2976,
+        instances: [],
+        walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+        spawn: { x: 2400, y: 1400 },
+      },
+    });
+
+    component.travelToWaypoint("Outer Cloister");
+
+    // A later arrival finds the stone in a wall: the floor takes a step and the
+    // stone takes it too, so he still lands on top of it.
+    spyOn(coop, "campaignBlockedAt").and.returnValue(true);
+    spyOn(coop, "campaignClearSpawnPoint").and.callFake((x: number, y: number) => ({ x: x + 36, y: y + 18 }));
+
+    expect(coop.teleportPlayerToAreaWaypoint()).toBeTrue();
+
+    const hero = coop.playerWorldPosition();
+    const stone = coop.waypointWorldPoint();
+    expect(hero.x).toBeCloseTo(stone.x, 5);
+    expect(hero.y).toBeCloseTo(stone.y, 5);
+  });
+
   it("leaves the fallen behind when a waypoint lands the hero in another area", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
@@ -4949,6 +5032,23 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(cain).toBeTruthy();
     // Two townsfolk, two spots: he never stands in the potion seller's shoes.
     expect(Math.hypot(cain.x - healer.x, cain.y - healer.y)).toBeGreaterThan(60);
+  });
+
+  it("stands the campfire and Cain on the camp's own chunk points", () => {
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
+    const coop = component as any;
+
+    // Chunk (0,0)'s points on the camp's map, read back into its own pixels.
+    const pit = coop.campaignWorldPointToImage(635, 98);
+    const cain = coop.campaignWorldPointToImage(708, 137);
+    expect(Math.round(pit.x)).toBe(4476);
+    expect(Math.round(pit.y)).toBe(2177);
+    expect(Math.round(cain.x)).toBe(4521);
+    expect(Math.round(cain.y)).toBe(2251);
+    // The fire burns on that pit, and Cain stands a step south of it.
+    expect(coop.townCampfirePoint()).toBeTruthy();
   });
 
   it("opens Cain's gossip and his Identify Items choice only at arm's length", () => {

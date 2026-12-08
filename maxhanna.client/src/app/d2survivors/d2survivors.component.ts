@@ -2485,6 +2485,27 @@ const SHOP_STOCK_COLUMNS = 10;
 const SANCTUARY_STOCK_COLUMNS = 8;
 const STASH_CHEST_ART = "chestClosed" as const;
 const STASH_CHEST_SCALE = 0.57;
+/**
+ * The campfire the create screen burns with: D2R's own ground fire, the game's
+ * 37 missile frames of missiles/d2-groundfirebig laid end to end in one strip.
+ */
+const TOWN_CAMPFIRE_ART = {
+  path: "assets/d2survivors/ui/campfire-flame.webp",
+  frameWidth: 63,
+  frameHeight: 160,
+  frames: 37,
+  seconds: 1.48,
+} as const;
+const CAMPFIRE_ART_WORLD_SCALE = 0.7;
+/**
+ * The fire pits a town's map paints, in the town map's own pixels: the Rogue
+ * Encampment's own pit, which the campfire burns on top of.
+ */
+const TOWN_CAMPFIRE_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
+  // The camp's own ring of stones and logs: chunk (0,0)'s point (635, 98), read
+  // back into the map's pixels, where the pit sits under the flames.
+  "Rogue Encampment": { x: 4476, y: 2177 },
+};
 // A character is only deleted after its button has been held this long, so a
 // stray click on the title screen can never erase a hero.
 const DELETE_CHARACTER_HOLD_SECONDS = 10;
@@ -2531,7 +2552,9 @@ const TOWN_STASH_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>
  * own bearing off the hero's arrival cell instead.
  */
 const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x: number; y: number }>>>> = {
-  "Rogue Encampment": { akara: { x: 5937, y: 2354 }, cain: { x: 708, y: 137 } },
+  // Cain stands just south of the camp's fire pit: the chunk (0,0) point
+  // (708, 137) the map is cut at, read back into its own pixels.
+  "Rogue Encampment": { akara: { x: 5937, y: 2354 }, cain: { x: 4521, y: 2251 } },
   "Lut Gholein": { fara: { x: 5855, y: 2250 }, cain: { x: 6418, y: 2587 } },
   "Kurast Docks": { cain: { x: 5092, y: 2197 } },
   "Pandemonium Fortress": { cain: { x: 2474, y: 1662 } },
@@ -6510,9 +6533,12 @@ private waypointAnchor: { key: string; x: number; y: number } | null = null;
             if (!image || this.campaignPropCoversImagePoint(layout, image.x, image.y)) continue;
           }
           if (floor && !this.campaignReachableAt(x, y)) continue;
+          // The hero arrives *on* the stone, so the stone may only stand where
+          // his feet fit: a spot the collision would push him off of is no
+          // waypoint at all, however close the clear floor beside it is.
           const point = this.worldToArenaPoint(x, y);
           const cleared = this.campaignClearSpawnPoint(point.x, point.y, false);
-          if (Math.hypot(cleared.x - point.x, cleared.y - point.y) > 24) continue;
+          if (cleared.x !== point.x || cleared.y !== point.y) continue;
           this.waypointAnchor = { key, x, y };
           return { x, y };
         }
@@ -6525,11 +6551,19 @@ private waypointAnchor: { key: string; x: number; y: number } | null = null;
       : null;
     const placed = near ? this.campaignImagePointToWorld(near.x, near.y) : null;
     if (placed) {
-      this.waypointAnchor = { key, x: placed.x, y: placed.y };
-      return { x: placed.x, y: placed.y };
+      const stand = this.worldToArenaPoint(placed.x, placed.y);
+      const cleared = this.campaignClearSpawnPoint(stand.x, stand.y, false);
+      const anchor = this.arenaToWorldPoint(cleared.x, cleared.y);
+      this.waypointAnchor = { key, x: anchor.x, y: anchor.y };
+      return { x: anchor.x, y: anchor.y };
     }
-    this.waypointAnchor = { key, x: origin.x, y: origin.y };
-    return { x: origin.x, y: origin.y };
+    // Last of all the arrival cell itself, moved off its stone if the map set
+    // the hero down facing one.
+    const stand = this.worldToArenaPoint(origin.x, origin.y);
+    const cleared = this.campaignClearSpawnPoint(stand.x, stand.y, false);
+    const anchor = this.arenaToWorldPoint(cleared.x, cleared.y);
+    this.waypointAnchor = { key, x: anchor.x, y: anchor.y };
+    return { x: anchor.x, y: anchor.y };
   }
 private currentWaypointPoint(): { x: number; y: number } | null {
     if (!this.runActive || !this.currentWaypointLabel) return null;
@@ -7063,6 +7097,52 @@ private settleWaypointApproach(): void {
     const pad = 6 * (this.projectionDpr || 1);
     return screenX >= box.left - pad && screenX <= box.left + box.width + pad
       && screenY >= box.top - pad && screenY <= box.top + box.height + pad;
+  }
+  /** The camp's own fire pit, in the arena's pixels. */
+  private townCampfirePoint(): { x: number; y: number } | null {
+    if (!this.runActive) return null;
+    const painted = TOWN_CAMPFIRE_IMAGE_POINTS[this.currentArea?.name ?? ""];
+    if (!painted) return null;
+    const world = this.campaignImagePointToWorld(painted.x, painted.y);
+    return world ? this.worldToArenaPoint(world.x, world.y) : null;
+  }
+  /**
+   * The campfire the create screen burns with, stood on the camp's own pit and
+   * stepped through its 37 frames as the game steps a missile's.
+   */
+  private drawTownCampfire(ctx: CanvasRenderingContext2D): void {
+    const point = this.townCampfirePoint();
+    if (!point) return;
+    const art = TOWN_CAMPFIRE_ART;
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const scale = this.worldZoom * this.projectionDpr * CAMPFIRE_ART_WORLD_SCALE;
+    const image = this.objectArtImage(art.path);
+    if (!image.complete || image.naturalWidth <= 0) return;
+    const width = art.frameWidth * scale;
+    const height = art.frameHeight * scale;
+    const frame = Math.floor(performance.now() / 1000 / (art.seconds / art.frames)) % art.frames;
+    ctx.save();
+    // The light it throws on the stones around the logs.
+    const glowX = ground.x;
+    const glowY = ground.y - height * 0.12;
+    const glow = ctx.createRadialGradient(glowX, glowY, 1, glowX, glowY, width * 1.9);
+    glow.addColorStop(0, "rgba(255, 154, 60, 0.34)");
+    glow.addColorStop(0.46, "rgba(200, 80, 26, 0.15)");
+    glow.addColorStop(1, "rgba(200, 80, 26, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(glowX, glowY, width * 1.9, width * 0.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(
+      image,
+      frame * art.frameWidth, 0,
+      art.frameWidth, art.frameHeight,
+      ground.x - width / 2,
+      ground.y - height,
+      width, height,
+    );
+    ctx.restore();
   }
   private drawTownStash(ctx: CanvasRenderingContext2D): void {
     const box = this.stashSpriteBox();
@@ -25244,6 +25324,7 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(`${D2_ARCANE_TOME_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_SEVEN_TOMBS_RECEPTACLE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_TAL_RASHA_ENTRANCE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    urls.add(TOWN_CAMPFIRE_ART.path);
     urls.add(POISON_CLOUD_ART.path);
     urls.add(BONE_ARMOR_ART.path);
     urls.add(BONE_WALL_ART.path);
@@ -32026,11 +32107,15 @@ private centerPlayerOnCampaignWorld(): void {
     this.movePlayerToWorld(target.x, target.y);
     const context = this.campaignWorldCollisionContext();
     if (!context) return;
-    const point = this.projectArenaPoint(target.x, target.y);
+    // Standing on the target, its ground point is the hero's own arena point:
+    // the map's collision is asked in the arena's pixels, not the world's.
+    const arena = this.worldToArenaPoint(target.x, target.y);
+    const point = this.projectArenaPoint(arena.x, arena.y);
     if (!this.campaignBlockedAt(context, point.x, point.y)) return;
-    const clear = this.campaignClearSpawnPoint(target.x, target.y, false);
-    const clearPoint = this.projectArenaPoint(clear.x, clear.y);
+    const clearArena = this.campaignClearSpawnPoint(arena.x, arena.y, false);
+    const clearPoint = this.projectArenaPoint(clearArena.x, clearArena.y);
     if (this.campaignBlockedAt(context, clearPoint.x, clearPoint.y)) return;
+    const clear = this.arenaToWorldPoint(clearArena.x, clearArena.y);
     this.movePlayerToWorld(clear.x, clear.y);
   }
 private teleportPlayerToAreaWaypoint(): boolean {
@@ -32041,10 +32126,22 @@ private teleportPlayerToAreaWaypoint(): boolean {
     this.movePlayerToWorld(stone.x, stone.y);
     const context = this.campaignWorldCollisionContext();
     if (context) {
-      const point = this.projectArenaPoint(stone.x, stone.y);
+      // He now stands on the stone, so the stone's ground is his feet's own
+      // arena point: the collision is asked there, not at the world point.
+      const arena = this.worldToArenaPoint(stone.x, stone.y);
+      const point = this.projectArenaPoint(arena.x, arena.y);
       if (this.campaignBlockedAt(context, point.x, point.y)) {
-        const clear = this.campaignClearSpawnPoint(stone.x, stone.y, false);
+        const clearArena = this.campaignClearSpawnPoint(arena.x, arena.y, false);
+        const clear = this.arenaToWorldPoint(clearArena.x, clearArena.y);
         this.movePlayerToWorld(clear.x, clear.y);
+        // The floor took a step for him, so the stone takes it too: whatever
+        // the map does to his feet, he arrives standing on the waypoint.
+        const entry = this.currentWorldEntry();
+        this.waypointAnchor = {
+          key: entry ? entry.slug : `area:${this.currentArea?.name ?? ""}`,
+          x: clear.x,
+          y: clear.y,
+        };
       }
     }
     this.campaignWaypointTravelPending = false;
@@ -32088,11 +32185,14 @@ private settlePlayerOutOfScenery(): void {
     const context = this.campaignWorldCollisionContext();
     if (!context) return;
     const current = this.playerWorldPosition();
-    const point = this.projectArenaPoint(current.x, current.y);
+    // The hero's own ground point is the arena's middle, not his world point.
+    const arena = this.worldToArenaPoint(current.x, current.y);
+    const point = this.projectArenaPoint(arena.x, arena.y);
     if (!this.campaignBlockedAt(context, point.x, point.y)) return;
-    const clear = this.campaignClearSpawnPoint(current.x, current.y, false);
-    const clearPoint = this.projectArenaPoint(clear.x, clear.y);
+    const clearArena = this.campaignClearSpawnPoint(arena.x, arena.y, false);
+    const clearPoint = this.projectArenaPoint(clearArena.x, clearArena.y);
     if (!this.campaignBlockedAt(context, clearPoint.x, clearPoint.y)) {
+      const clear = this.arenaToWorldPoint(clearArena.x, clearArena.y);
       this.movePlayerToWorld(clear.x, clear.y);
       return;
     }
@@ -49192,6 +49292,13 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       const cainPoint = this.projectArenaPoint(cain.x, cain.y);
       if (this.isArenaPointOnScreen(cainPoint, DRAW_CULL_MARGIN)) {
         drawOrder.push({ depth: cainPoint.y, draw: () => this.drawTownCain(ctx) });
+      }
+    }
+    const campfire = this.townCampfirePoint();
+    if (campfire) {
+      const campfirePoint = this.projectArenaPoint(campfire.x, campfire.y);
+      if (this.isArenaPointOnScreen(campfirePoint, DRAW_CULL_MARGIN)) {
+        drawOrder.push({ depth: campfirePoint.y, draw: () => this.drawTownCampfire(ctx) });
       }
     }
     const stashChest = this.townStashPoint();
