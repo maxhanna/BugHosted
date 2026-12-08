@@ -303,10 +303,10 @@ const AREA_GARRISON_CHAMPION_CHANCE = 0.18;
 const AREA_GUARD_STEP_X = 0.7548776662466927;
 const AREA_GUARD_STEP_Y = 0.5698402909980532;
 /** Fixed guard stands per map: the warband is prebaked onto the floor. */
-const CAMPAIGN_GUARD_POST_COUNT = 64;
+const CAMPAIGN_GUARD_POST_COUNT = 192;
 const MONSTER_ENTITY_LIMIT = 220;
-/** Stands keep this far apart, so the warband spreads over the floor (map pixels). */
-const CAMPAIGN_GUARD_POST_SPACING = 420;
+/** Minimum separation between stands across the map floor (map pixels). */
+const CAMPAIGN_GUARD_POST_SPACING = 320;
 /** Stands stay this far inside the walkable diamond, as a share of it. */
 const CAMPAIGN_GUARD_POST_RIM_SHARE = 0.92;
 /** Stands keep clear of the hero's arrival point (map pixels). */
@@ -2319,6 +2319,18 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Jail Level 1", x: 7224, y: 2304 },
     { to: "Barracks", x: 5928, y: 1632 },
     { to: "Catacombs Level 1", x: 6024, y: 2904 },
+  ],
+  // The cellar is one open hall, so its rim walk reaches the far western tip
+  // first and the three ways on fall over one another there, with the rock at
+  // their backs and the portal's art hanging over the black beyond the floor.
+  // They are posted apart on painted floor instead: the Arcane Sanctuary's
+  // portal at the hall's far end where the hero comes down from the temple,
+  // the harem's stairs across the south-east floor and the temple stairs back
+  // up mid-hall. Every pixel is floor the hero walks to from where he arrives.
+  "Palace Cellar": [
+    { to: "Arcane Sanctuary", x: 616, y: 1744 },
+    { to: "Harem", x: 3296, y: 2272 },
+    { to: "Lut Gholein", x: 2088, y: 1344 },
   ],
 };
 /** A way on that the book itself calls a portal: it opens as a red doorway. */
@@ -7819,8 +7831,6 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       });
     }
     const open = links.filter((link) => !pinnedLinks.has(link.to));
-    const point = this.campaignAreaDoorPoint();
-    if (!point) return pinnedHits;
     const nativeWays = this.campaignWorlds.get(entry.slug)?.layout?.ways;
     // The map's own stairs stand where its art paints them. A way the book has
     // added since — the Jail's stair up into the Outer Cloister, the cloister's
@@ -7845,6 +7855,11 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         portal: isPortalLeg(link.detail),
       });
     }
+    // A painted way stands where the map paints it, whether or not the area's
+    // own rim walk found floor to stand a rim door on: the cave mouth is on the
+    // floor either way, and it is the only thing that says the way on is there.
+    const point = this.campaignAreaDoorPoint();
+    if (!point) return [...pinnedHits, ...native];
     const rimLinks = open.slice(native.length);
     if (!rimLinks.length) return [...pinnedHits, ...native];
     // The deepest point is the world's, but the rim is the map's own pixels:
@@ -18317,6 +18332,13 @@ private portalArtBox(
   private updateHoveredPortalTooltip(event: PointerEvent): void {
     const door = this.clickedCampaignDoor(event);
     if (door) {
+      // A way the map's own art draws - a cave mouth, a stair, a quiet doorway -
+      // is named under its art by the door tooltip.  This one names the doors
+      // the floor marks, so the two never stack over one another.
+      if (door.native || door.quiet || door.tombEntrance) {
+        this.hoveredPortalTooltip = null;
+        return;
+      }
       const canvas = this.arenaRef?.nativeElement;
       const rect = canvas?.getBoundingClientRect?.();
       if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) {
@@ -18371,7 +18393,9 @@ private portalArtBox(
       if (pointerX < box.left || pointerX > box.left + box.width
         || pointerY < box.top || pointerY > box.top + box.height) continue;
       const x = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
-      const y = rect.top + box.top * rect.height / canvas.height - 8;
+      // Under the entrance, not over it: the name hangs below the hole the
+      // cursor is on, where the game puts it, and the art stays readable.
+      const y = rect.top + (box.top + box.height) * rect.height / canvas.height + 6;
       this.hoveredDoorTooltip = {
         // A way the map itself paints is named by the place it leads to - the
         // name the game puts over a cave mouth - rather than by the phrase a

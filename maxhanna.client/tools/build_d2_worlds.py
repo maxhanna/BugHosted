@@ -183,6 +183,107 @@ def fill_ground_holes(layers: list[tristram.Layer], width: int, height: int,
     return filled
 
 
+# A floor tile whose art fills its cell's diamond covers this much of the cell.
+FLOOR_FULL_SHARE = 0.98
+
+
+def floor_tile_fills_cell(tile: tristram.Tile,
+                          palette: list[tuple[int, int, int, int]],
+                          cache: dict[int, bool]) -> bool:
+    """Whether a floor tile's art covers its whole cell diamond."""
+    known = cache.get(id(tile))
+    if known is not None:
+        return known
+    canvas = Image.new("RGBA", (TILE_WIDTH, TILE_HEIGHT), (0, 0, 0, 0))
+    tristram.draw_tile(canvas, tile, 0, 0, palette)
+    painted = sum(1 for pixel in canvas.getdata() if pixel[3] > 0)
+    full = painted >= TILE_WIDTH * TILE_HEIGHT // 2 * FLOOR_FULL_SHARE
+    cache[id(tile)] = full
+    return full
+
+
+def pave_unpainted_cells(scene: tristram.Scene,
+                         catalogue: dict[tuple[int, int, int], tristram.Tile],
+                         palette: list[tuple[int, int, int, int]]) -> int:
+    """Give every cell inside the level a floor, even where its own art is partial.
+
+    A town preset paints a stair, or a wall's own face, on the cells a building
+    covers and leaves the rest of those diamonds empty: the roof is over them, so
+    the game never shows the gap.  The client lifts a hut's roof while the hero is
+    inside its plot, and then every unpainted cell under it is a hole of nothing
+    in the middle of the pavement.  A base floor layer under the preset's own
+    floor tiles paves them with the floor around them, so lifting a roof shows a
+    floor rather than the black beyond the map.
+
+    Returns the number of cells paved.
+    """
+    count = scene.width * scene.height
+    covered = floor_cells(scene.layers, count)
+    walls = wall_cells(scene.layers, count)
+    outside = outside_cells(covered, walls, scene.width, scene.height)
+    floor_layers = [layer for layer in scene.layers if layer.kind == "floor"]
+    if not floor_layers:
+        return 0
+    counts: dict[int, int] = {}
+    for layer in floor_layers:
+        for cell in layer.cells:
+            if not cell or cell & 0x80000000 or is_void_cell(cell):
+                continue
+            counts[cell] = counts.get(cell, 0) + 1
+    if not counts:
+        return 0
+    fill = max(counts.items(), key=lambda item: item[1])[0]
+    cache: dict[int, bool] = {}
+    base = [0] * len(floor_layers[0].cells)
+    paved = 0
+    for index in range(count):
+        if outside[index]:
+            continue
+        filled = False
+        for layer in floor_layers:
+            cell = layer.cells[index]
+            if not cell or cell & 0x80000000:
+                continue
+            tile = catalogue.get(tristram.cell_key(cell, 0))
+            if tile is None or not tile.blocks:
+                continue
+            if floor_tile_fills_cell(tile, palette, cache):
+                filled = True
+                break
+        if filled:
+            continue
+        # Pave it with the floor it stands in, not with the level's commonest
+        # tile: a cell under the palace gets the palace's floor, one on the
+        # pavement gets the pavement.
+        column, row = index % scene.width, index // scene.width
+        neighbours: dict[int, int] = {}
+        for next_column, next_row in ((column - 1, row), (column + 1, row),
+                                      (column, row - 1), (column, row + 1)):
+            if not (0 <= next_column < scene.width and 0 <= next_row < scene.height):
+                continue
+            neighbour = next_row * scene.width + next_column
+            for layer in floor_layers:
+                cell = layer.cells[neighbour]
+                if not cell or cell & 0x80000000 or is_void_cell(cell):
+                    continue
+                tile = catalogue.get(tristram.cell_key(cell, 0))
+                if tile is None or not tile.blocks:
+                    continue
+                if floor_tile_fills_cell(tile, palette, cache):
+                    neighbours[cell] = neighbours.get(cell, 0) + 1
+                    break
+        base[index] = max(neighbours.items(), key=lambda item: item[1])[0] \
+            if neighbours else fill
+        paved += 1
+    if not paved:
+        return 0
+    # Floors are drawn in layer order, so the base goes under the preset's own.
+    first_floor = next(index for index, layer in enumerate(scene.layers)
+                       if layer.kind == "floor")
+    scene.layers.insert(first_floor, tristram.Layer("floor", tuple(base), None))
+    return paved
+
+
 @dataclass(frozen=True)
 class WorldSpec:
     """One campaign area and the DS1 chunks that build it."""
@@ -294,6 +395,11 @@ class WorldSpec:
     #: radius).  Props rooted inside it are dropped, so the landmark stands in the
     #: open the way the game places it instead of buried in the field's trees.
     clearing: tuple[int, int, int] | None = None
+    #: A ring of clear ground kept around the spec's overlays, in cells.  Props
+    #: rooted within it are dropped, but the overlay's own cells are kept, so an
+    #: entrance set piece stands in the open instead of under the field's trees
+    #: and stone fences - and its apron stays floor the hero can walk onto.
+    entrance_clear: int | None = None
     #: Blend the preset's hard-edged shadow layer like the game does.
     blend_shadows: bool = False
     #: How far the preset's upper walls stand above their cells.  Act I's presets
@@ -407,7 +513,12 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               # entrance hotspot (cell 4.8, 3.2 of the chunk), so the way below
               # stands on the painted hole.
               overlays=(("global/tiles/act1/caves/denent.ds1", 7, 6),),
-              ways=(("Den of Evil", 7, 6, 4.8, 3.2),)),
+              ways=(("Den of Evil", 7, 6, 4.8, 3.2),),
+              # The moor's own trees and stone fences crowd the outcrop, hanging
+              # their canopies over the mouth and fencing in its apron: the ring
+              # keeps the entrance in the open, so the hole is the one thing
+              # standing there to hover and click.
+              entrance_clear=4),
     # Cold Plains is the treeline: the border chunks carry the woods on every
     # edge and the standing stones stand in the clearing at its heart.
     WorldSpec("Cold Plains", "a1-cold-plains", 1,
@@ -445,13 +556,21 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   (44, 46, 12, 0x5, 0x1),
                   (43, 43, 12, 0x5, 0x0),
               )),
-              # The native cliff-cave preset paints the hole into the field's
-              # eastern rocks; its DS1 object is the exact entrance hotspot.
-              overlays=(("global/tiles/act1/caves/clfcave.ds1", 7, 1),),
-              ways=(("Underground Passage Level 1", 7, 1, 5.4, 4.2),),
+              # The Underground Passage's mouth is the same entrance preset as
+              # the Den of Evil's (LvlPrest "Act 1 - DOE Entrance",
+              # ``Act1/Caves/DenEnt.ds1``), stamped into the clearing on the
+              # field's eastern edge, clear of the rock ridge so its apron stays
+              # open ground the hero can walk up to.  Its DS1 object is the
+              # exact entrance hotspot.
+              overlays=(("global/tiles/act1/caves/denent.ds1", 8, 2),),
+              ways=(("Underground Passage Level 1", 8, 2, 4.8, 3.2),),
               torch_ways=("Underground Passage Level 1",),
+              # The lane stops a cell short of the outcrop instead of running to
+              # the hotspot itself: it clears whole wall props, and a lane drawn
+              # to the entrance cut the rock in half and left the way on standing
+              # on open grass away from the mouth.
               walk_route=((5760 / 12960, 2896 / 6736),
-                          (10416 / 12960, 3240 / 6736)),
+                          (10080 / 12960, 3600 / 6736)),
               blend_shadows=True),
     # Dark Wood is the deep forest: every chunk but one carries trees, and the
     # Tree of Inifuss stands in the single clearing.
@@ -1249,6 +1368,7 @@ def assemble(spec: WorldSpec, source: Path,
     # A preset that runs on past the map's edge (the town's east transition
     # strip, which carries its stream and bridge to the far bank) widens the
     # world it joins, so the overlays are placed before the grid is measured.
+    overlay_cells: set[tuple[int, int]] = set()
     for relative, column, row in spec.overlays:
         scene = load_chunk_tiles(source, relative, catalogue, origins)
         offset_x = column * step_x
@@ -1256,6 +1376,11 @@ def assemble(spec: WorldSpec, source: Path,
         if offset_x < 0 or offset_y < 0:
             raise SystemExit(f"{relative} sits off the grid in {spec.area} at "
                              f"column {column} row {row}")
+        # The set piece's own cells: a clear ring drawn around the overlay must
+        # never eat the piece it is keeping the field off.
+        overlay_cells.update((offset_x + cell_x, offset_y + cell_y)
+                             for cell_y in range(scene.height)
+                             for cell_x in range(scene.width))
         grid.append((scene, offset_x, offset_y, True))
 
     for relative, cell_x, cell_y in spec.attachments:
@@ -1315,6 +1440,8 @@ def assemble(spec: WorldSpec, source: Path,
     scene.campaign_ways = campaign_way_points
     scene.tile_props = spec.tile_props
     scene.clearing = spec.clearing
+    scene.overlay_cells = overlay_cells
+    scene.entrance_clear = spec.entrance_clear
     return scene, catalogue, void_cells
 
 
@@ -1745,6 +1872,19 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
 
     water_keys: dict[tuple[int, int, int], bool] = {}
     clearing = getattr(scene, "clearing", None)
+    # The clear ring around a spec's overlays: every cell within it that the
+    # overlay does not own is left without props.
+    entrance_clear = getattr(scene, "entrance_clear", None)
+    overlay_cells = getattr(scene, "overlay_cells", None)
+    entrance_ring: set[tuple[int, int]] | None = None
+    if entrance_clear and overlay_cells:
+        entrance_ring = set()
+        for column, row in overlay_cells:
+            for offset_column in range(-entrance_clear, entrance_clear + 1):
+                for offset_row in range(-entrance_clear, entrance_clear + 1):
+                    cell = (column + offset_column, row + offset_row)
+                    if cell not in overlay_cells:
+                        entrance_ring.add(cell)
     placements_by_cell: list[tuple[float, float, tuple[int, int, int], int, int, bool]] = []
     for layer in scene.layers:
         if layer.kind != "wall" or not layer.orientations:
@@ -1773,6 +1913,8 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                 if ((column - clear_column) ** 2 + (row - clear_row) ** 2
                         <= clear_radius ** 2):
                     continue
+            if entrance_ring is not None and (column, row) in entrance_ring:
+                continue
             placements_by_cell.append((float(row + column), float(column), key, column, row,
                                        orientation == 15))
     placements_by_cell.sort(key=lambda entry: entry[:2])
@@ -2539,6 +2681,9 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     palette = load_palette(source, spec.act)
     origins: dict[tuple[int, int, int], str] = {}
     scene, catalogue, void_cells = assemble(spec, source, origins)
+    unpainted_paved = pave_unpainted_cells(scene, catalogue, palette)
+    if unpainted_paved:
+        print(f"  paved {unpainted_paved} unpainted floor cells")
     water_cells = stream_water_cells(scene, catalogue, palette, origins) if spec.stream else None
     if preview:
         image, _, _ = render_world(spec, source, palette)
@@ -2557,8 +2702,12 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     colors = np.asarray(runtime_ground.convert("RGB"), dtype=np.uint8)
     background = colors[0, 0].copy()
     alpha = np.asarray(runtime_ground.getchannel("A"), dtype=np.uint8).copy()
-    alpha[np.all(colors == background, axis=2)] = 0
+    # The extract's own black rock, the colour the export leaves at its corner:
+    # an interior's rooms end where it starts, and the picture is empty there.
+    empty = np.all(colors == background, axis=2)
+    alpha[empty] = 0
     runtime_ground.putalpha(Image.fromarray(alpha, "L"))
+    rock = Image.fromarray(np.where(empty, 255, 0).astype(np.uint8), "L")
     if runtime_ground.width > 5120:
         target_width = 5120
         target_height = max(1, round(runtime_ground.height * target_width / runtime_ground.width))
@@ -2575,6 +2724,12 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     if spec.wall_footprint:
         art = wall_footprint_collision(scene, catalogue, palette)
         collision = ImageChops.lighter(art, floor_void_mask(scene))
+        # An interior's black rock is painted with a floor tile of its own, so it
+        # counts as covered floor even though the picture shows nothing there.
+        # Left open, the client's rim walk crosses it and stands the area's own
+        # doors - the Palace Cellar's Arcane Sanctuary portal among them - in the
+        # empty black beyond the rooms, off the map.
+        collision = ImageChops.lighter(collision, rock)
         audit_floor_collision(art, collision, scene)
     elif is_open_ground(spec):
         # Open terrain is scattered props, not built walls: a fence rail or a rock

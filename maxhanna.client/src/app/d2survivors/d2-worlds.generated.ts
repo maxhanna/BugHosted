@@ -250,11 +250,12 @@ export const D2_WORLDS_BY_AREA: Readonly<Record<string, D2WorldEntry>> = {
     ground: "assets/d2survivors/maps/worlds/a2-palace-cellar-ground.png",
     walls: "assets/d2survivors/maps/worlds/a2-palace-cellar-walls.png",
     layout: "assets/d2survivors/maps/worlds/a2-palace-cellar-walls.json",
-    collision: "assets/d2survivors/maps/worlds/a2-palace-cellar-walls-collision.png",
+    collision: "assets/d2survivors/maps/worlds/a2-palace-cellar-walls-collision.bin",
     imageWidth: 5440,
     imageHeight: 2976,
     tileWidth: 160,
     tileHeight: 80,
+    groundTransparent: true,
   },
   "Rocky Waste": {
     area: "Rocky Waste",

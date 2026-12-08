@@ -7223,7 +7223,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const first = coop.campaignGuardPostsFor(entry);
     expect(coop.campaignGuardPostsFor(entry)).toBe(first);
     expect(first.length).toBeGreaterThan(5);
-    expect(first.length).toBeLessThanOrEqual(64);
+    expect(first.length).toBeGreaterThan(15);
+    expect(first.length).toBeLessThanOrEqual(192);
     for (const post of first) {
       const share = Math.abs(post.x - walk.x) / walk.halfWidth + Math.abs(post.y - walk.y) / walk.halfHeight;
       expect(share).withContext("stands stay inside the floor").toBeLessThanOrEqual(0.92);
@@ -7231,7 +7232,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     for (let a = 0; a < first.length; a += 1) {
       for (let b = a + 1; b < first.length; b += 1) {
         expect(Math.hypot(first[a].x - first[b].x, first[a].y - first[b].y))
-          .withContext("stands spread instead of bunching").toBeGreaterThanOrEqual(420);
+          .withContext("stands spread instead of bunching").toBeGreaterThanOrEqual(320);
       }
     }
     // The same map prebakes the same warband on every visit.
@@ -10262,7 +10263,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.startClickGroundMove).toHaveBeenCalledWith(door.x, door.y);
   });
 
-  it("shows the destination tooltip across the native door's click target", () => {
+  it("shows the destination tooltip under the native door's click target", () => {
     const coop = component as any;
     const canvas = document.createElement("canvas");
     canvas.width = 400;
@@ -10273,6 +10274,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.arenaRef = { nativeElement: canvas };
     coop.worldZoom = 1;
     coop.projectionDpr = 1;
+    spyOn(coop, "currentWorldEntry").and.returnValue({ slug: "a1-stony-field" });
     spyOn(coop, "projectArenaPoint").and.returnValue({ x: 200, y: 200 });
     spyOn(coop, "campaignDoorHits").and.returnValue([{
       x: 10, y: 20, area: "Underground Passage Level 1",
@@ -10280,10 +10282,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }]);
     const event = { clientX: 269, clientY: 150 } as PointerEvent;
 
+    coop.updateHoveredDoorTooltip(event);
     coop.updateHoveredPortalTooltip(event);
 
     expect(coop.clickedCampaignDoor(event)?.area).toBe("Underground Passage Level 1");
-    expect(coop.hoveredPortalTooltip.name).toBe("The cliff cave entrance · Underground Passage Level 1");
+    // The painted door is named by the place it leads to, under the art; the
+    // floor-marker tooltip stays empty so the two never stack.
+    expect(coop.hoveredDoorTooltip.name).toBe("Underground Passage Level 1");
+    expect(coop.hoveredPortalTooltip).toBeNull();
   });
 
   it("draws native cave doors and their torches above the area artwork", () => {
@@ -13435,6 +13441,44 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     it("leaves the name off a rim door the floor already marks", () => {
       hoverDoor({ x: 0, y: 0, area: "Cold Plains", label: "The Cold Plains · Cold Plains" });
       expect(component.hoveredDoorTooltip).toBeNull();
+    });
+
+    it("names the cave mouth under the hole, not over it", () => {
+      hoverDoor({
+        x: 0, y: 0, area: "Den of Evil", label: "The way on to Den of Evil · Den of Evil", native: true,
+      });
+      // The hit box runs from the mouth's apron upwards, so its bottom edge is
+      // the floor in front of the hole: the name hangs below that, where the
+      // cursor is not covering it.
+      expect(component.hoveredDoorTooltip?.y).toBe(126);
+    });
+
+    it("stands on the map's own way even when the rim walk finds no floor", () => {
+      component.currentAct = 1;
+      component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+      const coop = component as any;
+      coop.campaignWorlds.set("a1-blood-moor", {
+        collision: { width: 4, height: 4, blocked: new Uint8Array(16) },
+        layout: {
+          walkable: { x: 200, y: 100, halfWidth: 200, halfHeight: 100 },
+          spawn: { x: 20, y: 20 },
+          instances: [],
+          seals: [],
+          ways: [{ x: 280, y: 120, area: "Den of Evil" }],
+        },
+      });
+      spyOn(coop, "currentWorldEntry").and.returnValue({
+        slug: "a1-blood-moor", imageWidth: 400, imageHeight: 200,
+      });
+      // An area whose floor never reaches a rim has no rim door to stand on;
+      // the painted cave mouth is still there to hover and click.
+      spyOn(coop, "campaignAreaDoorPoint").and.returnValue(null);
+
+      const doors = coop.campaignDoorHitsWithoutTome() as any[];
+      const den = doors.find((door) => door.area === "Den of Evil");
+
+      expect(den).toBeDefined();
+      expect(den.native).toBeTrue();
     });
   });
 

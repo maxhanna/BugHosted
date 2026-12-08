@@ -38,14 +38,21 @@ ASSET_PATH = Path("assets/d2survivors/objects/arcane-portal.png")
 GENERATED = PROJECT_ROOT / "src" / "app" / "d2survivors" / "d2-arcane-portal-assets.generated.ts"
 DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
 
-# The live portal's layers, bottom first: the object's "on" state, lit. The
+# The live portal's layers, back to front: the object's "on" state, lit. The
+# whirl burns inside the arch and the stonework is drawn over it, which is what
+# the game shows - the frame in front, the blue light behind and within it. The
 # extract ships the object's own cels rather than an HD redraw in this folder,
 # so the sheet is the original artwork the game draws.
 PORTAL_LAYERS = (
-    ("global", "objects", "ay", "tr", "aytrlitonhth.dcc"),
     ("global", "objects", "ay", "s2", "ays2litonhth.dcc"),
+    ("global", "objects", "ay", "tr", "aytrlitonhth.dcc"),
 )
-BLACK_KEY_THRESHOLD = 64
+# The cel's matte is pure black; the arch itself is dark stone that shades down
+# to almost black, so a high threshold ate the stonework and left only the whirl.
+BLACK_KEY_THRESHOLD = 8
+# The whirl's cels carry a dark fringe of their own around the light.  The game
+# draws that layer lit, so its near-black pixels go and the glow is what is left.
+WHIRL_DARK_CUT = 48
 
 
 def load_palette(path: Path) -> list[tuple[int, int, int]]:
@@ -85,6 +92,17 @@ def key_out_outer_black(image: Image.Image, threshold: int = BLACK_KEY_THRESHOLD
     return image
 
 
+def drop_dark_pixels(image: Image.Image, cut: int) -> Image.Image:
+    """Clear the near-black fringe a lit layer carries around its light."""
+    pixels = image.load()
+    for y in range(image.height):
+        for x in range(image.width):
+            red, green, blue, alpha = pixels[x, y]
+            if alpha and max(red, green, blue) < cut:
+                pixels[x, y] = (red, green, blue, 0)
+    return image
+
+
 def build_sheet(source: Path) -> tuple[Image.Image, dict[str, int]]:
     palette = load_palette(source / "global" / "palette" / "units" / "pal.dat")
 
@@ -97,13 +115,16 @@ def build_sheet(source: Path) -> tuple[Image.Image, dict[str, int]]:
     cell_height = max(layer["box"][1] + layer["box"][3] for layer in layers) - box_y
     frames = len(layers[0]["frames"])
     sheet = Image.new("RGBA", (cell_width * frames, cell_height), (0, 0, 0, 0))
+    whirl = PORTAL_LAYERS[0][3] == "s2"
     for index in range(frames):
-        for direction in layers:
+        for layer_index, direction in enumerate(layers):
             frame = direction["frames"][index]
             bitmap = direction["bitmaps"][index]
             image = key_out_outer_black(
                 dcc.frame_image(bitmap, frame["width"], frame["height"], palette),
             )
+            if whirl and layer_index == 0:
+                image = drop_dark_pixels(image, WHIRL_DARK_CUT)
             sheet.alpha_composite(image, (index * cell_width + frame["xmin"] - box_x,
                                           frame["ymin"] - box_y))
 
