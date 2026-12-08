@@ -692,12 +692,11 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
     // in the room farthest from the cave mouth, with a pack of his own kind
     // around him and the Spectral Hit the game gives him - his blow carries
     // fire, cold or lightning with the physical strike. Killing him is the whole
-    // of the Den of Evil quest. The game's zombie art is not one of the imported
-    // enemy models, so he wears the act's skeleton, tinted blue the way the
-    // game's own zombies are and plain beside his untinted pack.
+    // of the Den of Evil quest. He and his pack wear the imported zombie (ZM),
+    // and the blue tint is his own: the pack stays plain.
     "Den of Evil": {
       name: "Corpsefire",
-      species: "skeleton",
+      species: "zombie",
       farFromEntry: true,
       minions: 3,
       spectralHit: true,
@@ -3891,6 +3890,9 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   fallen: "assets/d2survivors/enemies/animated/fallen.png?v=2",
   goatman: "assets/d2survivors/enemies/animated/goatman-walk.png?v=2",
   skeleton: "assets/d2survivors/enemies/animated/skeleton-warrior.png?v=2",
+  // The Den of Evil's zombie: its own layered COF art from the D2R extract,
+  // imported by tools/import_d2r_enemy_atlases.py --new --only zombie.
+  zombie: "assets/d2survivors/enemies/animated/zombie.png?v=1",
   skeletonWarrior: "assets/d2survivors/enemies/animated/skeleton-warrior.png?v=2",
   skeletalMageCold: "assets/d2survivors/enemies/animated/skeletal-mage-cold.png?v=2",
   skeletalMageFire: "assets/d2survivors/enemies/animated/skeletal-mage-fire.png?v=2",
@@ -3951,6 +3953,8 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
 const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number; animated: boolean }> = {
   fallen: { columns: 13, rows: 9, animated: true }, goatman: { columns: 14, rows: 32, animated: true },
   skeleton: { columns: 16, rows: 32, animated: true },
+  // Eight walk rows above eight bite rows.
+  zombie: { columns: 16, rows: 16, animated: true },
   skeletonWarrior: { columns: 16, rows: 32, animated: true },
   skeletalMageCold: { columns: 16, rows: 32, animated: true }, skeletalMageFire: { columns: 16, rows: 32, animated: true },
   skeletalMageLightning: { columns: 16, rows: 32, animated: true }, skeletalMagePoison: { columns: 16, rows: 32, animated: true },
@@ -4360,6 +4364,7 @@ const CYCLONE_ARMOR_AURA = {
 const ENEMY_SPRITE_CELLS: Record<EnemySpecies, { width: number; height: number }> = {
   fallen: { width: 91, height: 75 }, goatman: { width: 170, height: 180 }, skeleton: { width: 123, height: 105 },
   skeletonWarrior: { width: 123, height: 105 },
+  zombie: { width: 112, height: 112 },
   skeletalMageCold: { width: 158, height: 109 }, skeletalMageFire: { width: 158, height: 109 },
   skeletalMageLightning: { width: 158, height: 109 }, skeletalMagePoison: { width: 158, height: 109 },
   golem: { width: 91, height: 102 },
@@ -4447,7 +4452,7 @@ const ENEMY_SPECIES_BY_KIND: Record<EnemyKind, EnemySpecies[]> = {
 };
 /** The name a species is read out under, on a monster and on its body. */
   const ENEMY_SPECIES_NAMES: Record<EnemySpecies, string> = {
-    fallen: "Fallen", goatman: "Goatman", skeleton: "Skeleton", sandRaider: "Sand Raider",
+    fallen: "Fallen", goatman: "Goatman", skeleton: "Skeleton", zombie: "Zombie", sandRaider: "Sand Raider",
     skeletonWarrior: "Skeleton Warrior", skeletalMageCold: "Skeletal Mage (Cold)", skeletalMageFire: "Skeletal Mage (Fire)",
     skeletalMageLightning: "Skeletal Mage (Lightning)", skeletalMagePoison: "Skeletal Mage (Poison)", golem: "Golem",
     sandMaggot: "Sand Maggot", sandMaggotQueen: "Sand Maggot Queen", coldworm: "Coldworm the Burrower", sandMaggotYoung: "Sand Maggot Young", maggotEgg: "Sand Maggot Egg", scarab: "Sand Scarab", spiderDemon: "Spider Demon", spikeFiend: "Spike Fiend", leaper: "Leaper", blunderbore: "Blunderbore", fetish: "Fetish", boneFetish: "Bone Fetish", fetishShaman: "Fetish Shaman",
@@ -4791,6 +4796,8 @@ interface RosterStageModel {
   weaponless: boolean;
   offhandHeld: boolean;
 }
+/** How much brighter the chosen hero's own paint is than the rest of the line. */
+const ROSTER_STAGE_CHOSEN_BRIGHTNESS = 1.35;
 const ARCHIVE_STOCK_GEAR: Record<string, { weapon?: D2InventoryItem; offhand?: D2InventoryItem; shield?: D2InventoryItem }> = {
   amazon: {
     weapon: { id: "archive-amazon-spear", name: "Spear", baseName: "Spear", rarity: "normal", slot: "weapon", desc: "A simple spear with a broad leaf blade." },
@@ -15175,9 +15182,39 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
    * one, so the hero under it stays readable - armour, face and all.
    */
   private applyRosterStageGlow(): void {
+    this.applyRosterStageBrightness();
     const halo = this.stageChosenHalo;
     if (!halo) return;
     halo.visible = !!this.stageChosenClass && this.stageModels.has(this.stageChosenClass);
+  }
+  /**
+   * The chosen hero's own paint is lifted, so the pick reads on the model itself
+   * and not only in the light behind him. Each material keeps the first colour
+   * it came in with, so the lift is one multiplication and the rest of the line
+   * is back to its exact paint the moment another hero is picked.
+   */
+  private applyRosterStageBrightness(): void {
+    const chosen = this.stageChosenClass;
+    for (const record of this.stageModels.values()) {
+      const lift = record.classId === chosen ? ROSTER_STAGE_CHOSEN_BRIGHTNESS : 1;
+      record.model.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const material of materials) {
+          const painted = material as THREE.Material & { color?: THREE.Color };
+          const color = painted?.color;
+          if (!color?.isColor) continue;
+          let base = painted.userData["d2sStageBaseColor"] as THREE.Color | undefined;
+          if (!base) {
+            base = color.clone();
+            painted.userData["d2sStageBaseColor"] = base;
+          }
+          if (lift === 1) color.copy(base);
+          else color.copy(base).multiplyScalar(lift);
+        }
+      });
+    }
   }
   /**
    * The halo's own disc: a warm glow that fades to nothing at its rim, so it
@@ -20643,23 +20680,24 @@ private isClawWeapon(item: any): boolean {
       const reduction = Math.round((1 - BAAL_DECREPIFY_DAMAGE_DEALT_MULTIPLIER) * 100);
       lines.push(this.statTooltipLine("Decrepify curse", `−${reduction}%`));
     }
+    // The spirit's promise reaches the blow itself, so it sits above the total
+    // that counts it, like Oak Sage's life in the Life tooltip - both bonuses it
+    // grants, the damage and the attack rating that finds the target.
+    const wolverineDamage = Math.round(this.heartOfWolverineDamageFraction() * 100);
+    const wolverineRating = this.heartOfWolverineAttackPercent();
+    if (wolverineDamage > 0 || wolverineRating > 0) {
+      lines.push(this.statTooltipLine(
+        `Heart of Wolverine (rank ${this.skillLevels["Heart of Wolverine"] ?? 1})`,
+        `+${wolverineDamage}% damage, +${wolverineRating}% attack rating`,
+      ));
+    }
     lines.push(this.statTooltipLine("Total per hit", `${this.inventoryAttackDamage}`, true));
+    // The paladin's aura is rolled per blow, so it is not in the total above.
     const auraRank = this.activePaladinAuraRank(melee
       ? ["Might", "Concentration", "Fanaticism", "Blessed Aim"]
       : ["Concentration", "Fanaticism", "Blessed Aim"]);
     if (auraRank > 0) {
       lines.push(this.statTooltipLine("Active aura on hit (not shown above)", `+${auraRank * 8}%`));
-    }
-    // The spirit's promise reaches the blow itself, so it belongs beside the
-    // aura in the attack's own tooltip - both bonuses it grants, the damage and
-    // the attack rating that finds the target.
-    const wolverineDamage = Math.round(this.heartOfWolverineDamageFraction() * 100);
-    const wolverineRating = this.heartOfWolverineAttackPercent();
-    if (wolverineDamage > 0 || wolverineRating > 0) {
-      lines.push(this.statTooltipLine(
-        `Heart of Wolverine (rank ${this.skillLevels["Heart of Wolverine"] ?? 1}) on hit (not shown above)`,
-        `+${wolverineDamage}% damage, +${wolverineRating}% attack rating`,
-      ));
     }
     return lines;
   }
@@ -24061,7 +24099,10 @@ get increasedSpeedPercent(): number {
       + this.weaponMasteryDamageBonus + this.equippedWeaponDamage;
     const melee = !this.bowWeaponEquipped && !this.thrownWeaponKind;
     const damage = melee ? this.applyStrengthToMeleeDamage(rawDamage) : rawDamage;
-    return Math.floor(damage * this.decrepifyDamageDealtMultiplier);
+    // Heart of Wolverine's damage is in every blow the hero lands, so the sheet
+    // bar and the damage tooltip's total show it as well as the hit does.
+    return Math.floor(damage * (1 + this.heartOfWolverineDamageFraction())
+      * this.decrepifyDamageDealtMultiplier);
   }
   get effectiveStamina(): number {
     const percent = this.equipmentStatTotal("maxStaminaPercent");
@@ -54527,7 +54568,7 @@ function sanitizeCharacterArchive(value: unknown): D2ArchivedRun | undefined {
     at: whole(value["at"], 0, 8_640_000_000_000, 0),
   };
 }
-export function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterProfile | null {
+function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterProfile | null {
   if (!isRecord(value)) return null;
   const gold = typeof value["gold"] === "number" && Number.isFinite(value["gold"])
     ? Math.floor(Math.max(0, Math.min(1_000_000_000, value["gold"])))
@@ -55347,7 +55388,7 @@ function druidAnimationFrame(
         : Math.min(animation.columns - 1, Math.floor(animation.columns * 0.12));
   return animation.frames[direction]?.[frameIndex];
 }
-type EnemySpecies = "fallen" | "goatman" | "skeleton" | "sandRaider" | "sandMaggot" | "sandMaggotQueen" | "coldworm" | "sandMaggotYoung" | "maggotEgg" | "scarab" | "spiderDemon" | "spikeFiend" | "leaper" | "blunderbore" | "fetish" | "boneFetish" | "fetishShaman" | "council" | "summoner" | "balrog" | "vileChild" | "vileMother" | "bloodLord" | "minotaur" | "nihlathak" | "painWorm" | "regurgitator" | "salamander" | "radament" | "siegeBeast" | "deathMauler" | "wendigo" | "andariel" | "duriel" | "mephisto" | "diablo" | "baalsMinion" | "baal" | "wolf" | "grizzly" | "bloodGolem" | "fireGolem" | "ironGolem" | "oakSage" | "heartOfWolverine" | "spiritOfBarbs" | "skeletonWarrior" | "skeletalMageCold" | "skeletalMageFire" | "skeletalMageLightning" | "skeletalMagePoison" | "golem" | "shadowWarrior" | "shadowMaster" | "hydra1" | "hydra2" | "hydra3";
+type EnemySpecies = "fallen" | "goatman" | "skeleton" | "zombie" | "sandRaider" | "sandMaggot" | "sandMaggotQueen" | "coldworm" | "sandMaggotYoung" | "maggotEgg" | "scarab" | "spiderDemon" | "spikeFiend" | "leaper" | "blunderbore" | "fetish" | "boneFetish" | "fetishShaman" | "council" | "summoner" | "balrog" | "vileChild" | "vileMother" | "bloodLord" | "minotaur" | "nihlathak" | "painWorm" | "regurgitator" | "salamander" | "radament" | "siegeBeast" | "deathMauler" | "wendigo" | "andariel" | "duriel" | "mephisto" | "diablo" | "baalsMinion" | "baal" | "wolf" | "grizzly" | "bloodGolem" | "fireGolem" | "ironGolem" | "oakSage" | "heartOfWolverine" | "spiritOfBarbs" | "skeletonWarrior" | "skeletalMageCold" | "skeletalMageFire" | "skeletalMageLightning" | "skeletalMagePoison" | "golem" | "shadowWarrior" | "shadowMaster" | "hydra1" | "hydra2" | "hydra3";
 type EnemyDamageType = "physical" | "fire" | "cold" | "lightning" | "poison" | "magic";
 type EnemyResistances = Partial<Record<EnemyDamageType, number>>;
 const ENEMY_DAMAGE_TYPE_LABELS: Record<EnemyDamageType, string> = {
@@ -55380,7 +55421,7 @@ const ENEMY_SHADOW_FOOT_LIFT = 0.1;
 const ENEMY_FRAME_STORE_HEADROOM = 1.35;
 const ENEMY_FRAME_MIN_STORE_HEIGHT = 64;
 const ENEMY_D2_PIX_HEIGHTS: Partial<Record<EnemySpecies, number>> = {
-  fallen: 64, goatman: 85, skeleton: 80, skeletonWarrior: 80,
+  fallen: 64, goatman: 85, skeleton: 80, skeletonWarrior: 80, zombie: 80,
   skeletalMageCold: 80, skeletalMageFire: 80, skeletalMageLightning: 80, skeletalMagePoison: 80,
   golem: 75, sandRaider: 144, sandMaggot: 48, sandMaggotYoung: 32, sandMaggotQueen: 48, maggotEgg: 32,
   scarab: 104, spiderDemon: 120, spikeFiend: 48, leaper: 64, blunderbore: 161,
@@ -55421,6 +55462,8 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   duriel: [16, 10],
   wolf: [8, 13], grizzly: [12, 13], bloodGolem: [8, 16], fireGolem: [8, 17], ironGolem: [8, 16],
   shadowWarrior: [8, 12], shadowMaster: [8, 12],
+  // Twelve walk cels and sixteen bite cels; standing still holds the first.
+  zombie: [12, 16],
   hydra1: [12, 12, 12], hydra2: [12, 12, 12], hydra3: [12, 12, 12],
 };
 /** The Maggot Queen's neutral and spawn cycles, out of her own imported sheet. */
@@ -55667,6 +55710,9 @@ const ENEMY_MAGE_SPECIES = new Set<EnemySpecies>([
   "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison",
 ]);
 const ENEMY_WALK_ATTACK_BLOCK_SPECIES = new Set<EnemySpecies>([
+  // The zombie's sheet is eight walk rows above eight bite rows, like the
+  // maggots': without this its bite would play the walk band.
+  "zombie",
   "sandMaggot", "sandMaggotQueen", "coldworm",
   "shadowWarrior", "shadowMaster",
   // A Hydra head has its own eight facings and a separate breathing clip: the
@@ -55676,7 +55722,7 @@ const ENEMY_WALK_ATTACK_BLOCK_SPECIES = new Set<EnemySpecies>([
 ]);
 const DCC_EIGHT_DIRECTION_ROWS = [5, 1, 6, 2, 7, 3, 4, 0] as const;
 const DCC_EIGHT_DIRECTION_SPECIES = new Set<EnemySpecies>([
-  "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison",
+  "skeleton", "skeletonWarrior", "zombie", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison",
   "goatman", "regurgitator", "siegeBeast", "minotaur", "baalsMinion", "leaper",
   "scarab", "sandRaider", "sandMaggot", "sandMaggotQueen", "sandMaggotYoung", "spiderDemon", "spikeFiend", "blunderbore",
   "fetish", "boneFetish", "fetishShaman", "council", "balrog", "vileChild", "vileMother", "bloodLord", "nihlathak",

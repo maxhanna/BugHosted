@@ -500,8 +500,8 @@
             <img class="d2s-hero-plaque-portrait" [src]="coopPortraitPath(selectedClass)"
               [alt]="selectedClassName + ' portrait'" />
             <div>
-              <small>YOUR DESTINY</small><strong>{{ selectedClassName }}</strong><span>{{ selectedClassDescription
-                }}</span>
+              <strong>{{ selectedClassName }}</strong>
+              <span>{{ selectedClassDescription }}</span>
               <div class="d2s-menu-hero-loadout" *ngIf="menuHeroLoadoutGear.length"
                 aria-label="Equipped weapon and armor">
                 <span class="d2s-menu-hero-gear" *ngFor="let gear of menuHeroLoadoutGear"

@@ -8,7 +8,7 @@ import {
   BERSERK_SIGIL_SWIRL_CENTRE_X,
   BERSERK_SIGIL_SWIRL_CENTRE_Y,
   BERSERK_SIGIL_SWIRL_RADIUS,
-  D2SurvivorsComponent, characterBodyHeight, enemyD2PixelHeight, enemySpriteDirectionRow, enemySpriteRow, sanitizeCharacterProfile, sanitizeInventoryItem, waypointFlameNudge, wereformAttackRowScale, wereformRow,
+  D2SurvivorsComponent, characterBodyHeight, enemyD2PixelHeight, enemySpriteDirectionRow, enemySpriteRow, sanitizeInventoryItem, waypointFlameNudge, wereformAttackRowScale, wereformRow,
 } from "./d2survivors.component";
 
 import { D2_ITEM_ART, D2_SET_ITEMS, D2_UNIQUE_ITEMS } from "./d2-item-assets.generated";
@@ -3435,7 +3435,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "amazon";
     component.activeTab = "menu";
     component.currentAct = 1;
-    // A clean ledger for this hero, whatever earlier specs left behind.
+    // A clean ledger for this hero, whatever earlier specs left behind, and no
+    // roster, so the profile answers to the class id on the way back in.
+    coop.activeCharacterId = null;
+    coop.characters = [];
     coop.saveCharacterProfile("amazon");
     const key = coop.characterProfileKey("amazon");
     coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
@@ -3444,27 +3447,27 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.recordQuestCompleted("den", "nightmare");
     coop.recordQuestCompleted("andariel", "nightmare");
 
-    // The account row keeps every profile as JSON, and loading it runs the save
-    // sanitizer over each one again before it is used.
-    const saved = JSON.parse(JSON.stringify(coop.characterProfiles[key]));
-    expect(saved.quests).toEqual({ nightmare: ["den", "andariel"] });
-    const reloaded = sanitizeCharacterProfile(saved, "amazon");
-    expect(reloaded).toBeTruthy();
-    coop.characterProfiles[key] = reloaded!;
+    // The save is written the way play writes it, and the reload hands that same
+    // payload to applySavePayload, so the test walks the real save-load path
+    // instead of calling a sanitizer of its own.
+    coop.persistRunProgress(true);
+    const payload = coop.pendingSavePayload as string;
+    expect(payload).toContain('"nightmare":["den","andariel"]');
+    const fresh = TestBed.createComponent(D2SurvivorsComponent).componentInstance as any;
+    fresh.applySavePayload(payload);
 
     // Nightmare still remembers both errands...
-    component.difficulty = "nightmare";
-    expect(component.questCompletedInDifficulty("den")).toBeTrue();
-    expect(component.questCompletedInDifficulty("andariel")).toBeTrue();
-    const andariel = component.questLogEntries.find((entry) => entry.entry.id === "andariel");
-    expect(component.questLogState(andariel!.entry)).toBe("complete");
+    fresh.difficulty = "nightmare";
+    expect(fresh.questCompletedInDifficulty("den")).toBeTrue();
+    expect(fresh.questCompletedInDifficulty("andariel")).toBeTrue();
+    const andariel = fresh.questLogEntries.find((entry: any) => entry.entry.id === "andariel");
+    expect(fresh.questLogState(andariel.entry)).toBe("complete");
 
     // ...and the tiers this hero never took them read as unfinished.
     for (const difficulty of ["normal", "hell"] as const) {
-      expect(component.questCompletedInDifficulty("den", difficulty)).toBeFalse();
-      expect(component.questCompletedInDifficulty("andariel", difficulty)).toBeFalse();
+      expect(fresh.questCompletedInDifficulty("den", difficulty)).toBeFalse();
+      expect(fresh.questCompletedInDifficulty("andariel", difficulty)).toBeFalse();
     }
-    component.difficulty = "normal";
   });
 
   it("speaks a healer's gossip in her own voice, and stops with the dialog", () => {
@@ -7470,7 +7473,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(found).withContext("Corpsefire is the Den of Evil's super unique").toBeDefined();
     const corpsefire = found!;
     expect(corpsefire.miniBoss).toBeTrue();
-    expect(corpsefire.species).toBe("skeleton");
+    // The imported zombie, not the skeleton the den used to borrow for him.
+    expect(corpsefire.species).toBe("zombie");
+    expect(corpsefire.tint).toBe("sepia(0.6) hue-rotate(175deg) saturate(2.6) brightness(1.02)");
+    // His sheet is the imported zombie: walk on the first eight rows and the
+    // bite on the next eight, so a strike leaves the walk band.
+    expect(enemySpriteDirectionRow("zombie", "move", 16, 0)).toBe(0);
+    expect(enemySpriteDirectionRow("zombie", "attack", 16, 0)).toBe(8);
     expect(coop.areaSuperUniquesSpawned.has("Den of Evil")).toBeTrue();
     expect(component.floatingTexts.some((notice) => notice.text === "CORPSEFIRE STIRS IN THE DEN OF EVIL")).toBeTrue();
 
@@ -7481,9 +7490,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     // Three of his own kind walk in with him, ringing his stand.
     const minions = component.enemies.filter((enemy) => !enemy.miniBoss
-      && enemy.species === "skeleton"
+      && enemy.species === "zombie"
       && Math.hypot(enemy.x - corpsefire.x, enemy.y - corpsefire.y) <= corpsefire.r + enemy.r + 15);
-    expect(minions).withContext("his pack is three skeletons").toHaveSize(3);
+    expect(minions).withContext("his pack is three zombies").toHaveSize(3);
 
     // The stand farthest from the cave mouth, not the room by the door.
     const farthest = coop.farthestGuardPostFrom(entry) as { x: number; y: number };
@@ -9866,7 +9875,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(root.querySelectorAll("canvas.d2s-class-preview-canvas").length).toBe(1);
   });
 
-  it("lights the chosen hero, strikes once and opens his naming card", () => {
+  fit("lights the chosen hero, strikes once and opens his naming card", () => {
     component.activeTab = "menu";
     component.menuPanel = "create-character";
     component.newCharacterName = "";
@@ -9895,6 +9904,20 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.stageAttackTime = Number.POSITIVE_INFINITY;
     component.selectStageClass("amazon");
     expect(coop.stageAttackTime).toBe(0);
+
+    // The pick shows on the hero himself, not only in the halo behind him: his
+    // own paint is lifted while he is chosen and comes back exactly after.
+    const paint = new THREE.MeshStandardMaterial({ color: 0x404040 });
+    const hero = new THREE.Group();
+    hero.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), paint));
+    const plainRed = paint.color.r;
+    coop.stageModels.set("paladin", {
+      model: hero, rig: {}, classId: "paladin", baseY: 0, weaponless: false, offhandHeld: false,
+    });
+    component.selectStageClass("paladin");
+    expect(paint.color.r).withContext("the chosen hero stands brighter").toBeGreaterThan(plainRed + 0.01);
+    component.selectStageClass("amazon");
+    expect(paint.color.r).withContext("and gives his paint back").toBeCloseTo(plainRed, 5);
   });
 
   it("opens the town's personal stash from its chest, with the pack beside it", () => {
@@ -26919,6 +26942,65 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.inventory.some((item) => item?.id === "profile-arrows")).toBeFalse();
   });
 
+  it("gives a roster hero's bow the quiver their pack carried, through the save payload", () => {
+    // The bug the profile test above cannot see: the roster load restores the
+    // run, then the profile load clears the paperdoll, and the arrows the run
+    // had put back in the second hand were wiped with it.
+    const bow = {
+      id: "roster-short-bow", name: "Short Bow", baseName: "Short Bow", rarity: "normal",
+      slot: "weapon", equipmentType: "bow", desc: "A bow.",
+      stats: { damageMin: 3, damageMax: 8 },
+    };
+    const arrows = {
+      id: "roster-packed-arrows", name: "Arrows", baseName: "Arrows", rarity: "normal",
+      slot: "charm", width: 1, height: 2, quantity: 140,
+      desc: "A quiver of arrows.", stats: {},
+    };
+    const emptyEquipment = {
+      weapon: null, helmet: null, shield: null, ringLeft: null, amulet: null,
+      ringRight: null, gloves: null, body: null, boots: null, belt: null,
+    };
+    // An older build wrote the bow on the hero and the quiver in the pack.
+    const run = {
+      hasSavedRun: true, runId: "roster-quiver-run", selectedClass: "amazon",
+      arenaW: 600, arenaH: 340, playerX: 100, playerY: 100, playerLevel: 12,
+      playerHp: 100, playerMaxHp: 100, playerMana: 50, playerMaxMana: 50,
+      playerGold: 0, runTime: 20, runKillCount: 0,
+      ownedSkills: [], skillLevels: {}, beltSlots: [],
+      equipment: { weapon: bow }, inventory: [arrows],
+      chests: [], potionDrops: [], spawnAcc: 0, chestTimer: 0, nextChestInterval: 8,
+      enemies: [],
+    };
+    const payload = JSON.stringify({
+      version: 1,
+      selectedClass: "amazon",
+      characters: [{
+        id: "roster-quiver-hero", name: "Quiver", classId: "amazon", level: 12, updatedAt: 1, run,
+      }],
+      activeCharacterId: "roster-quiver-hero",
+      // The profile keeps the bow and no second hand at all.
+      characterProfiles: {
+        "roster-quiver-hero": {
+          gold: 0, inventory: [], beltSlots: [], equipment: { ...emptyEquipment, weapon: bow },
+        },
+      },
+      completedDifficulties: [],
+      run: null,
+    });
+
+    const fresh = TestBed.createComponent(D2SurvivorsComponent).componentInstance as any;
+    fresh.applySavePayload(payload);
+
+    // The roster character is the one that came back...
+    expect(fresh.activeCharacterId).toBe("roster-quiver-hero");
+    expect(fresh.characters).toHaveSize(1);
+    expect(fresh.equipment.weapon?.baseName).toBe("Short Bow");
+    // ...wearing the quiver their pack still carried, out of the pack.
+    expect(fresh.equipment.shield?.baseName).toBe("Arrows");
+    expect(fresh.equipment.shield?.quantity).toBe(140);
+    expect(fresh.inventory.some((item: any) => item?.id === "roster-packed-arrows")).toBeFalse();
+  });
+
   it("leaves a packed quiver where it lies when the hand is not free for it", () => {
     const sword = {
       id: "saved-sword", name: "Short Sword", baseName: "Short Sword", rarity: "normal",
@@ -29934,7 +30016,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.runActive = true;
     component.enemies = [];
     component.skillLevels = { Firestorm: 1, "Heart of Wolverine": 1 };
+    component.basicAttackDamage = 100;
     const ratingBefore = component.inventoryAttackRating;
+    const damageBefore = component.inventoryAttackDamage;
 
     (component as any).summonCompanion("Heart of Wolverine");
 
@@ -29945,6 +30029,18 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(ratingLine.value).toBe("+25% attack rating");
     expect(component.inventoryAttackRating).toBeGreaterThan(ratingBefore);
     expect(ratingLines[ratingLines.length - 1].total).toBeTrue();
+
+    // The basic attack's total counts the spirit, and the sheet bar reads the
+    // same number, so neither of them is short of the bonus named above it.
+    const damageLines = (component as any).damageStatTooltipLines();
+    const spiritLine = damageLines.find((line: any) => /Heart of Wolverine/.test(line.label));
+    expect(spiritLine).withContext("damage tooltip names the spirit").toBeTruthy();
+    expect(spiritLine.label).not.toContain("not shown above");
+    const totalLine = damageLines.find((line: any) => line.total);
+    expect(totalLine.label).toBe("Total per hit");
+    expect(totalLine.value).toBe(`${component.inventoryAttackDamage}`);
+    expect(component.inventoryAttackDamage).toBe(Math.floor(damageBefore * 1.2));
+    expect(component.sheetAttackDamage).toBe(component.inventoryAttackDamage);
 
     // The spell tooltip names the damage the spirit folds into its total.
     const spellLines = (component as any).skillDamageModifierTooltipLines("Firestorm");

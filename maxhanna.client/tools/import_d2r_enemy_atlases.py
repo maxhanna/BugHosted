@@ -106,6 +106,10 @@ NEW_SPECIES: dict[str, tuple[str, str, int, int, int]] = {
     # DCCs.  Eighteen columns keep his full eighteen-cel walk, and the
     # sixteen-cel attack repeats its last pose into the spare columns.
     "radament": ("RD", "radament.png", 18, 128, 128),
+    # The Den of Evil's zombie (ZM): eight-direction walk, bite and neutral
+    # DCCs. Twelve walk cels and sixteen bite cels per facing, so sixteen
+    # columns hold the bite whole and repeat the shorter walk.
+    "zombie": ("ZM", "zombie.png", 16, 112, 112),
 }
 
 # `composit.txt` row order: component 0 is HD, 1 TR, 2 LG, 3 RA, 4 LA,
@@ -120,6 +124,10 @@ COF_SPECIES = {
     # Council's idle/walk/attack clips have different lengths. Flattening the
     # COFs keeps every part and its original timing.
     "fetish", "boneFetish", "council",
+    # A zombie is drawn from several layers, not one body DCC: its `tr` body
+    # alone is a headless torso. Flatten the COFs so the head and both arms
+    # come with it.
+    "zombie",
 }
 
 # Some monster families use numbered COF names (`fknu1hs.cof`) or label the
@@ -343,7 +351,7 @@ CURRENT_PALETTE: list[tuple[int, int, int]] = []
 # straps, the Council's red robes, the Salamander's red hide and the pale young
 # of the Sand Maggot.
 BGR_FIXED_SPECIES = {"andariel", "duriel", "fetish", "boneFetish", "council", "mephisto", "radament",
-                     "salamander", "sandMaggotYoung"}
+                     "salamander", "sandMaggotYoung", "zombie"}
 
 
 def fit_into(canvas: Image.Image, width: int, height: int) -> Image.Image:
