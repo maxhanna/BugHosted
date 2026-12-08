@@ -4651,7 +4651,7 @@
     aspect-ratio: 1;
     font-size: clamp(9px, 1.1vw, 15px);
     pointer-events: auto;
-  }
+  } 
   .d2s-orb {
     width: 100%;
     height: auto;
@@ -4709,7 +4709,30 @@
     background: #050506;
   }
 }
-
+@media (max-height: 1130px) and (min-width: 1024px) {
+  .d2s-skill-bar .d2s-hud-actions .d2s-hud-tool {
+    width: 32px;
+    height: 32px;
+  }
+}
+@media (max-height: 1160px) and (min-width: 1130px) {
+  .d2s-skill-bar .d2s-hud-actions .d2s-hud-tool {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (max-height: 1300px) and (min-width: 1160px) {
+  .d2s-skill-bar .d2s-hud-actions .d2s-hud-tool {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (min-height: 1300px) {
+  .d2s-skill-bar .d2s-hud-actions .d2s-hud-tool {
+    width: 43px;
+    height: 43px;
+  }
+}
 /* The shop and stash sheets are Diablo II's own sheet: the stone bezel, its
    square-cut grid of cells and the plate sunk into the foot band.  The grid the
    art paints is the inventory panel's own grid - the same cells at the same

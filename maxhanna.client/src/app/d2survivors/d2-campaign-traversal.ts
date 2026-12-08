@@ -86,6 +86,8 @@ export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
   "Inner Cloister|Jail Level 3": "Stairs down to Jail Level 3",
   "Inner Cloister|Cathedral": "The Cathedral doors",
   "Cathedral|Inner Cloister": "The Cathedral doors",
+  "Inner Cloister|Catacombs Level 1": "Stairs down to the Catacombs",
+  "Catacombs Level 1|Inner Cloister": "Stairs up to the Inner Cloister",
   "Cathedral|Catacombs Level 1": "Stairs down to the Catacombs",
   "Catacombs Level 1|Cathedral": "Stairs up to the Cathedral",
   "Catacombs Level 1|Catacombs Level 2": "Stairs down to Catacombs Level 2",

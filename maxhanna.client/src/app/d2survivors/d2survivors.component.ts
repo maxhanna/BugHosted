@@ -305,7 +305,7 @@ const AREA_GARRISON_CHAMPION_CHANCE = 0.18;
 const AREA_GUARD_STEP_X = 0.7548776662466927;
 const AREA_GUARD_STEP_Y = 0.5698402909980532;
 /** Fixed guard stands per map: the warband is prebaked onto the floor. */
-const CAMPAIGN_GUARD_POST_COUNT = 192;
+const CAMPAIGN_GUARD_POST_COUNT = 384;
 const MONSTER_ENTITY_LIMIT = 220;
 /** Minimum separation between stands across the map floor (map pixels). */
 const CAMPAIGN_GUARD_POST_SPACING = 320;
@@ -2303,13 +2303,16 @@ const CAMPAIGN_DOOR_SPREAD = 46;
  * A pinned place is read off the map, never off the hero's walk, so the door
  * stays put no matter which way he wandered in. A `quiet` door paints no
  * marker of its own - the map's own art is the door - and only names itself
- * under the cursor.
+ * under the cursor. A `native` one stands on a stair or cave mouth the map
+ * itself paints: it is drawn as the map draws it, and the feet that reach it
+ * take it, exactly like a painted way the exporter named.
  */
 interface CampaignPinnedDoor {
   to: string;
   x: number;
   y: number;
   quiet?: boolean;
+  native?: boolean;
 }
 const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor[]>> = {
   // The Claw Viper Temple's stairs down, at the head of the valley's stone
@@ -2326,17 +2329,23 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Sewers", x: 5165, y: 3457 },
     { to: "Palace Cellar", x: 3109, y: 1911 },
   ],
-  // The monastery cloister has three ways on, and the rim walk put all three
-  // within a stride of one another, so the Jail's door was hidden behind the
-  // Barracks' and could not be clicked. They are posted apart instead: the
-  // Jail's stairs down stand where the far rim is first reached, the Barracks'
-  // door off the west wall and the Catacombs' steps by the south walk. Every
-  // pixel is floor the hero can walk to from where he arrives in the cloister.
-  "Outer Cloister": [
-    { to: "Jail Level 1", x: 7224, y: 2304 },
-    { to: "Barracks", x: 5928, y: 1632 },
-    { to: "Catacombs Level 1", x: 6024, y: 2904 },
-  ],
+  // The cloister's own map paints one door, the monastery's: the arch on the
+  // map's north-east walk, at map pixel (6919, 1810), which is world (1216,
+  // -1093), chunk 1,-3. The art is the whole door, so nothing is drawn over it.
+  // The Jail is entered from the Barracks and the Catacombs from the Cathedral;
+  // see CAMPAIGN_NO_DOOR_LEGS for the ways on the cloister's map stands no door for.
+  "Outer Cloister": [{ to: "Barracks", x: 6919, y: 1810, quiet: true }],
+  // The Barracks' stair down into the Jail, at the map pixel the barracks' own
+  // artwork paints it (2960, 1216) - the other end of the stair Jail Level 1
+  // paints up into the Barracks at (2960, 1296). It is the map's stair, so it
+  // is drawn, marked and walked into as one.
+  "Barracks": [{ to: "Jail Level 1", x: 2960, y: 1216, native: true }],
+  // The Inner Cloister's stair down into the Catacombs. The map paints no
+  // stairway of its own - the way back to the Jail and the Cathedral doors are
+  // both born on the rim, within a stride of each other at the map's north-west
+  // corner - so the stair is posted on clear floor the hero walks to (world
+  // X 898, Y -148) at the cloister's east end, a body's width from any wall.
+  "Inner Cloister": [{ to: "Catacombs Level 1", x: 2834, y: 1028 }],
   // The cellar is one open hall, so its rim walk reaches the far western tip
   // first and the three ways on fall over one another there, with the rock at
   // their backs and the portal's art hanging over the black beyond the floor.
@@ -2349,6 +2358,14 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Harem", x: 3296, y: 2272 },
     { to: "Lut Gholein", x: 2088, y: 1344 },
   ],
+};
+/**
+ * Ways on the book gives an area that this project's own map stands no door
+ * for. The cloister's map paints the monastery's door alone: the Jail is
+ * entered from the Barracks, and the Catacombs from the Cathedral.
+ */
+const CAMPAIGN_NO_DOOR_LEGS: Readonly<Record<string, readonly string[]>> = {
+  "Outer Cloister": ["Jail Level 1", "Catacombs Level 1"],
 };
 /** A way on that the book itself calls a portal: it opens as a red doorway. */
 const isPortalLeg = (detail: string): boolean => /\bportal\b/i.test(detail);
@@ -2514,11 +2531,12 @@ const PORTAL_OPEN_DISTANCE = 54;
 const PORTAL_CHEST_CLEARANCE = 80;
 /**
  * The areas whose boss's fall opens the next act's red portal with no errand
- * between the two: Duriel in the true tomb, Mephisto over the Durance of Hate's
- * blood bridge and Diablo in the Chaos Sanctuary all stand the way on where
- * they fell, the way it happens in the game.
+ * between the two: Andariel in the Catacombs, Duriel in the true tomb, Mephisto
+ * over the Durance of Hate's blood bridge and Diablo in the Chaos Sanctuary all
+ * stand the way on where they fell, the way it happens in the game.
  */
 const BOSS_RED_PORTAL_AREAS: ReadonlySet<string> = new Set([
+  "Catacombs Level 4",
   "Tal Rasha's Tomb",
   "Durance of Hate",
   "Chaos Sanctuary",
@@ -7829,9 +7847,15 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         // The game names the doorway itself: "To Tal Rasha's Tomb".
         ? { ...hit, tombEntrance: true, label: "To Tal Rasha's Tomb" }
         : hit);
-    const extras = [this.campaignTomeHit(), this.campaignOrificeHit()].filter(
-      (hit): hit is CampaignDoorHit => !!hit,
-    );
+    // The tome and the orifice are stood in the arena's pixels; every way on
+    // beside them is held in the field's world, so both are brought to one
+    // space here and only converted back where they are drawn or taken.
+    const extras = [this.campaignTomeHit(), this.campaignOrificeHit()]
+      .filter((hit): hit is CampaignDoorHit => !!hit)
+      .map((hit) => {
+        const world = this.arenaToWorldPoint(hit.x, hit.y);
+        return { ...hit, x: world.x, y: world.y };
+      });
     return [...hits, ...extras];
   }
   /** The Canyon's way on is the true tomb's own doorway, drawn as that prop. */
@@ -8000,7 +8024,9 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (!entry || !walkable) return [];
     const areas = this.currentActDetails.areas ?? [];
     const links = campaignInteractLinks(this.currentArea.name)
-      .filter((link) => areas.some((area) => area.name === link.to));
+      .filter((link) => areas.some((area) => area.name === link.to))
+      // A way the map stands no door for is not on its floor at all.
+      .filter((link) => !CAMPAIGN_NO_DOOR_LEGS[this.currentArea.name]?.includes(link.to));
     // A pinned door is placed before any rim or stair walk is asked, out of the
     // map's own pixels alone, so where the hero stands can never move it.
     const pinnedDoors = CAMPAIGN_PINNED_DOORS[this.currentArea.name] ?? [];
@@ -8018,11 +8044,16 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         area: pinned.to,
         label: pinned.quiet ? pinned.to : `${pinnedLink.detail} · ${pinnedLink.to}`,
         quiet: !!pinned.quiet,
+        native: !!pinned.native,
         portal: isPortalLeg(pinnedLink.detail),
       });
     }
     const open = links.filter((link) => !pinnedLinks.has(link.to));
-    const nativeWays = this.campaignWorlds.get(entry.slug)?.layout?.ways;
+    // A painted way the project already posts a door on is that door's own
+    // stair, not a second one for another way on to spend.
+    const pinnedPixels = new Set(pinnedDoors.map((door) => `${Math.round(door.x)},${Math.round(door.y)}`));
+    const nativeWays = this.campaignWorlds.get(entry.slug)?.layout?.ways
+      ?.filter((way) => !pinnedPixels.has(`${Math.round(way.x)},${Math.round(way.y)}`));
     // The map's own stairs stand where its art paints them. A way the book has
     // added since — the Jail's stair up into the Outer Cloister, the cloister's
     // steps down into the Catacombs — has no painted stair of its own, so only
@@ -8223,7 +8254,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     return image ? this.campaignImagePointToWorld(image.x, image.y) : null;
   }
   private campaignDoorBox(x: number, y: number, native = false): { left: number; top: number; width: number; height: number } {
-    const ground = this.projectArenaPoint(x, y);
+    // A way on is held in the field's own world; its art and its click target
+    // stand in the arena's pixels, where the camera draws it.
+    const stand = this.worldToArenaPoint(x, y);
+    const ground = this.projectArenaPoint(stand.x, stand.y);
     const scale = this.worldZoom * this.projectionDpr * PORTAL_ART_WORLD_SCALE;
     const width = (native ? CAMPAIGN_NATIVE_DOOR_HIT_WIDTH : CAMPAIGN_DOOR_HIT_WIDTH) * scale;
     const height = (native ? CAMPAIGN_NATIVE_DOOR_HIT_HEIGHT : CAMPAIGN_DOOR_HIT_HEIGHT) * scale;
@@ -8233,6 +8267,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       width,
       height,
     };
+  }
+  /** A way on's place in the arena's own pixels, where the camera draws it. */
+  private campaignDoorArenaPoint(door: CampaignDoorHit): { x: number; y: number } {
+    return this.worldToArenaPoint(door.x, door.y);
   }
   private clickedCampaignDoor(event: PointerEvent): CampaignDoorHit | null {
     const canvas = this.arenaRef?.nativeElement;
@@ -8291,15 +8329,15 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const entry = this.currentWorldEntry();
     if (!entry) return;
     const hero = this.playerWorldPosition();
-    const clickTarget = this.clickGroundTarget;
-    if (clickTarget) {
-      const requestedDoor = this.campaignDoorHits().find((door) => door.native
-        && Math.hypot(clickTarget.x - door.x, clickTarget.y - door.y) <= CLICK_GROUND_ARRIVAL_DISTANCE);
-      if (requestedDoor
-        && Math.hypot(hero.x - requestedDoor.x, hero.y - requestedDoor.y) <= CAMPAIGN_WALK_IN_REACH) {
-        this.enterCampaignDoor(requestedDoor);
-        return;
-      }
+    // A way the map itself paints - a cave mouth, a flight of stairs down -
+    // takes the hero as soon as his feet reach it, whatever walk brought him
+    // there: the mouth of the Den is cut a pace into the rock, and a stair a
+    // click can never quite land on is still the way on.
+    const painted = this.campaignDoorHits().find((door) => door.native
+      && Math.hypot(hero.x - door.x, hero.y - door.y) <= CAMPAIGN_WALK_IN_REACH);
+    if (painted) {
+      this.enterCampaignDoor(painted);
+      return;
     }
     const walked = CAMPAIGN_PINNED_DOORS[this.currentArea?.name ?? ""];
     if (!walked) return;
@@ -16905,8 +16943,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       && !(this.actTransitionReady && !this.actPortalOpen) && !this.campaignVictory) {
       const minimapDoor = this.minimapDoorAtClientPoint(event.clientX, event.clientY);
       if (minimapDoor) {
-        if (this.portalWithinReach(minimapDoor.x, minimapDoor.y)) this.enterCampaignDoor(minimapDoor);
-        else this.startClickGroundMove(minimapDoor.x, minimapDoor.y);
+        // The way on is held in the field's world; the reach and the walk are
+        // asked in the arena's pixels, where the hero and the door stand.
+        const stand = this.campaignDoorArenaPoint(minimapDoor);
+        if (this.portalWithinReach(stand.x, stand.y)) this.enterCampaignDoor(minimapDoor);
+        else this.startClickGroundMove(stand.x, stand.y);
         this.draw();
         event.preventDefault();
         return;
@@ -16929,8 +16970,9 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       }
       const tappedDoor = this.clickedCampaignDoor(event);
       if (tappedDoor) {
-        if (this.portalWithinReach(tappedDoor.x, tappedDoor.y)) this.enterCampaignDoor(tappedDoor);
-        else this.startClickGroundMove(tappedDoor.x, tappedDoor.y);
+        const stand = this.campaignDoorArenaPoint(tappedDoor);
+        if (this.portalWithinReach(stand.x, stand.y)) this.enterCampaignDoor(tappedDoor);
+        else this.startClickGroundMove(stand.x, stand.y);
         event.preventDefault();
         return;
       }
@@ -17028,8 +17070,9 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
           }
           const door = this.clickedCampaignDoor(event);
           if (door) {
-            if (this.portalWithinReach(door.x, door.y)) this.enterCampaignDoor(door);
-            else this.startClickGroundMove(door.x, door.y);
+            const stand = this.campaignDoorArenaPoint(door);
+            if (this.portalWithinReach(stand.x, stand.y)) this.enterCampaignDoor(door);
+            else this.startClickGroundMove(stand.x, stand.y);
             event.preventDefault();
             return;
           }
@@ -28481,8 +28524,7 @@ private nudgeEnemyBody(
     const y = Math.max(enemy.r, Math.min(this.arenaH - enemy.r, enemy.y + dy));
     if (x === enemy.x && y === enemy.y) return;
     if (context) {
-      const point = this.projectArenaPoint(x, y);
-      if (this.campaignBlockedAt(context, point.x, point.y)) return;
+      if (this.campaignStepBlocked(context, enemy.x, enemy.y, x - enemy.x, y - enemy.y, true)) return;
     }
     enemy.x = x;
     enemy.y = y;
@@ -35763,6 +35805,7 @@ private updateBaalEffigyLinks(): void {
     this.playerHp = Math.min(this.playerHp, this.effectivePlayerMaxHp);
     const elapsedSeconds = dt / 1000;
     this.detourSearchesLeft = ENEMY_DETOUR_SEARCHES_PER_FRAME;
+    const wallContext = this.campaignCollisionContext();
     this.updateCorpses(elapsedSeconds);
     this.updateWaypointIgnite(elapsedSeconds);
     this.druidFormAnimationTime += elapsedSeconds;
@@ -35783,6 +35826,7 @@ private updateBaalEffigyLinks(): void {
       || summon.summonType === "warlock");
     for (let index = 0; index < summons.length; index += 1) {
       const summon = summons[index];
+      if (wallContext) this.campaignRelocateEnemyOutOfScenery(wallContext, summon);
       summon.animationState = "idle";
       summon.attackAnimationTime = Math.max(0, (summon.attackAnimationTime ?? 0) - elapsedSeconds);
       summon.summonAttackCooldown = Math.max(0, (summon.summonAttackCooldown ?? 0) - elapsedSeconds);
@@ -35857,8 +35901,18 @@ private updateBaalEffigyLinks(): void {
         const shadowCastReady = !!shadowSkill && (summon.summonSkillCooldown ?? 0) <= 0;
         if (distance > attackRange && !attackStillLocked) {
           const step = summon.speed * dt / 1000 / this.worldZoom;
-          summon.x += (target.x - summon.x) / distance * Math.min(step, distance - attackRange * 0.7);
-          summon.y += (target.y - summon.y) / distance * Math.min(step, distance - attackRange * 0.7);
+          const travel = Math.min(step, distance - attackRange * 0.7);
+          const position = wallContext
+            ? this.enemyWallAwareStep(
+                wallContext, summon, (target.x - summon.x) / distance, (target.y - summon.y) / distance,
+                travel, target.x, target.y, elapsedSeconds,
+              )
+            : {
+                x: summon.x + (target.x - summon.x) / distance * travel,
+                y: summon.y + (target.y - summon.y) / distance * travel,
+              };
+          summon.x = position.x;
+          summon.y = position.y;
           summon.animationState = "move";
         } else if (shadowCastReady && shadowSkill) {
           summon.animationState = "attack";
@@ -35882,13 +35936,18 @@ private updateBaalEffigyLinks(): void {
           const headingY = (targetY - summon.y) / distance;
           summon.facingX = headingX;
           summon.facingY = headingY;
-          summon.x += headingX * Math.min(step, distance);
-          summon.y += headingY * Math.min(step, distance);
+          const travel = Math.min(step, distance);
+          const position = wallContext
+            ? this.enemyWallAwareStep(
+                wallContext, summon, headingX, headingY, travel, targetX, targetY, elapsedSeconds,
+              )
+            : { x: summon.x + headingX * travel, y: summon.y + headingY * travel };
+          summon.x = position.x;
+          summon.y = position.y;
           summon.animationState = "move";
         }
       }
     }
-    const wallContext = this.campaignCollisionContext();
     for (const enemy of this.enemies) {
       if (enemy.summonType || enemy.hp <= 0) continue;
       if (enemy.eggProxy) continue;
@@ -49313,7 +49372,10 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       drawOrder.push({ depth: point.y, order: 0.4, draw: () => this.drawActPortal(ctx) });
     }
     for (const door of this.campaignDoorHits()) {
-      const point = this.projectArenaPoint(door.x, door.y);
+      // The way on is held in the field's world: the arena's own pixels, which
+      // is where the camera draws it and where its art stands, are the map's.
+      const stand = this.campaignDoorArenaPoint(door);
+      const point = this.projectArenaPoint(stand.x, stand.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
       if (door.torch && (!door.native || door.portal)) {
         const marker = this.campaignRampTorch();
@@ -49323,8 +49385,8 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           const height = D2_RAMP_TORCH_ART.frameHeight * scale;
           const frame = this.campaignRampTorchFrame();
           for (const side of [-1, 1]) {
-            const torchX = door.x + side * 42;
-            const torchY = door.y - side * 42;
+            const torchX = stand.x + side * 42;
+            const torchY = stand.y - side * 42;
             const torchPoint = this.projectArenaPoint(torchX, torchY);
             if (!this.isArenaPointOnScreen(torchPoint, DRAW_CULL_MARGIN)) continue;
             drawOrder.push({
@@ -49345,7 +49407,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         // carved leaves that stand in the canyon wall.
         drawOrder.push({
           depth: point.y, order: 0.42,
-          draw: () => this.drawTombEntrance(ctx, door.x, door.y),
+          draw: () => this.drawTombEntrance(ctx, stand.x, stand.y),
         });
         continue;
       }
@@ -49354,7 +49416,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         // once the staff is set into it.
         drawOrder.push({
           depth: point.y, order: 0.42,
-          draw: () => this.drawSevenTombsReceptacle(ctx, door.x, door.y, this.talRashaOrificeOpen),
+          draw: () => this.drawSevenTombsReceptacle(ctx, stand.x, stand.y, this.talRashaOrificeOpen),
         });
         continue;
       }
@@ -49363,7 +49425,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         // book is read.
         drawOrder.push({
           depth: point.y, order: 0.42,
-          draw: () => this.drawArcaneTome(ctx, door.x, door.y, this.arcaneTomeOpen),
+          draw: () => this.drawArcaneTome(ctx, stand.x, stand.y, this.arcaneTomeOpen),
         });
         continue;
       }
@@ -49372,7 +49434,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         // stone arch with the blue whirl for the Arcane Sanctuary - and it is
         // not on the floor at all while its way is shut.
         if (this.campaignPortalShows(door)) {
-          drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawPortal(ctx, door.x, door.y, D2_ARCANE_PORTAL_ART) });
+          drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawPortal(ctx, stand.x, stand.y, D2_ARCANE_PORTAL_ART) });
         }
         continue;
       }
@@ -49384,7 +49446,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         drawOrder.push({
           depth: point.y,
           order: 0.42,
-          draw: () => this.drawCampaignDoor(ctx, door.x, door.y),
+          draw: () => this.drawCampaignDoor(ctx, stand.x, stand.y),
         });
       }
     }
@@ -49710,11 +49772,12 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     const height = hasTorchArt ? D2_RAMP_TORCH_ART.frameHeight * scale : 0;
     const frame = hasTorchArt ? this.campaignRampTorchFrame() : 0;
     for (const door of doors) {
-      const point = this.projectArenaPoint(door.x, door.y);
+      const stand = this.campaignDoorArenaPoint(door);
+      const point = this.projectArenaPoint(stand.x, stand.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
       if (hasTorchArt) {
         for (const side of [-1, 1]) {
-          const torchPoint = this.projectArenaPoint(door.x + side * 42, door.y - side * 42);
+          const torchPoint = this.projectArenaPoint(stand.x + side * 42, stand.y - side * 42);
           if (!this.isArenaPointOnScreen(torchPoint, DRAW_CULL_MARGIN)) continue;
           ctx.drawImage(marker,
             frame * D2_RAMP_TORCH_ART.frameWidth, 0,
@@ -49722,7 +49785,7 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
             torchPoint.x - width / 2, torchPoint.y - height, width, height);
         }
       }
-      this.drawCampaignDoor(ctx, door.x, door.y, 2.2);
+      this.drawCampaignDoor(ctx, stand.x, stand.y, 2.2);
     }
   }
   private drawActPortal(ctx: CanvasRenderingContext2D): void {

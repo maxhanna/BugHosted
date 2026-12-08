@@ -1,0 +1,80 @@
+Chrome Headless 158.0.0.0 (Windows 10) Act I can be walked, area to area clips current-zone ground so the previous zone stays visible behind it
+Chrome Headless 158.0.0.0 (Windows 10) Act I can be walked, area to area crosses at a laid seam on a shallower rim than the area's farthest edge
+Chrome Headless 158.0.0.0 (Windows 10) Act I can be walked, area to area joins Blood Moor ground to the Rogue Encampment bridge without false fence grids
+Chrome Headless 158.0.0.0 (Windows 10) Act I can be walked, area to area keeps the town bridge parapets visible when cutting its exit gate
+Chrome Headless 158.0.0.0 (Windows 10) Act I can be walked, area to area keeps the town painted behind the moor across the bridge
+Chrome Headless 158.0.0.0 (Windows 10) Act I can be walked, area to area lays one cleared ramp from the Blood Moor onto the Cold Plains
+Chrome Headless 158.0.0.0 (Windows 10) Act I can be walked, area to area makes the map background transparent on the shared bridge edge
+Chrome Headless 158.0.0.0 (Windows 10) Act I can be walked, area to area stands every Act I door on floor the hero can walk to
+Chrome Headless 158.0.0.0 (Windows 10) Act I can be walked, area to area walks a seam back the way it came, not on to the next area
+Chrome Headless 158.0.0.0 (Windows 10) Act I can be walked, area to area walks back out of the moor onto the town's bridge and across it
+Chrome Headless 158.0.0.0 (Windows 10) Act I can be walked, area to area walks each area's own seam, both ways, on its real map
+Chrome Headless 158.0.0.0 (Windows 10) AppComponent should create the app
+Chrome Headless 158.0.0.0 (Windows 10) ArrayComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) ArtComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) ChatComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) CommentsComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) CryptoBitcoinPerformanceComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) CryptoCalendarComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) CryptoCoinGraphViewerComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) CryptoFearAndGreedComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) CryptoGlobalStatsComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) CryptoHubComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) CryptoMarketCapsComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) CryptoWalletsComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent characters and waypoints gives every waypoint area the object art of its own act
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent characters and waypoints walks every act through all of its areas in Diablo II's order
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment an actual Act II run through the Sewers joins the acts with walk legs, clicked doors and act portals
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment bakes the maps either side of the act's walk legs
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment draws game-asset ramps on both sides of the Dark Wood, Black Marsh, and Tamoe joins
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment finishes a teleport movement after a successful area crossing
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment follows the floor's own outer wall when the map stops short of its rim
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment has a recorded line for every class, area entry and act boss it triggers
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment holds an area's edge until its guardian falls
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment keeps every lore zone in the campaign acts in order
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment keeps the act boss out of every area but the act's last
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment keeps the hero in the area a waypoint sent them to
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment leaves the act's last area with no edge to walk through
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment lets the hero walk back the way they came
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment lets the town's own edge lead out to the field
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment moves the boss clock and its bar with the boss area
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment names the walk ahead on the act banner and the countdown in the boss area
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment pulls the hero off ground a rebuilt map walls over
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment puts the hero on the exported spawn pixel of the drawn map
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment ramps monster health and damage with the area level
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment stands a waypoint in every area, towns included, and lights it for good
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment starts the hero on the floor cell the exporter names for a room-built map
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment still draws Act V's largest world from its single cached ground
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment sweeps the ground loot when the hero walks into the next area
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment waits for the town's own floor before it remembers where the healer stands
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment walks back into town from the moor even when the rim he came in by is forgotten
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment walks out of an area's edge into the next one
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment walks the last step off the map into the next area
+Chrome Headless 158.0.0.0 (Windows 10) D2SurvivorsComponent combat and equipment writes a floor find's name in its rarity ink, identified or not
+Chrome Headless 158.0.0.0 (Windows 10) FavouritesComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) FileComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) FileSearchComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) HostAiComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) LineGraphComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) MediaViewerComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) MemeComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) MiningRigsComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) MusicComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) NavigationComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) NewsComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) NexusComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) NotepadComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) NotificationsComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) SigIntComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) TextInputComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) ThemesComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) TodoComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) TopComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) UpdateUserSettingsComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) UserComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) UserListComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) UserTagComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) WordlerComponent should create
+Chrome Headless 158.0.0.0 (Windows 10) the campaign's own map of its areas crosses each way the way the book's own door says
+Chrome Headless 158.0.0.0 (Windows 10) the campaign's own map of its areas names every way on the floor, so a door is never a blank
+TOTAL: 79 FAILED, 1670 SUCCESS

@@ -7312,19 +7312,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("prebakes fixed guard stands across a map's floor", () => {
     const coop = component as any;
-    const size = 2000;
-    const walk = { x: 1000, y: 1000, halfWidth: 1000, halfHeight: 1000 };
+    const width = 12960;
+    const height = 6736;
+    const walk = { x: width / 2, y: height / 2, halfWidth: width / 2, halfHeight: height / 2 };
     coop.campaignWorlds.set("a1-blood-moor", {
       ground: {} as any,
-      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      collision: { width, height, blocked: new Uint8Array(0) },
       layout: { walkable: walk, spawn: { x: 120, y: 120 }, instances: [], seals: [] },
     });
     const entry = D2_WORLDS_BY_AREA["Blood Moor"];
     const first = coop.campaignGuardPostsFor(entry);
     expect(coop.campaignGuardPostsFor(entry)).toBe(first);
     expect(first.length).toBeGreaterThan(5);
-    expect(first.length).toBeGreaterThan(15);
-    expect(first.length).toBeLessThanOrEqual(192);
+    expect(first.length).toBe(384);
     for (const post of first) {
       const share = Math.abs(post.x - walk.x) / walk.halfWidth + Math.abs(post.y - walk.y) / walk.halfHeight;
       expect(share).withContext("stands stay inside the floor").toBeLessThanOrEqual(0.92);
@@ -10360,7 +10360,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "draw");
     coop.onArenaPointerDown(event);
 
-    expect(coop.startClickGroundMove).toHaveBeenCalledWith(door.x, door.y);
+    // The walk is planned in the arena's pixels, where the door's art stands.
+    const stand = coop.worldToArenaPoint(door.x, door.y);
+    expect(coop.startClickGroundMove).toHaveBeenCalledWith(stand.x, stand.y);
   });
 
   it("shows the destination tooltip under the native door's click target", () => {
@@ -10392,6 +10394,42 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.hoveredPortalTooltip).toBeNull();
   });
 
+  it("names the stairs under the cursor where the map draws them", () => {
+    const coop = component as any;
+    const canvas = document.createElement("canvas");
+    canvas.width = 400;
+    canvas.height = 300;
+    spyOn(canvas, "getBoundingClientRect").and.returnValue({
+      left: 0, top: 0, width: 400, height: 300,
+    } as DOMRect);
+    coop.arenaRef = { nativeElement: canvas };
+    coop.worldZoom = 1;
+    coop.projectionDpr = 1;
+    spyOn(coop, "currentWorldEntry").and.returnValue({ slug: "a1-black-marsh" });
+    // The hero stands a chunk into the field, so the world the door is held in
+    // and the arena's pixels the map is drawn in are not the same place: the
+    // stairs the map paints are at the arena's own point, not the world's.
+    coop.currentChunkCoordX = 1;
+    coop.currentChunkCoordY = 1;
+    coop.currentChunkLocalX = 0;
+    coop.currentChunkLocalY = 0;
+    component.playerX = 200;
+    component.playerY = 150;
+    spyOn(coop, "campaignDoorHits").and.returnValue([{
+      x: 1050, y: 700, area: "Underground Passage Level 1",
+      label: "The stair down · Underground Passage Level 1", native: true,
+    }]);
+
+    const box = coop.campaignDoorBox(1050, 700, true);
+    const centre = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    coop.updateHoveredDoorTooltip({ clientX: centre.x, clientY: centre.y } as PointerEvent);
+
+    // The cursor stands on the stair's own art, and the name hangs under it.
+    expect(centre.x).toBeGreaterThan(0);
+    expect(centre.x).toBeLessThan(canvas.width);
+    expect(component.hoveredDoorTooltip?.name).toBe("Underground Passage Level 1");
+  });
+
   it("draws native cave doors and their torches above the area artwork", () => {
     const coop = component as any;
     const context = jasmine.createSpyObj("canvas context", ["drawImage"]);
@@ -10420,7 +10458,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }]);
 
     expect(context.drawImage).toHaveBeenCalledTimes(2);
-    expect(coop.drawCampaignDoor).toHaveBeenCalledWith(context, 10, 20, 2.2);
+    // The door is held in the field's world; its art stands in the arena's own
+    // pixels, where the camera puts it.
+    const stand = coop.worldToArenaPoint(10, 20);
+    expect(coop.drawCampaignDoor).toHaveBeenCalledWith(context, stand.x, stand.y, 2.2);
   });
 
   it("leaves a hero's overflow in the shared chest, not only in the shop", () => {
@@ -13051,6 +13092,124 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Sewers"), null);
   });
 
+  it("stands the cloister's monastery door alone, and it leads to the Barracks", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Outer Cloister");
+    expect(component.currentArea.name).toBe("Outer Cloister");
+
+    const size = 320;
+    coop.campaignWorlds.set("a1-outer-cloister", {
+      ground: new Image(),
+      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+        walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+        spawn: { x: 160, y: 160 },
+        instances: [],
+      },
+    });
+    coop.campaignDoorPoints.delete("a1-outer-cloister");
+    coop.campaignDoorShares.delete("a1-outer-cloister");
+    coop.campaignReachableFloors.delete("a1-outer-cloister");
+
+    const doors = coop.campaignDoorHits() as { x: number; y: number; area: string }[];
+    // The cloister's map paints one door, the monastery's, and no stairway: the
+    // Jail's stairs and the Catacombs' steps are not on its floor at all.
+    expect(doors.map((door) => door.area)).toEqual(["Barracks"]);
+    // The painted arch on the north-east walk, at world (1216, -1093), chunk 1,-3.
+    expect(Math.round(doors[0].x)).toBe(1216);
+    expect(Math.round(doors[0].y)).toBe(-1093);
+
+    // Walking through it opens the Barracks in the act's own order.
+    component.runActive = true;
+    const transition = spyOn(coop, "transitionCampaignArea");
+    coop.enterCampaignDoor(doors[0]);
+    expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Barracks"), null);
+  });
+
+  it("stands the Inner Cloister's own stair down into the Catacombs", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Inner Cloister");
+    expect(component.currentArea.name).toBe("Inner Cloister");
+
+    const size = 320;
+    coop.campaignWorlds.set("a1-inner-cloister", {
+      ground: new Image(),
+      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+        walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+        spawn: { x: 160, y: 160 },
+        instances: [],
+        ways: [],
+      },
+    });
+    coop.campaignDoorPoints.delete("a1-inner-cloister");
+    coop.campaignDoorShares.delete("a1-inner-cloister");
+    coop.campaignReachableFloors.delete("a1-inner-cloister");
+
+    const doors = coop.campaignDoorHits() as { x: number; y: number; area: string; label: string }[];
+    const stair = doors.find((door) => door.area === "Catacombs Level 1");
+    expect(stair).withContext("no stair down to the Catacombs").toBeDefined();
+    // The posted stair, at world (898, -148), chunk 0,-1: clear floor at the
+    // cloister's east end, off the rim's own doors.
+    expect(Math.round(stair!.x)).toBe(898);
+    expect(Math.round(stair!.y)).toBe(-148);
+    expect(stair!.label).toContain("Stairs down to the Catacombs");
+    // The ways back to the Jail and on to the Cathedral still stand.
+    expect(doors.some((door) => door.area === "Jail Level 3")).toBeTrue();
+    expect(doors.some((door) => door.area === "Cathedral")).toBeTrue();
+
+    component.runActive = true;
+    const transition = spyOn(coop, "transitionCampaignArea");
+    coop.enterCampaignDoor(stair);
+    expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Catacombs Level 1"), null);
+  });
+
+  it("stands the barracks' own stair down into the Jail, where its map paints it", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Barracks");
+    expect(component.currentArea.name).toBe("Barracks");
+
+    const size = 320;
+    coop.campaignWorlds.set("a1-barracks", {
+      ground: new Image(),
+      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+        walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+        spawn: { x: 160, y: 160 },
+        instances: [],
+        // The barracks' map paints one way: the stair down into the Jail.
+        ways: [{ x: 2960, y: 1216 }],
+      },
+    });
+    coop.campaignDoorPoints.delete("a1-barracks");
+    coop.campaignDoorShares.delete("a1-barracks");
+    coop.campaignReachableFloors.delete("a1-barracks");
+
+    const doors = coop.campaignDoorHits() as { x: number; y: number; area: string; native?: boolean }[];
+    const stair = doors.find((door) => door.area === "Jail Level 1");
+    expect(stair).withContext("no door down to the Jail").toBeDefined();
+    // The stair the map paints, at world (-114, -54), chunk -1,-1.
+    expect(Math.round(stair!.x)).toBe(-114);
+    expect(Math.round(stair!.y)).toBe(-54);
+    // It is the map's own stair, so it is drawn, marked and walked into as one.
+    expect(stair!.native).toBeTrue();
+    // The way back out to the cloister keeps off the stair's own pixel.
+    const back = doors.find((door) => door.area === "Outer Cloister");
+    expect(back).withContext("no way back out to the cloister").toBeDefined();
+    expect(Math.round(back!.x) === -114 && Math.round(back!.y) === -54).toBeFalse();
+
+    component.runActive = true;
+    const transition = spyOn(coop, "transitionCampaignArea");
+    coop.enterCampaignDoor(stair);
+    expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Jail Level 1"), null);
+  });
+
   it("stands each way out at its own place on the rim, never on the way on", () => {
     const coop = component as any;
     expect(coop.campaignDoorSpread(3)).toEqual([0.5, -0.5, 1.5]);
@@ -13533,8 +13692,30 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(component.currentArea.name).toBe("Pandemonium Fortress");
     });
 
-    it("is not opened by another act's boss", () => {
+    it("opens by itself when Andariel falls in the Catacombs, and leads into Lut Gholein", () => {
       standIn(1, "Catacombs Level 4");
+      component.discoveredWaypoints = ["Rogue Encampment"];
+      component.enemies = [{
+        ...fallenDiablo(), species: "andariel",
+      }];
+
+      (component as any).updateEnemies(16);
+
+      // Her fall is the way on: the red portal to Lut Gholein opens beside him.
+      expect(component.actTransitionReady).toBeTrue();
+      expect(component.actPortalOpen).toBeTrue();
+
+      (component as any).advanceAct();
+
+      expect(component.currentAct).toBe(2);
+      expect(component.currentArea.name).toBe("Lut Gholein");
+      // And the town he lands in lights its waypoint for him, so the road back
+      // west is never the one thing he has to find on foot.
+      expect(component.discoveredWaypoints).toContain("Lut Gholein");
+    });
+
+    it("is not opened by an area whose boss leaves no portal", () => {
+      standIn(1, "Catacombs Level 3");
       component.enemies = [{
         ...fallenDiablo(), species: "andariel",
       }];
@@ -37157,6 +37338,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(enter.calls.mostRecent().args[0]).toBe(door);
   });
 
+  it("takes the hero into the Den of Evil when his feet reach its mouth", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    component.runActive = true;
+    const coop = component as any;
+    coop.campaignSeamGraceUntil = 0;
+    spyOn(coop, "campaignWalkLedByOther").and.returnValue(false);
+    const mouth = {
+      x: 1200, y: 1100, area: "Den of Evil", label: "Den of Evil", native: true,
+    };
+    spyOn(coop, "campaignDoorHits").and.returnValue([mouth]);
+    const enter = spyOn(coop, "enterCampaignDoor");
+    const hero = spyOn(coop, "playerWorldPosition");
+    // Walking, not clicking: the mouth is cut into the rock, so no click ever
+    // lands on it, and the feet standing on it are the whole of the way in.
+    coop.clickGroundTarget = null;
+    hero.and.returnValue({ x: 1000, y: 900 });
+    coop.settleWalkInDoor();
+    expect(enter).not.toHaveBeenCalled();
+
+    hero.and.returnValue({ x: 1230, y: 1120 });
+    coop.settleWalkInDoor();
+
+    expect(enter).toHaveBeenCalledWith(mouth);
+  });
+
   it("sells a Tome of Town Portal from every act's healer", () => {
     const tomeOffers: any[] = [];
     for (let act = 1; act <= 5; act += 1) {
@@ -37997,6 +38204,71 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(step.x).not.toBe(40);
     expect(step.y).toBeGreaterThan(50);
     expect((component as any).campaignBlockedSamples(wallContext, step.x, step.y)).toBe(0);
+  });
+
+  it("routes a following summon around a wall without stepping through it", () => {
+    const width = 180;
+    const height = 180;
+    const blocked = new Uint8Array(width * height);
+    for (let y = 0; y < height; y += 1) {
+      if (y >= 100 && y <= 140) continue;
+      blocked[y * width + 80] = 1;
+      blocked[y * width + 81] = 1;
+    }
+    const wallContext = {
+      mask: { width, height, blocked },
+      geometry: { scale: 1, width, height, left: 0, top: 0 },
+      wraps: false,
+      clearance: 1,
+      blocksSight: true,
+    } as any;
+    component.playerX = 120;
+    component.playerY = 80;
+    const summon = {
+      kind: "normal", species: "golem", x: 50, y: 80, hp: 100, maxHp: 100,
+      speed: 100, r: 14, dmg: 2, summonType: "golem", summonSkill: "Clay Golem",
+      summonSlot: 0, summonAiDelayRemaining: 0,
+    } as any;
+    component.enemies = [summon];
+    spyOn(component as any, "campaignCollisionContext").and.returnValue(wallContext);
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(component as any, "campaignSeamCorridorAt").and.returnValue(false);
+    let crossedAtDoorway = false;
+
+    for (let frame = 0; frame < 120; frame += 1) {
+      const previousX = summon.x;
+      component.updateEnemies(16);
+      expect((component as any).campaignBlockedAt(wallContext, summon.x, summon.y))
+        .withContext(`frame ${frame}`)
+        .toBeFalse();
+      if (previousX <= 81 && summon.x > 81) crossedAtDoorway = summon.y >= 100 && summon.y <= 140;
+    }
+
+    expect(crossedAtDoorway).toBeTrue();
+  });
+
+  it("does not let body separation push a monster through a wall", () => {
+    const width = 100;
+    const height = 100;
+    const blocked = new Uint8Array(width * height);
+    for (let y = 0; y < height; y += 1) {
+      blocked[y * width + 50] = 1;
+      blocked[y * width + 51] = 1;
+    }
+    const wallContext = {
+      mask: { width, height, blocked },
+      geometry: { scale: 1, width, height, left: 0, top: 0 },
+      wraps: false,
+      clearance: 1,
+      blocksSight: true,
+    } as any;
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const enemy = { x: 45, y: 50, r: 14 } as any;
+
+    (component as any).nudgeEnemyBody(enemy, 10, 0, wallContext);
+
+    expect(enemy.x).toBe(45);
+    expect(enemy.y).toBe(50);
   });
 
   it("does not let a melee monster attack through a wall", () => {
