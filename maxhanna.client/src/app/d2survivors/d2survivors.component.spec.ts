@@ -13412,6 +13412,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.updateEnemies(16);
     };
 
+    it("stands its two red portals side by side on the platform", () => {
+      const coop = component as any;
+      component.currentAct = 2;
+      component.currentAreaIndex = areaIndexFor(component, "Arcane Sanctuary");
+      expect(component.currentArea.name).toBe("Arcane Sanctuary");
+
+      const size = 320;
+      coop.campaignWorlds.set("a2-arcane-sanctuary", {
+        ground: new Image(),
+        collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+        layout: {
+          atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+          walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+          spawn: { x: 160, y: 160 },
+          instances: [],
+        },
+      });
+      coop.campaignDoorPoints.delete("a2-arcane-sanctuary");
+      coop.campaignDoorShares.delete("a2-arcane-sanctuary");
+      coop.campaignReachableFloors.delete("a2-arcane-sanctuary");
+
+      const doors = coop.campaignDoorHitsWithoutTome() as { x: number; y: number; area: string }[];
+      const cellar = doors.find((door) => door.area === "Palace Cellar");
+      const canyon = doors.find((door) => door.area === "Canyon of the Magi");
+      expect(cellar).withContext("no way back to the Palace Cellar").toBeDefined();
+      expect(canyon).withContext("no portal to the Canyon").toBeDefined();
+      // The cellar's portal keeps the Canyon's company, a doorway away, instead
+      // of standing at the other end of the rim the way a spread pair would.
+      expect(Math.hypot(cellar!.x - canyon!.x, cellar!.y - canyon!.y)).toBeCloseTo(76, 1);
+      expect(coop.campaignDoorPlaceClear(cellar!.x, cellar!.y)).toBeTrue();
+      expect(coop.campaignReachableAt(cellar!.x, cellar!.y)).toBeTrue();
+    });
+
     it("holds the platform as the area's own mage", () => {
       walkIntoSanctuary();
       component.spawnEnemies(16);

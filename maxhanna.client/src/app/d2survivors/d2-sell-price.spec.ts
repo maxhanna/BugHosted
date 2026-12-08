@@ -148,8 +148,15 @@ describe("Diablo II sell price", () => {
     expect(D2_SELL_PRICE_TABLES.bases["cap"].maxAc).toBe(5);
     expect(D2_SELL_PRICE_TABLES.bases["cap"].kind).toBe("armor");
     expect(Object.keys(D2_SELL_PRICE_TABLES.uniqueItems).length).toBeGreaterThan(100);
-    // Affixes are keyed by name, and one name spans many level rows.
-    expect(Object.keys(D2_SELL_PRICE_TABLES.affixes).length).toBeGreaterThan(400);
+    // Affixes are keyed by name, and one name spans many level rows: the tiers
+    // are merged, so what a name costs does not depend on which row was read last.
+    expect(Object.keys(D2_SELL_PRICE_TABLES.affixes).length).toBeGreaterThan(570);
+    expect(D2_SELL_PRICE_TABLES.affixes["of dexterity"]).toEqual({ multiply: 0, add: 0 });
+    // The resistance prefixes are the family priced apart by base; their tiers
+    // stand beside the plain name, which reads the affix's first tier.
+    expect(D2_SELL_PRICE_TABLES.affixes["shimmering"]).toEqual({ multiply: 0, add: 0 });
+    expect(D2_SELL_PRICE_TABLES.affixes["shimmering (shld, level 6)"])
+      .toEqual({ multiply: 1280, add: 500 });
     // Charsi is not the standard 1024 merchant: her row pays 960, so the axe's
     // 170 coins become trunc(170 * 960 / 1024) = 159.
     expect(D2_SELL_PRICE_TABLES.npcs["charsi"].sellMult).toBe(960);

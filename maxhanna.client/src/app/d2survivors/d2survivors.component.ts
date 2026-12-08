@@ -2373,6 +2373,17 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   ],
 };
 /**
+ * Ways on that keep another door's company instead of standing out along the
+ * rim. The Arcane Sanctuary's two red portals are one place on the floor, as in
+ * the game: the way back to the Palace Cellar stands a doorway from the Canyon
+ * of the Magi's, where the Summoner's tome opens it.
+ */
+const CAMPAIGN_BESIDE_DOORS: Readonly<Record<string, readonly { to: string; beside: string }[]>> = {
+  "Arcane Sanctuary": [{ to: "Palace Cellar", beside: "Canyon of the Magi" }],
+};
+/** How far a beside door stands from the door it keeps, in world units. */
+const CAMPAIGN_BESIDE_GAP = 76;
+/**
  * Ways on the book gives an area that this project's own map stands no door
  * for. The cloister's map paints the monastery's door alone: the Jail is
  * entered from the Barracks, and the Catacombs from the Cathedral.
@@ -8144,6 +8155,21 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         portal: isPortalLeg(link.detail),
       };
     });
+    // A way on that keeps another's company stands beside it, a doorway apart:
+    // a pair of portals is one place on the floor, not two ends of the rim.
+    for (const beside of CAMPAIGN_BESIDE_DOORS[this.currentArea.name] ?? []) {
+      const anchor = doors.find((door) => door.area === beside.beside);
+      const kept = doors.find((door) => door.area === beside.to);
+      if (!anchor || !kept) continue;
+      for (const [stepX, stepY] of [[dirX, dirY], [-dirX, -dirY], [-dirY, dirX], [dirY, -dirX]]) {
+        const x = anchor.x + stepX * CAMPAIGN_BESIDE_GAP;
+        const y = anchor.y + stepY * CAMPAIGN_BESIDE_GAP;
+        if (!this.campaignDoorPlaceClear(x, y) || !this.campaignReachableAt(x, y)) continue;
+        kept.x = x;
+        kept.y = y;
+        break;
+      }
+    }
     return [...pinnedHits, ...native, ...doors];
   }
   /**
