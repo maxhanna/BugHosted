@@ -4826,6 +4826,9 @@ const ARCHIVE_STOCK_GEAR: Record<string, { weapon?: D2InventoryItem; offhand?: D
   },
   warlock: {
     weapon: { id: "archive-warlock-dagger", name: "Dagger", baseName: "Dagger", rarity: "normal", slot: "weapon", desc: "The thin blade a warlock carries into his first bargain." },
+    // His first grimoire floats at his off hand: the Warlock's own off-hand tome,
+    // kept in hand by the levitation no other class has.
+    shield: { id: "archive-warlock-grimoire", name: "Old Book", baseName: "Old Book", rarity: "normal", slot: "armor", equipmentType: "shield", desc: "A worn grimoire, its first page already signed." },
   },
 };
 type D2StatTooltipKey =

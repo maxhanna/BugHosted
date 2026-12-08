@@ -33,8 +33,8 @@
             </button>
           </span>
           <span>{{ file.isFolder ? '📁' : '' }}</span>
-          <span class="romTitleText">
-            <span class="file-entry-icon" [innerHTML]="(!file.isFolder && (isRomView || c.displaySystemIcons)) ? c.getFileIcon(file) : ''"></span>
+          <span [class.romTitleText]="isRomView">
+            <span class="file-entry-icon" [innerHTML]="(!file.isFolder && (isRomView || c.displaySystemIcons)) ? c.getFileIcon(file, 'width:25px;height:25px;') : ''"></span>
             {{ displayName }}
           </span> 
           <span *ngIf="c.localFolderBadgeFor(file.fileName, file) as badge" [class]="badge.cls"

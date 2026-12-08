@@ -2941,13 +2941,13 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
    * - For ROMs (Roms/ directory or romMetadata present) it will return the system icon via `getSystemEmoji`.
    * - For other files it returns an <img> tag if a known asset exists, otherwise falls back to an emoji.
    */
-  getFileIcon(file?: FileEntry): SafeHtml | string {
+  getFileIcon(file?: FileEntry, styling?: string | undefined): SafeHtml | string {
     if (!file) return '';
     if (file.isFolder) return ''; // folders already show 📁 elsewhere
 
     const dir = this.getDirectoryName(file);
     if (dir === 'Roms/' || file.romMetadata) {
-      return this.getSystemEmoji('file.' + (file.fileType ?? ''), undefined, file.romMetadata?.actualSystem);
+      return this.getSystemEmoji('file.' + (file.fileType ?? ''), styling, file.romMetadata?.actualSystem);
     }
 
     const fileName = file.fileName ?? '';
