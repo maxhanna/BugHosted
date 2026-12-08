@@ -79,6 +79,7 @@ import { AREA_COMPLETE_VOICE_EVENTS, AREA_VOICE_EVENTS, BOSS_VOICE_EVENTS, heroV
 import { randomGheedVoiceLine } from "./d2-gheed-voice";
 import { D2_LOOT_ART, D2_LOOT_ART_SIZE } from "./d2-loot-assets.generated";
 import { D2_ARCANE_PORTAL_ART } from "./d2-arcane-portal-assets.generated";
+import { D2_RAMP_TORCH_ART } from "./d2-ramp-torch-assets.generated";
 import { D2_ARCANE_TOME_ART } from "./d2-arcane-tome-assets.generated";
 import { D2_SUMMONER_SPRITE } from "./d2-summoner-sprite.generated";
 import { D2_TAL_RASHA_ENTRANCE_ART } from "./d2-tal-rasha-entrance-assets.generated";
@@ -2273,7 +2274,7 @@ const TAL_RASHA_CANYON = "Canyon of the Magi";
 const TAL_RASHA_ENTRANCE_AREA = "Tal Rasha's Tomb";
 const TOMB_ENTRANCE_ART_WORLD_SCALE = 1.35;
 const CAMPAIGN_DOOR_ART_HEIGHT = 66;
-const CAMPAIGN_RAMP_TORCH_ART = "assets/d2survivors/maps/worlds/campaign-ramp-torch.png";
+const CAMPAIGN_RAMP_TORCH_ART = D2_RAMP_TORCH_ART.path;
 /** The painted doorway stays true to scale; its click target is generous. */
 const CAMPAIGN_DOOR_HIT_WIDTH = 104;
 const CAMPAIGN_DOOR_HIT_HEIGHT = 116;
@@ -11250,9 +11251,11 @@ private campaignWorldSeamRailDraws(
     const railOffset = corridor.halfWidth + sprite.w / 2 + 10;
     const insideAlong = corridor.insideAt === "end" ? length - CAMPAIGN_SEAM_TORCH_INSET : CAMPAIGN_SEAM_TORCH_INSET;
     const marker = this.campaignRampTorch();
-    const markerReady = marker.complete && marker.naturalWidth > 0 && marker.naturalHeight > 0;
-    const markerWidth = markerReady ? marker.naturalWidth : 0;
-    const markerHeight = markerReady ? marker.naturalHeight : 0;
+    const markerReady = marker.complete && marker.naturalWidth > 0;
+    // One frame of the flame's loop, not the whole sheet it is packed in.
+    const markerWidth = markerReady ? D2_RAMP_TORCH_ART.frameWidth : 0;
+    const markerHeight = markerReady ? D2_RAMP_TORCH_ART.frameHeight : 0;
+    const markerFrame = this.campaignRampTorchFrame();
     const markerPoints: Array<{ x: number; y: number }> = [];
     if (markerReady) {
       const centreX = corridor.ax + spanX / length * insideAlong;
@@ -11270,7 +11273,8 @@ private campaignWorldSeamRailDraws(
         if (dx + dw < -margin || dy + dh < -margin
           || dx > canvas.width + margin || dy > canvas.height + margin) continue;
         draws.push({
-          x, y, w: markerWidth, h: markerHeight, sx: 0, sy: 0, order: 0.6,
+          x, y, w: markerWidth, h: markerHeight,
+          sx: markerFrame * markerWidth, sy: 0, order: 0.6,
           atlas: marker, dx, dy, dw, dh, depth: geometry.top + baseY * geometry.scale,
         });
       }
@@ -11308,6 +11312,11 @@ private campaignWorldSeamRailDraws(
     }
   }
   return draws;
+}
+/** The lit torch's frame: the game's own flame loop, read off the clock. */
+private campaignRampTorchFrame(): number {
+  return Math.floor(performance.now() / 1000 / D2_RAMP_TORCH_ART.frameSeconds)
+    % D2_RAMP_TORCH_ART.frames;
 }
 private campaignRampTorch(): HTMLImageElement {
   if (!this.campaignRampTorchImage) {
@@ -49118,10 +49127,11 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
       if (door.torch && (!door.native || door.portal)) {
         const marker = this.campaignRampTorch();
-        if (marker.complete && marker.naturalWidth > 0 && marker.naturalHeight > 0) {
+        if (marker.complete && marker.naturalWidth > 0) {
           const scale = this.worldZoom * this.projectionDpr;
-          const width = marker.naturalWidth * scale;
-          const height = marker.naturalHeight * scale;
+          const width = D2_RAMP_TORCH_ART.frameWidth * scale;
+          const height = D2_RAMP_TORCH_ART.frameHeight * scale;
+          const frame = this.campaignRampTorchFrame();
           for (const side of [-1, 1]) {
             const torchX = door.x + side * 42;
             const torchY = door.y - side * 42;
@@ -49131,7 +49141,10 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
               depth: torchPoint.y,
               order: 0.6,
               draw: () => ctx.drawImage(
-                marker, torchPoint.x - width / 2, torchPoint.y - height, width, height,
+                marker,
+                frame * D2_RAMP_TORCH_ART.frameWidth, 0,
+                D2_RAMP_TORCH_ART.frameWidth, D2_RAMP_TORCH_ART.frameHeight,
+                torchPoint.x - width / 2, torchPoint.y - height, width, height,
               ),
             });
           }
@@ -49448,10 +49461,11 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
   }
   private drawCampaignNativeDoorOverlays(ctx: CanvasRenderingContext2D, doors: CampaignDoorHit[]): void {
     const marker = this.campaignRampTorch();
-    const hasTorchArt = marker.complete && marker.naturalWidth > 0 && marker.naturalHeight > 0;
+    const hasTorchArt = marker.complete && marker.naturalWidth > 0;
     const scale = this.worldZoom * this.projectionDpr;
-    const width = hasTorchArt ? marker.naturalWidth * scale : 0;
-    const height = hasTorchArt ? marker.naturalHeight * scale : 0;
+    const width = hasTorchArt ? D2_RAMP_TORCH_ART.frameWidth * scale : 0;
+    const height = hasTorchArt ? D2_RAMP_TORCH_ART.frameHeight * scale : 0;
+    const frame = hasTorchArt ? this.campaignRampTorchFrame() : 0;
     for (const door of doors) {
       const point = this.projectArenaPoint(door.x, door.y);
       if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
@@ -49459,7 +49473,10 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
         for (const side of [-1, 1]) {
           const torchPoint = this.projectArenaPoint(door.x + side * 42, door.y - side * 42);
           if (!this.isArenaPointOnScreen(torchPoint, DRAW_CULL_MARGIN)) continue;
-          ctx.drawImage(marker, torchPoint.x - width / 2, torchPoint.y - height, width, height);
+          ctx.drawImage(marker,
+            frame * D2_RAMP_TORCH_ART.frameWidth, 0,
+            D2_RAMP_TORCH_ART.frameWidth, D2_RAMP_TORCH_ART.frameHeight,
+            torchPoint.x - width / 2, torchPoint.y - height, width, height);
         }
       }
       this.drawCampaignDoor(ctx, door.x, door.y, 2.2);
