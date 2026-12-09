@@ -4105,11 +4105,6 @@
   gap: 0.75em;
   padding: 1.05em 1em 0.85em;
   box-sizing: border-box;
-  border: 1px solid #4a4433;
-  background:
-    radial-gradient(ellipse at 50% 0%, #22242a, #0b0b0d 64%),
-    linear-gradient(180deg, #101014, #060607);
-  box-shadow: inset 0 0 0 1px #000000e6, inset 0 0 36px #000000e0, 0 12px 30px #000c;
   color: #cfc9ba;
   font-size: clamp(10px, 1.1cqw, 15px);
 }
@@ -4154,14 +4149,15 @@
   align-items: center;
 }
 .d2s-cube-transmute {
-  border: 1px solid #7a6231;
-  background: linear-gradient(#3a2f18, #171207);
-  color: #f0d79a;
-  padding: 0.5em 1.1em;
-  font: inherit;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  cursor: pointer;
+    border: 1px solid #7a6231;
+    background: linear-gradient(#3a2f18, #171207);
+    color: #f0d79a;
+    padding: 4px 12px; 
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    cursor: pointer;
+    font-family: 'D2 Exocet';
+    font: 11px D2 Exocet, serif;
 }
 .d2s-cube-transmute:hover,
 .d2s-cube-transmute:focus-visible {
@@ -4172,6 +4168,7 @@
   margin: 0;
   color: #d9c48c;
   font-size: 0.85em;
+  font-family: 'D2 Exocet', serif;
 }
 .d2s-cube .d2s-healer-shop-leave {
   align-self: flex-start;

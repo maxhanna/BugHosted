@@ -30,6 +30,7 @@ TEXTURE_RELATIVE = Path("hd/vfx/meshes/lit_mesh/holyshield/holyshield_alb.textur
 # D2R .texture compression code -> DXGI format and bytes per 4x4 block.
 COMPRESSION = {
     58: (71, 8),   # BC1
+    61: (74, 16),  # BC2: the water normals and masks are stored in it
     62: (77, 16),  # BC3
     63: (80, 8),   # BC4
     64: (83, 16),  # BC5

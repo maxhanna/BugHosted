@@ -885,6 +885,22 @@
     "source": "d2r extract missile dcc",
     "width": 22
   },
+  "d2-bind-demon": {
+    "encodedFrames": 12,
+    "frameDirectory": "d2-bind-demon",
+    "frameDurationMs": 60,
+    "frames": 12,
+    "height": 256,
+    "source": "d2r extract hd bind demon chain particles",
+    "textureSet": [
+      "graphic/T_FX_warlock_chain01.texture",
+      "mask/T_FX_Glow_Dot_01.texture",
+      "mask/T_FX_Hemisphere_Exponential.texture",
+      "noise/T_FX_Noise_Plasma_Ropey_02.texture",
+      "gradient/T_FX_gradientMap_ChaosMissile_01.texture"
+    ],
+    "width": 512
+  },
   "d2-binddemonchannel": {
     "dccName": "binddemonchannel",
     "encodedFrames": 8,
@@ -3126,6 +3142,20 @@
     "source": "d2r extract missile dcc",
     "width": 112
   },
+  "d2-miasma-chain": {
+    "encodedFrames": 6,
+    "frameDirectory": "d2-miasma-chain",
+    "frameDurationMs": 60,
+    "frames": 6,
+    "height": 128,
+    "source": "d2r extract hd warlock chain particles",
+    "textureSet": [
+      "graphic/T_FX_warlock_chain01.texture",
+      "noise/T_FX_Noise_Plasma_Ropey_02.texture",
+      "gradient/T_FX_gradientMap_ChaosMissile_01.texture"
+    ],
+    "width": 1024
+  },
   "d2-miasmabolt": {
     "encodedFrames": 12,
     "frameDirectory": "d2-miasmabolt",
@@ -3134,9 +3164,10 @@
     "height": 88,
     "source": "d2r extract hd particle textures",
     "textureSet": [
-      "mask/T_FX_Generic_Smoke_Mask_01.texture",
-      "noise/T_FX_smokey_01_noglitter.texture",
-      "noise/T_FX_noise_goopy_mono.texture",
+      "pyro/T_FX_fire_plate_med_04.texture",
+      "noise/T_FX_Noise_Cells_Conviction_glow_02.texture",
+      "noise/T_FX_cloudnoise_dark_02.texture",
+      "mask/T_FX_grad_ChaosMissile_01.texture",
       "gradient/T_FX_gradientMap_ChaosMissile_01.texture"
     ],
     "width": 88

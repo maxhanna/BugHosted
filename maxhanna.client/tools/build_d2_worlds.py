@@ -52,15 +52,13 @@ RAMP_TORCH_FRAME_SECONDS = 0.08
 DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
 
 # The open sea is a water plane in Diablo II, not floor tiles: the town's preset
-# leaves that ground flat and the engine paints its water over it.  One tile of
-# the plane's own art covers this much of the exported picture.
-SEA_TILE = 1536
-#: The water's own grain is finer than the exported picture keeps, so one light
-#: blur softens it.  The art stays the game's own, and the picture stays small.
-SEA_BLUR = 6
-#: The murk is cut to this many shades of its own before it is tiled: the whole
-#: picture is palettized anyway, and a grainy sea only makes the file huge.
-SEA_COLOURS = 24
+# leaves that ground flat and the engine paints its water over it.  These are
+# the water plane's own textures, the ones its preset asks for: the fine grain
+# of the harbour floor, the ocean's ripple normal, and its foam.
+SEA_TILE = 1024
+SEA_GRAIN = "act3/docktown/act3_docktown_water/act3_docktown_water01_alb"
+SEA_RIPPLES = "global/water/water_ocean02_NRM"
+SEA_FOAM = "global/water/foam_swamp01_MSK"
 
 TILE_WIDTH = tristram.TILE_WIDTH
 TILE_HEIGHT = tristram.TILE_HEIGHT
@@ -1679,33 +1677,102 @@ def stream_mask(scene: tristram.Scene, cells: list[int]) -> Image.Image:
     return mask
 
 
-def sea_water(source: Path, folder: str) -> Image.Image:
+def sea_water(source: Path, folder: str, body: tuple[int, int, int]) -> Image.Image:
     """The open sea, painted with the game's own water art.
 
-    The D2R harbour's water is a water plane, and its albedo texture is that
-    plane's own art.  It is used here exactly as the game ships it: no tint and
-    no shading of this tool's own, so the harbour shows the original water and
-    nothing else.
+    A D2R water plane is drawn, not painted: its preset names the harbour's
+    grain, the ocean's ripple normal and its foam, and the shader lights that
+    normal with the act's sun.  The tile below is built the same way from the
+    same three textures - the grain carries the harbour's own detail, the
+    ripple normal gives the waves their light, and the foam sits on the crests.
+
+    The water's colour is the map's own: the preset paints its sea with one
+    flat water tile, and that tile is the colour the engine tints the plane
+    with.  ``body`` is that colour, so the sea is the game's own teal and not a
+    shade this tool invented.
     """
-    # The project's own ``.texture`` decoder: one texture format, one reader.
+    import numpy as np
+
+    from import_d2r_holy_shield import decode_texture
     from import_d2r_weapon_art import decode_image
 
-    albedos = sorted((source / folder).glob("*_alb.texture"))
-    if not albedos:
-        raise SystemExit(f"Missing water art under {folder}")
-    _, _, _, albedo = decode_image(albedos[0])
-    art = albedo.convert("RGB").resize((SEA_TILE, SEA_TILE), Image.Resampling.LANCZOS)
-    art = art.filter(ImageFilter.GaussianBlur(SEA_BLUR))
-    return art.quantize(colors=SEA_COLOURS, method=Image.Quantize.MEDIANCUT,
+    def load(relative: str) -> Image.Image:
+        path = source / "hd" / "env" / "texture" / relative
+        try:
+            return decode_texture(path.with_suffix(".texture")).convert("RGB")
+        except Exception:
+            _, _, _, image = decode_image(path.with_suffix(".texture"))
+            return image.convert("RGB")
+
+    try:
+        grain = load(SEA_GRAIN)
+    except Exception as error:  # the plane's own folder is the fallback
+        albedos = sorted((source / folder).glob("*_alb.texture"))
+        if not albedos:
+            raise SystemExit(f"Missing water art under {folder}") from error
+        _, _, _, grain = decode_image(albedos[0])
+    size = (SEA_TILE, SEA_TILE)
+    grain = np.asarray(grain.convert("L").resize(size, Image.Resampling.LANCZOS), dtype=np.float64) / 255.0
+    ripples = np.asarray(load(SEA_RIPPLES).convert("L").resize(size, Image.Resampling.LANCZOS),
+                         dtype=np.float64) / 255.0
+    foam = np.asarray(load(SEA_FOAM).convert("L").resize(size, Image.Resampling.LANCZOS),
+                      dtype=np.float64) / 255.0
+
+    # The wave field is the ocean's own ripple normal, read as height.
+    height = np.asarray(
+        Image.fromarray((ripples * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2)),
+        dtype=np.float64,
+    ) / 255.0
+    height = (height - height.mean()) * 5.0
+    slope_y, slope_x = np.gradient(height)
+    flat = np.sqrt(slope_x * slope_x + slope_y * slope_y + 1.0)
+    sun = np.array([0.35, 0.45, 0.82])
+    sun /= np.linalg.norm(sun)
+    half = sun + np.array([0.0, 0.0, 1.0])
+    half /= np.linalg.norm(half)
+    diffuse = np.clip((-slope_x / flat) * sun[0] + (-slope_y / flat) * sun[1]
+                      + (1.0 / flat) * sun[2], 0.0, 1.0)
+    glint = np.clip((-slope_x / flat) * half[0] + (-slope_y / flat) * half[1]
+                    + (1.0 / flat) * half[2], 0.0, 1.0) ** 220
+
+    # The preset's own water colour, lit by the waves: crests catch the sun and
+    # troughs stay dark, the harbour's fine grain shows through the middle, and
+    # the foam whitens the crests.  Only the grain's fine detail is used, so the
+    # sea does not read as the harbour floor's own patches.
+    body_colour = np.array(body, dtype=np.float64) * 1.7
+    fine = grain - np.asarray(
+        Image.fromarray((grain * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(40)),
+        dtype=np.float64,
+    ) / 255.0
+    shade = (0.45 + 0.55 * diffuse) * (1.0 + 0.10 * np.clip(fine * 6.0, -1.0, 1.0))
+    colour = body_colour[None, None, :] * shade[..., None]
+    colour = colour + glint[..., None] * 70.0
+    colour = colour + np.clip(foam - 0.75, 0.0, 1.0)[..., None] * 90.0
+    art = Image.fromarray(np.clip(colour, 0, 255).astype(np.uint8), "RGB")
+    # A single tile repeats five times across the harbour, so its grain is kept
+    # fine and its murk cut to a few dozen shades of its own: the whole picture
+    # is drawn under the ground's palette, and a grainy sea only makes it huge.
+    art = art.filter(ImageFilter.GaussianBlur(1))
+    return art.quantize(colors=48, method=Image.Quantize.MEDIANCUT,
                         dither=Image.Dither.NONE).convert("RGB")
 
 
-def tiled_sea(art: Image.Image, size: tuple[int, int]) -> Image.Image:
-    """One sheet of the sea art, tiled to cover the whole exported picture."""
+def tiled_sea(art: Image.Image, size: tuple[int, int], mirrored: bool = True) -> Image.Image:
+    """One sheet of the sea art, tiled to cover the whole exported picture.
+
+    Every other tile is mirrored, so the sea does not show one lump repeated
+    across the harbour: a mirrored neighbour meets the first tile edge to edge.
+    """
     sheet = Image.new("RGB", size)
-    for top in range(0, size[1], art.height):
-        for left in range(0, size[0], art.width):
-            sheet.paste(art, (left, top))
+    rows = range(0, size[1], art.height)
+    for row, top in enumerate(rows):
+        for column, left in enumerate(range(0, size[0], art.width)):
+            tile = art
+            if mirrored and column % 2:
+                tile = tile.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            if mirrored and row % 2:
+                tile = tile.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+            sheet.paste(tile, (left, top))
     return sheet
 
 
@@ -2786,7 +2853,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
 
     ASSET_ROOT.mkdir(parents=True, exist_ok=True)
     shadow_alpha = SHADOW_LAYER_ALPHA if spec.blend_shadows or spec.stream else None
-    sea = sea_water(source, spec.sea_art) if spec.sea_art else None
+    sea = sea_water(source, spec.sea_art, spec.backdrop or (0, 0, 0)) if spec.sea_art else None
     ground, water, sea_mask = export_ground(scene, catalogue, palette, spec.backdrop,
                                             spec.backdrop_from, spec.stream, water_cells,
                                             shadow_alpha, spec.wall_lift, sea)

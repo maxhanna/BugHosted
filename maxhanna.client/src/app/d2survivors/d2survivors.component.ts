@@ -1458,6 +1458,11 @@ const SHOCK_WEB_DAMAGE_BY_RANK = [5.5, 7, 8.5, 10, 11.5, 13, 14.5, 16, 19, 22, 2
 const SHOCK_WEB_SPIKES_BY_RANK = [6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 11];
 const CHARGED_BOLT_SENTRY_DAMAGE_BY_RANK = [4, 5.5, 7, 8.5, 10.5, 12, 13.5, 15, 17, 19.5, 21.5, 23.5, 25.5, 28, 30, 32, 35, 38.5, 41.5, 45];
 const LIGHTNING_SENTRY_DAMAGE_BY_RANK = [12.5, 19, 25, 31.5, 37.5, 43.5, 50, 56, 66, 76, 86, 95.5, 105.5, 115.5, 125.5, 135.5, 150.5, 165, 180, 195];
+/** The assassin's traps: their damage comes from their own tables, not a weapon. */
+const ASSASSIN_TRAP_DAMAGE_SKILLS = new Set([
+  "Fire Blast", "Shock Web", "Wake of Fire", "Wake of Inferno",
+  "Charged Bolt Sentry", "Lightning Sentry", "Death Sentry",
+]);
 const DEATH_SENTRY_DAMAGE_BY_RANK = [28.5, 32.5, 37, 41.5, 46, 50.5, 55, 59.5, 67.5, 75.5, 83, 91, 99, 106.5, 114.5, 122.5, 134.5, 147, 159.5, 171.5];
 const DEATH_SENTRY_RADIUS_YARDS = [3.3, 3.6, 4, 4.3, 4.6, 5, 5.3, 5.6, 6, 6.3, 6.6, 7, 7.3, 7.6, 8, 8.3, 8.6, 9, 9.3, 9.6];
 const DEATH_SENTRY_CORPSE_MIN_FRACTION = 0.40;
@@ -2031,7 +2036,7 @@ const ABYSS_RADIUS_YARDS = 7;
 const ABYSS_SECONDS = 2;
 const ABYSS_CAST_DELAY_SECONDS = 2;
 /** The channel the Warlock's demon rises out of, straight from the extract. */
-const WARLOCK_BIND_DEMON_ART = "d2-binddemonchannel";
+const WARLOCK_BIND_DEMON_ART = "d2-bind-demon";
 /**
  * The Warlock's chaos skills are HD particle systems in D2R, so the canvas
  * pipeline paints each field with the closest original missile art from the
@@ -2039,6 +2044,11 @@ const WARLOCK_BIND_DEMON_ART = "d2-binddemonchannel";
  */
 // Apocalypse's pentagram, baked from the extract's own pentagram particles.
 const APOCALYPSE_PENTAGRAM_ART = "d2-apocalypse";
+// Miasma Chain's tether: the extract's own band of thorned warlock chain.
+const MIASMA_CHAIN_ART = "d2-miasma-chain";
+// Miasma Bolt's body: its flame plate, hot cells, dark smoke and chaos gradient,
+// baked frame by frame by tools/import_d2r_miasma_bolt.py.
+const MIASMA_BOLT_ART = "d2-miasmabolt";
 const CHAOS_FIELD_ART: Record<ChaosField["kind"], string> = {
   miasma: "d2-mist",
   // The wall the extract's own Flame Wave particles are built from: blue-white
@@ -3596,9 +3606,10 @@ const D2_SPELL_MISSILE_OVERLAYS: Record<string, string> = {
   "Blades of Ice": "d2-glacialspike", "Fists of Fire": "d2-firearrowexplode", "Fire Claws": "d2-firearrowexplode",
   // The Warlock's book. D2R ships these as HD particle systems, which this
   // canvas pipeline cannot play. Eldritch Blast wears the extract's unholy bolt;
-  // Miasma Bolt keeps its own art, baked frame by frame from the smoke masks,
-  // goopy noise and chaos-missile gradient its particle system is built from
-  // (tools/import_d2r_miasma_bolt.py) rather than borrowing another missile.
+  // Miasma Bolt keeps its own art, baked frame by frame from the flame plate,
+  // hot cells, dark smoke and chaos-missile gradient its particle system is
+  // built from (tools/import_d2r_miasma_bolt.py) rather than borrowing another
+  // missile.
   "Eldritch Blast": "d2-unholybolt", "Miasma Bolt": "d2-miasmabolt",
 };
 // Every curse hangs the game's own mark over the head of each monster it holds:
@@ -9811,9 +9822,9 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const forward = this.campaignWalkSeamForward();
     const ahead = forward ? D2_WORLDS_BY_AREA[forward.to] : undefined;
     if (ahead) slugs.push(ahead.slug);
-    // The ground behind is only warm while this map is placed in a seam.
-    const placed = !!this.currentWorldEntry() && this.campaignWorldOffsets.has(this.currentWorldEntry()!.slug);
-    if (!placed) return slugs;
+    // The ground behind stays warm whether or not this map has been laid in a
+    // seam yet: a hero who comes in by a waypoint or a door must still find the
+    // map he came from painted behind him, or the road he leaves looks broken.
     const back = this.campaignWalkSeamBack();
     const behind = back ? D2_WORLDS_BY_AREA[back.to] : undefined;
     if (behind && !slugs.includes(behind.slug)) slugs.push(behind.slug);
@@ -19405,6 +19416,13 @@ private applySharedGold(amount: number): void {
       this.floatingTexts.push({ x: drop.x, y: drop.y - 22, text: "ONE AMULET EACH", color: "#ffcf72", life: 1.8 });
       return;
     }
+    // One Horadric Cube per hero, the same as in Diablo II: a second cube on the
+    // floor stays there for the rest of the party.
+    if (this.isHoradricCube(drop.item) && this.findHoradricCube()) {
+      this.inventoryStatus = "You already carry the Horadric Cube; one is all a hero can hold.";
+      this.floatingTexts.push({ x: drop.x, y: drop.y - 22, text: "ONE CUBE EACH", color: "#ffcf72", life: 1.8 });
+      return;
+    }
     if (!this.addInventoryItem(drop.item)) {
       // The drop stays on the floor and the hero barks the class's own refusal,
       // the same line a potion gets when there is nothing for it to heal.
@@ -21111,12 +21129,48 @@ openCharacterSheet(): void {
    */
   attackSlotDamageLabel(slot: "basic" | "secondary"): string {
     const skill = slot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
-    if (!skill) return "";
+    return skill ? this.skillDamageLine(skill) : "";
+  }
+  /** The rank line a skill prints about its damage, if it prints one. */
+  private skillDamageLine(skill: string): string {
     const definition = getClassSkills(this.selectedClass).find((entry) => entry.name === skill);
     if (!definition) return "";
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
     return this.getSkillRankStats(definition.name, definition.visual, rank)
       .find((line) => /damage/i.test(line)) ?? "";
+  }
+  /**
+   * A skill's damage as the blow lands it: the weapon, the stats, the masteries,
+   * the synergies and every buff are inside these numbers, because they are the
+   * numbers the cast itself uses. A skill that hits nothing keeps the figure its
+   * own rank line prints (a duration, a radius, and so on).
+   */
+  private attackSlotFinalDamage(skill: string): string | null {
+    const rounds = (value: number): string => `${Math.max(0, Math.round(value))}`;
+    if (this.selectedClass === "assassin" && ASSASSIN_TRAP_DAMAGE_SKILLS.has(skill)) {
+      return rounds(this.assassinTrapDamage(skill));
+    }
+    if (this.selectedClass === "assassin" && (skill === "Dragon Talon" || skill === "Dragon Flight")) {
+      return this.kickDamageSheetLabel(skill);
+    }
+    if (!/damage/i.test(this.skillDamageLine(skill))) return null;
+    const total = this.skillCastDamage(skill);
+    return Number.isFinite(total) && total > 0 ? rounds(total) : null;
+  }
+  /** A kick lands the boots' own range, lifted by every buff the swing gets. */
+  private kickDamageSheetLabel(skill: string): string {
+    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    const steps = Math.min(19, Math.max(0, rank - 1));
+    const percent = skill === "Dragon Talon"
+      ? DRAGON_TALON_DAMAGE_BY_RANK[steps]
+      : DRAGON_FLIGHT_DAMAGE_BY_RANK[steps] ?? 0;
+    const [min, max] = this.kickDamageRange;
+    const landed = (boot: number): number => Math.max(0, Math.round(
+      this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(boot), true)
+        * (1 + percent / 100)
+        * this.curseDamageDealtMultiplier,
+    ));
+    return `${landed(min)}–${landed(max)}`;
   }
   /** The sheet row for an attack slot: the spell, or the weapon it falls back to. */
   attackSlotRowLabel(slot: "basic" | "secondary"): string {
@@ -21131,6 +21185,8 @@ openCharacterSheet(): void {
   attackSlotRowValue(slot: "basic" | "secondary"): string {
     const spell = slot === "secondary" ? this.secondaryAttackSpell : this.basicAttackSpell;
     if (!spell) return `${this.sheetAttackDamage}`;
+    const final = this.attackSlotFinalDamage(spell);
+    if (final !== null) return final;
     const line = this.attackSlotDamageLabel(slot);
     const range = line.match(/[+-]?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?/);
     return range ? range[0].replace(/\s+/g, "") : line;
@@ -26634,6 +26690,7 @@ private actArtReady(act: number): boolean {
       ...Object.values(D2_SPELL_MISSILE_OVERLAYS),
       ...Object.values(CHAOS_FIELD_ART),
       APOCALYPSE_PENTAGRAM_ART,
+      MIASMA_CHAIN_ART,
       WARLOCK_BIND_DEMON_ART,
       ...Object.values(SKILL_MISSILE_OVERLAYS),
       ...Object.values(SKILL_VISUAL_MISSILES),
@@ -39355,7 +39412,7 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     const scale = this.worldZoom * (this.projectionDpr || 1);
     const origin = this.projectArenaPoint(effect.x, effect.y);
     const target = this.projectArenaPoint(effect.targetX, effect.targetY);
-    this.drawMiasmaChainArc(ctx, origin, target, fade, effect.seed, scale);
+    this.drawMiasmaChainArc(ctx, origin, target, fade, effect.seed, scale, effect.time);
     const branches = effect.chainBranches ?? [];
     for (let index = 0; index < branches.length; index += 1) {
       this.drawMiasmaChainArc(
@@ -39365,8 +39422,60 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
         fade * 0.75,
         effect.seed + index * 17 + 5,
         scale * 0.8,
+        effect.time + index * 0.11,
       );
     }
+  }
+  /**
+   * Lays the extract's own chain along the arc: one band of thorned links that
+   * repeats in the line's own space, so its phase runs on through every bend
+   * and the links keep their real shape and spacing.
+   */
+  private drawMiasmaChainBand(
+    ctx: CanvasRenderingContext2D,
+    points: Array<{ x: number; y: number }>,
+    fade: number,
+    age: number,
+    scale: number,
+  ): void {
+    const frames = this.missileOverlayImages.get(MIASMA_CHAIN_ART) ?? [];
+    if (!frames.length || typeof ctx.createPattern !== "function") return;
+    const frameDuration = Math.max(1, this.missileFrameDuration(MIASMA_CHAIN_ART));
+    const frame = frames[Math.floor(Math.max(0, age) * 1000 / frameDuration) % frames.length]
+      ?? frames[0];
+    if (!this.isMissileFrameReady(frame)) return;
+    const tileHeight = frame instanceof HTMLImageElement ? frame.naturalHeight : frame.height;
+    if (!tileHeight) return;
+    const pattern = ctx.createPattern(frame, "repeat");
+    if (!pattern) return;
+    // The chain is about as thick as a yard of the ground it hangs over.
+    const thickness = 26 * scale;
+    const perPixel = thickness / tileHeight;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = Math.max(0, Math.min(1, fade * 0.95));
+    ctx.fillStyle = pattern;
+    let travelled = 0;
+    for (let index = 1; index < points.length; index += 1) {
+      const from = points[index - 1];
+      const to = points[index];
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const length = Math.hypot(dx, dy);
+      if (length <= 0.5) continue;
+      ctx.save();
+      ctx.translate(from.x, from.y);
+      ctx.rotate(Math.atan2(dy, dx));
+      ctx.scale(perPixel, perPixel);
+      // The band lies astride the line, and the phase carries on from the last
+      // segment so no link is cut where the arc bends.
+      const phase = travelled / perPixel;
+      ctx.translate(-phase, -tileHeight / 2);
+      ctx.fillRect(phase, 0, length / perPixel, tileHeight);
+      ctx.restore();
+      travelled += length;
+    }
+    ctx.restore();
   }
   private drawMiasmaChainArc(
     ctx: CanvasRenderingContext2D,
@@ -39375,6 +39484,7 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     fade: number,
     seed: number,
     scale: number,
+    age: number,
   ): void {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
@@ -39410,9 +39520,10 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
       ctx.stroke();
       ctx.restore();
     };
-    stroke(11, "#7a2bd6", 0.3);
-    stroke(5, "#c94dff", 0.6);
-    stroke(1.8, "#ffd2ff", 0.95);
+    stroke(14, "#7a2bd6", 0.28);
+    stroke(6, "#b96bff", 0.42);
+    // The extract's own chain, link for link, along the arc the strokes trace.
+    this.drawMiasmaChainBand(ctx, points, fade, age, scale);
     // Magenta sparks crackle where the links bend.
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
@@ -39427,9 +39538,10 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     ctx.restore();
   }
   /**
-   * D2R's Miasma Bolt is a violet smoke comet: a soft trail of lit smoke with a
-   * bright magenta head, flung from a flare at the caster's feet. It is drawn
-   * from the same mist cels that make the cloud it lands in, not as a skull.
+   * D2R's Miasma Bolt is a violet smoke comet: a churning ball of hot cells and
+   * dark smoke with a bright blue head, flung from a flare at the caster's feet.
+   * Its body is the extract's own chaos-missile art, and only the wisps it
+   * leaves behind are the grey mist the cloud it lands in is made of.
    */
   private drawMiasmaBolt(
     ctx: CanvasRenderingContext2D,
@@ -39449,6 +39561,9 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     const swayAt = (t: number): number => Math.sin(t * 5.6 + (effect.seed % 9))
       * swayAmplitude * Math.sin(Math.max(0, Math.min(1, t)) * Math.PI);
     const steps = 10;
+    // The comet itself is the extract's own bolted art: its flame plate, the hot
+    // cells burning through it and the chaos gradient that colours them. Each
+    // step back down the flight is one more cel of the same loop.
     for (let step = steps; step >= 0; step -= 1) {
       const t = progress - step * 0.032;
       if (t < 0) continue;
@@ -39458,12 +39573,36 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
         origin.y + dy * t + normalY * sway,
       );
       const tail = step / steps;
+      this.drawImportedMissileFrame(
+        ctx,
+        MIASMA_BOLT_ART,
+        effect.time + step * 0.02,
+        point.x,
+        point.y,
+        (48 - 32 * tail) * scale,
+        0,
+        fade * (0.90 - 0.62 * tail),
+        "center",
+        "source-over",
+      );
+    }
+    // The last wisps it leaves are the grey miasma smoke the cloud it lands in
+    // is built from.
+    for (let step = 4; step >= 0; step -= 1) {
+      const t = progress - (step + 6) * 0.032;
+      if (t < 0) continue;
+      const sway = swayAt(t);
+      const point = this.projectArenaPoint(
+        origin.x + dx * t + normalX * sway,
+        origin.y + dy * t + normalY * sway,
+      );
+      const tail = (step + 6) / steps;
       this.drawMiasmaPuff(
         ctx,
         point,
-        (30 - 19 * tail) * scale,
-        fade * (0.62 - 0.4 * tail),
-        effect.time + step * 0.02,
+        (22 - 10 * tail) * scale,
+        fade * (0.20 - 0.14 * tail),
+        effect.time + step * 0.03,
       );
     }
     // The bolt is spat out of a short violet flare, as in the reference.
@@ -39490,9 +39629,10 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = fade;
     const glow = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, core * 3);
-    glow.addColorStop(0, "rgba(255, 220, 255, 0.95)");
-    glow.addColorStop(0.35, "rgba(255, 84, 226, 0.6)");
-    glow.addColorStop(1, "rgba(150, 40, 230, 0)");
+    // The hot end of the chaos-missile gradient: pale blue inside, violet out.
+    glow.addColorStop(0, "rgba(215, 225, 255, 0.92)");
+    glow.addColorStop(0.35, "rgba(85, 99, 254, 0.55)");
+    glow.addColorStop(1, "rgba(70, 20, 120, 0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(head.x, head.y, core * 3, 0, Math.PI * 2);
@@ -44110,6 +44250,7 @@ private drawCycloneArmorAura(
   private drawCoopShieldAuras(ctx: CanvasRenderingContext2D, half: "back" | "front"): void {
     if (!this.runActive) return;
     for (const player of this.coopPlayers) {
+      if (!this.coopHeroInMyArea(player)) continue;
       const aura = player.armorAura;
       if (!aura) continue;
       this.syncCoopPlayerWindowPoint(player);
@@ -48617,6 +48758,15 @@ private coopZoneId(): string {
       && this.coopPlayers.some((player) => !player.zone || player.zone === this.coopZone)
       && !this.coopIsHost;
   }
+/**
+   * Whether another hero stands in this hero's own area. Presence is shared
+   * across a whole act, so the party knows who is playing, but only a hero in
+   * the same area's zone is drawn here: a neighbour away in town must not walk
+   * about in this area.
+   */
+  private coopHeroInMyArea(player: CoopPlayerView): boolean {
+    return !player.zone || !this.coopZone || player.zone === this.coopZone;
+  }
 private coopMapCentre(): { x: number; y: number } {
     return {
       x: this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE / 2,
@@ -48739,7 +48889,9 @@ private coopHeroState(): CoopPlayerState {
         }
         if (index >= 0) this.coopPlayers[index] = player;
         else this.coopPlayers.push(player);
-        this.coopApplyPlayerSummons(player.connectionId, event.player.summons ?? []);
+        // A neighbour's servants only stand where that neighbour stands.
+        if (this.coopHeroInMyArea(player)) this.coopApplyPlayerSummons(player.connectionId, event.player.summons ?? []);
+        else this.removeRemoteSummons(player.connectionId);
         break;
       }
       case "left":
@@ -49725,6 +49877,7 @@ private lookFingerprint(items: CoopLookItems): string {
 private syncRemoteHeroes(): void {
     const now = performance.now();
     for (const player of this.coopPlayers) {
+      if (!this.coopHeroInMyArea(player)) continue;
       const items = this.coopLookItems(player.look);
       const look = this.lookFingerprint(items);
       const hero = this.remoteHeroes.get(player.connectionId);
@@ -49737,7 +49890,8 @@ private syncRemoteHeroes(): void {
       void this.redressRemoteHero(hero, player, items, look);
     }
     for (const connectionId of [...this.remoteHeroes.keys()]) {
-      if (!this.coopPlayers.some((player) => player.connectionId === connectionId)) {
+      const standing = this.coopPlayers.find((player) => player.connectionId === connectionId);
+      if (!standing || !this.coopHeroInMyArea(standing)) {
         this.removeRemoteHero(connectionId);
         this.clearRemoteHeroRetry(connectionId);
       }
@@ -49878,6 +50032,7 @@ private updateRemoteHeroes(dt: number): void {
     if (!this.remoteHeroes.size) return;
     const seconds = dt / 1000;
     for (const player of this.coopPlayers) {
+      if (!this.coopHeroInMyArea(player)) continue;
       const hero = this.remoteHeroes.get(player.connectionId);
       if (!hero) continue;
       this.syncCoopPlayerWindowPoint(player);
@@ -49970,8 +50125,15 @@ dropInventoryItem(slotIndex: number): void {
     const item = anchor >= 0 ? this.inventory[anchor] : null;
     if (!item) return;
     if (this.isHoradricCube(item)) {
-      this.inventoryStatus = "The Horadric Cube cannot be dropped; it belongs to the hero who found it.";
-      return;
+      // The cube is the hero's to put down. Whatever he loaded into it goes on
+      // the floor with it, so nothing inside it is lost or copied when another
+      // hero picks the cube up.
+      const held = this.cube.filter((stored): stored is D2InventoryItem => !!stored);
+      this.cube = Array.from({ length: this.cubeSlotCount }, () => null);
+      held.forEach((stored, index) => {
+        this.spawnItemDrop(x + (index % 3) * 14, y + Math.floor(index / 3) * 14, stored, index, held.length, false);
+      });
+      this.cubeOpen = false;
     }
     if (this.isStaffOfKings(item)) {
       this.inventoryStatus = "The Staff of Kings cannot be dropped; it is the key to Tal Rasha's tomb.";

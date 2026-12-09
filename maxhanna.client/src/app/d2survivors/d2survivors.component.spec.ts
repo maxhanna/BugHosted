@@ -1722,6 +1722,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       coop.coopPlayers = [];
     });
 
+    it("draws a neighbour only in the area they stand in", async () => {
+      const coop = component as any;
+      const { pending, builds } = stubBuilder();
+      coop.coopZone = "A2:Far Oasis";
+
+      // A hero in another area of the same act is a name in the party, not a body here.
+      coop.coopPlayers = [{ ...playerWithLook(""), zone: "A2:Lost City" }];
+      coop.syncRemoteHeroes();
+      expect(builds.length).withContext("no body is built for another area").toBe(0);
+      expect(coop.remoteHeroes.size).toBe(0);
+
+      // Standing beside this hero, the body comes in.
+      coop.coopPlayers = [{ ...playerWithLook(""), zone: "A2:Far Oasis" }];
+      coop.syncRemoteHeroes();
+      expect(builds.length).toBe(1);
+      pending.shift()!({ group: new THREE.Group(), rig: {} });
+      await flush();
+      expect(coop.remoteHeroes.get("c1")).toBeTruthy();
+
+      // Walking on into another area takes their body out of this one.
+      coop.coopPlayers = [{ ...playerWithLook(""), zone: "A2:Lost City" }];
+      coop.syncRemoteHeroes();
+      expect(coop.remoteHeroes.size).withContext("the body leaves with its hero").toBe(0);
+      coop.coopZone = null;
+    });
+
     it("re-dresses a neighbour's gear without ever taking their body out of the scene", async () => {
       const coop = component as any;
       const { pending, builds } = stubBuilder();
@@ -5525,6 +5551,61 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(component.cubeOpen).toBeTrue();
     expect(component.inventory[0]).toBe(cube);
+  });
+
+  it("keeps a second Horadric Cube on the floor", () => {
+    component.runActive = true;
+    component.inventory = Array.from({ length: 40 }, () => null);
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "speakHeroVoice");
+    component.inventory[0] = coop.createHoradricCube();
+    coop.itemDrops = [];
+    coop.spawnItemDrop(200, 200, coop.createHoradricCube(), 0, 1, false);
+    const drop = coop.itemDrops[0];
+    const carriedCubes = (): number => component.inventory
+      .filter((item: any) => !!item && component.isHoradricCube(item)).length;
+
+    coop.collectGroundItem(drop);
+
+    expect(carriedCubes()).withContext("one cube is all a hero can hold").toBe(1);
+    expect(drop.life).withContext("the second cube stays on the floor").not.toBe(0);
+    expect(component.inventoryStatus).toContain("one is all a hero can hold");
+
+    // Once the pack's cube is gone the floor's cube is his to take.
+    component.inventory[0] = null;
+    coop.collectGroundItem(drop);
+    expect(carriedCubes()).toBe(1);
+    expect(drop.life).toBe(0);
+  });
+
+  it("lets the hero drop the Horadric Cube with what it holds", () => {
+    component.runActive = true;
+    component.activeTab = "run";
+    component.inventory = Array.from({ length: 40 }, () => null);
+    const coop = component as any;
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "playItemDropSound");
+    spyOn(coop, "draw");
+    const cube = coop.createHoradricCube();
+    component.inventory[0] = cube;
+    const rune = {
+      id: "el-rune", name: "El Rune", baseName: "El Rune", rarity: "normal",
+      slot: "rune", width: 1, height: 1, desc: "",
+    } as any;
+    component.cube[0] = rune;
+    component.cubeOpen = true;
+    coop.itemDrops = [];
+
+    component.dropInventoryItem(0);
+
+    expect(component.inventory[0]).withContext("the cube leaves the pack").toBeNull();
+    expect(coop.itemDrops.some((drop: any) => drop.item.id === cube.id))
+      .withContext("the cube lands on the ground").toBeTrue();
+    expect(coop.itemDrops.some((drop: any) => drop.item.id === rune.id))
+      .withContext("what the cube held lands too").toBeTrue();
+    expect(component.cube.some(Boolean)).withContext("the store comes with the cube").toBeFalse();
+    expect(component.cubeOpen).toBeFalse();
   });
 
   it("puts a packed potion on a free belt slot", () => {
@@ -32535,6 +32616,42 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).canWearInSlot(claw("claw-x"), "shield")).toContain("cannot go in the off-hand slot");
   });
 
+  it("shows the damage an attack slot really lands, buffs and all", () => {
+    const coop = component as any;
+    const empty = { weapon: null, helmet: null, shield: null, body: null, gloves: null, boots: null, belt: null, amulet: null, ringLeft: null, ringRight: null } as any;
+    const claw = (id: string, damageMin: number, damageMax: number) => ({
+      id, name: "Katar", baseName: "Katar", rarity: "normal", slot: "weapon", equipmentType: "claw",
+      desc: "", requiredLevel: 1, stats: { damageMin, damageMax, requiresStrength: 20, requiresDexterity: 20 },
+    }) as any;
+    component.selectedClass = "assassin";
+    component.playerLevel = 20;
+    component.spentAttributes = [60, 35, 0, 0];
+    component.inventory = new Array(40).fill(null);
+    component.skillLevels = { "Dragon Claw": 1, "Claw Mastery": 1, "Death Sentry": 1, "Lightning Sentry": 1 };
+    component.ownedSkills = ["Dragon Claw", "Claw Mastery", "Death Sentry", "Lightning Sentry"];
+    component.basicAttackSpell = "Dragon Claw";
+    component.secondaryAttackSpell = "Death Sentry";
+    component.equipment = { ...empty, weapon: claw("claw-small", 4, 7), shield: claw("claw-off", 4, 7) };
+
+    // The row carries the whole swing, the same number the cast lands.
+    const smallRow = Number(component.attackSlotRowValue("basic"));
+    expect(smallRow).toBe(Math.round(coop.skillCastDamage("Dragon Claw")));
+    expect(smallRow).toBeGreaterThan(0);
+
+    // Strength is a melee buff, so spending points lifts the row.
+    component.spentAttributes = [200, 35, 0, 0];
+    const strongRow = Number(component.attackSlotRowValue("basic"));
+    expect(strongRow).withContext("the strength buff is in the row").toBeGreaterThan(smallRow);
+    expect(strongRow).toBe(Math.round(coop.skillCastDamage("Dragon Claw")));
+
+    // The sentry's row carries its synergy as well as its rank.
+    const sentryRow = Number(component.attackSlotRowValue("secondary"));
+    expect(sentryRow).toBe(Math.round(coop.assassinTrapDamage("Death Sentry")));
+    component.skillLevels = { ...component.skillLevels, "Lightning Sentry": 10 };
+    expect(Number(component.attackSlotRowValue("secondary")))
+      .withContext("the Lightning Sentry synergy is in the row").toBeGreaterThan(sentryRow);
+  });
+
   it("reads the off-hand claw for Claw Mastery, Weapon Block and Dragon Claw", () => {
     const empty = { weapon: null, helmet: null, shield: null, body: null, gloves: null, boots: null, belt: null, amulet: null, ringLeft: null, ringRight: null } as any;
     const claw = (id: string) => ({
@@ -34277,7 +34394,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { "Summon Goatman": 1, "Demonic Mastery": 1 };
     numbers.summonCompanion("Summon Goatman");
     const rise = (component as any).skillVisualEffects.find((effect: any) => effect.summonRise);
-    expect(rise.missileId).toBe("d2-binddemonchannel");
+    expect(rise.missileId).toBe("d2-bind-demon");
   });
 
   it("builds the Warlock's demons from the Demon page's ten tables", () => {
@@ -41377,6 +41494,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
     const mistFrames = [{ width: 64, height: 64 }, { width: 64, height: 64 }];
     (component as any).missileOverlayImages.set("d2-mist", mistFrames);
+    const boltFrames = Array.from({ length: 12 }, () => ({ width: 88, height: 88 }));
+    (component as any).missileOverlayImages.set("d2-miasmabolt", boltFrames);
     (component as any).castMiasmaBolt(enemy);
 
     const effect = (component as any).skillVisualEffects.find((entry: any) => entry.name === "Miasma Bolt");
@@ -41400,12 +41519,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     };
     effect.time = 0.2;
     (component as any).drawSkillVisualEffect(ctx, effect);
-    // A trail of lit smoke, not one skull cel.
-    expect(drawImage.calls.count()).toBeGreaterThan(6);
-    for (const call of drawImage.calls.allArgs()) expect((call[0] as any).width).toBe(64);
+    // The comet is the extract's own chaos art, a trail of cels, not one skull.
+    const widths = drawImage.calls.allArgs().map((call) => (call[0] as any).width);
+    expect(widths.filter((width) => width === 88).length)
+      .withContext("the bolt's own baked cels").toBeGreaterThan(6);
+    // And the wisps it leaves behind are the smoke the cloud is made of.
+    expect(widths.filter((width) => width === 64).length)
+      .withContext("its smoke tail").toBeGreaterThan(0);
   });
 
-  it("draws Miasma Chain as jagged violet links between the monsters", () => {
+  it("draws Miasma Chain with the extract's own links between the monsters", () => {
     component.selectedClass = "warlock";
     component.playerX = 250;
     component.playerY = 250;
@@ -41427,10 +41550,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(effect.chainBranches[0]).toEqual({ x: 560, y: 280 });
 
     const widths: number[] = [];
+    const bands: number[] = [];
+    (component as any).missileOverlayImages.set("d2-miasma-chain", [{ width: 1024, height: 128 }]);
     const ctx = {
       save: () => undefined, restore: () => undefined, beginPath: () => undefined,
       moveTo: () => undefined, lineTo: () => undefined, arc: () => undefined,
       fill: () => undefined, stroke: () => widths.push(ctx.lineWidth),
+      translate: () => undefined, rotate: () => undefined, scale: () => undefined,
+      // The chain itself is the extract's band, laid along each arc as a pattern.
+      createPattern: () => ({}) as any, fillRect: () => bands.push(1),
       lineWidth: 1, globalAlpha: 1, globalCompositeOperation: "source-over",
       strokeStyle: "", fillStyle: "", lineCap: "", lineJoin: "",
     } as any;
@@ -41439,10 +41567,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     };
     effect.time = 0.1;
     (component as any).drawSkillVisualEffect(ctx, effect);
-    // Two arcs: caster to target, target to the next monster. Three passes each.
-    expect(widths).toHaveSize(6);
-    expect(widths[0]).toBeGreaterThan(widths[2]);
-    expect(widths[3]).toBeGreaterThan(widths[5]);
+    // Two arcs: caster to target, target to the next monster. Two glow passes
+    // each, then the extract's chain stamped along every segment of both.
+    expect(widths).toHaveSize(4);
+    expect(widths[0]).toBeGreaterThan(widths[1]);
+    expect(widths[2]).toBeGreaterThan(widths[3]);
+    expect(bands.length).toBeGreaterThan(4);
   });
 
   it("draws Inferno as a stream of imported flame frames", () => {

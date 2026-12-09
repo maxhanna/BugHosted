@@ -1115,11 +1115,6 @@
         <!-- The Horadric Cube opens its own 3 by 4 store, drawn on the panel
              D2R paints for it, with the live grid laid over the painted one. -->
         <section class="d2s-cube" *ngIf="!shop && !healerShopOpen && cubeOpen" aria-label="Horadric Cube">
-          <header class="d2s-stash-heading">
-            <h3 class="d2s-inventory-heading">Horadric Cube</h3>
-            <p class="d2s-stash-kicker">{{ cubeUsed }} ingredients &middot; {{ cubeSlotCount }} cells &middot; three of
-              a kind make the next</p>
-          </header>
           <div class="d2s-cube-board" [style.background-image]="'url(' + horadricCubePanelArt + ')'">
             <div class="d2s-cube-grid" role="grid" [attr.aria-label]="cubeColumns + ' by ' + cubeRows + ' Horadric Cube'"
               [style.--cube-columns]="cubeColumns" [style.--cube-rows]="cubeRows">
@@ -1141,11 +1136,7 @@
             <button type="button" class="d2s-cube-transmute" (click)="transmuteHoradricCube()">Transmute</button>
             <button type="button" class="d2s-healer-shop-leave" (click)="closeHoradricCube()">Close the cube</button>
           </div>
-          <p class="d2s-cube-status" *ngIf="cubeStatus">{{ cubeStatus }}</p>
-          <p class="d2s-stash-hint">Drag an item from the pack or the chest into the cube, or right-click a pack item
-            while the cube is open. Right-click an ingredient inside to take it back. Three runes of one kind become
-            the next rune (a gem is spent too from Thul up); three gems of one colour and grade become the next
-            grade.</p>
+          <p class="d2s-cube-status" *ngIf="cubeStatus">{{ cubeStatus }}</p> 
         </section>
         <!-- The town chest takes the sheet's place while it is open: the stash
              on the left, the pack and the paperdoll on the right. -->
