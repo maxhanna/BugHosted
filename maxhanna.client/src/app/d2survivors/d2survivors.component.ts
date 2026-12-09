@@ -83,6 +83,8 @@ import { D2_LOOT_ART, D2_LOOT_ART_SIZE } from "./d2-loot-assets.generated";
 import { D2_ARCANE_PORTAL_ART } from "./d2-arcane-portal-assets.generated";
 import { D2_RAMP_TORCH_ART } from "./d2-ramp-torch-assets.generated";
 import { D2_ARCANE_TOME_ART } from "./d2-arcane-tome-assets.generated";
+import { D2_ARCANE_PLATFORM_ART } from "./d2-arcane-platform-assets.generated";
+import { D2_CAIRN_STONES_ART } from "./d2-cairn-stones-assets.generated";
 import { D2_SEVEN_TOMBS_RECEPTACLE_ART } from "./d2-seven-tombs-receptacle-assets.generated";
 import { D2_SUMMONER_SPRITE } from "./d2-summoner-sprite.generated";
 import { D2_TAL_RASHA_ENTRANCE_ART } from "./d2-tal-rasha-entrance-assets.generated";
@@ -679,6 +681,106 @@ const HERO_SPEECH_SECONDS = 6;
 const MINI_BOSSES: Partial<Record<number, MiniBossSchedule>> = {
   2: { species: "sandMaggotQueen", time: ACT_BOSS_TIME_SECONDS / 2, announcement: "THE SAND MAGGOT QUEEN SURFACES", color: "#e6c168", health: 110, damage: 5, radius: 22, speed: 62 },
   5: { species: "nihlathak", time: 90, announcement: "NIHLATHAK APPEARS", color: "#a9d8ff", health: 90, damage: 5, radius: 20, speed: 74 },
+};
+/**
+ * The monsters each zone keeps, by act and area name. The act's own pool is
+ * only the fallback: a zone spawns the family the game puts there, so the
+ * marsh is not the same fight as the moor. Names the project has no sheet for
+ * yet stand in with the nearest family it does have (a quill rat with the
+ * spike fiend, a wraith with the skeleton), so every zone still reads right.
+ */
+const AREA_MONSTERS: Partial<Record<number, Readonly<Record<string, readonly EnemySpecies[]>>>> = {
+  1: {
+    "Blood Moor": ["fallen", "zombie", "fetishShaman", "spikeFiend", "wendigo"],
+    "Den of Evil": ["fallen", "zombie", "fetishShaman", "spikeFiend", "wendigo"],
+    "Cold Plains": ["sandRaider", "fallen", "wendigo", "zombie", "skeleton"],
+    "The Cave Level 1": ["sandRaider", "fallen", "wendigo", "zombie", "skeleton"],
+    "The Cave Level 2": ["sandRaider", "fallen", "wendigo", "zombie", "skeleton"],
+    "Burial Grounds": ["zombie", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison"],
+    "The Crypt": ["zombie", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison"],
+    "Mausoleum": ["zombie", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison"],
+    "Stony Field": ["fallen", "sandRaider", "goatman", "spikeFiend", "wendigo", "skeleton", "zombie"],
+    "Underground Passage Level 1": ["fallen", "sandRaider", "goatman", "spikeFiend", "wendigo", "skeleton", "zombie"],
+    "Underground Passage Level 2": ["fallen", "sandRaider", "goatman", "spikeFiend", "wendigo", "skeleton", "zombie"],
+    "Dark Wood": ["wendigo", "fallen", "sandRaider", "goatman", "spikeFiend", "skeleton", "zombie"],
+    "The Hole Level 1": ["wendigo", "fallen", "sandRaider", "goatman", "spikeFiend", "skeleton", "zombie"],
+    "The Hole Level 2": ["wendigo", "fallen", "sandRaider", "goatman", "spikeFiend", "skeleton", "zombie"],
+    "Black Marsh": ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"],
+    "Forgotten Tower": ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"],
+    "Tower Cellar Level 1": ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"],
+    "Tower Cellar Level 2": ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"],
+    "Tower Cellar Level 3": ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"],
+    "Tower Cellar Level 4": ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"],
+    "Tower Cellar Level 5": ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"],
+    "Tristram": ["skeleton", "fallen", "goatman"],
+    "Secret Cow Level": ["minotaur", "skeleton", "fallen", "goatman"],
+    "Tamoe Highland": ["sandRaider", "fallen", "goatman", "wendigo", "skeleton", "skeletonWarrior"],
+    "Pit Level 1": ["sandRaider", "fallen", "goatman", "wendigo", "skeleton", "skeletonWarrior"],
+    "Pit Level 2": ["sandRaider", "fallen", "goatman", "wendigo", "skeleton", "skeletonWarrior"],
+    "Outer Cloister": ["sandRaider", "goatman", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "zombie"],
+    "Barracks": ["sandRaider", "goatman", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "zombie"],
+    "Jail Level 1": ["sandRaider", "goatman", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "zombie"],
+    "Jail Level 2": ["sandRaider", "goatman", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "zombie"],
+    "Jail Level 3": ["sandRaider", "goatman", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "zombie"],
+    "Inner Cloister": ["bloodLord", "zombie", "fallen", "skeleton", "spiderDemon", "fetish"],
+    "Cathedral": ["bloodLord", "zombie", "fallen", "skeleton", "spiderDemon", "fetish"],
+    "Catacombs Level 1": ["bloodLord", "zombie", "fallen", "skeleton", "spiderDemon", "fetish"],
+    "Catacombs Level 2": ["bloodLord", "zombie", "fallen", "skeleton", "spiderDemon", "fetish"],
+    "Catacombs Level 3": ["bloodLord", "zombie", "fallen", "skeleton", "spiderDemon", "fetish"],
+    "Catacombs Level 4": ["bloodLord", "zombie", "fallen", "skeleton", "spiderDemon", "fetish"],
+  },
+  2: {
+    "Sewers": ["zombie", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMagePoison", "sandRaider"],
+    "Rocky Waste": ["leaper", "sandRaider", "scarab", "skeleton", "skeletalMageCold"],
+    "Dry Hills": ["leaper", "sandRaider", "zombie", "skeleton", "skeletalMagePoison"],
+    "Halls of the Dead": ["leaper", "sandRaider", "zombie", "skeleton", "skeletalMagePoison"],
+    "Far Oasis": ["sandMaggot", "sandMaggotYoung", "scarab", "leaper", "painWorm"],
+    "Maggot Lair": ["sandMaggot", "sandMaggotYoung", "scarab", "leaper", "painWorm"],
+    "Lost City": ["zombie", "leaper", "salamander", "skeleton", "skeletalMagePoison"],
+    "Valley of Snakes": ["zombie", "leaper", "salamander", "skeleton", "skeletalMagePoison"],
+    "Claw Viper Temple": ["zombie", "leaper", "salamander", "skeleton", "skeletalMagePoison"],
+    "Harem": ["sandRaider", "blunderbore", "skeleton", "skeletalMageCold", "skeletalMageFire"],
+    "Palace Cellar": ["sandRaider", "blunderbore", "skeleton", "skeletalMageCold", "skeletalMageFire"],
+    "Arcane Sanctuary": ["skeleton", "balrog", "zombie", "skeletalMageLightning"],
+    "Canyon of the Magi": ["blunderbore", "scarab", "sandRaider", "zombie", "skeleton", "balrog"],
+    "Tal Rasha's Tomb": ["blunderbore", "scarab", "sandRaider", "zombie", "skeleton", "balrog"],
+  },
+  3: {
+    "Spider Forest": ["spiderDemon", "blunderbore", "fetish", "boneFetish", "fetishShaman", "bloodLord"],
+    "Great Marsh": ["fetish", "blunderbore", "zombie", "spiderDemon"],
+    "Flayer Jungle": ["fetish", "fetishShaman", "blunderbore", "boneFetish", "bloodLord", "skeleton"],
+    "Lower Kurast": ["council", "blunderbore", "fetish", "sandRaider", "spiderDemon"],
+    "Kurast Bazaar": ["council", "blunderbore", "fetish", "sandRaider", "spiderDemon"],
+    "Upper Kurast": ["council", "blunderbore", "fetish", "sandRaider", "spiderDemon"],
+    "Kurast Causeway": ["council", "blunderbore", "fetish", "sandRaider", "spiderDemon"],
+    "Travincal": ["council", "blunderbore", "bloodLord"],
+    "Durance of Hate": ["boneFetish", "bloodLord", "blunderbore", "zombie", "council"],
+  },
+  4: {
+    "Outer Steppes": ["balrog", "vileMother", "vileChild", "regurgitator", "painWorm"],
+    "Plains of Despair": ["balrog", "vileMother", "vileChild", "regurgitator", "painWorm"],
+    "City of the Damned": ["vileChild", "balrog", "vileMother", "regurgitator"],
+    "River of Flame": ["blunderbore", "balrog", "vileMother", "painWorm", "regurgitator"],
+    "Chaos Sanctuary": ["balrog", "vileMother", "regurgitator"],
+  },
+  5: {
+    "Bloody Foothills": ["deathMauler", "siegeBeast", "spikeFiend", "wendigo"],
+    "Frigid Highlands": ["deathMauler", "blunderbore", "bloodLord", "wendigo"],
+    "Arreat Plateau": ["deathMauler", "siegeBeast", "bloodLord", "balrog", "wendigo"],
+    "Crystalline Passage": ["wendigo", "salamander", "skeletalMageCold", "boneFetish", "deathMauler"],
+    "Frozen River": ["wendigo", "salamander", "skeletalMageCold", "boneFetish", "deathMauler"],
+    "Nihlathak's Temple": ["skeletonWarrior", "zombie", "salamander", "deathMauler", "bloodLord"],
+    "Halls of Vaught": ["skeletonWarrior", "zombie", "salamander", "deathMauler", "bloodLord"],
+    "Glacial Trail": ["zombie", "wendigo", "bloodLord", "minotaur", "salamander"],
+    "Frozen Tundra": ["wendigo", "deathMauler", "bloodLord", "balrog", "vileMother"],
+    "Ancients' Way": ["zombie", "wendigo", "bloodLord", "salamander", "boneFetish"],
+    "Arreat Summit": ["deathMauler", "wendigo", "bloodLord"],
+    "Worldstone Keep": ["bloodLord", "balrog", "salamander", "zombie", "baalsMinion", "deathMauler"],
+    "Throne of Destruction": ["bloodLord", "balrog", "salamander", "zombie", "baalsMinion", "deathMauler"],
+  },
+  6: { "Forgotten Sands": ["scarab", "sandRaider", "spiderDemon", "salamander"] },
+  7: { "Matron's Den": ["fetish", "boneFetish", "bloodLord", "balrog"] },
+  8: { "Tristram": ["skeleton", "balrog", "council"] },
 };
 const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBossSchedule>>>> = {
   1: {
@@ -2210,6 +2312,10 @@ const SUB_TILE_WORLD_SIZE = CAMPAIGN_TILE_WORLD_SIZE / 5;
 // Image-space bearings from the provided Act I area layout.
 const CAMPAIGN_AREA_PLACEMENT_BEARINGS: Readonly<Record<string, { x: number; y: number }>> = {
   "Dark Wood|Black Marsh": { x: 1, y: 1 },
+  // The same road walked the other way: out of the marsh and back into the wood.
+  "Black Marsh|Dark Wood": { x: -1, y: -1 },
+  // The wood's way back to the field, on the side the road came in from.
+  "Dark Wood|Stony Field": { x: -1, y: -1 },
   "Black Marsh|Tamoe Highland": { x: 1, y: -1 },
   "Tamoe Highland|Monastery Gate": { x: 1, y: -1 },
 };
@@ -2315,6 +2421,29 @@ const CAMPAIGN_TOME_OFFSET_Y = 34;
 const TOME_FRAME_SECONDS = 0.22;
 const TOME_ART_WORLD_SCALE = 1.6;
 /**
+ * The Cairn Stones of the Stony Field: five marked stones in a ring and the
+ * unmarked sixth that stands apart from them, at the cells the field's own
+ * preset gives them.
+ */
+const CAIRN_STONES: ReadonlyArray<{ x: number; y: number }> = [
+  { x: 6500, y: 3930 },
+  { x: 6700, y: 3766 },
+  { x: 6623, y: 3889 },
+  { x: 6377, y: 3889 },
+  { x: 6300, y: 3766 },
+  { x: 6820, y: 3800 },
+];
+/** The stones that carry a glyph: the sixth is unmarked and never lights. */
+const CAIRN_STONE_MARKED = 5;
+const CAIRN_STONE_ART_WORLD_SCALE = 1;
+/** The Scroll of Inifuss, and the Key it becomes once Akara reads it. */
+const INIFUSS_SCROLL_NAME = "Scroll of Inifuss";
+const CAIRN_KEY_NAME = "Key to the Cairn Stones";
+/** The Tree of Inifuss in the Dark Wood, in the area's own map pixels. */
+const INIFUSS_TREE = { x: 6372, y: 3900 };
+/** The five glyphs in the sheet's own column order, as the Key names them. */
+const CAIRN_GLYPH_NAMES = ["the upright", "the diamond", "the lightning", "the cup", "the hourglass"] as const;
+/**
  * The true tomb's own way on. The passage down to Tal Rasha's Chamber is the
  * receptacle the Horadric Staff is set into, so nothing behind it can be
  * reached until the staff is spent in the wall.
@@ -2383,6 +2512,9 @@ const CAMPAIGN_DOOR_LANDINGS: Readonly<Record<string, { x: number; y: number }>>
   "Blood Moor|Den of Evil": { x: -1231, y: -1547 },
 };
 const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor[]>> = {
+  // The Cairn Stones' portal to Tristram opens in the middle of the ring, where
+  // the five marked stones stand around it, and not at the field's rim.
+  "Stony Field": [{ to: "Tristram", x: 6500, y: 3850, quiet: true, name: "The red portal to Tristram" }],
   // The Claw Viper Temple's stairs down, at the head of the valley's stone
   // steps: chunk 0,0, map world X 228 Y 1, which is the valley's own pixel
   // (3743, 1681). The art already paints the doorway, so nothing is drawn over
@@ -2492,6 +2624,20 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
 const CAMPAIGN_PINNED_TOMES: Readonly<Record<string, { x: number; y: number }>> = {
   "Arcane Sanctuary": { x: 3260, y: 1060 },
 };
+/**
+ * The Summoner's platform dressed the way the game dresses it: the gold rune
+ * star on the floor, and the glowing runes hanging in the arches around it.
+ * All of these are the area's own map pixels, so the room keeps its shape.
+ */
+const ARCANE_GLYPH_POINT = { x: 3480, y: 1450 };
+const ARCANE_RUNE_POINTS: ReadonlyArray<{ x: number; y: number }> = [
+  { x: 2660, y: 580 },
+  { x: 2760, y: 630 },
+  { x: 2860, y: 680 },
+  { x: 3360, y: 590 },
+  { x: 3460, y: 640 },
+  { x: 3560, y: 690 },
+];
 /**
  * Ways on the book gives an area that this project's own map stands no door
  * for. The cloister's map paints the monastery's door alone: the Jail is
@@ -5534,6 +5680,10 @@ private areaSuperUniquesSpawned = new Set<string>();
 private areaSuperUniqueRespawnAt = new Map<string, number>();
 /** True once the Arcane Sanctuary's tome has been read and its red portal stands. */
 private arcaneTomeOpen = false;
+  /** The Cairn Stones the hero has touched, by their place in the ring. */
+  private cairnStonesLit = new Set<number>();
+  /** The order the five marked stones must be touched in, drawn each visit. */
+  private cairnStoneOrderValue: number[] | null = null;
 /**
  * True once the Horadric Staff is spent in the true tomb's orifice. The staff
  * is in the wall, so nothing short of a new run seals the tomb again: the way
@@ -8313,6 +8463,11 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (ARCANE_TOME_AREAS.has(this.currentArea.name) && door.area === "Canyon of the Magi") {
       return this.arcaneTomeOpen;
     }
+    // The way to Tristram is the Cairn Stones' own portal: it is not on the
+    // floor until the five marked stones burn.
+    if (this.currentArea.name === "Stony Field" && door.area === "Tristram") {
+      return this.cairnStonesLit.size >= CAIRN_STONE_MARKED;
+    }
     return true;
   }
   private campaignDoorHitsWithoutTome(): CampaignDoorHit[] {
@@ -8667,6 +8822,170 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       this.enterCampaignDoor(door);
       return;
     }
+  }
+  /** The Tree of Inifuss under the cursor: its bark is cut from the trunk. */
+  private clickedInifussTree(event: PointerEvent): boolean {
+    if (this.currentArea?.name !== "Dark Wood") return false;
+    const canvas = this.arenaRef?.nativeElement;
+    const rect = canvas?.getBoundingClientRect?.();
+    if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return false;
+    const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
+    const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
+    const ground = this.projectArenaPoint(INIFUSS_TREE.x, INIFUSS_TREE.y);
+    const scale = this.worldZoom * this.projectionDpr;
+    const halfWidth = 110 * scale;
+    const height = 300 * scale;
+    return pointerX >= ground.x - halfWidth && pointerX <= ground.x + halfWidth
+      && pointerY >= ground.y - height && pointerY <= ground.y + 12 * scale;
+  }
+  /**
+   * The bark of the Tree of Inifuss: one Scroll of Inifuss, cut from the trunk
+   * once per character and difficulty. The ledger keeps it, so a later run at
+   * the same tier finds the tree already stripped.
+   */
+  private takeInifussScroll(): void {
+    if (this.currentArea?.name !== "Dark Wood") return;
+    if (this.questCompletedInDifficulty("inifuss")) {
+      this.floatingTexts.push({ x: this.playerX, y: this.playerY - 48, text: "THE BARK IS ALREADY TAKEN", color: "#c9c2a8", life: 2.4 });
+      return;
+    }
+    if (this.carriesNamedItem(INIFUSS_SCROLL_NAME) || this.carriesNamedItem(CAIRN_KEY_NAME)) return;
+    if (this.itemDrops.some((drop) => drop.item.name === INIFUSS_SCROLL_NAME)) return;
+    const entry = this.currentWorldEntry();
+    if (!entry) return;
+    const tree = this.campaignImagePointToWorldFor(entry, INIFUSS_TREE.x, INIFUSS_TREE.y);
+    if (!tree) return;
+    const point = this.worldToArenaPoint(tree.x, tree.y);
+    this.itemDrops.push({
+      x: point.x,
+      y: point.y + 20,
+      item: this.createInifussScroll(),
+      bob: 0,
+      life: 3600,
+      pickupDelay: 0.6,
+      notifiedFull: false,
+    });
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 48, text: "THE BARK OF THE TREE OF INIFUSS", color: "#e8d9a8", life: 3 });
+  }
+  /** Whether the hero carries a named quest item, in the pack, on him or in the stash. */
+  private carriesNamedItem(name: string): boolean {
+    return this.inventory.some((item) => !!item && item.name === name)
+      || Object.values(this.equipment).some((item) => !!item && item.name === name)
+      || this.stash.some((item) => !!item && item.name === name);
+  }
+  /** The bark the Tree of Inifuss gives up, its runes still unread. */
+  private createInifussScroll(): D2InventoryItem {
+    return {
+      id: createRunId(),
+      name: INIFUSS_SCROLL_NAME,
+      rarity: "normal",
+      slot: "charm",
+      width: 1,
+      height: 2,
+      art: "assets/d2survivors/items/d2/invscb.png",
+      desc: "A strip of bark from the Tree of Inifuss, cut with runes no one in the camp can read. Akara may.",
+      stats: {},
+    };
+  }
+  /** The same bark once Akara has read it: the order the five stones burn in. */
+  private createCairnKey(): D2InventoryItem {
+    return {
+      id: createRunId(),
+      name: CAIRN_KEY_NAME,
+      rarity: "normal",
+      slot: "charm",
+      width: 1,
+      height: 2,
+      art: "assets/d2survivors/items/d2/invscb.png",
+      desc: `The Scroll of Inifuss, read. Touch the Cairn Stones in this order: ${this.cairnOrderWords()}.`,
+      stats: {},
+    };
+  }
+  /** The drawn order, in the words of the glyphs cut into the stones. */
+  private cairnOrderWords(): string {
+    return this.cairnStoneOrder().map((index) => CAIRN_GLYPH_NAMES[index]).join(", then ");
+  }
+  /** Whether Akara has a scroll of bark to read: the healer's own errand. */
+  get canTranslateInifussScroll(): boolean {
+    return this.currentHealerConfig?.slug === "akara" && this.carriesNamedItem(INIFUSS_SCROLL_NAME);
+  }
+  /**
+   * Akara reads the runes: the Scroll of Inifuss becomes the Key to the Cairn
+   * Stones, which names the order the five stones must be touched in.
+   */
+  translateInifussScroll(): void {
+    const config = this.currentHealerConfig;
+    const slot = this.inventory.findIndex((item) => !!item && item.name === INIFUSS_SCROLL_NAME);
+    if (!config || slot < 0) return;
+    this.inventory[slot] = this.createCairnKey();
+    this.inventoryStatus = "Akara reads the bark: the Key to the Cairn Stones.";
+    const line = "The bark speaks of the Cairn Stones. Their order is written here: touch them as the runes say, and the way to Tristram opens.";
+    this.healerSpeech = `${config.name}: “${line}”`;
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
+    if (this.healerSpeechTimer !== null) window.clearTimeout(this.healerSpeechTimer);
+    this.healerSpeechTimer = window.setTimeout(() => {
+      this.healerSpeech = null;
+      this.healerSpeechTimer = null;
+    }, 7000);
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: "KEY TO THE CAIRN STONES", color: "#ffd27a", life: 3 });
+    this.persistRunProgress(true);
+  }
+  /** The Cairn Stone under the cursor, by its place in the ring. */
+  private clickedCairnStone(event: PointerEvent): number | null {
+    if (this.currentArea?.name !== "Stony Field") return null;
+    const canvas = this.arenaRef?.nativeElement;
+    const rect = canvas?.getBoundingClientRect?.();
+    if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return null;
+    const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
+    const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
+    const art = D2_CAIRN_STONES_ART;
+    const scale = this.worldZoom * this.projectionDpr * CAIRN_STONE_ART_WORLD_SCALE;
+    for (const [index, stone] of CAIRN_STONES.entries()) {
+      const ground = this.projectArenaPoint(stone.x, stone.y);
+      const left = ground.x - art.anchorX * scale;
+      const top = ground.y - art.anchorY * scale;
+      if (pointerX < left || pointerX > left + art.frameWidth * scale) continue;
+      if (pointerY < top || pointerY > top + art.frameHeight * scale) continue;
+      return index;
+    }
+    return null;
+  }
+  /**
+   * A Cairn Stone is touched, not walked into. The five marked stones light in
+   * the order the Scroll of Inifuss gives, and a stone touched out of turn is
+   * ignored; the stones already lit stay lit. The unmarked sixth stone does
+   * nothing. When the five burn, the red portal to Tristram opens.
+   */
+  private touchCairnStone(index: number): void {
+    if (this.currentArea?.name !== "Stony Field") return;
+    if (index >= CAIRN_STONE_MARKED || this.cairnStonesLit.has(index)) return;
+    if (this.cairnStoneOrder()[this.cairnStonesLit.size] !== index) return;
+    this.cairnStonesLit.add(index);
+    if (this.cairnStonesLit.size < CAIRN_STONE_MARKED) return;
+    // The Key has said its piece: the portal is open, and the game takes it back.
+    const keySlot = this.inventory.findIndex((item) => !!item && item.name === CAIRN_KEY_NAME);
+    if (keySlot >= 0) this.inventory[keySlot] = null;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: "THE CAIRN STONES BURN · THE PORTAL TO TRISTRAM OPENS", color: "#9ad4ff", life: 3.6,
+    });
+    this.persistRunProgress(true);
+  }
+  /** The order the five marked stones must be touched in, drawn afresh each visit. */
+  private cairnStoneOrder(): number[] {
+    if (!this.cairnStoneOrderValue) {
+      const order = Array.from({ length: CAIRN_STONE_MARKED }, (_, index) => index);
+      for (let index = order.length - 1; index > 0; index -= 1) {
+        const swap = Math.floor(Math.random() * (index + 1));
+        [order[index], order[swap]] = [order[swap], order[index]];
+      }
+      this.cairnStoneOrderValue = order;
+    }
+    return this.cairnStoneOrderValue;
   }
   /** Every red portal on the Arcane Sanctuary's pads, in the act's own world. */
   private arcanePadPortals(): { x: number; y: number; partner: { x: number; y: number } }[] {
@@ -9802,9 +10121,27 @@ private currentWorldEntry(): D2WorldEntry | undefined {
    */
   private placeCampaignSeams(draw = true): void {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
+    const forward = this.campaignWalkSeamForward();
+    if (forward) this.placeCampaignSeamTo(forward);
+    // The way back is a join of its own. A hero who came into this area by a
+    // waypoint or a door never walked its seam in, so the road he skipped has
+    // to be laid from this side or he can never walk back down it.
+    const back = this.campaignWalkSeamBack();
+    if (back) {
+      const here = this.currentWorldEntry();
+      const far = D2_WORLDS_BY_AREA[back.to];
+      const pair = here && far ? this.campaignSeamPairKey(here.slug, far.slug) : null;
+      const laid = pair
+        ? this.campaignSeamCorridors.get(here!.slug)?.some((run) => run.pair === pair)
+        : false;
+      if (!laid) this.placeCampaignSeamTo(back);
+    }
+    if (draw) this.draw();
+  }
+  /** Lays one walk leg's join: this map's rim and the far map's, edge to edge. */
+  private placeCampaignSeamTo(link: CampaignAreaLink): void {
     const current = this.currentWorldEntry();
-    const link = this.campaignWalkSeamForward();
-    const target = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
+    const target = D2_WORLDS_BY_AREA[link.to];
     if (!current || !target) return;
     const pair = this.campaignSeamPairKey(current.slug, target.slug);
     const anchor = CAMPAIGN_WALK_SEAM_ANCHORS[`${current.area}|${target.area}`];
@@ -9958,7 +10295,6 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     // map's timber and in through the next one's onto open ground.
     this.campaignCutSeamGate(current, exitImage);
     this.campaignCutSeamGate(target, entryImage);
-    if (draw) this.draw();
   }
   /**
    * The open run across one placed walk seam, on both maps' own pixels: from
@@ -17565,6 +17901,21 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             event.preventDefault();
             return;
           }
+          if (this.clickedInifussTree(event)) {
+            const point = this.worldToArenaPoint(INIFUSS_TREE.x, INIFUSS_TREE.y);
+            if (this.portalWithinReach(point.x, point.y)) this.takeInifussScroll();
+            else this.startClickGroundMove(point.x, point.y);
+            event.preventDefault();
+            return;
+          }
+          const stone = this.clickedCairnStone(event);
+          if (stone !== null) {
+            const point = this.worldToArenaPoint(CAIRN_STONES[stone].x, CAIRN_STONES[stone].y);
+            if (this.portalWithinReach(point.x, point.y)) this.touchCairnStone(stone);
+            else this.startClickGroundMove(point.x, point.y);
+            event.preventDefault();
+            return;
+          }
           const door = this.clickedCampaignDoor(event);
           if (door) {
             const stand = this.campaignDoorArenaPoint(door);
@@ -18998,6 +19349,9 @@ private applySharedGold(amount: number): void {
       }
       return;
     }
+    // The bark of the Tree of Inifuss is taken once per character and
+    // difficulty: the ledger keeps it, so a later run finds the tree bare.
+    if (drop.item.name === INIFUSS_SCROLL_NAME) this.recordQuestCompleted("inifuss");
     drop.life = 0;
     if (!this.coopIsHost && this.coopZone) this.coopService.lootTaken(this.coopZone, drop.item.id);
     this.persistRunProgress(true);
@@ -19146,6 +19500,8 @@ private portalArtBox(
     const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
     const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
     for (const door of this.campaignDoorHits()) {
+      // A portal that is not open yet is not on the floor, so it has no name.
+      if (door.portal && !this.campaignPortalShows(door)) continue;
       if (!door.quiet && !door.tombEntrance && !door.native) continue;
       const box = this.campaignDoorBox(door.x, door.y, door.native);
       if (pointerX < box.left || pointerX > box.left + box.width
@@ -25928,6 +26284,9 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(this.portalArtUrl(D2_BLUE_PORTAL_ART));
     urls.add(this.portalArtUrl(D2_ARCANE_PORTAL_ART));
     urls.add(`${D2_ARCANE_TOME_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    urls.add(`${D2_ARCANE_PLATFORM_ART.runes.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    urls.add(`${D2_ARCANE_PLATFORM_ART.glyph.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    urls.add(`${D2_CAIRN_STONES_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_SEVEN_TOMBS_RECEPTACLE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_TAL_RASHA_ENTRANCE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(TOWN_CAMPFIRE_ART.path);
@@ -31521,6 +31880,10 @@ private startActiveCharacter(): void {
     this.runKillCount = 0;
     this.denOfEvilKills = 0;
     this.denOfEvilRewardClaimed = false;
+    // A new game writes a new Scroll of Inifuss: the stones go dark and their
+    // order is drawn again.
+    this.cairnStonesLit.clear();
+    this.cairnStoneOrderValue = null;
     this.stopLeaderboardHeroLineup();
     this.stopMenuHeroPreview();
     this.runActive = false;
@@ -46592,6 +46955,12 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     if (this.socketHostAt(this.dragState, targetIndex)) return true;
     return this.internalCanDrop(sourceIndex, targetIndex, sourceItem);
   }
+/** The monsters this zone keeps; empty when the act's own pool is all it has. */
+private areaMonsterSpecies(): EnemySpecies[] {
+    const act = AREA_MONSTERS[this.currentAct];
+    const list = act && this.currentArea ? act[this.currentArea.name] : undefined;
+    return list ? [...list] : [];
+  }
 private areaMonsterPopulation(areaLevel = this.currentArea?.level ?? 1): number {
     return Math.min(
       AREA_GARRISON_MAX,
@@ -47678,10 +48047,11 @@ private areaHealthScale(): number {
     postedAt?: { x: number; y: number },
     settleInScenery = true,
   ): Enemy {
-    const actSpecies = this.currentActDetails.enemies;
+    const areaSpecies = this.areaMonsterSpecies();
+    const actSpecies = areaSpecies.length ? areaSpecies : this.currentActDetails.enemies;
     const speciesOptions = kind === "boss" ? [this.currentActDetails.boss] : actSpecies;
     let randomSpecies = speciesOptions[Math.floor(Math.random() * speciesOptions.length)] ?? actSpecies[0];
-    if (!forcedSpecies && kind !== "boss" && this.currentAct === 4) {
+    if (!forcedSpecies && kind !== "boss" && this.currentAct === 4 && !areaSpecies.length) {
       const roll = Math.random();
       randomSpecies = roll < 10 / 18 ? "vileChild"
         : roll < 11 / 18 ? "vileMother"
@@ -50185,7 +50555,10 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         // stone arch with the blue whirl for the Arcane Sanctuary - and it is
         // not on the floor at all while its way is shut.
         if (this.campaignPortalShows(door)) {
-          drawOrder.push({ depth: ground.y, order: 0.42, draw: () => this.drawPortalAtGround(ctx, ground, D2_ARCANE_PORTAL_ART) });
+          // The Cairn Stones' way to Tristram is the game's red portal; the
+          // Arcane Sanctuary's own is the stone arch with the blue whirl.
+          const art = door.area === "Tristram" ? D2_PORTAL_ART : D2_ARCANE_PORTAL_ART;
+          drawOrder.push({ depth: ground.y, order: 0.42, draw: () => this.drawPortalAtGround(ctx, ground, art) });
         }
         continue;
       }
@@ -50204,6 +50577,30 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           depth: ground.y,
           order: 0.42,
           draw: () => this.drawCampaignDoor(ctx, ground),
+        });
+      }
+    }
+    if (this.currentArea?.name === "Arcane Sanctuary") {
+      // The Summoner's platform wears the game's own dressing: the gold rune
+      // star on its floor and the glowing runes in the arches around it.
+      const glyph = this.arcanePlatformPoint(ARCANE_GLYPH_POINT.x, ARCANE_GLYPH_POINT.y);
+      if (glyph && this.isArenaPointOnScreen(glyph, DRAW_CULL_MARGIN)) {
+        drawOrder.push({ depth: glyph.y - 2, order: 0.3, draw: () => this.drawArcaneGlyph(ctx, glyph) });
+      }
+      for (const [index, rune] of ARCANE_RUNE_POINTS.entries()) {
+        const ground = this.arcanePlatformPoint(rune.x, rune.y);
+        if (!ground || !this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) continue;
+        drawOrder.push({ depth: ground.y, order: 0.42, draw: () => this.drawArcaneRune(ctx, ground, index) });
+      }
+    }
+    if (this.currentArea?.name === "Stony Field") {
+      for (const [index, stone] of CAIRN_STONES.entries()) {
+        const ground = this.projectArenaPoint(stone.x, stone.y);
+        if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) continue;
+        drawOrder.push({
+          depth: ground.y,
+          order: 0.42,
+          draw: () => this.drawCairnStone(ctx, ground, index, this.cairnStonesLit.has(index)),
         });
       }
     }
@@ -50404,6 +50801,37 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     ctx.restore();
   }
   /**
+   * One of the Cairn Stones: the standing stone of the field, its glyph dark
+   * until the hero touches it and burning cyan after.
+   */
+  private drawCairnStone(
+    ctx: CanvasRenderingContext2D,
+    ground: { x: number; y: number },
+    index: number,
+    lit: boolean,
+  ): void {
+    const art = D2_CAIRN_STONES_ART;
+    const scale = this.worldZoom * this.projectionDpr * CAIRN_STONE_ART_WORLD_SCALE;
+    const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    if (!image.complete || image.naturalWidth <= 0) return;
+    const width = art.frameWidth * scale;
+    const height = art.frameHeight * scale;
+    // The sheet is one row of stones per look: the unlit row, then the lit one.
+    const row = lit ? art.litRow : 0;
+    this.drawGroundShadow(ctx, ground.x, ground.y + 1.5 * this.worldZoom, width * 0.5, width * 0.16, 0.34);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(
+      image,
+      index * art.frameWidth, row * art.frameHeight,
+      art.frameWidth, art.frameHeight,
+      ground.x - art.anchorX * scale,
+      ground.y - art.anchorY * scale,
+      width, height,
+    );
+    ctx.restore();
+  }
+  /**
    * The Summoner's tome stand: the game's own pedestal with the open book on
    * it. Once it has been read its pages burn the colour of the way it opened.
    */
@@ -50442,6 +50870,55 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
       ctx.arc(bookX, bookY, width * 1.7, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+  }
+  /** A point on the current area's own map, in arena pixels. */
+  private arcanePlatformPoint(imageX: number, imageY: number): { x: number; y: number } | null {
+    const world = this.campaignImagePointToWorld(imageX, imageY);
+    return world ? this.worldToArenaPoint(world.x, world.y) : null;
+  }
+  /**
+   * The Summoner's platform floor: the game's own gold rune star, laid flat on
+   * the stone where the room's middle is.
+   */
+  private drawArcaneGlyph(ctx: CanvasRenderingContext2D, ground: { x: number; y: number }): void {
+    const art = D2_ARCANE_PLATFORM_ART.glyph;
+    const scale = this.worldZoom * this.projectionDpr;
+    const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    if (!image.complete || image.naturalWidth <= 0) return;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(
+      image,
+      ground.x - art.width * scale / 2,
+      ground.y - art.height * scale / 2,
+      art.width * scale,
+      art.height * scale,
+    );
+    ctx.restore();
+  }
+  /** One of the glowing runes that hang in the platform's arches. */
+  private drawArcaneRune(
+    ctx: CanvasRenderingContext2D,
+    ground: { x: number; y: number },
+    index: number,
+  ): void {
+    const art = D2_ARCANE_PLATFORM_ART.runes;
+    const scale = this.worldZoom * this.projectionDpr;
+    const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
+    if (!image.complete || image.naturalWidth <= 0) return;
+    const frame = Math.floor(performance.now() / 1000 / art.frameSeconds) % art.rows;
+    const column = index % art.columns;
+    const size = art.cell * scale;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(
+      image,
+      column * art.cell, frame * art.cell,
+      art.cell, art.cell,
+      ground.x - size / 2, ground.y - size / 2,
+      size, size,
+    );
     ctx.restore();
   }
   /**

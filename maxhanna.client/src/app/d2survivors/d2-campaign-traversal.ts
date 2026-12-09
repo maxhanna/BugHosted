@@ -54,6 +54,7 @@ export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
   "Cold Plains|Blood Moor": "The trail east",
   "Cold Plains|Stony Field": "The road past the stones",
   "Stony Field|Cold Plains": "The road past the stones",
+  "Stony Field|Tristram": "The red portal to Tristram",
   "Stony Field|Underground Passage Level 1": "The cave entrance to the Underground Passage",
   "Underground Passage Level 1|Stony Field": "The cave exit to the Stony Field",
   "Underground Passage Level 1|Underground Passage Level 2": "The stairs down into the passage",

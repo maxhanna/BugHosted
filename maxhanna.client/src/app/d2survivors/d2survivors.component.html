@@ -524,6 +524,8 @@
         <div class="d2s-healer-dialog-actions">
           <button type="button" (click)="openHealerShop()">Buy / Sell</button>
           <button type="button" (click)="hearHealerGossip()">Gossip</button>
+          <button type="button" *ngIf="canTranslateInifussScroll"
+            (click)="translateInifussScroll()">Translate the Scroll</button>
         </div>
       </div>
       <div class="d2s-healer-dialog" *ngIf="cainDialogOpen && !inventoryOpen && !escapeMenuOpen"

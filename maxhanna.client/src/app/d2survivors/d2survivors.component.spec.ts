@@ -10833,6 +10833,142 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.drawCampaignDoor).not.toHaveBeenCalled();
   });
 
+  it("lights the Cairn Stones in the Scroll's order and opens the portal when all five burn", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Stony Field");
+    expect(component.currentArea.name).toBe("Stony Field");
+    component.runActive = true;
+    spyOn(Math, "random").and.returnValue(0.5);
+    spyOn(coop, "persistRunProgress");
+
+    // The order is a draw of all five stones, and the portal is shut until they
+    // all burn.
+    const order = coop.cairnStoneOrder();
+    expect(order.length).toBe(5);
+    expect(new Set(order).size).toBe(5);
+    expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeFalse();
+
+    // A stone touched out of turn is ignored, and the unmarked sixth stone does
+    // nothing at all.
+    coop.touchCairnStone(order[1]);
+    coop.touchCairnStone(5);
+    expect(coop.cairnStonesLit.size).toBe(0);
+
+    // The five in turn light, and the last one opens the way to Tristram.
+    for (const index of order) coop.touchCairnStone(index);
+    expect([...coop.cairnStonesLit].sort()).toEqual([0, 1, 2, 3, 4]);
+    expect(coop.campaignPortalShows({ area: "Tristram" } as any)).toBeTrue();
+
+    // The ring keeps its order and its lit stones for the rest of the game.
+    component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
+    expect(coop.cairnStoneOrder()).toEqual(order);
+    expect(coop.cairnStonesLit.size).toBe(5);
+  });
+
+  it("lays the road back when the hero skipped it, so he can walk out the way he came", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Black Marsh");
+    component.runActive = true;
+    coop.actTransitionReady = false;
+    coop.campaignVictory = false;
+    spyOn(coop, "campaignWalkSeamForward").and.returnValue(
+      { to: "Tamoe Highland", method: "walk", detail: "", main: true } as any,
+    );
+    spyOn(coop, "campaignWalkSeamBack").and.returnValue(
+      { to: "Dark Wood", method: "walk", detail: "", main: false } as any,
+    );
+    spyOn(coop, "currentWorldEntry").and.returnValue(
+      { slug: "a1-black-marsh", area: "Black Marsh" } as any,
+    );
+    spyOn(coop, "placeCampaignSeamTo");
+    const placed = (): string[] => coop.placeCampaignSeamTo.calls.allArgs().map((args: any[]) => args[0].to);
+
+    // The marsh came in by a waypoint, so only its own road on is laid: the
+    // road back to the wood is laid too, or the hero can never walk it.
+    coop.campaignSeamCorridors.set("a1-black-marsh", [
+      { pair: "a1-black-marsh>a1-tamoe-highland", corridor: {} },
+    ]);
+    coop.placeCampaignSeams(false);
+    expect(placed()).toEqual(["Tamoe Highland", "Dark Wood"]);
+
+    // A join the hero already walked in by is left as it stands.
+    coop.placeCampaignSeamTo.calls.reset();
+    coop.campaignSeamCorridors.set("a1-black-marsh", [
+      { pair: "a1-black-marsh>a1-tamoe-highland", corridor: {} },
+      { pair: "a1-black-marsh>a1-dark-wood", corridor: {} },
+    ]);
+    coop.placeCampaignSeams(false);
+    expect(placed()).toEqual(["Tamoe Highland"]);
+  });
+
+  it("spawns each zone's own monsters, not the act's whole pool", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Black Marsh");
+    const marsh = ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"];
+    expect(coop.areaMonsterSpecies()).toEqual(marsh);
+    const seen = new Set<string>();
+    for (let index = 0; index < 80; index += 1) seen.add(coop.makeEnemy("normal", false).species);
+    for (const species of seen) expect(marsh).toContain(species);
+
+    component.currentAreaIndex = areaIndexFor(component, "Burial Grounds");
+    expect(coop.areaMonsterSpecies()).toContain("skeletalMageCold");
+    expect(coop.areaMonsterSpecies()).not.toContain("goatman");
+  });
+
+  it("cuts one Scroll of Inifuss from the Tree of Inifuss, once per difficulty", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Dark Wood");
+    expect(component.currentArea.name).toBe("Dark Wood");
+    component.runActive = true;
+    component.itemDrops = [];
+    component.inventory = [];
+    component.stash = [];
+    spyOn(coop, "questCompletedInDifficulty").and.returnValue(false);
+    spyOn(coop, "campaignImagePointToWorldFor").and.returnValue({ x: 6372, y: 3900 });
+    spyOn(coop, "worldToArenaPoint").and.returnValue({ x: 500, y: 500 });
+
+    coop.takeInifussScroll();
+    expect(component.itemDrops.length).toBe(1);
+    expect(component.itemDrops[0].item.name).toBe("Scroll of Inifuss");
+
+    // A second click on the same tree drops no second scroll.
+    coop.takeInifussScroll();
+    expect(component.itemDrops.length).toBe(1);
+
+    // Once the bark is taken, the tree is bare for this character at this tier.
+    coop.questCompletedInDifficulty.and.returnValue(true);
+    component.itemDrops = [];
+    coop.takeInifussScroll();
+    expect(component.itemDrops.length).toBe(0);
+  });
+
+  it("takes the Scroll of Inifuss to Akara, and spends the Key when the ring burns", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
+    expect(component.currentArea.safe).toBeTrue();
+    component.inventory = [coop.createInifussScroll()];
+    spyOn(coop, "persistRunProgress");
+    spyOn((component as any).textToSpeech, "speakMessage");
+
+    // Akara reads the bark, and the Scroll becomes the Key that names the order.
+    expect(component.canTranslateInifussScroll).toBeTrue();
+    component.translateInifussScroll();
+    expect(component.inventory[0]?.name).toBe("Key to the Cairn Stones");
+    expect(component.inventory[0]?.desc).toContain("Touch the Cairn Stones in this order");
+    expect(component.canTranslateInifussScroll).toBeFalse();
+
+    // The Key is spent when the last stone burns.
+    component.currentAreaIndex = areaIndexFor(component, "Stony Field");
+    component.runActive = true;
+    for (const index of coop.cairnStoneOrder()) coop.touchCairnStone(index);
+    expect(component.inventory[0]).toBeNull();
+  });
+
   it("leaves a hero's overflow in the shared chest, not only in the shop", () => {
     const coop = component as any;
     component.characters = [];

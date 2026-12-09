@@ -382,6 +382,11 @@ class WorldSpec:
     #: The builder clears its wall strips and collision around this route and
     #: the area's centre, so a waypoint and both ramps share walkable ground.
     walk_route: tuple[tuple[float, float], tuple[float, float]] | None = None
+    #: A second route through the same map, as normalized entry and exit points.
+    #: Both routes meet at the area's centre, so an area whose ground is cut into
+    #: pockets - the deep wood's tree walls - is still one walk from every ramp to
+    #: every other, and to the set piece that stands off its road.
+    walk_route_extra: tuple[tuple[float, float], tuple[float, float]] | None = None
     #: Props Diablo II draws from tiles instead of DCC sprites.  A preset lists its
     #: stone landmarks (the Cairn Stones) only as objects, and the game paints
     #: those out of the act's ``objects.dt1``; each entry is that tileset plus the
@@ -581,7 +586,17 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                                 10, 10, 0xA1DA4B42, {"funktree": (5, 5)}), 10, 10, step=8,
               # The tree stands alone in the wood's one clearing, the way the game
               # puts it at the end of a path with no thicket across its roots.
-              clearing=(44, 44, 6)),
+              clearing=(44, 44, 6),
+              # The wood's tree walls cut its ground into closed pockets, so the
+              # road has to be cut by hand: one lane from rim to rim, past the
+              # area's heart, so the way back to the field and the way on to the
+              # marsh are both ground the hero can walk to.
+              walk_route=((3220 / 12960, 1876 / 6736),
+                          (9660 / 12960, 5116 / 6736)),
+              # The clearing the tree stands in is its own pocket: a short lane
+              # joins it to the middle of the wood, so its root is reachable.
+              walk_route_extra=((6372 / 12960, 3830 / 6736),
+                                (6372 / 12960, 3830 / 6736))),
     # Tamoe Highland is the rocky climb to the monastery. Its native cliff-cave
     # mouth marks the Pit entrance; tower set pieces belong in Black Marsh.
     WorldSpec("Tamoe Highland", "a1-tamoe-highland", 1,
@@ -2745,6 +2760,10 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
                                  spec.stream and not spec.keep_water_walls,
                                  spec.wall_lift)
     walk_route = clear_authored_walk_route(layout, spec.walk_route)
+    walk_route_extra = clear_authored_walk_route(layout, spec.walk_route_extra)
+    if walk_route_extra is not None:
+        walk_route = (walk_route_extra if walk_route is None
+                      else ImageChops.lighter(walk_route, walk_route_extra))
     if spec.wall_footprint:
         art = wall_footprint_collision(scene, catalogue, palette)
         collision = ImageChops.lighter(art, floor_void_mask(scene))
@@ -2813,7 +2832,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     layout["spawn"] = (
         {"x": layout["walkable"]["x"],
          "y": layout["walkable"]["y"] - WALK_ROUTE_WAYPOINT_OFFSET}
-        if spec.walk_route else spawn_point(scene, spawn_anchor(scene, collision))
+        if spec.walk_route or spec.walk_route_extra
+        else spawn_point(scene, spawn_anchor(scene, collision))
     )
     layout["seals"] = seals
     walls.save(ASSET_ROOT / f"{spec.slug}-walls.png", optimize=True)
