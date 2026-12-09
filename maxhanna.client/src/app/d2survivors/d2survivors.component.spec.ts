@@ -15006,6 +15006,84 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(shiftedOnGround).toEqual(plainOnGround);
   });
 
+  it("walks on a plain right click and swings a melee skill in place on a shift right click", () => {
+    // Shift only changes a bare-ground right click when the right hand holds a
+    // melee skill: a plain press sends the hero walking to the cursor, and a
+    // shifted press plants him and swings at the cursor instead.
+    const pressOnce = (shiftKey: boolean) => {
+      component.activeTab = "run";
+      component.runActive = true;
+      component.selectedClass = "barbarian";
+      component.basicAttackName = "Attack";
+      component.ownedSkills = ["Attack", "Bash"];
+      component.skillLevels = { Attack: 1, Bash: 1 };
+      component.secondaryAttackSpell = "Bash";
+      component.playerMana = 200;
+      component.playerMaxMana = 200;
+      component.playerX = 250;
+      component.playerY = 250;
+      component.enemies = [];
+      const c = component as any;
+      c.skillCastCooldowns = {};
+      c.clickGroundTarget = null;
+      c.clickMoveTarget = null;
+      c.heldAttackTarget = null;
+      c.heldMouseButton = null;
+      c.groundCastHandled = false;
+      c.attackCooldown = 0;
+      c.playerAttackLockRemaining = 0;
+      c.playerChargeRemaining = 0;
+      c.attackAnimationStyle = undefined;
+      c.attackAnimationTime = 0;
+      c.isPlayerMoving = false;
+      const canvas = document.createElement("canvas");
+      canvas.width = 500;
+      canvas.height = 500;
+      canvas.className = "d2s-arena";
+      canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 500 } as any);
+      c.arenaRef = { nativeElement: canvas };
+      c.projectArenaPoint(0, 0);
+      c.updateHoveredEnemy = () => { c.hoveredEnemy = null; };
+      c.updateHoveredGroundPickup = () => { c.hoveredGroundPickup = null; };
+      const world = c.arenaWorldPointAt(340, 280);
+      expect(world).toBeTruthy();
+
+      component.onArenaPointerDown({
+        pointerType: "mouse", button: 2, clientX: 340, clientY: 280,
+        target: canvas, pointerId: 1, shiftKey,
+        preventDefault: () => undefined,
+      } as any);
+
+      const aimDistance = Math.hypot(world!.x - 250, world!.y - 250) || 1;
+      return {
+        walking: !!c.clickGroundTarget,
+        walkTo: c.clickGroundTarget ? { x: c.clickGroundTarget.x, y: c.clickGroundTarget.y } : null,
+        animation: c.attackAnimationStyle,
+        x: component.playerX,
+        y: component.playerY,
+        facingX: c.playerFacingX,
+        facingY: c.playerFacingY,
+        aimX: (world!.x - 250) / aimDistance,
+        aimY: (world!.y - 250) / aimDistance,
+        worldX: world!.x,
+        worldY: world!.y,
+      };
+    };
+
+    const plain = pressOnce(false);
+    expect(plain.walking).withContext("a plain press walks").toBeTrue();
+    expect(plain.walkTo).withContext("the walk ends on the cursor").toEqual({ x: plain.worldX, y: plain.worldY });
+    expect(plain.animation).withContext("walking does not swing").toBeUndefined();
+    expect([plain.x, plain.y]).withContext("the hero does not move on the press").toEqual([250, 250]);
+
+    const shifted = pressOnce(true);
+    expect(shifted.walking).withContext("a shift press does not walk").toBeFalse();
+    expect(shifted.animation).withContext("the shift press swings").toBeTruthy();
+    expect(shifted.facingX).withContext("the swing faces the cursor").toBeCloseTo(shifted.aimX, 3);
+    expect(shifted.facingY).toBeCloseTo(shifted.aimY, 3);
+    expect([shifted.x, shifted.y]).withContext("the hero swings where he stands").toEqual([250, 250]);
+  });
+
   it("casts the left-hand spell at bare ground on a shift click", () => {
     component.activeTab = "run";
     component.runActive = true;
