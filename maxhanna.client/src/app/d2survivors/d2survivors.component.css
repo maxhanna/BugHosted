@@ -4948,6 +4948,21 @@
   pointer-events: none;
 }
 
+/* The camp's own pit under the fire: the stone ring and the red coals the
+   Rogue Encampment map paints, cut from that map and faded at the rim so it
+   sits on the clearing's dark ground. */
+.d2s-stage-fire-pit {
+  position: absolute;
+  left: 50%;
+  bottom: -67%;
+  width: 340%;
+  height: auto;
+  transform: translateX(-50%);
+  filter: brightness(0.8) saturate(0.85);
+  pointer-events: none;
+  user-select: none;
+}
+
 .d2s-stage-fire-sprite {
   position: absolute;
   inset: 0;

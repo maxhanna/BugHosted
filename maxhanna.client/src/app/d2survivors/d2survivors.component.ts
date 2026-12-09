@@ -296,6 +296,7 @@ const AREA_GARRISON_BASE = 68;
 const AREA_GARRISON_PER_ACT = 12;
 const AREA_GARRISON_MAX = 128;
 const AREA_GARRISON_RESPAWN_SECONDS = 120;
+const CAMPAIGN_GUARD_POST_RESPAWN_SECONDS = 30;
 /**
  * A guardian who comes back waits this long after his death before he may
  * spawn again: the body is given its minute before the next one walks in.
@@ -2397,28 +2398,31 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Outer Cloister", x: 4640, y: 2576, name: "Outer Cloister", walkIn: false },
   ],
   // The Jail's first floor keeps two ways: in from the Barracks and down to
-  // Jail Level 2. Both are the map's own stairways, at the pixels its artwork
-  // paints them - the up-stair at (2960, 1296), the other end of the Barracks'
-  // stair down, and the down-stair at (3920, 3696) - so both are drawn, marked
-  // and walked into as the map draws them. The book's ways in from the
-  // Monastery Gate and the Outer Cloister are not on this floor at all; see
-  // CAMPAIGN_NO_DOOR_LEGS.
+  // Jail Level 2. Both are the map's own stairways - the up-stair at (2960,
+  // 1296), the other end of the Barracks' stair down, and the down-stair the
+  // map paints at (4245, 3519). The down-stair's warp cell at (3920, 3696) is
+  // behind the wall the map draws over it, so the door stands at the foot of
+  // the flight, (4240, 3588), on open floor the hero walks to and clicks: the
+  // stair is the door, and nothing is drawn over it. The book's ways in from
+  // the Monastery Gate and the Outer Cloister are not on this floor at all;
+  // see CAMPAIGN_NO_DOOR_LEGS.
   "Jail Level 1": [
     { to: "Barracks", x: 2960, y: 1296, native: true },
-    { to: "Jail Level 2", x: 3920, y: 3696, native: true },
+    { to: "Jail Level 2", x: 4240, y: 3588, native: true },
   ],
-  // The Inner Cloister's stair down into the Catacombs. The map paints no
-  // stairway of its own - the way back to the Jail and the Cathedral doors are
-  // both born on the rim, within a stride of each other at the map's north-west
-  // corner - so the stair is posted on clear floor the hero walks to (world
-  // X 898, Y -148) at the cloister's east end, a body's width from any wall.
-  // The stair back down into the Jail stands in the same walk, a stride west of
-  // it, so the level's two ways down are two stairs on its floor and neither is
-  // a rim door born on the corner. That one is the game's own stairway: the
-  // grated flight down into the Jail the Barracks' stair also shows.
+  // The Inner Cloister's stair down into the Catacombs is the map's own
+  // stairway, the grated flight it paints at (1590, 460) in the north walk. The
+  // door stands at the foot of that flight, (1590, 535), so the stair is the
+  // door and nothing is drawn over it. The stair back down into the Jail stands
+  // a walk east of it, on clear floor the hero walks to: the map paints no
+  // stairway there, so that one is the game's own grated flight, drawn. The
+  // Cathedral's own arch, the rose window the map paints at (2480, 480), stands
+  // on the east walk; its door is the threshold at (2500, 640), so the arch is
+  // the door and it keeps clear of the Jail's stair at (2700, 1150).
   "Inner Cloister": [
-    { to: "Catacombs Level 1", x: 2834, y: 1028 },
+    { to: "Catacombs Level 1", x: 1590, y: 535, native: true },
     { to: "Jail Level 3", x: 2700, y: 1150, quiet: true, stair: true },
+    { to: "Cathedral", x: 2500, y: 640, native: true },
   ],
   // The Jail's second floor keeps two ways: in from Jail Level 1 and down into
   // the Inner Cloister. Both are the map's own stairways, at the pixels its
@@ -2641,15 +2645,16 @@ const SANCTUARY_STOCK_COLUMNS = 8;
 const STASH_CHEST_ART = "chestClosed" as const;
 const STASH_CHEST_SCALE = 0.57;
 /**
- * The campfire the create screen burns with: D2R's own ground fire, the game's
- * 37 missile frames of missiles/d2-groundfirebig laid end to end in one strip.
+ * The campfire the create screen burns with: D2R's own ground fire, the burning
+ * frames of missiles/d2-groundfirebig laid end to end in one strip. The strip
+ * starts on a full fire, so the loop never catches and grows again.
  */
 const TOWN_CAMPFIRE_ART = {
-  path: "assets/d2survivors/ui/campfire-flame.webp",
+  path: "assets/d2survivors/ui/campfire-flame-loop.webp",
   frameWidth: 63,
   frameHeight: 160,
-  frames: 37,
-  seconds: 1.48,
+  frames: 24,
+  seconds: 0.96,
 } as const;
 /**
  * A quarter of the fire's first size: D2R's ground fire is authored for a big
@@ -4870,7 +4875,7 @@ interface RosterStageModel {
   offhandHeld: boolean;
 }
 /** How much brighter the chosen hero's own paint is than the rest of the line. */
-const ROSTER_STAGE_CHOSEN_BRIGHTNESS = 1.35;
+const ROSTER_STAGE_CHOSEN_BRIGHTNESS = 1.8;
 const ARCHIVE_STOCK_GEAR: Record<string, { weapon?: D2InventoryItem; offhand?: D2InventoryItem; shield?: D2InventoryItem }> = {
   amazon: {
     weapon: { id: "archive-amazon-spear", name: "Spear", baseName: "Spear", rarity: "normal", slot: "weapon", desc: "A simple spear with a broad leaf blade." },
@@ -6995,6 +7000,8 @@ private settleWaypointApproach(): void {
     const posts = this.campaignGuardPostsFor(entry);
     const offset = this.campaignWorldOffset(entry.slug) ?? { x: 0, y: 0 };
     for (let index = 0; index < posts.length; index += 1) {
+      const spawnKey = `${entry.slug}:${index}:0`;
+      if ((this.campaignSpawnCooldowns.get(spawnKey) ?? 0) > 0) continue;
       const post = posts[index];
       const world = this.campaignImagePointToWorldFor(entry, post.x, post.y);
       if (!world || this.nearCampaignSeamEntry(entry, world.x, world.y)) continue;
@@ -7018,10 +7025,23 @@ private settleWaypointApproach(): void {
         x: arena.x,
         y: arena.y,
         areaSlug: entry.slug,
-        spawnKey: `${entry.slug}:${index}:0`,
+        spawnKey,
       };
     }
     return null;
+  }
+  private recordCampaignSpawnDeath(enemy: Enemy): void {
+    if (enemy.campaignSpawnKey) {
+      this.campaignSpawnCooldowns.set(enemy.campaignSpawnKey, CAMPAIGN_GUARD_POST_RESPAWN_SECONDS);
+    }
+  }
+  private tickCampaignSpawnCooldowns(elapsedSeconds: number): void {
+    if (!(elapsedSeconds > 0)) return;
+    for (const [spawnKey, remaining] of this.campaignSpawnCooldowns) {
+      const next = remaining - elapsedSeconds;
+      if (next <= 0) this.campaignSpawnCooldowns.delete(spawnKey);
+      else this.campaignSpawnCooldowns.set(spawnKey, next);
+    }
   }
   private campaignAreaGarrisonPopulation(entry: D2WorldEntry, basePopulation: number): number {
     const posts = this.campaignGuardPostsFor(entry);
@@ -15998,6 +16018,7 @@ private holyFreezeAuraStep = -1;
   private arenaResizeObserver?: ResizeObserver;
   spawnAcc = 0;
   private areaGarrisonRefillInterval: number | null = null;
+  private campaignSpawnCooldowns = new Map<string, number>();
   /** Where the next posted guard stands; reset with the area's garrison. */
   private areaGuardStep = 0;
   nextChestInterval = 8;
@@ -30192,20 +30213,10 @@ private fireSentryShot(trap: AttackProjectile, target: Enemy): void {
       }
       return;
     }
+    // Lightning Sentry and Death Sentry fire the sorceress's Lightning itself:
+    // same bolt, same length down the line, same speed to the far end.
     const angle = Math.atan2(target.y - trap.y, target.x - trap.x);
-    this.attackProjectiles.push({
-      x: trap.x, y: trap.y, startX: trap.x, startY: trap.y,
-      targetX: trap.x + Math.cos(angle) * SENTRY_RANGE,
-      targetY: trap.y + Math.sin(angle) * SENTRY_RANGE,
-      pathHit: true,
-      speed: 520, damage: trap.trapDamage ?? 25,
-      life: SENTRY_RANGE / 520 + 0.4, age: 0,
-      radius: 6, color: LIGHTNING_RAIL_COLOR, kind: "lightning",
-      // Lightning Sentry and Death Sentry fire the sorceress's Lightning, so the
-      // shot draws the same arc instead of a missile sprite.
-      lightningArc: true,
-      missileId: "d2-lightningbolt", damageType: "lightning",
-    });
+    this.castLightningRailFrom(trap.x, trap.y, Math.cos(angle), Math.sin(angle), trap.trapDamage ?? 25);
   }
   private nearestEnemyInTrapRange(trap: AttackProjectile, range: number): Enemy | undefined {
     let target: Enemy | undefined;
@@ -30794,18 +30805,6 @@ private releaseBonePrison(cage: AttackProjectile): void {
       // Chain Lightning has no travelling sprite: every hop shows up at once as a
       // full-length link (see spawnChainLightningLink), from the caster to the
       // first monster and from monster to monster after that.
-      return;
-    }
-    if (projectile.lightningArc) {
-      // The sentries cast the sorceress's Lightning: the same arc castLightningRail
-      // draws, with its tail on the trap and its head riding the shot so the strike
-      // and the damage land together.
-      const dpr = this.arenaRef?.nativeElement.clientWidth
-        ? this.arenaRef.nativeElement.width / this.arenaRef.nativeElement.clientWidth
-        : 1;
-      const fade = Math.min(1, renderAge * 24, Math.max(0, (renderLife - renderAge) * 12));
-      const seed = Math.floor(renderAge * 30) ^ Math.floor(projectile.startX * 31 + projectile.startY * 17);
-      this.drawLightningArc(ctx, start, point, { scale: dpr, alpha: fade * 0.95, seed, spurs: 2 });
       return;
     }
     const missileId = projectile.missileId ?? ATTACK_KIND_MISSILE_OVERLAYS[projectile.kind];
@@ -31667,6 +31666,7 @@ private startActiveCharacter(): void {
     this.updateManaRegeneration(dt / 1000);
     if (!Number.isFinite(this.actTime)) this.actTime = 0;
     this.actTime = Math.max(0, this.actTime + dt / 1000);
+    this.tickCampaignSpawnCooldowns(dt / 1000);
     this.updateWaypointTravel(dt / 1000);
     this.updateCampaignArea();
     this.updateTownPortalTrip();
@@ -36972,6 +36972,7 @@ private updateBaalEffigyLinks(): void {
       if (enemy.baalClone) continue;
       if (enemy.nihlathakMinion) continue;
       this.paidDeaths.add(enemy);
+      this.recordCampaignSpawnDeath(enemy);
       this.recordCorpse(enemy);
       this.playMonsterDeathSound(enemy.species);
       this.recordSuperUniqueDeath(enemy);
@@ -39837,11 +39838,26 @@ private castLightningRail(damage: number, target?: { x: number; y: number }): vo
     }
     this.playerFacingX = facingX;
     this.playerFacingY = facingY;
+    this.castLightningRailFrom(this.playerX, this.playerY, facingX, facingY, damage);
+  }
+  /**
+   * The sorceress's Lightning bolt, cast from any point: the bolt runs the whole
+   * way down the line it faces, at the same length and the same 0.32-second life
+   * wherever it is cast from. The Lightning and Death Sentries share this, so
+   * their shot is the sorceress's own spell, not a lookalike.
+   */
+  private castLightningRailFrom(
+    originX: number,
+    originY: number,
+    facingX: number,
+    facingY: number,
+    damage: number,
+  ): void {
     const range = Math.hypot(this.arenaW, this.arenaH) * 2;
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0 || enemy.summonType) continue;
-      const relativeX = enemy.x - this.playerX;
-      const relativeY = enemy.y - this.playerY;
+      const relativeX = enemy.x - originX;
+      const relativeY = enemy.y - originY;
       const along = relativeX * facingX + relativeY * facingY;
       if (along < -enemy.r || along > range + enemy.r) continue;
       const lateral = Math.abs(relativeX * -facingY + relativeY * facingX);
@@ -39853,10 +39869,10 @@ private castLightningRail(damage: number, target?: { x: number; y: number }): vo
       kind: "projectile",
       lightningRail: true,
       stationary: true,
-      x: this.playerX,
-      y: this.playerY,
-      targetX: this.playerX + facingX * range,
-      targetY: this.playerY + facingY * range,
+      x: originX,
+      y: originY,
+      targetX: originX + facingX * range,
+      targetY: originY + facingY * range,
       facingX,
       facingY,
       time: 0,
@@ -56426,7 +56442,6 @@ volleyId?: number;
   impactStunSeconds?: number;
   mindBlastConvertPercent?: number;
 chargedSentryTrap?: boolean;
-  lightningArc?: boolean;
   lightningSentryTrap?: boolean;
   deathSentryTrap?: boolean;
   trapRange?: number;

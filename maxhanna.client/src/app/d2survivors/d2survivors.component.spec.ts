@@ -7454,7 +7454,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(sameImage.y).toBeCloseTo(guardImage.y, 3);
   });
 
-  it("posts only one monster at each well-spaced fixed guard stand", () => {
+  it("waits 30 seconds before reusing a fixed guard stand after its monster dies", () => {
     const coop = component as any;
     const entry = D2_WORLDS_BY_AREA["Blood Moor"];
     const posts = [{ x: 1000, y: 1000 }, { x: 1600, y: 1000 }];
@@ -7485,6 +7485,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(next.x).toBe(posts[1].x);
     expect(next.y).toBe(posts[1].y);
     expect(next.spawnKey).toBe(`${entry.slug}:1:0`);
+
+    component.enemies = [];
+    posts.splice(1);
+    coop.recordCampaignSpawnDeath({ campaignSpawnKey: first.spawnKey });
+    expect(coop.campaignFixedGuardSpawn(entry)).toBeNull();
+    coop.tickCampaignSpawnCooldowns(29);
+    expect(coop.campaignFixedGuardSpawn(entry)).toBeNull();
+    coop.tickCampaignSpawnCooldowns(1);
+    expect(coop.campaignFixedGuardSpawn(entry).spawnKey).toBe(first.spawnKey);
   });
 
   it("retries Den of Evil guard posts after its map geometry loads", () => {
@@ -13370,10 +13379,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       { x: number; y: number; area: string; label: string; stair?: boolean; quiet?: boolean }[];
     const stair = doors.find((door) => door.area === "Catacombs Level 1");
     expect(stair).withContext("no stair down to the Catacombs").toBeDefined();
-    // The posted stair, at world (898, -148), chunk 0,-1: clear floor at the
-    // cloister's east end, off the rim's own doors.
-    expect(Math.round(stair!.x)).toBe(898);
-    expect(Math.round(stair!.y)).toBe(-148);
+    // The map's own stair, at world (62, -51): the foot of the flight it
+    // paints in the cloister's north walk.
+    expect(Math.round(stair!.x)).toBe(62);
+    expect(Math.round(stair!.y)).toBe(-51);
     expect(stair!.label).toContain("Stairs down to the Catacombs");
     // The ways back to the Jail and on to the Cathedral still stand, and the
     // Jail's is the game's own grated stairway, not a marker: the art is the
@@ -31566,7 +31575,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .toContain("Spins for 20s, cutting anything within two yards");
   });
 
-  it("fires the sentries' bolts as the sorceress's lightning arc", () => {
+  it("fires the sentries' bolts as the sorceress's own lightning rail", () => {
     component.selectedClass = "assassin";
     component.runActive = true;
     component.playerX = 250;
@@ -31588,15 +31597,22 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       const trap = component.attackProjectiles
         .find((projectile: any) => projectile.lightningSentryTrap || projectile.deathSentryTrap) as any;
       expect(trap).withContext(`${skill} plants a sentry`).toBeTruthy();
+      (component as any).skillVisualEffects = [];
       (component as any).updateTrap(trap, 0.5);
 
-      // The bolt is the sorceress's Lightning: an arc from trap to target, not a sprite.
-      const bolt = component.attackProjectiles.find((projectile: any) => projectile.lightningArc) as any;
-      expect(bolt).withContext(`${skill} fires an arc`).toBeTruthy();
-      expect(bolt.kind).withContext(skill).toBe("lightning");
-      expect(bolt.damageType).withContext(skill).toBe("lightning");
-      expect(bolt.damage).withContext(skill).toBeGreaterThan(0);
-      expect(bolt.targetX - bolt.startX).withContext(`${skill} aims at the monster`).toBeGreaterThan(0);
+      // The bolt is the sorceress's Lightning itself: her rail, her length, her
+      // speed to the far end, not a sprite of its own.
+      const bolt = (component as any).skillVisualEffects.find((effect: any) => effect.lightningRail) as any;
+      expect(bolt).withContext(`${skill} fires the sorceress's rail`).toBeTruthy();
+      expect(bolt.x).withContext(skill).toBe(trap.x);
+      expect(bolt.y).withContext(skill).toBe(trap.y);
+      expect(bolt.duration).withContext(skill).toBe(0.32);
+      const reach = Math.hypot((component as any).arenaW, (component as any).arenaH) * 2;
+      expect(Math.hypot(bolt.targetX - bolt.x, bolt.targetY - bolt.y)).toBeCloseTo(reach, 5);
+      expect(bolt.targetX - bolt.x).withContext(`${skill} aims at the monster`).toBeGreaterThan(0);
+
+      (component as any).flushPendingDamage();
+      expect(component.enemies[0].hp).withContext(`${skill} strikes the monster in line`).toBeLessThan(100_000);
     }
   });
 
