@@ -144,20 +144,50 @@ COF_NAMES: dict[str, dict[str, str]] = {
 VARIANT_PREFERENCE = ("tr", "hd", "ra", "rh", "la", "lg", "s1", "s2", "s3")
 
 
+#: Weapon tokens that end a monster clip's file name, after its two-letter
+#: animation code: `rdtrlitdthth.dcc` is RD, `tr` body, `lit` palette, `dt` death
+#: and `hth` hands.
+WEAPON_TOKENS = ("hth", "1hs", "2hs", "1ht", "2ht", "stf", "bow", "xbw", "spr")
+
+
+def animation_code(path: Path) -> str | None:
+    """The two-letter animation a monster clip holds, from its file name.
+
+    The code sits right before the weapon token: `rdtrlitdthth.dcc` is the death
+    (`dt`) clip and `rdtrlitddhth.dcc` the hit (`dd`). A plain `in` test cannot
+    tell them apart - Radament's own name starts `rdt`, so `dt` appeared in every
+    one of his clips and he played his hit as his death.
+    """
+    stem = path.stem.lower()
+    for weapon in WEAPON_TOKENS:
+        if stem.endswith(weapon) and len(stem) > len(weapon) + 2:
+            return stem[-len(weapon) - 2:-len(weapon)]
+    return stem[-2:]
+
+
 def find_animation(monster_dir: Path, sequence: str) -> Path | None:
     """Pick the best DCC for `sequence` ("wl" or "a1") for a monster code."""
+    exact: list[tuple[int, str, Path]] = []
     candidates: list[tuple[int, str, Path]] = []
     for variant_dir in sorted(p for p in monster_dir.iterdir() if p.is_dir()):
         rank = (VARIANT_PREFERENCE.index(variant_dir.name)
                 if variant_dir.name in VARIANT_PREFERENCE else len(VARIANT_PREFERENCE))
         for path in sorted(variant_dir.glob("*.dcc")):
             name = path.name.lower()
+            if animation_code(path) == sequence:
+                bonus = 0 if "hth" in name else 1
+                exact.append((rank * 10 + bonus, path.name, path))
             if sequence not in name:
                 continue
             # Neutral hand-to-hand animations read best for a survivor monster.
             bonus = 0 if "hth" in name else 1
             candidates.append((rank * 10 + bonus, path.name, path))
-    return sorted(candidates)[0][2] if candidates else None
+    # The exact animation code first; a name the pattern does not fit falls back
+    # to the looser match it has always used.
+    for group in (exact, candidates):
+        if group:
+            return sorted(group)[0][2]
+    return None
 
 
 def frame_crop(animation: dict, direction_index: int, frame_index: int) -> Image.Image:

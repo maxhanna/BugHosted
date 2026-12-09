@@ -91,9 +91,13 @@ const ACT_AREAS: Readonly<Record<number, readonly (readonly [string, CampaignAre
     ["Outer Cloister", "surface", true, "Monastery Gate", "Barracks", "Jail Level 1", "Catacombs Level 1"],
     ["Barracks", "dungeon", false, "Outer Cloister", "Jail Level 1"],
     ["Jail Level 1", "dungeon", true, "Barracks", "Jail Level 2", "Monastery Gate", "Outer Cloister"],
-    ["Jail Level 2", "dungeon", false, "Jail Level 1", "Jail Level 3"],
-    ["Jail Level 3", "dungeon", false, "Jail Level 2", "Inner Cloister"],
-    ["Inner Cloister", "surface", true, "Jail Level 3", "Cathedral", "Catacombs Level 1"],
+    // The Jail's second floor opens two ways: up to Jail Level 1 and down into
+    // the Inner Cloister, the cloister the hero comes out in under the cathedral.
+    ["Jail Level 2", "dungeon", false, "Jail Level 1", "Inner Cloister"],
+    // The third floor is a side road off the cloister: its own stair climbs
+    // back up into the yard.
+    ["Jail Level 3", "dungeon", false, "Inner Cloister"],
+    ["Inner Cloister", "surface", true, "Jail Level 3", "Jail Level 2", "Cathedral", "Catacombs Level 1"],
     ["Cathedral", "dungeon", false, "Inner Cloister", "Catacombs Level 1"],
     ["Catacombs Level 1", "dungeon", false, "Cathedral", "Catacombs Level 2", "Outer Cloister", "Inner Cloister"],
     ["Catacombs Level 2", "dungeon", true, "Catacombs Level 1", "Catacombs Level 3"],
@@ -272,8 +276,7 @@ const ACT_ROADS: Readonly<Record<number, readonly (readonly [string, string])[]>
     ["Outer Cloister", "Barracks"],
     ["Barracks", "Jail Level 1"],
     ["Jail Level 1", "Jail Level 2"],
-    ["Jail Level 2", "Jail Level 3"],
-    ["Jail Level 3", "Inner Cloister"],
+    ["Jail Level 2", "Inner Cloister"],
     ["Inner Cloister", "Cathedral"],
     ["Cathedral", "Catacombs Level 1"],
     ["Catacombs Level 1", "Catacombs Level 2"],

@@ -4,6 +4,7 @@ import { D2SurvivorsService } from "../../services/d2survivors.service";
 import {
   AREA_EDGE_CLEARANCE,
   CAMPAIGN_COLLISION_PROBES,
+  CAMPAIGN_NO_DOOR_LEGS,
   D2SurvivorsComponent,
 } from "./d2survivors.component";
 import { D2_WORLDS_BY_AREA } from "./d2-worlds.generated";
@@ -302,9 +303,10 @@ describe("Act I can be walked, area to area", () => {
     expect(waypointImage).not.toHaveBeenCalled();
     expect(drawImage).not.toHaveBeenCalled();
 
-    // Its blue flames still stand on that painted pad, always lit.
+    // Its blue flames still stand on that painted pad, always lit. The town's
+    // own stone is loaded beside them, to size them to the pad it paints.
     coop.drawWaypoint(context, { x: 100, y: 80 });
-    expect(waypointImage.calls.mostRecent().args[0]).toContain("-lit.png");
+    expect(waypointImage.calls.allArgs().map((args) => args[0]).join(" ")).toContain("-lit.png");
     expect(drawImage).toHaveBeenCalledTimes(1);
   });
 
@@ -919,7 +921,11 @@ describe("Act I can be walked, area to area", () => {
     const problems: string[] = [];
     let checked = 0;
     for (const area of areas) {
-      const links = campaignInteractLinks(area.name).filter((link) => areas.some((other) => other.name === link.to));
+      const links = campaignInteractLinks(area.name)
+        .filter((link) => areas.some((other) => other.name === link.to))
+        // A way the book gives that the map stands no door for is not on its
+        // floor at all, so it is no door to look for.
+        .filter((link) => !CAMPAIGN_NO_DOOR_LEGS[area.name]?.includes(link.to));
       if (!links.length) continue;
       const entry = D2_WORLDS_BY_AREA[area.name];
       expect(entry).withContext(`${area.name} has a map`).toBeTruthy();

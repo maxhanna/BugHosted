@@ -103,6 +103,7 @@ import {
   type D2SetBonus,
 } from "./d2-item-assets.generated";
 import { GRIMOIRE_ITEM_ART } from "./d2-grimoire-art.generated";
+import { MONSTER_DEATH_SOUNDS } from "./d2-monster-death-sounds.generated";
 import type { D2ItemStats } from "./d2-item-stats";
 import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
 import { d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
@@ -606,6 +607,10 @@ const GOLD_SOUND_RESTART_MS = 1290;
 // bases on one frame shares a single thud instead of stacking one per item.
 const ITEM_DROP_SOUND_RESTART_MS = 90;
 const ITEM_DROP_SOUND_PLAYERS = 3;
+// A pack that dies together should not turn into a chorus: one cry every few
+// frames, on a small pool of players so two deaths can still overlap.
+const MONSTER_DEATH_SOUND_RESTART_MS = 120;
+const MONSTER_DEATH_SOUND_PLAYERS = 4;
 const DEATH_ANIMATION_SECONDS = 0.9;
 const NIHLATHAK_CORPSE_DAMAGE_MIN_FRACTION = 0.10;
 const NIHLATHAK_CORPSE_DAMAGE_MAX_FRACTION = 0.20;
@@ -2277,6 +2282,15 @@ const PORTAL_ART_WORLD_SCALE = 0.64;
 const PORTAL_ENTRY_REACH = 60;
 /** The way on's own marker: a doorway, staircase or cave mouth on the floor. */
 const CAMPAIGN_DOOR_ART_WIDTH = 46;
+/**
+ * The game's own way down into the Jail: a stair dropping away below a barred
+ * grate, the shape the Barracks' stair to Jail Level 1 has. The sprite is the
+ * tileset's own tile read at its own size, so it lies on the floor at map
+ * scale, its diamond over the cell the door stands on.
+ */
+const CAMPAIGN_JAIL_STAIR_ART = "assets/d2survivors/objects/jail-stairs.png";
+const CAMPAIGN_JAIL_STAIR_WIDTH = 160;
+const CAMPAIGN_JAIL_STAIR_HEIGHT = 128;
 /** How far from the portal's own anchor its guardian is posted, in world units. */
 const CAMPAIGN_PORTAL_GUARD_OFFSET = 46;
 /** The areas whose way on is read from a tome stand rather than a door. */
@@ -2329,20 +2343,38 @@ interface CampaignPinnedDoor {
   y: number;
   quiet?: boolean;
   native?: boolean;
+  /** The way on is a stairway down: the game's own grated stair is drawn there. */
+  stair?: boolean;
+  /** The name under the cursor, for a door the map's phrase would misname. */
+  name?: string;
+  /**
+   * Whether feet reaching the door take it. The door the hero arrives by is
+   * false: he is set down on it, and would otherwise turn straight round.
+   */
+  walkIn?: boolean;
 }
+/**
+ * Doors that set the hero down at the far end of the area they open, away from
+ * the waypoint stone that stands by the cell he would otherwise arrive in.
+ * Lut Gholein's sewer trapdoor drops him on the other side of the sewers from
+ * the stone, the way the game's own trapdoor does.
+ */
+const CAMPAIGN_FAR_SIDE_DOORS: ReadonlySet<string> = new Set(["Lut Gholein|Sewers"]);
 const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor[]>> = {
   // The Claw Viper Temple's stairs down, at the head of the valley's stone
   // steps: chunk 0,0, map world X 228 Y 1, which is the valley's own pixel
   // (3743, 1681). The art already paints the doorway, so nothing is drawn over
   // it; the name comes up under the cursor instead.
   "Valley of Snakes": [{ to: "Claw Viper Temple", x: 3743, y: 1681, quiet: true }],
-  // The town's own doors. The sewer steps are the ramp down from the quay ends
-  // on the landing the town paints its sewer door on. The temple doorway stands
-  // inside the palace, on the courtyard floor the hero walks (world X -557,
-  // Y 411), and takes him down into the Palace Cellar: the cellar is entered
-  // from the temple itself, not only from the harem's stairs.
+  // The town's own doors. The sewers are entered by the trapdoor the town
+  // paints in its north-east corner, at map pixel (4189, 984), which is world
+  // X -847, Y -689, chunk -2,-2. The art is the whole door, so nothing is drawn
+  // over it; the name comes up under the cursor instead. The temple doorway
+  // stands inside the palace, on the courtyard floor the hero walks (world
+  // X -557, Y 411), and takes him down into the Palace Cellar: the cellar is
+  // entered from the temple itself, not only from the harem's stairs.
   "Lut Gholein": [
-    { to: "Sewers", x: 5165, y: 3457 },
+    { to: "Sewers", x: 4189, y: 984, quiet: true },
     { to: "Palace Cellar", x: 3109, y: 1911 },
   ],
   // The cloister's own map paints one door, the monastery's: the arch on the
@@ -2351,11 +2383,29 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   // The Jail is entered from the Barracks and the Catacombs from the Cathedral;
   // see CAMPAIGN_NO_DOOR_LEGS for the ways on the cloister's map stands no door for.
   "Outer Cloister": [{ to: "Barracks", x: 6919, y: 1810, quiet: true }],
-  // The Barracks' stair down into the Jail, at the map pixel the barracks' own
-  // artwork paints it (2960, 1216) - the other end of the stair Jail Level 1
-  // paints up into the Barracks at (2960, 1296). It is the map's stair, so it
-  // is drawn, marked and walked into as one.
-  "Barracks": [{ to: "Jail Level 1", x: 2960, y: 1216, native: true }],
+  // The Barracks has two ways and no more: in from the cloister and down into
+  // the Jail. Its stair to the Jail is the map's own, at the pixel the
+  // barracks' artwork paints it (2960, 1216) - the other end of the stair Jail
+  // Level 1 paints up into the Barracks at (2960, 1296) - so it is drawn,
+  // marked and walked into as one. The way back out stands on the cell the maps
+  // set the hero down on when he comes in (4640, 2576): the map paints no door
+  // there, so it wears a marker, and it is never walked into - the hero is
+  // already standing on it - only clicked.
+  "Barracks": [
+    { to: "Jail Level 1", x: 2960, y: 1216, native: true },
+    { to: "Outer Cloister", x: 4640, y: 2576, name: "Outer Cloister", walkIn: false },
+  ],
+  // The Jail's first floor keeps two ways: in from the Barracks and down to
+  // Jail Level 2. Both are the map's own stairways, at the pixels its artwork
+  // paints them - the up-stair at (2960, 1296), the other end of the Barracks'
+  // stair down, and the down-stair at (3920, 3696) - so both are drawn, marked
+  // and walked into as the map draws them. The book's ways in from the
+  // Monastery Gate and the Outer Cloister are not on this floor at all; see
+  // CAMPAIGN_NO_DOOR_LEGS.
+  "Jail Level 1": [
+    { to: "Barracks", x: 2960, y: 1296, native: true },
+    { to: "Jail Level 2", x: 3920, y: 3696, native: true },
+  ],
   // The Inner Cloister's stair down into the Catacombs. The map paints no
   // stairway of its own - the way back to the Jail and the Cathedral doors are
   // both born on the rim, within a stride of each other at the map's north-west
@@ -2363,40 +2413,38 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   // X 898, Y -148) at the cloister's east end, a body's width from any wall.
   // The stair back down into the Jail stands in the same walk, a stride west of
   // it, so the level's two ways down are two stairs on its floor and neither is
-  // a rim door born on the corner.
+  // a rim door born on the corner. That one is the game's own stairway: the
+  // grated flight down into the Jail the Barracks' stair also shows.
   "Inner Cloister": [
     { to: "Catacombs Level 1", x: 2834, y: 1028 },
-    { to: "Jail Level 3", x: 2700, y: 1150 },
+    { to: "Jail Level 3", x: 2700, y: 1150, quiet: true, stair: true },
   ],
-  // The Jail's two ways on, posted apart in the one room this level's floor
-  // actually reaches. The map paints a single stair - the flight at (4070,
-  // 1690) climbing into the arch beside where the hero arrives - and that is the
-  // way up: its foot at (3960, 1730) is drawn, marked and walked into as one,
-  // the way the Barracks' stair into this Jail is. The leg back up to Jail
-  // Level 2 stands on its own floor at (3550, 1920), a marked stair across the
-  // room, 450 map pixels from the one above, so the two legs are two doors and
-  // never one marker: the level's extracted second way sits at (4880, 3216),
-  // which is off the built map in the black, and posted there it was a door the
-  // hero could neither see nor reach.
+  // The Jail's second floor keeps two ways: in from Jail Level 1 and down into
+  // the Inner Cloister. Both are the map's own stairways, at the pixels its
+  // artwork paints them - the up-stair at (2960, 3216), the other end of the
+  // stair Jail Level 1 paints down, and the way into the cloister at (3920,
+  // 1776) - so both are drawn, marked and walked into as the map draws them.
+  "Jail Level 2": [
+    { to: "Jail Level 1", x: 2960, y: 3216, native: true },
+    { to: "Inner Cloister", x: 3920, y: 1776, native: true },
+  ],
+  // The Jail's third floor is a side road off the cloister, with one way on:
+  // the map's own flight up into the yard. The flight at (4070, 1690) climbs
+  // into the arch beside where the hero arrives, so its foot at (3960, 1730)
+  // is drawn, marked and walked into as one, the way the Barracks' stair into
+  // this Jail is.
   "Jail Level 3": [
     { to: "Inner Cloister", x: 3960, y: 1730, native: true },
-    { to: "Jail Level 2", x: 3550, y: 1920 },
   ],
-  // The cellar is one open hall, so its rim walk reaches the far western tip
-  // first and the three ways on fall over one another there, with the rock at
-  // their backs and the portal's art hanging over the black beyond the floor.
-  // They are posted apart on painted floor instead: the Arcane Sanctuary's
-  // portal at the hall's far end where the hero comes down from the temple,
-  // the harem's stairs across the south-east floor and the temple stairs back
-  // up mid-hall. Every pixel is floor the hero walks to from where he arrives.
-  // The portal's post used to sit on the map's western rim at (616, 1744), which
-  // is inside the cellar's boundary rock by the collision mask's own reading:
-  // the hero could not get to it, and its art hung in the wall. It stands at
-  // (1000, 1700) now, on the open floor of the hall's west room, a body's width
-  // clear of every side.
+  // The cellar has two doors and no more: the Arcane Sanctuary's portal and
+  // the temple stairs back up into Lut Gholein. Both are posted on painted
+  // floor the hero walks to from where he arrives. The portal's post used to
+  // sit on the map's western rim at (616, 1744), which is inside the cellar's
+  // boundary rock by the collision mask's own reading: the hero could not get
+  // to it, and its art hung in the wall. It stands at (1000, 1700) now, on the
+  // open floor of the hall's west room, a body's width clear of every side.
   "Palace Cellar": [
     { to: "Arcane Sanctuary", x: 1000, y: 1700 },
-    { to: "Harem", x: 3296, y: 2272 },
     { to: "Lut Gholein", x: 2088, y: 1344 },
   ],
   // The Summoner's platform, the wide diamond at the sanctuary's north end. The
@@ -2424,8 +2472,21 @@ const CAMPAIGN_PINNED_TOMES: Readonly<Record<string, { x: number; y: number }>> 
  * for. The cloister's map paints the monastery's door alone: the Jail is
  * entered from the Barracks, and the Catacombs from the Cathedral.
  */
-const CAMPAIGN_NO_DOOR_LEGS: Readonly<Record<string, readonly string[]>> = {
+export const CAMPAIGN_NO_DOOR_LEGS: Readonly<Record<string, readonly string[]>> = {
   "Outer Cloister": ["Jail Level 1", "Catacombs Level 1"],
+  // The cellar keeps two doors, the Arcane Sanctuary's portal and the temple
+  // stairs to Lut Gholein, so the harem's stair is on neither floor: the harem
+  // opens onto the town alone.
+  "Palace Cellar": ["Harem"],
+  "Harem": ["Palace Cellar"],
+  // The Jail's first floor is entered from the Barracks and leaves downward to
+  // Jail Level 2: the book's side ways in from the Monastery Gate and the Outer
+  // Cloister are not on its floor.
+  "Jail Level 1": ["Monastery Gate", "Outer Cloister"],
+  // The hero leaves the Jail by the second floor and comes up into the cloister;
+  // the yard keeps its own stair down into the Jail's third floor as a side
+  // road, so the way back down to the second floor is not on its floor.
+  "Inner Cloister": ["Jail Level 2"],
 };
 /** A way on that the book itself calls a portal: it opens as a red doorway. */
 const isPortalLeg = (detail: string): boolean => /\bportal\b/i.test(detail);
@@ -5349,8 +5410,8 @@ private readonly campaignArtFailures = new Set<string>();
   private readonly bowWeaponRange = 520;
   /** When the bow last complained about an empty quiver, so it says it once. */
   private ammoNoticeAt = 0;
-  /** When Volcano last said the ground it was aimed at was not floor. */
-  private volcanoRefusalAt = 0;
+  /** When a ground spell last said the ground it was aimed at was not floor. */
+  private groundRefusalAt = 0;
   private readonly act1Gate = { x: 410, y: 240 };
   private readonly playerWorldScale = 1.16;
 private detourSearchesLeft = 0;
@@ -5394,6 +5455,8 @@ private minimapDoorTargets: Array<{
     { length: TOWN_PORTAL_SLOT_COUNT }, () => null,
   );
   private pendingPortalLanding: { x: number; y: number } | null = null;
+  /** The area a far-side door was taken from, kept until its landing is placed. */
+  private pendingDoorArrivalFrom: string | null = null;
   // The far end of the area, where walking on takes the hero to the next one.
   campaignVictory = false;
 difficulty: D2Difficulty = "normal";
@@ -6420,6 +6483,9 @@ private goldSoundAudio: HTMLAudioElement | null = null;
 private readonly itemDropSoundAudio: HTMLAudioElement[] = [];
 private itemDropSoundIndex = 0;
 private itemDropSoundStartedAt = Number.NEGATIVE_INFINITY;
+private monsterDeathSoundIndex = 0;
+private monsterDeathSoundStartedAt = Number.NEGATIVE_INFINITY;
+private readonly monsterDeathSoundAudio: HTMLAudioElement[] = [];
 private levelUpAudio: HTMLAudioElement | null = null;
 private waypointIgniteAudio: HTMLAudioElement | null = null;
 private healerHealAudio: HTMLAudioElement | null = null;
@@ -6453,8 +6519,18 @@ get currentWaypointArtKey(): string | null {
     const key = this.currentWaypointArtKey;
     return key ? D2_WAYPOINT_ART[key] ?? null : null;
   }
-private currentWaypointBase(): D2WaypointBase | null {
+  private currentWaypointBase(): D2WaypointBase | null {
     return D2_WAYPOINT_BASES[this.currentAct] ?? null;
+  }
+  /**
+   * How far a town's painted pad stretches the act's own stone pad. The flames
+   * and braziers stand on that pad, so they take the same stretch; in the field,
+   * where the pad is the run's own cut, they keep their own size.
+   */
+  private waypointPadCover(): number {
+    const base = this.currentWaypointBase();
+    const town = this.townWaypoint();
+    return base && town ? this.townPadCover(base, town) : 1;
   }
 /** The pad a town's own map paints, which the stone then stands on. */
   private townWaypoint(): D2TownWaypoint | null {
@@ -6519,7 +6595,13 @@ private waypointBaseBox(
     canvas.height = whole.height;
     const context = canvas.getContext("2d");
     if (!context) return whole;
-    context.drawImage(image, 0, 0);
+    try {
+      context.drawImage(image, 0, 0);
+    } catch {
+      // Art the canvas cannot take has no pixels to measure: its whole cut is
+      // the stone, which is what a pad's own size says anyway.
+      return whole;
+    }
     const pixels = context.getImageData(0, 0, whole.width, whole.height).data;
     // The stone is measured against the cut's own peak alpha: acts whose masonry
     // is cut a little softer peak lower, and a fixed threshold would take their
@@ -7400,12 +7482,12 @@ private settleWaypointApproach(): void {
     if (!config) return;
     if (this.healerStockAct === this.currentAct && this.healerStock.length > 0) return;
     const level = this.currentArea?.level ?? this.playerLevel;
+    // One of every ware the hero keeps buying: a potion of each kind, a scroll of
+    // each kind and a quiver of each kind. The shelf holds the last one, but the
+    // healer puts it straight back after a sale, so the hero never finds it bare.
     const offers: HealerOffer[] = [
-      { id: `healer-${config.slug}-health-1`, kind: "potion", potion: "health", name: "Healing Potion", price: 45 },
-      { id: `healer-${config.slug}-health-2`, kind: "potion", potion: "health", name: "Healing Potion", price: 45 },
-      { id: `healer-${config.slug}-health-3`, kind: "potion", potion: "health", name: "Healing Potion", price: 45 },
-      { id: `healer-${config.slug}-mana-1`, kind: "potion", potion: "mana", name: "Mana Potion", price: 60 },
-      { id: `healer-${config.slug}-mana-2`, kind: "potion", potion: "mana", name: "Mana Potion", price: 60 },
+      { id: `healer-${config.slug}-health`, kind: "potion", potion: "health", name: "Healing Potion", price: 45 },
+      { id: `healer-${config.slug}-mana`, kind: "potion", potion: "mana", name: "Mana Potion", price: 60 },
       { id: `healer-${config.slug}-rejuv`, kind: "potion", potion: "rejuvenation", name: "Rejuvenation Potion", price: 120 },
       // The tome itself: every town's healer keeps one by her potions.
       {
@@ -7424,31 +7506,30 @@ private settleWaypointApproach(): void {
         price: IDENTIFY_TOME_PRICE,
       },
       // Readings to refill it with, beside the loose town portal sheets.
-      ...Array.from({ length: 3 }, (_unused, index) => ({
-        id: `healer-${config.slug}-identify-scroll-${index + 1}`,
-        kind: "item" as const,
+      {
+        id: `healer-${config.slug}-identify-scroll`,
+        kind: "item",
         item: this.createUtilityItem("identify"),
         name: IDENTIFY_SCROLL_NAME,
         price: IDENTIFY_SCROLL_PRICE,
-      })),
+      },
       // Scrolls to go with it, for a hero who has not bought the tome yet (or
       // has filled it): the single sheets lie beside the book.
-      ...Array.from({ length: 3 }, (_unused, index) => ({
-        id: `healer-${config.slug}-scroll-${index + 1}`,
-        kind: "item" as const,
+      {
+        id: `healer-${config.slug}-scroll`,
+        kind: "item",
         item: this.createTownPortalScrollItem(),
         name: TOWN_PORTAL_SCROLL_NAME,
         price: TOWN_PORTAL_SCROLL_PRICE,
-      })),
-      // Quivers beside the scrolls: a bow or a crossbow eats arrows and bolts
-      // faster than they drop, so the healer keeps two of each in stock.
-      ...(["arrows", "bolts"] as const).flatMap((ammo) => Array.from({ length: 2 }, (_unused, index) => ({
-        id: `healer-${config.slug}-${ammo}-${index + 1}`,
+      },
+      // Quivers beside the scrolls: one of each, restocked after every sale.
+      ...(["arrows", "bolts"] as const).map((ammo) => ({
+        id: `healer-${config.slug}-${ammo}`,
         kind: "item" as const,
         item: this.createUtilityItem(ammo),
         name: ammo === "arrows" ? "Arrows" : "Bolts",
         price: QUIVER_PRICE,
-      }))),
+      })),
     ];
     // Her wares beyond the potions are rolled fresh each act, at its level.
     for (let index = 0; index < 4; index += 1) {
@@ -7465,6 +7546,16 @@ private settleWaypointApproach(): void {
     this.healerStockAct = this.currentAct;
     this.selectedHealerOffer = null;
     this.healerMessage = "";
+  }
+  /** True for the wares a healer restocks at once, so the hero can buy again. */
+  private healerKeepsStock(offer: HealerOffer): boolean {
+    if (offer.kind === "potion") return true;
+    const item = offer.item;
+    if (!item) return false;
+    return this.isLooseTownPortalScroll(item)
+      || this.isIdentifyScroll(item)
+      || item.name === "Arrows"
+      || item.name === "Bolts";
   }
   private fillBeltPotion(kind: BeltPotionKind): boolean {
     const empty = this.firstEmptyBeltSlot();
@@ -7530,8 +7621,13 @@ private settleWaypointApproach(): void {
     }
     this.playerGold = Math.max(0, this.playerGold - offer.price);
     this.sanctuaryGold = this.playerGold;
-    this.healerStock = this.healerStock.filter((entry) => entry !== offer);
-    if (this.selectedHealerOffer === offer) this.selectedHealerOffer = null;
+    // Potions, scrolls and quivers never run out: the healer lays out one of
+    // each and puts the next one back the moment the hero buys it. Wares rolled
+    // for the act and the tomes are sold once, the way they always were.
+    this.healerStock = this.healerKeepsStock(offer)
+      ? [...this.healerStock]
+      : this.healerStock.filter((entry) => entry !== offer);
+    if (this.selectedHealerOffer === offer && !this.healerKeepsStock(offer)) this.selectedHealerOffer = null;
     this.healerMessage = scrollArrival === "tome"
       ? `${offer.name} bought for ${offer.price} gold — into the tome.`
       : scrollArrival === "tome-full"
@@ -7820,6 +7916,14 @@ private drawWaypoint(ctx: CanvasRenderingContext2D, point: { x: number; y: numbe
     if (!image.complete || !image.naturalWidth) return;
     const igniting = this.waypointIgniteRemaining > 0 && this.waypointIgniteArea === this.currentArea.name;
     const frame = lit ? this.waypointFlameFrame(art, igniting) : 0;
+    // A town paints a pad of its own size, and the run scales its stone onto that
+    // pad: its two braziers and their flames must grow or shrink with the stone,
+    // or the flames stand out over the floor beside a pad that is too small for
+    // them. In the field the pad is the act's own cut, so nothing is scaled.
+    const cover = this.waypointPadCover();
+    const spriteWidth = box.width * cover;
+    const spriteHeight = box.height * cover;
+    const spriteLeft = box.left + (box.width - spriteWidth) / 2;
     const groundY = box.top + box.height;
     this.drawGroundShadow(ctx, box.left + box.width / 2, groundY + 1, box.width * 0.42, box.width * 0.13, 0.38);
     ctx.save();
@@ -7830,11 +7934,12 @@ private drawWaypoint(ctx: CanvasRenderingContext2D, point: { x: number; y: numbe
       ctx.drawImage(
         image,
         frame * art.cellWidth, 0, art.cellWidth, art.cellHeight,
-        box.left + waypointFlameNudge(this.currentAct) * box.scale, box.top, box.width, box.height,
+        spriteLeft + waypointFlameNudge(this.currentAct) * box.scale * cover,
+        groundY - spriteHeight, spriteWidth, spriteHeight,
       );
     } else {
-      const stoneWidth = image.naturalWidth * box.scale;
-      const stoneHeight = image.naturalHeight * box.scale;
+      const stoneWidth = image.naturalWidth * box.scale * cover;
+      const stoneHeight = image.naturalHeight * box.scale * cover;
       ctx.drawImage(
         image,
         0, 0, image.naturalWidth, image.naturalHeight,
@@ -8143,9 +8248,11 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         x: placed.x,
         y: placed.y,
         area: pinned.to,
-        label: pinned.quiet ? pinned.to : `${pinnedLink.detail} · ${pinnedLink.to}`,
+        label: pinned.name ?? (pinned.quiet ? pinned.to : `${pinnedLink.detail} · ${pinnedLink.to}`),
         quiet: !!pinned.quiet,
         native: !!pinned.native,
+        stair: !!pinned.stair,
+        walkIn: pinned.walkIn !== false,
         portal: isPortalLeg(pinnedLink.detail),
       });
     }
@@ -8416,6 +8523,11 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const target = areas.findIndex((area) => area.name === door.area);
     if (target < 0) return;
     this.hoveredDoorTooltip = null;
+    // A trapdoor whose area keeps its waypoint at the near end sets the hero
+    // down at the far end when he comes through it.
+    this.pendingDoorArrivalFrom = CAMPAIGN_FAR_SIDE_DOORS.has(`${this.currentArea.name}|${door.area}`)
+      ? this.currentArea.name
+      : null;
     this.transitionCampaignArea(target, null);
     this.draw();
   }
@@ -8445,6 +8557,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const image = this.campaignWorldPointToImage(hero.x, hero.y);
     if (!image) return;
     for (const pinned of walked) {
+      // The door the hero arrives by is under his feet: only a click takes it.
+      if (pinned.walkIn === false) continue;
       if (Math.hypot(image.x - pinned.x, image.y - pinned.y) > CAMPAIGN_WALK_IN_REACH) continue;
       const door = this.campaignDoorHits().find((hit) => hit.area === pinned.to);
       if (!door) continue;
@@ -10209,6 +10323,20 @@ private settlePlayerOnCampaignWorld(): void {
       this.resetAreaGarrison();
       return;
     }
+    // A door that lands at the far end of its area: the waypoint's stone
+    // stands by the cell the door would otherwise use, so the hero is set down
+    // across the floor from it instead of in the map's middle.
+    const doorFrom = this.pendingDoorArrivalFrom;
+    if (doorFrom) {
+      this.pendingDoorArrivalFrom = null;
+      const landing = this.campaignDoorArrivalLanding(doorFrom);
+      if (landing) {
+        this.campaignWorldPendingCentre = false;
+        this.movePlayerToWorld(landing.x, landing.y);
+        this.resetAreaGarrison();
+        return;
+      }
+    }
     if (!this.campaignWorldPendingCentre) {
       this.ensurePlayerInsideCampaignWorld();
       return;
@@ -10237,6 +10365,39 @@ private settlePlayerOnCampaignWorld(): void {
       return;
     }
     this.resetAreaGarrison();
+  }
+  /**
+   * Where a far-side door sets the hero down: the deepest cell of the floor he
+   * can walk to. The area's way on already floods that floor from the cell the
+   * hero arrives in, and the waypoint's stone stands on the ring around it, so
+   * the last cell of the walk is the end of the map the stone is not on. A cell
+   * with no wall art over it wins, so the hero lands in the open; the hero's
+   * own feet have the last word, as they do at a portal's landing.
+   */
+  private campaignDoorArrivalLanding(from: string): { x: number; y: number } | null {
+    if (!CAMPAIGN_FAR_SIDE_DOORS.has(`${from}|${this.currentArea.name}`)) return null;
+    const entry = this.currentWorldEntry();
+    const layout = entry ? this.campaignWorlds.get(entry.slug)?.layout : undefined;
+    const spawn = layout?.spawn;
+    if (!entry || !layout || !spawn) return null;
+    const floor = this.campaignEnsureReachableFloor(entry);
+    if (!floor) return null;
+    const cells: { x: number; y: number; apart: number }[] = [];
+    for (let row = 0; row < floor.rows; row += 1) {
+      for (let column = 0; column < floor.columns; column += 1) {
+        if (floor.reached[row * floor.columns + column] !== 1) continue;
+        const x = column * floor.stride;
+        const y = row * floor.stride;
+        cells.push({ x, y, apart: (x - spawn.x) ** 2 + (y - spawn.y) ** 2 });
+      }
+    }
+    if (!cells.length) return null;
+    cells.sort((a, b) => b.apart - a.apart);
+    const far = cells.find((cell) => !this.campaignPropCoversImagePoint(layout, cell.x, cell.y))
+      ?? cells[0];
+    const placed = this.campaignImagePointToWorldFor(entry, far.x, far.y);
+    if (!placed) return null;
+    return this.campaignClearSpawnPoint(placed.x, placed.y, false);
   }
 private updateWaypointTravel(seconds: number): void {
     if (!this.campaignWaypointTravelPending) {
@@ -18814,16 +18975,26 @@ private portalArtBox(
       // cursor is on, where the game puts it, and the art stays readable.
       const y = rect.top + (box.top + box.height) * rect.height / canvas.height + 6;
       this.hoveredDoorTooltip = {
-        // A way the map itself paints is named by the place it leads to - the
-        // name the game puts over a cave mouth - rather than by the phrase a
-        // floor marker would carry.
-        name: door.native && door.area ? door.area : door.label,
+        // A way the map itself paints is named by the place it leads to - "To
+        // The Underground Passage", the name the game puts over a cave mouth -
+        // rather than by the phrase a floor marker would carry. A stair down
+        // wears the same name: "To The Jail Level 3".
+        name: (door.native || door.stair) && door.area ? this.campaignDoorName(door.area) : door.label,
         x: Math.max(8, Math.min(x, window.innerWidth - 8)),
         y: Math.max(8, Math.min(y, window.innerHeight - 30)),
       };
       return;
     }
     this.hoveredDoorTooltip = null;
+  }
+  /**
+   * The name over a painted entrance, in the game's own words: "To The" and the
+   * place beyond it, without the storey a way on to a level keeps in its area
+   * name - the cave in the field opens onto "The Underground Passage", not
+   * onto its first level.
+   */
+  private campaignDoorName(area: string): string {
+    return `To The ${area.replace(/\s+Level \d+$/, "")}`;
   }
   /** The name over a chest: a locked lid says so until a Key turns it. */
   private updateHoveredChestTooltip(event: PointerEvent): void {
@@ -24488,6 +24659,16 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     // A skeleton, a mage or a returned monster rises only off a body the
     // cursor is on; the body is spent by the raising.
     if (CORPSE_SUMMON_SKILLS.has(skill)) return this.castCorpseSummon(skill, groundPoint);
+    // A vent, a fissure, a meteor or a blizzard opens something in the floor,
+    // so that floor is asked before the mana and the cast are spent: no ground
+    // effect lands in a wall, and a refused cast costs nothing.
+    if (this.opensOnTheFloor(skill)) {
+      const aim = this.groundSpellAim(preferred, groundPoint);
+      if (aim && !this.campaignGroundPassable(aim.x, aim.y)) {
+        this.refuseGroundEffect();
+        return false;
+      }
+    }
     if (!this.paySkillManaCost(skill, quiet)) return false;
     this.recordRecentSkill(skill);
     this.playSkillSound(skill);
@@ -24953,7 +25134,11 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       // in D2. It is the same passable-ground test Firestorm's trail asks to
       // keep its fire on walkable ground.
       if (!this.campaignGroundPassable(nearest.x, nearest.y)) {
-        this.refuseVolcanoGround();
+        // The mana is already in the orbs on this later path, so hand it back:
+        // a vent that never opened is not charged for.
+        const cost = this.skillManaCost("Volcano");
+        if (cost > 0) this.playerMana = Math.min(this.effectivePlayerMaxMana, this.playerMana + cost);
+        this.refuseGroundEffect();
         return true;
       }
       this.castVolcano(damage, nearest, multiplier);
@@ -32606,8 +32791,6 @@ private addPoisonExplosionBurst(target: { x: number; y: number }): void {
    * its face. A wall between the two keeps the flame off the hero.
    */
   private explodeFireEnchanted(enemy: Enemy): void {
-    this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 10, text: "FIRE ENCHANTED", color: "#ff8a3c", life: 1.4 });
-    if (this.playerHp <= 0) return;
     const wallContext = this.campaignCollisionContext();
     if (wallContext
       && this.campaignLineBlocked(wallContext, enemy.x, enemy.y, this.playerX, this.playerY)) return;
@@ -34063,13 +34246,6 @@ private tryStartMaggotBurrow(enemy: Enemy, playerDistance: number): boolean {
     enemy.attackDuration = SAND_MAGGOT_BURROW_DURATION;
     enemy.attackAnimationTime = SAND_MAGGOT_BURROW_DURATION;
     enemy.cd = Math.max(enemy.cd ?? 0, 0.8);
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 8,
-      text: "BURROW",
-      color: "#d8c49b",
-      life: 0.9,
-    });
     return true;
   }
   private updateMaggotBurrow(enemy: Enemy, seconds: number): void {
@@ -34394,13 +34570,6 @@ private applyEnemyFreeze(enemy: Enemy, seconds = ICE_BLAST_FREEZE_SECONDS): void
     this.beginDiabloCast(enemy, 0.55, DIABLO_PUNCH_COOLDOWN);
     this.playerHp -= this.applyIncomingDamage(damage, enemy, undefined, "cold");
     if (this.playerLeapRemaining <= 0) this.playerChilledRemaining = DIABLO_PLAYER_CHILL_SECONDS;
-    this.floatingTexts.push({
-      x: this.playerX,
-      y: this.playerY - 34,
-      text: "ICE PUNCH",
-      color: "#9bdcff",
-      life: 0.9,
-    });
   }
   private diabloClawSwipe(enemy: Enemy): void {
     const damage = enemy.dmg * DIABLO_CLAW_DAMAGE_MULTIPLIER;
@@ -34436,13 +34605,6 @@ private applyEnemyFreeze(enemy: Enemy, seconds = ICE_BLAST_FREEZE_SECONDS): void
       damage: Math.max(1, enemy.dmg * DIABLO_THUNDER_DAMAGE_MULTIPLIER),
       seed: Math.random() * 1000,
     });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 12,
-      text: "RED LIGHTNING",
-      color: "#ff6b63",
-      life: 1.1,
-    });
   }
   private castDiabloFirestorm(enemy: Enemy): void {
     const angle = Math.atan2(this.playerY - enemy.y, this.playerX - enemy.x);
@@ -34460,13 +34622,6 @@ private applyEnemyFreeze(enemy: Enemy, seconds = ICE_BLAST_FREEZE_SECONDS): void
       damage: Math.max(1, enemy.dmg * DIABLO_FIRESTORM_DAMAGE_MULTIPLIER),
       seed: Math.random() * 1000,
     });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 12,
-      text: "FIRESTORM",
-      color: "#ff9b45",
-      life: 1.1,
-    });
   }
   private castDiabloFireNova(enemy: Enemy): void {
     this.beginDiabloCast(enemy, 0.58, DIABLO_SPELL_COOLDOWN);
@@ -34480,13 +34635,6 @@ private applyEnemyFreeze(enemy: Enemy, seconds = ICE_BLAST_FREEZE_SECONDS): void
       damage: Math.max(1, enemy.dmg * DIABLO_FIRENOVA_DAMAGE_MULTIPLIER),
       hit: false,
       seed: Math.random() * 1000,
-    });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 12,
-      text: "FIRE NOVA",
-      color: "#ffb04d",
-      life: 1.1,
     });
   }
   private castDiabloFireWall(enemy: Enemy): void {
@@ -34508,13 +34656,6 @@ private applyEnemyFreeze(enemy: Enemy, seconds = ICE_BLAST_FREEZE_SECONDS): void
       tickInterval: DIABLO_FIREWALL_TICK_INTERVAL,
       damage: Math.max(1, enemy.dmg * DIABLO_FIREWALL_DAMAGE_MULTIPLIER),
       seed: Math.random() * 1000,
-    });
-    this.floatingTexts.push({
-      x: this.playerX,
-      y: this.playerY - 40,
-      text: "FIRE WALL",
-      color: "#ff9b45",
-      life: 1.1,
     });
   }
 private castDiabloRangedSpell(enemy: Enemy, distance: number): void {
@@ -34544,13 +34685,6 @@ private castDiabloRangedSpell(enemy: Enemy, distance: number): void {
     this.playerMoveX = 0;
     this.playerMoveY = 0;
     this.isPlayerMoving = false;
-    this.floatingTexts.push({
-      x: this.playerX,
-      y: this.playerY - 42,
-      text: "BONE PRISON",
-      color: "#e1d3b4",
-      life: 1.1,
-    });
   }
   private updateDiabloThunderEffects(seconds: number): void {
     const wallContext = this.campaignCollisionContext();
@@ -34710,13 +34844,6 @@ private castDiabloRangedSpell(enemy: Enemy, distance: number): void {
       duration: BAAL_TENTACLE_DURATION,
       tentacles,
     });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 12,
-      text: "FESTERING APPENDAGES",
-      color: "#9ad7a8",
-      life: 1.1,
-    });
   }
   private castBaalWave(enemy: Enemy): void {
     const rawX = this.playerX - enemy.x;
@@ -34739,13 +34866,6 @@ private castDiabloRangedSpell(enemy: Enemy, distance: number): void {
       damage: enemy.dmg * BAAL_WAVE_DAMAGE_MULTIPLIER,
       hit: false,
       seed: Math.random() * Math.PI * 2,
-    });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 12,
-      text: "WAVE OF ENERGY",
-      color: "#8fe8ff",
-      life: 1.1,
     });
   }
 private castBaalHoarfrost(enemy: Enemy): void {
@@ -34770,13 +34890,6 @@ private castBaalHoarfrost(enemy: Enemy): void {
       waveHits: Array.from({ length: BAAL_HOARFROST_WAVES }, () => false),
       seed: Math.random() * Math.PI * 2,
     });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 12,
-      text: "HOARFROST",
-      color: "#9fdcff",
-      life: 1.1,
-    });
   }
 private castBaalIncinerationNova(enemy: Enemy): void {
     const maxRadius = Math.max(680, Math.min(980, Math.max(this.arenaW, this.arenaH) * 0.54));
@@ -34793,13 +34906,6 @@ private castBaalIncinerationNova(enemy: Enemy): void {
       damage: enemy.dmg * BAAL_NOVA_DAMAGE_MULTIPLIER,
       hit: false,
       seed: Math.random() * Math.PI * 2,
-    });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 12,
-      text: "INCINERATION NOVA",
-      color: "#ffb347",
-      life: 1.2,
     });
   }
 private castBaalManaRift(enemy: Enemy): void {
@@ -34873,21 +34979,12 @@ private castBaalVileEffigy(enemy: Enemy): void {
       duration: 0.95,
       seed: Math.random() * Math.PI * 2,
     });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 12,
-      text: "VILE EFFIGY",
-      color: "#d6a4ff",
-      life: 1.3,
-    });
   }
   private castBaalCurse(enemy: Enemy, type: BaalCurseType): void {
     const distance = Math.hypot(this.playerX - enemy.x, this.playerY - enemy.y) || 1;
     enemy.animationState = "attack";
     enemy.attackAnimationTime = 0.58;
     enemy.cd = BAAL_CURSE_COOLDOWN;
-    const name = type === "bloodMana" ? "BLOOD MANA" : type === "defense" ? "DEFENSE CURSE" : "DECREPIFY";
-    const color = type === "decrepify" ? "#b7e36a" : "#ff7777";
     let applied = distance <= BAAL_CURSE_RANGE;
     if (applied && type === "bloodMana") {
       applied = this.effectivePlayerMaxMana >= this.effectivePlayerMaxHp;
@@ -34908,20 +35005,15 @@ private castBaalVileEffigy(enemy: Enemy): void {
       duration: 0.9,
       seed: Math.random() * Math.PI * 2,
     });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 12,
-      text: applied ? name : `${name} RESISTED`,
-      color: applied ? color : "#b9a8a8",
-      life: 1.2,
-    });
-    if (applied) {
+    // The curse works on the hero without naming itself: only a curse the hero
+    // shrugs off says so, and never in the working's own name.
+    if (!applied) {
       this.floatingTexts.push({
-        x: this.playerX,
-        y: this.playerY - 54,
-        text: name,
-        color,
-        life: 1.15,
+        x: enemy.x,
+        y: enemy.y - enemy.r - 12,
+        text: "CURSE RESISTED",
+        color: "#b9a8a8",
+        life: 1.2,
       });
     }
   }
@@ -34948,7 +35040,6 @@ private castBaalTeleport(enemy: Enemy): void {
         seed: Math.random() * Math.PI * 2,
       });
     }
-    this.floatingTexts.push({ x: enemy.x, y: enemy.y - enemy.r - 14, text: "TELEPORT", color: "#e7c7ff", life: 1.1 });
   }
 private updateNihlathakCombat(enemy: Enemy, distance: number, seconds: number): void {
     enemy.nihlathakTeleportCooldown = Math.max(0, (enemy.nihlathakTeleportCooldown ?? 0) - seconds);
@@ -35023,13 +35114,6 @@ private castNihlathakCorpseExplosion(enemy: Enemy): boolean {
       fieldRadius: NIHLATHAK_CORPSE_BLAST_RADIUS,
       stationary: true,
     });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 14,
-      text: "CORPSE EXPLOSION",
-      color: "#ff9a5d",
-      life: 1.1,
-    });
     return true;
   }
 private castShamanInferno(enemy: Enemy): void {
@@ -35063,13 +35147,6 @@ private castShamanInferno(enemy: Enemy): void {
       coneHalfAngle: SHAMAN_INFERNO_HALF_ANGLE,
     });
     if (this.skillVisualEffects.length > 24) this.skillVisualEffects.splice(0, this.skillVisualEffects.length - 24);
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 14,
-      text: "INFERNO",
-      color: INFERNO_COLOR,
-      life: 1,
-    });
   }
 private castNihlathakArcticBlast(enemy: Enemy): void {
     enemy.animationState = "attack";
@@ -35125,13 +35202,6 @@ private castNihlathakArcticBlast(enemy: Enemy): void {
       coneRange: NIHLATHAK_ARCTIC_RANGE,
       coneHalfAngle: NIHLATHAK_ARCTIC_HALF_ANGLE,
     });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 14,
-      text: "ARCTIC BLAST",
-      color: "#9fe5ff",
-      life: 1.1,
-    });
   }
 private summonNihlathakMinions(enemy: Enemy): boolean {
     const livingMinions = this.enemies.filter((candidate) => candidate.nihlathakMinion && candidate.hp > 0).length;
@@ -35176,13 +35246,6 @@ private summonNihlathakMinions(enemy: Enemy): boolean {
       seed: Math.random(),
       stationary: true,
     });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 14,
-      text: "SUMMON MINIONS",
-      color: "#b7d9ef",
-      life: 1.1,
-    });
     return true;
   }
 private castNihlathakFrenzy(enemy: Enemy): boolean {
@@ -35208,13 +35271,6 @@ private castNihlathakFrenzy(enemy: Enemy): boolean {
       color: "#ff9a5d",
       seed: Math.random(),
       stationary: true,
-    });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 14,
-      text: "MINION FRENZY",
-      color: "#ff9a5d",
-      life: 1.1,
     });
     return true;
   }
@@ -35243,19 +35299,12 @@ private castNihlathakHorror(enemy: Enemy, distance: number): void {
       color: "#b98bff",
       seed: Math.random() * Math.PI * 2,
     });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 14,
-      text: applied ? "HORROR" : "HORROR RESISTED",
-      color: applied ? "#c9a2ff" : "#b9a8a8",
-      life: 1.2,
-    });
-    if (applied) {
+    if (!applied) {
       this.floatingTexts.push({
-        x: this.playerX,
-        y: this.playerY - 54,
-        text: "HORROR",
-        color: "#c9a2ff",
+        x: enemy.x,
+        y: enemy.y - enemy.r - 14,
+        text: "CURSE RESISTED",
+        color: "#b9a8a8",
         life: 1.2,
       });
     }
@@ -35291,13 +35340,6 @@ private castNihlathakTeleport(enemy: Enemy): void {
         stationary: true,
       });
     }
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 14,
-      text: "TELEPORT",
-      color: "#c9a2ff",
-      life: 1.1,
-    });
   }
 private get deathSentryPlanted(): boolean {
     return this.attackProjectiles.some((trap) => trap.deathSentryTrap && trap.life > 0);
@@ -35692,13 +35734,6 @@ private castBaalDestructiveStrike(enemy: Enemy): void {
       damagePerTick: enemy.dmg * 0.2,
       seed: Math.random() * Math.PI * 2,
     });
-    this.floatingTexts.push({
-      x: targetX,
-      y: targetY - 24,
-      text: "BLIZZARD",
-      color: "#bfeaff",
-      life: 1.0,
-    });
   }
   private castMephistoFrostNova(enemy: Enemy): void {
     enemy.animationState = "attack";
@@ -35726,13 +35761,6 @@ private castBaalDestructiveStrike(enemy: Enemy): void {
       frostNova: true,
       stationary: true,
     });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 12,
-      text: "FROST NOVA",
-      color: "#bfeaff",
-      life: 1.0,
-    });
   }
   private castMephistoPoisonNova(enemy: Enemy): void {
     enemy.animationState = "attack";
@@ -35753,13 +35781,6 @@ private castBaalDestructiveStrike(enemy: Enemy): void {
       targetPlayer: true,
       poisonSeconds: 3.2,
       poisonFraction: 0.18,
-    });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 12,
-      text: "POISON NOVA",
-      color: "#a7e06a",
-      life: 1.1,
     });
   }
   private castSummonerSpell(
@@ -35835,13 +35856,6 @@ private castBaalDestructiveStrike(enemy: Enemy): void {
       fieldRadius: SUMMONER_FROST_NOVA_RADIUS,
       frostNova: true,
       stationary: true,
-    });
-    this.floatingTexts.push({
-      x: enemy.x,
-      y: enemy.y - enemy.r - 12,
-      text: "FROST NOVA",
-      color: "#bfeaff",
-      life: 1.0,
     });
   }
   private castMephistoSpell(
@@ -36610,13 +36624,6 @@ private updateBaalEffigyLinks(): void {
           if ((enemy.diabloChargeCooldown ?? 0) <= 0) {
             enemy.diabloChargeRemaining = DIABLO_CHARGE_DURATION;
             enemy.diabloChargeCooldown = DIABLO_CHARGE_COOLDOWN;
-            this.floatingTexts.push({
-              x: enemy.x,
-              y: enemy.y - enemy.r - 18,
-              text: "CHARGE",
-              color: "#ff7650",
-              life: 0.9,
-            });
           }
         } else {
           enemy.diabloChargeRemaining = 0;
@@ -36857,6 +36864,7 @@ private updateBaalEffigyLinks(): void {
       if (enemy.nihlathakMinion) continue;
       this.paidDeaths.add(enemy);
       this.recordCorpse(enemy);
+      this.playMonsterDeathSound(enemy.species);
       this.recordSuperUniqueDeath(enemy);
       defeatedCount += 1;
       this.recordWarcryCorpse(enemy);
@@ -37462,7 +37470,13 @@ private castFissure(target: { x: number; y: number }): void {
       ? weaponDamage + this.enchantFireDamage
       : weaponDamage;
   }
-private castGroundPlacedSkill(skill: string, x: number, y: number): boolean {
+  private castGroundPlacedSkill(skill: string, x: number, y: number): boolean {
+    // The floor a ground effect opens in has to be floor the hero could walk on,
+    // whatever asked for the cast: an effect never opens in a wall.
+    if (this.opensOnTheFloor(skill) && !this.campaignGroundPassable(x, y)) {
+      this.refuseGroundEffect();
+      return false;
+    }
     const distance = Math.hypot(x - this.playerX, y - this.playerY) || 1;
     this.playerFacingX = (x - this.playerX) / distance;
     this.playerFacingY = (y - this.playerY) / distance;
@@ -37998,15 +38012,41 @@ private updateFirestormTrails(seconds: number): void {
     // The first craters open with the cast, before the first rock lands.
     this.spawnVolcanoCraters(effect);
   }
-  /** Says why no vent opened, once in a while, instead of nothing at all. */
-  private refuseVolcanoGround(): void {
+  /** Says why no ground effect opened, once in a while, instead of nothing. */
+  private refuseGroundEffect(): void {
     const now = performance.now();
-    if (now - this.volcanoRefusalAt < 1200) return;
-    this.volcanoRefusalAt = now;
+    if (now - this.groundRefusalAt < 1200) return;
+    this.groundRefusalAt = now;
     this.floatingTexts.push({
       x: this.playerX, y: this.playerY - 46,
       text: "NO GROUND THERE", color: "#ffb066", life: 1.4,
     });
+  }
+  /** The spells that put something in the floor, by the class that casts them. */
+  private opensOnTheFloor(skill: string): boolean {
+    if (this.selectedClass === "druid") return skill === "Volcano" || skill === "Fissure";
+    return this.selectedClass === "sorceress" && (skill === "Meteor" || skill === "Blizzard");
+  }
+  /**
+   * Where a spell that opens on the floor lands: the foe the click named, the
+   * floor the click named, or the closest living foe when the slot fires alone.
+   */
+  private groundSpellAim(
+    preferred?: Enemy, groundPoint?: { x: number; y: number },
+  ): { x: number; y: number } | undefined {
+    if (preferred && preferred.hp > 0 && !preferred.summonType) return preferred;
+    if (groundPoint) return groundPoint;
+    let best: Enemy | undefined;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0 || enemy.summonType) continue;
+      const distance = Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = enemy;
+      }
+    }
+    return best;
   }
   /**
    * One wave of the eruption. Each crater is its own patch of fire with the
@@ -41786,6 +41826,26 @@ private playDropSound(path: string | undefined): void {
 }
 private playItemDropSound(item: D2InventoryItem): void {
     this.playDropSound(itemDropSound(this.itemDropSoundKey(item)));
+}
+/**
+ * The cry a monster dies with: one of its own recorded takes, at the game's
+ * sound volume. A species the extraction leaves silent stays silent.
+ */
+private playMonsterDeathSound(species: string): void {
+    if (!this.menuSoundPreferred) return;
+    const takes = MONSTER_DEATH_SOUNDS[species];
+    if (!takes?.length) return;
+    const now = Date.now();
+    if (now - this.monsterDeathSoundStartedAt < MONSTER_DEATH_SOUND_RESTART_MS) return;
+    this.monsterDeathSoundStartedAt = now;
+    const path = takes[Math.floor(Math.random() * takes.length)];
+    const index = this.monsterDeathSoundIndex % MONSTER_DEATH_SOUND_PLAYERS;
+    this.monsterDeathSoundIndex = (this.monsterDeathSoundIndex + 1) % MONSTER_DEATH_SOUND_PLAYERS;
+    const audio = this.monsterDeathSoundAudio[index] ?? (this.monsterDeathSoundAudio[index] = new Audio());
+    audio.pause();
+    audio.src = path;
+    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    void audio.play().catch(() => undefined);
 }
 private playPotionDropSound(): void {
     this.playDropSound(POTION_DROP_SOUND);
@@ -49792,6 +49852,12 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         }
         continue;
       }
+      if (door.stair) {
+        // A stair down into the Jail is the game's own grated flight, lying on
+        // the floor, with the wall torch that lights it.
+        drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawCampaignStair(ctx, stand.x, stand.y) });
+        continue;
+      }
       if (door.native && door.torch) {
         nativeCampaignDoorOverlays.push(door);
         continue;
@@ -50079,6 +50145,41 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     ctx.restore();
   }
   /** A stone arch around a dark mouth: the built way on, not a gap in a wall. */
+  /**
+   * The stairway down into the Jail, the way the game paints it: the tileset's
+   * own flight under its barred grate, lying on the floor at map scale, with the
+   * torches the game lights beside it.
+   */
+  private drawCampaignStair(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const ground = this.projectArenaPoint(x, y);
+    const scale = this.worldZoom * this.projectionDpr * PORTAL_ART_WORLD_SCALE;
+    const image = this.objectArtImage(`${CAMPAIGN_JAIL_STAIR_ART}?v=${PORTAL_ART_CACHE_VERSION}`);
+    if (!image.complete || image.naturalWidth <= 0) return;
+    const width = CAMPAIGN_JAIL_STAIR_WIDTH * scale;
+    const height = CAMPAIGN_JAIL_STAIR_HEIGHT * scale;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(image, ground.x, ground.y, width, height);
+    const marker = this.campaignRampTorch();
+    if (marker.complete && marker.naturalWidth > 0) {
+      const torchWidth = D2_RAMP_TORCH_ART.frameWidth * scale;
+      const torchHeight = D2_RAMP_TORCH_ART.frameHeight * scale;
+      const frame = this.campaignRampTorchFrame();
+      // The stair's cell, so the torches stand at its two side corners.
+      const centreX = x + CAMPAIGN_JAIL_STAIR_WIDTH * PORTAL_ART_WORLD_SCALE * 0.5;
+      const centreY = y + CAMPAIGN_JAIL_STAIR_WIDTH * PORTAL_ART_WORLD_SCALE * 0.25;
+      for (const side of [-1, 1]) {
+        const torchPoint = this.projectArenaPoint(centreX + side * 62, centreY - side * 31);
+        ctx.drawImage(
+          marker,
+          frame * D2_RAMP_TORCH_ART.frameWidth, 0,
+          D2_RAMP_TORCH_ART.frameWidth, D2_RAMP_TORCH_ART.frameHeight,
+          torchPoint.x - torchWidth / 2, torchPoint.y - torchHeight, torchWidth, torchHeight,
+        );
+      }
+    }
+    ctx.restore();
+  }
   private drawCampaignDoor(ctx: CanvasRenderingContext2D, x: number, y: number, size = 1): void {
     const ground = this.projectArenaPoint(x, y);
     const scale = this.worldZoom * this.projectionDpr * PORTAL_ART_WORLD_SCALE;
@@ -56777,6 +56878,10 @@ interface CampaignDoorHit {
   orifice?: boolean;
   /** The way on is a tomb mouth, drawn with the game's own doorway prop. */
   tombEntrance?: boolean;
+  /** The way on drops away below the floor: the game's grated stair is drawn. */
+  stair?: boolean;
+  /** Feet reaching this door take it; false for the door the hero arrives by. */
+  walkIn?: boolean;
 }
 interface TownPortalScrollDrop {
   /** The area past a seam this was laid out for, until that ground is under foot. */

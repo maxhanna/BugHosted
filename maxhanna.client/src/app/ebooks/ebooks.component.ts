@@ -142,7 +142,7 @@ export class EbooksComponent extends ChildComponent implements AfterViewInit {
   }
 
   async ngOnInit() {
-    if (this.inputtedParentRef) this.parentRef = this.inputtedParentRef;
+    if (this.inputtedParentRef) { this.parentRef = this.inputtedParentRef; }
     this.localEbookFolderSupported = this.localEbookService.supportsFileSystemAccess();
     void this.loadLocalEbookFolderState();
     await this.openPreloadedBook();

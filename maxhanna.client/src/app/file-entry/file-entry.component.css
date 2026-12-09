@@ -152,6 +152,7 @@
 @media only screen and (max-width: 800px) {
   .file-entry-shell .romRowArtwork {
     height: 150px;
+    max-width: 200px;
   }
 }
 

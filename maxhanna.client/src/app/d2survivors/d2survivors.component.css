@@ -4930,10 +4930,13 @@
   pointer-events: none;
 }
 
-/* The campfire is D2R's own ground fire: the game's 37 missile frames of
+/* The campfire is D2R's own ground fire: the game's missile frames of
    missiles/d2-groundfirebig, laid end to end in one sprite and stepped through
-   by the browser. The blurred gradients this clearing used to burn with are
-   gone, along with the cold blue tongue that sat in the middle of them. */
+   by the browser. The strip holds the burning part only - the first frames of
+   the recording are the flame catching and growing - so the clearing opens on a
+   full fire and its own seam is no coarser than any other frame step. The
+   blurred gradients this clearing used to burn with are gone, along with the
+   cold blue tongue that sat in the middle of them. */
 .d2s-roster-stage-fire {
   position: absolute;
   z-index: 1;
@@ -4954,10 +4957,11 @@
 
 .d2s-stage-fire-sprite i {
   display: block;
-  width: 3700%;
+  /* 24 burning frames at the recording's own 40 ms a frame. */
+  width: 2400%;
   height: 100%;
-  background: url('../../assets/d2survivors/ui/campfire-flame.webp') 0 0 / 100% 100% no-repeat;
-  animation: d2s-stage-fire-frames 1.48s steps(37) infinite;
+  background: url('../../assets/d2survivors/ui/campfire-flame-loop.webp') 0 0 / 100% 100% no-repeat;
+  animation: d2s-stage-fire-frames 0.96s steps(24) infinite;
 }
 
 /* The light it throws on the stones around the logs. */
