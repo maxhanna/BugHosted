@@ -52,7 +52,7 @@
           <p class="d2s-signin-notice" role="status" *ngIf="!isLobbySignedIn">Sign in to play — a hero, their gear and
             every run are saved to your account.</p>
           <button type="button" class="d2s-menu-button primary" *ngIf="canResumeSavedRun" (click)="requestResumeRun()">
-            <span>Continue Journey</span><small>{{ savedRunSummary }} · Opens in your act's town</small>
+            <span>Continue Journey</span><small>{{ savedRunSummary }}</small>
           </button>
           <button type="button" class="d2s-menu-button" *ngIf="canResumeSavedRun" (click)="openCharacterSelect()">
             <span>Choose Hero</span><small>Resume your saved journey or start a different character</small>
@@ -1579,7 +1579,7 @@
     <div class="d2s-loading-cel">
       <div class="d2s-loading-viewport">
         <img class="d2s-loading-strip" [src]="loadingScreenArt.path" [style.transform]="loadingScreenStripOffset"
-          (load)="loadingArtReady = true" alt="" />
+          (load)="loadingArtReady = true" alt="" decoding="sync" fetchpriority="high" />
         <!-- Until the cel strip is decoded the stage is bare: say so rather than
              showing the player a black rectangle that looks like a crash. -->
         <p class="d2s-loading-caption" *ngIf="!loadingArtReady">Loading…</p>

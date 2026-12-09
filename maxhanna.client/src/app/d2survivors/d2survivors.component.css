@@ -20,14 +20,23 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  width: min(72vh, 700px);
+  width: min(72vh, 100%, 700px);
 }
 .d2s-loading-viewport {
   position: relative;
-  aspect-ratio: 1 / 1;
+  width: 100%;
   overflow: hidden;
   border: 1px solid rgba(224, 180, 99, 0.16);
   box-shadow: 0 0 90px rgba(0, 0, 0, 0.85);
+}
+/* A square that does not need aspect-ratio: the box's own padding gives it the
+   height its width has. Older phone browsers ignore aspect-ratio, and the cel's
+   stage then had no height at all - the gate showed a dark screen with neither
+   its art nor its caption in it. */
+.d2s-loading-viewport::before {
+  content: "";
+  display: block;
+  padding-top: 100%;
 }
 .d2s-loading-caption {
   position: absolute;
@@ -48,6 +57,9 @@
   50% { opacity: 1; }
 }
 .d2s-loading-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
   display: block;
   height: 100%;
   width: auto;
@@ -73,6 +85,7 @@
     padding: 12px;
   }
   .d2s-loading-cel {
+    width: min(100%, calc(100vh - 96px), 700px);
     width: min(100%, calc(100dvh - 96px), 700px);
     gap: 10px;
   }
@@ -2157,9 +2170,9 @@
   box-sizing: border-box;
 }
 .d2s-escape-title { display: grid; justify-items: center; gap: 5px; text-align: center; }
-.d2s-escape-title > span { color: #af8951; font: 10px Georgia, serif; letter-spacing: 0.32em; }
-.d2s-escape-title h2 { margin: 0; color: #e1c58a; font: clamp(26px, 4vw, 40px) Georgia, serif; text-shadow: 0 2px 5px #000, 0 0 16px #a46f37; }
-.d2s-escape-title small { color: #9b8968; font: 12px Georgia, serif; }
+.d2s-escape-title > span { color: #af8951; font: 10px 'D2 Exocet', serif; letter-spacing: 0.32em; }
+.d2s-escape-title h2 { margin: 0; color: #e1c58a; font: clamp(26px, 4vw, 40px) 'D2 Exocet', serif; text-shadow: 0 2px 5px #000, 0 0 16px #a46f37; }
+.d2s-escape-title small { color: #9b8968; font: 12px 'D2 Exocet', serif; }
 .d2s-escape-menu-items { display: grid; width: min(300px, 100%); gap: 7px; }
 .d2s-escape-menu-items button {
   min-height: 39px;
@@ -2168,7 +2181,7 @@
   border: 2px ridge #625137;
   background: linear-gradient(180deg, #282018, #111012 55%, #211912);
   box-shadow: inset 0 0 0 1px #090909, 0 2px 5px #000b;
-  font: 14px Georgia, serif;
+  font: 14px 'D2 Exocet', serif;
   text-shadow: 0 1px 3px #000;
   cursor: pointer;
 }
@@ -2199,9 +2212,9 @@
   padding: 9px 12px;
   border: 1px solid #4b3d29;
   background: linear-gradient(180deg, #1b1610e0, #100e0be0);
-  font: 13px Georgia, serif;
+  font: 13px 'D2 Exocet', serif;
 }
-.d2s-options-row > small { grid-column: 1 / -1; color: #8f7d5f; font: 10px Georgia, serif; letter-spacing: 0.02em; }
+.d2s-options-row > small { grid-column: 1 / -1; color: #8f7d5f; font: 10px 'D2 Exocet', serif; letter-spacing: 0.02em; }
 .d2s-options-row input[type="range"] { width: 148px; accent-color: #b08b4d; }
 .d2s-options-row input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: #b08b4d; }
 .d2s-debug-coords {

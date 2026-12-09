@@ -2362,6 +2362,14 @@ interface CampaignPinnedDoor {
  * the stone, the way the game's own trapdoor does.
  */
 const CAMPAIGN_FAR_SIDE_DOORS: ReadonlySet<string> = new Set(["Lut Gholein|Sewers"]);
+/**
+ * Doors that set the hero down on one fixed world point of the far map instead
+ * of the cell that map's spawn picks. The Den of Evil's cave mouth in the Blood
+ * Moor opens on the cave's own threshold: chunk -2,-4, world X -1231 Y -1547.
+ */
+const CAMPAIGN_DOOR_LANDINGS: Readonly<Record<string, { x: number; y: number }>> = {
+  "Blood Moor|Den of Evil": { x: -1231, y: -1547 },
+};
 const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor[]>> = {
   // The Claw Viper Temple's stairs down, at the head of the valley's stone
   // steps: chunk 0,0, map world X 228 Y 1, which is the valley's own pixel
@@ -5478,6 +5486,8 @@ private minimapDoorTargets: Array<{
   private pendingPortalLanding: { x: number; y: number } | null = null;
   /** The area a far-side door was taken from, kept until its landing is placed. */
   private pendingDoorArrivalFrom: string | null = null;
+  /** The world point a door named for itself, kept until the hero is set down. */
+  private pendingDoorLanding: { x: number; y: number } | null = null;
   // The far end of the area, where walking on takes the hero to the next one.
   campaignVictory = false;
 difficulty: D2Difficulty = "normal";
@@ -8584,7 +8594,11 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     this.pendingDoorArrivalFrom = CAMPAIGN_FAR_SIDE_DOORS.has(`${this.currentArea.name}|${door.area}`)
       ? this.currentArea.name
       : null;
-    this.transitionCampaignArea(target, null);
+    // A door that names its own landing sets the hero down on that world point
+    // instead of the far map's arrival cell.
+    const fixed = CAMPAIGN_DOOR_LANDINGS[`${this.currentArea.name}|${door.area}`];
+    this.pendingDoorLanding = fixed ? { x: fixed.x, y: fixed.y } : null;
+    if (!this.transitionCampaignArea(target, null)) this.pendingDoorLanding = null;
     this.draw();
   }
   /**
@@ -10361,6 +10375,23 @@ private settlePlayerOnCampaignWorld(): void {
     }
     if (!this.campaignWorldWalkable()) return;
     this.campaignWorldPendingCentre = false;
+    // A door that named its own landing: the point is already the far map's
+    // world, so the hero stands on it instead of the cell the spawn picks.
+    const named = this.pendingDoorLanding;
+    if (named) {
+      this.pendingDoorLanding = null;
+      this.movePlayerToWorld(named.x, named.y);
+      const namedContext = this.campaignWorldCollisionContext();
+      if (namedContext) {
+        const namedPoint = this.projectArenaPoint(named.x, named.y);
+        if (this.campaignBlockedAt(namedContext, namedPoint.x, namedPoint.y)) {
+          const clear = this.campaignClearSpawnPoint(named.x, named.y, false);
+          this.movePlayerToWorld(clear.x, clear.y);
+        }
+      }
+      this.resetAreaGarrison();
+      return;
+    }
     const landing = this.pendingPortalLanding;
     if (landing) {
       this.pendingPortalLanding = null;
