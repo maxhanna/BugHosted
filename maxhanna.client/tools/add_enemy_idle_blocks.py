@@ -63,6 +63,7 @@ SPECIES: dict[str, tuple[str, str, int, int, int]] = {
     "siegeBeast": ("OX", "siege-beast.png", 18, 16, 144),
     "balrog": ("DM", "balrog.png", 16, 16, 152),
     "bloodLord": ("L3", "blood-lord.png", 16, 16, 64),
+    "tainted": ("BH", "tainted.png", 16, 16, 96),
     "spiderDemon": ("SP", "spider-demon.png", 12, 16, 128),
     "fetishShaman": ("FS", "fetish-shaman.png", 17, 16, 96),
     "minotaur": ("L3", "minotaur.png", 16, 16, 128),

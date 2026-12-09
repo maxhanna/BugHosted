@@ -6166,6 +6166,61 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(offMiddle).toBeLessThan(Math.hypot(toCentre.x, toCentre.y) * 0.25);
   });
 
+  it("leaves Kurast Docks over its own bridge to the Spider Forest", () => {
+    const coop = component as any;
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Kurast Docks");
+    expect(component.currentArea.name).toBe("Kurast Docks");
+
+    const entry = D2_WORLDS_BY_AREA["Kurast Docks"];
+    // The town's own floor, as its built map lays it.
+    const bridge = coop.campaignBridgeFor(entry, {
+      layout: { walkable: { x: 4520, y: 2216, halfWidth: 4520, halfHeight: 2280 } },
+    });
+    expect(bridge).withContext("the town is left over its bridge").toBeTruthy();
+
+    // The deck ends at world X 193, Y -1058, chunk 0,-3: on the bridge's far
+    // end, where the Spider Forest's ground begins.
+    const far = coop.campaignImagePointToWorldFor(entry, bridge.end.x, bridge.end.y);
+    expect(Math.round(far.x)).withContext("the bridge's world X").toBe(193);
+    expect(Math.round(far.y)).withContext("the bridge's world Y").toBe(-1058);
+
+    // It starts back down the deck, on the town's own stone, with a walk of
+    // bridge between the two ends.
+    const near = coop.campaignImagePointToWorldFor(entry, bridge.start.x, bridge.start.y);
+    const running = Math.hypot(far.x - near.x, far.y - near.y);
+    expect(running).withContext("a bridge's length, not a step").toBeGreaterThan(120);
+
+    // And that bridge is the act's first leg on foot, into the Spider Forest.
+    const forward = coop.campaignWalkSeamForward();
+    expect(forward?.to).toBe("Spider Forest");
+    expect(forward?.method).toBe("walk");
+
+    // Both areas get a ramp on that bridge: the town's runs down the deck to
+    // the crossing line, the forest's comes up to the same line.
+    const forest = D2_WORLDS_BY_AREA["Spider Forest"];
+    coop.campaignWorlds.set(forest.slug, {
+      layout: { walkable: { x: 5280, y: 2640, halfWidth: 5280, halfHeight: 2640 } },
+    });
+    coop.campaignLaySeamCorridors(
+      entry, forest, bridge, { x: -bridge.direction.x, y: -bridge.direction.y },
+      bridge.end, { x: 0, y: 0 },
+    );
+    const pair = "a3-kurast-docks>a3-spider-forest";
+    const townRun = coop.campaignSeamCorridors.get(entry.slug)
+      .find((run: { pair: string }) => run.pair === pair);
+    const fieldRun = coop.campaignSeamCorridors.get(forest.slug)
+      .find((run: { pair: string }) => run.pair === pair);
+    expect(townRun).withContext("the town walks its own bridge").toBeTruthy();
+    expect(fieldRun).withContext("the forest meets it on the far bank").toBeTruthy();
+    expect(townRun.corridor.ax).withContext("the ramp starts on the bridge").toBe(bridge.start.x);
+    expect(townRun.seam.x).withContext("and crosses at its far end").toBeCloseTo(bridge.end.x, 6);
+    expect(townRun.seam.y).toBeCloseTo(bridge.end.y, 6);
+    coop.campaignWorlds.delete(forest.slug);
+    coop.campaignSeamCorridors.delete(forest.slug);
+    coop.campaignSeamCorridors.delete(entry.slug);
+  });
+
   it("measures a point against a seam corridor's run", () => {
     const coop = component as any;
     const corridor = { ax: 0, ay: 160, bx: 320, by: 160, halfWidth: 120 };
@@ -13717,6 +13772,40 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(apart).withContext("a step inside the door, clear of its trigger").toBeGreaterThan(60);
     expect(apart).withContext("still by the door, not across the floor").toBeLessThan(240);
     expect(coop.pendingDoorArrivalFrom).toBeNull();
+  });
+
+  it("puts a new act's hero down on the lower dock of Kurast Docks", () => {
+    const coop = component as any;
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Kurast Docks");
+    expect(component.currentArea.name).toBe("Kurast Docks");
+
+    const entry = D2_WORLDS_BY_AREA["Kurast Docks"];
+    const size = 320;
+    coop.campaignWorlds.set(entry.slug, {
+      ground: new Image(),
+      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+        walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+        spawn: { x: 40, y: 40 },
+        instances: [],
+      },
+    });
+    // A new act, or the red portal out of Duriel's chamber: no door names the
+    // landing, so the town's own arrival point does.
+    coop.campaignWorldPendingCentre = true;
+    coop.pendingSeamEntry = null;
+    coop.pendingDoorArrivalFrom = null;
+    coop.pendingDoorLanding = null;
+    coop.pendingPortalLanding = null;
+    coop.settlePlayerOnCampaignWorld();
+
+    // World X -179, Y 887, chunk -1,1: the lower dock, not the cell the map
+    // spawns a hero on at (40, 40).
+    const hero = coop.playerWorldPosition();
+    expect(Math.round(hero.x)).withContext("the dock's world X").toBe(-179);
+    expect(Math.round(hero.y)).withContext("the dock's world Y").toBe(887);
   });
 
   it("stands the cloister's monastery door alone, and it leads to the Barracks", () => {
@@ -22852,9 +22941,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("keys out opaque map borders when adjacent campaign maps are joined", () => {
     const coop = component as any;
     // A map whose ground export is opaque, so its rim is keyed out where the
-    // map it joins shows through.  The Act I towns export transparent ground
-    // now and skip this pass entirely.
-    const slug = "a3-kurast-docks";
+    // map it joins shows through.  Towns export transparent ground now - Kurast
+    // Docks among them, over its water - and skip this pass entirely, so a
+    // jungle map that still exports an opaque diamond stands in for them.
+    const slug = "a3-spider-forest";
     const image = new Image();
     Object.defineProperties(image, {
       naturalWidth: { configurable: true, value: 100 },
@@ -22864,7 +22954,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     terrain.width = 100;
     terrain.height = 100;
     coop.campaignWorldOffsets.set(slug, { x: 0, y: 0 });
-    coop.campaignWorldOffsets.set("a3-spider-forest", { x: 100, y: 0 });
+    coop.campaignWorldOffsets.set("a3-great-marsh", { x: 100, y: 0 });
     coop.campaignWorlds.set(slug, {});
     spyOn(coop, "campaignWorldGeometry").and.returnValue({
       scale: 1, width: 100, height: 100, left: 0, top: 0,
@@ -32657,6 +32747,34 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((steel.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xffffff);
   });
 
+  it("lights the weapon red while Hex Bane holds it, and not after", () => {
+    component.selectedClass = "warlock";
+    component.runActive = true;
+    const steel = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const visual = new THREE.Group();
+    visual.add(steel);
+    (component as any).equippedWeaponVisual = visual;
+    const staff = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    (component as any).playerWeaponMeshes = [staff];
+
+    (component as any).eldritchWeaponHex = { name: "bane", remaining: 12 };
+    (component as any).syncHexBaneWeapon();
+    expect((steel.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xff5a4a);
+    expect((staff.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xff5a4a);
+
+    // The hex runs down: the weapon takes its own colour back.
+    (component as any).eldritchWeaponHex = null;
+    (component as any).syncHexBaneWeapon();
+    expect((steel.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xffffff);
+    expect((staff.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xffffff);
+
+    // A hex on a dead run leaves the steel alone, whatever the timer says.
+    (component as any).eldritchWeaponHex = { name: "bane", remaining: 12 };
+    component.runActive = false;
+    (component as any).syncHexBaneWeapon();
+    expect((steel.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xffffff);
+  });
+
   it("lets the shadows cast assassin skills, the Master at half her rank plus one", () => {
     component.selectedClass = "assassin";
     component.runActive = true;
@@ -33884,6 +34002,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const justCast = numbers.ringOfFireFlames({ ...ring, life: ring.maxLife - 0.01 });
     expect(span(justCast)).withContext("still at the caster").toBeLessThan(40);
     expect(span(flames)).withContext("out on the ring").toBeGreaterThan(150);
+
+    // On a real screen the balls fly out to its rim, not six yards: a 1920 by
+    // 1080 canvas carries the ring past its own corners.
+    (component as any).refreshArenaProjection({ width: 1920, height: 1080, clientWidth: 1920 });
+    const wide = numbers.ringOfFireFlames(ring);
+    expect(span(wide)).withContext("the volley stops short of the screen").toBeGreaterThan(900);
   });
 
   it("reads the Eldritch Weapons page's ten tables and nine casts", () => {
@@ -34200,6 +34324,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { "Summon Tainted": 12, "Blood Boil": 18, "Demonic Mastery": 1 };
     numbers.summonCompanion("Summon Tainted");
     const tainted = component.enemies.find((enemy) => enemy.summonSkill === "Summon Tainted")!;
+    // The Tainted's own bighead art, not the Blood Lord's it used to borrow.
+    expect(tainted.species).toBe("tainted");
     expect(tainted.maxHp).toBe(1450);
     expect(tainted.dmg).toBe(292);
     expect(tainted.summonResistPercent).toBe(55);
@@ -39174,8 +39300,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       hp: 200, maxHp: 316, speed: 0, r: 12, dmg: 0, summonType: "warlock", summonSkill,
     }) as any;
     component.enemies = [
-      demon("Summon Tainted", "bloodLord"),
-      demon("Summon Tainted", "bloodLord"),
+      demon("Summon Tainted", "tainted"),
+      demon("Summon Tainted", "tainted"),
       demon("Summon Goatman", "goatman"),
     ];
 
@@ -41193,7 +41319,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       ring: { width: 34, height: 22, tag: "d2-fireball" },
       sigil: { width: 96, height: 96, tag: "d2-grimwardmedium" },
       abyss: { width: 48, height: 48, tag: "d2-mist_fade_orb" },
-      flameWave: { width: 63, height: 63, tag: "d2-flamethrower2" },
+      // The wall's own strip: wide, flat-footed chaos flame from the extract.
+      flameWave: { width: 320, height: 176, tag: "d2-flamewave" },
     };
     for (const frame of Object.values(art)) {
       (component as any).missileOverlayImages.set(frame.tag, [frame]);
@@ -41212,6 +41339,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const field = (kind: string) => ({
       kind, x: 300, y: 300, radius: 40, life: 1, maxLife: 2, tickRemaining: 0,
       tickInterval: 0.5, damagePerTick: 1, damageType: "magic", color: "#a76bd6",
+      // The wave rolls on, so its wall is drawn across the way it travels.
+      moveX: 190, moveY: 0,
     } as any);
     const kinds = Object.keys(art) as Array<keyof typeof art>;
 

@@ -391,6 +391,23 @@ const CAMPAIGN_BRIDGE_DECK_HALF_WIDTH = 90;
  * archway and the hero walks out through the gate the town draws. A town with
  * a gate is not left over a rim: its way on is the arch itself.
  */
+/**
+ * The bridge deck a town is left by, in the town's own map pixels: `start` on
+ * the town's floor at the deck's inner end, `end` at the bank the next area is
+ * laid against. A town with a deck is not left over a rim: its way on is the
+ * bridge itself, and the ramp is cut down the deck for both areas.
+ */
+const CAMPAIGN_TOWN_BRIDGES: Readonly<Record<string, {
+  start: { x: number; y: number };
+  end: { x: number; y: number };
+}>> = {
+  // The Rogue Encampment's bridge deck in town-map pixels, between the rails.
+  "a1-rogue-encampment": { start: { x: 5736, y: 2920 }, end: { x: 6396, y: 3176 } },
+  // Kurast Docks' stone bridge out of the town's north side, over the harbour:
+  // its far end is world X 193, Y -1058, chunk 0,-3, where the Spider Forest's
+  // ground begins.
+  "a3-kurast-docks": { start: { x: 5700, y: 1710 }, end: { x: 6068, y: 1431 } },
+};
 const CAMPAIGN_TOWN_GATES: Readonly<Record<string, {
   inside: { x: number; y: number };
   outside: { x: number; y: number };
@@ -1683,7 +1700,7 @@ const FIST_OF_THE_HEAVENS_HOLY_SPECIES = new Set<EnemySpecies>([
 ]);
 const DEMON_SPECIES = new Set<EnemySpecies>([
   "fallen", "goatman", "fetish", "boneFetish", "fetishShaman", "council", "balrog", "vileChild", "vileMother",
-  "bloodLord", "minotaur", "painWorm", "regurgitator", "salamander", "siegeBeast", "spiderDemon", "blunderbore",
+  "bloodLord", "tainted", "minotaur", "painWorm", "regurgitator", "salamander", "siegeBeast", "spiderDemon", "blunderbore",
   "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal",
 ]);
 const UNDEAD_SPECIES = new Set<EnemySpecies>([
@@ -1994,7 +2011,9 @@ const RING_OF_FIRE_DAMAGE_PER_YARD_PERCENT = 5;
 const RING_OF_FIRE_RADIUS_YARDS = 6;
 const RING_OF_FIRE_SECONDS = 2.6;
 /** The volley reaches the ring's full radius this fast, then holds it. */
-const RING_OF_FIRE_EXPAND_SECONDS = 0.35;
+// The volley of balls sweeps from the caster's feet to the screen's rim in one
+// beat: the damage holds six yards, but the fireballs are not stopped there.
+const RING_OF_FIRE_VOLLEY_SECONDS = 1;
 const SIGIL_LETHARGY_MANA_COST = 4;
 const SIGIL_LETHARGY_ATTACK_SPEED_PERCENT = 50;
 const SIGIL_LETHARGY_SPEED_PERCENT = 50;
@@ -2018,10 +2037,16 @@ const WARLOCK_BIND_DEMON_ART = "d2-binddemonchannel";
  * pipeline paints each field with the closest original missile art from the
  * extract underneath its tinted radius.
  */
+// Apocalypse's pentagram, baked from the extract's own pentagram particles.
+const APOCALYPSE_PENTAGRAM_ART = "d2-apocalypse";
 const CHAOS_FIELD_ART: Record<ChaosField["kind"], string> = {
   miasma: "d2-mist",
-  flameWave: "d2-flamethrower2",
-  abyss: "d2-mist_fade_orb",
+  // The wall the extract's own Flame Wave particles are built from: blue-white
+  // chaos flame, as the skill's icon shows it.
+  flameWave: "d2-flamewave",
+
+  // The tear the extract's own chaos abyss particles open in the ground.
+  abyss: "d2-abyss",
   ring: "d2-fireball",
   sigil: "d2-grimwardmedium",
 };
@@ -2952,6 +2977,16 @@ const TOWN_PORTAL_PAD_IMAGE_POINTS: Readonly<Record<string, { x: number; y: numb
   "Rogue Encampment": { x: 4394, y: 2415 },
   "Lut Gholein": { x: 6598, y: 2009 },
   "Kurast Docks": { x: 6000, y: 2700 },
+};
+/**
+ * Where the hero stands when it is not a door that sets him down: the area's
+ * own world point, ahead of the cell its map spawns a hero on. Only the
+ * arrivals the game itself pins are listed here.
+ */
+const CAMPAIGN_ARRIVAL_WORLD_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
+  // The lower dock the piers leave Kurast Docks from: world X -179, Y 887,
+  // chunk -1,1. A new act opens here, and so does the red portal after Duriel.
+  "Kurast Docks": { x: -179, y: 887 },
 };
 /** A townsfolk who stands in each act's town: its potion seller, or Deckard Cain. */
 interface TownNpcConfig {
@@ -4203,6 +4238,9 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   vileChild: "assets/d2survivors/enemies/animated/vile-child.png?v=2",
   vileMother: "assets/d2survivors/enemies/animated/vile-mother.png?v=2",
   bloodLord: "assets/d2survivors/enemies/animated/blood-lord.png?v=2",
+  // The Warlock's Tainted is the bighead demon (BH), not the Blood Lord it was
+  // drawn with before: its own walk, attack, idle and death atlas.
+  tainted: "assets/d2survivors/enemies/animated/tainted.png?v=1",
   minotaur: "assets/d2survivors/enemies/animated/minotaur.png?v=3",
   nihlathak: "assets/d2survivors/enemies/animated/nihlathak.png?v=2",
   shadowWarrior: "assets/d2survivors/enemies/animated/shadow-warrior.png",
@@ -4258,6 +4296,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   balrog: { columns: 16, rows: 32, animated: true },
   vileChild: { columns: 10, rows: 32, animated: true }, vileMother: { columns: 17, rows: 32, animated: true },
   bloodLord: { columns: 16, rows: 32, animated: true },
+  tainted: { columns: 16, rows: 32, animated: true },
   minotaur: { columns: 16, rows: 32, animated: true },
   nihlathak: { columns: 14, rows: 32, animated: true },
   shadowWarrior: { columns: 12, rows: 16, animated: true },
@@ -4282,7 +4321,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   hydra3: { columns: HYDRA_ART.hydra3.columns, rows: HYDRA_ART.hydra3.rows, animated: true },
 };
 export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
-  "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "coldworm", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "summoner", "balrog", "vileChild", "vileMother", "bloodLord", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "radament", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal", "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
+  "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "coldworm", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "summoner", "balrog", "vileChild", "vileMother", "bloodLord", "tainted", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "radament", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal", "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
 ]);
 const PALADIN_AURA_SKILLS = new Set([
   "Might", "Holy Fire", "Holy Freeze", "Holy Shock", "Concentration", "Fanaticism", "Conviction", "Thorns",
@@ -4624,6 +4663,13 @@ const VENOM_CLAW_GLOW = 0x2f7a20;
 const ENCHANT_WEAPON_TINT = 0xff6a4a;
 const ENCHANT_WEAPON_GLOW = 0x6e1400;
 /**
+ * Hex Bane's hold on the weapon it hexes: a red light bright enough to read at a
+ * glance, and the glow under its steel, so the hex is never a faint tint.
+ */
+const HEX_BANE_WEAPON_TINT = 0xff5a4a;
+const HEX_BANE_WEAPON_GLOW = 0xff2008;
+const HEX_BANE_WEAPON_GLOW_INTENSITY = 2.6;
+/**
  * Enchant's cast: the game's own fire overlay, drawn this many hero heights tall.
  * Its cels are cut in the hero's own D2 pixel grid, so a fixed pixel size towered
  * over a short window and looked small on a tall one; against his rendered height
@@ -4662,6 +4708,7 @@ const ENEMY_SPRITE_CELLS: Record<EnemySpecies, { width: number; height: number }
   summoner: { width: D2_SUMMONER_SPRITE.cellWidth, height: D2_SUMMONER_SPRITE.cellHeight },
   balrog: { width: 224, height: 152 }, vileChild: { width: 120, height: 80 }, vileMother: { width: 152, height: 112 },
   bloodLord: { width: 64, height: 64 }, minotaur: { width: 128, height: 128 }, deathMauler: { width: 112, height: 100 },
+  tainted: { width: 96, height: 96 },
   blunderbore: { width: 85, height: 117 }, nihlathak: { width: 128, height: 128 },
   shadowWarrior: { width: 156, height: 164 }, shadowMaster: { width: 156, height: 164 },
   painWorm: { width: 120, height: 120 }, regurgitator: { width: 128, height: 128 }, salamander: { width: 128, height: 128 }, siegeBeast: { width: 144, height: 144 },
@@ -4739,7 +4786,7 @@ const ENEMY_SPECIES_BY_KIND: Record<EnemyKind, EnemySpecies[]> = {
     skeletalMageLightning: "Skeletal Mage (Lightning)", skeletalMagePoison: "Skeletal Mage (Poison)", golem: "Golem",
     sandMaggot: "Sand Maggot", sandMaggotQueen: "Sand Maggot Queen", coldworm: "Coldworm the Burrower", sandMaggotYoung: "Sand Maggot Young", maggotEgg: "Sand Maggot Egg", scarab: "Sand Scarab", spiderDemon: "Spider Demon", spikeFiend: "Spike Fiend", leaper: "Leaper", blunderbore: "Blunderbore", fetish: "Fetish", boneFetish: "Bone Fetish", fetishShaman: "Fetish Shaman",
     council: "Council Member", summoner: "The Summoner", balrog: "Balrog", vileChild: "Vile Child", vileMother: "Vile Mother",
-    bloodLord: "Blood Lord", minotaur: "Minotaur", deathMauler: "Death Mauler", wendigo: "Wendigo",
+    bloodLord: "Blood Lord", tainted: "Tainted", minotaur: "Minotaur", deathMauler: "Death Mauler", wendigo: "Wendigo",
     nihlathak: "Nihlathak", painWorm: "Pain Worm", regurgitator: "Regurgitator", salamander: "Salamander", radament: "Radament", siegeBeast: "Siege Beast", andariel: "Andariel", duriel: "Duriel", mephisto: "Mephisto", diablo: "Diablo",
     baalsMinion: "Minion of Destruction", baal: "Baal",
     wolf: "Spirit Wolf", grizzly: "Grizzly", bloodGolem: "Blood Golem", fireGolem: "Fire Golem",
@@ -4772,7 +4819,7 @@ const SUMMON_SPECIES: Record<string, EnemySpecies> = {
   "Shadow Warrior": "shadowWarrior",
   "Shadow Master": "shadowMaster",
   "Summon Goatman": "goatman",
-  "Summon Tainted": "bloodLord",
+  "Summon Tainted": "tainted",
   "Summon Defiler": "regurgitator",
 };
 const SUMMON_SHEET_SKILLS = new Set<string>([
@@ -9784,11 +9831,9 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const cached = this.campaignBridges.get(entry.slug);
     if (cached) return cached;
     if (!assets?.layout?.walkable) return null;
-    // The Rogue Encampment's bridge deck in town-map pixels, between the rails.
+    // A town whose map paints a bridge is left over that bridge.
     let deck: { start: { x: number; y: number }; end: { x: number; y: number } } | null =
-      entry.slug === "a1-rogue-encampment"
-        ? { start: { x: 5736, y: 2920 }, end: { x: 6396, y: 3176 } }
-        : null;
+      CAMPAIGN_TOWN_BRIDGES[entry.slug] ?? null;
     // A walled town is left under its gate arch, not over a rim: its deck runs
     // from the plaza, under the arch, and out past the ground the town keeps,
     // so the next area is laid in the open beyond the gate instead of against
@@ -26588,6 +26633,7 @@ private actArtReady(act: number): boolean {
       BONE_SPEAR_TRAIL_MISSILE_ID,
       ...Object.values(D2_SPELL_MISSILE_OVERLAYS),
       ...Object.values(CHAOS_FIELD_ART),
+      APOCALYPSE_PENTAGRAM_ART,
       WARLOCK_BIND_DEMON_ART,
       ...Object.values(SKILL_MISSILE_OVERLAYS),
       ...Object.values(SKILL_VISUAL_MISSILES),
@@ -33156,9 +33202,13 @@ private movePlayerToWorld(worldX: number, worldY: number): void {
 private centerPlayerOnCampaignWorld(): void {
     const entry = this.currentWorldEntry();
     const spawn = entry ? this.campaignWorlds.get(entry.slug)?.layout?.spawn : undefined;
-    const target = spawn
-      ? this.campaignImagePointToWorld(spawn.x, spawn.y)
-      : this.campaignWorldCentre();
+    // An area whose arrival the game pins puts the hero on that point; every
+    // other map hands him to the cell its own spawn picks.
+    const pinned = this.currentArea ? CAMPAIGN_ARRIVAL_WORLD_POINTS[this.currentArea.name] : undefined;
+    const target = pinned
+      ?? (spawn
+        ? this.campaignImagePointToWorld(spawn.x, spawn.y)
+        : this.campaignWorldCentre());
     if (!target) return;
     this.movePlayerToWorld(target.x, target.y);
     const context = this.campaignWorldCollisionContext();
@@ -39208,6 +39258,26 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     ctx.fill();
     ctx.restore();
   }
+  /**
+   * The world radius at which Ring of Fire's volley leaves the screen the hero
+   * stands in: a world radius lands that many times the zoom across the screen
+   * and half as much up it, so the rim is the radius whose ellipse covers the
+   * farthest corner of the canvas, a little past it so the balls fly out.
+   */
+  private ringOfFireRim(field: { x: number; y: number }, fallback: number): number {
+    const centre = this.projectArenaPoint(field.x, field.y);
+    const width = (this.projectionCenterX || 0) * 2;
+    const height = (this.projectionCenterY || 0) * 2;
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    if (!(width > 2 && height > 2) || !(scale > 0)) return fallback;
+    let rim = 0;
+    for (const [x, y] of [[0, 0], [width, 0], [0, height], [width, height]]) {
+      const dx = x - centre.x;
+      const dy = y - centre.y;
+      rim = Math.max(rim, Math.sqrt(dx * dx + 4 * dy * dy));
+    }
+    return Math.max(fallback, (rim * 1.1) / scale);
+  }
   private ringOfFireFlames(field: ChaosField): RingOfFireFlame[] {
     const frames = this.missileOverlayImages.get(CHAOS_FIELD_ART.ring) ?? [];
     const ready = frames.filter((frame) => this.isMissileFrameReady(frame));
@@ -39217,9 +39287,10 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     const age = Math.max(0, field.maxLife - field.life);
     const fade = Math.min(1, age * 6, field.life / 0.45);
     if (!(fade > 0.01)) return [];
-    // The balls leave the caster at once and reach the ring in a blink.
-    const reach = Math.max(0, Math.min(1, age / RING_OF_FIRE_EXPAND_SECONDS));
-    const radius = field.radius * (1 - (1 - reach) * (1 - reach));
+    // The balls leave the caster at once and fly out past the screen's rim, the
+    // way the game throws them: they are not stopped at the damage's six yards.
+    const reach = Math.max(0, Math.min(1, age / RING_OF_FIRE_VOLLEY_SECONDS));
+    const radius = this.ringOfFireRim(field, field.radius) * (1 - (1 - reach) * (1 - reach));
     const center = this.projectArenaPoint(field.x, field.y);
     const screenRadius = Math.max(6, radius * scale);
     const screenRadiusY = screenRadius * 0.5;
@@ -39512,7 +39583,19 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
         continue;
       }
       if (field.kind === "ring") {
-        this.drawRingOfFireGlow(ctx, point, radius, fade);
+        if (field.art === "apocalypse") {
+          this.drawApocalypsePentagram(ctx, field, point, radius, fade);
+        } else {
+          this.drawRingOfFireGlow(ctx, point, radius, fade);
+        }
+        continue;
+      }
+      if (field.kind === "flameWave") {
+        this.drawFlameWaveWall(ctx, field, point, radius, fade, Math.max(0, field.maxLife - field.life));
+        continue;
+      }
+      if (field.kind === "abyss") {
+        this.drawAbyssTear(ctx, field, point, radius, fade);
         continue;
       }
       ctx.save();
@@ -39546,7 +39629,90 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
       ctx.restore();
     }
   }
-private drawCorpses(ctx: CanvasRenderingContext2D): void {
+  /**
+   * Abyss's tear in reality, lying in the ground it opens: a dark gash with the
+   * void turning inside it, drawn over the ground rather than added to it.
+   */
+  private drawAbyssTear(
+    ctx: CanvasRenderingContext2D,
+    field: ChaosField,
+    point: { x: number; y: number },
+    radius: number,
+    fade: number,
+  ): void {
+    const age = Math.max(0, field.maxLife - field.life);
+    this.drawImportedMissileFrame(
+      ctx, CHAOS_FIELD_ART.abyss, age, point.x, point.y, radius * 2,
+      0, fade * 0.95, "center", "source-over",
+    );
+  }
+  /**
+   * Apocalypse's pentagram of hellfire, lying on the ground inside the area it
+   * burns: the extract's own decal, alight with its own chaos fire, growing to
+   * the radius the skill prints.
+   */
+  private drawApocalypsePentagram(
+    ctx: CanvasRenderingContext2D,
+    field: ChaosField,
+    point: { x: number; y: number },
+    radius: number,
+    fade: number,
+  ): void {
+    const age = Math.max(0, field.maxLife - field.life);
+    const width = radius * 2;
+    // The fire on the ground, then the drawn strokes bright over it.
+    this.drawImportedMissileFrame(
+      ctx, APOCALYPSE_PENTAGRAM_ART, age, point.x, point.y, width,
+      0, fade * 0.9, "center", "lighter",
+    );
+  }
+  /**
+   * The rolling wall of fire, laid across the ground it rolls over: the
+   * extract's own blue-white chaos flame, with the ground it leaves burning
+   * behind it, drawn along the line the caster aimed.
+   */
+  private drawFlameWaveWall(
+    ctx: CanvasRenderingContext2D,
+    field: ChaosField,
+    point: { x: number; y: number },
+    radius: number,
+    fade: number,
+    age: number,
+  ): void {
+    const travelX = field.moveX ?? 0;
+    const travelY = field.moveY ?? 0;
+    const speed = Math.hypot(travelX, travelY);
+    if (speed <= 1) return;
+    // The wall stands across the way it rolls, so its long side is the screen
+    // bearing of the aim, not the world's flat one.
+    const ahead = this.projectArenaPoint(field.x + travelX, field.y + travelY);
+    const rotation = Math.atan2(ahead.y - point.y, ahead.x - point.x);
+    const width = radius * 2;
+    const stepX = travelX / speed;
+    const stepY = travelY / speed;
+    // The wall itself first, then the fire it leaves lying on the ground.
+    for (const [behind, alpha] of [[0.46, 0.42], [0.24, 0.62], [0, 1]] as const) {
+      const back = behind === 0
+        ? point
+        : this.projectArenaPoint(
+          field.x - stepX * width * behind,
+          field.y - stepY * width * behind,
+        );
+      this.drawImportedMissileFrame(
+        ctx,
+        CHAOS_FIELD_ART.flameWave,
+        age,
+        back.x,
+        back.y,
+        width,
+        rotation,
+        fade * alpha * 0.85,
+        "center",
+        "lighter",
+      );
+    }
+  }
+  private drawCorpses(ctx: CanvasRenderingContext2D): void {
     if (!this.corpses.length) return;
     for (const corpse of this.corpses) {
       const point = this.projectArenaPoint(corpse.x, corpse.y);
@@ -44370,6 +44536,56 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
       });
       mesh.material = many ? copies : copies[0];
       mesh.userData["d2sVenomClaw"] = { originals, copies };
+    });
+  }
+  /**
+   * Hex Bane finishes the job the cast starts: for as long as the page's hex
+   * holds, the weapon in the hero's hand burns red, so the damage the hex adds
+   * is something he can see. Venom and Enchant belong to other classes, so this
+   * dye never meets theirs on a mesh.
+   */
+  private syncHexBaneWeapon(): void {
+    const hex = this.eldritchWeaponHex;
+    const hexed = this.runActive && !!hex && hex.name === "bane" && hex.remaining > 0;
+    this.tintHexBaneWeapon(this.equippedWeaponVisual, hexed);
+    this.tintHexBaneWeapon(this.equippedOffhandWeaponVisual, hexed);
+    // A hero who owns no weapon shows the model's own staff in his hand.
+    for (const mesh of this.playerWeaponMeshes) this.tintHexBaneWeapon(mesh, hexed);
+  }
+  private tintHexBaneWeapon(visual: THREE.Object3D | undefined, hexed: boolean): void {
+    if (!visual) return;
+    visual.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const swapped = mesh.userData["d2sHexBaneWeapon"] as
+        { originals: THREE.Material[]; copies: THREE.Material[] } | undefined;
+      if (!hexed) {
+        if (!swapped) return;
+        mesh.material = Array.isArray(mesh.material) ? swapped.originals : swapped.originals[0];
+        mesh.userData["d2sHexBaneWeapon"] = undefined;
+        for (const copy of swapped.copies) copy.dispose();
+        return;
+      }
+      if (swapped) return;
+      const many = Array.isArray(mesh.material);
+      const originals = many ? (mesh.material as THREE.Material[]) : [mesh.material as THREE.Material];
+      const copies = originals.map((material) => {
+        const copy = material.clone();
+        if (copy instanceof THREE.MeshStandardMaterial || copy instanceof THREE.MeshPhongMaterial
+          || copy instanceof THREE.MeshBasicMaterial) {
+          copy.color.set(HEX_BANE_WEAPON_TINT);
+        }
+        if (copy instanceof THREE.MeshStandardMaterial || copy instanceof THREE.MeshPhongMaterial) {
+          copy.emissive.set(HEX_BANE_WEAPON_GLOW);
+        }
+        if (copy instanceof THREE.MeshStandardMaterial) {
+          // The light is the point of the dye: it has to read across the floor.
+          copy.emissiveIntensity = HEX_BANE_WEAPON_GLOW_INTENSITY;
+        }
+        return copy;
+      });
+      mesh.material = many ? copies : copies[0];
+      mesh.userData["d2sHexBaneWeapon"] = { originals, copies };
     });
   }
   /**
@@ -52425,6 +52641,7 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
     this.syncFadeOpacity();
     this.syncVenomClaws();
     this.syncEnchantedWeapon();
+    this.syncHexBaneWeapon();
     if (this.characterModel) {
       this.animatePlayerModel(this.playerAnimationDelta);
       const anchor = this.characterScenePoint(this.playerX, this.playerY);
@@ -54147,6 +54364,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     }
     this.chaosFields.push({
       kind: "ring",
+      art: "apocalypse",
       x: this.playerX,
       y: this.playerY,
       radius: 24,
@@ -56415,7 +56633,7 @@ function druidAnimationFrame(
         : Math.min(animation.columns - 1, Math.floor(animation.columns * 0.12));
   return animation.frames[direction]?.[frameIndex];
 }
-type EnemySpecies = "fallen" | "goatman" | "skeleton" | "zombie" | "sandRaider" | "sandMaggot" | "sandMaggotQueen" | "coldworm" | "sandMaggotYoung" | "maggotEgg" | "scarab" | "spiderDemon" | "spikeFiend" | "leaper" | "blunderbore" | "fetish" | "boneFetish" | "fetishShaman" | "council" | "summoner" | "balrog" | "vileChild" | "vileMother" | "bloodLord" | "minotaur" | "nihlathak" | "painWorm" | "regurgitator" | "salamander" | "radament" | "siegeBeast" | "deathMauler" | "wendigo" | "andariel" | "duriel" | "mephisto" | "diablo" | "baalsMinion" | "baal" | "wolf" | "grizzly" | "bloodGolem" | "fireGolem" | "ironGolem" | "oakSage" | "heartOfWolverine" | "spiritOfBarbs" | "skeletonWarrior" | "skeletalMageCold" | "skeletalMageFire" | "skeletalMageLightning" | "skeletalMagePoison" | "golem" | "shadowWarrior" | "shadowMaster" | "hydra1" | "hydra2" | "hydra3";
+type EnemySpecies = "fallen" | "goatman" | "skeleton" | "zombie" | "sandRaider" | "sandMaggot" | "sandMaggotQueen" | "coldworm" | "sandMaggotYoung" | "maggotEgg" | "scarab" | "spiderDemon" | "spikeFiend" | "leaper" | "blunderbore" | "fetish" | "boneFetish" | "fetishShaman" | "council" | "summoner" | "balrog" | "vileChild" | "vileMother" | "bloodLord" | "tainted" | "minotaur" | "nihlathak" | "painWorm" | "regurgitator" | "salamander" | "radament" | "siegeBeast" | "deathMauler" | "wendigo" | "andariel" | "duriel" | "mephisto" | "diablo" | "baalsMinion" | "baal" | "wolf" | "grizzly" | "bloodGolem" | "fireGolem" | "ironGolem" | "oakSage" | "heartOfWolverine" | "spiritOfBarbs" | "skeletonWarrior" | "skeletalMageCold" | "skeletalMageFire" | "skeletalMageLightning" | "skeletalMagePoison" | "golem" | "shadowWarrior" | "shadowMaster" | "hydra1" | "hydra2" | "hydra3";
 type EnemyDamageType = "physical" | "fire" | "cold" | "lightning" | "poison" | "magic";
 type EnemyResistances = Partial<Record<EnemyDamageType, number>>;
 const ENEMY_DAMAGE_TYPE_LABELS: Record<EnemyDamageType, string> = {
@@ -56453,7 +56671,7 @@ const ENEMY_D2_PIX_HEIGHTS: Partial<Record<EnemySpecies, number>> = {
   golem: 75, sandRaider: 144, sandMaggot: 48, sandMaggotYoung: 32, sandMaggotQueen: 48, maggotEgg: 32,
   scarab: 104, spiderDemon: 120, spikeFiend: 48, leaper: 64, blunderbore: 161,
   fetish: 48, boneFetish: 48, fetishShaman: 64, council: 123, summoner: 122,
-  balrog: 152, baalsMinion: 136, bloodLord: 118,
+  balrog: 152, baalsMinion: 136, bloodLord: 118, tainted: 84,
   vileChild: 48, vileMother: 96, minotaur: 122, nihlathak: 80,
   shadowWarrior: 80, shadowMaster: 88,
   painWorm: 104, regurgitator: 112, salamander: 117, radament: 126, siegeBeast: 128, deathMauler: 102, wendigo: 127,
@@ -56482,7 +56700,7 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   skeleton: [8, 16], skeletonWarrior: [8, 16],
   skeletalMageCold: [8, 8, 16], skeletalMageFire: [8, 8, 16],
   skeletalMageLightning: [8, 8, 16], skeletalMagePoison: [8, 8, 16],
-  balrog: [8, 16], bloodLord: [8, 16], spiderDemon: [12, 11],
+  balrog: [8, 16], bloodLord: [8, 16], tainted: [8, 8], spiderDemon: [12, 11],
   spikeFiend: [9, 13], fetishShaman: [14, 17],
   siegeBeast: [8, 9],
   radament: [12, 18, 16],
@@ -56503,7 +56721,7 @@ const ENEMY_WALK_ONLY_RATE = 11;
 const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   goatman: 10, skeleton: 8, skeletonWarrior: 8, golem: 4, sandRaider: 15, sandMaggotYoung: 8,
   spiderDemon: 12, spikeFiend: 8, scarab: 8, leaper: 11, blunderbore: 8,
-  fetishShaman: 12, balrog: 8, bloodLord: 8, minotaur: 8, nihlathak: 8,
+  fetishShaman: 12, balrog: 8, bloodLord: 8, tainted: 8, minotaur: 8, nihlathak: 8,
   painWorm: 5, regurgitator: 9, salamander: 8, radament: 12, siegeBeast: 10, vileChild: 4,
   vileMother: 13,
   wolf: 13, grizzly: 12, bloodGolem: 4, fireGolem: 8, ironGolem: 4, duriel: 12,
@@ -56752,7 +56970,7 @@ const DCC_EIGHT_DIRECTION_SPECIES = new Set<EnemySpecies>([
   "skeleton", "skeletonWarrior", "zombie", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison",
   "goatman", "regurgitator", "siegeBeast", "minotaur", "baalsMinion", "leaper",
   "scarab", "sandRaider", "sandMaggot", "sandMaggotQueen", "sandMaggotYoung", "spiderDemon", "spikeFiend", "blunderbore",
-  "fetish", "boneFetish", "fetishShaman", "council", "balrog", "vileChild", "vileMother", "bloodLord", "nihlathak",
+  "fetish", "boneFetish", "fetishShaman", "council", "balrog", "vileChild", "vileMother", "bloodLord", "tainted", "nihlathak",
   "painWorm", "salamander", "radament", "deathMauler", "wendigo", "andariel", "duriel", "diablo", "baal", "mephisto", "summoner",
   "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
   "shadowWarrior", "shadowMaster",
@@ -57272,6 +57490,8 @@ interface ChaosField {
   color: string;
   moveX?: number;
   moveY?: number;
+  /** Set on the ring Apocalypse draws, which is a pentagram, not a glow. */
+  art?: "apocalypse";
   sigilPercent?: number;
   sigilDefensePercent?: number;
   sigilSlowPercent?: number;

@@ -77,6 +77,7 @@ SPECIES: dict[str, tuple[str, str, int, int, int, int, str | None]] = {
     # L3's flat dt DCC is the blood lord's torso only: a shapeless lump that
     # never falls, so both atlases take the layered COF instead.
     "bloodLord": ("L3", "blood-lord.png", 16, 24, 64, 64, "l3dthth.cof"),
+    "tainted": ("BH", "tainted.png", 16, 24, 96, 96, None),
     "minotaur": ("L3", "minotaur.png", 16, 24, 128, 128, "l3dthth.cof"),
     "nihlathak": ("XU", "nihlathak.png", 14, 24, 128, 128, None),
     "painWorm": ("46", "pain-worm.png", 9, 24, 120, 120, None),

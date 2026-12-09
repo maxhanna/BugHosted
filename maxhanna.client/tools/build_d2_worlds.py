@@ -51,6 +51,17 @@ RAMP_TORCH_TS = PROJECT_ROOT / "src" / "app" / "d2survivors" / "d2-ramp-torch-as
 RAMP_TORCH_FRAME_SECONDS = 0.08
 DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
 
+# The open sea is a water plane in Diablo II, not floor tiles: the town's preset
+# leaves that ground flat and the engine paints its water over it.  One tile of
+# the plane's own art covers this much of the exported picture.
+SEA_TILE = 1536
+#: The water's own grain is finer than the exported picture keeps, so one light
+#: blur softens it.  The art stays the game's own, and the picture stays small.
+SEA_BLUR = 6
+#: The murk is cut to this many shades of its own before it is tiled: the whole
+#: picture is palettized anyway, and a grainy sea only makes the file huge.
+SEA_COLOURS = 24
+
 TILE_WIDTH = tristram.TILE_WIDTH
 TILE_HEIGHT = tristram.TILE_HEIGHT
 WALL_Y_OFFSET = tristram.WALL_Y_OFFSET
@@ -318,6 +329,12 @@ class WorldSpec:
     #: Colour in the rendered preset that the backdrop replaces: the dock presets
     #: paint their sea with it, and it is not the backdrop colour itself.
     backdrop_from: tuple[int, int, int] | None = None
+    #: The open sea's own art, as the D2R water-plane folder (relative to the
+    #: extraction's ``data`` folder) that holds its ``_alb`` and ``_nrm``
+    #: textures.  Diablo II draws a town's sea as a water plane over the flat
+    #: ground its preset leaves, so the plane's textures are that water's original
+    #: art; giving them here paints the sea with it instead of one flat colour.
+    sea_art: str | None = None
     #: Signature set pieces (path relative to the extraction's ``data`` folder)
     #: stamped over the assembled grid at a chunk offset.  Diablo II drops these
     #: inside a wilderness room the same way - the Cairn Stones on the Stony
@@ -944,7 +961,8 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
     # backdrop because the preset leaves it transparent, and it blocks movement.
     WorldSpec("Kurast Docks", "a3-kurast-docks", 3,
               ("global/tiles/act3/docktown/docktown3.ds1",), 1, 1,
-              backdrop=(26, 58, 66), backdrop_from=(8, 4, 4)),
+              backdrop=(26, 58, 66), backdrop_from=(8, 4, 4),
+              sea_art="hd/env/texture/act3/docktown/act3_docktown_water"),
     # The three jungle areas are the game's own quadrant presets: north-west,
     # north-east, south-west and south-east of each jungle, joined in their
     # original order, so the tree lines and paths meet the way they do in game.
@@ -1661,6 +1679,36 @@ def stream_mask(scene: tristram.Scene, cells: list[int]) -> Image.Image:
     return mask
 
 
+def sea_water(source: Path, folder: str) -> Image.Image:
+    """The open sea, painted with the game's own water art.
+
+    The D2R harbour's water is a water plane, and its albedo texture is that
+    plane's own art.  It is used here exactly as the game ships it: no tint and
+    no shading of this tool's own, so the harbour shows the original water and
+    nothing else.
+    """
+    # The project's own ``.texture`` decoder: one texture format, one reader.
+    from import_d2r_weapon_art import decode_image
+
+    albedos = sorted((source / folder).glob("*_alb.texture"))
+    if not albedos:
+        raise SystemExit(f"Missing water art under {folder}")
+    _, _, _, albedo = decode_image(albedos[0])
+    art = albedo.convert("RGB").resize((SEA_TILE, SEA_TILE), Image.Resampling.LANCZOS)
+    art = art.filter(ImageFilter.GaussianBlur(SEA_BLUR))
+    return art.quantize(colors=SEA_COLOURS, method=Image.Quantize.MEDIANCUT,
+                        dither=Image.Dither.NONE).convert("RGB")
+
+
+def tiled_sea(art: Image.Image, size: tuple[int, int]) -> Image.Image:
+    """One sheet of the sea art, tiled to cover the whole exported picture."""
+    sheet = Image.new("RGB", size)
+    for top in range(0, size[1], art.height):
+        for left in range(0, size[0], art.width):
+            sheet.paste(art, (left, top))
+    return sheet
+
+
 def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tristram.Tile],
                   palette: list[tuple[int, int, int, int]],
                   backdrop: tuple[int, int, int] | None = None,
@@ -1668,8 +1716,9 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
                   stream: bool = False,
                   water_cells: list[int] | None = None,
                   shadow_alpha: float | None = None,
-                  wall_lift: int = tristram.WALL_Y_OFFSET
-                  ) -> tuple[Image.Image, Image.Image | None]:
+                  wall_lift: int = tristram.WALL_Y_OFFSET,
+                  sea: Image.Image | None = None
+                  ) -> tuple[Image.Image, Image.Image | None, Image.Image | None]:
     """Crop the shared base terrain pass and flatten it for the client.
 
     ``render_scene`` already paints the base terrain in the editor's order
@@ -1679,6 +1728,8 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
 
     Returns the picture and, for a map whose preset leaves its stream as a bare
     stone bed, the mask of that bed, which is the impassable part of the water.
+    A town built over the sea also returns the mask of that sea, so its collision
+    does not have to guess the water back out of a shaded surface.
     """
     left, top, width, height = crop_origin(scene)
     shadow_layers = [layer for layer in scene.layers if layer.kind == "shadow"] \
@@ -1691,17 +1742,20 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
     background = Image.new("RGBA", cropped.size, backdrop or ARENA_BACKGROUND)
     background.alpha_composite(cropped)
     rgb = background.convert("RGB")
+    sea_mask = None
     if backdrop is not None and backdrop_from is not None:
         # The dock presets paint their sea with one flat dark tile, so the
-        # harbour would read as a hole.  That tile becomes the backdrop water;
-        # the quays, boats and huts are painted over it.
+        # harbour would read as a hole.  That tile becomes the sea; the quays,
+        # boats and huts are painted over it.
         hole = ImageChops.difference(rgb, Image.new("RGB", rgb.size, backdrop_from))
         near: Image.Image | None = None
         for band in hole.split():
             band = band.point(lambda value: 255 if value <= 3 else 0)
             near = band if near is None else ImageChops.multiply(near, band)
         assert near is not None
-        rgb = Image.composite(Image.new("RGB", rgb.size, backdrop), rgb, near)
+        sea_mask = near
+        fill = tiled_sea(sea, rgb.size) if sea is not None else Image.new("RGB", rgb.size, backdrop)
+        rgb = Image.composite(fill, rgb, near)
     brightened = rgb.point(lambda value: round(255 * (value / 255) ** BACKDROP_GAMMA))
     water = None
     if stream:
@@ -1718,7 +1772,7 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
             lambda value: round(value * shadow_alpha)))
         brightened = Image.alpha_composite(brightened.convert("RGBA"), shadows).convert("RGB")
     return (brightened.quantize(colors=256, method=Image.Quantize.FASTOCTREE,
-                                dither=Image.Dither.NONE), water)
+                                dither=Image.Dither.NONE), water, sea_mask)
 
 
 CLEARANCE_STRIDE = 8
@@ -2732,9 +2786,10 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
 
     ASSET_ROOT.mkdir(parents=True, exist_ok=True)
     shadow_alpha = SHADOW_LAYER_ALPHA if spec.blend_shadows or spec.stream else None
-    ground, water = export_ground(scene, catalogue, palette, spec.backdrop,
-                                  spec.backdrop_from, spec.stream, water_cells, shadow_alpha,
-                                  spec.wall_lift)
+    sea = sea_water(source, spec.sea_art) if spec.sea_art else None
+    ground, water, sea_mask = export_ground(scene, catalogue, palette, spec.backdrop,
+                                            spec.backdrop_from, spec.stream, water_cells,
+                                            shadow_alpha, spec.wall_lift, sea)
     # Keep authored coordinates in the layout, but bound the ground image's
     # decoded size. Three full-resolution RGBA fields can exhaust browser memory.
     runtime_ground = ground.convert("RGBA")
@@ -2799,10 +2854,15 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     elif spec.backdrop is not None:
         # The backdrop is the open sea a town is built over: every pixel of it is
         # impassable, while the quays, planks and bridges painted on top stay open.
-        # The export's own corner is pure backdrop, so it names the exported colour
-        # after the palette and gamma pass rather than guessing at it.
-        sea = ground.convert("RGB").getpixel((2, 2))
-        collision = ImageChops.lighter(collision, water_collision(ground, sea))
+        if sea_mask is not None:
+            # The sea is shaded art, not one colour, so its mask is the export's
+            # own footprint of it, taken where the preset's flat tile was.
+            collision = ImageChops.lighter(collision, sea_mask)
+        else:
+            # The export's own corner is pure backdrop, so it names the exported
+            # colour after the palette and gamma pass rather than guessing at it.
+            flat = ground.convert("RGB").getpixel((2, 2))
+            collision = ImageChops.lighter(collision, water_collision(ground, flat))
     if spec.open_ramps:
         # A town's ramp runs down the face the sea wall stands on, so the wall
         # has to open for it: the treads are walked, and the landing at their

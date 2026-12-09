@@ -110,6 +110,10 @@ NEW_SPECIES: dict[str, tuple[str, str, int, int, int]] = {
     # DCCs. Twelve walk cels and sixteen bite cels per facing, so sixteen
     # columns hold the bite whole and repeat the shorter walk.
     "zombie": ("ZM", "zombie.png", 16, 112, 112),
+    # The Warlock's Tainted: the bighead demon family (BH), which monstats names
+    # "Tainted". It used to be drawn with the Blood Lord's sheet (L3), a
+    # different, larger demon.
+    "tainted": ("BH", "tainted.png", 16, 96, 96),
 }
 
 # `composit.txt` row order: component 0 is HD, 1 TR, 2 LG, 3 RA, 4 LA,

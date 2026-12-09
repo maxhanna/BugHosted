@@ -393,11 +393,12 @@ export const D2_WORLDS_BY_AREA: Readonly<Record<string, D2WorldEntry>> = {
     ground: "assets/d2survivors/maps/worlds/a3-kurast-docks-ground.png",
     walls: "assets/d2survivors/maps/worlds/a3-kurast-docks-walls.png",
     layout: "assets/d2survivors/maps/worlds/a3-kurast-docks-walls.json",
-    collision: "assets/d2survivors/maps/worlds/a3-kurast-docks-walls-collision.png",
+    collision: "assets/d2survivors/maps/worlds/a3-kurast-docks-walls-collision.bin",
     imageWidth: 9120,
     imageHeight: 4816,
     tileWidth: 160,
     tileHeight: 80,
+    groundTransparent: true,
   },
   "Spider Forest": {
     area: "Spider Forest",

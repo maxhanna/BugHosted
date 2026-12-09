@@ -459,6 +459,21 @@
     "sourceFolder": "97",
     "width": 160
   },
+  "d2-abyss": {
+    "encodedFrames": 16,
+    "frameDirectory": "d2-abyss",
+    "frameDurationMs": 60,
+    "frames": 16,
+    "height": 256,
+    "source": "d2r extract hd chaos abyss particles",
+    "textureSet": [
+      "decal/T_FX_crack_abyss_03_ALB.texture",
+      "noise/T_FX_Noise_Plasma_Ropey_01_thick.texture",
+      "noise/T_FX_Noise_Cells_Conviction_glow_02.texture",
+      "gradient/T_FX_gradientMap_ChaosMissile_01.texture"
+    ],
+    "width": 512
+  },
   "d2-acidbolt": {
     "dccName": "AcidBolt",
     "direction": 0,
@@ -500,6 +515,22 @@
     "height": 65,
     "source": "d2r extract missile dcc",
     "width": 65
+  },
+  "d2-apocalypse": {
+    "encodedFrames": 16,
+    "frameDirectory": "d2-apocalypse",
+    "frameDurationMs": 60,
+    "frames": 16,
+    "height": 256,
+    "source": "d2r extract hd apocalypse pentagram particles",
+    "textureSet": [
+      "decal/T_FX_pentagram_basic_ALB.texture",
+      "gradient/FX_T_gradientMap_ChaosFire_01.texture",
+      "noise/holybolt_T_FX_noise_swirl_02.texture",
+      "noise/T_FX_perlin_noise_bigger_01.texture",
+      "noise/T_FX_Noise_Cells_Conviction_glow_02.texture"
+    ],
+    "width": 512
   },
   "d2-arctic-blast": {
     "dccName": "ArcticBlastIce",
@@ -2017,6 +2048,21 @@
     "height": 84,
     "source": "d2r extract missile dcc",
     "width": 76
+  },
+  "d2-flamewave": {
+    "encodedFrames": 12,
+    "frameDirectory": "d2-flamewave",
+    "frameDurationMs": 60,
+    "frames": 12,
+    "height": 176,
+    "source": "d2r extract hd particle textures",
+    "textureSet": [
+      "mask/T_FX_FlatBottomGradient.texture",
+      "noise/T_FX_perlin_noise_bigger_01.texture",
+      "noise/holybolt_T_FX_noise_swirl_01.texture",
+      "gradient/T_FX_flame_gradient_07.texture"
+    ],
+    "width": 320
   },
   "d2-foaorbiter": {
     "dccName": "foaorbiter",

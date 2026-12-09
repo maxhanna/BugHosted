@@ -150,6 +150,7 @@ export const D2_MISSILE_FRAME_COUNTS: Record<string, number> = {
   "d2-firetraumaxplosion": 19,
   "d2-flamethrower": 15,
   "d2-flamethrower2": 15,
+  "d2-flamewave": 12,
   "d2-foaorbiter": 9,
   "d2-footsteps": 2,
   "d2-footsteps01": 2,
