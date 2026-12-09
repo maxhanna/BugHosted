@@ -26,7 +26,6 @@
   position: relative;
   aspect-ratio: 1 / 1;
   overflow: hidden;
-  /* A faint frame while the cel is still decoding, then the art covers it. */
   border: 1px solid rgba(224, 180, 99, 0.16);
   box-shadow: 0 0 90px rgba(0, 0, 0, 0.85);
 }
@@ -48,7 +47,6 @@
   0%, 100% { opacity: 0.55; }
   50% { opacity: 1; }
 }
-/* One step per loaded chunk: the gate opens as the track fills, never loops. */
 .d2s-loading-strip {
   display: block;
   height: 100%;
@@ -70,9 +68,6 @@
   background: linear-gradient(90deg, #b8452c, #e0b463);
   transition: transform 140ms linear;
 }
-/* Phones and tablets: the art is a square cel, so on a portrait screen 72vh is
-   wider than the glass and the gate spills off both sides. Fit it to the shorter
-   side of the viewport instead, with a gutter, and keep the bar close. */
 @media (any-pointer: coarse) {
   .d2s-loading-screen {
     padding: 12px;
@@ -146,9 +141,6 @@
   color: #c9b98f;
   font: 15px/1.4 'D2 Exocet', serif;
 }
-/* A longer blurb used to wrap onto a second line, stretch the character-select
-   row and reshape the 3D preview beside it, so the barbarian's frame came out a
-   different shape from the rest. Two lines are always reserved. */
 .d2s-class-description p { min-height: 2.8em; margin: 0 0 4px; }
 .d2s-class-description small { color: #997f5a; font-size: 10px; letter-spacing: 0.14em; }
 .d2s-hero-stats {
@@ -522,18 +514,12 @@
 .d2s-shop-inventory { min-width: 0; }
 .d2s-shop-inventory .d2s-inventory-layout { flex-wrap: wrap; align-items: flex-start; justify-content: center; height: auto; gap: 8px; padding-top: 6px; }
 .d2s-shop-inventory .d2s-inventory-right { width: min(100%, 380px); }
-/* The pack and the shelf draw the same 1162 x 1507 sheet art, whose painted
-   cells are 98 units square, so one cap on both keeps a ware's footprint the
-   same size wherever it sits: a 2 by 3 sword covers the same screen in Gheed's
-   stock as in the hero's own pack. */
 .d2s-gheeds-shop .d2s-shop-section .d2s-sheet { width: min(100%, 380px); }
 .d2s-shop-inventory .d2s-inventory-status { margin: 6px 0 0; text-align: center; }
 .d2s-shop-section { display: flex; flex-direction: column; min-width: 0; padding: 11px; border: 1px solid #57452e; background: linear-gradient(150deg, #151214ed, #09090cf5); box-shadow: inset 0 0 0 2px #090809, 0 5px 14px #0009; }
 .d2s-shop-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid #4b3925; }
 .d2s-shop-section-heading h2 { margin: 0; color: #e0c99b; font: 17px 'D2 Exocet', serif; }
 .d2s-shop-section-heading small { color: #98764d; font: 8px 'D2 Exocet', serif; letter-spacing: .1em; text-align: right; }
-
-/* Every shelf is a pack grid: a fixed cell, each ware over its footprint. */
 .d2s-stock-scroll {
   max-height: 258px;
   padding: 3px;
@@ -690,9 +676,6 @@
 .d2s-lobby-chat-form button:disabled { opacity: .5; cursor: default; }
 .d2s-lobby-error { margin: 6px 0 0; color: #d18e75; font: 10px 'D2 Exocet', serif; }
 .d2s-chat-signin-hint { margin-top: 6px; color: #87795f; font: 9px 'D2 Exocet', serif; }
-.d2s-lobby-footer { display: flex; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid #403321; color: #81704e; font: 8px Georgia, serif; letter-spacing: .11em; }
-.d2s-lobby-footer span:nth-child(2) { text-align: center; }
-.d2s-lobby-footer button { padding: 5px 9px; border: 1px solid #8b6c3f; background: #24180f; color: #e1c17e; cursor: pointer; font: 9px 'D2 Exocet', serif; letter-spacing: .08em; }
 @media (max-width: 740px) {
   .d2s-shop-columns { grid-template-columns: 1fr; }
   .d2s-gheeds-shop > .d2s-panel-heading { flex-wrap: wrap; justify-content: center; }
@@ -705,7 +688,6 @@
   .d2s-lobby-chat { min-height: 285px; }
   .d2s-lobby-chat-log { min-height: 135px; }
   .d2s-lobby > .d2s-panel-heading { flex-wrap: wrap; justify-content: center; }
-  .d2s-lobby-footer { flex-wrap: wrap; justify-content: center; text-align: center; }
 }
 .d2s-menu-options {
   display: grid;
@@ -924,7 +906,6 @@
   background: radial-gradient(circle, #cf8a3d, #6c281c 65%, #151114);
   box-shadow: 0 0 8px #b94c2680, inset 0 0 0 3px #160f0d;
 }
-/* The class's own portrait fills the diamond, turned back upright. */
 .d2s-class-gem .d2s-class-portrait {
   position: absolute;
   top: -22%;
@@ -944,7 +925,6 @@
   pointer-events: none;
 }
 .d2s-class-gem.large { flex-basis: 36px; width: 36px; height: 36px; }
-/* The class portrait already carries its own gold frame. */
 .d2s-hero-plaque-portrait {
   display: block;
   flex: 0 0 46px;
@@ -1096,8 +1076,6 @@
   background-size: 128px 128px;
   animation: none;
 }
-/* A raised Scroll of Identify is carried on the cursor itself, so the next
-   click reads as the scroll being spent on that item. */
 .d2s-d2-cursor[data-quest-tool="identify"] > span {
   background: url('../../assets/d2survivors/items/d2/invrsc.png') 50% 50% / auto 96px no-repeat;
   animation: none;
@@ -1202,12 +1180,10 @@
   text-shadow: 0 1px 3px #000;
   pointer-events: none;
 }
-/* The servant Unsummon would take back, named while the spell fills the hand. */
 .d2s-enemy-hover-card.unsummon {
   border-color: #6d8a54;
   color: #dce8c6;
 }
-/* The body under the cursor: whose it is, and which hand can spend it. */
 .d2s-corpse-tooltip {
   position: absolute;
   z-index: 8;
@@ -1245,19 +1221,14 @@
   text-shadow: 0 1px 2px #000;
   pointer-events: none;
 }
-/* The hovered name is the item's grab handle: it takes the click, while the
-   ALT list stays a plain label over the floor. */
 .d2s-ground-pickup-label.grab {
   pointer-events: auto;
   cursor: pointer;
 }
-/* The name under the cursor lights up either way: as the grab handle when no
-   ALT list is up, and as the matching ALT label when one is. */
 .d2s-ground-pickup-label.grab:hover,
 .d2s-ground-pickup-label.grab:active,
 .d2s-ground-pickup-label.hovered {
   border-color: #d8b46a;
-  /* The rarity hue survives the hover: only labels without one brighten. */
   color: var(--loot-name-color, #fff3d0);
   background: linear-gradient(180deg, #241b12ee, #0b0a09ee);
   box-shadow: inset 0 0 0 1px #050505, 0 0 10px #d8b46a66, 0 2px 8px #000b;
@@ -1306,11 +1277,6 @@
   font: 11px/1.3 'D2 Exocet', serif;
   letter-spacing: 0.03em;
 }
-/* The top-left column: the act plaque and, under it, the heroes sharing this
-   area. One stack keeps the party frames from ever landing on the plaque, whose
-   height follows the area's message. */
-/* The area's name across the top of the screen as the hero walks into it, the
-   way Diablo II announces a new zone. */
 .d2s-zone-title {
   position: absolute;
   z-index: 6;
@@ -1375,8 +1341,6 @@
 .d2s-act-banner > .d2s-campaign-area-name { color: #c1a77c; font-size: 8px; letter-spacing: .08em; }
 .d2s-act-progress { display: block; height: 4px; overflow: hidden; border: 1px solid #665033; background: #080808; }
 .d2s-act-progress i { display: block; height: 100%; background: linear-gradient(90deg, #8a301c, #e6ad58); transition: width 200ms linear; }
-/* Co-op: one portrait for each hero sharing this area, their life read off the
-   bar under it. A neighbour is never named on the field; the map overlay is. */
 .d2s-party-frames {
   display: flex;
   flex-wrap: wrap;
@@ -1408,8 +1372,6 @@
   transform-origin: left center;
   transition: transform 140ms linear;
 }
-/* Summons: the pack a hero keeps, one portrait per kind of pet with the number
-   of that kind standing, read the way the party frames are. */
 .d2s-summon-frames {
   display: flex;
   flex-wrap: wrap;
@@ -1515,7 +1477,6 @@
 }
 .d2s-touch-menu:hover,
 .d2s-touch-menu:focus-visible { color: #fff0c7; border-color: #d0ab69; outline: 1px solid #d0ab69; }
-/* TAB's automap overlays the live game; door-marker hits are routed by arena input. */
 .d2s-minimap {
   position: absolute;
   inset: 0;
@@ -1589,8 +1550,6 @@
 .d2s-skill-tree-button:hover,
 .d2s-skill-tree-button:focus-visible { color: #fff0c7; border-color: #d0ab69; outline: 1px solid #d0ab69; }
 .d2s-skill-tree-button.has-points { color: #ffe9b4; border-color: #d0ab69; box-shadow: inset 0 0 6px #000, 0 0 12px #d6a44d66; }
-/* A mouse has the panel buttons on the bar itself, beside the skill slots; the
-   corner pair above is the touch layout's, where the bar has no room for them. */
 .d2s-hud-tools {
   display: none;
   z-index: 9;
@@ -1622,8 +1581,6 @@
   .d2s-hud-tools { display: flex; }
 }
 .d2s-skill-point-badge { position: absolute; top: -7px; right: -7px; display: grid; min-width: 16px; height: 16px; place-items: center; padding: 0 3px; border: 1px solid #8b7045; border-radius: 9px; background: #7a2314; color: #ffe9b4; font: 10px/1 ui-monospace, monospace; box-shadow: 0 1px 4px #000c; }
-/* Unspent attribute points: the red "+" that stands at the bottom of the HUD
-   and opens the character sheet. */
 .d2s-attribute-notice {
   position: absolute;
   z-index: 10;
@@ -1745,8 +1702,6 @@
 .d2s-skill-tree-sockets { position: absolute; inset: 0; z-index: 1; }
 .d2s-tree-skill { position: absolute; z-index: 2; display: grid; width: 29%; height: 14.2%; place-items: center; gap: 1px; transform: translate(-50%, -50%); border: 1px solid transparent; background: none; box-sizing: border-box; overflow: hidden; }
 .d2s-tree-skill strong, .d2s-tree-skill small { display: none; }
-/* Hovering only brings up the tooltip: the node itself stays the icon, with
-   its rank and level badge left where they sit. */
 .d2s-tree-skill:hover, .d2s-tree-skill:focus-within { z-index: 4; }
 .d2s-tree-skill-art { box-sizing: border-box; width: 15cqw; height: 15cqw; border: 1px solid #5a4327; box-shadow: 0 1px 4px #000b; object-fit: cover; }
 .d2s-tree-skill.learned .d2s-tree-skill-art { border-color: #9b773b; filter: brightness(1.12); box-shadow: 0 0 8px #d6a44d4d, 0 1px 4px #000b; }
@@ -1775,8 +1730,6 @@
 .d2s-tree-skill { cursor: help; }
 .d2s-tree-skill.spendable { cursor: pointer; }
 .d2s-tree-skill.spendable .d2s-tree-skill-art { border-color: #d0ab69; box-shadow: 0 0 9px #d6a44d55, 0 1px 4px #000b; }
-/* The only thing hovering changes is the icon's glow; the tooltip carries the
-   name, rank and reason. */
 .d2s-tree-skill:hover .d2s-tree-skill-art,
 .d2s-tree-skill:focus-within .d2s-tree-skill-art { border-color: #c8a563; box-shadow: 0 0 10px #d6a44dcc, 0 1px 4px #000b; }
 .d2s-skill-tooltip {
@@ -1960,8 +1913,6 @@
   box-shadow: inset 0 0 10px #000, 0 3px 9px #000c;
   cursor: pointer;
   pointer-events: auto;
-  /* A finger resting here must not scroll or zoom the page: the button is
-     held, and the hand it belongs to keeps casting until the finger lifts. */
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -1978,7 +1929,6 @@
 .d2s-mobile-attack.unaffordable .d2s-skill-art,
 .d2s-mobile-attack.unaffordable .d2s-skill-overlay,
 .d2s-mobile-attack.unaffordable .d2s-skill-icon { filter: grayscale(0.85) brightness(0.5); }
-/* Appears between the attack buttons only while the hero stands on a door. */
 .d2s-mobile-interact {
   align-self: center;
   min-width: 96px;
@@ -2057,8 +2007,6 @@
   letter-spacing: 0.02em;
   pointer-events: none;
 }
-/* A slot is lit only while its spell can be cast: a running cast delay draws the
-   icon dark, and the shade over it climbs away as the timer runs out. */
 .d2s-skill-slot.recharging .d2s-skill-art,
 .d2s-skill-slot.recharging .d2s-skill-overlay,
 .d2s-skill-slot.recharging .d2s-skill-icon {
@@ -2067,7 +2015,6 @@
 .d2s-skill-slot.unaffordable .d2s-skill-mana-cost {
   color: #ff8b8b;
 }
-/* No mana means no light in the slot, whatever the timer says. */
 .d2s-skill-slot.unaffordable .d2s-skill-art,
 .d2s-skill-slot.unaffordable .d2s-skill-overlay,
 .d2s-skill-slot.unaffordable .d2s-skill-icon {
@@ -2112,8 +2059,6 @@
   pointer-events: auto;
   scrollbar-color: #6b5a3c #0c0c0e;
 }
-/* The spell list can run past the panel, and the last spells a hero learns sit
-   at the bottom of it: a plain thumb says there is more to scroll to. */
 .d2s-basic-attack-picker::-webkit-scrollbar { width: 10px; }
 .d2s-basic-attack-picker::-webkit-scrollbar-track { background: #0c0c0e; }
 .d2s-basic-attack-picker::-webkit-scrollbar-thumb {
@@ -2273,8 +2218,6 @@
   letter-spacing: 0.02em;
   pointer-events: none;
 }
-/* World chat sits above the orbs on the left: other heroes' lines, then the
-   one this hero is typing. */
 .d2s-world-chat {
   position: absolute;
   z-index: 6;
@@ -2334,9 +2277,6 @@
 .d2s-hud-bar {
   display: none;
 }
-/* The panel buttons and the unspent-point "+" travel together. This box is a
-   pass-through on the touch layout, where each stands in one of the HUD's
-   corners; the bar gathers both into its own left recess on the desktop one. */
 .d2s-hud-actions {
   display: contents;
 }
@@ -2434,9 +2374,6 @@
   overflow: hidden;
   transition: max-height 180ms ease;
 }
-/* The pack window covers the screen, but the belt is the HUD's own: it keeps
-   the top of the stack while the pack is open, so a hover still lifts its rows
-   above the window instead of leaving them painted behind it. */
 .d2s-inventory-open .d2s-classic-hud { z-index: auto; }
 .d2s-inventory-open .d2s-belt-frame { z-index: 31; }
 .d2s-belt-frame:hover .d2s-belt-grid,
@@ -2691,10 +2628,6 @@
   box-sizing: border-box;
   margin: 0;
 }
-/* One width for every panel that stands beside the pack: the pack itself, the
-   character sheet, the stash sheet and the healer's shelf. The sheet arts all
-   paint the same 98px cells, so a ware's footprint is the same size wherever it
-   sits only while every one of these is drawn at the pack's own width. */
 .d2s-inventory-right,
 .d2s-character-stats {
   flex: 0 0 auto;
@@ -2813,8 +2746,6 @@
 }
 .d2s-stats-block small.d2s-stat-preview.negative { color: #ef7474; }
 .d2s-stat-line > span { white-space: nowrap; }
-/* The art draws each attribute as a long name field and a small value field;
-   the row now spans both so the number sits in its own box, as D2 shows it. */
 .d2s-attribute-stats .d2s-stat-line > span {
   color: #e0c890;
   letter-spacing: 0.1em;
@@ -2836,15 +2767,12 @@
   transform: translateY(0.22em);
 }
 .d2s-attribute-stats .d2s-stat-line > b {
-  /* Right-aligned inside the small value field, clear of its border. */
   padding-right: 0.35em;
 }
 .d2s-attribute-stats .d2s-stat-line:nth-of-type(1) { top: 25.75%; height: 4.38%; }
 .d2s-attribute-stats .d2s-stat-line:nth-of-type(2) { top: 42.73%; height: 4.38%; }
 .d2s-attribute-stats .d2s-stat-line:nth-of-type(3) { top: 59.79%; height: 4.38%; }
 .d2s-attribute-stats .d2s-stat-line:nth-of-type(4) { top: 70.47%; height: 4.38%; }
-/* The same dark-red square and gold cross the HUD shows for unspent points,
-   sized to the row's value field and sitting on the bare stone past it. */
 .d2s-attribute-stats .d2s-attribute-spend {
   position: absolute;
   z-index: 4;
@@ -2922,7 +2850,6 @@
   padding: 0 2.2%;
   height: 6%;
 }
-/* Left attack, right attack, then Attack Rating and the rest, one well each. */
 .d2s-derived-stats .d2s-stat-line:nth-of-type(1) { top: 23.2%; }
 .d2s-derived-stats .d2s-stat-line:nth-of-type(2) { top: 29.6%; }
 .d2s-derived-stats .d2s-stat-line:nth-of-type(3) { top: 37%; }
@@ -3218,8 +3145,6 @@
 .d2s-inv-slot.unique,
 .d2s-inv-slot.set,
 .d2s-inv-slot.normal { border: 0; background: transparent; }
-/* A ware on a shelf wears its rarity the way a carried item does: the same
-   border and soft wash under the cursor, in the same colours. */
 .d2s-inv-slot.filled.normal:hover,
 .d2s-inv-slot.filled.normal:focus-visible,
 .d2s-stock-cell.filled.normal:hover,
@@ -3275,8 +3200,6 @@
 .d2s-socket-hole.equipment { pointer-events: none; z-index: 2; }
 .d2s-socket-hole {
   position: absolute;
-  /* One size for every bag, stash, shop and worn item: the hole is punched
-     into the item's own art, not scaled by the footprint it happens to sit in. */
   width: var(--d2s-socket-size, 22px);
   height: var(--d2s-socket-size, 22px);
   transform: translate(-50%, -50%);
@@ -3326,8 +3249,6 @@
     touch-action: none;
     -webkit-touch-callout: none;
   }
-  /* Every chest cell is a drag surface, empty ones included, so a touch drag
-     over the stash is never turned into a pan before it lands. */
   .d2s-stash-grid .d2s-inv-slot {
     touch-action: none;
     -webkit-touch-callout: none;
@@ -3347,10 +3268,6 @@
   background: rgba(180, 55, 46, 0.2);
   box-shadow: inset 0 0 10px rgba(255, 107, 107, 0.3), 0 0 6px rgba(0, 0, 0, 0.7);
 }
-/* The whole item, however long, in one look: no scrollbar, no cut-off. The
-   window is placed inside the viewport instead, and shrunk to fit when it is
-   taller or wider than the window (positionItemPreviewAt). The scale is taken
-   from this box's top-left corner, which is the corner left/top address. */
 .d2s-item-window {
   position: fixed;
   z-index: 120;
@@ -3417,15 +3334,12 @@
 .d2s-item-window-title.set { color: #7edb96; }
 .d2s-item-window-title.normal { color: #ded8cb; }
 .d2s-item-window-title.runeword { color: #d8b45a; }
-/* A socketed base wears the grey D2 prints it in, so it cannot be mistaken for
-   a plain normal item; a runeword keeps its own gold. */
 .d2s-item-window-title.socketed { color: #7c8084; }
 .d2s-item-window-base {
   margin: 0 0.75rem 0.35rem;
   font-size: 0.7rem;
   color: #9c9a91;
 }
-/* What the merchant asks for the ware under the cursor. */
 .d2s-item-window-price {
   margin: -0.35rem 0.75rem 0.6rem;
   color: #e8c979;
@@ -3511,8 +3425,6 @@
     gap: 10px;
     margin: 0 auto;
   }
-  /* The pack is the widest panel a phone can show; the shelf and the stash
-     take that same width, so their cells stay the pack's cells. */
   .d2s-inv-panel {
     --d2s-pack-width: min(520px, calc(100vw - 20px));
   }
@@ -3545,14 +3457,12 @@
     transform: translate(-50%, -50%);
   }
 }
-
-/* Difficulty ladder on the character select screen. */
 .d2s-difficulty-picker {
   display: flex;
   gap: 8px;
   margin: 4px 0 2px;
+  font-family: 'D2 Exocet', serif;
 }
-
 .d2s-difficulty-choice {
   flex: 1;
   display: flex;
@@ -3567,31 +3477,25 @@
   font: inherit;
   cursor: pointer;
 }
-
 .d2s-difficulty-choice small {
   font-size: 0.68em;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   opacity: 0.72;
 }
-
 .d2s-difficulty-choice:hover:not(:disabled) {
   border-color: #d8b060;
   background: rgba(40, 26, 10, 0.85);
 }
-
 .d2s-difficulty-choice.chosen {
   border-color: #ffd27a;
   background: rgba(70, 44, 12, 0.9);
   box-shadow: inset 0 0 12px rgba(255, 200, 96, 0.28);
 }
-
 .d2s-difficulty-choice:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
-
-/* The Baal congratulations screen stands over the game on the supplied art. */
 .d2s-baal-victory {
   position: fixed;
   inset: 0;
@@ -3605,7 +3509,6 @@
     url('../../assets/d2survivors/ui/baal-victory.webp') center / cover no-repeat,
     #05030a;
 }
-
 .d2s-baal-victory-panel {
   max-width: 660px;
   text-align: center;
@@ -3616,7 +3519,6 @@
   color: #f2e6c8;
   text-shadow: 0 2px 6px #000;
 }
-
 .d2s-baal-victory-kicker {
   margin: 0 0 10px;
   font-size: 1.1em;
@@ -3624,27 +3526,22 @@
   text-transform: uppercase;
   color: #ffd27a;
 }
-
 .d2s-baal-victory-line {
   margin: 0 0 12px;
   font-size: 1.05em;
   line-height: 1.5;
 }
-
 .d2s-baal-victory-panel h2 {
   margin: 0 0 12px;
   font-size: 2em;
   letter-spacing: 0.04em;
   color: #ffe6a8;
 }
-
 .d2s-baal-victory-difficulty {
   margin: 0 0 20px;
   font-size: 0.85em;
   opacity: 0.82;
 }
-
-/* ---------------------------------------------------------------- roster */
 .d2s-roster-heading {
   display: flex;
   flex-direction: column;
@@ -3652,20 +3549,17 @@
   padding-bottom: 6px;
   border-bottom: 1px solid rgba(196, 158, 90, 0.28);
 }
-
 .d2s-roster-heading small {
   font-size: 10px;
   letter-spacing: 0.22em;
   color: rgba(214, 188, 140, 0.72);
 }
-
 .d2s-roster-heading strong {
   font-family: var(--d2s-display-font, Cinzel, 'D2 Exocet', serif);
   font-size: 15px;
   letter-spacing: 0.08em;
   color: #f0dcb0;
 }
-
 .d2s-roster-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3673,49 +3567,37 @@
   max-height: 210px;
   overflow-y: auto;
   padding: 2px;
-  /* The hero lineup's scrollbar: a sunken bronze track with a beveled thumb. */
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
   scrollbar-color: #76603f #17120d;
+  font-family: 'D2 Exocet', serif;
 }
-
 .d2s-roster-grid::-webkit-scrollbar {
   width: 9px;
 }
-
 .d2s-roster-grid::-webkit-scrollbar-track {
   border: 1px solid #2f261d;
   background: linear-gradient(90deg, #0a0908, #17120d);
   box-shadow: inset 0 0 4px #000;
 }
-
 .d2s-roster-grid::-webkit-scrollbar-thumb {
   border: 1px solid #80643c;
   background: linear-gradient(90deg, #76603f, #2a1e13);
   box-shadow: inset 0 0 3px #000;
 }
-
 .d2s-roster-grid::-webkit-scrollbar-thumb:hover {
   border-color: #b08a55;
   background: linear-gradient(90deg, #96794d, #362619);
-}
-
-.d2s-roster-slot {
-  /* A held card is picked up, but a swipe still scrolls the roster. */
-  touch-action: pan-y;
-}
-
+} 
 .d2s-roster-slot.is-dragging {
   border-color: rgba(240, 208, 140, 0.9);
   box-shadow: 0 0 18px rgba(240, 208, 140, 0.3);
   opacity: 0.55;
 }
-
 .d2s-roster-slot.is-drag-over {
   border-color: rgba(150, 220, 120, 0.9);
   box-shadow: inset 0 0 16px rgba(150, 220, 120, 0.24);
 }
-
 .d2s-roster-slot {
   display: flex;
   flex-direction: column;
@@ -3729,63 +3611,59 @@
   text-align: left;
   cursor: pointer;
   transition: border-color 120ms ease, box-shadow 120ms ease;
+  touch-action: pan-y;
 }
-
 .d2s-roster-slot:hover,
 .d2s-roster-slot:focus-visible {
   border-color: rgba(226, 190, 122, 0.72);
   box-shadow: 0 0 12px rgba(226, 190, 122, 0.22);
 }
-
 .d2s-roster-slot.chosen {
   border-color: rgba(240, 208, 140, 0.92);
   box-shadow: inset 0 0 18px rgba(240, 208, 140, 0.16);
 }
-
 .d2s-roster-slot strong {
   font-size: 12px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #f4e4c2;
+  font-family: 'D2 Exocet', serif;
 }
-
+.d2s-roster-slot strong:not(:last-of-type) {
+  font-size: 16px !important; 
+  margin-top: 10px !important;
+}
 .d2s-roster-slot small {
   font-size: 10px;
   color: rgba(214, 190, 150, 0.78);
 }
-
 .d2s-roster-state {
   margin-top: 4px;
   font-size: 8px;
   letter-spacing: 0.18em;
   color: rgba(190, 170, 132, 0.62);
 }
-
 .d2s-roster-create {
   align-items: center;
   justify-content: center;
   text-align: center;
   border-style: dashed;
 }
-
 .d2s-roster-plus {
   font-size: 22px;
   line-height: 1;
   color: rgba(240, 208, 140, 0.9);
 }
-
 .d2s-name-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-
 .d2s-name-field small {
   font-size: 10px;
   letter-spacing: 0.22em;
   color: rgba(214, 188, 140, 0.72);
 }
-
 .d2s-name-field input {
   padding: 10px 12px;
   border: 1px solid rgba(196, 158, 90, 0.5);
@@ -3794,28 +3672,19 @@
   font: inherit;
   letter-spacing: 0.08em;
 }
-
 .d2s-name-field input:focus-visible {
   outline: none;
   border-color: rgba(240, 208, 140, 0.95);
   box-shadow: 0 0 12px rgba(240, 208, 140, 0.22);
 }
-
 .d2s-name-hint {
   margin: 0;
   font-size: 11px;
   color: rgba(214, 198, 170, 0.66);
 }
-
 .d2s-name-hint.error {
   color: #e2837a;
 }
-
-/* ------------------------------------------------------------- waypoints */
-/* D2R's own waypoint window. The bead-and-rivet frame, its title plate and the
-   act tab rail are the game's art, so the list only has to lay its rows over
-   the plate. The panel is pinned to the left of the play area, where the game
-   stands it, instead of floating in the middle of the screen. */
 .d2s-waypoint-panel {
   position: absolute;
   inset: 0;
@@ -3825,7 +3694,6 @@
   justify-content: flex-start;
   padding: 8.4% 0 0 4.6%;
 }
-
 .d2s-waypoint-frame {
   position: relative;
   container-type: inline-size;
@@ -3836,7 +3704,6 @@
   font-family: var(--d2s-display-font, Cinzel, Georgia, serif);
   filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.7));
 }
-
 .d2s-waypoint-title {
   position: absolute;
   top: 5%;
@@ -3853,7 +3720,6 @@
   text-transform: uppercase;
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8), 0 0 14px rgba(190, 150, 80, 0.22);
 }
-
 .d2s-waypoint-close {
   position: absolute;
   top: 0.4%;
@@ -3869,12 +3735,10 @@
   line-height: 1;
   cursor: pointer;
 }
-
 .d2s-waypoint-close:hover {
   border-color: rgba(240, 208, 140, 0.9);
   color: #fff1cf;
 }
-
 .d2s-waypoint-tabs {
   position: absolute;
   top: 13.2%;
@@ -3886,7 +3750,6 @@
   background: linear-gradient(180deg, rgba(10, 12, 14, 0.62), rgba(10, 12, 14, 0.12));
   box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.55);
 }
-
 .d2s-waypoint-tab {
   display: flex;
   align-items: center;
@@ -3894,7 +3757,6 @@
   height: 100%;
   flex: 1 1 0;
   min-width: 0;
-  /* The sprite's own tab is about four to a rail; up to five share it. */
   max-width: calc(100% / 4.2);
   padding: 0;
   border: 0;
@@ -3906,18 +3768,14 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
   cursor: pointer;
 }
-
 .d2s-waypoint-tab:hover {
   color: #f5e2b6;
 }
-
-/* The lit tab of the sprite: the act whose list is open. */
 .d2s-waypoint-tab.selected {
   background-position: 0 0;
   color: #f0d9a6;
   cursor: default;
 }
-
 .d2s-waypoint-list {
   position: absolute;
   top: 19%;
@@ -3933,12 +3791,10 @@
   scrollbar-width: thin;
   scrollbar-color: rgba(150, 126, 86, 0.5) transparent;
 }
-
 .d2s-waypoint-list li {
   display: flex;
   flex: none;
 }
-
 .d2s-waypoint-list button {
   display: flex;
   flex: 1;
@@ -3957,12 +3813,10 @@
   text-align: left;
   cursor: pointer;
 }
-
 .d2s-waypoint-list button:hover:not(:disabled) {
   background: #26241d;
   color: #f2ddb2;
 }
-
 .d2s-waypoint-list button.current,
 .d2s-waypoint-list button.current:disabled {
   background: #182533;
@@ -3971,7 +3825,6 @@
   opacity: 1;
   cursor: default;
 }
-
 .d2s-waypoint-list .d2s-waypoint-slot-art {
   width: 6.2cqw;
   height: 6.2cqw;
@@ -3980,34 +3833,24 @@
   image-rendering: pixelated;
   opacity: 0.88;
 }
-
 .d2s-waypoint-list button.current .d2s-waypoint-slot-art {
   opacity: 1;
   filter: drop-shadow(0 0 6px rgba(110, 180, 245, 0.55));
 }
-
 .d2s-waypoint-list span {
   flex: 1;
 }
-
 .d2s-waypoint-empty {
   padding: 3cqw 3.2cqw;
   color: rgba(200, 184, 156, 0.6);
   font-size: 2cqw;
 }
-
 .d2s-create-character .d2s-class-preview {
   grid-column: 2;
   grid-row: 2 / span 2;
   min-height: 320px;
 }
-.d2s-roster-title { color: #d8b467; letter-spacing: .1em; text-transform: uppercase; }
-.d2s-lobby-hero { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; padding: 6px 9px; border: 1px solid #403321; background: rgba(28, 20, 12, .55); }
-.d2s-lobby-hero small { color: #81704e; font: 8px 'D2 Exocet', serif; letter-spacing: .14em; }
-.d2s-lobby-hero strong { color: #e1c17e; font: 11px 'D2 Exocet', serif; letter-spacing: .06em; }
-.d2s-lobby-hero > span { margin-left: auto; color: #9c855e; font: 9px 'D2 Exocet', serif; letter-spacing: .08em; }
-
-/* The healer's overhead choices and her two-panel shop. */
+.d2s-roster-title { color: #d8b467; letter-spacing: .1em; text-transform: uppercase; } 
 .d2s-healer-dialog {
   position: fixed;
   z-index: 24;
@@ -4061,8 +3904,6 @@
   flex: 0 0 auto;
   flex-direction: column;
   gap: 6px;
-  /* The shelf is the pack's width, not a panel of its own: its cells are the
-     pack's cells, so a quiver or a helm covers the same screen in both. */
   width: min(100%, var(--d2s-pack-width, min(33vw, calc((100dvh - 20px) * 0.771))));
   max-height: 100%;
   padding: 10px;
@@ -4096,7 +3937,6 @@
   cursor: pointer;
 }
 .d2s-healer-shop-leave:hover { border-color: #b3935c; color: #ffe9b8; }
-
 .d2s-delete-character-button {
   flex: 0 0 auto;
   overflow: hidden;
@@ -4170,10 +4010,6 @@
 }
 .d2s-delete-confirm-actions button:hover,
 .d2s-delete-confirm-actions button:focus-visible { filter: brightness(1.25); outline: none; }
-
-/* The town stash sheet: the character sheet's slot, holding the chest's pockets. */
-/* The chest is the pack's twin: the same dark stone panel and the same
-   cells, with each item drawn over the cells its footprint covers. */
 .d2s-stash {
   container-type: inline-size;
   flex: 0 0 auto;
@@ -4246,11 +4082,6 @@
   color: #cbb98a;
 }
 .d2s-stash .d2s-healer-shop-leave:hover { border-color: #c7a75e; color: #f4e6bd; }
-
-/* The Horadric Cube's window: D2R's own cube panel, with the live 3 by 4 grid
-   laid exactly over the grid the panel art paints (measured on the imported
-   581x753 sprite: 35.97% from the left, 34.53% from the top, 27.37% by
-   26.83%). */
 .d2s-cube {
   container-type: inline-size;
   flex: 0 0 auto;
@@ -4336,10 +4167,6 @@
   color: #cbb98a;
 }
 .d2s-cube .d2s-healer-shop-leave:hover { border-color: #c7a75e; color: #f4e6bd; }
-
-/* The character window is D2R's sheet: a name over the level and experience
-   lines, the two mouse-button slots above the derived stats, and the advanced
-   sheet sliding out from the arrow on the panel's right border. */
 .d2s-stats-name {
   position: absolute;
   top: 8.4%;
@@ -4375,7 +4202,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The attack slots are the sheet's own top wells, one row each. */
 .d2s-derived-stats .d2s-stat-line.d2s-attack-slot { cursor: pointer; }
 .d2s-derived-stats .d2s-stat-line.d2s-attack-slot:hover > span,
 .d2s-derived-stats .d2s-stat-line.d2s-attack-slot:focus-visible > span { color: #ffd98a; }
@@ -4442,8 +4268,6 @@
   text-transform: uppercase;
   font: 400 clamp(9px, 1.75cqw, 12px) / 1.4 var(--d2s-ui-font);
 }
-/* Each line is one of the sheet's own framed bars, its label and number set
-   together in the middle of it, printed in the sheet's blue. */
 .d2s-advanced-stats-list li {
   display: flex;
   justify-content: center;
@@ -4467,9 +4291,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A worn set is listed with the sheet's own numbers: its name and how much of it
-   is worn in the sheet's gold, then each bonus it pays in the set's green. A
-   bonus is a sentence, so that line wraps instead of being cut short. */
 .d2s-advanced-stats-list li.d2s-advanced-stats-set { color: #e2c88f; }
 .d2s-advanced-stats-list li.d2s-advanced-stats-set-line {
   color: #8fe0a0;
@@ -4480,9 +4301,6 @@
   text-align: center;
   white-space: normal;
 }
-
-/* The portal's hover label: the item tooltip's frame, sized to one name and hung
-   under the arch of the portal it belongs to. */
 .d2s-portal-tooltip {
   position: fixed;
   z-index: 126;
@@ -4501,10 +4319,6 @@
   letter-spacing: .06em;
   text-shadow: 0 0 9px #6a4a1f;
 }
-
-/* The D2R HUD chrome: the statue orbs cradle the liquid fills and the centre
-   bar carries the potion belt and the two mouse skill sockets. The compact
-   drawn HUD above stays in place for phones, where the art would be tiny. */
 @media (min-width: 621px) {
   .d2s-classic-hud {
     height: 240px;
@@ -4540,8 +4354,6 @@
     justify-content: center;
   }
   .d2s-belt-frame {
-    /* The art's own four belt sockets: image x 1076-1575, y 278-385 of the
-       1653x415 HUD, on a 245-unit centre column. */
     --d2s-belt-row-height: clamp(24px, 3.79vw, 50px);
     top: auto;
     right: auto;
@@ -4570,8 +4382,6 @@
     background: none;
     box-shadow: none;
   }
-  /* The HUD art draws the bottom belt row only. The rows a hover lifts above it
-     are drawn here, or they would be invisible against the world. */
   .d2s-belt-frame:hover .d2s-belt-slot:not(.art-row),
   .d2s-belt-frame:focus-within .d2s-belt-slot:not(.art-row),
   .d2s-belt-grid.expanded .d2s-belt-slot:not(.art-row) {
@@ -4579,8 +4389,6 @@
     outline: 1px solid #5b4d33;
     outline-offset: -1px;
   }
-  /* A plate behind them, so the pop-out rows read as the belt and not as the
-     world showing through the gaps. */
   .d2s-belt-frame:hover .d2s-belt-grid::before,
   .d2s-belt-frame:focus-within .d2s-belt-grid::before,
   .d2s-belt-grid.expanded::before {
@@ -4625,9 +4433,6 @@
   .d2s-skill-bar .d2s-skill-overlay { width: 68%; height: 68%; }
   .d2s-skill-bar .d2s-skill-icon { font-size: clamp(14px, 1.9vw, 26px); }
   .d2s-skill-bar .d2s-skill-mana-cost { font-size: 8px; }
-  /* The art's long left recess (image x 79-583, y 287-404): the panel buttons
-     and the unspent-point "+" stand in it together, where the HUD art leaves
-     room for them, instead of floating over the world. */
   .d2s-skill-bar .d2s-hud-actions {
     position: absolute;
     top: 47.76%;
@@ -4666,8 +4471,6 @@
   }
   .d2s-mana-orb { aspect-ratio: 573 / 415; }
   .d2s-health-orb.poisoned { box-shadow: none; }
-  /* The sphere the statue holds, measured off hud-left-orb.webp (image
-     x 269-595, y 58-408) and hud-right-orb.webp (x 0-331, y 62-408). */
   .d2s-orb-well {
     top: 15.15%;
     left: 45.7%;
@@ -4734,22 +4537,12 @@
     height: 43px;
   }
 }
-/* The shop and stash sheets are Diablo II's own sheet: the stone bezel, its
-   square-cut grid of cells and the plate sunk into the foot band.  The grid the
-   art paints is the inventory panel's own grid - the same cells at the same
-   pitch, ending on the same line above the plate - so the panel's cells are laid
-   straight over it and left transparent: a ware sits in a painted cell of
-   exactly the pack's size. */
 .d2s-sheet {
-  /* The sheet art, as fractions of the panel: 98px cells, the painted grid from
-     x 90 of 1162 and its foot at 1288 of 1507. */
   --d2s-sheet-cell: 8.434%;
   --d2s-sheet-row: 6.461%;
   --d2s-sheet-left: 7.79%;
   --d2s-sheet-foot: 14.5%;
   --d2s-sheet-columns: 10;
-  /* The painted grid is ten cells across and eleven down, from 14.5% down the
-     panel to the foot: a ware packed into it starts at its top-left cell. */
   --d2s-sheet-rows: 11;
   position: relative;
   width: min(100%, var(--d2s-pack-width, min(33vw, calc((100dvh - 20px) * 0.771))));
@@ -4776,8 +4569,6 @@
   grid-template-columns: repeat(var(--sheet-columns), minmax(0, 1fr));
   grid-template-rows: repeat(var(--sheet-rows), minmax(0, 1fr));
 }
-/* The shelf is read from the art's own top-left cell down: the first ware sits
-   in the first cells, and every ware covers exactly the cells it was packed in. */
 .d2s-sheet .d2s-stock-grid {
   --sheet-columns: var(--stock-columns, 10);
   --sheet-rows: var(--d2s-sheet-rows);
@@ -4793,7 +4584,6 @@
   padding: 0;
   overflow: visible;
 }
-/* The cells are the art's own: no second grid is drawn over them. */
 .d2s-sheet .d2s-stash-cell,
 .d2s-sheet .d2s-stash-cell.filled,
 .d2s-sheet .d2s-stock-cell,
@@ -4802,7 +4592,6 @@
   background: none;
   box-shadow: none;
 }
-/* A ware covers the painted cells of its footprint edge to edge. */
 .d2s-sheet .d2s-stock-cell .d2s-inv-art {
   max-width: 100%;
   max-height: 100%;
@@ -4853,10 +4642,6 @@
 }
 .d2s-healer-shop .d2s-stock-scroll,
 .d2s-shop-section .d2s-stock-scroll { padding: 0; }
-
-/* ── Character creator: the clearing by the fire ────────────────────────────
-   The creator is a scene, not a form: eight heroes stand in the campfire
-   clearing, drawn from their own 3D models over this painted night. */
 .d2s-create-character.d2s-roster-stage {
   position: relative;
   display: block;
@@ -4869,27 +4654,20 @@
   box-shadow: inset 0 0 0 5px #0b090a, inset 0 0 70px #000;
   isolation: isolate;
 }
-
-/* While a hero is being made the clearing is the whole screen: the fire, the
-   line of heroes and the name card fill the viewport, instead of standing in
-   the menu's own panel with the title above them. */
 .d2s-menu-scene:has(.d2s-roster-stage) {
   place-items: stretch;
   align-content: stretch;
   --d2s-menu-pad-y: 0px;
   padding: 0;
 }
-
 .d2s-menu-scene:has(.d2s-roster-stage)::after,
 .d2s-menu-scene:has(.d2s-roster-stage) .d2s-menu-title { display: none; }
-
 .d2s-menu-scene:has(.d2s-roster-stage) .d2s-menu-frame {
   display: grid;
   width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
 }
-
 .d2s-menu-scene:has(.d2s-roster-stage) .d2s-menu-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -4900,7 +4678,6 @@
   gap: 0;
   padding: 0;
 }
-
 .d2s-menu-scene:has(.d2s-roster-stage) .d2s-create-character.d2s-roster-stage {
   grid-row: 1;
   grid-column: 1 / -1;
@@ -4910,12 +4687,10 @@
   min-height: 100dvh;
   border: 0;
 }
-
 .d2s-create-character.d2s-roster-stage .d2s-roster-stage-card {
   max-height: calc(100% - 96px);
   overflow-y: auto;
 }
-
 .d2s-roster-stage-bg {
   position: absolute;
   inset: 0;
@@ -4927,14 +4702,6 @@
   user-select: none;
   pointer-events: none;
 }
-
-/* The campfire is D2R's own ground fire: the game's missile frames of
-   missiles/d2-groundfirebig, laid end to end in one sprite and stepped through
-   by the browser. The strip holds the burning part only - the first frames of
-   the recording are the flame catching and growing - so the clearing opens on a
-   full fire and its own seam is no coarser than any other frame step. The
-   blurred gradients this clearing used to burn with are gone, along with the
-   cold blue tongue that sat in the middle of them. */
 .d2s-roster-stage-fire {
   position: absolute;
   z-index: 1;
@@ -4945,39 +4712,30 @@
   transform: translateX(-50%);
   pointer-events: none;
 }
-
-/* The camp's own pit under the fire: the stone ring and the red coals the
-   Rogue Encampment map paints, cut from that map and faded at the rim so it
-   sits on the clearing's dark ground. */
 .d2s-stage-fire-pit {
   position: absolute;
   left: 50%;
   bottom: -67%;
-  width: 340%;
+  width: 500%;
   height: auto;
-  transform: translateX(-50%);
+  transform: translate(-52%, 9%);
   filter: brightness(0.8) saturate(0.85);
   pointer-events: none;
   user-select: none;
 }
-
 .d2s-stage-fire-sprite {
   position: absolute;
   inset: 0;
   overflow: hidden;
   filter: drop-shadow(0 0 14px #ff8a2a4d);
 }
-
 .d2s-stage-fire-sprite i {
   display: block;
-  /* 24 burning frames at the recording's own 40 ms a frame. */
   width: 2400%;
   height: 100%;
   background: url('../../assets/d2survivors/ui/campfire-flame-loop.webp') 0 0 / 100% 100% no-repeat;
   animation: d2s-stage-fire-frames 0.96s steps(24) infinite;
 }
-
-/* The light it throws on the stones around the logs. */
 .d2s-stage-fire-glow {
   position: absolute;
   left: 50%;
@@ -4990,19 +4748,14 @@
   animation: d2s-stage-glow 2.6s ease-in-out infinite;
   pointer-events: none;
 }
-
 @keyframes d2s-stage-fire-frames {
   from { transform: translateX(0); }
   to { transform: translateX(-100%); }
 }
-
 @keyframes d2s-stage-glow {
   0%, 100% { opacity: 0.55; transform: translateX(-50%) scale(1); }
   50% { opacity: 0.95; transform: translateX(-50%) scale(1.08); }
 }
-
-/* While the eight heroes are still being summoned, the clearing says so: a
-   small plate over the dark, with a turning rune and the count of who has come. */
 .d2s-roster-stage-loading {
   position: absolute;
   z-index: 3;
@@ -5022,13 +4775,11 @@
   text-align: center;
   pointer-events: none;
 }
-
 .d2s-roster-stage-loading small {
   color: #9c8154;
   font: 10px ui-monospace, monospace;
   letter-spacing: 0.1em;
 }
-
 .d2s-stage-loading-rune {
   width: 20px;
   height: 20px;
@@ -5037,11 +4788,9 @@
   border-radius: 50%;
   animation: d2s-stage-loading-spin 0.9s linear infinite;
 }
-
 @keyframes d2s-stage-loading-spin {
   to { transform: rotate(360deg); }
 }
-
 .d2s-roster-stage-canvas {
   position: absolute;
   inset: 0;
@@ -5052,7 +4801,6 @@
   cursor: pointer;
   touch-action: manipulation;
 }
-
 .d2s-roster-stage-top {
   position: absolute;
   z-index: 4;
@@ -5069,23 +4817,19 @@
   letter-spacing: 0.1em;
   pointer-events: none;
 }
-
 .d2s-roster-stage-top .d2s-back-button { pointer-events: auto; }
-
 .d2s-roster-stage-top > span {
   color: #bba57e;
   font-size: 12px;
   letter-spacing: 0.24em;
   text-transform: uppercase;
 }
-
 .d2s-roster-stage-error {
   margin-left: auto;
   color: #c98a6a;
   font-size: 10px;
   letter-spacing: 0.08em;
 }
-
 .d2s-roster-stage-hint {
   position: absolute;
   z-index: 3;
@@ -5101,12 +4845,10 @@
   animation: d2s-stage-hint 2.6s ease-in-out infinite;
   pointer-events: none;
 }
-
 @keyframes d2s-stage-hint {
   0%, 100% { opacity: 0.55; }
   50% { opacity: 1; }
 }
-
 .d2s-roster-stage-card {
   position: absolute;
   z-index: 5;
@@ -5121,53 +4863,40 @@
   box-shadow: inset 0 0 0 1px #241a11, 0 14px 40px #000b;
   animation: d2s-stage-card 260ms ease-out both;
 }
-
 @keyframes d2s-stage-card {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
-
 .d2s-roster-stage-title {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-
 .d2s-roster-stage-title .d2s-class-gem {
   flex: 0 0 30px;
   width: 30px;
   height: 30px;
 }
-
 .d2s-roster-stage-title small {
   display: block;
   color: #8f7a55;
   font: 8px 'D2 Exocet', serif;
   letter-spacing: 0.22em;
 }
-
 .d2s-roster-stage-title strong {
   color: #efdcb4;
   font: 15px 'D2 Exocet', serif;
   letter-spacing: 0.08em;
 }
-
-
 @media (max-width: 720px) {
   .d2s-create-character.d2s-roster-stage { min-height: clamp(380px, 62vh, 580px); }
   .d2s-roster-stage-card { right: 10px; bottom: 10px; left: 10px; width: auto; }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  /* The campfire keeps its frames: the flicker stays inside the fire's own
-     little box, and a frozen flame reads as a broken sprite rather than as a
-     calm scene. The motions that sweep across the screen stop. */
   .d2s-stage-loading-rune,
   .d2s-stage-fire-glow,
   .d2s-roster-stage-hint { animation: none; }
 }
-
-/* The quest log: D2R's book panel, its sockets and its page of text. */
 .d2s-quest-log {
   position: fixed;
   z-index: 21;

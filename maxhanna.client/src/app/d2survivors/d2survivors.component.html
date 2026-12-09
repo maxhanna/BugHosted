@@ -86,9 +86,6 @@
                   <h2 id="d2s-ranking-title">Greatest heroes of all time</h2>
                 </div><span class="d2s-online-indicator"><i></i> REALM ONLINE</span>
               </div>
-              <p class="d2s-lobby-hero" *ngIf="activeCharacter as hero"><small>YOUR HERO</small><strong>{{ hero.name
-                  }}<span *ngIf="hero.title"> · {{ hero.title }}</span></strong><span>{{ classDisplayName(hero.classId)
-                  }} · Level {{ hero.level }}</span></p>
               <p class="d2s-lobby-error" role="status" *ngIf="lobbyError">{{ lobbyError }}</p>
               <div class="d2s-hero-lineup" *ngIf="lobbyHeroes.length; else noRankings">
                 <div class="d2s-hero-lineup-scroll-wrap">
@@ -175,9 +172,6 @@
                 to all.</small>
             </section>
           </div>
-          <div class="d2s-lobby-footer"><span>SEVEN CLASSES · ONE REALM</span><span>YOUR STORY WILL JOIN THE
-              ARCHIVE</span><button type="button" *ngIf="canResumeSavedRun" (click)="requestResumeRun()">RESUME SAVED
-              JOURNEY</button></div>
         </section>
 
         <section class="d2s-menu-subpanel d2s-character-select" *ngIf="menuPanel === 'characters'">
@@ -258,7 +252,7 @@
                 <h2 id="d2s-delete-confirm-title">Do you really want to delete the character?</h2>
                 <p>{{ activeCharacter?.name }} · {{ classDisplayName(activeCharacter?.classId ?? '') }} · Level {{
                   activeCharacter?.level }}</p>
-                <p class="d2s-delete-confirm-warning">The hero, their gear and every saved run are erased for good.</p>
+                <p class="d2s-delete-confirm-warning">The hero and their gear are permanently erased.</p>
                 <div class="d2s-delete-confirm-actions">
                   <button type="button" class="danger" (click)="confirmDeleteCharacter()">Delete Character</button>
                   <button type="button" (click)="cancelDeleteCharacterConfirm()">Keep Hero</button>

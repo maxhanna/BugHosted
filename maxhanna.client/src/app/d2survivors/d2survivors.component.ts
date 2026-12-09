@@ -7374,6 +7374,18 @@ private settleWaypointApproach(): void {
     );
     ctx.restore();
   }
+  /**
+   * The town campfire's own heap of coals is a wall sprite in the map's layout,
+   * but it lies on the floor: it is painted with the floor, under the fire and
+   * under every hero who walks over it.
+   */
+  private isTownCampfireCoalsWall(wall: TristramWallDraw): boolean {
+    for (const point of Object.values(TOWN_CAMPFIRE_IMAGE_POINTS)) {
+      if (Math.abs(wall.x + wall.w / 2 - point.x) <= 12
+        && Math.abs(wall.y + wall.h / 2 - point.y) <= 12) return true;
+    }
+    return false;
+  }
   private drawTownStash(ctx: CanvasRenderingContext2D): void {
     const box = this.stashSpriteBox();
     if (!box) return;
@@ -49617,6 +49629,12 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       });
     }
     for (const wall of this.campaignWorldWallDraws(worldTileWidth)) {
+      // The campfire's heap of coals is a wall sprite, but it lies on the floor:
+      // it is painted here, under the fire and under every hero who walks over it.
+      if (this.isTownCampfireCoalsWall(wall)) {
+        this.drawCampaignWorldWallSlice(ctx, wall);
+        continue;
+      }
       drawOrder.push({
         depth: wall.depth,
         order: wall.order,
