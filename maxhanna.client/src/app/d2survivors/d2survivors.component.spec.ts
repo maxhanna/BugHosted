@@ -21977,7 +21977,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).campaignWorlds.get("a1-blood-moor")).toBe(previousAssets);
   });
 
-  it("keeps the previous area's ground on screen while the next map decodes", () => {
+  it("does not reuse the previous area's ground while the next map decodes", () => {
     component.currentAct = 1;
     component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
     expect(component.currentArea.name).toBe("Cold Plains");
@@ -21988,20 +21988,28 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     });
     (component as any).campaignWorlds.set("a1-blood-moor", { ground: previousGround });
 
-    // The painted atlas would otherwise paint over the old floor and then be
-    // replaced by the real map, which is the double tileset change.
-    const held = (component as any).heldCampaignWorld((component as any).currentWorldEntry());
-    expect(held?.slug).toBe("a1-blood-moor");
-    expect(held?.ground).toBe(previousGround);
+    // The old image can stay cached, but must not stand in for the new area's
+    // ground while that area's own map is loading.
+    expect((component as any).campaignWorldGroundDrawn()).toBeFalse();
 
-    // Once Cold Plains has its own map, nothing of the old area is drawn.
+    // The current area counts as drawn only after its own ground is ready.
     const coldPlains = document.createElement("img");
     Object.defineProperties(coldPlains, {
       naturalWidth: { configurable: true, value: 4160 },
       naturalHeight: { configurable: true, value: 2336 },
     });
     (component as any).campaignWorlds.set("a1-cold-plains", { ground: coldPlains });
-    expect((component as any).heldCampaignWorld((component as any).currentWorldEntry())).toBeUndefined();
+    expect((component as any).campaignWorldGroundDrawn()).toBeTrue();
+  });
+
+  it("bases act readiness on the current area's world art, not legacy atlases", () => {
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    const worldReady = spyOn(component as any, "campaignWorldReady").and.returnValues(false, true);
+
+    expect((component as any).actArtReady(1)).toBeFalse();
+    expect((component as any).actArtReady(1)).toBeTrue();
+    expect(worldReady).toHaveBeenCalledTimes(2);
   });
 
   it("centres the hero again when a new area's map finishes loading", () => {

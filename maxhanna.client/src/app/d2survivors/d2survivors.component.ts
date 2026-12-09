@@ -2724,7 +2724,7 @@ const TOWN_STASH_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>
 const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x: number; y: number }>>>> = {
   // Cain stands just south of the camp's fire pit: the chunk (0,0) point
   // (708, 137) the map is cut at, read back into its own pixels.
-  "Rogue Encampment": { akara: { x: 5937, y: 2354 }, cain: { x: 4521, y: 2251 } },
+  "Rogue Encampment": { akara: { x: 5937, y: 2354 }, cain: { x: 4535, y: 2260 } },
   // Fara's paving reads back from the world point X 113 · Y -344 · chunk 0,-1.
   "Lut Gholein": { fara: { x: 5009, y: 1854 }, cain: { x: 6418, y: 2587 } },
   "Kurast Docks": { cain: { x: 5092, y: 2197 } },
@@ -4875,7 +4875,7 @@ interface RosterStageModel {
   offhandHeld: boolean;
 }
 /** How much brighter the chosen hero's own paint is than the rest of the line. */
-const ROSTER_STAGE_CHOSEN_BRIGHTNESS = 1.8;
+const ROSTER_STAGE_CHOSEN_BRIGHTNESS = 2.8;
 const ARCHIVE_STOCK_GEAR: Record<string, { weapon?: D2InventoryItem; offhand?: D2InventoryItem; shield?: D2InventoryItem }> = {
   amazon: {
     weapon: { id: "archive-amazon-spear", name: "Spear", baseName: "Spear", rarity: "normal", slot: "weapon", desc: "A simple spear with a broad leaf blade." },
@@ -5335,7 +5335,6 @@ private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_
  */
 private readonly trapTurretFrames = new Map<"sentry" | "inferno", HTMLCanvasElement[][]>();
 private trapTurretLoadStarted = false;
-  private readonly campaignMapImages: Partial<Record<number, HTMLImageElement>> = {};
   private readonly campaignBackdropImages: Partial<Record<number, HTMLImageElement>> = {};
   private readonly campaignCollisionMasks: Partial<Record<number, {
     width: number; height: number; blocked: Uint8Array; blocksSight?: boolean;
@@ -5414,9 +5413,6 @@ private pendingCampaignAreaIndex: number | null = null;
   };
   private act5WallAtlas?: HTMLImageElement;
   private act5WallLayout?: TristramWallLayout;
-  private readonly campaignFloorTileImages: Partial<Record<number, HTMLImageElement>> = {};
-  private readonly campaignFloorTileOverlayCanvases: Partial<Record<number, HTMLCanvasElement>> = {};
-  private readonly campaignBackgroundCanvases: Partial<Record<number, HTMLCanvasElement>> = {};
   private readonly lootArtImages = new Map<string, HTMLImageElement>();
   private readonly portalArtImages = new Map<string, HTMLImageElement>();
   /** The game's floor objects, keyed by path: the tome stand and its kin. */
@@ -8838,48 +8834,10 @@ get actMinionClearPrompt(): string {
     this.loadAct4WallAssets();
     this.loadChaosSanctuaryAssets();
     this.loadAct5WallAssets();
-    const loadedAreaTilePaths = new Set<string>();
     for (const act of CAMPAIGN_ACTS) {
-      const mapImage = new Image();
-      const tileImage = new Image();
-      const redrawWhenReady = (): void => {
-        if (!this.campaignMapImages[act.act] || !this.campaignFloorTileImages[act.act]) return;
-        this.renderCampaignBackground(act);
-        if (this.activeTab === "run" && this.currentAct === act.act) {
-          this.draw();
-          this.renderCharacter();
-          this.drawSkillVisualEffects();
-        }
-      };
-      mapImage.onload = () => {
-        this.campaignMapImages[act.act] = mapImage;
-        redrawWhenReady();
-      };
-      mapImage.onerror = () => {
-        this.campaignArtFailures.add(`map:${act.act}`);
-        console.warn(`Could not load Act ${act.act} map art: ${act.map}`);
-      };
-      tileImage.onload = () => {
-        this.campaignFloorTileImages[act.act] = tileImage;
-        this.campaignFloorTileOverlayCanvases[act.act] = this.createKeyedFloorTileOverlay(tileImage);
-        this.campaignTileBitmaps[act.act] = this.extractCampaignTileBitmaps(
-          act.act, tileImage, act.baseFloorVariant,
-        );
-        redrawWhenReady();
-      };
-      tileImage.onerror = () => {
-        this.campaignArtFailures.add(`tiles:${act.act}`);
-        console.warn(`Could not load Act ${act.act} floor tiles: ${act.floorTiles}`);
-      };
-      mapImage.src = act.map;
-      tileImage.src = act.floorTiles;
-      for (const area of act.areas ?? []) {
-        if (area.floorTiles === act.floorTiles || loadedAreaTilePaths.has(area.floorTiles)) continue;
-        loadedAreaTilePaths.add(area.floorTiles);
-        this.loadAreaTileAtlas(act.act, area);
-      }
       const backdropPath = act.backdrop;
-      if (backdropPath) {
+      // These backdrops support authored wall layers; ordinary area ground is loaded per world.
+      if (backdropPath && (act.act === 4 || act.act === 5 || act.act === 7 || act.act === 8)) {
         const backdropImage = new Image();
         backdropImage.onload = () => {
           this.campaignBackdropImages[act.act] = backdropImage;
@@ -11281,16 +11239,6 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     this.draw();
     return true;
   }
-private heldCampaignWorld(currentEntry: D2WorldEntry | undefined): { slug: string; ground: HTMLImageElement } | undefined {
-    if (!currentEntry) return undefined;
-    const current = this.campaignWorlds.get(currentEntry.slug)?.ground;
-    if (current?.complete && current.naturalWidth > 0) return undefined;
-    for (const [slug, assets] of this.campaignWorlds) {
-      if (slug === currentEntry?.slug) continue;
-      if (assets.ground.complete && assets.ground.naturalWidth > 0) return { slug, ground: assets.ground };
-    }
-    return undefined;
-  }
   private campaignWorldReady(entry: D2WorldEntry): boolean {
     const assets = this.campaignWorlds.get(entry.slug);
     if (!assets?.collision || !assets.layout) return false;
@@ -11916,8 +11864,7 @@ private campaignWorldGroundDrawn(): boolean {
     const entry = this.currentWorldEntry();
     if (!entry) return false;
     const ground = this.campaignWorlds.get(entry.slug)?.ground;
-    if (ground?.complete && ground.naturalWidth > 0) return true;
-    return !!this.heldCampaignWorld(entry)?.ground;
+  return !!ground?.complete && ground.naturalWidth > 0;
   }
   private campaignWorldCollisionContext(entry = this.currentWorldEntry()): CampaignCollisionContext | null {
     if (!entry) return null;
@@ -12166,28 +12113,6 @@ private campaignAreaBackdropGeometry(tileWidth: number, imageWidth: number, imag
     ctx.drawImage(image, geometry.left, geometry.top, geometry.width, geometry.height);
     ctx.restore();
   }
-  private createKeyedFloorTileOverlay(source: HTMLImageElement): HTMLCanvasElement {
-    const overlay = document.createElement("canvas");
-    overlay.width = source.naturalWidth;
-    overlay.height = source.naturalHeight;
-    const context = overlay.getContext("2d", { willReadFrequently: true });
-    if (!context) return overlay;
-    context.drawImage(source, 0, 0);
-    const image = context.getImageData(0, 0, overlay.width, overlay.height);
-    const pixels = image.data;
-    for (let index = 0; index < pixels.length; index += 4) {
-      const red = pixels[index];
-      const green = pixels[index + 1];
-      const blue = pixels[index + 2];
-      const isBlackKey = red === 0 && green === 0 && blue === 0;
-      const isLightBlueKey = (red === 0 && green === 255 && blue === 255)
-        || (red === 173 && green === 216 && blue === 230);
-      const isPinkKey = red === 255 && green === 0 && blue === 255;
-      if (isBlackKey || isLightBlueKey || isPinkKey) pixels[index + 3] = 0;
-    }
-    context.putImageData(image, 0, 0);
-    return overlay;
-  }
 private tristramBackdropGeometry(tileWidth: number, imageWidth: number, imageHeight: number): {
     scale: number;
     width: number;
@@ -12403,36 +12328,6 @@ private act5WallDraws(tileWidth: number): TristramWallDraw[] {
 private renderTristramDepthLayer(): void {
     const occluder = this.characterOccluderCanvasRef?.nativeElement;
     if (occluder) occluder.style.visibility = "hidden";
-  }
-  private renderCampaignBackground(act: CampaignAct): void {
-    const map = this.campaignMapImages[act.act];
-    const floorTiles = this.campaignFloorTileImages[act.act];
-    const arenaCanvas = this.arenaRef?.nativeElement;
-    if (!map || !floorTiles || !arenaCanvas) return;
-    const background = document.createElement("canvas");
-    background.width = arenaCanvas.width;
-    background.height = arenaCanvas.height;
-    const ctx = background.getContext("2d");
-    if (!ctx) return;
-    ctx.fillStyle = "#08090d";
-    ctx.fillRect(0, 0, background.width, background.height);
-    ctx.imageSmoothingEnabled = false;
-    const tiles = this.campaignTileBitmaps[act.act] ?? this.extractCampaignTileBitmaps(
-      act.act, floorTiles, act.baseFloorVariant,
-    );
-    this.campaignTileBitmaps[act.act] = tiles;
-    const baseTile = tiles[Math.max(0, Math.min(15, act.baseFloorVariant))];
-    if (baseTile) {
-      for (let y = 0; y < background.height; y += 48) {
-        for (let x = 0; x < background.width; x += 48) ctx.drawImage(baseTile, x, y, 68, 34);
-      }
-    }
-    const mapScale = Math.min(background.width / map.naturalWidth, background.height / map.naturalHeight);
-    const mapWidth = map.naturalWidth * mapScale;
-    const mapHeight = map.naturalHeight * mapScale;
-    if (act.mapAlpha) ctx.drawImage(map, (background.width - mapWidth) / 2, (background.height - mapHeight) / 2, mapWidth, mapHeight);
-    else ctx.drawImage(map, 0, 0, background.width, background.height);
-    this.campaignBackgroundCanvases[act.act] = background;
   }
   private extractCampaignTileBitmaps(
     actId: number,
@@ -14072,6 +13967,7 @@ private async warmMenuTheme(): Promise<void> {
       this.hasSavedRun = false;
       return;
     }
+    this.campaignSpawnCooldowns.clear();
     this.raiseRunGate();
     this.restoreRunState(savedRun);
     const resumedInTown = this.moveResumedRunToActTown();
@@ -25988,21 +25884,7 @@ private withTimeout(work: Promise<unknown>, timeoutMs: number): Promise<void> {
     });
   }
 private actArtReady(act: number): boolean {
-    const mapOk = !!this.campaignMapImages[act] || this.campaignArtFailures.has(`map:${act}`);
-    const tilesOk = (!!this.campaignFloorTileImages[act] && !!this.campaignTileBitmaps[act])
-      || this.campaignArtFailures.has(`tiles:${act}`);
-    if (!mapOk || !tilesOk) return false;
-    const definition = CAMPAIGN_ACTS.find((entry) => entry.act === act);
-    if (definition?.backdrop && !this.campaignBackdropImages[act]
-      && !this.campaignArtFailures.has(`backdrop:${act}`)) {
-      return false;
-    }
-    const area = this.currentArea;
-    if (area && area.floorTiles !== definition?.floorTiles
-      && !this.campaignAreaTileBitmaps.has(area.floorTiles)
-      && !this.campaignArtFailures.has(`area:${area.floorTiles}`)) {
-      return false;
-    }
+    if (act !== this.currentAct) return true;
     const world = this.currentWorldEntry();
     if (!world || this.campaignWorldFailures.has(world.slug)) return true;
     return this.campaignWorldReady(world);
@@ -31416,6 +31298,7 @@ private startActiveCharacter(): void {
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
     this.areaSuperUniqueRespawnAt.clear();
+    this.campaignSpawnCooldowns.clear();
     this.arcaneTomeOpen = false;
     this.talRashaOrificeOpen = false;
     this.areaExitBlockHints.clear();
@@ -49475,9 +49358,6 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     const worldTileWidth = this.campaignWorldTileWidth(area, tileWidth);
     const tileDrawWidth = tileWidth * (this.projectionDpr || 1);
     const tileDrawHeight = tileHeight * (this.projectionDpr || 1);
-    const tiles = this.areaTileBitmaps(area);
-    const terrain = this.campaignTerrainForArea(area, tiles);
-    const baseTile = tiles[Math.max(0, Math.min(15, area.baseFloorVariant))];
     const reach = canvas.width / (4 * 0.7071 * this.worldZoom)
       + canvas.height / (4 * 0.35355 * this.worldZoom)
       + tileWorldSize * CAMPAIGN_TILE_RENDER_SCALE;
@@ -49489,16 +49369,19 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     this.syncCampaignWorldArtForView(canvas, tileWorldSize);
     const world = worldEntry ? this.ensureCampaignWorld(worldEntry) : undefined;
     const worldGround = world?.ground.complete && world.ground.naturalWidth > 0 ? world.ground : undefined;
-    const heldWorld = !worldGround && worldEntry ? this.heldCampaignWorld(worldEntry) : undefined;
-    const groundImage = worldGround ?? heldWorld?.ground;
-    const hasWorldGround = !!groundImage;
-    if (area.floorTiles === A1_TILES && !hasWorldGround) {
+    const waitingForWorldGround = !!worldEntry && !worldGround
+      && this.campaignWorldArtLoads.has(worldEntry.slug);
+    const hasWorldGround = !!worldGround;
+    const tiles = waitingForWorldGround ? [] : this.areaTileBitmaps(area);
+    const terrain = this.campaignTerrainForArea(area, tiles);
+    const baseTile = tiles[Math.max(0, Math.min(15, area.baseFloorVariant))];
+    if (area.floorTiles === A1_TILES && !hasWorldGround && !waitingForWorldGround) {
       ctx.fillStyle = "#2b2419";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
-    const forward = !heldWorld && worldEntry ? this.campaignWalkSeamForward() : undefined;
+    const forward = !waitingForWorldGround && worldEntry ? this.campaignWalkSeamForward() : undefined;
     const forwardEntry = forward ? D2_WORLDS_BY_AREA[forward.to] : undefined;
-    const back = !heldWorld && worldEntry ? this.campaignWalkSeamBack() : undefined;
+    const back = !waitingForWorldGround && worldEntry ? this.campaignWalkSeamBack() : undefined;
     const backEntry = back ? D2_WORLDS_BY_AREA[back.to] : undefined;
     const backBridge = backEntry ? this.campaignBridgeFor(backEntry, this.campaignWorlds.get(backEntry.slug)) : null;
     const backPlaced = !!backEntry && this.campaignWorldOffsets.has(backEntry.slug);
@@ -49510,7 +49393,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     const paintTownBridgeOverMoor = bridgePairPlaced
       && ((worldEntry?.slug === townSlug && forwardEntry?.slug === moorSlug)
         || (worldEntry?.slug === moorSlug && backEntry?.slug === townSlug));
-    if (!heldWorld && worldEntry) {
+    if (!waitingForWorldGround && worldEntry) {
       // The map behind this one is painted first, so this area's own floor
       // and bridge cover its black border and the hero comes from it.
       for (const [side, assets] of this.campaignWorlds) {
@@ -49521,13 +49404,13 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         this.drawCampaignWorldGround(ctx, sideGround, worldTileWidth, side);
       }
     }
-    if (groundImage) {
+    if (worldGround) {
       const overlayPlacedBackground = !!backBridge && backPlaced;
       this.drawCampaignWorldGround(
         ctx,
-        groundImage,
+        worldGround,
         worldTileWidth,
-        worldGround ? worldEntry?.slug : heldWorld?.slug,
+        worldEntry?.slug,
         overlayPlacedBackground,
         overlayPlacedBackground,
       );
@@ -49560,16 +49443,20 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     // are laid so their painted banks meet at the span's landing, so nothing
     // is painted over the art to carry the hero across.
     const tristramBackdrop = act.act === 8 ? this.campaignBackdropImages[act.act] : undefined;
-    const hasTristramBackdrop = !!tristramBackdrop?.complete && tristramBackdrop.naturalWidth > 0;
+    const hasTristramBackdrop = !waitingForWorldGround
+      && !!tristramBackdrop?.complete && tristramBackdrop.naturalWidth > 0;
     if (hasTristramBackdrop) this.drawTristramBackdrop(ctx, tristramBackdrop!, tileWidth);
-    const areaBackdrop = act.act !== 8 && !hasWorldGround ? this.currentAreaBackdrop() : undefined;
+    const areaBackdrop = act.act !== 8 && !hasWorldGround && !waitingForWorldGround
+      ? this.currentAreaBackdrop()
+      : undefined;
     const hasAreaBackdrop = !!areaBackdrop?.complete && areaBackdrop.naturalWidth > 0;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.beginPath();
     ctx.rect(0, 0, canvas.width, canvas.height);
     ctx.clip();
-    for (let row = minRow; row <= maxRow && !hasTristramBackdrop && !hasWorldGround; row += 1) {
+    for (let row = minRow; row <= maxRow && !hasTristramBackdrop
+      && !hasWorldGround && !waitingForWorldGround; row += 1) {
       for (let column = minColumn; column <= maxColumn; column += 1) {
         const worldTileX = this.currentChunkCoordX * this.chunkTileColumns + column;
         const worldTileY = this.currentChunkCoordY * this.chunkTileRows + row;
@@ -49604,7 +49491,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     }
     ctx.restore();
     if (hasAreaBackdrop) this.drawCampaignAreaBackdrop(ctx, areaBackdrop!, tileWidth);
-    if (!hasWorldGround && !this.areaTileBitmaps(this.currentArea).length) {
+    if (!hasWorldGround && !waitingForWorldGround && !tiles.length) {
       const tile = CAMPAIGN_TILE_WORLD_SIZE;
       const first = this.projectArenaPoint(0, 0);
       const last = this.projectArenaPoint(this.arenaW, this.arenaH);
