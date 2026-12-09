@@ -58,11 +58,10 @@
             <span>Choose Hero</span><small>Resume your saved journey or start a different character</small>
           </button>
           <button type="button" class="d2s-menu-button primary" *ngIf="canResumeSavedRun" (click)="openLobby()">
-            <span>Return to Sanctuary Lobby</span><small>{{ savedRunSummary }} · Gather in the realm before
-              continuing</small>
+            <span>Return to Sanctuary Lobby</span><small>Gather in the realm before continuing</small>
           </button>
           <button type="button" class="d2s-menu-button primary" *ngIf="!hasSavedRun" (click)="openLobby()">
-            <span>Battle.net</span><small>Enter the Sanctuary lobby · all-time heroes and world chat</small>
+            <span>Sanctuary Lobby</span><small>Enter the Sanctuary lobby · all-time heroes and world chat</small>
           </button>
           <button type="button" class="d2s-menu-button" (click)="openGheedsShop()">
             <span>Gheed's Shop</span><small>Trade gold for lasting power and gear</small>
@@ -77,7 +76,7 @@
 
         <section class="d2s-menu-subpanel d2s-lobby" *ngIf="menuPanel === 'lobby'">
           <div class="d2s-panel-heading"><button type="button" class="d2s-back-button" (click)="returnToMainMenu()">‹
-              Main menu</button><span>Sanctuary · Battle.net</span><button type="button" class="d2s-back-button"
+              Main menu</button><button type="button" class="d2s-back-button"
               (click)="openCharacterSelect()">Choose Hero ›</button></div>
           <div class="d2s-lobby-panels">
             <section class="d2s-lobby-ranking" aria-labelledby="d2s-ranking-title">
@@ -277,13 +276,15 @@
                 title="Zoom out">−</button>
             </div>
             <div class="d2s-preview-hint" aria-hidden="true">DRAG TO ROTATE · CLICK TO ATTACK · SCROLL TO ZOOM</div>
-            <div class="d2s-preview-loading" *ngIf="!previewModel && !previewLoadError"><span></span>Summoning hero…
-            </div>
+            <div class="d2s-preview-loading" *ngIf="!previewModel && !previewLoadError"><span></span>Summoning hero…</div>
             <div class="d2s-preview-error" *ngIf="previewLoadError">Hero preview unavailable</div>
             <div class="d2s-preview-plaque"><span class="d2s-class-gem large"><img class="d2s-class-portrait"
                   [src]="previewPortraitPath" alt="" aria-hidden="true" draggable="false" /></span>
-              <div><small>{{ menuPanel === 'create-character' ? 'NEW HERO' : 'CHOSEN HERO' }}</small><strong>{{
-                  previewClassName }}</strong><span>{{ previewClassTitle }}</span></div>
+              <div>
+                <small>{{ menuPanel === 'create-character' ? 'NEW HERO' : 'CHOSEN HERO' }}</small>
+                <strong>{{ hero.name }}</strong>
+                <span>{{ previewClassTitle }}</span>
+              </div>
             </div>
           </div>
         </ng-template>
