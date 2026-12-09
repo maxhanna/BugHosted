@@ -2661,7 +2661,7 @@ const TOWN_CAMPFIRE_ART = {
  * burning ground, and at full size its flames towered over the coals and the
  * hero alike. The camp's fire is a small one, so its art is drawn at a quarter.
  */
-const CAMPFIRE_ART_WORLD_SCALE = 0.175;
+const CAMPFIRE_ART_WORLD_SCALE = 0.5;
 /**
  * The fire pits a town's map paints, in the town map's own pixels: the Rogue
  * Encampment's own pit, which the campfire burns on top of.
