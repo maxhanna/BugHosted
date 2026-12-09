@@ -297,6 +297,14 @@ const ACT5_BAAL_WAVE_END_SECONDS = 180;
 const AREA_GARRISON_BASE = 68;
 const AREA_GARRISON_PER_ACT = 12;
 const AREA_GARRISON_MAX = 128;
+/**
+ * Floors that keep more than their level's warband. The den is one wide cave
+ * the hero clears end to end, not a field he crosses, so it holds the full
+ * warband: with the level's share of it, most of the cave stands empty.
+ */
+const AREA_GARRISON_POPULATION_OVERRIDES: Readonly<Record<string, number>> = {
+  "Den of Evil": AREA_GARRISON_MAX,
+};
 const AREA_GARRISON_RESPAWN_SECONDS = 120;
 const CAMPAIGN_GUARD_POST_RESPAWN_SECONDS = 30;
 /**
@@ -551,6 +559,12 @@ const VOLCANO_FIRE_ART = "d2-volcano_fire";
 const VOLCANO_LAVA_ART = "d2-rock_lava_pool";
 const VOLCANO_ROCK_ART = "d2-volcano_rock";
 const VOLCANO_IMPACT_ART = "d2-rock_lava_explosion";
+// The vent, its fire and its lava are dark rock and smoke: the matte key reads
+// most of them as backdrop and eats them, so they keep the alpha the extract's
+// own frames carry.
+const VOLCANO_KEEP_ALPHA_ART: ReadonlySet<string> = new Set([
+  VOLCANO_VENT_ART, VOLCANO_FIRE_ART, VOLCANO_LAVA_ART, VOLCANO_ROCK_ART, VOLCANO_IMPACT_ART,
+]);
 const ARMAGEDDON_DURATION = 5;
 const ARMAGEDDON_RADIUS = 190;
 const ARMAGEDDON_ROCKS = 18;
@@ -2593,17 +2607,28 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   "Jail Level 3": [
     { to: "Inner Cloister", x: 3960, y: 1730, native: true },
   ],
-  // The cellar has two doors and no more: the Arcane Sanctuary's portal and
-  // the temple stairs back up into Lut Gholein. Both are posted on painted
-  // floor the hero walks to from where he arrives. The portal's post used to
-  // sit on the map's western rim at (616, 1744), which is inside the cellar's
-  // boundary rock by the collision mask's own reading: the hero could not get
-  // to it, and its art hung in the wall. It stands at (1000, 1700) now, on the
-  // open floor of the hall's west room, a body's width clear of every side.
+  // The cellar has three doors: the Arcane Sanctuary's portal, the temple
+  // stairs back up into Lut Gholein, and the harem's stair up into the palace.
+  // All are posted on painted floor the hero walks to from where he arrives.
+  // The portal's post used to sit on the map's western rim at (616, 1744),
+  // which is inside the cellar's boundary rock by the collision mask's own
+  // reading: the hero could not get to it, and its art hung in the wall. It
+  // stands at (1000, 1700) now, on the open floor of the hall's west room, a
+  // body's width clear of every side. The harem's stair used to stand at
+  // (3296, 2272), the last stride the rim walk reaches: its east and south
+  // neighbours are the rim's rock, so the hero could stand on the dot but not
+  // walk up to it. It stands at (3224, 2272) now, three strides in from the
+  // rim, with floor on every side.
   "Palace Cellar": [
     { to: "Arcane Sanctuary", x: 1000, y: 1700 },
+    { to: "Harem", x: 3224, y: 2272 },
     { to: "Lut Gholein", x: 2088, y: 1344 },
   ],
+  // The harem's floor keeps two ways: the stairs up into Lut Gholein and the
+  // stair down into the cellar. The stair down stands at (3240, 2280), the
+  // other end of the cellar's harem stair at (3224, 2272): open floor, clear of
+  // the rugs, with the rim's rock a body's width away.
+  "Harem": [{ to: "Palace Cellar", x: 3240, y: 2280 }],
   // The Summoner's platform, the wide diamond at the sanctuary's north end. The
   // map leaves a room's worth of floor there - some 1,900 map pixels across,
   // walked to from the south edge where the hero arrives - so the two red
@@ -2645,11 +2670,6 @@ const ARCANE_RUNE_POINTS: ReadonlyArray<{ x: number; y: number }> = [
  */
 export const CAMPAIGN_NO_DOOR_LEGS: Readonly<Record<string, readonly string[]>> = {
   "Outer Cloister": ["Jail Level 1", "Catacombs Level 1"],
-  // The cellar keeps two doors, the Arcane Sanctuary's portal and the temple
-  // stairs to Lut Gholein, so the harem's stair is on neither floor: the harem
-  // opens onto the town alone.
-  "Palace Cellar": ["Harem"],
-  "Harem": ["Palace Cellar"],
   // The Jail's first floor is entered from the Barracks and leaves downward to
   // Jail Level 2: the book's side ways in from the Monastery Gate and the Outer
   // Cloister are not on its floor.
@@ -7234,7 +7254,8 @@ private settleWaypointApproach(): void {
   }
   private campaignAreaGarrisonPopulation(entry: D2WorldEntry, basePopulation: number): number {
     const posts = this.campaignGuardPostsFor(entry);
-    return Math.min(Math.max(0, basePopulation), posts.length);
+    const wanted = AREA_GARRISON_POPULATION_OVERRIDES[entry.area] ?? basePopulation;
+    return Math.min(Math.max(0, wanted), posts.length);
   }
   /** True when the town's floor under a world point is open, with room for her feet. */
   private townStandClear(
@@ -26570,6 +26591,17 @@ private actArtReady(act: number): boolean {
       WARLOCK_BIND_DEMON_ART,
       ...Object.values(SKILL_MISSILE_OVERLAYS),
       ...Object.values(SKILL_VISUAL_MISSILES),
+      // The druid's eruption: the vent, its fire, the lava pool it stands in,
+      // the rocks it rains and the splash each one makes, with Armageddon's own
+      // rocks and fire. They are drawn only while the shower stands, so they
+      // are loaded with the rest of the art and never shown in a skill's slot.
+      VOLCANO_VENT_ART,
+      VOLCANO_FIRE_ART,
+      VOLCANO_LAVA_ART,
+      VOLCANO_ROCK_ART,
+      VOLCANO_IMPACT_ART,
+      ARMAGEDDON_ROCK_ART,
+      ARMAGEDDON_IMPACT_ART,
       ...Object.values(CURSE_HEAD_OVERLAY),
       CURSE_FIELD_STREAK_ART,
       ...Object.values(BASIC_ATTACK_MISSILE_OVERLAYS),
@@ -26647,7 +26679,8 @@ private async runAssetTasks(tasks: Array<() => Promise<void>>, limit = 6): Promi
     // Meteor's landing ring is the same dark blue, and keying it left only a
     // handful of its pixels, so the ring keeps the alpha the artists gave it.
     const keepAuthoredAlpha = id === BOULDER_MISSILE_ID || id === "d2-twister"
-      || id === METEOR_ART.ring;
+      || id === METEOR_ART.ring
+      || VOLCANO_KEEP_ALPHA_ART.has(id);
     const queue = new Int32Array(width * height);
     const visited = new Uint8Array(width * height);
     let read = 0;
@@ -38801,13 +38834,16 @@ private drawRockShowers(ctx: CanvasRenderingContext2D): void {
       const radius = effect.radius * this.worldZoom * scale;
       if (effect.kind === "volcano") {
         const ventSize = Math.max(96 * scale, radius * 1.3);
+        // The vent and its lava are the ground the eruption opens in, so they
+        // are laid over it, not added to it: a dark rock added in lighter mode
+        // would not show at all.
         this.drawImportedMissileFrame(
           ctx, VOLCANO_VENT_ART, effect.time, centre.x, centre.y + 4 * scale,
-          ventSize, 0, fade * 0.95, "bottom",
+          ventSize, 0, fade * 0.95, "bottom", "source-over",
         );
         this.drawImportedMissileFrame(
           ctx, VOLCANO_LAVA_ART, effect.time + 0.4, centre.x, centre.y + 2 * scale,
-          ventSize * 0.78, 0, fade * 0.5, "bottom",
+          ventSize * 0.78, 0, fade * 0.5, "bottom", "source-over",
         );
         this.drawImportedMissileFrame(
           ctx, VOLCANO_FIRE_ART, effect.time, centre.x, centre.y + 2 * scale,
@@ -38907,7 +38943,7 @@ private updateBlazeFirePatches(seconds: number): void {
       // of fire in it, animated on the crater's own age.
       this.drawImportedMissileFrame(
         ctx, VOLCANO_VENT_ART, age, point.x, point.y + 2 * scale,
-        size, 0, fade * 0.9, "bottom",
+        size, 0, fade * 0.9, "bottom", "source-over",
       );
       this.drawImportedMissileFrame(
         ctx, VOLCANO_FIRE_ART, age, point.x, point.y + 1.5 * scale,

@@ -7706,6 +7706,39 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies.some((enemy) => !enemy.summonType && enemy.hp > 0)).toBeTrue();
   });
 
+  it("fills the Den of Evil's wide cave with the full warband", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Den of Evil");
+    const entry = D2_WORLDS_BY_AREA["Den of Evil"];
+
+    // The den's own floor: one wide cave, 11,680 by 6,096 map pixels, so its
+    // stands run the whole map and the level's warband leaves most of them
+    // empty.
+    const width = 11680;
+    const height = 6096;
+    coop.campaignWorlds.set(entry.slug, {
+      ground: {} as any,
+      collision: { width, height, blocked: new Uint8Array(width * height) },
+      layout: {
+        walkable: { x: 5800, y: 3176, halfWidth: 5800, halfHeight: 2920 },
+        spawn: { x: 6160, y: 2856 },
+        instances: [],
+      },
+    });
+    coop.campaignWorldOffsets.set(entry.slug, { x: 0, y: 0 });
+    coop.campaignGuardPosts.delete(entry.slug);
+    component.enemies = [];
+
+    coop.resetAreaGarrison();
+
+    const denMonsters = component.enemies.filter((enemy) => !enemy.summonType
+      && enemy.hp > 0 && (enemy as { campaignAreaSlug?: string }).campaignAreaSlug === entry.slug);
+    expect(denMonsters.length).withContext("the den stands nearly empty").toBe(128);
+    // Every other floor keeps the warband its level asks for.
+    expect(coop.areaMonsterPopulation(1)).toBe(68);
+  });
+
   it("posts Corpsefire in the Den of Evil as its super unique, away from the cave mouth", () => {
     const coop = component as any;
     component.selectedClass = "amazon";
@@ -14139,14 +14172,106 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       // Open floor, a walk from where the hero arrives in the cellar.
       expect(coop.campaignDoorPlaceClear(portal!.x, portal!.y)).toBeTrue();
       expect(coop.campaignReachableAt(portal!.x, portal!.y)).toBeTrue();
-      // Two doors and no more: the portal and the temple stairs back to town.
-      expect(doors.map((door) => door.area).sort()).withContext("the cellar's two doors")
-        .toEqual(["Arcane Sanctuary", "Lut Gholein"]);
+      // Three doors: the portal, the temple stairs back to town, and the
+      // harem's stair up into the palace.
+      expect(doors.map((door) => door.area).sort()).withContext("the cellar's three doors")
+        .toEqual(["Arcane Sanctuary", "Harem", "Lut Gholein"]);
       // The post this replaced stood in the rock, which is why it never read as
       // a doorway the hero could walk up to.
       const oldPost = coop.campaignImagePointToWorldFor(coop.currentWorldEntry(), 616, 1744);
       expect(coop.campaignDoorPlaceClear(oldPost.x, oldPost.y))
         .withContext("the old post was not in the wall").toBeFalse();
+    });
+
+    it("posts the harem's stair on floor the hero walks to, not on the rim", () => {
+      const coop = component as any;
+      component.currentAct = 2;
+      component.currentAreaIndex = areaIndexFor(component, "Palace Cellar");
+      expect(component.currentArea.name).toBe("Palace Cellar");
+
+      const width = 5440;
+      const height = 2976;
+      // The cellar's western boundary, the way the map paints its rim.
+      const wall = 700;
+      const blocked = new Uint8Array(width * height);
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < wall; x += 1) blocked[y * width + x] = 1;
+      }
+      coop.campaignWorlds.set("a2-palace-cellar", {
+        ground: new Image(),
+        collision: { width, height, blocked },
+        layout: {
+          atlasWidth: 1024, atlasHeight: 256, backdropWidth: width, backdropHeight: height,
+          walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+          spawn: { x: 2400, y: 1736 },
+          instances: [],
+        },
+      });
+      coop.campaignDoorPoints.delete("a2-palace-cellar");
+      coop.campaignDoorShares.delete("a2-palace-cellar");
+      coop.campaignReachableFloors.delete("a2-palace-cellar");
+
+      const doors = coop.campaignDoorHits() as { x: number; y: number; area: string }[];
+      const harem = doors.find((door) => door.area === "Harem");
+      expect(harem).withContext("no stair up into the Harem").toBeDefined();
+      const pixel = coop.campaignWorldPointToImage(harem!.x, harem!.y);
+      expect(Math.round(pixel.x)).toBe(3224);
+      expect(Math.round(pixel.y)).toBe(2272);
+      // Open floor, a walk from where the hero arrives in the cellar.
+      expect(coop.campaignDoorPlaceClear(harem!.x, harem!.y)).toBeTrue();
+      expect(coop.campaignReachableAt(harem!.x, harem!.y)).toBeTrue();
+      // The post this replaced stood on the last stride the rim walk reaches:
+      // the rim's rock is its east and south neighbours, so the hero could
+      // stand on the dot but not walk up to the stair.
+      const oldPost = coop.campaignImagePointToWorldFor(coop.currentWorldEntry(), 3296, 2272);
+      const oldPixel = coop.campaignWorldPointToImage(oldPost.x, oldPost.y);
+      expect(Math.round(oldPixel.x)).toBe(3296);
+      expect(Math.round(oldPixel.y)).toBe(2272);
+      expect(Math.hypot(pixel.x - oldPixel.x, pixel.y - oldPixel.y))
+        .withContext("the stair did not move").toBeGreaterThan(48);
+    });
+
+    it("gives the harem its door back onto floor the hero walks to", () => {
+      const coop = component as any;
+      component.currentAct = 2;
+      component.currentAreaIndex = areaIndexFor(component, "Harem");
+      expect(component.currentArea.name).toBe("Harem");
+
+      const width = 5440;
+      const height = 2976;
+      // The harem's western boundary, the way the map paints its rim.
+      const wall = 700;
+      const blocked = new Uint8Array(width * height);
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < wall; x += 1) blocked[y * width + x] = 1;
+      }
+      coop.campaignWorlds.set("a2-harem", {
+        ground: new Image(),
+        collision: { width, height, blocked },
+        layout: {
+          atlasWidth: 1024, atlasHeight: 256, backdropWidth: width, backdropHeight: height,
+          walkable: { x: 2680, y: 1616, halfWidth: 2680, halfHeight: 1360 },
+          spawn: { x: 1680, y: 2176 },
+          instances: [],
+        },
+      });
+      coop.campaignDoorPoints.delete("a2-harem");
+      coop.campaignDoorShares.delete("a2-harem");
+      coop.campaignReachableFloors.delete("a2-harem");
+
+      const doors = coop.campaignDoorHits() as { x: number; y: number; area: string }[];
+      const cellar = doors.find((door) => door.area === "Palace Cellar");
+      expect(cellar).withContext("the harem's stair down is one-way").toBeDefined();
+      const pixel = coop.campaignWorldPointToImage(cellar!.x, cellar!.y);
+      expect(Math.round(pixel.x)).toBe(3240);
+      expect(Math.round(pixel.y)).toBe(2280);
+      // Open floor, a walk from where the hero arrives in the harem.
+      expect(coop.campaignDoorPlaceClear(cellar!.x, cellar!.y)).toBeTrue();
+      expect(coop.campaignReachableAt(cellar!.x, cellar!.y)).toBeTrue();
+      // The stair down is the other end of the cellar's stair up, and the town
+      // is still the harem's own way.
+      expect(doors.map((door) => door.area).sort()).withContext("the harem's two ways")
+        .toEqual(["Lut Gholein", "Palace Cellar"]);
     });
 
     it("posts him at the portal he guards instead of a guard post", () => {
