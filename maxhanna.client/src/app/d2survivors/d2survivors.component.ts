@@ -571,16 +571,18 @@ type MephistoSpell = typeof MEPHISTO_SPELL_CYCLE[number];
 /**
  * The Summoner casts, and only casts: he holds his platform at spell range and
  * works through his cold workings, so the hero is met with ice long before he
- * can lay a sword on him.  His three spells in the game are Weaken, Glacial
- * Spike and Frost Nova; this project has no curse that can be laid on the hero,
- * so the two cold ones are the cycle.
+ * can lay a sword on him.  All three of his spells in the game are the cycle:
+ * Weaken rides the curse clock the hero already keeps for Decrepify, so it can
+ * be laid on him without a curse system of its own.
  */
 const SUMMONER_CAST_RANGE = 430;
-const SUMMONER_SPELL_CYCLE = ["glacialSpike", "frostNova", "glacialSpike"] as const;
+const SUMMONER_SPELL_CYCLE = ["glacialSpike", "frostNova", "weaken"] as const;
 type SummonerSpell = typeof SUMMONER_SPELL_CYCLE[number];
 const SUMMONER_GLACIAL_SPIKE_SPEED = 300;
 const SUMMONER_FROST_NOVA_RADIUS = 190;
 const SUMMONER_CHILL_SECONDS = 2.2;
+/** How long the Summoner's Weaken lightens the hero's blows. */
+const SUMMONER_WEAKEN_SECONDS = 4;
 const NIHLATHAK_ENGAGE_RANGE = 300;
 const SHAMAN_INFERNO_TRIGGER_RANGE = 72;
 const SHAMAN_INFERNO_RANGE = 96;
@@ -2211,6 +2213,16 @@ const CAMPAIGN_AREA_PLACEMENT_BEARINGS: Readonly<Record<string, { x: number; y: 
   "Black Marsh|Tamoe Highland": { x: 1, y: -1 },
   "Tamoe Highland|Monastery Gate": { x: 1, y: -1 },
 };
+// Per-area world anchors: Dry Hills (-4,-3) to Far Oasis (-4,3).
+const CAMPAIGN_WALK_SEAM_ANCHORS: Readonly<Record<string, {
+  exit: { x: number; y: number };
+  entry: { x: number; y: number };
+}>> = {
+  "Dry Hills|Far Oasis": {
+    exit: { x: -2795, y: -1222 },
+    entry: { x: -2196, y: 1598 },
+  },
+};
 const PLAYER_BODY_SIZE = 2;
 const KNOCKBACK_SUB_TILES = 3;
 const KNOCKBACK_SIZE_SHARE: Record<number, number> = { 1: 0.5, 2: 0.25, 3: 0 };
@@ -2505,6 +2517,23 @@ export const CAMPAIGN_NO_DOOR_LEGS: Readonly<Record<string, readonly string[]>> 
 const isPortalLeg = (detail: string): boolean => /\bportal\b/i.test(detail);
 /** How close the hero's feet come to a walk-in doorway before it takes him. */
 const CAMPAIGN_WALK_IN_REACH = 48;
+/**
+ * The Arcane Sanctuary's floating pads. The map cuts every one of them off from
+ * the walkways with a gap of void, so a red portal on either side carries the
+ * hero across: the pad's own point on the island, and the clear floor of the
+ * walkway nearest it. Both are the map's own pixels.
+ */
+const ARCANE_PAD_PORTALS: Readonly<Record<string, readonly { pad: { x: number; y: number }; walk: { x: number; y: number } }[]>> = {
+  "Arcane Sanctuary": [
+    { pad: { x: 5200, y: 1816 }, walk: { x: 5427, y: 1364 } },
+    { pad: { x: 1040, y: 1816 }, walk: { x: 813, y: 1364 } },
+    { pad: { x: 1520, y: 1496 }, walk: { x: 1691, y: 1256 } },
+    { pad: { x: 2480, y: 776 }, walk: { x: 2381, y: 580 } },
+    { pad: { x: 3760, y: 776 }, walk: { x: 3859, y: 580 } },
+  ],
+};
+/** How close the hero's feet come to a pad's red portal before it takes him. */
+const ARCANE_PAD_PORTAL_REACH = 32;
 /** How near the walkable rim the hero is at the area's edge, 1 at the wall. */
 const AREA_EDGE_DOOR_SHARE = 0.9;
 // Rock lips and walled towns stop their floor short of the diamond's rim, so an
@@ -2924,6 +2953,7 @@ const ENEMY_MISSILE_OVERLAY_IDS = [
   "d2-baalteleport", "d2-bluenovab",
   "d2-boneshield", "d2-groundfiremedium",
   "d2-cursearea", "d2-cursecast", "d2-cursedecrepifyeffect", "d2-curseeffectred",
+  "d2-curseweakeneffect",
   "d2-cursemissle", "d2-novablue",
   "d2-bigheadlightningmissile", "d2-blowdart", "d2-catapultpoisonbomb",
   "d2-deathmaulermissile", "d2-diablolightning", "d2-firenova", "d2-frogpoisonmissile",
@@ -5010,6 +5040,8 @@ private skillTooltipSize?: { width: number; height: number };
   hoveredStatTooltip: { title: string; description: string; lines: D2StatTooltipLine[]; x: number; y: number } | null = null;
   /** The portal under the cursor and the label board drawn beneath it. */
   hoveredPortalTooltip: { name: string; x: number; y: number } | null = null;
+  /** True while the hero stands inside a pad portal he was just carried out of. */
+  private arcanePadInside = false;
   /** The name over a chest: "Locked Chest" until a key turns it. */
   hoveredChestTooltip: { name: string; x: number; y: number } | null = null;
   /** The name of a door the map itself paints, under the cursor. */
@@ -5090,6 +5122,7 @@ private playerHorrorRemaining = 0;
   private playerBloodManaRemaining = 0;
   private playerDefenseCurseRemaining = 0;
   private playerDecrepifyRemaining = 0;
+  private playerWeakenedRemaining = 0;
   private playerConsumeRemaining = 0;
   private playerConsumeMaxLifePercent = 0;
   private playerConsumeSpeedPercent = 0;
@@ -8589,11 +8622,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const target = areas.findIndex((area) => area.name === door.area);
     if (target < 0) return;
     this.hoveredDoorTooltip = null;
-    // A trapdoor whose area keeps its waypoint at the near end sets the hero
-    // down at the far end when he comes through it.
-    this.pendingDoorArrivalFrom = CAMPAIGN_FAR_SIDE_DOORS.has(`${this.currentArea.name}|${door.area}`)
-      ? this.currentArea.name
-      : null;
+    // Every doorway names the area it was taken from: the far map's own door
+    // back to that area is where the hero comes out, and the far-side trapdoors
+    // keep their far-end landing when the map paints no door back.
+    this.pendingDoorArrivalFrom = this.currentArea.name;
     // A door that names its own landing sets the hero down on that world point
     // instead of the far map's arrival cell.
     const fixed = CAMPAIGN_DOOR_LANDINGS[`${this.currentArea.name}|${door.area}`];
@@ -8635,6 +8667,49 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       this.enterCampaignDoor(door);
       return;
     }
+  }
+  /** Every red portal on the Arcane Sanctuary's pads, in the act's own world. */
+  private arcanePadPortals(): { x: number; y: number; partner: { x: number; y: number } }[] {
+    const pairs = ARCANE_PAD_PORTALS[this.currentArea?.name ?? ""];
+    const entry = this.currentWorldEntry();
+    if (!pairs || !entry) return [];
+    const portals: { x: number; y: number; partner: { x: number; y: number } }[] = [];
+    for (const pair of pairs) {
+      const pad = this.campaignImagePointToWorldFor(entry, pair.pad.x, pair.pad.y);
+      const walk = this.campaignImagePointToWorldFor(entry, pair.walk.x, pair.walk.y);
+      if (!pad || !walk) continue;
+      portals.push({ x: pad.x, y: pad.y, partner: walk }, { x: walk.x, y: walk.y, partner: pad });
+    }
+    return portals;
+  }
+  /**
+   * The sanctuary's pads float in the void, so the red portal that stands on
+   * one carries the hero across to its partner: he steps into a portal and
+   * comes out of the other. A portal only takes him on the step that brings him
+   * inside it, so the pair can never bounce him to and fro.
+   */
+  private settleArcanePadPortal(): void {
+    if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
+    if (this.menuOwnsScreen || this.escapeMenuOpen) return;
+    const portals = this.arcanePadPortals();
+    if (!portals.length) {
+      this.arcanePadInside = false;
+      return;
+    }
+    const hero = this.playerWorldPosition();
+    const portal = portals.find((candidate) =>
+      Math.hypot(hero.x - candidate.x, hero.y - candidate.y) <= ARCANE_PAD_PORTAL_REACH);
+    if (!portal) {
+      this.arcanePadInside = false;
+      return;
+    }
+    if (this.arcanePadInside) return;
+    this.arcanePadInside = true;
+    this.movePlayerToWorld(portal.partner.x, portal.partner.y);
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: "THE RED PORTAL CARRIES YOU ACROSS", color: "#ff9f7a", life: 2.2,
+    });
   }
   private announceCampaignDoorWayOn(): void {
     const area = this.currentArea.name;
@@ -9651,6 +9726,75 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   }): { x: number; y: number } {
     return { x: bridge.end.x, y: bridge.end.y };
   }
+  private campaignAlignWalkSeamAnchor(
+    current: D2WorldEntry,
+    target: D2WorldEntry,
+    anchor: { exit: { x: number; y: number }; entry: { x: number; y: number } },
+  ): { exitImage: { x: number; y: number }; entryImage: { x: number; y: number } } | null {
+    const sourceOffset = this.campaignWorldOffset(current.slug) ?? { x: 0, y: 0 };
+    const targetOffset = this.campaignWorldOffset(target.slug);
+    if (!targetOffset) return null;
+    const exitImage = this.campaignWorldPointToImageFor(
+      current,
+      anchor.exit.x - sourceOffset.x,
+      anchor.exit.y - sourceOffset.y,
+    );
+    const entryImage = this.campaignWorldPointToImageFor(
+      target,
+      anchor.entry.x - targetOffset.x,
+      anchor.entry.y - targetOffset.y,
+    );
+    if (!exitImage || !entryImage) {
+      console.warn(`Could not place the ${current.area} to ${target.area} ramp: invalid map anchor`);
+      return null;
+    }
+    const inside = (entry: D2WorldEntry, point: { x: number; y: number }): boolean =>
+      point.x >= 0 && point.x <= entry.imageWidth && point.y >= 0 && point.y <= entry.imageHeight;
+    if (!inside(current, exitImage) || !inside(target, entryImage)) {
+      console.warn(`Could not place the ${current.area} to ${target.area} ramp: anchor is outside its map`);
+      return null;
+    }
+
+    const targetBasePoint = this.campaignImagePointToWorldAt(
+      target, entryImage.x, entryImage.y, undefined,
+    );
+    if (!targetBasePoint) {
+      console.warn(`Could not place the ${current.area} to ${target.area} ramp: target point has no world position`);
+      return null;
+    }
+    const nextTargetOffset = {
+      x: anchor.exit.x - targetBasePoint.x,
+      y: anchor.exit.y - targetBasePoint.y,
+    };
+    const shift = {
+      x: nextTargetOffset.x - targetOffset.x,
+      y: nextTargetOffset.y - targetOffset.y,
+    };
+    const shifted = new Set<string>();
+    let area = target.area;
+    while (!shifted.has(area)) {
+      shifted.add(area);
+      const entry = D2_WORLDS_BY_AREA[area];
+      const offset = entry && this.campaignWorldOffsets.get(entry.slug);
+      if (entry && offset) {
+        this.campaignWorldOffsets.set(entry.slug, {
+          x: offset.x + shift.x,
+          y: offset.y + shift.y,
+        });
+        const departure = this.campaignRecentDepartures.get(entry.slug);
+        if (departure) {
+          this.campaignRecentDepartures.set(entry.slug, {
+            x: departure.x + shift.x,
+            y: departure.y + shift.y,
+          });
+        }
+      }
+      const next = campaignMainNext(area);
+      if (!next || next.method !== "walk") break;
+      area = next.to;
+    }
+    return { exitImage, entryImage };
+  }
   /**
    * Puts the area walked on from this one where its own floor meets this
    * area's bridge: both maps share ground, so the bridge and the moor past it
@@ -9662,7 +9806,10 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const link = this.campaignWalkSeamForward();
     const target = link ? D2_WORLDS_BY_AREA[link.to] : undefined;
     if (!current || !target) return;
-    if (this.campaignWorldOffsets.has(target.slug)) return;
+    const pair = this.campaignSeamPairKey(current.slug, target.slug);
+    const anchor = CAMPAIGN_WALK_SEAM_ANCHORS[`${current.area}|${target.area}`];
+    if (this.campaignWorldOffsets.has(target.slug)
+      && (!anchor || this.campaignSeamCorridors.get(current.slug)?.some((run) => run.pair === pair))) return;
     const assets = this.campaignWorlds.get(target.slug);
     if (!assets || !assets.layout?.walkable) {
       this.ensureCampaignWorld(target);
@@ -9787,6 +9934,17 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const entryWorld = this.campaignImagePointToWorldFor(target, entryImage.x, entryImage.y);
     if (!entryWorld) return;
     this.campaignWorldOffsets.set(target.slug, { x: exitWorld.x - entryWorld.x, y: exitWorld.y - entryWorld.y });
+    if (anchor) {
+      const anchored = this.campaignAlignWalkSeamAnchor(current, target, anchor);
+      if (!anchored) return;
+      exitImage = anchored.exitImage;
+      entryImage = anchored.entryImage;
+      const outwardX = exitImage.x - currentWalkable.x;
+      const outwardY = exitImage.y - currentWalkable.y;
+      if (Math.hypot(outwardX, outwardY) > 0) {
+        direction = this.campaignImageDirectionToWorld(outwardX, outwardY);
+      }
+    }
     // Keep the town side in the placed set too. Once the hero is standing in
     // the moor, this is what lets the bridge and its water stay painted behind
     // him instead of leaving a hard black edge at the seam.
@@ -10355,16 +10513,19 @@ private settlePlayerOnCampaignWorld(): void {
       this.resetAreaGarrison();
       return;
     }
-    // A door that lands at the far end of its area: the waypoint's stone
-    // stands by the cell the door would otherwise use, so the hero is set down
-    // across the floor from it instead of in the map's middle.
+    // A doorway lands the hero at its own far side: he comes out of the stair
+    // or the cave mouth he went in by, so the first thing he meets in the next
+    // map is the way back. The map's arrival cell is only the fallback.
     const doorFrom = this.pendingDoorArrivalFrom;
-    if (doorFrom) {
+    if (doorFrom && !this.pendingDoorLanding) {
+      if (!this.campaignWorldWalkable()) return;
       this.pendingDoorArrivalFrom = null;
-      const landing = this.campaignDoorArrivalLanding(doorFrom);
+      const landing = this.campaignDoorBackLanding(doorFrom)
+        ?? this.campaignDoorArrivalLanding(doorFrom);
       if (landing) {
         this.campaignWorldPendingCentre = false;
-        this.movePlayerToWorld(landing.x, landing.y);
+        const clear = this.campaignClearSpawnPoint(landing.x, landing.y, false);
+        this.movePlayerToWorld(clear.x, clear.y);
         this.resetAreaGarrison();
         return;
       }
@@ -10380,6 +10541,7 @@ private settlePlayerOnCampaignWorld(): void {
     const named = this.pendingDoorLanding;
     if (named) {
       this.pendingDoorLanding = null;
+      this.pendingDoorArrivalFrom = null;
       this.movePlayerToWorld(named.x, named.y);
       const namedContext = this.campaignWorldCollisionContext();
       if (namedContext) {
@@ -10414,6 +10576,32 @@ private settlePlayerOnCampaignWorld(): void {
       return;
     }
     this.resetAreaGarrison();
+  }
+  /**
+   * Where a doorway sets the hero down on the far side: on the landing just
+   * inside the far map's own door back to the area he left. A stair carries the
+   * hero through the rock, so he comes out at the stair's other end instead of
+   * in the middle of the area beside the waypoint stone.
+   */
+  private campaignDoorBackLanding(from: string): { x: number; y: number } | null {
+    const entry = this.currentWorldEntry();
+    const layout = entry ? this.campaignWorlds.get(entry.slug)?.layout : undefined;
+    const walkable = layout?.walkable;
+    if (!entry || !layout || !walkable) return null;
+    const hits = this.campaignDoorHits();
+    // The map's own painted doorway comes first; a rim door the game posts for
+    // a stair the map does not name is still the door the hero came through.
+    const door = hits.find((hit) => hit.area === from && hit.native)
+      ?? hits.find((hit) => hit.area === from);
+    if (!door) return null;
+    const centre = this.campaignImagePointToWorldFor(entry, walkable.x, walkable.y);
+    const inwardX = centre ? centre.x - door.x : 0;
+    const inwardY = centre ? centre.y - door.y : 0;
+    const inward = Math.hypot(inwardX, inwardY);
+    // Far enough that the hero's own feet do not take the door straight back.
+    const step = CAMPAIGN_WALK_IN_REACH + 52;
+    if (inward <= 0.001) return { x: door.x, y: door.y + step * 0.62 };
+    return { x: door.x + inwardX / inward * step, y: door.y + inwardY / inward * step };
   }
   /**
    * Where a far-side door sets the hero down: the deepest cell of the floor he
@@ -12952,6 +13140,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.playerBloodManaRemaining = 0;
     this.playerDefenseCurseRemaining = 0;
     this.playerDecrepifyRemaining = 0;
+    this.playerWeakenedRemaining = 0;
     this.diabloThunderEffects.length = 0;
     this.diabloFirestormEffects.length = 0;
     this.diabloFireNovaEffects.length = 0;
@@ -20883,6 +21072,10 @@ private isClawWeapon(item: any): boolean {
       const reduction = Math.round((1 - BAAL_DECREPIFY_DAMAGE_DEALT_MULTIPLIER) * 100);
       lines.push(this.statTooltipLine("Decrepify curse", `−${reduction}%`));
     }
+    if (this.playerWeakenedRemaining > 0) {
+      const reduction = Math.round((1 - WEAKEN_DAMAGE_MULTIPLIER) * 100);
+      lines.push(this.statTooltipLine("Weaken curse", `−${reduction}%`));
+    }
     // The spirit's promise reaches the blow itself, so it sits above the total
     // that counts it, like Oak Sage's life in the Life tooltip - both bonuses it
     // grants, the damage and the attack rating that finds the target.
@@ -24307,7 +24500,7 @@ get increasedSpeedPercent(): number {
     // Heart of Wolverine's damage is in every blow the hero lands, so the sheet
     // bar and the damage tooltip's total show it as well as the hit does.
     return Math.floor(damage * (1 + this.heartOfWolverineDamageFraction())
-      * this.decrepifyDamageDealtMultiplier);
+      * this.curseDamageDealtMultiplier);
   }
   get effectiveStamina(): number {
     const percent = this.equipmentStatTotal("maxStaminaPercent");
@@ -27001,6 +27194,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     this.playerBloodManaRemaining = 0;
     this.playerDefenseCurseRemaining = 0;
     this.playerDecrepifyRemaining = 0;
+    this.playerWeakenedRemaining = 0;
     this.diabloThunderEffects.length = 0;
     this.diabloFirestormEffects.length = 0;
     this.diabloFireNovaEffects.length = 0;
@@ -28501,7 +28695,7 @@ private performWeaponAttack(preferred?: Enemy): boolean {
     const attack = this.basicAttackForClass(this.selectedClass);
     const attackLevel = this.skillLevels[this.basicAttackName] ?? 1;
     const baseDamage = this.basicAttackDamage + (attackLevel - 1) * 2 + this.weaponMasteryDamageBonus + this.equippedWeaponDamage;
-    const physicalMultiplier = this.decrepifyDamageDealtMultiplier * this.enemyTypeDamageMultiplier(target);
+    const physicalMultiplier = this.curseDamageDealtMultiplier * this.enemyTypeDamageMultiplier(target);
     const damage = this.applyPaladinAuraDamage(baseDamage) * physicalMultiplier;
     const meleeDamage = this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(baseDamage), true) * physicalMultiplier;
     const distance = Math.hypot(target.x - this.playerX, target.y - this.playerY);
@@ -28588,7 +28782,7 @@ spendSkillPoint(skillName: string): void {
     const attack = this.basicAttackForClass(this.selectedClass);
     const attackLevel = this.skillLevels[this.basicAttackName] ?? 1;
     const baseDamage = this.basicAttackDamage + (attackLevel - 1) * 2 + this.weaponMasteryDamageBonus + this.equippedWeaponDamage;
-    const physicalMultiplier = this.decrepifyDamageDealtMultiplier * this.enemyTypeDamageMultiplier(targets[0]);
+    const physicalMultiplier = this.curseDamageDealtMultiplier * this.enemyTypeDamageMultiplier(targets[0]);
     const damage = this.applyPaladinAuraDamage(baseDamage) * physicalMultiplier;
     const meleeDamage = this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(baseDamage), true) * physicalMultiplier;
     const thrownWeapon = this.thrownWeaponKind;
@@ -28709,7 +28903,7 @@ private attackTowardPoint(x: number, y: number, preferred?: Enemy): void {
     const attack = this.basicAttackForClass(this.selectedClass);
     const attackLevel = this.skillLevels[this.basicAttackName] ?? 1;
     const baseDamage = this.basicAttackDamage + (attackLevel - 1) * 2 + this.weaponMasteryDamageBonus + this.equippedWeaponDamage;
-    const meleeDamage = this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(baseDamage), true) * this.decrepifyDamageDealtMultiplier;
+    const meleeDamage = this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(baseDamage), true) * this.curseDamageDealtMultiplier;
     let landed = false;
     const aimedX = this.playerFacingX;
     const aimedY = this.playerFacingY;
@@ -31407,6 +31601,7 @@ private startActiveCharacter(): void {
     this.playerBloodManaRemaining = 0;
     this.playerDefenseCurseRemaining = 0;
     this.playerDecrepifyRemaining = 0;
+    this.playerWeakenedRemaining = 0;
     this.clearPlayerPoison();
     this.maggotEggs.length = 0;
     this.heldBeltPotionSlot = null;
@@ -31619,6 +31814,7 @@ private startActiveCharacter(): void {
     this.playerBloodManaRemaining = Math.max(0, this.playerBloodManaRemaining - dt / 1000);
     this.playerDefenseCurseRemaining = Math.max(0, this.playerDefenseCurseRemaining - dt / 1000);
     this.playerDecrepifyRemaining = Math.max(0, this.playerDecrepifyRemaining - dt / 1000);
+    this.playerWeakenedRemaining = Math.max(0, this.playerWeakenedRemaining - dt / 1000);
     this.playerConsumeRemaining = Math.max(0, this.playerConsumeRemaining - dt / 1000);
     this.burstOfSpeedRemaining = Math.max(0, this.burstOfSpeedRemaining - dt / 1000);
     this.fadeRemaining = Math.max(0, this.fadeRemaining - dt / 1000);
@@ -32457,6 +32653,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
     this.settleCainApproach();
     this.settleStashApproach();
     this.settleWalkInDoor();
+    this.settleArcanePadPortal();
     if (this.isPlayerMoving) {
       this.playerFacingX = this.playerMoveX / Math.hypot(this.playerMoveX, this.playerMoveY);
       this.playerFacingY = this.playerMoveY / Math.hypot(this.playerMoveX, this.playerMoveY);
@@ -35826,6 +36023,17 @@ private castBaalDestructiveStrike(enemy: Enemy): void {
       poisonFraction: 0.18,
     });
   }
+  /**
+   * The spell his cycle owes him now. Frost Nova's ring is only 190 units wide,
+   * so a hero out on the far side of the platform would never feel it: the cycle
+   * throws a spike instead of announcing a nova that cannot reach.
+   */
+  private summonerSpellFor(enemy: Enemy): SummonerSpell {
+    const owed = SUMMONER_SPELL_CYCLE[(enemy.summonerSpellCycle ?? 0) % SUMMONER_SPELL_CYCLE.length];
+    if (owed !== "frostNova") return owed;
+    const reach = Math.hypot(this.playerX - enemy.x, this.playerY - enemy.y);
+    return reach <= SUMMONER_FROST_NOVA_RADIUS ? "frostNova" : "glacialSpike";
+  }
   private castSummonerSpell(
     enemy: Enemy,
     spell: SummonerSpell,
@@ -35837,7 +36045,33 @@ private castBaalDestructiveStrike(enemy: Enemy): void {
       this.castSummonerFrostNova(enemy);
       return;
     }
+    if (spell === "weaken") {
+      this.castSummonerWeaken(enemy);
+      return;
+    }
     this.castSummonerGlacialSpike(enemy, targetX, targetY, target);
+  }
+  /**
+   * Weaken: the Summoner marks the hero and the blows he lands for the next few
+   * seconds come out light. It rides the curse clock the hero already keeps for
+   * Decrepify, so the work is one timer and one multiplier, not a curse system.
+   */
+  private castSummonerWeaken(enemy: Enemy): void {
+    enemy.animationState = "attack";
+    enemy.attackAnimationTime = 0.55;
+    enemy.cd = 3;
+    this.playerWeakenedRemaining = Math.max(this.playerWeakenedRemaining, SUMMONER_WEAKEN_SECONDS);
+    this.baalCurseEffects.push({
+      source: enemy,
+      type: "weaken",
+      x: this.playerX,
+      y: this.playerY,
+      sourceX: enemy.x,
+      sourceY: enemy.y,
+      time: 0,
+      duration: 0.9,
+      seed: Math.random() * Math.PI * 2,
+    });
   }
   /** A spear of ice across the platform: it chills whatever it reaches. */
   private castSummonerGlacialSpike(
@@ -36726,7 +36960,7 @@ private updateBaalEffigyLinks(): void {
           const cycle = enemy.summonerSpellCycle ?? 0;
           this.castSummonerSpell(
             enemy,
-            SUMMONER_SPELL_CYCLE[cycle % SUMMONER_SPELL_CYCLE.length],
+            this.summonerSpellFor(enemy),
             targetX,
             targetY,
             targetSummon,
@@ -37509,7 +37743,7 @@ private castFissure(target: { x: number; y: number }): void {
       : this.isSpellDamageSkill(skill) ? this.applyEnergyToSpellDamage(synergisedDamage) : synergisedDamage)
       * combatMultiplier + bowDamage + psychicDamage;
     const weaponDamage = this.applyPaladinAuraDamage(adjustedBaseDamage, this.isMeleeDamageSkill(skill))
-      * (this.isSpellDamageSkill(skill) ? 1 : this.decrepifyDamageDealtMultiplier);
+      * (this.isSpellDamageSkill(skill) ? 1 : this.curseDamageDealtMultiplier);
     return this.enchantRemaining > 0 && skill === this.basicAttackName
       ? weaponDamage + this.enchantFireDamage
       : weaponDamage;
@@ -41173,10 +41407,13 @@ private drawImportedMissileFrame(
   private drawBaalCurseAuras(ctx: CanvasRenderingContext2D, scale: number, worldScale: number): void {
     const cursed = this.playerBloodManaRemaining > 0
       || this.playerDefenseCurseRemaining > 0
-      || this.playerDecrepifyRemaining > 0;
+      || this.playerDecrepifyRemaining > 0
+      || this.playerWeakenedRemaining > 0;
     if (!cursed) return;
     const ground = this.projectArenaPoint(this.playerX, this.playerY);
-    const overlayId = this.playerDecrepifyRemaining > 0 ? "d2-cursedecrepifyeffect" : "d2-curseeffectred";
+    const overlayId = this.playerDecrepifyRemaining > 0
+      ? "d2-cursedecrepifyeffect"
+      : this.playerWeakenedRemaining > 0 ? "d2-curseweakeneffect" : "d2-curseeffectred";
     const pulse = 0.48 + Math.sin(this.runTime * 7) * 0.12;
     this.drawImportedMissileFrame(ctx, "d2-cursearea", this.runTime, ground.x, ground.y, 50 * worldScale, 0, pulse);
     this.drawImportedMissileFrame(ctx, overlayId, this.runTime, ground.x, ground.y - 38 * scale, 60 * worldScale, 0, pulse + 0.18);
@@ -41285,8 +41522,15 @@ private paladinMaxResistanceBonus(skill: string): number {
     return skills.reduce((rank, skill) =>
       this.activePaladinAuras[skill] ? Math.max(rank, this.skillLevels[skill] ?? 1) : rank, 0);
   }
-  private get decrepifyDamageDealtMultiplier(): number {
-    return this.playerDecrepifyRemaining > 0 ? BAAL_DECREPIFY_DAMAGE_DEALT_MULTIPLIER : 1;
+  /**
+   * Every curse on the hero that lightens the blows he lands. Decrepify and the
+   * Summoner's Weaken each keep their own clock, so the two multiply instead of
+   * one hiding the other.
+   */
+  private get curseDamageDealtMultiplier(): number {
+    const decrepify = this.playerDecrepifyRemaining > 0 ? BAAL_DECREPIFY_DAMAGE_DEALT_MULTIPLIER : 1;
+    const weaken = this.playerWeakenedRemaining > 0 ? WEAKEN_DAMAGE_MULTIPLIER : 1;
+    return decrepify * weaken;
   }
   skillManaCost(skill: string, rank = this.skillLevels[skill] ?? 1): number {
     // Unsummon costs nothing in D2, and it costs nothing here.
@@ -42527,7 +42771,7 @@ private kickSkillDamage(skill: string): number {
     const boot = min + Math.random() * (max - min);
     return this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(boot), true)
       * (1 + percent / 100)
-      * this.decrepifyDamageDealtMultiplier;
+      * this.curseDamageDealtMultiplier;
   }
 private addMartialCharge(skill: string, rank: number): void {
     this.martialCharges.push({ skill, rank });
@@ -45477,6 +45721,13 @@ private positionItemPreviewAt(anchorX: number, anchorY: number): void {
     // goes in, wherever its footprint fits.  Worn gear is never part of it.
     if (this.stashChestOpen) {
       this.stashItemFromPack(anchor, item, event);
+      return;
+    }
+    // The cube in the pack opens its own store on a right click: the sheet
+    // beside the pack gives way to the cube's 3 by 4 grid.
+    if (this.isHoradricCube(item)) {
+      this.openHoradricCube();
+      this.retargetInventoryHover(anchor, event);
       return;
     }
     // A Scroll of Identify is not spent on a right click: it is raised, and the
@@ -49430,9 +49681,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       ctx.fillStyle = "#2b2419";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
-    const forward = !waitingForWorldGround && worldEntry ? this.campaignWalkSeamForward() : undefined;
+    const forward = worldEntry ? this.campaignWalkSeamForward() : undefined;
     const forwardEntry = forward ? D2_WORLDS_BY_AREA[forward.to] : undefined;
-    const back = !waitingForWorldGround && worldEntry ? this.campaignWalkSeamBack() : undefined;
+    const back = worldEntry ? this.campaignWalkSeamBack() : undefined;
     const backEntry = back ? D2_WORLDS_BY_AREA[back.to] : undefined;
     const backBridge = backEntry ? this.campaignBridgeFor(backEntry, this.campaignWorlds.get(backEntry.slug)) : null;
     const backPlaced = !!backEntry && this.campaignWorldOffsets.has(backEntry.slug);
@@ -49444,7 +49695,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     const paintTownBridgeOverMoor = bridgePairPlaced
       && ((worldEntry?.slug === townSlug && forwardEntry?.slug === moorSlug)
         || (worldEntry?.slug === moorSlug && backEntry?.slug === townSlug));
-    if (!waitingForWorldGround && worldEntry) {
+    if (worldEntry) {
       // The map behind this one is painted first, so this area's own floor
       // and bridge cover its black border and the hero comes from it.
       for (const [side, assets] of this.campaignWorlds) {
@@ -49956,6 +50207,16 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         });
       }
     }
+    // The sanctuary's pads are cut off from its walkways, so the red portals
+    // that stand on them are the only way across the void between them.
+    for (const padPortal of this.arcanePadPortals()) {
+      const ground = this.projectArenaPoint(padPortal.x, padPortal.y);
+      if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) continue;
+      drawOrder.push({
+        depth: ground.y, order: 0.42,
+        draw: () => this.drawPortalAtGround(ctx, ground, D2_PORTAL_ART),
+      });
+    }
     const ownTownPortal = this.ownTownPortalFieldPoint();
     if (ownTownPortal) {
       const point = this.projectArenaPoint(ownTownPortal.x, ownTownPortal.y);
@@ -50320,7 +50581,10 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
             torchPoint.x - width / 2, torchPoint.y - height, width, height);
         }
       }
-      this.drawCampaignDoor(ctx, ground, 2.2);
+      // The map paints the way itself - the hole in the rock, the stair down -
+      // and it is the door: a marker arch stood over it would cover the art the
+      // hero is meant to walk into. The torches are the only thing added, one
+      // on either side of it.
     }
   }
   private drawActPortal(ctx: CanvasRenderingContext2D): void {
@@ -52223,13 +52487,21 @@ private missileFlightToViewEdge(directionX: number, directionY: number): number 
   return reach;
 }
 private castUntargetedMissile(skill: string, groundPoint?: { x: number; y: number }): void {
-    const missileId = this.missileOverlayId(skill);
+    // A bolt thrown at bare ground wears the same art as one thrown at a
+    // monster: its own missile sheet, or the class's fallback sheet when the
+    // spell has none, and the element that sheet is painted in rather than the
+    // spell's damage type. Reading only the skill's damage type turned a holy
+    // bolt into a bone one and a tornado into an arrow the moment the cursor
+    // left a body.
+    const missileId = this.missileOverlayId(skill)
+      ?? ATTACK_KIND_MISSILE_OVERLAYS[this.basicAttackForClass(this.selectedClass).kind];
     if (!missileId) return;
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
-    const kind = this.spellMissileKind(skill);
+    const kind = MISSILE_ELEMENTS[missileId]
+      ?? (skill === "Charged Bolt" ? "lightning" : this.spellMissileKind(skill));
     const damage = this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(
       this.basicAttackDamage * (skill === this.basicAttackName ? 1 : 1.5) + (rank - 1) * 3,
-    )) * (this.isSpellDamageSkill(skill) ? 1 : this.decrepifyDamageDealtMultiplier);
+    )) * (this.isSpellDamageSkill(skill) ? 1 : this.curseDamageDealtMultiplier);
     const facingX = this.playerFacingX || 1;
     const facingY = this.playerFacingY || 0;
     const range = 520;
@@ -52260,7 +52532,7 @@ private castUntargetedMissile(skill: string, groundPoint?: { x: number; y: numbe
         seekNearest: true, homing: true, retargetOnDeath: true,
         targetId: this.attackSequence++,
         speed: 420, damage: this.skillCastDamage(skill), life: BONE_SPIRIT_LIFE_SECONDS, radius: 5, age: 0,
-        color, kind, missileId,
+        color, kind, missileId, skill,
         damageType: this.damageTypeForSkill(skill, kind),
       });
       return;
@@ -52275,7 +52547,7 @@ private castUntargetedMissile(skill: string, groundPoint?: { x: number; y: numbe
       // moving at, which is the speed over the camera zoom.
       life: screenEdge ? flight / (speed / this.worldZoom) + 0.3 : flight / speed + 1,
       radius: 5, age: 0,
-      color, kind, missileId,
+      color, kind, missileId, skill,
       cold: COLD_DAMAGE_SKILLS.has(skill) || undefined,
       damageType: this.damageTypeForSkill(skill, kind),
     });
@@ -56263,7 +56535,7 @@ interface BaalManaRiftEffect {
   duration: number;
   seed: number;
 }
-type BaalCurseType = "bloodMana" | "defense" | "decrepify";
+type BaalCurseType = "bloodMana" | "defense" | "decrepify" | "weaken";
 interface BaalCurseEffect {
   source: Enemy;
   type: BaalCurseType;
