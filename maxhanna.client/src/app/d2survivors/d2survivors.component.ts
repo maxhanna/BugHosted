@@ -2650,14 +2650,21 @@ const TOWN_CAMPFIRE_ART = {
   frames: 37,
   seconds: 1.48,
 } as const;
-const CAMPFIRE_ART_WORLD_SCALE = 0.7;
+/**
+ * A quarter of the fire's first size: D2R's ground fire is authored for a big
+ * burning ground, and at full size its flames towered over the coals and the
+ * hero alike. The camp's fire is a small one, so its art is drawn at a quarter.
+ */
+const CAMPFIRE_ART_WORLD_SCALE = 0.175;
 /**
  * The fire pits a town's map paints, in the town map's own pixels: the Rogue
  * Encampment's own pit, which the campfire burns on top of.
  */
 const TOWN_CAMPFIRE_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   // The camp's own ring of stones and logs: chunk (0,0)'s point (635, 98), read
-  // back into the map's pixels, where the pit sits under the flames.
+  // back into the map's pixels, where the pit sits under the flames. The map's
+  // own heap of red coals is centred on that same point in its layout, so the
+  // fire burns out of the coals with the two stacked one on the other.
   "Rogue Encampment": { x: 4476, y: 2177 },
 };
 // A character is only deleted after its button has been held this long, so a
@@ -2692,25 +2699,28 @@ const TOWN_PORTAL_CLEARANCE = 44;
 /**
  * A town's stash spot, in its ground-image pixels, where the town's own map draws
  * the stash's ground: the Rogue Encampment keeps its chest on the grass in front
- * of the camp's cart and urns, and Lut Gholein's stands on the market paving in
- * front of the tiled stall. A town not painted here puts its chest a step off its
- * waypoint pad instead.
+ * of the camp's cart and urns, and Lut Gholein's on the paved corner north of
+ * its market. A town not painted here puts its chest a step off its waypoint pad
+ * instead.
  */
 const TOWN_STASH_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Rogue Encampment": { x: 4470, y: 2005 },
-  "Lut Gholein": { x: 5910, y: 2160 },
+  // The player pointed at the world point X 222 · Y -456 · chunk 0,-1, which
+  // reads back into the town's own map pixels as (5304, 1852).
+  "Lut Gholein": { x: 5304, y: 1852 },
 };
 /**
  * The townsfolk each town's own map paints, in image pixels: the Rogue Encampment's
  * Akara keeps the dirt in front of her tent's open end, and Lut Gholein's Fara the
- * paving in front of the market's stalls. A town not painted here works the NPC's
- * own bearing off the hero's arrival cell instead.
+ * paving north of the market's stalls. A town not painted here works the NPC's own
+ * bearing off the hero's arrival cell instead.
  */
 const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x: number; y: number }>>>> = {
   // Cain stands just south of the camp's fire pit: the chunk (0,0) point
   // (708, 137) the map is cut at, read back into its own pixels.
   "Rogue Encampment": { akara: { x: 5937, y: 2354 }, cain: { x: 4521, y: 2251 } },
-  "Lut Gholein": { fara: { x: 5855, y: 2250 }, cain: { x: 6418, y: 2587 } },
+  // Fara's paving reads back from the world point X 113 · Y -344 · chunk 0,-1.
+  "Lut Gholein": { fara: { x: 5009, y: 1854 }, cain: { x: 6418, y: 2587 } },
   "Kurast Docks": { cain: { x: 5092, y: 2197 } },
   "Pandemonium Fortress": { cain: { x: 2474, y: 1662 } },
   "Harrogath": { cain: { x: 3652, y: 2117 } },
@@ -4990,6 +5000,10 @@ private skillTooltipSize?: { width: number; height: number };
   hoveredChestTooltip: { name: string; x: number; y: number } | null = null;
   /** The name of a door the map itself paints, under the cursor. */
   hoveredDoorTooltip: { name: string; x: number; y: number } | null = null;
+  /** The name under a town's healer or Cain while the cursor rests on them. */
+  hoveredNpcTooltip: { name: string; x: number; y: number } | null = null;
+  /** Which townsfolk the cursor is on, so their own art is lit up under it. */
+  hoveredTownNpc: "healer" | "cain" | null = null;
   /**
    * The ink a name on the floor is written in: its rarity, whether the find has
    * been identified yet or not, so a blue, gold, yellow or green name says what
@@ -17613,6 +17627,7 @@ onArenaContextMenu(event: MouseEvent): void {
       this.updateHoveredPortalTooltip(event);
       this.updateHoveredChestTooltip(event);
       this.updateHoveredDoorTooltip(event);
+      this.updateHoveredNpcTooltip(event);
       const cursor = this.arenaWorldPointAt(event.clientX, event.clientY);
       if (cursor) this.cursorWorldPoint = cursor;
       if (this.heldMouseButton === 0 && event.shiftKey && !this.shiftAttackAim) {
@@ -17658,6 +17673,8 @@ onArenaContextMenu(event: MouseEvent): void {
     this.hoveredPortalTooltip = null;
     this.hoveredChestTooltip = null;
     this.hoveredDoorTooltip = null;
+    this.hoveredNpcTooltip = null;
+    this.hoveredTownNpc = null;
     this.heldWhirlwindGround = null;
     this.groundCastHandled = false;
   }
@@ -19011,6 +19028,32 @@ private portalArtBox(
     const y = rect.top + (point.y - size.height * this.worldZoom) * rect.height / canvas.height - 8;
     this.hoveredChestTooltip = {
       name: chest.locked ? "Locked Chest" : "Chest",
+      x: Math.max(8, Math.min(x, window.innerWidth - 8)),
+      y: Math.max(8, Math.min(y, window.innerHeight - 30)),
+    };
+  }
+  /**
+   * The name of the town's healer or of Deckard Cain while the cursor rests on
+   * them, hung under their feet, and the light that name puts on their art: the
+   * townsfolk reads as a place to click before the first click.
+   */
+  private updateHoveredNpcTooltip(event: PointerEvent): void {
+    this.hoveredTownNpc = null;
+    this.hoveredNpcTooltip = null;
+    const canvas = this.arenaRef?.nativeElement;
+    const rect = canvas?.getBoundingClientRect?.();
+    if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return;
+    const onHealer = this.healerAtClientPoint(event.clientX, event.clientY);
+    const onCain = !onHealer && this.cainAtClientPoint(event.clientX, event.clientY);
+    if (!onHealer && !onCain) return;
+    const box = onHealer ? this.healerSpriteBox() : this.cainSpriteBox();
+    const name = onHealer ? this.townHealerName : this.townCainName;
+    if (!box || !name) return;
+    const x = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
+    const y = rect.top + (box.top + box.height) * rect.height / canvas.height + 6;
+    this.hoveredTownNpc = onHealer ? "healer" : "cain";
+    this.hoveredNpcTooltip = {
+      name,
       x: Math.max(8, Math.min(x, window.innerWidth - 8)),
       y: Math.max(8, Math.min(y, window.innerHeight - 30)),
     };
@@ -54282,6 +54325,7 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     point: { x: number; y: number } | null,
     box: { left: number; top: number; width: number; height: number } | null,
     pin: (box: { left: number; top: number; width: number; height: number }) => void,
+    highlighted = false,
   ): void {
     const art = config ? D2_TOWN_NPC_ART[config.slug] : null;
     if (!point || !config || !art || !box) return;
@@ -54297,6 +54341,9 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
       const frame = Math.floor(this.runTime * art.frameRate + Math.abs(point.x) * 0.017) % art.columns;
       ctx.save();
       ctx.imageSmoothingEnabled = false;
+      // A townsfolk under the cursor is a shade or two brighter than the rest
+      // of the town, so the eye finds him before the click.
+      if (highlighted) ctx.filter = "brightness(1.32)";
       ctx.drawImage(
         image,
         frame * art.cellWidth, row * art.cellHeight, art.cellWidth, art.cellHeight,
@@ -54308,11 +54355,11 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
   }
   private drawTownHealer(ctx: CanvasRenderingContext2D): void {
     this.drawTownNpc(ctx, this.currentHealerConfig, this.currentHealerPoint(), this.healerSpriteBox(),
-      (box) => this.pinHealerDialog(box));
+      (box) => this.pinHealerDialog(box), this.hoveredTownNpc === "healer");
   }
   private drawTownCain(ctx: CanvasRenderingContext2D): void {
     this.drawTownNpc(ctx, this.currentCainConfig, this.currentCainPoint(), this.cainSpriteBox(),
-      (box) => this.pinCainDialog(box));
+      (box) => this.pinCainDialog(box), this.hoveredTownNpc === "cain");
   }
   /** Keep Cain's overhead choices glued to his head, in client pixels. */
   private pinCainDialog(box: { left: number; top: number; width: number; height: number }): void {

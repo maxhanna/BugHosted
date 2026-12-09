@@ -73,6 +73,7 @@ export class EbooksComponent extends ChildComponent implements AfterViewInit {
   readerCoverUrl?: string;
   localEbookFiles: import('../../services/local-ebook.service').LocalEbookFile[] = [];
   localEbookCoverUrls = new Map<string, string>();
+  isHidingLoginPrompt = false;
   private readerLocalFileName?: string;
 
   // ---- uploads & folders ----
@@ -220,6 +221,7 @@ export class EbooksComponent extends ChildComponent implements AfterViewInit {
     this.parentRef?.closeOverlay();
   }
   hideLoginPopup() {
+    this.isHidingLoginPrompt = true;
     this.parentRef?.closeOverlay();
   }
   openLocalFolderPopup() {

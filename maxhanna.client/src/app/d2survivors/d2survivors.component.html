@@ -1440,6 +1440,10 @@
       [style.top.px]="doorTooltip.y" role="tooltip">
       <strong>{{ doorTooltip.name }}</strong>
     </aside>
+    <aside class="d2s-portal-tooltip" *ngIf="hoveredNpcTooltip as npcTooltip" [style.left.px]="npcTooltip.x"
+      [style.top.px]="npcTooltip.y" role="tooltip">
+      <strong>{{ npcTooltip.name }}</strong>
+    </aside>
     <div #inventoryItemWindow class="d2s-item-window" *ngIf="inventoryOpen && itemPreviewItem"
       [class.is-hover-preview]="!!hoveredItem" [class.preview-left]="itemPreviewLeft"
       [class.preview-below]="itemPreviewBelow" [class.preview-above]="itemPreviewAbove" [style.left.px]="itemPreviewX"

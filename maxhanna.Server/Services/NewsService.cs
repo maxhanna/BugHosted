@@ -810,8 +810,9 @@ public class NewsService
    
     try { await CreateDailyMusicStoryAsync(); }
     catch (Exception ex) { await _log.Db("Error in CreateDailyMusicStoryAsync: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
-   
-    try { await CreateDailyCryptoNewsStoryAsync(); }
+
+    string? cryptoNewsUrl = null;
+    try { cryptoNewsUrl = await CreateDailyCryptoNewsStoryAsync(); }
     catch (Exception ex) { await _log.Db("Error in CreateDailyCryptoNewsStoryAsync: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
    
     try { await PostDailyMemeAsync(); }
@@ -836,7 +837,11 @@ public class NewsService
         List<Article>? tmpArticles = null;
         foreach (var article in topArticlesResult.Articles)
         {
-          if ((article.Title ?? "").Contains("Cryptocurrency Stock"))
+          if (article.Url == cryptoNewsUrl)
+          {
+            continue;
+          }
+          else if ((article.Title ?? "").Contains("Cryptocurrency Stock"))
           {
             continue;
           }
@@ -1429,7 +1434,7 @@ public class NewsService
     return result != null ? (int?)Convert.ToInt32(result) : null;
   }
 
-  public async Task CreateDailyCryptoNewsStoryAsync()
+  public async Task<string?> CreateDailyCryptoNewsStoryAsync()
   {
     try
     {
@@ -1437,7 +1442,7 @@ public class NewsService
       if (!await HasAtleast20NewsArticlesIn24HrsAsync())
       {
         await _log.Db("Not Enough Daily News Articles Yet. Skipping creation.", null, "NEWSSERVICE", outputToConsole: true);
-        return;
+        return null;
       }
       await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
@@ -1453,14 +1458,14 @@ public class NewsService
       if (await CheckIfDailyNewsStoryAlreadyExists(conn, checkSql))
       {
         await _log.Db("Daily crypto news story already exists. Skipping creation.", null, "NEWSSERVICE", outputToConsole: true);
-        return;
+        return null;
       }
 
       var topArticlesResult = await GetTopCryptoArticleAsync(1);
       if (topArticlesResult == null)
       {
         await _log.Db("No crypto articles to write a social story about", null, "NEWSSERVICE", outputToConsole: true);
-        return;
+        return null;
       }
       // Build story text from all articles
       var sb = new StringBuilder();
@@ -1473,10 +1478,12 @@ public class NewsService
       // Insert the story into the 'stories' table (for the news service account)
       await CreateNewsPosts(conn, fullStoryText, selectedArticleTokens, cryptoNewsServiceAccountNo);
       await _log.Db("Daily crypto news story created successfully.", null, "NEWSSERVICE", outputToConsole: true);
+      return String.IsNullOrEmpty(topArticlesResult.Url) ? null : topArticlesResult.Url;
     }
     catch (Exception ex)
     {
       await _log.Db("Error in CreateDailyCryptoNewsStoryAsync: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true);
+      return null;
     }
   }
   public async Task<Article?> GetTopCryptoArticleAsync(int daysBack = 1)

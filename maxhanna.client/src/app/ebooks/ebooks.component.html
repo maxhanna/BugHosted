@@ -3,7 +3,7 @@
     (menuClicked)="showMenuPanel()"></app-title-bar>
 
   <app-prompt [type]="'login'" [message]="'Log in to build your own library and share books.'"
-    [inputtedParentRef]="parentRef" [visible]="!parentRef?.user?.id || parentRef?.user?.id === 0"
+    [inputtedParentRef]="parentRef" [visible]="(!parentRef?.user?.id || parentRef?.user?.id === 0) && !isHidingLoginPrompt"
     (close)="hideLoginPopup()">
   </app-prompt>
 

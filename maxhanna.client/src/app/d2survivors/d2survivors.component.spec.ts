@@ -623,7 +623,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(world.y).toBeCloseTo(painted.y, 3);
   });
 
-  it("stands act 2's healer on the paving in front of the market's stalls", () => {
+  it("stands act 2's healer on the paving north of the market's stalls", () => {
     component.currentAct = 2;
     component.currentAreaIndex = (component.currentActDetails.areas ?? []).findIndex((area) => area.safe);
     component.runActive = true;
@@ -631,13 +631,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.townHealerName).toBe("Fara");
 
     const world = coop.healerWorldPoint();
-    const painted = coop.campaignImagePointToWorld(5855, 2250);
+    const painted = coop.campaignImagePointToWorld(5009, 1854);
     expect(world).toBeTruthy();
     expect(world.x).toBeCloseTo(painted.x, 3);
     expect(world.y).toBeCloseTo(painted.y, 3);
   });
 
-  it("keeps act 2's stash on the market paving in front of its stall", () => {
+  it("keeps act 2's stash on the paved corner north of its market", () => {
     component.currentAct = 2;
     component.currentAreaIndex = (component.currentActDetails.areas ?? []).findIndex((area) => area.safe);
     component.runActive = true;
@@ -645,7 +645,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.currentArea?.name).toBe("Lut Gholein");
 
     const chest = coop.townStashWorldPoint();
-    const painted = coop.campaignImagePointToWorld(5910, 2160);
+    const painted = coop.campaignImagePointToWorld(5304, 1852);
     expect(chest).toBeTruthy();
     expect(chest.x).toBeCloseTo(painted.x, 3);
     expect(chest.y).toBeCloseTo(painted.y, 3);
