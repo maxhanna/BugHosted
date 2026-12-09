@@ -110,7 +110,7 @@ export const D2_MISSILE_FRAME_COUNTS: Record<string, number> = {
   "d2-deathmaulermissile": 31,
   "d2-deathmissile": 10,
   "d2-deathsentrymissile": 16,
-  "d2-dethsentry02": 12,
+  "d2-dethsentry02": 11,
   "d2-diablolightning": 15,
   "d2-dopplezonexplode": 25,
   "d2-dustcloud01": 8,

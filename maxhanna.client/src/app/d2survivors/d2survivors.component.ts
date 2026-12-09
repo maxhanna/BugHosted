@@ -1413,7 +1413,8 @@ const LOWER_RESIST_BY_RANK = [31, 37, 41, 44, 47, 49, 51, 52, 54, 55, 56, 57, 58
 const WEAKEN_DAMAGE_MULTIPLIER = 0.67;
 const DECREPIFY_CURSE_MULTIPLIER = 0.5;
 const LIFE_TAP_HEAL_SHARE = 0.5;
-const TRAP_OVERLAY_IDS = ["d2-firespikesground", "d2-groundfiresmall"] as const;
+/** The trap parts' own strips: the ground fire, its spikes and Death Sentry's blast. */
+const TRAP_OVERLAY_IDS = ["d2-firespikesground", "d2-groundfiresmall", "d2-dethsentry02"] as const;
 const BLAZE_TRAIL_INTERVAL = 0.18;
 const BLAZE_MIN_STEP = 8;
 const BLAZE_FIRE_LIFETIME = 5;
@@ -5323,7 +5324,12 @@ private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_
   private druidFormAnimationTime = 0;
   private druidFormAttackTime = 0;
   private readonly missileOverlayImages = new Map<string, MissileOverlayFrame[]>();
-private sentryFrames: HTMLCanvasElement[][] = [];
+/**
+ * The trap turrets the Assassin plants, each sheet imported from the game's
+ * own monster art: idle above firing, fifteen cells of 64 px each.
+ */
+private readonly trapTurretFrames = new Map<"sentry" | "inferno", HTMLCanvasElement[][]>();
+private trapTurretLoadStarted = false;
   private readonly campaignMapImages: Partial<Record<number, HTMLImageElement>> = {};
   private readonly campaignBackdropImages: Partial<Record<number, HTMLImageElement>> = {};
   private readonly campaignCollisionMasks: Partial<Record<number, {
@@ -26368,7 +26374,22 @@ private missileFrameDuration(id: string): number {
       });
     }
   }
-private loadSentrySprite(): Promise<void> {
+/**
+   * The trap turrets' own sheets.  Every trap is two parts - the turret it
+   * plants and the spell it shoots - and this is the turret half, cut from the
+   * game's monster cels: `lg` for the three lightning sentries, `e9` for the
+   * wake sentries.
+   */
+  private loadTrapTurretSprites(): Promise<void> {
+    if (this.trapTurretLoadStarted) return Promise.resolve();
+    this.trapTurretLoadStarted = true;
+    const sheets: Array<["sentry" | "inferno", string]> = [
+      ["sentry", "assets/d2survivors/traps/sentry.png"],
+      ["inferno", "assets/d2survivors/traps/inferno-sentry.png"],
+    ];
+    return Promise.all(sheets.map(([key, url]) => this.loadTrapTurretSheet(key, url))).then(() => undefined);
+  }
+  private loadTrapTurretSheet(key: "sentry" | "inferno", url: string): Promise<void> {
     const image = new Image();
     const loaded = new Promise<void>((resolve) => {
       image.onload = () => {
@@ -26390,18 +26411,30 @@ private loadSentrySprite(): Promise<void> {
             }
             rowFrames.push(cel);
           }
+          // A loop shorter than the sheet leaves empty cells after its last
+          // cel (the wake sentry idles on two frames), so drop that tail.
+          while (rowFrames.length > 1 && this.canvasIsBlank(rowFrames[rowFrames.length - 1])) rowFrames.pop();
           frames.push(rowFrames);
         }
-        this.sentryFrames = frames;
+        this.trapTurretFrames.set(key, frames);
         resolve();
       };
       image.onerror = () => {
-        console.warn("Could not load the Assassin sentry art");
+        console.warn(`Could not load the trap turret art: ${url}`);
         resolve();
       };
     });
-    image.src = "assets/d2survivors/enemies/animated/sentry.png";
+    image.src = url;
     return loaded;
+  }
+  private canvasIsBlank(cel: HTMLCanvasElement): boolean {
+    const context = cel.getContext("2d");
+    if (!context) return true;
+    const data = context.getImageData(0, 0, cel.width, cel.height).data;
+    for (let index = 3; index < data.length; index += 4) {
+      if (data[index] > 8) return false;
+    }
+    return true;
   }
 private loadCycloneArmorAura(): void {
     this.cycloneArmorAuraImage.decoding = "async";
@@ -26611,7 +26644,7 @@ private readonly enemySpriteActOrder: EnemySpecies[] = [];
   /** Which class's summon sheets and Wereform atlases were asked for already. */
   private summonSheetArtClass = "";
   private loadEnemySprites(): void {
-    const sentry = this.loadSentrySprite();
+    const traps = this.loadTrapTurretSprites();
     const actOrder = new Map<EnemySpecies, number>();
     for (const act of CAMPAIGN_ACTS) {
       for (const species of [...act.enemies, act.boss, ...(act.bosses ?? [])]) {
@@ -26630,7 +26663,7 @@ private readonly enemySpriteActOrder: EnemySpecies[] = [];
     // here made it compete with the hero model and the act's map art, which is
     // what stalled a phone on the loading cel.
     const loads = this.startAreaEnemySpriteLoads();
-    void Promise.all([sentry, ...loads]).then(() => this.enemySpriteCutQueue);
+    void Promise.all([traps, ...loads]).then(() => this.enemySpriteCutQueue);
   }
 private startAreaEnemySpriteLoads(): Array<Promise<void>> {
     const species = this.currentAreaEnemySpecies();
@@ -30038,6 +30071,7 @@ private explodeDeathSentryCorpse(trap: AttackProjectile): boolean {
     }
     this.skillVisualEffects.push({
       name: "Corpse Explosion",
+      deathSentryBlast: true,
       kind: "burst",
       x: corpse.x,
       y: corpse.y,
@@ -30660,6 +30694,35 @@ private releaseBonePrison(cage: AttackProjectile): void {
     ctx.drawImage(frame, point.x - width / 2, point.y - height + 2 * scale, width, height);
     ctx.restore();
   }
+  /**
+   * The trap itself: the turret the Assassin plants, from the game's own sentry
+   * cels.  It idles on the sheet's top row and kicks into the firing row for a
+   * moment after it shoots, so the trap reads as a thing that is working, and
+   * every shot it makes is still its own projectile spell.
+   */
+  private drawTrapTurret(ctx: CanvasRenderingContext2D, trap: AttackProjectile): void {
+    const wakeTrap = trap.wakeOfFireTrap || trap.wakeOfInfernoTrap;
+    const rows = this.trapTurretFrames.get(wakeTrap ? "inferno" : "sentry");
+    const idle = rows?.[0] ?? [];
+    const firing = rows?.[1] ?? [];
+    if (!idle.length) return;
+    const dpr = this.arenaRef?.nativeElement.clientWidth
+      ? this.arenaRef.nativeElement.width / this.arenaRef.nativeElement.clientWidth
+      : 1;
+    const scale = this.worldZoom * dpr;
+    // The sheet keeps its attack loop under the idle one: a trap that has just
+    // fired uses that loop until its shot cooldown runs out.
+    const frames = (trap.shotCooldown ?? 0) > 0.3 && firing.length ? firing : idle;
+    const frame = frames[Math.floor(trap.age * 9) % frames.length];
+    if (!frame) return;
+    const point = this.projectArenaPoint(trap.x, trap.y);
+    const size = 54 * scale;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(frame, point.x - size / 2, point.y - size + 5 * scale, size, size);
+    ctx.restore();
+  }
+
   private trapFrame(frames: MissileOverlayFrame[], missileId: string, age: number): MissileOverlayFrame | undefined {
     const frameDuration = this.missileFrameDuration(missileId);
     const frame = frames[Math.floor(age * 1000 / frameDuration) % frames.length];
@@ -30698,6 +30761,9 @@ private releaseBonePrison(cage: AttackProjectile): void {
   }
   private drawAttackProjectile(ctx: CanvasRenderingContext2D, projectile: AttackProjectile): void {
     if (projectile.wakeOfFireTrap || projectile.boneWall || projectile.bonePrison || projectile.kind === "melee" || (projectile.impactTrap && projectile.impactAge !== undefined)) return;
+    // A sentry is a planted turret, not a shot: its own art is drawn at the
+    // spot it stands on and every bolt it fires is a separate projectile.
+    if (projectile.chargedSentryTrap || projectile.lightningSentryTrap || projectile.deathSentryTrap) return;
     if (projectile.meteorFall) {
       this.drawMeteorFall(ctx, projectile);
       return;
@@ -44217,6 +44283,18 @@ private drawFistOfTheHeavensArt(
       this.drawPoisonNovaRing(ctx, effect);
       return;
     }
+    if (effect.deathSentryBlast) {
+      const point = this.projectArenaPoint(effect.x, effect.y);
+      const fade = Math.min(1, effect.time * 12, Math.max(0, (effect.duration - effect.time) * 6));
+      const scale = this.worldZoom * (this.projectionDpr || 1);
+      // The trap's own spell: `dethsentry02`, the burst Death Sentry leaves
+      // when it turns a corpse into shrapnel.
+      this.drawImportedMissileFrame(
+        ctx, "d2-dethsentry02", effect.time, point.x, point.y - 4 * scale,
+        Math.max(120, (effect.fieldRadius ?? 80) * 2.2) * scale, 0, fade, "center", "source-over",
+      );
+      return;
+    }
     if (effect.poisonExplosion) {
       const point = this.projectArenaPoint(effect.x, effect.y);
       const fade = Math.min(1, effect.time * 10, (effect.duration - effect.time) * 5);
@@ -44293,7 +44371,7 @@ private drawFistOfTheHeavensArt(
     }
     if (effect.kind === "trap") {
       const animationFrame = Math.floor(performance.now() / 60);
-      const sentryRow = this.sentryFrames[0];
+      const sentryRow = this.trapTurretFrames.get("sentry")?.[0];
       const sentryFrame = sentryRow?.length
         ? sentryRow[animationFrame % sentryRow.length]
         : undefined;
@@ -49688,7 +49766,14 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       } else if (projectile.wakeOfFireTrap || projectile.wakeOfInfernoTrap) {
         const point = this.projectArenaPoint(projectile.x, projectile.y);
         if (this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) {
+          // The turret stands behind the spikes and fire it lays down.
+          drawOrder.push({ depth: point.y - 2, draw: () => this.drawTrapTurret(ctx, projectile) });
           drawOrder.push({ depth: point.y - 1, draw: () => this.drawTrap(ctx, projectile) });
+        }
+      } else if (projectile.chargedSentryTrap || projectile.lightningSentryTrap || projectile.deathSentryTrap) {
+        const point = this.projectArenaPoint(projectile.x, projectile.y);
+        if (this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) {
+          drawOrder.push({ depth: point.y - 1, order: 0.9, draw: () => this.drawTrapTurret(ctx, projectile) });
         }
       } else if (projectile.impactTrap && projectile.impactPoint) {
         const point = this.projectArenaPoint(projectile.impactPoint.x, projectile.impactPoint.y);
@@ -56059,6 +56144,8 @@ const NECROMANCER_CURSE_SKILLS = new Set<NecromancerCurseName>([
 interface SkillVisualEffect {
   name: string;
 missileId?: string;
+  /** Death Sentry's corpse blast, drawn with the game's own sentry explosion. */
+  deathSentryBlast?: boolean;
   poisonExplosion?: boolean;
   fistOfTheHeavensStrike?: boolean;
   fistOfTheHeavensBoltImpact?: boolean;

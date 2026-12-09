@@ -1189,6 +1189,7 @@
   },
   "d2-caltrops": {
     "dccName": "caltrops",
+    "direction": 0,
     "encodedFrames": 8,
     "frameDirectory": "d2-caltrops",
     "frameDurationMs": 60,
@@ -1309,6 +1310,7 @@
   },
   "d2-chargedbolt": {
     "dccName": "chargedbolt",
+    "direction": 0,
     "encodedFrames": 10,
     "frameDirectory": "d2-chargedbolt",
     "frameDurationMs": 60,
@@ -1578,6 +1580,7 @@
   },
   "d2-deathsentrymissile": {
     "dccName": "deathsentrymissile",
+    "direction": 0,
     "encodedFrames": 16,
     "frameDirectory": "d2-deathsentrymissile",
     "frameDurationMs": 60,
@@ -1588,10 +1591,11 @@
   },
   "d2-dethsentry02": {
     "dccName": "dethsentry02",
-    "encodedFrames": 12,
+    "direction": 0,
+    "encodedFrames": 11,
     "frameDirectory": "d2-dethsentry02",
     "frameDurationMs": 60,
-    "frames": 12,
+    "frames": 11,
     "height": 91,
     "source": "d2r extract missile dcc",
     "width": 115
@@ -1866,6 +1870,7 @@
   },
   "d2-fireball": {
     "dccName": "fireball",
+    "direction": 0,
     "encodedFrames": 5,
     "frameDirectory": "d2-fireball",
     "frameDurationMs": 60,
@@ -1939,6 +1944,7 @@
   },
   "d2-firespikesground": {
     "dccName": "firespikesground",
+    "direction": 0,
     "encodedFrames": 8,
     "frameDirectory": "d2-firespikesground",
     "frameDurationMs": 60,
@@ -1992,6 +1998,7 @@
   },
   "d2-flamethrower": {
     "dccName": "flamethrower",
+    "direction": 0,
     "encodedFrames": 15,
     "frameDirectory": "d2-flamethrower",
     "frameDurationMs": 60,
@@ -2002,6 +2009,7 @@
   },
   "d2-flamethrower2": {
     "dccName": "flamethrower2",
+    "direction": 0,
     "encodedFrames": 15,
     "frameDirectory": "d2-flamethrower2",
     "frameDurationMs": 60,
@@ -2322,6 +2330,7 @@
   },
   "d2-groundfiresmall": {
     "dccName": "groundfiresmall",
+    "direction": 0,
     "encodedFrames": 37,
     "frameDirectory": "d2-groundfiresmall",
     "frameDurationMs": 60,

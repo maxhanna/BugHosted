@@ -42,6 +42,7 @@ public class KrakenService
   private static readonly Dictionary<string, string> CoinSymbols = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { { "Bitcoin", "₿" }, { "Ethereum", "Ξ" }, { "Dogecoin", "Ɖ" }, { "Solana", "◎" } };
   private static readonly ConcurrentDictionary<int, DateTime> _userLastCheckTimes = new ConcurrentDictionary<int, DateTime>();
   private static readonly TimeSpan _rateLimitDuration = TimeSpan.FromMinutes(1);
+  private static readonly SemaphoreSlim _tradeFeeUpdateLock = new(1, 1);
   private readonly Dictionary<string, (decimal Atr, DateTime Timestamp)> _atrCache = new();
 
   public readonly bool viewDebugLogs = false;
@@ -1856,6 +1857,7 @@ public class KrakenService
   private async Task<bool> UpdateTradeFee(int tradeId, float fee, decimal usdcPrice, int userId)
   {
     const string logPrefix = "UpdateTradeFee";
+    await _tradeFeeUpdateLock.WaitAsync();
     try
     {
       using var conn = new MySqlConnection(_config?.GetValue<string>("ConnectionStrings:maxhanna"));
@@ -1928,6 +1930,10 @@ public class KrakenService
       _ = _log.Db($"⚠️{logPrefix}: Failed to update trade ID {tradeId}: {ex.Message}",
         userId, "TRADE", viewErrorDebugLogs);
       return false;
+    }
+    finally
+    {
+      _tradeFeeUpdateLock.Release();
     }
   }
   public async Task<bool?> UpdateFees(int userId, string coin, UserKrakenApiKey keys, string strategy)
@@ -2019,6 +2025,7 @@ public class KrakenService
 			AND timestamp <= NOW() - INTERVAL 10 MINUTE
 			AND timestamp >= NOW() - INTERVAL 3 DAY";
 
+    await _tradeFeeUpdateLock.WaitAsync();
     try
     {
       using var conn = new MySqlConnection(_config?.GetValue<string>("ConnectionStrings:maxhanna"));
@@ -2041,6 +2048,10 @@ public class KrakenService
     {
       _ = _log.Db($"⚠️Error applying fallback fee for {coin}: {ex.Message}", userId, "TRADE", viewErrorDebugLogs);
       return false;
+    }
+    finally
+    {
+      _tradeFeeUpdateLock.Release();
     }
   }
   private async Task<List<KrakenTrade>> GetUserTradesFromKraken(int userId, UserKrakenApiKey keys)

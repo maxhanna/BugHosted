@@ -36567,7 +36567,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("starts only the area's enemy sheets until the gate opens, then the rest in act order", async () => {
     const coop = component as any;
     const started: string[] = [];
-    spyOn(coop, "loadSentrySprite").and.returnValue(Promise.resolve());
+    spyOn(coop, "loadTrapTurretSprites").and.returnValue(Promise.resolve());
     // Mirrors the real method's own bookkeeping, so the pass after the gate sees
     // the area's sheets as already asked for.
     spyOn(coop, "startEnemySpriteLoad").and.callFake((species: string) => {
