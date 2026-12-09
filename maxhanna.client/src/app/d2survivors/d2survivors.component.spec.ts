@@ -41318,7 +41318,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       miasma: { width: 63, height: 63, tag: "d2-mist" },
       ring: { width: 34, height: 22, tag: "d2-fireball" },
       sigil: { width: 96, height: 96, tag: "d2-grimwardmedium" },
-      abyss: { width: 48, height: 48, tag: "d2-mist_fade_orb" },
+      // The tear's own strip: the dark gash with the void turning in it.
+      abyss: { width: 512, height: 256, tag: "d2-abyss" },
       // The wall's own strip: wide, flat-footed chaos flame from the extract.
       flameWave: { width: 320, height: 176, tag: "d2-flamewave" },
     };
