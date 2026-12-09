@@ -144,7 +144,7 @@
 .d2s-class-description {
   margin: 0;
   color: #c9b98f;
-  font: 15px/1.4 Georgia, serif;
+  font: 15px/1.4 'D2 Exocet', serif;
 }
 /* A longer blurb used to wrap onto a second line, stretch the character-select
    row and reshape the 3D preview beside it, so the barbarian's frame came out a
@@ -165,7 +165,7 @@
   gap: 4px 10px;
   align-items: center;
   color: #bba980;
-  font: 12px Georgia, serif;
+  font: 12px 'D2 Exocet', serif;
 }
 .d2s-stat-row b { color: #ead6a6; text-align: right; }
 .d2s-stat-meter { grid-column: 1 / -1; height: 4px; background: #080808; border: 1px solid #40331f; }
@@ -178,7 +178,7 @@
   padding-top: 5px;
   color: #9c8965;
   border-top: 1px solid #393022;
-  font: 11px Georgia, serif;
+  font: 11px 'D2 Exocet', serif;
 }
 .d2s-derived-stats b { padding-left: 3px; color: #e2c98c; }
 .d2s-class-preview {
@@ -240,7 +240,7 @@
   left: 22px;
   color: #bba57e;
   text-shadow: 0 2px 4px #000;
-  font: 9px Georgia, serif;
+  font: 9px 'D2 Exocet', serif;
   letter-spacing: 0.16em;
   pointer-events: none;
 }
@@ -262,7 +262,7 @@
   left: 10px;
   color: #c8b17b;
   text-align: center;
-  font: 13px Georgia, serif;
+  font: 13px 'D2 Exocet', serif;
   text-shadow: 0 2px 4px #000;
 }
 .d2s-preview-loading span {
@@ -291,9 +291,9 @@
   box-shadow: inset 0 0 0 2px #100d0c, 0 3px 8px #000;
 }
 .d2s-preview-plaque > div { display: grid; gap: 2px; }
-.d2s-preview-plaque small { color: #8f7756; font: 9px Georgia, serif; letter-spacing: 0.19em; }
-.d2s-preview-plaque strong { color: #e6d1a4; font: 18px Georgia, serif; }
-.d2s-preview-plaque > div > span { color: #b7a683; font: 11px Georgia, serif; }
+.d2s-preview-plaque small { color: #8f7756; font: 9px 'D2 Exocet', serif; letter-spacing: 0.19em; }
+.d2s-preview-plaque strong { color: #e6d1a4; font: 18px 'D2 Exocet', serif; }
+.d2s-preview-plaque > div > span { color: #b7a683; font: 11px 'D2 Exocet', serif; }
 .d2s-menu-scene {
   position: relative;
   isolation: isolate;
@@ -405,7 +405,7 @@
   border: 1px solid #58482f;
   background: #100e0ddd;
   box-shadow: inset 0 0 0 1px #080808, 0 2px 8px #0009;
-  font: 11px Georgia, serif;
+  font: 11px 'D2 Exocet', serif;
   letter-spacing: 0.04em;
 }
 .d2s-audio-toggle:hover,
@@ -417,7 +417,7 @@
 }
 .d2s-audio-toggle > span:first-child {
   color: #e3b973;
-  font: 18px/1 Georgia, serif;
+  font: 18px/1 'D2 Exocet', serif;
 }
 .d2s-audio-volume {
   position: absolute;
@@ -433,7 +433,7 @@
   border: 1px solid #58482f;
   background: #100e0ddd;
   box-shadow: inset 0 0 0 1px #080808, 0 2px 8px #0009;
-  font: 9px Georgia, serif;
+  font: 9px 'D2 Exocet', serif;
   letter-spacing: 0.04em;
   white-space: nowrap;
   opacity: 0;
@@ -479,7 +479,7 @@
   right: 18px;
   z-index: 2;
   color: #a9956d;
-  font: 9px Georgia, serif;
+  font: 9px 'D2 Exocet', serif;
   letter-spacing: 0.06em;
   text-shadow: 0 1px 4px #000;
 }
@@ -530,8 +530,8 @@
 .d2s-shop-inventory .d2s-inventory-status { margin: 6px 0 0; text-align: center; }
 .d2s-shop-section { display: flex; flex-direction: column; min-width: 0; padding: 11px; border: 1px solid #57452e; background: linear-gradient(150deg, #151214ed, #09090cf5); box-shadow: inset 0 0 0 2px #090809, 0 5px 14px #0009; }
 .d2s-shop-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid #4b3925; }
-.d2s-shop-section-heading h2 { margin: 0; color: #e0c99b; font: 17px Georgia, serif; }
-.d2s-shop-section-heading small { color: #98764d; font: 8px Georgia, serif; letter-spacing: .1em; text-align: right; }
+.d2s-shop-section-heading h2 { margin: 0; color: #e0c99b; font: 17px 'D2 Exocet', serif; }
+.d2s-shop-section-heading small { color: #98764d; font: 8px 'D2 Exocet', serif; letter-spacing: .1em; text-align: right; }
 
 /* Every shelf is a pack grid: a fixed cell, each ware over its footprint. */
 .d2s-stock-scroll {
@@ -577,10 +577,10 @@
   outline: none;
 }
 .d2s-stock-cell.selected { box-shadow: inset 0 0 0 2px #e2c176; }
-.d2s-stock-hint { margin: 6px 0 0; color: #8c8168; font: 9px Georgia, serif; }
+.d2s-stock-hint { margin: 6px 0 0; color: #8c8168; font: 9px 'D2 Exocet', serif; }
 .d2s-shop-quest-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 2px; }
 .d2s-quest-tool { display: grid; justify-items: center; gap: 2px; padding: 8px 6px; color: #f0d7a2; border: 1px solid #80643c; background: linear-gradient(#49351e, #1c140f); cursor: pointer; }
-.d2s-quest-tool strong { font: 13px Georgia, serif; letter-spacing: .04em; }
+.d2s-quest-tool strong { font: 13px 'D2 Exocet', serif; letter-spacing: .04em; }
 .d2s-quest-tool small { color: #b7a276; font: 9px ui-monospace, monospace; }
 .d2s-quest-tool:hover, .d2s-quest-tool:focus-visible { border-color: #c9a45f; outline: none; }
 .d2s-quest-tool.armed { color: #fff1c9; border-color: #e0c99b; background: linear-gradient(#6a4c26, #2a1c10); box-shadow: 0 0 10px #ffb34766; }
@@ -591,13 +591,13 @@
 .d2s-quest-confirm { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: #000000b8; }
 .d2s-quest-confirm-card { display: grid; justify-items: center; gap: 9px; width: min(330px, 100%); padding: 18px 20px; border: 1px solid #80643c; background: linear-gradient(160deg, #1b1712, #090809); box-shadow: inset 0 0 0 2px #090809, 0 12px 30px #000c; text-align: center; cursor: default; }
 .d2s-quest-confirm-card img { width: 42px; height: 48px; object-fit: contain; image-rendering: pixelated; }
-.d2s-quest-confirm-card h2 { margin: 0; color: #f0d7a2; font: 17px Georgia, serif; }
-.d2s-quest-confirm-card p { margin: 0; color: #cbb790; font: 12px/1.5 Georgia, serif; }
+.d2s-quest-confirm-card h2 { margin: 0; color: #f0d7a2; font: 17px 'D2 Exocet', serif; }
+.d2s-quest-confirm-card p { margin: 0; color: #cbb790; font: 12px/1.5 'D2 Exocet', serif; }
 .d2s-quest-confirm-actions { display: flex; gap: 8px; }
 .d2s-quest-confirm-actions button { padding: 7px 14px; color: #cbb790; border: 1px solid #57452e; background: #100e0d; cursor: pointer; font: 11px Georgia, serif; }
 .d2s-quest-confirm-actions button.primary { color: #f0d7a2; border-color: #947342; background: linear-gradient(#49351e, #1c140f); }
 .d2s-quest-confirm-actions button:hover, .d2s-quest-confirm-actions button:focus-visible { border-color: #e0c99b; outline: none; }
-.d2s-shop-message { min-height: 15px; margin: 0; color: #d4b777; text-align: center; font: 11px Georgia, serif; }
+.d2s-shop-message { min-height: 15px; margin: 0; color: #d4b777; text-align: center; font: 11px 'D2 Exocet', serif; }
 .d2s-lobby { width: 100%; min-width: 0; gap: 10px; }
 .d2s-lobby > .d2s-panel-heading { gap: 10px; font-size: 16px; }
 .d2s-lobby-panels { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(270px, 0.8fr); gap: 12px; min-height: 350px; }
@@ -607,9 +607,9 @@
 .d2s-lobby-section-heading,
 .d2s-lobby-chat-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 9px; border-bottom: 1px solid #4b3925; }
 .d2s-lobby-section-heading small,
-.d2s-lobby-chat-heading small { color: #9b754d; font: 9px Georgia, serif; letter-spacing: .18em; }
+.d2s-lobby-chat-heading small { color: #9b754d; font: 9px 'D2 Exocet', serif; letter-spacing: .18em; }
 .d2s-lobby-section-heading h2,
-.d2s-lobby-chat-heading h2 { margin: 3px 0 0; color: #e0c99b; font: 17px Georgia, serif; }
+.d2s-lobby-chat-heading h2 { margin: 3px 0 0; color: #e0c99b; font: 17px 'D2 Exocet', serif; }
 .d2s-online-indicator { flex: 0 0 auto; color: #90a17b; font: 9px ui-monospace, monospace; letter-spacing: .08em; }
 .d2s-online-indicator i { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: #9ab77d; box-shadow: 0 0 8px #8bbb72; }
 .d2s-hero-lineup { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin-top: 9px; }
@@ -659,40 +659,40 @@
 .d2s-hero-run-details.is-empty p { margin: 0; font: italic 11px/1.45 Georgia, serif; }
 .d2s-hero-run-rune { color: #b88c53; font-size: 18px; }
 .d2s-hero-run-identity { display: grid; min-width: 0; gap: 2px; }
-.d2s-hero-run-identity small { color: #8a6a43; font: 8px ui-monospace, monospace; letter-spacing: .1em; }
-.d2s-hero-run-identity strong { overflow: hidden; color: #e4d0a3; text-overflow: ellipsis; white-space: nowrap; font: 13px Georgia, serif; }
-.d2s-hero-run-identity span { overflow: hidden; color: #96846a; text-overflow: ellipsis; white-space: nowrap; font: 9px Georgia, serif; }
+.d2s-hero-run-identity small { color: #8a6a43; font: 8px 'D2 Exocet', monospace; letter-spacing: .1em; }
+.d2s-hero-run-identity strong { overflow: hidden; color: #e4d0a3; text-overflow: ellipsis; white-space: nowrap; font: 13px 'D2 Exocet', serif; }
+.d2s-hero-run-identity span { overflow: hidden; color: #96846a; text-overflow: ellipsis; white-space: nowrap; font: 9px 'D2 Exocet', serif; }
 .d2s-hero-run-stats { display: flex; flex-wrap: wrap; gap: 8px 14px; min-width: 0; }
 .d2s-hero-run-stats > span { display: grid; min-width: 42px; gap: 2px; }
-.d2s-hero-run-stats small { color: #806d53; font: 8px ui-monospace, monospace; letter-spacing: .06em; }
-.d2s-hero-run-stats b { color: #d9c18b; white-space: nowrap; font: 12px ui-monospace, monospace; }
+.d2s-hero-run-stats small { color: #806d53; font: 8px 'D2 Exocet', monospace; letter-spacing: .06em; }
+.d2s-hero-run-stats b { color: #d9c18b; white-space: nowrap; font: 12px 'D2 Exocet', monospace; }
 .d2s-hero-run-stats b.hero-fallen { color: #c27869; }
 .d2s-hero-run-stats b.hero-in-progress { color: #a9c07a; }
-.d2s-hero-run-date { align-self: start; color: #7f6e54; white-space: nowrap; font: 9px Georgia, serif; }
+.d2s-hero-run-date { align-self: start; color: #7f6e54; white-space: nowrap; font: 9px 'D2 Exocet', serif; }
 .d2s-lobby-empty { display: grid; flex: 1; place-content: center; gap: 7px; min-height: 185px; text-align: center; }
 .d2s-lobby-empty > span { color: #be9258; font-size: 23px; }
-.d2s-lobby-empty strong { color: #d7c395; font: 15px Georgia, serif; }
+.d2s-lobby-empty strong { color: #d7c395; font: 15px 'D2 Exocet', serif; }
 .d2s-lobby-empty small,
-.d2s-lobby-note { color: #88795f; font: 10px Georgia, serif; }
+.d2s-lobby-note { color: #88795f; font: 10px 'D2 Exocet', serif; }
 .d2s-lobby-note { margin-top: auto; padding-top: 9px; border-top: 1px solid #32291f; text-align: center; letter-spacing: .04em; }
 .d2s-lobby-chat { display: flex; flex-direction: column; min-height: 350px; padding: 12px; }
-.d2s-lobby-chat-heading > span { color: #897958; font: 10px ui-monospace, monospace; }
+.d2s-lobby-chat-heading > span { color: #897958; font: 10px 'D2 Exocet', monospace; }
 .d2s-lobby-chat-log { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; max-height: 275px; overflow: auto; padding: 9px 4px; scrollbar-color: #655034 #100e0e; }
-.d2s-chat-line { display: grid; grid-template-columns: 44px auto; gap: 2px 7px; align-items: baseline; color: #c6b99f; font: 11px Georgia, serif; overflow-wrap: anywhere; }
+.d2s-chat-line { display: grid; grid-template-columns: 44px auto; gap: 2px 7px; align-items: baseline; color: #c6b99f; font: 11px 'D2 Exocet', serif; overflow-wrap: anywhere; }
 .d2s-chat-line time { grid-row: span 2; color: #786a55; font: 9px ui-monospace, monospace; }
 .d2s-chat-line strong { color: #ddb66f; font-size: 10px; }
 .d2s-chat-line span { grid-column: 2; line-height: 1.35; }
-.d2s-chat-empty { align-self: center; margin: auto; color: #8d8068; text-align: center; font: italic 12px Georgia, serif; }
+.d2s-chat-empty { align-self: center; margin: auto; color: #8d8068; text-align: center; font: italic 12px 'D2 Exocet', serif; }
 .d2s-lobby-chat-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding-top: 8px; border-top: 1px solid #403321; }
 .d2s-lobby-chat-form input { min-width: 0; padding: 9px; border: 1px solid #5b492f; outline-color: #bc955a; background: #09090b; color: #e0d1b3; font: 12px Georgia, serif; }
 .d2s-lobby-chat-form input::placeholder { color: #74664f; }
 .d2s-lobby-chat-form button { min-width: 55px; padding: 0 12px; border: 1px solid #947342; background: linear-gradient(#49351e, #1c140f); color: #f0d7a2; cursor: pointer; font: 12px Georgia, serif; }
 .d2s-lobby-chat-form button:disabled { opacity: .5; cursor: default; }
-.d2s-lobby-error { margin: 6px 0 0; color: #d18e75; font: 10px Georgia, serif; }
-.d2s-chat-signin-hint { margin-top: 6px; color: #87795f; font: 9px Georgia, serif; }
+.d2s-lobby-error { margin: 6px 0 0; color: #d18e75; font: 10px 'D2 Exocet', serif; }
+.d2s-chat-signin-hint { margin-top: 6px; color: #87795f; font: 9px 'D2 Exocet', serif; }
 .d2s-lobby-footer { display: flex; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid #403321; color: #81704e; font: 8px Georgia, serif; letter-spacing: .11em; }
 .d2s-lobby-footer span:nth-child(2) { text-align: center; }
-.d2s-lobby-footer button { padding: 5px 9px; border: 1px solid #8b6c3f; background: #24180f; color: #e1c17e; cursor: pointer; font: 9px Georgia, serif; letter-spacing: .08em; }
+.d2s-lobby-footer button { padding: 5px 9px; border: 1px solid #8b6c3f; background: #24180f; color: #e1c17e; cursor: pointer; font: 9px 'D2 Exocet', serif; letter-spacing: .08em; }
 @media (max-width: 740px) {
   .d2s-shop-columns { grid-template-columns: 1fr; }
   .d2s-gheeds-shop > .d2s-panel-heading { flex-wrap: wrap; justify-content: center; }
@@ -737,7 +737,7 @@
 }
 .d2s-menu-button span {
   display: block;
-  font: 16px Georgia, "Times New Roman", serif;
+  font: 16px 'D2 Exocet', "Times New Roman", serif;
   letter-spacing: 0.08em;
   text-shadow: 0 1px 3px #000;
 }
@@ -745,7 +745,7 @@
   display: block;
   margin-top: 4px;
   color: #92856e;
-  font: 11px Georgia, serif;
+  font: 11px 'D2 Exocet', serif;
 }
 .d2s-menu-button.primary {
   border-color: #967442;
@@ -798,7 +798,7 @@
   border: 1px solid #806843;
   background: #120f0ed9;
   box-shadow: 0 2px 6px #0009;
-  font: 22px/1 Georgia, serif;
+  font: 22px/1 'D2 Exocet', serif;
   cursor: pointer;
 }
 .d2s-menu-hero-controls button.d2s-menu-hero-swap {
@@ -843,7 +843,7 @@
 .d2s-menu-hero-gear b {
   overflow: hidden;
   color: #cdbb94;
-  font: 9px Georgia, serif;
+  font: 9px 'D2 Exocet', serif;
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -861,7 +861,7 @@
   color: #c8b17b;
   text-align: center;
   text-shadow: 0 2px 4px #000;
-  font: 9px Georgia, serif;
+  font: 9px 'D2 Exocet', serif;
   letter-spacing: .14em;
   pointer-events: none;
 }
@@ -874,7 +874,7 @@
   z-index: 1;
   color: #c8b17b;
   text-align: center;
-  font: 12px Georgia, serif;
+  font: 12px 'D2 Exocet', serif;
   text-shadow: 0 2px 4px #000;
   pointer-events: none;
 }
@@ -956,9 +956,9 @@
   display: grid;
   gap: 2px;
 }
-.d2s-hero-plaque small { color: #8f7756; font: 9px Georgia, serif; letter-spacing: 0.19em; }
-.d2s-hero-plaque strong { color: #e6d1a4; font: 16px Georgia, serif; }
-.d2s-hero-plaque > div > span { color: #a9997d; font: 11px Georgia, serif; }
+.d2s-hero-plaque small { color: #8f7756; font: 9px 'D2 Exocet', serif; letter-spacing: 0.19em; }
+.d2s-hero-plaque strong { color: #e6d1a4; font: 16px 'D2 Exocet', serif; }
+.d2s-hero-plaque > div > span { color: #a9997d; font: 11px 'D2 Exocet', serif; }
 .d2s-menu-subpanel {
   display: grid;
   align-content: center;
@@ -971,7 +971,7 @@
   justify-content: space-between;
   padding-bottom: 8px;
   color: #e3cb98;
-  font: 18px Georgia, serif;
+  font: 18px 'D2 Exocet', serif;
   border-bottom: 1px solid #645034;
 }
 .d2s-back-button {
@@ -980,7 +980,7 @@
   cursor: pointer;
   border: 1px solid #59472e;
   background: #171314;
-  font: 12px Georgia, serif;
+  font: 12px 'D2 Exocet', serif;
 }
 .d2s-class-grid {
   display: grid;
@@ -997,15 +997,15 @@
   cursor: pointer;
   border: 1px solid #473923;
   background: #121113;
-  font: 11px Georgia, serif;
+  font: 11px 'D2 Exocet', serif;
 }
 .d2s-class-choice .d2s-class-gem { margin: 0 auto; }
 .d2s-class-choice:hover,
 .d2s-class-choice.chosen { color: #f0d7a2; border-color: #ceaa67; background: #2a1c16; box-shadow: inset 0 0 12px #a65d2133; }
-.d2s-class-description { min-height: 32px; margin: 0; color: #b7a683; text-align: center; font: 13px Georgia, serif; }
+.d2s-class-description { min-height: 32px; margin: 0; color: #b7a683; text-align: center; font: 13px 'D2 Exocet', serif; }
 .d2s-begin-row { display: flex; align-items: stretch; gap: 8px; }
 .d2s-begin-row .d2s-begin-button { flex: 1 1 auto; width: auto; }
-.d2s-credits-panel p { color: #b7a683; font: 13px/1.6 Georgia, serif; }
+.d2s-credits-panel p { color: #b7a683; font: 13px/1.6 'D2 Exocet', serif; }
 .d2s-credit-link { color: #e8c979; text-decoration: underline; text-underline-offset: 2px; }
 .d2s-credit-link:hover, .d2s-credit-link:focus-visible { color: #fff1c9; }
 @media (max-width: 650px) {
@@ -1111,7 +1111,7 @@
   border: 1px solid #80643c;
   background: #100d0cf0;
   color: #f0d7a2;
-  font: 700 13px/1 Georgia, serif;
+  font: 700 13px/1 'D2 Exocet', serif;
   letter-spacing: .08em;
   white-space: nowrap;
   text-shadow: 0 1px 2px #000;
@@ -1198,7 +1198,7 @@
   box-shadow: inset 0 0 0 1px #050505, 0 3px 12px #000b;
   color: #f0d6a0;
   text-align: center;
-  font: 15px Georgia, serif;
+  font: 15px 'D2 Exocet', serif;
   text-shadow: 0 1px 3px #000;
   pointer-events: none;
 }
@@ -1219,7 +1219,7 @@
   background: linear-gradient(180deg, #120f14ee, #060506ef);
   box-shadow: 0 2px 10px #000c;
   color: #d9cbe2;
-  font: 12px Georgia, serif;
+  font: 12px 'D2 Exocet', serif;
   text-align: center;
   white-space: nowrap;
   pointer-events: none;
@@ -1240,7 +1240,7 @@
   box-shadow: inset 0 0 0 1px #050505, 0 2px 8px #000b;
   color: var(--loot-name-color, #f0d6a0);
   white-space: nowrap;
-  font: 13px Georgia, serif;
+  font: 13px 'D2 Exocet', serif;
   letter-spacing: 0.02em;
   text-shadow: 0 1px 2px #000;
   pointer-events: none;
@@ -1289,21 +1289,21 @@
 .d2s-enemy-hover-traits {
   display: block;
   color: #c7d6e8;
-  font: 11px/1.35 Georgia, serif;
+  font: 11px/1.35 'D2 Exocet', serif;
   letter-spacing: 0.03em;
   text-wrap: pretty;
 }
 .d2s-enemy-hover-stats {
   display: block;
   color: #9eafc3;
-  font: 10px/1.35 Georgia, serif;
+  font: 10px/1.35 'D2 Exocet', serif;
   letter-spacing: 0.02em;
   text-wrap: pretty;
 }
 .d2s-enemy-hover-immunities {
   display: block;
   color: #ffb15e;
-  font: 11px/1.3 Georgia, serif;
+  font: 11px/1.3 'D2 Exocet', serif;
   letter-spacing: 0.03em;
 }
 /* The top-left column: the act plaque and, under it, the heroes sharing this
@@ -1323,7 +1323,7 @@
   transform: translateX(-50%);
   padding: 4px 20px 6px;
   color: #f3ddaa;
-  font-family: Georgia, serif;
+  font-family: 'D2 Exocet', serif;
   text-align: center;
   text-shadow: 0 2px 6px #000, 0 0 24px #d8a94a55;
   pointer-events: none;
@@ -1364,12 +1364,9 @@
   display: grid;
   width: 100%;
   gap: 4px;
-  padding: 10px 12px;
-  border: 1px solid #927147;
-  background: linear-gradient(110deg, #100e0ee8, #160f0dc7);
-  box-shadow: inset 0 0 0 2px #090808, 0 3px 12px #000b;
+  padding: 10px 12px; 
   color: #cbb98f;
-  font: 11px Georgia, serif;
+  font: 11px 'D2 Exocet', serif;
   pointer-events: none;
 }
 .d2s-act-banner > span:first-child,
@@ -1731,15 +1728,15 @@
 }
 .d2s-skill-tree-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-bottom: 10px; }
 .d2s-skill-tree-header > div { display: grid; gap: 4px; }
-.d2s-skill-tree-header span { color: #ae8650; font: 9px Georgia, serif; letter-spacing: .22em; }
-.d2s-skill-tree-header h2 { margin: 0; color: #f0d6a0; font: clamp(18px, 2vw, 24px) Georgia, serif; }
-.d2s-skill-tree-header small { color: #aa9874; font: 11px Georgia, serif; }
-.d2s-skill-tree-header small.d2s-skill-points.unspent { color: #ffe0a0; }
-.d2s-skill-tree-close { display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: #e4d0a3; border: 1px solid #806843; background: #171311; cursor: pointer; }
-.d2s-skill-tree-close kbd { padding: 2px 5px; border: 1px solid #655032; background: #09090a; font: 10px ui-monospace, monospace; }
+.d2s-skill-tree-header span { color: #ae8650; font: 9px 'D2 Exocet', serif; letter-spacing: .22em; }
+.d2s-skill-tree-header h2 { margin: 0; color: #f0d6a0; font: clamp(18px, 2vw, 24px) 'D2 Exocet', serif; }
+.d2s-skill-tree-header small { color: #aa9874; font: 11px 'D2 Exocet', serif; }
+.d2s-skill-tree-header small.d2s-skill-points.unspent { color: #ffe0a0; font-family: 'D2 Exocet'; }
+.d2s-skill-tree-close { display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: #e4d0a3; border: 1px solid #806843; background: #171311; cursor: pointer; font-family: 'D2 Exocet'; }
+.d2s-skill-tree-close kbd { padding: 2px 5px; border: 1px solid #655032; background: #09090a; font: 10px 'D2 Exocet', monospace; }
 .d2s-skill-tree-sections { display: flex; width: 100%; max-width: 446px; margin: 0 auto; flex-direction: column; }
 .d2s-skill-tree-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 0 8px; box-sizing: border-box; }
-.d2s-skill-tree-tab-button { min-width: 0; padding: 8px 6px; overflow: hidden; border: 1px solid #4d3d28; border-bottom-color: #806843; background: linear-gradient(180deg, #1c1712, #0d0c0b); color: #9d8965; font: 11px/1.15 Georgia, serif; text-overflow: ellipsis; text-shadow: 0 1px 2px #000; white-space: nowrap; cursor: pointer; transition: color .12s, border-color .12s, background .12s; }
+.d2s-skill-tree-tab-button { min-width: 0; padding: 8px 6px; overflow: hidden; border: 1px solid #4d3d28; border-bottom-color: #806843; background: linear-gradient(180deg, #1c1712, #0d0c0b); color: #9d8965; font: 11px/1.15 'D2 Exocet', serif; text-overflow: ellipsis; text-shadow: 0 1px 2px #000; white-space: nowrap; cursor: pointer; transition: color .12s, border-color .12s, background .12s; }
 .d2s-skill-tree-tab-button:hover, .d2s-skill-tree-tab-button:focus-visible { border-color: #8a6e43; color: #e3c793; outline: none; }
 .d2s-skill-tree-tab-button.active { border-color: #9b7b48; background: linear-gradient(180deg, #322619, #17120e); color: #f0d6a0; box-shadow: inset 0 0 0 1px #0a0908, 0 0 12px #000a; }
 .d2s-skill-tree-tab { position: relative; min-width: 0; overflow: hidden; padding: 8px; border: 1px solid #56452d; background: linear-gradient(150deg, #161310, #0c0c0d); box-shadow: inset 0 0 46px #000b; }
@@ -1787,9 +1784,6 @@
   z-index: 2147482000;
   top: 0;
   left: 0;
-  /* The plate follows the cursor, so it is moved with a transform (and can be
-     composited) rather than with left/top, which would relayout and repaint its
-     own background on every mouse move. */
   will-change: transform;
   width: min(280px, calc(100vw - 24px));
   padding: 11px 13px;
@@ -1830,19 +1824,22 @@
 .d2s-skill-tooltip-heading { display: flex; align-items: center; gap: 9px; margin: 0 20px 5px 0; }
 .d2s-skill-tooltip-heading img { flex: 0 0 42px; width: 42px; height: 42px; border: 1px solid #6b5535; box-shadow: 0 1px 5px #000b; object-fit: cover; }
 .d2s-skill-tooltip-heading strong { margin-bottom: 0; padding-right: 0; }
-.d2s-skill-tooltip strong { display: block; margin-bottom: 5px; padding-right: 20px; color: #f0d6a0; font: 15px Georgia, serif; }
+.d2s-skill-tooltip strong { display: block; margin-bottom: 5px; padding-right: 20px; color: #f0d6a0; font: 15px 'D2 Exocet', serif; }
 .d2s-skill-tooltip strong span { color: #d3b36f; font-size: 11px; }
-.d2s-skill-tooltip p { margin: 0 0 8px; color: #d0c3a7; font: 12px/1.4 Georgia, serif; }
+.d2s-skill-tooltip p { margin: 0 0 8px; color: #d0c3a7; font: 12px/1.4 'D2 Exocet', serif; }
 .d2s-skill-tooltip-lore { margin: 0 0 8px; padding: 6px 8px; border-left: 2px solid #806843; background: #ffffff08; }
-.d2s-skill-tooltip-lore b { display: block; color: #d3b36f; font: 11px/1.2 Georgia, serif; letter-spacing: 0.08em; text-transform: uppercase; }
+.d2s-skill-tooltip-lore b { display: block; color: #d3b36f; font: 11px/1.2 'D2 Exocet', serif; letter-spacing: 0.08em; text-transform: uppercase; }
 .d2s-skill-tooltip-lore p { margin: 3px 0 0; color: #c9bb9e; font-style: italic; }
 .d2s-skill-tooltip-stats { display: grid; gap: 7px; margin: 0 0 8px; }
 .d2s-skill-tooltip-stats section { padding: 6px 8px; border-left: 2px solid #806843; background: #ffffff08; }
-.d2s-skill-tooltip-stats b { color: #d9bd82; font: 10px Georgia, serif; }
-.d2s-skill-tooltip-stats ul { display: grid; gap: 3px; margin: 4px 0 0; padding-left: 15px; color: #c8b994; font: 10px/1.35 Georgia, serif; }
+.d2s-skill-tooltip-stats b { color: #d9bd82; font: 10px 'D2 Exocet', serif; }
+.d2s-skill-tooltip-stats ul { display: grid; gap: 3px; margin: 4px 0 0; padding-left: 15px; color: #c8b994; font: 10px/1.35 'D2 Exocet', serif; }
 .d2s-skill-tooltip-stats small { display: block; margin-top: 4px; }
-.d2s-skill-tooltip small { color: #a99773; font: 10px/1.35 Georgia, serif; }
-@media (max-width: 720px) { .d2s-skill-tree-sections { max-width: 100%; } .d2s-skill-tree-tabs { gap: 3px; padding: 0 5px; } .d2s-skill-tree-tab-button { padding: 8px 4px; font-size: 10px; } .d2s-skill-tree-tab { padding: 5px; } }
+.d2s-skill-tooltip small { color: #a99773; font: 10px/1.35 'D2 Exocet', serif; }
+@media (max-width: 720px) { .d2s-skill-tree-sections { max-width: 100%; } 
+.d2s-skill-tree-tabs { gap: 3px; padding: 0 5px; } 
+.d2s-skill-tree-tab-button { padding: 8px 4px; font-size: 10px; } 
+.d2s-skill-tree-tab { padding: 5px; } }
 .d2s-model-hint {
   position: absolute;
   bottom: 8px;
@@ -3432,7 +3429,7 @@
 .d2s-item-window-price {
   margin: -0.35rem 0.75rem 0.6rem;
   color: #e8c979;
-  font: 0.78rem/1.3 Georgia, serif;
+  font: 0.78rem/1.3 'D2 Exocet', serif;
   letter-spacing: 0.02em;
 }
 .d2s-item-window-description {
@@ -3440,10 +3437,11 @@
   color: #d3cbb9;
   font-size: 0.8rem;
   line-height: 1.4;
+  font-family: 'D2 Exocet';
 }
 .d2s-item-window-stats {
   margin: 0 0.75rem 0.75rem;
-  font-family: ui-monospace, monospace;
+  font-family: 'D2 Exocet', monospace;
   font-size: 0.75rem;
   color: #86c8f2;
   line-height: 1.5;
@@ -3456,7 +3454,7 @@
   padding: 0.45rem 0.55rem;
   border: 1px solid #3f5c3c;
   background: rgba(18, 35, 20, 0.72);
-  font: 0.72rem/1.45 ui-monospace, monospace;
+  font: 0.72rem/1.45 'D2 Exocet', monospace;
 }
 .d2s-item-set-title {
   margin: 0 0 0.3rem;
@@ -3662,7 +3660,7 @@
 }
 
 .d2s-roster-heading strong {
-  font-family: var(--d2s-display-font, Cinzel, Georgia, serif);
+  font-family: var(--d2s-display-font, Cinzel, 'D2 Exocet', serif);
   font-size: 15px;
   letter-spacing: 0.08em;
   color: #f0dcb0;
@@ -4005,9 +4003,9 @@
 }
 .d2s-roster-title { color: #d8b467; letter-spacing: .1em; text-transform: uppercase; }
 .d2s-lobby-hero { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; padding: 6px 9px; border: 1px solid #403321; background: rgba(28, 20, 12, .55); }
-.d2s-lobby-hero small { color: #81704e; font: 8px Georgia, serif; letter-spacing: .14em; }
-.d2s-lobby-hero strong { color: #e1c17e; font: 11px Georgia, serif; letter-spacing: .06em; }
-.d2s-lobby-hero > span { margin-left: auto; color: #9c855e; font: 9px Georgia, serif; letter-spacing: .08em; }
+.d2s-lobby-hero small { color: #81704e; font: 8px 'D2 Exocet', serif; letter-spacing: .14em; }
+.d2s-lobby-hero strong { color: #e1c17e; font: 11px 'D2 Exocet', serif; letter-spacing: .06em; }
+.d2s-lobby-hero > span { margin-left: auto; color: #9c855e; font: 9px 'D2 Exocet', serif; letter-spacing: .08em; }
 
 /* The healer's overhead choices and her two-panel shop. */
 .d2s-healer-dialog {
@@ -4022,7 +4020,7 @@
   background: linear-gradient(160deg, #1a1512f2, #0a0908f7);
   box-shadow: inset 0 0 0 2px #08070a, 0 8px 18px #000b;
   color: #e6d6b4;
-  font: 11px/1.25 Georgia, serif;
+  font: 11px/1.25 'D2 Exocet', serif;
   pointer-events: auto;
 }
 .d2s-healer-dialog-name {
@@ -4047,7 +4045,7 @@
   border: 1px solid #6a5330;
   background: linear-gradient(180deg, #2b2118, #14100d);
   color: #e8d5a8;
-  font: 11px Georgia, serif;
+  font: 11px 'D2 Exocet', serif;
   letter-spacing: .04em;
   cursor: pointer;
 }
@@ -4079,14 +4077,14 @@
 .d2s-healer-shop-kicker {
   margin: -2px 0 0;
   color: #98764d;
-  font: 9px Georgia, serif;
+  font: 9px 'D2 Exocet', serif;
   letter-spacing: .12em;
   text-transform: uppercase;
 }
 .d2s-healer-shop-empty,
-.d2s-healer-shop-message { margin: 0; color: #cbb894; font: 11px Georgia, serif; }
+.d2s-healer-shop-message { margin: 0; color: #cbb894; font: 11px 'D2 Exocet', serif; }
 .d2s-healer-shop-message:empty { display: none; }
-.d2s-healer-shop-hint { margin: 0; color: #8f7a56; font: 10px/1.35 Georgia, serif; }
+.d2s-healer-shop-hint { margin: 0; color: #8f7a56; font: 10px/1.35 'D2 Exocet', serif; }
 .d2s-healer-shop-leave {
   align-self: flex-start;
   margin-top: 2px;
@@ -4094,7 +4092,7 @@
   border: 1px solid #5c472c;
   background: linear-gradient(180deg, #241c14, #120f0c);
   color: #d7c39a;
-  font: 11px Georgia, serif;
+  font: 11px 'D2 Exocet', serif;
   cursor: pointer;
 }
 .d2s-healer-shop-leave:hover { border-color: #b3935c; color: #ffe9b8; }
@@ -4149,10 +4147,10 @@
 .d2s-delete-confirm-card h2 {
   margin: 0;
   color: #f0d0c4;
-  font: 18px Georgia, "Times New Roman", serif;
+  font: 18px 'D2 Exocet', "Times New Roman", serif;
   letter-spacing: .02em;
 }
-.d2s-delete-confirm-card p { margin: 0; color: #bda98c; font: 12px/1.5 Georgia, serif; }
+.d2s-delete-confirm-card p { margin: 0; color: #bda98c; font: 12px/1.5 'D2 Exocet', serif; }
 .d2s-delete-confirm-warning { color: #c98f7f; }
 .d2s-delete-confirm-actions { display: flex; justify-content: center; gap: 10px; margin-top: 6px; }
 .d2s-delete-confirm-actions button {
@@ -4161,7 +4159,7 @@
   border: 1px solid #6b5334;
   background: linear-gradient(180deg, #2a2118, #14100d);
   color: #e2cfa4;
-  font: 12px Georgia, serif;
+  font: 12px 'D2 Exocet', serif;
   letter-spacing: .04em;
   cursor: pointer;
 }
@@ -4499,7 +4497,7 @@
 }
 .d2s-portal-tooltip strong {
   color: #f0d6a0;
-  font: 13px Georgia, serif;
+  font: 13px 'D2 Exocet', serif;
   letter-spacing: .06em;
   text-shadow: 0 0 9px #6a4a1f;
 }
@@ -5019,7 +5017,7 @@
   border: 1px solid #57452e;
   background: linear-gradient(160deg, #16120ee6, #08080af5);
   box-shadow: inset 0 0 0 1px #090809, 0 10px 26px #000b;
-  font: 13px Georgia, serif;
+  font: 13px 'D2 Exocet', serif;
   letter-spacing: 0.04em;
   text-align: center;
   pointer-events: none;
@@ -5067,7 +5065,7 @@
   padding: 12px 16px 22px;
   color: #e3cb98;
   background: linear-gradient(#08080bcc, #08080b00);
-  font: 15px Georgia, serif;
+  font: 15px 'D2 Exocet', serif;
   letter-spacing: 0.1em;
   pointer-events: none;
 }
@@ -5097,7 +5095,7 @@
   margin: 0;
   color: #e6d3ab;
   text-shadow: 0 2px 10px #000, 0 0 18px #000;
-  font: 12px Georgia, serif;
+  font: 12px 'D2 Exocet', serif;
   letter-spacing: 0.3em;
   text-transform: uppercase;
   animation: d2s-stage-hint 2.6s ease-in-out infinite;
@@ -5144,13 +5142,13 @@
 .d2s-roster-stage-title small {
   display: block;
   color: #8f7a55;
-  font: 8px Georgia, serif;
+  font: 8px 'D2 Exocet', serif;
   letter-spacing: 0.22em;
 }
 
 .d2s-roster-stage-title strong {
   color: #efdcb4;
-  font: 15px Georgia, serif;
+  font: 15px 'D2 Exocet', serif;
   letter-spacing: 0.08em;
 }
 
@@ -5198,9 +5196,9 @@
   padding-bottom: 8px;
 }
 .d2s-quest-log-header > div { display: grid; gap: 4px; }
-.d2s-quest-log-header span { color: #ae8650; font: 9px Georgia, serif; letter-spacing: .22em; }
-.d2s-quest-log-header h2 { margin: 0; color: #f0d6a0; font: clamp(18px, 2vw, 24px) Georgia, serif; }
-.d2s-quest-log-header small { color: #aa9874; font: 11px Georgia, serif; }
+.d2s-quest-log-header span { color: #ae8650; font: 9px 'D2 Exocet', serif; letter-spacing: .22em; }
+.d2s-quest-log-header h2 { margin: 0; color: #f0d6a0; font: clamp(18px, 2vw, 24px) 'D2 Exocet', serif; }
+.d2s-quest-log-header small { color: #aa9874; font: 11px 'D2 Exocet', serif; }
 .d2s-quest-log-board {
   position: relative;
   width: 100%;
@@ -5253,13 +5251,13 @@
   color: #cfc0a0;
   box-sizing: border-box;
 }
-.d2s-quest-log-text h3 { margin: 0 0 4px; color: #f0d6a0; font: clamp(13px, 1.5vw, 17px) Georgia, serif; }
-.d2s-quest-log-state { margin: 0 0 6px; color: #9d8f70; font: 9px Georgia, serif; letter-spacing: .18em; text-transform: uppercase; }
+.d2s-quest-log-text h3 { margin: 0 0 4px; color: #f0d6a0; font: clamp(13px, 1.5vw, 17px) 'D2 Exocet', serif; }
+.d2s-quest-log-state { margin: 0 0 6px; color: #9d8f70; font: 9px 'D2 Exocet', serif; letter-spacing: .18em; text-transform: uppercase; }
 .d2s-quest-log-text h3 + .d2s-quest-log-state { margin-top: 0; }
 .d2s-quest-log-state.active { color: #e3b168; }
 .d2s-quest-log-state.complete { color: #9fc27b; }
-.d2s-quest-log-note { margin: 0; color: #b7a98a; font: clamp(11px, 1.15vw, 13px)/1.45 Georgia, serif; }
-.d2s-quest-log-count { margin: 0; color: #e6c98a; font: 700 clamp(11px, 1.15vw, 13px)/1.45 Georgia, serif; letter-spacing: 0.02em; }
+.d2s-quest-log-note { margin: 0; color: #b7a98a; font: clamp(11px, 1.15vw, 13px)/1.45 'D2 Exocet', serif; }
+.d2s-quest-log-count { margin: 0; color: #e6c98a; font: 700 clamp(11px, 1.15vw, 13px)/1.45 'D2 Exocet', serif; letter-spacing: 0.02em; }
 .d2s-quest-log-acts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
 .d2s-quest-log-act {
   min-width: 0;
@@ -5269,7 +5267,7 @@
   border-bottom-color: #806843;
   background: linear-gradient(180deg, #1c1712, #0d0c0b);
   color: #9d8965;
-  font: 11px/1.15 Georgia, serif;
+  font: 11px/1.15 'D2 Exocet', serif;
   text-overflow: ellipsis;
   text-shadow: 0 1px 2px #000;
   white-space: nowrap;

@@ -801,10 +801,8 @@
       </ng-container>
       <div class="d2s-top-left">
         <div class="d2s-act-banner" [class.portal-open]="actPortalOpen" aria-label="Campaign act">
-          <span>ACT {{ currentAct }} / 5</span>
-          <strong>{{ currentActDetails.region }}</strong>
-          <small>{{ currentArea.name }} · Area level {{ currentArea.level }}</small>
-          <small class="d2s-campaign-area-name">{{ currentActDetails.name }}</small>
+          <span>ACT {{ currentAct }}</span>
+          <small>{{ currentArea.name }}</small>
           <span class="d2s-act-progress" *ngIf="actBossTimerVisible" role="progressbar"
             [attr.aria-valuenow]="actProgress" aria-valuemin="0" aria-valuemax="100"
             aria-label="Time until the area boss arrives"><i [style.width.%]="actProgress"></i></span>
@@ -891,7 +889,7 @@
             <span>{{ selectedClassName }} · LEVEL {{ playerLevel }}</span>
             <h2>Skill Tree</h2>
             <small class="d2s-skill-points" [class.unspent]="skillPoints > 0">{{ skillPoints > 0 ? skillPoints + ' skill
-              point' + (skillPoints === 1 ? '' : 's') + ' to spend — click a skill' : 'No skill points to spend'
+              point' + (skillPoints === 1 ? '' : 's') + ' to spend' : 'No skill points to spend'
               }}</small>
           </div>
           <button type="button" class="d2s-skill-tree-close" (click)="toggleSkillTree()"

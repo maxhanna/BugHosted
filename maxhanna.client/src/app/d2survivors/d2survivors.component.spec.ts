@@ -10624,11 +10624,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       naturalHeight: { value: 16 },
     });
     spyOn(coop, "campaignRampTorch").and.returnValue(marker);
-    spyOn(coop, "projectArenaPoint").and.returnValues(
-      { x: 100, y: 100 },
-      { x: 58, y: 142 },
-      { x: 142, y: 58 },
-    );
+    spyOn(coop, "projectArenaPoint").and.returnValue({ x: 100, y: 100 });
     spyOn(coop, "isArenaPointOnScreen").and.returnValue(true);
     spyOn(coop, "drawCampaignDoor");
 
@@ -10642,10 +10638,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }]);
 
     expect(context.drawImage).toHaveBeenCalledTimes(2);
-    // The door is held in the field's world; its art stands in the arena's own
-    // pixels, where the camera puts it.
-    const stand = coop.worldToArenaPoint(10, 20);
-    expect(coop.drawCampaignDoor).toHaveBeenCalledWith(context, stand.x, stand.y, 2.2);
+    // The door's art stands where its own click box stands, so the two cannot
+    // drift apart.
+    const box = coop.campaignDoorBox(10, 20, true);
+    const ground = { x: box.left + box.width / 2, y: box.top + box.height };
+    expect(coop.drawCampaignDoor).toHaveBeenCalledWith(context, ground, 2.2);
   });
 
   it("leaves a hero's overflow in the shared chest, not only in the shop", () => {

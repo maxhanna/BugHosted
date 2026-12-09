@@ -8516,6 +8516,14 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   private campaignDoorArenaPoint(door: CampaignDoorHit): { x: number; y: number } {
     return this.worldToArenaPoint(door.x, door.y);
   }
+  /** The on-screen box and ground point of a way on, both from the one box. */
+  private campaignDoorScreenBox(door: CampaignDoorHit): {
+    box: { left: number; top: number; width: number; height: number };
+    ground: { x: number; y: number };
+  } {
+    const box = this.campaignDoorBox(door.x, door.y, door.native);
+    return { box, ground: { x: box.left + box.width / 2, y: box.top + box.height } };
+  }
   private clickedCampaignDoor(event: PointerEvent): CampaignDoorHit | null {
     const canvas = this.arenaRef?.nativeElement;
     const rect = canvas?.getBoundingClientRect?.();
@@ -8815,7 +8823,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       const next = campaignMainNext(this.currentArea.name) ?? campaignLinks(this.currentArea.name)[0];
       if (!next) return "Return to town for the way on";
       return next.method === "walk"
-        ? `Walk to the far end of the area · ${next.to}`
+        ? `Next Area: ${next.to}`
         : `${next.detail} · ${next.to}`;
     }
     if (this.actBossSpawned) return "Boss battle";
@@ -25884,7 +25892,7 @@ private withTimeout(work: Promise<unknown>, timeoutMs: number): Promise<void> {
     });
   }
 private actArtReady(act: number): boolean {
-    if (act !== this.currentAct) return true;
+    if (act !== this.currentAct) return false;
     const world = this.currentWorldEntry();
     if (!world || this.campaignWorldFailures.has(world.slug)) return true;
     return this.campaignWorldReady(world);
@@ -49817,11 +49825,10 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       drawOrder.push({ depth: point.y, order: 0.4, draw: () => this.drawActPortal(ctx) });
     }
     for (const door of this.campaignDoorHits()) {
-      // The way on is held in the field's world: the arena's own pixels, which
-      // is where the camera draws it and where its art stands, are the map's.
-      const stand = this.campaignDoorArenaPoint(door);
-      const point = this.projectArenaPoint(stand.x, stand.y);
-      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
+      // The way on's box is the one place its art, its torch and its click
+      // target come from, so none of them can drift from the others.
+      const { box, ground } = this.campaignDoorScreenBox(door);
+      if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) continue;
       if (door.torch && (!door.native || door.portal)) {
         const marker = this.campaignRampTorch();
         if (marker.complete && marker.naturalWidth > 0) {
@@ -49829,10 +49836,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           const width = D2_RAMP_TORCH_ART.frameWidth * scale;
           const height = D2_RAMP_TORCH_ART.frameHeight * scale;
           const frame = this.campaignRampTorchFrame();
+          const torchOffset = box.width * 42 / (door.native ? CAMPAIGN_NATIVE_DOOR_HIT_WIDTH : CAMPAIGN_DOOR_HIT_WIDTH);
           for (const side of [-1, 1]) {
-            const torchX = stand.x + side * 42;
-            const torchY = stand.y - side * 42;
-            const torchPoint = this.projectArenaPoint(torchX, torchY);
+            const torchPoint = { x: ground.x + side * torchOffset, y: ground.y - side * torchOffset };
             if (!this.isArenaPointOnScreen(torchPoint, DRAW_CULL_MARGIN)) continue;
             drawOrder.push({
               depth: torchPoint.y,
@@ -49851,8 +49857,8 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         // The way into the true tomb is the game's own doorway prop: the two
         // carved leaves that stand in the canyon wall.
         drawOrder.push({
-          depth: point.y, order: 0.42,
-          draw: () => this.drawTombEntrance(ctx, stand.x, stand.y),
+          depth: ground.y, order: 0.42,
+          draw: () => this.drawTombEntrance(ctx, ground),
         });
         continue;
       }
@@ -49860,8 +49866,8 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         // The receptacle is the game's own object: the mouth in the wall, lit
         // once the staff is set into it.
         drawOrder.push({
-          depth: point.y, order: 0.42,
-          draw: () => this.drawSevenTombsReceptacle(ctx, stand.x, stand.y, this.talRashaOrificeOpen),
+          depth: ground.y, order: 0.42,
+          draw: () => this.drawSevenTombsReceptacle(ctx, ground, this.talRashaOrificeOpen),
         });
         continue;
       }
@@ -49869,8 +49875,8 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         // The Summoner's tome stands on its own pedestal, and is dull until the
         // book is read.
         drawOrder.push({
-          depth: point.y, order: 0.42,
-          draw: () => this.drawArcaneTome(ctx, stand.x, stand.y, this.arcaneTomeOpen),
+          depth: ground.y, order: 0.42,
+          draw: () => this.drawArcaneTome(ctx, ground, this.arcaneTomeOpen),
         });
         continue;
       }
@@ -49879,14 +49885,14 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         // stone arch with the blue whirl for the Arcane Sanctuary - and it is
         // not on the floor at all while its way is shut.
         if (this.campaignPortalShows(door)) {
-          drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawPortal(ctx, stand.x, stand.y, D2_ARCANE_PORTAL_ART) });
+          drawOrder.push({ depth: ground.y, order: 0.42, draw: () => this.drawPortalAtGround(ctx, ground, D2_ARCANE_PORTAL_ART) });
         }
         continue;
       }
       if (door.stair) {
         // A stair down into the Jail is the game's own grated flight, lying on
         // the floor, with the wall torch that lights it.
-        drawOrder.push({ depth: point.y, order: 0.42, draw: () => this.drawCampaignStair(ctx, stand.x, stand.y) });
+        drawOrder.push({ depth: ground.y, order: 0.42, draw: () => this.drawCampaignStair(ctx, ground) });
         continue;
       }
       if (door.native && door.torch) {
@@ -49895,9 +49901,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       }
       if (!door.quiet && !door.native) {
         drawOrder.push({
-          depth: point.y,
+          depth: ground.y,
           order: 0.42,
-          draw: () => this.drawCampaignDoor(ctx, stand.x, stand.y),
+          draw: () => this.drawCampaignDoor(ctx, ground),
         });
       }
     }
@@ -50059,9 +50065,8 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
    * The true tomb's entrance in the Canyon of the Magi: the game's own pair of
    * carved tomb doors, stood on the ground the way the game stands them.
    */
-  private drawTombEntrance(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  private drawTombEntrance(ctx: CanvasRenderingContext2D, ground: { x: number; y: number }): void {
     const art = D2_TAL_RASHA_ENTRANCE_ART;
-    const ground = this.projectArenaPoint(x, y);
     const scale = this.worldZoom * this.projectionDpr * TOMB_ENTRANCE_ART_WORLD_SCALE;
     const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     if (!image.complete || image.naturalWidth <= 0) return;
@@ -50094,12 +50099,10 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
    */
   private drawArcaneTome(
     ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
+    ground: { x: number; y: number },
     open: boolean,
   ): void {
     const art = D2_ARCANE_TOME_ART;
-    const ground = this.projectArenaPoint(x, y);
     const scale = this.worldZoom * this.projectionDpr * TOME_ART_WORLD_SCALE;
     const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     if (!image.complete || image.naturalWidth <= 0) return;
@@ -50138,12 +50141,10 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
    */
   private drawSevenTombsReceptacle(
     ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
+    ground: { x: number; y: number },
     open: boolean,
   ): void {
     const art = D2_SEVEN_TOMBS_RECEPTACLE_ART;
-    const ground = this.projectArenaPoint(x, y);
     const scale = this.worldZoom * this.projectionDpr * ORIFICE_ART_WORLD_SCALE;
     const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     if (!image.complete || image.naturalWidth <= 0) return;
@@ -50181,8 +50182,7 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
    * own flight under its barred grate, lying on the floor at map scale, with the
    * torches the game lights beside it.
    */
-  private drawCampaignStair(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    const ground = this.projectArenaPoint(x, y);
+  private drawCampaignStair(ctx: CanvasRenderingContext2D, ground: { x: number; y: number }): void {
     const scale = this.worldZoom * this.projectionDpr * PORTAL_ART_WORLD_SCALE;
     const image = this.objectArtImage(`${CAMPAIGN_JAIL_STAIR_ART}?v=${PORTAL_ART_CACHE_VERSION}`);
     if (!image.complete || image.naturalWidth <= 0) return;
@@ -50197,10 +50197,11 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
       const torchHeight = D2_RAMP_TORCH_ART.frameHeight * scale;
       const frame = this.campaignRampTorchFrame();
       // The stair's cell, so the torches stand at its two side corners.
-      const centreX = x + CAMPAIGN_JAIL_STAIR_WIDTH * PORTAL_ART_WORLD_SCALE * 0.5;
-      const centreY = y + CAMPAIGN_JAIL_STAIR_WIDTH * PORTAL_ART_WORLD_SCALE * 0.25;
+      const worldScale = this.worldZoom * this.projectionDpr;
+      const centreX = ground.x + CAMPAIGN_JAIL_STAIR_WIDTH * scale * 0.5;
+      const centreY = ground.y + CAMPAIGN_JAIL_STAIR_WIDTH * scale * 0.25;
       for (const side of [-1, 1]) {
-        const torchPoint = this.projectArenaPoint(centreX + side * 62, centreY - side * 31);
+        const torchPoint = { x: centreX + side * 62 * worldScale, y: centreY - side * 31 * worldScale };
         ctx.drawImage(
           marker,
           frame * D2_RAMP_TORCH_ART.frameWidth, 0,
@@ -50211,8 +50212,7 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     }
     ctx.restore();
   }
-  private drawCampaignDoor(ctx: CanvasRenderingContext2D, x: number, y: number, size = 1): void {
-    const ground = this.projectArenaPoint(x, y);
+  private drawCampaignDoor(ctx: CanvasRenderingContext2D, ground: { x: number; y: number }, size = 1): void {
     const scale = this.worldZoom * this.projectionDpr * PORTAL_ART_WORLD_SCALE;
     const width = CAMPAIGN_DOOR_ART_WIDTH * scale * size;
     const height = CAMPAIGN_DOOR_ART_HEIGHT * scale * size;
@@ -50258,12 +50258,12 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     const height = hasTorchArt ? D2_RAMP_TORCH_ART.frameHeight * scale : 0;
     const frame = hasTorchArt ? this.campaignRampTorchFrame() : 0;
     for (const door of doors) {
-      const stand = this.campaignDoorArenaPoint(door);
-      const point = this.projectArenaPoint(stand.x, stand.y);
-      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
+      const { box, ground } = this.campaignDoorScreenBox(door);
+      if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN)) continue;
       if (hasTorchArt) {
+        const torchOffset = box.width * 42 / (door.native ? CAMPAIGN_NATIVE_DOOR_HIT_WIDTH : CAMPAIGN_DOOR_HIT_WIDTH);
         for (const side of [-1, 1]) {
-          const torchPoint = this.projectArenaPoint(stand.x + side * 42, stand.y - side * 42);
+          const torchPoint = { x: ground.x + side * torchOffset, y: ground.y - side * torchOffset };
           if (!this.isArenaPointOnScreen(torchPoint, DRAW_CULL_MARGIN)) continue;
           ctx.drawImage(marker,
             frame * D2_RAMP_TORCH_ART.frameWidth, 0,
@@ -50271,7 +50271,7 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
             torchPoint.x - width / 2, torchPoint.y - height, width, height);
         }
       }
-      this.drawCampaignDoor(ctx, stand.x, stand.y, 2.2);
+      this.drawCampaignDoor(ctx, ground, 2.2);
     }
   }
   private drawActPortal(ctx: CanvasRenderingContext2D): void {
@@ -50298,7 +50298,9 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     ctx.restore();
   }
   private drawPortal(ctx: CanvasRenderingContext2D, x: number, y: number, art: PortalArt): void {
-    const ground = this.projectArenaPoint(x, y);
+    this.drawPortalAtGround(ctx, this.projectArenaPoint(x, y), art);
+  }
+  private drawPortalAtGround(ctx: CanvasRenderingContext2D, ground: { x: number; y: number }, art: PortalArt): void {
     const scale = this.worldZoom * this.projectionDpr * PORTAL_ART_WORLD_SCALE;
     const width = art.frameWidth * scale;
     const height = art.frameHeight * scale;
