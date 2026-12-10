@@ -72,7 +72,7 @@ import { BARBARIAN_COMBAT_EFFECT_ART, BARBARIAN_WARCRY_AURA_ART, GRIM_WARD_ART }
 import { hasWarcryVoice, randomWarcryVoiceLine } from "./d2-warcry-voice";
 import { SKILL_IMPACT_SOUNDS, SKILL_SOUNDS, randomSkillImpactSound, randomSkillSound } from "./d2-skill-sounds.generated";
 import { POTION_DROP_SOUND, itemDropSound } from "./d2-item-drop-sounds.generated";
-import { HEALER_HEAL_SOUND, LEVEL_UP_SOUND, POTION_DRINK_SOUND, randomGoldSound } from "./d2-ui-sounds.generated";
+import { HEALER_HEAL_SOUND, LEVEL_UP_SOUND, POTION_DRINK_SOUND, TOWN_PORTAL_OPEN_SOUND, randomGoldSound } from "./d2-ui-sounds.generated";
 import { D2_COMBAT_EFFECT_ART } from "./d2-combat-effects.generated";
 import { BONE_FETISH_DEATH_ART } from "./d2-enemy-fx.generated";
 import { D2_PALADIN_AURA_HIT_ART } from "./d2-paladin-aura-hits.generated";
@@ -4668,6 +4668,16 @@ const WAYPOINT_ART_BY_AREA: Readonly<Record<string, string>> = {
   "Ancients' Way": "a5-5o",
   "Worldstone Keep": "a5-8y",
 };
+/**
+ * Areas with no waypoint stone. The hero walks in and out of them on foot, so
+ * no stone stands on their ground and their names never reach the panel.
+ */
+const AREAS_WITHOUT_WAYPOINT: ReadonlySet<string> = new Set([
+  "Den of Evil",
+  "Underground Passage Level 2",
+  "Forgotten Tower",
+  "Pit Level 1",
+]);
 const MAX_CHARACTERS = 15;
 const CHARACTER_NAME_PATTERN = /^[A-Za-z][A-Za-z' -]{1,15}$/;
 const WAYPOINT_IGNITE_SECONDS = 1.5;
@@ -7624,6 +7634,7 @@ private levelUpAudio: HTMLAudioElement | null = null;
 private waypointIgniteAudio: HTMLAudioElement | null = null;
 private healerHealAudio: HTMLAudioElement | null = null;
 private potionDrinkAudio: HTMLAudioElement | null = null;
+private townPortalOpenAudio: HTMLAudioElement | null = null;
 get currentArea(): CampaignArea {
     const act = this.currentActDetails;
     const areas = act.areas?.length
@@ -7642,7 +7653,12 @@ private waypointImage(src: string): HTMLImageElement {
     return image;
   }
 get currentWaypointLabel(): string | null {
-    return this.currentArea?.name ?? null;
+    const area = this.currentArea?.name;
+    return area && this.areaHasWaypoint(area) ? area : null;
+  }
+  /** Whether an area carries a waypoint stone at all. */
+  private areaHasWaypoint(area: string): boolean {
+    return !AREAS_WITHOUT_WAYPOINT.has(area);
   }
 get currentWaypointArtKey(): string | null {
     return WAYPOINT_ART_BY_AREA[this.currentArea?.name ?? ""]
@@ -9216,7 +9232,8 @@ get waypointPanelActNumber(): number {
   // sent them here: a hero who has reached Act 4 still travels back from Act 2.
   get waypointActTabs(): Array<{ act: number; numeral: string; selected: boolean }> {
     return CAMPAIGN_ACTS
-      .filter((act) => act.act <= 5 && (act.areas ?? []).some((area) => this.waypointDiscovered(area.name)))
+      .filter((act) => act.act <= 5 && (act.areas ?? [])
+        .some((area) => this.areaHasWaypoint(area.name) && this.waypointDiscovered(area.name)))
       .map((act) => ({
         act: act.act,
         numeral: this.waypointActNumeralFor(act.act),
@@ -9237,7 +9254,7 @@ get discoveredWaypointsInAct(): Array<{ area: string; label: string; current: bo
     const shown = this.waypointPanelActNumber;
     const areas = (CAMPAIGN_ACTS[shown - 1] ?? this.currentActDetails).areas ?? [];
     return areas
-      .filter((area) => this.waypointDiscovered(area.name))
+      .filter((area) => this.areaHasWaypoint(area.name) && this.waypointDiscovered(area.name))
       .map((area) => ({
         area: area.name,
         label: area.name,
@@ -9253,7 +9270,7 @@ get discoveredWaypointsInAct(): Array<{ area: string; label: string; current: bo
   }
 travelToWaypoint(areaName: string): void {
     const act = this.actForArea(areaName);
-    if (act === null || !this.waypointDiscovered(areaName)) return;
+    if (act === null || !this.areaHasWaypoint(areaName) || !this.waypointDiscovered(areaName)) return;
     const areas = CAMPAIGN_ACTS[act - 1]?.areas ?? [];
     const target = areas.findIndex((area) => area.name === areaName);
     if (target < 0) return;
@@ -20596,6 +20613,7 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
     };
     // Everyone else in the act sees the same blue door from now on.
     this.publishCoopPortal();
+    this.playTownPortalOpenSound();
     this.floatingTexts.push({
       x: this.playerX, y: this.playerY - 48,
       text: `${town.name.toUpperCase()} PORTAL OPENS · CLICK IT TO ENTER`,
@@ -23347,6 +23365,14 @@ openCharacterSheet(): void {
     if (!this.questCompletedInDifficulty("den")) return false;
     const profile = this.characterProfiles[this.characterProfileKey(this.selectedClass)];
     return profile?.skillResets?.[this.difficulty] !== true;
+  }
+  /**
+   * Akara alone offers the hero's one reset for this difficulty: the option is
+   * hers to give after the den is cleared, and it leaves her dialog for good
+   * once it is used.
+   */
+  get healerOffersSkillReset(): boolean {
+    return this.currentHealerConfig?.slug === "akara" && this.skillResetAvailable;
   }
   /** The points the hero has put into skills, which a reset gives back. */
   get spentSkillPointTotal(): number {
@@ -28720,6 +28746,7 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(WAYPOINT_IGNITE_SOUND);
     urls.add(HEALER_HEAL_SOUND);
     urls.add(POTION_DRINK_SOUND);
+    urls.add(TOWN_PORTAL_OPEN_SOUND);
     for (const key of Object.keys(D2_LOOT_ART) as Array<keyof typeof D2_LOOT_ART>) urls.add(this.lootArtUrl(key));
     urls.add(this.portalArtUrl(D2_PORTAL_ART));
     urls.add(this.portalArtUrl(D2_BLUE_PORTAL_ART));
@@ -30259,24 +30286,26 @@ private startZealSequence(target: Enemy, damage: number, strikes: number, color:
   }
   private performZealStrike(): void {
     if (this.zealStrikeRemaining <= 0) return;
+    // Every blow of the flurry is swung, whether or not a monster is left to
+    // take it: the one that died on an earlier blow does not cut the animation
+    // short. Each blow looks for the nearest monster still in melee reach, so
+    // the rest of the flurry moves on to the next one on its own.
     const target = this.nextZealTarget();
-    if (!target) {
-      this.clearZealSequence();
-      return;
-    }
-    this.zealStrikeTarget = target;
-    const distance = Math.hypot(target.x - this.playerX, target.y - this.playerY) || 1;
-    this.playerFacingX = (target.x - this.playerX) / distance;
-    this.playerFacingY = (target.y - this.playerY) / distance;
-    if (!this.isEnemyImmuneTo(target, "physical")) {
-      const zealDealt = this.dealMeleeDamage(target, this.zealStrikeDamage);
-      if (zealDealt > 0) this.floatingTexts.push({
-        x: target.x,
-        y: target.y - target.r - 8,
-        text: this.floatingDamageText(zealDealt),
-        color: this.zealStrikeColor,
-        life: 0.65,
-      });
+    if (target) {
+      this.zealStrikeTarget = target;
+      const distance = Math.hypot(target.x - this.playerX, target.y - this.playerY) || 1;
+      this.playerFacingX = (target.x - this.playerX) / distance;
+      this.playerFacingY = (target.y - this.playerY) / distance;
+      if (!this.isEnemyImmuneTo(target, "physical")) {
+        const zealDealt = this.dealMeleeDamage(target, this.zealStrikeDamage);
+        if (zealDealt > 0) this.floatingTexts.push({
+          x: target.x,
+          y: target.y - target.r - 8,
+          text: this.floatingDamageText(zealDealt),
+          color: this.zealStrikeColor,
+          life: 0.65,
+        });
+      }
     }
     const blow = this.zealStrikeTotal - this.zealStrikeRemaining + 1;
     const segment = blow <= 1 ? this.zealStartSeconds
@@ -45361,6 +45390,15 @@ private playHealerHealSound(): void {
     const audio = (this.potionDrinkAudio ??= new Audio());
     audio.pause();
     audio.src = POTION_DRINK_SOUND;
+    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    void audio.play().catch(() => undefined);
+  }
+  /** The rush of air the game's own town portal makes as it opens. */
+  private playTownPortalOpenSound(): void {
+    if (!this.menuSoundPreferred) return;
+    const audio = (this.townPortalOpenAudio ??= new Audio());
+    audio.pause();
+    audio.src = TOWN_PORTAL_OPEN_SOUND;
     audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
     void audio.play().catch(() => undefined);
   }

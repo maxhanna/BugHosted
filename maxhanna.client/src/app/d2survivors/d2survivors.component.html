@@ -559,6 +559,8 @@
         <p class="d2s-healer-dialog-speech" *ngIf="healerSpeech">{{ healerSpeech }}</p>
         <div class="d2s-healer-dialog-actions">
           <button type="button" (click)="openHealerShop()">Buy / Sell</button>
+          <button type="button" *ngIf="healerOffersSkillReset"
+            (click)="openSkillResetConfirm()">Reset Skill Points</button>
           <button type="button" *ngIf="blacksmithSharesHealerSprite"
             (click)="openBlacksmithShop()">Trade / Repair</button>
           <button type="button" (click)="hearHealerGossip()">Gossip</button>
@@ -946,9 +948,6 @@
               }}</small>
           </div>
           <div class="d2s-skill-tree-actions">
-            <button *ngIf="skillResetAvailable" type="button" class="d2s-skill-reset"
-              (click)="openSkillResetConfirm()"
-              title="Give back every spent skill point. One reset per difficulty.">Reset Skill Points</button>
             <button type="button" class="d2s-skill-tree-close" (click)="toggleSkillTree()"
               aria-label="Close skill tree">Close <kbd>T</kbd></button>
           </div>
@@ -983,21 +982,23 @@
             </div>
           </section>
         </div>
-        <div class="d2s-skill-reset-confirm" *ngIf="skillResetConfirmOpen" role="alertdialog" aria-modal="true"
-          aria-labelledby="d2s-skill-reset-title">
-          <section>
-            <h3 id="d2s-skill-reset-title">Reset all skill points?</h3>
-            <p>Every skill goes back to rank 0, and all {{ spentSkillPointTotal }} spent
-              point{{ spentSkillPointTotal === 1 ? '' : 's' }} come back for you to spend again.
-              You get one reset for this difficulty.</p>
-            <div class="d2s-skill-reset-buttons">
-              <button type="button" class="d2s-menu-button primary" (click)="confirmSkillReset()"><span>Reset
-                  skills</span></button>
-              <button type="button" class="d2s-menu-button" (click)="cancelSkillReset()"><span>Cancel</span></button>
-            </div>
-          </section>
-        </div>
       </section>
+      <!-- Akara's one reset for this difficulty: asked for from her dialog, and
+           confirmed here so a stray click never gives the points back. -->
+      <div class="d2s-skill-reset-confirm" *ngIf="skillResetConfirmOpen" role="alertdialog" aria-modal="true"
+        aria-labelledby="d2s-skill-reset-title" (click)="$event.stopPropagation()">
+        <section>
+          <h3 id="d2s-skill-reset-title">Reset all skill points?</h3>
+          <p>Every skill goes back to rank 0, and all {{ spentSkillPointTotal }} spent
+            point{{ spentSkillPointTotal === 1 ? '' : 's' }} come back for you to spend again.
+            You get one reset for this difficulty, and only one.</p>
+          <div class="d2s-skill-reset-buttons">
+            <button type="button" class="d2s-menu-button primary" (click)="confirmSkillReset()"><span>Reset
+                skills</span></button>
+            <button type="button" class="d2s-menu-button" (click)="cancelSkillReset()"><span>Cancel</span></button>
+          </div>
+        </section>
+      </div>
       <!-- The quest log: D2R's own book panel, its six seals laid over the six
            sockets the art draws, one page per act. -->
       <section class="d2s-quest-log" *ngIf="questLogOpen" role="dialog" aria-label="Quest log"

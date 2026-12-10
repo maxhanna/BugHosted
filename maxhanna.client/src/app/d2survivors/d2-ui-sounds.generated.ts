@@ -2,7 +2,8 @@
 // sounds.txt's item_gold: the coins Diablo II rattles whenever gold changes
 // hands; cursor_level_up: the chime it plays when a hero gains a level; and
 // npc_heal: the refill its town healers play as they close a hero's wounds;
-// item_potion_drink: the gulp a hero makes as they drain a belt potion.
+// item_potion_drink: the gulp a hero makes as they drain a belt potion;
+// object_townportal: the rush of air a town portal makes as it opens.
 // All of them are re-encoded to mono 48 kHz Ogg/Opus.
 
 /** The recorded coin take played when the hero sells something. */
@@ -28,3 +29,6 @@ export const HEALER_HEAL_SOUND = "assets/d2survivors/audio/ui/healer-heal.ogg";
 
 /** The recorded gulp a hero makes as they drink a belt potion. */
 export const POTION_DRINK_SOUND = "assets/d2survivors/audio/ui/potion-drink.ogg";
+
+/** The recorded rush of air a town portal makes as it opens. */
+export const TOWN_PORTAL_OPEN_SOUND = "assets/d2survivors/audio/ui/town-portal-open.ogg";

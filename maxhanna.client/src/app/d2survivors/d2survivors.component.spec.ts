@@ -51,7 +51,7 @@ import { SKILL_IMPACT_SOUNDS, SKILL_SOUNDS } from "./d2-skill-sounds.generated";
 import { ITEM_DROP_SOUNDS, POTION_DROP_SOUND } from "./d2-item-drop-sounds.generated";
 import { BONE_PRISON_ART } from "./d2-bone-prison.generated";
 import { BONE_WALL_ART } from "./d2-bone-wall.generated";
-import { HEALER_HEAL_SOUND, ITEM_GOLD_SOUNDS, POTION_DRINK_SOUND } from "./d2-ui-sounds.generated";
+import { HEALER_HEAL_SOUND, ITEM_GOLD_SOUNDS, POTION_DRINK_SOUND, TOWN_PORTAL_OPEN_SOUND } from "./d2-ui-sounds.generated";
 import { BONE_ARMOR_ART } from "./d2-bone-armor.generated";
 import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
@@ -4272,10 +4272,21 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.currentAreaIndex = 1;
     expect(component.currentWaypointLabel).toBe("Blood Moor");
     expect(component.currentWaypointArtKey).toBe("a1-wn");
-    component.currentAreaIndex = 2;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+    expect(component.currentWaypointLabel).toBe("Cold Plains");
     expect(component.currentWaypointArtKey).toBe("a1-wn");
 
-    // Every area stands the stone somewhere in its own map.
+    // Four act 1 areas carry no stone at all: no label, and no stone on the
+    // ground to walk up to.
+    for (const bare of ["Den of Evil", "Underground Passage Level 2", "Forgotten Tower", "Pit Level 1"]) {
+      component.currentAreaIndex = act1AreaIndex(component, bare);
+      expect(component.currentArea.name).withContext(bare).toBe(bare);
+      expect(component.currentWaypointLabel).withContext(bare).toBeNull();
+      expect(coop.currentWaypointPoint()).withContext(bare).toBeNull();
+    }
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
+
+    // The area stands the stone somewhere in its own map.
     expect(coop.currentWaypointPoint()).toBeTruthy();
 
     // Nothing is lit until the hero uses it, and the click both lights it and
@@ -4820,7 +4831,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
     component.activeTab = "run";
-    component.currentAreaIndex = 2;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
     component.playerX = 250;
     component.playerY = 250;
     const coop = component as any;
@@ -4848,7 +4859,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
     component.activeTab = "run";
-    component.currentAreaIndex = 2;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
     component.playerX = 250;
     component.playerY = 250;
     const coop = component as any;
@@ -4882,7 +4893,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
     component.activeTab = "run";
-    component.currentAreaIndex = 2;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
     component.playerX = 250;
     component.playerY = 250;
     const coop = component as any;
@@ -4920,7 +4931,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
     component.activeTab = "run";
-    component.currentAreaIndex = 2;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
     component.playerX = 250;
     component.playerY = 250;
     const coop = component as any;
@@ -4938,7 +4949,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;
     component.activeTab = "run";
-    component.currentAreaIndex = 2;
+    component.currentAreaIndex = act1AreaIndex(component, "Cold Plains");
     component.playerX = 250;
     component.playerY = 250;
     const coop = component as any;
@@ -5546,6 +5557,36 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(play).withContext("the gulp is heard").toHaveBeenCalled();
       expect(created[0].src).toContain("assets/d2survivors/audio/ui/potion-drink.ogg");
       expect(POTION_DRINK_SOUND).toBe("assets/d2survivors/audio/ui/potion-drink.ogg");
+    } finally {
+      (window as any).Audio = realAudio;
+    }
+  });
+
+  it("plays the game's portal take when a town portal opens", () => {
+    const coop = component as any;
+    const realAudio = (window as any).Audio;
+    const play = jasmine.createSpy("play").and.returnValue(Promise.resolve());
+    const created: any[] = [];
+    (window as any).Audio = function AudioStub(this: any) {
+      const element = { pause: jasmine.createSpy("pause"), play, volume: 1, src: "" };
+      created.push(element);
+      return element;
+    } as any;
+    try {
+      coop.menuSoundPreferred = true;
+      coop.runActive = true;
+      coop.currentAct = 1;
+      coop.currentAreaIndex = act1AreaIndex(component, "Blood Moor");
+      coop.playerX = 400;
+      coop.playerY = 400;
+      coop.townPortalSlotHolders.fill(null);
+      coop.townPortalMouths = [];
+
+      expect(coop.openTownPortalAtHero()).toBeTrue();
+
+      expect(play).withContext("the portal's rush of air is heard").toHaveBeenCalled();
+      expect(created[0].src).toContain("assets/d2survivors/audio/ui/town-portal-open.ogg");
+      expect(TOWN_PORTAL_OPEN_SOUND).toBe("assets/d2survivors/audio/ui/town-portal-open.ogg");
     } finally {
       (window as any).Audio = realAudio;
     }
@@ -17683,6 +17724,33 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).zealStrikeRemaining).toBe(1);
     tickZeal(component as any);
     expect((component as any).zealStrikeRemaining).toBe(0);
+  });
+
+  it("swings every Zeal blow even when the only monster dies on the first", () => {
+    component.selectedClass = "paladin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.ownedSkills = ["Zeal"];
+    component.skillLevels = { Zeal: 1 };
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 1, maxHp: 100, speed: 100, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+    component.floatingTexts = [];
+    const swing = spyOn(component as any, "triggerAttackAnimation").and.callThrough();
+
+    component.activateOwnedSkill("Zeal");
+    const firstSwing = swing.calls.count();
+    expect(target.hp).toBeLessThanOrEqual(0);
+    expect((component as any).zealStrikeRemaining).toBe(1);
+
+    // Level 1 Zeal is two blows: the second is still swung at empty air, so the
+    // flurry plays out even with nothing left to hit.
+    tickZeal(component as any);
+    expect(swing.calls.count()).toBe(firstSwing + 1);
+    expect(component.floatingTexts.length).toBe(1);
+    expect((component as any).zealStrikeRemaining).toBe(0);
+    tickZeal(component as any);
+    expect(swing.calls.count()).toBe(firstSwing + 1);
   });
 
   it("leeches life and mana from basic melee attacks", () => {
@@ -44842,8 +44910,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     };
     spyOn(coop, "persistRunProgress");
 
-    // Akara has paid at this difficulty, so the option is there.
+    // Akara has paid at this difficulty, so the option is hers to offer.
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Rogue Encampment");
     expect(component.skillResetAvailable).toBeTrue();
+    expect(component.healerOffersSkillReset).toBeTrue();
     expect(component.spentSkillPointTotal).toBe(5);
 
     component.openSkillResetConfirm();
@@ -44855,8 +44926,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.getSkillLevel("Power Strike")).toBe(0);
     expect(component.ownedSkills).toEqual(["Attack"]);
     expect(component.skillResetConfirmOpen).toBeFalse();
-    // The point is paid back once: the option leaves until the next difficulty.
+    // The point is paid back once: the option leaves her dialog until the next
+    // difficulty.
     expect(component.skillResetAvailable).toBeFalse();
+    expect(component.healerOffersSkillReset).toBeFalse();
     component.difficulty = "nightmare";
     expect(component.skillResetAvailable).toBeFalse();
   });

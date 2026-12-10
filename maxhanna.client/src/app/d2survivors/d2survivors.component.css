@@ -1718,7 +1718,7 @@
 .d2s-skill-tree-actions { display: flex; align-items: center; gap: 8px; }
 .d2s-skill-reset { padding: 8px 12px; color: #f2d79c; border: 1px solid #9b7b48; background: linear-gradient(180deg, #332114, #15100d); cursor: pointer; font-family: 'D2 Exocet'; text-shadow: 0 1px 2px #000; }
 .d2s-skill-reset:hover, .d2s-skill-reset:focus-visible { border-color: #d0a75e; color: #ffe8b6; outline: none; }
-.d2s-skill-reset-confirm { position: absolute; z-index: 6; inset: 0; display: grid; place-items: center; padding: 18px; background: #050506e6; }
+.d2s-skill-reset-confirm { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 18px; background: #050506e6; }
 .d2s-skill-reset-confirm > section { display: grid; width: min(390px, 100%); gap: 12px; padding: 22px; border: 3px ridge #9b7d48; background: radial-gradient(ellipse at 50% 0, #342119, #09090b 72%); box-shadow: inset 0 0 0 3px #080707, 0 8px 40px #000; color: #cbb98f; text-align: center; }
 .d2s-skill-reset-confirm h3 { margin: 0; color: #f0d6a0; font: 22px Georgia, serif; }
 .d2s-skill-reset-confirm p { margin: 0; color: #b7a683; font: 13px/1.5 Georgia, serif; }
