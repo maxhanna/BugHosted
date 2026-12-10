@@ -41,13 +41,7 @@
             [title]="badge.title">{{ badge.icon }}</span>
           <span *ngIf="!file.isFolder && c.offlineBadgeFor(file.fileName) as badge" [class]="badge.cls"
             [title]="badge.title">{{ badge.icon }}</span>
-        </span>
-        <span *ngIf="c.shouldShowRomMetadata() && file.romInlineThumbs?.length" class="romRowArtwork"
-          [class.romArtworkClickable]="isRomView" aria-hidden="true"
-          (click)="isRomView ? c.showRomArtworkPanel(file) : null; $event.stopPropagation()">
-          <img [src]="file.romInlineThumbs?.[0]" [alt]="isRomView ? 'Show game information' : ''" loading="lazy"
-            (error)="c.hideBrokenImg($event)" />
-        </span>
+        </span> 
       </span>
 
       <div class="fileExtras fileOptionsActionWrapper">
@@ -74,6 +68,12 @@
           (click)="c.showOptionsPanel(file); $event.stopPropagation()">...</div>
         <div *ngIf="c.displayFileType && file.visibility === 'Private'" class="typeTd fileOptionsAction"
           (click)="c.selectFile(file); $event.stopPropagation()">🔒</div>
+        <span *ngIf="c.shouldShowRomMetadata() && file.romInlineThumbs?.length" class="romRowArtwork"
+          [class.romArtworkClickable]="isRomView" aria-hidden="true"
+          (click)="isRomView ? c.showRomArtworkPanel(file) : null; $event.stopPropagation()">
+          <img [src]="file.romInlineThumbs?.[0]" [alt]="isRomView ? 'Show game information' : ''" loading="lazy"
+            (error)="c.hideBrokenImg($event)" />
+        </span>
       </div>
     </div>
 

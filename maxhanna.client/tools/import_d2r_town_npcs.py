@@ -37,6 +37,11 @@ NPCS = (
     ("jamella", "ja", "Jamella"),
     ("malah", "XT", "Malah"),
     ("cain", "DC", "Deckard Cain"),
+    # The blacksmiths: one per act, each with repair and a shelf of steel.
+    ("charsi", "CI", "Charsi"),
+    ("hratli", "HR", "Hratli"),
+    ("halbu", "20", "Halbu"),
+    ("larzuk", "XR", "Larzuk"),
 )
 
 DIRECTIONS = 8

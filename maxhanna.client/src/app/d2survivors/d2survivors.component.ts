@@ -2635,6 +2635,10 @@ const CAMPAIGN_AREA_PLACEMENT_BEARINGS: Readonly<Record<string, { x: number; y: 
   "Dark Wood|Stony Field": { x: -1, y: -1 },
   "Black Marsh|Tamoe Highland": { x: 1, y: -1 },
   "Tamoe Highland|Monastery Gate": { x: 1, y: -1 },
+  // The gate's own arch stands on the map's south-east rim, not the far rim
+  // the road from Tamoe Highland runs to. Leave by the gate, through the
+  // walled courtyard, rather than out into the dark ground beyond it.
+  "Monastery Gate|Outer Cloister": { x: 1, y: 1 },
 };
 // Per-area world anchors: Dry Hills (-4,-3) to Far Oasis (-4,3).
 const CAMPAIGN_WALK_SEAM_ANCHORS: Readonly<Record<string, {
@@ -3268,6 +3272,11 @@ const QUEST_LOG_IDS: ReadonlySet<string> = new Set(QUEST_LOG_ENTRIES.map((entry)
 /** Every shop shelf is drawn as a pack: this many cells across. */
 const SHOP_STOCK_COLUMNS = 10;
 const SANCTUARY_STOCK_COLUMNS = 8;
+/** The number of wares a blacksmith's forged shelf lays out for one act. */
+const FORGE_STOCK_SIZE = 10;
+const FORGE_SHEET_ART = "assets/d2survivors/ui/forge-sheet.webp";
+const FORGE_REPAIR_ART = "assets/d2survivors/ui/forge-repair.webp";
+const FORGE_REPAIR_ALL_ART = "assets/d2survivors/ui/forge-repair-all.webp";
 const STASH_CHEST_ART = "chestClosed" as const;
 const STASH_CHEST_SCALE = 0.57;
 /**
@@ -3400,6 +3409,52 @@ interface TownNpcConfig {
   readonly voicePitch: number;
   readonly voiceRate: number;
 }
+/**
+ * The blacksmith each act's town keeps: Charsi, Fara, Hratli, Halbu and Larzuk.
+ * Fara is also Act II's healer, so her smith's stall is the healer's own dialog.
+ */
+const TOWN_BLACKSMITHS: Readonly<Record<number, TownNpcConfig>> = {
+  1: {
+    slug: "charsi", voicePitch: 1.06, voiceRate: 0.98, name: "Charsi", angle: 3.7,
+    gossip: [
+      "My hammer and I have been through worse than this camp. Bring me your dents.",
+      "The Sisters buy their steel from me, and they pay in stories. I have heard enough of the Den.",
+      "An anvil does not care who swings the hammer. Only the steel has to be true.",
+    ],
+  },
+  2: {
+    slug: "fara", voicePitch: 1.04, voiceRate: 1.06, name: "Fara", angle: 2.6,
+    gossip: [
+      "A blade keeps its edge only if you stop swinging before it fails.",
+      "Radament's sewers ruin good armour faster than any battle. Bring it here after.",
+      "The Palace guard has fine plate. Fine plate still rusts.",
+    ],
+  },
+  3: {
+    slug: "hratli", voicePitch: 0.94, voiceRate: 1.04, name: "Hratli", angle: 3.9,
+    gossip: [
+      "The docks keep my forge busy, but the jungle ruins every edge I sharpen.",
+      "Bring me a weapon with a story in its nicks. I will not ask how it got them.",
+      "The Travincal priests wear gold, not good steel. That tells you what they fear.",
+    ],
+  },
+  4: {
+    slug: "halbu", voicePitch: 0.82, voiceRate: 0.94, name: "Halbu", angle: 3.8,
+    gossip: [
+      "This fortress was forged for a war that never ended. So was I.",
+      "The River of Flame eats armour. Bring yours back before it eats you.",
+      "Izual's fall left a mark on this place. It has not cooled.",
+    ],
+  },
+  5: {
+    slug: "larzuk", voicePitch: 0.78, voiceRate: 0.92, name: "Larzuk", angle: 3.6,
+    gossip: [
+      "Shenk's catapults make work for me. I would rather they did not.",
+      "Harrogath's smiths once shod the mountain itself. Now we shoe heroes.",
+      "Bring me a socketed blade and I will make it worthy of a name.",
+    ],
+  },
+};
 const TOWN_HEALERS: Readonly<Record<number, TownNpcConfig>> = {
   1: {
     slug: "akara", voicePitch: 0.96, voiceRate: 1.02, name: "Akara", angle: 2.45,
@@ -7491,6 +7546,24 @@ private saveCacheOverride: string | null = null;
   readonly questLogActs = QUEST_LOG_ACTS;
   healerStock: HealerOffer[] = [];
   healerMessage = "";
+  /** The blacksmith's own shelf, dialog and repair state, kept apart from the healer's. */
+  blacksmithStock: HealerOffer[] = [];
+  blacksmithMessage = "";
+  blacksmithDialogOpen = false;
+  blacksmithShopOpen = false;
+  blacksmithSpeech: string | null = null;
+  blacksmithDialogScreenX = 0;
+  blacksmithDialogScreenY = 0;
+  selectedBlacksmithOffer: HealerOffer | null = null;
+  repairModeArmed = false;
+  readonly forgeSheetArt = FORGE_SHEET_ART;
+  readonly forgeRepairArt = FORGE_REPAIR_ART;
+  readonly forgeRepairAllArt = FORGE_REPAIR_ALL_ART;
+  private blacksmithSpeechTimer: number | null = null;
+  private blacksmithStockAct = 0;
+  private blacksmithApproachPending = false;
+  private blacksmithCells: StockCell<HealerOffer>[] | null = null;
+  private blacksmithCellsStock: HealerOffer[] | null = null;
   /** Where the overhead dialog is pinned, in client pixels. */
   healerDialogScreenX = 0;
   healerDialogScreenY = 0;
@@ -7882,6 +7955,18 @@ private settleWaypointApproach(): void {
     // The walk was stopped or blocked on the way: no panel will be owed.
     if (!this.clickGroundTarget) this.waypointApproachPending = false;
   }
+  /** This act's blacksmith, while the hero stands in its town. */
+  get currentBlacksmithConfig(): TownNpcConfig | null {
+    if (!this.currentArea?.safe) return null;
+    return TOWN_BLACKSMITHS[this.currentAct] ?? null;
+  }
+  get townBlacksmithName(): string | null {
+    return this.currentBlacksmithConfig?.name ?? null;
+  }
+  /** Fara serves Act II as both healer and smith: one sprite, one dialog. */
+  get blacksmithSharesHealerSprite(): boolean {
+    return !!this.currentBlacksmithConfig && this.currentBlacksmithConfig.slug === this.currentHealerConfig?.slug;
+  }
   /** The healer who keeps this act's town, while the hero stands in it. */
   get currentHealerConfig(): TownNpcConfig | null {
     if (!this.currentArea?.safe) return null;
@@ -7958,6 +8043,10 @@ private settleWaypointApproach(): void {
   }
   private cainWorldPoint(): { x: number; y: number } | null {
     const config = this.currentCainConfig;
+    return config ? this.townNpcWorldPoint(config) : null;
+  }
+  private blacksmithWorldPoint(): { x: number; y: number } | null {
+    const config = this.currentBlacksmithConfig;
     return config ? this.townNpcWorldPoint(config) : null;
   }
   /**
@@ -8109,6 +8198,10 @@ private settleWaypointApproach(): void {
   private currentCainPoint(): { x: number; y: number } | null {
     return this.townNpcPoint(this.currentCainConfig);
   }
+  private currentBlacksmithPoint(): { x: number; y: number } | null {
+    if (this.blacksmithSharesHealerSprite) return this.currentHealerPoint();
+    return this.townNpcPoint(this.currentBlacksmithConfig);
+  }
   private townNpcSpriteBox(
     config: TownNpcConfig | null,
     point: { x: number; y: number } | null,
@@ -8129,6 +8222,10 @@ private settleWaypointApproach(): void {
   }
   private cainSpriteBox(): { left: number; top: number; width: number; height: number } | null {
     return this.townNpcSpriteBox(this.currentCainConfig, this.currentCainPoint());
+  }
+  private blacksmithSpriteBox(): { left: number; top: number; width: number; height: number } | null {
+    if (this.blacksmithSharesHealerSprite) return this.healerSpriteBox();
+    return this.townNpcSpriteBox(this.currentBlacksmithConfig, this.currentBlacksmithPoint());
   }
   private townNpcAtClientPoint(
     config: TownNpcConfig | null,
@@ -8152,6 +8249,10 @@ private settleWaypointApproach(): void {
   }
   private cainAtClientPoint(clientX: number, clientY: number): boolean {
     return this.townNpcAtClientPoint(this.currentCainConfig, this.currentCainPoint(), clientX, clientY);
+  }
+  private blacksmithAtClientPoint(clientX: number, clientY: number): boolean {
+    if (this.blacksmithSharesHealerSprite) return false;
+    return this.townNpcAtClientPoint(this.currentBlacksmithConfig, this.currentBlacksmithPoint(), clientX, clientY);
   }
   /** Walk up to a town NPC and open its choices, or walk on to where it stands. */
   private approachTownNpc(
@@ -8181,6 +8282,14 @@ private settleWaypointApproach(): void {
   private beginCainApproach(): void {
     this.cainApproachPending =
       this.approachTownNpc(this.currentCainPoint(), () => this.openCainDialog()) === "walking";
+  }
+  private beginBlacksmithApproach(): void {
+    if (this.blacksmithSharesHealerSprite) {
+      this.beginHealerApproach();
+      return;
+    }
+    this.blacksmithApproachPending =
+      this.approachTownNpc(this.currentBlacksmithPoint(), () => this.openBlacksmithDialog()) === "walking";
   }
   private openHealerDialog(): void {
     if (!this.currentHealerPoint()) return;
@@ -61244,16 +61353,26 @@ freezeRemaining?: number;
 immunities?: EnemyDamageType[];
 resistances?: EnemyResistances;
 }
+/** A weapon or armour starts at full durability taken from its own base row. */
+function withDurability<T extends D2InventoryItem>(item: T): T {
+  if (item.durability || (item.slot !== "weapon" && item.slot !== "armor")) return item;
+  const base = (item.baseName ?? item.name ?? "").trim().toLowerCase();
+  const row = D2_SELL_PRICE_TABLES.bases[base]
+    ?? D2_SELL_PRICE_TABLES.bases[D2_SELL_PRICE_BASE_ALIASES[base]];
+  const max = Math.max(1, Math.round(row?.durability ?? (item.slot === "weapon" ? 40 : 30)));
+  return { ...item, durability: { current: max, max } };
+}
 function withBaseRequirements<T extends D2InventoryItem>(item: T): T {
+  const durable = withDurability(item);
   const requirements = d2BaseRequirements(item.baseName ?? item.name);
-  if (!requirements) return item;
-  const stats: D2ItemStats = { ...(item.stats ?? {}) };
+  if (!requirements) return durable;
+  const stats: D2ItemStats = { ...(durable.stats ?? {}) };
   delete stats.requiresStrength;
   delete stats.requiresDexterity;
   if (requirements.strength) stats.requiresStrength = requirements.strength;
   if (requirements.dexterity) stats.requiresDexterity = requirements.dexterity;
-  const requiredLevel = item.requiredLevel ?? (requirements.level || undefined);
-  return { ...item, stats, ...(requiredLevel ? { requiredLevel } : {}) };
+  const requiredLevel = durable.requiredLevel ?? (requirements.level || undefined);
+  return { ...durable, stats, ...(requiredLevel ? { requiredLevel } : {}) };
 }
 const CORPSE_SKILLS = new Set(["Raise Skeleton", "Skeletal Mage", "Corpse Explosion"]);
 const CORPSE_CLICK_RADIUS = 40;
@@ -61583,6 +61702,8 @@ art?: string;
   procs?: D2ItemProc[];
   /** Charges spent from this item's charged skills, keyed by the affix line. */
   chargesUsed?: Record<string, number>;
+  /** Wear left on a weapon or armour; tools without it never need repair. */
+  durability?: { current: number; max: number };
   desc: string;
   stats?: D2ItemStats;
   affixes?: string[];

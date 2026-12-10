@@ -23,4 +23,8 @@ export const D2_TOWN_NPC_ART: Readonly<Record<string, D2TownNpcArt>> = {
   jamella: { path: "assets/d2survivors/npcs/jamella.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 50, cellHeight: 87, originX: 25, originY: 77, pixelHeight: 79, height: 92 },
   malah: { path: "assets/d2survivors/npcs/malah.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 38, cellHeight: 77, originX: 19, originY: 67, pixelHeight: 69, height: 81 },
   cain: { path: "assets/d2survivors/npcs/cain.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 65, cellHeight: 94, originX: 33, originY: 83, pixelHeight: 86, height: 101 },
+  charsi: { path: "assets/d2survivors/npcs/charsi.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 40, cellHeight: 78, originX: 20, originY: 69, pixelHeight: 70, height: 82 },
+  hratli: { path: "assets/d2survivors/npcs/hratli.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 36, cellHeight: 75, originX: 17, originY: 67, pixelHeight: 67, height: 78 },
+  halbu: { path: "assets/d2survivors/npcs/halbu.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 48, cellHeight: 83, originX: 24, originY: 74, pixelHeight: 75, height: 88 },
+  larzuk: { path: "assets/d2survivors/npcs/larzuk.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 53, cellHeight: 88, originX: 26, originY: 77, pixelHeight: 80, height: 94 },
 };
