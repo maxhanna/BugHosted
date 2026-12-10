@@ -8296,6 +8296,8 @@ private settleWaypointApproach(): void {
     this.healerDialogOpen = true;
     this.healerShopOpen = false;
     this.cainDialogOpen = false;
+    this.blacksmithDialogOpen = false;
+    this.blacksmithShopOpen = false;
     // Talking to a town's healer closes every wound and fills the pool, with
     // the refill the game plays for it.
     this.playHealerHealSound();
@@ -8380,6 +8382,8 @@ private settleWaypointApproach(): void {
     this.cainDialogOpen = true;
     this.healerDialogOpen = false;
     this.healerShopOpen = false;
+    this.blacksmithDialogOpen = false;
+    this.blacksmithShopOpen = false;
   }
   closeCainDialog(): void {
     this.cainDialogOpen = false;
@@ -8611,6 +8615,27 @@ private settleWaypointApproach(): void {
     // Talking only works at arm's length: step away and the choices close.
     if (this.healerDialogOpen && distance > HEALER_INTERACT_REACH + 24) this.closeHealerDialog();
   }
+  private settleBlacksmithApproach(): void {
+    if (this.blacksmithSharesHealerSprite) return;
+    const smith = this.currentBlacksmithPoint();
+    if (!smith) {
+      this.blacksmithApproachPending = false;
+      this.blacksmithDialogOpen = false;
+      this.blacksmithShopOpen = false;
+      return;
+    }
+    const distance = Math.hypot(smith.x - this.playerX, smith.y - this.playerY);
+    if (this.blacksmithApproachPending) {
+      if (distance <= HEALER_INTERACT_REACH) {
+        this.blacksmithApproachPending = false;
+        this.clearClickGroundMove();
+        this.openBlacksmithDialog();
+        return;
+      }
+      if (!this.clickGroundTarget) this.blacksmithApproachPending = false;
+    }
+    if (this.blacksmithDialogOpen && distance > HEALER_INTERACT_REACH + 24) this.closeBlacksmithDialog();
+  }
   private settleCainApproach(): void {
     const cain = this.currentCainPoint();
     if (!cain) {
@@ -8767,8 +8792,10 @@ private settleWaypointApproach(): void {
     if (!this.townStashPoint()) return;
     this.stashChestOpen = true;
     this.healerShopOpen = false;
+    this.blacksmithShopOpen = false;
     this.healerMessage = "";
     this.healerDialogOpen = false;
+    this.blacksmithDialogOpen = false;
     this.cainDialogOpen = false;
     this.escapeMenuOpen = false;
     this.inventoryOpen = true;
@@ -8961,6 +8988,7 @@ private settleWaypointApproach(): void {
     if (!this.currentHealerConfig) return;
     this.ensureHealerStock();
     this.healerShopOpen = true;
+    this.blacksmithShopOpen = false;
     this.closeHealerDialog();
     if (!this.inventoryOpen) this.toggleInventory();
   }
@@ -35259,6 +35287,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
     }
     this.settleWaypointApproach();
     this.settleHealerApproach();
+    this.settleBlacksmithApproach();
     this.settleCainApproach();
     this.settleStashApproach();
     this.settleWalkInDoor();
