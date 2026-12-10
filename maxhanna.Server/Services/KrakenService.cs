@@ -45,7 +45,7 @@ public class KrakenService
   private static readonly SemaphoreSlim _tradeFeeUpdateLock = new(1, 1);
   private readonly Dictionary<string, (decimal Atr, DateTime Timestamp)> _atrCache = new();
 
-  public readonly bool viewDebugLogs = false;
+  public readonly bool viewDebugLogs = true;
   public readonly bool viewErrorDebugLogs = true;
   public KrakenService(IConfiguration config, Log log, FirebaseNotificationService firebaseNotificationService, IDataProtectionProvider dataProtectionProvider)
   {
@@ -1227,7 +1227,7 @@ public class KrakenService
       }
 
       int numberOfTradesToday = await NumberOfTradesToday(userId, from, strategy);
-      //_ = _log.Db($"({tmpCoin}:{userId}:{strategy}) User has traded {tmpCoin} {numberOfTradesToday} times today.", userId, "TRADE", viewDebugLogs);
+      _ = _log.Db($"({tmpCoin}:{userId}:{strategy}) User has traded {tmpCoin} {numberOfTradesToday} times today.", userId, "TRADE", viewDebugLogs);
 
       if (strategy != "HFT" && buyOrSell.ToLower() == "buy")
       {
