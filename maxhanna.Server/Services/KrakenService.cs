@@ -5011,6 +5011,11 @@ ON DUPLICATE KEY UPDATE
 
     // Get the latest volume (most recent timestamp)
     var latestVolume = volumes.Last().VolumeUSDC;
+    if (averageVolume == 0)
+    {
+      _ = _log.Db("Average volume is zero, cannot calculate spike.", null, "TRADE", viewDebugLogs);
+      return false;
+    }
 
     // Calculate the percentage increase over the average
     var volumeIncreasePercent = (latestVolume - averageVolume) / averageVolume;
