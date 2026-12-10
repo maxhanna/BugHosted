@@ -22863,6 +22863,11 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
       this.healerShopOpen = false;
       this.healerMessage = "";
     }
+    if (this.inventoryOpen && this.blacksmithShopOpen) {
+      this.blacksmithShopOpen = false;
+      this.blacksmithMessage = "";
+      this.repairModeArmed = false;
+    }
     if (this.inventoryOpen && this.stashChestOpen) this.stashChestOpen = false;
     // Closing the pack puts the painted cube away too: opening the pack again
     // shows the hero's sheet, as the cube's own Close button does.
