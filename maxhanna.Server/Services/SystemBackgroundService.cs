@@ -938,6 +938,8 @@ namespace maxhanna.Server.Services
                 {
                     await deleteCmd.ExecuteNonQueryAsync();
                 }
+                await _log.Db($"Deleted old events (10 years +)...", null, "CCS", outputToConsole: true);
+
                 var storedCount = 0;
                 // Cache aggressively: skip detail fetches for events already updated in the last 24 h.
                 // This keeps the daily sync cheap and lets a partially failed run retry only the missing events.
@@ -963,6 +965,7 @@ namespace maxhanna.Server.Services
                             freshEventIds.Add(freshReader.GetString(0));
                         }
                     }
+                    await _log.Db($"Found {freshEventIds.Count} events already fresh (updated in last 24h), skipping detail fetch for those.", null, "CCS", outputToConsole: true);
                 }
                 foreach (var listItem in eventsResponse.Data)
                 {
@@ -1035,7 +1038,9 @@ namespace maxhanna.Server.Services
                             storedCount++;
                         }
                         // polite pacing between detail requests
-                        await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, _config.GetValue<double?>("CoinMarketCal:PacingDelaySeconds") ?? 5)));
+                        double tsDelaySeconds = Math.Max(1, _config.GetValue<double?>("CoinMarketCal:PacingDelaySeconds") ?? 5);
+                        await _log.Db($"Stored event {eventId} ({eventItem.TitleText}). Fetching next event in {tsDelaySeconds} seconds...", null, "CCS", outputToConsole: true);
+                        await Task.Delay(TimeSpan.FromSeconds(tsDelaySeconds));
                     }
                     catch (Exception ex)
                     {
