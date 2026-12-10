@@ -857,7 +857,10 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
     // on (layout 6486.667, 3791.333 - world X 680, Y 555, chunk 0,1).
     "Dark Wood": {
       name: "Treehead Woodfist",
-      species: "goatman",
+      // He is one of the wood's gargantuan beasts, and a darker one than the
+      // pack: his hide is the same beast's art, tinted down a little.
+      species: "gargantuanBeast",
+      tint: "brightness(0.86) saturate(1.05)",
       pin: { x: 6486.667, y: 3791.333 },
       time: 24,
       announcement: "TREEHEAD WOODFIST GUARDS THE TREE OF INIFUSS",
