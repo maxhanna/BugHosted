@@ -8385,6 +8385,211 @@ private settleWaypointApproach(): void {
     this.cainDialogOpen = false;
     this.textToSpeech.stopSpeaking();
   }
+  private openBlacksmithDialog(): void {
+    if (!this.currentBlacksmithPoint()) return;
+    if (this.blacksmithSharesHealerSprite) {
+      this.openHealerDialog();
+      return;
+    }
+    this.blacksmithDialogOpen = true;
+    this.healerDialogOpen = false;
+    this.cainDialogOpen = false;
+    this.healerShopOpen = false;
+    this.blacksmithShopOpen = false;
+  }
+  closeBlacksmithDialog(): void {
+    this.blacksmithDialogOpen = false;
+    this.textToSpeech.stopSpeaking();
+  }
+  hearBlacksmithGossip(): void {
+    const config = this.currentBlacksmithConfig;
+    if (!config) return;
+    const line = config.gossip[Math.floor(Math.random() * config.gossip.length)] ?? "";
+    this.blacksmithSpeech = `${config.name}: “${line}”`;
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
+    if (this.blacksmithSpeechTimer !== null) window.clearTimeout(this.blacksmithSpeechTimer);
+    this.blacksmithSpeechTimer = window.setTimeout(() => {
+      this.blacksmithSpeech = null;
+      this.blacksmithSpeechTimer = null;
+    }, 7000);
+  }
+  /** The forge's own shelf: steel and mail, restored at the anvil beside it. */
+  private ensureBlacksmithStock(): void {
+    const config = this.currentBlacksmithConfig;
+    if (!config) return;
+    if (this.blacksmithStockAct === this.currentAct && this.blacksmithStock.length > 0) return;
+    const level = this.currentArea?.level ?? this.playerLevel;
+    const offers: HealerOffer[] = [];
+    for (let index = 0; index < FORGE_STOCK_SIZE; index += 1) {
+      let item = this.randomItem(level);
+      for (let attempt = 0; attempt < 30 && item.slot !== "weapon" && item.slot !== "armor"; attempt += 1) {
+        item = this.randomItem(level);
+      }
+      offers.push({
+        id: `forge-${config.slug}-item-${index}`,
+        kind: "item",
+        item,
+        name: item.name,
+        price: Math.max(60, this.getItemSellValue(item) * 3),
+      });
+    }
+    this.blacksmithStock = offers;
+    this.blacksmithStockAct = this.currentAct;
+    this.selectedBlacksmithOffer = null;
+    this.blacksmithMessage = "";
+    this.repairModeArmed = false;
+  }
+  openBlacksmithShop(): void {
+    if (!this.currentBlacksmithConfig) return;
+    this.ensureBlacksmithStock();
+    this.blacksmithShopOpen = true;
+    this.healerShopOpen = false;
+    this.closeBlacksmithDialog();
+    this.closeHealerDialog();
+    this.closeCainDialog();
+    if (!this.inventoryOpen) this.toggleInventory();
+  }
+  closeBlacksmithShop(): void {
+    this.blacksmithShopOpen = false;
+    this.blacksmithMessage = "";
+    this.selectedBlacksmithOffer = null;
+    this.repairModeArmed = false;
+    if (this.inventoryOpen) this.toggleInventory();
+  }
+  buyBlacksmithStock(offer: HealerOffer, event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.buyBlacksmithOffer(offer);
+  }
+  buyBlacksmithOffer(offer: HealerOffer): void {
+    if (!this.blacksmithStock.includes(offer) || !offer.item) return;
+    if (this.playerGold < offer.price) {
+      this.blacksmithMessage = `You need ${offer.price - this.playerGold} more gold for ${offer.name}.`;
+      return;
+    }
+    if (!this.addInventoryItem({ ...offer.item, id: createRunId(), stats: offer.item.stats ? { ...offer.item.stats } : undefined })) {
+      this.blacksmithMessage = "Your pack is full.";
+      return;
+    }
+    this.playerGold = Math.max(0, this.playerGold - offer.price);
+    this.sanctuaryGold = this.playerGold;
+    this.blacksmithStock = this.blacksmithStock.filter((entry) => entry !== offer);
+    if (this.selectedBlacksmithOffer === offer) this.selectedBlacksmithOffer = null;
+    this.blacksmithMessage = `${offer.name} bought for ${offer.price} gold.`;
+    this.playGoldSound();
+    this.persistRunProgress(true);
+  }
+  blacksmithOfferImage(offer: HealerOffer): string {
+    return offer.item ? this.inventoryItemImage(offer.item) : "";
+  }
+  get blacksmithStockCells(): StockCell<HealerOffer>[] {
+    if (!this.blacksmithCells || this.blacksmithCellsStock !== this.blacksmithStock) {
+      this.blacksmithCellsStock = this.blacksmithStock;
+      this.blacksmithCells = this.packStockCells(
+        this.blacksmithStock,
+        (offer) => offer.item ? this.itemSize(offer.item) : { width: 1, height: 1 },
+        SHOP_STOCK_COLUMNS,
+      );
+    }
+    return this.blacksmithCells;
+  }
+  selectBlacksmithOffer(offer: HealerOffer): void {
+    this.selectedBlacksmithOffer = this.selectedBlacksmithOffer === offer ? null : offer;
+  }
+  onBlacksmithOfferHover(offer: HealerOffer, event: MouseEvent): void {
+    if (offer.item) this.onShopItemHover(offer.item, event);
+  }
+  /** The gold a smith asks to put one item back to full. */
+  repairCost(item: D2InventoryItem | null | undefined): number {
+    const durability = item?.durability;
+    if (!durability || durability.max <= 0 || durability.current >= durability.max) return 0;
+    const missing = durability.max - Math.max(0, durability.current);
+    const worth = Math.max(1, this.getItemSellValue(item));
+    return Math.max(1, Math.round(worth * 0.5 * missing / durability.max));
+  }
+  get repairAllCost(): number {
+    return [...PAPERDOLL_SLOTS.map((slot) => this.equipment[slot]), ...this.inventory]
+      .reduce((sum, item) => sum + this.repairCost(item), 0);
+  }
+  get repairAllCount(): number {
+    return [...PAPERDOLL_SLOTS.map((slot) => this.equipment[slot]), ...this.inventory]
+      .filter((item) => this.repairCost(item) > 0).length;
+  }
+  /** Arm the anvil: the next worn or carried item the hero clicks is mended. */
+  armRepairMode(): void {
+    if (!this.blacksmithShopOpen) return;
+    this.repairModeArmed = !this.repairModeArmed;
+    this.blacksmithMessage = this.repairModeArmed
+      ? "Click an item in your pack or on your body to repair it."
+      : "Repair cancelled.";
+  }
+  repairOneItem(item: D2InventoryItem | null | undefined): boolean {
+    if (!this.blacksmithShopOpen || !this.repairModeArmed || !item) return false;
+    const cost = this.repairCost(item);
+    if (cost <= 0) {
+      this.blacksmithMessage = item.durability
+        ? `${item.name} is already at full durability.`
+        : `${item.name} cannot be repaired.`;
+      return true;
+    }
+    if (this.playerGold < cost) {
+      this.blacksmithMessage = `You need ${cost - this.playerGold} more gold to repair ${item.name}.`;
+      return true;
+    }
+    this.playerGold -= cost;
+    this.sanctuaryGold = this.playerGold;
+    item.durability = { current: item.durability!.max, max: item.durability!.max };
+    item.chargesUsed = {};
+    this.repairModeArmed = false;
+    this.blacksmithMessage = `${item.name} repaired for ${cost} gold.`;
+    this.playGoldSound();
+    this.persistRunProgress(true);
+    return true;
+  }
+  repairAllEquipment(): void {
+    if (!this.blacksmithShopOpen) return;
+    const items = [...PAPERDOLL_SLOTS.map((slot) => this.equipment[slot]), ...this.inventory]
+      .filter((item): item is D2InventoryItem => !!item && this.repairCost(item) > 0);
+    if (!items.length) {
+      this.blacksmithMessage = "Nothing you carry needs repair.";
+      return;
+    }
+    const cost = items.reduce((sum, item) => sum + this.repairCost(item), 0);
+    if (this.playerGold < cost) {
+      this.blacksmithMessage = `You need ${cost - this.playerGold} more gold to repair everything.`;
+      return;
+    }
+    this.playerGold -= cost;
+    this.sanctuaryGold = this.playerGold;
+    for (const item of items) {
+      item.durability = { current: item.durability!.max, max: item.durability!.max };
+      item.chargesUsed = {};
+    }
+    this.repairModeArmed = false;
+    this.blacksmithMessage = items.length === 1
+      ? `Repaired 1 item for ${cost} gold.`
+      : `Repaired ${items.length} items for ${cost} gold.`;
+    this.playGoldSound();
+    this.persistRunProgress(true);
+  }
+  /** A blow wears one point off the steel that delivered or turned it. */
+  private wearEquippedGear(kind: "weapon" | "armor"): void {
+    if (!this.runActive) return;
+    const candidates = kind === "weapon"
+      ? [this.equipment.weapon]
+      : PAPERDOLL_SLOTS.filter((slot) => slot !== "weapon" && slot !== "ringLeft" && slot !== "ringRight" && slot !== "amulet")
+        .map((slot) => this.equipment[slot]);
+    const worn = candidates.filter((item): item is D2InventoryItem => !!item?.durability);
+    if (!worn.length) return;
+    // Pick one piece from the body so a full suit wears evenly instead of the
+    // first slot taking every blow.
+    const item = worn[Math.floor(Math.random() * worn.length)];
+    item.durability!.current = Math.max(0, item.durability!.current - 1);
+  }
   private settleHealerApproach(): void {
     const healer = this.currentHealerPoint();
     if (!healer) {
