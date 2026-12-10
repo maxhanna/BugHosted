@@ -446,6 +446,11 @@ export class NotificationsComponent extends ChildComponent implements OnInit, On
       this.createComponent('Moderator', { initialTab: 'myappeals' });
       return;
     }
+    if (notification.text?.toLowerCase().includes('new device logged into your account')) {
+      // The alert is about a session, so open the list of sessions it names.
+      this.createComponent('UpdateUserSettings', { expandActiveSessions: true });
+      return;
+    }
     else if (notification?.text?.toLowerCase().includes('you were slain by') || notification?.text?.toLowerCase().includes('you died') || notification?.text?.toLowerCase().includes('you killed')) {
       this.parentRef?.createComponent('Bones');
     }

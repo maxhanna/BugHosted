@@ -1931,7 +1931,12 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
                     // User-Agent is captured so the Active Sessions panel can show what
                     // device/browser each session belongs to.
                     string userAgent = Request.Headers["User-Agent"].ToString();
-                    string sessionToken = await Log.CreateSession(connectionString, userId, userAgent) ?? "";
+                    // The device's address, so the Active Sessions list can show
+                    // which network each session signed in from.
+                    string clientIp = Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim() ?? "";
+                    if (string.IsNullOrWhiteSpace(clientIp))
+                      clientIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "";
+                    string sessionToken = await Log.CreateSession(connectionString, userId, userAgent, clientIp) ?? "";
                     if (string.IsNullOrEmpty(sessionToken))
                     {
                       _ = _log.Db("Login succeeded but session creation failed for userId:" + userId, userId, "USER", true);

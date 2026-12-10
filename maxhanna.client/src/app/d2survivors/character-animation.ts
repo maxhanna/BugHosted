@@ -1138,6 +1138,17 @@ export function heldMeshLength(visualId: string, size: { x: number; y: number; z
  */
 const LONG_HAFTED_WEAPON = /polearm|spear|\bpike\b|bardiche|\bvoulge\b|\bscythe\b|\bpoleaxe\b|\bhalberd\b|partizan|lochaber axe|bec-de-corbin|\bbill\b|thresher|ogre axe|cryptic axe/;
 
+/**
+ * A Warlock's grimoire: a book carried in the off hand, not a shield face.
+ * The grimoire bases are grammars, codices and tomes, so the word for the book
+ * is what names them all.
+ */
+const GRIMOIRE_NAME = /grimoire|codex|compendium|\btome\b|\bbook\b|burnt text|forgotten volume|\bars [a-z]/i;
+
+export function isGrimoireName(name: string): boolean {
+  return GRIMOIRE_NAME.test(name);
+}
+
 /** Share of the hero's height one held cel should cover. Cels include padding. */
 export function heldItemShare(item: HeldItem): number {
   // Item names arrive capitalised ("Short Staff"), so every family test here
@@ -1148,6 +1159,11 @@ export function heldItemShare(item: HeldItem): number {
   // every shield chest-to-hip while one-handed blades ran from knee to past
   // the head, which read as the gear being scaled at random.
   if (item.kind === "shield") {
+    // A grimoire is a book in the off hand: at a shield's share its inventory
+    // cel stood as tall as the hero's chest, flat as a card. Its cover art is
+    // padded well past the book on every side, so at this share the boards read
+    // as a tome a hero can carry rather than the pack-sized card it was.
+    if (isGrimoireName(name)) return 0.05;
     if (/buckler|small|round/.test(name)) return 0.26;
     if (/tower|large|pavise/.test(name)) return 0.46;
     // Kite, gothic, heraldic and the paladin shields cover shoulder to hip.
@@ -1212,7 +1228,9 @@ function collectHeldItems(rig: CharacterRig): HeldItem[] {
   // the traversal would let three.js visit the moved subtree a second time.
   const mounted: THREE.Object3D[] = [];
   root.traverse((child) => {
-    if (child.userData?.["d2sHeldItem"]) mounted.push(child);
+    // A Warlock's weapon hangs in the air, so it is not a grip and must not
+    // turn his hand into a weapon hand.
+    if (child.userData?.["d2sHeldItem"] && !child.userData["d2sFloatingWeapon"]) mounted.push(child);
   });
   for (const child of mounted) {
     const held = child.userData["d2sHeldItem"] as { kind?: string; celHeight?: number; name?: string; celAxis?: number };
@@ -1662,6 +1680,12 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
   const idlePose = idleForClass(rig.classId);
   const weaponless = state.weaponless === true;
   const offhandHeld = state.offhandHeld === true;
+  // A Warlock carries no weapon in his fist: he lifts an open hand and lets the
+  // weapon hang in front of it, so that arm reads as a raising gesture. The
+  // component marks the posed root when a weapon floats there.
+  const raisedCastingHand: -1 | 1 | undefined = weaponless && rig.poseRoot.userData["d2sFloatingWeaponSide"]
+    ? -1
+    : undefined;
   // Gear mounted on a bone by the component, solved into the posed hand below.
   const heldItems = collectHeldItems(rig);
   const heldWeapon = heldItems.find((item) => item.kind !== "shield");
@@ -1821,6 +1845,11 @@ export function poseCharacterRig(rig: CharacterRig, state: CharacterPoseState): 
       dir = dir.clone().lerp(strikeDir, strike).normalize();
       elbow = lerp(elbow, armPose.elbow, strike);
       roll = lerp(0, armPose.roll ?? 0, strike);
+    } else if (raisedCastingHand === armBone.side) {
+      // The upper arm stays low and the elbow folds, which brings the open palm
+      // up in front of the chest where the floating weapon waits.
+      dir = armTarget(armBone.side, 20, -50).applyQuaternion(swing).normalize();
+      elbow = 86 + idleArmWave * 4;
     }
     armDirs.set(armBone.side, dir);
     setWorldDirection(armBone, dir, roll * DEG);

@@ -106,14 +106,117 @@ NEW_SPECIES: dict[str, tuple[str, str, int, int, int]] = {
     # DCCs.  Eighteen columns keep his full eighteen-cel walk, and the
     # sixteen-cel attack repeats its last pose into the spare columns.
     "radament": ("RD", "radament.png", 18, 128, 128),
-    # The Den of Evil's zombie (ZM): eight-direction walk, bite and neutral
-    # DCCs. Twelve walk cels and sixteen bite cels per facing, so sixteen
-    # columns hold the bite whole and repeat the shorter walk.
+    # The Den of Evil's zombie (ZM): eight-direction neutral, walk, bite and
+    # death COFs. Twelve walk cels and sixteen bite cels per facing, so sixteen
+    # columns hold the bite whole and repeat the shorter walk. Its sheet is
+    # built with four bands of eight facing rows: the neutral (idle) clip,
+    # the walk, the bite and the death.
     "zombie": ("ZM", "zombie.png", 16, 112, 112),
     # The Warlock's Tainted: the bighead demon family (BH), which monstats names
     # "Tainted". It used to be drawn with the Blood Lord's sheet (L3), a
     # different, larger demon.
     "tainted": ("BH", "tainted.png", 16, 96, 96),
+}
+
+# Act I families that used to be drawn with a stand-in from another act (a
+# Quill Rat with the Spike Fiend, a Corrupt Rogue with the Sand Raider). Each
+# family gets its own two-band atlas: eight directional walk rows above eight
+# directional attack rows, flattened from its own COFs so every layer - weapon,
+# shield, cloak - comes with it.
+#
+# species -> (code, output file, columns, cell width, cell height,
+#             (walk COF, attack COF or None))
+ACT1_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] = {
+    "quillRat": ("SI", "quill-rat.png", 16, 96, 80, ("siwlhth.cof", "sia1hth.cof")),
+    "gargantuanBeast": ("YE", "gargantuan-beast.png", 12, 161, 100, ("yewlhth.cof", "yea1hth.cof")),
+    "corruptRogue": ("CR", "corrupt-rogue.png", 16, 114, 180, ("crwl1hs.cof", "cra11hs.cof")),
+    "fallenShaman": ("FS", "fallen-shaman.png", 16, 112, 96, ("fswlhth.cof", "fsa1hth.cof")),
+    "skeletonArcher": ("SK", "skeleton-archer.png", 16, 123, 105, ("skwlbow.cof", "ska1bow.cof")),
+    "wraith": ("WR", "wraith.png", 16, 128, 128, ("wrwlhth.cof", "wra1hth.cof")),
+    "vampire": ("VA", "vampire.png", 16, 128, 128, ("vawlhth.cof", "vaa1hth.cof")),
+    "devilkin": ("FA", "devilkin.png", 13, 91, 75, ("fawlhth.cof", "faa1hth.cof")),
+    "darkStalker": ("CR", "dark-stalker.png", 16, 114, 180, ("crwlbow.cof", "cra1bow.cof")),
+    "boneWarrior": ("SK", "bone-warrior.png", 16, 123, 105, ("skwl1hs.cof", "ska11hs.cof")),
+    "arachnid": ("AS", "arachnid.png", 16, 160, 128, ("aswlhth.cof", None)),
+    "hellBovine": ("CO", "hell-bovine.png", 16, 180, 180, ("cowlhth.cof", None)),
+}
+
+# Act II families, in the same two-band shape as Act I: eight walk rows over
+# eight attack rows. Families the extraction draws with the same code share one
+# sheet (the Panther Women are all PW, a mummy and a preserved dead are both MM,
+# a specter and an apparition both WR, a ghoul lord uses the vampire VA).
+ACT2_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] = {
+    "mummy": ("MM", "mummy.png", 16, 128, 128, ("mmwlhth.cof", "mma1hth.cof")),
+    # GY is the Unraveler family in the extraction, so this sheet is the greater
+    # mummy art both species stand in for; UM is the Act IV knight and is not a
+    # mummy at all.
+    "greaterMummy": ("GY", "greater-mummy.png", 16, 128, 140, ("gywlhth.cof", "gya1hth.cof")),
+    "pantherWoman": ("PW", "panther-woman.png", 16, 128, 160, ("pwwl1ht.cof", "pwa11ht.cof")),
+    "vultureDemon": ("VD", "vulture-demon.png", 16, 128, 128, ("vdwlhth.cof", "vda1hth.cof")),
+    "duneBeast": ("BB", "dune-beast.png", 16, 128, 120, ("bbwlhth.cof", "bba1hth.cof")),
+    "batDemon": ("BT", "bat-demon.png", 16, 128, 120, ("btwlhth.cof", "bta1hth.cof")),
+    "locustSwarm": ("SW", "locust-swarm.png", 16, 160, 96, ("swwlhth.cof", "swa1hth.cof")),
+    "rockWorm": ("SM", "rock-worm.png", 16, 120, 120, ("smwlhth.cof", "sma1hth.cof")),
+    "plagueBearer": ("ZM", "plague-bearer.png", 16, 112, 112, ("zmwlhth.cof", "zma1hth.cof")),
+    "clawViper": ("SD", "claw-viper.png", 16, 128, 128, ("sdwlhth.cof", "sda1hth.cof")),
+    "invader": ("SR", "invader.png", 16, 114, 180, ("srwlhth.cof", "sra1hth.cof")),
+    "horrorMage": ("SK", "horror-mage.png", 16, 128, 128, ("skwlhth.cof", "ska1hth.cof")),
+    "hellClan": ("GM", "hell-clan.png", 16, 170, 180, ("gmwl2hs.cof", "gma12hs.cof")),
+    "crusher": ("YE", "crusher.png", 12, 161, 100, ("yewlhth.cof", "yea1hth.cof")),
+    "gorebelly": ("PN", "gorebelly.png", 16, 85, 117, ("pnwlhth.cof", "pna1hth.cof")),
+    "steelScarab": ("SC", "steel-scarab.png", 16, 128, 128, ("scwlhth.cof", "sca1hth.cof")),
+}
+
+# Act III families, in the same two-band shape. Families the extraction draws
+# with one code share a sheet: Thrasher is another TH thorned hulk, Gloam another
+# WW willowisp, Winged Nightmare the VD vulture, Night Lord the VA vampire, and
+# Heirophant another ZP Zakarum priest.
+ACT3_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] = {
+    "thornHulk": ("TH", "thorn-hulk.png", 16, 170, 180, ("thwlhth.cof", "tha1hth.cof")),
+    "fetishBlowpipe": ("FC", "fetish-blowpipe.png", 16, 112, 96, ("fcwlhth.cof", "fca1hth.cof")),
+    "cloudStalker": ("BK", "cloud-stalker.png", 16, 128, 112, ("bkwlhth.cof", "bka1hth.cof")),
+    "willowisp": ("WW", "willowisp.png", 16, 128, 128, ("wwwlhth.cof", "wwa1hth.cof")),
+    "bogCreature": ("FD", "bog-creature.png", 16, 128, 112, ("fdwlhth.cof", "fda1hth.cof")),
+    "drownedCarcass": ("ZM", "drowned-carcass.png", 16, 112, 112, ("zmwlhth.cof", "zma1hth.cof")),
+    "giantMosquito": ("MO", "giant-mosquito.png", 16, 128, 96, ("mowlhth.cof", "moa1hth.cof")),
+    "soulKiller": ("FE", "soul-killer.png", 16, 91, 101, ("fewlhth.cof", "fea1hth.cof")),
+    "zakarumZealot": ("ZZ", "zakarum-zealot.png", 16, 112, 160, ("zzwlhth.cof", "zza1hth.cof")),
+    "zakarumPriest": ("ZP", "zakarum-priest.png", 16, 112, 160, ("zpwlhth.cof", "zpa1hth.cof")),
+    "treeLurker": ("SL", "tree-lurker.png", 16, 120, 120, ("slwlhth.cof", "sla1hth.cof")),
+    "swarmer": ("SW", "swarmer.png", 16, 128, 96, ("swwlhth.cof", "swa1hth.cof")),
+    "mauler": ("PN", "mauler.png", 16, 85, 117, ("pnwlhth.cof", "pna1hth.cof")),
+    "cadaver": ("MM", "cadaver.png", 16, 128, 128, ("mmwlhth.cof", "mma1hth.cof")),
+}
+
+# Act IV families, in the same two-band shape. One code's sheet serves the
+# variants drawn with it: all three knights are UM, a pit lord and a venom lord
+# are both DM megademons, a stygian hag and a grotesque are both VM, and a storm
+# caster is another FR strangler.
+ACT4_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] = {
+    "doomKnight": ("UM", "doom-knight.png", 16, 128, 160, ("umwlhth.cof", "uma1hth.cof")),
+    "megademon": ("DM", "megademon.png", 16, 224, 152, ("dmwlhth.cof", "dma1hth.cof")),
+    "cliffLurker": ("SP", "cliff-lurker.png", 16, 160, 128, ("spwlhth.cof", "spa1hth.cof")),
+    "corpseSpitter": ("CS", "corpse-spitter.png", 16, 128, 128, ("cswlhth.cof", "csa1hth.cof")),
+    "fleshSpawner": ("VM", "flesh-spawner.png", 16, 152, 112, ("vmwlhth.cof", "vma1hth.cof")),
+    "strangler": ("FR", "strangler.png", 16, 128, 140, ("frwlhth.cof", "fra1hth.cof")),
+    "damned": ("BH", "damned.png", 16, 96, 96, ("bhwlhth.cof", "bha1hth.cof")),
+}
+
+# Act V families, in the same two-band shape. One code's sheet serves the
+# variants drawn with it: the minion family (Slayer, Hell Spawn, Ice Boar) is XX,
+# the succubi are 0B, the witches 0C, the snow yetis IO and the frozen horrors
+# F0.
+ACT5_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] = {
+    "minion": ("xx", "minion.png", 16, 160, 180, ("xxwlhth.cof", "xxa1hth.cof")),
+    "imp": ("ip", "imp.png", 16, 96, 96, ("ipwlhth.cof", "ipa1hth.cof")),
+    "succubus": ("0b", "succubus.png", 16, 128, 160, ("0bwlhth.cof", "0ba1hth.cof")),
+    "vileWitch": ("0c", "vile-witch.png", 16, 112, 160, ("0cwlhth.cof", "0ca1hth.cof")),
+    "snowYeti": ("io", "snow-yeti.png", 16, 160, 180, ("iowlhth.cof", "ioa1hth.cof")),
+    "frozenHorror": ("f0", "frozen-horror.png", 16, 128, 160, ("f0wlhth.cof", "f0a1hth.cof")),
+    "putridDefiler": ("45", "putrid-defiler.png", 16, 128, 128, ("45wlhth.cof", "45a1hth.cof")),
+    "reanimated": ("re", "reanimated.png", 16, 112, 112, ("rewlhth.cof", "rea1hth.cof")),
+    "bloodBringer": ("ox", "blood-bringer.png", 16, 144, 144, ("oxwlhth.cof", "oxa1hth.cof")),
+    "minionOfDestruction": ("43", "minion-of-destruction.png", 16, 160, 160, ("43wlhth.cof", "43a1hth.cof")),
 }
 
 # `composit.txt` row order: component 0 is HD, 1 TR, 2 LG, 3 RA, 4 LA,
@@ -669,39 +772,97 @@ def build_spike_fiend(source: Path) -> str:
             f"scale {scale:.2f}")
 
 
+# Species whose layered sheet carries a neutral (idle) band above the walk and
+# the attack bands, rows 0-7 idle, 8-15 walk and 16-23 attack.
+IDLE_BLOCK_SPECIES = {"zombie"}
+# Species that also carry the game's death clip as a fourth band, rows 24-31.
+DEATH_BLOCK_SPECIES = {"zombie"}
+COMPOSITE_BORDER = 2
+
+
 def build_composite_species(source: Path, species: str) -> str:
-    """Build a sixteen-row atlas from a monster's layered COF animation."""
+    """Build a layered atlas from a monster's COF animations.
+
+    The idle, walk and attack bands share one scale and one DCC-space origin per
+    facing. Each frame is placed by that origin instead of being centred in its
+    cel on its own: a clip whose limbs or weapon change the frame box then stays
+    put, so the neutral band can sit beside the walk and the attack without the
+    creature hopping or sliding as it changes state.
+    """
     code, out_name, columns, cell_width, cell_height = NEW_SPECIES[species]
     monster_dir = source / "global" / "monsters" / code
     walk = load_cof_animation(monster_dir, code, "wl")
     if walk is None:
         return f"skip {species}: no layered walk for {code}"
+    idle = load_cof_animation(monster_dir, code, "nu") if species in IDLE_BLOCK_SPECIES else None
     attack = load_cof_animation(monster_dir, code, "a1")
-    sheet = Image.new("RGBA", (columns * cell_width, 16 * cell_height), (0, 0, 0, 0))
+    death = load_cof_animation(monster_dir, code, "dt") if species in DEATH_BLOCK_SPECIES else None
 
-    def paste(image: Image.Image, column: int, row: int) -> None:
-        scaled = fit_into(image, cell_width, cell_height)
-        left = column * cell_width + (cell_width - scaled.width) // 2
-        top = row * cell_height + (cell_height - scaled.height) // 2
-        sheet.alpha_composite(scaled, (left, top))
-
-    directions = min(8, walk["directions"])
-    walk_frames = min(walk["frames"], columns)
-    for direction in range(directions):
-        for frame in range(columns):
-            paste(composite_frame(walk, direction, frame % walk_frames), frame, direction)
-    attack_frames = 0
+    clips: list[tuple[str, dict, int]] = []
+    if idle is not None:
+        clips.append(("idle", idle, 0))
+    clips.append(("walk", walk, 8 if idle is not None else 0))
     if attack is not None:
-        attack_frames = min(attack["frames"], columns)
-        for direction in range(min(directions, attack["directions"])):
-            for frame in range(columns):
-                paste(composite_frame(attack, direction, frame % attack_frames), frame, 8 + direction)
+        clips.append(("attack", attack, 16 if idle is not None else 8))
+    if death is not None:
+        clips.append(("death", death, 24 if idle is not None else 16))
+    sheet = Image.new("RGBA", (columns * cell_width, 8 * len(clips) * cell_height), (0, 0, 0, 0))
+
+    directions = min(8, *(animation["directions"] for _, animation, _ in clips))
+    if directions <= 0:
+        return f"skip {species}: {code} has no facings"
+    direction_boxes = []
+    for direction in range(directions):
+        boxes = []
+        for _, animation, _ in clips:
+            for frame in range(min(animation["frames"], columns)):
+                _, box = composite_frame(animation, direction, frame, with_box=True)
+                boxes.append((box[0], box[1], box[0] + box[2], box[1] + box[3]))
+        direction_boxes.append((
+            min(box[0] for box in boxes), min(box[1] for box in boxes),
+            max(box[2] for box in boxes), max(box[3] for box in boxes),
+        ))
+    widest = max(box[2] - box[0] for box in direction_boxes)
+    tallest = max(box[3] - box[1] for box in direction_boxes)
+    scale = min(
+        (cell_width - COMPOSITE_BORDER * 2) / widest,
+        (cell_height - COMPOSITE_BORDER * 2) / tallest,
+    )
+    if scale <= 0:
+        return f"skip {species}: {code} frames do not fit {cell_width}x{cell_height}"
+
+    for clip_name, animation, row_start in clips:
+        frame_count = max(1, min(animation["frames"], columns))
+        for direction in range(min(directions, animation["directions"])):
+            xmin, ymin, xmax, ymax = direction_boxes[direction]
+            offset_x = (cell_width - (xmax - xmin) * scale) / 2 - xmin * scale
+            offset_y = (cell_height - COMPOSITE_BORDER) - ymax * scale
+            for column in range(columns):
+                # Columns past the clip's real length repeat from its first cel,
+                # so no atlas cell is ever transparent.
+                image, box = composite_frame(animation, direction, column % frame_count, with_box=True)
+                width = max(1, round(image.width * scale))
+                height = max(1, round(image.height * scale))
+                image = image.resize(
+                    (width, height),
+                    Image.LANCZOS if scale < 1 else Image.NEAREST,
+                )
+                left = column * cell_width + round(box[0] * scale + offset_x)
+                top = (row_start + direction) * cell_height + round(box[1] * scale + offset_y)
+                if (left < column * cell_width or top < (row_start + direction) * cell_height
+                        or left + width > (column + 1) * cell_width
+                        or top + height > (row_start + direction + 1) * cell_height):
+                    raise ValueError(f"{species} {clip_name} frame {column} does not fit its cell")
+                sheet.alpha_composite(image, (left, top))
 
     destination = ASSET_ROOT / out_name
     sheet.save(destination)
+    counts = {name: max(1, min(animation["frames"], columns)) for name, animation, _ in clips}
     return (f"{species:16s} {code:3s} {out_name:24s} {sheet.width}x{sheet.height} "
-            f"cell {cell_width}x{cell_height} walk {walk_frames}f attack {attack_frames}f "
-            f"cof {len(walk['cof']['layers'])}/{len(attack['cof']['layers']) if attack else 0} layers")
+            f"cell {cell_width}x{cell_height} idle {counts.get('idle', 0)}f "
+            f"walk {counts['walk']}f attack {counts.get('attack', 0)}f "
+            f"death {counts.get('death', 0)}f "
+            f"cof {'/'.join(str(len(animation['cof']['layers'])) for _, animation, _ in clips)} layers")
 
 
 def build_composite_rebuild(source: Path, species: str) -> str:
@@ -721,8 +882,14 @@ def build_composite_rebuild(source: Path, species: str) -> str:
     if not destination.is_file():
         return f"skip {species}: missing existing {out_name}"
     existing = Image.open(destination).convert("RGBA")
-    cell_width = existing.width // columns
-    cell_height = existing.height // rows
+    cells = COMPOSITE_CELLS.get(species)
+    if cells:
+        cell_width, cell_height = cells
+        sheet_size = (columns * cell_width, rows * cell_height)
+    else:
+        cell_width = existing.width // columns
+        cell_height = existing.height // rows
+        sheet_size = existing.size
 
     monster_dir = source / "global" / "monsters" / code
     cof_names = COF_NAMES.get(species, {})
@@ -769,7 +936,7 @@ def build_composite_rebuild(source: Path, species: str) -> str:
     if scale <= 0:
         return f"skip {species}: {code} frames do not fit {cell_width}x{cell_height}"
 
-    sheet = Image.new("RGBA", existing.size, (0, 0, 0, 0))
+    sheet = Image.new("RGBA", sheet_size, (0, 0, 0, 0))
     for clip_name, animation, row_start in clips:
         if row_start is None:
             continue
@@ -800,12 +967,113 @@ def build_composite_rebuild(source: Path, species: str) -> str:
 
     sheet.save(destination, optimize=True)
     check = Image.open(destination).size
-    assert check == existing.size, f"{out_name} changed size {existing.size} -> {check}"
+    assert check == sheet_size, f"{out_name} changed size {sheet_size} -> {check}"
     layer_counts = [len(animation["cof"]["layers"]) for _, animation, _ in clips]
     return (f"{species:16s} {code:3s} {out_name:24s} {check[0]}x{check[1]} cell {cell_width}x{cell_height} "
             f"idle {min(idle_source['frames'], columns)}f walk {min(walk['frames'], columns)}f "
             f"attack {min(attack['frames'], columns) if attack else 0}f "
             f"cof {'/'.join(str(count) for count in layer_counts)} layers")
+
+
+ACT1_BORDER = 2
+
+
+def build_act1_species(source: Path, species: str) -> str:
+    """Build one Act I family's walk and attack bands from its own COFs."""
+    return build_two_band_species(source, species, ACT1_SPECIES)
+
+
+def build_act2_species(source: Path, species: str) -> str:
+    """Build one Act II family's walk and attack bands from its own COFs."""
+    return build_two_band_species(source, species, ACT2_SPECIES)
+
+
+def build_act3_species(source: Path, species: str) -> str:
+    """Build one Act III family's walk and attack bands from its own COFs."""
+    return build_two_band_species(source, species, ACT3_SPECIES)
+
+
+def build_act4_species(source: Path, species: str) -> str:
+    """Build one Act IV family's walk and attack bands from its own COFs."""
+    return build_two_band_species(source, species, ACT4_SPECIES)
+
+
+def build_act5_species(source: Path, species: str) -> str:
+    """Build one Act V family's walk and attack bands from its own COFs."""
+    return build_two_band_species(source, species, ACT5_SPECIES)
+
+
+def build_two_band_species(source: Path, species: str,
+                           table: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]]) -> str:
+    """Build one family's walk and attack bands from its own COFs.
+
+    Both bands share one scale and one DCC-space origin per facing, so the
+    creature does not hop when it changes from walking to striking. A family
+    with no attack COF gets eight walk rows and plays them for both states.
+    """
+    code, out_name, columns, cell_width, cell_height, (walk_cof, attack_cof) = table[species]
+    monster_dir = source / "global" / "monsters" / code
+    walk = load_cof_animation(monster_dir, code, "wl", walk_cof)
+    if walk is None:
+        return f"skip {species}: no layered walk {code}/{walk_cof}"
+    attack = load_cof_animation(monster_dir, code, "a1", attack_cof) if attack_cof else None
+    clips: list[tuple[str, dict]] = [("walk", walk)]
+    if attack is not None:
+        clips.append(("attack", attack))
+
+    directions = min([8] + [animation["directions"] for _, animation in clips])
+    if directions < 8:
+        return f"skip {species}: {code} has only {directions} directions"
+
+    direction_boxes = []
+    for direction in range(directions):
+        boxes = []
+        for _, animation in clips:
+            for frame in range(min(animation["frames"], columns)):
+                _, box = composite_frame(animation, direction, frame, with_box=True)
+                boxes.append((box[0], box[1], box[0] + box[2], box[1] + box[3]))
+        direction_boxes.append((
+            min(box[0] for box in boxes), min(box[1] for box in boxes),
+            max(box[2] for box in boxes), max(box[3] for box in boxes),
+        ))
+    widest = max(box[2] - box[0] for box in direction_boxes)
+    tallest = max(box[3] - box[1] for box in direction_boxes)
+    scale = min(
+        (cell_width - ACT1_BORDER * 2) / widest,
+        (cell_height - ACT1_BORDER * 2) / tallest,
+    )
+    if scale <= 0:
+        return f"skip {species}: {code} frames do not fit {cell_width}x{cell_height}"
+
+    sheet = Image.new("RGBA", (columns * cell_width, 8 * len(clips) * cell_height), (0, 0, 0, 0))
+    for clip_index, (clip_name, animation) in enumerate(clips):
+        frame_count = max(1, min(animation["frames"], columns))
+        for direction in range(min(directions, animation["directions"])):
+            xmin, ymin, xmax, ymax = direction_boxes[direction]
+            offset_x = (cell_width - (xmax - xmin) * scale) / 2 - xmin * scale
+            offset_y = (cell_height - ACT1_BORDER) - ymax * scale
+            for column in range(columns):
+                image, box = composite_frame(animation, direction, column % frame_count, with_box=True)
+                width = max(1, round(image.width * scale))
+                height = max(1, round(image.height * scale))
+                image = image.resize(
+                    (width, height),
+                    Image.LANCZOS if scale < 1 else Image.NEAREST,
+                )
+                left = column * cell_width + round(box[0] * scale + offset_x)
+                top = (clip_index * 8 + direction) * cell_height + round(box[1] * scale + offset_y)
+                if (left < column * cell_width or top < (clip_index * 8 + direction) * cell_height
+                        or left + width > (column + 1) * cell_width
+                        or top + height > (clip_index * 8 + direction + 1) * cell_height):
+                    raise ValueError(f"{species} {clip_name} frame {column} does not fit its cell")
+                sheet.alpha_composite(image, (left, top))
+
+    destination = ASSET_ROOT / out_name
+    sheet.save(destination, optimize=True)
+    counts = {name: max(1, min(animation["frames"], columns)) for name, animation in clips}
+    return (f"{species:16s} {code:3s} {out_name:24s} {sheet.width}x{sheet.height} "
+            f"cell {cell_width}x{cell_height} walk {counts['walk']}f "
+            f"attack {counts.get('attack', 0)}f")
 
 
 MEPHISTO_COLUMNS = 18
@@ -1537,7 +1805,18 @@ def main(argv: list[str]) -> int:
                         help="build the four elemental skeletal mage atlases")
     parser.add_argument("--maggot", action="store_true",
                         help="build the Sand Maggot walk/bite/spit/burrow atlas and egg atlas")
+    parser.add_argument("--act1", nargs="*", default=None,
+                        help="build the Act I family atlases, or only the named ones")
+    parser.add_argument("--act2", nargs="*", default=None,
+                        help="build the Act II family atlases, or only the named ones")
+    parser.add_argument("--act3", nargs="*", default=None,
+                        help="build the Act III family atlases, or only the named ones")
+    parser.add_argument("--act4", nargs="*", default=None,
+                        help="build the Act IV family atlases, or only the named ones")
+    parser.add_argument("--act5", nargs="*", default=None,
+                        help="build the Act V family atlases, or only the named ones")
     args = parser.parse_args(argv)
+    global CURRENT_PALETTE
 
     if args.list:
         for species in sorted(SPECIES):
@@ -1562,7 +1841,71 @@ def main(argv: list[str]) -> int:
         print(f"built {len(messages)}/2 sand maggot atlases")
         return 0
 
-    global CURRENT_PALETTE
+    if args.act1 is not None:
+        wanted = sorted(ACT1_SPECIES) if not args.act1 else [name for name in args.act1 if name in ACT1_SPECIES]
+        palette_path = args.source / "global" / "palette" / "units" / "pal.dat"
+        CURRENT_PALETTE = load_units_palette(palette_path)
+        failures = 0
+        for species in wanted:
+            message = build_act1_species(args.source, species)
+            print(message)
+            if message.startswith("skip"):
+                failures += 1
+        print(f"built {len(wanted) - failures}/{len(wanted)} Act I atlases")
+        return 1 if failures else 0
+
+    if args.act2 is not None:
+        wanted = sorted(ACT2_SPECIES) if not args.act2 else [name for name in args.act2 if name in ACT2_SPECIES]
+        palette_path = args.source / "global" / "palette" / "units" / "pal.dat"
+        CURRENT_PALETTE = load_units_palette(palette_path)
+        failures = 0
+        for species in wanted:
+            message = build_act2_species(args.source, species)
+            print(message)
+            if message.startswith("skip"):
+                failures += 1
+        print(f"built {len(wanted) - failures}/{len(wanted)} Act II atlases")
+        return 1 if failures else 0
+
+    if args.act3 is not None:
+        wanted = sorted(ACT3_SPECIES) if not args.act3 else [name for name in args.act3 if name in ACT3_SPECIES]
+        palette_path = args.source / "global" / "palette" / "units" / "pal.dat"
+        CURRENT_PALETTE = load_units_palette(palette_path)
+        failures = 0
+        for species in wanted:
+            message = build_act3_species(args.source, species)
+            print(message)
+            if message.startswith("skip"):
+                failures += 1
+        print(f"built {len(wanted) - failures}/{len(wanted)} Act III atlases")
+        return 1 if failures else 0
+
+    if args.act4 is not None:
+        wanted = sorted(ACT4_SPECIES) if not args.act4 else [name for name in args.act4 if name in ACT4_SPECIES]
+        palette_path = args.source / "global" / "palette" / "units" / "pal.dat"
+        CURRENT_PALETTE = load_units_palette(palette_path)
+        failures = 0
+        for species in wanted:
+            message = build_act4_species(args.source, species)
+            print(message)
+            if message.startswith("skip"):
+                failures += 1
+        print(f"built {len(wanted) - failures}/{len(wanted)} Act IV atlases")
+        return 1 if failures else 0
+
+    if args.act5 is not None:
+        wanted = sorted(ACT5_SPECIES) if not args.act5 else [name for name in args.act5 if name in ACT5_SPECIES]
+        palette_path = args.source / "global" / "palette" / "units" / "pal.dat"
+        CURRENT_PALETTE = load_units_palette(palette_path)
+        failures = 0
+        for species in wanted:
+            message = build_act5_species(args.source, species)
+            print(message)
+            if message.startswith("skip"):
+                failures += 1
+        print(f"built {len(wanted) - failures}/{len(wanted)} Act V atlases")
+        return 1 if failures else 0
+
     palette_path = args.source / "global" / "palette" / "units" / "pal.dat"
     legacy_palette = dcc.load_palette(palette_path)
     CURRENT_PALETTE = legacy_palette

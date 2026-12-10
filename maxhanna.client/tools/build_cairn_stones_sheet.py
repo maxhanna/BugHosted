@@ -1,13 +1,15 @@
 """Build the Cairn Stones' sprite sheet for the Stony Field.
 
-Diablo II paints the Cairn Stones as map objects, not as sprites, and the
-extract carries no cel of them: the ring's stones are stamped into the field's
-own tileset. So the stone itself comes from the one standing-stone picture in
-``objects/cairn-stone-source.jpg``, and the sheet is built from it here.
+Diablo II ships the Cairn Stones as objects, not as map tiles: the extract's
+``global/objects/s1`` .. ``s6`` hold the five marked standing stones and the
+unmarked sixth (``StoneAlpha`` .. ``StoneTheta`` in ``objects.txt``). Their
+``trlitnuhth`` / ``trlitonhth`` DCCs are the game's own stone art, and this tool
+crops those cels into the sheet.
 
 Five stones carry a glyph, and the sixth, the one that stands apart, carries
-none. Each stone has two looks: unlit, and lit with its glyph burning cyan the
-way the game lights a stone the hero has touched.
+none. The object art itself has no rune, so the glyph and its cyan glow are
+drawn here the way the game lights a stone the hero has touched. Each stone
+has two looks: unlit, and lit with its glyph burning.
 
 Outputs:
 
@@ -18,28 +20,26 @@ Outputs:
 
 Usage:
     python tools/build_cairn_stones_sheet.py
+    python tools/build_cairn_stones_sheet.py --source "C:/path/to/d2r extract/data"
 """
 
 from __future__ import annotations
 
-from collections import deque
+import argparse
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
+
+import d2r_dcc as dcc
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-SOURCE = PROJECT_ROOT / "src" / "assets" / "d2survivors" / "objects" / "cairn-stone-source.jpg"
+DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
 ASSET_PATH = Path("assets/d2survivors/objects/cairn-stones.png")
 GENERATED = PROJECT_ROOT / "src" / "app" / "d2survivors" / "d2-cairn-stones-assets.generated.ts"
 
-#: The cell every stone is drawn in, and the stone's own height inside it.
+#: The cell every stone is drawn in.
 CELL_WIDTH = 128
 CELL_HEIGHT = 224
-STONE_HEIGHT = 186
-STONE_WIDTH = 132
-#: The field's own art is painted dark; the stone is brought down to it.
-STONE_BRIGHTNESS = 0.62
-STONE_SATURATION = 0.82
 #: The unlit row, then the lit row under it.
 LIT_ROW = 1
 STONES = 6
@@ -68,114 +68,111 @@ GLYPHS: tuple[tuple[tuple[tuple[int, int], tuple[int, int]], ...], ...] = (
 )
 
 
-def key_out_magenta(image: Image.Image) -> Image.Image:
-    """Remove the chroma-key background, and the shadow it was cast on."""
-    image = image.convert("RGBA")
-    pixels = image.load()
-    width, height = image.size
-
-    def magenta(x: int, y: int) -> bool:
-        red, green, blue, _ = pixels[x, y]
-        return red > 90 and blue > 90 and green < min(red, blue) * 0.72
-
-    outside = bytearray(width * height)
-    queue: deque[tuple[int, int]] = deque()
-    for x in range(width):
-        for y in (0, height - 1):
-            if magenta(x, y) and not outside[y * width + x]:
-                outside[y * width + x] = 1
-                queue.append((x, y))
-    for y in range(height):
-        for x in (0, width - 1):
-            if magenta(x, y) and not outside[y * width + x]:
-                outside[y * width + x] = 1
-                queue.append((x, y))
-    while queue:
-        x, y = queue.popleft()
-        for next_x, next_y in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-            if not (0 <= next_x < width and 0 <= next_y < height):
-                continue
-            index = next_y * width + next_x
-            if outside[index] or not magenta(next_x, next_y):
-                continue
-            outside[index] = 1
-            queue.append((next_x, next_y))
-
-    for index in range(width * height):
-        if outside[index]:
-            pixels[index % width, index // width] = (0, 0, 0, 0)
-    return image
+def load_units_palette(path: Path) -> list[tuple[int, int, int]]:
+    """Read the D2 units palette as RGB; the file stores BGR triples."""
+    return [(red, green, blue) for blue, green, red in dcc.load_palette(path)]
 
 
-def fit_stone(image: Image.Image) -> Image.Image:
-    """The stone alone, scaled to the cell and standing on the cell's floor."""
-    box = image.getbbox()
+def stone_cel(path: Path, palette: list[tuple[int, int, int]]) -> Image.Image:
+    """One standing stone's first frame, cropped to its visible pixels."""
+    animation = dcc.parse(path.read_bytes())
+    direction = animation["dirs"][0]
+    frame = direction["frames"][0]
+    xmin, ymin, _, _ = direction["box"]
+    canvas = Image.new("RGBA", (direction["box"][2], direction["box"][3]), (0, 0, 0, 0))
+    canvas.alpha_composite(
+        dcc.frame_image(direction["bitmaps"][0], frame["width"], frame["height"], palette),
+        (frame["xmin"] - xmin, frame["ymin"] - ymin),
+    )
+    # Keep only this frame, but inside the direction canvas so the offsets hold.
+    mask = Image.new("L", canvas.size, 0)
+    mask.paste(255, (frame["xmin"] - xmin, frame["ymin"] - ymin,
+                     frame["xmin"] - xmin + frame["width"], frame["ymin"] - ymin + frame["height"]))
+    canvas.putalpha(Image.composite(canvas.getchannel("A"), Image.new("L", canvas.size, 0), mask))
+    box = canvas.getbbox()
     if not box:
-        raise SystemExit("the source picture is empty after keying")
-    stone = image.crop(box)
-    scale = min(STONE_WIDTH / stone.width, STONE_HEIGHT / stone.height)
-    size = (max(1, round(stone.width * scale)), max(1, round(stone.height * scale)))
-    stone = stone.resize(size, Image.LANCZOS)
-    stone = ImageEnhance.Brightness(stone).enhance(STONE_BRIGHTNESS)
-    stone = ImageEnhance.Color(stone).enhance(STONE_SATURATION)
-    stone.putalpha(stone.getchannel("A"))
-    return stone
+        raise SystemExit(f"{path} is empty")
+    return canvas.crop(box)
 
 
 def draw_glyph(
     cell: Image.Image,
+    stone: Image.Image,
+    origin: tuple[int, int],
     glyph: tuple[tuple[tuple[int, int], tuple[int, int]], ...],
     lit: bool,
 ) -> None:
     """Cut one glyph into the stone's face, and light it once the stone burns."""
-    left = (cell.width - 40) // 2
-    top = round(cell.height * 0.26)
+    # The glyph is sized to the stone's own face, so it reads as carved into
+    # this stone and never spills past its silhouette.
+    box_width = max(12, round(stone.width * 0.55))
+    scale = box_width / 40
+    box_height = round(60 * scale)
+    left = origin[0] + (stone.width - box_width) // 2
+    top = origin[1] + round(stone.height * 0.18)
+    mask = Image.new("L", cell.size, 0)
+    mask.paste(stone.getchannel("A"), origin)
+
+    def strokes(layer: Image.Image, colour: tuple[int, int, int], width: int) -> None:
+        draw = ImageDraw.Draw(layer)
+        for start, end in glyph:
+            draw.line(
+                (left + round(start[0] * scale), top + round(start[1] * scale),
+                 left + round(end[0] * scale), top + round(end[1] * scale)),
+                fill=colour + (255,),
+                width=max(2, round(width * scale)),
+            )
+        layer.putalpha(Image.composite(layer.getchannel("A"), Image.new("L", cell.size, 0), mask))
+
     if not lit:
         # The glyph is carved whether the stone burns or not: a dark cut in the
         # granite, so a hero can read which stone is which before touching it.
         carved = Image.new("RGBA", cell.size, (0, 0, 0, 0))
-        draw = ImageDraw.Draw(carved)
-        for start, end in glyph:
-            draw.line(
-                (left + start[0], top + start[1], left + end[0], top + end[1]),
-                fill=CARVED_COLOUR + (255,),
-                width=2,
-            )
+        strokes(carved, CARVED_COLOUR, 2)
         cell.alpha_composite(carved)
         return
     glow = Image.new("RGBA", cell.size, (0, 0, 0, 0))
     sharp = Image.new("RGBA", cell.size, (0, 0, 0, 0))
-    for layer, colour, width in ((glow, GLYPH_GLOW, 5), (sharp, GLYPH_COLOUR, 2)):
-        draw = ImageDraw.Draw(layer)
-        for start, end in glyph:
-            draw.line(
-                (left + start[0], top + start[1], left + end[0], top + end[1]),
-                fill=colour + (255,),
-                width=width,
-            )
+    strokes(glow, GLYPH_GLOW, 5)
+    strokes(sharp, GLYPH_COLOUR, 2)
     cell.alpha_composite(glow.filter(ImageFilter.GaussianBlur(5)))
     cell.alpha_composite(glow.filter(ImageFilter.GaussianBlur(2)))
     cell.alpha_composite(sharp)
 
 
 def main() -> int:
-    stone = fit_stone(key_out_magenta(Image.open(SOURCE)))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE,
+                        help="the D2R extract's data folder")
+    args = parser.parse_args()
+    palette = load_units_palette(args.source / "global" / "palette" / "units" / "pal.dat")
+
     sheet = Image.new("RGBA", (CELL_WIDTH * STONES, CELL_HEIGHT * 2), (0, 0, 0, 0))
-    for column in range(STONES):
-        glyph = GLYPHS[column] if column < len(GLYPHS) else None
+    for index in range(STONES):
+        number = index + 1
+        folder = args.source / "global" / "objects" / f"s{number}" / "tr"
+        unlit_stone = stone_cel(folder / f"s{number}trlitnuhth.dcc", palette)
+        lit_stone = stone_cel(folder / f"s{number}trlitonhth.dcc", palette)
+        if unlit_stone.width > CELL_WIDTH or unlit_stone.height > CELL_HEIGHT:
+            raise SystemExit(f"s{number} is larger than its cell: {unlit_stone.size}")
+        glyph = GLYPHS[index] if index < len(GLYPHS) else None
+        unlit_origin = ((CELL_WIDTH - unlit_stone.width) // 2, CELL_HEIGHT - unlit_stone.height)
+
         unlit = Image.new("RGBA", (CELL_WIDTH, CELL_HEIGHT), (0, 0, 0, 0))
-        unlit.alpha_composite(stone, ((CELL_WIDTH - stone.width) // 2, CELL_HEIGHT - stone.height))
+        unlit.alpha_composite(unlit_stone, unlit_origin)
         if glyph:
-            draw_glyph(unlit, glyph, False)
-        sheet.alpha_composite(unlit, (column * CELL_WIDTH, 0))
+            draw_glyph(unlit, unlit_stone, unlit_origin, glyph, False)
+        sheet.alpha_composite(unlit, (index * CELL_WIDTH, 0))
+
+        lit_origin = ((CELL_WIDTH - lit_stone.width) // 2, CELL_HEIGHT - lit_stone.height)
         lit = Image.new("RGBA", (CELL_WIDTH, CELL_HEIGHT), (0, 0, 0, 0))
         # The stone takes the colour of its own light once it burns.
-        tinted = Image.blend(stone, Image.new("RGBA", stone.size, (70, 150, 210, 255)), 0.16)
-        tinted.putalpha(stone.getchannel("A"))
-        lit.alpha_composite(tinted, ((CELL_WIDTH - stone.width) // 2, CELL_HEIGHT - stone.height))
+        tinted = Image.blend(lit_stone, Image.new("RGBA", lit_stone.size, (70, 150, 210, 255)), 0.16)
+        tinted.putalpha(lit_stone.getchannel("A"))
+        lit.alpha_composite(tinted, lit_origin)
         if glyph:
-            draw_glyph(lit, glyph, True)
-        sheet.alpha_composite(lit, (column * CELL_WIDTH, CELL_HEIGHT))
+            draw_glyph(lit, tinted, lit_origin, glyph, True)
+        sheet.alpha_composite(lit, (index * CELL_WIDTH, CELL_HEIGHT))
 
     output = PROJECT_ROOT / "src" / ASSET_PATH
     output.parent.mkdir(parents=True, exist_ok=True)

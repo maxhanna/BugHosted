@@ -1,6 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { NotificationsComponent } from './notifications.component';
+import { NotificationService } from '../../services/notification.service';
+import { CommentService } from '../../services/comment.service';
+import { UserService } from '../../services/user.service';
 
 describe('NotificationsComponent', () => {
   let component: NotificationsComponent;
@@ -8,16 +11,53 @@ describe('NotificationsComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [NotificationsComponent]
+      declarations: [NotificationsComponent],
+      providers: [
+        { provide: NotificationService, useValue: { readNotifications: async () => true } },
+        { provide: CommentService, useValue: {} },
+        { provide: UserService, useValue: {} },
+      ],
     })
     .compileComponents();
 
     fixture = TestBed.createComponent(NotificationsComponent);
     component = fixture.componentInstance;
-    fixture.detectChanges();
   });
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  function fakeParent() {
+    return {
+      user: { id: 1 },
+      createComponent: jasmine.createSpy('createComponent'),
+      closeOverlay: jasmine.createSpy('closeOverlay'),
+      navigationComponent: { setNotificationNumber: jasmine.createSpy('setNotificationNumber') },
+    };
+  }
+
+  it('opens Settings with Active Sessions expanded for a new-device notification', () => {
+    const parent = fakeParent();
+    component.parentRef = parent as any;
+    component.inputtedParentRef = parent as any;
+
+    component.notificationTextClick({
+      isRead: true,
+      text: 'A new device logged into your account: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
+    });
+
+    expect(parent.createComponent).toHaveBeenCalledWith('UpdateUserSettings', { expandActiveSessions: true });
+    expect(component.showNotifications).toBeFalse();
+  });
+
+  it('leaves other notifications on their own route', () => {
+    const parent = fakeParent();
+    component.parentRef = parent as any;
+    component.inputtedParentRef = parent as any;
+
+    component.notificationTextClick({ isRead: true, text: 'Someone commented on your post' });
+
+    expect(parent.createComponent).not.toHaveBeenCalled();
   });
 });

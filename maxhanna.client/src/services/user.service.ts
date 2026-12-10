@@ -518,6 +518,21 @@ export class UserService {
     }
   }
 
+  /** City and country for an IP address, or null when the lookup fails. */
+  async getIpAndLocation(ip: string): Promise<{ ip?: string; city?: string; country?: string } | null> {
+    try {
+      const response = await fetch('/user/getipandlocation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(ip),
+      });
+      if (!response.ok) return null;
+      return await response.json();
+    } catch (error) {
+      return null;
+    }
+  }
+
   /** Revoke a specific session (device) for the logged-in user. */
   async revokeSession(sessionId: number, sessionToken: string): Promise<boolean> {
     try {

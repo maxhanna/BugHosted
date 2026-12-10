@@ -20,25 +20,27 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import math
 import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 
-from import_d2r_holy_shield import decode_texture
-from import_d2r_missiles import ASSET_ROOT, DEFAULT_FRAME_MS, write_generated_ts
-
-DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
+from d2r_vfx_bake import (
+    DEFAULT_SOURCE,
+    blur,
+    load_gray,
+    load_ramp,
+    publish,
+    ramp_lookup,
+)
 
 RUNTIME_ID = "d2-miasma-chain"
 FRAME_WIDTH = 1024
 FRAME_HEIGHT = 128
 FRAME_COUNT = 6
 
-TEXTURE_DIR = ("hd", "vfx", "textures")
 TEXTURES = {
     "chain": ("graphic", "T_FX_warlock_chain01.texture"),
     "plasma": ("noise", "T_FX_Noise_Plasma_Ropey_02.texture"),
@@ -46,41 +48,11 @@ TEXTURES = {
 }
 
 
-def unit(array: np.ndarray) -> np.ndarray:
-    array = array.astype(np.float64) / 255.0
-    return (array - array.min()) / max(1e-6, array.max() - array.min())
-
-
-def sample(source: Path, key: str, size: tuple[int, int]) -> Image.Image:
-    return decode_texture(source.joinpath(*TEXTURE_DIR, *TEXTURES[key])).resize(
-        size, Image.Resampling.LANCZOS,
-    )
-
-
-def chaos_ramp(source: Path) -> np.ndarray:
-    gradient = decode_texture(source.joinpath(*TEXTURE_DIR, *TEXTURES["gradient"]))
-    return np.asarray(gradient.convert("RGB"), dtype=np.float64)[gradient.height // 2]
-
-
-def ramp_lookup(stops: np.ndarray, values: np.ndarray) -> np.ndarray:
-    scaled = np.clip(values, 0.0, 1.0) * (len(stops) - 1)
-    index = np.floor(scaled).astype(int)
-    nxt = np.minimum(index + 1, len(stops) - 1)
-    fraction = (scaled - index)[..., None]
-    return stops[index] * (1 - fraction) + stops[nxt] * fraction
-
-
-def blur(mask: np.ndarray, radius: float) -> np.ndarray:
-    image = Image.fromarray(np.clip(mask * 255, 0, 255).astype(np.uint8), "L")
-    return np.asarray(image.filter(ImageFilter.GaussianBlur(radius)), dtype=np.float64) / 255.0
-
-
 def bake_frames(source: Path) -> list[Image.Image]:
     size = (FRAME_WIDTH, FRAME_HEIGHT)
-    ramp = chaos_ramp(source)
-    chain = sample(source, "chain", size).convert("L")
-    chain = unit(np.asarray(chain)) ** 0.85
-    plasma = unit(np.asarray(sample(source, "plasma", size).convert("L")))
+    ramp = load_ramp(source, TEXTURES["gradient"])
+    chain = load_gray(source, TEXTURES["chain"], size) ** 0.85
+    plasma = load_gray(source, TEXTURES["plasma"], size)
 
     # Silver links with a white-hot core, cold miasma hanging off their thorns.
     core = np.clip(chain ** 2.2, 0, 1)
@@ -107,41 +79,17 @@ def bake_frames(source: Path) -> list[Image.Image]:
     return frames
 
 
-def write_frames(frames: list[Image.Image]) -> dict:
-    output = ASSET_ROOT / RUNTIME_ID
-    output.mkdir(parents=True, exist_ok=True)
-    for stale in output.glob("*.webp"):
-        stale.unlink()
-    for index, frame in enumerate(frames):
-        frame.save(output / f"{index:04d}.webp", "WEBP", lossless=True, method=6)
-    return {
-        "frames": len(frames),
-        "encodedFrames": len(frames),
-        "width": frames[0].width,
-        "height": frames[0].height,
-        "frameDirectory": RUNTIME_ID,
-        "frameDurationMs": DEFAULT_FRAME_MS,
-        "source": "d2r extract hd warlock chain particles",
-        "textureSet": [f"{folder}/{name}" for folder, name in TEXTURES.values()],
-    }
-
-
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE, help="D2R extract data directory")
     args = parser.parse_args(argv)
 
-    frames = bake_frames(args.source)
-    entry = write_frames(frames)
-
-    manifest_path = ASSET_ROOT / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
-    manifest[RUNTIME_ID] = entry
-    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    write_generated_ts(manifest)
-
-    print(f"{RUNTIME_ID}: {entry['frames']} frames {entry['width']}x{entry['height']} -> {ASSET_ROOT / RUNTIME_ID}")
-    print(f"manifest: {manifest_path}")
+    publish(
+        bake_frames(args.source),
+        RUNTIME_ID,
+        source="d2r extract hd warlock chain particles",
+        texture_set=[f"{folder}/{name}" for folder, name in TEXTURES.values()],
+    )
     return 0
 
 

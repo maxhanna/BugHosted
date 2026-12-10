@@ -106,7 +106,10 @@ catch (Exception firebaseError)
 
 var app = builder.Build();
 
- 
+// A bad request or a browser that hung up is not a server fault: answer it with
+// a plain 400 before the hosting layer can log it as an unhandled error.
+app.UseMiddleware<ClientDisconnectMiddleware>();
+
 app.UseForwardedHeaders(new ForwardedHeadersOptions
 {
 	ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto

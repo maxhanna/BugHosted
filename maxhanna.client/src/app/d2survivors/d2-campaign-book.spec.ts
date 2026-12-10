@@ -298,7 +298,7 @@ describe("the campaign's own map of its areas", () => {
     const actTwo = campaignBookRoads(2);
     expect(actTwo.length).toBe(2);
     expect(actTwo[1]?.[0]).toBe("Lut Gholein");
-    expect(actTwo[1]?.slice(-1)[0]).toBe("Tal Rasha's Tomb");
+    expect(actTwo[1]?.slice(-1)[0]).toBe("Tal Rasha's Chamber");
     // Nihlathak's road forks off the town's own, and ends at his ground.
     const actFive = campaignBookRoads(5);
     expect(actFive.length).toBe(2);

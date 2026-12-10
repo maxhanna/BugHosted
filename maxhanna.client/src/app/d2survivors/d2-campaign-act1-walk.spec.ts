@@ -26,6 +26,7 @@ interface WalkAssets {
   layout: {
     walkable: { x: number; y: number; halfWidth: number; halfHeight: number };
     spawn: { x: number; y: number };
+    cellOrigin?: { x: number; y: number };
     instances: unknown[];
   };
   collision: { width: number; height: number; blocked: Uint8Array };
@@ -106,10 +107,42 @@ async function loadImageFromRoots(relative: string): Promise<HTMLImageElement> {
   throw new Error(`Could not load ${relative} from any asset root (${failure})`);
 }
 
+/** The map's own collision mask, in the packed form the game ships it. */
+async function loadPackedCollision(relative: string): Promise<{ width: number; height: number; blocked: Uint8Array }> {
+  let failure = "";
+  for (const root of ASSET_ROOTS) {
+    try {
+      const response = await fetch(absolute(relative, root));
+      if (!response.ok) {
+        failure = `HTTP ${response.status}`;
+        continue;
+      }
+      const bytes = await response.arrayBuffer();
+      const header = new DataView(bytes);
+      const width = header.getUint32(0, true);
+      const height = header.getUint32(4, true);
+      const stream = new Blob([bytes.slice(8)]).stream();
+      const inflated = await new Response(stream.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
+      const packed = new Uint8Array(inflated);
+      const blocked = new Uint8Array(width * height);
+      for (let index = 0; index < blocked.length; index += 1) {
+        blocked[index] = (packed[index >> 3] & (1 << (index & 7))) !== 0 ? 1 : 0;
+      }
+      return { width, height, blocked };
+    } catch (error) {
+      failure = String(error);
+    }
+  }
+  throw new Error(`Could not read ${relative} from any asset root (${failure})`);
+}
+
 /** The area's own map, read the way the component reads it: red over 127 is wall. */
 async function loadAssets(entry: { slug: string; area: string; layout: string; collision: string }): Promise<WalkAssets> {
   const layout = await fetchJson(entry.layout) as WalkAssets["layout"];
   if (!layout?.walkable || !layout?.spawn) throw new Error(`${entry.area} has no floor to walk on`);
+  if (entry.collision.endsWith(".bin")) {
+    return { layout, collision: await loadPackedCollision(entry.collision) };
+  }
   const image = await loadImageFromRoots(entry.collision);
   const canvas = document.createElement("canvas");
   canvas.width = image.naturalWidth;
@@ -668,6 +701,27 @@ describe("Act I can be walked, area to area", () => {
     assets.collision.blocked = new Uint8Array(0);
   }, 240000);
 
+  it("keeps the town bridge's parapets under the hero", async () => {
+    const coop = component as any;
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const assets = await loadAssets(town);
+    coop.campaignBridges.clear();
+    const instances = assets.layout.instances as { order: number; x: number; y: number; w: number; h: number }[];
+    const rails = instances.filter((wall) => wall.order === 334 || wall.order === 350);
+    expect(rails.length).withContext("the town bridge's two parapets").toBe(2);
+    for (const rail of rails) {
+      expect(coop.campaignWallDepth(town.slug, rail, 1, 0))
+        .withContext(`parapet ${rail.order} sits under the hero`)
+        .toBe(Number.NEGATIVE_INFINITY);
+    }
+    // The town's other stone keeps its own depth, so it still hides the hero.
+    const others = instances.filter((wall) => wall.order !== 334 && wall.order !== 350);
+    expect(others.some((wall) => Number.isFinite(coop.campaignWallDepth(town.slug, wall, 1, 0))))
+      .withContext("walls away from the bridge keep their depth").toBeTrue();
+
+    assets.collision.blocked = new Uint8Array(0);
+  }, 240000);
+
   it("keeps cached ground pixels aligned when drawing a clipped map patch", () => {
     const coop = component as any;
     const source = document.createElement("canvas");
@@ -976,4 +1030,115 @@ describe("Act I can be walked, area to area", () => {
     expect(checked).withContext("Act I's doors").toBeGreaterThan(3);
     expect(problems).toEqual([]);
   }, 240000);
+
+describe("Barracks' halls and stairs", () => {
+  it("leaves every hall and both stair dots on floor the hero can walk to", async () => {
+    const coop = component as any;
+    const entry = D2_WORLDS_BY_AREA["Barracks"];
+    const assets = await loadAssets(entry);
+    component.currentAreaIndex = areaIndexFor(component, "Barracks");
+    coop.runActive = true;
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    coop.campaignWorlds.set(entry.slug, { ground: new Image(), collision: assets.collision, layout: assets.layout });
+
+    // Every way on stands on the stairs the Barracks paints, not in their
+    // timber: the door dot and the hero's body around it are open floor.
+    const doors = coop.campaignDoorHits() as { x: number; y: number; area: string }[];
+    expect(doors.length).withContext("the Barracks' ways on").toBeGreaterThan(0);
+    for (const door of doors) {
+      expect(coop.campaignDoorPlaceClear(door.x, door.y))
+        .withContext(`the way to ${door.area} stands on open floor`).toBeTrue();
+      const image = coop.campaignWorldPointToImage(door.x, door.y) as { x: number; y: number };
+      expect(walk(coop, assets, assets.layout.spawn, image).reached)
+        .withContext(`the way to ${door.area} can be walked to`).toBeTrue();
+    }
+
+    // Each of the 5x2 native 11x15 halls is one floor with the spawn chamber.
+    const origin = assets.layout.cellOrigin;
+    expect(origin).withContext("the Barracks' cell origin").toBeTruthy();
+    const sealed: string[] = [];
+    for (let row = 0; row < 2; row += 1) {
+      for (let column = 0; column < 5; column += 1) {
+        const cellX = column * 10 + 5.5;
+        const cellY = row * 14 + 7.5;
+        const centre = {
+          x: origin!.x + (cellX - cellY) * 80,
+          y: origin!.y + (cellX + cellY) * 40,
+        };
+        if (!walk(coop, assets, assets.layout.spawn, centre).reached) {
+          sealed.push(`${column},${row}`);
+        }
+      }
+    }
+    expect(sealed).withContext("Barracks halls the spawn cannot walk into").toEqual([]);
+  }, 240000);
+});
+});
+
+describe("Jail Level 3's rooms", () => {
+  it("joins every room of the jail, not just the spawn chamber", async () => {
+    const assets = await loadAssets(D2_WORLDS_BY_AREA["Jail Level 3"]);
+    const origin = assets.layout.cellOrigin;
+    expect(origin).withContext("Jail Level 3's cell origin").toBeTruthy();
+    const mask = assets.collision;
+    const step = 24;
+    const columns = Math.floor(mask.width / step);
+    const rows = Math.floor(mask.height / step);
+    const open = (column: number, row: number): boolean =>
+      floorAt(assets, (column + 0.5) * step, (row + 0.5) * step);
+    const seen = new Uint8Array(columns * rows);
+    const startColumn = Math.min(columns - 1, Math.max(0, Math.floor(assets.layout.spawn.x / step)));
+    const startRow = Math.min(rows - 1, Math.max(0, Math.floor(assets.layout.spawn.y / step)));
+    const stack: number[] = [];
+    if (open(startColumn, startRow)) {
+      seen[startRow * columns + startColumn] = 1;
+      stack.push(startRow * columns + startColumn);
+    }
+    while (stack.length) {
+      const index = stack.pop() as number;
+      const column = index % columns;
+      const row = (index - column) / columns;
+      for (const [offsetX, offsetY] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nextColumn = column + offsetX;
+        const nextRow = row + offsetY;
+        if (nextColumn < 0 || nextRow < 0 || nextColumn >= columns || nextRow >= rows) continue;
+        const next = nextRow * columns + nextColumn;
+        if (seen[next]) continue;
+        seen[next] = 1;
+        if (!open(nextColumn, nextRow)) continue;
+        stack.push(next);
+      }
+    }
+    // Each sample is a tile; its cell tells which of the jail's 4x4 rooms holds it.
+    const walked = new Map<string, number>();
+    const walkedAll = new Map<string, number>();
+    let floor = 0;
+    let reached = 0;
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) {
+        if (!open(column, row)) continue;
+        const u = ((column + 0.5) * step - origin!.x) / 80;
+        const v = ((row + 0.5) * step - origin!.y) / 40;
+        const tileColumn = (u + v) / 2;
+        const tileRow = (v - u) / 2;
+        if (tileColumn < 0 || tileRow < 0 || tileColumn >= 48 || tileRow >= 48) continue;
+        const room = `${Math.floor(tileColumn / 12)},${Math.floor(tileRow / 12)}`;
+        floor += 1;
+        walkedAll.set(room, (walkedAll.get(room) ?? 0) + 1);
+        if (!seen[row * columns + column]) continue;
+        reached += 1;
+        walked.set(room, (walked.get(room) ?? 0) + 1);
+      }
+    }
+    const sealed = [...walkedAll.keys()].filter((room) => (walked.get(room) ?? 0) < 10);
+    expect(sealed).withContext("rooms of the jail the spawn cannot walk into").toEqual([]);
+    expect(walkedAll.size).withContext("rooms of the jail").toBe(16);
+    expect(reached / floor).withContext("share of the jail the spawn can reach").toBeGreaterThan(0.6);
+  }, 120000);
 });

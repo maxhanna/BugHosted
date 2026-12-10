@@ -45,9 +45,14 @@ CLASS_SHEETS = {
 
 # Skills no class owns live in the shared spell sheet the game draws its
 # general icons from, not in a class sheet. Unsummon is the one this project
-# hands to every hero who keeps servants.
+# hands to every hero who keeps servants; Town Portal is handed to every hero
+# with a tome of scrolls. Each pair is the skills.txt row name and the name
+# this project uses for it.
 GENERAL_SHEET = ("general", "submenu/skillicon.sprite")
-GENERAL_SKILLS = ("Unsummon",)
+GENERAL_SKILLS = (
+    ("Unsummon", "Unsummon"),
+    ("TownPortal", "Town Portal"),
+)
 
 # Skill labels the game writes one way and this project's skill tree names
 # another. Keyed by the game's label, valued with the name used here.
@@ -159,7 +164,7 @@ def main() -> None:
     general_folder, general_sprite = GENERAL_SHEET
     frame_width, frame_height, atlas = load_sprite(spells_root / general_sprite)
     frames = atlas.width // frame_width
-    for skill_name in GENERAL_SKILLS:
+    for skill_name, output_name in GENERAL_SKILLS:
         skill = next((row for row in skills if row["skill"] == skill_name), None)
         if not skill:
             raise RuntimeError(f"{skill_name} has no skills.txt row")
@@ -170,7 +175,7 @@ def main() -> None:
         if not 0 <= icon_cel < frames:
             raise RuntimeError(f"{skill_name} points at icon frame {icon_cel}, sheet has {frames}")
         frame = atlas.crop((icon_cel * frame_width, 0, (icon_cel + 1) * frame_width, frame_height))
-        icons.append((general_folder, skill_name, general_folder, frame))
+        icons.append((general_folder, output_name, general_folder, frame))
 
     if args.list:
         for class_id, name, folder, _frame in icons:

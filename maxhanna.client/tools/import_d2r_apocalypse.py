@@ -25,27 +25,35 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import math
 import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 
-from import_d2r_holy_shield import decode_texture
-from import_d2r_missiles import ASSET_ROOT, DEFAULT_FRAME_MS, write_generated_ts
-
-DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
+from d2r_vfx_bake import (
+    DEFAULT_SOURCE,
+    blur,
+    load_gray,
+    load_ramp,
+    publish,
+    ramp_lookup,
+    sample,
+    unit,
+)
 
 RUNTIME_ID = "d2-apocalypse"
-# Wide, then flattened by the isometric camera: a square in world space.
-FRAME_WIDTH = 512
-FRAME_HEIGHT = 256
+# Wide, then flattened by the isometric camera: a square in world space. Eight
+# frames at 448 keep the pentagram's strokes sharp while cutting the strip to
+# about a third of its old 512x256, 16-frame, 3 MB encoding.
+FRAME_WIDTH = 448
+FRAME_HEIGHT = 224
 SQUARE = 512
-FRAME_COUNT = 16
+FRAME_COUNT = 8
+# The same turn per second as sixteen frames at 60 ms: fewer cels, held longer.
+FRAME_DURATION_MS = 120
 
-TEXTURE_DIR = ("hd", "vfx", "textures")
 TEXTURES = {
     "pentagram": ("decal", "T_FX_pentagram_basic_ALB.texture"),
     "gradient": ("gradient", "FX_T_gradientMap_ChaosFire_01.texture"),
@@ -55,50 +63,22 @@ TEXTURES = {
 }
 
 
-def unit(array: np.ndarray) -> np.ndarray:
-    array = array.astype(np.float64) / 255.0
-    return (array - array.min()) / max(1e-6, array.max() - array.min())
-
-
-def load_gray(source: Path, key: str, size: tuple[int, int]) -> np.ndarray:
-    image = decode_texture(source.joinpath(*TEXTURE_DIR, *TEXTURES[key]))
-    return unit(np.asarray(image.convert("L").resize(size, Image.Resampling.LANCZOS)))
-
-
 def pentagram_mask(source: Path) -> np.ndarray:
     """The drawn lines of the decal, whether it keeps them in alpha or in light."""
-    image = decode_texture(source.joinpath(*TEXTURE_DIR, *TEXTURES["pentagram"]))
-    alpha = np.asarray(image.convert("RGBA").resize((SQUARE, SQUARE), Image.Resampling.LANCZOS))
+    alpha = np.asarray(
+        sample(source, TEXTURES["pentagram"], (SQUARE, SQUARE)).convert("RGBA"),
+    )
     if alpha[..., 3].max() - alpha[..., 3].min() > 12:
         return unit(alpha[..., 3])
     return unit(255.0 - alpha[..., :3].max(axis=2))
 
 
-def chaos_ramp(source: Path) -> np.ndarray:
-    gradient = decode_texture(source.joinpath(*TEXTURE_DIR, *TEXTURES["gradient"]))
-    row = np.asarray(gradient.convert("RGB"), dtype=np.float64)[gradient.height // 2]
-    return row
-
-
-def ramp_lookup(stops: np.ndarray, values: np.ndarray) -> np.ndarray:
-    scaled = np.clip(values, 0.0, 1.0) * (len(stops) - 1)
-    index = np.floor(scaled).astype(int)
-    nxt = np.minimum(index + 1, len(stops) - 1)
-    fraction = (scaled - index)[..., None]
-    return stops[index] * (1 - fraction) + stops[nxt] * fraction
-
-
-def blur(mask: np.ndarray, radius: float) -> np.ndarray:
-    image = Image.fromarray(np.clip(mask * 255, 0, 255).astype(np.uint8), "L")
-    return np.asarray(image.filter(ImageFilter.GaussianBlur(radius)), dtype=np.float64) / 255.0
-
-
 def bake_frames(source: Path) -> list[Image.Image]:
-    ramp = chaos_ramp(source)
+    ramp = load_ramp(source, TEXTURES["gradient"])
     lines = pentagram_mask(source) ** 0.7
-    swirl = load_gray(source, "swirl", (SQUARE, SQUARE))
-    churn = load_gray(source, "churn", (SQUARE, SQUARE))
-    grain = load_gray(source, "grain", (SQUARE, SQUARE))
+    swirl = load_gray(source, TEXTURES["swirl"], (SQUARE, SQUARE))
+    churn = load_gray(source, TEXTURES["churn"], (SQUARE, SQUARE))
+    grain = load_gray(source, TEXTURES["grain"], (SQUARE, SQUARE))
 
     # The circle the pentagram is drawn in, filled with hellfire that thins out.
     axis = np.linspace(-1.0, 1.0, SQUARE)
@@ -140,41 +120,18 @@ def bake_frames(source: Path) -> list[Image.Image]:
     return frames
 
 
-def write_frames(frames: list[Image.Image]) -> dict:
-    output = ASSET_ROOT / RUNTIME_ID
-    output.mkdir(parents=True, exist_ok=True)
-    for stale in output.glob("*.webp"):
-        stale.unlink()
-    for index, frame in enumerate(frames):
-        frame.save(output / f"{index:04d}.webp", "WEBP", lossless=True, method=6)
-    return {
-        "frames": len(frames),
-        "encodedFrames": len(frames),
-        "width": frames[0].width,
-        "height": frames[0].height,
-        "frameDirectory": RUNTIME_ID,
-        "frameDurationMs": DEFAULT_FRAME_MS,
-        "source": "d2r extract hd apocalypse pentagram particles",
-        "textureSet": [f"{folder}/{name}" for folder, name in TEXTURES.values()],
-    }
-
-
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE, help="D2R extract data directory")
     args = parser.parse_args(argv)
 
-    frames = bake_frames(args.source)
-    entry = write_frames(frames)
-
-    manifest_path = ASSET_ROOT / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
-    manifest[RUNTIME_ID] = entry
-    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    write_generated_ts(manifest)
-
-    print(f"{RUNTIME_ID}: {entry['frames']} frames {entry['width']}x{entry['height']} -> {ASSET_ROOT / RUNTIME_ID}")
-    print(f"manifest: {manifest_path}")
+    publish(
+        bake_frames(args.source),
+        RUNTIME_ID,
+        source="d2r extract hd apocalypse pentagram particles",
+        texture_set=[f"{folder}/{name}" for folder, name in TEXTURES.values()],
+        frame_duration_ms=FRAME_DURATION_MS,
+    )
     return 0
 
 

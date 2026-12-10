@@ -48,13 +48,49 @@ export class SpeechRecognitionComponent {
   onResult(transcript: string) { 
    // console.log('Recognized text: ', transcript);
   }
+  // The session that is open now, kept so the same result handler can answer a
+  // restarted session when the browser ends one on its own.
+  private resultHandler: ((transcript: string) => void) | null = null;
+  private stopRequested = false;
+  private restartTimer?: ReturnType<typeof setTimeout>;
+  // How many times in a row the session has been reopened on its own; a mic
+  // that keeps failing is left closed instead of retried forever.
+  private restartAttempts = 0;
+  /** Chrome's pause for breath must not end dictation: how soon to reopen the mic. */
+  private readonly RESTART_DELAY_MS = 300;
   startListening(onResult: (transcript: string) => void) {
     if (this.isListening) return;
 
     this.isListening = true;
+    this.stopRequested = false;
+    this.restartAttempts = 0;
+    this.resultHandler = onResult;
+    this.beginSession();
+  }
+  /** Reopen the mic after a short pause, unless the speaker closed it. */
+  private scheduleRestart() {
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = undefined;
+      if (!this.isListening || this.stopRequested) return;
+      if (this.restartAttempts >= 20) {
+        this.isListening = false;
+        return;
+      }
+      this.restartAttempts += 1;
+      this.beginSession();
+    }, this.RESTART_DELAY_MS);
+  }
+  /**
+   * Open one recognition session. A continuous mic is reopened after the
+   * browser closes it on a pause, so the speaker never has to press the button
+   * again; each session answers with the same handler, so the words keep
+   * landing in the same note.
+   */
+  private beginSession() {
+    if (!this.recognition) return;
+    const onResult = this.resultHandler ?? (() => undefined);
     this.recognition.continuous = this.continuous;
     this.recognition.interimResults = true;
-    this.recognition.start();
 
     this.recognition.onresult = (event: any) => {
       let interimTranscript = '';
@@ -92,22 +128,46 @@ export class SpeechRecognitionComponent {
     };
     this.recognition.onend = () => {
       this.zone.run(() => {
+        if (this.isListening && this.continuous && !this.stopRequested) {
+          // A pause ended the browser's session, not the speaker's turn.
+          this.scheduleRestart();
+          return;
+        }
         this.isListening = false;
       });
     };
 
     this.recognition.onerror = (event: any) => {
       console.error('Speech recognition error:', event.error);
+      // A pause that heard no words is not a failure: the end handler reopens
+      // the session. Only a real error closes the mic.
+      if (this.continuous && (event.error === "no-speech" || event.error === "aborted")) return;
       this.zone.run(() => {
         this.isListening = false;
         this.speechRecognitionEvent.emit();
       });
     };
+
+    try {
+      this.recognition.start();
+    } catch {
+      // The engine is still closing its last session: try again shortly.
+      if (this.isListening && this.continuous) this.scheduleRestart();
+    }
   }
 
   stopListening() {
+    this.stopRequested = true;
+    if (this.restartTimer !== undefined) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = undefined;
+    }
     if (this.recognition) { 
-      this.recognition.stop();
+      try {
+        this.recognition.stop();
+      } catch {
+        // Already stopped by the browser.
+      }
     }
     this.isListening = false;
     this.lastSpokenMessages = [];

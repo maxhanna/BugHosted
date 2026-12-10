@@ -1197,6 +1197,28 @@
   border-color: #6d8a54;
   color: #dce8c6;
 }
+/* The demon a pointed cast would spend, named under its own feet. */
+.d2s-demon-target-tooltip {
+  position: absolute;
+  z-index: 8;
+  display: grid;
+  gap: 2px;
+  padding: 3px 9px 4px;
+  transform: translateX(-50%);
+  border: 1px solid #6d4a7a;
+  background: linear-gradient(180deg, #140e18ee, #070509ef);
+  box-shadow: 0 2px 10px #000c;
+  color: #e2c9ef;
+  font: 12px 'D2 Exocet', serif;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.d2s-demon-target-hint {
+  color: #b58ac9;
+  font-size: 10px;
+  letter-spacing: .04em;
+}
 .d2s-corpse-tooltip {
   position: absolute;
   z-index: 8;
@@ -1604,38 +1626,24 @@
   height: 34px;
   place-items: center;
   padding: 0;
-  border: 2px ridge #b0713a;
-  border-radius: 2px;
-  background:
-    radial-gradient(circle at 50% 42%, #b8351a 0%, #8c2110 52%, #571107 100%);
-  box-shadow:
-    inset 0 0 0 2px #2b0a05,
-    inset 0 2px 6px #ff8c4a33,
-    0 2px 8px #000c,
-    0 0 10px #d6a44d4d;
+  border: 0;
+  border-radius: 0;
+  background: url('../../assets/d2survivors/ui/attribute-plus.webp') center / 100% 100% no-repeat;
+  filter: drop-shadow(0 2px 5px #000c);
   cursor: pointer;
   pointer-events: auto;
   animation: d2s-attribute-notice-glow 1.9s ease-in-out infinite;
 }
-.d2s-attribute-notice::before,
-.d2s-attribute-notice::after {
-  content: "";
-  position: absolute;
-  border-radius: 1px;
-  background: linear-gradient(180deg, #fff3bd 0%, #f0c04f 55%, #b3761c 100%);
-  box-shadow: 0 0 6px #ffcf6ba8;
-}
-.d2s-attribute-notice::before { width: 6px; height: 22px; }
-.d2s-attribute-notice::after { width: 22px; height: 6px; }
 .d2s-attribute-notice:hover,
-.d2s-attribute-notice:focus-visible {
-  border-color: #ffd98a;
+.d2s-attribute-notice:focus-visible,
+.d2s-attribute-notice:active {
+  background-image: url('../../assets/d2survivors/ui/attribute-plus-hover.webp');
   outline: 1px solid #ffd98a;
-  filter: brightness(1.14);
+  filter: brightness(1.1) drop-shadow(0 0 6px #ffcf6ba8);
 }
 @keyframes d2s-attribute-notice-glow {
-  0%, 100% { box-shadow: inset 0 0 0 2px #2b0a05, inset 0 2px 6px #ff8c4a33, 0 2px 8px #000c, 0 0 6px #d6a44d33; }
-  50% { box-shadow: inset 0 0 0 2px #2b0a05, inset 0 2px 6px #ff8c4a33, 0 2px 8px #000c, 0 0 16px #ffb554cc; }
+  0%, 100% { filter: drop-shadow(0 2px 5px #000c) drop-shadow(0 0 2px #d6a44d55); }
+  50% { filter: drop-shadow(0 2px 5px #000c) drop-shadow(0 0 7px #ffb554cc); }
 }
 @media (prefers-reduced-motion: reduce) {
   .d2s-attribute-notice { animation: none; }
@@ -1704,6 +1712,14 @@
 .d2s-skill-tree-header small.d2s-skill-points.unspent { color: #ffe0a0; font-family: 'D2 Exocet'; }
 .d2s-skill-tree-close { display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: #e4d0a3; border: 1px solid #806843; background: #171311; cursor: pointer; font-family: 'D2 Exocet'; }
 .d2s-skill-tree-close kbd { padding: 2px 5px; border: 1px solid #655032; background: #09090a; font: 10px 'D2 Exocet', monospace; }
+.d2s-skill-tree-actions { display: flex; align-items: center; gap: 8px; }
+.d2s-skill-reset { padding: 8px 12px; color: #f2d79c; border: 1px solid #9b7b48; background: linear-gradient(180deg, #332114, #15100d); cursor: pointer; font-family: 'D2 Exocet'; text-shadow: 0 1px 2px #000; }
+.d2s-skill-reset:hover, .d2s-skill-reset:focus-visible { border-color: #d0a75e; color: #ffe8b6; outline: none; }
+.d2s-skill-reset-confirm { position: absolute; z-index: 6; inset: 0; display: grid; place-items: center; padding: 18px; background: #050506e6; }
+.d2s-skill-reset-confirm > section { display: grid; width: min(390px, 100%); gap: 12px; padding: 22px; border: 3px ridge #9b7d48; background: radial-gradient(ellipse at 50% 0, #342119, #09090b 72%); box-shadow: inset 0 0 0 3px #080707, 0 8px 40px #000; color: #cbb98f; text-align: center; }
+.d2s-skill-reset-confirm h3 { margin: 0; color: #f0d6a0; font: 22px Georgia, serif; }
+.d2s-skill-reset-confirm p { margin: 0; color: #b7a683; font: 13px/1.5 Georgia, serif; }
+.d2s-skill-reset-buttons { display: flex; justify-content: center; gap: 10px; }
 .d2s-skill-tree-sections { display: flex; width: 100%; max-width: 446px; margin: 0 auto; flex-direction: column; }
 .d2s-skill-tree-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 0 8px; box-sizing: border-box; }
 .d2s-skill-tree-tab-button { min-width: 0; padding: 8px 6px; overflow: hidden; border: 1px solid #4d3d28; border-bottom-color: #806843; background: linear-gradient(180deg, #1c1712, #0d0c0b); color: #9d8965; font: 11px/1.15 'D2 Exocet', serif; text-overflow: ellipsis; text-shadow: 0 1px 2px #000; white-space: nowrap; cursor: pointer; transition: color .12s, border-color .12s, background .12s; }
@@ -2797,36 +2813,22 @@
   height: clamp(23px, 5.2cqw, 42px);
   padding: 0;
   transform: translateY(-52%);
-  border: 2px ridge #b0713a;
-  border-radius: 2px;
-  background:
-    radial-gradient(circle at 50% 42%, #b8351a 0%, #8c2110 52%, #571107 100%);
-  box-shadow:
-    inset 0 0 0 2px #2b0a05,
-    inset 0 2px 6px #ff8c4a33,
-    0 2px 8px #000c,
-    0 0 10px #d6a44d4d;
+  border: 0;
+  border-radius: 0;
+  background: url('../../assets/d2survivors/ui/attribute-plus.webp') center / 100% 100% no-repeat;
+  filter: drop-shadow(0 2px 4px #000b);
   pointer-events: auto;
   touch-action: manipulation;
   cursor: pointer;
 }
-.d2s-attribute-stats .d2s-attribute-spend::before,
-.d2s-attribute-stats .d2s-attribute-spend::after {
-  content: "";
-  position: absolute;
-  border-radius: 1px;
-  background: linear-gradient(180deg, #fff3bd 0%, #f0c04f 55%, #b3761c 100%);
-  box-shadow: 0 0 6px #ffcf6ba8;
-}
-.d2s-attribute-stats .d2s-attribute-spend::before { width: 18%; height: 64%; }
-.d2s-attribute-stats .d2s-attribute-spend::after { width: 64%; height: 18%; }
 .d2s-attribute-stats .d2s-attribute-spend:hover,
 .d2s-attribute-stats .d2s-attribute-spend:focus-visible {
-  border-color: #ffd98a;
+  background-image: url('../../assets/d2survivors/ui/attribute-plus-hover.webp');
   outline: 1px solid #ffd98a;
-  filter: brightness(1.14);
+  filter: brightness(1.1) drop-shadow(0 0 6px #ffcf6ba8);
 }
 .d2s-attribute-stats .d2s-attribute-spend:active {
+  background-image: url('../../assets/d2survivors/ui/attribute-plus-pressed.webp');
   transform: translateY(-50%) scale(0.94);
 }
 .d2s-attribute-stats { z-index: 1; }
@@ -3365,6 +3367,69 @@
   font-size: 0.8rem;
   line-height: 1.4;
   font-family: 'D2 Exocet';
+}
+/* The Key's own page: the translated bark, its five cuts in burning order. */
+.d2s-cairn-scroll {
+  margin: 0 0.75rem 0.75rem;
+  padding: 7px 9px 6px;
+  border: 1px solid #7a6238;
+  background:
+    radial-gradient(ellipse at 18% 8%, #e5d3a966, transparent 55%),
+    radial-gradient(ellipse at 85% 92%, #8c744033, transparent 60%),
+    linear-gradient(100deg, #ccb88d, #dfcda4 38%, #c5af82 72%, #d8c69d);
+  box-shadow: inset 0 0 12px #6c552a55, 0 1px 5px #0008;
+  color: #4a3517;
+}
+.d2s-cairn-scroll-title {
+  margin: 0 0 5px;
+  color: #5b431f;
+  font: 0.62rem/1 'D2 Exocet', serif;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.d2s-cairn-key {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.d2s-cairn-key li {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  color: #4a3517;
+}
+.d2s-cairn-key-order {
+  color: #6b5127;
+  font: 0.56rem/1 'D2 Exocet', serif;
+}
+.d2s-cairn-key svg {
+  width: 100%;
+  max-width: 34px;
+  height: 52px;
+  overflow: visible;
+}
+.d2s-cairn-key svg line {
+  stroke: currentColor;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+.d2s-cairn-key li.next {
+  color: #0c6a84;
+  filter: drop-shadow(0 0 3px #2fb9e0aa);
+}
+.d2s-cairn-key li.lit { color: #1f6b56; }
+.d2s-cairn-key-state {
+  color: inherit;
+  font: 0.5rem/1 'D2 Exocet', serif;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 .d2s-item-window-stats {
   margin: 0 0.75rem 0.75rem;
@@ -4828,6 +4893,37 @@
   pointer-events: none;
 }
 .d2s-roster-stage-top .d2s-back-button { pointer-events: auto; }
+/* The creator hides the menu title, and the sound controls live there: this is
+   their small copy in the creator's own bar. The level stays open, because a
+   player should not have to find a hover to set the music while naming a hero. */
+.d2s-stage-audio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  pointer-events: auto;
+}
+.d2s-stage-audio .d2s-audio-toggle {
+  min-height: 26px;
+  gap: 0;
+  padding: 2px 8px;
+  font-size: 9px;
+}
+.d2s-stage-audio .d2s-audio-toggle > span:first-child { font-size: 14px; }
+.d2s-stage-audio .d2s-audio-toggle-text { display: none; }
+.d2s-stage-audio .d2s-audio-volume {
+  position: static;
+  width: 168px;
+  min-height: 26px;
+  gap: 6px;
+  padding: 2px 8px;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition: none;
+}
+.d2s-stage-audio .d2s-audio-volume input[type="range"] { width: 74px; height: 14px; }
 .d2s-roster-stage-top > span {
   color: #bba57e;
   font-size: 12px;
@@ -4835,7 +4931,7 @@
   text-transform: uppercase;
 }
 .d2s-roster-stage-error {
-  margin-left: auto;
+  margin-left: 8px;
   color: #c98a6a;
   font-size: 10px;
   letter-spacing: 0.08em;
@@ -4996,6 +5092,10 @@
 .d2s-quest-log-state.active { color: #e3b168; }
 .d2s-quest-log-state.complete { color: #9fc27b; }
 .d2s-quest-log-note { margin: 0; color: #b7a98a; font: clamp(11px, 1.15vw, 13px)/1.45 'D2 Exocet', serif; }
+.d2s-quest-log-step { margin: 5px 0 0; color: #e6c98a; font: 700 clamp(11px, 1.15vw, 13px)/1.45 'D2 Exocet', serif; }
+.d2s-quest-log-cairn { margin: 7px 0 0; max-width: 340px; }
+.d2s-quest-log-cairn .d2s-cairn-scroll { margin: 0; padding: 5px 8px 4px; }
+.d2s-quest-log-cairn .d2s-cairn-key svg { height: 42px; max-width: 28px; }
 .d2s-quest-log-count { margin: 0; color: #e6c98a; font: 700 clamp(11px, 1.15vw, 13px)/1.45 'D2 Exocet', serif; letter-spacing: 0.02em; }
 .d2s-quest-log-acts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
 .d2s-quest-log-act {

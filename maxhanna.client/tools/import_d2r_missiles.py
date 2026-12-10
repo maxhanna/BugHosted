@@ -79,7 +79,12 @@ CURSE_OVERLAY_STEMS = {
     "curseterroreffect",
     "curseweakeneffect",
 }
-OVERLAY_STEMS = CURSE_OVERLAY_STEMS | {"impacting01"}
+# The Warlock's own curse mark, kept beside the necromancer effects in the
+# extract's overlay folder. `deathmark.dcc` is the skull the Warlock sets over a
+# marked monster's head; `warlockdeathmarkpet` is the spawn it leaves on the
+# demon. Only the head mark is played here.
+WARLOCK_OVERLAY_STEMS = {"deathmark"}
+OVERLAY_STEMS = CURSE_OVERLAY_STEMS | WARLOCK_OVERLAY_STEMS | {"impacting01"}
 
 # Which palette the missile cels use. `units` is the shared creature/missile
 # palette; Blizzard stores it BGR, so swap the channels for Pillow.
@@ -109,7 +114,11 @@ SOURCE_DIRECTIONS = {"bonespear": 5, "bonespeartrail": 5, "teethmissile": 5}
 
 # Manifest sources whose frame counts belong in the runtime's generated table:
 # the DCC imports below and the particle bakes beside them.
-GENERATED_SOURCES = {"d2r extract missile dcc", "d2r extract hd particle textures"}
+GENERATED_SOURCES = {
+    "d2r extract missile dcc",
+    "d2r extract hd particle textures",
+    "d2r extract hd apocalypse pentagram particles",
+}
 
 PALETTE: list[tuple[int, int, int]] = []
 

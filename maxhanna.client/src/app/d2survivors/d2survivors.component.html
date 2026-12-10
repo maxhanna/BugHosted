@@ -2,6 +2,26 @@
   [class.d2s-in-character-select]="activeTab === 'menu' && menuPanel === 'characters'"
   [class.d2s-in-run]="activeTab === 'run'" [class.d2s-custom-cursor]="d2CursorEnabled" (pointerleave)="hideD2Cursor()"
   (contextmenu)="onGameContextMenu($event)">
+  <!-- The Key's page: the translated bark, its five cuts in burning order. It
+       serves both the item window and the Cairn Stones' page in the log. -->
+  <ng-template #cairnKeyScroll>
+    <section class="d2s-cairn-scroll" role="group"
+      aria-label="The five cuts, in the order the Cairn Stones must burn">
+      <p class="d2s-cairn-scroll-title">The order of the stones</p>
+      <ol class="d2s-cairn-key">
+        <li *ngFor="let step of cairnKeySteps; trackBy: trackByCairnStep" [class.lit]="step.state === 'lit'"
+          [class.next]="step.state === 'next'" [attr.title]="step.name">
+          <span class="d2s-cairn-key-order">{{ step.order }}</span>
+          <svg viewBox="0 0 40 60" aria-hidden="true">
+            <line *ngFor="let stroke of cairnGlyphStrokes(step.stone)" [attr.x1]="stroke[0]"
+              [attr.y1]="stroke[1]" [attr.x2]="stroke[2]" [attr.y2]="stroke[3]" />
+          </svg>
+          <span class="d2s-cairn-key-state" *ngIf="step.state === 'next'">next</span>
+          <span class="d2s-cairn-key-state" *ngIf="step.state === 'lit'">lit</span>
+        </li>
+      </ol>
+    </section>
+  </ng-template>
   <!-- Beating Act V for the first time ends the journey and names the hero. -->
   <div class="d2s-baal-victory" *ngIf="baalVictory as victory" role="dialog" aria-modal="true"
     aria-labelledby="d2s-baal-victory-title">
@@ -309,6 +329,22 @@
             <button type="button" class="d2s-back-button" (click)="openCharacterSelect()">&#8249; Characters</button>
             <span>Create Character</span>
             <small class="d2s-roster-stage-error" *ngIf="stageLoadError">Some heroes could not be summoned</small>
+            <!-- The menu title carries the sound controls, and the creator hides that
+                 title, so the creator's own top bar keeps them: small, but there. -->
+            <div class="d2s-stage-audio">
+              <button type="button" class="d2s-audio-toggle"
+                [attr.aria-label]="ambientAudioEnabled ? 'Mute ambience while creating a hero' : 'Enable ambience while creating a hero'"
+                [attr.aria-pressed]="ambientAudioEnabled"
+                [title]="ambientAudioEnabled ? 'Mute ambience' : 'Enable ambience'"
+                (click)="toggleAmbientAudio()"><span aria-hidden="true">{{ ambientAudioEnabled ? '♫' : '♪'
+                }}</span></button>
+              <label class="d2s-audio-volume">
+                <span class="d2s-audio-volume-label">Ambience</span>
+                <input type="range" min="0" max="100" step="1" [value]="ambientVolumePercent"
+                  (input)="setAmbientVolume($event)" aria-label="Ambience music volume" />
+                <span class="d2s-audio-volume-value">{{ ambientVolumePercent }}%</span>
+              </label>
+            </div>
           </div>
           <p class="d2s-roster-stage-hint" *ngIf="!stageChosenClass && !stageSummoning">Choose your hero</p>
           <div class="d2s-roster-stage-card" *ngIf="stageChosenClass as chosen">
@@ -487,7 +523,7 @@
             <img class="d2s-hero-plaque-portrait" [src]="coopPortraitPath(selectedClass)"
               [alt]="selectedClassName + ' portrait'" />
             <div>
-              <strong>{{ selectedClassName }}</strong>
+              <strong>{{ selectedCharacterName }}</strong>
               <span>{{ selectedClassDescription }}</span>
               <div class="d2s-menu-hero-loadout" *ngIf="menuHeroLoadoutGear.length"
                 aria-label="Equipped weapon and armor">
@@ -627,6 +663,11 @@
         [attr.aria-label]="'Pick up ' + pickup.text"
         (click)="grabHoveredGroundPickup($event)"
         (pointerleave)="hoveredGroundPickup = null">{{ pickup.text }}</div>
+      <div class="d2s-demon-target-tooltip" *ngIf="demonTargetingArmed && hoveredDemonTarget as demon"
+        [style.left.px]="demon.x" [style.top.px]="demon.y" aria-live="polite">
+        <span class="d2s-demon-target-name">{{ demon.name }}</span>
+        <span class="d2s-demon-target-hint">{{ demonTargetSkill }}</span>
+      </div>
       <div class="d2s-corpse-tooltip" *ngIf="hoveredCorpse as body" [style.left.px]="body.x"
         [style.top.px]="body.y" aria-hidden="true">
         <span class="d2s-corpse-body">{{ body.text }}</span>
@@ -889,8 +930,13 @@
               point' + (skillPoints === 1 ? '' : 's') + ' to spend' : 'No skill points to spend'
               }}</small>
           </div>
-          <button type="button" class="d2s-skill-tree-close" (click)="toggleSkillTree()"
-            aria-label="Close skill tree">Close <kbd>T</kbd></button>
+          <div class="d2s-skill-tree-actions">
+            <button *ngIf="skillResetAvailable" type="button" class="d2s-skill-reset"
+              (click)="openSkillResetConfirm()"
+              title="Give back every spent skill point. One reset per difficulty.">Reset Skill Points</button>
+            <button type="button" class="d2s-skill-tree-close" (click)="toggleSkillTree()"
+              aria-label="Close skill tree">Close <kbd>T</kbd></button>
+          </div>
         </header>
         <div class="d2s-skill-tree-sections" *ngIf="activeSkillTreeSection as activeSection">
           <div class="d2s-skill-tree-tabs" role="tablist" aria-label="Skill trees">
@@ -919,6 +965,20 @@
                     getSkillTreeReason(skill) }}</small>
                 </article>
               </div>
+            </div>
+          </section>
+        </div>
+        <div class="d2s-skill-reset-confirm" *ngIf="skillResetConfirmOpen" role="alertdialog" aria-modal="true"
+          aria-labelledby="d2s-skill-reset-title">
+          <section>
+            <h3 id="d2s-skill-reset-title">Reset all skill points?</h3>
+            <p>Every skill goes back to rank 0, and all {{ spentSkillPointTotal }} spent
+              point{{ spentSkillPointTotal === 1 ? '' : 's' }} come back for you to spend again.
+              You get one reset for this difficulty.</p>
+            <div class="d2s-skill-reset-buttons">
+              <button type="button" class="d2s-menu-button primary" (click)="confirmSkillReset()"><span>Reset
+                  skills</span></button>
+              <button type="button" class="d2s-menu-button" (click)="cancelSkillReset()"><span>Cancel</span></button>
             </div>
           </section>
         </div>
@@ -952,6 +1012,10 @@
             <p class="d2s-quest-log-state" [class.complete]="detail.state === 'complete'"
               [class.active]="detail.state === 'active'">{{ questLogStateLabel(detail.state) }}</p>
             <p class="d2s-quest-log-note">{{ detail.entry.note }}</p>
+            <p class="d2s-quest-log-step" *ngIf="detail.entry.id === 'scroll' || detail.entry.id === 'cairn'">{{ cairnQuestStep(detail.entry.id) }}</p>
+            <div class="d2s-quest-log-cairn" *ngIf="detail.entry.id === 'cairn' && cairnOrderRevealed">
+              <ng-container *ngTemplateOutlet="cairnKeyScroll"></ng-container>
+            </div>
             <p class="d2s-quest-log-count" *ngIf="detail.entry.id === 'den' && detail.state !== 'complete'">Monsters slain:
               {{ denOfEvilKills }} / {{ denOfEvilKillGoal }}</p>
           </div>
@@ -1115,14 +1179,21 @@
         <!-- The Horadric Cube opens its own 3 by 4 store, drawn on the panel
              D2R paints for it, with the live grid laid over the painted one. -->
         <section class="d2s-cube" *ngIf="!shop && !healerShopOpen && cubeOpen" aria-label="Horadric Cube">
-          <div class="d2s-cube-board" [style.background-image]="'url(' + horadricCubePanelArt + ')'">
+          <div class="d2s-cube-board" data-cube-board [style.background-image]="'url(' + horadricCubePanelArt + ')'"
+            (dragover)="onCubeBoardDragOver($event)" (drop)="onCubeBoardDrop($event)">
             <div class="d2s-cube-grid" role="grid" [attr.aria-label]="cubeColumns + ' by ' + cubeRows + ' Horadric Cube'"
               [style.--cube-columns]="cubeColumns" [style.--cube-rows]="cubeRows">
               <div *ngFor="let cell of cubePockets; trackBy: trackCubePocket" class="d2s-cube-cell d2s-inv-slot"
                 role="gridcell" [attr.data-cube-slot]="cell.slotIndex" [attr.title]="cell.item?.name || null"
                 [attr.aria-label]="cell.item ? cell.item.name + ', ' + cell.item.rarity : 'Empty cube cell'"
                 [ngStyle]="cubeGridStyle(cell)" [class.filled]="!!cell.item"
+                [draggable]="!!cell.item" (dragstart)="startCubeDrag(cell.slotIndex, $event)"
+                (dragend)="onInventoryDragEnd()"
                 (dragover)="onCubeDragOver(cell.slotIndex, $event)" (drop)="onCubeDrop(cell.slotIndex, $event)"
+                (pointerdown)="onCubePointerDown(cell.slotIndex, $event)"
+                (pointermove)="onInventoryPointerMove($event)" (pointerup)="onInventoryPointerUp($event)"
+                (pointercancel)="onInventoryPointerCancel($event)"
+                (lostpointercapture)="onInventoryPointerCancel($event)"
                 (click)="selectCubeItem(cell.item ?? null, $event)"
                 (contextmenu)="takeCubeItem(cell.slotIndex, $event)"
                 (mouseenter)="onCubeItemHover(cell.slotIndex, cell.item ?? null, $event)"
@@ -1450,11 +1521,17 @@
             *ngIf="previewItem.identified !== false && previewItem.baseName && previewItem.baseName !== previewItem.name">Base
             item: {{ previewItem.baseName }}</p>
           <p class="d2s-item-window-description" *ngIf="previewItem.identified !== false">{{ previewItem.desc }}</p>
+          <ng-container *ngIf="isCairnKey(previewItem)">
+            <ng-container *ngTemplateOutlet="cairnKeyScroll"></ng-container>
+          </ng-container>
           <p class="d2s-item-window-description" *ngIf="previewItem.identified === false">Unidentified — right-click a
             Scroll of Identify, then click this item to name it.</p>
           <button type="button" class="d2s-equip-belt" *ngIf="showsIdentifyButton"
             (click)="identifyPreviewItem()">Identify</button>
           <p class="d2s-item-window-price" *ngIf="hoveredShopPriceLabel as price">{{ price }}</p>
+          <!-- What the merchant pays, held to the act's cap; an unread find is
+               priced as the base it sits on and says so. -->
+          <p class="d2s-item-window-price" *ngIf="itemPreviewSellPriceLabel as sellPrice">{{ sellPrice }}</p>
           <p class="d2s-item-window-description" *ngIf="isSocketable(previewItem)">Drag this {{
             itemTypeLabel(previewItem).toLowerCase() }} onto an item with an open socket, or click that item, to set it.
           </p>
@@ -1534,7 +1611,7 @@
       <div class="d2s-item-window-inner">
         <button type="button" class="d2s-item-window-close" (click)="closeItemPreview()" aria-label="Close item tooltip"
           title="Close">×</button>
-        <p class="d2s-item-window-kicker">{{ shopPreviewItem.rarity }} {{ shopPreviewItem.slot }}</p>
+        <p class="d2s-item-window-kicker">{{ isCairnKey(shopPreviewItem) ? 'Quest item' : shopPreviewItem.rarity + ' ' + shopPreviewItem.slot }}</p>
         <h3 class="d2s-item-window-title" [class.magic]="shopPreviewItem.rarity === 'magic'"
           [class.rare]="shopPreviewItem.rarity === 'rare'" [class.unique]="shopPreviewItem.rarity === 'unique'"
           [class.set]="shopPreviewItem.rarity === 'set'" [class.socketed]="itemHasSockets(shopPreviewItem)"
@@ -1543,6 +1620,9 @@
           *ngIf="shopPreviewItem.baseName && shopPreviewItem.baseName !== shopPreviewItem.name">Base item: {{
           shopPreviewItem.baseName }}</p>
         <p class="d2s-item-window-description">{{ shopPreviewItem.desc }}</p>
+        <ng-container *ngIf="isCairnKey(shopPreviewItem)">
+          <ng-container *ngTemplateOutlet="cairnKeyScroll"></ng-container>
+        </ng-container>
         <p class="d2s-item-window-price" *ngIf="hoveredShopPriceLabel as price">{{ price }}</p>
         <p class="d2s-item-window-description" *ngIf="getEquipmentType(shopPreviewItem) === 'belt'">{{
           shopPreviewItem.beltQuality }} belt · {{ getBeltRows(shopPreviewItem) }} potion rows</p>

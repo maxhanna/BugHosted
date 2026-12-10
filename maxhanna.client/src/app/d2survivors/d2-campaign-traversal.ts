@@ -129,6 +129,8 @@ export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
   "Canyon of the Magi|Arcane Sanctuary": "The red portal back to the Arcane Sanctuary",
   "Canyon of the Magi|Tal Rasha's Tomb": "To Tal Rasha's Tomb",
   "Tal Rasha's Tomb|Canyon of the Magi": "Back out to the Canyon",
+  "Tal Rasha's Tomb|Tal Rasha's Chamber": "The red portal to Duriel's chamber",
+  "Tal Rasha's Chamber|Tal Rasha's Tomb": "The red portal back to the tomb",
 
   // -------------------------------------------------------------- Act III
   "Kurast Docks|Spider Forest": "The wooden bridge",
@@ -194,7 +196,7 @@ export const CAMPAIGN_LEG_DETAILS: Readonly<Record<string, string>> = {
 /** The area at the end of each act's road: the act's boss waits there. */
 export const CAMPAIGN_BOSS_AREAS: ReadonlySet<string> = new Set([
   "Catacombs Level 4",
-  "Tal Rasha's Tomb",
+  "Tal Rasha's Chamber",
   "Durance of Hate",
   "Chaos Sanctuary",
   "Throne of Destruction",

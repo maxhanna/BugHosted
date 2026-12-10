@@ -54,7 +54,20 @@ namespace maxhanna.Server.Hubs
       /// hero in town and one on the Blood Moor see each other over the seam,
       /// while the monster roster and loot stay with the area's own zone.
       /// </summary>
-      string? Zone = null);
+      string? Zone = null,
+      /// <summary>
+      /// Duriel's respawn deadline, in epoch milliseconds, while he is down:
+      /// the chamber's own clock has no monster to read, so the hero who felled
+      /// him carries it for every hero in the act, including one who walks in
+      /// after the fight and should see the bar rather than a second Duriel.
+      /// </summary>
+      long? DurielDownUntil = null,
+      /// <summary>
+      /// The Act II quest pieces this hero has finished at the current
+      /// difficulty (cube, staff, amulet). The party's host reads them when it
+      /// hands quest items out, so a hero who already did the quest is skipped.
+      /// </summary>
+      string[]? Quests = null);
 
     /// <summary>One servant of one hero, at the moment of the report.</summary>
     public sealed record CoopSummonState(

@@ -242,7 +242,9 @@ const AREA_HOMES: Readonly<Record<string, string>> = {
   "2|Halls of the Dead Level 3": "Halls of the Dead",
   "2|Tal Rasha's Tomb (False Tombs x6)": "Tal Rasha's Tomb",
   "2|Tal Rasha's Tomb (True Tomb)": "Tal Rasha's Tomb",
-  "2|Tal Rasha's Chamber": "Tal Rasha's Tomb",
+  // Duriel's chamber is a ground of its own here: it has its own small map, so
+  // the book's last room is not folded back into the tomb's nine rooms.
+  "2|Tal Rasha's Chamber": "Tal Rasha's Chamber",
   "3|Durance of Hate Level 1": "Durance of Hate",
   "3|Durance of Hate Level 2": "Durance of Hate",
   "3|Durance of Hate Level 3": "Durance of Hate",

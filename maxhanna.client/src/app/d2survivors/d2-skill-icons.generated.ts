@@ -250,4 +250,5 @@ export const D2_SKILL_ICON_PATHS: Readonly<Record<string, string>> = {
   "Apocalypse": "assets/d2survivors/skills/warlock/apocalypse.webp",
   "Abyss": "assets/d2survivors/skills/warlock/abyss.webp",
   "Unsummon": "assets/d2survivors/skills/general/unsummon.webp",
+  "Town Portal": "assets/d2survivors/skills/general/town-portal.webp",
 };

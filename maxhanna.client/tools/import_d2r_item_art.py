@@ -65,29 +65,30 @@ UNIQUE_ITEM_IDS_TO_SKIP = {
 # random) instead of the Faster Cast Rate, the resistance range and the life and
 # mana after each kill it has now.  Its last modifier is a real pick per drop -
 # one of the five skill damages or enhanced damage - so it ships as `variants`
-# with the rolls the excel cannot express, rather than one printed either/or.
+# with the rolls the excel cannot express, rather than one printed either/or.  The
+# resistance, life and mana lines each roll their own number on every drop, so
+# they ship as `rolls`.
 UNIQUE_ITEM_OVERRIDES: dict[str, dict] = {
     "Opalvein": {
         "requiredLevel": 58,
         "stats": {
             "fasterCastPercent": 10,
-            "allResistPercent": 8,
-            "lifeAfterEachKill": 3,
-            "manaAfterEachKill": 3,
         },
         "affixes": [
             "2% Chance to Cast Level 15 Flame Wave on Attack",
             "+10% Faster Cast Rate",
-            "All Resistances +8%",
-            "+3 to Life after Each Kill",
-            "+3 to Mana after Each Kill",
+        ],
+        "rolls": [
+            {"affix": "All Resistances +{value}%", "min": 6, "max": 8, "stat": "allResistPercent"},
+            {"affix": "+{value} to Life after Each Kill", "min": 1, "max": 3, "stat": "lifeAfterEachKill"},
+            {"affix": "+{value} to Mana after Each Kill", "min": 1, "max": 3, "stat": "manaAfterEachKill"},
         ],
         "variants": [
-            {"affix": "+{value}% to Magic Skill Damage", "min": 3, "max": 5},
-            {"affix": "+{value}% to Fire Skill Damage", "min": 3, "max": 5},
-            {"affix": "+{value}% to Cold Skill Damage", "min": 3, "max": 5},
-            {"affix": "+{value}% to Lightning Skill Damage", "min": 3, "max": 5},
-            {"affix": "+{value}% to Poison Skill Damage", "min": 3, "max": 5},
+            {"affix": "+{value}% to Magic Skill Damage", "min": 3, "max": 5, "stat": "magicSkillDamagePercent"},
+            {"affix": "+{value}% to Fire Skill Damage", "min": 3, "max": 5, "stat": "fireSkillDamagePercent"},
+            {"affix": "+{value}% to Cold Skill Damage", "min": 3, "max": 5, "stat": "coldSkillDamagePercent"},
+            {"affix": "+{value}% to Lightning Skill Damage", "min": 3, "max": 5, "stat": "lightningSkillDamagePercent"},
+            {"affix": "+{value}% to Poison Skill Damage", "min": 3, "max": 5, "stat": "poisonSkillDamagePercent"},
             {"affix": "+{value}% Enhanced Damage", "min": 20, "max": 40, "stat": "enhancedDamagePercent"},
         ],
     },
@@ -771,6 +772,16 @@ def apply_property(prop: str, par: str, minimum: str, maximum: str, stats: dict[
         add("elementalDamageMin", value)
     elif code in ("fire-max", "cold-max", "ltng-max", "pois-max"):
         add("elementalDamageMax", value)
+    elif code in ("extra-fire", "extra-cold", "extra-ltng", "extra-pois", "extra-mag"):
+        # "+N% to <element> Skill Damage" lifts one school of spell damage, so
+        # the stat is kept apart by school and applied where that school is cast.
+        add({
+            "extra-fire": "fireSkillDamagePercent",
+            "extra-cold": "coldSkillDamagePercent",
+            "extra-ltng": "lightningSkillDamagePercent",
+            "extra-pois": "poisonSkillDamagePercent",
+            "extra-mag": "magicSkillDamagePercent",
+        }[code], value)
     elif code == "dmg%":
         add("enhancedDamagePercent", value)
     elif code == "dmg/lvl":
@@ -1117,6 +1128,8 @@ def write_generated_map(names: dict[str, str], ground_names: dict[str, str], gro
         "attackSpeedPercent", "fasterCastPercent", "movementSpeedPercent",
         "armorPercent", "armorPerLevel", "enhancedDamagePercent", "plusDamagePerLevel",
         "elementalDamageMin", "elementalDamageMax", "lifeStealPercent", "manaStealPercent",
+        "fireSkillDamagePercent", "coldSkillDamagePercent", "lightningSkillDamagePercent",
+        "poisonSkillDamagePercent", "magicSkillDamagePercent",
         "crushingBlowPercent", "deadlyStrikePercent", "openWoundsPercent", "knockback",
         "magicFindPercent", "goldFindPercent", "damageReductionFlat", "damageReductionPercent",
         "allResistPercent", "fireResistPercent", "coldResistPercent",
@@ -1153,6 +1166,8 @@ def write_generated_map(names: dict[str, str], ground_names: dict[str, str], gro
         "  affixes: string[];",
         "  /** Interchangeable last modifiers the drop rolls one of, instead of listing them all. */",
         "  variants?: D2GeneratedItemVariant[];",
+        "  /** Modifiers whose own number rolls anew on every drop, each one on its own. */",
+        "  rolls?: D2GeneratedItemVariant[];",
         "  setName?: string;",
         "  partialStats?: D2GeneratedItemStats;",
         "  partialAffixes?: string[];",

@@ -29,6 +29,30 @@
     "source": "advancedcharactersheet/advancedcharactersheet_valuebox.sprite",
     "width": 235
   },
+  "attribute-plus": {
+    "height": 84,
+    "index": 0,
+    "source": "character_sheet/levelupbutton.sprite",
+    "width": 83
+  },
+  "attribute-plus-disabled": {
+    "height": 84,
+    "index": 3,
+    "source": "character_sheet/levelupbutton.sprite",
+    "width": 83
+  },
+  "attribute-plus-hover": {
+    "height": 84,
+    "index": 1,
+    "source": "character_sheet/levelupbutton.sprite",
+    "width": 83
+  },
+  "attribute-plus-pressed": {
+    "height": 84,
+    "index": 2,
+    "source": "character_sheet/levelupbutton.sprite",
+    "width": 83
+  },
   "hud-bar": {
     "height": 415,
     "of": [

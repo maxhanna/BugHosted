@@ -38,6 +38,8 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
   isDeleteAccountToggled = false;
   isSessionsToggled = false;
   activeSessions: any[] = [];
+  /** City and country per session IP, filled from the server's IP lookup. */
+  sessionLocations: { [ip: string]: string } = {};
   isBTCWalletAddressesToggled = false;
   isPushNotificationsToggled = false;
   isAboutToggled = false;
@@ -89,6 +91,8 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
   @Input() showOnlyKrakenApiKeys? = false;
   @Input() showOnlyNicehashApiKeys? = false;
   @Input() areSelectableMenuItemsExplained? = false;
+  /** Open the page with the Active Sessions list already showing. */
+  @Input() expandActiveSessions? = false;
 
   @ViewChild('updatedUsername') updatedUsername!: ElementRef<HTMLInputElement>;
   @ViewChild('updatedPassword') updatedPassword!: ElementRef<HTMLInputElement>;
@@ -190,6 +194,11 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
     // Preload current display/profile background files so media selector reflects existing selection
     this.displayPictureFile = user?.displayPictureFile ?? undefined;
     this.profileBackgroundPictureFile = user?.profileBackgroundPictureFile ?? undefined;
+
+    if (this.expandActiveSessions && user) {
+      this.isSessionsToggled = true;
+      await this.refreshSessions();
+    }
   }
   async getNicehashApiKeys() {
     const user = this.parentRef?.user;
@@ -571,6 +580,15 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
     this.stopLoading();
   }
 
+  /** Already-open Settings asked again for a section, e.g. from a notification. */
+  async onReopen(inputs?: { [key: string]: any }) {
+    this.expandActiveSessions = inputs?.['expandActiveSessions'] ?? this.expandActiveSessions;
+    if (this.expandActiveSessions && !this.isSessionsToggled) {
+      this.isSessionsToggled = true;
+      await this.refreshSessions();
+    }
+  }
+
   async toggleSessions() {
     this.isSessionsToggled = !this.isSessionsToggled;
     if (this.isSessionsToggled) await this.refreshSessions();
@@ -582,6 +600,26 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
     const sessionToken = await parent.getSessionToken();
     if (!sessionToken) { this.activeSessions = []; return; }
     this.activeSessions = (await this.userService.getSessions(sessionToken)) ?? [];
+    await this.loadSessionLocations();
+  }
+
+  /** Turns each session's address into "city, country" for the list. */
+  private async loadSessionLocations() {
+    const addresses = [...new Set(this.activeSessions
+      .map(session => session.ipAddress as string | undefined)
+      .filter((ip): ip is string => !!ip))];
+    const locations: { [ip: string]: string } = {};
+    await Promise.all(addresses.map(async (ip) => {
+      locations[ip] = await this.lookupSessionLocation(ip);
+    }));
+    this.sessionLocations = locations;
+  }
+
+  private async lookupSessionLocation(ip: string): Promise<string> {
+    const place = await this.userService.getIpAndLocation(ip);
+    if (!place) return 'Unknown';
+    const parts = [place.city, place.country].filter(part => !!part && part.trim() !== '');
+    return parts.length ? parts.join(', ') : 'Unknown';
   }
 
   async revokeSession(sessionId: number, isCurrent: boolean) {

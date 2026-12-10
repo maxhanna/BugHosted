@@ -82,28 +82,49 @@ export class NotepadComponent extends ChildComponent implements OnInit, OnDestro
     await this.addNote();
   }
 
+  // The words of the utterance still being heard, kept apart from the note so
+  // the next partial can replace them instead of writing the note again.
+  private voiceInterimTail = '';
+
   // Voice input supplement: append captured speech to the note textarea.
   onVoiceInput(text?: string) {
-    if (!text) return;
     const ta = this.noteTextInput?.textarea;
     if (!ta) return;
-    const separator = ta.value && !ta.value.endsWith(' ') ? ' ' : '';
-    ta.value = ta.value + separator + text;
+    const base = this.voiceWithoutInterim(ta.value);
+    const spoken = (text ?? '').trim();
+    this.voiceInterimTail = '';
+    ta.value = spoken ? this.voiceJoin(base, spoken) : base;
     ta.focus();
     ta.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
-  // Stream interim (partial) speech into the textarea without waiting for final.
+  // Stream interim (partial) speech into the note as it is spoken: the new
+  // partial replaces the one shown before, so the words that are already in
+  // the note keep their place.
   onVoiceInterim(text?: string) {
-    if (!text) return;
     const ta = this.noteTextInput?.textarea;
     if (!ta) return;
-    // Replace any trailing interim portion by tracking base; simplest: append to current base.
-    const base = this.currentNoteText || '';
-    const separator = base && !base.endsWith(' ') ? ' ' : '';
-    ta.value = base + separator + text;
+    const base = this.voiceWithoutInterim(ta.value);
+    const spoken = (text ?? '').trim();
+    this.voiceInterimTail = spoken;
+    ta.value = spoken ? this.voiceJoin(base, spoken) : base;
     ta.focus();
     ta.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  // The mic is off: the words it left are the note's own now.
+  onVoiceStopped() {
+    this.voiceInterimTail = '';
+  }
+
+  private voiceWithoutInterim(value: string): string {
+    if (!this.voiceInterimTail || !value.endsWith(this.voiceInterimTail)) return value;
+    return value.slice(0, -this.voiceInterimTail.length).replace(/\s+$/, '');
+  }
+
+  private voiceJoin(base: string, spoken: string): string {
+    const separator = base && !base.endsWith(' ') ? ' ' : '';
+    return base + separator + spoken;
   }
 
   clearInputs() {

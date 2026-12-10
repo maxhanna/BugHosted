@@ -149,6 +149,60 @@ def outside_cells(covered: bytearray, walls: set[int], width: int, height: int) 
     return outside
 
 
+def pave_seam_cells(layers: list[tristram.Layer], width: int, height: int,
+                    columns: int, rows: int,
+                    step_x: int, step_y: int) -> int:
+    """Pave the blank rim cells two neighbours share on a stepped grid.
+
+    Each preset leaves its outermost row and column blank, so the ring it shares
+    with the room next to it is painted by neither of them: a black seam through
+    the level, with the presets' arches standing on it.  Those cells belong to
+    the rooms, and between the arches they are the corridor the hero walks, so
+    they are paved with the floor the rooms around them use.  Nothing else is
+    touched: the rock beyond the rooms stays rock.
+    """
+    count = width * height
+    covered = floor_cells(layers, count)
+    walls = wall_cells(layers, count)
+    seams = bytearray(count)
+    for number in range(1, rows):
+        row = number * step_y
+        if row >= height - 1:
+            continue
+        for column in range(1, width - 1):
+            seams[row * width + column] = 1
+    for number in range(1, columns):
+        column = number * step_x
+        if column >= width - 1:
+            continue
+        for row in range(1, height - 1):
+            seams[row * width + column] = 1
+    filled = 0
+    for layer in layers:
+        if layer.kind != "floor":
+            continue
+        counts: dict[int, int] = {}
+        for cell in layer.cells:
+            if not cell or cell & 0x80000000 or is_void_cell(cell):
+                continue
+            counts[cell] = counts.get(cell, 0) + 1
+        if not counts:
+            continue
+        fill = max(counts.items(), key=lambda item: item[1])[0]
+        cells = list(layer.cells)
+        for index in range(count):
+            if not seams[index] or covered[index] or index in walls:
+                continue
+            cell = cells[index]
+            if cell and not (cell & 0x80000000) and not is_void_cell(cell):
+                continue
+            cells[index] = fill
+            filled += 1
+        layer.cells = tuple(cells)
+        break
+    return filled
+
+
 def fill_ground_holes(layers: list[tristram.Layer], width: int, height: int,
                       pave_outside: bool = False) -> int:
     """Pave the void cells a preset leaves *inside* its rooms.
@@ -358,6 +412,13 @@ class WorldSpec:
     #: open, and that backfill runs out to the level's edge: unpaved it is black,
     #: blocked ground the hero walks into and cannot see.
     pave_outside: bool = False
+    #: Pave the shared rim cells between chunks laid on a grid step smaller than
+    #: themselves.  A preset leaves its own outer ring blank, so two rooms that
+    #: share that ring leave a black seam along their whole edge; the arches the
+    #: presets paint stand on that seam, and between the arches it is the level's
+    #: own corridor.  Only those seams are paved, so the black rock beyond the
+    #: rooms stays black.
+    pave_seams: bool = False
     #: The preset's stream has no surface in its floor layer: D2R paints the
     #: river's bed and banks with stone tiles and draws the water over them, so a
     #: plain render of the preset shows a black channel where its river runs.  The
@@ -418,6 +479,13 @@ class WorldSpec:
     #: entrance set piece stands in the open instead of under the field's trees
     #: and stone fences - and its apron stays floor the hero can walk onto.
     entrance_clear: int | None = None
+    #: Move a preset's own object sprite so its art lands on a known point of the
+    #: finished map, as (object column, object row, centre x, centre y): the
+    #: column and row read the DS1 object the art came from, and the point is in
+    #: the map's own pixels.  The Rogue Encampment's camp fire pit is painted at
+    #: a fixed pixel and the preset's heap of coals sits beside it; the client
+    #: burns the animated flame on that pixel, so the coals are centred there.
+    object_points: tuple[tuple[float, float, float, float], ...] = ()
     #: Blend the preset's hard-edged shadow layer like the game does.
     blend_shadows: bool = False
     #: How far the preset's walls stand above their cells.  The preset's baked
@@ -511,7 +579,12 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # town's edge column they replaced the town's own cells with its own.
     WorldSpec("Rogue Encampment", "a1-rogue-encampment", 1,
               ("global/tiles/act1/town/towne1.ds1",), 1, 1, stream=True,
-              keep_water_walls=True),
+              keep_water_walls=True,
+              # The camp fire pit is part of the town's floor picture, and the
+              # animated flame burns on its pixel.  The preset's heap of coals
+              # (its object at column 31.4, row 16.4) stands beside that pit, so
+              # it is centred on the pit; otherwise the fire burns off its coals.
+              object_points=((31.4, 16.4, 4479.5, 2177),)),
     # Blood Moor is the open ground outside the camp: mostly open wilderness
     # chunks with trails, a pond, boulder fields, ruined walls, the fallen camp
     # and lone trees on its rim.  No deep forest - that starts past the Cold
@@ -665,16 +738,25 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               ds1("act1/court", "court1a", "court1c", "court1c", "court1a"), 2, 2),
     # The Barracks' native 11x15 rooms have one-cell shared edges on a 10x14
     # stride. A fixed room graph chooses the actual east/west/north/south halls.
+    # Its doorways and stairs are arches and steps the presets paint, so the
+    # mask is that wall art, like the Jail's, not the whole cell: stamped whole,
+    # the arch closed the way it stands over. The blank rim two rooms share is
+    # paved and each open side gets its doorway cleared, as on the Jail floors.
     WorldSpec("Barracks", "a1-barracks", 1,
               (), 5, 2, step=(10, 14),
               maze=("act1/barracks", "bar", 5, 2, 0xA1BA2210),
-              maze_exits=("warp",)),
+              maze_exits=("warp",),
+              wall_footprint=True, pave_seams=True),
     # Every Jail floor is its own level, with native directional 13x13 rooms
     # on the shared 12-cell step, as in the game.
     # The Jail's rooms are joined by the arches its presets paint, and an arch's
     # wall cell hides only part of its cell's diamond.  Stamping the whole
     # diamond put a wall across the doorway the picture shows open, so each
     # floor's mask is the wall art itself, clipped to the cell it stands on.
+    # 13-cell rooms on the 12-cell step share a rim both presets leave blank, so
+    # that rim is a black seam through the level until it is paved, and the arch
+    # standing on a room's open side fills its cell with art.  A stepped floor
+    # therefore also paves its seams and clears one doorway per open room side.
     WorldSpec("Jail Level 1", "a1-jail-level-1", 1,
               (), 4, 4, step=12,
               maze=("act1/barracks", "jail", 4, 4, 0xA1BA1190),
@@ -689,7 +771,7 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               (), 4, 4, step=12,
               maze=("act1/barracks", "jail", 4, 4, 0xA1BA3190),
               maze_exits=("warpprev", "warpcath"),
-              wall_footprint=True),
+              wall_footprint=True, pave_seams=True),
     # The Inner Cloister is the cathedral's own court, the walled yard the
     # monastery's waypoint stands in.
     WorldSpec("Inner Cloister", "a1-inner-cloister", 1,
@@ -867,11 +949,23 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
     # The Maggot Lair is the game's own sand-worm maze: ten-cell tunnel rooms
     # named after the sides they open on, laid on their nine-cell stride so the
     # doorways meet, with the lair's own up and down stair rooms at the ends.
+    # The rooms share their boundary cells and their tunnel mouths all stand in
+    # the middle of a side, but the arch art across a mouth keeps the wall
+    # footprint solid there: without the seams paved and each open side's
+    # doorway cleared, every room is a sealed box and only the room the hero
+    # drops in can be walked.  The Jail's floors are joined the same way.
     WorldSpec("Maggot Lair", "a2-maggot-lair", 2,
               (), 3, 3, step=9,
               maze=("act2/maggot", "mag", 3, 3, 0xA2A6C0DE),
               maze_exits=("warpprev", "warpnext"),
-              wall_footprint=True),
+              # The entrance room is a 9-square set piece with the way up to the
+              # Far Oasis cut into it, not an 11-square tunnel room. Stamping it
+              # over the south-west corner keeps it out of the room lattice, so
+              # the tunnel rooms stay on their nine-cell stride and their walls
+              # meet; its centre cell is the hole the hero climbs out through.
+              overlays=(("global/tiles/act2/maggot/magent.ds1", 0, 2),),
+              ways=(("Far Oasis", 0, 2, 2.45, 3.75),),
+              wall_footprint=True, pave_seams=True),
     # The Halls of the Dead are the tombs under the Dry Hills. They are built
     # from the game's own junction rooms (17 cells square): a room's letter names
     # the sides its corridor runs out on, and the rooms share their boundary
@@ -1063,7 +1157,7 @@ CAVE_DIRECTIONS = {"n": "N", "s": "S", "e": "E", "w": "W"}
 CAVE_SPECIAL = (
     "ahead", "back", "down", "up", "dreh", "test", "theme", "warp", "prev",
     "next", "cath", "forge", "way", "exit", "portal", "bonebreak", "consol",
-    "rakanishu", "crow", "spec", "countess",
+    "rakanishu", "crow", "spec", "countess", "ent", "queen",
 )
 
 
@@ -1438,6 +1532,11 @@ def assemble(spec: WorldSpec, source: Path,
         if area in spec.torch_ways:
             way["torch"] = True
         campaign_way_points.append(way)
+        if spec.maze:
+            # An authored way on a maze level can sit on one of the presets'
+            # stair holes (the Maggot Lair's way up into the Far Oasis), so open
+            # the same door dot there that the terminal rooms get.
+            maze_way_cells[f"way:{area}"] = (chunk_x + local_x, chunk_y + local_y)
 
     # A preset that runs on past the map's edge (the town's east transition
     # strip, which carries its stream and bridge to the far bank) widens the
@@ -1509,9 +1608,27 @@ def assemble(spec: WorldSpec, source: Path,
     layers.append(tristram.Layer("shadow", tuple(shadow_cells), None))
 
     void_cells = fill_ground_holes(layers, width, height, spec.pave_outside)
+    if spec.pave_seams:
+        pave_seam_cells(layers, width, height, columns, rows, step_x, step_y)
     scene = tristram.Scene(width, height, layers, [], max(0, spec.act - 1),
                            tuple(objects))
+    scene.room_doors = []
+    if spec.pave_seams and spec.maze is not None:
+        # Where each room's open side meets the seam: one doorway per promised
+        # opening, at the middle of that side.
+        prefix = spec.maze[1]
+        for index in range(min(len(chunks), columns * rows)):
+            openings = cave_openings(Path(chunks[index]).stem, prefix)
+            offset_x = (index % columns) * step_x
+            offset_y = (index // columns) * step_y
+            if "E" in openings:
+                scene.room_doors.append((offset_x + step_x, offset_y + step_y // 2))
+            if "S" in openings:
+                scene.room_doors.append((offset_x + step_x // 2, offset_y + step_y))
     scene.campaign_ways = campaign_way_points
+    # The cells a maze's warp stairs stand in: their door dot sits on art the
+    # preset paints, so the mask opens that dot after the walls are stamped.
+    scene.maze_way_cells = tuple(maze_way_cells.values())
     scene.tile_props = spec.tile_props
     scene.clearing = spec.clearing
     scene.overlay_cells = overlay_cells
@@ -2012,7 +2129,9 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                  spawn_cell: tuple[int, int],
                  source: Path,
                  drop_water_art: bool = False,
-                 wall_lift: int = tristram.WALL_Y_OFFSET) -> tuple[Image.Image, dict]:
+                 wall_lift: int = tristram.WALL_Y_OFFSET,
+                 object_points: tuple[tuple[float, float, float, float], ...] = ()
+                 ) -> tuple[Image.Image, dict]:
     """Pack every upper-wall tile once and list the cells that use it.
 
     Orientation 15 marks a roof: the thatch a hut hangs over its own floor.  It
@@ -2183,9 +2302,18 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
         instances.append(instance)
 
     for index, (sprite, (atlas_x, atlas_y)) in enumerate(zip(object_sprites, object_positions)):
+        x = sprite.x - left
+        y = sprite.y - top
+        # A preset can place an object's art off the thing its picture belongs
+        # to; a named object is then centred on the map point it belongs on.
+        for point_column, point_row, centre_x, centre_y in object_points:
+            if abs(sprite.column - point_column) <= 0.01 and abs(sprite.row - point_row) <= 0.01:
+                x = centre_x - sprite.image.width / 2
+                y = centre_y - sprite.image.height / 2
+                break
         instances.append({
-            "x": sprite.x - left,
-            "y": sprite.y - top,
+            "x": x,
+            "y": y,
             "w": sprite.image.width,
             "h": sprite.image.height,
             "sx": atlas_x,
@@ -2738,6 +2866,58 @@ def exit_seal_cells(scene: tristram.Scene,
     row = round((offset_y / (TILE_HEIGHT // 2) - offset_x / (TILE_WIDTH // 2)) / 2)
     return [(min(max(column, 0), width - 1), min(max(row, 0), height - 1))]
 
+def clear_maze_way_stairs(collision: Image.Image, scene: tristram.Scene,
+                          ways: tuple[tuple[float, float], ...]) -> int:
+    """Open the stair dot each maze way stands on.
+
+    A maze's warp stair is art the preset paints, and a few of its pixels cross
+    the exact centre where the way's door dot stands.  The wall footprint then
+    refuses that dot even though the stair is the way out, so a small disc is
+    cleared there: the hero stands on the stair to leave, and no wall beside it
+    is touched.
+    """
+    left, top, _, _ = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    draw = ImageDraw.Draw(collision)
+    cleared = 0
+    for way_x, way_y in ways:
+        x = origin_x + (way_x - way_y) * TILE_WIDTH / 2 - left + TILE_WIDTH / 2
+        y = origin_y + (way_x + way_y) * TILE_HEIGHT / 2 - top + TILE_HEIGHT / 2
+        draw.ellipse((x - 24, y - 14, x + 24, y + 14), fill=0)
+        cleared += 1
+    return cleared
+
+
+def open_room_doors(collision: Image.Image, scene: tristram.Scene,
+                    doors: list[tuple[int, int]]) -> int:
+    """Open the doorway cell a jail room opens onto, for each painted side.
+
+    A jail preset names the sides it leaves open, but its arch is art standing on
+    the room's own rim: the wall footprint keeps that whole cell solid, so the
+    room ends up sealed even though the preset is an open one.  Every room side
+    the preset calls open gets a doorway cleared at the middle of that side, so
+    the arch stands over a gap the hero can walk through.  No other wall is
+    touched: the rooms keep their cells and the corridors keep their walls.
+    """
+    left, top, _, _ = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    draw = ImageDraw.Draw(collision)
+    opened = 0
+    for column, row in doors:
+        if not (0 <= column < scene.width and 0 <= row < scene.height):
+            continue
+        x = origin_x + (column - row) * TILE_WIDTH // 2 - left
+        y = origin_y + (column + row) * TILE_HEIGHT // 2 - top + TILE_HEIGHT // 2
+        if not (0 <= x < collision.width and 0 <= y < collision.height):
+            continue
+        draw.ellipse((x - TILE_WIDTH * 5 // 8, y - TILE_HEIGHT * 3 // 4,
+                      x + TILE_WIDTH * 5 // 8, y + TILE_HEIGHT * 3 // 4), fill=0)
+        opened += 1
+    return opened
+
+
 def seal_exits(scene: tristram.Scene, collision: Image.Image) -> list[dict[str, int]]:
     """Close the exit cells in the collision mask and report them to the client."""
     cells = exit_seal_cells(scene, collision)
@@ -2880,7 +3060,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     # placements the client draws, so it cannot drift from the picture.
     walls, layout = export_walls(scene, catalogue, palette, (0, 0), source,
                                  spec.stream and not spec.keep_water_walls,
-                                 spec.wall_lift)
+                                 spec.wall_lift, spec.object_points)
     walk_route = clear_authored_walk_route(layout, spec.walk_route)
     walk_route_extra = clear_authored_walk_route(layout, spec.walk_route_extra)
     if walk_route_extra is not None:
@@ -2941,6 +3121,9 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
                            landing[0] + OPEN_RAMP_LANDING, landing[1] + OPEN_RAMP_LANDING), fill=0)
     if walk_route is not None:
         collision.paste(0, mask=walk_route)
+    if spec.pave_seams:
+        open_room_doors(collision, scene, getattr(scene, "room_doors", ()))
+        clear_maze_way_stairs(collision, scene, getattr(scene, "maze_way_cells", ()))
     # The only invisible wall in the game: the gaps at the area's rim that would
     # lead into the next area.  They also go into the layout so the client can
     # draw a rock lip over them.

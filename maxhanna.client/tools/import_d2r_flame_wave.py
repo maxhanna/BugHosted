@@ -31,26 +31,27 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import math
 import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 
-from import_d2r_holy_shield import decode_texture
-from import_d2r_missiles import ASSET_ROOT, DEFAULT_FRAME_MS, write_generated_ts
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
+from d2r_vfx_bake import (
+    DEFAULT_SOURCE,
+    blur,
+    load_gray,
+    load_ramp,
+    publish,
+    ramp_lookup,
+)
 
 RUNTIME_ID = "d2-flamewave"
 FRAME_WIDTH = 320
 FRAME_HEIGHT = 176
 FRAME_COUNT = 12
 
-TEXTURE_DIR = ("hd", "vfx", "textures")
 TEXTURES = {
     "bank": ("mask", "T_FX_FlatBottomGradient.texture"),
     "churn": ("noise", "T_FX_perlin_noise_bigger_01.texture"),
@@ -59,48 +60,13 @@ TEXTURES = {
 }
 
 
-def unit(array: np.ndarray) -> np.ndarray:
-    """One texture sample as 0..1, with its own black point stretched out."""
-    array = array.astype(np.float64) / 255.0
-    return (array - array.min()) / max(1e-6, array.max() - array.min())
-
-
-def load_gray(source: Path, key: str, size: tuple[int, int]) -> np.ndarray:
-    """A VFX texture's shape, which its masks keep in RGB rather than alpha."""
-    image = decode_texture(source.joinpath(*TEXTURE_DIR, *TEXTURES[key]))
-    return unit(np.asarray(image.convert("L").resize(size, Image.Resampling.LANCZOS)))
-
-
-def flame_ramp(source: Path) -> np.ndarray:
-    """The wave's palette, sampled across the game's flame gradient's own row."""
-    gradient = decode_texture(source.joinpath(*TEXTURE_DIR, *TEXTURES["gradient"]))
-    row = np.asarray(gradient.convert("RGB"), dtype=np.float64)[gradient.height // 2]
-    return row
-
-
-def ramp_lookup(stops: np.ndarray, values: np.ndarray) -> np.ndarray:
-    scaled = np.clip(values, 0.0, 1.0) * (len(stops) - 1)
-    index = np.floor(scaled).astype(int)
-    nxt = np.minimum(index + 1, len(stops) - 1)
-    fraction = (scaled - index)[..., None]
-    return stops[index] * (1 - fraction) + stops[nxt] * fraction
-
-
 def bake_frames(source: Path) -> list[Image.Image]:
     width, height = FRAME_WIDTH, FRAME_HEIGHT
-    ramp = flame_ramp(source)
-    bank = load_gray(source, "bank", (width, height)) ** 1.1
+    ramp = load_ramp(source, TEXTURES["gradient"])
+    bank = load_gray(source, TEXTURES["bank"], (width, height)) ** 1.1
     # The churn is stretched tall: the flame's tongues climb, they do not blob.
-    churn = load_gray(source, "churn", (width * 2, height * 2))
-    tongue = load_gray(source, "tongue", (width * 2, height * 2))
-    churn = np.asarray(
-        Image.fromarray((churn * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1)),
-        dtype=np.float64,
-    ) / 255.0
-    tongue = np.asarray(
-        Image.fromarray((tongue * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1)),
-        dtype=np.float64,
-    ) / 255.0
+    churn = blur(load_gray(source, TEXTURES["churn"], (width * 2, height * 2)), 1)
+    tongue = blur(load_gray(source, TEXTURES["tongue"], (width * 2, height * 2)), 1)
 
     # The wall stands on the picture's lower edge and burns upward, so every
     # row is measured from that edge: zero at the foot, one at the tip.
@@ -149,41 +115,17 @@ def bake_frames(source: Path) -> list[Image.Image]:
     return frames
 
 
-def write_frames(frames: list[Image.Image]) -> dict:
-    output = ASSET_ROOT / RUNTIME_ID
-    output.mkdir(parents=True, exist_ok=True)
-    for stale in output.glob("*.webp"):
-        stale.unlink()
-    for index, frame in enumerate(frames):
-        frame.save(output / f"{index:04d}.webp", "WEBP", lossless=True, method=6)
-    return {
-        "frames": len(frames),
-        "encodedFrames": len(frames),
-        "width": frames[0].width,
-        "height": frames[0].height,
-        "frameDirectory": RUNTIME_ID,
-        "frameDurationMs": DEFAULT_FRAME_MS,
-        "source": "d2r extract hd particle textures",
-        "textureSet": [f"{folder}/{name}" for folder, name in TEXTURES.values()],
-    }
-
-
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE, help="D2R extract data directory")
     args = parser.parse_args(argv)
 
-    frames = bake_frames(args.source)
-    entry = write_frames(frames)
-
-    manifest_path = ASSET_ROOT / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
-    manifest[RUNTIME_ID] = entry
-    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    write_generated_ts(manifest)
-
-    print(f"{RUNTIME_ID}: {entry['frames']} frames {entry['width']}x{entry['height']} -> {ASSET_ROOT / RUNTIME_ID}")
-    print(f"manifest: {manifest_path}")
+    publish(
+        bake_frames(args.source),
+        RUNTIME_ID,
+        source="d2r extract hd particle textures",
+        texture_set=[f"{folder}/{name}" for folder, name in TEXTURES.values()],
+    )
     return 0
 
 

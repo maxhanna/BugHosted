@@ -46,6 +46,10 @@ GROUND_PAD = 14
 # arena scale, then firm up what is left of the worm's own translucency.
 HALO_ALPHA = 128
 ALPHA_GAIN = 1.35
+# The attack block was captured over a dark backdrop that came through as a
+# large near-black oval behind the worm. Anything this dark is page shadow, not
+# worm: key it out so the sprite sits on the arena floor instead of a black pill.
+DARK_KEY = 150
 
 # (name, first column x, first row y, cel width, cel height, frames)
 BLOCKS = [
@@ -62,7 +66,8 @@ def cell_art(source: Image.Image, left: int, top: int, width: int, height: int) 
     for y in range(cell.height):
         for x in range(cell.width):
             red, green, blue, alpha = pixels[x, y]
-            if alpha < HALO_ALPHA or (red < 50 and green > 200 and blue > 200):
+            if (alpha < HALO_ALPHA or max(red, green, blue) < DARK_KEY
+                    or (red < 50 and green > 200 and blue > 200)):
                 pixels[x, y] = (0, 0, 0, 0)
             else:
                 pixels[x, y] = (red, green, blue, min(255, round(alpha * ALPHA_GAIN)))

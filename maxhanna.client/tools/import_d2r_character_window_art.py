@@ -44,6 +44,16 @@ ARROW_FRAMES = {
     "advanced-stats-arrow-open": 3,
 }
 
+# The character sheet's level-up button: the red stone square with the gold
+# cross that spends an attribute point. Its four frames are idle, hover,
+# pressed and the disabled grey one.
+LEVEL_UP_BUTTON_FRAMES = {
+    "attribute-plus": 0,
+    "attribute-plus-hover": 1,
+    "attribute-plus-pressed": 2,
+    "attribute-plus-disabled": 3,
+}
+
 
 def slice_hud(frames: list[Image.Image]) -> dict[str, Image.Image]:
     """Split ``front_panel`` into angel-orb, metal bar and demon-orb."""
@@ -103,6 +113,22 @@ def main() -> int:
             "index": index,
             "width": arrow_width,
             "height": arrow_height,
+        }
+        print(f"{name}: frame {index} -> {target}")
+
+    level_frames, level_width, level_height = decode_sprite(
+        PANEL / "character_sheet" / "levelupbutton.sprite"
+    )
+    if len(level_frames) < 4:
+        raise ValueError("levelupbutton should hold four frames")
+    for name, index in LEVEL_UP_BUTTON_FRAMES.items():
+        target = OUTPUT / f"{name}.webp"
+        level_frames[index].save(target, "WEBP", lossless=True, quality=100)
+        manifest[name] = {
+            "source": "character_sheet/levelupbutton.sprite",
+            "index": index,
+            "width": level_width,
+            "height": level_height,
         }
         print(f"{name}: frame {index} -> {target}")
 

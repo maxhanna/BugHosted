@@ -564,6 +564,8 @@
           <strong>{{ deviceLabel(s.userAgent).icon }} {{ s.isCurrent ? 'This device' : 'Device' }} — {{ deviceLabel(s.userAgent).name }}</strong>
           <div class="xSmallFont">Signed in: {{ formatSessionTime(s.createdAt) }}</div>
           <div class="xSmallFont">Last active: {{ formatSessionTime(s.lastUsedAt) }}</div>
+          <div class="xSmallFont">IP address: {{ s.ipAddress || 'Unknown' }}</div>
+          <div class="xSmallFont" *ngIf="s.ipAddress">Location: {{ sessionLocations[s.ipAddress] || 'Looking up…' }}</div>
           <div class="xSmallFont">Expires: {{ formatSessionTime(s.expiresAt) }}</div>
         </div>
         <div>

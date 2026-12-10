@@ -245,17 +245,10 @@ public class Log
   {
     return Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
       .Replace('+', '-').Replace('/', '_').TrimEnd('=');
-  }
+  } 
 
-  /// Creates the user's session row and returns the opaque token (or null on
-  /// failure). Keeps the account's session table bounded WITHOUT forcing other
-  /// devices to re-login: only expired rows and the oldest sessions beyond the
-  /// per-user cap are removed, so logging in on a new device never nukes a
-  /// still-valid session on another device (that was the "aggressive" re-login
-  /// loop where every refresh/new tab asked for a fresh token).
-  /// <param name="userAgent">Browser/device string captured at login so the
-  /// Active Sessions panel can show what each session is.</param>
-  public static async Task<string?> CreateSession(string cs, int userId, string? userAgent = null)
+  public static async Task<string?> CreateSession(string cs, int userId, string? userAgent = null,
+                                                 string? ipAddress = null)
   {
     try
     {
@@ -276,6 +269,14 @@ public class Log
       cmd.Parameters.AddWithValue("@UserId", userId);
       cmd.Parameters.AddWithValue("@UserAgent", (object?)ua ?? DBNull.Value);
        await cmd.ExecuteNonQueryAsync();
+       if (!string.IsNullOrWhiteSpace(ipAddress))
+       {
+         await using var setIp = new MySqlCommand(
+           "UPDATE maxhanna.user_sessions SET ip_address = @Ip WHERE token = @Token;", conn);
+         setIp.Parameters.AddWithValue("@Ip", ipAddress.Length > 64 ? ipAddress.Substring(0, 64) : ipAddress);
+         setIp.Parameters.AddWithValue("@Token", token);
+         await setIp.ExecuteNonQueryAsync();
+       }
        if (existingActive > 0)
        {
          try
@@ -361,6 +362,8 @@ public class Log
     public DateTime LastUsedAt { get; set; }
     public bool IsCurrent { get; set; }
     public string? UserAgent { get; set; }
+    /// <summary>Address the device last signed in from, when it was recorded.</summary>
+    public string? IpAddress { get; set; }
   } 
   
   /// Lists a user's active sessions, newest activity first, marking the session
@@ -380,9 +383,9 @@ public class Log
         cur.Parameters.AddWithValue("@Token", currentToken);
         object? curResult = await cur.ExecuteScalarAsync();
         if (curResult != null && curResult is not DBNull) currentId = Convert.ToInt64(curResult);
-      }
+      } 
       await using var cmd = new MySqlCommand(@"
-        SELECT id, created_at, expires_at, last_used_at, user_agent
+        SELECT id, created_at, expires_at, last_used_at, user_agent, ip_address 
         FROM maxhanna.user_sessions
         WHERE user_id = @UserId
         ORDER BY last_used_at DESC, id DESC;", conn);
@@ -398,7 +401,8 @@ public class Log
           ExpiresAt = reader.GetDateTime("expires_at"),
           LastUsedAt = reader.GetDateTime("last_used_at"),
           IsCurrent = id == currentId,
-          UserAgent = reader.IsDBNull(reader.GetOrdinal("user_agent")) ? null : reader.GetString("user_agent")
+          UserAgent = reader.IsDBNull(reader.GetOrdinal("user_agent")) ? null : reader.GetString("user_agent"),
+          IpAddress = reader.IsDBNull(reader.GetOrdinal("ip_address")) ? null : reader.GetString("ip_address")
         });
       }
       return result;

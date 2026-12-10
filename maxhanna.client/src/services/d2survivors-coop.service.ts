@@ -31,6 +31,18 @@ export interface CoopPlayerState {
   energyShieldHitDirection?: number;
   /** The area this hero stands in; presence is shared across the whole act. */
   zone?: string;
+  /**
+   * Duriel's respawn deadline, in epoch milliseconds, while he is down: the
+   * chamber keeps its clock on the hero who felled him, so a partner who walks
+   * in late sees the same bar instead of a second Duriel.
+   */
+  durielDownUntil?: number | null;
+  /**
+   * The Act II quest pieces this hero has finished at the current difficulty
+   * (cube, staff, amulet). The zone's host reads them before it hands quest
+   * items out, so a hero who already did the quest gets no second copy.
+   */
+  quests?: string[];
   sentAt: number;
 }
 

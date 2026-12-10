@@ -517,11 +517,11 @@
     "width": 65
   },
   "d2-apocalypse": {
-    "encodedFrames": 16,
+    "encodedFrames": 8,
     "frameDirectory": "d2-apocalypse",
-    "frameDurationMs": 60,
-    "frames": 16,
-    "height": 256,
+    "frameDurationMs": 120,
+    "frames": 8,
+    "height": 224,
     "source": "d2r extract hd apocalypse pentagram particles",
     "textureSet": [
       "decal/T_FX_pentagram_basic_ALB.texture",
@@ -530,7 +530,7 @@
       "noise/T_FX_perlin_noise_bigger_01.texture",
       "noise/T_FX_Noise_Cells_Conviction_glow_02.texture"
     ],
-    "width": 512
+    "width": 448
   },
   "d2-arctic-blast": {
     "dccName": "ArcticBlastIce",
@@ -1584,6 +1584,17 @@
     "height": 91,
     "source": "d2r extract missile dcc",
     "width": 64
+  },
+  "d2-deathmark": {
+    "dccName": "deathmark",
+    "direction": 0,
+    "encodedFrames": 20,
+    "frameDirectory": "d2-deathmark",
+    "frameDurationMs": 60,
+    "frames": 20,
+    "height": 118,
+    "source": "d2r extract missile dcc",
+    "width": 94
   },
   "d2-deathmaulerfadeout": {
     "dccName": "deathmaulerfadeout",

@@ -24,6 +24,12 @@ export interface D2ItemStats {
   plusDamagePerLevel?: number;
   elementalDamageMin?: number;
   elementalDamageMax?: number;
+  /** +% damage to one school of spell damage, as the game's "extra-" rows give it. */
+  fireSkillDamagePercent?: number;
+  coldSkillDamagePercent?: number;
+  lightningSkillDamagePercent?: number;
+  poisonSkillDamagePercent?: number;
+  magicSkillDamagePercent?: number;
   fireDamage?: number;
   coldDamage?: number;
   lightningDamage?: number;

@@ -61,6 +61,7 @@ import { browSeatLift, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, h
 import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
 import type { D2WeaponVisual } from "./d2-weapon-visuals.generated";
 import { ASSASSIN_AURA_ART } from "./d2-assassin-auras.generated";
+import { D2_BLADE_SENTINEL_ART } from "./d2-blade-sentinel.generated";
 import { SORCERESS_AURA_ART } from "./d2-sorceress-auras.generated";
 import { CHARGE_ORB_ART } from "./d2-charge-orbs.generated";
 import { FERAL_RAGE_ORB_ART } from "./d2-feral-rage.generated";
@@ -76,7 +77,9 @@ import { D2_COMBAT_EFFECT_ART } from "./d2-combat-effects.generated";
 import { BONE_FETISH_DEATH_ART } from "./d2-enemy-fx.generated";
 import { D2_PALADIN_AURA_HIT_ART } from "./d2-paladin-aura-hits.generated";
 import { D2_MISSILE_FRAME_COUNTS } from "./d2-missile-assets.generated";
+import { MARTIAL_CHARGE_ART } from "./d2-martial-charge-art.generated";
 import { D2_SKILL_ICON_PATHS } from "./d2-skill-icons.generated";
+import { D2_SIGIL_ART } from "./d2-sigil-art.generated";
 import { AREA_COMPLETE_VOICE_EVENTS, AREA_VOICE_EVENTS, BOSS_VOICE_EVENTS, heroVoiceLine } from "./d2-hero-voice";
 import { randomGheedVoiceLine } from "./d2-gheed-voice";
 import { D2_LOOT_ART, D2_LOOT_ART_SIZE } from "./d2-loot-assets.generated";
@@ -129,6 +132,7 @@ import {
   buildCharacterRig,
   gaitForClass,
   heldMeshLength,
+  isGrimoireName,
   poseCharacterRig,
 } from "./character-animation";
 import {
@@ -299,11 +303,38 @@ const AREA_GARRISON_PER_ACT = 12;
 const AREA_GARRISON_MAX = 128;
 /**
  * Floors that keep more than their level's warband. The den is one wide cave
- * the hero clears end to end, not a field he crosses, so it holds the full
- * warband: with the level's share of it, most of the cave stands empty.
+ * the hero clears end to end, not a field he crosses, so it holds more than the
+ * full warband: with the level's share of it, most of the cave stands empty.
  */
 const AREA_GARRISON_POPULATION_OVERRIDES: Readonly<Record<string, number>> = {
-  "Den of Evil": AREA_GARRISON_MAX,
+  // The moor is the act's first field and one of its widest: the level's own
+  // warband leaves most of it empty, so it holds a much bigger one.
+  "Blood Moor": 176,
+  "Den of Evil": 176,
+  // The viper country is the act's snake pit: the whole valley and the temple
+  // below it are thick with Claw Vipers, so every stand of their floors is held.
+  "Valley of Snakes": 114,
+  "Claw Viper Temple": 62,
+  // The Halls are a long chain of tomb rooms, not one open field: a wide stand
+  // spacing leaves almost every room empty. Hold the halls with ten times the
+  // warband a field of the same size carries.
+  "Halls of the Dead": 340,
+};
+/**
+ * Floors that pack their stands tighter than a field. The den has room for
+ * stands that a field of the same size would leave empty, so its monsters are
+ * posted closer together and the whole cave is guarded, not just its middle.
+ */
+const AREA_GUARD_POST_SPACING_OVERRIDES: Readonly<Record<string, number>> = {
+  "Blood Moor": 200,
+  "Den of Evil": 240,
+  // The viper country's stands are packed as tight as the den's, so its maps
+  // carry far more guards than a field of the same size would.
+  "Valley of Snakes": 240,
+  "Claw Viper Temple": 240,
+  // Pack the halls' stands into their rooms and corridors, so the long walk
+  // through the tombs meets guards in every chamber, not only at its ends.
+  "Halls of the Dead": 96,
 };
 const AREA_GARRISON_RESPAWN_SECONDS = 120;
 const CAMPAIGN_GUARD_POST_RESPAWN_SECONDS = 30;
@@ -716,98 +747,97 @@ const MINI_BOSSES: Partial<Record<number, MiniBossSchedule>> = {
 /**
  * The monsters each zone keeps, by act and area name. The act's own pool is
  * only the fallback: a zone spawns the family the game puts there, so the
- * marsh is not the same fight as the moor. Names the project has no sheet for
- * yet stand in with the nearest family it does have (a quill rat with the
- * spike fiend, a wraith with the skeleton), so every zone still reads right.
+ * marsh is not the same fight as the moor. Every Act I family now has its own
+ * sheet from the D2R extraction, so no zone needs a stand-in.
  */
 const AREA_MONSTERS: Partial<Record<number, Readonly<Record<string, readonly EnemySpecies[]>>>> = {
   1: {
-    "Blood Moor": ["fallen", "zombie", "fetishShaman", "spikeFiend", "wendigo"],
-    "Den of Evil": ["fallen", "zombie", "fetishShaman", "spikeFiend", "wendigo"],
-    "Cold Plains": ["sandRaider", "fallen", "wendigo", "zombie", "skeleton"],
-    "The Cave Level 1": ["sandRaider", "fallen", "wendigo", "zombie", "skeleton"],
-    "The Cave Level 2": ["sandRaider", "fallen", "wendigo", "zombie", "skeleton"],
-    "Burial Grounds": ["zombie", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison"],
-    "The Crypt": ["zombie", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison"],
-    "Mausoleum": ["zombie", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison"],
-    "Stony Field": ["fallen", "sandRaider", "goatman", "spikeFiend", "wendigo", "skeleton", "zombie"],
-    "Underground Passage Level 1": ["fallen", "sandRaider", "goatman", "spikeFiend", "wendigo", "skeleton", "zombie"],
-    "Underground Passage Level 2": ["fallen", "sandRaider", "goatman", "spikeFiend", "wendigo", "skeleton", "zombie"],
-    "Dark Wood": ["wendigo", "fallen", "sandRaider", "goatman", "spikeFiend", "skeleton", "zombie"],
-    "The Hole Level 1": ["wendigo", "fallen", "sandRaider", "goatman", "spikeFiend", "skeleton", "zombie"],
-    "The Hole Level 2": ["wendigo", "fallen", "sandRaider", "goatman", "spikeFiend", "skeleton", "zombie"],
-    "Black Marsh": ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"],
-    "Forgotten Tower": ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"],
-    "Tower Cellar Level 1": ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"],
-    "Tower Cellar Level 2": ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"],
-    "Tower Cellar Level 3": ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"],
-    "Tower Cellar Level 4": ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"],
-    "Tower Cellar Level 5": ["fallen", "sandRaider", "goatman", "skeleton", "bloodLord", "zombie"],
+    "Blood Moor": ["fallen", "quillRat", "zombie", "fallenShaman", "gargantuanBeast"],
+    "Den of Evil": ["fallen", "quillRat", "zombie", "fallenShaman", "gargantuanBeast"],
+    "Cold Plains": ["corruptRogue", "fallen", "gargantuanBeast", "zombie", "skeletonArcher"],
+    "The Cave Level 1": ["corruptRogue", "fallen", "gargantuanBeast", "zombie", "skeletonArcher"],
+    "The Cave Level 2": ["corruptRogue", "fallen", "gargantuanBeast", "zombie", "skeletonArcher"],
+    "Burial Grounds": ["zombie", "skeleton", "skeletonArcher", "boneWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison"],
+    "The Crypt": ["zombie", "skeleton", "skeletonArcher", "boneWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison"],
+    "Mausoleum": ["zombie", "skeleton", "skeletonArcher", "boneWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison"],
+    "Stony Field": ["fallen", "corruptRogue", "goatman", "quillRat", "gargantuanBeast", "skeletonArcher", "zombie"],
+    "Underground Passage Level 1": ["fallen", "corruptRogue", "goatman", "quillRat", "gargantuanBeast", "skeletonArcher", "zombie"],
+    "Underground Passage Level 2": ["fallen", "corruptRogue", "goatman", "quillRat", "gargantuanBeast", "skeletonArcher", "zombie"],
+    "Dark Wood": ["gargantuanBeast", "fallen", "devilkin", "corruptRogue", "quillRat", "skeletonArcher", "zombie"],
+    "The Hole Level 1": ["gargantuanBeast", "fallen", "devilkin", "corruptRogue", "quillRat", "skeletonArcher", "zombie"],
+    "The Hole Level 2": ["gargantuanBeast", "fallen", "devilkin", "corruptRogue", "quillRat", "skeletonArcher", "zombie"],
+    "Black Marsh": ["fallen", "corruptRogue", "devilkin", "skeletonArcher", "vampire", "zombie"],
+    "Forgotten Tower": ["devilkin", "darkStalker", "vampire", "skeletonArcher", "fallen", "arachnid"],
+    "Tower Cellar Level 1": ["devilkin", "darkStalker", "vampire", "skeletonArcher", "wraith", "arachnid"],
+    "Tower Cellar Level 2": ["devilkin", "darkStalker", "vampire", "skeletonArcher", "wraith", "arachnid"],
+    "Tower Cellar Level 3": ["devilkin", "darkStalker", "vampire", "skeletonArcher", "wraith", "arachnid"],
+    "Tower Cellar Level 4": ["devilkin", "darkStalker", "vampire", "skeletonArcher", "wraith", "arachnid"],
+    "Tower Cellar Level 5": ["devilkin", "darkStalker", "vampire", "skeletonArcher", "wraith", "arachnid"],
     "Tristram": ["skeleton", "fallen", "goatman"],
-    "Secret Cow Level": ["minotaur", "skeleton", "fallen", "goatman"],
-    "Tamoe Highland": ["sandRaider", "fallen", "goatman", "wendigo", "skeleton", "skeletonWarrior"],
-    "Pit Level 1": ["sandRaider", "fallen", "goatman", "wendigo", "skeleton", "skeletonWarrior"],
-    "Pit Level 2": ["sandRaider", "fallen", "goatman", "wendigo", "skeleton", "skeletonWarrior"],
-    "Outer Cloister": ["sandRaider", "goatman", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "zombie"],
-    "Barracks": ["sandRaider", "goatman", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "zombie"],
-    "Jail Level 1": ["sandRaider", "goatman", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "zombie"],
-    "Jail Level 2": ["sandRaider", "goatman", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "zombie"],
-    "Jail Level 3": ["sandRaider", "goatman", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "zombie"],
-    "Inner Cloister": ["bloodLord", "zombie", "fallen", "skeleton", "spiderDemon", "fetish"],
-    "Cathedral": ["bloodLord", "zombie", "fallen", "skeleton", "spiderDemon", "fetish"],
-    "Catacombs Level 1": ["bloodLord", "zombie", "fallen", "skeleton", "spiderDemon", "fetish"],
-    "Catacombs Level 2": ["bloodLord", "zombie", "fallen", "skeleton", "spiderDemon", "fetish"],
-    "Catacombs Level 3": ["bloodLord", "zombie", "fallen", "skeleton", "spiderDemon", "fetish"],
-    "Catacombs Level 4": ["bloodLord", "zombie", "fallen", "skeleton", "spiderDemon", "fetish"],
+    "Secret Cow Level": ["hellBovine"],
+    "Tamoe Highland": ["darkStalker", "corruptRogue", "devilkin", "gargantuanBeast", "skeletonArcher", "boneWarrior"],
+    "Pit Level 1": ["darkStalker", "corruptRogue", "devilkin", "gargantuanBeast", "skeletonArcher", "boneWarrior"],
+    "Pit Level 2": ["darkStalker", "corruptRogue", "devilkin", "gargantuanBeast", "skeletonArcher", "boneWarrior"],
+    "Outer Cloister": ["corruptRogue", "darkStalker", "boneWarrior", "skeletonArcher", "wraith", "zombie"],
+    "Barracks": ["corruptRogue", "darkStalker", "devilkin", "boneWarrior", "skeletonArcher", "wraith", "zombie"],
+    "Jail Level 1": ["corruptRogue", "darkStalker", "boneWarrior", "skeletonArcher", "wraith", "zombie"],
+    "Jail Level 2": ["corruptRogue", "darkStalker", "boneWarrior", "skeletonArcher", "wraith", "zombie"],
+    "Jail Level 3": ["corruptRogue", "darkStalker", "boneWarrior", "skeletonArcher", "wraith", "zombie"],
+    "Inner Cloister": ["vampire", "wraith", "boneWarrior", "skeletonArcher", "arachnid", "devilkin", "tainted"],
+    "Cathedral": ["vampire", "wraith", "boneWarrior", "skeletonArcher", "arachnid", "devilkin", "tainted"],
+    "Catacombs Level 1": ["vampire", "wraith", "boneWarrior", "skeletonArcher", "arachnid", "devilkin", "tainted"],
+    "Catacombs Level 2": ["vampire", "wraith", "boneWarrior", "skeletonArcher", "arachnid", "devilkin", "tainted"],
+    "Catacombs Level 3": ["vampire", "wraith", "boneWarrior", "skeletonArcher", "arachnid", "devilkin", "tainted"],
+    "Catacombs Level 4": ["vampire", "wraith", "boneWarrior", "skeletonArcher", "arachnid", "devilkin", "tainted"],
   },
   2: {
-    "Sewers": ["zombie", "skeleton", "skeletalMageCold", "skeletalMageFire", "skeletalMagePoison", "sandRaider"],
-    "Rocky Waste": ["leaper", "sandRaider", "scarab", "skeleton", "skeletalMageCold"],
-    "Dry Hills": ["leaper", "sandRaider", "zombie", "skeleton", "skeletalMagePoison"],
-    "Halls of the Dead": ["leaper", "sandRaider", "zombie", "skeleton", "skeletalMagePoison"],
-    "Far Oasis": ["sandMaggot", "sandMaggotYoung", "scarab", "leaper", "painWorm"],
-    "Maggot Lair": ["sandMaggot", "sandMaggotYoung", "scarab", "leaper", "painWorm"],
-    "Lost City": ["zombie", "leaper", "salamander", "skeleton", "skeletalMagePoison"],
-    "Valley of Snakes": ["zombie", "leaper", "salamander", "skeleton", "skeletalMagePoison"],
-    "Claw Viper Temple": ["zombie", "leaper", "salamander", "skeleton", "skeletalMagePoison"],
-    "Harem": ["sandRaider", "blunderbore", "skeleton", "skeletalMageCold", "skeletalMageFire"],
-    "Palace Cellar": ["sandRaider", "blunderbore", "skeleton", "skeletalMageCold", "skeletalMageFire"],
-    "Arcane Sanctuary": ["skeleton", "balrog", "zombie", "skeletalMageLightning"],
-    "Canyon of the Magi": ["blunderbore", "scarab", "sandRaider", "zombie", "skeleton", "balrog"],
-    "Tal Rasha's Tomb": ["blunderbore", "scarab", "sandRaider", "zombie", "skeleton", "balrog"],
+    "Sewers": ["ghoulLord", "mummy", "batDemon", "dungSoldier"],
+    "Rocky Waste": ["vultureDemon", "duneBeast", "slinger", "huntress", "dungSoldier"],
+    "Dry Hills": ["vultureDemon", "duneBeast", "huntress", "slinger", "mummy"],
+    "Halls of the Dead": ["mummy", "preservedDead", "horrorMage", "batDemon", "ghoulLord"],
+    "Far Oasis": ["locustSwarm", "dungSoldier", "rockWorm", "slinger", "vultureDemon"],
+    "Maggot Lair": ["rockWorm", "locustSwarm", "dungSoldier", "plagueBearer"],
+    "Lost City": ["plagueBearer", "vultureDemon", "slinger", "rockWorm", "mummy"],
+    "Valley of Snakes": ["clawViper", "sabreCat", "mummy", "batDemon"],
+    "Claw Viper Temple": ["clawViper", "sabreCat", "mummy", "horrorMage"],
+    "Harem": ["hellClan", "invader", "huntress", "horrorMage"],
+    "Palace Cellar": ["hellClan", "invader", "huntress", "horrorMage"],
+    "Arcane Sanctuary": ["specter", "apparition", "horrorMage", "ghoulLord"],
+    "Canyon of the Magi": ["sabreCat", "invader", "hellClan", "vultureDemon", "duneBeast", "crusher"],
+    "Tal Rasha's Tomb": ["greaterMummy", "unraveler", "preservedDead", "steelScarab", "hellSlinger", "mummy", "apparition", "gorebelly"],
   },
   3: {
-    "Spider Forest": ["spiderDemon", "blunderbore", "fetish", "boneFetish", "fetishShaman", "bloodLord"],
-    "Great Marsh": ["fetish", "blunderbore", "zombie", "spiderDemon"],
-    "Flayer Jungle": ["fetish", "fetishShaman", "blunderbore", "boneFetish", "bloodLord", "skeleton"],
-    "Lower Kurast": ["council", "blunderbore", "fetish", "sandRaider", "spiderDemon"],
-    "Kurast Bazaar": ["council", "blunderbore", "fetish", "sandRaider", "spiderDemon"],
-    "Upper Kurast": ["council", "blunderbore", "fetish", "sandRaider", "spiderDemon"],
-    "Kurast Causeway": ["council", "blunderbore", "fetish", "sandRaider", "spiderDemon"],
-    "Travincal": ["council", "blunderbore", "bloodLord"],
-    "Durance of Hate": ["boneFetish", "bloodLord", "blunderbore", "zombie", "council"],
+    "Spider Forest": ["giantMosquito", "swarmer", "fetishBlowpipe", "soulKiller", "thornHulk", "bogCreature"],
+    "Great Marsh": ["bogCreature", "giantMosquito", "swarmer", "drownedCarcass", "soulKiller", "cloudStalker"],
+    "Flayer Jungle": ["fetishBlowpipe", "soulKiller", "thornHulk", "thrasher", "bogCreature", "treeLurker"],
+    "Lower Kurast": ["zakarumZealot", "zakarumPriest", "mauler", "cloudStalker", "thornHulk"],
+    "Kurast Bazaar": ["zakarumZealot", "zakarumPriest", "heirophant", "mauler", "cloudStalker"],
+    "Upper Kurast": ["zakarumZealot", "zakarumPriest", "heirophant", "mauler", "cloudStalker"],
+    "Kurast Causeway": ["zakarumZealot", "zakarumPriest", "heirophant", "mauler", "treeLurker"],
+    "Travincal": ["zakarumZealot", "zakarumPriest", "heirophant", "mauler"],
+    "Durance of Hate": ["mauler", "nightLord", "wingedNightmare", "cadaver", "willowisp", "gloam"],
   },
   4: {
-    "Outer Steppes": ["balrog", "vileMother", "vileChild", "regurgitator", "painWorm"],
-    "Plains of Despair": ["balrog", "vileMother", "vileChild", "regurgitator", "painWorm"],
-    "City of the Damned": ["vileChild", "balrog", "vileMother", "regurgitator"],
-    "River of Flame": ["blunderbore", "balrog", "vileMother", "painWorm", "regurgitator"],
-    "Chaos Sanctuary": ["balrog", "vileMother", "regurgitator"],
+    "Outer Steppes": ["venomLord", "doomKnight", "fleshSpawner", "corpseSpitter", "cliffLurker", "bloodMaggot"],
+    "Plains of Despair": ["doomKnight", "pitLord", "fleshSpawner", "grotesque", "stranglerGhost", "darkFamiliar"],
+    "City of the Damned": ["abyssKnight", "stygianHag", "corpseSpitter", "damned", "stormCaster", "bloodMaggot"],
+    "River of Flame": ["urdar", "venomLord", "cliffLurker", "fleshSpawner", "stranglerGhost", "burningSoul"],
+    "Chaos Sanctuary": ["oblivionKnight", "pitLord", "venomLord", "abyssKnight", "stormCaster", "damned"],
   },
   5: {
-    "Bloody Foothills": ["deathMauler", "siegeBeast", "spikeFiend", "wendigo"],
-    "Frigid Highlands": ["deathMauler", "blunderbore", "bloodLord", "wendigo"],
-    "Arreat Plateau": ["deathMauler", "siegeBeast", "bloodLord", "balrog", "wendigo"],
-    "Crystalline Passage": ["wendigo", "salamander", "skeletalMageCold", "boneFetish", "deathMauler"],
-    "Frozen River": ["wendigo", "salamander", "skeletalMageCold", "boneFetish", "deathMauler"],
-    "Nihlathak's Temple": ["skeletonWarrior", "zombie", "salamander", "deathMauler", "bloodLord"],
-    "Halls of Vaught": ["skeletonWarrior", "zombie", "salamander", "deathMauler", "bloodLord"],
-    "Glacial Trail": ["zombie", "wendigo", "bloodLord", "minotaur", "salamander"],
-    "Frozen Tundra": ["wendigo", "deathMauler", "bloodLord", "balrog", "vileMother"],
-    "Ancients' Way": ["zombie", "wendigo", "bloodLord", "salamander", "boneFetish"],
-    "Arreat Summit": ["deathMauler", "wendigo", "bloodLord"],
-    "Worldstone Keep": ["bloodLord", "balrog", "salamander", "zombie", "baalsMinion", "deathMauler"],
-    "Throne of Destruction": ["bloodLord", "balrog", "salamander", "zombie", "baalsMinion", "deathMauler"],
+    "Bloody Foothills": ["enslaved", "imp", "slayer", "hellWhipper", "demonGremlin", "afflicted"],
+    "Frigid Highlands": ["enslaved", "slayer", "moonLord", "frozenCreeper", "snowDrifter", "assailant"],
+    "Arreat Plateau": ["enslaved", "hellWhipper", "moonLord", "iceBoar", "demonTrickster", "snowDrifter"],
+    "Crystalline Passage": ["frozenCreeper", "frozenScourge", "abominable", "snowDrifter", "iceBoar"],
+    "Frozen River": ["frozenCreeper", "frozenScourge", "abominable", "siren", "succubus"],
+    "Nihlathak's Temple": ["rotWalker", "prowlingDead", "unholyCorpse", "defiledWarrior", "deathLord", "tombViper"],
+    "Halls of Vaught": ["rotWalker", "prowlingDead", "unholyCorpse", "defiledWarrior", "deathLord", "templeGuard"],
+    "Glacial Trail": ["abominable", "frozenScourge", "snowDrifter", "iceBoar", "moonLord"],
+    "Frozen Tundra": ["abominable", "snowDrifter", "enslaved", "succubus", "siren"],
+    "Ancients' Way": ["rotWalker", "unholyCorpse", "defiledWarrior", "frozenCreeper", "frozenScourge"],
+    "Arreat Summit": ["enslaved", "moonLord", "deathLord"],
+    "Worldstone Keep": ["hellSpawn", "hellWitch", "stygianFury", "vileWitch", "serpentMagi", "bloodBringer"],
+    "Throne of Destruction": ["minionOfDestruction", "hellSpawn", "deathLord", "putridDefiler", "bloodBringer", "hellWitch"],
   },
   6: { "Forgotten Sands": ["scarab", "sandRaider", "spiderDemon", "salamander"] },
   7: { "Matron's Den": ["fetish", "boneFetish", "bloodLord", "balrog"] },
@@ -850,6 +880,136 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
       damage: 7,
       radius: 26,
       speed: 62,
+    },
+    // The rest of Act I's super uniques, each in the zone the game posts it in
+    // and drawn with the real family that zone now spawns.
+    "Cold Plains": {
+      name: "Bishibosh",
+      species: "fallenShaman",
+      minions: 3,
+      fireEnchanted: true,
+      time: 18,
+      announcement: "BISHIBOSH HOLDS THE COLD PLAINS",
+      color: "#ffb066",
+      health: 200,
+      damage: 6,
+      radius: 22,
+      speed: 74,
+    },
+    "The Cave Level 1": {
+      name: "Coldcrow",
+      species: "darkStalker",
+      time: 24,
+      announcement: "COLDCROW WAITS IN THE CAVE",
+      color: "#a8d8ff",
+      health: 210,
+      damage: 6,
+      radius: 22,
+      speed: 88,
+    },
+    "The Cave Level 2": {
+      name: "Bonebreaker",
+      species: "boneWarrior",
+      time: 26,
+      announcement: "BONEBREAKER STALKS THE DEEP CAVE",
+      color: "#e0d8c0",
+      health: 230,
+      damage: 7,
+      radius: 24,
+      speed: 78,
+    },
+    "Burial Grounds": {
+      name: "Blood Raven",
+      species: "corruptRogue",
+      minions: 3,
+      time: 22,
+      announcement: "BLOOD RAVEN RISES OVER THE BURIAL GROUNDS",
+      color: "#ff8a8a",
+      health: 240,
+      damage: 7,
+      radius: 24,
+      speed: 96,
+    },
+    "Stony Field": {
+      name: "Rakanishu",
+      species: "fallen",
+      minions: 4,
+      lightningEnchanted: true,
+      time: 20,
+      announcement: "RAKANISHU GUARDS THE STONY FIELD",
+      color: "#b9e6ff",
+      health: 230,
+      damage: 7,
+      radius: 22,
+      speed: 100,
+    },
+    // The Countess holds the tower's lowest cellar, where the runes are kept.
+    "Tower Cellar Level 5": {
+      name: "The Countess",
+      species: "darkStalker",
+      time: 34,
+      announcement: "THE COUNTESS HOLDS THE TOWER'S LOWEST CELLAR",
+      color: "#ff9ad5",
+      health: 280,
+      damage: 8,
+      radius: 24,
+      speed: 92,
+    },
+    "Tristram": {
+      name: "Griswold",
+      species: "zombie",
+      time: 22,
+      announcement: "GRISWOLD WALKS THE RUINS OF TRISTRAM",
+      color: "#c8b48a",
+      health: 300,
+      damage: 9,
+      radius: 28,
+      speed: 60,
+    },
+    "Secret Cow Level": {
+      name: "The Cow King",
+      species: "hellBovine",
+      lightningEnchanted: true,
+      time: 26,
+      announcement: "THE COW KING STAMPS THE PASTURE",
+      color: "#ffe08a",
+      health: 380,
+      damage: 10,
+      radius: 32,
+      speed: 84,
+    },
+    "Barracks": {
+      name: "The Smith",
+      species: "tainted",
+      time: 28,
+      announcement: "THE SMITH HAMMERS AT THE BARRACKS",
+      color: "#ffb066",
+      health: 300,
+      damage: 9,
+      radius: 30,
+      speed: 68,
+    },
+    "Jail Level 2": {
+      name: "Pitspawn Fouldog",
+      species: "tainted",
+      time: 26,
+      announcement: "PITSPAWN FOULDOG PROWLS THE JAIL",
+      color: "#d7c46a",
+      health: 260,
+      damage: 8,
+      radius: 26,
+      speed: 88,
+    },
+    "Catacombs Level 2": {
+      name: "Bone Ash",
+      species: "boneWarrior",
+      time: 30,
+      announcement: "BONE ASH GUARDS THE CATACOMBS",
+      color: "#e0d8c0",
+      health: 280,
+      damage: 9,
+      radius: 26,
+      speed: 82,
     },
   },
   2: {
@@ -1357,6 +1517,16 @@ const LIGHTNING_DAMAGE_SKILLS = new Set([
   "Lightning", "Charged Bolt", "Chain Lightning", "Lightning Fury", "Lightning Strike", "Charged Strike",
   "Shock Web", "Thunder Storm", "Holy Shock", "Claws of Thunder", "Phoenix Strike", "Fist of the Heavens",
 ]);
+// "+N% to <element> Skill Damage" from gear, keyed by the school it lifts.
+const SKILL_DAMAGE_STAT_BY_ELEMENT: Record<
+  "fire" | "cold" | "lightning" | "poison" | "magic", keyof D2ItemStats
+> = {
+  fire: "fireSkillDamagePercent",
+  cold: "coldSkillDamagePercent",
+  lightning: "lightningSkillDamagePercent",
+  poison: "poisonSkillDamagePercent",
+  magic: "magicSkillDamagePercent",
+};
 const POISON_DAMAGE_SKILLS = new Set([
   "Poison Javelin", "Plague Javelin", "Poison Nova", "Poison Dagger", "Poison Explosion", "Venom",
   "Miasma Bolt", "Miasma Chains", "Abyss",
@@ -2001,6 +2171,8 @@ const DEMON_CRUSHING_BLOW_BOSS_SHARE = 0.125;
 const DEMON_RADIUS_PX_PER_YARD = 20;
 /** The five Demon-tree casts: they need a living demon, except Bind Demon. */
 const DEMON_CAST_SKILLS = new Set(["Death Mark", "Blood Boil", "Engorge", "Consume", "Bind Demon"]);
+/** The two casts that spend one demon the hero picks by hovering over it. */
+const DEMON_POINTED_SKILLS = new Set(["Blood Boil", "Consume"]);
 // The Arts of Chaos: the warlock's page of shadow and fire, one row a level.
 const CHAOS_CAST_SKILLS = new Set([
   "Miasma Bolt", "Ring of Fire", "Sigil Lethargy", "Sigil Rancor", "Miasma Chain",
@@ -2492,6 +2664,14 @@ const CAIRN_KEY_NAME = "Key to the Cairn Stones";
 const INIFUSS_TREE = { x: 6372, y: 3900 };
 /** The five glyphs in the sheet's own column order, as the Key names them. */
 const CAIRN_GLYPH_NAMES = ["the upright", "the diamond", "the lightning", "the cup", "the hourglass"] as const;
+/** The same cuts in a 40 by 60 box, drawn on the Key as strokes: x1, y1, x2, y2. */
+const CAIRN_GLYPH_STROKES: ReadonlyArray<ReadonlyArray<readonly [number, number, number, number]>> = [
+  [[20, 4, 20, 56], [20, 18, 6, 34], [20, 18, 34, 34]],
+  [[20, 4, 34, 30], [34, 30, 20, 56], [20, 56, 6, 30], [6, 30, 20, 4], [8, 30, 32, 30]],
+  [[8, 6, 32, 6], [32, 6, 14, 30], [14, 30, 32, 30], [32, 30, 8, 54], [8, 54, 32, 54]],
+  [[6, 8, 34, 8], [6, 8, 6, 26], [34, 8, 34, 26], [6, 26, 34, 26], [20, 26, 20, 56], [10, 44, 30, 44]],
+  [[8, 6, 32, 6], [8, 6, 32, 28], [32, 28, 8, 28], [8, 28, 32, 52], [32, 52, 8, 52], [20, 52, 20, 60]],
+];
 /**
  * The true tomb's own way on. The passage down to Tal Rasha's Chamber is the
  * receptacle the Horadric Staff is set into, so nothing behind it can be
@@ -2505,6 +2685,14 @@ const ORIFICE_ART_WORLD_SCALE = 1.6;
 /** The canyon whose true tomb stands behind the game's own doorway prop. */
 const TAL_RASHA_CANYON = "Canyon of the Magi";
 const TAL_RASHA_ENTRANCE_AREA = "Tal Rasha's Tomb";
+/** Duriel's own room, cut from the tomb's north room by tools/crop_tal_rasha_chamber.py. */
+const TAL_RASHA_CHAMBER = "Tal Rasha's Chamber";
+/** The chamber's red portal stands just south of the orifice, on the dais. */
+const TAL_RASHA_CHAMBER_PORTAL_POINT = { x: 4060, y: 1000 };
+/** Duriel stands at the middle of his chamber's dais. */
+const TAL_RASHA_CHAMBER_BOSS_POINT = { x: 510, y: 430 };
+/** A fallen Duriel comes back in his chamber after this time. */
+const TAL_RASHA_CHAMBER_RESPAWN_SECONDS = 135;
 const TOMB_ENTRANCE_ART_WORLD_SCALE = 1.35;
 const CAMPAIGN_DOOR_ART_HEIGHT = 66;
 const CAMPAIGN_RAMP_TORCH_ART = D2_RAMP_TORCH_ART.path;
@@ -2537,6 +2725,12 @@ interface CampaignPinnedDoor {
   native?: boolean;
   /** The way on is a stairway down: the game's own grated stair is drawn there. */
   stair?: boolean;
+  /**
+   * Whether the post moves to the nearest floor the hero can reach when the
+   * map's own pixel for it is sealed off. The pixel stays the stair's own, so
+   * the door stands as close to the painted stair as the floor allows.
+   */
+  snap?: boolean;
   /** The name under the cursor, for a door the map's phrase would misname. */
   name?: string;
   /**
@@ -2560,7 +2754,22 @@ const CAMPAIGN_FAR_SIDE_DOORS: ReadonlySet<string> = new Set(["Lut Gholein|Sewer
 const CAMPAIGN_DOOR_LANDINGS: Readonly<Record<string, { x: number; y: number }>> = {
   "Blood Moor|Den of Evil": { x: -1231, y: -1547 },
 };
+/**
+ * Doors that set the hero down beside the area's waypoint stone instead of the
+ * map's arrival cell. Every way into the Canyon of the Magi puts him next to
+ * its stone, a step out from it toward the ground he would otherwise arrive on.
+ */
+const CAMPAIGN_WAYPOINT_DOORS: ReadonlySet<string> = new Set([
+  "Arcane Sanctuary|Canyon of the Magi",
+  "Tal Rasha's Tomb|Canyon of the Magi",
+]);
 const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor[]>> = {
+  // The Den of Evil's cave mouth stands in the Blood Moor on the hole the map
+  // paints, at map pixel (5644, 841). The art is the whole door, so nothing is
+  // drawn over it, and the feet that reach the mouth walk straight in.
+  "Blood Moor": [
+    { to: "Den of Evil", x: 5644, y: 841, quiet: true, native: true, name: "The Den of Evil" },
+  ],
   // The Cairn Stones' portal to Tristram opens in the middle of the ring, where
   // the five marked stones stand around it, and not at the field's rim.
   "Stony Field": [{ to: "Tristram", x: 6500, y: 3850, quiet: true, name: "The red portal to Tristram" }],
@@ -2572,12 +2781,16 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   // The town's own doors. The sewers are entered by the trapdoor the town
   // paints in its north-east corner, at map pixel (4189, 984), which is world
   // X -847, Y -689, chunk -2,-2. The art is the whole door, so nothing is drawn
-  // over it; the name comes up under the cursor instead. The temple doorway
-  // stands inside the palace, on the courtyard floor the hero walks (world
-  // X -557, Y 411), and takes him down into the Palace Cellar: the cellar is
-  // entered from the temple itself, not only from the harem's stairs.
+  // over it; the name comes up under the cursor instead. A second trapdoor
+  // stands on the town's east side, at world X 1379, Y 802, chunk 1,1: its map
+  // pixel (5169, 3462) paints no door, so it wears the game's grated stair
+  // down. The temple doorway stands inside the palace, on the courtyard floor
+  // the hero walks (world X -557, Y 411), and takes him down into the Palace
+  // Cellar: the cellar is entered from the temple itself, not only from the
+  // harem's stairs.
   "Lut Gholein": [
     { to: "Sewers", x: 4189, y: 984, quiet: true },
+    { to: "Sewers", x: 5169, y: 3462, quiet: true, stair: true },
     { to: "Palace Cellar", x: 3109, y: 1911 },
   ],
   // The cloister's own map paints one door, the monastery's: the arch on the
@@ -2649,20 +2862,19 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   // which is inside the cellar's boundary rock by the collision mask's own
   // reading: the hero could not get to it, and its art hung in the wall. It
   // stands at (1000, 1700) now, on the open floor of the hall's west room, a
-  // body's width clear of every side. The harem's stair used to stand at
-  // (3296, 2272), the last stride the rim walk reaches: its east and south
-  // neighbours are the rim's rock, so the hero could stand on the dot but not
-  // walk up to it. It stands at (3224, 2272) now, three strides in from the
-  // rim, with floor on every side.
+  // body's width clear of every side. The harem's stair is the map's own pixel
+  // (3296, 2272), but its east and south neighbours are the rim's rock: the
+  // hero can stand on the dot and never walk up to it. The post names the
+  // stair, and the snap below moves it to the nearest floor he can reach.
   "Palace Cellar": [
     { to: "Arcane Sanctuary", x: 1000, y: 1700 },
-    { to: "Harem", x: 3224, y: 2272 },
+    { to: "Harem", x: 3296, y: 2272, snap: true },
     { to: "Lut Gholein", x: 2088, y: 1344 },
   ],
   // The harem's floor keeps two ways: the stairs up into Lut Gholein and the
   // stair down into the cellar. The stair down stands at (3240, 2280), the
-  // other end of the cellar's harem stair at (3224, 2272): open floor, clear of
-  // the rugs, with the rim's rock a body's width away.
+  // other end of the cellar's harem stair: open floor, clear of the rugs, with
+  // the rim's rock a body's width away.
   "Harem": [{ to: "Palace Cellar", x: 3240, y: 2280 }],
   // The Summoner's platform, the wide diamond at the sanctuary's north end. The
   // map leaves a room's worth of floor there - some 1,900 map pixels across,
@@ -2685,11 +2897,19 @@ const CAMPAIGN_PINNED_TOMES: Readonly<Record<string, { x: number; y: number }>> 
   "Arcane Sanctuary": { x: 3260, y: 1060 },
 };
 /**
+ * An orifice stand with a place of its own in the area's map pixels, in a room
+ * of its own rather than at the rim the area's way on is read at. The true
+ * tomb's orifice stands in the north room, on the sunken dais at its centre.
+ */
+const CAMPAIGN_PINNED_ORIFICES: Readonly<Record<string, { x: number; y: number }>> = {
+  "Tal Rasha's Tomb": { x: 4060, y: 880 },
+};
+/**
  * The Summoner's platform dressed the way the game dresses it: the gold rune
  * star on the floor, and the glowing runes hanging in the arches around it.
- * All of these are the area's own map pixels, so the room keeps its shape.
+ * The runes are the area's own map pixels, so the room keeps its shape; the
+ * star lies on the tome's own point (CAMPAIGN_PINNED_TOMES).
  */
-const ARCANE_GLYPH_POINT = { x: 3480, y: 1450 };
 const ARCANE_RUNE_POINTS: ReadonlyArray<{ x: number; y: number }> = [
   { x: 2660, y: 580 },
   { x: 2760, y: 630 },
@@ -2704,6 +2924,13 @@ const ARCANE_RUNE_POINTS: ReadonlyArray<{ x: number; y: number }> = [
  * entered from the Barracks, and the Catacombs from the Cathedral.
  */
 export const CAMPAIGN_NO_DOOR_LEGS: Readonly<Record<string, readonly string[]>> = {
+  // The Canyon of the Magi keeps no portal back to the Arcane Sanctuary: the
+  // hero arrives beside its waypoint stone and leaves by the tombs.
+  "Canyon of the Magi": ["Arcane Sanctuary"],
+  // Duriel's chamber is entered and left by the two red portals this project
+  // posts on the floor itself: the book's door between the two stands nowhere.
+  "Tal Rasha's Tomb": ["Tal Rasha's Chamber"],
+  "Tal Rasha's Chamber": ["Tal Rasha's Tomb"],
   "Outer Cloister": ["Jail Level 1", "Catacombs Level 1"],
   // The Jail's first floor is entered from the Barracks and leaves downward to
   // Jail Level 2: the book's side ways in from the Monastery Gate and the Outer
@@ -2866,6 +3093,8 @@ interface QuestLogEntry {
  */
 const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "den", act: 1, title: "The Den of Evil", note: "Clear the Den of Evil of its monsters, then return to Akara in the Rogue Encampment for her blessing." },
+  { id: "scroll", act: 1, title: "The Scroll of Inifuss", note: "Cut the bark from the Tree of Inifuss in the Dark Wood. Akara can read the runes on it." },
+  { id: "cairn", act: 1, title: "The Cairn Stones", note: "Touch the five marked stones in the order the Key gives. The sixth stone stands apart and does nothing." },
   { id: "andariel", act: 1, title: "Sisters to the Slaughter", note: "Slay Andariel in the Catacombs and the road east opens." },
   { id: "cube", act: 2, title: "The Horadric Cube", note: "Take the Horadric Cube. Twelve cells of its own, and it transmutes whatever is put inside." },
   { id: "staff", act: 2, title: "The Staff of Kings", note: "Coldworm the Burrower holds the shaft of the Horadric Staff in the Maggot Lair." },
@@ -2919,13 +3148,14 @@ const PORTAL_OPEN_DISTANCE = 54;
 const PORTAL_CHEST_CLEARANCE = 80;
 /**
  * The areas whose boss's fall opens the next act's red portal with no errand
- * between the two: Andariel in the Catacombs, Duriel in the true tomb, Mephisto
+ * between the two: Andariel in the Catacombs, Duriel in his chamber, Mephisto
  * over the Durance of Hate's blood bridge and Diablo in the Chaos Sanctuary all
  * stand the way on where they fell, the way it happens in the game.
  */
 const BOSS_RED_PORTAL_AREAS: ReadonlySet<string> = new Set([
   "Catacombs Level 4",
   "Tal Rasha's Tomb",
+  "Tal Rasha's Chamber",
   "Durance of Hate",
   "Chaos Sanctuary",
 ]);
@@ -2964,7 +3194,9 @@ const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x
   // (708, 137) the map is cut at, read back into its own pixels.
   "Rogue Encampment": { akara: { x: 5937, y: 2354 }, cain: { x: 4535, y: 2260 } },
   // Fara's paving reads back from the world point X 113 · Y -344 · chunk 0,-1.
-  "Lut Gholein": { fara: { x: 5009, y: 1854 }, cain: { x: 6418, y: 2587 } },
+  // Cain stands on the world point X 420 · Y -334 · chunk 0,-1, which reads
+  // back into the town's own map pixels as (5405, 2065).
+  "Lut Gholein": { fara: { x: 5009, y: 1854 }, cain: { x: 5405, y: 2065 } },
   "Kurast Docks": { cain: { x: 5092, y: 2197 } },
   "Pandemonium Fortress": { cain: { x: 2474, y: 1662 } },
   "Harrogath": { cain: { x: 3652, y: 2117 } },
@@ -3301,6 +3533,8 @@ const MISSILE_FRAME_DURATIONS_MS: Record<string, number> = {
   "d2-fire-arrow": 85,
   "d2-arctic-blast": 85,
   "d2-poisonsparks": 40,
+  // Apocalypse holds each of its eight pentagram cels for two ticks.
+  "d2-apocalypse": 120,
 };
 const MISSILE_FRAME_COUNT_OVERRIDES: Record<string, number> = {
   "d2-twister": 40,
@@ -3629,6 +3863,9 @@ const CURSE_HEAD_OVERLAY: Record<NecromancerCurseName, string> = {
 // The streak that rains over a curse's field: the extract's red drop, not the
 // burst at the caster.
 const CURSE_FIELD_STREAK_ART = "d2-curseeffectred";
+// Death Mark is the Warlock's curse: the extract keeps its own skull overlay
+// beside the necromancer marks, and a marked monster wears it over its head.
+const DEATH_MARK_OVERLAY_ART = "d2-deathmark";
 const SKILL_VISUAL_MISSILES: Record<D2SkillVisual, string> = {
   "passive": "",
   "summon": "85",
@@ -3669,6 +3906,9 @@ const UPRIGHT_MISSILES = new Set(["d2-twister"]);
 const BOULDER_MISSILE_ID = "d2-moltenboulderroll";
 const MISSILE_SPRITE_SIZES: Record<string, { width: number; height: number }> = {
   "d2-twister": { width: 56, height: 62 },
+  // Glacial Spike is a long shard in the original art: at the common 28 px
+  // cap it shrank to a chip, so it keeps its own size like the twister does.
+  "d2-glacialspike": { width: 56, height: 34 },
   "d2-arrow": { width: 30, height: 13 },
   "d2-xbowbolt": { width: 26, height: 13 },
   "d2-javelin": { width: 46, height: 19 },
@@ -3723,6 +3963,13 @@ const BOULDER_TRAIL_SORT_BIAS = 96;
 const BOULDER_HERO_HEIGHT = 90;
 const BOULDER_EXPLOSION_RADIUS = 88;
 const BOULDER_EXPLOSION_DURATION = 0.55;
+/**
+ * Missiles drawn from the caster's hand, not the floor. The share is of the
+ * sprite's own height, so the lift holds at every zoom the camera uses.
+ */
+const MISSILE_SPRITE_LIFT_RATIOS: Record<string, number> = {
+  "d2-glacialspike": 0.7,
+};
 const ISOMETRIC_MISSILE_ROTATION = Math.PI / 8;
 // The fire and ice cels are drawn on a shallow diagonal, not across the tile
 // corner: the bright head sits at the lower left with the tail up-right about
@@ -4082,6 +4329,9 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Arcane Sanctuary", level: 17, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 6, dark: true },
     { name: "Canyon of the Magi", level: 17, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Tal Rasha's Tomb", level: 17, floorTiles: A2_TAL_RASHAS_TOMB_TILES, baseFloorVariant: 0, dark: true, floorTileScale: 2 },
+    // Duriel's chamber lies behind the orifice, a room of the tomb cut into its
+    // own small world: the red portal beside the orifice is the only way in.
+    { name: "Tal Rasha's Chamber", level: 18, floorTiles: A2_TAL_RASHAS_TOMB_TILES, baseFloorVariant: 0, dark: true, floorTileScale: 2 },
   ] },
   { act: 3, name: "The Flayer Jungle", region: "Kurast Docks", levelLabel: "Spider Forest", map: "assets/d2survivors/maps/act3-jungle.png", mapAlpha: true, backdrop: "assets/d2survivors/maps/act3-jungle.png", floorTiles: A3_TILES, baseFloorVariant: 5, enemies: ["fetish", "boneFetish", "fetishShaman", "council", "blunderbore", "spiderDemon"], boss: "mephisto", areas: [
     { name: "Kurast Docks", level: 21, floorTiles: A3_TILES, baseFloorVariant: 5, safe: true },
@@ -4147,6 +4397,15 @@ const WAYPOINT_ART_CLEARANCE = 40;
 /** Art shorter than a hero hides nothing a stone could stand under: grass, pebbles. */
 const WAYPOINT_ART_MIN_HEIGHT = 96;
 const WAYPOINT_SPAWN_OFFSET = 120;
+/**
+ * Areas whose stone keeps its own chamber instead of the ring around the arrival.
+ * The Sewers' entrance room is open now, and a stone on that ring stood at the
+ * ladder's door: the stone keeps the middle chamber a room west of it, in map
+ * pixels, and the ring around this home keeps it on that chamber's open floor.
+ */
+const WAYPOINT_IMAGE_HOMES: Readonly<Record<string, { x: number; y: number }>> = {
+  Sewers: { x: 2960, y: 1736 },
+};
 // A town paints its own waypoint pad; ours is laid over it, and this share of
 // extra covers the painted rim so none of it shows around our stone.
 const TOWN_PAD_COVER = 1.12;
@@ -4220,7 +4479,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   skeleton: "assets/d2survivors/enemies/animated/skeleton-warrior.png?v=2",
   // The Den of Evil's zombie: its own layered COF art from the D2R extract,
   // imported by tools/import_d2r_enemy_atlases.py --new --only zombie.
-  zombie: "assets/d2survivors/enemies/animated/zombie.png?v=1",
+  zombie: "assets/d2survivors/enemies/animated/zombie.png?v=2",
   skeletonWarrior: "assets/d2survivors/enemies/animated/skeleton-warrior.png?v=2",
   skeletalMageCold: "assets/d2survivors/enemies/animated/skeletal-mage-cold.png?v=2",
   skeletalMageFire: "assets/d2survivors/enemies/animated/skeletal-mage-fire.png?v=2",
@@ -4252,6 +4511,130 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   // The Warlock's Tainted is the bighead demon (BH), not the Blood Lord it was
   // drawn with before: its own walk, attack, idle and death atlas.
   tainted: "assets/d2survivors/enemies/animated/tainted.png?v=1",
+  // The Act I families imported from the D2R extraction by
+  // tools/import_d2r_enemy_atlases.py --act1.
+  quillRat: "assets/d2survivors/enemies/animated/quill-rat.png?v=1",
+  gargantuanBeast: "assets/d2survivors/enemies/animated/gargantuan-beast.png?v=1",
+  corruptRogue: "assets/d2survivors/enemies/animated/corrupt-rogue.png?v=1",
+  fallenShaman: "assets/d2survivors/enemies/animated/fallen-shaman.png?v=1",
+  skeletonArcher: "assets/d2survivors/enemies/animated/skeleton-archer.png?v=1",
+  wraith: "assets/d2survivors/enemies/animated/wraith.png?v=1",
+  vampire: "assets/d2survivors/enemies/animated/vampire.png?v=1",
+  devilkin: "assets/d2survivors/enemies/animated/devilkin.png?v=1",
+  darkStalker: "assets/d2survivors/enemies/animated/dark-stalker.png?v=1",
+  boneWarrior: "assets/d2survivors/enemies/animated/bone-warrior.png?v=1",
+  arachnid: "assets/d2survivors/enemies/animated/arachnid.png?v=1",
+  hellBovine: "assets/d2survivors/enemies/animated/hell-bovine.png?v=1",
+  // The Act II families from tools/import_d2r_enemy_atlases.py --act2. A family
+  // the extraction draws with one code shares that sheet: all the Panther Women
+  // are PW, a preserved dead is another MM mummy, a specter another WR wraith
+  // and a ghoul lord the VA vampire.
+  mummy: "assets/d2survivors/enemies/animated/mummy.png?v=1",
+  greaterMummy: "assets/d2survivors/enemies/animated/mummy.png?v=1",
+  unraveler: "assets/d2survivors/enemies/animated/unraveler.png?v=1",
+  preservedDead: "assets/d2survivors/enemies/animated/mummy.png?v=1",
+  huntress: "assets/d2survivors/enemies/animated/panther-woman.png?v=1",
+  slinger: "assets/d2survivors/enemies/animated/panther-woman.png?v=1",
+  hellSlinger: "assets/d2survivors/enemies/animated/panther-woman.png?v=1",
+  sabreCat: "assets/d2survivors/enemies/animated/panther-woman.png?v=1",
+  vultureDemon: "assets/d2survivors/enemies/animated/vulture-demon.png?v=1",
+  batDemon: "assets/d2survivors/enemies/animated/bat-demon.png?v=1",
+  locustSwarm: "assets/d2survivors/enemies/animated/locust-swarm.png?v=1",
+  duneBeast: "assets/d2survivors/enemies/animated/dune-beast.png?v=1",
+  rockWorm: "assets/d2survivors/enemies/animated/rock-worm.png?v=1",
+  plagueBearer: "assets/d2survivors/enemies/animated/plague-bearer.png?v=1",
+  clawViper: "assets/d2survivors/enemies/animated/claw-viper.png?v=1",
+  invader: "assets/d2survivors/enemies/animated/invader.png?v=1",
+  horrorMage: "assets/d2survivors/enemies/animated/horror-mage.png?v=1",
+  hellClan: "assets/d2survivors/enemies/animated/hell-clan.png?v=1",
+  crusher: "assets/d2survivors/enemies/animated/crusher.png?v=1",
+  gorebelly: "assets/d2survivors/enemies/animated/gorebelly.png?v=1",
+  steelScarab: "assets/d2survivors/enemies/animated/steel-scarab.png?v=1",
+  dungSoldier: "assets/d2survivors/enemies/animated/steel-scarab.png?v=1",
+  specter: "assets/d2survivors/enemies/animated/wraith.png?v=1",
+  apparition: "assets/d2survivors/enemies/animated/wraith.png?v=1",
+  ghoulLord: "assets/d2survivors/enemies/animated/vampire.png?v=1",
+  // The Act III families from tools/import_d2r_enemy_atlases.py --act3. The
+  // extraction draws some variants with one code, so they share its sheet:
+  // Thrasher is another TH hulk, Gloam another WW willowisp, Winged Nightmare
+  // the VD vulture, Night Lord the VA vampire, Heirophant another ZP priest.
+  thornHulk: "assets/d2survivors/enemies/animated/thorn-hulk.png?v=1",
+  thrasher: "assets/d2survivors/enemies/animated/thorn-hulk.png?v=1",
+  fetishBlowpipe: "assets/d2survivors/enemies/animated/fetish-blowpipe.png?v=1",
+  cloudStalker: "assets/d2survivors/enemies/animated/cloud-stalker.png?v=1",
+  willowisp: "assets/d2survivors/enemies/animated/willowisp.png?v=1",
+  gloam: "assets/d2survivors/enemies/animated/willowisp.png?v=1",
+  bogCreature: "assets/d2survivors/enemies/animated/bog-creature.png?v=1",
+  drownedCarcass: "assets/d2survivors/enemies/animated/drowned-carcass.png?v=1",
+  giantMosquito: "assets/d2survivors/enemies/animated/giant-mosquito.png?v=1",
+  soulKiller: "assets/d2survivors/enemies/animated/soul-killer.png?v=1",
+  wingedNightmare: "assets/d2survivors/enemies/animated/vulture-demon.png?v=1",
+  zakarumZealot: "assets/d2survivors/enemies/animated/zakarum-zealot.png?v=1",
+  zakarumPriest: "assets/d2survivors/enemies/animated/zakarum-priest.png?v=1",
+  heirophant: "assets/d2survivors/enemies/animated/zakarum-priest.png?v=1",
+  treeLurker: "assets/d2survivors/enemies/animated/tree-lurker.png?v=1",
+  swarmer: "assets/d2survivors/enemies/animated/swarmer.png?v=1",
+  nightLord: "assets/d2survivors/enemies/animated/vampire.png?v=1",
+  mauler: "assets/d2survivors/enemies/animated/mauler.png?v=1",
+  cadaver: "assets/d2survivors/enemies/animated/cadaver.png?v=1",
+  // The Act IV families from tools/import_d2r_enemy_atlases.py --act4. The three
+  // knights share the UM sheet, the two lords the DM megademon, the flesh
+  // spawner, hag and grotesque the VM sheet, and the storm caster the FR
+  // strangler. Urdar uses the mauler (PN) and the blood maggot the rock worm (SM).
+  doomKnight: "assets/d2survivors/enemies/animated/doom-knight.png?v=1",
+  abyssKnight: "assets/d2survivors/enemies/animated/doom-knight.png?v=1",
+  oblivionKnight: "assets/d2survivors/enemies/animated/doom-knight.png?v=1",
+  venomLord: "assets/d2survivors/enemies/animated/megademon.png?v=1",
+  pitLord: "assets/d2survivors/enemies/animated/megademon.png?v=1",
+  cliffLurker: "assets/d2survivors/enemies/animated/cliff-lurker.png?v=1",
+  corpseSpitter: "assets/d2survivors/enemies/animated/corpse-spitter.png?v=1",
+  fleshSpawner: "assets/d2survivors/enemies/animated/flesh-spawner.png?v=1",
+  stygianHag: "assets/d2survivors/enemies/animated/flesh-spawner.png?v=1",
+  grotesque: "assets/d2survivors/enemies/animated/flesh-spawner.png?v=1",
+  burningSoul: "assets/d2survivors/enemies/animated/willowisp.png?v=1",
+  stranglerGhost: "assets/d2survivors/enemies/animated/strangler.png?v=1",
+  stormCaster: "assets/d2survivors/enemies/animated/strangler.png?v=1",
+  darkFamiliar: "assets/d2survivors/enemies/animated/bat-demon.png?v=1",
+  damned: "assets/d2survivors/enemies/animated/damned.png?v=1",
+  urdar: "assets/d2survivors/enemies/animated/mauler.png?v=1",
+  bloodMaggot: "assets/d2survivors/enemies/animated/rock-worm.png?v=1",
+  // The Act V families from tools/import_d2r_enemy_atlases.py --act5. The minion
+  // family (Slayer, Hell Spawn, Ice Boar) is one XX sheet, the succubi one 0B
+  // sheet, the witches one 0C sheet, the yetis one IO sheet and the frozen
+  // horrors one F0 sheet. Other variants reuse the nearest imported family.
+  minion: "assets/d2survivors/enemies/animated/minion.png?v=1",
+  enslaved: "assets/d2survivors/enemies/animated/minion.png?v=1",
+  slayer: "assets/d2survivors/enemies/animated/minion.png?v=1",
+  hellSpawn: "assets/d2survivors/enemies/animated/minion.png?v=1",
+  iceBoar: "assets/d2survivors/enemies/animated/minion.png?v=1",
+  imp: "assets/d2survivors/enemies/animated/imp.png?v=1",
+  demonGremlin: "assets/d2survivors/enemies/animated/imp.png?v=1",
+  demonTrickster: "assets/d2survivors/enemies/animated/imp.png?v=1",
+  hellWhipper: "assets/d2survivors/enemies/animated/megademon.png?v=1",
+  succubus: "assets/d2survivors/enemies/animated/succubus.png?v=1",
+  siren: "assets/d2survivors/enemies/animated/succubus.png?v=1",
+  vileWitch: "assets/d2survivors/enemies/animated/vile-witch.png?v=1",
+  stygianFury: "assets/d2survivors/enemies/animated/vile-witch.png?v=1",
+  hellWitch: "assets/d2survivors/enemies/animated/vile-witch.png?v=1",
+  snowDrifter: "assets/d2survivors/enemies/animated/snow-yeti.png?v=1",
+  abominable: "assets/d2survivors/enemies/animated/snow-yeti.png?v=1",
+  frozenCreeper: "assets/d2survivors/enemies/animated/cliff-lurker.png?v=1",
+  frozenScourge: "assets/d2survivors/enemies/animated/frozen-horror.png?v=1",
+  moonLord: "assets/d2survivors/enemies/animated/hell-clan.png?v=1",
+  serpentMagi: "assets/d2survivors/enemies/animated/claw-viper.png?v=1",
+  tombViper: "assets/d2survivors/enemies/animated/claw-viper.png?v=1",
+  putridDefiler: "assets/d2survivors/enemies/animated/putrid-defiler.png?v=1",
+  afflicted: "assets/d2survivors/enemies/animated/damned.png?v=1",
+  reanimated: "assets/d2survivors/enemies/animated/reanimated.png?v=1",
+  rotWalker: "assets/d2survivors/enemies/animated/reanimated.png?v=1",
+  prowlingDead: "assets/d2survivors/enemies/animated/reanimated.png?v=1",
+  unholyCorpse: "assets/d2survivors/enemies/animated/reanimated.png?v=1",
+  defiledWarrior: "assets/d2survivors/enemies/animated/reanimated.png?v=1",
+  templeGuard: "assets/d2survivors/enemies/animated/dune-beast.png?v=1",
+  bloodBringer: "assets/d2survivors/enemies/animated/blood-bringer.png?v=1",
+  deathLord: "assets/d2survivors/enemies/animated/doom-knight.png?v=1",
+  assailant: "assets/d2survivors/enemies/animated/invader.png?v=1",
+  minionOfDestruction: "assets/d2survivors/enemies/animated/minion-of-destruction.png?v=1",
   minotaur: "assets/d2survivors/enemies/animated/minotaur.png?v=3",
   nihlathak: "assets/d2survivors/enemies/animated/nihlathak.png?v=2",
   shadowWarrior: "assets/d2survivors/enemies/animated/shadow-warrior.png",
@@ -4284,8 +4667,8 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
 const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number; animated: boolean }> = {
   fallen: { columns: 13, rows: 9, animated: true }, goatman: { columns: 14, rows: 32, animated: true },
   skeleton: { columns: 16, rows: 32, animated: true },
-  // Eight walk rows above eight bite rows.
-  zombie: { columns: 16, rows: 16, animated: true },
+  // Four bands of eight facings: neutral, walk, bite and death.
+  zombie: { columns: 16, rows: 32, animated: true },
   skeletonWarrior: { columns: 16, rows: 32, animated: true },
   skeletalMageCold: { columns: 16, rows: 32, animated: true }, skeletalMageFire: { columns: 16, rows: 32, animated: true },
   skeletalMageLightning: { columns: 16, rows: 32, animated: true }, skeletalMagePoison: { columns: 16, rows: 32, animated: true },
@@ -4308,6 +4691,80 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   vileChild: { columns: 10, rows: 32, animated: true }, vileMother: { columns: 17, rows: 32, animated: true },
   bloodLord: { columns: 16, rows: 32, animated: true },
   tainted: { columns: 16, rows: 32, animated: true },
+  // Eight walk rows above eight attack rows; the Arachnid and the Hell Bovine
+  // only walk in the extraction, so their sheets stop after the first band.
+  quillRat: { columns: 16, rows: 16, animated: true },
+  gargantuanBeast: { columns: 12, rows: 16, animated: true },
+  corruptRogue: { columns: 16, rows: 16, animated: true },
+  fallenShaman: { columns: 16, rows: 16, animated: true },
+  skeletonArcher: { columns: 16, rows: 16, animated: true },
+  wraith: { columns: 16, rows: 16, animated: true },
+  vampire: { columns: 16, rows: 16, animated: true },
+  devilkin: { columns: 13, rows: 16, animated: true },
+  darkStalker: { columns: 16, rows: 16, animated: true },
+  boneWarrior: { columns: 16, rows: 16, animated: true },
+  arachnid: { columns: 16, rows: 8, animated: true },
+  hellBovine: { columns: 16, rows: 8, animated: true },
+  mummy: { columns: 16, rows: 16, animated: true },
+  greaterMummy: { columns: 16, rows: 16, animated: true },
+  unraveler: { columns: 16, rows: 16, animated: true },
+  preservedDead: { columns: 16, rows: 16, animated: true },
+  huntress: { columns: 16, rows: 16, animated: true },
+  slinger: { columns: 16, rows: 16, animated: true },
+  hellSlinger: { columns: 16, rows: 16, animated: true },
+  sabreCat: { columns: 16, rows: 16, animated: true },
+  vultureDemon: { columns: 16, rows: 16, animated: true },
+  batDemon: { columns: 16, rows: 16, animated: true },
+  locustSwarm: { columns: 16, rows: 16, animated: true },
+  duneBeast: { columns: 16, rows: 16, animated: true },
+  rockWorm: { columns: 16, rows: 16, animated: true },
+  plagueBearer: { columns: 16, rows: 16, animated: true },
+  clawViper: { columns: 16, rows: 16, animated: true },
+  invader: { columns: 16, rows: 16, animated: true },
+  horrorMage: { columns: 16, rows: 16, animated: true },
+  hellClan: { columns: 16, rows: 16, animated: true },
+  crusher: { columns: 12, rows: 16, animated: true },
+  gorebelly: { columns: 16, rows: 16, animated: true },
+  steelScarab: { columns: 16, rows: 16, animated: true }, dungSoldier: { columns: 16, rows: 16, animated: true },
+  specter: { columns: 16, rows: 16, animated: true },
+  apparition: { columns: 16, rows: 16, animated: true },
+  ghoulLord: { columns: 16, rows: 16, animated: true },
+  thornHulk: { columns: 16, rows: 16, animated: true }, thrasher: { columns: 16, rows: 16, animated: true },
+  fetishBlowpipe: { columns: 16, rows: 16, animated: true }, cloudStalker: { columns: 16, rows: 16, animated: true },
+  willowisp: { columns: 16, rows: 16, animated: true }, gloam: { columns: 16, rows: 16, animated: true },
+  bogCreature: { columns: 16, rows: 16, animated: true }, drownedCarcass: { columns: 16, rows: 16, animated: true },
+  giantMosquito: { columns: 16, rows: 16, animated: true }, soulKiller: { columns: 16, rows: 16, animated: true },
+  wingedNightmare: { columns: 16, rows: 16, animated: true }, zakarumZealot: { columns: 16, rows: 16, animated: true },
+  zakarumPriest: { columns: 16, rows: 16, animated: true }, heirophant: { columns: 16, rows: 16, animated: true },
+  treeLurker: { columns: 16, rows: 16, animated: true }, swarmer: { columns: 16, rows: 16, animated: true },
+  nightLord: { columns: 16, rows: 16, animated: true }, mauler: { columns: 16, rows: 16, animated: true },
+  cadaver: { columns: 16, rows: 16, animated: true },
+  doomKnight: { columns: 16, rows: 16, animated: true }, abyssKnight: { columns: 16, rows: 16, animated: true },
+  oblivionKnight: { columns: 16, rows: 16, animated: true }, venomLord: { columns: 16, rows: 16, animated: true },
+  pitLord: { columns: 16, rows: 16, animated: true }, cliffLurker: { columns: 16, rows: 16, animated: true },
+  corpseSpitter: { columns: 16, rows: 16, animated: true }, fleshSpawner: { columns: 16, rows: 16, animated: true },
+  stygianHag: { columns: 16, rows: 16, animated: true }, grotesque: { columns: 16, rows: 16, animated: true },
+  burningSoul: { columns: 16, rows: 16, animated: true }, stranglerGhost: { columns: 16, rows: 16, animated: true },
+  stormCaster: { columns: 16, rows: 16, animated: true }, darkFamiliar: { columns: 16, rows: 16, animated: true },
+  damned: { columns: 16, rows: 16, animated: true }, urdar: { columns: 16, rows: 16, animated: true },
+  bloodMaggot: { columns: 16, rows: 16, animated: true },
+  minion: { columns: 16, rows: 16, animated: true }, enslaved: { columns: 16, rows: 16, animated: true },
+  slayer: { columns: 16, rows: 16, animated: true }, hellSpawn: { columns: 16, rows: 16, animated: true },
+  iceBoar: { columns: 16, rows: 16, animated: true }, imp: { columns: 16, rows: 16, animated: true },
+  demonGremlin: { columns: 16, rows: 16, animated: true }, demonTrickster: { columns: 16, rows: 16, animated: true },
+  hellWhipper: { columns: 16, rows: 16, animated: true }, succubus: { columns: 16, rows: 16, animated: true },
+  siren: { columns: 16, rows: 16, animated: true }, vileWitch: { columns: 16, rows: 16, animated: true },
+  stygianFury: { columns: 16, rows: 16, animated: true }, hellWitch: { columns: 16, rows: 16, animated: true },
+  snowDrifter: { columns: 16, rows: 16, animated: true }, abominable: { columns: 16, rows: 16, animated: true },
+  frozenCreeper: { columns: 16, rows: 16, animated: true }, frozenScourge: { columns: 16, rows: 16, animated: true },
+  moonLord: { columns: 16, rows: 16, animated: true }, serpentMagi: { columns: 16, rows: 16, animated: true },
+  tombViper: { columns: 16, rows: 16, animated: true }, putridDefiler: { columns: 16, rows: 16, animated: true },
+  afflicted: { columns: 16, rows: 16, animated: true }, reanimated: { columns: 16, rows: 16, animated: true },
+  rotWalker: { columns: 16, rows: 16, animated: true }, prowlingDead: { columns: 16, rows: 16, animated: true },
+  unholyCorpse: { columns: 16, rows: 16, animated: true }, defiledWarrior: { columns: 16, rows: 16, animated: true },
+  templeGuard: { columns: 16, rows: 16, animated: true }, bloodBringer: { columns: 16, rows: 16, animated: true },
+  deathLord: { columns: 16, rows: 16, animated: true }, assailant: { columns: 16, rows: 16, animated: true },
+  minionOfDestruction: { columns: 16, rows: 16, animated: true },
   minotaur: { columns: 16, rows: 32, animated: true },
   nihlathak: { columns: 14, rows: 32, animated: true },
   shadowWarrior: { columns: 12, rows: 16, animated: true },
@@ -4332,7 +4789,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   hydra3: { columns: HYDRA_ART.hydra3.columns, rows: HYDRA_ART.hydra3.rows, animated: true },
 };
 export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
-  "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "coldworm", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "summoner", "balrog", "vileChild", "vileMother", "bloodLord", "tainted", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "radament", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal", "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
+  "zombie", "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "coldworm", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "summoner", "balrog", "vileChild", "vileMother", "bloodLord", "tainted", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "radament", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal", "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
 ]);
 const PALADIN_AURA_SKILLS = new Set([
   "Might", "Holy Fire", "Holy Freeze", "Holy Shock", "Concentration", "Fanaticism", "Conviction", "Thorns",
@@ -4375,7 +4832,7 @@ const MANA_COST_BY_SKILL: Record<string, number> = {
   "Tiger Strike": 2, "Dragon Talon": 3, "Fists of Fire": 3, "Dragon Claw": 3,
   "Cobra Strike": 4, "Claws of Thunder": 4, "Dragon Tail": 3,
   "Blades of Ice": 4, "Dragon Flight": 6, "Phoenix Strike": 6,
-  "Psychic Hammer": 6, "Burst of Speed": 10, "Cloak of Shadows": 8, "Fade": 10,
+  "Psychic Hammer": 6, "Burst of Speed": 10, "Cloak of Shadows": 13, "Fade": 10,
   "Shadow Warrior": 20, "Mind Blast": 12, "Venom": 15, "Shadow Master": 35,
   "Fire Blast": 6, "Shock Web": 6, "Blade Sentinel": 10,
   "Charged Bolt Sentry": 8, "Wake of Fire": 9, "Blade Fury": 8,
@@ -4641,6 +5098,12 @@ const KICK_DAMAGE_BY_BOOT_BASE: Array<readonly [string, number, number]> = [
 ];
 const UNARMED_KICK_DAMAGE: readonly [number, number] = [1, 2];
 const MARTIAL_CHARGE_SKILLS = new Set(["Tiger Strike", "Fists of Fire", "Cobra Strike", "Claws of Thunder", "Blades of Ice", "Phoenix Strike"]);
+/** The game's own charge-up bursts that are missiles rather than claw overlays. */
+const MARTIAL_CHARGE_MISSILE_IDS = [
+  "d2-exparrowexplode", "d2-groundfiresmall", "d2-chargedbolt", "d2-electricnova",
+  "d2-icearrowexplode", "d2-icebreaksmall", "d2-meteortail", "d2-lightningstrike",
+  "d2-icebolt",
+];
 const MARTIAL_FINISHER_SKILLS = new Set(["Dragon Talon", "Dragon Claw", "Dragon Tail", "Dragon Flight"]);
 const CLAW_MASTERY_DAMAGE_BY_RANK = [35, 39, 43, 47, 51, 55, 59, 63, 67, 71, 75, 79, 83, 87, 91, 95, 99, 103, 107, 111];
 const CLAW_MASTERY_CRIT_BY_RANK = [3, 6, 9, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 19, 19, 20, 20, 20, 20, 21];
@@ -4651,6 +5114,13 @@ const CLOAK_OF_SHADOWS_DEFENSE_BY_RANK = [10, 13, 16, 19, 22, 25, 28, 31, 34, 37
 const CLOAK_OF_SHADOWS_ENEMY_DEFENSE_BY_RANK = [15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72];
 const CLOAK_OF_SHADOWS_DURATION_BY_RANK = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
 const CLOAK_OF_SHADOWS_RADIUS = 400;
+/**
+ * Shadow discipline overlays the game draws additively. Their near-black
+ * pixels are the mask under the lit part of the effect, not paint: blended the
+ * ordinary way they are a black cloud lying on the floor, so these two are
+ * drawn the way the game draws them and their black adds nothing.
+ */
+const ADDITIVE_SHADOW_AURAS: ReadonlySet<string> = new Set(["Burst of Speed", "Cloak of Shadows"]);
 const WEAPON_BLOCK_BY_RANK = [26, 32, 36, 39, 42, 44, 46, 47, 49, 50, 51, 52, 53, 54, 55, 56, 56, 56, 57, 57];
 const FADE_RESIST_BY_RANK = [19, 27, 33, 38, 42, 45, 47, 50, 52, 54, 56, 57, 58, 60, 60, 62, 62, 63, 63, 64];
 const FADE_PHYSICAL_BY_RANK = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
@@ -4680,6 +5150,9 @@ const ENCHANT_WEAPON_GLOW = 0x6e1400;
 const HEX_BANE_WEAPON_TINT = 0xff5a4a;
 const HEX_BANE_WEAPON_GLOW = 0xff2008;
 const HEX_BANE_WEAPON_GLOW_INTENSITY = 2.6;
+/** Hex: Siphon's hold: a cyan light on the weapon it drains through. */
+const HEX_SIPHON_WEAPON_TINT = 0x6ff4ff;
+const HEX_SIPHON_WEAPON_GLOW = 0x00c8e8;
 /**
  * Enchant's cast: the game's own fire overlay, drawn this many hero heights tall.
  * Its cels are cut in the hero's own D2 pixel grid, so a fixed pixel size towered
@@ -4720,6 +5193,54 @@ const ENEMY_SPRITE_CELLS: Record<EnemySpecies, { width: number; height: number }
   balrog: { width: 224, height: 152 }, vileChild: { width: 120, height: 80 }, vileMother: { width: 152, height: 112 },
   bloodLord: { width: 64, height: 64 }, minotaur: { width: 128, height: 128 }, deathMauler: { width: 112, height: 100 },
   tainted: { width: 96, height: 96 },
+  quillRat: { width: 96, height: 80 }, gargantuanBeast: { width: 161, height: 100 },
+  corruptRogue: { width: 114, height: 180 }, fallenShaman: { width: 112, height: 96 },
+  skeletonArcher: { width: 123, height: 105 }, wraith: { width: 128, height: 128 },
+  vampire: { width: 128, height: 128 }, devilkin: { width: 91, height: 75 },
+  darkStalker: { width: 114, height: 180 }, boneWarrior: { width: 123, height: 105 },
+  arachnid: { width: 160, height: 128 }, hellBovine: { width: 180, height: 180 },
+  mummy: { width: 128, height: 128 },   greaterMummy: { width: 128, height: 128 }, unraveler: { width: 128, height: 140 },
+  preservedDead: { width: 128, height: 128 },
+  huntress: { width: 128, height: 160 }, slinger: { width: 128, height: 160 },
+  hellSlinger: { width: 128, height: 160 }, sabreCat: { width: 128, height: 160 },
+  vultureDemon: { width: 128, height: 128 }, batDemon: { width: 128, height: 120 },
+  locustSwarm: { width: 160, height: 96 }, duneBeast: { width: 128, height: 120 },
+  rockWorm: { width: 120, height: 120 }, plagueBearer: { width: 112, height: 112 },
+  clawViper: { width: 128, height: 128 }, invader: { width: 114, height: 180 },
+  horrorMage: { width: 128, height: 128 }, hellClan: { width: 170, height: 180 },
+  crusher: { width: 161, height: 100 }, gorebelly: { width: 85, height: 117 },
+  steelScarab: { width: 128, height: 128 }, dungSoldier: { width: 128, height: 128 }, specter: { width: 128, height: 128 },
+  apparition: { width: 128, height: 128 }, ghoulLord: { width: 128, height: 128 },
+  thornHulk: { width: 170, height: 180 }, thrasher: { width: 170, height: 180 },
+  fetishBlowpipe: { width: 112, height: 96 }, cloudStalker: { width: 128, height: 112 },
+  willowisp: { width: 128, height: 128 }, gloam: { width: 128, height: 128 },
+  bogCreature: { width: 128, height: 112 }, drownedCarcass: { width: 112, height: 112 },
+  giantMosquito: { width: 128, height: 96 }, soulKiller: { width: 91, height: 101 },
+  wingedNightmare: { width: 128, height: 128 }, zakarumZealot: { width: 112, height: 160 },
+  zakarumPriest: { width: 112, height: 160 }, heirophant: { width: 112, height: 160 },
+  treeLurker: { width: 120, height: 120 }, swarmer: { width: 128, height: 96 },
+  nightLord: { width: 128, height: 128 }, mauler: { width: 85, height: 117 }, cadaver: { width: 128, height: 128 },
+  doomKnight: { width: 128, height: 160 }, abyssKnight: { width: 128, height: 160 }, oblivionKnight: { width: 128, height: 160 },
+  venomLord: { width: 224, height: 152 }, pitLord: { width: 224, height: 152 },
+  cliffLurker: { width: 160, height: 128 }, corpseSpitter: { width: 128, height: 128 },
+  fleshSpawner: { width: 152, height: 112 }, stygianHag: { width: 152, height: 112 }, grotesque: { width: 152, height: 112 },
+  burningSoul: { width: 128, height: 128 }, stranglerGhost: { width: 128, height: 140 }, stormCaster: { width: 128, height: 140 },
+  darkFamiliar: { width: 128, height: 120 }, damned: { width: 96, height: 96 },
+  urdar: { width: 85, height: 117 }, bloodMaggot: { width: 120, height: 120 },
+  minion: { width: 160, height: 180 }, enslaved: { width: 160, height: 180 }, slayer: { width: 160, height: 180 },
+  hellSpawn: { width: 160, height: 180 }, iceBoar: { width: 160, height: 180 },
+  imp: { width: 96, height: 96 }, demonGremlin: { width: 96, height: 96 }, demonTrickster: { width: 96, height: 96 },
+  hellWhipper: { width: 224, height: 152 }, succubus: { width: 128, height: 160 }, siren: { width: 128, height: 160 },
+  vileWitch: { width: 112, height: 160 }, stygianFury: { width: 112, height: 160 }, hellWitch: { width: 112, height: 160 },
+  snowDrifter: { width: 160, height: 180 }, abominable: { width: 160, height: 180 },
+  frozenCreeper: { width: 160, height: 128 }, frozenScourge: { width: 128, height: 160 },
+  moonLord: { width: 170, height: 180 }, serpentMagi: { width: 128, height: 128 }, tombViper: { width: 128, height: 128 },
+  putridDefiler: { width: 128, height: 128 }, afflicted: { width: 96, height: 96 },
+  reanimated: { width: 112, height: 112 }, rotWalker: { width: 112, height: 112 }, prowlingDead: { width: 112, height: 112 },
+  unholyCorpse: { width: 112, height: 112 }, defiledWarrior: { width: 112, height: 112 },
+  templeGuard: { width: 128, height: 120 }, bloodBringer: { width: 144, height: 144 },
+  deathLord: { width: 128, height: 160 }, assailant: { width: 114, height: 180 },
+  minionOfDestruction: { width: 160, height: 160 },
   blunderbore: { width: 85, height: 117 }, nihlathak: { width: 128, height: 128 },
   shadowWarrior: { width: 156, height: 164 }, shadowMaster: { width: 156, height: 164 },
   painWorm: { width: 120, height: 120 }, regurgitator: { width: 128, height: 128 }, salamander: { width: 128, height: 128 }, siegeBeast: { width: 144, height: 144 },
@@ -4798,6 +5319,34 @@ const ENEMY_SPECIES_BY_KIND: Record<EnemyKind, EnemySpecies[]> = {
     sandMaggot: "Sand Maggot", sandMaggotQueen: "Sand Maggot Queen", coldworm: "Coldworm the Burrower", sandMaggotYoung: "Sand Maggot Young", maggotEgg: "Sand Maggot Egg", scarab: "Sand Scarab", spiderDemon: "Spider Demon", spikeFiend: "Spike Fiend", leaper: "Leaper", blunderbore: "Blunderbore", fetish: "Fetish", boneFetish: "Bone Fetish", fetishShaman: "Fetish Shaman",
     council: "Council Member", summoner: "The Summoner", balrog: "Balrog", vileChild: "Vile Child", vileMother: "Vile Mother",
     bloodLord: "Blood Lord", tainted: "Tainted", minotaur: "Minotaur", deathMauler: "Death Mauler", wendigo: "Wendigo",
+    quillRat: "Quill Rat", gargantuanBeast: "Gargantuan Beast", corruptRogue: "Corrupt Rogue", fallenShaman: "Fallen Shaman",
+    skeletonArcher: "Skeleton Archer", wraith: "Wraith", vampire: "Vampire", devilkin: "Devilkin",
+    darkStalker: "Dark Stalker", boneWarrior: "Bone Warrior", arachnid: "Arachnid", hellBovine: "Hell Bovine",
+    mummy: "Mummy", greaterMummy: "Greater Mummy", unraveler: "Unraveler", preservedDead: "Preserved Dead",
+    huntress: "Huntress", slinger: "Slinger", hellSlinger: "Hell Slinger", sabreCat: "Sabre Cat",
+    vultureDemon: "Vulture Demon", batDemon: "Bat Demon", locustSwarm: "Locust Swarm", duneBeast: "Dune Beast",
+    rockWorm: "Rock Worm", plagueBearer: "Plague Bearer", clawViper: "Claw Viper", invader: "Invader",
+    horrorMage: "Horror Mage", hellClan: "Hell Clan", crusher: "Crusher", gorebelly: "Gorebelly",
+    steelScarab: "Steel Scarab", dungSoldier: "Dung Soldier", specter: "Specter", apparition: "Apparition", ghoulLord: "Ghoul Lord",
+    thornHulk: "Thorned Hulk", thrasher: "Thrasher", fetishBlowpipe: "Fetish Blowpipe", cloudStalker: "Cloud Stalker",
+    willowisp: "Willowisp", gloam: "Gloam", bogCreature: "Bog Creature", drownedCarcass: "Drowned Carcass",
+    giantMosquito: "Giant Mosquito", soulKiller: "Soul Killer", wingedNightmare: "Winged Nightmare",
+    zakarumZealot: "Zakarum Zealot", zakarumPriest: "Zakarum Priest", heirophant: "Heirophant",
+    treeLurker: "Tree Lurker", swarmer: "Swarmer", nightLord: "Night Lord", mauler: "Mauler", cadaver: "Cadaver",
+    doomKnight: "Doom Knight", abyssKnight: "Abyss Knight", oblivionKnight: "Oblivion Knight",
+    venomLord: "Venom Lord", pitLord: "Pit Lord", cliffLurker: "Cliff Lurker", corpseSpitter: "Corpse Spitter",
+    fleshSpawner: "Flesh Spawner", stygianHag: "Stygian Hag", grotesque: "Grotesque", burningSoul: "Burning Soul",
+    stranglerGhost: "Strangler Ghost", stormCaster: "Storm Caster", darkFamiliar: "Dark Familiar",
+    damned: "Damned", urdar: "Urdar", bloodMaggot: "Blood Maggot",
+    minion: "Minion", enslaved: "Enslaved", slayer: "Slayer", hellSpawn: "Hell Spawn", iceBoar: "Ice Boar",
+    imp: "Imp", demonGremlin: "Demon Gremlin", demonTrickster: "Demon Trickster", hellWhipper: "Hell Whipper",
+    succubus: "Succubus", siren: "Siren", vileWitch: "Vile Witch", stygianFury: "Stygian Fury",
+    hellWitch: "Hell Witch", snowDrifter: "Snow Drifter", abominable: "Abominable", frozenCreeper: "Frozen Creeper",
+    frozenScourge: "Frozen Scourge", moonLord: "Moon Lord", serpentMagi: "Serpent Magi", tombViper: "Tomb Viper",
+    putridDefiler: "Putrid Defiler", afflicted: "Afflicted", reanimated: "Reanimated Horde",
+    rotWalker: "Rot Walker", prowlingDead: "Prowling Dead", unholyCorpse: "Unholy Corpse",
+    defiledWarrior: "Defiled Warrior", templeGuard: "Temple Guard", bloodBringer: "Blood Bringer",
+    deathLord: "Death Lord", assailant: "Assailant", minionOfDestruction: "Minion of Destruction",
     nihlathak: "Nihlathak", painWorm: "Pain Worm", regurgitator: "Regurgitator", salamander: "Salamander", radament: "Radament", siegeBeast: "Siege Beast", andariel: "Andariel", duriel: "Duriel", mephisto: "Mephisto", diablo: "Diablo",
     baalsMinion: "Minion of Destruction", baal: "Baal",
     wolf: "Spirit Wolf", grizzly: "Grizzly", bloodGolem: "Blood Golem", fireGolem: "Fire Golem",
@@ -5201,7 +5750,7 @@ const D2_STAT_TOOLTIPS: Record<D2StatTooltipKey, { title: string; description: s
   },
   damage: {
     title: "Damage",
-    description: "Damage dealt by your basic attack per hit, including weapon damage, attack skill ranks, masteries and melee Strength bonuses.",
+    description: "Damage dealt by your basic attack per hit, including weapon damage, attack skill ranks, masteries, melee Strength bonuses and Venom's poison while it runs.",
   },
   defense: {
     title: "Defense",
@@ -5252,6 +5801,8 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   private optionsSaveTimer: ReturnType<typeof setTimeout> | null = null;
   inventoryOpen = false;
   skillTreeOpen = false;
+  /** The reset skill point confirmation is waiting for its answer. */
+  skillResetConfirmOpen = false;
   questLogOpen = false;
   questLogAct = 1;
   questLogSelected = 0;
@@ -5315,6 +5866,10 @@ private playerShadowTexture?: HTMLCanvasElement;
   private playerMoveX = 0;
 private martialCharges: Array<{ skill: string; rank: number }> = [];
   private martialChargeRemaining = 0;
+  private readonly martialChargeImages = new Map<string, HTMLImageElement>();
+  private martialChargeBursts: Array<{
+    skill: string; count: number; x: number; y: number; startedAt: number; duration: number; release: boolean;
+  }> = [];
   private feralRageCharges = 0;
   private feralRageRemaining = 0;
   private maulCharges = 0;
@@ -5433,6 +5988,14 @@ private clickGroundTarget: { x: number; y: number } | null = null;
   private attackAnimationTurn = 0;
   private playerWeaponMeshes: THREE.Object3D[] = [];
   private playerWeaponBaseQuaternions: THREE.Quaternion[] = [];
+  /** Weapons that hang in the air instead of in a hand, by posed root. */
+  private floatingWeapons = new Map<string, {
+    visual: THREE.Group;
+    root: THREE.Object3D;
+    hand: THREE.Object3D;
+    spin: THREE.Quaternion;
+    reach: number;
+  }>();
   private playerWeaponOriginalVisibility = new Map<THREE.Object3D, boolean>();
   private equippedWeaponVisual?: THREE.Group;
   private equippedOffhandWeaponVisual?: THREE.Group;
@@ -5548,6 +6111,7 @@ private playerHitRecoveryRemaining = 0;
   private readonly animatedSkeletonSprite = new Image();
   private readonly cycloneArmorAuraImage = new Image();
   private readonly bladeSentinelAuraImage = new Image();
+  private readonly bladeSentinelSpinImage = new Image();
   private readonly shadowDisciplineAuraImages = new Map<string, HTMLImageElement>();
   /** Keyed by sheet path: the four orb colours come from one animation. */
   private readonly chargeOrbImages = new Map<string, HTMLImageElement>();
@@ -5570,6 +6134,7 @@ private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_
   private readonly paladinAuraHitImages = new Map<keyof typeof D2_PALADIN_AURA_HIT_ART, HTMLImageElement>();
   private readonly druidSpiritAuraImages = new Map<string, HTMLImageElement>();
   private readonly armorAuraImages = new Map<string, HTMLImageElement>();
+  private readonly sigilArtImages = new Map<string, HTMLImageElement>();
   private readonly frostNovaSheet = new Image();
   private frostNovaSheetRequested = false;
   private readonly fireEnchantSheet = new Image();
@@ -5760,7 +6325,7 @@ private areaSuperUniqueRespawnAt = new Map<string, number>();
 private arcaneTomeOpen = false;
   /** The Cairn Stones the hero has touched, by their place in the ring. */
   private cairnStonesLit = new Set<number>();
-  /** The order the five marked stones must be touched in, drawn each visit. */
+  /** The order the five marked stones must be touched in, drawn once per game. */
   private cairnStoneOrderValue: number[] | null = null;
 /**
  * True once the Horadric Staff is spent in the true tomb's orifice. The staff
@@ -5768,6 +6333,10 @@ private arcaneTomeOpen = false;
  * down stays open through a death or a waypoint back to town.
  */
 private talRashaOrificeOpen = false;
+/** True after Duriel falls or a partner's copy of him is removed. */
+private talRashaChamberBossDown = false;
+/** Seconds until Duriel stands in his chamber again. */
+private talRashaChamberRespawnRemaining = 0;
 private areaExitBlockHints = new Set<string>();
   private uberTristramStatsScaled = false;
   modelLoadError = false;
@@ -6990,7 +7559,9 @@ private waypointAnchor: { key: string; x: number; y: number } | null = null;
     }
     const layout = this.campaignWorlds.get(entry.slug)?.layout;
     const spawn = layout?.spawn;
-    const origin = (spawn ? this.campaignImagePointToWorld(spawn.x, spawn.y) : this.campaignWorldCentre())
+    const home = WAYPOINT_IMAGE_HOMES[this.currentArea?.name ?? ""];
+    const origin = (home ? this.campaignImagePointToWorld(home.x, home.y) : null)
+      ?? (spawn ? this.campaignImagePointToWorld(spawn.x, spawn.y) : this.campaignWorldCentre())
       ?? {
         x: this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE / 2,
         y: this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE / 2,
@@ -7006,7 +7577,7 @@ private waypointAnchor: { key: string; x: number; y: number } | null = null;
     // First a spot with no boulder, tree or wall art standing over the stone -
     // a stone under a rock is one the hero cannot see, and often cannot get to.
     // Then, in a corridor where every step is under some art, the same ring
-    // without that rule, so the stone still waits beside the arrival.
+    // without that rule, so a stone still stands.
     for (const clearOfArt of [true, false]) {
       for (const reach of [WAYPOINT_SPAWN_OFFSET, WAYPOINT_SPAWN_OFFSET * 1.4, WAYPOINT_SPAWN_OFFSET * 1.8]) {
         for (let index = 0; index < 12; index += 1) {
@@ -7043,8 +7614,8 @@ private waypointAnchor: { key: string; x: number; y: number } | null = null;
       this.waypointAnchor = { key, x: anchor.x, y: anchor.y };
       return { x: anchor.x, y: anchor.y };
     }
-    // Last of all the arrival cell itself, moved off its stone if the map set
-    // the hero down facing one.
+    // Last of all the cell the ring is centred on, moved off its stone if the
+    // map set the hero down facing one.
     const stand = this.worldToArenaPoint(origin.x, origin.y);
     const cleared = this.campaignClearSpawnPoint(stand.x, stand.y, false);
     const anchor = this.arenaToWorldPoint(cleared.x, cleared.y);
@@ -8369,7 +8940,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     // The tome and the orifice are stood in the arena's pixels; every way on
     // beside them is held in the field's world, so both are brought to one
     // space here and only converted back where they are drawn or taken.
-    const extras = [this.campaignTomeHit(), this.campaignOrificeHit()]
+    const extras = [this.campaignTomeHit(), this.campaignOrificeHit(), this.campaignOrificePortalHit(), this.campaignChamberPortalHit()]
       .filter((hit): hit is CampaignDoorHit => !!hit)
       .map((hit) => {
         const world = this.arenaToWorldPoint(hit.x, hit.y);
@@ -8468,11 +9039,110 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       orifice: true,
     };
   }
-  /** The mouth's own place, in the arena's pixels, in the wall past the far end. */
+  /** The red portal beside the true tomb's orifice, once the staff is set. */
+  private campaignOrificePortalHit(): CampaignDoorHit | null {
+    if (!ORIFICE_AREAS.has(this.currentArea.name) || !this.talRashaOrificeOpen) return null;
+    const entry = this.currentWorldEntry();
+    const placed = entry
+      ? this.campaignImagePointToWorldFor(entry, TAL_RASHA_CHAMBER_PORTAL_POINT.x, TAL_RASHA_CHAMBER_PORTAL_POINT.y)
+      : null;
+    const point = placed ? this.worldToArenaPoint(placed.x, placed.y) : this.campaignOrificePoint();
+    if (!point) return null;
+    const stand = placed ? point : { x: point.x, y: point.y + 56 };
+    return {
+      x: stand.x,
+      y: stand.y,
+      area: TAL_RASHA_CHAMBER,
+      label: "The red portal to Duriel's chamber",
+      portal: true,
+    };
+  }
+  /** The red portal back out of Duriel's chamber, by the way the hero comes in. */
+  private campaignChamberPortalHit(): CampaignDoorHit | null {
+    if (this.currentArea.name !== TAL_RASHA_CHAMBER) return null;
+    const entry = this.currentWorldEntry();
+    const spawn = entry ? this.campaignWorlds.get(entry.slug)?.layout?.spawn : undefined;
+    if (!entry || !spawn) return null;
+    const placed = this.campaignImagePointToWorldFor(entry, spawn.x, spawn.y - 40);
+    if (!placed) return null;
+    const point = this.worldToArenaPoint(placed.x, placed.y);
+    return {
+      x: point.x,
+      y: point.y,
+      area: TAL_RASHA_ENTRANCE_AREA,
+      label: "The red portal back to Tal Rasha's Tomb",
+      portal: true,
+    };
+  }
+  /**
+   * Duriel's chamber keeps its own clock: he stands there on the first visit,
+   * and after a fall, his own or a partner's, he comes back when the bar fills.
+   */
+  private updateTalRashaChamberBoss(seconds: number): void {
+    if (!this.runActive || this.campaignVictory) return;
+    // His clock runs wherever the hero stands; he only stands in the room while
+    // the hero is there to meet him.
+    if (!this.isTalRashaChamber()) {
+      if (this.talRashaChamberBossDown && this.talRashaChamberRespawnRemaining > 0) {
+        this.talRashaChamberRespawnRemaining = Math.max(0, this.talRashaChamberRespawnRemaining - seconds);
+      }
+      return;
+    }
+    const standing = this.enemies.some((enemy) => enemy.campaignBoss && enemy.species === "duriel"
+      && enemy.hp > 0 && !this.garrisonElsewhere(enemy));
+    if (standing) {
+      this.talRashaChamberBossDown = false;
+      this.talRashaChamberRespawnRemaining = 0;
+      this.actBossSpawned = true;
+      return;
+    }
+    if (!this.campaignWorldWalkable()) return;
+    // A guest waits for the zone's host to post him; only the host's roster is
+    // shared, and posting a second copy would rub two Duriels together. A hero
+    // with no partner in the act owns the room alone, hub or not.
+    const mayPost = this.coopIsHost || !this.coopZone || this.coopPlayers.length === 0;
+    if (!this.talRashaChamberBossDown) {
+      if (mayPost) this.spawnTalRashaChamberBoss();
+      return;
+    }
+    if (this.talRashaChamberRespawnRemaining > 0) {
+      this.talRashaChamberRespawnRemaining = Math.max(0, this.talRashaChamberRespawnRemaining - seconds);
+    }
+    if (this.talRashaChamberRespawnRemaining <= 0 && mayPost) this.spawnTalRashaChamberBoss();
+  }
+  private spawnTalRashaChamberBoss(): void {
+    const entry = this.currentWorldEntry();
+    if (!entry || entry.area !== TAL_RASHA_CHAMBER) return;
+    const world = this.campaignImagePointToWorldFor(
+      entry, TAL_RASHA_CHAMBER_BOSS_POINT.x, TAL_RASHA_CHAMBER_BOSS_POINT.y);
+    if (!world) return;
+    const arena = this.worldToArenaPoint(world.x, world.y);
+    const boss = this.makeEnemy("boss", true, "duriel", undefined, arena, false);
+    boss.campaignAreaSlug = entry.slug;
+    boss.campaignSpawnKey = `${entry.slug}:boss:duriel`;
+    this.enemies.push(boss);
+    this.talRashaChamberBossDown = false;
+    this.talRashaChamberRespawnRemaining = 0;
+    this.actBossSpawned = true;
+    this.campaignBossKills = 0;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 54,
+      text: "DURIEL APPROACHES", color: "#ff9c63", life: 3,
+    });
+  }
+  /** The mouth's own place, in the arena's pixels, in its own room. */
   private campaignOrificePoint(): { x: number; y: number } | null {
     if (!ORIFICE_AREAS.has(this.currentArea.name)) return null;
-    // The chamber lies past the far end of the tomb, so the mouth is cut into
-    // the wall there: the same deep point the area's own way on stands at.
+    // An orifice with a place on the map's own floor stands there, in its own
+    // room, not at the rim the area's way on is read at.
+    const pinned = CAMPAIGN_PINNED_ORIFICES[this.currentArea.name];
+    const entry = this.currentWorldEntry();
+    if (pinned && entry) {
+      const placed = this.campaignImagePointToWorldFor(entry, pinned.x, pinned.y);
+      if (placed) return this.worldToArenaPoint(placed.x, placed.y);
+    }
+    // A map with no pinned place keeps the mouth in the wall past the far end:
+    // the same deep point the area's own way on stands at.
     const wayOn = this.campaignAreaDoorPoint();
     if (!wayOn) return null;
     const stand = this.worldToArenaPoint(wayOn.x, wayOn.y);
@@ -8566,8 +9236,15 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     for (const pinned of pinnedDoors) {
       const pinnedLink = links.find((link) => link.to === pinned.to);
       if (!pinnedLink) continue;
-      const placed = this.campaignImagePointToWorldFor(entry, pinned.x, pinned.y);
+      let placed: { x: number; y: number } | null = this.campaignImagePointToWorldFor(entry, pinned.x, pinned.y);
       if (!placed) continue;
+      if (pinned.snap) {
+        // A post the map paints in the rock is no way on: the door takes the
+        // nearest floor the hero can stand on and walk to from where he arrives.
+        this.campaignEnsureReachableFloor(entry);
+        placed = this.campaignSnapDoorPost(placed.x, placed.y);
+        if (!placed) continue;
+      }
       pinnedLinks.add(pinnedLink.to);
       pinnedHits.push({
         x: placed.x,
@@ -8764,6 +9441,28 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     }
     return spread;
   }
+  /**
+   * The nearest place to a door's own post that the hero can stand on and walk
+   * to: the post itself when it is open floor, else the first cell of a ring
+   * walk outward, so a stair painted into the rim keeps its door a stride away.
+   */
+  private campaignSnapDoorPost(x: number, y: number): { x: number; y: number } | null {
+    if (this.campaignDoorPlaceClear(x, y) && this.campaignReachableAt(x, y)) return { x, y };
+    const step = AREA_EDGE_CLEARANCE * 2;
+    for (let ring = 1; ring <= 12; ring += 1) {
+      for (let offsetY = -ring; offsetY <= ring; offsetY += 1) {
+        for (let offsetX = -ring; offsetX <= ring; offsetX += 1) {
+          if (Math.max(Math.abs(offsetX), Math.abs(offsetY)) !== ring) continue;
+          const candidateX = x + offsetX * step;
+          const candidateY = y + offsetY * step;
+          if (!this.campaignDoorPlaceClear(candidateX, candidateY)) continue;
+          if (!this.campaignReachableAt(candidateX, candidateY)) continue;
+          return { x: candidateX, y: candidateY };
+        }
+      }
+    }
+    return null;
+  }
   /** Whether the hero's body has floor under it at a place on the rim. */
   private campaignDoorPlaceClear(x: number, y: number): boolean {
     const entry = this.currentWorldEntry();
@@ -8845,13 +9544,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       return;
     }
     // A portal that the area's tome has not opened is not on the floor at all.
-    if (door.portal && !this.campaignPortalShows(door)) {
-      this.floatingTexts.push({
-        x: this.playerX, y: this.playerY - 48,
-        text: "THE WAY ON IS NOT OPEN YET", color: "#c7a2ff", life: 2.6,
-      });
-      return;
-    }
+    if (door.portal && !this.campaignPortalShows(door)) return;
     const areas = this.currentActDetails.areas ?? [];
     const target = areas.findIndex((area) => area.name === door.area);
     if (target < 0) return;
@@ -8935,9 +9628,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const tree = this.campaignImagePointToWorldFor(entry, INIFUSS_TREE.x, INIFUSS_TREE.y);
     if (!tree) return;
     const point = this.worldToArenaPoint(tree.x, tree.y);
+    const spot = this.dropSpot(point.x, point.y + 20);
     this.itemDrops.push({
-      x: point.x,
-      y: point.y + 20,
+      x: spot.x,
+      y: spot.y,
       item: this.createInifussScroll(),
       bob: 0,
       life: 3600,
@@ -8971,18 +9665,65 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     return {
       id: createRunId(),
       name: CAIRN_KEY_NAME,
-      rarity: "normal",
+      rarity: "unique",
       slot: "charm",
       width: 1,
       height: 2,
       art: "assets/d2survivors/items/d2/invscb.png",
-      desc: `The Scroll of Inifuss, read. Touch the Cairn Stones in this order: ${this.cairnOrderWords()}.`,
+      desc: "The Scroll of Inifuss, read by Akara. The five cuts are set down here in the order the stones must burn.",
       stats: {},
     };
   }
-  /** The drawn order, in the words of the glyphs cut into the stones. */
-  private cairnOrderWords(): string {
-    return this.cairnStoneOrder().map((index) => CAIRN_GLYPH_NAMES[index]).join(", then ");
+  /** Whether this item is the Key: the one item that carries the stone order. */
+  isCairnKey(item: D2InventoryItem | null | undefined): boolean {
+    return !!item && item.name === CAIRN_KEY_NAME;
+  }
+  /**
+   * The Key's five glyphs, in the order the stones must be touched. A stone
+   * already burning is marked lit, and the next one to touch is marked next.
+   */
+  get cairnKeySteps(): ReadonlyArray<{
+    stone: number;
+    order: number;
+    name: string;
+    state: "lit" | "next" | "pending";
+  }> {
+    const order = this.cairnStoneOrder();
+    const next = order[this.cairnStonesLit.size];
+    return order.map((stone, index) => ({
+      stone,
+      order: index + 1,
+      name: CAIRN_GLYPH_NAMES[stone],
+      state: this.cairnStonesLit.has(stone) ? "lit" : stone === next ? "next" : "pending",
+    }));
+  }
+  /** The strokes of one glyph, for the Key's own drawing. */
+  cairnGlyphStrokes(stone: number): ReadonlyArray<readonly [number, number, number, number]> {
+    return CAIRN_GLYPH_STROKES[stone] ?? [];
+  }
+  /** Whether the Key's order may be shown: it is the Key that reveals it. */
+  get cairnOrderRevealed(): boolean {
+    return this.carriesNamedItem(CAIRN_KEY_NAME) || this.cairnStonesLit.size > 0;
+  }
+  /** The next step of the Inifuss errand, as the quest log states it. */
+  cairnQuestStep(id: string): string {
+    const done = this.cairnStonesLit.size >= CAIRN_STONE_MARKED || this.questCompletedInDifficulty("cairn");
+    if (id === "scroll") {
+      if (done) return "The bark is read and the five stones burn.";
+      if (this.questCompletedInDifficulty("scroll") || this.carriesNamedItem(CAIRN_KEY_NAME)) {
+        return "The bark is read. The Key gives the order of the stones.";
+      }
+      if (this.carriesNamedItem(INIFUSS_SCROLL_NAME)) return "Step: take the Scroll of Inifuss to Akara in the Rogue Encampment.";
+      return "Step: cut the bark from the Tree of Inifuss in the Dark Wood.";
+    }
+    if (done) return "The five marked stones burn. The red portal to Tristram is open.";
+    if (this.carriesNamedItem(CAIRN_KEY_NAME)) {
+      return `Step: touch the next stone. ${CAIRN_STONE_MARKED - this.cairnStonesLit.size} of 5 stones remain.`;
+    }
+    return "Step: have Akara read the Scroll of Inifuss. The Key gives the order.";
+  }
+  trackByCairnStep(_index: number, step: { stone: number }): number {
+    return step.stone;
   }
   /** Whether Akara has a scroll of bark to read: the healer's own errand. */
   get canTranslateInifussScroll(): boolean {
@@ -8997,6 +9738,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const slot = this.inventory.findIndex((item) => !!item && item.name === INIFUSS_SCROLL_NAME);
     if (!config || slot < 0) return;
     this.inventory[slot] = this.createCairnKey();
+    this.recordQuestCompleted("scroll");
     this.inventoryStatus = "Akara reads the bark: the Key to the Cairn Stones.";
     const line = "The bark speaks of the Cairn Stones. Their order is written here: touch them as the runes say, and the way to Tristram opens.";
     this.healerSpeech = `${config.name}: “${line}”`;
@@ -9041,11 +9783,19 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
    */
   private touchCairnStone(index: number): void {
     if (this.currentArea?.name !== "Stony Field") return;
+    // The Key is what names the order: no stone answers a hero who never read it.
+    if (!this.carriesNamedItem(CAIRN_KEY_NAME)) return;
     if (index >= CAIRN_STONE_MARKED || this.cairnStonesLit.has(index)) return;
     if (this.cairnStoneOrder()[this.cairnStonesLit.size] !== index) return;
     this.cairnStonesLit.add(index);
-    if (this.cairnStonesLit.size < CAIRN_STONE_MARKED) return;
+    if (this.cairnStonesLit.size < CAIRN_STONE_MARKED) {
+      // A half-lit ring waits for the hero's return: write the stones down now.
+      this.persistRunProgress(true);
+      return;
+    }
     // The Key has said its piece: the portal is open, and the game takes it back.
+    this.recordQuestCompleted("scroll");
+    this.recordQuestCompleted("cairn");
     const keySlot = this.inventory.findIndex((item) => !!item && item.name === CAIRN_KEY_NAME);
     if (keySlot >= 0) this.inventory[keySlot] = null;
     this.floatingTexts.push({
@@ -9054,12 +9804,21 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     });
     this.persistRunProgress(true);
   }
-  /** The order the five marked stones must be touched in, drawn afresh each visit. */
+  /**
+   * The order the five marked stones must be touched in. Diablo II draws one
+   * order per game, not one per visit: seed the draw from the run, so every
+   * hero in the party reads the same order and a return finds it unchanged.
+   */
   private cairnStoneOrder(): number[] {
     if (!this.cairnStoneOrderValue) {
+      let seed = 0x811c9dc5;
+      for (const character of this.lobbyRunId || "cairn") {
+        seed = Math.imul(seed ^ character.charCodeAt(0), 0x01000193);
+      }
       const order = Array.from({ length: CAIRN_STONE_MARKED }, (_, index) => index);
       for (let index = order.length - 1; index > 0; index -= 1) {
-        const swap = Math.floor(Math.random() * (index + 1));
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const swap = seed % (index + 1);
         [order[index], order[swap]] = [order[swap], order[index]];
       }
       this.cairnStoneOrderValue = order;
@@ -9299,11 +10058,23 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (outward <= 0) return false;
     return this.crossCampaignSeam(dx, dy);
   }
-  /** The bar is the boss area's own clock, so it belongs to that area only. */
+  /** True in Duriel's own room, where his fall is a respawn rather than the act's end. */
+  private isTalRashaChamber(): boolean {
+    return this.currentArea.name === TAL_RASHA_CHAMBER;
+  }
+  /** The bar is the boss area's own clock, or Duriel's chamber respawn clock. */
   get actBossTimerVisible(): boolean {
+    if (this.isTalRashaChamber()) return this.talRashaChamberRespawnRemaining > 0;
+    // The true tomb's boss waits behind a portal, not a clock.
+    if (this.currentArea.name === TAL_RASHA_ENTRANCE_AREA) return false;
     return this.isCampaignBossArea();
   }
   get actProgress(): number {
+    if (this.isTalRashaChamber()) {
+      if (this.talRashaChamberRespawnRemaining <= 0) return 100;
+      return Math.max(0, Math.min(100,
+        (1 - this.talRashaChamberRespawnRemaining / TAL_RASHA_CHAMBER_RESPAWN_SECONDS) * 100));
+    }
     if (!this.actBossTimerVisible) return 0;
     const bossArrivalTime = this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS;
     if (this.actBossSpawned) return 100;
@@ -9311,12 +10082,24 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     return Math.min(100, this.actTime / bossArrivalTime * 100);
   }
   get actSecondsRemaining(): number {
+    if (this.isTalRashaChamber()) return Math.max(0, this.talRashaChamberRespawnRemaining);
     if (!this.campaignBossPassageOpen()) return 0;
     const bossArrivalTime = this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS;
     return Math.max(0, bossArrivalTime - this.actTime);
   }
   /** The act banner's one line: the way on, or the boss area's own countdown. */
   get actObjectiveLine(): string {
+    if (this.isTalRashaChamber()) {
+      return this.talRashaChamberRespawnRemaining > 0
+        ? `Area boss in ${Math.ceil(this.talRashaChamberRespawnRemaining)}s`
+        : "Boss battle";
+    }
+    // The true tomb's way on is the portal beside the orifice, not a clock.
+    if (this.currentArea.name === TAL_RASHA_ENTRANCE_AREA) {
+      return this.talRashaOrificeOpen
+        ? "Enter the red portal to Duriel's chamber"
+        : "Set the Horadric Staff in the Orifice";
+    }
     if (!this.isCampaignBossArea()) {
       // A side branch's way out is the same door the hero came in by.
       const next = campaignMainNext(this.currentArea.name) ?? campaignLinks(this.currentArea.name)[0];
@@ -9962,9 +10745,27 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       || this.campaignInsideSeamGate(gate, wall.x + wall.w / 2, wall.y)
       || this.campaignInsideSeamGate(gate, wall.x + wall.w / 2, wall.y + wall.h);
   }
+  /** A town's deck in its own map pixels, whether or not the seam has read it yet. */
+  private campaignTownBridgeDeck(slug: string): {
+    start: { x: number; y: number };
+    end: { x: number; y: number };
+    direction: { x: number; y: number };
+  } | null {
+    const deck = CAMPAIGN_TOWN_BRIDGES[slug];
+    if (!deck) return null;
+    const length = Math.hypot(deck.end.x - deck.start.x, deck.end.y - deck.start.y) || 1;
+    return {
+      start: deck.start,
+      end: deck.end,
+      direction: {
+        x: (deck.end.x - deck.start.x) / length,
+        y: (deck.end.y - deck.start.y) / length,
+      },
+    };
+  }
   /** A gate may clear the path, but it must not erase the bridge's parapets. */
   private campaignWallOnBridge(slug: string, wall: TristramWallInstance): boolean {
-    const bridge = this.campaignBridges.get(slug);
+    const bridge = this.campaignBridges.get(slug) ?? this.campaignTownBridgeDeck(slug);
     if (!bridge) return false;
     const spanX = bridge.end.x - bridge.start.x;
     const spanY = bridge.end.y - bridge.start.y;
@@ -10933,12 +11734,23 @@ private settlePlayerOnCampaignWorld(): void {
     if (doorFrom && !this.pendingDoorLanding) {
       if (!this.campaignWorldWalkable()) return;
       this.pendingDoorArrivalFrom = null;
-      const landing = this.campaignDoorBackLanding(doorFrom)
-        ?? this.campaignDoorArrivalLanding(doorFrom);
+      const landing = CAMPAIGN_WAYPOINT_DOORS.has(`${doorFrom}|${this.currentArea.name}`)
+        ? this.campaignWaypointLanding()
+        : (this.campaignDoorBackLanding(doorFrom)
+          ?? this.campaignDoorArrivalLanding(doorFrom));
       if (landing) {
         this.campaignWorldPendingCentre = false;
-        const clear = this.campaignClearSpawnPoint(landing.x, landing.y, false);
+        this.movePlayerToWorld(landing.x, landing.y);
+        // The landing is a world point and the hero now stands on it, so the
+        // mask is asked at his own arena pixel, not at the world's numbers.
+        const arena = this.worldToArenaPoint(landing.x, landing.y);
+        const clearArena = this.campaignClearSpawnPoint(arena.x, arena.y, false);
+        const clear = this.arenaToWorldPoint(clearArena.x, clearArena.y);
         this.movePlayerToWorld(clear.x, clear.y);
+        // A door hop into a map with walk seams drops the seams it had laid, so
+        // they are laid again here: the moor's ramps must not vanish because
+        // the hero came back up a stair instead of walking in.
+        this.placeCampaignSeams(false);
         this.resetAreaGarrison();
         return;
       }
@@ -10958,9 +11770,13 @@ private settlePlayerOnCampaignWorld(): void {
       this.movePlayerToWorld(named.x, named.y);
       const namedContext = this.campaignWorldCollisionContext();
       if (namedContext) {
-        const namedPoint = this.projectArenaPoint(named.x, named.y);
+        // The hero now stands on the point, so its arena pixel is his own feet:
+        // the mask is asked there, not at the world's numbers.
+        const namedArena = this.worldToArenaPoint(named.x, named.y);
+        const namedPoint = this.projectArenaPoint(namedArena.x, namedArena.y);
         if (this.campaignBlockedAt(namedContext, namedPoint.x, namedPoint.y)) {
-          const clear = this.campaignClearSpawnPoint(named.x, named.y, false);
+          const clearArena = this.campaignClearSpawnPoint(namedArena.x, namedArena.y, false);
+          const clear = this.arenaToWorldPoint(clearArena.x, clearArena.y);
           this.movePlayerToWorld(clear.x, clear.y);
         }
       }
@@ -10973,9 +11789,11 @@ private settlePlayerOnCampaignWorld(): void {
       this.movePlayerToWorld(landing.x, landing.y);
       const context = this.campaignWorldCollisionContext();
       if (context) {
-        const point = this.projectArenaPoint(landing.x, landing.y);
+        const landingArena = this.worldToArenaPoint(landing.x, landing.y);
+        const point = this.projectArenaPoint(landingArena.x, landingArena.y);
         if (this.campaignBlockedAt(context, point.x, point.y)) {
-          const clear = this.campaignClearSpawnPoint(landing.x, landing.y, false);
+          const clearArena = this.campaignClearSpawnPoint(landingArena.x, landingArena.y, false);
+          const clear = this.arenaToWorldPoint(clearArena.x, clearArena.y);
           this.movePlayerToWorld(clear.x, clear.y);
         }
       }
@@ -11017,6 +11835,23 @@ private settlePlayerOnCampaignWorld(): void {
     return { x: door.x + inwardX / inward * step, y: door.y + inwardY / inward * step };
   }
   /**
+   * The ground beside the area's waypoint stone: halfway from the stone to the
+   * cell the map would otherwise set the hero down on. The stone stands on a
+   * ring around that cell, so this point is open floor a step from the stone.
+   */
+  private campaignWaypointLanding(): { x: number; y: number } | null {
+    const stone = this.waypointWorldPoint();
+    if (!stone) return null;
+    const entry = this.currentWorldEntry();
+    const spawn = entry ? this.campaignWorlds.get(entry.slug)?.layout?.spawn : undefined;
+    const arrive = spawn ? this.campaignImagePointToWorld(spawn.x, spawn.y) : null;
+    if (!arrive) return { x: stone.x, y: stone.y };
+    return {
+      x: stone.x + (arrive.x - stone.x) * 0.5,
+      y: stone.y + (arrive.y - stone.y) * 0.5,
+    };
+  }
+  /**
    * Where a far-side door sets the hero down: the deepest cell of the floor he
    * can walk to. The area's way on already floods that floor from the cell the
    * hero arrives in, and the waypoint's stone stands on the ring around it, so
@@ -11045,9 +11880,9 @@ private settlePlayerOnCampaignWorld(): void {
     cells.sort((a, b) => b.apart - a.apart);
     const far = cells.find((cell) => !this.campaignPropCoversImagePoint(layout, cell.x, cell.y))
       ?? cells[0];
-    const placed = this.campaignImagePointToWorldFor(entry, far.x, far.y);
-    if (!placed) return null;
-    return this.campaignClearSpawnPoint(placed.x, placed.y, false);
+    // The caller sets the hero down on this world point and then clears his
+    // own feet, so the point is handed over as it is.
+    return this.campaignImagePointToWorldFor(entry, far.x, far.y);
   }
 private updateWaypointTravel(seconds: number): void {
     if (!this.campaignWaypointTravelPending) {
@@ -12192,7 +13027,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
           dy,
           dw,
           dh,
-          depth: top + (instance.depth ?? instance.y + instance.h) * scale,
+          depth: this.campaignWallDepth(slug, instance, scale, top),
         });
       }
       // The wall around the map is its own scenery: the rocks, trees and fences
@@ -12201,6 +13036,15 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       draws.push(...this.campaignWorldSeamRailDraws(slug, layout, geometry, atlas, canvas, margin));
     }
     return draws;
+  }
+  /**
+   * The depth a laid wall draws at. A town bridge's parapets are low stone the
+   * hero walks over: they stay under him wherever he stands on the deck, never
+   * painted across his legs, so they go into the pass before the hero does.
+   */
+  private campaignWallDepth(slug: string, wall: TristramWallInstance, scale: number, top: number): number {
+    if (CAMPAIGN_TOWN_BRIDGES[slug] && this.campaignWallOnBridge(slug, wall)) return Number.NEGATIVE_INFINITY;
+    return top + (wall.depth ?? wall.y + wall.h) * scale;
   }
   /**
    * The sprites a map already paints that read as scenery - its boulders,
@@ -13154,6 +13998,17 @@ private cleanCampaignFloorTile(source: HTMLCanvasElement): HTMLCanvasElement {
     return this.classes.find((characterClass) => characterClass.id === this.selectedClass)?.name ?? "Amazon";
   }
   /**
+   * The name the plaque shows: the hero's own name, because several heroes can
+   * share a class. A class with no hero yet keeps the class name.
+   */
+  get selectedCharacterName(): string {
+    const active = this.activeCharacter;
+    const hero = active?.classId === this.selectedClass
+      ? active
+      : this.characters.find((character) => character.classId === this.selectedClass);
+    return hero?.name?.trim() || this.selectedClassName;
+  }
+  /**
    * The class the 3D hero preview shows: the hero being looked at on the roster,
    * or the class being weighed up on the create screen.
    */
@@ -13464,10 +14319,13 @@ private sanitizeSpentAttributes(raw: unknown, level: number): [number, number, n
     if (classId === this.selectedClass) {
       const key = this.characterProfileKey(classId);
       const carried = this.runActive || this.hasSavedRun ? undefined : this.characterProfiles[key]?.progress;
-      // The quest ledger outlives every run at this character's side.
+      // The quest ledger and the used resets outlive every run at this
+      // character's side.
       const quests = this.characterProfiles[key]?.quests;
+      const skillResets = this.characterProfiles[key]?.skillResets;
       this.characterProfiles[key] = {
         ...(quests ? { quests } : {}),
+        ...(skillResets ? { skillResets } : {}),
         gold: Math.max(0, Math.min(1_000_000_000, Math.floor(this.playerGold))),
         minimap: this.minimapSnapshot(),
         inventory: this.inventory.slice(0, this.inventoryColumns * this.inventoryRows).map((item) => item ? sanitizeInventoryItem(item) : null),
@@ -13626,9 +14484,20 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.difficulty = savedDifficulty && this.difficultyUnlocked(savedDifficulty) ? savedDifficulty : "normal";
     const hasSavedCampaignBoss = Boolean(saved.enemies?.some((enemy) => isRecord(enemy) && enemy["campaignBoss"] === true));
     this.talRashaOrificeOpen = saved.talRashaOrificeOpen === true;
+    this.cairnStonesLit = new Set((Array.isArray(saved.cairnStonesLit) ? saved.cairnStonesLit : [])
+      .filter((stone): stone is number => typeof stone === "number" && Number.isInteger(stone)
+        && stone >= 0 && stone < CAIRN_STONE_MARKED));
+    const savedCairnOrder: unknown[] = Array.isArray(saved.cairnStoneOrder) ? saved.cairnStoneOrder : [];
+    const cairnOrderIsWhole = savedCairnOrder.length === CAIRN_STONE_MARKED
+      && new Set(savedCairnOrder).size === CAIRN_STONE_MARKED
+      && savedCairnOrder.every((stone) => typeof stone === "number" && Number.isInteger(stone)
+        && stone >= 0 && stone < CAIRN_STONE_MARKED);
+    this.cairnStoneOrderValue = cairnOrderIsWhole ? savedCairnOrder as number[] : null;
+    // Act II's Duriel is behind a portal, not on the act's clock: a chamber
+    // entered late must not restore as though he were already spawned.
     this.actBossSpawned = saved.actBossSpawned === true && (this.currentAct !== 5 || hasSavedCampaignBoss || saved.actTransitionReady === true)
-      || this.isCampaignBossArea() && this.currentAct !== 5 && this.actTime >= ACT_BOSS_TIME_SECONDS
-        && this.campaignBossPassageOpen();
+      || this.isCampaignBossArea() && this.currentAct !== 5 && this.currentAct !== 2
+        && this.actTime >= ACT_BOSS_TIME_SECONDS && this.campaignBossPassageOpen();
     if (this.actBossSpawned && !this.actTransitionReady && !hasSavedCampaignBoss) {
       this.actTransitionReady = true;
     }
@@ -13929,6 +14798,8 @@ private startActivityPing(): void {
         actTime: this.actTime,
         actBossSpawned: this.actBossSpawned,
         talRashaOrificeOpen: this.talRashaOrificeOpen,
+        cairnStonesLit: [...this.cairnStonesLit],
+        cairnStoneOrder: this.cairnStoneOrderValue ?? undefined,
         miniBossSpawned: this.miniBossSpawned,
         areaSuperUniquesSpawned: [...this.areaSuperUniquesSpawned],
         uberTristramStatsScaled: this.uberTristramStatsScaled,
@@ -14230,6 +15101,7 @@ private accountSwitched(): boolean {
     }
     this.persistRunProgress(true);
     this.escapeMenuOpen = false;
+    this.closeHoradricCube();
     this.inventoryOpen = false;
     this.runActive = false;
     if (this.rafId) {
@@ -14292,6 +15164,7 @@ private showBaalVictory(): void {
     this.actTransitionReady = false;
     this.runActive = false;
     this.escapeMenuOpen = false;
+    this.closeHoradricCube();
     this.inventoryOpen = false;
     this.skillTreeOpen = false;
     this.keysDown.clear();
@@ -14638,6 +15511,7 @@ private async warmMenuTheme(): Promise<void> {
     this.activeTab = "run";
     this.menuPanel = "main";
     this.escapeMenuOpen = false;
+    this.closeHoradricCube();
     this.inventoryOpen = false;
     this.closeSkillTree();
     this.initializeCharacterRenderer();
@@ -15555,14 +16429,14 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     if (!loadout.weapon && !offhandItem && !shieldItem) {
       return this.attachLeaderboardHeroStockGear(model, classId);
     }
-    return this.mountLeaderboardHeroGear(model, loadout.weapon, offhandItem, shieldItem);
+    return this.mountLeaderboardHeroGear(model, classId, loadout.weapon, offhandItem, shieldItem);
   }
   private attachLeaderboardHeroStockGear(model: THREE.Group, classId: string): boolean {
     const stock = ARCHIVE_STOCK_GEAR[classId];
     if (!stock) return false;
-    return this.mountLeaderboardHeroGear(model, stock.weapon, stock.offhand, stock.shield);
+    return this.mountLeaderboardHeroGear(model, classId, stock.weapon, stock.offhand, stock.shield);
   }
-  private mountLeaderboardHeroGear(model: THREE.Group, weapon: D2InventoryItem | null | undefined,
+  private mountLeaderboardHeroGear(model: THREE.Group, classId: string, weapon: D2InventoryItem | null | undefined,
                                    offhandItem: D2InventoryItem | null | undefined,
                                    shieldItem: D2InventoryItem | null | undefined): boolean {
     this.captureWeaponHandRestPose(model);
@@ -15570,7 +16444,8 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
     const offHand = this.firstModelBone(model, ["L_weapon_attach", "L_Wrist", "L_hand_bind_jnt", "L_lwr_arm_bind_jnt"]);
     const shieldHand = this.firstModelBone(model, ["shield_attach", "L_weapon_attach", "L_hand_bind_jnt", "L_Wrist", "wrist_L_JNT", "L_lwr_arm_bind_jnt"]);
     if (weapon && mainHand && !this.modelHasVisibleWeapon(model)) {
-      this.createEquippedWeaponVisual(weapon, mainHand, "weapon");
+      if (classId === "warlock") this.mountFloatingWeapon(weapon, mainHand, model);
+      else this.createEquippedWeaponVisual(weapon, mainHand, "weapon");
     }
     if (offhandItem && offHand) {
       this.createEquippedWeaponVisual(offhandItem, offHand, "offhand");
@@ -16048,6 +16923,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
         offhandHeld: record.offhandHeld,
         motionScale: this.reducedMotion ? 0.35 : 1,
       });
+      this.updateFloatingWeapon(record.rig.poseRoot);
       record.model.rotation.y = pose.rootSpin;
       record.model.position.y = record.baseY
         + (this.reducedMotion ? 0 : Math.sin(time * 1.2 + index) * 0.12);
@@ -16340,6 +17216,7 @@ private attachLeaderboardHeroGear(model: THREE.Group, classId: string,
         motionScale: this.reducedMotion ? 0.45 : 1,
       });
       this.previewAttackTime += dt;
+      this.updateFloatingWeapon(this.previewRig!.poseRoot);
       this.previewModel.rotation.y = this.previewRotation
         + (this.previewDragging ? 0 : Math.sin(time * 0.25) * 0.012 * idleMotion)
         + pose.rootSpin;
@@ -16496,6 +17373,9 @@ private remoteClassFailuresReported = new Set<string>();
 private remoteHeroRetryAt = new Map<string, number>();
 private remoteHeroRetryDelay = new Map<string, number>();
 private remoteHeroFailuresReported = new Set<string>();
+  /** A Shadow Warrior's or Shadow Master's own copy of the hero's body. */
+  private shadowBodies = new Map<Enemy, ShadowBody>();
+  private shadowBodyPending = new Set<Enemy>();
 private remoteSummons = new Map<string, Enemy>();
   private remoteSummonMirrors = new Map<string, {
     x: number; y: number; hp: number; maxHp: number;
@@ -16521,6 +17401,8 @@ private readonly coopLootToken = Math.random().toString(36).slice(2, 8);
   hoveredEnemy: Enemy | null = null;
   /** A servant of the hero's under the cursor while Unsummon fills the right hand. */
   hoveredSummon: Enemy | null = null;
+  /** The demon under the cursor, named under its feet while Blood Boil or Consume is held. */
+  hoveredDemonTarget: { x: number; y: number; name: string } | null = null;
   /** The body under the cursor, with the hands that could spend it. */
   hoveredCorpse: { x: number; y: number; text: string; hints: string[] } | null = null;
 hoveredGroundPickup: { text: string; x: number; y: number; height: number; radius: number; rarity?: string; source: GroundDropSource } | null = null;
@@ -17438,6 +18320,7 @@ get equippedOffhandSummary(): string {
   }
   itemTypeLabel(item: D2InventoryItem | null): string {
     if (!item) return "";
+    if (this.isCairnKey(item)) return "Quest item";
     if (item.potion) return "Potion";
     if (this.isTownPortalTome(item)) return "Tome";
     if (this.isIdentifyTome(item)) return "Tome";
@@ -17806,6 +18689,8 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
     // Some named items pick their last modifier per drop: the roll decides which
     // variant the item wears, so no drop ever prints the whole choice as a line.
     const variant = named.variants?.length ? this.rollNamedItemVariant(named.variants) : undefined;
+    // Other lines roll their own number on every drop, each one on its own.
+    const rolls = (named.rolls ?? []).map((roll) => this.rollNamedItemValue(roll));
     return withBaseRequirements({
       id: createRunId(),
       name: named.name,
@@ -17825,8 +18710,8 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
       requiredLevel: named.requiredLevel,
       desc: named.desc,
       ...(sockets ? { sockets } : {}),
-      stats: { ...named.stats, ...(variant?.stats ?? {}) } as D2ItemStats,
-      affixes: [...named.affixes, ...(variant ? [variant.affix] : [])],
+      stats: Object.assign({}, named.stats, variant?.stats ?? {}, ...rolls.map((roll) => roll.stats)) as D2ItemStats,
+      affixes: [...named.affixes, ...(variant ? [variant.affix] : []), ...rolls.map((roll) => roll.affix)],
     });
   }
   /**
@@ -17836,12 +18721,15 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
   private rollNamedItemVariant(
     variants: ReadonlyArray<D2GeneratedItemVariant>,
   ): { affix: string; stats: D2ItemStats } {
-    const variant = variants[Math.min(variants.length - 1, Math.floor(Math.random() * variants.length))];
-    const span = Math.max(0, variant.max - variant.min);
-    const value = variant.min + (span > 0 ? Math.floor(Math.random() * (span + 1)) : 0);
+    return this.rollNamedItemValue(variants[Math.min(variants.length - 1, Math.floor(Math.random() * variants.length))]);
+  }
+  /** One modifier's number, rolled inside its own range for this drop. */
+  private rollNamedItemValue(roll: D2GeneratedItemVariant): { affix: string; stats: D2ItemStats } {
+    const span = Math.max(0, roll.max - roll.min);
+    const value = roll.min + (span > 0 ? Math.floor(Math.random() * (span + 1)) : 0);
     const stats: D2ItemStats = {};
-    if (variant.stat) (stats as Record<string, number>)[variant.stat] = value;
-    return { affix: variant.affix.split("{value}").join(String(value)), stats };
+    if (roll.stat) (stats as Record<string, number>)[roll.stat] = value;
+    return { affix: roll.affix.split("{value}").join(String(value)), stats };
   }
   onArenaPointerDown(event: PointerEvent): void {
     const pressed = event.target instanceof Element ? event.target : null;
@@ -18206,8 +19094,13 @@ onArenaContextMenu(event: MouseEvent): void {
       if (minimapDoor) {
         this.hoveredEnemy = null;
         this.hoveredSummon = null;
+        this.hoveredDemonTarget = null;
         this.hoveredCorpse = null;
         this.hoveredGroundPickup = null;
+        // The cursor has left the healer or Cain for the minimap, so their name
+        // goes with it: the early return skips the NPC test that would clear it.
+        this.hoveredNpcTooltip = null;
+        this.hoveredTownNpc = null;
         this.updateHoveredMinimapDoorTooltip(event, minimapDoor);
         return;
       }
@@ -18259,6 +19152,7 @@ onArenaContextMenu(event: MouseEvent): void {
   onArenaPointerLeave(): void {
     this.hoveredEnemy = null;
     this.hoveredSummon = null;
+    this.hoveredDemonTarget = null;
     this.hoveredCorpse = null;
     this.hoveredGroundPickup = null;
     this.hoveredPortalTooltip = null;
@@ -18283,7 +19177,7 @@ onArenaContextMenu(event: MouseEvent): void {
     let closestDistance = Number.POSITIVE_INFINITY;
     // Servants are scenery the cursor passes over, except while Unsummon fills
     // the right hand: then the one under the pointer is the order's target.
-    const readingSummons = this.unsummonArmed;
+    const readingSummons = this.unsummonArmed || this.demonTargetingArmed;
     let closestSummon: Enemy | null = null;
     let closestSummonDistance = Number.POSITIVE_INFINITY;
     for (const enemy of this.enemies) {
@@ -18312,6 +19206,7 @@ onArenaContextMenu(event: MouseEvent): void {
     }
     this.hoveredEnemy = closest;
     this.hoveredSummon = closestSummon;
+    this.updateDemonTargetTooltip(closestSummon, canvas, rect);
     this.updateHoveredCorpse(closest, canvas, rect, pointerX, pointerY);
   }
   /**
@@ -18370,6 +19265,46 @@ onArenaContextMenu(event: MouseEvent): void {
       text: `${this.getCorpseDisplayName(nearest)} corpse`,
       hints,
     };
+  }
+  /**
+   * Blood Boil and Consume are pointed at one of the hero's own demons, so the
+   * one under the cursor is named under its feet: the hero sees what he is about
+   * to spend before he clicks. Nothing else on the floor carries this label.
+   */
+  private updateDemonTargetTooltip(summon: Enemy | null, canvas: HTMLCanvasElement, rect: DOMRect): void {
+    if (!summon || summon.hp <= 0 || !this.demonTargetingArmed) {
+      this.hoveredDemonTarget = null;
+      return;
+    }
+    const wrapRect = canvas.parentElement?.getBoundingClientRect();
+    const scaleX = rect.width / canvas.width;
+    const scaleY = rect.height / canvas.height;
+    const point = this.projectArenaPoint(summon.x, summon.y);
+    // The label hangs under the demon, so it is read with the floor in place of
+    // the rank card that sits over the hero's head.
+    const halfLabel = 96;
+    const wrapWidth = wrapRect?.width ?? rect.width;
+    const wrapHeight = wrapRect?.height ?? rect.height;
+    const x = Math.min(Math.max(halfLabel, point.x * scaleX), Math.max(halfLabel, wrapWidth - halfLabel));
+    const y = Math.min(Math.max(24, point.y * scaleY + 8), Math.max(24, wrapHeight - 30));
+    this.hoveredDemonTarget = { x, y, name: this.getEnemyDisplayName(summon) };
+  }
+  /** A demon-target cast is held in the left or right hand. */
+  get demonTargetingArmed(): boolean {
+    return this.selectedClass === "warlock"
+      && (DEMON_POINTED_SKILLS.has(this.basicAttackSpell ?? "")
+        || DEMON_POINTED_SKILLS.has(this.secondaryAttackSpell ?? ""));
+  }
+  /** The skill a pointed cast would use, left hand first, for its own label. */
+  get demonTargetSkill(): string {
+    if (DEMON_POINTED_SKILLS.has(this.basicAttackSpell ?? "")) return this.basicAttackSpell!;
+    return this.secondaryAttackSpell ?? "";
+  }
+  /** The demon under the cursor, and only a living one of the hero's own. */
+  private pointedDemon(): Enemy | undefined {
+    const pointed = this.hoveredSummon;
+    if (!pointed || pointed.hp <= 0 || pointed.summonType !== "warlock") return undefined;
+    return pointed;
   }
   /** The hands that can spend a body, read off the left and right attack slots. */
   corpseSlotHints(): string[] {
@@ -19611,9 +20546,12 @@ private portalArtBox(
    * The name over a painted entrance, in the game's own words: "To The" and the
    * place beyond it, without the storey a way on to a level keeps in its area
    * name - the cave in the field opens onto "The Underground Passage", not
-   * onto its first level.
+   * onto its first level.  The Jail is the exception: its floors are the same
+   * place at different storeys, so the stair up to Level 2 and the stair down to
+   * Level 3 keep their numbers or neither one can be told from the other.
    */
   private campaignDoorName(area: string): string {
+    if (/^Jail Level \d+$/.test(area)) return `To The ${area}`;
     return `To The ${area.replace(/\s+Level \d+$/, "")}`;
   }
   /** The name over a chest: a locked lid says so until a Key turns it. */
@@ -19693,6 +20631,9 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
   }
 /** The click a portal takes: the red door moves the act on, the blue one the town. */
   private enterPortal(tone: "act" | "town", owner?: string): void {
+    // A portal carries the hero out of the area, so none of the traps he planted
+    // there travel with him: the floor he leaves takes them.
+    this.clearPlayerTraps();
     if (tone === "act") {
       this.advanceAct();
       return;
@@ -19711,6 +20652,23 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
       return;
     }
     this.travelToTown();
+  }
+/**
+   * Removes every trap this hero has planted: the wake fires, the three
+   * sentries, Shock Web and Blade Sentinel. A trap belongs to the floor it was
+   * laid on, so stepping through a portal leaves all of it behind.
+   */
+  private clearPlayerTraps(): void {
+    this.attackProjectiles = this.attackProjectiles.filter((projectile) =>
+      !projectile.wakeOfFireTrap && !projectile.wakeOfInfernoTrap
+      && !projectile.chargedSentryTrap && !projectile.lightningSentryTrap
+      && !projectile.deathSentryTrap && !projectile.impactTrap);
+    for (let index = this.skillVisualEffects.length - 1; index >= 0; index -= 1) {
+      const effect = this.skillVisualEffects[index];
+      if (effect.kind === "trap" || effect.name === "Blade Sentinel") {
+        this.skillVisualEffects.splice(index, 1);
+      }
+    }
   }
 /**
    * The blue door in the field. It puts the hero back in the act's town on the
@@ -20158,7 +21116,7 @@ private endHeldBasicOrder(): void {
   private dropHoradricCube(enemy: Enemy): void {
     this.dropQuestItemForParty(enemy, "THE HORADRIC CUBE", () => this.createHoradricCube(),
       () => this.findHoradricCube() !== null,
-      "Bloodwitch falls, but you already carry the Horadric Cube.");
+      "Bloodwitch falls, but you already carry the Horadric Cube.", "cube");
   }
   /** The Horadric Cube as it lies in the pack: a 2 by 2 key item with its own store. */
   private createHoradricCube(): D2InventoryItem {
@@ -20191,9 +21149,10 @@ private endHeldBasicOrder(): void {
     return null;
   }
   /**
-   * A quest guardian's death: Diablo II hands its quest item to every hero who
-   * was in the area when it died, one each. A hero already carrying one is
-   * skipped, so the rest of the party still gets theirs and nobody gets two.
+   * A quest guardian's death: Diablo II hands its quest item only to the heroes
+   * who have not finished that quest at this difficulty, one each. A hero who
+   * already completed it, or still carries the piece, is skipped; the rest of
+   * the party still gets theirs and nobody gets two.
    */
   private dropQuestItemForParty(
     enemy: Enemy,
@@ -20201,12 +21160,17 @@ private endHeldBasicOrder(): void {
     create: () => D2InventoryItem,
     carried: () => boolean,
     alreadyMessage: string,
+    questId: string,
   ): void {
     // The zone's host owns the floor's loot: a guest's copy of the kill would
     // hand out items only that guest can see.
     if (!this.coopIsHost && this.coopZone) return;
-    const present = this.heroesPresentInArea();
-    const drops = Math.max(0, carried() ? present - 1 : present);
+    const zone = this.coopZoneId();
+    const selfNeeds = !this.questCompletedInDifficulty(questId) && !carried();
+    const othersNeed = this.coopPlayers.filter((player) =>
+      (!player.zone || player.zone === zone)
+      && !(player.quests ?? []).includes(questId)).length;
+    const drops = (selfNeeds ? 1 : 0) + othersNeed;
     for (let index = 0; index < drops; index += 1) {
       // A quest item comes off the floor named: no Scroll of Identify names it.
       this.spawnItemDrop(enemy.x, enemy.y, create(), index, drops, false);
@@ -20220,11 +21184,11 @@ private endHeldBasicOrder(): void {
   }
   private dropStaffOfKings(enemy: Enemy): void {
     this.dropQuestItemForParty(enemy, "THE STAFF OF KINGS", () => this.createStaffOfKings(),
-      () => this.carriesStaffOfKings(), "Coldworm falls, but you already carry the Staff of Kings.");
+      () => this.carriesStaffOfKings(), "Coldworm falls, but you already carry the Staff of Kings.", "staff");
   }
   private dropAmuletOfTheViper(enemy: Enemy): void {
     this.dropQuestItemForParty(enemy, "AMULET OF THE VIPER", () => this.createAmuletOfViper(),
-      () => this.carriesAmuletOfTheViper(), "Fangskin falls, but you already wear the Amulet of the Viper.");
+      () => this.carriesAmuletOfTheViper(), "Fangskin falls, but you already wear the Amulet of the Viper.", "amulet");
   }
   /**
    * The Amulet of the Viper as it lies in the pack: the head of the Horadric
@@ -20257,10 +21221,17 @@ private endHeldBasicOrder(): void {
       || Object.values(this.equipment).some((item) => !!item && this.isAmuletOfTheViper(item))
       || this.stash.some((item) => !!item && this.isAmuletOfTheViper(item));
   }
-  /** How many heroes stood in this area when it happened: this one and its zone. */
-  private heroesPresentInArea(): number {
-    const zone = this.coopZoneId();
-    return 1 + this.coopPlayers.filter((player) => !player.zone || player.zone === zone).length;
+  /**
+   * The Act II quest pieces this hero has finished at this difficulty, plus any
+   * it still carries. Presence carries them to the party so its host can skip
+   * this hero when a quest item is handed out.
+   */
+  private coopCompletedQuestPieces(): string[] {
+    const done: string[] = [];
+    if (this.questCompletedInDifficulty("cube") || this.findHoradricCube()) done.push("cube");
+    if (this.questCompletedInDifficulty("staff") || this.carriesStaffOfKings()) done.push("staff");
+    if (this.questCompletedInDifficulty("amulet") || this.carriesAmuletOfTheViper()) done.push("amulet");
+    return done;
   }
   /**
    * The Staff of Kings as it lies in the pack: D2's own quest staff, which the
@@ -21100,6 +22071,9 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
       this.healerMessage = "";
     }
     if (this.inventoryOpen && this.stashChestOpen) this.stashChestOpen = false;
+    // Closing the pack puts the painted cube away too: opening the pack again
+    // shows the hero's sheet, as the cube's own Close button does.
+    if (this.inventoryOpen && this.cubeOpen) this.closeHoradricCube();
     this.cancelMobileInventoryInteraction();
     this.hideStatTooltip();
     this.inventoryOpen = !this.inventoryOpen;
@@ -21219,6 +22193,7 @@ openCharacterSheet(): void {
       this.questLogAct = Math.min(QUEST_LOG_ACTS.length, Math.max(1, this.currentAct));
       const firstOpen = this.questLogEntries.findIndex((entry) => entry.state !== "complete");
       this.questLogSelected = Math.max(0, firstOpen);
+      this.closeHoradricCube();
       this.inventoryOpen = false;
       this.closeSkillTree();
       this.hideStatTooltip();
@@ -21284,6 +22259,61 @@ openCharacterSheet(): void {
     const profile = this.characterProfiles[this.characterProfileKey(this.selectedClass)];
     return (profile?.quests?.[difficulty] ?? []).includes(questId);
   }
+  /**
+   * Akara's blessing earns one free respec at each difficulty: the option shows
+   * after the den is cleared and her point is paid, and stays until it is used.
+   */
+  get skillResetAvailable(): boolean {
+    if (!this.questCompletedInDifficulty("den")) return false;
+    const profile = this.characterProfiles[this.characterProfileKey(this.selectedClass)];
+    return profile?.skillResets?.[this.difficulty] !== true;
+  }
+  /** The points the hero has put into skills, which a reset gives back. */
+  get spentSkillPointTotal(): number {
+    let spent = 0;
+    for (const [name, rank] of Object.entries(this.baseSkillLevels)) {
+      if (name === this.basicAttackName) continue;
+      if (Number.isFinite(rank)) spent += Math.max(0, Math.floor(rank));
+    }
+    return spent;
+  }
+  openSkillResetConfirm(): void {
+    if (!this.skillResetAvailable) return;
+    this.skillResetConfirmOpen = true;
+  }
+  cancelSkillReset(): void {
+    this.skillResetConfirmOpen = false;
+  }
+  /** Put every spent skill point back and empty the skill ranks. */
+  confirmSkillReset(): void {
+    if (!this.skillResetConfirmOpen || !this.skillResetAvailable) return;
+    let refunded = 0;
+    for (const [name, rank] of Object.entries(this.baseSkillLevels)) {
+      // The basic attack's rank is a chest find, not a spent point.
+      if (name === this.basicAttackName) continue;
+      if (!Number.isFinite(rank)) continue;
+      refunded += Math.max(0, Math.floor(rank));
+      delete this.baseSkillLevels[name];
+    }
+    this.skillPoints += refunded;
+    this.ownedSkills = [this.basicAttackName];
+    this.basicAttackSpell = this.basicAttackSpell === this.basicAttackName ? this.basicAttackSpell : null;
+    this.secondaryAttackSpell = this.secondaryAttackSpell === this.basicAttackName ? this.secondaryAttackSpell : null;
+    for (const skill of Object.keys(this.skillCastCooldowns)) delete this.skillCastCooldowns[skill];
+    for (const skill of Object.keys(this.activePaladinAuras)) delete this.activePaladinAuras[skill];
+    this.holyShieldRemaining = 0;
+    this.syncHolyShieldVisual();
+    this.syncCastSummonCaps();
+    this.skillResetConfirmOpen = false;
+    const profile = this.characterProfiles[this.characterProfileKey(this.selectedClass)];
+    if (profile) {
+      const resets = profile.skillResets ?? (profile.skillResets = {});
+      resets[this.difficulty] = true;
+    }
+    this.levelUpNotice = `${refunded} skill point${refunded === 1 ? "" : "s"} returned to spend again.`;
+    this.hideSkillTooltip();
+    this.persistRunProgress(true);
+  }
   private recordQuestCompleted(questId: string, difficulty = this.difficulty): void {
     const profile = this.characterProfiles[this.characterProfileKey(this.selectedClass)];
     if (!profile) return;
@@ -21306,6 +22336,16 @@ openCharacterSheet(): void {
       if (this.denOfEvilRewardClaimed) return "complete";
       return this.currentAct === 1 ? "active" : "complete";
     }
+    if (entry.id === "scroll") {
+      // The bark's errand ends when Akara reads it, or when the stones burn.
+      if (this.carriesNamedItem(CAIRN_KEY_NAME) || this.cairnStonesLit.size >= CAIRN_STONE_MARKED) return "complete";
+      return this.currentAct === 1 ? "active" : "complete";
+    }
+    if (entry.id === "cairn") {
+      if (this.cairnStonesLit.size >= CAIRN_STONE_MARKED) return "complete";
+      if (this.currentAct !== 1) return "complete";
+      return this.carriesNamedItem(CAIRN_KEY_NAME) ? "active" : "pending";
+    }
     if (entry.id === "cube") return this.findHoradricCube() ? "complete" : this.questLogItemOpen(entry.act);
     if (entry.id === "staff") return this.carriesStaffOfKings() ? "complete" : this.questLogItemOpen(entry.act);
     if (entry.id === "amulet") return this.carriesAmuletOfTheViper() ? "complete" : this.questLogItemOpen(entry.act);
@@ -21321,6 +22361,7 @@ toggleSkillTree(): void {
       this.closeSkillTree();
     } else {
       this.skillTreeOpen = true;
+      this.closeHoradricCube();
       this.inventoryOpen = false;
       this.questLogOpen = false;
       this.hideStatTooltip();
@@ -21565,13 +22606,47 @@ private isClawWeapon(item: any): boolean {
         `+${wolverineDamage}% damage, +${wolverineRating}% attack rating`,
       ));
     }
+    // The offensive auras are in the blow, so they sit above the total that
+    // counts them, like the spirit's damage does.
+    lines.push(...this.offensiveAuraTooltipLines(melee));
+    // Venom's half of a claw strike is poison, so it names its own line above
+    // the total that counts it, the way the auras do.
+    const venom = this.venomClawPoison;
+    if (venom > 0) {
+      lines.push(this.statTooltipLine(
+        `Venom (rank ${this.skillLevels["Venom"] ?? 1})`,
+        `+${venom} poison damage over 0.4s`,
+      ));
+    }
     lines.push(this.statTooltipLine("Total per hit", `${this.inventoryAttackDamage}`, true));
-    // The paladin's aura is rolled per blow, so it is not in the total above.
-    const auraRank = this.activePaladinAuraRank(melee
-      ? ["Might", "Concentration", "Fanaticism", "Blessed Aim"]
-      : ["Concentration", "Fanaticism", "Blessed Aim"]);
-    if (auraRank > 0) {
-      lines.push(this.statTooltipLine("Active aura on hit (not shown above)", `+${auraRank * 8}%`));
+    return lines;
+  }
+  /** The damage auras a real blow takes, named above the total that counts them. */
+  private offensiveAuraTooltipLines(melee: boolean): D2StatTooltipLine[] {
+    const lines: D2StatTooltipLine[] = [];
+    // Might lifts melee blows only, as its book entry says.
+    const might = this.activePaladinAuraRank(["Might"]);
+    if (melee && might > 0) {
+      lines.push(this.statTooltipLine(
+        `Might (rank ${might})`,
+        `+${this.paladinAuraTablePercent(MIGHT_DAMAGE_BY_RANK, might)}% melee damage`,
+      ));
+    }
+    // Concentration is cut in half on ranged attacks, as the blow has it.
+    const concentration = this.activePaladinAuraRank(["Concentration"]);
+    if (concentration > 0) {
+      const percent = this.paladinAuraTablePercent(CONCENTRATION_DAMAGE_BY_RANK, concentration);
+      lines.push(this.statTooltipLine(
+        `Concentration (rank ${concentration})`,
+        melee ? `+${percent}% damage` : `+${Math.round(percent * 50) / 100}% damage on ranged attacks`,
+      ));
+    }
+    const fanaticism = this.activePaladinAuraRank(["Fanaticism"]);
+    if (fanaticism > 0) {
+      lines.push(this.statTooltipLine(
+        `Fanaticism (rank ${fanaticism})`,
+        `+${this.paladinAuraTablePercent(FANATICISM_DAMAGE_BY_RANK, fanaticism)}% damage`,
+      ));
     }
     return lines;
   }
@@ -21797,6 +22872,13 @@ private bonusText(value: number): string {
           `+${spellAuraRank * 8}% spell damage`,
         ));
       }
+      const schoolPercent = Math.min(500, Math.max(0, this.skillDamageStatPercent(skill)));
+      if (schoolPercent > 0) {
+        lines.push(this.statTooltipLine(
+          `Gear: +${schoolPercent}% ${this.skillDamageElement(skill)} skill damage`,
+          `+${schoolPercent}% spell damage`,
+        ));
+      }
     } else if (this.isMeleeDamageSkill(skill)) {
       const strength = Math.min(500, Math.max(0, this.equippedStrengthBonus + this.attributePointStrengthBonus));
       if (strength > 0) {
@@ -21967,6 +23049,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
   }
   private closeSkillTree(): void {
     this.skillTreeOpen = false;
+    this.skillResetConfirmOpen = false;
     this.hideSkillTooltip();
   }
   /** The tables hold one entry per skill level, and skills.txt lists 20 levels. */
@@ -22882,7 +23965,8 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       return [
         `Defense +${CLOAK_OF_SHADOWS_DEFENSE_BY_RANK[steps]}%, monster Defense -${CLOAK_OF_SHADOWS_ENEMY_DEFENSE_BY_RANK[steps]}%`,
         `Lasts ${CLOAK_OF_SHADOWS_DURATION_BY_RANK[steps]}s across ${CLOAK_OF_SHADOWS_RADIUS / 20} yards`,
-        "Ordinary monsters are blinded: they hold still and only swing at what is in reach",
+        "Ordinary monsters and a unique's own minions are blinded; champions, super uniques and bosses resist",
+        "A curse that overwrites the one already there, and cannot be recast until it ends",
       ];
     }
     if (this.selectedClass === "assassin" && name === "Weapon Block") {
@@ -23764,7 +24848,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       const rawDamage = this.basicAttackDamage * (name === this.basicAttackName ? 1 : 1.5) + (rank - 1) * 3;
       const baseDamage = this.isMeleeDamageSkill(name)
         ? this.applyStrengthToMeleeDamage(rawDamage)
-        : this.isSpellDamageSkill(name) ? this.applyEnergyToSpellDamage(rawDamage) : rawDamage;
+        : this.isSpellDamageSkill(name) ? this.applyEnergyToSpellDamage(rawDamage, name) : rawDamage;
       stats.push(`${Math.floor(baseDamage)} base damage per hit before skill-specific modifiers`);
       const interval = this.getSkillCastIntervalForRank(name, rank);
       if (interval > 0) stats.push(`${interval.toFixed(2)}s automatic cast interval`);
@@ -23853,6 +24937,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.minimapOpen = false;
     this.hideSkillTooltip();
     this.escapeMenuOpen = true;
+    this.closeHoradricCube();
     this.inventoryOpen = false;
     this.closeSkillTree();
     this.keysDown.clear();
@@ -24019,11 +25104,57 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.optionsStatus = result.ok ? "Options saved." : "Options could not be saved.";
   }
 private canUseSkill(skill: string): boolean {
+    if (this.canUseSkillWithoutCharges(skill)) return true;
+    return !!this.itemChargeCast(skill);
+  }
+  /**
+   * Whether the hero's own training, not an item's charges, makes a skill
+   * castable. A learned skill never spends a charge from a worn item.
+   */
+  private canUseSkillWithoutCharges(skill: string): boolean {
     if (skill === TOWN_PORTAL_SKILL) return true;
     if (skill === UNSUMMON_SKILL) return this.ownsSummonSkill;
     if (this.ownedSkills.includes(skill)) return true;
     if (this.equipmentNamedSkillBonus(skill) <= 0) return false;
     return getClassSkills(this.selectedClass).some((definition) => definition.name === skill);
+  }
+  /** Every charged skill a worn item holds with at least one charge left. */
+  private get itemChargedSkills(): string[] {
+    const names: string[] = [];
+    for (const item of Object.values(this.equipment)) {
+      if (!item || !this.itemRequirementsMet(item)) continue;
+      for (const charge of itemChargeLines(item)) {
+        if (itemChargeLeft(item, charge) <= 0) continue;
+        const owner = chargedSkillOwner(charge.skill);
+        if (!owner || isPassiveSkill(owner.name) || names.includes(owner.name)) continue;
+        names.push(owner.name);
+      }
+    }
+    return names;
+  }
+  /**
+   * The charge a cast of this skill would spend. A skill the hero learned, or
+   * one an item only raises, is cast on his own rank and spends no charge.
+   */
+  private itemChargeCast(skill: string): { item: D2InventoryItem; charge: D2ItemCharge; classId: string } | null {
+    if (this.canUseSkillWithoutCharges(skill)) return null;
+    const owner = chargedSkillOwner(skill);
+    if (!owner || owner.name !== skill) return null;
+    const key = skillNameKey(skill);
+    for (const item of Object.values(this.equipment)) {
+      if (!item || !this.itemRequirementsMet(item)) continue;
+      for (const charge of itemChargeLines(item)) {
+        if (skillNameKey(charge.skill) !== key || itemChargeLeft(item, charge) <= 0) continue;
+        return { item, charge, classId: owner.classId };
+      }
+    }
+    return null;
+  }
+  /** One use of a charged skill spends one charge from the item that holds it. */
+  private spendItemCharge(item: D2InventoryItem, charge: D2ItemCharge): void {
+    const used = Math.min(charge.total, Math.max(0, Math.floor(item.chargesUsed?.[charge.line] ?? 0)) + 1);
+    item.chargesUsed = { ...(item.chargesUsed ?? {}), [charge.line]: used };
+    this.persistRunProgress(true);
   }
 private isAutomaticCastSkill(skill: string): boolean {
     if (skill === this.basicAttackSpell || skill === this.secondaryAttackSpell) return true;
@@ -24044,9 +25175,13 @@ private isAutomaticCastSkill(skill: string): boolean {
     // The town portal is no class spell: every hero carries the scroll trick.
     const withPortal = skills.includes(TOWN_PORTAL_SKILL) ? skills : [...skills, TOWN_PORTAL_SKILL];
     // Nor is Unsummon: it is offered to every hero who commands servants.
-    return this.ownsSummonSkill && !withPortal.includes(UNSUMMON_SKILL)
+    const withServants = this.ownsSummonSkill && !withPortal.includes(UNSUMMON_SKILL)
       ? [...withPortal, UNSUMMON_SKILL]
       : withPortal;
+    // An item's charged skills join the list too, so a Metalgrid's Iron Maiden
+    // can be put in either hand even on a hero who never learned it.
+    const charged = this.itemChargedSkills.filter((name) => !withServants.includes(name));
+    return [...withServants, ...charged];
   }
   get equippedSkills(): string[] {
     return this.recentSkillNames
@@ -24197,8 +25332,10 @@ get holyShieldBlockBonus(): number {
 private applyStrengthToMeleeDamage(damage: number): number {
     return damage * (1 + Math.min(500, Math.max(0, this.equippedStrengthBonus + this.attributePointStrengthBonus)) / 100);
   }
-private applyEnergyToSpellDamage(damage: number): number {
-    return damage * (1 + Math.min(500, Math.max(0, this.equippedEnergyBonus + this.attributePointEnergyBonus)) / 100);
+private applyEnergyToSpellDamage(damage: number, skill?: string): number {
+    const energy = 1 + Math.min(500, Math.max(0, this.equippedEnergyBonus + this.attributePointEnergyBonus)) / 100;
+    const school = skill ? 1 + Math.min(500, Math.max(0, this.skillDamageStatPercent(skill))) / 100 : 1;
+    return damage * energy * school;
   }
 private enemyTypeDamageMultiplier(enemy: Enemy): number {
     let bonus = 0;
@@ -24975,10 +26112,12 @@ get increasedSpeedPercent(): number {
       + this.weaponMasteryDamageBonus + this.equippedWeaponDamage;
     const melee = !this.bowWeaponEquipped && !this.thrownWeaponKind;
     const damage = melee ? this.applyStrengthToMeleeDamage(rawDamage) : rawDamage;
-    // Heart of Wolverine's damage is in every blow the hero lands, so the sheet
-    // bar and the damage tooltip's total show it as well as the hit does.
-    return Math.floor(damage * (1 + this.heartOfWolverineDamageFraction())
-      * this.curseDamageDealtMultiplier);
+    // The same buffs a real blow takes are in this number: the paladin's Might,
+    // Concentration and Fanaticism, and Heart of Wolverine's damage. So the
+    // sheet bar and the damage tooltip's total are never short of the hit.
+    // Venom rides on top of the blow as poison, unmodified by those buffs.
+    return Math.floor(this.applyPaladinAuraDamage(damage, melee)
+      * this.curseDamageDealtMultiplier) + this.venomClawPoison;
   }
   get effectiveStamina(): number {
     const percent = this.equipmentStatTotal("maxStaminaPercent");
@@ -25050,6 +26189,9 @@ skillManaCostLabel(skill: string): string {
 skillIsAffordable(skill: string): boolean {
     // A town portal is affordable only while a scroll is left to spend.
     if (skill === TOWN_PORTAL_SKILL) return this.townPortalScrollCount() > 0;
+    // A charged skill with nothing left in its item cannot be cast, so its hand
+    // greys out the way a spell without mana does.
+    if (!this.canUseSkillWithoutCharges(skill) && chargedSkillOwner(skill) && !this.itemChargeCast(skill)) return false;
     return this.playerMana + 1e-6 >= this.skillManaCost(skill);
   }
 get basicAttackPickerSpells(): string[] {
@@ -25284,11 +26426,9 @@ private sanitizeAttackSlotKeyBinds(binds: unknown, classSkills: Set<string>): Re
     return this.missileOverlayId(skill) ?? ATTACK_KIND_MISSILE_OVERLAYS[this.basicAttackForClass(this.selectedClass).kind];
   }
   hasSkillIconImage(skill: string): boolean {
-    if (skill === TOWN_PORTAL_SKILL) return true;
     return Boolean(D2_SKILL_ICON_PATHS[skill]);
   }
   skillIconPath(skill: string): string {
-    if (skill === TOWN_PORTAL_SKILL) return TOWN_PORTAL_TOME_ART;
     return D2_SKILL_ICON_PATHS[skill] ?? "";
   }
   skillIcon(skill: string): string {
@@ -25303,6 +26443,28 @@ private sanitizeAttackSlotKeyBinds(binds: unknown, classSkills: Set<string>): Re
     return icons[skill] ?? visualIcons[getD2SkillVisual(skill)];
   }
 activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; y: number }, quiet = false): boolean {
+    const charge = quiet ? null : this.itemChargeCast(skill);
+    if (!charge) return this.castSkillFromHand(skill, preferred, groundPoint, quiet);
+    const previousClass = this.selectedClass;
+    const hadRank = Object.prototype.hasOwnProperty.call(this.skillLevels, skill);
+    const previousRank = this.skillLevels[skill];
+    let cast = false;
+    try {
+      // The charge's own level in the class that learns it: a Metalgrid's Iron
+      // Maiden is level 20 on a hero who never learned the spell.
+      this.selectedClass = charge.classId as D2ClassId;
+      this.skillLevels[skill] = charge.charge.level;
+      cast = this.castSkillFromHand(skill, preferred, groundPoint, quiet);
+    } finally {
+      this.selectedClass = previousClass;
+      if (hadRank) this.skillLevels[skill] = previousRank;
+      else delete this.skillLevels[skill];
+    }
+    // The save is written once the hero's own class is back on the sheet.
+    if (cast) this.spendItemCharge(charge.item, charge.charge);
+    return cast;
+  }
+  private castSkillFromHand(skill: string, preferred?: Enemy, groundPoint?: { x: number; y: number }, quiet = false): boolean {
     if (quiet) return false;
     if (skill === UNSUMMON_SKILL) return this.unsummonServant();
     if (this.playerBlockRemaining > 0 || this.playerHitRecoveryRemaining > 0) return false;
@@ -25631,7 +26793,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     }
     if (skill === "Poison Nova" && this.selectedClass === "necromancer") {
       const rank = Math.max(1, this.skillLevels[skill] ?? 1);
-      const novaDamage = this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(this.necromancerBoneDamage(skill)));
+      const novaDamage = this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(this.necromancerBoneDamage(skill), skill));
       this.castPoisonNova(novaDamage);
       this.triggerAttackAnimation(castAnimation);
       return true;
@@ -25666,6 +26828,12 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     if (!nearest && bareGround && skill === "Chain Lightning" && this.selectedClass === "sorceress") {
       nearest = this.firstEnemyAlongLine(bareGround.x, bareGround.y);
     }
+    // Charged Bolt thrown at bare ground still spends its whole rank's fan:
+    // the aimed point stands in for a monster, so it does not fall through to
+    // the single-bolt untargeted cast.
+    if (!nearest && bareGround && skill === "Charged Bolt" && this.selectedClass === "sorceress") {
+      nearest = { x: bareGround.x, y: bareGround.y, r: 0, hp: 1 } as Enemy;
+    }
     if (!nearest) {
       if (skill === "Whirlwind" && this.selectedClass === "barbarian" && bareGround) {
         this.spinWhirlwind(bareGround, this.skillCastDamage(skill),
@@ -25678,7 +26846,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
       }
       if (skill === "Arctic Blast" && this.selectedClass === "druid") {
         const rank = Math.max(1, this.skillLevels[skill] ?? 1);
-        const castDamage = this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(this.basicAttackDamage * 1.5 + (rank - 1) * 3));
+        const castDamage = this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(this.basicAttackDamage * 1.5 + (rank - 1) * 3, "Arctic Blast"));
         this.castArcticBlast(rank, this.druidElementalSkillDamage("Arctic Blast"));
         this.triggerAttackAnimation(castAnimation);
         return true;
@@ -26104,6 +27272,12 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         const chargeDealt = this.dealMeleeDamage(nearest, damage);
         if (chargeDealt > 0) this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(chargeDealt), color: attack.color, life: 0.8 });
         this.addMartialCharge(skill, multiplier);
+        this.spawnMartialChargeBurst(
+          skill,
+          this.martialCharges.filter((charge) => charge.skill === skill).length,
+          nearest.x,
+          nearest.y,
+        );
         this.triggerAttackAnimation("clawFlurry");
         return true;
       } else if (this.selectedClass === "assassin" && skill === "Dragon Talon") {
@@ -26419,6 +27593,7 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(GRIM_WARD_ART.path);
     if (classId === "assassin") {
       urls.add(ASSASSIN_AURA_ART["Blade Sentinel"].path);
+      urls.add(D2_BLADE_SENTINEL_ART.path);
       urls.add(ASSASSIN_AURA_ART["Fade"].path);
       urls.add(ASSASSIN_AURA_ART["Burst of Speed"].path);
       urls.add(ASSASSIN_AURA_ART["Cloak of Shadows"].path);
@@ -26707,8 +27882,10 @@ private actArtReady(act: number): boolean {
       ARMAGEDDON_IMPACT_ART,
       ...Object.values(CURSE_HEAD_OVERLAY),
       CURSE_FIELD_STREAK_ART,
+      DEATH_MARK_OVERLAY_ART,
       ...Object.values(BASIC_ATTACK_MISSILE_OVERLAYS),
       ...Object.values(ATTACK_KIND_MISSILE_OVERLAYS),
+      ...MARTIAL_CHARGE_MISSILE_IDS,
     ]);
     const firstFrames: Array<() => Promise<void>> = [];
     const remainingFrames: Array<() => Promise<void>> = [];
@@ -27100,6 +28277,17 @@ private loadBladeSentinelAura(): void {
     this.bladeSentinelAuraImage.onerror = () => console.warn("Could not load the Blade Sentinel aura asset.");
     this.bladeSentinelAuraImage.src = ASSASSIN_AURA_ART["Blade Sentinel"].path;
   }
+  /** The sentinel's own spin loop, cut from the blade creeper's neutral clip. */
+  private loadBladeSentinelSpin(): void {
+    this.bladeSentinelSpinImage.decoding = "async";
+    this.bladeSentinelSpinImage.onload = () => {
+      if (this.activeTab === "run") {
+        this.drawSkillVisualEffects();
+      }
+    };
+    this.bladeSentinelSpinImage.onerror = () => console.warn("Could not load the Blade Sentinel spin asset.");
+    this.bladeSentinelSpinImage.src = D2_BLADE_SENTINEL_ART.path;
+  }
   /**
    * Fade and Burst of Speed wear the two assassin overlays overlay.txt calls
    * "fade" and "quickness": small rings the game paints under her feet.
@@ -27379,6 +28567,7 @@ private startDeferredEffectArtLoads(): void {
     if (!this.effectsArtCoreStarted) {
       this.effectsArtCoreStarted = true;
       this.loadMissileOverlays();
+      this.loadMartialChargeImages();
       this.loadCombatEffectImages();
       this.loadBoneFetishDeathArt();
       this.loadPaladinAuraHitImages();
@@ -27396,6 +28585,7 @@ private startDeferredEffectArtLoads(): void {
     }
     if (classId === "assassin") {
       this.loadBladeSentinelAura();
+      this.loadBladeSentinelSpin();
       this.loadShadowDisciplineAuras();
       this.loadChargeOrbImages();
     }
@@ -27862,11 +29052,12 @@ private animationRateForStyle(style: AttackAnimationStyle): number {
     const clip = ATTACK_CLIP_INFO[style];
     return clip.duration / d2FramesToSeconds(this.animationFrameCountFor(style));
   }
-  private triggerAttackAnimation(style?: AttackAnimationStyle, suppressTrail = false, side?: -1 | 1, actionSeconds?: number): void {
+  private triggerAttackAnimation(style?: AttackAnimationStyle, suppressTrail = false, side?: -1 | 1,
+                                  actionSeconds?: number, keepStyle = false): void {
     const classDefault = style ?? CLASS_ATTACK_ANIMATION[this.selectedClass] ?? "amazonJab";
-    const isExplicitSkillAnimation = style !== undefined
+    const isExplicitSkillAnimation = keepStyle || (style !== undefined
       && (style === "chestKick" || style === "spin" || style === "assassinKick" || style === "leap" || style === "cast" || style === "necromancerCast" || style === "sorceressCast" || style === "weaponThrow" || style === "amazonJab"
-        || style === "paladinStrike" || style === "warcryShout" || style === "warcryWarCry" || style === "warcryGrimWard");
+        || style === "paladinStrike" || style === "warcryShout" || style === "warcryWarCry" || style === "warcryGrimWard"));
     const attackStyle = isExplicitSkillAnimation ? classDefault : this.attackStyleForEquippedWeapon(classDefault);
     this.attackAnimationStyle = attackStyle;
     this.attackAnimationTime = 0;
@@ -28336,7 +29527,7 @@ private get rangedBasicAttackRange(): number {
   }
   private basicAttackForClass(classId: string): { name: string; kind: AttackProjectile["kind"]; color: string; damage: number; cooldown: number } {
     const attacks: Record<string, { name: string; kind: AttackProjectile["kind"]; color: string; damage: number; cooldown: number }> = {
-      amazon: { name: "Jab", kind: "melee", color: "#ffd78a", damage: 18, cooldown: 0.72 },
+      amazon: { name: "Attack", kind: "melee", color: "#ffd78a", damage: 18, cooldown: 0.72 },
       assassin: { name: "Attack", kind: "melee", color: "#b9d5ff", damage: 16, cooldown: 0.58 },
       barbarian: { name: "Attack", kind: "melee", color: "#ffb36b", damage: 23, cooldown: 0.82 },
       druid: { name: "Attack", kind: "melee", color: "#9dffb1", damage: 17, cooldown: 0.68 },
@@ -29230,6 +30421,7 @@ private performWeaponAttack(preferred?: Enemy): boolean {
       if (this.boneWallStopsMeleeSwing(target.x, target.y, meleeDamage)) return false;
       if (this.druidForm) this.druidFormAttackTime = this.druidFormAttackSeconds;
       const meleeDealt = this.dealMeleeDamage(target, meleeDamage);
+      if (meleeDealt > 0) this.applyVenomOnClawStrike(target);
       this.releaseChargesOnMeleeSwing(target, meleeDamage);
       this.triggerAttackAnimation();
       if (meleeDealt > 0) this.floatingTexts.push({ x: target.x, y: target.y - target.r - 8, text: this.floatingDamageText(meleeDealt), color: attack.color, life: 0.65 });
@@ -29323,6 +30515,7 @@ spendSkillPoint(skillName: string): void {
       if (distance <= target.r + 28) {
         if (this.boneWallStopsMeleeSwing(target.x, target.y, meleeDamage)) return;
         const sweepDealt = this.dealMeleeDamage(target, meleeDamage);
+        if (sweepDealt > 0) this.applyVenomOnClawStrike(target);
         this.releaseChargesOnMeleeSwing(target, meleeDamage);
         if (sweepDealt > 0) this.floatingTexts.push({ x: target.x, y: target.y - target.r - 8, text: this.floatingDamageText(sweepDealt), color: attack.color, life: 0.65 });
         landedMeleeAttack = true;
@@ -29631,11 +30824,10 @@ private rollMasteryCritical(enemy?: Enemy, extraCritPercent = 0): boolean {
     const battleCry = enemy && (enemy.battleCryRemaining ?? 0) > 0
       ? (enemy.battleCryDefensePercent ?? 0) * WARCRY_DEFENSE_TO_CRIT
       : 0;
-    const cloak = enemy && (enemy.cloakOfShadowsRemaining ?? 0) > 0 ? this.cloakEnemyDefensePercent * 0.02 : 0;
     const enchant = this.enchantRemaining > 0
       ? this.enchantAttackRatingPercent * MASTERY_ATTACK_RATING_TO_CRIT
       : 0;
-    const chance = this.criticalStrikeChance + sight + battleCry + cloak + this.clawMasteryCritChance + enchant + extraCritPercent;
+    const chance = this.criticalStrikeChance + sight + battleCry + this.clawMasteryCritChance + enchant + extraCritPercent;
     return chance > 0 && Math.random() * 100 < chance;
   }
 private accuracyRoll: () => number = () => Math.random() * 100;
@@ -29755,6 +30947,11 @@ private enemyDefense(enemy: Enemy): number {
     // Hex: Bane cuts the monster's own defense while the hex holds it.
     const baneDefenseCut = this.eldritchHexValue(enemy, "defensePercent");
     if (baneDefenseCut > 0) defense *= 1 - Math.min(90, baneDefenseCut) / 100;
+    // Cloak of Shadows lowers the defense of every monster below boss rank.
+    const cloakCut = (enemy.cloakOfShadowsRemaining ?? 0) > 0
+      && !enemy.campaignBoss && enemy.kind !== "boss"
+      ? Math.min(95, this.cloakEnemyDefensePercent) : 0;
+    if (cloakCut > 0) defense *= 1 - cloakCut / 100;
     if (this.equipmentStatTotal("ignoreTargetDefense") > 0
       && !enemy.campaignBoss && !enemy.miniBoss && enemy.championLevel === undefined) return 0;
     return Math.round(defense);
@@ -30610,8 +31807,13 @@ private meleeTrailImpact(effect: MeleeTrailEffect): { x: number; y: number; angl
   }
 private canPlantTrap(): boolean {
     if (this.activeTrapCount() < TRAP_LIMIT) return true;
-    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 34, text: `TRAP LIMIT ${TRAP_LIMIT}`, color: "#ffb36b", life: 1.1 });
-    return false;
+    // The limit never refuses a plant: the oldest trap gives way to the new one.
+    const oldest = this.attackProjectiles
+      .filter((projectile) => projectile.life > 0
+        && (projectile.wakeOfFireTrap || projectile.wakeOfInfernoTrap || projectile.impactTrap))
+      .sort((a, b) => (b.age ?? 0) - (a.age ?? 0))[0];
+    if (oldest) oldest.life = 0;
+    return true;
   }
   private plantWakeOfFireTrap(point?: { x: number; y: number }): boolean {
     if (!this.canPlantTrap()) return false;
@@ -30624,7 +31826,7 @@ private canPlantTrap(): boolean {
       radius: 16, color: "#ff8a32", kind: "fire",
       wakeOfFireTrap: true,
       ammoRemaining: 5,
-      trapDamage: this.applyEnergyToSpellDamage(this.assassinTrapDamage("Wake of Fire")),
+      trapDamage: this.applyEnergyToSpellDamage(this.assassinTrapDamage("Wake of Fire"), "Wake of Fire"),
       shotCooldown: 0.2,
     });
     this.draw();
@@ -30642,7 +31844,7 @@ private canPlantTrap(): boolean {
       wakeOfInfernoTrap: true,
       ammoRemaining: 10,
       trapRange: WAKE_OF_INFERNO_RANGE + (rank - 1) * 10,
-      trapDamage: this.applyEnergyToSpellDamage(this.assassinTrapDamage("Wake of Inferno")),
+      trapDamage: this.applyEnergyToSpellDamage(this.assassinTrapDamage("Wake of Inferno"), "Wake of Inferno"),
       shotCooldown: 0.3,
     });
     this.draw();
@@ -30822,14 +32024,24 @@ private fireSentryShot(trap: AttackProjectile, target: Enemy): void {
       const baseAngle = Math.atan2(target.y - trap.y, target.x - trap.x);
       for (let index = 0; index < bolts; index += 1) {
         const angle = baseAngle + (index - (bolts - 1) / 2) * 0.12;
+        const headingX = Math.cos(angle);
+        const headingY = Math.sin(angle);
+        // The same charged bolt the sorceress casts: her sheet, her opacity,
+        // her drift, her stop on the first body and her speed. Only the hand
+        // that threw it differs, so the two never read as different spells.
         this.attackProjectiles.push({
           x: trap.x, y: trap.y, startX: trap.x, startY: trap.y,
-          targetX: trap.x + Math.cos(angle) * SENTRY_RANGE,
-          targetY: trap.y + Math.sin(angle) * SENTRY_RANGE,
+          targetX: trap.x + headingX * SENTRY_RANGE,
+          targetY: trap.y + headingY * SENTRY_RANGE,
           pathHit: true,
-          speed: 360, damage: trap.trapDamage ?? 4,
-          life: SENTRY_RANGE / 360 + 0.4, age: 0,
-          radius: 6, color: "#a9dcff", kind: "lightning",
+          stopOnFirstHit: true,
+          headingX, headingY,
+          driftStrength: CHARGED_BOLT_DRIFT_STRENGTH,
+          driftSeed: this.attackSequence * 0.73 + index * 1.91 + trap.age * 7.3,
+          driftFrequency: CHARGED_BOLT_DRIFT_FREQUENCY,
+          speed: CHARGED_BOLT_PROJECTILE_SPEED, damage: trap.trapDamage ?? 4,
+          life: SENTRY_RANGE / CHARGED_BOLT_PROJECTILE_SPEED + 0.4, age: 0,
+          radius: 5, color: "#a9dcff", kind: "lightning",
           missileId: "d2-chargedbolt", damageType: "lightning",
         });
       }
@@ -30866,7 +32078,8 @@ private fireWakeOfFireVolley(trap: AttackProjectile, target: Enemy): void {
         speed: WAKE_OF_FIRE_PROJECTILE_SPEED,
         damage: trap.trapDamage ?? 30,
         life: range / WAKE_OF_FIRE_PROJECTILE_SPEED + 0.5, age: 0,
-        radius: 7, color: "#ff8a32", kind: "fire", missileId: "d2-fireball",
+        radius: 7, color: "#ff8a32", kind: "fire", missileId: "d2-groundfiresmall",
+        wakeOfFireWave: true,
         damageType: "fire",
       });
     }
@@ -31349,7 +32562,10 @@ private releaseBonePrison(cage: AttackProjectile): void {
     const frame = frames[Math.floor(trap.age * 9) % frames.length];
     if (!frame) return;
     const point = this.projectArenaPoint(trap.x, trap.y);
-    const size = 54 * scale;
+    // The planted head is a fixture on the floor, not a monster: it stands at
+    // most a fifth of the hero's own height, so it never reads as a second body.
+    const heroHeight = this.playerScreenHeight();
+    const size = heroHeight > 0 ? Math.min(54 * scale, heroHeight / 5) : 54 * scale;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(frame, point.x - size / 2, point.y - size + 5 * scale, size, size);
@@ -31361,6 +32577,42 @@ private releaseBonePrison(cage: AttackProjectile): void {
     const frame = frames[Math.floor(age * 1000 / frameDuration) % frames.length];
     if (this.isMissileFrameReady(frame)) return frame;
     return frames.find((candidate) => this.isMissileFrameReady(candidate));
+  }
+  /**
+   * Wake of Fire is a running wall of flame, not a fireball: every shot is a
+   * band of the game's own ground-fire cels laid from the turret along the path
+   * it has flown, with the original fire spike cel at the head.
+   */
+  private drawWakeOfFireWave(ctx: CanvasRenderingContext2D, projectile: AttackProjectile): void {
+    const frames = this.missileOverlayImages.get("d2-groundfiresmall");
+    if (!frames?.length) return;
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const dirX = projectile.targetX - projectile.startX;
+    const dirY = projectile.targetY - projectile.startY;
+    const length = Math.max(1, Math.hypot(dirX, dirY));
+    const stepX = dirX / length;
+    const stepY = dirY / length;
+    const traveled = Math.hypot(projectile.x - projectile.startX, projectile.y - projectile.startY);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let index = 0; index < 5; index += 1) {
+      const back = index * 24;
+      if (back > traveled + 12) break;
+      const point = this.projectArenaPoint(
+        projectile.x - stepX * back,
+        projectile.y - stepY * back,
+      );
+      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
+      const frame = this.trapFrame(frames, "d2-groundfiresmall", projectile.age + index * 0.06);
+      if (!frame) continue;
+      const naturalWidth = frame instanceof HTMLImageElement ? frame.naturalWidth : frame.width;
+      const naturalHeight = frame instanceof HTMLImageElement ? frame.naturalHeight : frame.height;
+      const height = (index === 0 ? 40 : 34 - index * 3) * scale;
+      const width = height * naturalWidth / Math.max(1, naturalHeight);
+      ctx.globalAlpha = Math.max(0.25, 0.95 - index * 0.14);
+      ctx.drawImage(frame, point.x - width / 2, point.y - height + 4 * scale, width, height);
+    }
+    ctx.restore();
   }
   private drawLightningWeb(ctx: CanvasRenderingContext2D, projectile: AttackProjectile): void {
     if (!projectile.impactPoint || projectile.impactAge === undefined || projectile.impactRadius === undefined) return;
@@ -31422,6 +32674,10 @@ private releaseBonePrison(cage: AttackProjectile): void {
       this.drawPsychicHammerImpact(ctx, projectile, point);
       return;
     }
+    if (projectile.wakeOfFireWave && projectile.impactAge === undefined) {
+      this.drawWakeOfFireWave(ctx, projectile);
+      return;
+    }
     const start = this.projectArenaPoint(projectile.startX, projectile.startY);
     if (projectile.chainHitEnemies !== undefined) {
       // Chain Lightning has no travelling sprite: every hop shows up at once as a
@@ -31467,11 +32723,13 @@ private releaseBonePrison(cage: AttackProjectile): void {
         ? spriteSize.height * dpr * this.worldZoom
         : imageHeightNatural * frameScale * this.worldZoom) * artScale;
       const spriteY = upright ? -imageHeight + 8 : -imageHeight / 2;
+      // A shard leaves the sorceress' hands at chest height, not off the floor.
+      const spriteLift = imageHeight * (MISSILE_SPRITE_LIFT_RATIOS[missileId] ?? 0);
       const travelX = point.x - start.x;
       const travelY = point.y - start.y;
       const traveledPixels = Math.hypot(travelX, travelY);
       ctx.save();
-      ctx.translate(point.x, point.y - 8);
+      ctx.translate(point.x, point.y - 8 - spriteLift);
       ctx.rotate(direction);
       if (projectile.blessedHammer) {
         this.drawBlessedHammerGlow(ctx, imageWidth, imageHeight);
@@ -31753,6 +33011,8 @@ chooseNewCharacterClass(classId: string): void {
     this.skillLevels = {};
     delete this.characterProfiles[character.id];
     this.loadCharacterProfile(character.classId, 0);
+    // Every new hero leaves the camp with one Scroll of Town Portal in the pack.
+    this.addInventoryItem(this.createTownPortalScrollItem());
     // A new hero opens his map on nothing: the fog is the last hero's, not his.
     this.applyCarriedMinimap(character.classId);
     this.newCharacterName = "";
@@ -32055,15 +33315,13 @@ private startActiveCharacter(): void {
     this.campaignBossKills = 0;
     this.switchCampaignWorld();
     this.speakHeroVoice(AREA_VOICE_EVENTS[this.currentArea.name]);
+    // Every new hero opens the game in the Rogue Encampment, standing on the
+    // camp's own spot there: chunk 0,0 at 592,18 inside it.
     this.currentChunkCoordX = 0;
     this.currentChunkCoordY = 0;
-    this.currentChunkLocalX = this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE / 2;
-    this.currentChunkLocalY = this.chunkTileRows * CAMPAIGN_TILE_WORLD_SIZE / 2;
+    this.currentChunkLocalX = 592;
+    this.currentChunkLocalY = 18;
     this.clearClickMoveCommands();
-    if (this.currentAct === 1 && !this.currentWorldEntry()) {
-      this.currentChunkLocalX = this.act1Gate.x - 20;
-      this.currentChunkLocalY = this.act1Gate.y + 50;
-    }
     this.playerX = this.arenaW / 2;
     this.playerY = this.arenaH / 2;
     this.centerPlayerOnCampaignWorld();
@@ -32192,6 +33450,7 @@ private startActiveCharacter(): void {
     this.floatingTexts = [];
     this.activeBottleSlot = Math.min(this.activeBottleSlot, this.beltRows * 4 - 1);
     this.escapeMenuOpen = false;
+    this.closeHoradricCube();
     this.inventoryOpen = false;
     this.closeSkillTree();
     this.combatOrbsTime = 0;
@@ -32295,6 +33554,7 @@ private startActiveCharacter(): void {
     if (!Number.isFinite(this.actTime)) this.actTime = 0;
     this.actTime = Math.max(0, this.actTime + dt / 1000);
     this.tickCampaignSpawnCooldowns(dt / 1000);
+    this.updateTalRashaChamberBoss(dt / 1000);
     this.updateWaypointTravel(dt / 1000);
     this.updateCampaignArea();
     this.updateTownPortalTrip();
@@ -33680,6 +34940,13 @@ private explodeBoneFetish(enemy: Enemy): void {
       corpse.x += offsetX;
       corpse.y += offsetY;
     }
+    // A Meteor's fire burns on the floor it landed on. Left out of the shift
+    // it kept its screen pixel while the camera jumped with Teleport, so the
+    // flames looked like they were following the sorceress.
+    for (const patch of this.blazeFirePatches) {
+      patch.x += offsetX;
+      patch.y += offsetY;
+    }
     for (const projectile of this.attackProjectiles) {
       if (projectile.wakeOfFireTrap || projectile.boneWall) {
         projectile.x += offsetX;
@@ -35038,7 +36305,7 @@ private tryStartMaggotBurrow(enemy: Enemy, playerDistance: number): boolean {
       this.playerHp -= this.applyIncomingDamage(
         enemy.dmg * this.meleeCurseMultiplier(enemy) * this.chaosEnemyStrikeMultiplier(enemy), enemy);
       if (enemy.curseName === "Iron Maiden" && (enemy.curseRemaining ?? 0) > 0) {
-        this.queueEnemyDamage(enemy, enemy.dmg * IRON_MAIDEN_RETURN_BY_RANK[this.curseSteps("Iron Maiden")] / 100, "#dc8a9f", "physical");
+        this.queueEnemyDamage(enemy, enemy.dmg * this.ironMaidenReturnPercent(enemy) / 100, "#dc8a9f", "physical");
       }
       const thornsRank = this.activePaladinAuraRank(["Thorns"]);
       if (thornsRank > 0) this.queueEnemyDamage(enemy, enemy.dmg * this.thornsDamagePercent / 100, "#ffd083");
@@ -35205,9 +36472,7 @@ private monsterWakes(enemy: Enemy): boolean {
     // when the hero stands on it, never a sight across the join, so the field
     // behind him never pours over the seam he has just walked.
     if (this.garrisonElsewhere(enemy)) return false;
-    const radius = enemy.curseName === "Dim Vision" || (enemy.cloakOfShadowsRemaining ?? 0) > 0
-      ? 30
-      : this.monsterSightRadius();
+    const radius = this.enemyIsBlinded(enemy) ? 30 : this.monsterSightRadius();
     const noticed = (x: number, y: number): boolean => Math.hypot(x - enemy.x, y - enemy.y) <= radius;
     if (noticed(this.playerX, this.playerY)) return true;
     for (const summon of this.enemies) {
@@ -37180,8 +38445,7 @@ private updateBaalEffigyLinks(): void {
         enemy.cloakOfShadowsRemaining = Math.max(0, enemy.cloakOfShadowsRemaining - elapsedSeconds);
         if (enemy.cloakOfShadowsRemaining === 0) enemy.cloakOfShadowsRemaining = undefined;
       }
-      if (enemy.curseName === "Dim Vision"
-        || ((enemy.cloakOfShadowsRemaining ?? 0) > 0 && enemy.kind === "normal")) {
+      if (this.enemyIsBlinded(enemy)) {
         let blindSummon: Enemy | undefined;
         let blindDistance = Math.hypot(this.playerX - enemy.x, this.playerY - enemy.y);
         for (const summon of combatSummons) {
@@ -37221,7 +38485,7 @@ private updateBaalEffigyLinks(): void {
       this.playerHp -= this.applyIncomingDamage(
         enemy.dmg * this.meleeCurseMultiplier(enemy) * this.chaosEnemyStrikeMultiplier(enemy), enemy);
       if (enemy.curseName === "Iron Maiden" && (enemy.curseRemaining ?? 0) > 0) {
-        this.queueEnemyDamage(enemy, enemy.dmg * IRON_MAIDEN_RETURN_BY_RANK[this.curseSteps("Iron Maiden")] / 100, "#dc8a9f", "physical");
+        this.queueEnemyDamage(enemy, enemy.dmg * this.ironMaidenReturnPercent(enemy) / 100, "#dc8a9f", "physical");
       }
             const thornsRank = this.activePaladinAuraRank(["Thorns"]);
             if (thornsRank > 0) this.queueEnemyDamage(enemy, enemy.dmg * this.thornsDamagePercent / 100, "#ffd083");
@@ -37480,7 +38744,7 @@ private updateBaalEffigyLinks(): void {
       this.playerHp -= this.applyIncomingDamage(
         enemy.dmg * this.meleeCurseMultiplier(enemy) * this.chaosEnemyStrikeMultiplier(enemy), enemy);
       if (enemy.curseName === "Iron Maiden" && (enemy.curseRemaining ?? 0) > 0) {
-        this.queueEnemyDamage(enemy, enemy.dmg * IRON_MAIDEN_RETURN_BY_RANK[this.curseSteps("Iron Maiden")] / 100, "#dc8a9f", "physical");
+        this.queueEnemyDamage(enemy, enemy.dmg * this.ironMaidenReturnPercent(enemy) / 100, "#dc8a9f", "physical");
       }
             this.floatingTexts.push({
               x: this.playerX,
@@ -37665,6 +38929,13 @@ private updateBaalEffigyLinks(): void {
       if (enemy.campaignBoss) {
         defeatedCampaignBoss = true;
         this.campaignBossKills += 1;
+        // Duriel is the chamber's keeper: his fall starts the clock for his
+        // next stand, so a partner who comes in later finds the bar, not an
+        // empty room.
+        if (this.isTalRashaChamber()) {
+          this.talRashaChamberBossDown = true;
+          this.talRashaChamberRespawnRemaining = TAL_RASHA_CHAMBER_RESPAWN_SECONDS;
+        }
       }
       if (enemy.campaignBoss || enemy.species === "nihlathak") defeatedBossSpecies = enemy.species;
     }
@@ -37846,7 +39117,7 @@ private sorceressColdSynergyMultiplier(skill: string): number {
   }
   private sorceressColdSkillDamage(skill: string): number {
     return this.applyPaladinAuraDamage(
-      this.applyEnergyToSpellDamage(this.sorceressColdBaseDamage(skill) * this.sorceressColdSynergyMultiplier(skill)),
+      this.applyEnergyToSpellDamage(this.sorceressColdBaseDamage(skill) * this.sorceressColdSynergyMultiplier(skill), skill),
     );
   }
 private sorceressColdLength(skill: string): number {
@@ -37911,7 +39182,7 @@ private sorceressFireBaseDamage(skill: string): number {
   }
   private sorceressFireSkillDamage(skill: string): number {
     return this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(
-      this.sorceressFireBaseDamage(skill) * this.fireMasteryMultiplier(),
+      this.sorceressFireBaseDamage(skill) * this.fireMasteryMultiplier(), skill,
     ));
   }
 private sorceressFireDps(skill: string): number {
@@ -37919,7 +39190,7 @@ private sorceressFireDps(skill: string): number {
       const steps = this.sorceressFireSteps(skill);
       const burn = this.firePairAverage(METEOR_DPS_BY_RANK, steps)
         * (1 + 0.03 * (this.skillLevels["Inferno"] ?? 0));
-      return this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(burn * this.fireMasteryMultiplier()));
+      return this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(burn * this.fireMasteryMultiplier(), skill));
     }
     return this.sorceressFireSkillDamage(skill);
   }
@@ -37988,7 +39259,7 @@ private lightningMasteryMultiplier(): number {
   }
   private sorceressLightningSkillDamage(skill: string): number {
     return this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(
-      this.sorceressLightningBaseDamage(skill) * this.lightningMasteryMultiplier(),
+      this.sorceressLightningBaseDamage(skill) * this.lightningMasteryMultiplier(), skill,
     ));
   }
 private energyShieldManaRatio(): number {
@@ -38131,7 +39402,7 @@ private druidElementalSkillDamage(skill: string): number {
                   : skill === "Hurricane" ? pair(HURRICANE_DAMAGE_BY_RANK)
                     : skill === "Armageddon" ? pair(ARMAGEDDON_DAMAGE_BY_RANK) : 0;
     return this.applyPaladinAuraDamage(this.applyEnergyToSpellDamage(
-      base * this.druidElementalSynergy(skill),
+      base * this.druidElementalSynergy(skill), skill,
     ));
   }
   private arcticBlastRangeForRank(rank: number): number {
@@ -38192,6 +39463,26 @@ private castFissure(target: { x: number; y: number }): void {
       );
     }
   }
+  /** The school of damage a spell deals, or null when it is not an elemental one. */
+  private skillDamageElement(skill: string): "fire" | "cold" | "lightning" | "poison" | "magic" | null {
+    if (FIRE_DAMAGE_SKILLS.has(skill)) return "fire";
+    if (COLD_DAMAGE_SKILLS.has(skill)) return "cold";
+    if (LIGHTNING_DAMAGE_SKILLS.has(skill)) return "lightning";
+    if (POISON_DAMAGE_SKILLS.has(skill)) return "poison";
+    if (MAGIC_DAMAGE_SKILLS.has(skill)) return "magic";
+    return null;
+  }
+  /** The sum of the worn gear's +% to one school of spell damage. */
+  private skillDamageStatPercent(skill: string): number {
+    const element = this.skillDamageElement(skill);
+    if (!element) return 0;
+    return this.equipmentStatTotal(SKILL_DAMAGE_STAT_BY_ELEMENT[element]);
+  }
+  /**
+   * A spell's damage, with the gear's own school bonus where the spell names its
+   * school: Opalvein's "+4% to Fire Skill Damage" lifts fire spells and leaves
+   * the rest alone.
+   */
   private skillCastDamage(skill: string): number {
     const multiplier = Math.max(1, this.skillLevels[skill] ?? 1);
     if (this.selectedClass === "paladin" && skill === "Holy Bolt") {
@@ -38209,9 +39500,9 @@ private castFissure(target: { x: number; y: number }): void {
     }
     if (this.selectedClass === "warlock") {
       const chaosDamage = this.chaosSkillDamage(skill);
-      if (chaosDamage !== null) return this.applyEnergyToSpellDamage(chaosDamage);
+      if (chaosDamage !== null) return this.applyEnergyToSpellDamage(chaosDamage, skill);
       const rankDamage = this.warlockSkillRankDamage(skill);
-      if (rankDamage !== null) return this.applyEnergyToSpellDamage(rankDamage);
+      if (rankDamage !== null) return this.applyEnergyToSpellDamage(rankDamage, skill);
     }
     if (this.selectedClass === "sorceress" && SORCERESS_COLD_DAMAGE_TABLES.has(skill)) {
       return this.sorceressColdSkillDamage(skill);
@@ -38223,8 +39514,13 @@ private castFissure(target: { x: number; y: number }): void {
     const masteryPercent = this.selectedClass === "barbarian" && BARBARIAN_WEAPON_SKILLS.has(skill)
       ? this.weaponMasteryDamagePercent
       : 0;
+    // A melee skill swings the weapon the hero holds, the way the plain Attack
+    // does: its own damage is part of the blow, before Strength and the skill's
+    // multiplier lift it. Spell and missile skills leave the weapon alone.
+    const meleeWeaponDamage = this.isMeleeDamageSkill(skill) ? this.equippedWeaponDamage : 0;
     const baseDamage = (this.basicAttackDamage * (skill === this.basicAttackName || weaponShareSkill ? 1 : 1.5)
-      + (multiplier - 1) * 3 + this.barbarianCombatFlatDamage(skill, multiplier)) * (1 + masteryPercent / 100);
+      + (multiplier - 1) * 3 + this.barbarianCombatFlatDamage(skill, multiplier)
+      + meleeWeaponDamage) * (1 + masteryPercent / 100);
     const synergisedDamage = baseDamage * (1 + this.druidFireSynergy(skill));
     const combatMultiplier = this.selectedClass === "barbarian"
       ? this.barbarianCombatDamageMultiplier(skill, multiplier)
@@ -38243,7 +39539,7 @@ private castFissure(target: { x: number; y: number }): void {
           : 0;
     const adjustedBaseDamage = (this.isMeleeDamageSkill(skill)
       ? this.applyStrengthToMeleeDamage(synergisedDamage)
-      : this.isSpellDamageSkill(skill) ? this.applyEnergyToSpellDamage(synergisedDamage) : synergisedDamage)
+      : this.isSpellDamageSkill(skill) ? this.applyEnergyToSpellDamage(synergisedDamage, skill) : synergisedDamage)
       * combatMultiplier + bowDamage + psychicDamage;
     const weaponDamage = this.applyPaladinAuraDamage(adjustedBaseDamage, this.isMeleeDamageSkill(skill))
       * (this.isSpellDamageSkill(skill) ? 1 : this.curseDamageDealtMultiplier);
@@ -39710,6 +41006,71 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
       );
     }
   }
+  /**
+   * A sigil's own mark, lying on the floor where it was cast: the extract's
+   * decal for that sigil, with the monsters caught in it lit where they stand.
+   */
+  private drawSigilMark(
+    ctx: CanvasRenderingContext2D,
+    field: ChaosField,
+    point: { x: number; y: number },
+    radius: number,
+    fade: number,
+  ): void {
+    const age = Math.max(0, field.maxLife - field.life);
+    const image = field.sigil ? this.sigilArtImage(field.sigil) : undefined;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    if (image) {
+      // The decal breathes a little, so a mark that stands for seconds never
+      // looks painted on.
+      const size = radius * 2 * (1 + 0.02 * Math.sin(age * 2.4));
+      ctx.globalAlpha = fade * 0.9;
+      ctx.drawImage(image, point.x - size / 2, point.y - size / 2, size, size);
+    } else {
+      // Until the art loads the mark is still the sigil's own ring.
+      ctx.globalAlpha = fade * 0.4;
+      ctx.strokeStyle = field.color;
+      ctx.lineWidth = Math.max(2, 3 * this.projectionDpr);
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // Every monster held in the sigil glows at its feet, so the mark reads on
+    // the enemies it has caught and not only on the floor.
+    for (const enemy of this.inChaosField(field)) {
+      const at = this.projectArenaPoint(enemy.x, enemy.y);
+      const glow = Math.max(12, enemy.r * this.worldZoom * this.projectionDpr * 2.4);
+      const gradient = ctx.createRadialGradient(at.x, at.y, 1, at.x, at.y, glow);
+      gradient.addColorStop(0, `${field.color}b0`);
+      gradient.addColorStop(1, `${field.color}00`);
+      ctx.globalAlpha = fade * 0.9;
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.ellipse(at.x, at.y, glow, glow * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  private sigilArtImage(name: string): HTMLImageElement | undefined {
+    const path = D2_SIGIL_ART[name];
+    if (!path) return undefined;
+    let image = this.sigilArtImages.get(name);
+    if (!image) {
+      image = new Image();
+      image.decoding = "async";
+      image.onload = () => {
+        if (this.activeTab === "run") {
+          this.draw();
+          this.drawSkillVisualEffects();
+        }
+      };
+      image.onerror = () => console.warn(`Could not load the ${name} sigil art.`);
+      image.src = path;
+      this.sigilArtImages.set(name, image);
+    }
+    return image.complete && image.naturalWidth > 0 ? image : undefined;
+  }
   private drawChaosFields(ctx: CanvasRenderingContext2D): void {
     if (!this.chaosFields.length) return;
     for (const field of this.chaosFields) {
@@ -39736,6 +41097,10 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
       }
       if (field.kind === "abyss") {
         this.drawAbyssTear(ctx, field, point, radius, fade);
+        continue;
+      }
+      if (field.kind === "sigil") {
+        this.drawSigilMark(ctx, field, point, radius, fade);
         continue;
       }
       ctx.save();
@@ -39990,6 +41355,11 @@ private damagePlayerInfernoCone(effect: SkillVisualEffect): void {
   private curseSteps(skill: string): number {
     return Math.min(19, Math.max(0, (this.skillLevels[skill] ?? 1) - 1));
   }
+  /** Iron Maiden's return, read at the level the curse was cast at. */
+  private ironMaidenReturnPercent(enemy: Enemy): number {
+    const rank = enemy.curseLevel ?? this.skillLevels["Iron Maiden"] ?? 1;
+    return IRON_MAIDEN_RETURN_BY_RANK[Math.min(19, Math.max(0, Math.floor(rank) - 1))];
+  }
   private curseRadiusForSkill(skill: string): number {
     const fixed = CURSE_FIXED_RADIUS_YARDS[skill];
     if (fixed !== undefined) return fixed * 20;
@@ -40016,6 +41386,10 @@ private damagePlayerInfernoCone(effect: SkillVisualEffect): void {
       if (skill === "Attract" && enemy.curseName === "Confuse") continue;
       enemy.curseName = skill as NecromancerCurseName;
       enemy.curseRemaining = duration;
+      // A later curse takes the slot back from Cloak of Shadows, which ends its
+      // blinding on that monster.
+      enemy.cloakOfShadowsRemaining = undefined;
+      enemy.curseLevel = Math.max(1, Math.floor(this.skillLevels[skill] ?? 1));
       if (skill === "Terror") enemy.fearRemaining = duration;
     }
     this.skillVisualEffects.push({
@@ -40274,7 +41648,7 @@ private castBlessedHammer(): void {
     const rank = Math.max(1, this.skillLevels["Blessed Hammer"] ?? 1);
     const synergy = 1 + ((this.skillLevels["Blessed Aim"] ?? 0) + (this.skillLevels["Vigor"] ?? 0)) * BLESSED_HAMMER_SYNERGY;
     const damage = this.applyPaladinAuraDamage(
-      this.applyEnergyToSpellDamage(BLESSED_HAMMER_DAMAGE_BY_RANK[Math.min(19, rank - 1)] * synergy),
+      this.applyEnergyToSpellDamage(BLESSED_HAMMER_DAMAGE_BY_RANK[Math.min(19, rank - 1)] * synergy, "Blessed Hammer"),
       false,
     );
     const angle = Math.atan2(this.playerFacingY, this.playerFacingX) - Math.PI / 2;
@@ -41280,10 +42654,10 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
     ctx.restore();
   }
 private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
-    const art = ASSASSIN_AURA_ART["Blade Sentinel"];
-    const row = art.frontRow;
-    if (row === null) return;
-    const image = this.bladeSentinelAuraImage;
+    // Blade Sentinel is the blade creeper (monster b8): crossed blades spinning
+    // around a hub, not the blade shield ring the old code borrowed.
+    const art = D2_BLADE_SENTINEL_ART;
+    const image = this.bladeSentinelSpinImage;
     if (!image.complete || image.naturalWidth === 0) return;
     const ground = this.projectArenaPoint(effect.x, effect.y);
     const scale = art.scale * this.worldZoom;
@@ -41292,16 +42666,17 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
       ? Math.max(0, (effect.duration - effect.time) / 0.7)
       : 1;
     ctx.save();
-    ctx.globalCompositeOperation = "lighter";
     ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = 0.95 * fade;
+    ctx.shadowColor = "#f0c674";
+    ctx.shadowBlur = 4;
     ctx.drawImage(
       image,
-      frame * art.cell, row * art.cell, art.cell, art.cell,
+      frame * art.cellWidth, 0, art.cellWidth, art.cellHeight,
       ground.x - art.originX * scale,
       ground.y - art.originY * scale,
-      art.cell * scale,
-      art.cell * scale,
+      art.cellWidth * scale,
+      art.cellHeight * scale,
     );
     ctx.restore();
   }
@@ -41513,8 +42888,9 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
     this.drawDiabloEffects(ctx);
     this.drawBaalEffects(ctx);
     this.drawMephistoEffects(ctx);
-    this.drawPlayerBlizzards(ctx);
-  }
+          this.drawPlayerBlizzards(ctx);
+      this.drawMartialChargeBursts(ctx);
+    }
   private drawPlayerBlizzards(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive || !this.playerBlizzards.length) return;
     const scale = this.projectionDpr || 1;
@@ -42306,6 +43682,9 @@ private showNotEnoughMana(): void {
     this.speakHeroVoice("notenoughmana", false);
   }
 private skillCastIsNoOp(skill: string): boolean {
+    // Cloak of Shadows holds its shroud to the last second: it cannot be cast
+    // again while it runs, and never in town.
+    if (skill === "Cloak of Shadows") return this.cloakOfShadowsRemaining > 0 || !!this.currentArea?.safe;
     if (skill === "Holy Shield") return this.holyShieldRemaining > 0 || this.skillCastCooldowns[skill] === Number.POSITIVE_INFINITY;
     // One mental shield holds at a time; its absorption is spent, not renewed.
     if (skill === "Psychic Ward") return this.psychicWardAbsorption > 0;
@@ -43327,6 +44706,10 @@ private castShadowDiscipline(skill: string): void {
       for (const enemy of this.collectEnemiesNear(this.playerX, this.playerY, CLOAK_OF_SHADOWS_RADIUS + 96)) {
         if (enemy.hp <= 0 || enemy.summonType) continue;
         if (Math.hypot(enemy.x - this.playerX, enemy.y - this.playerY) > CLOAK_OF_SHADOWS_RADIUS + enemy.r) continue;
+        // The shroud is a curse: it takes the curse slot from whatever curse
+        // already held the monster, the way any curse overwrites another.
+        enemy.curseName = undefined;
+        enemy.curseRemaining = 0;
         enemy.cloakOfShadowsRemaining = Math.max(enemy.cloakOfShadowsRemaining ?? 0, seconds);
       }
     }
@@ -43348,6 +44731,32 @@ private castShadowDiscipline(skill: string): void {
   }
   private get fadePhysicalPercent(): number {
     return this.fadeRemaining > 0 ? FADE_PHYSICAL_BY_RANK[this.shadowDisciplineSteps("Fade")] : 0;
+  }
+  /** Whether the shroud's blindness holds on a monster: not on champions,
+   * super uniques or bosses, which shrug the dark off. */
+  private cloakBlindHolds(enemy: Enemy): boolean {
+    return enemy.kind === "normal" && !enemy.miniBoss && !enemy.campaignBoss
+      && enemy.championLevel === undefined;
+  }
+  /** Whether a blind holds a monster: the Dim Vision curse, or a shroud that
+   * can blind it. This is the state the blind icon hangs over. */
+  private enemyIsBlinded(enemy: Enemy): boolean {
+    // Dim Vision blinds champions too, but never a unique, super unique or boss.
+    if (enemy.curseName === "Dim Vision") {
+      return enemy.kind !== "boss" && !enemy.miniBoss && !enemy.campaignBoss;
+    }
+    return (enemy.cloakOfShadowsRemaining ?? 0) > 0 && this.cloakBlindHolds(enemy);
+  }
+  /** Venom's poison on a claw strike: its rank's damage over 0.4 seconds. */
+  private get venomClawPoison(): number {
+    if (this.selectedClass !== "assassin" || this.venomRemaining <= 0) return 0;
+    if (!this.isClawWeapon(this.equipment.weapon)) return 0;
+    return VENOM_DAMAGE_BY_RANK[this.shadowDisciplineSteps("Venom")];
+  }
+  private applyVenomOnClawStrike(target: Enemy): void {
+    const poison = this.venomClawPoison;
+    if (poison <= 0) return;
+    this.applyEnemyPoison(target, poison, 0.4);
   }
   private get cloakOfShadowsDefensePercent(): number {
     if (this.cloakOfShadowsRemaining <= 0) return 0;
@@ -43685,6 +45094,9 @@ private releaseMartialCharges(target: Enemy, baseDamage: number): void {
           this.addGroundFirePatch(target.x, target.y, 3, 56, PHOENIX_FIRE_PER_SECOND_BY_RANK[steps], 0.5);
         }
       }
+    }
+    for (const [skill, count] of counts) {
+      this.spawnMartialChargeBurst(skill, count, target.x, target.y, true);
     }
     this.floatingTexts.push({ x: target.x, y: target.y - target.r - 18, text: "RELEASE", color: "#ffe9a8", life: 0.9 });
   }
@@ -44499,7 +45911,7 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
   private strikeThunderStorm(target: Enemy): void {
     // Base damage is the cast level's; mastery and +% lightning land with the bolt.
     const damage = this.applyPaladinAuraDamage(
-      this.applyEnergyToSpellDamage(this.thunderStormBaseDamage * this.lightningMasteryMultiplier()),
+      this.applyEnergyToSpellDamage(this.thunderStormBaseDamage * this.lightningMasteryMultiplier(), "Thunder Storm"),
     );
     this.thunderStormStrikes.push({ x: target.x, y: target.y, age: 0 });
     this.queueEnemyDamage(target, damage, "#a9dcff", "lightning");
@@ -44537,8 +45949,9 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
    * Blade Shield in D2 wears the "bladeshield" overlay for its whole duration:
    * a ring of blades circling the assassin with the body's own shadow showing
    * through the gaps. The imported sheet is overlay.txt id 218
-   * (Expansionlade_shield.dcc), the same strip Blade Sentinel throws, drawn
-   * over the hero's feet for as long as the skill has left.
+   * (Expansionlade_shield.dcc), drawn
+   * over the hero's feet for as long as the skill has left. Blade Sentinel has its
+   * own spin loop and does not use this sheet.
    */
   private drawBladeShieldAura(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive || this.bladeShieldRemaining <= 0) return;
@@ -44598,6 +46011,7 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     // Let the ring fade out over the last half second instead of snapping away.
     const fade = Math.min(1, remaining * 2);
     ctx.save();
+    if (ADDITIVE_SHADOW_AURAS.has(skill)) ctx.globalCompositeOperation = "lighter";
     ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = alpha * fade;
     ctx.drawImage(
@@ -44643,41 +46057,10 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
   private syncVenomClaws(): void {
     const coated = this.runActive && this.venomRemaining > 0 && this.selectedClass === "assassin";
     const isClaw = (item: D2InventoryItem | null): boolean => !!item && getEquipmentType(item) === "claw";
-    this.tintVenomClaw(this.equippedWeaponVisual, coated && isClaw(this.equipment.weapon));
-    this.tintVenomClaw(this.equippedOffhandWeaponVisual, coated && isClaw(this.equipment.shield));
-    this.tintVenomClaw(this.equippedShieldVisual, coated && isClaw(this.equipment.shield));
-  }
-  private tintVenomClaw(visual: THREE.Group | undefined, coated: boolean): void {
-    if (!visual) return;
-    visual.traverse((object) => {
-      const mesh = object as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      const swapped = mesh.userData["d2sVenomClaw"] as
-        { originals: THREE.Material[]; copies: THREE.Material[] } | undefined;
-      if (!coated) {
-        if (!swapped) return;
-        mesh.material = Array.isArray(mesh.material) ? swapped.originals : swapped.originals[0];
-        mesh.userData["d2sVenomClaw"] = undefined;
-        for (const copy of swapped.copies) copy.dispose();
-        return;
-      }
-      if (swapped) return;
-      const many = Array.isArray(mesh.material);
-      const originals = many ? (mesh.material as THREE.Material[]) : [mesh.material as THREE.Material];
-      const copies = originals.map((material) => {
-        const copy = material.clone();
-        if (copy instanceof THREE.MeshStandardMaterial || copy instanceof THREE.MeshPhongMaterial
-          || copy instanceof THREE.MeshBasicMaterial) {
-          copy.color.set(VENOM_CLAW_TINT);
-        }
-        if (copy instanceof THREE.MeshStandardMaterial || copy instanceof THREE.MeshPhongMaterial) {
-          copy.emissive.set(VENOM_CLAW_GLOW);
-        }
-        return copy;
-      });
-      mesh.material = many ? copies : copies[0];
-      mesh.userData["d2sVenomClaw"] = { originals, copies };
-    });
+    const green = coated ? { tint: VENOM_CLAW_TINT, glow: VENOM_CLAW_GLOW } : null;
+    this.applyWeaponDye(this.equippedWeaponVisual, "d2sVenomClaw", green && isClaw(this.equipment.weapon) ? green : null);
+    this.applyWeaponDye(this.equippedOffhandWeaponVisual, "d2sVenomClaw", green && isClaw(this.equipment.shield) ? green : null);
+    this.applyWeaponDye(this.equippedShieldVisual, "d2sVenomClaw", green && isClaw(this.equipment.shield) ? green : null);
   }
   /**
    * Hex Bane finishes the job the cast starts: for as long as the page's hex
@@ -44687,47 +46070,76 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
    */
   private syncHexBaneWeapon(): void {
     const hex = this.eldritchWeaponHex;
-    const hexed = this.runActive && !!hex && hex.name === "bane" && hex.remaining > 0;
-    this.tintHexBaneWeapon(this.equippedWeaponVisual, hexed);
-    this.tintHexBaneWeapon(this.equippedOffhandWeaponVisual, hexed);
+    const name = this.runActive && hex && hex.remaining > 0 ? hex.name : null;
+    const tint = name === "bane" ? HEX_BANE_WEAPON_TINT
+      : name === "siphon" ? HEX_SIPHON_WEAPON_TINT : null;
+    const glow = name === "bane" ? HEX_BANE_WEAPON_GLOW
+      : name === "siphon" ? HEX_SIPHON_WEAPON_GLOW : null;
+    const dye = tint === null ? null
+      : { tint, glow: glow ?? undefined, intensity: HEX_BANE_WEAPON_GLOW_INTENSITY };
+    this.applyWeaponDye(this.equippedWeaponVisual, "d2sHexBaneWeapon", dye);
+    this.applyWeaponDye(this.equippedOffhandWeaponVisual, "d2sHexBaneWeapon", dye);
     // A hero who owns no weapon shows the model's own staff in his hand.
-    for (const mesh of this.playerWeaponMeshes) this.tintHexBaneWeapon(mesh, hexed);
+    for (const mesh of this.playerWeaponMeshes) this.applyWeaponDye(mesh, "d2sHexBaneWeapon", dye);
   }
-  private tintHexBaneWeapon(visual: THREE.Object3D | undefined, hexed: boolean): void {
+  /**
+   * One dye for every weapon buff: swap in materials of the dye's own, hand the
+   * originals back when it ends, and repaint the live copies when a hex replaces
+   * another. The meshes are shared with the armoury and other heroes, so the
+   * original materials are never changed.
+   */
+  private applyWeaponDye(
+    visual: THREE.Object3D | undefined,
+    key: string,
+    dye: { tint: number; glow?: number; intensity?: number } | null,
+  ): void {
     if (!visual) return;
     visual.traverse((object) => {
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh) return;
-      const swapped = mesh.userData["d2sHexBaneWeapon"] as
-        { originals: THREE.Material[]; copies: THREE.Material[] } | undefined;
-      if (!hexed) {
+      const swapped = mesh.userData[key] as
+        { originals: THREE.Material[]; copies: THREE.Material[]; tint: number; glow?: number; intensity?: number } | undefined;
+      if (!dye) {
         if (!swapped) return;
         mesh.material = Array.isArray(mesh.material) ? swapped.originals : swapped.originals[0];
-        mesh.userData["d2sHexBaneWeapon"] = undefined;
+        mesh.userData[key] = undefined;
         for (const copy of swapped.copies) copy.dispose();
         return;
       }
-      if (swapped) return;
+      if (swapped) {
+        if (swapped.tint === dye.tint && swapped.glow === dye.glow && swapped.intensity === dye.intensity) return;
+        swapped.tint = dye.tint;
+        swapped.glow = dye.glow;
+        swapped.intensity = dye.intensity;
+        for (const copy of swapped.copies) this.paintWeaponDye(copy, dye);
+        return;
+      }
       const many = Array.isArray(mesh.material);
       const originals = many ? (mesh.material as THREE.Material[]) : [mesh.material as THREE.Material];
       const copies = originals.map((material) => {
         const copy = material.clone();
-        if (copy instanceof THREE.MeshStandardMaterial || copy instanceof THREE.MeshPhongMaterial
-          || copy instanceof THREE.MeshBasicMaterial) {
-          copy.color.set(HEX_BANE_WEAPON_TINT);
-        }
-        if (copy instanceof THREE.MeshStandardMaterial || copy instanceof THREE.MeshPhongMaterial) {
-          copy.emissive.set(HEX_BANE_WEAPON_GLOW);
-        }
-        if (copy instanceof THREE.MeshStandardMaterial) {
-          // The light is the point of the dye: it has to read across the floor.
-          copy.emissiveIntensity = HEX_BANE_WEAPON_GLOW_INTENSITY;
-        }
+        this.paintWeaponDye(copy, dye);
         return copy;
       });
       mesh.material = many ? copies : copies[0];
-      mesh.userData["d2sHexBaneWeapon"] = { originals, copies };
+      mesh.userData[key] = { originals, copies, ...dye };
     });
+  }
+  private paintWeaponDye(
+    material: THREE.Material,
+    dye: { tint: number; glow?: number; intensity?: number },
+  ): void {
+    if (material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshPhongMaterial
+      || material instanceof THREE.MeshBasicMaterial) {
+      material.color.set(dye.tint);
+    }
+    if (material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshPhongMaterial) {
+      if (dye.glow !== undefined) material.emissive.set(dye.glow);
+    }
+    if (material instanceof THREE.MeshStandardMaterial && dye.intensity !== undefined) {
+      // The light is the point of the dye: it has to read across the floor.
+      material.emissiveIntensity = dye.intensity;
+    }
   }
   /**
    * Enchant's other half: for as long as the buff burns, the weapon in the hand
@@ -44738,42 +46150,11 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
   private syncEnchantedWeapon(): void {
     // Enchant is the sorceress' alone, so this dye never meets Venom's on a mesh.
     const enchanted = this.runActive && this.enchantRemaining > 0;
-    this.tintEnchantedWeapon(this.equippedWeaponVisual, enchanted);
-    this.tintEnchantedWeapon(this.equippedOffhandWeaponVisual, enchanted);
+    const dye = enchanted ? { tint: ENCHANT_WEAPON_TINT, glow: ENCHANT_WEAPON_GLOW } : null;
+    this.applyWeaponDye(this.equippedWeaponVisual, "d2sEnchantedWeapon", dye);
+    this.applyWeaponDye(this.equippedOffhandWeaponVisual, "d2sEnchantedWeapon", dye);
     // A hero who owns no weapon shows the model's own staff in her hand.
-    for (const mesh of this.playerWeaponMeshes) this.tintEnchantedWeapon(mesh, enchanted);
-  }
-  private tintEnchantedWeapon(visual: THREE.Object3D | undefined, enchanted: boolean): void {
-    if (!visual) return;
-    visual.traverse((object) => {
-      const mesh = object as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      const swapped = mesh.userData["d2sEnchantedWeapon"] as
-        { originals: THREE.Material[]; copies: THREE.Material[] } | undefined;
-      if (!enchanted) {
-        if (!swapped) return;
-        mesh.material = Array.isArray(mesh.material) ? swapped.originals : swapped.originals[0];
-        mesh.userData["d2sEnchantedWeapon"] = undefined;
-        for (const copy of swapped.copies) copy.dispose();
-        return;
-      }
-      if (swapped) return;
-      const many = Array.isArray(mesh.material);
-      const originals = many ? (mesh.material as THREE.Material[]) : [mesh.material as THREE.Material];
-      const copies = originals.map((material) => {
-        const copy = material.clone();
-        if (copy instanceof THREE.MeshStandardMaterial || copy instanceof THREE.MeshPhongMaterial
-          || copy instanceof THREE.MeshBasicMaterial) {
-          copy.color.set(ENCHANT_WEAPON_TINT);
-        }
-        if (copy instanceof THREE.MeshStandardMaterial || copy instanceof THREE.MeshPhongMaterial) {
-          copy.emissive.set(ENCHANT_WEAPON_GLOW);
-        }
-        return copy;
-      });
-      mesh.material = many ? copies : copies[0];
-      mesh.userData["d2sEnchantedWeapon"] = { originals, copies };
-    });
+    for (const mesh of this.playerWeaponMeshes) this.applyWeaponDye(mesh, "d2sEnchantedWeapon", dye);
   }
   /**
    * Each charge-up hit banks one charge, and Diablo II shows it as a small globe
@@ -44808,6 +46189,122 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
         x - size / 2, y - size / 2, size, size,
       );
       ctx.restore();
+    }
+  }
+  private loadMartialChargeImages(): void {
+    for (const sheets of Object.values(MARTIAL_CHARGE_ART)) {
+      for (const art of sheets) {
+        if (this.martialChargeImages.has(art.path)) continue;
+        const image = new Image();
+        image.decoding = "async";
+        image.onload = () => {
+          if (this.activeTab === "run") this.drawSkillVisualEffects();
+        };
+        image.src = art.path;
+        this.martialChargeImages.set(art.path, image);
+      }
+    }
+  }
+  /** One charge-up hit's own effect from the extract, at the charge just banked. */
+  private spawnMartialChargeBurst(
+    skill: string,
+    count: number,
+    x: number,
+    y: number,
+    release = false,
+  ): void {
+    this.martialChargeBursts.push({
+      skill,
+      count: Math.max(1, Math.min(3, count)),
+      x,
+      y,
+      startedAt: this.runTime,
+      duration: release ? 0.8 : 0.55,
+      release,
+    });
+    if (this.martialChargeBursts.length > 24) {
+      this.martialChargeBursts.splice(0, this.martialChargeBursts.length - 24);
+    }
+  }
+  /**
+   * Draws the imported charge-up art. Tiger Strike and Cobra Strike have no
+   * missile: their charge is the claw burst the game paints on the Assassin,
+   * one overlay per banked charge. The other four play the missiles their rows
+   * in missiles.txt name, from the claw spark to the third charge's nova.
+   */
+  private drawMartialChargeBursts(ctx: CanvasRenderingContext2D): void {
+    if (!this.runActive || !this.martialChargeBursts.length) return;
+    this.martialChargeBursts = this.martialChargeBursts.filter(
+      (burst) => this.runTime - burst.startedAt < burst.duration,
+    );
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    for (const burst of this.martialChargeBursts) {
+      const age = Math.max(0, this.runTime - burst.startedAt);
+      const fade = Math.max(0, Math.min(1, age * 12, (burst.duration - age) * 6));
+      if (fade <= 0.01) continue;
+      const sheet = MARTIAL_CHARGE_ART[burst.skill]?.[burst.count - 1];
+      if (sheet) {
+        const image = this.martialChargeImages.get(sheet.path);
+        if (!image?.complete || !image.naturalWidth) continue;
+        const point = this.projectArenaPoint(this.playerX, this.playerY);
+        const frame = Math.min(sheet.columns - 1, Math.floor(age * sheet.frameRate));
+        const drawnScale = scale * 1.4;
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = fade;
+        ctx.drawImage(
+          image,
+          frame * sheet.cell, 0, sheet.cell, sheet.cell,
+          point.x - sheet.originX * drawnScale,
+          point.y - sheet.originY * drawnScale,
+          sheet.cell * drawnScale,
+          sheet.cell * drawnScale,
+        );
+        ctx.restore();
+        continue;
+      }
+      const point = this.projectArenaPoint(burst.x, burst.y);
+      const boost = burst.release ? 1.25 : 1;
+      const draw = (id: string, size: number, dx = 0, dy = 0, rotation = 0, localAge = age): void => {
+        this.drawImportedMissileFrame(
+          ctx, id, localAge, point.x + dx * scale, point.y + dy * scale,
+          size * scale * boost, rotation, fade,
+        );
+      };
+      switch (burst.skill) {
+        case "Fists of Fire":
+          draw("d2-exparrowexplode", 62);
+          if (burst.count >= 3) draw("d2-groundfiresmall", 74, 0, 4, 0, age + 0.06);
+          break;
+        case "Claws of Thunder":
+          if (burst.count >= 2) draw("d2-electricnova", 96);
+          else draw("d2-chargedbolt", 44);
+          if (burst.count >= 3) {
+            for (let bolt = 0; bolt < 3; bolt += 1) {
+              const angle = bolt * (Math.PI * 2 / 3) + 0.4;
+              draw("d2-chargedbolt", 40, Math.cos(angle) * 30, Math.sin(angle) * 18, 0, age + bolt * 0.03);
+            }
+          }
+          break;
+        case "Blades of Ice":
+          draw("d2-icearrowexplode", 66);
+          if (burst.count >= 3) draw("d2-icebreaksmall", 58, 0, -4);
+          break;
+        case "Phoenix Strike":
+          if (burst.count === 1) {
+            draw("d2-meteortail", 86, 0, -70 * (1 - Math.min(1, age / 0.35)), -Math.PI / 2);
+            draw("d2-exparrowexplode", 70, 0, 0, 0, Math.max(0, age - 0.18));
+          } else if (burst.count === 2) {
+            draw("d2-lightningstrike", 90);
+          } else {
+            draw("d2-icebolt", 46);
+            draw("d2-icebreaksmall", 58, 0, -4, 0, age + 0.05);
+          }
+          break;
+        default:
+          break;
+      }
     }
   }
   /**
@@ -45132,6 +46629,32 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
       "lighter",
     );
   }
+/**
+   * The Warlock's Death Mark: its own skull hangs over the marked monster's
+   * head, turning with the extract's frames, until the mark runs out.
+   */
+  private drawEnemyDeathMarkOverlay(
+    ctx: CanvasRenderingContext2D,
+    enemy: Enemy,
+    ground: { x: number; y: number },
+    size: number,
+  ): void {
+    const remaining = enemy.deathMarkRemaining ?? 0;
+    if (remaining <= 0) return;
+    const alpha = Math.min(1, remaining / 0.8) * 0.95;
+    this.drawImportedMissileFrame(
+      ctx,
+      DEATH_MARK_OVERLAY_ART,
+      this.runTime + enemy.x * 0.011 + enemy.y * 0.019,
+      ground.x,
+      ground.y - size * 0.92,
+      Math.max(30, size * 0.9),
+      0,
+      alpha,
+      "center",
+      "lighter",
+    );
+  }
 private drawBoneFetishDeath(
     ctx: CanvasRenderingContext2D,
     origin: { x: number; y: number },
@@ -45206,9 +46729,72 @@ private drawFistOfTheHeavensArt(
       ctx, "d2-teethexplode", effect.time, point.x, point.y + 5 * scale, 46 * scale, fade, 1.5,
     );
   }
+  /** Cleave's look: the weapon carves a glowing arc through the air in front. */
+  private drawCleaveArc(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
+    const progress = Math.max(0, Math.min(1, effect.time / effect.duration));
+    const fade = Math.sin(Math.PI * progress);
+    if (fade <= 0.01) return;
+    const dpr = this.projectionDpr || 1;
+    const half = (effect.arcDegrees ?? 132) * Math.PI / 360;
+    const reach = Math.max(CLEAVE_REACH, this.meleeReachAgainst()) * 0.92;
+    const center = this.projectArenaPoint(this.playerX, this.playerY);
+    const ahead = this.projectArenaPoint(this.playerX + effect.facingX, this.playerY + effect.facingY);
+    const heading = Math.atan2(ahead.y - center.y, ahead.x - center.x);
+    // The Warlock's own swing burns violet, the way his blade does.
+    const warlock = this.selectedClass === "warlock";
+    const glow = warlock ? "#a06bff" : effect.color;
+    const core = warlock ? "#e6d6ff" : "#fff4d2";
+    // The blade leads the ribbon: it has crossed most of the arc at the half way.
+    const sweep = -half + 2 * half * Math.min(1, progress * 1.3);
+    const ribbon = 2 * half * 0.55;
+    const step = Math.max(0.035, (2 * half) / 26);
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.globalCompositeOperation = "lighter";
+    for (let pass = 0; pass < 2; pass += 1) {
+      ctx.beginPath();
+      let started = false;
+      for (let angle = Math.max(-half, sweep - ribbon); angle <= sweep + 0.0001; angle += step) {
+        const point = this.projectArenaPoint(
+          this.playerX + Math.cos(heading + angle) * reach,
+          this.playerY + Math.sin(heading + angle) * reach,
+        );
+        if (started) ctx.lineTo(point.x, point.y);
+        else {
+          ctx.moveTo(point.x, point.y);
+          started = true;
+        }
+      }
+      if (!started) break;
+      ctx.strokeStyle = pass === 0 ? glow : core;
+      ctx.lineWidth = (pass === 0 ? 20 : 4.5) * dpr * (0.6 + fade * 0.6);
+      ctx.globalAlpha = (pass === 0 ? 0.32 : 0.8) * fade;
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = pass === 0 ? 16 * dpr : 0;
+      ctx.stroke();
+    }
+    // Sparks peel off the edge the weapon just left.
+    ctx.fillStyle = core;
+    for (let index = 0; index < 5; index += 1) {
+      const angle = Math.max(-half, sweep - ribbon * (index / 5) - 0.05);
+      const point = this.projectArenaPoint(
+        this.playerX + Math.cos(heading + angle) * reach * (0.86 + index * 0.03),
+        this.playerY + Math.sin(heading + angle) * reach * (0.86 + index * 0.03),
+      );
+      ctx.globalAlpha = (0.85 - index * 0.15) * fade;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, (2.6 - index * 0.3) * dpr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   private drawSkillVisualEffect(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
     const canvas = this.skillEffectsCanvasRef?.nativeElement;
     if (!canvas) return;
+    if (effect.cleaveArc) {
+      this.drawCleaveArc(ctx, effect);
+      return;
+    }
     if (effect.fistOfTheHeavensStrike) {
       this.drawFistOfTheHeavensStrike(ctx, effect);
       return;
@@ -45412,14 +46998,14 @@ private itemPreviewDismissed = false;
   }
   dragState: DragState | null = null;
   dragGhostSlotIndex: number | null = null;
-mobileInventoryDrag: {
+  mobileInventoryDrag: {
     pointerId: number;
-    source: "inventory" | "stash";
+    source: "inventory" | "stash" | "cube";
     sourceIndex: number;
     item: D2InventoryItem;
   } | null = null;
   mobilePressSlotIndex: number | null = null;
-  mobilePressSource: "inventory" | "stash" | null = null;
+  mobilePressSource: "inventory" | "stash" | "cube" | null = null;
   private dragGhostStashSlotIndex: number | null = null;
   private mobileInventoryPress?: MobileInventoryPress;
   private lastInventoryTouchAt = Number.NEGATIVE_INFINITY;
@@ -45438,7 +47024,9 @@ mobileInventoryDrag: {
       height: Math.max(1, Math.min(height, this.inventoryRows - row)),
       allowed: this.dragState.source === "stash"
         ? this.canPlaceItemAt(this.dragState.item, this.dragGhostSlotIndex)
-        : this.canDropOnSlot(this.dragState.slotIndex, this.dragGhostSlotIndex, this.dragState.item),
+        : this.dragState.source === "cube"
+          ? this.canDropCubeItemInInventory(this.dragState.slotIndex, this.dragGhostSlotIndex)
+          : this.canDropOnSlot(this.dragState.slotIndex, this.dragGhostSlotIndex, this.dragState.item),
     };
   }
   /** The same landing ghost over the chest, so a stash drop shows its footprint too. */
@@ -45511,7 +47099,11 @@ shopOfferStatText(item: D2InventoryItem): string {
       lines.push(`Keys: ${this.keyStackSize(item)} / ${KEY_STACK_CAP}`);
     }
     if (item.affixes?.length) {
-      lines.push(...item.affixes);
+      // A charged line prints the charges left over the charges it came with.
+      for (const affixLine of item.affixes) {
+        const charge = itemChargeLine(affixLine);
+        lines.push(charge ? itemChargeText(item, charge) : affixLine);
+      }
     }
     if (item.socketed?.length) {
       if (item.runeword) {
@@ -45676,6 +47268,32 @@ onInventoryPointerDown(slotIndex: number, event: PointerEvent): void {
     this.mobilePressSlotIndex = anchor;
     this.mobilePressSource = "stash";
   }
+  /** The cube's cells take the pack's long press, so a touch drags items out too. */
+  onCubePointerDown(slotIndex: number, event: PointerEvent): void {
+    if (event.pointerType !== "touch" || !this.inventoryOpen) return;
+    this.lastInventoryTouchAt = performance.now();
+    if (this.mobileInventoryPress || this.mobileInventoryDrag) return;
+    const item = this.cube[slotIndex] ?? null;
+    const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    if (!item || !target) return;
+    try {
+      target.setPointerCapture(event.pointerId);
+    } catch {
+    }
+    const press: MobileInventoryPress = {
+      pointerId: event.pointerId,
+      source: "cube",
+      sourceIndex: slotIndex,
+      item,
+      startX: event.clientX,
+      startY: event.clientY,
+      timer: 0,
+    };
+    press.timer = window.setTimeout(() => this.beginMobileInventoryDrag(press), MOBILE_INVENTORY_LONG_PRESS_MS);
+    this.mobileInventoryPress = press;
+    this.mobilePressSlotIndex = slotIndex;
+    this.mobilePressSource = "cube";
+  }
   onInventoryPointerMove(event: PointerEvent): void {
     const press = this.mobileInventoryPress;
     if (event.pointerType !== "touch" && !press && !this.mobileInventoryDrag) return;
@@ -45707,6 +47325,8 @@ onInventoryPointerDown(slotIndex: number, event: PointerEvent): void {
     const element = document.elementFromPoint(event.clientX, event.clientY);
     const equipmentSlot = this.getEquipmentSlotFromElement(element);
     const stashIndex = this.getStashSlotIndexFromElement(element);
+    const cubeIndex = this.getCubeSlotIndexFromElement(element);
+    const cubeBoard = element instanceof Element && !!element.closest("[data-cube-board]");
     const target = this.getInventorySlotIndexFromElement(element);
     const targetAnchor = target >= 0 ? this.getItemAnchorAt(target) : -1;
     this.mobileInventoryDrag = null;
@@ -45721,6 +47341,31 @@ onInventoryPointerDown(slotIndex: number, event: PointerEvent): void {
     const dropEvent = { preventDefault: () => undefined } as DragEvent;
     if (target >= 0 && source === "inventory"
       && this.storeDroppedScrollInTome({ source, slotIndex: sourceIndex, item }, target)) {
+      this.clearDragState();
+      this.moveItemPreviewTo(event.clientX, event.clientY, true);
+      return;
+    }
+    if (cubeIndex >= 0 || (cubeBoard && source !== "cube")) {
+      if (source === "cube") {
+        this.moveCubeItemWithin(sourceIndex, cubeIndex);
+      } else {
+        const placement = cubeIndex >= 0 ? this.cubeDropPlacement(item, cubeIndex) : this.findCubePlacement(item);
+        if (placement < 0) {
+          this.cubeStatus = "There is no room for that in the cube.";
+        } else if (this.putItemInCube(item, placement)) {
+          if (source === "inventory") {
+            if (this.inventory[sourceIndex]?.id === item.id) this.inventory[sourceIndex] = null;
+            this.rebuildInventoryGrid();
+          } else {
+            const anchor = this.stashAnchorAt(sourceIndex);
+            if (anchor >= 0 && this.stash[anchor]?.id === item.id) this.stash[anchor] = null;
+            this.rebuildStashGrid();
+          }
+          this.selectedItem = null;
+          this.selectedSlotIndex = null;
+          this.persistRunProgress(true);
+        }
+      }
       this.clearDragState();
       this.moveItemPreviewTo(event.clientX, event.clientY, true);
       return;
@@ -45749,6 +47394,18 @@ onInventoryPointerDown(slotIndex: number, event: PointerEvent): void {
       // with whatever potion already sits there, the way Diablo II swaps them.
       this.dragState = { source, slotIndex: sourceIndex, item };
       this.moveInventoryPotionToBelt(item, beltSlot);
+      this.clearDragState();
+      this.moveItemPreviewTo(event.clientX, event.clientY, true);
+      return;
+    }
+    if (source === "cube") {
+      if (target < 0) {
+        this.clearDragState();
+        this.inventoryStatus = "Drop a cube item inside the pack.";
+        this.moveItemPreviewTo(event.clientX, event.clientY, true);
+        return;
+      }
+      this.cubeItemIntoInventory(sourceIndex, target);
       this.clearDragState();
       this.moveItemPreviewTo(event.clientX, event.clientY, true);
       return;
@@ -45819,7 +47476,9 @@ onInventoryPointerDown(slotIndex: number, event: PointerEvent): void {
   }
   private beginMobileInventoryDrag(press: MobileInventoryPress): void {
     if (this.mobileInventoryPress !== press || !this.inventoryOpen) return;
-    const item = press.source === "stash" ? this.stash[press.sourceIndex] : this.inventory[press.sourceIndex];
+    const item = press.source === "stash" ? this.stash[press.sourceIndex]
+      : press.source === "cube" ? this.cube[press.sourceIndex]
+      : this.inventory[press.sourceIndex];
     if (!item || item.id !== press.item.id) {
       this.clearMobileInventoryPress();
       return;
@@ -45863,6 +47522,12 @@ onInventoryPointerDown(slotIndex: number, event: PointerEvent): void {
   private inventorySlotAtPoint(clientX: number, clientY: number): number {
     return this.getInventorySlotIndexFromElement(document.elementFromPoint(clientX, clientY));
   }
+  private getCubeSlotIndexFromElement(target: EventTarget | null): number {
+    const element = target instanceof Element ? target.closest<HTMLElement>("[data-cube-slot]") : null;
+    if (!element) return -1;
+    const slotIndex = Number(element.dataset["cubeSlot"]);
+    return Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < this.cubeSlotCount ? slotIndex : -1;
+  }
   private getStashSlotIndexFromElement(target: EventTarget | null): number {
     const element = target instanceof Element ? target.closest<HTMLElement>("[data-stash-slot]") : null;
     if (!element) return -1;
@@ -45895,6 +47560,7 @@ onInventoryPointerDown(slotIndex: number, event: PointerEvent): void {
   private mobileDropAllowedOnInventory(targetIndex: number): boolean {
     const drag = this.dragState;
     if (!drag) return false;
+    if (drag.source === "cube") return this.canDropCubeItemInInventory(drag.slotIndex, targetIndex);
     return drag.source === "stash"
       ? this.canPlaceItemAt(drag.item, targetIndex)
       : this.canDropOnSlot(drag.slotIndex, targetIndex, drag.item);
@@ -46573,6 +48239,21 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
       D2_SELL_PRICE_TABLES,
     );
   }
+  /**
+   * What a merchant pays for the item the inventory window shows. An
+   * unidentified find is bought as the bare base it sits on, so its line says
+   * so: the price only reaches the find's rarity and affixes once a scroll has
+   * read it. Key items are never sold, so they carry no price.
+   */
+  get itemPreviewSellPriceLabel(): string {
+    const item = this.itemPreviewItem;
+    if (!item) return "";
+    if (this.isHoradricCube(item) || this.isStaffOfKings(item) || this.isAmuletOfTheViper(item)) return "";
+    const value = this.getItemSellValue(item);
+    return item.identified === false
+      ? `Sells for ${value} gold (unidentified)`
+      : `Sells for ${value} gold`;
+  }
   /** The item in the terms the game's sell price reads it. */
   private sellPriceItem(item: D2InventoryItem): D2SellPriceItem {
     const base = this.sellPriceBase(item);
@@ -46702,6 +48383,18 @@ private retargetInventoryHover(slotIndex: number, event: MouseEvent): void {
   }
   onInventoryDragOver(slotIndex: number, event: DragEvent): void {
     if (!this.dragState) return;
+    // A cube item comes back to the pack: it takes the cell, or trades places
+    // with the item already there when both fit.
+    if (this.dragState.source === "cube") {
+      const allowed = this.canDropCubeItemInInventory(this.dragState.slotIndex, slotIndex);
+      if (allowed) {
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      }
+      this.dragGhostSlotIndex = allowed ? slotIndex : null;
+      this.dragGhostStashSlotIndex = null;
+      return;
+    }
     // A scroll over its own tome is going into the book, not onto a cell: the
     // drop is accepted, and no landing ghost is drawn over the tome.
     if (this.scrollTomeAt(this.dragState, slotIndex)) {
@@ -46735,6 +48428,11 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     event.preventDefault();
     const drag = this.dragState;
     if (drag && this.storeDroppedScrollInTome(drag, slotIndex)) {
+      this.clearDragState();
+      return;
+    }
+    if (drag?.source === "cube") {
+      this.cubeItemIntoInventory(drag.slotIndex, slotIndex);
       this.clearDragState();
       return;
     }
@@ -46813,12 +48511,12 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   private cubeAnchorAt(index: number): number {
     return this.gridAnchorAt(this.cube, this.cubeColumns, index);
   }
-  private canPlaceInCube(item: D2InventoryItem, index: number): boolean {
-    return this.canPlaceInGrid(this.cube, this.cubeColumns, this.cubeRows, item, index);
+  private canPlaceInCube(item: D2InventoryItem, index: number, ignoredAnchors: number[] = []): boolean {
+    return this.canPlaceInGrid(this.cube, this.cubeColumns, this.cubeRows, item, index, ignoredAnchors);
   }
-  private findCubePlacement(item: D2InventoryItem): number {
+  private findCubePlacement(item: D2InventoryItem, ignoredAnchors: number[] = []): number {
     for (let index = 0; index < this.cubeSlotCount; index += 1) {
-      if (this.canPlaceInCube(item, index)) return index;
+      if (this.canPlaceInCube(item, index, ignoredAnchors)) return index;
     }
     return -1;
   }
@@ -46847,6 +48545,8 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   }
   selectCubeItem(item: D2InventoryItem | null, event?: MouseEvent): void {
     if (!item) return;
+    // A drag that ends over a cube cell is no click: its own drop already ran.
+    if (this.suppressInventoryTap) return;
     this.selectedItem = item;
     this.selectedSlotIndex = null;
     this.selectedEquipmentSlot = null;
@@ -46884,16 +48584,56 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   }
   onCubeDragOver(index: number, event: DragEvent): void {
     const drag = this.dragState;
-    if (!drag || drag.source === "equipment") return;
-    if (this.isHoradricCube(drag.item) || !this.canPlaceInCube(drag.item, index)) return;
+    if (!drag || drag.source === "equipment" || this.isHoradricCube(drag.item)) return;
+    // Any cell of the cube takes the item: the drop finds the first place it
+    // fits, so a large item need not be aimed at its own top-left cell. Inside
+    // the cube two items may also trade places when the cell is already full.
+    const allowed = drag.source === "cube"
+      ? this.canMoveCubeItemTo(drag.slotIndex, index)
+      : this.cubeDropPlacement(drag.item, index) >= 0;
+    if (!allowed) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
   }
   onCubeDrop(index: number, event: DragEvent): void {
     event.preventDefault();
     const drag = this.dragState;
-    if (!drag || (drag.source !== "inventory" && drag.source !== "stash")) return;
-    if (!this.putItemInCube(drag.item, index)) {
+    if (!drag || drag.source === "equipment") return;
+    this.moveDraggedItemIntoCube(drag, index);
+  }
+  /** A drop anywhere on the cube's painted face takes the dragged item. */
+  onCubeBoardDragOver(event: DragEvent): void {
+    if (this.cubeDropIsOnCell(event)) return;
+    const drag = this.dragState;
+    if (!drag || drag.source === "equipment" || drag.source === "cube" || this.isHoradricCube(drag.item)) return;
+    if (this.findCubePlacement(drag.item) < 0) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  }
+  onCubeBoardDrop(event: DragEvent): void {
+    if (this.cubeDropIsOnCell(event)) return;
+    event.preventDefault();
+    const drag = this.dragState;
+    if (!drag || drag.source === "equipment" || drag.source === "cube") return;
+    this.moveDraggedItemIntoCube(drag, 0);
+  }
+  private cubeDropIsOnCell(event: DragEvent): boolean {
+    return event.target instanceof Element && !!event.target.closest("[data-cube-slot]");
+  }
+  /** Puts the dragged pack or stash item in the cube, or leaves it where it was. */
+  private moveDraggedItemIntoCube(drag: DragState, index: number): void {
+    if (drag.source === "cube") {
+      this.moveCubeItemWithin(drag.slotIndex, index);
+      this.clearDragState();
+      return;
+    }
+    const placement = this.cubeDropPlacement(drag.item, index);
+    if (placement < 0) {
+      this.cubeStatus = "There is no room for that in the cube.";
+      this.clearDragState();
+      return;
+    }
+    if (!this.putItemInCube(drag.item, placement)) {
       this.clearDragState();
       return;
     }
@@ -46909,6 +48649,109 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     this.selectedSlotIndex = null;
     this.persistRunProgress(true);
     this.clearDragState();
+  }
+  /** A cube item's own cell, or the first cell its footprint fits in. */
+  private cubeDropPlacement(item: D2InventoryItem, index: number, ignored: number[] = []): number {
+    return this.canPlaceInCube(item, index, ignored) ? index : this.findCubePlacement(item, ignored);
+  }
+  /** Whether a cube item can take this cell, trading places when it holds one. */
+  private canMoveCubeItemTo(sourceIndex: number, targetIndex: number): boolean {
+    const item = this.cube[sourceIndex] ?? null;
+    if (!item) return false;
+    if (targetIndex === sourceIndex) return true;
+    const targetAnchor = this.cubeAnchorAt(targetIndex);
+    if (targetAnchor < 0) return this.canPlaceInCube(item, targetIndex, [sourceIndex]);
+    const targetItem = this.cube[targetAnchor];
+    if (!targetItem) return true;
+    return this.canPlaceInCube(item, targetAnchor, [sourceIndex, targetAnchor])
+      && this.canPlaceInCube(targetItem, sourceIndex, [sourceIndex, targetAnchor]);
+  }
+  /** A cube item dragged to another cube cell: it trades places when both fit. */
+  private moveCubeItemWithin(sourceIndex: number, targetIndex: number): void {
+    const item = this.cube[sourceIndex] ?? null;
+    if (!item || targetIndex === sourceIndex) return;
+    const targetAnchor = this.cubeAnchorAt(targetIndex);
+    const targetItem = targetAnchor >= 0 && targetAnchor !== sourceIndex ? this.cube[targetAnchor] : null;
+    if (targetItem) {
+      if (!this.canPlaceInCube(item, targetAnchor, [sourceIndex, targetAnchor])
+        || !this.canPlaceInCube(targetItem, sourceIndex, [sourceIndex, targetAnchor])) {
+        this.cubeStatus = "Those items do not fit in each other's places.";
+        return;
+      }
+      this.cube[sourceIndex] = targetItem;
+      this.cube[targetAnchor] = item;
+    } else {
+      const placement = this.cubeDropPlacement(item, targetIndex, [sourceIndex]);
+      if (placement < 0) {
+        this.cubeStatus = "That does not fit in the cube there.";
+        return;
+      }
+      this.cube[sourceIndex] = null;
+      this.cube[placement] = item;
+    }
+    this.rebuildCubeGrid();
+    this.selectedItem = item;
+    this.cubeStatus = `${item.name} moved in the cube.`;
+    this.persistRunProgress(true);
+  }
+  startCubeDrag(slotIndex: number, event: DragEvent): void {
+    if (this.mobileInventoryPress || this.mobileInventoryDrag) {
+      event.preventDefault();
+      return;
+    }
+    const item = this.cube[slotIndex] ?? null;
+    if (!item) {
+      event.preventDefault();
+      return;
+    }
+    this.dragState = { source: "cube", slotIndex, item };
+    this.selectedItem = item;
+    this.selectedSlotIndex = null;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", item.id);
+      const source = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+      const art = source?.querySelector<HTMLImageElement>(".d2s-inv-art");
+      if (art?.complete && art.naturalWidth > 0 && art.naturalHeight > 0) {
+        event.dataTransfer.setDragImage(art, art.naturalWidth / 2, art.naturalHeight / 2);
+      }
+    }
+  }
+  /** Whether a cube item can land on a pack cell, trading places if needed. */
+  private canDropCubeItemInInventory(sourceIndex: number, targetIndex: number): boolean {
+    const item = this.cube[sourceIndex] ?? null;
+    if (!item) return false;
+    const targetAnchor = this.getItemAnchorAt(targetIndex);
+    if (targetAnchor < 0) return this.canPlaceItemAt(item, targetIndex);
+    const target = this.inventory[targetAnchor] ?? null;
+    return !!target && this.canPlaceItemAt(item, targetIndex, [targetAnchor])
+      && this.canPlaceInCube(target, sourceIndex);
+  }
+  /** A cube item let go inside the pack: it lands, or trades places with the item there. */
+  private cubeItemIntoInventory(sourceIndex: number, targetIndex: number): void {
+    const item = this.cube[sourceIndex] ?? null;
+    if (!item) return;
+    if (!this.canDropCubeItemInInventory(sourceIndex, targetIndex)) {
+      this.inventoryStatus = "That item does not fit there.";
+      return;
+    }
+    const targetAnchor = this.getItemAnchorAt(targetIndex);
+    if (targetAnchor >= 0) {
+      const target = this.inventory[targetAnchor];
+      this.inventory[targetAnchor] = item;
+      this.cube[sourceIndex] = target;
+      this.inventoryStatus = `${item.name} traded places with ${target?.name ?? "the item there"}.`;
+      this.selectedSlotIndex = targetAnchor;
+    } else {
+      this.cube[sourceIndex] = null;
+      this.inventory[targetIndex] = item;
+      this.inventoryStatus = `${item.name} taken from the cube.`;
+      this.selectedSlotIndex = targetIndex;
+    }
+    this.selectedItem = item;
+    this.rebuildInventoryGrid();
+    this.rebuildCubeGrid();
+    this.persistRunProgress(true);
   }
   /** A right click inside the cube sends an ingredient back to the pack or chest. */
   takeCubeItem(index: number, event: MouseEvent): void {
@@ -47257,13 +49100,18 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
       if (target && targetAnchor >= 0) this.stash[drag.slotIndex] = target;
       this.inventoryStatus = `${drag.item.name} moved in the stash.`;
     } else {
-      // A pack item lands in a chest cell that its own drop test found empty.
-      // `drag.slotIndex` is a pack slot here, not a chest one: clearing the
-      // chest at that index used to erase whatever piece happened to sit
-      // there, which is why stashing sometimes ate the chest's own items.
+      // A pack or cube item lands in a chest cell that its own drop test found
+      // empty. `drag.slotIndex` is a pack or cube slot here, not a chest one:
+      // clearing the chest at that index used to erase whatever piece happened
+      // to sit there, which is why stashing sometimes ate the chest's own items.
       this.stash[slotIndex] = drag.item;
-      if (this.inventory[drag.slotIndex]?.id === drag.item.id) this.inventory[drag.slotIndex] = null;
-      this.rebuildInventoryGrid();
+      if (drag.source === "cube") {
+        this.cube[drag.slotIndex] = null;
+        this.rebuildCubeGrid();
+      } else if (this.inventory[drag.slotIndex]?.id === drag.item.id) {
+        this.inventory[drag.slotIndex] = null;
+        this.rebuildInventoryGrid();
+      }
       this.inventoryStatus = `${drag.item.name} stashed.`;
     }
     this.rebuildStashGrid();
@@ -47407,7 +49255,8 @@ private campaignGuardPostsFor(entry: D2WorldEntry): { x: number; y: number }[] {
     seed = Math.imul(seed, 31) + entry.slug.charCodeAt(index);
   }
   const random = this.campaignGuardPostRandom(seed);
-  const spacing = CAMPAIGN_GUARD_POST_SPACING + 8;
+  const postSpacing = AREA_GUARD_POST_SPACING_OVERRIDES[entry.area] ?? CAMPAIGN_GUARD_POST_SPACING;
+  const spacing = postSpacing + 8;
   const rowStep = spacing * Math.sqrt(3) / 2;
   const minX = walkable.x - walkable.halfWidth * 0.95;
   const maxX = walkable.x + walkable.halfWidth * 0.95;
@@ -47443,7 +49292,7 @@ private campaignGuardPostsFor(entry: D2WorldEntry): { x: number; y: number }[] {
   }
   for (const candidate of candidates) {
     if (posts.length >= CAMPAIGN_GUARD_POST_COUNT) break;
-    if (posts.some((post) => Math.hypot(post.x - candidate.x, post.y - candidate.y) < CAMPAIGN_GUARD_POST_SPACING)) {
+    if (posts.some((post) => Math.hypot(post.x - candidate.x, post.y - candidate.y) < postSpacing)) {
       continue;
     }
     posts.push(candidate);
@@ -47950,10 +49799,17 @@ private resetAreaGarrison(): void {
     // A seam is walked, not fought: at its mouth nothing new is posted by either
     // side, which is what used to put a burst of monsters around the hero just
     // before the map changed.
+    // Duriel's chamber holds him and nothing else: its warband is the one boss,
+    // posted by his own respawn clock instead of the act's timer.
+    if (this.isTalRashaChamber()) {
+      this.despawnDistantEnemies();
+      return;
+    }
     const seamHeld = this.campaignSeamSpawningHeld();
     // Only the act's last area summons its boss; every earlier area is walked on
-    // through instead, so the timer belongs to the boss area alone.
-    const bossArea = this.isCampaignBossArea();
+    // through instead, so the timer belongs to the boss area alone. The true
+    // tomb's boss is behind the orifice's red portal, not on this clock.
+    const bossArea = this.isCampaignBossArea() && this.currentArea.name !== TAL_RASHA_ENTRANCE_AREA;
     const act5MinionPhaseEnded = this.currentAct === 5 && bossArea && this.actTime >= ACT5_BAAL_WAVE_END_SECONDS;
     if (bossArea && !this.actBossSpawned && this.campaignBossPassageOpen()
       && this.actTime >= (this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS)) {
@@ -48624,7 +50480,8 @@ private startChestKick(chest: Chest): void {
     this.spawnPotionDrops(c.x, c.y);
     this.spawnTownPortalScroll(c.x, c.y, 0.3);
     const chestGold = Math.floor((8 + Math.random() * 9) * (1 + (this.currentAct - 1) * 0.75) * (1 + Math.max(0, this.equippedGoldFindPercent) / 100));
-    this.goldDrops.push({ x: c.x, y: c.y, amount: chestGold, bob: 0, life: 18, pickupDelay: 0.4 });
+    const chestGoldSpot = this.dropSpot(c.x, c.y);
+    this.goldDrops.push({ x: chestGoldSpot.x, y: chestGoldSpot.y, amount: chestGold, bob: 0, life: 18, pickupDelay: 0.4 });
     // The chest's pile sits on the floor the frame the lid opens, exactly like a
     // monster's, so it strikes the coins on landing too; playGoldSound's own
     // guard keeps a chest to one rattle.
@@ -48678,20 +50535,36 @@ private maybeDropPotion(enemy: Enemy): void {
     if (Math.random() >= chance) return;
     const angle = Math.random() * Math.PI * 2;
     const distance = 24 + Math.random() * 20;
+    const spot = this.dropSpot(
+      Math.max(24, Math.min(this.arenaW - 24, x + Math.cos(angle) * distance)),
+      Math.max(24, Math.min(this.arenaH - 24, y + Math.sin(angle) * distance)),
+    );
     this.townPortalScrolls.push({
-      x: Math.max(24, Math.min(this.arenaW - 24, x + Math.cos(angle) * distance)),
-      y: Math.max(24, Math.min(this.arenaH - 24, y + Math.sin(angle) * distance)),
+      x: spot.x,
+      y: spot.y,
       bob: 0,
       life: 60,
       pickupDelay: 0.6,
     });
   }
+  /**
+   * A drop lands where the monster or chest fell, but never inside a wall: a
+   * spot the map blocks is pulled toward the hero until it stands on floor, so
+   * every find stays reachable.
+   */
+  private dropSpot(x: number, y: number): { x: number; y: number } {
+    return this.campaignClearSpawnPoint(x, y, true);
+  }
 private spawnItemDrop(x: number, y: number, item: D2InventoryItem, index = 0, count = 1, freshFind = true): void {
     const angle = Math.random() * Math.PI * 2 + index * (Math.PI * 2 / count);
     const distance = 34 + index % 2 * 8 + Math.random() * 16;
+    const spot = this.dropSpot(
+      Math.max(24, Math.min(this.arenaW - 24, x + Math.cos(angle) * distance)),
+      Math.max(24, Math.min(this.arenaH - 24, y + Math.sin(angle) * distance)),
+    );
     this.itemDrops.push({
-      x: Math.max(24, Math.min(this.arenaW - 24, x + Math.cos(angle) * distance)),
-      y: Math.max(24, Math.min(this.arenaH - 24, y + Math.sin(angle) * distance)),
+      x: spot.x,
+      y: spot.y,
       // A magic, set, rare or unique find off a kill or a chest is unidentified
       // until a Scroll of Identify is spent on it; a find the hero already had
       // named keeps that name when he lays it back on the ground.
@@ -48790,7 +50663,9 @@ private coopHeroState(): CoopPlayerState {
     const world = this.coopZonePointOf(this.playerX, this.playerY);
     return {
       connectionId: "",
-      name: this.getCharacterName(),
+      // Neighbours name this hero on the minimap, so they get the character's
+      // own name, not the account label with the class appended to it.
+      name: this.selectedCharacterName,
       classId: this.selectedClass,
       level: this.playerLevel,
       x: world.x,
@@ -48806,6 +50681,12 @@ private coopHeroState(): CoopPlayerState {
       holyShield: this.holyShieldRemaining > 0,
       energyShieldHits: this.energyShieldHitCount,
       energyShieldHitDirection: this.energyShieldHitDirection,
+      // The chamber has no monster to carry its clock while Duriel is down, so
+      // his feller's presence carries the deadline across the whole act.
+      durielDownUntil: this.talRashaChamberBossDown && this.talRashaChamberRespawnRemaining > 0
+        ? Date.now() + this.talRashaChamberRespawnRemaining * 1000
+        : null,
+      quests: this.coopCompletedQuestPieces(),
       sentAt: Date.now(),
     };
   }
@@ -48850,6 +50731,17 @@ private coopHeroState(): CoopPlayerState {
     switch (event.type) {
       case "joined":
       case "moved": {
+        // A partner felled Duriel and carries his deadline: this hero reads it
+        // even from the tomb, so the chamber opens on the bar, not a second
+        // Duriel. The standing boss, if any, clears it on the next tick.
+        const downUntil = Number(event.player.durielDownUntil);
+        if (this.currentAct === 2 && Number.isFinite(downUntil) && downUntil > Date.now()) {
+          const seconds = Math.min(TAL_RASHA_CHAMBER_RESPAWN_SECONDS, (downUntil - Date.now()) / 1000);
+          if (seconds > this.talRashaChamberRespawnRemaining) {
+            this.talRashaChamberBossDown = true;
+            this.talRashaChamberRespawnRemaining = seconds;
+          }
+        }
         if (event.type === "joined" && this.coopIsHost) {
           this.coopAnnouncedMonsters.clear();
           this.coopAnnouncedLoot.clear();
@@ -49693,6 +51585,15 @@ private coopHandleResyncRequest(): void {
   private coopApplyMonsterRemovals(zone: string, ids: number[]): void {
     if (this.coopIsHost && zone === this.coopZone) return;
     const gone = new Set(ids);
+    // A partner's Duriel falls out of the shared roster: the chamber's clock
+    // starts here too, so the guest sees when he comes back.
+    for (const enemy of this.enemies) {
+      if (enemy.campaignBoss && enemy.species === "duriel" && enemy.coopId !== undefined
+        && gone.has(enemy.coopId) && (enemy.coopZone ?? this.coopZone) === zone) {
+        this.talRashaChamberBossDown = true;
+        this.talRashaChamberRespawnRemaining = TAL_RASHA_CHAMBER_RESPAWN_SECONDS;
+      }
+    }
     for (const id of ids) this.coopMonsterMirror.delete(this.coopMonsterKey(zone, id));
     for (const enemy of this.enemies) {
       if (enemy.summonType && enemy.coopId !== undefined && gone.has(enemy.coopId)
@@ -50008,7 +51909,10 @@ private async buildRemoteHeroModel(classId: string, worn: CoopLookItems): Promis
       ?? model.getObjectByName("R_Wrist_JNT")
       ?? model.getObjectByName("R_ForeArm")
       ?? model.getObjectByName("R_lwr_arm_bind_jnt");
-    if (weapon && hand) this.createEquippedWeaponVisual(weapon, hand, "weapon");
+    if (weapon && hand) {
+      if (classId === "warlock") this.mountFloatingWeapon(weapon, hand, model);
+      else this.createEquippedWeaponVisual(weapon, hand, "weapon");
+    }
     const shieldAnchor = model.getObjectByName("shield_attach")
       ?? model.getObjectByName("L_weapon_attach")
       ?? model.getObjectByName("L_hand_bind_jnt")
@@ -50053,6 +51957,7 @@ private updateRemoteHeroes(dt: number): void {
         offhandHeld: false,
         motionScale: 1,
       });
+      this.updateFloatingWeapon(hero.rig.poseRoot);
       const bodyAnchor = this.characterScenePoint(player.x, player.y);
       hero.group.position.set(bodyAnchor.x, 0, bodyAnchor.z);
       hero.group.scale.setScalar(this.playerWorldScale);
@@ -50071,12 +51976,161 @@ private updateRemoteHeroes(dt: number): void {
     }
     if (hero.holyShieldVisual) hero.holyShieldVisual.visible = !!player.holyShield;
   }
-private removeRemoteHero(connectionId: string): void {
+  private removeRemoteHero(connectionId: string): void {
     const hero = this.remoteHeroes.get(connectionId);
     if (!hero) return;
     this.remoteHeroes.delete(connectionId);
     hero.group.removeFromParent();
     hero.group.clear();
+  }
+  private isShadowSummon(enemy: Enemy): boolean {
+    return enemy.summonSkill === "Shadow Warrior" || enemy.summonSkill === "Shadow Master";
+  }
+  private shadowHeroLook(): CoopLookItems {
+    return {
+      weapon: this.equipment.weapon,
+      helmet: this.equipment.helmet,
+      shield: this.equipment.shield,
+      body: this.equipment.body,
+    };
+  }
+  /**
+   * Builds the copy out of the same class body and the same worn gear the hero
+   * wears, then dyes it the shadow's purple-blue and hangs a glow on it. The
+   * build is asynchronous, so the summon keeps its ordinary sprite until the
+   * copy is ready.
+   */
+  private async spawnShadowBody(enemy: Enemy): Promise<void> {
+    try {
+      const built = await this.buildRemoteHeroModel(this.selectedClass, this.shadowHeroLook());
+      if (!built) return;
+      if (enemy.hp <= 0 || !this.enemies.includes(enemy) || !this.isShadowSummon(enemy)
+        || !this.characterScene) {
+        built.group.clear();
+        return;
+      }
+      this.applyShadowTint(built.group);
+      this.characterScene.add(built.group);
+      this.shadowBodies.set(enemy, {
+        group: built.group,
+        rig: built.rig,
+        time: Math.random() * 4,
+        walkPhase: 0,
+        walk: 0,
+        yaw: 0,
+        lastX: enemy.x,
+        lastY: enemy.y,
+      });
+    } catch (error) {
+      console.warn("Could not build a shadow summon's body", error);
+    } finally {
+      this.shadowBodyPending.delete(enemy);
+    }
+  }
+  /** Dyes a copy's meshes, including gear art that loads a moment after the body. */
+  private applyShadowTint(group: THREE.Group): void {
+    group.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || mesh.userData["d2sShadowTint"]) return;
+      mesh.userData["d2sShadowTint"] = true;
+      const entries = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const tinted = entries.map((entry) => {
+        const material = entry.clone() as THREE.MeshStandardMaterial;
+        material.color?.multiplyScalar(0.62);
+        if (material.emissive) {
+          material.emissive.setHex(0x6a4bd8);
+          material.emissiveIntensity = 0.85;
+        }
+        return material;
+      });
+      mesh.material = Array.isArray(mesh.material) ? tinted : tinted[0];
+      mesh.castShadow = false;
+    });
+  }
+  private syncShadowBodies(dt: number): void {
+    if (!this.characterScene) return;
+    const seconds = Math.max(0, dt) / 1000;
+    const alive = new Set<Enemy>();
+    const gait = gaitForClass(this.selectedClass);
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0 || !this.isShadowSummon(enemy)) continue;
+      alive.add(enemy);
+      let body = this.shadowBodies.get(enemy);
+      if (!body) {
+        if (!this.shadowBodyPending.has(enemy)) {
+          this.shadowBodyPending.add(enemy);
+          void this.spawnShadowBody(enemy);
+        }
+        continue;
+      }
+      this.applyShadowTint(body.group);
+      body.time += seconds;
+      const moved = Math.hypot(enemy.x - body.lastX, enemy.y - body.lastY);
+      body.lastX = enemy.x;
+      body.lastY = enemy.y;
+      const targetWalk = moved > 0.05 || enemy.animationState === "move" ? 1 : 0;
+      body.walk += (targetWalk - body.walk) * (1 - Math.exp(-seconds * 8));
+      body.walkPhase += seconds * gait.walkCadence * Math.max(0.16, body.walk) + moved * 0.22;
+      // The copy swings the hero's own attack, timed off the summon's attack
+      // window, so the two bodies read as the same fighter.
+      const attackDuration = enemy.attackDuration ?? 0.4;
+      const attackTime = enemy.animationState === "attack"
+        ? Math.max(0, attackDuration - (enemy.attackAnimationTime ?? 0)) : 0;
+      poseCharacterRig(body.rig, {
+        time: body.time,
+        walkPhase: body.walkPhase,
+        walk: body.walk,
+        attackStyle: this.attackAnimationStyle,
+        attackTime,
+        attackSide: 1,
+        gait,
+        weaponless: this.playerIsWeaponless,
+        offhandHeld: !!this.equipment.shield,
+        motionScale: this.reducedMotion ? 0.5 : 1,
+      });
+      const anchor = this.characterScenePoint(enemy.x, enemy.y);
+      body.group.position.set(anchor.x, 0, anchor.z);
+      body.group.scale.setScalar(this.playerWorldScale);
+      const yawTarget = Math.atan2(enemy.facingX ?? 1, enemy.facingY ?? 0);
+      const yawDelta = Math.atan2(Math.sin(yawTarget - body.yaw), Math.cos(yawTarget - body.yaw));
+      body.yaw += yawDelta * (1 - Math.exp(-seconds * 10));
+      body.group.rotation.y = body.yaw;
+      body.group.visible = this.runActive;
+    }
+    for (const [enemy, body] of [...this.shadowBodies]) {
+      if (alive.has(enemy)) continue;
+      this.shadowBodies.delete(enemy);
+      body.group.removeFromParent();
+      body.group.clear();
+    }
+  }
+  /** The purple-blue halo that marks a shadow as a copy, behind its body. */
+  private drawShadowSummonGlow(
+    ctx: CanvasRenderingContext2D,
+    summon: Enemy,
+    ground: { x: number; y: number },
+    height: number,
+  ): void {
+    const master = summon.summonSkill === "Shadow Master";
+    const centerY = ground.y - height * 0.5;
+    const radius = Math.max(24, height * 0.62);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const aura = ctx.createRadialGradient(ground.x, centerY, 0, ground.x, centerY, radius);
+    if (master) {
+      aura.addColorStop(0, "rgba(192, 146, 255, 0.34)");
+      aura.addColorStop(0.55, "rgba(128, 80, 220, 0.18)");
+      aura.addColorStop(1, "rgba(70, 34, 150, 0)");
+    } else {
+      aura.addColorStop(0, "rgba(132, 206, 255, 0.32)");
+      aura.addColorStop(0.55, "rgba(74, 136, 230, 0.17)");
+      aura.addColorStop(1, "rgba(30, 60, 140, 0)");
+    }
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.ellipse(ground.x, centerY, radius * 0.72, radius, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
   private coopClassColor(classId: string): string {
     switch (classId) {
@@ -50174,9 +52228,13 @@ dropInventoryItem(slotIndex: number): void {
     this.pruneHoveredGroundPickup();
   }
   private addPotionDrop(x: number, y: number, kind: PotionDrop["kind"], pickupDelay: number): void {
+    const spot = this.dropSpot(
+      Math.max(18, Math.min(this.arenaW - 18, x)),
+      Math.max(18, Math.min(this.arenaH - 18, y)),
+    );
     this.potionDrops.push({
-      x: Math.max(18, Math.min(this.arenaW - 18, x)),
-      y: Math.max(18, Math.min(this.arenaH - 18, y)),
+      x: spot.x,
+      y: spot.y,
       kind,
       bob: 0,
       life: kind === "rejuvenation" ? 40 : 25,
@@ -50194,7 +52252,8 @@ dropInventoryItem(slotIndex: number): void {
     const actScale = 1 + (this.currentAct - 1) * 0.75;
     const monsterScale = enemy.kind === "boss" ? 12 : enemy.kind === "champion" ? 4 : difficulty;
     const gold = Math.max(1, Math.floor((2 + Math.random() * 5) * actScale * monsterScale * (1 + Math.max(0, this.equippedGoldFindPercent) / 100)));
-    this.goldDrops.push({ x: enemy.x, y: enemy.y, amount: gold, bob: 0, life: 18, pickupDelay: 0.4 });
+    const spot = this.dropSpot(enemy.x, enemy.y);
+    this.goldDrops.push({ x: spot.x, y: spot.y, amount: gold, bob: 0, life: 18, pickupDelay: 0.4 });
     // A pile sits on the floor the frame it is created (gold has no fall
     // animation), so the coins strike here as well as when they are picked up.
     this.playGoldSound();
@@ -50256,6 +52315,7 @@ dropInventoryItem(slotIndex: number): void {
       this.activeTab = "menu";
       this.menuPanel = "lobby";
       this.escapeMenuOpen = false;
+      this.closeHoradricCube();
       this.inventoryOpen = false;
       this.closeSkillTree();
       void this.openLobby();
@@ -50971,7 +53031,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         if (this.campaignPortalShows(door)) {
           // The Cairn Stones' way to Tristram is the game's red portal; the
           // Arcane Sanctuary's own is the stone arch with the blue whirl.
-          const art = door.area === "Tristram" ? D2_PORTAL_ART : D2_ARCANE_PORTAL_ART;
+          const art = door.area === "Tristram" || door.area === TAL_RASHA_CHAMBER
+            ? D2_PORTAL_ART
+            : D2_ARCANE_PORTAL_ART;
           drawOrder.push({ depth: ground.y, order: 0.42, draw: () => this.drawPortalAtGround(ctx, ground, art) });
         }
         continue;
@@ -50996,8 +53058,9 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     }
     if (this.currentArea?.name === "Arcane Sanctuary") {
       // The Summoner's platform wears the game's own dressing: the gold rune
-      // star on its floor and the glowing runes in the arches around it.
-      const glyph = this.arcanePlatformPoint(ARCANE_GLYPH_POINT.x, ARCANE_GLYPH_POINT.y);
+      // star under the tome stand, and the glowing runes in the arches around
+      // it. The star takes the stand's own point, so the two stay together.
+      const glyph = this.campaignTomePoint();
       if (glyph && this.isArenaPointOnScreen(glyph, DRAW_CULL_MARGIN)) {
         drawOrder.push({ depth: glyph.y - 2, order: 0.3, draw: () => this.drawArcaneGlyph(ctx, glyph) });
       }
@@ -51839,6 +53902,11 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
       ? [this.previewEquippedWeaponVisual, this.previewEquippedOffhandWeaponVisual, this.previewEquippedShieldVisual]
       : [this.equippedWeaponVisual, this.equippedOffhandWeaponVisual, this.equippedShieldVisual];
     for (const visual of previousVisuals) {
+      for (const [key, state] of this.floatingWeapons) {
+        if (state.visual !== visual) continue;
+        if (state.root.userData["d2sFloatingWeaponSide"]) delete state.root.userData["d2sFloatingWeaponSide"];
+        this.floatingWeapons.delete(key);
+      }
       visual?.parent?.remove(visual);
       if (visual?.userData["d2sSharedGear"]) continue;
       visual?.traverse((object) => {
@@ -51915,7 +53983,9 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
       ?? model.getObjectByName("R_ForeArm")
       ?? model.getObjectByName("R_lwr_arm_bind_jnt");
     if (item && hand && !stockStaffIsUsed) {
-      const visual = this.createEquippedWeaponVisual(item, hand, "weapon");
+      const visual = classId === "warlock"
+        ? this.mountFloatingWeapon(item, hand, model)
+        : this.createEquippedWeaponVisual(item, hand, "weapon");
       if (preview) this.previewEquippedWeaponVisual = visual;
       else this.equippedWeaponVisual = visual;
     }
@@ -52175,15 +54245,70 @@ private attachBarbarianShoulderPads(model: THREE.Group, classId: string, rig: Ch
       this.weaponHandRestQuaternions.set(bone.uuid, modelInverse.clone().multiply(boneWorld));
     }
   }
-private orientWeaponInHand(weapon: THREE.Group, hand: THREE.Object3D, handName: "weapon" | "offhand"): void {
+  private orientWeaponInHand(weapon: THREE.Group, hand: THREE.Object3D, handName: "weapon" | "offhand"): void {
+    weapon.quaternion.copy(this.weaponGripQuaternion(hand, handName));
+  }
+  /** The frame a weapon sits in when a hand wraps around it, from the bind grip. */
+  private weaponGripQuaternion(hand: THREE.Object3D, handName: "weapon" | "offhand"): THREE.Quaternion {
     const rest = this.weaponHandRestQuaternions.get(hand.uuid);
     if (!rest) {
-      if (handName === "offhand") weapon.rotation.z = Math.PI;
-      return;
+      return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), handName === "offhand" ? Math.PI : 0);
     }
     const lean = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), handName === "offhand" ? -0.24 : 0.24);
-    weapon.quaternion.copy(rest).invert().multiply(lean);
-    weapon.rotateY(-Math.PI / 2);
+    return rest.clone().invert().multiply(lean)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2));
+  }
+  /**
+   * A Warlock never closes his hand on a weapon: it hovers ahead of his open
+   * palm. Mount it on the posed root and let it hang off the raised hand, so it
+   * keeps the grip's own angle without sitting inside a fist.
+   */
+  private mountFloatingWeapon(item: D2InventoryItem, hand: THREE.Object3D, model: THREE.Group): THREE.Group {
+    const root = model.getObjectByName("d2sPoseRoot") ?? model;
+    root.updateWorldMatrix(true, true);
+    // The art was sized for a bone parent; keep the same size on the posed root.
+    const rootScale = root.getWorldScale(new THREE.Vector3()).y || 1;
+    const handScale = hand.getWorldScale(new THREE.Vector3()).y || rootScale;
+    const visual = new THREE.Group();
+    visual.name = `equipped_weapon_${getEquipmentType(item)}`;
+    visual.scale.setScalar(1.55 * handScale / rootScale);
+    visual.userData["d2sHeldItem"] = {
+      kind: "weapon",
+      name: `${item.baseName ?? ""} ${item.name}`.trim(),
+    };
+    visual.userData["d2sFloatingWeapon"] = true;
+    const height = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).y;
+    this.floatingWeapons.set(root.uuid, {
+      visual,
+      root,
+      hand,
+      spin: this.weaponGripQuaternion(hand, "weapon"),
+      reach: Number.isFinite(height) && height > 0 ? height : 1,
+    });
+    // The pose reads this to lift the weapon hand into a raising gesture.
+    root.userData["d2sFloatingWeaponSide"] = true;
+    root.add(visual);
+    this.attachHeldItemArt(visual, item, "weapon");
+    this.updateFloatingWeapon(root);
+    return visual;
+  }
+  /** Hangs the floating weapon a hand's width ahead of the palm, every frame. */
+  private updateFloatingWeapon(root: THREE.Object3D): void {
+    const state = this.floatingWeapons.get(root.uuid);
+    if (!state || state.visual.parent !== root) return;
+    root.updateWorldMatrix(true, true);
+    const forward = new THREE.Vector3(0, 0, 1).transformDirection(root.matrixWorld);
+    const right = new THREE.Vector3(1, 0, 0).transformDirection(root.matrixWorld);
+    const up = new THREE.Vector3(0, 1, 0).transformDirection(root.matrixWorld);
+    const palm = state.hand.getWorldPosition(new THREE.Vector3());
+    const target = palm.clone()
+      .addScaledVector(forward, state.reach * 0.11)
+      .addScaledVector(right, state.reach * 0.05)
+      .addScaledVector(up, state.reach * 0.01);
+    state.visual.position.copy(root.worldToLocal(target));
+    const handQuat = state.hand.getWorldQuaternion(new THREE.Quaternion());
+    const rootQuat = root.getWorldQuaternion(new THREE.Quaternion()).invert();
+    state.visual.quaternion.copy(rootQuat).multiply(handQuat).multiply(state.spin);
   }
   private createEquippedWeaponVisual(item: D2InventoryItem, hand: THREE.Object3D, handName: "weapon" | "offhand"): THREE.Group {
     const type = getEquipmentType(item);
@@ -52432,6 +54557,13 @@ private heldItemCelFrame(texture: THREE.Texture): { roll: number; gripX: number;
       : carriedCel ? width * (0.5 - cel.gripX) : 0;
     const centerY = bundleCel ? height * (0.5 - cel.pinchY)
       : carriedCel ? height * (0.5 - cel.gripY) : height * (0.5 - grip);
+    // A Warlock's grimoire is a book, not a shield: its cel is the cover art an
+    // inventory icon draws, and a bare plate of it read as a flat card. Boards,
+    // a spine and a page block stand in for it, with that same art on the lid.
+    if (kind === "shield" && isGrimoireName(heldName)) {
+      visual.add(this.buildGrimoireBook(width, height, texture));
+      return;
+    }
     const addPlate = (rotationY: number, depth: number, scale: number, color: number): void => {
       const material = new THREE.MeshBasicMaterial({
         map: texture,
@@ -52458,6 +54590,45 @@ private heldItemCelFrame(texture: THREE.Texture): { roll: number; gripX: number;
     }
     addPlate(0, 0, 1, 0xffffff);
   }
+/**
+ * A closed tome, built in the cel's own units: the two boards, the spine that
+ * joins them and the page block between, with the item's cover art laid on the
+ * front board so it still reads as that book. The pose layer scales the whole
+ * group to a book's share of the hero, so this keeps the cel's proportions.
+ */
+private buildGrimoireBook(width: number, height: number, texture: THREE.Texture): THREE.Group {
+  const book = new THREE.Group();
+  book.name = "grimoire_book";
+  const thickness = height * 0.24;
+  const board = thickness * 0.22;
+  const leather = new THREE.MeshStandardMaterial({ color: 0x4a2a1f, roughness: 0.78, metalness: 0.04 });
+  const paper = new THREE.MeshStandardMaterial({ color: 0xd9caa4, roughness: 0.95, metalness: 0 });
+  const block = new THREE.Mesh(
+    new THREE.BoxGeometry(width * 0.94, height * 0.94, Math.max(0.0001, thickness - board * 2)),
+    paper,
+  );
+  book.add(block);
+  for (const side of [1, -1]) {
+    const cover = new THREE.Mesh(new THREE.BoxGeometry(width, height, board), leather);
+    cover.position.z = side * (thickness / 2 - board / 2);
+    book.add(cover);
+  }
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(thickness * 0.9, height, thickness), leather);
+  spine.position.x = -width / 2 + thickness * 0.45;
+  book.add(spine);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.9, height * 0.9), new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    alphaTest: 0.2,
+    toneMapped: false,
+  }));
+  face.position.z = thickness / 2 + 0.0001;
+  book.add(face);
+  // Angled a little in the hand, so the boards and the page block read from the
+  // front and from the side as the hero turns.
+  book.rotation.set(0.06, -0.32, 0.04);
+  return book;
+}
 private addHolyShieldOverlay(visual: THREE.Group, width: number, height: number, centerY: number): void {
     this.requestEquippedItemArt(HOLY_SHIELD_ART_PATH, (texture) => {
       if (!visual.parent) return;
@@ -52611,6 +54782,9 @@ private addHolyShieldOverlay(visual: THREE.Group, width: number, height: number,
     return defense >= 25 ? "heavy" : defense <= 12 ? "light" : "medium";
   }
 private get playerIsWeaponless(): boolean {
+    // A Warlock carries no weapon in his fist: it floats off an open palm, so
+    // his arm poses as if the hand were empty.
+    if (this.selectedClass === "warlock" && this.equipment.weapon) return true;
     if (this.equipment.weapon || this.equipment.shield?.slot === "weapon") return false;
     return !this.modelHasVisibleWeapon(this.characterModel);
   }
@@ -52619,6 +54793,7 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
     let found = false;
     model.traverse((object) => {
       if (found || !object.visible) return;
+      if (object.userData["d2sFloatingWeapon"]) return;
       const name = object.name.toLowerCase();
       if (/equipped_(weapon|offhand)/.test(name)) {
         found = true;
@@ -52670,6 +54845,7 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
       this.playerWeaponMeshes[index].quaternion.copy(this.playerWeaponBaseQuaternions[index]).multiply(mirrored);
     }
     void weaponTurn;
+    this.updateFloatingWeapon(this.characterRig.poseRoot);
     this.attackAnimationTurn = pose.rootSpin;
     const yawTarget = this.isPlayerMoving ? Math.atan2(this.playerMoveX, this.playerMoveY) : Math.atan2(this.playerFacingX, this.playerFacingY);
     const yawDelta = Math.atan2(Math.sin(yawTarget - this.characterModel.rotation.y), Math.cos(yawTarget - this.characterModel.rotation.y));
@@ -52814,6 +54990,7 @@ private modelHasVisibleWeapon(model?: THREE.Object3D): boolean {
       this.characterModel.visible = !this.druidForm;
     }
     this.updateRemoteHeroes(this.playerAnimationDelta);
+    this.syncShadowBodies(this.playerAnimationDelta);
     this.characterRenderer.render(this.characterScene, this.characterCamera);
     this.renderTristramDepthLayer();
   }
@@ -53037,6 +55214,7 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
     this.drawHpBar(ctx, e, color, size, ground);
     if ((e.knockbackRemaining ?? 0) > 0) this.drawEnemyKnockback(ctx, e, ground, size);
     if ((e.stunRemaining ?? 0) > 0) this.drawEnemyStun(ctx, ground, size);
+    else if (this.enemyIsBlinded(e)) this.drawEnemyBlind(ctx, ground, size);
     if ((e.innerSightRemaining ?? 0) > 0) {
       this.drawSightOverlay(ctx, "innerSight", this.innerSightOverlayImage, this.innerSightOverlaySprite, ground, size);
     }
@@ -53047,6 +55225,7 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
     // A cursed monster's mark is the last thing drawn on it: it hangs over the
     // head, above the body and the bars, and travels with the monster.
     this.drawEnemyCurseOverlay(ctx, e, ground, size);
+    this.drawEnemyDeathMarkOverlay(ctx, e, ground, size);
   }
 private paladinAuraHitFrameRate(key: keyof typeof D2_PALADIN_AURA_HIT_ART): number {
     return D2_PALADIN_AURA_HIT_ART[key].frameRate;
@@ -53232,6 +55411,38 @@ private drawEnemyKnockback(
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = 0.95;
+    ctx.drawImage(
+      sprite ?? image,
+      frame * art.cellWidth,
+      0,
+      art.cellWidth,
+      art.cellHeight,
+      ground.x - width / 2,
+      centerY - height / 2,
+      width,
+      height,
+    );
+    ctx.restore();
+  }
+  /**
+   * The blind mark over a blinded monster: the game's own ``stun.dcc`` spark,
+   * the icon the extract draws over a blind in D2R. It is drawn additively so
+   * the black ring around the spark keys out and only the orange arc and white
+   * star are left above the monster's head.
+   */
+  private drawEnemyBlind(ctx: CanvasRenderingContext2D, ground: { x: number; y: number }, size: number): void {
+    const art = D2_COMBAT_EFFECT_ART.stun;
+    const image = this.stunOverlayImage;
+    const sprite = this.stunOverlaySprite;
+    if (!sprite && (!image.complete || image.naturalWidth === 0)) return;
+    const frame = Math.floor((this.runTime * art.frameRate + (ground.x + ground.y) * 0.011) % art.columns);
+    const width = Math.max(34, size * 0.52);
+    const height = width * art.cellHeight / art.cellWidth;
+    const centerY = ground.y - size * 0.95;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 0.95;
+    ctx.globalCompositeOperation = "lighter";
     ctx.drawImage(
       sprite ?? image,
       frame * art.cellWidth,
@@ -53519,7 +55730,11 @@ private spellMissileKind(skill: string): AttackProjectile["kind"] {
     if (DRUID_SPIRIT_AURA_ART[skill]) {
       if (skill !== "Oak Sage") this.drawDruidSpiritAura(ctx, skill, ground);
     }
-    if (frame) {
+    // A shadow's copy is a 3D body in the hero's own gear, so its sprite steps
+    // aside once that body is ready; the glow stays on the floor under both.
+    const shadowBody = this.shadowBodies.get(summon);
+    if (this.isShadowSummon(summon)) this.drawShadowSummonGlow(ctx, summon, ground, height);
+    if (frame && !shadowBody) {
       ctx.save();
       ctx.imageSmoothingEnabled = spirit;
       if (summon.summonSkill === "Fire Golem") {
@@ -54105,7 +56320,11 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
   }
   /** The Demon tree's five casts, from the book's per-rank tables. */
   private castDemonSkill(skill: string, preferred?: Enemy): void {
-    const demon = this.woundedDemon();
+    // Blood Boil and Consume spend the demon the hero points at. With no cursor
+    // on a demon (a touch cast, or no demon under the hand) the weakest one is
+    // taken, so the skill still works without a pointer.
+    const demon = (DEMON_POINTED_SKILLS.has(skill) ? this.pointedDemon() : undefined)
+      ?? this.woundedDemon();
     if (skill === "Death Mark") {
       this.castDeathMark(preferred, demon);
       return;
@@ -54600,6 +56819,12 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
   private eldritchHexSeconds(): number {
     return ELDRITCH_HEX_SECONDS + this.eldritchRank("Eldritch Blast") * ELDRITCH_HEX_SECONDS_PER_RANK;
   }
+  /** The weapon's own hex time: its table row, fed by Eldritch Blast. */
+  private eldritchWeaponSeconds(rank: number): number {
+    const seconds = this.eldritchTable(ELDRITCH_WEAPON_SECONDS_BY_RANK, rank)
+      + this.eldritchRank("Eldritch Blast") * ELDRITCH_HEX_SECONDS_PER_RANK;
+    return Math.round(seconds * 10) / 10;
+  }
   private castEldritchSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; y: number }): void {
     switch (skill) {
       case "Hex Bane": this.castHexBane(); return;
@@ -54618,7 +56843,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
   private hexWeapon(name: EldritchHexName): void {
     const skill = name === "bane" ? "Hex Bane" : name === "purge" ? "Hex Purge" : "Hex Siphon";
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
-    this.eldritchWeaponHex = { name, remaining: this.eldritchTable(ELDRITCH_WEAPON_SECONDS_BY_RANK, rank) };
+    this.eldritchWeaponHex = { name, remaining: this.eldritchWeaponSeconds(rank) };
     this.addSkillVisualEffect(skill);
     this.triggerAttackAnimation("necromancerCast");
   }
@@ -54658,7 +56883,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
           attackRatingPercent: 0, defensePercent: 0, damagePercent: 0,
           chanceToEruptPercent: Math.min(100, HEX_PURGE_CHANCE_TO_ERUPT_PERCENT + this.eldritchRank("Sigil Death")),
           explosionDamage: Math.max(0,
-            this.applyEnergyToSpellDamage(this.eldritchPairMean(pair)) * this.eldritchDamageSynergy("Hex Purge")),
+            this.applyEnergyToSpellDamage(this.eldritchPairMean(pair), "Hex Purge") * this.eldritchDamageSynergy("Hex Purge")),
         };
         return;
       }
@@ -54741,9 +56966,16 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
       if (angle > half) continue;
       this.eldritchWeaponStrike(enemy, damage, attackRating);
     }
-    this.triggerAttackAnimation("paladinStrike");
+    // Cleave is a swing, not a stab: the whole weapon sweeps across the front,
+    // whatever the hero holds, so the wide cleave clip is kept as it is.
+    this.triggerAttackAnimation("barbarianCleave", false, undefined, undefined, true);
     this.shortenEldritchSwing(this.eldritchTable(CLEAVE_ATTACK_SPEED_PERCENT_BY_RANK, rank));
-    this.addSkillVisualEffect("Cleave");
+    const swing = this.addSkillVisualEffect("Cleave");
+    if (swing) {
+      swing.cleaveArc = true;
+      swing.arcDegrees = degrees;
+      swing.duration = 0.46;
+    }
   }
   /** "Create echoes of your melee weapon that pierce through enemies." */
   private castEchoingStrike(preferred?: Enemy, groundPoint?: { x: number; y: number }): void {
@@ -55028,7 +57260,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
           `Enemy attack rating -${HEX_BANE_ATTACK_RATING_CUT_PERCENT}%`,
           `Enemy defense -${HEX_BANE_DEFENSE_CUT_PERCENT}%`,
           `Hex lasts ${this.eldritchHexSeconds()}s on the monster`,
-          `The weapon stays hexed for ${use(ELDRITCH_WEAPON_SECONDS_BY_RANK)}s`,
+          `The weapon stays hexed for ${this.eldritchWeaponSeconds(level)}s`,
         ];
       }
       case "Cleave":
@@ -55057,7 +57289,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
           `Attack Rating +${use(HEX_PURGE_ATTACK_RATING_BY_RANK)}% while the weapon is hexed`,
           `Attack speed +${use(HEX_PURGE_ATTACK_SPEED_PERCENT_BY_RANK)}% while the weapon is hexed`,
           `Hex lasts ${this.eldritchHexSeconds()}s on the monster`,
-          `The weapon stays hexed for ${use(ELDRITCH_WEAPON_SECONDS_BY_RANK)}s`,
+          `The weapon stays hexed for ${this.eldritchWeaponSeconds(level)}s`,
         ];
       }
       case "Blade Warp": {
@@ -55092,7 +57324,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
           `+${use(HEX_SIPHON_LIFE_AFTER_KILL_BY_RANK)} life after each kill`,
           `Enemy damage -${HEX_SIPHON_ENEMY_DAMAGE_PERCENT}%`,
           `Hex lasts ${this.eldritchHexSeconds()}s on the monster`,
-          `The weapon stays hexed for ${use(ELDRITCH_WEAPON_SECONDS_BY_RANK)}s`,
+          `The weapon stays hexed for ${this.eldritchWeaponSeconds(level)}s`,
         ];
       case "Mirrored Blades":
         return [
@@ -55330,7 +57562,7 @@ private damageSummon(summon: Enemy, amount: number, damageType: EnemyDamageType 
     if (attacker && attacker.curseName === "Iron Maiden" && (attacker.curseRemaining ?? 0) > 0) {
       this.queueEnemyDamage(
         attacker,
-        amount * IRON_MAIDEN_RETURN_BY_RANK[this.curseSteps("Iron Maiden")] / 100,
+        amount * this.ironMaidenReturnPercent(attacker) / 100,
         "#dc8a9f",
         "physical",
       );
@@ -55823,6 +58055,8 @@ completedDifficulties?: string[];
 interface D2CharacterProfile {
   /** Quests finished, kept per difficulty so each is earned once a tier. */
   quests?: Partial<Record<D2Difficulty, string[]>>;
+  /** The difficulties whose one Akara respec the hero has already used. */
+  skillResets?: Partial<Record<D2Difficulty, boolean>>;
   gold: number;
   inventory: Array<D2InventoryItem | null>;
   equipment: Record<PaperdollSlot, D2InventoryItem | null>;
@@ -55866,6 +58100,9 @@ difficulty?: string;
   actTime?: number;
   actBossSpawned?: boolean;
   talRashaOrificeOpen?: boolean;
+  /** The Cairn Stones this hero has lit, and the order their Key gave. */
+  cairnStonesLit?: number[];
+  cairnStoneOrder?: number[];
   miniBossSpawned?: boolean;
 areaSuperUniquesSpawned?: string[];
 uberTristramStatsScaled?: boolean;
@@ -56067,6 +58304,8 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       "manaRegenPercent", "maxStaminaPercent", "maxFireResistPercent", "maxColdResistPercent",
       "maxLightningResistPercent", "maxPoisonResistPercent",
       "hitCausesMonsterFleePercent", "lifeAfterEachKill", "manaAfterEachKill", "quantity",
+      "fireSkillDamagePercent", "coldSkillDamagePercent", "lightningSkillDamagePercent",
+      "poisonSkillDamagePercent", "magicSkillDamagePercent",
       "requirementsPercent", "freezeLengthReductionPercent", "poisonLengthReductionPercent",
       "ignoreTargetDefense", "knockback", "preventMonsterHeal", "indestructible",
       "selfRepairSeconds", "replenishQuantitySeconds", "sockets",
@@ -56279,6 +58518,18 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       };
     }).filter((content): content is D2SocketedContent => !!content).slice(0, 6)
     : [];
+  // Charges spent are kept only for lines the item really holds, and only as far
+  // as that line's own count.
+  const chargesUsed: Record<string, number> = {};
+  const rawChargesUsed = value["chargesUsed"];
+  if (isRecord(rawChargesUsed)) {
+    for (const charge of (affixes ?? []).map(itemChargeLine)) {
+      if (!charge) continue;
+      const used = rawChargesUsed[charge.line];
+      if (typeof used !== "number" || !Number.isFinite(used)) continue;
+      chargesUsed[charge.line] = Math.max(0, Math.min(charge.total, Math.floor(used)));
+    }
+  }
   // Saves written before a tome had a kind of its own carry it as a charm.
   const tomeKey = `${baseName ?? ""} ${name}`.trim().toLowerCase();
   const isIdentifyTomeSave = tomeKey === IDENTIFY_TOME_NAME.toLowerCase();
@@ -56333,6 +58584,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
     ...(typeof value["runeword"] === "string" && value["runeword"].trim() ? { runeword: value["runeword"].slice(0, 80) } : {}),
     ...(socketed.length ? { socketed } : {}),
     ...(procs?.length ? { procs } : {}),
+    ...(chargesUsed && Object.keys(chargesUsed).length ? { chargesUsed } : {}),
     ...(value["identified"] === false ? { identified: false } : {}),
     desc: legacyBarbarianThrowingAxe
       ? "A throwing axe balanced for dual combat."
@@ -56404,6 +58656,59 @@ const NECROMANCER_HEAD_DROP_BASES = [
   { name: "Gargoyle Head", armor: 13, requiresStrength: 20, requiredLevel: 15 },
   { name: "Demon Head", armor: 18, requiresStrength: 25, requiredLevel: 18 },
 ];
+/** A charged skill an item holds, as the item's own affix line spells it. */
+interface D2ItemCharge {
+  /** The affix line itself: the key its spent charges are kept under. */
+  line: string;
+  /** The skill's name as the line spells it, which may run the words together. */
+  skill: string;
+  level: number;
+  total: number;
+}
+/** "Level 20 Iron Maiden (12 Charges)" — an item's charged skill line. */
+const ITEM_CHARGE_LINE = /^level\s+(\d+)\s+(.+?)\s*\((\d+)\s+charges?\)$/i;
+export function itemChargeLine(line: string): D2ItemCharge | null {
+  const match = ITEM_CHARGE_LINE.exec(line.trim());
+  if (!match) return null;
+  const level = Math.floor(Number(match[1]));
+  const total = Math.floor(Number(match[3]));
+  const skill = match[2].trim();
+  if (!skill || !Number.isFinite(level) || !Number.isFinite(total) || level < 1 || total < 1) return null;
+  return { line, skill, level: Math.min(99, level), total: Math.min(999, total) };
+}
+export function itemChargeLines(item: D2InventoryItem | null | undefined): D2ItemCharge[] {
+  return (item?.affixes ?? []).map(itemChargeLine).filter((charge): charge is D2ItemCharge => !!charge);
+}
+/** The charges left in a charged skill: what it came with, less what was spent. */
+export function itemChargeLeft(item: D2InventoryItem | null | undefined, charge: D2ItemCharge): number {
+  const used = Math.max(0, Math.floor(item?.chargesUsed?.[charge.line] ?? 0));
+  return Math.max(0, charge.total - used);
+}
+/** The charged line as the item sheet prints it: the charges left over its own. */
+export function itemChargeText(item: D2InventoryItem | null | undefined, charge: D2ItemCharge): string {
+  return `Level ${charge.level} ${charge.skill} (${itemChargeLeft(item, charge)}/${charge.total} Charges)`;
+}
+/** A skill's name with spelling and spacing set aside: "IronGolem" is Iron Golem. */
+export function skillNameKey(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+const chargedSkillOwners = new Map<string, { name: string; classId: string } | null>();
+/** The class that learns a charged skill, looked up once for each spelling. */
+export function chargedSkillOwner(skill: string): { name: string; classId: string } | null {
+  const key = skillNameKey(skill);
+  const cached = chargedSkillOwners.get(key);
+  if (cached !== undefined) return cached;
+  let owner: { name: string; classId: string } | null = null;
+  for (const classId of Object.keys(D2_CLASS_SKILL_TREES)) {
+    const definition = getClassSkills(classId).find((entry) => skillNameKey(entry.name) === key);
+    if (definition) {
+      owner = { name: definition.name, classId };
+      break;
+    }
+  }
+  chargedSkillOwners.set(key, owner);
+  return owner;
+}
 function socketCountFromAffixes(lines: readonly string[] | undefined): number {
   for (const line of lines ?? []) {
     const match = /^socketed\s*\((\d+)\)$/i.exec(line.trim());
@@ -56795,7 +59100,7 @@ function druidAnimationFrame(
         : Math.min(animation.columns - 1, Math.floor(animation.columns * 0.12));
   return animation.frames[direction]?.[frameIndex];
 }
-type EnemySpecies = "fallen" | "goatman" | "skeleton" | "zombie" | "sandRaider" | "sandMaggot" | "sandMaggotQueen" | "coldworm" | "sandMaggotYoung" | "maggotEgg" | "scarab" | "spiderDemon" | "spikeFiend" | "leaper" | "blunderbore" | "fetish" | "boneFetish" | "fetishShaman" | "council" | "summoner" | "balrog" | "vileChild" | "vileMother" | "bloodLord" | "tainted" | "minotaur" | "nihlathak" | "painWorm" | "regurgitator" | "salamander" | "radament" | "siegeBeast" | "deathMauler" | "wendigo" | "andariel" | "duriel" | "mephisto" | "diablo" | "baalsMinion" | "baal" | "wolf" | "grizzly" | "bloodGolem" | "fireGolem" | "ironGolem" | "oakSage" | "heartOfWolverine" | "spiritOfBarbs" | "skeletonWarrior" | "skeletalMageCold" | "skeletalMageFire" | "skeletalMageLightning" | "skeletalMagePoison" | "golem" | "shadowWarrior" | "shadowMaster" | "hydra1" | "hydra2" | "hydra3";
+type EnemySpecies = "fallen" | "goatman" | "skeleton" | "zombie" | "sandRaider" | "sandMaggot" | "sandMaggotQueen" | "coldworm" | "sandMaggotYoung" | "maggotEgg" | "scarab" | "spiderDemon" | "spikeFiend" | "leaper" | "blunderbore" | "fetish" | "boneFetish" | "fetishShaman" | "council" | "summoner" | "balrog" | "vileChild" | "vileMother" | "bloodLord" | "tainted" | "quillRat" | "gargantuanBeast" | "corruptRogue" | "fallenShaman" | "skeletonArcher" | "wraith" | "vampire" | "devilkin" | "darkStalker" | "boneWarrior" | "arachnid" | "hellBovine" | "mummy" | "greaterMummy" | "unraveler" | "preservedDead" | "huntress" | "slinger" | "hellSlinger" | "sabreCat" | "vultureDemon" | "batDemon" | "locustSwarm" | "duneBeast" | "rockWorm" | "plagueBearer" | "clawViper" | "invader" | "horrorMage" | "hellClan" | "crusher" | "gorebelly" | "steelScarab" | "dungSoldier" | "specter" | "apparition" | "ghoulLord" | "thornHulk" | "thrasher" | "fetishBlowpipe" | "cloudStalker" | "willowisp" | "gloam" | "bogCreature" | "drownedCarcass" | "giantMosquito" | "soulKiller" | "wingedNightmare" | "zakarumZealot" | "zakarumPriest" | "heirophant" | "treeLurker" | "swarmer" | "nightLord" | "mauler" | "cadaver" | "doomKnight" | "abyssKnight" | "oblivionKnight" | "venomLord" | "pitLord" | "cliffLurker" | "corpseSpitter" | "fleshSpawner" | "stygianHag" | "grotesque" | "burningSoul" | "stranglerGhost" | "stormCaster" | "darkFamiliar" | "damned" | "urdar" | "bloodMaggot" | "minion" | "enslaved" | "slayer" | "hellSpawn" | "iceBoar" | "imp" | "demonGremlin" | "demonTrickster" | "hellWhipper" | "succubus" | "siren" | "vileWitch" | "stygianFury" | "hellWitch" | "snowDrifter" | "abominable" | "frozenCreeper" | "frozenScourge" | "moonLord" | "serpentMagi" | "tombViper" | "putridDefiler" | "afflicted" | "reanimated" | "rotWalker" | "prowlingDead" | "unholyCorpse" | "defiledWarrior" | "templeGuard" | "bloodBringer" | "deathLord" | "assailant" | "minionOfDestruction" | "minotaur" | "nihlathak" | "painWorm" | "regurgitator" | "salamander" | "radament" | "siegeBeast" | "deathMauler" | "wendigo" | "andariel" | "duriel" | "mephisto" | "diablo" | "baalsMinion" | "baal" | "wolf" | "grizzly" | "bloodGolem" | "fireGolem" | "ironGolem" | "oakSage" | "heartOfWolverine" | "spiritOfBarbs" | "skeletonWarrior" | "skeletalMageCold" | "skeletalMageFire" | "skeletalMageLightning" | "skeletalMagePoison" | "golem" | "shadowWarrior" | "shadowMaster" | "hydra1" | "hydra2" | "hydra3";
 type EnemyDamageType = "physical" | "fire" | "cold" | "lightning" | "poison" | "magic";
 type EnemyResistances = Partial<Record<EnemyDamageType, number>>;
 const ENEMY_DAMAGE_TYPE_LABELS: Record<EnemyDamageType, string> = {
@@ -56834,6 +59139,26 @@ const ENEMY_D2_PIX_HEIGHTS: Partial<Record<EnemySpecies, number>> = {
   scarab: 104, spiderDemon: 120, spikeFiend: 48, leaper: 64, blunderbore: 161,
   fetish: 48, boneFetish: 48, fetishShaman: 64, council: 123, summoner: 122,
   balrog: 152, baalsMinion: 136, bloodLord: 118, tainted: 84,
+  quillRat: 48, gargantuanBeast: 127, corruptRogue: 144, fallenShaman: 64, skeletonArcher: 80,
+  wraith: 96, vampire: 118, devilkin: 64, darkStalker: 144, boneWarrior: 80, arachnid: 120, hellBovine: 160,
+  mummy: 84, greaterMummy: 100, unraveler: 104, preservedDead: 84, huntress: 120, slinger: 120, hellSlinger: 120,
+  sabreCat: 120, vultureDemon: 90, batDemon: 60, locustSwarm: 40, duneBeast: 80, rockWorm: 48, plagueBearer: 80,
+  clawViper: 96, invader: 144, horrorMage: 84, hellClan: 150, crusher: 127, gorebelly: 117, steelScarab: 104,
+  specter: 96, apparition: 96, ghoulLord: 118, dungSoldier: 104,
+  thornHulk: 150, thrasher: 150, fetishBlowpipe: 64, cloudStalker: 70, willowisp: 60, gloam: 60,
+  bogCreature: 96, drownedCarcass: 80, giantMosquito: 50, soulKiller: 60, wingedNightmare: 90,
+  zakarumZealot: 130, zakarumPriest: 130, heirophant: 130, treeLurker: 64, swarmer: 40,
+  nightLord: 118, mauler: 117, cadaver: 84,
+  doomKnight: 140, abyssKnight: 140, oblivionKnight: 140, venomLord: 152, pitLord: 152,
+  cliffLurker: 120, corpseSpitter: 96, fleshSpawner: 96, stygianHag: 96, grotesque: 96,
+  burningSoul: 60, stranglerGhost: 100, stormCaster: 100, darkFamiliar: 60, damned: 84,
+  urdar: 117, bloodMaggot: 48,
+  minion: 150, enslaved: 150, slayer: 150, hellSpawn: 150, iceBoar: 150, imp: 60, demonGremlin: 60, demonTrickster: 60,
+  hellWhipper: 152, succubus: 120, siren: 120, vileWitch: 120, stygianFury: 120, hellWitch: 120,
+  snowDrifter: 150, abominable: 150, frozenCreeper: 120, frozenScourge: 110, moonLord: 150,
+  serpentMagi: 96, tombViper: 96, putridDefiler: 96, afflicted: 84, reanimated: 80, rotWalker: 80,
+  prowlingDead: 80, unholyCorpse: 80, defiledWarrior: 80, templeGuard: 80, bloodBringer: 128,
+  deathLord: 140, assailant: 144, minionOfDestruction: 150,
   vileChild: 48, vileMother: 96, minotaur: 122, nihlathak: 80,
   shadowWarrior: 80, shadowMaster: 88,
   painWorm: 104, regurgitator: 112, salamander: 117, radament: 126, siegeBeast: 128, deathMauler: 102, wendigo: 127,
@@ -56864,13 +59189,39 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   skeletalMageLightning: [8, 8, 16], skeletalMagePoison: [8, 8, 16],
   balrog: [8, 16], bloodLord: [8, 16], tainted: [8, 8], spiderDemon: [12, 11],
   spikeFiend: [9, 13], fetishShaman: [14, 17],
+  quillRat: [9, 16], gargantuanBeast: [12, 12], corruptRogue: [12, 16], fallenShaman: [14, 16],
+  skeletonArcher: [8, 16], wraith: [14, 16], vampire: [16, 14], devilkin: [10, 10],
+  darkStalker: [12, 13], boneWarrior: [8, 16],
+  mummy: [12, 16], greaterMummy: [12, 16], unraveler: [16, 16], preservedDead: [12, 16],
+  huntress: [16, 16], slinger: [16, 16], hellSlinger: [16, 16], sabreCat: [16, 16],
+  vultureDemon: [16, 12], batDemon: [8, 10], locustSwarm: [10, 16], duneBeast: [10, 12],
+  rockWorm: [8, 16], plagueBearer: [12, 16], clawViper: [16, 14], invader: [16, 15],
+  horrorMage: [8, 16], hellClan: [8, 16], crusher: [12, 12], gorebelly: [8, 15], steelScarab: [14, 16],
+  specter: [14, 16], apparition: [14, 16], ghoulLord: [16, 14], dungSoldier: [14, 16],
+  thornHulk: [14, 10], thrasher: [14, 10], fetishBlowpipe: [6, 15], cloudStalker: [8, 11],
+  willowisp: [1, 10], gloam: [1, 10], bogCreature: [16, 15], drownedCarcass: [12, 16],
+  giantMosquito: [8, 12], soulKiller: [6, 12], wingedNightmare: [16, 12],
+  zakarumZealot: [8, 15], zakarumPriest: [8, 14], heirophant: [8, 14],
+  treeLurker: [9, 16], swarmer: [10, 16], nightLord: [16, 14], mauler: [8, 15], cadaver: [12, 16],
+  doomKnight: [8, 16], abyssKnight: [8, 16], oblivionKnight: [8, 16], venomLord: [8, 16], pitLord: [8, 16],
+  cliffLurker: [12, 11], corpseSpitter: [12, 16], fleshSpawner: [16, 16], stygianHag: [16, 16], grotesque: [16, 16],
+  burningSoul: [1, 10], stranglerGhost: [10, 14], stormCaster: [10, 14], darkFamiliar: [8, 10],
+  damned: [8, 8], urdar: [8, 15], bloodMaggot: [8, 16],
+  minion: [8, 9], enslaved: [8, 9], slayer: [8, 9], hellSpawn: [8, 9], iceBoar: [8, 9],
+  imp: [8, 14], demonGremlin: [8, 14], demonTrickster: [8, 14], hellWhipper: [8, 16],
+  succubus: [8, 8], siren: [8, 8], vileWitch: [9, 8], stygianFury: [9, 8], hellWitch: [9, 8],
+  snowDrifter: [12, 12], abominable: [12, 12], frozenCreeper: [12, 11], frozenScourge: [14, 13],
+  moonLord: [8, 16], serpentMagi: [16, 14], tombViper: [16, 14], putridDefiler: [10, 10],
+  afflicted: [8, 8], reanimated: [13, 12], rotWalker: [13, 12], prowlingDead: [13, 12],
+  unholyCorpse: [13, 12], defiledWarrior: [13, 12], templeGuard: [10, 12], bloodBringer: [8, 9],
+  deathLord: [8, 16], assailant: [16, 15], minionOfDestruction: [12, 12],
   siegeBeast: [8, 9],
   radament: [12, 18, 16],
   duriel: [16, 10],
   wolf: [8, 13], grizzly: [12, 13], bloodGolem: [8, 16], fireGolem: [8, 17], ironGolem: [8, 16],
   shadowWarrior: [8, 12], shadowMaster: [8, 12],
-  // Twelve walk cels and sixteen bite cels; standing still holds the first.
-  zombie: [12, 16],
+  // Eight neutral cels, twelve walk cels and sixteen bite cels.
+  zombie: [8, 12, 16],
   hydra1: [12, 12, 12], hydra2: [12, 12, 12], hydra3: [12, 12, 12],
 };
 /** The Maggot Queen's neutral and spawn cycles, out of her own imported sheet. */
@@ -56878,6 +59229,8 @@ const COLDWORM_IDLE_FRAMES = 21;
 const COLDWORM_SPAWN_FRAMES = 31;
 const ENEMY_WALK_ONLY_FRAMES: Partial<Record<EnemySpecies, number>> = {
   oakSage: 7, heartOfWolverine: 7, spiritOfBarbs: 7,
+  // No attack clip in the extraction: they walk at the hero and strike.
+  arachnid: 8, hellBovine: 14,
 };
 const ENEMY_WALK_ONLY_RATE = 11;
 const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
@@ -57106,6 +59459,9 @@ export function enemySpriteDirectionRow(
   if (ENEMY_MAGE_SPECIES.has(species)) return block();
   if (species === "fetish" || species === "boneFetish") return block();
   if (species === "council" || species === "mephisto" || species === "summoner") return block();
+  // The zombie's sheet now carries its own neutral band above the walk and the
+  // bite, so standing still plays the imported idle clip, not a frozen walk cel.
+  if (species === "zombie" && rows >= 24) return block();
   if (species === "diablo" && rows === 24) return block();
   if (species === "baalsMinion" || species === "baal") return block();
   if (ENEMY_WALK_ATTACK_BLOCK_SPECIES.has(species)) {
@@ -57117,10 +59473,29 @@ const ENEMY_MAGE_SPECIES = new Set<EnemySpecies>([
   "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison",
 ]);
 const ENEMY_WALK_ATTACK_BLOCK_SPECIES = new Set<EnemySpecies>([
-  // The zombie's sheet is eight walk rows above eight bite rows, like the
-  // maggots': without this its bite would play the walk band.
-  "zombie",
   "sandMaggot", "sandMaggotQueen", "coldworm",
+  // The Act I families: eight walk rows, then eight attack rows.
+  "quillRat", "gargantuanBeast", "corruptRogue", "fallenShaman", "skeletonArcher",
+  "wraith", "vampire", "devilkin", "darkStalker", "boneWarrior",
+  // The Act II families, all built as eight walk rows then eight attack rows.
+  "mummy", "greaterMummy", "unraveler", "preservedDead", "huntress", "slinger", "hellSlinger",
+  "sabreCat", "vultureDemon", "batDemon", "locustSwarm", "duneBeast", "rockWorm", "plagueBearer",
+  "clawViper", "invader", "horrorMage", "hellClan", "crusher", "gorebelly", "steelScarab", "dungSoldier",
+  "specter", "apparition", "ghoulLord",
+  // The Act III families, all eight walk rows above eight attack rows.
+  "thornHulk", "thrasher", "fetishBlowpipe", "cloudStalker", "willowisp", "gloam", "bogCreature",
+  "drownedCarcass", "giantMosquito", "soulKiller", "wingedNightmare", "zakarumZealot", "zakarumPriest",
+  "heirophant", "treeLurker", "swarmer", "nightLord", "mauler", "cadaver",
+  // The Act IV families, all eight walk rows above eight attack rows.
+  "doomKnight", "abyssKnight", "oblivionKnight", "venomLord", "pitLord", "cliffLurker", "corpseSpitter",
+  "fleshSpawner", "stygianHag", "grotesque", "burningSoul", "stranglerGhost", "stormCaster",
+  "darkFamiliar", "damned", "urdar", "bloodMaggot",
+  // The Act V families, all eight walk rows above eight attack rows.
+  "minion", "enslaved", "slayer", "hellSpawn", "iceBoar", "imp", "demonGremlin", "demonTrickster",
+  "hellWhipper", "succubus", "siren", "vileWitch", "stygianFury", "hellWitch", "snowDrifter", "abominable",
+  "frozenCreeper", "frozenScourge", "moonLord", "serpentMagi", "tombViper", "putridDefiler", "afflicted",
+  "reanimated", "rotWalker", "prowlingDead", "unholyCorpse", "defiledWarrior", "templeGuard", "bloodBringer",
+  "deathLord", "assailant", "minionOfDestruction",
   "shadowWarrior", "shadowMaster",
   // A Hydra head has its own eight facings and a separate breathing clip: the
   // second band of the atlas is that clip, so the head rears back as it fires
@@ -57134,6 +59509,23 @@ const DCC_EIGHT_DIRECTION_SPECIES = new Set<EnemySpecies>([
   "scarab", "sandRaider", "sandMaggot", "sandMaggotQueen", "sandMaggotYoung", "spiderDemon", "spikeFiend", "blunderbore",
   "fetish", "boneFetish", "fetishShaman", "council", "balrog", "vileChild", "vileMother", "bloodLord", "tainted", "nihlathak",
   "painWorm", "salamander", "radament", "deathMauler", "wendigo", "andariel", "duriel", "diablo", "baal", "mephisto", "summoner",
+  "quillRat", "gargantuanBeast", "corruptRogue", "fallenShaman", "skeletonArcher", "wraith", "vampire",
+  "devilkin", "darkStalker", "boneWarrior", "arachnid", "hellBovine",
+  "mummy", "greaterMummy", "unraveler", "preservedDead", "huntress", "slinger", "hellSlinger",
+  "sabreCat", "vultureDemon", "batDemon", "locustSwarm", "duneBeast", "rockWorm", "plagueBearer",
+  "clawViper", "invader", "horrorMage", "hellClan", "crusher", "gorebelly", "steelScarab", "dungSoldier",
+  "specter", "apparition", "ghoulLord",
+  "thornHulk", "thrasher", "fetishBlowpipe", "cloudStalker", "willowisp", "gloam", "bogCreature",
+  "drownedCarcass", "giantMosquito", "soulKiller", "wingedNightmare", "zakarumZealot", "zakarumPriest",
+  "heirophant", "treeLurker", "swarmer", "nightLord", "mauler", "cadaver",
+  "doomKnight", "abyssKnight", "oblivionKnight", "venomLord", "pitLord", "cliffLurker", "corpseSpitter",
+  "fleshSpawner", "stygianHag", "grotesque", "burningSoul", "stranglerGhost", "stormCaster",
+  "darkFamiliar", "damned", "urdar", "bloodMaggot",
+  "minion", "enslaved", "slayer", "hellSpawn", "iceBoar", "imp", "demonGremlin", "demonTrickster",
+  "hellWhipper", "succubus", "siren", "vileWitch", "stygianFury", "hellWitch", "snowDrifter", "abominable",
+  "frozenCreeper", "frozenScourge", "moonLord", "serpentMagi", "tombViper", "putridDefiler", "afflicted",
+  "reanimated", "rotWalker", "prowlingDead", "unholyCorpse", "defiledWarrior", "templeGuard", "bloodBringer",
+  "deathLord", "assailant", "minionOfDestruction",
   "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
   "shadowWarrior", "shadowMaster",
   "hydra1", "hydra2", "hydra3",
@@ -57143,7 +59535,7 @@ export function enemySpriteRow(species: EnemySpecies, dx: number, dy: number): n
     - (ENEMY_DEATH_SPECIES.has(species) ? ENEMY_BLOCK_ROWS : 0);
   const directions = ENEMY_IDLE_TAIL_SPECIES.has(species) || ENEMY_MAGE_SPECIES.has(species) ? layoutRows / 3
     : ENEMY_WALK_ATTACK_BLOCK_SPECIES.has(species) ? layoutRows / 2
-    : species === "fetish" || species === "boneFetish" || species === "council" || species === "mephisto" || species === "summoner" || (species === "diablo" && layoutRows === 24) || species === "baalsMinion" || species === "baal" ? layoutRows / 3 : layoutRows;
+    : species === "zombie" || species === "fetish" || species === "boneFetish" || species === "council" || species === "mephisto" || species === "summoner" || (species === "diablo" && layoutRows === 24) || species === "baalsMinion" || species === "baal" ? layoutRows / 3 : layoutRows;
   if (directions === 8) {
     const angle = Math.atan2(dy, dx);
     const row = (Math.round((angle + Math.PI) / (Math.PI / 4)) + 8) % 8;
@@ -57268,6 +59660,9 @@ missileId?: string;
   poisonExplosion?: boolean;
   fistOfTheHeavensStrike?: boolean;
   fistOfTheHeavensBoltImpact?: boolean;
+  /** Cleave's weapon sweep: a ribbon over the arc the blade carves. */
+  cleaveArc?: boolean;
+  arcDegrees?: number;
   targetEnemy?: boolean;
   curseField?: boolean;
 summonRise?: boolean;
@@ -57557,6 +59952,7 @@ freezeSeconds?: number;
   corpseExplosion?: boolean;
   corpseExplosionDamage?: number;
   wakeOfFireTrap?: boolean;
+  wakeOfFireWave?: boolean;
   wakeOfInfernoTrap?: boolean;
 fistOfTheHeavensBolt?: boolean;
 fistOfTheHeavensIgnore?: Enemy;
@@ -57874,6 +60270,8 @@ burrowRemaining?: number;
   eggCooldown?: number;
   curseName?: NecromancerCurseName;
   curseRemaining?: number;
+  /** The level the curse landed at: an item's charge can put it above the hero's rank. */
+  curseLevel?: number;
   stunRemaining?: number;
 knockbackRemaining?: number;
 awake?: boolean;
@@ -57999,6 +60397,8 @@ worldX: number;
   animation: string;
   /** The area this hero stands in; presence is shared across the whole act. */
   zone?: string;
+  /** Quest pieces that hero has finished at this difficulty. */
+  quests?: string[];
 energyShield?: boolean;
 /** The timed shield that hero is showing (Bone, Cyclone or a cold armour). */
 armorAura?: string | null;
@@ -58022,6 +60422,16 @@ interface CoopPortalView {
   /** The field door's spot in the field area's world coordinates. */
   worldX: number;
   worldY: number;
+}
+interface ShadowBody {
+  group: THREE.Group;
+  rig: CharacterRig;
+  time: number;
+  walkPhase: number;
+  walk: number;
+  yaw: number;
+  lastX: number;
+  lastY: number;
 }
 interface RemoteHero {
   connectionId: string;
@@ -58250,8 +60660,10 @@ width?: number;
   sockets?: number;
 runeword?: string;
 art?: string;
-socketed?: D2SocketedContent[];
+  socketed?: D2SocketedContent[];
   procs?: D2ItemProc[];
+  /** Charges spent from this item's charged skills, keyed by the affix line. */
+  chargesUsed?: Record<string, number>;
   desc: string;
   stats?: D2ItemStats;
   affixes?: string[];
@@ -58273,14 +60685,14 @@ interface InventoryDropPreview {
   allowed: boolean;
 }
 interface DragState {
-  source: "inventory" | "equipment" | "stash";
+  source: "inventory" | "equipment" | "stash" | "cube";
   slotIndex: number;
   equipmentSlot?: PaperdollSlot;
   item: D2InventoryItem;
 }
 interface MobileInventoryPress {
   pointerId: number;
-  source: "inventory" | "stash";
+  source: "inventory" | "stash" | "cube";
   sourceIndex: number;
   item: D2InventoryItem;
   startX: number;
