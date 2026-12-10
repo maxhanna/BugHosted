@@ -559,11 +559,24 @@
         <p class="d2s-healer-dialog-speech" *ngIf="healerSpeech">{{ healerSpeech }}</p>
         <div class="d2s-healer-dialog-actions">
           <button type="button" (click)="openHealerShop()">Buy / Sell</button>
+          <button type="button" *ngIf="blacksmithSharesHealerSprite"
+            (click)="openBlacksmithShop()">Trade / Repair</button>
           <button type="button" (click)="hearHealerGossip()">Gossip</button>
           <button type="button" *ngIf="canTranslateInifussScroll"
             (click)="translateInifussScroll()">Translate the Scroll</button>
           <button type="button" *ngFor="let offer of act3TurnInOffers; trackBy: trackAct3Offer"
             (click)="turnInAct3Quest(offer.id)">{{ offer.label }}</button>
+        </div>
+      </div>
+      <div class="d2s-healer-dialog" *ngIf="blacksmithDialogOpen && !inventoryOpen && !escapeMenuOpen"
+        [style.left.px]="blacksmithDialogScreenX" [style.top.px]="blacksmithDialogScreenY"
+        (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()" role="dialog"
+        aria-label="Talk to the blacksmith">
+        <p class="d2s-healer-dialog-name">{{ townBlacksmithName }}</p>
+        <p class="d2s-healer-dialog-speech" *ngIf="blacksmithSpeech">{{ blacksmithSpeech }}</p>
+        <div class="d2s-healer-dialog-actions">
+          <button type="button" (click)="openBlacksmithShop()">Trade / Repair</button>
+          <button type="button" (click)="hearBlacksmithGossip()">Gossip</button>
         </div>
       </div>
       <div class="d2s-healer-dialog" *ngIf="cainDialogOpen && !inventoryOpen && !escapeMenuOpen"
@@ -1139,7 +1152,7 @@
 
 
     <ng-template #inventoryPanel let-shop="shop">
-      <div class="d2s-inventory-layout">
+      <div class="d2s-inventory-layout" [class.d2s-forge-layout]="blacksmithShopOpen">
         <!-- Gheed's shop only needs the pack itself; the arena's inventory
              overlay still carries the attribute sheet beside it. -->
         <section class="d2s-healer-shop" *ngIf="!shop && healerShopOpen" aria-label="Merchant wares"> 
@@ -1178,9 +1191,61 @@
           <p class="d2s-healer-shop-empty" *ngIf="!healerStock.length">Sold out.</p>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeHealerShop()">Leave</button>
         </section>
+        <!-- The blacksmith's counter: D2R's forged vendor panel, its stock,
+             and the anvil controls the game puts under the shelf. -->
+        <section class="d2s-healer-shop d2s-forge-shop" *ngIf="!shop && blacksmithShopOpen"
+          aria-label="Blacksmith wares and repairs">
+          <div class="d2s-sheet d2s-forge-sheet"
+            [style.background-image]="'url(' + forgeSheetArt + ')'">
+            <p class="d2s-forge-name">{{ townBlacksmithName }}</p>
+            <div class="d2s-stock-scroll">
+              <div class="d2s-stock-grid" role="grid" aria-label="Blacksmith wares"
+                [style.--stock-columns]="shopStockColumns">
+                <button type="button" class="d2s-stock-cell"
+                  *ngFor="let cell of blacksmithStockCells; trackBy: trackStockCell" role="gridcell"
+                  [class.selected]="selectedBlacksmithOffer === cell.offer" [class.filled]="!!cell.item"
+                  [class.rare]="cell.item?.rarity === 'rare'" [class.unique]="cell.item?.rarity === 'unique'"
+                  [class.set]="cell.item?.rarity === 'set'" [class.magic]="cell.item?.rarity === 'magic'"
+                  [class.normal]="cell.item?.rarity === 'normal'" [ngStyle]="shopStockStyle(cell)"
+                  [attr.aria-label]="cell.offer.name + ', ' + cell.offer.price + ' gold'"
+                  (click)="selectBlacksmithOffer(cell.offer)" (contextmenu)="buyBlacksmithStock(cell.offer, $event)"
+                  (mouseenter)="onBlacksmithOfferHover(cell.offer, $event)">
+                  <img class="d2s-inv-art" [src]="blacksmithOfferImage(cell.offer)" alt="" draggable="false" />
+                </button>
+                <i class="d2s-stock-blank"
+                  *ngFor="let blank of sheetBlankCells(blacksmithStockCells.length, shopStockColumns, 10); trackBy: trackBlankCell"
+                  aria-hidden="true"></i>
+              </div>
+            </div>
+            <p class="d2s-sheet-gold"><span>{{ playerGold | number:'1.0-0' }} GOLD</span></p>
+            <div class="d2s-forge-repairs">
+              <p class="d2s-forge-repairs-label">REPAIR</p>
+              <div class="d2s-forge-repair-buttons">
+                <button type="button" class="d2s-forge-repair" [class.armed]="repairModeArmed"
+                  [style.background-image]="'url(' + forgeRepairArt + ')'"
+                  [attr.aria-pressed]="repairModeArmed" aria-label="Repair one item"
+                  title="Repair one item" (click)="armRepairMode()">
+                  <span>Repair</span>
+                </button>
+                <button type="button" class="d2s-forge-repair all"
+                  [style.background-image]="'url(' + forgeRepairAllArt + ')'"
+                  aria-label="Repair all equipment"
+                  [attr.title]="repairAllCount ? 'Repair all for ' + repairAllCost + ' gold' : 'No item needs repair'"
+                  (click)="repairAllEquipment()">
+                  <span>All</span>
+                </button>
+              </div>
+              <p class="d2s-forge-repair-cost" *ngIf="repairAllCount">Repair All: {{ repairAllCost }} gold</p>
+            </div>
+          </div>
+          <p class="d2s-healer-shop-empty" *ngIf="!blacksmithStock.length">Sold out.</p>
+          <p class="d2s-healer-shop-message" role="status">{{ blacksmithMessage }}</p>
+          <p class="d2s-healer-shop-hint">Right-click a ware to buy it. Arm Repair, then click an item in the pack or on your body.</p>
+          <button type="button" class="d2s-healer-shop-leave" (click)="closeBlacksmithShop()">Leave</button>
+        </section>
         <!-- The Horadric Cube opens its own 3 by 4 store, drawn on the panel
              D2R paints for it, with the live grid laid over the painted one. -->
-        <section class="d2s-cube" *ngIf="!shop && !healerShopOpen && cubeOpen" aria-label="Horadric Cube">
+        <section class="d2s-cube" *ngIf="!shop && !healerShopOpen && !blacksmithShopOpen && cubeOpen" aria-label="Horadric Cube">
           <div class="d2s-cube-board" data-cube-board [style.background-image]="'url(' + horadricCubePanelArt + ')'"
             (dragover)="onCubeBoardDragOver($event)" (drop)="onCubeBoardDrop($event)">
             <div class="d2s-cube-grid" role="grid" [attr.aria-label]="cubeColumns + ' by ' + cubeRows + ' Horadric Cube'"
@@ -1213,7 +1278,7 @@
         </section>
         <!-- The town chest takes the sheet's place while it is open: the stash
              on the left, the pack and the paperdoll on the right. -->
-        <section class="d2s-stash" *ngIf="!shop && !healerShopOpen && stashChestOpen && !cubeOpen" aria-label="Stash">
+        <section class="d2s-stash" *ngIf="!shop && !healerShopOpen && !blacksmithShopOpen && stashChestOpen && !cubeOpen" aria-label="Stash">
           <header class="d2s-stash-heading">
             <h3 class="d2s-inventory-heading">Stash</h3>
             <p class="d2s-stash-kicker">{{ stashUsed }} stored &middot;
@@ -1294,7 +1359,7 @@
             every hero on this account. Drop a find here, or click a stack to take one back into the pack.</p>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeStashChest()">Leave the stash</button>
         </section>
-        <section class="d2s-character-stats" *ngIf="!shop && !healerShopOpen && !stashChestOpen && !cubeOpen"
+        <section class="d2s-character-stats" *ngIf="!shop && !healerShopOpen && !blacksmithShopOpen && !stashChestOpen && !cubeOpen"
           aria-label="Character stats">
           <h3 class="d2s-inventory-heading">Character</h3>
           <p class="d2s-stats-name">{{ activeCharacter?.name || selectedClassName }}</p>
@@ -1571,6 +1636,9 @@
             identifyTomeScrolls(previewItem) }} / 20</p>
           <p class="d2s-item-window-description" *ngIf="getEquipmentType(previewItem) === 'belt'">{{
             previewItem.beltQuality }} belt · {{ getBeltRows(previewItem) }} potion rows</p>
+          <p class="d2s-item-window-description" *ngIf="previewItem.durability as durability">Durability:
+            {{ durability.current }} / {{ durability.max }}<span *ngIf="repairCost(previewItem) as cost"> · repair {{ cost }}
+              gold</span></p>
           <!-- A tooltip that follows the cursor cannot be clicked on a desktop, so
                its action buttons belong to touch screens alone. -->
           <ng-container *ngIf="showsItemWindowActions">

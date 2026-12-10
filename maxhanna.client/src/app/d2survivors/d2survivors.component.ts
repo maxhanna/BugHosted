@@ -59852,6 +59852,16 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
   const stackName = `${baseName ?? name}`.trim().toLowerCase();
   const quiverPack = ["arrows", "bolts"].includes(stackName);
   const keyPack = stackName === "key";
+  const rawDurability = isRecord(value["durability"]) ? value["durability"] : null;
+  const savedDurability = rawDurability
+    && typeof rawDurability["max"] === "number" && Number.isFinite(rawDurability["max"])
+    ? {
+        current: typeof rawDurability["current"] === "number" && Number.isFinite(rawDurability["current"])
+          ? Math.max(0, Math.min(Math.floor(rawDurability["max"]), Math.floor(rawDurability["current"])))
+          : Math.floor(rawDurability["max"]),
+        max: Math.max(1, Math.min(1000, Math.floor(rawDurability["max"]))),
+      }
+    : undefined;
   return withBaseRequirements({
     id: value["id"].slice(0, 100),
     name,
@@ -59885,6 +59895,7 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
     ...(socketed.length ? { socketed } : {}),
     ...(procs?.length ? { procs } : {}),
     ...(chargesUsed && Object.keys(chargesUsed).length ? { chargesUsed } : {}),
+    ...(savedDurability ? { durability: savedDurability } : {}),
     ...(value["identified"] === false ? { identified: false } : {}),
     desc: legacyBarbarianThrowingAxe
       ? "A throwing axe balanced for dual combat."
