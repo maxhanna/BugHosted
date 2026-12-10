@@ -677,6 +677,13 @@ const ITEM_DROP_SOUND_PLAYERS = 3;
 // A pack that dies together should not turn into a chorus: one cry every few
 // frames, on a small pool of players so two deaths can still overlap.
 const MONSTER_DEATH_SOUND_RESTART_MS = 120;
+// One monster cries at most this often from a blow. The window is longer than
+// a poison tick, so a poisoned monster is not a chorus, and it is wider than
+// the death sound's own brake, so a killing blow's death adds no second cry.
+const MONSTER_HIT_CRY_MS = 800;
+// Marks of blood on the floor hold at most this many at once, so a long fight
+// cannot pile up memory; the oldest goes first.
+const BLOOD_SPLAT_LIMIT = 24;
 const MONSTER_DEATH_SOUND_PLAYERS = 4;
 const DEATH_ANIMATION_SECONDS = 0.9;
 const NIHLATHAK_CORPSE_DAMAGE_MIN_FRACTION = 0.10;
@@ -846,12 +853,12 @@ const AREA_MONSTERS: Partial<Record<number, Readonly<Record<string, readonly Ene
 const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBossSchedule>>>> = {
   1: {
     // Woodfist keeps the Tree of Inifuss, so he stands at the tree itself: the
-    // wood's one clearing, on the map pixel the roots are painted on (layout
-    // 6372, 3900 - the trunk's foot, a pace toward the camera).
+    // middle of the wood's one clearing, on the map pixel the roots are painted
+    // on (layout 6486.667, 3791.333 - world X 680, Y 555, chunk 0,1).
     "Dark Wood": {
       name: "Treehead Woodfist",
       species: "goatman",
-      pin: { x: 6372, y: 3900 },
+      pin: { x: 6486.667, y: 3791.333 },
       time: 24,
       announcement: "TREEHEAD WOODFIST GUARDS THE TREE OF INIFUSS",
       color: "#c8e6a0",
@@ -2766,7 +2773,7 @@ const CAIRN_STONE_ART_WORLD_SCALE = 1;
 const INIFUSS_SCROLL_NAME = "Scroll of Inifuss";
 const CAIRN_KEY_NAME = "Key to the Cairn Stones";
 /** The Tree of Inifuss in the Dark Wood, in the area's own map pixels. */
-const INIFUSS_TREE = { x: 6372, y: 3900 };
+const INIFUSS_TREE = { x: 6486.667, y: 3791.333 };
 /** The five glyphs in the sheet's own column order, as the Key names them. */
 const CAIRN_GLYPH_NAMES = ["the upright", "the diamond", "the lightning", "the cup", "the hourglass"] as const;
 /** The same cuts in a 40 by 60 box, drawn on the Key as strokes: x1, y1, x2, y2. */
@@ -6259,6 +6266,7 @@ private readonly heldItemMeshes = new Map<string, Promise<{ mesh: THREE.Group; h
 private readonly heldItemCelFrames = new Map<string, { roll: number; gripX: number; gripY: number; pinchX: number; pinchY: number }>();
   private readonly meleeTrailEffects: MeleeTrailEffect[] = [];
   private readonly leapDustEffects: LeapDustEffect[] = [];
+  private readonly bloodSplats: BloodSplat[] = [];
   private readonly summonAttackEffects: SummonAttackEffect[] = [];
   private skeletalMageElementIndex = 0;
   private readonly skillVisualEffects: SkillVisualEffect[] = [];
@@ -7641,7 +7649,9 @@ private goldSoundAudio: HTMLAudioElement | null = null;
 private readonly itemDropSoundAudio: HTMLAudioElement[] = [];
 private itemDropSoundIndex = 0;
 private itemDropSoundStartedAt = Number.NEGATIVE_INFINITY;
-private monsterDeathSoundIndex = 0;
+  /** When each monster last cried from a blow, so one blow does not cry twice. */
+  private readonly monsterHitCryAt = new WeakMap<Enemy, number>();
+  private monsterDeathSoundIndex = 0;
 private monsterDeathSoundStartedAt = Number.NEGATIVE_INFINITY;
 private readonly monsterDeathSoundAudio: HTMLAudioElement[] = [];
 private levelUpAudio: HTMLAudioElement | null = null;
@@ -9294,6 +9304,9 @@ travelToWaypoint(areaName: string): void {
     this.waypointPanelAct = null;
     this.waypointPanelOpen = false;
     this.currentAreaIndex = target;
+    // The stone drops the hero into a map that may not be here yet: the cel
+    // goes up before the switch and stays until the area is ready.
+    this.beginAreaTransitionGate();
     // The area keeps its own clock: its boss countdown and its timed spawns
     // start from the moment the hero arrives. A travel restarts it exactly as
     // walking through a seam does, so the area just entered never runs on the
@@ -12977,13 +12990,26 @@ private minimapRevealedCell(
       ctx.fill();
     }
     this.drawMinimapCoopPlayers(ctx, arenaToImage, toOverlay, density, width);
+    // The hero is a blue cross, the way the game marks him on its automap: a
+    // dot sinks into the floor, a cross reads over it, and its blue is let
+    // through, so the ground he stands on still shows beneath him.
     const hero = toOverlay(arenaToImage(this.playerX, this.playerY));
+    const arm = Math.max(3, 3.4 * density);
+    ctx.save();
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.arc(hero.x, hero.y, Math.max(2.2, 2.6 * density), 0, Math.PI * 2);
-    ctx.fillStyle = "#ffffff";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(10, 14, 20, 0.9)";
+    ctx.moveTo(hero.x - arm, hero.y - arm);
+    ctx.lineTo(hero.x + arm, hero.y + arm);
+    ctx.moveTo(hero.x + arm, hero.y - arm);
+    ctx.lineTo(hero.x - arm, hero.y + arm);
+    // A dark pass under the blue keeps the cross legible on pale floor.
+    ctx.lineWidth = Math.max(3.4, 4 * density);
+    ctx.strokeStyle = "rgba(8, 16, 34, 0.65)";
     ctx.stroke();
+    ctx.lineWidth = Math.max(2, 2.4 * density);
+    ctx.strokeStyle = "rgba(86, 158, 255, 0.85)";
+    ctx.stroke();
+    ctx.restore();
   }
   /**
    * Every doorway out of this area is marked on the chart, before its map cell
@@ -13546,7 +13572,9 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       return true;
     }
     // A door or a waypoint drops the hero into a fresh map, so forget the
-    // shared ground's seam: every map is born at its own middle again.
+    // shared ground's seam: every map is born at its own middle again. The cel
+    // goes up first and stays until that map and its monsters are here.
+    this.beginAreaTransitionGate();
     this.campaignRecentDepartures.clear();
     this.campaignWorldOffsets.clear();
     this.campaignSeamCorridors.clear();
@@ -15355,6 +15383,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.playerFrozenRemaining = 0;
     this.playerHorrorRemaining = 0;
     this.corpses.length = 0;
+    this.bloodSplats.length = 0;
     this.playerBonePrisonRemaining = 0;
     this.playerBloodManaRemaining = 0;
     this.playerDefenseCurseRemaining = 0;
@@ -28880,6 +28909,39 @@ private beginAreaLoadingScreen(): void {
       }, remaining);
     });
   }
+  /**
+   * A door, a portal or a waypoint drops the hero into a map that is not here
+   * yet. The cel goes up before the switch, so the field behind it is never the
+   * new area half drawn, and the run stays frozen until the map, its walls and
+   * its monsters' art have all arrived: a hero who lands on a floor that is
+   * still arriving is a hero the monsters can kill while he waits.
+   */
+  private beginAreaTransitionGate(): void {
+    this.raiseRunGate();
+    const token = this.runGateToken;
+    const shownAt = performance.now();
+    this.startAreaEnemySpriteLoads();
+    void Promise.all([
+      this.withTimeout(
+        this.waitFor(() => this.actArtReady(this.currentAct), this.runWorldLoadTimeoutMs),
+        this.runWorldLoadTimeoutMs,
+      ),
+      this.withTimeout(this.currentAreaEnemyArtReady(), this.runWorldLoadTimeoutMs),
+    ]).then(() => {
+      const remaining = Math.max(0, 650 - (performance.now() - shownAt));
+      setTimeout(() => {
+        // A gate an older transition raised never takes down the one on screen.
+        if (token !== this.runGateToken) return;
+        // The map is here, so the hero is set down on it at last: until now he
+        // stood where the last area left him, with the run frozen around him.
+        this.settlePlayerOnCampaignWorld();
+        this.draw();
+        this.drawSkillVisualEffects();
+        this.loadingScreenActive = false;
+        this.lastTime = performance.now();
+      }, remaining);
+    });
+  }
   private runGateToken = 0;
   /**
    * Puts the cel up for the run that is starting, before the run's own setup
@@ -30066,6 +30128,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     this.playerFrozenRemaining = 0;
     this.playerHorrorRemaining = 0;
     this.corpses.length = 0;
+    this.bloodSplats.length = 0;
     this.playerBonePrisonRemaining = 0;
     this.playerBloodManaRemaining = 0;
     this.playerDefenseCurseRemaining = 0;
@@ -32073,6 +32136,8 @@ private accuracyRoll: () => number = () => Math.random() * 100;
     // A hit from a hexed weapon carries the page's hex onto the monster.
     this.applyEldritchWeaponHexHit(enemy);
     this.applyWeaponKnockback(enemy);
+    // A melee blow that draws blood marks the floor under the monster.
+    this.addBloodSplat(enemy.x, enemy.y + enemy.r * 0.3);
     return dealt;
   }
 private chanceToHitPercent(attackRating: number, defense: number, attackerLevel: number, defenderLevel: number): number {
@@ -34550,6 +34615,7 @@ private startActiveCharacter(): void {
     this.playerFrozenRemaining = 0;
     this.playerHorrorRemaining = 0;
     this.corpses.length = 0;
+    this.bloodSplats.length = 0;
     this.playerBonePrisonRemaining = 0;
     this.playerBloodManaRemaining = 0;
     this.playerDefenseCurseRemaining = 0;
@@ -34810,6 +34876,7 @@ private startActiveCharacter(): void {
     this.updateFloatingTexts(dt);
     this.updateSkillVisualEffects(dt);
     this.updatePendingDamage(dt);
+    this.updateBloodSplats(dt);
     if (!this.actTransitionReady) this.spawnEnemies(dt);
     this.spawnChests(dt);
     this.persistRunProgress();
@@ -37373,6 +37440,63 @@ private resolveLeapLanding(): void {
       enemy.y = Math.max(enemy.r, Math.min(this.arenaH - enemy.r, pushY));
     }
     this.addLeapDust(this.playerX, this.playerY, 1);
+  }
+  /**
+   * A melee blow that draws blood leaves a short-lived mark on the floor. The
+   * list is small and the oldest mark goes first: at most two dozen pools are
+   * held, and each one is gone in about a second and a half.
+   */
+  private addBloodSplat(x: number, y: number): void {
+    this.bloodSplats.push({
+      x, y, time: 0, duration: 1.5,
+      seed: Math.random(), scale: 1,
+    });
+    if (this.bloodSplats.length > BLOOD_SPLAT_LIMIT) {
+      this.bloodSplats.splice(0, this.bloodSplats.length - BLOOD_SPLAT_LIMIT);
+    }
+  }
+  private updateBloodSplats(dt: number): void {
+    if (!this.bloodSplats.length) return;
+    for (let index = this.bloodSplats.length - 1; index >= 0; index -= 1) {
+      const splat = this.bloodSplats[index];
+      splat.time += dt / 1000;
+      if (splat.time >= splat.duration) this.bloodSplats.splice(index, 1);
+    }
+  }
+  /**
+   * The blood a landed blow leaves on the floor: a dark pool and a few thrown
+   * droplets. The shapes come from the splat's own roll, so each pool holds
+   * still while it fades, and the whole mark is out in well under two seconds.
+   */
+  private drawBloodSplats(ctx: CanvasRenderingContext2D): void {
+    if (!this.bloodSplats.length) return;
+    const scale = this.worldZoom * this.projectionDpr;
+    ctx.save();
+    for (const splat of this.bloodSplats) {
+      const fade = Math.min(1, splat.time / 0.1, (splat.duration - splat.time) / 0.7);
+      if (fade <= 0.01) continue;
+      const point = this.projectArenaPoint(splat.x, splat.y);
+      if (!this.isArenaPointOnScreen(point, DRAW_CULL_MARGIN)) continue;
+      const radiusX = 9 * splat.scale * scale;
+      ctx.globalAlpha = 0.5 * fade;
+      ctx.fillStyle = "#5e0a0d";
+      ctx.beginPath();
+      ctx.ellipse(point.x, point.y, radiusX, radiusX * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (let drop = 0; drop < 5; drop += 1) {
+        const angle = splat.seed * Math.PI * 2 + drop * 1.31;
+        const reach = (1.2 + (drop % 3) * 0.35) * radiusX;
+        const dropRadius = Math.max(this.projectionDpr, radiusX * (0.09 + (drop % 2) * 0.05));
+        ctx.beginPath();
+        ctx.ellipse(
+          point.x + Math.cos(angle) * reach,
+          point.y + Math.sin(angle) * reach * 0.45,
+          dropRadius, dropRadius * 0.6, 0, 0, Math.PI * 2,
+        );
+        ctx.fill();
+      }
+    }
+    ctx.restore();
   }
   private addLeapDust(x: number, y: number, scale: number): void {
     this.leapDustEffects.push({ x, y, time: 0, duration: 0.55, scale });
@@ -45527,8 +45651,10 @@ private playItemDropSound(item: D2InventoryItem): void {
     this.playDropSound(itemDropSound(this.itemDropSoundKey(item)));
 }
 /**
- * The cry a monster dies with: one of its own recorded takes, at the game's
- * sound volume. A species the extraction leaves silent stays silent.
+ * The cry a monster gives when a blow lands on it and when it dies: one of its
+ * own recorded takes, at the game's sound volume. A species the extraction
+ * leaves silent stays silent. One cry every restart interval, so a killing
+ * blow is heard once and a pack that dies together is not a chorus.
  */
 private playMonsterDeathSound(species: string): void {
     if (!this.menuSoundPreferred) return;
@@ -53147,9 +53273,18 @@ private coopReportDamage(enemy: Enemy, amount: number): void {
     if (this.coopIsHost && zone === this.coopZone) return;
     this.coopService.damageMonster(zone, enemy.coopId, amount);
   }
-private damageCoopMonster(enemy: Enemy, amount: number): void {
+  private damageCoopMonster(enemy: Enemy, amount: number): void {
     if (!(amount > 0)) return;
     enemy.hp -= amount;
+    // A landed blow is heard: the game's soundtable gives a monster its death
+    // cry as its hit cry too. One cry per monster per short window, so a
+    // killing blow is not heard again by the death that follows it, and a
+    // poisoned monster does not cry on every tick.
+    const now = Date.now();
+    if (now - (this.monsterHitCryAt.get(enemy) ?? Number.NEGATIVE_INFINITY) >= MONSTER_HIT_CRY_MS) {
+      this.monsterHitCryAt.set(enemy, now);
+      this.playMonsterDeathSound(enemy.species);
+    }
     this.coopReportDamage(enemy, amount);
   }
 private nextCoopLootId(kind: "potion" | "gold"): string {
@@ -54239,6 +54374,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     // floor: it waits its turn in the depth pass below, where a flame in front
     // of a monster covers it and one behind it is covered in turn.
     this.drawRockShowers(ctx);
+    this.drawBloodSplats(ctx);
     this.drawCorpses(ctx);
     if (this.runActive && this.activeOakSageSummon()) this.drawOakSageBeneficiaryAuras(ctx);
     const floorLoot: Array<{ y: number; draw: () => void }> = [];
@@ -61556,6 +61692,18 @@ interface LeapDustEffect {
   y: number;
   time: number;
   duration: number;
+  scale: number;
+}
+interface BloodSplat {
+  x: number;
+  y: number;
+  /** Seconds since the blow that drew it. */
+  time: number;
+  /** Seconds until it is gone. */
+  duration: number;
+  /** A fixed roll for the pool's shape, so it holds still while it fades. */
+  seed: number;
+  /** A heavy blow throws a wider pool. */
   scale: number;
 }
 interface MeleeTrailEffect {

@@ -149,6 +149,50 @@ def outside_cells(covered: bytearray, walls: set[int], width: int, height: int) 
     return outside
 
 
+# A cell whose own diamond the picture paints almost entirely empty or flat black
+# is rock, not floor: an interior's bitmaps give its empty rock a floor tile of
+# its own, so the cell counts as covered and nothing blocks it.  The hero can then
+# walk into the black and stand in it.
+ROCK_CELL_SHARE = 0.55
+ROCK_DARK_LUMA = 32
+
+
+def rock_cell_mask(scene: tristram.Scene, colors: np.ndarray) -> Image.Image | None:
+    """Cells the picture paints as empty or flat dark rock, stamped solid."""
+    left, top, width, height = crop_origin(scene)
+    luma = (colors[:, :, 0].astype(np.float32) * 0.299
+            + colors[:, :, 1].astype(np.float32) * 0.587
+            + colors[:, :, 2].astype(np.float32) * 0.114)
+    dark = luma < ROCK_DARK_LUMA
+    background = colors[0, 0]
+    empty = np.all(colors == background, axis=2)
+    gone = dark | empty
+    kernel = np.asarray(cell_diamond(), dtype=bool)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    mask = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(mask)
+    stamped = 0
+    for row in range(scene.height):
+        for column in range(scene.width):
+            tile_x = origin_x + (column - row) * TILE_WIDTH // 2 - left
+            tile_y = origin_y + (column + row) * TILE_HEIGHT // 2 - top
+            if tile_x < 0 or tile_y < 0 \
+                    or tile_x + TILE_WIDTH > width or tile_y + TILE_HEIGHT > height:
+                continue
+            window = gone[tile_y:tile_y + TILE_HEIGHT, tile_x:tile_x + TILE_WIDTH]
+            if window.shape != kernel.shape:
+                continue
+            if window[kernel].mean() < ROCK_CELL_SHARE:
+                continue
+            draw_diamond(draw, tile_x, tile_y)
+            stamped += 1
+    if not stamped:
+        return None
+    print(f"  {stamped} rock cells under the empty dark")
+    return mask
+
+
 def pave_seam_cells(layers: list[tristram.Layer], width: int, height: int,
                     columns: int, rows: int,
                     step_x: int, step_y: int) -> int:
@@ -445,6 +489,12 @@ class WorldSpec:
     #: Native terminal-room variants to place at separate leaves of that graph.
     #: For example Catacombs use their upward-warp and down-stairs presets.
     maze_exits: tuple[str, ...] = ()
+    #: Open the doorway each room preset promises on a side it leaves open.  A
+    #: preset's arch is art standing on the room's own rim, so the wall footprint
+    #: keeps that cell solid and the room ends up sealed even though the graph
+    #: joins it to its neighbours.  Every promised side gets a gap cleared at the
+    #: middle of that side, so the rooms are one walk and every stair is reachable.
+    open_rooms: bool = False
     #: The area reached by each native terminal, keyed by its exit tag.
     maze_exit_areas: tuple[tuple[str, str], ...] = ()
     #: Authored outdoor entrances, as (area, chunk column, chunk row, local x,
@@ -675,6 +725,16 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               # The tree stands alone in the wood's one clearing, the way the game
               # puts it at the end of a path with no thicket across its roots.
               clearing=(44, 44, 6),
+              # The passage's mouth is the Den of Evil's own entrance preset -
+              # the game's "Act 1 - DOE Entrance", ``Act1/Caves/DenEnt.ds1`` -
+              # stamped on the wood's lane east of the tree, so the hero walks up
+              # to it instead of finding a bare door at the map's rim. Its DS1
+              # object is the exact entrance hotspot (cell 4.8, 3.2 of the
+              # chunk), and the ring keeps the thicket off its apron.
+              overlays=(("global/tiles/act1/caves/denent.ds1", 6, 4),),
+              ways=(("Underground Passage Level 1", 6, 4, 4.8, 3.2),),
+              torch_ways=("Underground Passage Level 1",),
+              entrance_clear=4,
               # The wood's tree walls cut its ground into closed pockets, so the
               # road has to be cut by hand: one lane from rim to rim, past the
               # area's heart, so the way back to the field and the way on to the
@@ -682,9 +742,11 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               walk_route=((3220 / 12960, 1876 / 6736),
                           (9660 / 12960, 5116 / 6736)),
               # The clearing the tree stands in is its own pocket: a short lane
-              # joins it to the middle of the wood, so its root is reachable.
-              walk_route_extra=((6372 / 12960, 3830 / 6736),
-                                (6372 / 12960, 3830 / 6736))),
+              # joins the tree's own root to the middle of the wood, so it is
+              # reachable. The root stands mid-clearing, at world X 680, Y 555,
+              # chunk 0,1 - map pixel 6486.667, 3791.333.
+              walk_route_extra=((6486.667 / 12960, 3791.333 / 6736),
+                                (6486.667 / 12960, 3791.333 / 6736))),
     # Tamoe Highland is the rocky climb to the monastery. Its native cliff-cave
     # mouth marks the Pit entrance; tower set pieces belong in Black Marsh.
     WorldSpec("Tamoe Highland", "a1-tamoe-highland", 1,
@@ -707,7 +769,7 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("Catacombs Level 1", "a1-catacombs-level-1", 1,
               (), 5, 5, step=12,
               maze=("act1/catacomb", "cat", 5, 5, 0xA1CA7A40),
-              maze_exits=("up", "down")),
+              maze_exits=("up", "down"), wall_footprint=True, open_rooms=True),
     # Black Marsh uses the swamp fill and the native Tower 1 approach found in
     # its wilderness level type. The cliff-cave piece marks the Hole entrance.
     WorldSpec("Black Marsh", "a1-black-marsh", 1,
@@ -848,13 +910,13 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("Catacombs Level 2", "a1-catacombs-level-2", 1,
               (), 5, 5, step=12,
               maze=("act1/catacomb", "cat", 5, 5, 0xA1CA7A42),
-              maze_exits=("up", "down")),
+              maze_exits=("up", "down"), wall_footprint=True, open_rooms=True),
     WorldSpec("Catacombs Level 3", "a1-catacombs-level-3", 1,
               (), 5, 5, step=12,
               maze=("act1/catacomb", "cat", 5, 5, 0xA1CA7A43),
-              maze_exits=("up", "down")),
+              maze_exits=("up", "down"), wall_footprint=True, open_rooms=True),
     WorldSpec("Catacombs Level 4", "a1-catacombs-level-4", 1,
-              ds1("act1/catacomb", "andy3"), 1, 1),
+              ds1("act1/catacomb", "andy3"), 1, 1, wall_footprint=True),
     WorldSpec("Tristram", "a1-tristram", 1,
               ds1("act1/tristram", "tri_town4"), 1, 1),
     # Moo Moo Farm uses the Act I outdoor wilderness set; the cows are the
@@ -1613,7 +1675,7 @@ def assemble(spec: WorldSpec, source: Path,
     scene = tristram.Scene(width, height, layers, [], max(0, spec.act - 1),
                            tuple(objects))
     scene.room_doors = []
-    if spec.pave_seams and spec.maze is not None:
+    if spec.maze is not None and (spec.pave_seams or spec.open_rooms):
         # Where each room's open side meets the seam: one doorway per promised
         # opening, at the middle of that side.
         prefix = spec.maze[1]
@@ -2599,7 +2661,31 @@ def wall_footprint_collision(scene: tristram.Scene,
             tile_x = origin_x + (column - row) * TILE_WIDTH // 2 - left
             tile_y = origin_y + (column + row) * TILE_HEIGHT // 2 - top
             mask.paste(solid, (tile_x, tile_y), drawn_in_cell)
-    return mask
+    # The wall art's alpha is dithered, so a floor a preset paints with a wall
+    # tile leaves a scatter of one- and two-pixel specks across the ground.  A
+    # speck is not a wall, but the hero's body cannot pass between two of them:
+    # the scatter sealed every room of the Catacombs.
+    return drop_wall_specks(mask)
+
+
+#: A blocked pixel with this many blocked neighbours or fewer is a dot of the
+#: art's dither, not a wall.  A wall's straight edge keeps six and its corner
+#: keeps three, so no wall is narrowed by even one pixel.
+SPECK_NEIGHBOURS = 2
+
+
+def drop_wall_specks(mask: Image.Image) -> Image.Image:
+    """Clear the one- and two-pixel dots the wall art's dither leaves behind."""
+    blocked = np.asarray(mask, dtype=np.uint8) > 127
+    padded = np.pad(blocked, 1, mode="constant", constant_values=False)
+    neighbours = np.zeros(blocked.shape, dtype=np.uint8)
+    for row in range(3):
+        for column in range(3):
+            neighbours += padded[row:row + blocked.shape[0], column:column + blocked.shape[1]]
+    specks = blocked & (neighbours <= SPECK_NEIGHBOURS)
+    if not specks.any():
+        return mask
+    return Image.fromarray(((blocked & ~specks) * 255).astype(np.uint8), "L")
 
 
 def audit_floor_collision(art: Image.Image, solid: Image.Image,
@@ -3022,6 +3108,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     origins: dict[tuple[int, int, int], str] = {}
     scene, catalogue, void_cells = assemble(spec, source, origins)
     unpainted_paved = pave_unpainted_cells(scene, catalogue, palette)
+    rock_cells: Image.Image | None = None
     if unpainted_paved:
         print(f"  paved {unpainted_paved} unpainted floor cells")
     water_cells = stream_water_cells(scene, catalogue, palette, origins) if spec.stream else None
@@ -3049,6 +3136,14 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     alpha[empty] = 0
     runtime_ground.putalpha(Image.fromarray(alpha, "L"))
     rock = Image.fromarray(np.where(empty, 255, 0).astype(np.uint8), "L")
+    # The floor tiles carry black pinpricks of their own, and the extract's
+    # backdrop is black too, so those pinpricks match it.  Left whole, the rock
+    # mask scatters a speck on every floor and the hero's body cannot cross it.
+    # An opening of one pixel drops the pinpricks and the anti-aliased fringe the
+    # black edge leaves on the floor; a black field keeps its size.
+    rock = rock.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
+    if not is_open_ground(spec) or spec.maze is not None:
+        rock_cells = rock_cell_mask(scene, colors)
     if runtime_ground.width > 5120:
         target_width = 5120
         target_height = max(1, round(runtime_ground.height * target_width / runtime_ground.width))
@@ -3089,6 +3184,10 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
             scene, catalogue, palette,
             block_full_cells=not is_open_ground(spec),
         )
+    if rock_cells is not None:
+        # The dark between an interior's rooms is rock, whatever floor tile the
+        # preset paints it with: block it so the hero cannot stand in the black.
+        collision = ImageChops.lighter(collision, rock_cells)
     if water is not None:
         # The stream is impassable: the water is drawn over the bed, and the
         # bridge painted over the span is its only way across.
@@ -3121,7 +3220,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
                            landing[0] + OPEN_RAMP_LANDING, landing[1] + OPEN_RAMP_LANDING), fill=0)
     if walk_route is not None:
         collision.paste(0, mask=walk_route)
-    if spec.pave_seams:
+    if spec.pave_seams or spec.open_rooms:
         open_room_doors(collision, scene, getattr(scene, "room_doors", ()))
         clear_maze_way_stairs(collision, scene, getattr(scene, "maze_way_cells", ()))
     # The only invisible wall in the game: the gaps at the area's rim that would

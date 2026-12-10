@@ -38,6 +38,25 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ASSET_ROOT = PROJECT_ROOT / "src" / "assets" / "d2survivors" / "enemies" / "animated"
 DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
 
+#: A sheet is a grid of small sprites on a mostly empty canvas: about a tenth of
+#: it is drawn.  The art is soft-shaded, so a 256-colour palette keeps it to the
+#: eye and cuts the file to a quarter of its size.  The four-band sheets had
+#: grown the download four times over, so every sheet is written this way.
+SHEET_COLOURS = 256
+
+
+def save_sheet(sheet: Image.Image, destination: Path) -> None:
+    """Write a sheet as a palette PNG, or plain when the palette is no smaller."""
+    plain = destination.with_name(destination.name + ".plain")
+    sheet.save(plain, format="PNG", optimize=True)
+    palette = sheet.convert("RGBA").quantize(colors=SHEET_COLOURS, method=Image.FASTOCTREE)
+    scratch = destination.with_name(destination.name + ".palette")
+    palette.save(scratch, format="PNG", optimize=True)
+    keep, drop = ((scratch, plain) if scratch.stat().st_size < plain.stat().st_size
+                  else (plain, scratch))
+    keep.replace(destination)
+    drop.unlink()
+
 # species -> (monster code, output file, columns, rows)
 #
 # Only species drawn from an eight-direction atlas are listed: the ones still
@@ -581,7 +600,7 @@ def build_species(source: Path, species: str) -> str:
                 paste(frame_crop(attack, direction, frame % attack_frames), frame, row)
 
     expected = (existing.width, existing.height)
-    sheet.save(destination)
+    save_sheet(sheet, destination)
     check = Image.open(destination).size
     assert check == expected, f"{out_name} changed size {expected} -> {check}"
     return (f"{species:16s} {code:3s} {out_name:24s} {check[0]}x{check[1]} cell {cell_width}x{cell_height} "
@@ -625,7 +644,7 @@ def build_new_species(source: Path, species: str) -> str:
                 paste(frame_crop(attack, direction, frame % attack_frames), frame, 8 + direction)
 
     destination = ASSET_ROOT / out_name
-    sheet.save(destination)
+    save_sheet(sheet, destination)
     return (f"{species:16s} {code:3s} {out_name:24s} {sheet.width}x{sheet.height} "
             f"cell {cell_width}x{cell_height} walk {walk_frames}f attack {attack_frames}f")
 
@@ -707,7 +726,7 @@ def build_sand_maggot_young(source: Path) -> str:
                 sheet.alpha_composite(image, (column * cell_width + draw_x, row * cell_height + draw_y))
 
     expected = (existing.width, existing.height)
-    sheet.save(destination)
+    save_sheet(sheet, destination)
     check = Image.open(destination).size
     assert check == expected, f"{out_name} changed size {expected} -> {check}"
     return (f"{'sandMaggotYoung':16s} {code:3s} {out_name:24s} "
@@ -789,7 +808,7 @@ def build_spike_fiend(source: Path) -> str:
                 sheet.alpha_composite(image, (column * cell_width + draw_x, row * cell_height + draw_y))
 
     destination = ASSET_ROOT / "spike-fiend.png"
-    sheet.save(destination, optimize=True)
+    save_sheet(sheet, destination)
     return (f"{'spikeFiend':16s} SI  spike-fiend.png          {sheet.width}x{sheet.height} "
             f"cell {cell_width}x{cell_height} walk {frame_counts[0]}f attack {frame_counts[1]}f "
             f"scale {scale:.2f}")
@@ -879,7 +898,7 @@ def build_composite_species(source: Path, species: str) -> str:
                 sheet.alpha_composite(image, (left, top))
 
     destination = ASSET_ROOT / out_name
-    sheet.save(destination)
+    save_sheet(sheet, destination)
     counts = {name: max(1, min(animation["frames"], columns)) for name, animation, _ in clips}
     return (f"{species:16s} {code:3s} {out_name:24s} {sheet.width}x{sheet.height} "
             f"cell {cell_width}x{cell_height} idle {counts.get('idle', 0)}f "
@@ -988,7 +1007,7 @@ def build_composite_rebuild(source: Path, species: str) -> str:
                     raise ValueError(f"{species} {clip_name} frame {column} does not fit its cell")
                 sheet.alpha_composite(image, (left, top))
 
-    sheet.save(destination, optimize=True)
+    save_sheet(sheet, destination)
     check = Image.open(destination).size
     assert check == sheet_size, f"{out_name} changed size {sheet_size} -> {check}"
     layer_counts = [len(animation["cof"]["layers"]) for _, animation, _ in clips]
@@ -1070,7 +1089,7 @@ def build_four_band_species(source: Path, species: str) -> str:
                 sheet.alpha_composite(image, (left, top))
 
     destination = ASSET_ROOT / out_name
-    sheet.save(destination, optimize=True)
+    save_sheet(sheet, destination)
     counts = {name: max(1, min(animation["frames"], columns)) for name, animation, _ in clips}
     return (f"{species:16s} {code:3s} {out_name:24s} {sheet.width}x{sheet.height} "
             f"cell {cell_width}x{cell_height} idle {counts['nu']}f walk {counts['wl']}f "
@@ -1163,7 +1182,7 @@ def build_two_band_species(source: Path, species: str,
                 sheet.alpha_composite(image, (left, top))
 
     destination = ASSET_ROOT / out_name
-    sheet.save(destination, optimize=True)
+    save_sheet(sheet, destination)
     counts = {name: max(1, min(animation["frames"], columns)) for name, animation in clips}
     return (f"{species:16s} {code:3s} {out_name:24s} {sheet.width}x{sheet.height} "
             f"cell {cell_width}x{cell_height} walk {counts['walk']}f "
@@ -1340,7 +1359,7 @@ def build_mephisto(source: Path) -> str:
                     sheet.alpha_composite(image.resize((width, height), resample), (left, top))
 
         destination = ASSET_ROOT / "mephisto.png"
-        sheet.save(destination, optimize=True)
+        save_sheet(sheet, destination)
         return (f"{'mephisto':16s} MP  mephisto.png             {sheet.width}x{sheet.height} "
                 f"cell {MEPHISTO_CELL_WIDTH}x{MEPHISTO_CELL_HEIGHT} "
                 f"idle {min(animations['nu']['frames'], MEPHISTO_COLUMNS)}f "
@@ -1422,7 +1441,7 @@ def build_diablo(source: Path) -> str:
                 sheet.alpha_composite(image.resize((width, height), Image.LANCZOS), (left, top))
 
         destination = ASSET_ROOT / "diablo.png"
-        sheet.save(destination, optimize=True)
+        save_sheet(sheet, destination)
         return (f"{'diablo':16s} DI  diablo.png               {sheet.width}x{sheet.height} "
                 f"cell {DIABLO_CELL_WIDTH}x{DIABLO_CELL_HEIGHT} walk {frame_count}f "
                 f"cof {len(walk['cof']['layers'])} layers")
@@ -1509,7 +1528,7 @@ def build_baal(source: Path) -> str:
                     sheet.alpha_composite(image.resize((width, height), Image.LANCZOS), (left, top))
 
         destination = ASSET_ROOT / "baal.png"
-        sheet.save(destination, optimize=True)
+        save_sheet(sheet, destination)
         return (f"{'baal':16s} 42  baal.png                {sheet.width}x{sheet.height} "
                 f"cell {BAAL_CELL_WIDTH}x{BAAL_CELL_HEIGHT} "
                 f"idle {BAAL_FRAME_COUNTS['nu']}f walk {BAAL_FRAME_COUNTS['wl']}f "
@@ -1618,7 +1637,7 @@ def build_duriel(source: Path) -> str:
                     sheet.alpha_composite(image.resize((width, height), Image.LANCZOS), (left, top))
 
         destination = ASSET_ROOT / "duriel.png"
-        sheet.save(destination, optimize=True)
+        save_sheet(sheet, destination)
         return (f"{'duriel':16s} DU  duriel.png               {sheet.width}x{sheet.height} "
                 f"cell {DURIEL_CELL_WIDTH}x{DURIEL_CELL_HEIGHT} "
                 f"walk {animations['wl']['frames']}f attack {animations['a1']['frames']}f "
@@ -1688,7 +1707,7 @@ def build_sand_maggot(source: Path) -> str:
                     paste(cel, frame, row_start + direction)
 
         destination = ASSET_ROOT / "maggot.png"
-        sheet.save(destination, optimize=True)
+        save_sheet(sheet, destination)
         return (f"{'sandMaggot':16s} SM  maggot.png              {sheet.width}x{sheet.height} "
                 f"cell {SAND_MAGGOT_CELL}x{SAND_MAGGOT_CELL} "
                 f"walk {frame_counts['wl']}f bite {frame_counts['a1']}f "
@@ -1726,7 +1745,7 @@ def build_maggot_egg(source: Path) -> str:
                 top = direction * cell + (cell - scaled.height) // 2
                 sheet.alpha_composite(scaled, (left, top))
         destination = ASSET_ROOT / "maggot-egg.png"
-        sheet.save(destination, optimize=True)
+        save_sheet(sheet, destination)
         return (f"{'maggotEgg':16s} SE  maggot-egg.png          {sheet.width}x{sheet.height} "
                 f"cell {cell}x{cell} neutral {frames}f")
     finally:
@@ -1791,7 +1810,7 @@ def build_skeleton_warrior(source: Path) -> str:
             sheet.alpha_composite(image, (frame_index * cell_width + left,
                                           (block * 8 + direction_index) * cell_height + top))
         destination = ASSET_ROOT / "skeleton-warrior.png"
-        sheet.save(destination)
+        save_sheet(sheet, destination)
         return (f"skeletonWarrior  SK  skeleton-warrior.png  {sheet.width}x{sheet.height} "
                 f"cell {cell_width}x{cell_height} walk {frame_counts[0]}f attack {frame_counts[1]}f "
                 f"cof 10/10 layers")
@@ -1877,7 +1896,7 @@ def build_skeletal_mages(source: Path) -> list[str]:
                 sheet.alpha_composite(image, (frame_index * cell_width + left,
                                               (block * 8 + direction_index) * cell_height + top))
             destination = ASSET_ROOT / out_name
-            sheet.save(destination, optimize=True)
+            save_sheet(sheet, destination)
             messages.append(
                 f"skeletalMage{element.capitalize():8s} SK  {out_name:28s} {sheet.width}x{sheet.height} "
                 f"cell {cell_width}x{cell_height} idle {frame_counts[element][0]}f "
@@ -1911,7 +1930,20 @@ def main(argv: list[str]) -> int:
                         help="build the Act IV family atlases, or only the named ones")
     parser.add_argument("--act5", nargs="*", default=None,
                         help="build the Act V family atlases, or only the named ones")
+    parser.add_argument("--optimize", action="store_true",
+                        help="re-encode the sheets already on disk at the smaller palette size")
     args = parser.parse_args(argv)
+
+    if args.optimize:
+        sheets = sorted(ASSET_ROOT.glob("*.png"))
+        before = sum(path.stat().st_size for path in sheets)
+        for path in sheets:
+            with Image.open(path) as opened:
+                image = opened.convert("RGBA")
+            save_sheet(image, path)
+        after = sum(path.stat().st_size for path in sheets)
+        print(f"optimized {len(sheets)} sheets: {before // 1024} KiB -> {after // 1024} KiB")
+        return 0
     global CURRENT_PALETTE
 
     if args.list:
