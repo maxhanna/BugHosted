@@ -1335,23 +1335,25 @@
             </div>
             <p class="d2s-sheet-gold"><span>{{ playerGold | number:'1.0-0' }} GOLD</span></p>
           </div>
-          <div class="d2s-stash-resource-panel" *ngIf="!isItemStashTab"
-            [class.runes]="stashTab === 'runes'" (dragover)="$event.preventDefault()"
-            (drop)="onResourceStashDrop($event)">
-            <div class="d2s-stash-resource-grid" role="grid" [attr.aria-label]="stashTab + ' stash'"
-              [class.runes]="stashTab === 'runes'">
-              <button *ngFor="let entry of stashResourceEntries; trackBy: trackStashStack" type="button"
-                class="d2s-stash-resource" role="gridcell" [class.empty]="!entry.count"
-                [attr.aria-label]="entry.name + (entry.count ? ', ' + entry.count : ', none')"
-                [attr.title]="entry.count ? entry.name + ' (' + entry.count + ')' : entry.name + ' — none yet'"
-                (click)="withdrawActiveStack(entry.name)">
-                <img [src]="entry.art" alt="" draggable="false" />
-                <span *ngIf="entry.count" class="d2s-stash-resource-count">{{ entry.count }}</span>
-              </button>
+          <div class="d2s-sheet" *ngIf="!isItemStashTab">
+            <div class="d2s-stash-grid" role="grid" [attr.aria-label]="stashTab + ' stash'"
+              [style.--stash-columns]="stashColumns" [style.--stash-rows]="stashRows"
+              (dragover)="$event.preventDefault()" (drop)="onResourceStashDrop($event)">
+              <ng-container *ngFor="let cell of stashResourceCells; trackBy: trackStashResourceCell">
+                <button *ngIf="cell.entry as entry; else emptyResourceCell" type="button"
+                  class="d2s-stash-cell d2s-stash-resource" role="gridcell" [class.empty]="!entry.count"
+                  [attr.aria-label]="entry.name + (entry.count ? ', ' + entry.count : ', none')"
+                  [attr.title]="entry.count ? entry.name + ' (' + entry.count + ')' : entry.name + ' — none yet'"
+                  (click)="withdrawActiveStack(entry.name)">
+                  <img [src]="entry.art" alt="" draggable="false" />
+                  <span *ngIf="entry.count" class="d2s-stash-resource-count">{{ entry.count }}</span>
+                </button>
+                <ng-template #emptyResourceCell>
+                  <div class="d2s-stash-cell d2s-stash-resource-blank" role="gridcell" aria-disabled="true"></div>
+                </ng-template>
+              </ng-container>
             </div>
-            <p class="d2s-stash-resource-empty" *ngIf="stashTab === 'materials' && stashStackKinds === 0">
-              No materials yet. This page is ready for them.
-            </p>
+            <p class="d2s-sheet-gold"><span>{{ playerGold | number:'1.0-0' }} GOLD</span></p>
           </div>
           <p class="d2s-stash-hint" *ngIf="isItemStashTab">Drag between the chest and the pack on the right, or right-click
             an item to send it across. Gems and runes always go to their own pages. On touch, long-press an item and drag it.</p>

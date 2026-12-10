@@ -2927,16 +2927,16 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Outer Cloister", x: 4640, y: 2576, name: "Outer Cloister", walkIn: false },
   ],
   // The Jail's first floor keeps two ways: in from the Barracks and down to
-  // Jail Level 2. Both are the map's own stairways - the up-stair at (2960,
-  // 1296), the other end of the Barracks' stair down, and the down-stair the
-  // map paints at (4245, 3519). The down-stair's warp cell at (3920, 3696) is
+  // Jail Level 2. Both are the map's own stairways - the up-stair at world
+  // X -755, Y 3, chunk -2,0, which is the map's own pixel (2749, 1187), and the
+  // down-stair the map paints at (4245, 3519). The down-stair's warp cell at (3920, 3696) is
   // behind the wall the map draws over it, so the door stands at the foot of
   // the flight, (4240, 3588), on open floor the hero walks to and clicks: the
   // stair is the door, and nothing is drawn over it. The book's ways in from
   // the Monastery Gate and the Outer Cloister are not on this floor at all;
   // see CAMPAIGN_NO_DOOR_LEGS.
   "Jail Level 1": [
-    { to: "Barracks", x: 2960, y: 1296, native: true },
+    { to: "Barracks", x: 2749.3333, y: 1186.6667, native: true },
     { to: "Jail Level 2", x: 4240, y: 3588, native: true },
   ],
   // The Inner Cloister's stair down into the Catacombs is the map's own
@@ -3046,6 +3046,9 @@ export const CAMPAIGN_NO_DOOR_LEGS: Readonly<Record<string, readonly string[]>> 
   // posts on the floor itself: the book's door between the two stands nowhere.
   "Tal Rasha's Tomb": ["Tal Rasha's Chamber"],
   "Tal Rasha's Chamber": ["Tal Rasha's Tomb"],
+  // The gate's courtyard has one way on: the walk through into the Outer
+  // Cloister. The book's stair down into the Jail is not on its floor.
+  "Monastery Gate": ["Jail Level 1"],
   "Outer Cloister": ["Jail Level 1", "Catacombs Level 1"],
   // The Jail's first floor is entered from the Barracks and leaves downward to
   // Jail Level 2: the book's side ways in from the Monastery Gate and the Outer
@@ -4448,7 +4451,9 @@ interface TristramWallDraw extends TristramWallInstance {
   dw: number;
   dh: number;
   depth: number;
-atlas?: HTMLImageElement;
+  atlas?: HTMLImageElement;
+  /** The monastery gate's portcullis, drawn with its opening lift. */
+  gateDoor?: boolean;
 }
 export type D2Difficulty = "normal" | "nightmare" | "hell";
 const D2_DIFFICULTY_ORDER: D2Difficulty[] = ["normal", "nightmare", "hell"];
@@ -5492,7 +5497,8 @@ const HOLD_SWEEP_DELAY_MS = 220;
 // click then landed a second blow from one press.
 const HOLD_ATTACK_REPEAT_MS = 380;
 const CLICK_GROUND_REPATH_SECONDS = 0.35;
-const CLICK_GROUND_CELL_SIZE = 8;
+// A 4-pixel cell finds the narrow dungeon doorways; 8 stepped over them.
+const CLICK_GROUND_CELL_SIZE = 4;
 const CLICK_GROUND_MAX_CELLS = 140;
 const CLICK_GROUND_MARGIN = 140;
 const CLICK_GROUND_NO_PROGRESS_SECONDS = 1.4;
@@ -6503,6 +6509,8 @@ private minimapDoorTargets: Array<{
     height: number;
     canvas: HTMLCanvasElement;
     painted: Set<number>;
+    /** The collision mask the walls were read from, so a late mask rebuilds them. */
+    mask: CampaignCollisionContext["mask"];
     /** One bit per layer pixel: the walls, and nothing else, as they are drawn. */
     walls: Uint8Array;
   } | null = null;
@@ -7590,6 +7598,9 @@ private pendingSeamEntry: { x: number; y: number } | null = null;
   private campaignSeamEntry: { x: number; y: number } | null = null;
   /** Arrival grace prevents a crossing from chaining onward; reverse walking stays available. */
   private campaignSeamGraceUntil = 0;
+  /** The monastery gate starts shut and opens when the hero clicks it. */
+  private monasteryGateOpen = false;
+  private monasteryGateOpenedAt = 0;
   /** The maps of this act already fetched, to be walked between without a load. */
   private campaignPrebakeSlugs = new Set<string>();
   /** The area whose walk chain is baked around the hero. */
@@ -10124,6 +10135,124 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const box = this.campaignDoorBox(door.x, door.y, door.native);
     return { box, ground: { x: box.left + box.width / 2, y: box.top + box.height } };
   }
+  /**
+   * The gate art the facade preset paints on the south-east rim is moved to
+   * the ramp from Tamoe Highland, on the diamond edge the road enters by. The
+   * three pieces keep their offsets, so the portcullis stays framed by its
+   * stone jambs.
+   */
+  private monasteryGatePlacement(): {
+    bars: TristramWallInstance;
+    offset: { x: number; y: number };
+    center: { x: number; y: number };
+    inward: { x: number; y: number };
+  } | null {
+    const entry = this.currentWorldEntry();
+    if (entry?.slug !== "a1-monastery-gate") return null;
+    const layout = this.campaignWorlds.get(entry.slug)?.layout;
+    if (!layout?.walkable) return null;
+    const bars = layout.instances.find((instance) => instance.sx === 576
+      && instance.sy === 992 && instance.w === 128 && instance.h === 416);
+    if (!bars) return null;
+    // The laid ramp knows the exact rim mouth; the diamond edge is the plan
+    // before the seam is cut.
+    const ramp = this.campaignSeamCorridors.get(entry.slug)
+      ?.find((run) => run.seam && run.pair.includes("a1-tamoe-highland"));
+    const edge = ramp?.seam ?? this.campaignSeamEdgeImage(layout.walkable, { x: -1, y: 1 });
+    const length = Math.hypot(layout.walkable.x - edge.x, layout.walkable.y - edge.y) || 1;
+    const inward = {
+      x: (layout.walkable.x - edge.x) / length,
+      y: (layout.walkable.y - edge.y) / length,
+    };
+    const center = { x: edge.x + inward.x * 40, y: edge.y + inward.y * 40 };
+    return {
+      bars,
+      offset: {
+        x: center.x - bars.w / 2 - bars.x,
+        y: center.y - bars.h - bars.y,
+      },
+      center,
+      inward,
+    };
+  }
+  /** The monastery gate's portcullis in the arena's pixels, or null on another map. */
+  private campaignMonasteryGateBox(): { left: number; top: number; width: number; height: number } | null {
+    const entry = this.currentWorldEntry();
+    if (entry?.slug !== "a1-monastery-gate") return null;
+    const placement = this.monasteryGatePlacement();
+    if (!placement) return null;
+    const layout = this.campaignWorlds.get(entry.slug)?.layout;
+    if (!layout) return null;
+    const tileWidth = CAMPAIGN_TILE_WORLD_SIZE * this.worldZoom
+      * CAMPAIGN_TILE_RENDER_SCALE * Math.SQRT2;
+    const geometry = this.campaignWorldGeometry(
+      tileWidth, layout.backdropWidth, layout.backdropHeight, entry.slug,
+    );
+    if (!Number.isFinite(geometry.scale) || geometry.scale <= 0) return null;
+    const gate = placement.bars;
+    // The bars are the click target; the crest above them is wall decoration.
+    return {
+      left: geometry.left + (gate.x + placement.offset.x) * geometry.scale,
+      top: geometry.top + (gate.y + placement.offset.y + 120) * geometry.scale,
+      width: gate.w * geometry.scale,
+      height: (gate.h - 120) * geometry.scale,
+    };
+  }
+  /** A click on the monastery gate's portcullis opens it. */
+  private clickedMonasteryGate(event: PointerEvent): boolean {
+    if (this.monasteryGateOpen) return false;
+    const box = this.campaignMonasteryGateBox();
+    const canvas = this.arenaRef?.nativeElement;
+    const rect = canvas?.getBoundingClientRect?.();
+    if (!box || !canvas || !rect || rect.width <= 0 || rect.height <= 0) return false;
+    const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
+    const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
+    if (pointerX < box.left || pointerX > box.left + box.width
+      || pointerY < box.top || pointerY > box.top + box.height) return false;
+    this.openMonasteryGate();
+    return true;
+  }
+  /** Raise the portcullis and let the hero walk through the arch. */
+  private openMonasteryGate(): void {
+    if (this.monasteryGateOpen) return;
+    this.monasteryGateOpen = true;
+    this.monasteryGateOpenedAt = performance.now();
+    this.hoveredDoorTooltip = null;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: "THE MONASTERY GATE OPENS", color: "#ffd28a", life: 2.4,
+    });
+    this.draw();
+  }
+  /** How far the portcullis has risen, from 0 (shut) to 1 (open). */
+  private monasteryGateOpening(): number {
+    if (!this.monasteryGateOpen) return 0;
+    return Math.max(0, Math.min(1, (performance.now() - this.monasteryGateOpenedAt) / 700));
+  }
+  /** The shut gate's doorway, in the map's own image pixels. */
+  private monasteryGateBlocks(imageX: number, imageY: number): boolean {
+    if (this.monasteryGateOpen) return false;
+    if (this.currentWorldEntry()?.slug !== "a1-monastery-gate") return false;
+    const placement = this.monasteryGatePlacement();
+    if (!placement) return false;
+    // A thin barrier at the gate's own threshold, across the ramp. The hero
+    // lands at the rim edge in front of it and must open the gate to go on.
+    const guardX = placement.center.x - placement.inward.x * 30;
+    const guardY = placement.center.y - placement.inward.y * 30;
+    const perpX = -placement.inward.y;
+    const perpY = placement.inward.x;
+    const half = 96;
+    const ax = guardX - perpX * half;
+    const ay = guardY - perpY * half;
+    const bx = guardX + perpX * half;
+    const by = guardY + perpY * half;
+    const spanX = bx - ax;
+    const spanY = by - ay;
+    const along = ((imageX - ax) * spanX + (imageY - ay) * spanY)
+      / (spanX * spanX + spanY * spanY || 1);
+    const t = Math.max(0, Math.min(1, along));
+    return Math.hypot(imageX - (ax + spanX * t), imageY - (ay + spanY * t)) <= 24;
+  }
   private clickedCampaignDoor(event: PointerEvent): CampaignDoorHit | null {
     const canvas = this.arenaRef?.nativeElement;
     const rect = canvas?.getBoundingClientRect?.();
@@ -11440,7 +11569,10 @@ private currentWorldEntry(): D2WorldEntry | undefined {
   }
   /** A gate may clear the path, but it must not erase the bridge's parapets. */
   private campaignWallOnBridge(slug: string, wall: TristramWallInstance): boolean {
-    const bridge = this.campaignBridges.get(slug) ?? this.campaignTownBridgeDeck(slug);
+    // Only the authored town deck has parapets the hero walks over. A bridge
+    // read from another map's mask is a way on, not a reason to keep the trees
+    // and walls standing across its ramp.
+    const bridge = this.campaignTownBridgeDeck(slug);
     if (!bridge) return false;
     const spanX = bridge.end.x - bridge.start.x;
     const spanY = bridge.end.y - bridge.start.y;
@@ -13074,12 +13206,16 @@ private minimapTerrain(context: CampaignCollisionContext): HTMLCanvasElement | n
     const width = Math.max(1, Math.min(640, mask.width));
     const height = Math.max(1, Math.round(mask.height * (width / mask.width)));
     let layer = this.minimapLayer;
-    if (!layer || layer.key !== key || layer.width !== width || layer.height !== height) {
+    // A map can be drawn before its collision image lands. The placeholder mask
+    // has the right size but no walls, so the layer must be rebuilt when the
+    // real mask replaces it, not only when the area key changes.
+    if (!layer || layer.key !== key || layer.width !== width || layer.height !== height
+      || layer.mask !== mask) {
       const canvas = document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
       layer = {
-        key, width, height, canvas, painted: new Set<number>(),
+        key, width, height, canvas, painted: new Set<number>(), mask,
         walls: this.minimapWallPixels(mask, width, height),
       };
       this.minimapLayer = layer;
@@ -13679,34 +13815,65 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       const { left, top, scale } = geometry;
       const insideHut = slug === current?.slug ? this.campaignWorldRoofedHut(layout, geometry) : null;
       const gate = this.campaignSeamGates.get(slug);
+      const gateOpening = slug === "a1-monastery-gate" ? this.monasteryGateOpening() : 0;
+      const gatePlacement = slug === "a1-monastery-gate" ? this.monasteryGatePlacement() : null;
       for (const instance of layout.instances) {
         if (instance.roof && instance.hut === insideHut) continue;
+        // The gate art is the way on, not scenery across it: the seam's own
+        // clearing must not hide the portcullis and its jambs.
+        const gatePart = gatePlacement && instance.sy === 992
+          && (instance.sx === 448 || instance.sx === 576 || instance.sx === 704);
         // A gate is a way on, so no trunk or rock standing on closed ground is
         // painted across its lane. Props on open floor stay painted: the lane
         // reaches far inward, and they never blocked the way on.
-        if (gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
+        if (gate && !gatePart && this.campaignGateWallHidden(slug, gate, instance)) continue;
         // A laid seam's ramp stays visibly clear too: no trunk or rock stands
         // on the run the hero walks, on either map of the join.
         // The gate arch and its parapets are part of the bridge, not scenery
         // standing across the ramp.
-        if (!this.campaignWallOnBridge(slug, instance)
+        if (!gatePart && !this.campaignWallOnBridge(slug, instance)
           && this.campaignWallOverlapsSeamRamp(slug, instance)) continue;
-        const dx = left + instance.x * scale;
-        const dy = top + instance.y * scale;
-        const dw = instance.w * scale;
-        const dh = instance.h * scale;
+        const shifted = gatePart
+          ? {
+            ...instance,
+            x: instance.x + gatePlacement.offset.x,
+            y: instance.y + gatePlacement.offset.y,
+            depth: instance.y + gatePlacement.offset.y + instance.h,
+          }
+          : instance;
+        const dx = left + shifted.x * scale;
+        const dy = top + shifted.y * scale;
+        const dw = shifted.w * scale;
+        const dh = shifted.h * scale;
         if (dx + dw < -margin || dy + dh < -margin
           || dx > canvas.width + margin || dy > canvas.height + margin) {
           continue;
         }
+        // Once the gate is clicked, its bars are drawn by the raise below, not
+        // by the shut portcullis the wall atlas already paints.
+        if (gateOpening > 0 && slug === "a1-monastery-gate"
+          && shifted.sx === 576 && shifted.sy === 992
+          && shifted.w === 128 && shifted.h === 416) {
+          draws.push({
+            ...shifted,
+            atlas,
+            dx,
+            dy,
+            dw,
+            dh,
+            depth: this.campaignWallDepth(slug, shifted, scale, top),
+            gateDoor: true,
+          });
+          continue;
+        }
         draws.push({
-          ...instance,
+          ...shifted,
           atlas,
           dx,
           dy,
           dw,
           dh,
-          depth: this.campaignWallDepth(slug, instance, scale, top),
+          depth: this.campaignWallDepth(slug, shifted, scale, top),
         });
       }
       // The wall around the map is its own scenery: the rocks, trees and fences
@@ -14031,9 +14198,43 @@ private campaignWorldRoofedHut(
     return null;
   }
   private drawCampaignWorldWallSlice(ctx: CanvasRenderingContext2D, wall: TristramWallDraw): void {
+    if (wall.gateDoor) {
+      this.drawMonasteryGateBars(ctx, wall);
+      return;
+    }
     const atlas = wall.atlas;
     if (!atlas?.complete || !atlas.naturalWidth) return;
     ctx.drawImage(atlas, wall.sx, wall.sy, wall.w, wall.h, wall.dx, wall.dy, wall.dw, wall.dh);
+  }
+  /**
+   * The monastery gate's portcullis, raised into the arch. The stone jambs are
+   * painted by the wall around it, so only the bars move.
+   */
+  private drawMonasteryGateBars(ctx: CanvasRenderingContext2D, wall: TristramWallDraw): void {
+    const opening = this.monasteryGateOpening();
+    if (opening <= 0) return;
+    const atlas = wall.atlas;
+    if (!atlas?.complete || !atlas.naturalWidth) return;
+    const scale = wall.dw / wall.w;
+    // The iron crest over the arch is wall decoration, not the moving gate.
+    ctx.drawImage(
+      atlas, wall.sx, wall.sy, wall.w, 140,
+      wall.dx, wall.dy, wall.dw, 140 * scale,
+    );
+    ctx.save();
+    ctx.beginPath();
+    // Clip to the arch's mouth, not the whole sprite: the crest and the wall
+    // above stay put while the bars rise out of sight behind the stone.
+    ctx.rect(
+      wall.dx + 20 * scale, wall.dy + 140 * scale,
+      wall.dw - 40 * scale, wall.dh - 140 * scale,
+    );
+    ctx.clip();
+    ctx.drawImage(
+      atlas, wall.sx, wall.sy, wall.w, wall.h,
+      wall.dx, wall.dy - opening * wall.dh, wall.dw, wall.dh,
+    );
+    ctx.restore();
   }
 private campaignWorldGroundDrawn(): boolean {
     const entry = this.currentWorldEntry();
@@ -14064,12 +14265,43 @@ private campaignWorldGroundDrawn(): boolean {
       clearance: 12 * geometry.scale,
       blocksSight: true,
       edgeBlocks: true,
+      passages: entry.area === "Outer Cloister"
+        ? this.campaignOuterCloisterArchPassages(layout)
+        : undefined,
       // The collision image seals authored walls inside the map, but its rim
       // can be sparse (or absent on a room map). The walkable diamond is the
       // hard world boundary for every movement mode; seam corridors and the
       // town bridge are explicitly admitted earlier in campaignBlockedAt.
       bounds: layout?.walkable,
     };
+  }
+  /**
+   * The cloister's wall arches are painted openings, but the collision mask
+   * seals the wall under them. Each arch gets a passage at its own opening, so
+   * the hero can walk through the arch the art draws.
+   */
+  private campaignOuterCloisterArchPassages(
+    layout: TristramWallLayout | undefined,
+  ): { x0: number; y0: number; x1: number; y1: number }[] | undefined {
+    if (!layout) return undefined;
+    const openings: Readonly<Record<string, number>> = {
+      "512,288": 88,
+      "0,544": 40,
+      "512,0": 40,
+      "768,0": 40,
+    };
+    const passages: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    for (const wall of layout.instances) {
+      const centre = openings[`${wall.sx},${wall.sy}`];
+      if (centre === undefined || wall.w !== 128 || wall.h !== 256) continue;
+      passages.push({
+        x0: wall.x + centre - 20,
+        y0: wall.y + 150,
+        x1: wall.x + centre + 20,
+        y1: wall.y + wall.h,
+      });
+    }
+    return passages.length ? passages : undefined;
   }
   private refreshTristramDepthPass(): void {
     if (this.activeTab !== "run" || this.currentAct !== 8) return;
@@ -19456,6 +19688,10 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
         event.preventDefault();
         return;
       }
+      if (this.clickedMonasteryGate(event)) {
+        event.preventDefault();
+        return;
+      }
       const tappedDoor = this.clickedCampaignDoor(event);
       if (tappedDoor) {
         const stand = this.campaignDoorArenaPoint(tappedDoor);
@@ -19573,6 +19809,10 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             const point = this.worldToArenaPoint(CAIRN_STONES[stone].x, CAIRN_STONES[stone].y);
             if (this.portalWithinReach(point.x, point.y)) this.touchCairnStone(stone);
             else this.startClickGroundMove(point.x, point.y);
+            event.preventDefault();
+            return;
+          }
+          if (this.clickedMonasteryGate(event)) {
             event.preventDefault();
             return;
           }
@@ -21213,6 +21453,20 @@ private portalArtBox(
     }
     const pointerX = (event.clientX - rect.left) * canvas.width / rect.width;
     const pointerY = (event.clientY - rect.top) * canvas.height / rect.height;
+    const gate = this.campaignMonasteryGateBox();
+    if (gate && pointerX >= gate.left && pointerX <= gate.left + gate.width
+      && pointerY >= gate.top && pointerY <= gate.top + gate.height) {
+      const x = rect.left + (gate.left + gate.width / 2) * rect.width / canvas.width;
+      const y = rect.top + (gate.top + gate.height) * rect.height / canvas.height + 6;
+      this.hoveredDoorTooltip = {
+        name: this.monasteryGateOpen
+          ? "The monastery gate · open"
+          : "The monastery gate · click to open",
+        x: Math.max(8, Math.min(x, window.innerWidth - 8)),
+        y: Math.max(8, Math.min(y, window.innerHeight - 30)),
+      };
+      return;
+    }
     for (const door of this.campaignDoorHits()) {
       // A portal that is not open yet is not on the floor, so it has no name.
       if (door.portal && !this.campaignPortalShows(door)) continue;
@@ -30934,7 +31188,7 @@ private clickPathSegmentClear(
     const start = this.projectArenaPoint(from.x, from.y);
     const end = this.projectArenaPoint(to.x, to.y);
     const length = Math.hypot(end.x - start.x, end.y - start.y);
-    const sampleStep = Math.max(3, context.clearance * 1.5);
+    const sampleStep = Math.max(2, context.clearance);
     const samples = Math.max(1, Math.ceil(length / sampleStep));
     for (let index = 1; index <= samples; index += 1) {
       const t = index / samples;
@@ -34561,6 +34815,9 @@ airborne = false,
     const { mask, geometry, wraps, passages, edgeBlocks, waterPolygons } = context;
     let imageX = Math.round((screenX - geometry.left) / geometry.scale);
     let imageY = Math.round((screenY - geometry.top) / geometry.scale);
+    // The monastery gate is a real door: it stops the hero until he opens it,
+    // even where the seam corridor would otherwise admit him.
+    if (this.monasteryGateBlocks(imageX, imageY)) return true;
     if (this.campaignSeamCorridorAt(imageX, imageY)) return false;
     if (this.campaignImageBeyondWalkableBounds(context, imageX, imageY)) return true;
     if (wraps) {
@@ -49873,18 +50130,25 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     const tab = this.stashTab;
     return tab === "gems" || tab === "runes" || tab === "materials" ? this.stashStackEntries(tab) : [];
   }
+  /** The page's own cells: the stacks it holds, then the empty cells the sheet shows. */
+  get stashResourceCells(): Array<{ entry: { name: string; count: number; art: string } | null }> {
+    const entries = this.stashResourceEntries;
+    return Array.from({ length: this.stashSlotCount }, (_, index) => ({ entry: entries[index] ?? null }));
+  }
   withdrawActiveStack(name: string): void {
     const tab = this.stashTab;
     if (tab === "gems" || tab === "runes" || tab === "materials") this.withdrawResource(tab, name);
   }
-  /** One cell for every gem, rune or material, with its stack count. */
+  /** One cell for every stack the page holds, with its count. */
   stashStackEntries(tab: "gems" | "runes" | "materials"): Array<{ name: string; count: number; art: string }> {
     const stacks = this.resourceStashFor(tab);
-    return this.stashStackNames(tab).map((name) => ({
-      name,
-      count: Math.max(0, Math.floor(stacks[name] ?? 0)),
-      art: this.stashStackArt(tab, name),
-    }));
+    return this.stashStackNames(tab)
+      .map((name) => ({
+        name,
+        count: Math.max(0, Math.floor(stacks[name] ?? 0)),
+        art: this.stashStackArt(tab, name),
+      }))
+      .filter((entry) => entry.count > 0);
   }
   /** Gem, rune and material finds go to their own page, not to a cell of a grid. */
   private stashResourceKindFor(item: D2InventoryItem): "gems" | "runes" | "materials" | null {
@@ -50007,8 +50271,8 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   trackStashPocket(index: number, cell: InventoryGridCell): string {
     return `${index}:${cell.item?.id ?? ""}`;
   }
-  trackStashStack(_index: number, entry: { name: string; count: number }): string {
-    return `${this.stashTab}:${entry.name}`;
+  trackStashResourceCell(index: number, cell: { entry: { name: string; count: number } | null }): string {
+    return `${index}:${cell.entry?.name ?? ""}:${cell.entry?.count ?? 0}`;
   }
   stashGridStyle(cell: InventoryGridCell): Record<string, string> {
     return {

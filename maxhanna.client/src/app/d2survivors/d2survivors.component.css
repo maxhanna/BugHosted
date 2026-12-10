@@ -642,7 +642,7 @@
   border-color: #b08a55;
   background: linear-gradient(180deg, #96794d, #362619);
 }
-.d2s-hero-lineup-stage { position: relative; height: 236px; margin: 0 auto; border: 1px solid #3a2e21; background: radial-gradient(ellipse at 50% 112%, #432a19 0%, #1a1212 48%, #09090b 100%); box-shadow: inset 0 0 26px #0009, 0 5px 14px #0007; }
+.d2s-hero-lineup-stage { position: relative; height: 300px; margin: 0 auto; border: 1px solid #3a2e21; background: radial-gradient(ellipse at 50% 112%, #432a19 0%, #1a1212 48%, #09090b 100%); box-shadow: inset 0 0 26px #0009, 0 5px 14px #0007; }
 .d2s-hero-lineup-stage::before { content: ""; position: absolute; left: 0; right: 0; bottom: 38px; height: 1px; background: linear-gradient(90deg, transparent, #7a5c36, transparent); pointer-events: none; z-index: 1; }
 .d2s-hero-lineup-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .d2s-hero-lineup-slot { position: absolute; top: 0; bottom: 0; width: 128px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; padding: 10px 5px 9px; border: 1px solid transparent; background: transparent; color: #cbb790; cursor: pointer; text-align: center; z-index: 2; transition: border-color .16s ease, background .16s ease; }
@@ -701,6 +701,9 @@
   .d2s-lobby-chat { min-height: 285px; }
   .d2s-lobby-chat-log { min-height: 135px; }
   .d2s-lobby > .d2s-panel-heading { flex-wrap: wrap; justify-content: center; }
+}
+@media (max-width: 1024px) { 
+  .d2s-hero-lineup-stage { height: 250px; } 
 }
 .d2s-menu-options {
   display: grid;
@@ -4162,21 +4165,7 @@
   box-shadow: inset 0 -2px #c7a75e, inset 0 0 14px #000000cc;
   text-shadow: 0 1px 2px #000, 0 0 8px #d1ad5c55;
 }
-/* Gem, rune and material pages are stacks, not footprints. */
-.d2s-stash-resource-panel {
-  padding: 0.65em;
-  border: 1px solid #4a4433;
-  background:
-    radial-gradient(ellipse at 50% 0%, #1c1d21, #08080a 72%),
-    linear-gradient(180deg, #101014, #060607);
-  box-shadow: inset 0 0 0 1px #000000e6, inset 0 0 26px #000000e6;
-}
-.d2s-stash-resource-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.32em;
-}
-.d2s-stash-resource-grid.runes { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+/* Gem, rune and material pages use the chest's own sheet. */
 .d2s-stash-resource {
   position: relative;
   display: grid;
@@ -4215,12 +4204,6 @@
   letter-spacing: 0.01em;
   text-shadow: 0 1px 2px #000, 0 0 4px #000;
   pointer-events: none;
-}
-.d2s-stash-resource-empty {
-  margin: 0.7em 0 0;
-  color: #8b8778;
-  font-size: 0.82em;
-  text-align: center;
 }
 .d2s-stash-grid {
   display: grid;
@@ -4892,6 +4875,37 @@
   gap: 0.7em;
 }
 .d2s-stash .d2s-sheet { flex: 0 0 auto; }
+/* The stacks sit in the sheet's own cells; the cells the page does not fill
+   stay visible but take no click and no drop. */
+.d2s-sheet .d2s-stash-resource {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 2%;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  aspect-ratio: auto;
+  cursor: pointer;
+}
+.d2s-sheet .d2s-stash-resource:hover,
+.d2s-sheet .d2s-stash-resource:focus-visible {
+  background: radial-gradient(ellipse at 50% 50%, #d1ad5c24, transparent 74%);
+  box-shadow: inset 0 0 0 1px #c7a75e99;
+  outline: none;
+}
+.d2s-sheet .d2s-stash-resource.empty { opacity: 0.45; cursor: default; }
+.d2s-sheet .d2s-stash-resource img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px #000);
+  pointer-events: none;
+}
+.d2s-sheet .d2s-stash-resource-blank { pointer-events: none; }
 .d2s-healer-shop:has(.d2s-sheet),
 .d2s-shop-section:has(.d2s-sheet) {
   padding: 0;
@@ -5067,6 +5081,7 @@
   right: 0;
   left: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 12px 16px 22px;

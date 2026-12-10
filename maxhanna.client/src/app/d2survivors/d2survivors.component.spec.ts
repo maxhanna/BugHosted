@@ -14832,7 +14832,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
         spawn: { x: 160, y: 160 },
         instances: [],
         // The level's own two stairs: up to the Barracks, down to Jail Level 2.
-        ways: [{ x: 2960, y: 1296 }, { x: 3920, y: 3696 }],
+        ways: [{ x: 2749.3333, y: 1186.6667 }, { x: 3920, y: 3696 }],
       },
     });
     coop.campaignDoorPoints.delete("a1-jail-level-1");
@@ -15865,6 +15865,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(walls[10 * 100 + 10]).toBe(0);
       expect(walls[40 * 100 + 10]).toBe(0);
     });
+
+    it("rebuilds the walls when a late collision mask replaces the placeholder", () => {
+      const coop = component as any;
+      const empty = { width: 48, height: 48, blocked: new Uint8Array(48 * 48) };
+      const real = { width: 48, height: 48, blocked: new Uint8Array(48 * 48) };
+      real.blocked[10 * 48 + 10] = 1;
+      const context = {
+        mask: empty,
+        geometry: { scale: 1, width: 48, height: 48, left: 0, top: 0 },
+        wraps: false,
+        clearance: 1,
+      };
+      spyOn(coop, "minimapAreaKey").and.returnValue("late-mask");
+      coop.minimapFog.set("late-mask", new Set([10 * 48 + 10]));
+      coop.minimapLayer = null;
+
+      coop.minimapTerrain(context);
+      expect(coop.minimapLayer.mask).toBe(empty);
+
+      context.mask = real;
+      const layer = coop.minimapTerrain(context) as HTMLCanvasElement;
+
+      expect(coop.minimapLayer.mask).toBe(real);
+      const pixel = layer.getContext("2d")!.getImageData(10, 10, 1, 1).data;
+      expect(pixel[3]).toBeGreaterThan(0);
+    });
+  });
+
+  it("does not keep scenery on a bridge read from a non-town map", () => {
+    const coop = component as any;
+    coop.campaignBridges.set("a1-outer-cloister", {
+      start: { x: 0, y: 0 },
+      end: { x: 100, y: 0 },
+      direction: { x: 1, y: 0 },
+    });
+
+    expect(coop.campaignWallOnBridge("a1-outer-cloister", {
+      x: 40, y: -10, w: 20, h: 20,
+    })).toBeFalse();
   });
 
   describe("waypoint flame placement", () => {
@@ -43738,6 +43777,65 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The monastery gate is a real opening in the courtyard wall.
     const context = (component as any).campaignCollisionContext();
     expect((component as any).campaignBlockedAt(context, 235, 250)).toBeFalse();
+  });
+
+  it("keeps the monastery gate shut at the Tamoe Highland ramp until the hero opens it", () => {
+    const coop = component as any;
+    const layout = {
+      backdropWidth: 6720,
+      backdropHeight: 3616,
+      walkable: { x: 3360, y: 1808, halfWidth: 6720, halfHeight: 3616 },
+      instances: [],
+    };
+    coop.campaignWorlds.set("a1-monastery-gate", {
+      layout,
+      collision: { width: 6720, height: 3616, blocked: new Uint8Array(6720 * 3616) },
+    });
+    spyOn(coop, "currentWorldEntry").and.returnValue({
+      slug: "a1-monastery-gate", imageWidth: 6720, imageHeight: 3616,
+    });
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 6720, height: 3616, left: 0, top: 0,
+    });
+    spyOn(coop, "campaignSeamCorridorAt").and.returnValue(false);
+    spyOn(coop, "monasteryGatePlacement").and.returnValue({
+      bars: { x: 0, y: 0, w: 128, h: 416, sx: 576, sy: 992, depth: 0, order: 0 },
+      offset: { x: 0, y: 0 },
+      center: { x: 100, y: 100 },
+      inward: { x: 1, y: 0 },
+    });
+    spyOn(coop, "draw");
+
+    const context = coop.campaignWorldCollisionContext();
+    // The barrier sits at the gate's threshold, across the ramp.
+    expect(coop.campaignBlockedAt(context, 70, 100)).toBeTrue();
+
+    coop.openMonasteryGate();
+
+    expect(coop.monasteryGateOpen).toBeTrue();
+    expect(coop.campaignBlockedAt(context, 70, 100)).toBeFalse();
+  });
+
+  it("opens the monastery bridge gate when its portcullis is clicked", () => {
+    const coop = component as any;
+    spyOn(coop, "currentWorldEntry").and.returnValue({
+      slug: "a1-monastery-gate", imageWidth: 6720, imageHeight: 3616,
+    });
+    spyOn(coop, "campaignMonasteryGateBox").and.returnValue({
+      left: 0, top: 0, width: 100, height: 100,
+    });
+    spyOn(coop, "draw");
+    const canvas = {
+      width: 100,
+      height: 100,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+    };
+    coop.arenaRef = { nativeElement: canvas };
+
+    const clicked = coop.clickedMonasteryGate({ clientX: 50, clientY: 50 } as PointerEvent);
+
+    expect(clicked).toBeTrue();
+    expect(coop.monasteryGateOpen).toBeTrue();
   });
 
   it("blocks Matron's Den with the monastery wall mask while leaving its gate passable", () => {
