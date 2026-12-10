@@ -6038,7 +6038,7 @@ private skillTooltipSize?: { width: number; height: number };
   /** The name under a town's healer or Cain while the cursor rests on them. */
   hoveredNpcTooltip: { name: string; x: number; y: number } | null = null;
   /** Which townsfolk the cursor is on, so their own art is lit up under it. */
-  hoveredTownNpc: "healer" | "cain" | null = null;
+  hoveredTownNpc: "healer" | "cain" | "blacksmith" | null = null;
   /**
    * The ink a name on the floor is written in: its rarity, whether the find has
    * been identified yet or not, so a blue, gold, yellow or green name says what
@@ -19541,6 +19541,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             event.preventDefault();
             return;
           }
+          if (this.blacksmithAtClientPoint(event.clientX, event.clientY)) {
+            this.beginBlacksmithApproach();
+            event.preventDefault();
+            return;
+          }
           if (this.cainAtClientPoint(event.clientX, event.clientY)) {
             this.beginCainApproach();
             event.preventDefault();
@@ -21275,14 +21280,17 @@ private portalArtBox(
     const rect = canvas?.getBoundingClientRect?.();
     if (!canvas || !rect || rect.width <= 0 || rect.height <= 0) return;
     const onHealer = this.healerAtClientPoint(event.clientX, event.clientY);
-    const onCain = !onHealer && this.cainAtClientPoint(event.clientX, event.clientY);
-    if (!onHealer && !onCain) return;
-    const box = onHealer ? this.healerSpriteBox() : this.cainSpriteBox();
-    const name = onHealer ? this.townHealerName : this.townCainName;
+    const onBlacksmith = !onHealer && this.blacksmithAtClientPoint(event.clientX, event.clientY);
+    const onCain = !onHealer && !onBlacksmith && this.cainAtClientPoint(event.clientX, event.clientY);
+    if (!onHealer && !onBlacksmith && !onCain) return;
+    const box = onHealer ? this.healerSpriteBox()
+      : onBlacksmith ? this.blacksmithSpriteBox() : this.cainSpriteBox();
+    const name = onHealer ? this.townHealerName
+      : onBlacksmith ? this.townBlacksmithName : this.townCainName;
     if (!box || !name) return;
     const x = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
     const y = rect.top + (box.top + box.height) * rect.height / canvas.height + 6;
-    this.hoveredTownNpc = onHealer ? "healer" : "cain";
+    this.hoveredTownNpc = onHealer ? "healer" : onBlacksmith ? "blacksmith" : "cain";
     this.hoveredNpcTooltip = {
       name,
       x: Math.max(8, Math.min(x, window.innerWidth - 8)),
@@ -31933,6 +31941,9 @@ private maybeReleaseLightningEnchanted(enemy: Enemy): void {
   }
   private flushPendingDamage(): void {
     if (this.pendingDamage.size === 0) return;
+    if ([...this.pendingDamage.values()].some((hit) => hit.meleeDamage > 0 && hit.damage > 0)) {
+      this.wearEquippedGear("weapon");
+    }
     this.triggerItemProcs("attack");
     this.triggerItemProcs("strike");
     for (const [enemy, hit] of this.pendingDamage) {
@@ -44812,6 +44823,7 @@ damageType: EnemyDamageType = "physical",
     }
     if (attacker && reducedDamage > 0) this.retaliateWithColdArmor(attacker, kind);
     const applied = Math.max(0, this.absorbBoneArmorDamage(reducedDamage * (1 - manaShare), damageType));
+    if (applied > 0) this.wearEquippedGear("armor");
     if (applied > this.effectivePlayerMaxHp * PLAYER_HIT_RECOVERY_SHARE) this.applyPlayerHitRecovery();
     return applied;
   }
@@ -50271,6 +50283,7 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     this.beltDragExpanded = false;
   }
   selectInventoryItem(slotIndex: number, item: D2InventoryItem | null, event?: MouseEvent): void {
+    if (item && this.repairOneItem(item)) return;
     this.selectedItem = item;
     this.selectedSlotIndex = item ? slotIndex : null;
     this.selectedEquipmentSlot = null;
@@ -50285,6 +50298,7 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     }
   }
   selectEquipmentItem(slot: PaperdollSlot, event?: MouseEvent): void {
+    if (this.equipment[slot] && this.repairOneItem(this.equipment[slot])) return;
     this.selectedEquipmentSlot = slot;
     this.selectedItem = this.equipment[slot];
     this.selectedSlotIndex = null;
@@ -54075,6 +54089,13 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       const cainPoint = this.projectArenaPoint(cain.x, cain.y);
       if (this.isArenaPointOnScreen(cainPoint, DRAW_CULL_MARGIN)) {
         drawOrder.push({ depth: cainPoint.y, draw: () => this.drawTownCain(ctx) });
+      }
+    }
+    const blacksmith = this.blacksmithSharesHealerSprite ? null : this.currentBlacksmithPoint();
+    if (blacksmith) {
+      const blacksmithPoint = this.projectArenaPoint(blacksmith.x, blacksmith.y);
+      if (this.isArenaPointOnScreen(blacksmithPoint, DRAW_CULL_MARGIN)) {
+        drawOrder.push({ depth: blacksmithPoint.y, draw: () => this.drawTownBlacksmith(ctx) });
       }
     }
     const campfire = this.townCampfirePoint();
@@ -59043,6 +59064,20 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
   private drawTownCain(ctx: CanvasRenderingContext2D): void {
     this.drawTownNpc(ctx, this.currentCainConfig, this.currentCainPoint(), this.cainSpriteBox(),
       (box) => this.pinCainDialog(box), this.hoveredTownNpc === "cain");
+  }
+  private drawTownBlacksmith(ctx: CanvasRenderingContext2D): void {
+    this.drawTownNpc(ctx, this.currentBlacksmithConfig, this.currentBlacksmithPoint(), this.blacksmithSpriteBox(),
+      (box) => this.pinBlacksmithDialog(box), this.hoveredTownNpc === "blacksmith");
+  }
+  /** Keep the smith's overhead choices glued to his head, in client pixels. */
+  private pinBlacksmithDialog(box: { left: number; top: number; width: number; height: number }): void {
+    if (!this.blacksmithDialogOpen) return;
+    const canvas = this.arenaRef?.nativeElement;
+    if (!canvas || typeof canvas.getBoundingClientRect !== "function") return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    this.blacksmithDialogScreenX = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
+    this.blacksmithDialogScreenY = rect.top + box.top * rect.height / canvas.height;
   }
   /** Keep Cain's overhead choices glued to his head, in client pixels. */
   private pinCainDialog(box: { left: number; top: number; width: number; height: number }): void {
