@@ -18012,9 +18012,12 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(enemySpriteDirectionRow("goatman", "death", 32, 7)).toBe(31);
     expect(enemySpriteDirectionRow("goatman", "move", 32, 7)).toBe(7);
     expect(enemySpriteDirectionRow("goatman", "attack", 32, 7)).toBe(15);
-    // Fallen is a one-row strip: the walk row stays 0 and the death block is 1-8.
-    expect(enemySpriteDirectionRow("fallen", "move", 9, 0)).toBe(0);
-    expect(enemySpriteDirectionRow("fallen", "death", 9, 0)).toBe(1);
+    // The Fallen carries four bands too: idle 0-7, walk 8-15, attack 16-23 and
+    // the death block 24-31.
+    expect(enemySpriteDirectionRow("fallen", "idle", 32, 0)).toBe(0);
+    expect(enemySpriteDirectionRow("fallen", "move", 32, 0)).toBe(8);
+    expect(enemySpriteDirectionRow("fallen", "attack", 32, 0)).toBe(16);
+    expect(enemySpriteDirectionRow("fallen", "death", 32, 0)).toBe(24);
     // The appended block does not change the facing maths of the living blocks.
     expect(enemySpriteRow("goatman", 1, 0)).toBe(7);
   });
@@ -25545,6 +25548,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const cases = [
       { species: "fetishShaman", x: 340, missileId: "d2-shamanfireball", sourceOnlyArt: undefined },
       { species: "spikeFiend", x: 430, missileId: "d2-spikefiendmissle", sourceOnlyArt: true },
+      { species: "skeletonArcher", x: 430, missileId: "d2-arrow", sourceOnlyArt: undefined },
+      { species: "vampire", x: 430, missileId: "d2-shamanfireball", sourceOnlyArt: undefined },
     ];
 
     for (const { species, x, missileId, sourceOnlyArt } of cases) {
@@ -25560,6 +25565,24 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(component.attackProjectiles[0]?.missileId).toBe(missileId);
       expect(component.attackProjectiles[0]?.sourceOnlyArt).toBe(sourceOnlyArt);
     }
+  });
+
+  it("makes the Vampire claw a target that comes within reach", () => {
+    component.playerX = 250;
+    component.playerY = 250;
+    const vampire = {
+      kind: "normal", species: "vampire", spriteFrame: 0, x: 262, y: 250,
+      hp: 100, maxHp: 100, speed: 80, r: 14, dmg: 5, cd: 0,
+    } as any;
+    component.enemies = [vampire];
+    component.attackProjectiles = [];
+    const hpBefore = component.playerHp;
+
+    component.updateEnemies(16);
+
+    // Close enough to claw: no fireball, and the blow lands.
+    expect(component.attackProjectiles).toHaveSize(0);
+    expect(component.playerHp).toBeLessThan(hpBefore);
   });
 
   it("leaves the original BoneSpearTrail puffs behind the Bone Spear", () => {
@@ -27884,6 +27907,22 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.updateChests(400);
 
     expect(open).toHaveBeenCalled();
+  });
+
+  it("pays a chest in loot and never in experience", () => {
+    component.runActive = true;
+    spyOn(Math, "random").and.returnValue(0.5);
+    spyOn(component as any, "persistRunProgress");
+    const xpBefore = component.playerXp;
+    const levelBefore = component.playerLevel;
+
+    component.openChest({ x: 200, y: 200, bob: 0, open: false, life: 30 } as any);
+
+    expect(component.playerXp).toBe(xpBefore);
+    expect(component.playerLevel).toBe(levelBefore);
+    // The chest still pays its own rewards.
+    expect(component.goldDrops.length).toBeGreaterThan(0);
+    expect(component.itemDrops.length).toBeGreaterThan(0);
   });
 
   it("rattles the coins when a chest spills its pile", () => {
@@ -38490,6 +38529,45 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(stats).toContain("+30% walk and run speed");
   });
 
+  it("keeps gear's +skills out of the Resist auras' maximum-resistance cap", () => {
+    component.selectedClass = "paladin";
+    component.skillLevels = { "Resist Fire": 4 };
+    const auras = (component as any).activePaladinAuras as Record<string, { remaining: number; tick: number }>;
+    for (const key of Object.keys(auras)) delete auras[key];
+    spyOn(component as any, "equipmentSkillBonus").and.returnValue(5);
+
+    // The aura's own resistance follows the skill level, gear included: rank 9.
+    auras["Resist Fire"] = { remaining: 10, tick: 0 };
+    expect(component.paladinFireResistanceBonus).toBe(110);
+    // The cap counts the four hard points alone, so gear's five add nothing.
+    expect(component.paladinMaxFireResistanceBonus).toBe(4);
+
+    // Switched off, half the hard points carry over: two, not four.
+    delete auras["Resist Fire"];
+    expect(component.paladinMaxFireResistanceBonus).toBe(2);
+  });
+
+  it("shares a running Resist aura's resistance with the minions standing in it", () => {
+    component.selectedClass = "paladin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { "Resist Fire": 1 };
+    const auras = (component as any).activePaladinAuras as Record<string, { remaining: number; tick: number }>;
+    for (const key of Object.keys(auras)) delete auras[key];
+    auras["Resist Fire"] = { remaining: 10, tick: 0 };
+
+    const near = { x: 260, y: 250, r: 12, hp: 100, maxHp: 100 } as any;
+    const far = { x: 250 + 2000, y: 250, r: 12, hp: 100, maxHp: 100 } as any;
+    (component as any).damageSummon(near, 100, "fire");
+    (component as any).damageSummon(far, 100, "fire");
+
+    // Rank 1 is +52% fire resistance for the minion in the aura, so the blow
+    // costs it 48 life; the one far outside it takes the whole 100.
+    expect(near.hp).toBeCloseTo(52, 5);
+    expect(far.hp).toBeCloseTo(0, 5);
+  });
+
   it("follows the defensive aura tables for radius, resistance and Defense", () => {
     component.selectedClass = "paladin";
     component.skillLevels = {
@@ -39086,18 +39164,19 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const coop = component as any;
     const sheet = document.createElement("canvas");
     sheet.width = 1300;
-    sheet.height = 900;
+    sheet.height = 3200;
     const sheetContext = sheet.getContext("2d")!;
     sheetContext.fillStyle = "#807060";
-    sheetContext.fillRect(40, 40, 1220, 820);
+    sheetContext.fillRect(40, 40, 1220, 3120);
     Object.defineProperty(sheet, "naturalWidth", { value: 1300 });
-    Object.defineProperty(sheet, "naturalHeight", { value: 900 });
+    Object.defineProperty(sheet, "naturalHeight", { value: 3200 });
 
-    // Fallen is 13 cels across and 9 rows down, drawn at 64 D2 pixels tall.
+    // Fallen is 13 cels across and 32 rows down (idle, walk, attack, death),
+    // drawn at 64 D2 pixels tall.
     await coop.buildEnemySpriteSheet("fallen", sheet as unknown as HTMLImageElement);
 
     const built = coop.enemySprites.fallen;
-    expect(built.frames.length).toBe(9);
+    expect(built.frames.length).toBe(32);
     expect(built.frames[0].length).toBe(13);
     // A 100 px cel at 1.35x its 64 D2 pixel drawn height: the sheet no longer
     // keeps the painted size, which is what overran a phone's canvas memory.

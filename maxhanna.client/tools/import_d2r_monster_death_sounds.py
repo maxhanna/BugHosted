@@ -58,6 +58,13 @@ ALIASES: dict[str, str] = {
     "boneFetish": "bonefetish1",
     "coldworm": "maggotqueen1",
     "council": "councilmember1",
+    # The Act I families: the Corrupt Rogues share one voice, the Skeleton
+    # Archers the skeleton family's, the Devilkin the Fallen family's (both are
+    # drawn from FA) and the Vampires their own.
+    "corruptRogue": "corruptrogue1",
+    "devilkin": "fallen1",
+    "skeletonArcher": "skeleton1",
+    "vampire": "vampire1",
     "deathMauler": "deathmauler1",
     "diablo": "diablo",
     "duriel": "duriel",

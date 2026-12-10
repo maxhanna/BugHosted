@@ -1250,6 +1250,11 @@ const POISON_NOVA_BOLT_GROWN_SHARE = 0.34;
 const POISON_NOVA_BOLT_FRAME_SPAN = 8;
 const POISON_NOVA_DURATION_SECONDS = 0.95;
 const LEAPER_MELEE_REACH = 24;
+// The Skeleton Archer looses arrows and the Vampire spits fireballs from a
+// distance; the Vampire also claws whatever comes within its reach.
+const SKELETON_ARCHER_SHOOT_RANGE = 250;
+const VAMPIRE_FIREBALL_RANGE = 210;
+const VAMPIRE_MELEE_REACH = 8;
 const LEAPER_ATTACK_ANIMATION_SECONDS = 0.9;
 const STATIC_FIELD_BASE_RADIUS = 112;
 const STATIC_FIELD_HEALTH_FRACTION = 0.25;
@@ -4703,7 +4708,7 @@ const MINIMAP_FOG_ROWS = 48;
 const MINIMAP_FOG_CELLS = MINIMAP_FOG_COLUMNS * MINIMAP_FOG_ROWS;
 const MINIMAP_FOG_PACKED_LENGTH = Math.ceil(MINIMAP_FOG_CELLS / 8) * 2;
 const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
-  fallen: "assets/d2survivors/enemies/animated/fallen.png?v=2",
+  fallen: "assets/d2survivors/enemies/animated/fallen.png?v=3",
   goatman: "assets/d2survivors/enemies/animated/goatman-walk.png?v=2",
   skeleton: "assets/d2survivors/enemies/animated/skeleton-warrior.png?v=2",
   // The Den of Evil's zombie: its own layered COF art from the D2R extract,
@@ -4742,14 +4747,14 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   tainted: "assets/d2survivors/enemies/animated/tainted.png?v=1",
   // The Act I families imported from the D2R extraction by
   // tools/import_d2r_enemy_atlases.py --act1.
-  quillRat: "assets/d2survivors/enemies/animated/quill-rat.png?v=1",
-  gargantuanBeast: "assets/d2survivors/enemies/animated/gargantuan-beast.png?v=1",
-  corruptRogue: "assets/d2survivors/enemies/animated/corrupt-rogue.png?v=1",
+  quillRat: "assets/d2survivors/enemies/animated/quill-rat.png?v=2",
+  gargantuanBeast: "assets/d2survivors/enemies/animated/gargantuan-beast.png?v=2",
+  corruptRogue: "assets/d2survivors/enemies/animated/corrupt-rogue.png?v=2",
   fallenShaman: "assets/d2survivors/enemies/animated/fallen-shaman.png?v=1",
-  skeletonArcher: "assets/d2survivors/enemies/animated/skeleton-archer.png?v=1",
+  skeletonArcher: "assets/d2survivors/enemies/animated/skeleton-archer.png?v=2",
   wraith: "assets/d2survivors/enemies/animated/wraith.png?v=1",
-  vampire: "assets/d2survivors/enemies/animated/vampire.png?v=1",
-  devilkin: "assets/d2survivors/enemies/animated/devilkin.png?v=1",
+  vampire: "assets/d2survivors/enemies/animated/vampire.png?v=2",
+  devilkin: "assets/d2survivors/enemies/animated/devilkin.png?v=2",
   darkStalker: "assets/d2survivors/enemies/animated/dark-stalker.png?v=1",
   boneWarrior: "assets/d2survivors/enemies/animated/bone-warrior.png?v=1",
   arachnid: "assets/d2survivors/enemies/animated/arachnid.png?v=1",
@@ -4894,7 +4899,8 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   hydra3: HYDRA_ART.hydra3.path,
 };
 const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number; animated: boolean }> = {
-  fallen: { columns: 13, rows: 9, animated: true }, goatman: { columns: 14, rows: 32, animated: true },
+  // Four bands of eight facings: neutral, walk, attack and death.
+  fallen: { columns: 13, rows: 32, animated: true }, goatman: { columns: 14, rows: 32, animated: true },
   skeleton: { columns: 16, rows: 32, animated: true },
   // Four bands of eight facings: neutral, walk, bite and death.
   zombie: { columns: 16, rows: 32, animated: true },
@@ -4922,14 +4928,15 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   tainted: { columns: 16, rows: 32, animated: true },
   // Eight walk rows above eight attack rows; the Arachnid and the Hell Bovine
   // only walk in the extraction, so their sheets stop after the first band.
-  quillRat: { columns: 16, rows: 16, animated: true },
-  gargantuanBeast: { columns: 12, rows: 16, animated: true },
-  corruptRogue: { columns: 16, rows: 16, animated: true },
+  // Four bands of eight facings: neutral, walk, attack and death.
+  quillRat: { columns: 16, rows: 32, animated: true },
+  gargantuanBeast: { columns: 12, rows: 32, animated: true },
+  corruptRogue: { columns: 16, rows: 32, animated: true },
   fallenShaman: { columns: 16, rows: 16, animated: true },
-  skeletonArcher: { columns: 16, rows: 16, animated: true },
+  skeletonArcher: { columns: 16, rows: 32, animated: true },
   wraith: { columns: 16, rows: 16, animated: true },
-  vampire: { columns: 16, rows: 16, animated: true },
-  devilkin: { columns: 13, rows: 16, animated: true },
+  vampire: { columns: 16, rows: 32, animated: true },
+  devilkin: { columns: 13, rows: 32, animated: true },
   darkStalker: { columns: 16, rows: 16, animated: true },
   boneWarrior: { columns: 16, rows: 16, animated: true },
   arachnid: { columns: 16, rows: 8, animated: true },
@@ -5018,7 +5025,14 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   hydra3: { columns: HYDRA_ART.hydra3.columns, rows: HYDRA_ART.hydra3.rows, animated: true },
 };
 export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
-  "zombie", "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "coldworm", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "summoner", "balrog", "vileChild", "vileMother", "bloodLord", "tainted", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "radament", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal", "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
+  "zombie", "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "coldworm", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "summoner", "balrog", "vileChild", "vileMother", "bloodLord", "tainted", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "radament", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal",   "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
+  // The Act I families rebuilt with a neutral band and the game's death clip.
+  "fallen", "devilkin", "corruptRogue", "skeletonArcher", "quillRat", "gargantuanBeast", "vampire",
+]);
+/** Sheets built as four bands of eight facings: idle, walk, attack, death. */
+const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
+  "zombie", "fallen", "devilkin", "corruptRogue", "skeletonArcher", "quillRat",
+  "gargantuanBeast", "vampire",
 ]);
 const PALADIN_AURA_SKILLS = new Set([
   "Might", "Holy Fire", "Holy Freeze", "Holy Shock", "Concentration", "Fanaticism", "Conviction", "Thorns",
@@ -24674,8 +24688,13 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       }
       if (name === "Resist Fire" || name === "Resist Cold" || name === "Resist Lightning") {
         const element = name === "Resist Fire" ? "fire" : name === "Resist Cold" ? "cold" : "lightning";
+        // Only hard points raise the cap: gear's +skills lift the resistance,
+        // never the maximum.
+        const hard = Math.max(0, this.baseSkillLevels[name] ?? 0);
         stats.push(`+${this.paladinAuraTablePercent(RESIST_AURA_PERCENT_BY_RANK, rank)}% ${element} resistance while active`);
-        stats.push(`+${rank}% maximum ${element} resistance while active; +${Math.floor(rank / 2)}% carries over when switched off`);
+        stats.push(`+${hard}% maximum ${element} resistance while active; +${Math.floor(hard / 2)}% carries over when switched off`);
+        stats.push("Only hard points raise the cap; +skills from gear do not");
+        stats.push("Your minions standing in the aura share the resistance");
         stats.push(`Radius ${yards} yards`);
       }
       if (name === "Defiance") {
@@ -39740,6 +39759,8 @@ private updateBaalEffigyLinks(): void {
         * (diabloChargeActive ? DIABLO_CHARGE_SPEED_MULTIPLIER : 1);
       const isFetishShaman = enemy.species === "fetishShaman";
       const isSpikeFiend = enemy.species === "spikeFiend";
+      const isSkeletonArcher = enemy.species === "skeletonArcher";
+      const isVampire = enemy.species === "vampire";
       // Coldworm fights from the maggot family's own playbook: her whole brood
       // comes out of the eggs she lays.
       const isSandMaggot = enemy.species === "sandMaggot" || enemy.species === "sandMaggotQueen"
@@ -39778,6 +39799,10 @@ private updateBaalEffigyLinks(): void {
                 ? maggotMeleeRange
               : isSandMaggotYoung
                 ? maggotYoungMeleeRange
+              : isSkeletonArcher
+                ? SKELETON_ARCHER_SHOOT_RANGE + (targetSummon?.r ?? 18)
+              : isVampire
+                ? VAMPIRE_FIREBALL_RANGE + (targetSummon?.r ?? 18)
               : enemy.species === "leaper"
                 ? enemy.r + (targetSummon?.r ?? 18) + LEAPER_MELEE_REACH
               : enemy.r + (targetSummon?.r ?? 18);
@@ -39997,6 +40022,47 @@ private updateBaalEffigyLinks(): void {
           enemy.cd = enemy.kind === "boss" ? 1.15 : enemy.kind === "champion" ? 1.25 : 1.45;
         }
         continue;
+      }
+      if (isSkeletonArcher) {
+        if (clearShotAfterMoving && distanceAfterMoving <= attackRange
+          && (enemy.cd === undefined || enemy.cd <= 0)) {
+          enemy.animationState = "attack";
+          enemy.attackAnimationTime = 0.42;
+          this.attackProjectiles.push({
+            x: enemy.x, y: enemy.y, startX: enemy.x, startY: enemy.y,
+            targetX, targetY,
+            target: targetSummon, source: enemy,
+            targetPlayer: !targetSummon,
+            speed: 330, damage: enemy.dmg,
+            life: Math.max(1, distanceAfterMoving / 330 + 0.8), age: 0,
+            radius: 4, color: "#e6dfc2", kind: "arrow", missileId: "d2-arrow",
+          });
+          enemy.cd = enemy.kind === "boss" ? 1.15 : enemy.kind === "champion" ? 1.3 : 1.5;
+        }
+        continue;
+      }
+      if (isVampire) {
+        const vampireMeleeRange = enemy.r + (targetSummon?.r ?? 18) + VAMPIRE_MELEE_REACH;
+        const inMelee = clearShotAfterMoving && distanceAfterMoving <= vampireMeleeRange;
+        if (!inMelee) {
+          if (clearShotAfterMoving && distanceAfterMoving <= attackRange
+            && (enemy.cd === undefined || enemy.cd <= 0)) {
+            enemy.animationState = "attack";
+            enemy.attackAnimationTime = 0.46;
+            this.attackProjectiles.push({
+              x: enemy.x, y: enemy.y, startX: enemy.x, startY: enemy.y,
+              targetX, targetY,
+              target: targetSummon, source: enemy,
+              targetPlayer: !targetSummon,
+              speed: 250, damage: enemy.dmg,
+              life: Math.max(1, distanceAfterMoving / 250 + 0.8), age: 0,
+              radius: 7, color: "#ff7433", kind: "fire", missileId: "d2-shamanfireball",
+            });
+            enemy.cd = enemy.kind === "boss" ? 1.3 : enemy.kind === "champion" ? 1.45 : 1.65;
+          }
+          continue;
+        }
+        // Within reach: the shared melee blow below lands the claw.
       }
       if (isSandMaggot) {
         if (clearShotAfterMoving && distanceAfterMoving <= maggotMeleeRange && (enemy.cd ?? 0) <= 0) {
@@ -44762,9 +44828,27 @@ private activeResistAuraPercent(skill: string): number {
   }
 private paladinMaxResistanceBonus(skill: string): number {
     if (this.selectedClass !== "paladin") return 0;
-    const rank = Math.max(0, this.skillLevels[skill] ?? 0);
+    // Only hard points raise the cap: a +skill from gear lifts the aura's own
+    // resistance, never its maximum.
+    const rank = Math.max(0, this.baseSkillLevels[skill] ?? 0);
     if (rank <= 0) return 0;
     return this.activePaladinAuras[skill] ? rank : Math.floor(rank / 2);
+  }
+  /**
+   * The resistance a running Resist aura gives one of the hero's servants: the
+   * aura reaches every minion standing inside its radius, as it does in the
+   * game, on top of the minion's own resistance.
+   */
+  private paladinAuraSummonResistance(summon: Enemy, damageType: EnemyDamageType): number {
+    if (this.selectedClass !== "paladin") return 0;
+    if (damageType !== "fire" && damageType !== "cold" && damageType !== "lightning") return 0;
+    const skill = damageType === "fire" ? "Resist Fire"
+      : damageType === "cold" ? "Resist Cold" : "Resist Lightning";
+    const rank = this.activePaladinAuraRank([skill]);
+    if (rank <= 0) return 0;
+    const radius = this.paladinAuraRadius(skill, rank);
+    if (Math.hypot(summon.x - this.playerX, summon.y - this.playerY) > radius) return 0;
+    return this.paladinAuraTablePercent(RESIST_AURA_PERCENT_BY_RANK, rank);
   }
   get paladinMaxFireResistanceBonus(): number {
     return Math.max(this.paladinMaxResistanceBonus("Resist Fire"), this.paladinMaxResistanceBonus("Salvation"));
@@ -51916,7 +52000,8 @@ private startChestKick(chest: Chest): void {
     c.life = CHEST_OPEN_LIFE_SECONDS;
     delete c.kickRemaining;
     this.hoveredChestTooltip = null;
-    this.grantExperience(4);
+    // A chest pays in gold, items and the hero's basic attack, never in
+    // experience: only a slain monster levels the hero.
     this.skillLevels[this.basicAttackName] = (this.baseSkillLevels[this.basicAttackName] ?? 1) + 1;
     this.basicAttackDamage += 2;
     this.floatingTexts.push({ x: c.x, y: c.y - 20, text: `+1 ${this.basicAttackName}`, color: "#ffd27a", life: 2.4 });
@@ -56651,7 +56736,8 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
     const color = e.kind === "boss" ? "#ffb347" : e.kind === "champion" ? this.championRingColor(e) : "#8a94a6";
     const size = this.enemySpriteHeight(e);
     const shadowWidth = Math.max(8, size * 0.36 * (e.kind === "boss" ? 1.3 : 1));
-    const shadowY = ground.y - size * ENEMY_SHADOW_FOOT_LIFT;
+    const shadowY = ground.y - size
+      * (ENEMY_SHADOW_FOOT_LIFT_BY_SPECIES[e.species] ?? ENEMY_SHADOW_FOOT_LIFT);
     this.drawGroundShadow(
       ctx,
       ground.x,
@@ -59116,7 +59202,10 @@ private damageSummon(summon: Enemy, amount: number, damageType: EnemyDamageType 
         return 0;
       }
     }
-    let damage = amount * (1 - Math.min(95, summon.summonResistPercent ?? 0) / 100);
+    // A running Resist aura shields the hero's servants standing in it, on top
+    // of the resistance the minion carries itself.
+    const auraResist = this.paladinAuraSummonResistance(summon, damageType);
+    let damage = amount * (1 - Math.min(95, (summon.summonResistPercent ?? 0) + auraResist) / 100);
     if (damageType === "physical") {
       const oath = summon.summonType === "warlock" ? Math.min(90, summon.summonDamageReductionPercent ?? 0) : 0;
       const engorge = (summon.engorgeRemaining ?? 0) > 0 ? ENGORGE_DEMON_DAMAGE_REDUCTION_PERCENT : 0;
@@ -60739,6 +60828,9 @@ const ENEMY_SOURCE_PIXEL_SCALE = 0.8;
 // of the drawn height above the tile point (about 12% on the fallen sheet). Enemy ground
 // shadows ride up to that foot line instead of pooling below the toes.
 const ENEMY_SHADOW_FOOT_LIFT = 0.1;
+// The zombie's imported cels leave more empty ground under the feet than the
+// other sheets, so its shadow rides a little higher to stay at the toes.
+const ENEMY_SHADOW_FOOT_LIFT_BY_SPECIES: Partial<Record<EnemySpecies, number>> = { zombie: 0.16 };
 // A cel is stored for the height it is drawn at, with this much headroom. The
 // roster's cels are 412 megapixels at the size they were painted (about 1.5 GB
 // of RGBA), which no phone's canvas memory can hold: keeping them at draw size
@@ -60752,8 +60844,8 @@ const ENEMY_D2_PIX_HEIGHTS: Partial<Record<EnemySpecies, number>> = {
   scarab: 104, spiderDemon: 120, spikeFiend: 48, leaper: 64, blunderbore: 161,
   fetish: 48, boneFetish: 48, fetishShaman: 64, council: 123, summoner: 122,
   balrog: 152, baalsMinion: 136, bloodLord: 118, tainted: 84,
-  quillRat: 48, gargantuanBeast: 127, corruptRogue: 144, fallenShaman: 64, skeletonArcher: 80,
-  wraith: 96, vampire: 118, devilkin: 64, darkStalker: 144, boneWarrior: 80, arachnid: 120, hellBovine: 160,
+  quillRat: 48, gargantuanBeast: 127, corruptRogue: 112, fallenShaman: 76, skeletonArcher: 80,
+  wraith: 96, vampire: 100, devilkin: 64, darkStalker: 144, boneWarrior: 80, arachnid: 120, hellBovine: 160,
   mummy: 84, greaterMummy: 100, unraveler: 104, preservedDead: 84, huntress: 120, slinger: 120, hellSlinger: 120,
   sabreCat: 120, vultureDemon: 90, batDemon: 60, locustSwarm: 40, duneBeast: 80, rockWorm: 48, plagueBearer: 80,
   clawViper: 96, invader: 144, horrorMage: 84, hellClan: 150, crusher: 127, gorebelly: 117, steelScarab: 104,
@@ -60802,8 +60894,10 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   skeletalMageLightning: [8, 8, 16], skeletalMagePoison: [8, 8, 16],
   balrog: [8, 16], bloodLord: [8, 16], tainted: [8, 8], spiderDemon: [12, 11],
   spikeFiend: [9, 13], fetishShaman: [14, 17],
-  quillRat: [9, 16], gargantuanBeast: [12, 12], corruptRogue: [12, 16], fallenShaman: [14, 16],
-  skeletonArcher: [8, 16], wraith: [14, 16], vampire: [16, 14], devilkin: [10, 10],
+  // Four bands of eight facings: idle, walk, attack and death.
+  fallen: [13, 10, 10], devilkin: [13, 10, 10], corruptRogue: [13, 12, 16],
+  skeletonArcher: [8, 8, 16], quillRat: [8, 9, 16], gargantuanBeast: [8, 12, 12],
+  vampire: [15, 16, 14], fallenShaman: [14, 16], wraith: [14, 16],
   darkStalker: [12, 13], boneWarrior: [8, 16],
   mummy: [12, 16], greaterMummy: [12, 16], unraveler: [16, 16], preservedDead: [12, 16],
   huntress: [16, 16], slinger: [16, 16], hellSlinger: [16, 16], sabreCat: [16, 16],
@@ -61072,9 +61166,9 @@ export function enemySpriteDirectionRow(
   if (ENEMY_MAGE_SPECIES.has(species)) return block();
   if (species === "fetish" || species === "boneFetish") return block();
   if (species === "council" || species === "mephisto" || species === "summoner") return block();
-  // The zombie's sheet now carries its own neutral band above the walk and the
-  // bite, so standing still plays the imported idle clip, not a frozen walk cel.
-  if (species === "zombie" && rows >= 24) return block();
+  // A four-band sheet carries its own neutral band above the walk and the
+  // attack, so standing still plays the imported idle clip, not a frozen walk cel.
+  if (ENEMY_FOUR_BAND_SPECIES.has(species) && rows >= 24) return block();
   if (species === "diablo" && rows === 24) return block();
   if (species === "baalsMinion" || species === "baal") return block();
   if (ENEMY_WALK_ATTACK_BLOCK_SPECIES.has(species)) {
@@ -61148,7 +61242,7 @@ export function enemySpriteRow(species: EnemySpecies, dx: number, dy: number): n
     - (ENEMY_DEATH_SPECIES.has(species) ? ENEMY_BLOCK_ROWS : 0);
   const directions = ENEMY_IDLE_TAIL_SPECIES.has(species) || ENEMY_MAGE_SPECIES.has(species) ? layoutRows / 3
     : ENEMY_WALK_ATTACK_BLOCK_SPECIES.has(species) ? layoutRows / 2
-    : species === "zombie" || species === "fetish" || species === "boneFetish" || species === "council" || species === "mephisto" || species === "summoner" || (species === "diablo" && layoutRows === 24) || species === "baalsMinion" || species === "baal" ? layoutRows / 3 : layoutRows;
+    : ENEMY_FOUR_BAND_SPECIES.has(species) || species === "fetish" || species === "boneFetish" || species === "council" || species === "mephisto" || species === "summoner" || (species === "diablo" && layoutRows === 24) || species === "baalsMinion" || species === "baal" ? layoutRows / 3 : layoutRows;
   if (directions === 8) {
     const angle = Math.atan2(dy, dx);
     const row = (Math.round((angle + Math.PI) / (Math.PI / 4)) + 8) % 8;
