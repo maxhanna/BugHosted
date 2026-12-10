@@ -4990,6 +4990,8 @@ ON DUPLICATE KEY UPDATE
       });
     }
 
+    await _log.Db($"({tmpCoin}) Retrieved {volumes.Count} volume data points since {sinceTime:u}.", null, "TRADE", viewDebugLogs);
+
     return volumes;
   }
   public async Task<bool> IsSignificantVolumeSpike(string coin, string fromCurrency, string toCurrency, int userId, decimal spikeThresholdPercent = 0.5m)
