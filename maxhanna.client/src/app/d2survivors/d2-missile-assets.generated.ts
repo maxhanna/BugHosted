@@ -257,6 +257,7 @@ export const D2_MISSILE_FRAME_COUNTS: Record<string, number> = {
   "d2-meteorlavaup": 9,
   "d2-meteortail": 12,
   "d2-meteortargetindicator": 16,
+  "d2-miasma-cloud": 12,
   "d2-miasmabolt": 12,
   "d2-mindblast": 16,
   "d2-missileaxe": 8,

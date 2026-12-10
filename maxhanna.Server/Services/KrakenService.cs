@@ -1232,6 +1232,7 @@ public class KrakenService
       if (strategy != "HFT" && buyOrSell.ToLower() == "buy")
       {
         bool isVolumeSpiking = await IsSignificantVolumeSpike(tmpCoin, from, to, userId);
+        await _log.Db($"({tmpCoin}:{userId}:{strategy}) Volume spike check for {tmpCoin}: {isVolumeSpiking}", userId, "TRADE", viewDebugLogs);
         int tradeRange = (buyOrSell.ToLower() == "buy" && isVolumeSpiking) ? _VolumeSpikeMaxTradeOccurance : _MaxTradeTypeOccurances;
         bool isRepeatedTrades = await IsRepeatedTradesInRange(userId, from, to, buyOrSell.ToLower(), strategy, tradeRange);
         if (isRepeatedTrades && numberOfTradesToday > 0)

@@ -562,6 +562,8 @@
           <button type="button" (click)="hearHealerGossip()">Gossip</button>
           <button type="button" *ngIf="canTranslateInifussScroll"
             (click)="translateInifussScroll()">Translate the Scroll</button>
+          <button type="button" *ngFor="let offer of act3TurnInOffers; trackBy: trackAct3Offer"
+            (click)="turnInAct3Quest(offer.id)">{{ offer.label }}</button>
         </div>
       </div>
       <div class="d2s-healer-dialog" *ngIf="cainDialogOpen && !inventoryOpen && !escapeMenuOpen"
@@ -1211,13 +1213,22 @@
         </section>
         <!-- The town chest takes the sheet's place while it is open: the stash
              on the left, the pack and the paperdoll on the right. -->
-        <section class="d2s-stash" *ngIf="!shop && !healerShopOpen && stashChestOpen && !cubeOpen" aria-label="Personal stash">
+        <section class="d2s-stash" *ngIf="!shop && !healerShopOpen && stashChestOpen && !cubeOpen" aria-label="Stash">
           <header class="d2s-stash-heading">
             <h3 class="d2s-inventory-heading">Stash</h3>
-            <p class="d2s-stash-kicker">{{ stashUsed }} items &middot; {{ stashSlotCount }} cells &middot; shared by
-              every hero on this account</p>
+            <p class="d2s-stash-kicker">{{ stashUsed }} stored &middot;
+              {{ stashTab === 'personal' ? 'belongs to this hero alone' :
+                 stashTab === 'shared' ? 'shared by every hero on this account' :
+                 'shared by every hero &middot; endless stacks' }}</p>
           </header>
-          <div class="d2s-sheet">
+          <nav class="d2s-stash-tabs" role="tablist" aria-label="Stash pages">
+            <button *ngFor="let tab of stashTabs" type="button" role="tab"
+              class="d2s-stash-tab" [class.active]="stashTab === tab.id"
+              [attr.aria-selected]="stashTab === tab.id" [attr.data-stash-tab]="tab.id"
+              (click)="selectStashTab(tab.id)" (dragover)="$event.preventDefault()"
+              (drop)="onStashTabDrop(tab.id, $event)">{{ tab.label }}</button>
+          </nav>
+          <div class="d2s-sheet" *ngIf="isItemStashTab">
             <div class="d2s-stash-grid" role="grid"
               [attr.aria-label]="stashColumns + ' by ' + stashRows + ' personal stash'"
               [style.--stash-columns]="stashColumns" [style.--stash-rows]="stashRows"
@@ -1259,9 +1270,28 @@
             </div>
             <p class="d2s-sheet-gold"><span>{{ playerGold | number:'1.0-0' }} GOLD</span></p>
           </div>
-          <p class="d2s-stash-hint">The chest is shared by every hero on this account: what one leaves here, another can
-            take. Drag between it and the pack on the right, or right-click an item to send it across; armour covers its
-            whole footprint here as it does there. On touch, long-press an item and drag it.</p>
+          <div class="d2s-stash-resource-panel" *ngIf="!isItemStashTab"
+            [class.runes]="stashTab === 'runes'" (dragover)="$event.preventDefault()"
+            (drop)="onResourceStashDrop($event)">
+            <div class="d2s-stash-resource-grid" role="grid" [attr.aria-label]="stashTab + ' stash'"
+              [class.runes]="stashTab === 'runes'">
+              <button *ngFor="let entry of stashResourceEntries; trackBy: trackStashStack" type="button"
+                class="d2s-stash-resource" role="gridcell" [class.empty]="!entry.count"
+                [attr.aria-label]="entry.name + (entry.count ? ', ' + entry.count : ', none')"
+                [attr.title]="entry.count ? entry.name + ' (' + entry.count + ')' : entry.name + ' — none yet'"
+                (click)="withdrawActiveStack(entry.name)">
+                <img [src]="entry.art" alt="" draggable="false" />
+                <span *ngIf="entry.count" class="d2s-stash-resource-count">{{ entry.count }}</span>
+              </button>
+            </div>
+            <p class="d2s-stash-resource-empty" *ngIf="stashTab === 'materials' && stashStackKinds === 0">
+              No materials yet. This page is ready for them.
+            </p>
+          </div>
+          <p class="d2s-stash-hint" *ngIf="isItemStashTab">Drag between the chest and the pack on the right, or right-click
+            an item to send it across. Gems and runes always go to their own pages. On touch, long-press an item and drag it.</p>
+          <p class="d2s-stash-hint" *ngIf="!isItemStashTab">Gems, runes and materials stack here forever and belong to
+            every hero on this account. Drop a find here, or click a stack to take one back into the pack.</p>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeStashChest()">Leave the stash</button>
         </section>
         <section class="d2s-character-stats" *ngIf="!shop && !healerShopOpen && !stashChestOpen && !cubeOpen"

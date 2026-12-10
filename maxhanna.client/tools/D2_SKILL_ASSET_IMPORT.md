@@ -43,6 +43,14 @@ texture set in `manifest.json`, and refreshes the shared frame-count table. This
 is a bake from the original effect's own inputs, not a cel import: record it as
 such if the results are ever audited.
 
+The cloud the bolt leaves behind has its own particle system:
+`vfx_chaos_miasma_bolt_cloud.particles`. It builds the cloud from the puffy
+smoke mask, the cloud, smokey and goopy noise, the concentration core, the plasma
+ropes and the same ChaosMissile gradient. `python tools/import_d2r_miasma_cloud.py`
+bakes those into `missiles/d2-miasma-cloud/` (12 frames of 128px, 60 ms each),
+the violet cloud the skill now leaves. It replaces the grey `mist` cel that was
+only a stand-in.
+
 ## Elemental missiles: the D1 import mistake
 
 `Data/Global/Missiles` in the local game data is a *mod* overlay, not the base

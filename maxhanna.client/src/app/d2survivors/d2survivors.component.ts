@@ -111,7 +111,7 @@ import { GRIMOIRE_ITEM_ART } from "./d2-grimoire-art.generated";
 import { MONSTER_DEATH_SOUNDS } from "./d2-monster-death-sounds.generated";
 import type { D2ItemStats } from "./d2-item-stats";
 import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
-import { d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
+import { D2_RUNES, d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
 import { horadricCubeRecipe } from "./d2-horadric-cube";
 import { findRuneword, runewordAcceptsBase, runewordBaseKind, runewordSocketCapacity } from "./d2-runewords";
 import { socketCapacityForBase } from "./d2-socket-caps";
@@ -1108,6 +1108,99 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
       damage: 7,
       radius: 44,
       speed: 40,
+    },
+  },
+  3: {
+    // Act III posts its own guardians in the ten areas the campaign carries:
+    // the jungle's side dungeons become the guardians' own deep corners.
+    "Spider Forest": {
+      name: "Sszark the Burning",
+      species: "spiderDemon",
+      farFromEntry: true,
+      minions: 2,
+      fireEnchanted: true,
+      time: 34,
+      announcement: "SSZARK THE BURNING GUARDS KHALIM'S EYE",
+      color: "#ffb066",
+      health: 300,
+      damage: 9,
+      radius: 30,
+      speed: 78,
+    },
+    "Great Marsh": {
+      name: "Gloom Drinker",
+      species: "giantMosquito",
+      minions: 3,
+      time: 30,
+      announcement: "GLOOM DRINKER BITES THROUGH THE MARSH",
+      color: "#b7d78a",
+      health: 280,
+      damage: 8,
+      radius: 24,
+      speed: 104,
+    },
+    "Flayer Jungle": {
+      name: "Witch Doctor Endugu",
+      species: "fetishShaman",
+      farFromEntry: true,
+      minions: 3,
+      time: 36,
+      announcement: "WITCH DOCTOR ENDUGU GUARDS KHALIM'S BRAIN",
+      color: "#d8a0ff",
+      health: 320,
+      damage: 9,
+      radius: 24,
+      speed: 82,
+    },
+    "Lower Kurast": {
+      name: "Stormtree",
+      species: "thornHulk",
+      minions: 2,
+      lightningEnchanted: true,
+      time: 32,
+      announcement: "STORMTREE HOLDS THE GIDBINN",
+      color: "#b9e6ff",
+      health: 340,
+      damage: 10,
+      radius: 30,
+      speed: 70,
+    },
+    "Kurast Bazaar": {
+      name: "Battlemaid Sarina",
+      species: "corruptRogue",
+      minions: 3,
+      time: 30,
+      announcement: "BATTLEMAID SARINA GUARDS LAM ESEN'S TOME",
+      color: "#ff9ac8",
+      health: 310,
+      damage: 9,
+      radius: 26,
+      speed: 108,
+    },
+    "Upper Kurast": {
+      name: "The Hierophant",
+      species: "heirophant",
+      minions: 3,
+      time: 34,
+      announcement: "THE HIEROPHANT GUARDS KHALIM'S HEART",
+      color: "#ffd28a",
+      health: 350,
+      damage: 10,
+      radius: 28,
+      speed: 72,
+    },
+    "Travincal": {
+      name: "Geleb Flamefinger",
+      species: "council",
+      minions: 4,
+      fireEnchanted: true,
+      time: 38,
+      announcement: "THE HIGH COUNCIL HOLDS TRAVINCAL",
+      color: "#ff8a5c",
+      health: 420,
+      damage: 11,
+      radius: 28,
+      speed: 88,
     },
   },
 };
@@ -2211,8 +2304,8 @@ const ABYSS_CAST_DELAY_SECONDS = 2;
 const WARLOCK_BIND_DEMON_ART = "d2-bind-demon";
 /**
  * The Warlock's chaos skills are HD particle systems in D2R, so the canvas
- * pipeline paints each field with the closest original missile art from the
- * extract underneath its tinted radius.
+ * pipeline paints each field with the extract's own art - a missile strip or a
+ * bake of its particles - underneath its tinted radius.
  */
 // Apocalypse's pentagram, baked from the extract's own pentagram particles.
 const APOCALYPSE_PENTAGRAM_ART = "d2-apocalypse";
@@ -2222,7 +2315,10 @@ const MIASMA_CHAIN_ART = "d2-miasma-chain";
 // baked frame by frame by tools/import_d2r_miasma_bolt.py.
 const MIASMA_BOLT_ART = "d2-miasmabolt";
 const CHAOS_FIELD_ART: Record<ChaosField["kind"], string> = {
-  miasma: "d2-mist",
+  // The violet cloud Miasma Bolt leaves: the extract's own chaos-miasma cloud
+  // particles, baked by tools/import_d2r_miasma_cloud.py. It is not the grey
+  // `mist` cel the Warlock's cloud borrowed before.
+  miasma: "d2-miasma-cloud",
   // The wall the extract's own Flame Wave particles are built from: blue-white
   // chaos flame, as the skill's icon shows it.
   flameWave: "d2-flamewave",
@@ -2773,6 +2869,21 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   // The Cairn Stones' portal to Tristram opens in the middle of the ring, where
   // the five marked stones stand around it, and not at the field's rim.
   "Stony Field": [{ to: "Tristram", x: 6500, y: 3850, quiet: true, name: "The red portal to Tristram" }],
+  // The Underground Passage's own thresholds, at the cave mouths and stairs the
+  // maps paint: the exit to the Stony Field at world (1426, 1407), chunk 1,2;
+  // the stair down to level 2 at world (-1114, -1452), chunk -2,-4; and the exit
+  // into the Dark Wood at world (-88, 1388), chunk -1,2. The art is the whole
+  // door, so nothing is drawn over it.
+  "Underground Passage Level 1": [
+    { to: "Stony Field", x: 5705.333, y: 4536.667, quiet: true, native: true, name: "The cave exit to the Stony Field" },
+    { to: "Underground Passage Level 2", x: 6130.667, y: 937.333, quiet: true, native: true, name: "The stairs down into the passage" },
+    { to: "Dark Wood", x: 3712, y: 3514.667, quiet: true, native: true, name: "The cave exit into the Dark Wood" },
+  ],
+  // Level 2's stair back up, at the foot of the flight its map paints: world
+  // (351, 199), chunk 0,0.
+  "Underground Passage Level 2": [
+    { to: "Underground Passage Level 1", x: 2042.667, y: 1094.667, quiet: true, native: true, name: "The stairs back up" },
+  ],
   // The Claw Viper Temple's stairs down, at the head of the valley's stone
   // steps: chunk 0,0, map world X 228 Y 1, which is the valley's own pixel
   // (3743, 1681). The art already paints the doorway, so nothing is drawn over
@@ -3028,6 +3139,31 @@ const STASH_INTERACT_REACH = 78;
 /** The chest is the sheet's own painted grid: ten cells across, eleven down. */
 const STASH_COLUMNS = 10;
 const STASH_ROWS = 11;
+/** The chest's five pages, in the order the book's own stash shows them. */
+type StashTabId = "personal" | "shared" | "gems" | "materials" | "runes";
+interface StashTabDefinition { id: StashTabId; label: string; }
+interface StashStackDefinition { name: string; art: string; }
+const STASH_TABS: readonly StashTabDefinition[] = [
+  { id: "personal", label: "Personal" },
+  { id: "shared", label: "Shared" },
+  { id: "gems", label: "Gems" },
+  { id: "materials", label: "Materials" },
+  { id: "runes", label: "Runes" },
+];
+/**
+ * Materials have no drops yet, but the book's page already names the pieces a
+ * later patch will feed it. Each one is a stack with its own count.
+ */
+const STASH_MATERIAL_NAMES: readonly string[] = [
+  "Burning Essence of Terror",
+  "Charged Essence of Hatred",
+  "Festering Essence of Destruction",
+  "Twisted Essence of Suffering",
+  "Token of Absolution",
+  "Key of Terror",
+  "Key of Hate",
+  "Key of Destruction",
+];
 /** The Horadric Cube's own store: Diablo II's 3 by 4 cells. */
 const CUBE_COLUMNS = 3;
 const CUBE_ROWS = 4;
@@ -3050,6 +3186,24 @@ const BLOODWITCH_NAME = "Bloodwitch the Wild";
 const AMULET_OF_THE_VIPER_ART = "assets/d2survivors/items/d2/invvip.png";
 /** The shaft and the head, cubbed together: the key to Tal Rasha's Chamber. */
 const HORADRIC_STAFF_NAME = "Horadric Staff";
+/** Act III's quest pieces, named the way D2's own item tables spell them. */
+const JADE_FIGURINE_NAME = "A Jade Figurine";
+const GIDBINN_NAME = "The Gidbinn";
+const LAM_ESEN_TOME_NAME = "Lam Esen's Tome";
+const KHALIMS_FLAIL_NAME = "Khalim's Flail";
+const KHALIMS_EYE_NAME = "Khalim's Eye";
+const KHALIMS_BRAIN_NAME = "Khalim's Brain";
+const KHALIMS_HEART_NAME = "Khalim's Heart";
+const KHALIMS_WILL_NAME = "Khalim's Will";
+const JADE_FIGURINE_GUARDIAN = "Gloom Drinker";
+const GIDBINN_GUARDIAN = "Stormtree";
+const LAM_ESEN_GUARDIAN = "Battlemaid Sarina";
+const KHALIM_EYE_GUARDIAN = "Sszark the Burning";
+const KHALIM_BRAIN_GUARDIAN = "Witch Doctor Endugu";
+const KHALIM_HEART_GUARDIAN = "The Hierophant";
+const KHALIM_FLAIL_GUARDIAN = "Geleb Flamefinger";
+/** Act III's six errands, and the items that close them. */
+type Act3TurnIn = "jade" | "blade" | "lamEsen";
 /**
  * The base names the game spells its own way, and the Weapons.txt/Armor.txt/
  * Misc.txt row each one is priced on. Nothing else changes hands by a name the
@@ -3100,6 +3254,11 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "staff", act: 2, title: "The Staff of Kings", note: "Coldworm the Burrower holds the shaft of the Horadric Staff in the Maggot Lair." },
   { id: "amulet", act: 2, title: "The Amulet of the Viper", note: "Fangskin guards the viper's head in the Claw Viper Temple." },
   { id: "duriel", act: 2, title: "The Seven Tombs", note: "Slay Duriel beneath Tal Rasha's Tomb." },
+  { id: "jade", act: 3, title: "The Golden Bird", note: "Take the Jade Figurine from Gloom Drinker in the Great Marsh and bring it to Ormus." },
+  { id: "blade", act: 3, title: "Blade of the Old Religion", note: "Take the Gidbinn from Stormtree in Lower Kurast and bring it to Ormus." },
+  { id: "khalim", act: 3, title: "Khalim's Will", note: "Recover Khalim's Flail, Eye, Brain and Heart. Fuse all four in the Horadric Cube." },
+  { id: "lamEsen", act: 3, title: "Lam Esen's Tome", note: "Take the Black Book from Battlemaid Sarina in Kurast Bazaar and bring it to Ormus." },
+  { id: "blackenedTemple", act: 3, title: "The Blackened Temple", note: "Defeat the High Council in Travincal and smash the Compelling Orb with Khalim's Will." },
   { id: "mephisto", act: 3, title: "The Guardian", note: "Slay Mephisto in the Durance of Hate." },
   { id: "diablo", act: 4, title: "Terror's End", note: "Slay Diablo in the Chaos Sanctuary." },
   { id: "baal", act: 5, title: "Eve of Destruction", note: "Slay Baal atop the Worldstone Keep." },
@@ -7266,11 +7425,29 @@ private saveCacheOverride: string | null = null;
   cainDialogScreenX = 0;
   cainDialogScreenY = 0;
   /**
-   * The town chest's storage: a second pack of STASH_COLUMNS by STASH_ROWS
-   * cells, kept with the account. An item sits at its top-left cell and covers
-   * the rest of its footprint, exactly as it does in the pack.
+   * The town chest has two item pages and three material pages. The shared
+   * page is the old account-wide chest, so saves written before the tabs still
+   * open on the same items. The personal page belongs to one hero.
    */
-  stash: Array<D2InventoryItem | null> = Array.from({ length: STASH_COLUMNS * STASH_ROWS }, () => null);
+  readonly stashTabs = STASH_TABS;
+  stashTab: StashTabId = "personal";
+  sharedStash: Array<D2InventoryItem | null> = Array.from({ length: STASH_COLUMNS * STASH_ROWS }, () => null);
+  personalStash: Array<D2InventoryItem | null> = Array.from({ length: STASH_COLUMNS * STASH_ROWS }, () => null);
+  /** Each key is a gem or rune name; the number is its stack count. */
+  gemStash: Record<string, number> = {};
+  runeStash: Record<string, number> = {};
+  materialStash: Record<string, number> = {};
+  /** The item page the current tab edits. Material pages have no footprint grid. */
+  get stash(): Array<D2InventoryItem | null> {
+    return this.stashTab === "personal" ? this.personalStash : this.sharedStash;
+  }
+  set stash(value: Array<D2InventoryItem | null>) {
+    if (this.stashTab === "personal") this.personalStash = value;
+    else this.sharedStash = value;
+  }
+  get isItemStashTab(): boolean {
+    return this.stashTab === "personal" || this.stashTab === "shared";
+  }
   /** The chest's cells, drawn the way the pack draws its own. */
   stashGrid: InventoryGridCell[] = [];
   stashChestOpen = false;
@@ -7283,7 +7460,19 @@ private saveCacheOverride: string | null = null;
     return this.stashColumns * this.stashRows;
   }
   get stashUsed(): number {
+    if (this.stashTab === "gems") return Object.values(this.gemStash).reduce((sum, count) => sum + count, 0);
+    if (this.stashTab === "runes") return Object.values(this.runeStash).reduce((sum, count) => sum + count, 0);
+    if (this.stashTab === "materials") return Object.values(this.materialStash).reduce((sum, count) => sum + count, 0);
     return this.stash.filter((item) => !!item).length;
+  }
+  get stashUsedCells(): number {
+    return this.isItemStashTab ? this.stash.filter((item) => !!item).length : this.stashStackKinds;
+  }
+  get stashStackKinds(): number {
+    const stacks = this.stashTab === "gems" ? this.gemStash
+      : this.stashTab === "runes" ? this.runeStash
+        : this.stashTab === "materials" ? this.materialStash : {};
+    return Object.values(stacks).filter((count) => count > 0).length;
   }
   /**
    * What the Horadric Cube holds: a smaller pack of CUBE_COLUMNS by CUBE_ROWS
@@ -8940,7 +9129,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     // The tome and the orifice are stood in the arena's pixels; every way on
     // beside them is held in the field's world, so both are brought to one
     // space here and only converted back where they are drawn or taken.
-    const extras = [this.campaignTomeHit(), this.campaignOrificeHit(), this.campaignOrificePortalHit(), this.campaignChamberPortalHit()]
+    const extras = [this.campaignTomeHit(), this.campaignOrificeHit(), this.campaignOrbHit(), this.campaignOrificePortalHit(), this.campaignChamberPortalHit()]
       .filter((hit): hit is CampaignDoorHit => !!hit)
       .map((hit) => {
         const world = this.arenaToWorldPoint(hit.x, hit.y);
@@ -9056,6 +9245,87 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       label: "The red portal to Duriel's chamber",
       portal: true,
     };
+  }
+  /**
+   * Travincal's Compelling Orb: the red globe that seals the stair into the
+   * Durance. It stands beside the way on and is clicked like a door, but only
+   * Khalim's Will can break it.
+   */
+  private campaignOrbHit(): CampaignDoorHit | null {
+    if (this.currentArea?.name !== "Travincal" || this.compellingOrbSmashed) return null;
+    const wayOn = this.campaignAreaDoorPoint();
+    if (!wayOn) return null;
+    const stand = this.worldToArenaPoint(wayOn.x, wayOn.y);
+    return {
+      x: Math.max(40, Math.min(this.arenaW - 40, stand.x - 92)),
+      y: Math.max(40, Math.min(this.arenaH - 40, stand.y + 4)),
+      area: "Durance of Hate",
+      label: "The Compelling Orb · sealed to Khalim's Will",
+      orb: true,
+    };
+  }
+  /** The High Council is the Travincal guardian, and it has to be posted first. */
+  private highCouncilAlive(): boolean {
+    if (!this.areaSuperUniquesSpawned.has("Travincal")) return true;
+    const council = AREA_SUPER_UNIQUES[3]?.["Travincal"];
+    return this.enemies.some((enemy) =>
+      enemy.miniBoss && enemy.customName === council?.name && enemy.hp > 0);
+  }
+  /** The Orb blocks only the Durance stair, never the road back to the Causeway. */
+  private compellingOrbBlocksWay(target?: string): boolean {
+    if (this.currentArea?.name !== "Travincal") return false;
+    if (target && target !== "Durance of Hate") return false;
+    if (this.highCouncilAlive()) return true;
+    return !this.compellingOrbSmashed;
+  }
+  private announceCompellingOrbGate(): void {
+    const blockedByCouncil = this.highCouncilAlive();
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: blockedByCouncil
+        ? "THE HIGH COUNCIL MUST FALL BEFORE THE ORB CAN BE SMASHED"
+        : "THE COMPELLING ORB IS SEALED TO KHALIM'S WILL",
+      color: blockedByCouncil ? "#ff8a5c" : "#ffd28a",
+      life: 3.2,
+    });
+  }
+  /**
+   * The Orb takes Khalim's Will and nothing else: the flail breaks, the stair
+   * into the Durance opens, and the Blackened Temple quest is done.
+   */
+  private smashCompellingOrb(): void {
+    if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
+    if (this.compellingOrbSmashed) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: "THE COMPELLING ORB IS ALREADY BROKEN", color: "#c9c2a8", life: 2.4,
+      });
+      return;
+    }
+    if (this.highCouncilAlive()) {
+      this.announceCompellingOrbGate();
+      return;
+    }
+    const slot = this.inventory.findIndex((item) => !!item && this.isKhalimsWill(item));
+    if (slot < 0) {
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 48,
+        text: this.carriesNamedItem(KHALIMS_WILL_NAME)
+          ? "THE ORB TAKES KHALIM'S WILL FROM THE PACK"
+          : "THE COMPELLING ORB IS SEALED TO KHALIM'S WILL",
+        color: "#ffcf72", life: 3.2,
+      });
+      return;
+    }
+    this.inventory[slot] = null;
+    this.rebuildInventoryGrid();
+    this.recordQuestCompleted("blackenedTemple");
+    this.speakHeroVoice("act3_complete_blackenedtemple");
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 48,
+      text: "KHALIM'S WILL BREAKS THE COMPELLING ORB · THE DURANCE OPENS", color: "#ffb066", life: 4,
+    });
+    this.persistRunProgress(true);
   }
   /** The red portal back out of Duriel's chamber, by the way the hero comes in. */
   private campaignChamberPortalHit(): CampaignDoorHit | null {
@@ -9539,6 +9809,15 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       this.readArcaneTome();
       return;
     }
+    // The Compelling Orb is its own object, and only Khalim's Will opens it.
+    if (door.orb) {
+      this.smashCompellingOrb();
+      return;
+    }
+    if (this.compellingOrbBlocksWay(door.area)) {
+      this.announceCompellingOrbGate();
+      return;
+    }
     if (this.areaExitBlocked()) {
       this.announceAreaExitBlocked();
       return;
@@ -9644,7 +9923,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   private carriesNamedItem(name: string): boolean {
     return this.inventory.some((item) => !!item && item.name === name)
       || Object.values(this.equipment).some((item) => !!item && item.name === name)
-      || this.stash.some((item) => !!item && item.name === name);
+      || this.stash.some((item) => !!item && item.name === name)
+      || this.cube.some((item) => !!item && item.name === name);
   }
   /** The bark the Tree of Inifuss gives up, its runes still unread. */
   private createInifussScroll(): D2InventoryItem {
@@ -9753,6 +10033,59 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       this.healerSpeechTimer = null;
     }, 7000);
     this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: "KEY TO THE CAIRN STONES", color: "#ffd27a", life: 3 });
+    this.persistRunProgress(true);
+  }
+  /** The Act III pieces Ormus can take from the pack right now. */
+  get act3TurnInOffers(): Array<{ id: Act3TurnIn; label: string }> {
+    if (this.currentAct !== 3 || this.currentHealerConfig?.slug !== "ormus") return [];
+    const carried = (name: string): boolean => this.inventory.some((item) => !!item && item.name === name);
+    const offers: Array<{ id: Act3TurnIn; label: string }> = [];
+    if (carried(JADE_FIGURINE_NAME)) offers.push({ id: "jade", label: "Give Ormus the Jade Figurine" });
+    if (carried(GIDBINN_NAME)) offers.push({ id: "blade", label: "Give Ormus the Gidbinn" });
+    if (carried(LAM_ESEN_TOME_NAME)) offers.push({ id: "lamEsen", label: "Give Ormus the Tome" });
+    return offers;
+  }
+  /**
+   * Ormus takes one Act III piece and pays its reward: a Potion of Life's
+   * twenty life for the figurine, a rare ring for the Gidbinn, and five
+   * attribute points for the Black Book. Each pays once per difficulty.
+   */
+  turnInAct3Quest(id: Act3TurnIn): void {
+    const config = this.currentHealerConfig;
+    if (!config || config.slug !== "ormus" || this.questCompletedInDifficulty(id)) return;
+    const itemName = id === "jade" ? JADE_FIGURINE_NAME
+      : id === "blade" ? GIDBINN_NAME : LAM_ESEN_TOME_NAME;
+    const slot = this.inventory.findIndex((item) => !!item && item.name === itemName);
+    if (slot < 0) return;
+    this.inventory[slot] = null;
+    this.rebuildInventoryGrid();
+    this.recordQuestCompleted(id);
+    let line: string;
+    let notice: string;
+    if (id === "jade") {
+      this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + 20);
+      line = "This jade bird is a relic of the old religion. I will keep it safe. Take this potion: it will make you stronger.";
+      notice = "ORMUS TAKES THE JADE FIGURINE · +20 MAXIMUM LIFE";
+      this.speakHeroVoice("act3_find_jadefigurine");
+    } else if (id === "blade") {
+      const ring = this.createGidbinnRewardRing();
+      if (!this.addInventoryItem(ring)) this.spawnItemDrop(this.playerX, this.playerY, ring);
+      line = "The Gidbinn! The old religion's blade. I will see it returned to the right hands. Take this ring for your trouble.";
+      notice = `ORMUS TAKES THE GIDBINN · ${ring.name} RECEIVED`;
+      this.speakHeroVoice("act3_complete_bladeofoldreligion");
+    } else {
+      line = "The Black Book of Lam Esen. I will study it, and the Light will remember what the Zakarum tried to burn. Take these points.";
+      notice = "ORMUS TAKES LAM ESEN'S TOME · +5 ATTRIBUTE POINTS";
+      this.speakHeroVoice("act3_complete_lamesentome");
+    }
+    this.healerSpeech = `${config.name}: “${line}”`;
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: notice, color: "#ffe9a8", life: 3.4 });
+    this.inventoryStatus = notice;
     this.persistRunProgress(true);
   }
   /** The Cairn Stone under the cursor, by its place in the ring. */
@@ -12561,6 +12894,10 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       if (!crossedPair) this.announceCampaignDoorWayOn();
       return false;
     }
+    if (this.compellingOrbBlocksWay(walk.to)) {
+      this.announceCompellingOrbGate();
+      return false;
+    }
     const targetEntry = D2_WORLDS_BY_AREA[walk.to];
     // A bridge is the only way off this map, and only over its far end: the
     // water band is not floor, and the next area begins on the far bank. Any
@@ -14194,7 +14531,10 @@ private applySavePayload(raw: string): void {
         ? save.sanctuaryStash.slice(0, 200).map((item) => sanitizeInventoryItem(item)).filter((item): item is D2InventoryItem => !!item)
         : [];
       const savedStash = Array.isArray(save.stash) ? save.stash : [];
-      this.normalizeStashLayout(savedStash.map((entry: unknown) => sanitizeInventoryItem(entry)));
+      this.normalizeStashLayout(savedStash.map((entry: unknown) => sanitizeInventoryItem(entry)), "shared");
+      this.gemStash = sanitizeStashStacks(save.gemStash, D2_GEMS.map((gem) => gem.name));
+      this.runeStash = sanitizeStashStacks(save.runeStash, D2_RUNES.map((rune) => rune.name));
+      this.materialStash = sanitizeStashStacks(save.materialStash, STASH_MATERIAL_NAMES);
       const savedCube = Array.isArray(save.cube) ? save.cube : [];
       this.normalizeCubeLayout(savedCube.map((entry: unknown) => sanitizeInventoryItem(entry)));
       if (!restoredFromRoster && savedRun && typeof save.run === "object" && !Array.isArray(save.run)) {
@@ -14274,6 +14614,8 @@ private applySavePayload(raw: string): void {
         this.equipment[slot] = item;
       }
     }
+    this.personalStash = Array.from({ length: STASH_COLUMNS * STASH_ROWS }, () => null);
+    this.normalizeStashLayout(profile?.personalStash ?? [], "personal");
     this.normalizeBeltSlots();
     this.rebuildInventoryGrid();
     this.restoreQuiverToSecondHand();
@@ -14331,6 +14673,7 @@ private sanitizeSpentAttributes(raw: unknown, level: number): [number, number, n
         inventory: this.inventory.slice(0, this.inventoryColumns * this.inventoryRows).map((item) => item ? sanitizeInventoryItem(item) : null),
         equipment,
         beltSlots: Array.from({ length: 16 }, (_, index) => ({ kind: this.beltSlots[index]?.kind ?? null })),
+        personalStash: this.personalStash.map((item) => item ? sanitizeInventoryItem(item) : null),
         progress: carried ?? {
           level: Math.max(1, Math.floor(this.playerLevel)),
           xp: Math.max(0, Math.floor(this.playerXp)),
@@ -14849,7 +15192,10 @@ private startActivityPing(): void {
         selectedClass: this.selectedClass,
         sanctuaryGold: this.sanctuaryGold,
         sanctuaryStash: this.sanctuaryStash,
-        stash: this.stash,
+        stash: this.sharedStash,
+        gemStash: this.gemStash,
+        runeStash: this.runeStash,
+        materialStash: this.materialStash,
         cube: this.cube,
         characterProfiles: this.characterProfiles,
         completedDifficulties: [...this.completedDifficulties],
@@ -14883,7 +15229,9 @@ private itemStateSignature(): string {
       this.playerGold,
       this.sanctuaryGold,
       this.sanctuaryStash.map((item) => item.id).join(","),
-      this.stash.map((item) => item?.id ?? "-").join(","),
+      this.sharedStash.map((item) => item?.id ?? "-").join(","),
+      this.personalStash.map((item) => item?.id ?? "-").join(","),
+      JSON.stringify(this.gemStash), JSON.stringify(this.runeStash), JSON.stringify(this.materialStash),
       this.cube.map((item) => item?.id ?? "-").join(","),
     ].join("|");
   }
@@ -21182,6 +21530,109 @@ private endHeldBasicOrder(): void {
     });
     if (drops === 0) this.inventoryStatus = alreadyMessage;
   }
+  /** Act III's four fetch quests: each guardian hands its piece to the party. */
+  private dropJadeFigurine(enemy: Enemy): void {
+    this.dropQuestItemForParty(enemy, "THE JADE FIGURINE", () => this.createJadeFigurine(),
+      () => this.carriesNamedItem(JADE_FIGURINE_NAME),
+      "Gloom Drinker falls, but you already carry the Jade Figurine.", "jade");
+  }
+  private dropGidbinn(enemy: Enemy): void {
+    this.dropQuestItemForParty(enemy, "THE GIDBINN", () => this.createGidbinn(),
+      () => this.carriesNamedItem(GIDBINN_NAME),
+      "Stormtree falls, but you already carry the Gidbinn.", "blade");
+  }
+  private dropLamEsenTome(enemy: Enemy): void {
+    this.dropQuestItemForParty(enemy, "LAM ESEN'S TOME", () => this.createLamEsenTome(),
+      () => this.carriesNamedItem(LAM_ESEN_TOME_NAME),
+      "Sarina falls, but you already carry Lam Esen's Tome.", "lamEsen");
+  }
+  private dropKhalimPiece(enemy: Enemy, name: string, create: () => D2InventoryItem, label: string): void {
+    this.dropQuestItemForParty(enemy, label, create,
+      () => this.carriesNamedItem(name) || this.carriesNamedItem(KHALIMS_WILL_NAME),
+      `The guardian falls, but you already carry ${name}.`, "khalim");
+  }
+  /**
+   * Act III's plain quest pieces lie in the pack as one-cell charms. The flail
+   * and the assembled Will are weapons, because D2 lets the hero swing them.
+   */
+  private createAct3QuestItem(name: string, artKey: string, desc: string): D2InventoryItem {
+    return {
+      id: createRunId(),
+      name,
+      baseName: name,
+      rarity: "unique",
+      slot: "charm",
+      width: 1,
+      height: 1,
+      art: D2_ITEM_ART[artKey],
+      desc,
+      stats: {},
+    };
+  }
+  createJadeFigurine(): D2InventoryItem {
+    return this.createAct3QuestItem(JADE_FIGURINE_NAME, "a jade figurine",
+      "A small jade bird from the old religion. Ormus will know what it is worth.");
+  }
+  createGidbinn(): D2InventoryItem {
+    return this.createAct3QuestItem(GIDBINN_NAME, "the gidbinn",
+      "The blade of the old religion, taken from Stormtree in Lower Kurast.");
+  }
+  createLamEsenTome(): D2InventoryItem {
+    return this.createAct3QuestItem(LAM_ESEN_TOME_NAME, "lam esen's tome",
+      "The Black Book of Lam Esen, older than the Zakarum. Ormus wants it read.");
+  }
+  createKhalimsEye(): D2InventoryItem {
+    return this.createAct3QuestItem(KHALIMS_EYE_NAME, "khalim's eye",
+      "One of Khalim's relics, torn from Sszark the Burning in the Spider Forest.");
+  }
+  createKhalimsBrain(): D2InventoryItem {
+    return this.createAct3QuestItem(KHALIMS_BRAIN_NAME, "khalim's brain",
+      "One of Khalim's relics, kept by Witch Doctor Endugu in the Flayer Jungle.");
+  }
+  createKhalimsHeart(): D2InventoryItem {
+    return this.createAct3QuestItem(KHALIMS_HEART_NAME, "khalim's heart",
+      "One of Khalim's relics, held by The Hierophant in Upper Kurast.");
+  }
+  createKhalimsFlail(): D2InventoryItem {
+    return {
+      id: createRunId(), name: KHALIMS_FLAIL_NAME, baseName: KHALIMS_FLAIL_NAME,
+      rarity: "unique", slot: "weapon", equipmentType: "weapon", width: 1, height: 3,
+      art: D2_ITEM_ART["khalim's flail"],
+      stats: { damageMin: 1, damageMax: 8, requiresStrength: 41, requiresDexterity: 35 },
+      affixes: ["1–8 Damage", "Flail Class — Fast Attack Speed"],
+      desc: "Khalim's flail, taken from the High Council in Travincal. The relics of Khalim fit it.",
+    };
+  }
+  /** The four relics fused in the cube: the weapon that breaks the Compelling Orb. */
+  cubeKhalimsWillItem(): D2InventoryItem {
+    return {
+      id: createRunId(), name: KHALIMS_WILL_NAME, baseName: KHALIMS_WILL_NAME,
+      rarity: "unique", slot: "weapon", equipmentType: "weapon", width: 1, height: 3,
+      art: D2_ITEM_ART["khalim's will"],
+      stats: {
+        damageMin: 1, damageMax: 8, attackSpeedPercent: 40,
+        allResistPercent: 10, plusLife: 20,
+        requiresStrength: 41, requiresDexterity: 35,
+      },
+      affixes: ["1–8 Damage", "+40% Increased Attack Speed", "All Resistances +10", "+20 to Life"],
+      desc: "Khalim's flail, whole again with his Eye, Brain and Heart. It is the only key to the Compelling Orb.",
+    };
+  }
+  isKhalimsWill(item: D2InventoryItem | null | undefined): boolean {
+    if (!item) return false;
+    return (item.baseName ?? item.name) === KHALIMS_WILL_NAME || item.name === KHALIMS_WILL_NAME;
+  }
+  /** The rare ring Ormus pays for the Gidbinn. */
+  private createGidbinnRewardRing(): D2InventoryItem {
+    return {
+      id: createRunId(), name: "Ring of the Old Religion", baseName: "Ring",
+      rarity: "rare", slot: "ring", equipmentType: "ring", width: 1, height: 1,
+      art: D2_ITEM_ART["ring"],
+      stats: { allResistPercent: 10, plusLife: 15, plusMana: 15 },
+      affixes: ["All Resistances +10", "+15 to Life", "+15 to Mana"],
+      desc: "A ring of the old religion, given for the Gidbinn. The Zakarum never learned to let it go.",
+    };
+  }
   private dropStaffOfKings(enemy: Enemy): void {
     this.dropQuestItemForParty(enemy, "THE STAFF OF KINGS", () => this.createStaffOfKings(),
       () => this.carriesStaffOfKings(), "Coldworm falls, but you already carry the Staff of Kings.", "staff");
@@ -22122,10 +22573,25 @@ openCharacterSheet(): void {
   private attackSlotFinalDamage(skill: string): string | null {
     const rounds = (value: number): string => `${Math.max(0, Math.round(value))}`;
     if (this.selectedClass === "assassin" && ASSASSIN_TRAP_DAMAGE_SKILLS.has(skill)) {
-      return rounds(this.assassinTrapDamage(skill));
+      // Wake of Fire and Wake of Inferno take Energy once when they are planted,
+      // so their sheet rows must carry that same scaling as the trap itself.
+      const damage = skill === "Wake of Fire" || skill === "Wake of Inferno"
+        ? this.applyEnergyToSpellDamage(this.assassinTrapDamage(skill), skill)
+        : this.assassinTrapDamage(skill);
+      return rounds(damage);
     }
-    if (this.selectedClass === "assassin" && (skill === "Dragon Talon" || skill === "Dragon Flight")) {
+    if (this.selectedClass === "assassin"
+      && (skill === "Dragon Talon" || skill === "Dragon Tail" || skill === "Dragon Flight")) {
       return this.kickDamageSheetLabel(skill);
+    }
+    // Double Swing lands both hands: the row counts the two strikes and the
+    // weapon in each hand, the same figures the two blows use.
+    if (this.selectedClass === "barbarian" && skill === "Double Swing") {
+      const swing = this.skillCastDamage(skill);
+      const mainHand = this.weaponDamageOf(this.equipment.weapon);
+      const offHand = this.equipment.shield?.slot === "weapon"
+        ? this.weaponDamageOf(this.equipment.shield) : 0;
+      return rounds(swing * 2 * DOUBLE_SWING_HIT_SHARE + mainHand + offHand);
     }
     if (!/damage/i.test(this.skillDamageLine(skill))) return null;
     const total = this.skillCastDamage(skill);
@@ -22135,12 +22601,10 @@ openCharacterSheet(): void {
   private kickDamageSheetLabel(skill: string): string {
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
     const steps = Math.min(19, Math.max(0, rank - 1));
-    const percent = skill === "Dragon Talon"
-      ? DRAGON_TALON_DAMAGE_BY_RANK[steps]
-      : DRAGON_FLIGHT_DAMAGE_BY_RANK[steps] ?? 0;
+    const percent = this.kickSkillPercent(skill, steps);
     const [min, max] = this.kickDamageRange;
     const landed = (boot: number): number => Math.max(0, Math.round(
-      this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(boot), true)
+      this.applyPaladinAuraDamage(boot * this.kickAttributeDamageMultiplier, true)
         * (1 + percent / 100)
         * this.curseDamageDealtMultiplier,
     ));
@@ -22220,6 +22684,9 @@ openCharacterSheet(): void {
   trackByQuestId(_index: number, quest: { entry: QuestLogEntry }): string {
     return quest.entry.id;
   }
+  trackAct3Offer(_index: number, offer: { id: Act3TurnIn }): Act3TurnIn {
+    return offer.id;
+  }
   /** The act's page: each of its quests with the state this run has reached. */
   get questLogEntries(): Array<{ entry: QuestLogEntry; state: QuestLogState; icon: string }> {
     return QUEST_LOG_ENTRIES
@@ -22258,6 +22725,10 @@ openCharacterSheet(): void {
   questCompletedInDifficulty(questId: string, difficulty = this.difficulty): boolean {
     const profile = this.characterProfiles[this.characterProfileKey(this.selectedClass)];
     return (profile?.quests?.[difficulty] ?? []).includes(questId);
+  }
+  /** Khalim's Will has broken the Compelling Orb at this difficulty. */
+  get compellingOrbSmashed(): boolean {
+    return this.questCompletedInDifficulty("blackenedTemple");
   }
   /**
    * Akara's blessing earns one free respec at each difficulty: the option shows
@@ -22332,6 +22803,16 @@ openCharacterSheet(): void {
     }
   }
   private questStateFromRun(entry: QuestLogEntry): QuestLogState {
+    // Act III's fetch quests stay open until Ormus takes the piece.
+    if (entry.id === "jade" || entry.id === "blade" || entry.id === "lamEsen") {
+      return this.questLogItemOpen(entry.act);
+    }
+    if (entry.id === "khalim") {
+      return this.carriesNamedItem(KHALIMS_WILL_NAME) ? "complete" : this.questLogItemOpen(entry.act);
+    }
+    if (entry.id === "blackenedTemple") {
+      return this.compellingOrbSmashed ? "complete" : this.questLogItemOpen(entry.act);
+    }
     if (entry.id === "den") {
       if (this.denOfEvilRewardClaimed) return "complete";
       return this.currentAct === 1 ? "active" : "complete";
@@ -22575,7 +23056,7 @@ private isClawWeapon(item: any): boolean {
     const masteryDamage = this.weaponMasteryDamageBonus;
     const subtotal = this.basicAttackDamage + attackRankBonus + weaponDamage + masteryDamage;
     const melee = !this.bowWeaponEquipped && !this.thrownWeaponKind;
-    const strength = Math.min(500, Math.max(0, this.equippedStrengthBonus + this.attributePointStrengthBonus));
+    const attributePercent = Math.round(this.meleeAttributeDamagePercent);
     const lines = [
       this.statTooltipLine("Base attack", `${this.basicAttackDamage}`),
       this.statTooltipLine(`${this.basicAttackName} ranks`, `+${attackRankBonus}`),
@@ -22583,8 +23064,8 @@ private isClawWeapon(item: any): boolean {
       ...this.weaponMasteryTooltipLines(),
       this.statTooltipLine("Attack subtotal", `${subtotal}`),
       this.statTooltipLine(
-        `Strength bonus (${strength} from gear & points)`,
-        melee ? `+${strength}%` : "Not applied to ranged attacks",
+        "Strength & Dexterity (gear & points)",
+        melee ? `+${attributePercent}%` : "Not applied to ranged attacks",
       ),
     ];
     if (this.playerDecrepifyRemaining > 0) {
@@ -25329,8 +25810,25 @@ get holyShieldBlockBonus(): number {
     const rank = Math.max(1, this.skillLevels["Holy Shield"] ?? 1);
     return HOLY_SHIELD_BLOCK_BY_RANK[Math.min(19, rank - 1)];
   }
+  /**
+   * The book gives each weapon family its own attribute scaling: claws and
+   * daggers take 75% Strength and 75% Dexterity, an Amazon's spear or javelin
+   * 80% Strength and 50% Dexterity, and other melee weapons 100% Strength.
+   */
+  private get meleeAttributeDamagePercent(): number {
+    const strength = Math.min(500, Math.max(0,
+      this.equippedStrengthBonus + this.attributePointStrengthBonus));
+    const dexterity = Math.min(500, Math.max(0,
+      this.equippedDexterityBonus + Math.max(0, this.spentAttributes[1] ?? 0)));
+    const type = weaponTypeOf(this.equipment.weapon);
+    if (this.selectedClass === "amazon" && (type === "Javelin" || type === "Spear")) {
+      return strength * 0.8 + dexterity * 0.5;
+    }
+    if (type === "Claw" || type === "Dagger") return strength * 0.75 + dexterity * 0.75;
+    return strength;
+  }
 private applyStrengthToMeleeDamage(damage: number): number {
-    return damage * (1 + Math.min(500, Math.max(0, this.equippedStrengthBonus + this.attributePointStrengthBonus)) / 100);
+    return damage * (1 + this.meleeAttributeDamagePercent / 100);
   }
 private applyEnergyToSpellDamage(damage: number, skill?: string): number {
     const energy = 1 + Math.min(500, Math.max(0, this.equippedEnergyBonus + this.attributePointEnergyBonus)) / 100;
@@ -25430,8 +25928,8 @@ private druidFireSynergy(skill: string): number {
     return this.selectedClass === "necromancer" && this.canUseSkill("Bone Armor") && (this.skillLevels["Bone Armor"] ?? 0) > 0
       && this.boneArmorRemaining > 0 && this.boneArmorAbsorptionRemaining > 0;
   }
-  private absorbBoneArmorDamage(damage: number): number {
-    if (!this.isBoneArmorActive() || damage <= 0) return damage;
+  private absorbBoneArmorDamage(damage: number, damageType: EnemyDamageType = "physical"): number {
+    if (damageType !== "physical" || !this.isBoneArmorActive() || damage <= 0) return damage;
     const absorbed = Math.min(damage, this.boneArmorAbsorptionRemaining);
     this.boneArmorAbsorptionRemaining = Math.max(0, this.boneArmorAbsorptionRemaining - absorbed);
     if (this.boneArmorAbsorptionRemaining === 0) {
@@ -25677,8 +26175,21 @@ get criticalStrikeChance(): number {
   }
 private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
     if (!item || item.slot !== "weapon") return 0;
-    return ((item.stats?.damageMin ?? 0) + (item.stats?.damageMax ?? 0)) / 2;
+    const stats = item.stats;
+    // D2R lifts each hand's own base by the enhanced damage rolled on that
+    // weapon, then adds its flat damage. The two ends stay apart until the
+    // hit is rolled, so their average is the hand's damage here.
+    const enhanced = 1 + Math.min(1000, stats?.enhancedDamagePercent ?? 0) / 100;
+    const min = Math.floor((stats?.damageMin ?? 0) * enhanced) + (stats?.plusDamageMin ?? 0);
+    const max = Math.floor((stats?.damageMax ?? 0) * enhanced) + (stats?.plusDamage ?? 0);
+    return (Math.max(0, min) + Math.max(0, max)) / 2;
   }
+  /**
+   * The weapon's physical damage, calculated as D2R does it: each hand's base
+   * takes its own enhanced damage, then flat damage is added, and only then
+   * does off-weapon enhanced damage (armour, charms, auras on gear) multiply
+   * the total. Elemental damage on gear is separate and rides on top.
+   */
   get equippedWeaponDamage(): number {
     const offhand = this.equipment.shield;
     // A Barbarian's second weapon and an Assassin's off-hand claw both swing,
@@ -25690,14 +26201,34 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
     const { wearable } = this.settleWearableEquipment();
     const mainHand = this.equipment.weapon && wearable.has(this.equipment.weapon) ? this.equipment.weapon : null;
     const offHand = offhandWeapon && wearable.has(offhandWeapon) ? offhandWeapon : null;
-    const base = this.weaponDamageOf(mainHand) + this.weaponDamageOf(offHand);
-    const enhanced = this.equipmentStatTotal("enhancedDamagePercent");
-    const flat = (this.equipmentStatTotal("plusDamageMin") + this.equipmentStatTotal("plusDamage")) / 2
-      + (this.equipmentStatTotal("elementalDamageMin") + this.equipmentStatTotal("elementalDamageMax")) / 2
-      + this.equipmentStatTotal("fireDamage") + this.equipmentStatTotal("coldDamage")
-      + this.equipmentStatTotal("lightningDamage") + this.equipmentStatTotal("poisonDamage")
+    const hands = [mainHand, offHand].filter((item): item is D2InventoryItem => !!item);
+    // The enhanced damage printed on a weapon is on-weapon ED and already
+    // belongs to that weapon's own base; the rest is off-weapon ED.
+    const onWeaponEnhanced = hands.reduce(
+      (sum, item) => sum + (item.stats?.enhancedDamagePercent ?? 0), 0);
+    const offWeaponEnhanced = Math.min(1000,
+      Math.max(0, this.equipmentStatTotal("enhancedDamagePercent") - onWeaponEnhanced));
+    let min = hands.reduce((sum, item) => sum + this.weaponMinDamageOf(item), 0);
+    let max = hands.reduce((sum, item) => sum + this.weaponMaxDamageOf(item), 0);
+    min += this.equipmentStatTotal("plusDamageMin");
+    max += this.equipmentStatTotal("plusDamage")
       + this.equipmentStatTotal("plusDamagePerLevel") * this.playerLevel;
-    return Math.max(0, Math.floor(base * (1 + Math.min(1000, enhanced) / 100) + flat));
+    min *= 1 + offWeaponEnhanced / 100;
+    max *= 1 + offWeaponEnhanced / 100;
+    const elemental = (this.equipmentStatTotal("elementalDamageMin") + this.equipmentStatTotal("elementalDamageMax")) / 2
+      + this.equipmentStatTotal("fireDamage") + this.equipmentStatTotal("coldDamage")
+      + this.equipmentStatTotal("lightningDamage") + this.equipmentStatTotal("poisonDamage");
+    return Math.max(0, Math.floor((Math.max(0, min) + Math.max(0, max)) / 2 + elemental));
+  }
+  private weaponMinDamageOf(item: D2InventoryItem): number {
+    const stats = item.stats;
+    const enhanced = 1 + Math.min(1000, stats?.enhancedDamagePercent ?? 0) / 100;
+    return Math.max(0, Math.floor((stats?.damageMin ?? 0) * enhanced));
+  }
+  private weaponMaxDamageOf(item: D2InventoryItem): number {
+    const stats = item.stats;
+    const enhanced = 1 + Math.min(1000, stats?.enhancedDamagePercent ?? 0) / 100;
+    return Math.max(0, Math.floor((stats?.damageMax ?? 0) * enhanced));
   }
   get equippedArmor(): number {
     const flat = this.equipmentStatTotal("armor") + this.equipmentStatTotal("armorPerLevel") * this.playerLevel;
@@ -25727,7 +26258,9 @@ get playerDefense(): number {
       + this.frenzySpeedFraction + hexSpeed / 100;
   }
   get attributePointsEarned(): number {
-    return Math.max(0, this.playerLevel - 1) * ATTRIBUTE_POINTS_PER_LEVEL;
+    // Lam Esen's Tome pays five points at each difficulty, as in D2.
+    const questPoints = this.questCompletedInDifficulty("lamEsen") ? 5 : 0;
+    return Math.max(0, this.playerLevel - 1) * ATTRIBUTE_POINTS_PER_LEVEL + questPoints;
   }
   get attributePointsSpent(): number {
     return this.spentAttributes.reduce((sum, value) => sum + Math.max(0, value), 0);
@@ -25811,7 +26344,9 @@ get equippedManaPerLevelBonus(): number {
     return this.equipmentStatTotal("manaPerLevel") * this.playerLevel;
   }
   get effectivePlayerMaxHp(): number {
-    const flat = Math.max(1, this.playerMaxHp + this.levelLifeBonus + this.equippedLifeBonus);
+    // The Jade Figurine's Potion of Life adds twenty life at each difficulty.
+    const questLife = this.questCompletedInDifficulty("jade") ? 20 : 0;
+    const flat = Math.max(1, this.playerMaxHp + this.levelLifeBonus + this.equippedLifeBonus + questLife);
     return Math.max(1, Math.round(flat * (1 + this.staminaLifeBonusFraction())
       * (1 + this.oakSageLifeBonusFraction()) * (1 + this.wereformLifeFraction())
       * (1 + this.battleOrdersLifeFraction())
@@ -27238,14 +27773,15 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         this.triggerAttackAnimation("amazonJab");
         return true;
       } else if (skill === "Dragon Tail" && this.selectedClass === "assassin") {
-        this.releaseMartialCharges(nearest, damage);
+        const tailBase = this.kickSkillDamage(skill);
+        this.releaseMartialCharges(nearest, tailBase);
         const impactRadius = 82;
         this.addDragonTailImpactEffect(nearest.x, nearest.y);
         for (const enemy of this.enemies) {
           if (enemy.hp <= 0 || enemy.summonType) continue;
           const impactDistance = Math.hypot(enemy.x - nearest.x, enemy.y - nearest.y);
           if (impactDistance > impactRadius + enemy.r) continue;
-          const tailDamage = enemy === nearest ? damage : damage * 0.75;
+          const tailDamage = enemy === nearest ? tailBase : tailBase * 0.75;
           this.queueEnemyDamage(enemy, tailDamage, attack.color, this.damageTypeForSkill(skill), true);
         }
       } else if (skill === "Sacrifice" && this.selectedClass === "paladin") {
@@ -38921,6 +39457,13 @@ private updateBaalEffigyLinks(): void {
       if (enemy.miniBoss && enemy.customName === COLDWORM_NAME) this.dropStaffOfKings(enemy);
       if (enemy.miniBoss && enemy.customName === FANGSKIN_NAME) this.dropAmuletOfTheViper(enemy);
       if (enemy.miniBoss && enemy.customName === BLOODWITCH_NAME) this.dropHoradricCube(enemy);
+      if (enemy.miniBoss && enemy.customName === JADE_FIGURINE_GUARDIAN) this.dropJadeFigurine(enemy);
+      if (enemy.miniBoss && enemy.customName === GIDBINN_GUARDIAN) this.dropGidbinn(enemy);
+      if (enemy.miniBoss && enemy.customName === LAM_ESEN_GUARDIAN) this.dropLamEsenTome(enemy);
+      if (enemy.miniBoss && enemy.customName === KHALIM_EYE_GUARDIAN) this.dropKhalimPiece(enemy, KHALIMS_EYE_NAME, () => this.createKhalimsEye(), "KHALIM'S EYE");
+      if (enemy.miniBoss && enemy.customName === KHALIM_BRAIN_GUARDIAN) this.dropKhalimPiece(enemy, KHALIMS_BRAIN_NAME, () => this.createKhalimsBrain(), "KHALIM'S BRAIN");
+      if (enemy.miniBoss && enemy.customName === KHALIM_HEART_GUARDIAN) this.dropKhalimPiece(enemy, KHALIMS_HEART_NAME, () => this.createKhalimsHeart(), "KHALIM'S HEART");
+      if (enemy.miniBoss && enemy.customName === KHALIM_FLAIL_GUARDIAN) this.dropKhalimPiece(enemy, KHALIMS_FLAIL_NAME, () => this.createKhalimsFlail(), "KHALIM'S FLAIL");
       if (enemy.kind === "champion") {
         if (this.coopIsHost || !this.coopZone) this.spawnItemDrop(enemy.x, enemy.y, this.randomItem());
       } else if (enemy.kind === "boss") {
@@ -38939,6 +39482,7 @@ private updateBaalEffigyLinks(): void {
       }
       if (enemy.campaignBoss || enemy.species === "nihlathak") defeatedBossSpecies = enemy.species;
     }
+    if (defeatedBossSpecies === "mephisto") this.recordQuestCompleted("mephisto");
     if (defeatedBossSpecies) this.speakHeroVoice(BOSS_VOICE_EVENTS[defeatedBossSpecies]);
     const redemptionRank = this.activePaladinAuraRank(["Redemption"]);
     if (redemptionRank > 0 && defeatedCount > 0) {
@@ -39517,7 +40061,13 @@ private castFissure(target: { x: number; y: number }): void {
     // A melee skill swings the weapon the hero holds, the way the plain Attack
     // does: its own damage is part of the blow, before Strength and the skill's
     // multiplier lift it. Spell and missile skills leave the weapon alone.
-    const meleeWeaponDamage = this.isMeleeDamageSkill(skill) ? this.equippedWeaponDamage : 0;
+    // Smite strikes with the shield and the Assassin's kicks with the boots,
+    // so those three never take the held weapon's damage. Double Swing adds
+    // each hand's weapon at its own strike instead, so it is left out here.
+    const weaponlessMelee = skill === "Smite" || skill === "Dragon Talon"
+      || skill === "Dragon Tail" || skill === "Dragon Flight" || skill === "Double Swing";
+    const meleeWeaponDamage = this.isMeleeDamageSkill(skill) && !weaponlessMelee
+      ? this.equippedWeaponDamage : 0;
     const baseDamage = (this.basicAttackDamage * (skill === this.basicAttackName || weaponShareSkill ? 1 : 1.5)
       + (multiplier - 1) * 3 + this.barbarianCombatFlatDamage(skill, multiplier)
       + meleeWeaponDamage) * (1 + masteryPercent / 100);
@@ -39537,8 +40087,14 @@ private castFissure(target: { x: number; y: number }): void {
             || skill === "Poison Explosion" || skill === "Poison Nova")
           ? this.necromancerBoneDamage(skill)
           : 0;
+    // Smite strikes with the shield, so it takes the shield's 100% Strength
+    // scaling even when the hero carries a dagger or another light weapon.
+    const strengthScaled = skill === "Smite"
+      ? synergisedDamage * (1 + Math.min(500, Math.max(0,
+        this.equippedStrengthBonus + this.attributePointStrengthBonus)) / 100)
+      : this.applyStrengthToMeleeDamage(synergisedDamage);
     const adjustedBaseDamage = (this.isMeleeDamageSkill(skill)
-      ? this.applyStrengthToMeleeDamage(synergisedDamage)
+      ? strengthScaled
       : this.isSpellDamageSkill(skill) ? this.applyEnergyToSpellDamage(synergisedDamage, skill) : synergisedDamage)
       * combatMultiplier + bowDamage + psychicDamage;
     const weaponDamage = this.applyPaladinAuraDamage(adjustedBaseDamage, this.isMeleeDamageSkill(skill))
@@ -40882,8 +41438,8 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
         "source-over",
       );
     }
-    // The last wisps it leaves are the grey miasma smoke the cloud it lands in
-    // is built from.
+    // The last wisps it leaves are the violet chaos smoke the cloud it lands
+    // in is built from.
     for (let step = 4; step >= 0; step -= 1) {
       const t = progress - (step + 6) * 0.032;
       if (t < 0) continue;
@@ -43796,11 +44352,26 @@ damageType: EnemyDamageType = "physical",
       }
     }
     const curseVulnerability = this.playerDecrepifyRemaining > 0 ? BAAL_DECREPIFY_DAMAGE_TAKEN_MULTIPLIER : 1;
-    const armorReduction = this.equippedArmor / (this.equippedArmor + 100);
-    const resistanceReduction = Math.min(75, this.equippedResistancePercent + this.fadeResistPercent) / 100;
-    const flatReduction = Math.max(0, this.equippedDamageReductionFlat);
-    const percentReduction = Math.min(50, this.equippedDamageReductionPercent + this.fadePhysicalPercent) / 100;
-    const magicReduction = Math.max(0, this.equipmentStatTotal("magicDamageReductionFlat"));
+    // Each damage type meets its own reduction, as the book's table says:
+    // physical takes flat and percentage Damage Reduced, fire/cold/lightning
+    // take their own resistance and Magic Damage Reduced, and poison takes
+    // poison resistance only. Armour is not damage reduction; Defense already
+    // decides whether a physical blow connects.
+    const resistancePercent = damageType === "fire" ? this.equippedFireResistance
+      : damageType === "cold" ? this.equippedColdResistance
+        : damageType === "lightning" ? this.equippedLightningResistance
+          : damageType === "poison" ? this.equippedPoisonResistance : 0;
+    // Fade's physical share is already in percentage Damage Reduced below;
+    // its all-resistance share belongs to the elemental and poison types.
+    const resistanceReduction = damageType === "physical" ? 0
+      : Math.min(75, resistancePercent + this.fadeResistPercent) / 100;
+    const flatReduction = damageType === "physical"
+      ? Math.max(0, this.equippedDamageReductionFlat) : 0;
+    const percentReduction = damageType === "physical"
+      ? Math.min(50, this.equippedDamageReductionPercent + this.fadePhysicalPercent) / 100 : 0;
+    const magicReduction = damageType === "magic" || damageType === "fire"
+      || damageType === "cold" || damageType === "lightning"
+      ? Math.max(0, this.equipmentStatTotal("magicDamageReductionFlat")) : 0;
     const berserkVulnerability = this.berserkRemaining > 0 ? BERSERK_DAMAGE_TAKEN_MULTIPLIER : 1;
     let shieldedDamage = damage * curseVulnerability * berserkVulnerability;
     // Psychic Ward is a mental shield: it soaks the blow before the armours,
@@ -43844,7 +44415,7 @@ damageType: EnemyDamageType = "physical",
         this.flashEnergyShieldHit(attacker);
       }
     }
-    const mitigated = shieldedDamage * (1 - armorReduction)
+    const mitigated = shieldedDamage
       * (1 - resistanceReduction) * (1 - percentReduction) - flatReduction - magicReduction;
     let reducedDamage = Math.max(0, mitigated);
     if (attacker) {
@@ -43875,8 +44446,10 @@ damageType: EnemyDamageType = "physical",
     // the rest is fire, cold or lightning, and it lands on its own.
     if (attacker?.spectralHit && damageType === "physical" && damage > 0) {
       const element = SPECTRAL_HIT_ELEMENTS[Math.floor(Math.random() * SPECTRAL_HIT_ELEMENTS.length)];
+      const elementResistance = element === "cold" ? this.equippedColdResistance
+        : element === "lightning" ? this.equippedLightningResistance : this.equippedFireResistance;
       reducedDamage += damage * SPECTRAL_HIT_DAMAGE_SHARE * curseVulnerability
-        * (1 - resistanceReduction) * (1 - percentReduction);
+        * (1 - Math.min(75, elementResistance + this.fadeResistPercent) / 100);
       if (element === "cold") {
         this.playerChilledRemaining = Math.max(this.playerChilledRemaining, SPECTRAL_HIT_CHILL_SECONDS);
       }
@@ -43890,7 +44463,7 @@ damageType: EnemyDamageType = "physical",
       this.queueEnemyDamage(attacker, reducedDamage * barbsPercent / 100, "#ffd083");
     }
     if (attacker && reducedDamage > 0) this.retaliateWithColdArmor(attacker, kind);
-    const applied = Math.max(0, this.absorbBoneArmorDamage(reducedDamage * (1 - manaShare)));
+    const applied = Math.max(0, this.absorbBoneArmorDamage(reducedDamage * (1 - manaShare), damageType));
     if (applied > this.effectivePlayerMaxHp * PLAYER_HIT_RECOVERY_SHARE) this.applyPlayerHitRecovery();
     return applied;
   }
@@ -44875,17 +45448,27 @@ get kickDamageRange(): readonly [number, number] {
     }
     return UNARMED_KICK_DAMAGE;
   }
-private kickSkillDamage(skill: string): number {
+  private kickSkillDamage(skill: string): number {
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
     const steps = Math.min(19, Math.max(0, rank - 1));
-    const percent = skill === "Dragon Talon"
-      ? DRAGON_TALON_DAMAGE_BY_RANK[steps]
-      : skill === "Dragon Flight" ? DRAGON_FLIGHT_DAMAGE_BY_RANK[steps] : 0;
+    const percent = this.kickSkillPercent(skill, steps);
     const [min, max] = this.kickDamageRange;
     const boot = min + Math.random() * (max - min);
-    return this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(boot), true)
+    return this.applyPaladinAuraDamage(boot * this.kickAttributeDamageMultiplier, true)
       * (1 + percent / 100)
       * this.curseDamageDealtMultiplier;
+  }
+  private kickSkillPercent(skill: string, steps: number): number {
+    if (skill === "Dragon Talon") return DRAGON_TALON_DAMAGE_BY_RANK[steps];
+    if (skill === "Dragon Flight") return DRAGON_FLIGHT_DAMAGE_BY_RANK[steps] ?? 0;
+    if (skill === "Dragon Tail") return DRAGON_TAIL_FIRE_BY_RANK[steps] ?? 0;
+    return 0;
+  }
+  /** Boots count 120% of Strength as off-weapon damage, the book's table. */
+  private get kickAttributeDamageMultiplier(): number {
+    const strength = Math.min(500, Math.max(0,
+      this.equippedStrengthBonus + this.attributePointStrengthBonus));
+    return 1 + strength * 1.2 / 100;
   }
 private addMartialCharge(skill: string, rank: number): void {
     this.martialCharges.push({ skill, rank });
@@ -48793,6 +49376,7 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     }
     const recipe = horadricCubeRecipe(items);
     const result = recipe?.quest === "horadricStaff" ? this.cubeHoradricStaffItem()
+      : recipe?.quest === "khalimsWill" ? this.cubeKhalimsWillItem()
       : recipe?.rune ? this.cubeRuneItem(recipe.rune)
       : recipe?.gem ? this.cubeGemItem(recipe.gem) : null;
     if (!result) {
@@ -48806,7 +49390,13 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     // Both halves are spent: the shaft and the head become the one staff.
     this.cubeStatus = recipe?.quest === "horadricStaff"
       ? "The Staff of Kings takes the Amulet of the Viper as its head: the Horadric Staff is whole."
-      : `The cube made ${result.name}.`;
+      : recipe?.quest === "khalimsWill"
+        ? "The four relics fuse: Khalim's Will is whole. It is the only key to the Compelling Orb."
+        : `The cube made ${result.name}.`;
+    if (recipe?.quest === "khalimsWill") {
+      this.recordQuestCompleted("khalim");
+      this.speakHeroVoice("act3_find_beneathcity");
+    }
     this.selectedItem = result;
     this.persistRunProgress(true);
   }
@@ -48896,11 +49486,169 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
       ],
     };
   }
+  selectStashTab(tab: StashTabId): void {
+    if (this.stashTab === tab) return;
+    this.stashTab = tab;
+    this.selectedItem = null;
+    this.selectedSlotIndex = null;
+    this.selectedEquipmentSlot = null;
+    this.closeItemPreview();
+    if (this.isItemStashTab) this.rebuildStashGrid();
+  }
+  private resourceStashFor(tab: "gems" | "runes" | "materials"): Record<string, number> {
+    return tab === "gems" ? this.gemStash : tab === "runes" ? this.runeStash : this.materialStash;
+  }
+  private stashStackNames(tab: "gems" | "runes" | "materials"): readonly string[] {
+    if (tab === "gems") return D2_GEMS.map((gem) => gem.name);
+    if (tab === "runes") return D2_RUNES.map((rune) => rune.name);
+    return STASH_MATERIAL_NAMES;
+  }
+  private stashStackArt(tab: "gems" | "runes" | "materials", name: string): string {
+    const key = tab === "runes" ? `${name.toLowerCase()} rune` : name.toLowerCase();
+    // The imported art table spells this one "Essense"; the item keeps D2's name.
+    return D2_ITEM_ART[key] ?? D2_ITEM_ART[key.replace("essence", "essense")]
+      ?? "assets/d2survivors/items/d2/invbbb.png";
+  }
+  get stashResourceEntries(): Array<{ name: string; count: number; art: string }> {
+    const tab = this.stashTab;
+    return tab === "gems" || tab === "runes" || tab === "materials" ? this.stashStackEntries(tab) : [];
+  }
+  withdrawActiveStack(name: string): void {
+    const tab = this.stashTab;
+    if (tab === "gems" || tab === "runes" || tab === "materials") this.withdrawResource(tab, name);
+  }
+  /** One cell for every gem, rune or material, with its stack count. */
+  stashStackEntries(tab: "gems" | "runes" | "materials"): Array<{ name: string; count: number; art: string }> {
+    const stacks = this.resourceStashFor(tab);
+    return this.stashStackNames(tab).map((name) => ({
+      name,
+      count: Math.max(0, Math.floor(stacks[name] ?? 0)),
+      art: this.stashStackArt(tab, name),
+    }));
+  }
+  /** Gem, rune and material finds go to their own page, not to a cell of a grid. */
+  private stashResourceKindFor(item: D2InventoryItem): "gems" | "runes" | "materials" | null {
+    const type = getEquipmentType(item);
+    if (type === "gem") return "gems";
+    if (type === "rune") return "runes";
+    const names = [item.baseName, item.name]
+      .filter((name): name is string => typeof name === "string" && name.trim().length > 0)
+      .map((name) => name.trim().toLowerCase());
+    return STASH_MATERIAL_NAMES.find((entry) => names.includes(entry.toLowerCase())) ? "materials" : null;
+  }
+  private stashResourceName(kind: "gems" | "runes" | "materials", item: D2InventoryItem): string | null {
+    if (kind === "gems") return D2_GEMS.find((gem) => gem.name === item.name || gem.name === item.baseName)?.name ?? null;
+    if (kind === "runes") return d2Rune(item.baseName ?? item.name)?.name ?? null;
+    const names = [item.baseName, item.name]
+      .filter((name): name is string => typeof name === "string" && name.trim().length > 0)
+      .map((name) => name.trim().toLowerCase());
+    return STASH_MATERIAL_NAMES.find((entry) => names.includes(entry.toLowerCase())) ?? null;
+  }
+  private stashResource(item: D2InventoryItem): "gems" | "runes" | "materials" | null {
+    const kind = this.stashResourceKindFor(item);
+    if (!kind) return null;
+    const name = this.stashResourceName(kind, item);
+    if (!name) return null;
+    const stacks = this.resourceStashFor(kind);
+    stacks[name] = Math.max(0, Math.floor(stacks[name] ?? 0)) + 1;
+    this.stashTab = kind;
+    this.persistRunProgress(true);
+    return kind;
+  }
+  private stashResourceFromPack(slotIndex: number, item: D2InventoryItem, event?: MouseEvent): boolean {
+    const kind = this.stashResource(item);
+    if (!kind) return false;
+    if (this.inventory[slotIndex]?.id === item.id) this.inventory[slotIndex] = null;
+    this.rebuildInventoryGrid();
+    this.inventoryStatus = `${item.name} went to the ${kind === "gems" ? "Gems" : kind === "runes" ? "Runes" : "Materials"} tab.`;
+    if (event) this.retargetInventoryHover(slotIndex, event);
+    return true;
+  }
+  private withdrawResource(tab: "gems" | "runes" | "materials", name: string): void {
+    const stacks = this.resourceStashFor(tab);
+    const count = Math.max(0, Math.floor(stacks[name] ?? 0));
+    if (count <= 0) return;
+    const item = tab === "gems" ? this.cubeGemItem(name)
+      : tab === "runes" ? this.cubeRuneItem(name) : this.cubeMaterialItem(name);
+    if (!item) return;
+    const target = this.findInventoryPlacement(item);
+    if (target < 0) {
+      this.inventoryStatus = "Inventory full — make room before taking a stack out.";
+      return;
+    }
+    stacks[name] = count - 1;
+    if (stacks[name] <= 0) delete stacks[name];
+    this.inventory[target] = item;
+    this.rebuildInventoryGrid();
+    this.selectedItem = item;
+    this.selectedSlotIndex = target;
+    this.persistRunProgress(true);
+    this.inventoryStatus = `${name} taken from the stash.`;
+  }
+  private cubeMaterialItem(name: string): D2InventoryItem | null {
+    const canonical = STASH_MATERIAL_NAMES.find((entry) => entry.toLowerCase() === name.trim().toLowerCase());
+    if (!canonical) return null;
+    return {
+      id: createRunId(),
+      name: canonical,
+      baseName: canonical,
+      rarity: "normal",
+      slot: "charm",
+      equipmentType: "charm",
+      width: 1,
+      height: 1,
+      desc: "A crafting material.",
+      art: this.stashStackArt("materials", canonical),
+      stats: {},
+    };
+  }
+  /** The chest's tab bar takes a dragged gem, rune or material, whatever page is open. */
+  onStashTabDrop(tab: StashTabId, event: DragEvent): void {
+    event.preventDefault();
+    const drag = this.dragState;
+    if (!drag) return;
+    if (tab !== "gems" && tab !== "runes" && tab !== "materials") {
+      this.selectStashTab(tab);
+      return;
+    }
+    // Read the page before stashResource switches the tab to the stack's kind.
+    const sourceStash = drag.source === "stash"
+      ? (this.stashTab === "personal" ? this.personalStash : this.sharedStash) : null;
+    const kind = this.stashResource(drag.item);
+    if (!kind) {
+      this.inventoryStatus = "That item does not go in a material tab.";
+      this.clearDragState();
+      return;
+    }
+    if (drag.source === "inventory" && this.inventory[drag.slotIndex]?.id === drag.item.id) {
+      this.inventory[drag.slotIndex] = null;
+    } else if (sourceStash && sourceStash[drag.slotIndex]?.id === drag.item.id) {
+      sourceStash[drag.slotIndex] = null;
+      this.rebuildStashGrid();
+    } else if (drag.source === "cube") {
+      this.cube[drag.slotIndex] = null;
+      this.rebuildCubeGrid();
+    }
+    this.rebuildInventoryGrid();
+    this.inventoryStatus = `${drag.item.name} went to the ${kind === "gems" ? "Gems" : kind === "runes" ? "Runes" : "Materials"} tab.`;
+    this.selectedItem = null;
+    this.selectedSlotIndex = null;
+    this.persistRunProgress(true);
+    this.clearDragState();
+  }
+  onResourceStashDrop(event: DragEvent): void {
+    const tab = this.stashTab;
+    if (tab !== "gems" && tab !== "runes" && tab !== "materials") return;
+    this.onStashTabDrop(tab, event);
+  }
   get stashPockets(): InventoryGridCell[] {
     return this.stashGrid;
   }
   trackStashPocket(index: number, cell: InventoryGridCell): string {
     return `${index}:${cell.item?.id ?? ""}`;
+  }
+  trackStashStack(_index: number, entry: { name: string; count: number }): string {
+    return `${this.stashTab}:${entry.name}`;
   }
   stashGridStyle(cell: InventoryGridCell): Record<string, string> {
     return {
@@ -48931,11 +49679,11 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
    * and only spills to the shop's shelf when the chest is full too.
    */
   private addItemToSharedStash(item: D2InventoryItem): void {
-    if (this.stash.some((stored) => stored?.id === item.id)) return;
-    const index = this.findStashPlacement(item);
+    if (this.sharedStash.some((stored) => stored?.id === item.id)) return;
+    const index = this.findStashPlacementIn(this.sharedStash, item);
     if (index >= 0) {
-      this.stash[index] = item;
-      this.rebuildStashGrid();
+      this.sharedStash[index] = item;
+      if (this.stashTab === "shared") this.rebuildStashGrid();
       return;
     }
     if (!this.sanctuaryStash.some((stashed) => stashed.id === item.id)) this.sanctuaryStash.push(item);
@@ -48957,14 +49705,22 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
    * its footprint opens those saves without overlap; anything that no longer
    * fits is left out rather than dropped on top of a neighbour.
    */
-  private normalizeStashLayout(items: Array<D2InventoryItem | null>): void {
-    this.stash = Array.from({ length: this.stashSlotCount }, () => null);
+  private normalizeStashLayout(items: Array<D2InventoryItem | null>,
+    target: "personal" | "shared" = "shared"): void {
+    const grid = target === "personal" ? this.personalStash : this.sharedStash;
+    grid.fill(null);
     for (const item of items) {
       if (!item) continue;
-      const index = this.findStashPlacement(item);
-      if (index >= 0) this.stash[index] = item;
+      const index = this.findStashPlacementIn(grid, item);
+      if (index >= 0) grid[index] = item;
     }
-    this.rebuildStashGrid();
+    if (this.stashTab === target) this.rebuildStashGrid();
+  }
+  private findStashPlacementIn(grid: Array<D2InventoryItem | null>, item: D2InventoryItem): number {
+    for (let index = 0; index < grid.length; index += 1) {
+      if (this.canPlaceInGrid(grid, this.stashColumns, this.stashRows, item, index)) return index;
+    }
+    return -1;
   }
   selectStashItem(item: D2InventoryItem | null, event?: MouseEvent): void {
     if (!item) return;
@@ -48997,6 +49753,7 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   }
   /** At the open chest, a right click on a pack item drops it in the stash. */
   private stashItemFromPack(slotIndex: number, item: D2InventoryItem, event: MouseEvent): void {
+    if (this.stashResourceFromPack(slotIndex, item, event)) return;
     const index = this.findStashPlacement(item);
     if (index < 0) {
       this.inventoryStatus = "The stash is full — make room for this item's footprint.";
@@ -49071,6 +49828,11 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     // denied outline explains the landing before the item springs back.
     this.dragGhostStashSlotIndex = slotIndex;
     this.dragGhostSlotIndex = null;
+    if (this.stashResourceKindFor(drag.item)) {
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      return;
+    }
     if (!this.canDropInStash(drag, slotIndex)) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
@@ -49081,6 +49843,23 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     if (!drag) return;
     if (drag.source === "equipment") {
       this.inventoryStatus = "Take a worn piece off before stashing it.";
+      this.clearDragState();
+      return;
+    }
+    if (this.stashResourceKindFor(drag.item)) {
+      const kind = this.stashResource(drag.item);
+      if (!kind) return;
+      if (drag.source === "inventory" && this.inventory[drag.slotIndex]?.id === drag.item.id) {
+        this.inventory[drag.slotIndex] = null;
+      } else if (drag.source === "cube") {
+        this.cube[drag.slotIndex] = null;
+        this.rebuildCubeGrid();
+      }
+      this.rebuildInventoryGrid();
+      this.inventoryStatus = `${drag.item.name} went to the ${kind === "gems" ? "Gems" : kind === "runes" ? "Runes" : "Materials"} tab.`;
+      this.selectedItem = null;
+      this.selectedSlotIndex = null;
+      this.persistRunProgress(true);
       this.clearDragState();
       return;
     }
@@ -53024,6 +53803,13 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         });
         continue;
       }
+      if (door.orb) {
+        drawOrder.push({
+          depth: ground.y, order: 0.42,
+          draw: () => this.drawCompellingOrb(ctx, ground, this.compellingOrbSmashed),
+        });
+        continue;
+      }
       if (door.portal) {
         // A portal of the campaign's own is the game's own portal object - the
         // stone arch with the blue whirl for the Arcane Sanctuary - and it is
@@ -53347,6 +54133,80 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
       ctx.arc(bookX, bookY, width * 1.7, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+  }
+  /**
+   * The Compelling Orb: a red globe on a low stone stand, pulsing until
+   * Khalim's Will breaks it. The broken stand keeps its shards on the floor.
+   */
+  private drawCompellingOrb(
+    ctx: CanvasRenderingContext2D,
+    ground: { x: number; y: number },
+    smashed: boolean,
+  ): void {
+    const scale = this.worldZoom * this.projectionDpr;
+    const standWidth = 34 * scale;
+    const standHeight = 16 * scale;
+    this.drawGroundShadow(ctx, ground.x, ground.y + 1.5 * this.worldZoom, standWidth * 0.8, standWidth * 0.3, 0.42);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    // The stand's dark stone, painted under the globe.
+    ctx.fillStyle = smashed ? "#33262a" : "#4a3438";
+    ctx.beginPath();
+    ctx.ellipse(ground.x, ground.y - standHeight * 0.2, standWidth, standHeight * 0.62, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#1f1719";
+    ctx.lineWidth = Math.max(1, 2 * scale);
+    ctx.stroke();
+    if (smashed) {
+      // Broken shards: the Orb is gone and the stair stands open.
+      ctx.fillStyle = "#6b3a3a";
+      for (const [dx, dy, w] of [[-10, -4, 5], [2, -6, 4], [12, -2, 3]] as const) {
+        ctx.beginPath();
+        ctx.moveTo(ground.x + dx * scale, ground.y + dy * scale);
+        ctx.lineTo(ground.x + (dx + w) * scale, ground.y + (dy + 6) * scale);
+        ctx.lineTo(ground.x + (dx - w) * scale, ground.y + (dy + 7) * scale);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+    const bob = Math.sin(performance.now() / 620) * 3 * scale;
+    const orbX = ground.x;
+    const orbY = ground.y - 34 * scale + bob;
+    const radius = 17 * scale;
+    const glow = ctx.createRadialGradient(orbX, orbY, 1, orbX, orbY, radius * 3.4);
+    glow.addColorStop(0, "rgba(255, 122, 72, 0.55)");
+    glow.addColorStop(0.55, "rgba(196, 38, 38, 0.22)");
+    glow.addColorStop(1, "rgba(196, 38, 38, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(orbX, orbY, radius * 3.4, 0, Math.PI * 2);
+    ctx.fill();
+    const body = ctx.createRadialGradient(
+      orbX - radius * 0.35, orbY - radius * 0.4, 1, orbX, orbY, radius,
+    );
+    body.addColorStop(0, "#ffe1a8");
+    body.addColorStop(0.35, "#ff7a48");
+    body.addColorStop(0.8, "#9e1d1d");
+    body.addColorStop(1, "#3a0808");
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.arc(orbX, orbY, radius, 0, Math.PI * 2);
+    ctx.fill();
+    // A thin iron cage around the globe, the way the Temple binds it.
+    ctx.strokeStyle = "rgba(40, 20, 20, 0.85)";
+    ctx.lineWidth = Math.max(1, 2 * scale);
+    ctx.beginPath();
+    ctx.ellipse(orbX, orbY, radius * 1.05, radius * 1.05, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(orbX - radius * 0.8, orbY - radius * 0.7);
+    ctx.lineTo(orbX + radius * 0.8, orbY + radius * 0.7);
+    ctx.moveTo(orbX + radius * 0.8, orbY - radius * 0.7);
+    ctx.lineTo(orbX - radius * 0.8, orbY + radius * 0.7);
+    ctx.stroke();
     ctx.restore();
   }
   /** A point on the current area's own map, in arena pixels. */
@@ -55686,6 +56546,10 @@ private spellMissileKind(skill: string): AttackProjectile["kind"] {
     const skill = summon.summonSkill ?? "";
     const look = this.druidSummonLook(skill);
     const spirit = skill === "Oak Sage" || skill === "Heart of Wolverine";
+    // Blood Boil and Consume choose one of the hero's own demons. The one under
+    // the cursor carries a small violet glow so the choice is visible before
+    // the click, not only in the name under its feet.
+    const demonTarget = this.demonTargetingArmed && this.pointedDemon() === summon;
     if (SUMMON_SHEET_SKILLS.has(skill)) {
       this.drawDruidSummon(ctx, summon, ground);
       return;
@@ -55727,6 +56591,7 @@ private spellMissileKind(skill: string): AttackProjectile["kind"] {
     const shadowWidth = Math.max(5, width * (look?.floating ? 0.24 : 0.34) * (look?.shadowScale ?? 1));
     const summonShadowY = ground.y + 2 - (look?.floating ? 0 : bodyHeight * ENEMY_SHADOW_FOOT_LIFT);
     this.drawGroundShadow(ctx, ground.x, summonShadowY, shadowWidth, shadowWidth * 0.3, look?.floating ? 0.24 : 0.34);
+    if (demonTarget) this.drawDemonTargetGlow(ctx, ground, width, height);
     if (DRUID_SPIRIT_AURA_ART[skill]) {
       if (skill !== "Oak Sage") this.drawDruidSpiritAura(ctx, skill, ground);
     }
@@ -55754,6 +56619,10 @@ private spellMissileKind(skill: string): AttackProjectile["kind"] {
         ctx.shadowColor = summon.species === "shadowMaster"
           ? "rgba(195, 155, 255, 0.7)" : "rgba(127, 216, 255, 0.65)";
         ctx.shadowBlur = 10 * this.worldZoom;
+      }
+      if (demonTarget) {
+        ctx.shadowColor = "rgba(196, 148, 255, 0.92)";
+        ctx.shadowBlur = 16 * this.worldZoom;
       }
       const frameToDraw = this.tintedEnemyFrame(summon.species, direction, frameIndex, frame, this.summonSpriteTint(skill, summon.summonElement));
       const top = ground.y - height * (sprite?.footFraction || 0.82) - attackPulse * bodyHeight * 0.06 + bob;
@@ -55784,6 +56653,36 @@ private spellMissileKind(skill: string): AttackProjectile["kind"] {
     ctx.shadowBlur = 3;
     ctx.fillText(this.summonLabel(summon), ground.x, barY - 3);
     ctx.shadowBlur = 0;
+  }
+  /** A small violet halo and foot ring on the demon a pointed cast will spend. */
+  private drawDemonTargetGlow(
+    ctx: CanvasRenderingContext2D,
+    ground: { x: number; y: number },
+    width: number,
+    height: number,
+  ): void {
+    const pulse = 0.72 + 0.18 * Math.sin(this.runTime * 6);
+    const centerY = ground.y - height * 0.45;
+    const radius = Math.max(22, Math.max(width, height) * 0.62);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const halo = ctx.createRadialGradient(ground.x, centerY, radius * 0.15, ground.x, centerY, radius);
+    halo.addColorStop(0, "rgba(180, 120, 255, 0)");
+    halo.addColorStop(0.62, `rgba(166, 107, 214, ${0.16 * pulse})`);
+    halo.addColorStop(1, "rgba(120, 60, 190, 0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.ellipse(ground.x, centerY, radius * 0.66, radius, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.strokeStyle = `rgba(210, 176, 255, ${0.62 * pulse})`;
+    ctx.lineWidth = Math.max(1.5, 2 * this.worldZoom);
+    ctx.shadowColor = "rgba(154, 92, 255, 0.9)";
+    ctx.shadowBlur = Math.max(6, 9 * this.worldZoom);
+    ctx.beginPath();
+    ctx.ellipse(ground.x, ground.y + this.worldZoom, Math.max(16, width * 0.46), Math.max(5, width * 0.15), 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
   private druidSummonLook(skill: string): DruidSummonLook | undefined {
     return DRUID_SUMMON_LOOKS[skill];
@@ -58047,6 +58946,9 @@ savedAt?: number;
   sanctuaryGold?: number;
   sanctuaryStash?: unknown[];
   stash?: unknown[];
+  gemStash?: unknown;
+  runeStash?: unknown;
+  materialStash?: unknown;
   cube?: unknown[];
   characterProfiles?: Record<string, unknown>;
 completedDifficulties?: string[];
@@ -58060,8 +58962,9 @@ interface D2CharacterProfile {
   gold: number;
   inventory: Array<D2InventoryItem | null>;
   equipment: Record<PaperdollSlot, D2InventoryItem | null>;
-  beltSlots: Array<{ kind: BeltPotionKind | null }>;
-progress?: D2CharacterProgress;
+    beltSlots: Array<{ kind: BeltPotionKind | null }>;
+  personalStash?: Array<D2InventoryItem | null>;
+  progress?: D2CharacterProgress;
 minimap?: Record<string, string>;
 }
 interface D2CharacterProgress {
@@ -58211,10 +59114,24 @@ function sanitizeCharacterProfile(value: unknown, classId: string): D2CharacterP
   const progress = sanitizeCharacterProgress(value["progress"]);
   const minimap = sanitizeCharacterMinimap(value["minimap"]);
   const quests = sanitizeCharacterQuests(value["quests"]);
+  const personalStash = Array.isArray(value["personalStash"])
+    ? value["personalStash"].slice(0, STASH_COLUMNS * STASH_ROWS).map((item) => sanitizeInventoryItem(item))
+    : [];
   const profile: D2CharacterProfile = quests
-    ? { gold, inventory, equipment, beltSlots, progress, quests }
-    : { gold, inventory, equipment, beltSlots, progress };
+    ? { gold, inventory, equipment, beltSlots, personalStash, progress, quests }
+    : { gold, inventory, equipment, beltSlots, personalStash, progress };
   return minimap ? { ...profile, minimap } : profile;
+}
+function sanitizeStashStacks(value: unknown, names: readonly string[]): Record<string, number> {
+  if (!isRecord(value)) return {};
+  const stacks: Record<string, number> = {};
+  for (const name of names) {
+    const raw = value[name];
+    if (typeof raw !== "number" || !Number.isFinite(raw)) continue;
+    const count = Math.floor(Math.max(0, Math.min(1_000_000_000, raw)));
+    if (count > 0) stacks[name] = count;
+  }
+  return stacks;
 }
 function sanitizeCharacterQuests(value: unknown): Partial<Record<D2Difficulty, string[]>> | undefined {
   if (!isRecord(value)) return undefined;
@@ -60540,6 +61457,8 @@ interface CampaignDoorHit {
   tome?: boolean;
   /** The true tomb's receptacle, which takes the Horadric Staff. */
   orifice?: boolean;
+  /** Travincal's Compelling Orb, which only Khalim's Will breaks. */
+  orb?: boolean;
   /** The way on is a tomb mouth, drawn with the game's own doorway prop. */
   tombEntrance?: boolean;
   /** The way on drops away below the floor: the game's grated stair is drawn. */

@@ -3167,6 +3167,25 @@
     ],
     "width": 1024
   },
+  "d2-miasma-cloud": {
+    "encodedFrames": 12,
+    "frameDirectory": "d2-miasma-cloud",
+    "frameDurationMs": 60,
+    "frames": 12,
+    "height": 128,
+    "source": "d2r extract hd chaos miasma bolt cloud particles",
+    "textureSet": [
+      "mask/T_FX_Generic_Smoke_Mask_01.texture",
+      "mask/T_FX_soft_glowcard.texture",
+      "noise/T_FX_cloudnoise_generic.texture",
+      "noise/T_FX_smokey_01_noglitter.texture",
+      "noise/T_FX_noise_goopy_mono.texture",
+      "noise/T_FX_ConcentrationCore_01.texture",
+      "noise/T_FX_Noise_Plasma_Ropey_01_thick.texture",
+      "gradient/T_FX_gradientMap_ChaosMissile_01.texture"
+    ],
+    "width": 128
+  },
   "d2-miasmabolt": {
     "encodedFrames": 12,
     "frameDirectory": "d2-miasmabolt",

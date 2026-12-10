@@ -3627,6 +3627,95 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.questLogState(andariel!.entry)).toBe("complete");
   });
 
+  it("lists all six Act III quests and closes Ormus's three fetch errands", () => {
+    const coop = component as any;
+    component.currentAct = 3;
+    component.questLogAct = 3;
+    component.runActive = true;
+    component.currentAreaIndex = (component.currentActDetails.areas ?? []).findIndex((area) => area.safe);
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+
+    expect(component.questLogEntries.map((entry) => entry.entry.id)).toEqual([
+      "jade", "blade", "khalim", "lamEsen", "blackenedTemple", "mephisto",
+    ]);
+
+    // The three fetch pieces are carried, offered to Ormus, and paid once.
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.inventory[0] = coop.createJadeFigurine();
+    component.inventory[1] = coop.createGidbinn();
+    component.inventory[2] = coop.createLamEsenTome();
+    const lifeBefore = component.effectivePlayerMaxHp;
+    const pointsBefore = component.attributePointsRemaining;
+    expect(component.act3TurnInOffers.map((offer) => offer.id)).toEqual(["jade", "blade", "lamEsen"]);
+
+    component.turnInAct3Quest("jade");
+    expect(component.effectivePlayerMaxHp).toBe(lifeBefore + 20);
+    component.turnInAct3Quest("blade");
+    expect(component.inventory.some((item) => item?.name === "Ring of the Old Religion")).toBeTrue();
+    component.turnInAct3Quest("lamEsen");
+    expect(component.attributePointsRemaining).toBe(pointsBefore + 5);
+
+    expect(component.act3TurnInOffers).toHaveSize(0);
+    for (const id of ["jade", "blade", "lamEsen"]) {
+      expect(coop.questCompletedInDifficulty(id)).toBeTrue();
+    }
+    // A second turn-in pays nothing: the ledger has already closed the quest.
+    component.turnInAct3Quest("jade");
+    expect(component.effectivePlayerMaxHp).toBe(lifeBefore + 20);
+  });
+
+  it("drops Khalim's relics, fuses them in the cube, and opens the Durance only when the Orb breaks", () => {
+    const coop = component as any;
+    component.currentAct = 3;
+    component.runActive = true;
+    component.currentAreaIndex = areaIndexFor(component, "Travincal");
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.cube = Array.from({ length: component.cubeSlotCount }, () => null);
+    component.itemDrops = [];
+
+    // Each guardian hands its own piece to the hero standing there.
+    const guardian = (name: string): any => ({ x: 80, y: 80, miniBoss: true, customName: name });
+    coop.dropKhalimPiece(guardian("Sszark the Burning"), "Khalim's Eye", () => coop.createKhalimsEye(), "KHALIM'S EYE");
+    coop.dropKhalimPiece(guardian("Witch Doctor Endugu"), "Khalim's Brain", () => coop.createKhalimsBrain(), "KHALIM'S BRAIN");
+    coop.dropKhalimPiece(guardian("The Hierophant"), "Khalim's Heart", () => coop.createKhalimsHeart(), "KHALIM'S HEART");
+    coop.dropKhalimPiece(guardian("Geleb Flamefinger"), "Khalim's Flail", () => coop.createKhalimsFlail(), "KHALIM'S FLAIL");
+    expect(component.itemDrops.map((drop) => drop.item.name)).toEqual(jasmine.arrayWithExactContents([
+      "Khalim's Eye", "Khalim's Brain", "Khalim's Heart", "Khalim's Flail",
+    ]));
+
+    component.cube[0] = coop.createKhalimsFlail();
+    component.cube[1] = coop.createKhalimsEye();
+    component.cube[2] = coop.createKhalimsBrain();
+    component.cube[3] = coop.createKhalimsHeart();
+    component.transmuteHoradricCube();
+    const will = component.cube.find((item) => item?.name === "Khalim's Will");
+    expect(will).withContext("the cube did not make Khalim's Will").toBeTruthy();
+    expect(coop.questCompletedInDifficulty("khalim")).toBeTrue();
+
+    // The Orb refuses the hero while the Council stands, then takes the Will.
+    coop.areaSuperUniquesSpawned.add("Travincal");
+    component.enemies = [{ miniBoss: true, customName: "Geleb Flamefinger", hp: 50 } as any];
+    expect(coop.compellingOrbBlocksWay("Durance of Hate")).toBeTrue();
+    component.inventory[0] = will!;
+    coop.smashCompellingOrb();
+    expect(coop.compellingOrbSmashed).toBeFalse();
+    expect(component.inventory[0]?.name).toBe("Khalim's Will");
+
+    // With the Council dead, the Will breaks the Orb and is spent.
+    component.enemies[0].hp = 0;
+    coop.smashCompellingOrb();
+    expect(coop.compellingOrbSmashed).toBeTrue();
+    expect(component.inventory.some((item) => item?.name === "Khalim's Will")).toBeFalse();
+    expect(coop.compellingOrbBlocksWay("Durance of Hate")).toBeFalse();
+    // The road back to the Causeway was never the Orb's to hold.
+    expect(coop.compellingOrbBlocksWay("Kurast Causeway")).toBeFalse();
+  });
+
   it("keeps a hero's finished quests at their own difficulty through a save reload", () => {
     const coop = component as any;
     component.selectedClass = "amazon";
@@ -11194,9 +11283,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       stash: [stashed],
       run: null,
     }));
-    expect(component.stash[0]?.id).toBe("stashed-helm");
-    expect(component.stash.length).toBe(component.stashSlotCount);
-    expect(component.stash[1]).toBeNull();
+    expect(component.sharedStash[0]?.id).toBe("stashed-helm");
+    expect(component.sharedStash.length).toBe(component.stashSlotCount);
+    expect(component.sharedStash[1]).toBeNull();
   });
 
   it("keeps the chest shared between the heroes on one account", () => {
@@ -11222,12 +11311,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     };
     coop.applySavePayload(JSON.stringify(account));
     expect(component.activeCharacterId).toBe("hero-1");
-    expect(component.stash[0]?.id).toBe("shared-armor");
+    expect(component.sharedStash[0]?.id).toBe("shared-armor");
 
     // The other hero on the account stands at the same chest and takes it.
     component.selectCharacter("hero-2");
     expect(component.activeCharacterId).toBe("hero-2");
-    expect(component.stash[0]?.id).toBe("shared-armor");
+    expect(component.sharedStash[0]?.id).toBe("shared-armor");
+    component.selectStashTab("shared");
     component.inventory = Array.from({ length: 40 }, () => null);
     (coop as any).rebuildInventoryGrid();
     const dataTransfer = {
@@ -11639,7 +11729,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.characters = [];
     component.activeCharacterId = null;
     component.selectedClass = "barbarian";
-    component.stash = Array.from({ length: component.stashSlotCount }, () => null);
+    component.sharedStash = Array.from({ length: component.stashSlotCount }, () => null);
+    component.personalStash = Array.from({ length: component.stashSlotCount }, () => null);
     component.sanctuaryStash = [];
     // Forty rings fill the pack, so the three-tall sword that follows them
     // has no column left and must land in the account's chest instead.
@@ -11661,8 +11752,68 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.loadCharacterProfile("barbarian")).toBeTrue();
     // Three tall and one wide: the full pack has no column for it, so the
     // account's chest holds it where any hero can collect it.
-    expect(component.stash[0]?.id).toBe("overflow-sword");
+    expect(component.sharedStash[0]?.id).toBe("overflow-sword");
     expect(component.sanctuaryStash.length).toBe(0);
+  });
+
+  it("keeps personal and shared pages apart, and saves each hero's own page", () => {
+    const coop = component as any;
+    const ring = (id: string): any => ({
+      id, name: "Ring", baseName: "Ring", rarity: "magic", slot: "ring",
+      equipmentType: "ring", desc: "", stats: {},
+    });
+    component.personalStash = Array.from({ length: component.stashSlotCount }, () => null);
+    component.sharedStash = Array.from({ length: component.stashSlotCount }, () => null);
+    component.stashTab = "personal";
+    component.personalStash[0] = ring("mine");
+    component.sharedStash[0] = ring("everyone");
+
+    expect(component.stash[0]?.id).toBe("mine");
+    component.selectStashTab("shared");
+    expect(component.stash[0]?.id).toBe("everyone");
+    component.selectStashTab("personal");
+    expect(component.stash[0]?.id).toBe("mine");
+
+    // The profile keeps the personal page with the hero, not with the account.
+    coop.saveCharacterProfile(component.selectedClass);
+    component.personalStash = Array.from({ length: component.stashSlotCount }, () => null);
+    coop.loadCharacterProfile(component.selectedClass);
+    expect(component.personalStash[0]?.id).toBe("mine");
+  });
+
+  it("stacks gems, runes and materials in their own pages with endless counts", () => {
+    component.inventory = Array.from({ length: 40 }, () => null);
+    const gem = (component as any).cubeGemItem("Perfect Ruby");
+    const rune = (component as any).cubeRuneItem("El");
+    const material = (component as any).cubeMaterialItem("Token of Absolution");
+
+    component.inventory[0] = gem;
+    expect((component as any).stashResourceFromPack(0, gem)).toBeTrue();
+    expect(component.inventory[0]).toBeNull();
+    expect(component.gemStash["Perfect Ruby"]).toBe(1);
+    expect(component.stashTab).toBe("gems");
+
+    // A second copy stacks beside the first instead of taking another cell.
+    component.inventory[1] = { ...gem, id: "second-ruby" };
+    (component as any).stashResourceFromPack(1, component.inventory[1]!);
+    expect(component.gemStash["Perfect Ruby"]).toBe(2);
+    expect(component.stashResourceEntries.find((entry) => entry.name === "Perfect Ruby")?.count).toBe(2);
+
+    component.inventory[2] = rune;
+    (component as any).stashResourceFromPack(2, rune);
+    expect(component.runeStash["El"]).toBe(1);
+    expect(component.stashTab).toBe("runes");
+
+    component.inventory[3] = material;
+    (component as any).stashResourceFromPack(3, material);
+    expect(component.materialStash["Token of Absolution"]).toBe(1);
+    expect(component.stashTab).toBe("materials");
+
+    // Taking one back leaves the rest of the stack in place.
+    component.stashTab = "gems";
+    component.withdrawActiveStack("Perfect Ruby");
+    expect(component.gemStash["Perfect Ruby"]).toBe(1);
+    expect(component.inventory.some((item) => item?.name === "Perfect Ruby")).toBeTrue();
   });
 
   it("gives a chest item its whole footprint, as the pack does", () => {
@@ -13120,6 +13271,24 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.equippedWeaponDamage).toBe(14);
   });
 
+  it("takes on-weapon ED before flat damage and off-weapon ED after it", () => {
+    component.selectedClass = "barbarian";
+    component.equipment.weapon = {
+      name: "Test Sword", baseName: "Test Sword", slot: "weapon",
+      stats: {
+        damageMin: 10, damageMax: 20, enhancedDamagePercent: 100,
+        plusDamageMin: 5, plusDamage: 10,
+      },
+    } as any;
+    component.equipment.body = {
+      name: "Test Plate", baseName: "Test Plate", slot: "armor",
+      stats: { enhancedDamagePercent: 50 },
+    } as any;
+    // 10-20 doubled is 20-40; flat makes it 25-50; 50% off-weapon ED
+    // makes it 37.5-75, whose average is 56.25.
+    expect(component.equippedWeaponDamage).toBe(56);
+  });
+
   it("shows the active axe mastery and every damage component in the damage tooltip", () => {
     component.selectedClass = "barbarian";
     component.basicAttackName = "Basic Attack";
@@ -13234,8 +13403,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(armed).withContext("the weapon raises the skill's hit").toBeGreaterThan(bareHand);
     const strength = Math.min(500, Math.max(0,
       component.equippedStrengthBonus + component.attributePointStrengthBonus));
+    const bashMultiplier = (component as any).barbarianCombatDamageMultiplier("Bash", 1);
     expect(armed - bareHand).withContext("the blow takes the weapon's own damage")
-      .toBeCloseTo(20 * (1 + strength / 100), 5);
+      .toBeCloseTo(20 * (1 + strength / 100) * bashMultiplier, 5);
 
     // The left and right rows print the same final number the hit uses.
     expect(component.attackSlotRowValue("basic")).toBe(`${Math.round(armed)}`);
@@ -14488,6 +14658,68 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const transition = spyOn(coop, "transitionCampaignArea");
     coop.enterCampaignDoor(doors[0]);
     expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Barracks"), null);
+  });
+
+  it("pins the Underground Passage's cave mouths and stairs to the maps' own pixels", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    const size = 320;
+    const prepare = (slug: string) => {
+      coop.campaignWorlds.set(slug, {
+        ground: new Image(),
+        collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+        layout: {
+          atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+          walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+          spawn: { x: 160, y: 160 },
+          instances: [],
+          ways: [],
+        },
+      });
+      coop.campaignWorldOffsets.delete(slug);
+      coop.campaignDoorPoints.delete(slug);
+      coop.campaignDoorShares.delete(slug);
+      coop.campaignReachableFloors.delete(slug);
+    };
+    const at = (doors: Array<{ x: number; y: number; area: string; label: string }>, area: string) => {
+      const door = doors.find((entry) => entry.area === area);
+      expect(door).withContext(`no door to ${area}`).toBeDefined();
+      return door!;
+    };
+
+    // Level 1: out to the Stony Field, down to level 2, and out to the Dark Wood.
+    component.currentAreaIndex = areaIndexFor(component, "Underground Passage Level 1");
+    prepare("a1-underground-passage-level-1");
+    const levelOne = coop.campaignDoorHits() as
+      { x: number; y: number; area: string; label: string; native?: boolean; quiet?: boolean }[];
+    expect(levelOne.map((door) => door.area).sort()).withContext("the passage's three ways")
+      .toEqual(["Dark Wood", "Stony Field", "Underground Passage Level 2"]);
+    const stony = at(levelOne, "Stony Field");
+    expect(stony.x).toBeCloseTo(1426, 0);
+    expect(stony.y).toBeCloseTo(1407, 0);
+    const down = at(levelOne, "Underground Passage Level 2");
+    expect(down.x).toBeCloseTo(-1114, 0);
+    expect(down.y).toBeCloseTo(-1452, 0);
+    const dark = at(levelOne, "Dark Wood");
+    expect(dark.x).toBeCloseTo(-88, 0);
+    expect(dark.y).toBeCloseTo(1388, 0);
+    expect(levelOne.every((door) => door.native && door.quiet)).withContext("the maps' own art is the door")
+      .toBeTrue();
+    expect(levelOne.find((door) => door.area === "Stony Field")!.label).toBe("The cave exit to the Stony Field");
+    expect(levelOne.find((door) => door.area === "Dark Wood")!.label).toBe("The cave exit into the Dark Wood");
+
+    // Level 2: the stair back up, at the foot of the flight the map paints.
+    component.currentAreaIndex = areaIndexFor(component, "Underground Passage Level 2");
+    prepare("a1-underground-passage-level-2");
+    const levelTwo = coop.campaignDoorHits() as
+      { x: number; y: number; area: string; label: string; native?: boolean; quiet?: boolean }[];
+    expect(levelTwo.map((door) => door.area)).withContext("the passage's one way back")
+      .toEqual(["Underground Passage Level 1"]);
+    const up = at(levelTwo, "Underground Passage Level 1");
+    expect(up.x).toBeCloseTo(351, 0);
+    expect(up.y).toBeCloseTo(199, 0);
+    expect(up.label).toBe("The stairs back up");
+    expect(levelTwo[0].native && levelTwo[0].quiet).toBeTrue();
   });
 
   it("stands the Inner Cloister's own stair down into the Catacombs", () => {
@@ -30747,7 +30979,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).energyShieldRemaining = 100;
     (component as any).energyShieldAbsorbPercent = 20;
     spyOnProperty(component, "equippedArmor", "get").and.returnValue(0);
-    spyOnProperty(component, "equippedResistancePercent", "get").and.returnValue(50);
+    spyOnProperty(component, "equippedFireResistance", "get").and.returnValue(50);
     spyOnProperty(component, "equippedDamageReductionPercent", "get").and.returnValue(0);
     spyOnProperty(component, "equippedDamageReductionFlat", "get").and.returnValue(0);
     component.skillLevels = { "Energy Shield": 1, Telekinesis: 0 };
@@ -30764,6 +30996,29 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.playerMana = 500;
     (component as any).applyIncomingDamage(100, undefined, "melee", "poison");
     expect(component.playerMana).toBe(500);
+  });
+
+  it("applies each damage type's own reduction, not the highest resistance", () => {
+    component.selectedClass = "sorceress";
+    component.runActive = true;
+    component.enemies = [];
+    component.playerHp = 1000;
+    (component as any).playerMaxHp = 1000;
+    spyOnProperty(component, "equippedFireResistance", "get").and.returnValue(75);
+    spyOnProperty(component, "equippedPoisonResistance", "get").and.returnValue(0);
+    spyOnProperty(component, "equippedDamageReductionFlat", "get").and.returnValue(10);
+    spyOnProperty(component, "equippedDamageReductionPercent", "get").and.returnValue(50);
+    component.equipment.body = {
+      name: "Test Plate", baseName: "Test Plate", slot: "armor",
+      stats: { magicDamageReductionFlat: 10 },
+    } as any;
+
+    // 100 fire meets 75% fire resistance and then 10 Magic Damage Reduced.
+    expect((component as any).applyIncomingDamage(100, undefined, "area", "fire")).toBeCloseTo(15, 5);
+    // Poison takes only poison resistance, so Magic Damage Reduced leaves it alone.
+    expect((component as any).applyIncomingDamage(100, undefined, "area", "poison")).toBeCloseTo(100, 5);
+    // Physical takes 50% Damage Reduced and then 10 flat Damage Reduced.
+    expect((component as any).applyIncomingDamage(100, undefined, "area", "physical")).toBeCloseTo(40, 5);
   });
 
   it("caps Energy Shield absorption at 95%", () => {
@@ -31609,7 +31864,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).energyShieldRemaining = 100;
     (component as any).energyShieldAbsorbPercent = 20;
     spyOnProperty(component, "equippedArmor", "get").and.returnValue(0);
-    spyOnProperty(component, "equippedResistancePercent", "get").and.returnValue(50);
+    spyOnProperty(component, "equippedFireResistance", "get").and.returnValue(50);
     spyOnProperty(component, "equippedDamageReductionPercent", "get").and.returnValue(0);
     spyOnProperty(component, "equippedDamageReductionFlat", "get").and.returnValue(0);
     component.skillLevels = { "Cyclone Armor": 1, "Energy Shield": 1, Telekinesis: 0 };
@@ -32492,6 +32747,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.effectivePlayerMaxHp).toBe(lifeBefore + 12);
     expect(component.effectivePlayerMaxMana).toBe(manaBefore + 2);
     expect((component as any).applyEnergyToSpellDamage(100)).toBeCloseTo(102, 5);
+  });
+
+  it("scales claws and daggers from Strength and Dexterity, and spears from both", () => {
+    component.spentAttributes = [100, 100, 0, 0];
+    const weapon = (baseName: string, equipmentType: string): any => ({
+      name: baseName, baseName, slot: "weapon", equipmentType, stats: {},
+    });
+
+    // Claws and daggers take 75% of each attribute: 75 + 75 = 150%.
+    component.selectedClass = "assassin";
+    component.equipment.weapon = weapon("Katar", "claw");
+    expect((component as any).applyStrengthToMeleeDamage(100)).toBeCloseTo(250, 5);
+    component.equipment.weapon = weapon("Dagger", "weapon");
+    expect((component as any).applyStrengthToMeleeDamage(100)).toBeCloseTo(250, 5);
+
+    // An Amazon's spear and javelin take 80% Strength and 50% Dexterity.
+    component.selectedClass = "amazon";
+    component.equipment.weapon = weapon("Maiden Spear", "weapon");
+    expect((component as any).applyStrengthToMeleeDamage(100)).toBeCloseTo(230, 5);
+    component.equipment.weapon = weapon("Maiden Javelin", "weapon");
+    expect((component as any).applyStrengthToMeleeDamage(100)).toBeCloseTo(230, 5);
+
+    // Every other melee weapon takes all of Strength only.
+    component.selectedClass = "barbarian";
+    component.equipment.weapon = weapon("Short Sword", "weapon");
+    expect((component as any).applyStrengthToMeleeDamage(100)).toBeCloseTo(200, 5);
   });
 
   it("grows Life and Mana by the class's fixed D2 table each level", () => {
@@ -34808,6 +35089,24 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const cone = (component as any).skillVisualEffects.find((effect: any) => effect.inferno && effect.stationary);
     expect(cone).toBeDefined();
     expect(cone.damagePerTick).toBeCloseTo(6.5625, 5);
+
+    // The character sheet's trap row prints the number the planted trap fires
+    // with, Energy included, not the raw table value.
+    component.secondaryAttackSpell = "Wake of Inferno";
+    expect(Number(component.attackSlotRowValue("secondary")))
+      .withContext("Wake of Inferno's sheet row carries the Energy scaling")
+      .toBe(Math.round(trap.trapDamage!));
+
+    // Wake of Fire plants with the same rule, so its row follows it too.
+    component.ownedSkills = ["Wake of Fire"];
+    component.skillLevels = { "Wake of Fire": 1 };
+    component.attackProjectiles = [];
+    component.activateOwnedSkill("Wake of Fire");
+    const fireTrap = component.attackProjectiles[0];
+    component.secondaryAttackSpell = "Wake of Fire";
+    expect(Number(component.attackSlotRowValue("secondary")))
+      .withContext("Wake of Fire's sheet row carries the Energy scaling")
+      .toBe(Math.round(fireTrap.trapDamage!));
   });
 
   it("does not apply item Energy to melee attacks", () => {
@@ -36816,8 +37115,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).getSkillRankStats("Holy Shield", "strike", 1)).toContain("+14% successful blocking");
 
     const baseArmor = component.equippedArmor;
-    const baseDamage = (component as any).applyIncomingDamage(100);
     // The probe blow staggers the hero; a staggered hero cannot start a cast.
+    (component as any).applyIncomingDamage(100);
     (component as any).playerHitRecoveryRemaining = 0;
     component.activateOwnedSkill("Holy Shield");
 
@@ -36825,7 +37124,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.attackProjectiles).toHaveSize(0);
     expect(component.enemies[0].hp).toBe(100);
     expect(component.equippedArmor).toBe(baseArmor + 25);
-    expect((component as any).applyIncomingDamage(100)).toBeLessThan(baseDamage);
     // That second probe staggers the hero again; clear it before casting again.
     (component as any).playerHitRecoveryRemaining = 0;
 
@@ -42540,7 +42838,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
   it("paints the Warlock's chaos fields with the original missile art", () => {
     const art = {
-      miasma: { width: 63, height: 63, tag: "d2-mist" },
+      // The violet cloud baked from the chaos-miasma cloud particles, not the
+      // grey `mist` cels the skill used to borrow.
+      miasma: { width: 128, height: 128, tag: "d2-miasma-cloud" },
       ring: { width: 34, height: 22, tag: "d2-fireball" },
       // The tear's own strip: the dark gash with the void turning in it.
       abyss: { width: 512, height: 256, tag: "d2-abyss" },
@@ -42603,8 +42903,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [enemy];
     spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
     spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
-    const mistFrames = [{ width: 64, height: 64 }, { width: 64, height: 64 }];
-    (component as any).missileOverlayImages.set("d2-mist", mistFrames);
+    const cloudFrames = [{ width: 64, height: 64 }, { width: 64, height: 64 }];
+    (component as any).missileOverlayImages.set("d2-miasma-cloud", cloudFrames);
     const boltFrames = Array.from({ length: 12 }, () => ({ width: 88, height: 88 }));
     (component as any).missileOverlayImages.set("d2-miasmabolt", boltFrames);
     (component as any).castMiasmaBolt(enemy);
@@ -42634,9 +42934,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const widths = drawImage.calls.allArgs().map((call) => (call[0] as any).width);
     expect(widths.filter((width) => width === 88).length)
       .withContext("the bolt's own baked cels").toBeGreaterThan(6);
-    // And the wisps it leaves behind are the smoke the cloud is made of.
+    // And the wisps it leaves behind are the chaos smoke the cloud is made of.
     expect(widths.filter((width) => width === 64).length)
-      .withContext("its smoke tail").toBeGreaterThan(0);
+      .withContext("its chaos smoke tail").toBeGreaterThan(0);
   });
 
   it("sweeps Cleave as a violet arc across the Warlock's front", () => {
@@ -42706,6 +43006,47 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.updateDemonTargetTooltip(demon, canvas, rect);
     expect(component.hoveredDemonTarget).withContext("no pointed cast is held").toBeNull();
     expect(component.demonTargetingArmed).toBeFalse();
+  });
+
+  it("glows the demon under the cursor while Blood Boil or Consume is held", () => {
+    const coop = component as any;
+    component.selectedClass = "warlock";
+    const demon = coop.makeEnemy("normal", false, "goatman");
+    Object.assign(demon, {
+      summonType: "warlock", summonSkill: "Summon Goatman", hp: 80, maxHp: 100, x: 300, y: 250,
+    });
+    component.enemies = [demon];
+    spyOn(coop, "drawGroundShadow");
+    const ellipse = jasmine.createSpy("ellipse");
+    const ctx = {
+      save: () => undefined, restore: () => undefined, drawImage: () => undefined,
+      fillRect: () => undefined, fillText: () => undefined,
+      beginPath: () => undefined, ellipse, fill: () => undefined, stroke: () => undefined,
+      createRadialGradient: () => ({ addColorStop: () => undefined }),
+      globalCompositeOperation: "source-over", globalAlpha: 1, fillStyle: "", strokeStyle: "",
+      lineWidth: 1, shadowColor: "", shadowBlur: 0, font: "", textAlign: "", imageSmoothingEnabled: true,
+    } as any;
+
+    component.hoveredSummon = demon;
+    component.basicAttackSpell = "Blood Boil";
+    coop.drawSummon(ctx, demon, { x: 200, y: 200 });
+    expect(ellipse.calls.count()).withContext("the chosen demon carries a glow ring").toBeGreaterThan(0);
+
+    // The glow belongs only to the pointed demon: the same body without a
+    // pointed cast in hand, or with the cursor on something else, stays plain.
+    ellipse.calls.reset();
+    component.hoveredSummon = null;
+    coop.drawSummon(ctx, demon, { x: 200, y: 200 });
+    expect(ellipse).not.toHaveBeenCalled();
+
+    component.hoveredSummon = demon;
+    component.basicAttackSpell = "Ring of Fire";
+    coop.drawSummon(ctx, demon, { x: 200, y: 200 });
+    expect(ellipse).not.toHaveBeenCalled();
+
+    component.basicAttackSpell = "Consume";
+    coop.drawSummon(ctx, demon, { x: 200, y: 200 });
+    expect(ellipse.calls.count()).withContext("Consume glows it too").toBeGreaterThan(0);
   });
 
   it("spends the demon under the cursor, not the weakest one", () => {

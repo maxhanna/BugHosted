@@ -47,7 +47,7 @@ export interface D2CubeRecipe {
   rune?: string;
   gem?: string;
   /** A quest item the cube assembles rather than upgrades. */
-  quest?: "horadricStaff";
+  quest?: "horadricStaff" | "khalimsWill";
 }
 
 /** The two halves of the Horadric Staff, as the quest names them. */
@@ -55,6 +55,14 @@ export const HORADRIC_STAFF_PARTS = {
   shaft: "Staff of Kings",
   head: "Amulet of the Viper",
 } as const;
+
+/** Khalim's four relics, as Act III's quest names them. */
+export const KHALIM_PARTS = [
+  "Khalim's Flail",
+  "Khalim's Eye",
+  "Khalim's Brain",
+  "Khalim's Heart",
+] as const;
 
 /**
  * The one recipe these ingredients make, or null. Extra ingredients spoil the
@@ -69,6 +77,11 @@ export function horadricCubeRecipe(items: readonly D2CubeIngredient[]): D2CubeRe
   const head = items.filter((item) => partName(item) === HORADRIC_STAFF_PARTS.head);
   if (items.length === 2 && shaft.length === 1 && head.length === 1) {
     return { quest: "horadricStaff" };
+  }
+  // Khalim's Will takes all four relics and nothing else.
+  if (items.length === KHALIM_PARTS.length) {
+    const parts = KHALIM_PARTS.map((name) => items.filter((item) => partName(item) === name));
+    if (parts.every((found) => found.length === 1)) return { quest: "khalimsWill" };
   }
   const runes = items.filter((item) => item.slot === "rune");
   const gems = items.filter((item) => item.slot === "gem");

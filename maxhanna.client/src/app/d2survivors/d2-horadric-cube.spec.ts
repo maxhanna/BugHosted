@@ -6,6 +6,10 @@ const rune = (name: string) => ({ name, slot: "rune" });
 const gem = (name: string) => ({ name, slot: "gem" });
 const shaft = () => ({ name: "Staff of Kings", baseName: "Staff of Kings", slot: "weapon" });
 const head = () => ({ name: "Amulet of the Viper", baseName: "Amulet of the Viper", slot: "amulet" });
+const khalim = (name: string) => ({ name, baseName: name, slot: name === "Khalim's Flail" ? "weapon" : "charm" });
+const khalimParts = () => [
+  khalim("Khalim's Flail"), khalim("Khalim's Eye"), khalim("Khalim's Brain"), khalim("Khalim's Heart"),
+];
 
 describe("Horadric Cube recipes", () => {
   it("assembles the Horadric Staff from the Staff of Kings and the Viper Amulet", () => {
@@ -19,6 +23,18 @@ describe("Horadric Cube recipes", () => {
     expect(horadricCubeRecipe([head()])).toBeNull();
     expect(horadricCubeRecipe([shaft(), shaft()])).toBeNull();
     expect(horadricCubeRecipe([shaft(), head(), rune("El")])).toBeNull();
+  });
+
+  it("assembles Khalim's Will from the flail and all three relics", () => {
+    expect(horadricCubeRecipe(khalimParts())).toEqual({ quest: "khalimsWill" });
+    // The cube reads the whole grid, so the order of the four does not matter.
+    expect(horadricCubeRecipe([...khalimParts()].reverse())).toEqual({ quest: "khalimsWill" });
+  });
+
+  it("will not assemble Khalim's Will from three relics or with a fifth ingredient", () => {
+    expect(horadricCubeRecipe(khalimParts().slice(0, 3))).toBeNull();
+    expect(horadricCubeRecipe([...khalimParts(), rune("El")])).toBeNull();
+    expect(horadricCubeRecipe([...khalimParts().slice(0, 3), khalim("Khalim's Eye")])).toBeNull();
   });
 
   it("upgrades three El into one Eld with no gem", () => {
