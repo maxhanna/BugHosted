@@ -151,8 +151,6 @@ ACT1_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] 
     # --four-band (see FOUR_BAND_SPECIES below). Building them here would write
     # a sixteen-row sheet over the thirty-two-row one the runtime expects.
     "fallenShaman": ("FS", "fallen-shaman.png", 16, 112, 96, ("fswlhth.cof", "fsa1hth.cof")),
-    "wraith": ("WR", "wraith.png", 16, 128, 128, ("wrwlhth.cof", "wra1hth.cof")),
-    "darkStalker": ("CR", "dark-stalker.png", 16, 114, 180, ("crwlbow.cof", "cra1bow.cof")),
     "boneWarrior": ("SK", "bone-warrior.png", 16, 123, 105, ("skwl1hs.cof", "ska11hs.cof")),
     "arachnid": ("AS", "arachnid.png", 16, 160, 128, ("aswlhth.cof", None)),
     "hellBovine": ("CO", "hell-bovine.png", 16, 180, 180, ("cowlhth.cof", None)),
@@ -181,6 +179,14 @@ FOUR_BAND_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str, str,
                         ("yenuhth.cof", "yewlhth.cof", "yea1hth.cof", "yedthth.cof")),
     "vampire": ("VA", "vampire.png", 16, 128, 128,
                 ("vanuhth.cof", "vawlhth.cof", "vaa1hth.cof", "vadthth.cof")),
+    # The Wraith shimmers in place and the Dark Stalker draws and looses her bow:
+    # both were imported with walk and attack alone, so standing still held one
+    # walk cel and a spent archer had no death at all. CR's clips are the bow
+    # variants, the same ones its walk and attack bands were cut from.
+    "wraith": ("WR", "wraith.png", 16, 128, 128,
+               ("wrnuhth.cof", "wrwlhth.cof", "wra1hth.cof", "wrdthth.cof")),
+    "darkStalker": ("CR", "dark-stalker.png", 16, 114, 180,
+                    ("crnubow.cof", "crwlbow.cof", "cra1bow.cof", "crdtbow.cof")),
 }
 
 # Act II families, in the same two-band shape as Act I: eight walk rows over

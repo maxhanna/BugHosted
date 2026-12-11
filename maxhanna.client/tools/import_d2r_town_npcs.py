@@ -53,6 +53,38 @@ BORDER = 4
 D2_PIXEL_WORLD_SCALE = 90 / 77
 
 
+def feet_shadow_x(sheet: Image.Image, cell_width: int, cell_height: int,
+                  columns: int, origin_x: int) -> float:
+    """Where the feet sit across the cell, as an offset from the art origin.
+
+    The cell is as wide as the widest pose of every facing, so a townsfolk who
+    spreads an arm or leans on a staff does not stand in its middle: Cain's feet
+    are a hand's width left of the cell centre. The shadow has to go where the
+    feet are, or it reads as a second, offset body on the floor.
+    """
+    total_x = 0.0
+    total_weight = 0.0
+    for direction in range(DIRECTIONS):
+        for frame in range(columns):
+            cell = sheet.crop((frame * cell_width, direction * cell_height,
+                               (frame + 1) * cell_width, (direction + 1) * cell_height))
+            alpha = cell.getchannel("A")
+            bbox = alpha.getbbox()
+            if bbox is None:
+                continue
+            top, bottom = bbox[1], bbox[3]
+            rows = max(3, (bottom - top) // 8)
+            feet = alpha.crop((0, max(0, bottom - rows), cell_width, bottom))
+            for y in range(feet.height):
+                for column, value in enumerate(feet.crop((0, y, cell_width, y + 1)).tobytes()):
+                    if value:
+                        total_x += column * value
+                        total_weight += value
+    if total_weight <= 0:
+        return 0.0
+    return round(total_x / total_weight - origin_x, 1)
+
+
 def build(source: Path, slug: str, code: str) -> dict:
     monster_dir = source / "global" / "monsters" / code
     path = tool.find_animation(monster_dir, "nu")
@@ -94,6 +126,7 @@ def build(source: Path, slug: str, code: str) -> dict:
         "cell_height": cell_height,
         "origin_x": origin_x,
         "origin_y": origin_y,
+        "shadow_x": feet_shadow_x(sheet, cell_width, cell_height, frames, origin_x),
         "columns": frames,
         "pixel_height": ymax - ymin,
         "height": round((ymax - ymin) * D2_PIXEL_WORLD_SCALE),
@@ -131,6 +164,8 @@ def main(argv: list[str]) -> int:
         "  /** The NPC's feet inside one cell, in Diablo II pixels. */",
         "  readonly originX: number;",
         "  readonly originY: number;",
+        "  /** How far the feet stand from the origin, across the cell, in D2 pixels. */",
+        "  readonly shadowX: number;",
         "  /** How tall the NPC stands in the sheet, and in world units. */",
         "  readonly pixelHeight: number;",
         "  readonly height: number;",
@@ -144,6 +179,7 @@ def main(argv: list[str]) -> int:
             f'columns: {entry["columns"]}, rows: {DIRECTIONS}, frameRate: {FRAME_RATE}, '
             f'cellWidth: {entry["cell_width"]}, cellHeight: {entry["cell_height"]}, '
             f'originX: {entry["origin_x"]}, originY: {entry["origin_y"]}, '
+            f'shadowX: {entry["shadow_x"]}, '
             f'pixelHeight: {entry["pixel_height"]}, height: {entry["height"]} }},')
     lines += ["};", ""]
     GENERATED.write_text("\n".join(lines), encoding="utf-8")

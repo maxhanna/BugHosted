@@ -529,6 +529,16 @@ class WorldSpec:
     #: entrance set piece stands in the open instead of under the field's trees
     #: and stone fences - and its apron stays floor the hero can walk onto.
     entrance_clear: int | None = None
+    #: Chunk cells the hero may walk through, as (chunk column, chunk row, local
+    #: column, local row).  A preset's door is an object hung on a wall cell, so
+    #: that cell stays walled while the picture shows a door; opening it lets the
+    #: hero walk in through the door he sees instead of only clicking it.
+    open_cells: tuple[tuple[int, int, int, int], ...] = ()
+    #: A plot whose walls step aside while the hero stands inside it, as (chunk
+    #: column, chunk row, column0, row0, column1, row1).  A small tower has no
+    #: roof to lift, but its walls are drawn over the hero standing on its floor;
+    #: the client hides those strips while he is in the plot.
+    hide_walls: tuple[int, int, int, int, int, int] | None = None
     #: Move a preset's own object sprite so its art lands on a known point of the
     #: finished map, as (object column, object row, centre x, centre y): the
     #: column and row read the DS1 object the art came from, and the point is in
@@ -761,8 +771,12 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   "act1/outdoors/bord1c", "act1/outdoors/stnclfr2", "act1/outdoors/bord3oe",
                   "act1/outdoors/bord2b"),
                                 10, 10, 0xA1A0E005,
-                                {"clfcave2": (4, 4)}), 10, 10, step=8,
-              ways=(("Pit Level 1", 4, 4, 4.5, 4.5),)),
+                                {"clfcave2": (3, 4)}), 10, 10, step=8,
+              # The Pit's mouth keeps the game's own spot: world X 1415, Y -4641
+              # (chunk 1,-10). A field's cave piece sits on the eight-cell grid,
+              # so the nearest place it can stand is chunk column 3, row 4, whose
+              # mouth reads world X 1615, Y -4713 - as close as the grid allows.
+              ways=(("Pit Level 1", 3, 4, 4.5, 4.5),)),
     # Catacomb rooms are connected by the real directional room presets. One
     # fixed seed chooses the openings and room dressing for a 64-room static
     # layout, instead of repeating an open four-way room across a small lattice.
@@ -783,13 +797,35 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
                   "act1/outdoors/xrock", "act1/outdoors/bord2b",
                   "act1/outdoors/bord4oe", "act1/outdoors/bord1o", "act1/outdoors/bord3",
                   "act1/outdoors/bord2", "act1/outdoors/bord4c",
-                  "act1/outdoors/tower1", "act1/outdoors/swamp4", "act1/caves/clfcave"),
+                  "act1/outdoors/tower1", "act1/outdoors/swamp4"),
                                 10, 10, 0xA1B1AC45,
                                 {"tower1": (3, 3), "pond1": (6, 5),
-                                 "swamp3": (2, 7), "swamp4": (7, 7),
-                                 "clfcave": (7, 3)}), 10, 10, step=8,
-              ways=(("The Hole Level 1", 7, 3, 4.5, 4.5),
-                    ("Forgotten Tower", 3, 3, 6.4, 2.0))),
+                                 "swamp3": (2, 7), "swamp4": (7, 7)}), 10, 10, step=8,
+              # The way down to the Hole is a rocky hole in the marsh floor, so
+              # it uses the Den of Evil's own entrance preset - the game's "Act 1
+              # - DOE Entrance", ``Act1/Caves/DenEnt.ds1`` - not the cliff-cave
+              # tile it stood on before. Its DS1 object is the exact entrance
+              # hotspot (cell 4.8, 3.2 of the chunk), so the way below stands on
+              # the painted hole.
+              overlays=(("global/tiles/act1/caves/denent.ds1", 7, 3),),
+              # The tower's door is an object hung on the wall cell (6, 2) of its
+              # chunk, so that cell stays walled while the picture shows a door.
+              # It is opened here, and the tower's own plot of walls steps aside
+              # while the hero stands on its floor, so he can be seen inside.
+              # The way down stands on that floor, not on the door: the hero
+              # walks in first, then takes the stair.
+              # The door cell, then the tower's own floor: the walls' tall art
+              # leans over that floor and its strips close it, so the cells are
+              # cleared and the hero walks in to stand where the walls then step
+              # aside.
+              open_cells=((3, 3, 6, 2),)
+                           + tuple((3, 3, column, row)
+                                   for column in range(2, 6) for row in range(2, 5)),
+              hide_walls=(3, 3, 1, 1, 7, 5),
+              ways=(("The Hole Level 1", 7, 3, 4.8, 3.2),
+                    ("Forgotten Tower", 3, 3, 4.5, 3.5)),
+              torch_ways=("The Hole Level 1", "Forgotten Tower"),
+              entrance_clear=4),
     # The Monastery Gate is the facade the hero walks through to reach the
     # cloister, and it is one authored piece on the monastery wall.
     WorldSpec("Monastery Gate", "a1-monastery-gate", 1,
@@ -874,7 +910,17 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("Pit Level 1", "a1-pit-level-1", 1,
               (), 3, 3, step=24,
               maze=("act1/caves", "cave", 3, 3, 0xA1A11701),
-              maze_exits=("pre", "down")),
+              maze_exits=("pre", "down"),
+              maze_exit_areas=(("pre", "Tamoe Highland"), ("down", "Pit Level 2")),
+              # Both stairs take the game's own spots instead of the middle of
+              # their terminal room. The way back up to Tamoe Highland is world
+              # X -1448, Y 1413 (chunk -3,2); the way down to Pit Level 2 is
+              # world X -1109, Y -1273 (chunk -2,-3). A map pixel is read back
+              # into cells by (5840 + 80 * (cellX - cellY), 296 + 40 * (cellX +
+              # cellY)) on this 11680-wide map, so the two points give the cells
+              # below.
+              ways=(("Tamoe Highland", 0, 2, 4.2667, 5.95),
+                    ("Pit Level 2", 0, 0, 9.9167, 9.1833))),
     WorldSpec("Pit Level 2", "a1-pit-level-2", 1,
               ds1("act1/caves", "caveroom5"), 1, 1),
     WorldSpec("Burial Grounds", "a1-burial-grounds", 1,
@@ -1581,6 +1627,12 @@ def assemble(spec: WorldSpec, source: Path,
             if area in spec.torch_ways:
                 way["torch"] = True
         campaign_way_points.append(way)
+    # A stair the map paints stands where the area's own spec puts it: an
+    # authored way for an area replaces the maze terminal's stand there, so the
+    # floor keeps one door per way on instead of two.
+    authored_way_areas = {area for area, *_ in spec.ways}
+    campaign_way_points = [way for way in campaign_way_points
+                           if way.get("area") not in authored_way_areas]
     for area, column, row, local_x, local_y in spec.ways:
         if not (0 <= column < columns and 0 <= row < rows):
             raise SystemExit(f"{area} transition is outside the {columns}x{rows} field")
@@ -1766,7 +1818,12 @@ def walkable_diamond(scene: tristram.Scene) -> dict[str, float]:
     right_apex_x = origin_x + (scene.width - 1) * half_step_x + half_step_x - left
     return {
         "x": (left_apex_x + right_apex_x) / 2,
-        "y": origin_y + (scene.height - 1) * half_step_y + half_step_y - top,
+        # The diamond's top apex sits one TOP_MARGIN below the picture's top and
+        # its bottom apex on the picture's bottom edge, so its centre is half its
+        # height below that margin.  Counting the rows alone put the centre too
+        # high on a grid wider than it is tall: the monastery gate's 65x19 grid
+        # put its rim through the middle of its own courtyard.
+        "y": TOP_MARGIN + (scene.width + scene.height) * half_step_y / 2,
         "halfWidth": (right_apex_x - left_apex_x) / 2,
         "halfHeight": (scene.width + scene.height) * half_step_y / 2,
     }
@@ -3223,6 +3280,34 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     if spec.pave_seams or spec.open_rooms:
         open_room_doors(collision, scene, getattr(scene, "room_doors", ()))
         clear_maze_way_stairs(collision, scene, getattr(scene, "maze_way_cells", ()))
+    origin = layout.get("cellOrigin") if isinstance(layout.get("cellOrigin"), dict) else None
+    step = spec.step
+    if not isinstance(step, tuple):
+        step = (step, step)
+    if spec.open_cells and origin:
+        # A door the picture shows is an object hung on a wall cell, and the
+        # wall keeps the cell shut.  Clear the cells so the hero walks through
+        # the door rather than only clicking it.
+        opened = Image.new("L", collision.size, 0)
+        opening = ImageDraw.Draw(opened)
+        for chunk_x, chunk_y, column, row in spec.open_cells:
+            cell_x = chunk_x * (step[0] or 0) + column
+            cell_y = chunk_y * (step[1] or 0) + row
+            centre_x = origin["x"] + (cell_x - cell_y) * TILE_WIDTH // 2
+            centre_y = origin["y"] + (cell_x + cell_y) * TILE_HEIGHT // 2
+            opening.polygon([
+                (centre_x, centre_y - TILE_HEIGHT // 2),
+                (centre_x + TILE_WIDTH // 2, centre_y),
+                (centre_x, centre_y + TILE_HEIGHT // 2),
+                (centre_x - TILE_WIDTH // 2, centre_y),
+            ], fill=255)
+        # Neighbouring diamonds share an edge, and a wall's tall art leans over
+        # the cells beside it, so the seam keeps a pixel or two of wall.  The
+        # cleared ground grows by a body's width of pixels, which leaves the
+        # wall cells themselves standing.
+        opened = opened.filter(ImageFilter.MaxFilter(5))
+        collision.paste(0, mask=opened)
+        print(f"  opened {len(spec.open_cells)} door cells")
     # The only invisible wall in the game: the gaps at the area's rim that would
     # lead into the next area.  They also go into the layout so the client can
     # draw a rock lip over them.
@@ -3245,6 +3330,25 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         else spawn_point(scene, spawn_anchor(scene, collision))
     )
     layout["seals"] = seals
+    if spec.hide_walls is not None and origin:
+        # The plot's walls step aside while the hero stands in it: the client
+        # needs the plot as its map pixels, the space it tests him in.
+        chunk_x, chunk_y, column0, row0, column1, row1 = spec.hide_walls
+        corners = [
+            (chunk_x * (step[0] or 0) + column, chunk_y * (step[1] or 0) + row)
+            for column in (column0, column1) for row in (row0, row1)
+        ]
+        pixels_x = [origin["x"] + (cell_x - cell_y) * TILE_WIDTH // 2
+                    for cell_x, cell_y in corners]
+        pixels_y = [origin["y"] + (cell_x + cell_y) * TILE_HEIGHT // 2
+                    for cell_x, cell_y in corners]
+        layout["shelters"] = [{
+            "left": min(pixels_x) - TILE_WIDTH // 2,
+            "top": min(pixels_y) - TILE_HEIGHT // 2,
+            "right": max(pixels_x) + TILE_WIDTH // 2,
+            "bottom": max(pixels_y) + TILE_HEIGHT // 2,
+        }]
+        print(f"  walls hide inside {spec.hide_walls[2:]}")
     walls.save(ASSET_ROOT / f"{spec.slug}-walls.png", optimize=True)
     with (ASSET_ROOT / f"{spec.slug}-walls.json").open("w", encoding="utf-8") as handle:
         json.dump(layout, handle, separators=(",", ":"))

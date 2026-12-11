@@ -118,7 +118,12 @@ GENERATED_SOURCES = {
     "d2r extract missile dcc",
     "d2r extract hd particle textures",
     "d2r extract hd apocalypse pentagram particles",
+    "d2r extract hd chaos miasma bolt particles",
     "d2r extract hd chaos miasma bolt cloud particles",
+    "d2r extract hd chaos abyss particles",
+    "d2r extract hd warlock chain particles",
+    "d2r extract hd warlock shadow cast particles",
+    "d2r extract hd warlock bind demon chain particles",
 }
 
 PALETTE: list[tuple[int, int, int]] = []

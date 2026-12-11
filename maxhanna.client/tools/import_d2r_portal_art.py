@@ -31,7 +31,7 @@ from collections import deque
 from pathlib import Path
 
 import d2r_dcc as dcc
-from PIL import Image
+from PIL import Image, ImageChops, ImageFilter
 
 # (constant, asset path, hue) per sheet. 0.0 is red, 0.58 is the town portal's blue.
 PORTAL_VARIANTS = (
@@ -96,6 +96,21 @@ def key_out_outer_black(image: Image.Image, threshold: int = BLACK_KEY_THRESHOLD
     return image
 
 
+def feather_silhouette(image: Image.Image, radius: float = 0.7) -> Image.Image:
+    """Soften the cut-out rim so it does not read as a stair-stepped stamp.
+
+    The keyed matte leaves one hard pixel edge, and a hard edge drawn over
+    grass shows every step of it. The inside stays fully solid; only the rim
+    picks up a short blur, so the flame fades into the ground instead of being
+    cut out of it.
+    """
+    alpha = image.getchannel("A")
+    solid = alpha.filter(ImageFilter.MinFilter(3))
+    soft = alpha.filter(ImageFilter.GaussianBlur(radius))
+    image.putalpha(ImageChops.lighter(solid, soft))
+    return image
+
+
 def build_sheet(source: Path, hue: float) -> tuple[Image.Image, dict[str, int]]:
     animation = dcc.parse(source.joinpath(*PORTAL_ANIMATION).read_bytes())
     direction = animation["dirs"][0]
@@ -105,7 +120,8 @@ def build_sheet(source: Path, hue: float) -> tuple[Image.Image, dict[str, int]]:
     frames = len(direction["frames"])
     sheet = Image.new("RGBA", (cell_width * frames, cell_height), (0, 0, 0, 0))
     for index, (frame, bitmap) in enumerate(zip(direction["frames"], direction["bitmaps"])):
-        image = key_out_outer_black(dcc.frame_image(bitmap, frame["width"], frame["height"], palette))
+        image = feather_silhouette(key_out_outer_black(
+            dcc.frame_image(bitmap, frame["width"], frame["height"], palette)))
         sheet.alpha_composite(image, (index * cell_width + frame["xmin"] - box_x,
                                       frame["ymin"] - box_y))
 

@@ -468,8 +468,12 @@
     "source": "d2r extract hd chaos abyss particles",
     "textureSet": [
       "decal/T_FX_crack_abyss_03_ALB.texture",
+      "mask/T_FX_crack_abyss_02.texture",
+      "mask/T_FX_crack_abyss_04.texture",
+      "mask/T_FX_smoke_mask_2x2_realistic.texture",
       "noise/T_FX_Noise_Plasma_Ropey_01_thick.texture",
       "noise/T_FX_Noise_Cells_Conviction_glow_02.texture",
+      "noise/T_FX_Noise_Cells_Conviction_glow_02_hilights.texture",
       "gradient/T_FX_gradientMap_ChaosMissile_01.texture"
     ],
     "width": 512
@@ -900,6 +904,21 @@
       "gradient/T_FX_gradientMap_ChaosMissile_01.texture"
     ],
     "width": 512
+  },
+  "d2-bind-demon-chain": {
+    "encodedFrames": 12,
+    "frameDirectory": "d2-bind-demon-chain",
+    "frameDurationMs": 60,
+    "frames": 12,
+    "height": 128,
+    "source": "d2r extract hd warlock bind demon chain particles",
+    "textureSet": [
+      "graphic/T_FX_warlock_chain01.texture",
+      "graphic/T_FX_warlock_chain02_depth.texture",
+      "noise/T_FX_Noise_Plasma_Ropey_02.texture",
+      "mask/T_FX_Glow_Dot_01.texture"
+    ],
+    "width": 1024
   },
   "d2-binddemonchannel": {
     "dccName": "binddemonchannel",
@@ -3154,14 +3173,15 @@
     "width": 112
   },
   "d2-miasma-chain": {
-    "encodedFrames": 6,
+    "encodedFrames": 12,
     "frameDirectory": "d2-miasma-chain",
     "frameDurationMs": 60,
-    "frames": 6,
+    "frames": 12,
     "height": 128,
     "source": "d2r extract hd warlock chain particles",
     "textureSet": [
       "graphic/T_FX_warlock_chain01.texture",
+      "graphic/T_FX_warlock_chain02_depth.texture",
       "noise/T_FX_Noise_Plasma_Ropey_02.texture",
       "gradient/T_FX_gradientMap_ChaosMissile_01.texture"
     ],
@@ -3192,15 +3212,41 @@
     "frameDurationMs": 60,
     "frames": 12,
     "height": 88,
-    "source": "d2r extract hd particle textures",
+    "source": "d2r extract hd chaos miasma bolt particles",
     "textureSet": [
       "pyro/T_FX_fire_plate_med_04.texture",
       "noise/T_FX_Noise_Cells_Conviction_glow_02.texture",
       "noise/T_FX_cloudnoise_dark_02.texture",
       "mask/T_FX_grad_ChaosMissile_01.texture",
-      "gradient/T_FX_gradientMap_ChaosMissile_01.texture"
+      "gradient/T_FX_gradientMap_ChaosMissile_01.texture",
+      "mask/T_FX_smoke_mask_2x2_realistic.texture",
+      "mask/T_FX_Blurry_Smoke_Mask_01.texture",
+      "mask/T_FX_FlatBottomTightGradient02.texture",
+      "noise/T_FX_Noise_Plasma_Ropey_02.texture",
+      "noise/T_FX_Noise_Goopy_03.texture"
     ],
     "width": 88
+  },
+  "d2-miasmabolt-aura": {
+    "encodedFrames": 12,
+    "frameDirectory": "d2-miasmabolt-aura",
+    "frameDurationMs": 60,
+    "frames": 12,
+    "height": 176,
+    "source": "d2r extract hd warlock shadow cast particles",
+    "textureSet": [
+      "pyro/T_FX_fire_plate_med_04.texture",
+      "noise/T_FX_Noise_Cells_Conviction_glow_02.texture",
+      "noise/T_FX_cloudnoise_dark_02.texture",
+      "mask/T_FX_grad_ChaosMissile_01.texture",
+      "gradient/T_FX_gradientMap_ChaosMissile_01.texture",
+      "mask/T_FX_smoke_mask_2x2_realistic.texture",
+      "mask/T_FX_Blurry_Smoke_Mask_01.texture",
+      "mask/T_FX_FlatBottomTightGradient02.texture",
+      "noise/T_FX_Noise_Plasma_Ropey_02.texture",
+      "noise/T_FX_Noise_Goopy_03.texture"
+    ],
+    "width": 128
   },
   "d2-mindblast": {
     "dccName": "mindblast",

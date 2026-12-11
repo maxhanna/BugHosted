@@ -18,6 +18,8 @@ from __future__ import annotations
 import json
 import random
 import re
+import struct
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -93,10 +95,53 @@ def chest_count(walkable: dict) -> int:
     return MIN_CHESTS + max(0, min(MAX_CHESTS - MIN_CHESTS, extra))
 
 
-def stands_for(slug: str, layout: dict, blocked: np.ndarray) -> list[dict]:
+def load_blocked(layout_path: Path, slug: str, width: int, height: int) -> np.ndarray:
+    """The mask the client itself walks on: the packed bits the game loads.
+
+    The PNG beside it is only the build's picture of that mask and can be left
+    behind by a later rebuild of the area, so reading it put stands on walls the
+    client had since drawn. The packed file is the one the game reads.
+    """
+    packed_path = layout_path.with_name(f"{slug}-walls-collision.bin")
+    if packed_path.is_file():
+        raw = packed_path.read_bytes()
+        mask_width, mask_height = struct.unpack("<II", raw[:8])
+        bits = np.unpackbits(np.frombuffer(zlib.decompress(raw[8:]), dtype=np.uint8),
+                             bitorder="little")
+        blocked = bits[: mask_width * mask_height].reshape(mask_height, mask_width).astype(bool)
+    else:
+        blocked = np.asarray(Image.open(layout_path.with_name(f"{slug}-walls-collision.png"))
+                             .convert("L")) > 0
+    if blocked.shape != (height, width):
+        # A mask of another size cannot be read cell for cell; refuse rather than
+        # pick stands against the wrong ground.
+        raise ValueError(f"{slug}: mask {blocked.shape} does not match the map {(height, width)}")
+    return blocked
+
+
+def painted_floor(ground_path: Path, width: int, height: int) -> np.ndarray:
+    """Where the ground picture is painted at all.
+
+    A cave's map is one big diamond, but only the rooms on it are floor: the
+    black between them is no ground the hero can stand on, and a crate left
+    there stands inside the rock. The exported picture keeps that black
+    transparent, so its alpha channel is exactly the floor a player can see.
+    """
+    if not ground_path.is_file():
+        return np.ones((height, width), dtype=bool)
+    alpha = Image.open(ground_path).convert("RGBA").getchannel("A")
+    if alpha.size != (width, height):
+        alpha = alpha.resize((width, height), Image.NEAREST)
+    return np.asarray(alpha) > 127
+
+
+def stands_for(slug: str, layout: dict, blocked: np.ndarray,
+               painted: np.ndarray | None = None) -> list[dict]:
     walkable = layout["walkable"]
     spawn = layout.get("spawn") or {"x": walkable["x"], "y": walkable["y"]}
     prefix = blocked_prefix(blocked)
+    # An unpainted pixel is ground the hero never sees, so it counts as wall.
+    unpainted = None if painted is None else blocked_prefix(~painted)
     rng = random.Random(slug_seed(slug))
 
     candidates: list[tuple[float, float, float]] = []
@@ -112,6 +157,10 @@ def stands_for(slug: str, layout: dict, blocked: np.ndarray) -> list[dict]:
                 continue
             ix, iy = int(round(x)), int(round(y))
             if block_count(prefix, ix - FOOTPRINT, iy - FOOTPRINT, ix + FOOTPRINT, iy + FOOTPRINT):
+                continue
+            if unpainted is not None and block_count(
+                unpainted, ix - FOOTPRINT, iy - FOOTPRINT, ix + FOOTPRINT, iy + FOOTPRINT,
+            ):
                 continue
             near = block_count(prefix, ix - NEAR_RING[1], iy - NEAR_RING[1],
                                ix + NEAR_RING[1], iy + NEAR_RING[1])
@@ -176,13 +225,14 @@ def main() -> int:
         if area in TOWN_AREAS:
             continue
         layout_path = WORLD_ROOT / f"{slug}-walls.json"
-        mask_path = WORLD_ROOT / f"{slug}-walls-collision.png"
-        if not layout_path.is_file() or not mask_path.is_file():
+        if not layout_path.is_file():
             print(f"{area}: no exported map, skipped")
             continue
         layout = json.loads(layout_path.read_text(encoding="utf-8"))
-        blocked = np.asarray(Image.open(mask_path).convert("L")) > 0
-        stands = stands_for(slug, layout, blocked)
+        width, height = int(layout["imageWidth"]), int(layout["imageHeight"])
+        blocked = load_blocked(layout_path, slug, width, height)
+        painted = painted_floor(WORLD_ROOT / f"{slug}-ground.png", width, height)
+        stands = stands_for(slug, layout, blocked, painted)
         if not stands:
             print(f"{area}: no stand on clear floor, skipped")
             continue

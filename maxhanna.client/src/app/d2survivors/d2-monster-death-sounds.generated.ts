@@ -5,6 +5,7 @@
  */
 export const MONSTER_DEATH_SOUNDS: Record<string, readonly string[]> = {
   "andariel": ["assets/d2survivors/audio/monsters/andariel/death1.ogg"],
+  "apparition": ["assets/d2survivors/audio/monsters/apparition/death1.ogg", "assets/d2survivors/audio/monsters/apparition/death2.ogg", "assets/d2survivors/audio/monsters/apparition/death3.ogg"],
   "baal": ["assets/d2survivors/audio/monsters/baal/death1.ogg"],
   "baalsMinion": ["assets/d2survivors/audio/monsters/baalsMinion/death1.ogg", "assets/d2survivors/audio/monsters/baalsMinion/death2.ogg", "assets/d2survivors/audio/monsters/baalsMinion/death3.ogg"],
   "balrog": ["assets/d2survivors/audio/monsters/balrog/death1.ogg", "assets/d2survivors/audio/monsters/balrog/death2.ogg", "assets/d2survivors/audio/monsters/balrog/death3.ogg"],
@@ -15,6 +16,7 @@ export const MONSTER_DEATH_SOUNDS: Record<string, readonly string[]> = {
   "coldworm": ["assets/d2survivors/audio/monsters/coldworm/death1.ogg"],
   "corruptRogue": ["assets/d2survivors/audio/monsters/corruptRogue/death1.ogg", "assets/d2survivors/audio/monsters/corruptRogue/death2.ogg", "assets/d2survivors/audio/monsters/corruptRogue/death3.ogg"],
   "council": ["assets/d2survivors/audio/monsters/council/death1.ogg", "assets/d2survivors/audio/monsters/council/death2.ogg", "assets/d2survivors/audio/monsters/council/death3.ogg"],
+  "darkStalker": ["assets/d2survivors/audio/monsters/darkStalker/death1.ogg", "assets/d2survivors/audio/monsters/darkStalker/death2.ogg", "assets/d2survivors/audio/monsters/darkStalker/death3.ogg"],
   "deathMauler": ["assets/d2survivors/audio/monsters/deathMauler/death1.ogg", "assets/d2survivors/audio/monsters/deathMauler/death2.ogg", "assets/d2survivors/audio/monsters/deathMauler/death3.ogg"],
   "devilkin": ["assets/d2survivors/audio/monsters/devilkin/death1.ogg", "assets/d2survivors/audio/monsters/devilkin/death2.ogg", "assets/d2survivors/audio/monsters/devilkin/death3.ogg"],
   "diablo": ["assets/d2survivors/audio/monsters/diablo/death1.ogg"],
@@ -53,6 +55,7 @@ export const MONSTER_DEATH_SOUNDS: Record<string, readonly string[]> = {
   "skeleton": ["assets/d2survivors/audio/monsters/skeleton/death1.ogg", "assets/d2survivors/audio/monsters/skeleton/death2.ogg", "assets/d2survivors/audio/monsters/skeleton/death3.ogg"],
   "skeletonArcher": ["assets/d2survivors/audio/monsters/skeletonArcher/death1.ogg", "assets/d2survivors/audio/monsters/skeletonArcher/death2.ogg", "assets/d2survivors/audio/monsters/skeletonArcher/death3.ogg"],
   "skeletonWarrior": ["assets/d2survivors/audio/monsters/skeletonWarrior/death1.ogg", "assets/d2survivors/audio/monsters/skeletonWarrior/death2.ogg", "assets/d2survivors/audio/monsters/skeletonWarrior/death3.ogg"],
+  "specter": ["assets/d2survivors/audio/monsters/specter/death1.ogg", "assets/d2survivors/audio/monsters/specter/death2.ogg", "assets/d2survivors/audio/monsters/specter/death3.ogg"],
   "spiderDemon": ["assets/d2survivors/audio/monsters/spiderDemon/death1.ogg", "assets/d2survivors/audio/monsters/spiderDemon/death2.ogg", "assets/d2survivors/audio/monsters/spiderDemon/death3.ogg"],
   "spikeFiend": ["assets/d2survivors/audio/monsters/spikeFiend/death1.ogg", "assets/d2survivors/audio/monsters/spikeFiend/death2.ogg", "assets/d2survivors/audio/monsters/spikeFiend/death3.ogg"],
   "spiritOfBarbs": ["assets/d2survivors/audio/monsters/spiritOfBarbs/death1.ogg", "assets/d2survivors/audio/monsters/spiritOfBarbs/death2.ogg", "assets/d2survivors/audio/monsters/spiritOfBarbs/death3.ogg"],
@@ -61,5 +64,6 @@ export const MONSTER_DEATH_SOUNDS: Record<string, readonly string[]> = {
   "vileMother": ["assets/d2survivors/audio/monsters/vileMother/death1.ogg", "assets/d2survivors/audio/monsters/vileMother/death2.ogg", "assets/d2survivors/audio/monsters/vileMother/death3.ogg"],
   "wendigo": ["assets/d2survivors/audio/monsters/wendigo/death1.ogg", "assets/d2survivors/audio/monsters/wendigo/death2.ogg", "assets/d2survivors/audio/monsters/wendigo/death3.ogg"],
   "wolf": ["assets/d2survivors/audio/monsters/wolf/death1.ogg"],
+  "wraith": ["assets/d2survivors/audio/monsters/wraith/death1.ogg", "assets/d2survivors/audio/monsters/wraith/death2.ogg", "assets/d2survivors/audio/monsters/wraith/death3.ogg"],
   "zombie": ["assets/d2survivors/audio/monsters/zombie/death1.ogg", "assets/d2survivors/audio/monsters/zombie/death2.ogg", "assets/d2survivors/audio/monsters/zombie/death3.ogg"],
 };

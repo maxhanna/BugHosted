@@ -3,7 +3,9 @@
 // hands; cursor_level_up: the chime it plays when a hero gains a level; and
 // npc_heal: the refill its town healers play as they close a hero's wounds;
 // item_potion_drink: the gulp a hero makes as they drain a belt potion;
-// object_townportal: the rush of air a town portal makes as it opens.
+// object_townportal: the rush of air a town portal makes as it opens;
+// player_townportal_loop_hd: the hum the standing door keeps; and
+// player_townportal_enter: the step a hero takes through one.
 // All of them are re-encoded to mono 48 kHz Ogg/Opus.
 
 /** The recorded coin take played when the hero sells something. */
@@ -32,3 +34,9 @@ export const POTION_DRINK_SOUND = "assets/d2survivors/audio/ui/potion-drink.ogg"
 
 /** The recorded rush of air a town portal makes as it opens. */
 export const TOWN_PORTAL_OPEN_SOUND = "assets/d2survivors/audio/ui/town-portal-open.ogg";
+
+/** The recorded hum a standing town portal keeps, played on a loop. */
+export const TOWN_PORTAL_LOOP_SOUND = "assets/d2survivors/audio/ui/town-portal-loop.ogg";
+
+/** The recorded step a hero takes as they enter a town portal. */
+export const TOWN_PORTAL_ENTER_SOUND = "assets/d2survivors/audio/ui/town-portal-enter.ogg";

@@ -65,6 +65,12 @@ ALIASES: dict[str, str] = {
     "devilkin": "fallen1",
     "skeletonArcher": "skeleton1",
     "vampire": "vampire1",
+    # The Dark Stalker is the third Corrupt Rogue row and the Wraith family has
+    # one voice; the Specter and the Apparition are its third and fourth rows.
+    "darkStalker": "corruptrogue3",
+    "wraith": "wraith2",
+    "specter": "wraith3",
+    "apparition": "wraith4",
     "deathMauler": "deathmauler1",
     "diablo": "diablo",
     "duriel": "duriel",

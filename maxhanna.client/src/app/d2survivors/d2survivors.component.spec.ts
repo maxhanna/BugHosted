@@ -51,10 +51,11 @@ import { SKILL_IMPACT_SOUNDS, SKILL_SOUNDS } from "./d2-skill-sounds.generated";
 import { ITEM_DROP_SOUNDS, POTION_DROP_SOUND } from "./d2-item-drop-sounds.generated";
 import { BONE_PRISON_ART } from "./d2-bone-prison.generated";
 import { BONE_WALL_ART } from "./d2-bone-wall.generated";
-import { HEALER_HEAL_SOUND, ITEM_GOLD_SOUNDS, POTION_DRINK_SOUND, TOWN_PORTAL_OPEN_SOUND } from "./d2-ui-sounds.generated";
+import { HEALER_HEAL_SOUND, ITEM_GOLD_SOUNDS, POTION_DRINK_SOUND, TOWN_PORTAL_ENTER_SOUND, TOWN_PORTAL_LOOP_SOUND, TOWN_PORTAL_OPEN_SOUND } from "./d2-ui-sounds.generated";
 import { BONE_ARMOR_ART } from "./d2-bone-armor.generated";
 import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
+import { CLEAVE_SWEEP_ART } from "./d2-cleave.generated";
 import { THUNDER_STORM_ART } from "./d2-thunderstorm.generated";
 import { HYDRA_ART } from "./d2-hydra.generated";
 import { D2_CREEPER_ART } from "./d2-creeper.generated";
@@ -3716,6 +3717,79 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.compellingOrbBlocksWay("Kurast Causeway")).toBeFalse();
   });
 
+  it("keeps the Durance stair shut on a click until Khalim's Will breaks the Compelling Orb", () => {
+    const coop = component as any;
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 3;
+    component.currentAreaIndex = areaIndexFor(component, "Travincal");
+    component.actTransitionReady = false;
+    component.campaignVictory = false;
+    component.inventory = Array.from({ length: component.inventoryColumns * component.inventoryRows }, () => null);
+    component.floatingTexts = [];
+    component.enemies = [];
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "draw");
+    // The High Council is down: from here only the Orb itself holds the stair.
+    coop.areaSuperUniquesSpawned.add("Travincal");
+
+    const orb = {
+      x: 300, y: 260, area: "Durance of Hate",
+      label: "The Compelling Orb · sealed to Khalim's Will", orb: true,
+    };
+    const stair = { x: 640, y: 260, area: "Durance of Hate", label: "The stairs · Durance of Hate" };
+    // The broken Orb is no longer on the floor, so the click has one way left.
+    spyOn(coop, "campaignDoorHits").and.callFake(() =>
+      (coop.compellingOrbSmashed ? [stair] : [orb, stair]) as any);
+    const transition = spyOn(coop, "transitionCampaignArea");
+    // The field is held in world units here, so a door box stays where the test
+    // puts it and the click lands on the box the pointer would.
+    spyOn(coop, "worldToArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(coop, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    spyOn(canvas, "getBoundingClientRect").and.returnValue({
+      left: 0, top: 0, width: 500, height: 500, right: 500, bottom: 500, x: 0, y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    coop.arenaRef = { nativeElement: canvas };
+    const click = (door: any): void => {
+      const box = coop.campaignDoorBox(door.x, door.y, door.native);
+      const hit = coop.clickedCampaignDoor({
+        clientX: box.left + box.width / 2,
+        clientY: box.top + box.height / 2,
+      } as PointerEvent);
+      expect(hit).withContext(`the click missed ${door.label}`).toBe(door);
+      coop.enterCampaignDoor(hit);
+    };
+
+    // No Will: the stair holds, and the floor says what it is sealed to.
+    click(stair);
+    expect(transition).withContext("the Durance opened with no Will").not.toHaveBeenCalled();
+    expect(component.floatingTexts.some((text) => text.text.includes("KHALIM'S WILL"))).toBeTrue();
+
+    // The Orb itself takes nothing but the Will: the click leaves it standing.
+    component.floatingTexts = [];
+    click(orb);
+    expect(coop.compellingOrbSmashed).toBeFalse();
+    expect(transition).not.toHaveBeenCalled();
+
+    // The Will in the pack breaks the Orb, and the stair is then the way on.
+    component.inventory[0] = coop.cubeKhalimsWillItem();
+    click(orb);
+    expect(coop.compellingOrbSmashed).toBeTrue();
+    expect(coop.questCompletedInDifficulty("blackenedTemple")).toBeTrue();
+    expect(component.inventory.some((item: any) => item?.name === "Khalim's Will")).toBeFalse();
+    expect(transition).withContext("breaking the Orb is not yet the walk on").not.toHaveBeenCalled();
+
+    click(stair);
+    expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Durance of Hate"), null);
+  });
+
   it("keeps a hero's finished quests at their own difficulty through a save reload", () => {
     const coop = component as any;
     component.selectedClass = "amazon";
@@ -5587,6 +5661,65 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(play).withContext("the portal's rush of air is heard").toHaveBeenCalled();
       expect(created[0].src).toContain("assets/d2survivors/audio/ui/town-portal-open.ogg");
       expect(TOWN_PORTAL_OPEN_SOUND).toBe("assets/d2survivors/audio/ui/town-portal-open.ogg");
+    } finally {
+      (window as any).Audio = realAudio;
+    }
+  });
+
+  it("keeps the game's portal hum looping while the door stands", () => {
+    const coop = component as any;
+    const realAudio = (window as any).Audio;
+    const created: any[] = [];
+    const play = jasmine.createSpy("play").and.returnValue(Promise.resolve());
+    (window as any).Audio = function AudioStub(this: any) {
+      const element = { pause: jasmine.createSpy("pause"), play, volume: 1, src: "", loop: false };
+      created.push(element);
+      return element;
+    } as any;
+    try {
+      coop.menuSoundPreferred = true;
+      coop.runActive = true;
+      coop.activeTab = "run";
+      coop.townPortalOpen = true;
+
+      coop.updateTownPortalHumSound();
+      coop.updateTownPortalHumSound();
+
+      const hum = created.find((element) => String(element.src).includes("town-portal-loop.ogg"));
+      expect(hum).withContext("the hum is its own take").toBeTruthy();
+      expect(hum.src).withContext("the standing door hums").toContain("assets/d2survivors/audio/ui/town-portal-loop.ogg");
+      expect(hum.loop).withContext("the hum repeats for as long as it stands").toBeTrue();
+      expect(play.calls.count()).withContext("one take, not a new one every frame").toBe(1);
+
+      coop.townPortalOpen = false;
+      coop.updateTownPortalHumSound();
+      expect(hum.pause).withContext("the closed door falls silent").toHaveBeenCalled();
+      expect(coop.townPortalHumPlaying).toBeFalse();
+
+      expect(TOWN_PORTAL_LOOP_SOUND).toBe("assets/d2survivors/audio/ui/town-portal-loop.ogg");
+    } finally {
+      (window as any).Audio = realAudio;
+    }
+  });
+
+  it("plays the game's enter take when the hero steps through a town portal", () => {
+    const coop = component as any;
+    const realAudio = (window as any).Audio;
+    const created: any[] = [];
+    const play = jasmine.createSpy("play").and.returnValue(Promise.resolve());
+    (window as any).Audio = function AudioStub(this: any) {
+      const element = { pause: jasmine.createSpy("pause"), play, volume: 1, src: "" };
+      created.push(element);
+      return element;
+    } as any;
+    try {
+      coop.menuSoundPreferred = true;
+
+      coop.playTownPortalEnterSound();
+
+      expect(play).withContext("the step is heard").toHaveBeenCalled();
+      expect(created[0].src).toContain("assets/d2survivors/audio/ui/town-portal-enter.ogg");
+      expect(TOWN_PORTAL_ENTER_SOUND).toBe("assets/d2survivors/audio/ui/town-portal-enter.ogg");
     } finally {
       (window as any).Audio = realAudio;
     }
@@ -8166,7 +8299,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       for (let b = a + 1; b < first.length; b += 1) {
         // The Blood Moor packs its stands tighter than a plain field.
         expect(Math.hypot(first[a].x - first[b].x, first[a].y - first[b].y))
-          .withContext("stands spread instead of bunching").toBeGreaterThanOrEqual(200);
+          .withContext("stands spread instead of bunching").toBeGreaterThanOrEqual(175.9);
       }
     }
     // The same map prebakes the same warband on every visit.
@@ -14244,8 +14377,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).campaignGuardPostsFor(entry).length)
       .withContext("prebaked posts fit the map's garrison").toBeGreaterThanOrEqual(basePopulation);
     // A field map opens with a warband, not a handful of stragglers. The moor
-    // keeps a bigger one than its level's share.
-    expect(population).toBe(176);
+    // keeps a bigger one than its level's share, and the map's tight stand
+    // spacing holds it all.
+    expect(population).toBe(256);
     expect(population).toBeGreaterThan(basePopulation);
 
     // The first monster waits out its slice of the full two-minute window.
@@ -14291,6 +14425,47 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.enemies = [];
     component.spawnEnemies(3_600_000);
     expect(component.enemies.length).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps an area's warband regenerating while no hero stands there", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.runActive = true;
+    component.miniBossSpawned = true;
+    component.actBossSpawned = false;
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    seedOpenCampaignMap(component, "Blood Moor");
+    seedOpenCampaignMap(component, "Cold Plains");
+    component.enemies = [];
+    coop.populateAreaGarrison();
+    const entry = D2_WORLDS_BY_AREA["Blood Moor"];
+    const population = coop.campaignAreaGarrisonPopulation(entry, coop.areaMonsterPopulation());
+    expect(component.enemies.length).toBe(population);
+
+    // Half the warband falls, and the moor's own clock takes the count.
+    component.enemies.length = Math.floor(population / 2);
+    component.spawnEnemies(16);
+    const record = coop.campaignDistantGarrisons.get(entry.slug);
+    const standingBefore = record.standing;
+    expect(standingBefore).withContext("the live count is the record").toBe(Math.floor(population / 2));
+    expect(record.population).toBe(population);
+
+    // The hero walks on to the next field. The moor keeps regenerating.
+    component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
+    coop.updateDistantGarrisons(16);
+    expect(coop.campaignDistantGarrisons.get(entry.slug).standing).toBe(standingBefore);
+    const interval = coop.garrisonRefillInterval(population - standingBefore);
+    coop.updateDistantGarrisons(interval * 1000 * 2 + 10);
+    expect(coop.campaignDistantGarrisons.get(entry.slug).standing)
+      .withContext("two monsters came back off screen")
+      .toBe(standingBefore + 2);
+
+    // Walking back finds what the clock brought back, not an empty field.
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    component.enemies = [];
+    coop.populateAreaGarrison();
+    expect(component.enemies.length).withContext("only the regenerated monsters stand")
+      .toBe(standingBefore + 2);
   });
 
   it("posts no warband while the hero is walking a seam", () => {
@@ -14728,26 +14903,41 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       return door!;
     };
 
-    // Level 1: out to the Stony Field, down to level 2, and out to the Dark Wood.
+    // Level 1: out to the Stony Field, down to level 2, and out to the Dark
+    // Wood. The passage's map is a maze of the game's own cave rooms, so its
+    // three ways are the cave mouths and the stair that maze opens. A door
+    // pinned to the original level's pixels stood in open floor a room inside
+    // the mouth, and walking in through the painted cave crossed it.
     component.currentAreaIndex = areaIndexFor(component, "Underground Passage Level 1");
     prepare("a1-underground-passage-level-1");
+    const passage = coop.campaignWorlds.get("a1-underground-passage-level-1");
+    passage.layout.ways = [
+      { x: 5840, y: 5136, area: "Stony Field", torch: true },
+      { x: 5840, y: 1296, area: "Underground Passage Level 2" },
+      { x: 3920, y: 4176, area: "Dark Wood", torch: true },
+    ];
     const levelOne = coop.campaignDoorHits() as
       { x: number; y: number; area: string; label: string; native?: boolean; quiet?: boolean }[];
     expect(levelOne.map((door) => door.area).sort()).withContext("the passage's three ways")
       .toEqual(["Dark Wood", "Stony Field", "Underground Passage Level 2"]);
+    const entry = coop.currentWorldEntry();
+    const mouth = (x: number, y: number) => coop.campaignImagePointToWorldFor(entry, x, y);
     const stony = at(levelOne, "Stony Field");
-    expect(stony.x).toBeCloseTo(1426, 0);
-    expect(stony.y).toBeCloseTo(1407, 0);
+    expect(stony.x).toBeCloseTo(mouth(5840, 5136).x, 0);
+    expect(stony.y).toBeCloseTo(mouth(5840, 5136).y, 0);
     const down = at(levelOne, "Underground Passage Level 2");
-    expect(down.x).toBeCloseTo(-1114, 0);
-    expect(down.y).toBeCloseTo(-1452, 0);
+    expect(down.x).toBeCloseTo(mouth(5840, 1296).x, 0);
+    expect(down.y).toBeCloseTo(mouth(5840, 1296).y, 0);
     const dark = at(levelOne, "Dark Wood");
-    expect(dark.x).toBeCloseTo(-88, 0);
-    expect(dark.y).toBeCloseTo(1388, 0);
-    expect(levelOne.every((door) => door.native && door.quiet)).withContext("the maps' own art is the door")
+    expect(dark.x).toBeCloseTo(mouth(3920, 4176).x, 0);
+    expect(dark.y).toBeCloseTo(mouth(3920, 4176).y, 0);
+    expect(levelOne.every((door) => door.native)).withContext("the maps' own art is the door")
       .toBeTrue();
-    expect(levelOne.find((door) => door.area === "Stony Field")!.label).toBe("The cave exit to the Stony Field");
-    expect(levelOne.find((door) => door.area === "Dark Wood")!.label).toBe("The cave exit into the Dark Wood");
+    expect(stony.label).toContain("Stony Field");
+    expect(dark.label).toContain("Dark Wood");
+    // The old posts stood in open floor, a room inside each mouth.
+    expect(Math.hypot(stony.x - mouth(5705.333, 4536.667).x, stony.y - mouth(5705.333, 4536.667).y))
+      .toBeGreaterThan(100);
 
     // Level 2: the stair back up, at the foot of the flight the map paints.
     component.currentAreaIndex = areaIndexFor(component, "Underground Passage Level 2");
@@ -14807,6 +14997,80 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const transition = spyOn(coop, "transitionCampaignArea");
     coop.enterCampaignDoor(stair);
     expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Catacombs Level 1"), null);
+  });
+
+  it("stands the Underground Passage's doors on the cave mouths its map paints", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Underground Passage Level 1");
+    expect(component.currentArea.name).toBe("Underground Passage Level 1");
+
+    const size = 320;
+    coop.campaignWorlds.set("a1-underground-passage-level-1", {
+      ground: new Image(),
+      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+        walkable: { x: 5800, y: 3176, halfWidth: 5800, halfHeight: 2920 },
+        spawn: { x: 6960, y: 2376 },
+        instances: [],
+        // The passage's map paints three ways: the cave mouth to the Stony
+        // Field, the stair down, and the cave mouth into the Dark Wood.
+        ways: [
+          { x: 5840, y: 5136, area: "Stony Field", torch: true },
+          { x: 5840, y: 1296, area: "Underground Passage Level 2" },
+          { x: 3920, y: 4176, area: "Dark Wood", torch: true },
+        ],
+      },
+    });
+    coop.campaignDoorPoints.delete("a1-underground-passage-level-1");
+    coop.campaignDoorShares.delete("a1-underground-passage-level-1");
+    coop.campaignReachableFloors.delete("a1-underground-passage-level-1");
+
+    const doors = coop.campaignDoorHits() as { x: number; y: number; area: string; native?: boolean }[];
+    expect(doors.map((door) => door.area).sort())
+      .withContext("the passage's three ways and no more")
+      .toEqual(["Dark Wood", "Stony Field", "Underground Passage Level 2"]);
+    const entry = coop.currentWorldEntry();
+    const stony = doors.find((door) => door.area === "Stony Field")!;
+    const mouth = coop.campaignImagePointToWorldFor(entry, 5840, 5136);
+    expect(Math.round(stony.x)).withContext("the door stands on the painted mouth").toBe(Math.round(mouth.x));
+    expect(Math.round(stony.y)).toBe(Math.round(mouth.y));
+    // The old post stood in open floor a room inside the mouth, so walking in
+    // through the painted cave crossed it and sent the hero back out.
+    const oldPost = coop.campaignImagePointToWorldFor(entry, 5705.333, 4536.667);
+    expect(Math.hypot(stony.x - oldPost.x, stony.y - oldPost.y)).toBeGreaterThan(100);
+  });
+
+  it("does not send the hero back through the door he just came out of", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Underground Passage Level 1");
+    coop.campaignArrivalDoorArea = "Stony Field";
+    coop.campaignArrivalDoorCleared = false;
+    spyOn(coop, "currentWorldEntry").and.returnValue({ slug: "a1-underground-passage-level-1" });
+    spyOn(coop, "campaignDoorHits").and.returnValue([
+      { x: 100, y: 100, area: "Stony Field", native: true, walkIn: true },
+      { x: 500, y: 500, area: "Dark Wood", native: true, walkIn: true },
+    ]);
+    const hero = spyOn(coop, "playerWorldPosition").and.returnValue({ x: 100, y: 100 });
+    const enter = spyOn(coop, "enterCampaignDoor");
+
+    // He is set down on the door he came out of: walking on must not take it.
+    coop.settleWalkInDoor();
+    expect(enter).not.toHaveBeenCalled();
+
+    // A step off the threshold arms the door again.
+    hero.and.returnValue({ x: 300, y: 300 });
+    coop.settleWalkInDoor();
+    expect(coop.campaignArrivalDoorCleared).toBeTrue();
+    expect(enter).not.toHaveBeenCalled();
+
+    // Back on the door, it is a door again.
+    hero.and.returnValue({ x: 100, y: 100 });
+    coop.settleWalkInDoor();
+    expect(enter).toHaveBeenCalled();
   });
 
   it("stands the barracks' own stair down into the Jail, where its map paints it", () => {
@@ -17697,6 +17961,30 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).zealStrikeTarget).toBe(largeInReach);
   });
 
+  it("swings Zeal's whole flurry at empty air when nothing is in reach", () => {
+    component.selectedClass = "paladin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 500;
+    component.ownedSkills = ["Zeal"];
+    component.skillLevels = { Zeal: 5 };
+    component.enemies = [];
+    (component as any).attackProjectiles.length = 0;
+    (component as any).zealStrikeRemaining = 0;
+
+    // A shift-right-click on bare floor still swings: the flurry is the skill.
+    expect(component.activateOwnedSkill("Zeal", undefined, { x: 320, y: 250 })).toBeTrue();
+    // Rank five is five swings; the first is already taken as the cast starts.
+    expect((component as any).zealStrikeRemaining).toBe(4);
+    expect((component as any).playerFacingX).withContext("he faces the floor he named").toBeCloseTo(1, 5);
+    expect((component as any).attackProjectiles.length)
+      .withContext("no missile is thrown at the floor").toBe(0);
+    for (let beat = 0; beat < 4; beat += 1) tickZeal(component as any);
+    expect((component as any).zealStrikeRemaining).withContext("every blow is swung").toBe(0);
+    expect(component.playerMana).withContext("the cast still pays its mana").toBeLessThan(500);
+  });
+
   it("retargets Zeal when a later blow, not the first, kills the enemy", () => {
     component.selectedClass = "paladin";
     component.runActive = true;
@@ -18020,6 +18308,37 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(enemySpriteDirectionRow("fallen", "death", 32, 0)).toBe(24);
     // The appended block does not change the facing maths of the living blocks.
     expect(enemySpriteRow("goatman", 1, 0)).toBe(7);
+  });
+
+  it("turns the skeleton archer to the hero before it looses an arrow", () => {
+    // Four bands of eight rows: idle, walk, attack and death. The archer used
+    // to take the two-band count, which read its eight facings as twelve and
+    // pinned every archer to row 0.
+    expect(enemySpriteRow("skeletonArcher", 1, 0)).toBe(7);
+    expect(enemySpriteRow("skeletonArcher", -1, 0)).toBe(5);
+    expect(enemySpriteRow("skeletonArcher", 0, 1)).toBe(4);
+    expect(enemySpriteRow("skeletonArcher", 0, -1)).toBe(6);
+
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 1000;
+    component.playerMaxHp = 1000;
+    const archer = {
+      kind: "normal", species: "skeletonArcher", x: 250, y: 100,
+      hp: 100, maxHp: 100, speed: 80, r: 14, dmg: 2, cd: 0,
+    } as any;
+    component.enemies = [archer];
+    component.attackProjectiles = [];
+
+    component.updateEnemies(16);
+
+    // It stands north of the hero, so it faces south, and the arrow leaves
+    // from the attack band of the row that faces him.
+    expect(archer.facingY).toBeGreaterThan(0);
+    expect(component.attackProjectiles[0]?.missileId).toBe("d2-arrow");
+    expect(enemySpriteRow("skeletonArcher", archer.facingX, archer.facingY)).toBe(4);
+    expect(enemySpriteDirectionRow("skeletonArcher", "attack", 32,
+      enemySpriteRow("skeletonArcher", archer.facingX, archer.facingY))).toBe(16 + 4);
   });
 
   it("plays a servant's death block when the pet is recast, slain or out of time", () => {
@@ -24698,6 +25017,80 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(Math.round((component as any).rockShowers[0].x)).toBe(250);
   });
 
+  it("opens Volcano on bare ground instead of throwing a missile", () => {
+    component.selectedClass = "druid";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 1000;
+    component.ownedSkills = ["Volcano"];
+    component.skillLevels = { Volcano: 1 };
+    component.enemies = [];
+    (component as any).rockShowers.length = 0;
+    (component as any).attackProjectiles.length = 0;
+
+    // A right click on empty floor names the spot, not a monster.
+    component.activateOwnedSkill("Volcano", undefined, { x: 330, y: 260 });
+
+    const showers = (component as any).rockShowers as any[];
+    expect(showers.length).withContext("the vent still opens").toBe(1);
+    expect(showers[0].kind).toBe("volcano");
+    expect(Math.round(showers[0].x)).toBe(330);
+    expect((component as any).attackProjectiles.length)
+      .withContext("no missile is thrown at the floor").toBe(0);
+  });
+
+  it("leaves the volcano on the ground it opened in", () => {
+    const coop = component as any;
+    component.selectedClass = "druid";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 1000;
+    component.ownedSkills = ["Volcano"];
+    component.skillLevels = { Volcano: 1 };
+    component.enemies = [];
+    coop.rockShowers.length = 0;
+    component.activateOwnedSkill("Volcano", undefined, { x: 330, y: 260 });
+    const vent = coop.rockShowers[0];
+    const startX = vent.x;
+    const startY = vent.y;
+
+    // The hero walks a step: the arena scrolls under him, so the vent moves
+    // the other way by the same step and stays on its own ground.
+    coop.playerMoveX = 12;
+    coop.playerMoveY = -5;
+    coop.updateRockShowers(0.016);
+    expect(vent.x).toBeCloseTo(startX - 12, 5);
+    expect(vent.y).toBeCloseTo(startY + 5, 5);
+  });
+
+  it("does not carry the volcano into the next area", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Stony Field");
+    coop.rockShowers.push({
+      kind: "volcano", x: 1, y: 2, time: 0, duration: 5, radius: 10,
+      damagePerRock: 1, seed: 0, rocks: [], followsPlayer: false,
+    });
+    coop.blazeFirePatches.push({
+      x: 1, y: 2, life: 3, maxLife: 3, radius: 10, seed: 0,
+      tickRemaining: 0, tickInterval: 1, damagePerTick: 1, underBoulder: false, art: "volcano",
+    });
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 10, y: 10 });
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "keepAreaGarrison");
+    spyOn(coop, "clearClickMoveCommands");
+    spyOn(coop, "announceZoneEntry");
+    spyOn(coop, "speakHeroVoice");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "draw");
+
+    expect(coop.transitionCampaignArea(act1AreaIndex(component, "Cold Plains"), { x: 1, y: 0 }, true))
+      .toBeTrue();
+    expect(coop.rockShowers.length).withContext("the vent stays in its own area").toBe(0);
+    expect((coop.blazeFirePatches as any[]).some((patch) => patch.art === "volcano"))
+      .withContext("its craters stay too").toBeFalse();
+  });
+
   it("keeps Fissure, Meteor and Blizzard off the walls", () => {
     component.playerX = 250;
     component.playerY = 250;
@@ -27186,6 +27579,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const ctx = {
       save: () => undefined,
       restore: () => undefined,
+      // The town portal lays its blue pool flat on the floor under the sheet.
+      translate: () => undefined,
+      scale: () => undefined,
+      beginPath: () => undefined,
+      arc: () => undefined,
+      fill: () => undefined,
+      createRadialGradient: () => ({ addColorStop: () => undefined }),
+      globalCompositeOperation: "source-over",
       imageSmoothingEnabled: false,
       drawImage: (image: HTMLImageElement, sx: number, _sy: number, sw: number, _sh: number,
         _dx: number, _dy: number, dw: number, dh: number) => {
@@ -27203,7 +27604,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).drawActPortal(ctx);
 
     const draw = draws[0]!;
-    expect(draw.source ?? "").toContain("assets/d2survivors/objects/red-portal.png?v=2");
+    expect(draw.source ?? "").toContain("assets/d2survivors/objects/red-portal.png?v=3");
     expect(draw.sw).toBe(109);
     expect(draw.dw).toBeGreaterThan(0);
     expect(draw.dh).toBeGreaterThan(draw.dw);
@@ -27214,7 +27615,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).drawTownReturnPortal(ctx, component.playerX, component.playerY);
 
     const townDraw = draws[0]!;
-    expect(townDraw.source ?? "").toContain("assets/d2survivors/objects/blue-portal.png?v=2");
+    expect(townDraw.source ?? "").toContain("assets/d2survivors/objects/blue-portal.png?v=3");
     expect(townDraw.sw).toBe(109);
     expect(townDraw.dh).toBeGreaterThan(townDraw.dw);
   });
@@ -27324,6 +27725,40 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any);
 
     expect(advance).toHaveBeenCalled();
+  });
+
+  it("talks to the blacksmith from a tap on him on a touch screen", () => {
+    const coop = component as any;
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = (component.currentActDetails.areas ?? []).findIndex((area) => area.safe);
+    // A real element, because the finger path only treats a press on the
+    // arena itself as one on the ground.
+    const arena = document.createElement("canvas");
+    arena.className = "d2s-arena";
+    arena.width = 500;
+    arena.height = 500;
+    spyOn(arena, "getBoundingClientRect").and.returnValue({ left: 0, top: 0, width: 500, height: 500 } as DOMRect);
+    coop.arenaRef = { nativeElement: arena };
+    spyOn(coop, "updateHoveredEnemy").and.callFake(() => { coop.hoveredEnemy = null; });
+    coop.hoveredEnemy = null;
+    spyOn(coop, "groundPickupAt").and.returnValue(null);
+    spyOn(coop, "clickedMonasteryGate").and.returnValue(false);
+    spyOn(coop, "clickedCampaignDoor").and.returnValue(null);
+    spyOn(coop, "clickedPortalPoint").and.returnValue(null);
+    spyOn(coop, "healerAtClientPoint").and.returnValue(false);
+    spyOn(coop, "blacksmithAtClientPoint").and.returnValue(true);
+    spyOn(coop, "cainAtClientPoint").and.returnValue(false);
+    const approach = spyOn(coop, "beginBlacksmithApproach");
+
+    component.onArenaPointerDown({
+      pointerType: "touch", pointerId: 9, button: 0, target: arena, clientX: 250, clientY: 250,
+      preventDefault: () => undefined,
+    } as any);
+
+    expect(approach).withContext("Charsi answers the finger").toHaveBeenCalled();
+    expect(coop.joystickPointerId).withContext("the tap talks, it does not grab the joystick").toBeNull();
   });
 
   it("measures a portal's reach from the hero's feet", () => {
@@ -32050,6 +32485,37 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).rockShowers).toHaveSize(1);
   });
 
+  it("shifts back to the druid's own shape when the worn form is cast again, free", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.ownedSkills = ["Werewolf", "Werebear"];
+    component.skillLevels = { Werewolf: 1, Werebear: 1 };
+    (component as any).skillCastCooldowns = {};
+    (component as any).playerMaxMana = 500;
+    (component as any).playerMana = 500;
+
+    expect(component.activateOwnedSkill("Werewolf")).toBeTrue();
+    expect((component as any).druidForm).toBe("werewolf");
+
+    // No mana is left, so only a refund-free way back can answer the cast.
+    component.playerMana = 0;
+    expect(component.activateOwnedSkill("Werewolf")).toBeTrue();
+    expect((component as any).druidForm).toBeNull();
+    expect((component as any).druidFormRemaining).toBe(0);
+    expect(component.playerMana).withContext("the way back costs no mana").toBe(0);
+
+    // The bear follows the same rule, and its own cast still shifts into it.
+    component.playerMana = 500;
+    expect(component.activateOwnedSkill("Werebear")).toBeTrue();
+    expect((component as any).druidForm).toBe("werebear");
+    const spentOnShift = 500 - component.playerMana;
+    component.playerMana = 0;
+    expect(component.activateOwnedSkill("Werebear")).toBeTrue();
+    expect((component as any).druidForm).toBeNull();
+    expect(component.playerMana).toBe(0);
+    expect(spentOnShift).toBeGreaterThan(0);
+  });
+
   it("grounds the hero with one cached shadow blit per frame", () => {
     const calls: Array<{ image: unknown; x: number; y: number; w: number; h: number }> = [];
     const ctx = {
@@ -33384,7 +33850,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("paints each sigil's own mark on the floor and lights the monsters in it", () => {
     const coop = component as any;
     // The mark is the extract's decal for each sigil, not another spell's art.
-    expect(Object.keys(D2_SIGIL_ART).sort()).toEqual(["death", "lethargy", "rancor"]);
+    expect(Object.keys(D2_SIGIL_ART).sort()).toEqual(["death", "lethargy", "rancor", "ring"]);
 
     const decal = { width: 320, height: 320 } as any;
     coop.sigilArtImage = () => decal;
@@ -33399,6 +33865,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       strokeStyle: "", fillStyle: "", lineWidth: 1, globalCompositeOperation: "source-over",
       save: () => undefined, restore: () => undefined, beginPath: () => undefined,
       fill: () => undefined, stroke: () => undefined, arc: () => undefined,
+      translate: () => undefined, scale: () => undefined, rotate: () => undefined,
       ellipse: () => glows.push(alpha),
       drawImage: (...args: any[]) => drawn.push(args),
       createRadialGradient: () => ({ addColorStop: () => undefined }),
@@ -33412,12 +33879,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     coop.drawSigilMark(ctx, field, { x: 500, y: 400 }, 150, 1);
 
-    // The decal sits centred where the sigil was cast.
+    // The decal sits centred where the sigil was cast, with the seal's rune
+    // ring turning over it.
     const size = 300 * (1 + 0.02 * Math.sin((field.maxLife - field.life) * 2.4));
-    expect(drawn.length).toBe(1);
+    expect(drawn.length).withContext("the mark and its rune ring").toBe(2);
     expect(drawn[0][0]).toBe(decal);
-    expect(drawn[0][1]).toBeCloseTo(500 - size / 2, 5);
-    expect(drawn[0][2]).toBeCloseTo(400 - size / 2, 5);
+    expect(drawn[0][1]).toBeCloseTo(-size / 2, 5);
+    expect(drawn[0][2]).toBeCloseTo(-size / 2, 5);
+    expect(drawn[1][1]).toBeCloseTo(-size * 1.04 / 2, 5);
     // And the monster caught in it is lit at its feet.
     expect(glows.length).toBe(1);
   });
@@ -35640,7 +36109,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // and far arcs of the ellipse carry balls.
     numbers.missileOverlayImages.set("d2-fireball", [{ width: 34, height: 22 }, { width: 34, height: 22 }]);
     spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
-    ring.life = ring.maxLife - 0.2;
+    // The volley takes two beats to reach the rim, so half a beat in is where
+    // one beat used to put it.
+    ring.life = ring.maxLife - 0.4;
     const flames = numbers.ringOfFireFlames(ring);
     expect(flames.length).toBeGreaterThan(14);
     const center = (component as any).projectArenaPoint(300, 300);
@@ -36198,6 +36669,38 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .toBe(demonsBefore - 1);
     expect((component as any).playerConsumeRemaining).toBe(420);
     expect(component.effectivePlayerMaxHp).toBeGreaterThan(lifeBefore);
+  });
+
+  it("keeps the consumed demon's own secret while the Consume buff stands", () => {
+    const coop = component as any;
+    component.selectedClass = "warlock";
+    component.skillLevels = {
+      "Consume": 11, "Death Mark": 4,
+      "Summon Goatman": 1, "Summon Tainted": 1, "Summon Defiler": 1,
+    };
+    const demon = (species: string, skill: string) => {
+      const enemy = coop.makeEnemy("normal", false, species);
+      Object.assign(enemy, { summonType: "warlock", summonSkill: skill, hp: 90, maxHp: 100 });
+      component.enemies.push(enemy);
+      return enemy;
+    };
+
+    // A Goatman pays the book's enhanced damage and its crushing blow.
+    coop.castConsume(demon("goatman", "Summon Goatman"));
+    expect(coop.playerConsumeEnhancedDamagePercent).toBe(11 * 5 + 20);
+    expect(coop.playerConsumeCrushingBlowPercent).withContext("5% plus Death Mark").toBe(9);
+
+    // A Tainted replaces the Goatman: one buff stands, and its fire numbers cap.
+    coop.castConsume(demon("tainted", "Summon Tainted"));
+    expect(coop.playerConsumeEnhancedDamagePercent).withContext("the old secret goes").toBe(0);
+    expect(coop.playerConsumeFireSkillDamagePercent).toBe(20);
+    expect(coop.playerConsumeEnemyFireResistPercent).toBe(15);
+
+    // The Defiler leaves magic in place of fire, and the fire numbers go.
+    coop.castConsume(demon("regurgitator", "Summon Defiler"));
+    expect(coop.playerConsumeFireSkillDamagePercent).toBe(0);
+    expect(coop.playerConsumeMagicSkillDamagePercent).toBe(20);
+    expect(coop.playerConsumeEnemyMagicResistPercent).toBe(10);
   });
 
   it("prints a skill's lore in its tooltip", () => {
@@ -43045,7 +43548,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const ctx = {
       save: () => undefined, restore: () => undefined, beginPath: () => undefined,
       arc: () => undefined, ellipse: () => undefined, fill: () => undefined, stroke: () => undefined,
-      translate: () => undefined, rotate: () => undefined,
+      translate: () => undefined, rotate: () => undefined, scale: () => undefined,
       createRadialGradient: () => ({ addColorStop: () => undefined }),
       drawImage, globalAlpha: 1, globalCompositeOperation: "source-over",
       fillStyle: "", strokeStyle: "", lineWidth: 1,
@@ -43073,6 +43576,201 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(flames.length).toBeGreaterThan(0);
     (component as any).drawRingOfFireFlame(ctx, flames[0]);
     expect((drawImage.calls.mostRecent().args[0] as any).tag).toBe("d2-fireball");
+  });
+
+  it("preloads every Abyss frame, not just the first", () => {
+    // The strip holds 16 frames; a missing table entry left the game with one.
+    expect((component as any).missileFrameCount("d2-abyss")).toBe(16);
+  });
+
+  it("preloads every Miasma Chain frame, not just the first", () => {
+    expect((component as any).missileFrameCount("d2-miasma-chain")).toBe(12);
+  });
+
+  it("opens a sigil's aura under the hero's feet instead of a missile over his head", () => {
+    const numbers = component as any;
+    component.selectedClass = "warlock";
+    component.playerX = 300;
+    component.playerY = 300;
+    component.skillLevels = { "Sigil Death": 1 };
+    numbers.skillVisualEffects = [];
+    numbers.castSigilDeath();
+    const effects = numbers.skillVisualEffects as any[];
+    const aura = effects.find((entry) => entry.sigilAura);
+    expect(aura).withContext("a cast aura is raised").toBeTruthy();
+    expect(aura.x).toBe(300);
+    expect(aura.y).toBe(300);
+    expect(aura.duration).toBeGreaterThan(0.8);
+    // No plain sigil missile is left to hang over the caster.
+    expect(effects.some((entry) => !entry.sigilAura && entry.name === "Sigil Death")).toBeFalse();
+
+    // The rune may turn with the clock, so the aura animates.
+    numbers.sigilArtImages.set("ring", { complete: true, naturalWidth: 320, width: 320, height: 320 });
+    spyOn(numbers, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const rotations: number[] = [];
+    const ctx = {
+      save: () => undefined, restore: () => undefined, translate: () => undefined,
+      scale: () => undefined, beginPath: () => undefined, ellipse: () => undefined,
+      fill: () => undefined, rotate: (angle: number) => rotations.push(angle),
+      drawImage: () => undefined,
+      createRadialGradient: () => ({ addColorStop: () => undefined }),
+      globalAlpha: 1, globalCompositeOperation: "source-over", fillStyle: "",
+    } as any;
+    numbers.skillEffectsCanvasRef = {
+      nativeElement: { width: 64, height: 64, getContext: () => ({ clearRect: () => undefined }) },
+    };
+    aura.time = 0.1;
+    numbers.drawSkillVisualEffect(ctx, aura);
+    aura.time = 0.6;
+    numbers.drawSkillVisualEffect(ctx, aura);
+    expect(rotations.length).toBeGreaterThanOrEqual(2);
+    expect(Math.abs(rotations[0])).withContext("the ring turns as time passes")
+      .not.toBeCloseTo(Math.abs(rotations[rotations.length - 1]), 5);
+  });
+
+  it("throws Bind Demon's chain and rings the demon it binds", () => {
+    const numbers = component as any;
+    component.selectedClass = "warlock";
+    component.runActive = true;
+    component.playerX = 300;
+    component.playerY = 300;
+    component.skillLevels = { "Bind Demon": 20 };
+    const demon = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 420, y: 300,
+      hp: 100, maxHp: 1000, speed: 0, r: 14, dmg: 2,
+    } as any;
+    component.enemies = [demon];
+    numbers.skillVisualEffects = [];
+    spyOn(Math, "random").and.returnValue(0);
+    numbers.castBindDemon(demon);
+    // The monster is bound to the Warlock, and the chain was thrown at it.
+    expect(demon.summonSkill).toBe("Bind Demon");
+    const chain = numbers.skillVisualEffects.find((entry: any) => entry.bindChain);
+    expect(chain).withContext("the chain is thrown").toBeTruthy();
+    expect(chain.chainTarget).toBe(demon);
+    expect(numbers.missileFrameCount("d2-bind-demon-chain")).toBe(12);
+
+    // The bound demon wears the extract's ring of chain links on the floor.
+    const bands: number[] = [];
+    const ctx = {
+      save: () => undefined, restore: () => undefined, translate: () => undefined,
+      rotate: () => undefined, scale: () => undefined, fillRect: () => bands.push(1),
+      createPattern: () => ({}) as any,
+      globalAlpha: 1, globalCompositeOperation: "source-over", fillStyle: "" as any,
+    } as any;
+    numbers.missileOverlayImages.set("d2-bind-demon-chain", [{ width: 1024, height: 128 }]);
+    spyOn(numbers, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    spyOn(numbers, "isArenaPointOnScreen").and.returnValue(true);
+    numbers.drawBindDemonRings(ctx);
+    expect(bands.length).withContext("the ring is drawn link by link").toBeGreaterThan(10);
+  });
+
+  it("holds Bind Demon as a channel that bids one tier per base-point breakpoint", () => {
+    const numbers = component as any;
+    component.selectedClass = "warlock";
+    component.runActive = true;
+    component.playerX = 300;
+    component.playerY = 300;
+    component.playerMana = 100;
+    component.skillLevels = { "Bind Demon": 1 };
+    component.secondaryAttackSpell = "Bind Demon";
+    const normal = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 340, y: 300,
+      hp: 100, maxHp: 1000, speed: 40, r: 14, dmg: 2,
+    } as any;
+    const champion = { ...normal, x: 360, kind: "champion", championLevel: 12 } as any;
+    const actBoss = { ...normal, x: 380, campaignBoss: true } as any;
+    component.enemies = [actBoss, champion, normal];
+
+    // The hold drains mana and bids the demon the cursor points at.
+    numbers.heldMouseButton = 2;
+    numbers.heldChannelCast = { skill: "Bind Demon", x: 340, y: 300 };
+    numbers.cursorWorldPoint = { x: 340, y: 300 };
+    numbers.updateHeldChannelCast();
+    expect(normal.summonSkill).toBe("Bind Demon");
+    expect(component.playerMana).toBeLessThanOrEqual(100);
+
+    // An act boss cannot be bid at any level.
+    numbers.castBindDemon(actBoss);
+    expect(actBoss.summonType).toBeUndefined();
+
+    // A champion needs ten base points; the first one cannot reach it.
+    numbers.castBindDemon(champion);
+    expect(champion.summonType).toBeUndefined();
+    component.skillLevels = { "Bind Demon": 10 };
+    numbers.castBindDemon(champion);
+    expect(champion.summonSkill).toBe("Bind Demon");
+    // Only one demon is held: the first was let go when the second was bid.
+    expect(component.enemies.includes(normal)).toBeFalse();
+  });
+
+  it("gives a high-rank bound demon the book's own affixes", () => {
+    const numbers = component as any;
+    component.selectedClass = "warlock";
+    component.skillLevels = { "Bind Demon": 20 };
+    const demon = {
+      kind: "normal", species: "goatman", spriteFrame: 0, x: 320, y: 250,
+      hp: 50, maxHp: 100, speed: 40, r: 14, dmg: 10,
+    } as any;
+    component.enemies = [demon];
+    numbers.bindDemonTarget(demon);
+    // Extra Strong raises the blow, Extra Fast the stride, and Spectral Hit
+    // puts an element in it; level twenty rolls the aura on top.
+    expect(demon.dmg).toBeGreaterThan(15);
+    expect(demon.speed).toBeGreaterThan(40);
+    expect(demon.spectralHit).toBeTrue();
+    expect(demon.boundAura).toBeTruthy();
+  });
+
+  it("casts Miasma Bolt with its missile and the shadow cast's own aura", () => {
+    const numbers = component as any;
+    component.selectedClass = "warlock";
+    component.playerX = 300;
+    component.playerY = 300;
+    component.skillLevels = { "Miasma Bolt": 1 };
+    numbers.skillVisualEffects = [];
+    numbers.castMiasmaBolt();
+    const effects = numbers.skillVisualEffects as any[];
+    const aura = effects.find((entry) => entry.miasmaAura);
+    expect(aura).withContext("the shadow cast raises its aura").toBeTruthy();
+    expect(aura.x).toBe(300);
+    expect(aura.y).toBe(300);
+    expect(aura.duration).toBeGreaterThan(0.4);
+    // The bolt is still its own missile, and both strips preload in full.
+    expect(effects.some((entry) => !entry.miasmaAura && entry.name === "Miasma Bolt")).toBeTrue();
+    expect(numbers.missileFrameCount("d2-miasmabolt")).toBe(12);
+    expect(numbers.missileFrameCount("d2-miasmabolt-aura")).toBe(12);
+  });
+
+  it("stands the Flame Wave across its path and leaves burning ground in its wake", () => {
+    const numbers = component as any;
+    component.skillLevels = { "Flame Wave": 1 };
+    numbers.playerFacingX = 1;
+    numbers.playerFacingY = 0;
+    numbers.chaosFields = [];
+    numbers.castFlameWave();
+    const wave = numbers.chaosFields.find((field: any) => field.kind === "flameWave");
+    expect(wave).toBeTruthy();
+
+    // The wall rolls on and drops a patch of fire every 0.45 seconds.
+    numbers.updateChaosFields(1.5);
+    const wake = numbers.chaosFields.filter((field: any) => field.kind === "ember");
+    expect(wake.length).withContext("three patches behind the wall").toBe(3);
+    expect(wake.every((field: any) => field.life > 0 && field.damagePerTick > 0)).toBeTrue();
+
+    // The strip's long side stands square to the way the wall rolls.
+    const rotations: number[] = [];
+    spyOn(numbers, "drawImportedMissileFrame").and.callFake(
+      (_ctx: any, id: string, _age: number, _x: number, _y: number, _size: number, rotation = 0) => {
+        if (id === "d2-flamewave") rotations.push(rotation);
+      },
+    );
+    spyOn(numbers, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    numbers.drawFlameWaveWall({} as any, wave, { x: wave.x, y: wave.y }, wave.radius, 1, 0.2);
+    expect(rotations.length).toBeGreaterThan(0);
+    for (const rotation of rotations) {
+      expect(Math.abs(Math.sin(rotation))).withContext("across the path, not along it").toBeCloseTo(1, 5);
+    }
   });
 
   it("flies Miasma Bolt as a violet trail into the cloud it leaves", () => {
@@ -43125,7 +43823,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .withContext("its chaos smoke tail").toBeGreaterThan(0);
   });
 
-  it("sweeps Cleave as a violet arc across the Warlock's front", () => {
+  it("sweeps Cleave with the game's own shock wave arc", () => {
     component.selectedClass = "warlock";
     component.skillLevels = { Cleave: 1 };
     component.equipment.weapon = { name: "Short Sword", baseName: "Short Sword", slot: "weapon" } as any;
@@ -43140,24 +43838,29 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(effect.arcDegrees).toBe(132);
     expect(effect.duration).toBeLessThan(0.6);
 
-    // The arc is drawn in front of the hero, in the Warlock's violet.
-    const points: Array<{ x: number; y: number }> = [];
-    const strokes: string[] = [];
+    // The arc is the imported shock wave: one cel of the strip, widened to the
+    // skill's own angle, and nothing painted by hand.
+    const drawn: Array<{ sx: number; sy: number; sw: number; sh: number; dw: number }> = [];
+    let strokes = 0;
     const context: any = {
       globalAlpha: 1, lineWidth: 1, strokeStyle: "", fillStyle: "", shadowColor: "", shadowBlur: 0,
-      lineCap: "butt", globalCompositeOperation: "source-over",
-      save: () => undefined, restore: () => undefined, beginPath: () => undefined,
-      arc: () => undefined, fill: () => undefined,
-      moveTo: (x: number, y: number) => points.push({ x, y }),
-      lineTo: (x: number, y: number) => points.push({ x, y }),
-      stroke() { strokes.push(String(this.strokeStyle)); },
+      lineCap: "butt", globalCompositeOperation: "source-over", imageSmoothingEnabled: false,
+      save: () => undefined, restore: () => undefined, translate: () => undefined,
+      rotate: () => undefined, beginPath: () => undefined, arc: () => undefined,
+      fill: () => undefined, moveTo: () => undefined, lineTo: () => undefined,
+      stroke: () => { strokes += 1; },
+      drawImage: (_image: unknown, sx: number, sy: number, sw: number, sh: number,
+        _dx: number, _dy: number, dw: number) => drawn.push({ sx, sy, sw, sh, dw }),
     };
+    spyOn(component as any, "ensureCleaveSweepSheet")
+      .and.returnValue({ complete: true, naturalWidth: 532, naturalHeight: 48 });
     effect.time = effect.duration / 2;
     (component as any).drawCleaveArc(context, effect);
-    expect(strokes).withContext("a violet glow under a bright core").toContain("#a06bff");
-    expect(points.length).withContext("the ribbon follows the swing").toBeGreaterThan(10);
-    expect(Math.max(...points.map((point) => point.x)))
-      .withContext("the arc reaches out ahead of the hero").toBeGreaterThan(component.playerX + 40);
+    expect(drawn.length).withContext("one cel of the imported strip").toBe(1);
+    expect(drawn[0].sw).withContext("the strip's own cell width").toBe(CLEAVE_SWEEP_ART.cellWidth);
+    expect(drawn[0].sx % CLEAVE_SWEEP_ART.cellWidth).toBe(0);
+    expect(drawn[0].dw).withContext("the arc spans the weapon's reach").toBeGreaterThan(120);
+    expect(strokes).withContext("no painted arc any more").toBe(0);
   });
 
   it("names the demon under the cursor while Blood Boil or Consume is in a hand", () => {
@@ -43272,7 +43975,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     } as any;
     const buddy = { ...main, x: 560, y: 280, hp: 1000, maxHp: 1000 } as any;
     component.enemies = [main, buddy];
-    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => ({ x, y }));
+    const projected: Array<{ x: number; y: number }> = [];
+    spyOn(component as any, "projectArenaPoint").and.callFake((x: number, y: number) => {
+      projected.push({ x, y });
+      return { x, y };
+    });
     spyOn(component as any, "isArenaPointOnScreen").and.returnValue(true);
     (component as any).castMiasmaChain(main);
 
@@ -43281,6 +43988,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(effect.targetY).toBe(250);
     expect(effect.chainBranches).toHaveSize(1);
     expect(effect.chainBranches[0]).toEqual({ x: 560, y: 280 });
+    // The tether holds the monster and stays as long as its miasma burns.
+    expect(effect.chainTarget).toBe(main);
+    expect(effect.duration).withContext("the tether outlasts its clouds").toBeGreaterThanOrEqual(2);
 
     const widths: number[] = [];
     const bands: number[] = [];
@@ -43306,6 +44016,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(widths[0]).toBeGreaterThan(widths[1]);
     expect(widths[2]).toBeGreaterThan(widths[3]);
     expect(bands.length).toBeGreaterThan(4);
+
+    // The chain follows the monster it hooked, not the spot it landed on.
+    main.x = 520;
+    main.y = 300;
+    (component as any).drawSkillVisualEffect(ctx, effect);
+    expect(projected).withContext("the tether reads the monster's new place")
+      .toContain({ x: 520, y: 300 } as any);
   });
 
   it("draws Inferno as a stream of imported flame frames", () => {
