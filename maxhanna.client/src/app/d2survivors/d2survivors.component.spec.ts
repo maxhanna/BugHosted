@@ -34,6 +34,7 @@ import { getWeaponVisualForItem } from "./d2-weapon-visuals.generated";
 import { D2_SKULL_SEAT, browSeatLift, helmetHeadFit, helmetMountQuaternion, helmetSeatOffset, helmetSeatScale } from "./d2-helmet-mount";
 import { D2_SKILL_ICON_PATHS } from "./d2-skill-icons.generated";
 import { D2_SIGIL_ART } from "./d2-sigil-art.generated";
+import { D2_RUNEWORD_TABLE } from "./d2-runeword-table";
 import { d2AttackFrames, d2CastFrames, d2FramesToSeconds } from "./d2-action-speed";
 
 /** One Zeal beat: the Frame_Followup the paladin's weapon gives the flurry. */
@@ -2370,6 +2371,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.equipmentSlotConflict("shield", {
       id: "buckler", name: "Buckler", baseName: "Buckler", slot: "armor", rarity: "normal", desc: "", stats: {},
     })).toContain("two-handed");
+  });
+
+  it("swings a bow as a melee blow in a wereform, spending no arrow", () => {
+    const coop = component as any;
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.basicAttackSpell = null;
+    (component as any).druidForm = "werewolf";
+    component.equipment.weapon = {
+      id: "bow", name: "Short Bow", baseName: "Short Bow", slot: "weapon",
+      rarity: "normal", desc: "A light bow.", stats: {},
+    } as any;
+    component.equipment.shield = null;
+    const target = coop.makeEnemy("normal", false, "fallen");
+    target.x = component.playerX + 120;
+    target.y = component.playerY;
+    target.hp = 100;
+    target.maxHp = 100;
+    component.enemies = [target];
+    component.attackProjectiles.length = 0;
+    const swing = spyOn(coop, "dealMeleeDamage").and.returnValue(7);
+
+    // The form has no quiver and no string: the bow swings, so the hero must
+    // close the distance before the blow lands.
+    expect(coop.bowWeaponEquipped).toBeFalse();
+    expect(component.basicAttackSlotUnaffordable).withContext("no quiver needed").toBeFalse();
+    expect(coop.performWeaponAttack(target)).toBeFalse();
+    expect(swing).not.toHaveBeenCalled();
+    expect(component.attackProjectiles.length).withContext("nothing is loosed").toBe(0);
+
+    // In reach it is a claw blow, and still no arrow leaves the hand.
+    target.x = component.playerX + target.r + 4;
+    (component as any).attackCooldown = 0;
+    expect(coop.performWeaponAttack(target)).toBeTrue();
+    expect(swing).toHaveBeenCalled();
+    expect(component.attackProjectiles.length).withContext("no arrow flew").toBe(0);
+    expect(coop.attackStyleForEquippedWeapon("clawFlurry")).toBe("clawFlurry");
   });
 
   it("mounts nothing on the hero for a quiver in the second hand", () => {
@@ -14999,6 +15037,114 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Catacombs Level 1"), null);
   });
 
+  it("stands the Catacombs' first floor stair down where the game stands it", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Catacombs Level 1");
+    expect(component.currentArea.name).toBe("Catacombs Level 1");
+
+    const size = 320;
+    coop.campaignWorlds.set("a1-catacombs-level-1", {
+      ground: new Image(),
+      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+        walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+        spawn: { x: 160, y: 160 },
+        instances: [],
+        ways: [],
+      },
+    });
+    coop.campaignDoorPoints.delete("a1-catacombs-level-1");
+    coop.campaignDoorShares.delete("a1-catacombs-level-1");
+    coop.campaignReachableFloors.delete("a1-catacombs-level-1");
+
+    const doors = coop.campaignDoorHits() as
+      { x: number; y: number; area: string; native?: boolean }[];
+    const down = doors.find((door) => door.area === "Catacombs Level 2");
+    expect(down).withContext("no stair down into the Catacombs' second floor").toBeDefined();
+    // World X -1132, Y 1681, chunk -2,3: the mouth of the hole the floor paints.
+    expect(Math.round(down!.x)).toBe(-1132);
+    expect(Math.round(down!.y)).toBe(1681);
+    expect(down!.native).withContext("the painted stair is the door").toBeTrue();
+  });
+
+  it("stands the Catacombs' fourth floor stair up where the game stands it", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Catacombs Level 4");
+    expect(component.currentArea.name).toBe("Catacombs Level 4");
+
+    const size = 320;
+    coop.campaignWorlds.set("a1-catacombs-level-4", {
+      ground: new Image(),
+      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+        walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+        spawn: { x: 160, y: 160 },
+        instances: [],
+        ways: [],
+      },
+    });
+    coop.campaignDoorPoints.delete("a1-catacombs-level-4");
+    coop.campaignDoorShares.delete("a1-catacombs-level-4");
+    coop.campaignReachableFloors.delete("a1-catacombs-level-4");
+
+    const doors = coop.campaignDoorHits() as
+      { x: number; y: number; area: string; stair?: boolean; quiet?: boolean }[];
+    const up = doors.find((door) => door.area === "Catacombs Level 3");
+    expect(up).withContext("no stair up into the Catacombs' third floor").toBeDefined();
+    // World X 938, Y 752, chunk 1,1: open floor beside the crypt's own wall.
+    expect(Math.round(up!.x)).toBe(938);
+    expect(Math.round(up!.y)).toBe(752);
+    expect(up!.stair).withContext("the game's grated flight is drawn there").toBeTrue();
+  });
+
+  it("stands the Catacombs' second floor stair up where the game stands it", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Catacombs Level 2");
+    expect(component.currentArea.name).toBe("Catacombs Level 2");
+
+    const size = 320;
+    coop.campaignWorlds.set("a1-catacombs-level-2", {
+      ground: new Image(),
+      collision: { width: size, height: size, blocked: new Uint8Array(size * size) },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: size, backdropHeight: size,
+        walkable: { x: 160, y: 160, halfWidth: 160, halfHeight: 160 },
+        spawn: { x: 160, y: 160 },
+        instances: [],
+        // The floor's own two ways: up into the first floor and down into the
+        // third. The up-stair is now pinned on the game's place, not this one.
+        ways: [
+          { x: 5840, y: 1296 },
+          { x: 4880, y: 4656 },
+        ],
+      },
+    });
+    coop.campaignDoorPoints.delete("a1-catacombs-level-2");
+    coop.campaignDoorShares.delete("a1-catacombs-level-2");
+    coop.campaignReachableFloors.delete("a1-catacombs-level-2");
+
+    const doors = coop.campaignDoorHits() as
+      { x: number; y: number; area: string; stair?: boolean; native?: boolean }[];
+    const up = doors.find((door) => door.area === "Catacombs Level 1");
+    expect(up).withContext("no stair up into the Catacombs' first floor").toBeDefined();
+    // World X -263, Y -1371, chunk -1,-3: open floor at the map's north edge.
+    expect(Math.round(up!.x)).toBe(-263);
+    expect(Math.round(up!.y)).toBe(-1371);
+    expect(up!.stair).withContext("the game's grated flight is drawn there").toBeTrue();
+    // The way down to the third floor keeps the stair its own map paints.
+    const entry = coop.currentWorldEntry();
+    const down = doors.find((door) => door.area === "Catacombs Level 3");
+    expect(down).withContext("no stair down into the Catacombs' third floor").toBeDefined();
+    const painted = coop.campaignImagePointToWorldFor(entry, 4880, 4656);
+    expect(Math.round(down!.x)).toBe(Math.round(painted.x));
+    expect(Math.round(down!.y)).toBe(Math.round(painted.y));
+  });
+
   it("stands the Underground Passage's doors on the cave mouths its map paints", () => {
     const coop = component as any;
     component.currentAct = 1;
@@ -15301,6 +15447,43 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(transition).toHaveBeenCalledWith(areaIndexFor(component, "Jail Level 3"), null);
   });
 
+  it("stands the Inner Cloister's waypoint on the stone circle its map paints", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Inner Cloister");
+    expect(component.currentArea.name).toBe("Inner Cloister");
+
+    const width = 3200;
+    const height = 1856;
+    coop.campaignWorlds.set("a1-inner-cloister", {
+      ground: new Image(),
+      collision: { width, height, blocked: new Uint8Array(width * height) },
+      layout: {
+        atlasWidth: 1024, atlasHeight: 256, backdropWidth: width, backdropHeight: height,
+        walkable: { x: 1560, y: 1096, halfWidth: 1560, halfHeight: 800 },
+        spawn: { x: 1280, y: 896 },
+        instances: [],
+        ways: [],
+      },
+    });
+    coop.waypointAnchor = null;
+
+    // The court's own masonry paints the stone circle at (1761, 1093); the
+    // stone stands on that circle, not a ring-search step off the spawn.
+    const world = coop.waypointWorldPoint() as { x: number; y: number };
+    const pixel = coop.campaignWorldPointToImage(world.x, world.y);
+    expect(Math.round(pixel.x)).toBe(1761);
+    expect(Math.round(pixel.y)).toBe(1093);
+
+    // The map paints the pad, so the run lays none of its own over it.
+    const ctx = {
+      save: () => undefined,
+      restore: () => undefined,
+      drawImage: () => { throw new Error("a second pad was drawn"); },
+    } as unknown as CanvasRenderingContext2D;
+    coop.drawWaypointBase(ctx, { x: component.playerX, y: component.playerY });
+  });
+
   it("stands each way out at its own place on the rim, never on the way on", () => {
     const coop = component as any;
     expect(coop.campaignDoorSpread(3)).toEqual([0.5, -0.5, 1.5]);
@@ -15348,9 +15531,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.enemies.some((enemy) => enemy.customName === "Fangskin")).toBeFalse();
   });
 
-  it("places Radament in the Sewers as Act II's gate boss", () => {
+  it("places Radament in the third sewer level as Act II's gate boss", () => {
     component.currentAct = 2;
-    component.currentAreaIndex = areaIndexFor(component, "Sewers");
+    component.currentAreaIndex = areaIndexFor(component, "Sewers Level 3");
     component.actTime = 17;
     component.miniBossSpawned = true;
     component.enemies = [];
@@ -15358,12 +15541,34 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.spawnEnemies(16);
 
     const radament = component.enemies.find((enemy) => enemy.customName === "Radament");
-    expect(component.currentArea.name).toBe("Sewers");
+    expect(component.currentArea.name).toBe("Sewers Level 3");
     expect(radament).toBeTruthy();
     expect(radament!.species).toBe("radament");
     expect(radament!.miniBoss).toBeTrue();
     expect(radament!.hp).toBeGreaterThan(0);
     expect(component.getEnemyDisplayName(radament!)).toBe("Radament");
+  });
+
+  it("joins the sewer floors one to the next", () => {
+    component.currentAct = 2;
+    expect(areaIndexFor(component, "Sewers Level 2")).toBeGreaterThan(areaIndexFor(component, "Sewers"));
+    expect(campaignLinkBetween("Sewers", "Sewers Level 2")?.method).toBe("interact");
+    expect(campaignLinkBetween("Sewers Level 2", "Sewers Level 3")?.method).toBe("interact");
+    expect(campaignLinkBetween("Sewers Level 2", "Sewers")?.method).toBe("interact");
+    expect(campaignLinkBetween("Sewers Level 3", "Sewers Level 2")?.method).toBe("interact");
+  });
+
+  it("keeps Atma in Lut Gholein and the Radament errand in the quest book", () => {
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Lut Gholein");
+    expect(component.currentAtmaConfig?.name).toBe("Atma");
+    expect(component.townAtmaName).toBe("Atma");
+    expect(component.atmaQuestText).toContain("Radament");
+
+    component.questLogAct = 2;
+    const entry = component.questLogEntries.find((row) => row.entry.id === "radament");
+    expect(entry?.entry.title).toBe("Radament's Lair");
+    expect(entry?.entry.act).toBe(2);
   });
 
 
@@ -16464,7 +16669,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.runActive = true;
       component.selectedClass = "amazon";
       component.currentAct = 2;
-      component.currentAreaIndex = areaIndexFor(component, "Sewers");
+      component.currentAreaIndex = areaIndexFor(component, "Sewers Level 3");
       component.actTime = 0;
       component.actBossSpawned = false;
       component.actTransitionReady = false;
@@ -16491,13 +16696,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       walkIntoSewers();
 
       component.spawnEnemies(16);
-      expect(component.currentArea.name).toBe("Sewers");
+      expect(component.currentArea.name).toBe("Sewers Level 3");
       expect(radamentIn()).toBeUndefined();
       expect((component as any).areaExitBlocked()).toBeTrue();
 
       // Walking onto the way out is refused while the guardian still owes a death.
       (component as any).crossCampaignSeam(10, 0, true);
-      expect(component.currentArea.name).toBe("Sewers");
+      expect(component.currentArea.name).toBe("Sewers Level 3");
       expect(component.floatingTexts.some((entry: any) => entry.text === "RADAMENT MUST FALL BEFORE THE WAY OPENS")).toBeTrue();
 
       component.actTime = 16;
@@ -16634,14 +16839,14 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       expect(radament.hp).toBeLessThanOrEqual(0);
       expect((component as any).areaExitBlocked()).toBeFalse();
 
-      // The Sewers are a discrete interior: the way out is the ladder back
-      // to town, so the open rim is a wall.
-      expect(campaignWalkOn("Sewers")).toBeUndefined();
+      // Radament's lair is a discrete interior: the way out is the stair back
+      // up, and the open rim is a wall.
+      expect(campaignWalkOn("Sewers Level 3")).toBeUndefined();
       (component as any).enterCampaignDoor({
-        x: component.playerX, y: component.playerY, area: "Lut Gholein", label: "The ladder",
+        x: component.playerX, y: component.playerY, area: "Sewers Level 2", label: "The stair up",
       });
 
-      expect(component.currentArea.name).toBe("Lut Gholein");
+      expect(component.currentArea.name).toBe("Sewers Level 2");
       expect(component.actTime).toBe(0);
     });
 
@@ -18339,6 +18544,34 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(enemySpriteRow("skeletonArcher", archer.facingX, archer.facingY)).toBe(4);
     expect(enemySpriteDirectionRow("skeletonArcher", "attack", 32,
       enemySpriteRow("skeletonArcher", archer.facingX, archer.facingY))).toBe(16 + 4);
+  });
+
+  it("walks the corrupt rogue toward the way she steps, not at the quarry behind her", () => {
+    // Rows 8-15 are her walk band, so a step to the right is row 15, the east
+    // facing. A wall detour walks her sideways while her facing still aims at
+    // the hero, so the sprite follows the step the walk band has to show.
+    expect(enemySpriteDirectionRow("corruptRogue", "move", 32,
+      enemySpriteRow("corruptRogue", 1, 0))).toBe(15);
+    expect(enemySpriteDirectionRow("corruptRogue", "move", 32,
+      enemySpriteRow("corruptRogue", -1, 0))).toBe(13);
+
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerHp = 1000;
+    component.playerMaxHp = 1000;
+    const rogue = {
+      kind: "normal", species: "corruptRogue", x: 120, y: 250,
+      hp: 100, maxHp: 100, speed: 80, r: 14, dmg: 2, cd: 0,
+    } as any;
+    component.enemies = [rogue];
+
+    component.updateEnemies(16);
+
+    expect(rogue.animationState).toBe("move");
+    expect(rogue.walkFacingX).toBeGreaterThan(0.9);
+    expect(rogue.walkFacingY).toBeCloseTo(0, 5);
+    expect(enemySpriteDirectionRow("corruptRogue", "move", 32,
+      enemySpriteRow("corruptRogue", rogue.walkFacingX, rogue.walkFacingY))).toBe(15);
   });
 
   it("plays a servant's death block when the pet is recast, slain or out of time", () => {
@@ -23482,7 +23715,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       component.currentAct = actId;
       return component.currentActDetails.areas
         .map((area) => area.name)
-        .filter((name) => name !== "Sewers");
+        .filter((name) => name !== "Sewers" && name !== "Sewers Level 2" && name !== "Sewers Level 3");
     });
 
     expect(campaignZones).toEqual(component.mapAreas);
@@ -25091,6 +25324,95 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .withContext("its craters stay too").toBeFalse();
   });
 
+  it("leaves a Fissure vent, a Blizzard and a sigil on their own ground when the hero walks", () => {
+    const coop = component as any;
+    component.selectedClass = "warlock";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    coop.blazeFirePatches.length = 0;
+    coop.playerBlizzards.length = 0;
+    coop.chaosFields.length = 0;
+    coop.skillVisualEffects.length = 0;
+    // The ground a Fissure and a Meteor lit, a Blizzard called down, and the
+    // sigil the Warlock set, each on its own spot of floor.
+    coop.blazeFirePatches.push({
+      x: 300, y: 200, life: 3, maxLife: 3, radius: 20, seed: 0,
+      tickRemaining: 0, tickInterval: 1, damagePerTick: 1, underBoulder: false,
+    });
+    coop.playerBlizzards.push({
+      x: 320, y: 210, time: 0, duration: 4, radius: 110, damagePerShard: 1, seed: 0,
+      shards: [{ x: 330, y: 220, delay: 1, fallArt: "a", impactArt: "b", hit: false }],
+    });
+    coop.chaosFields.push({
+      kind: "sigil", sigil: "lethargy", x: 280, y: 240, radius: 40, life: 5, maxLife: 5,
+      tickRemaining: 0, tickInterval: 1, damagePerTick: 0, damageType: "magic", color: "#fff",
+    });
+    coop.addSigilCastAura("#7c6be0");
+    const aura = (coop.skillVisualEffects as any[]).find((effect) => effect.sigilAura);
+    expect(aura).withContext("the sigil's own seal is on the floor").toBeTruthy();
+    expect(aura.stationary).withContext("it is bound to its floor").toBeTrue();
+
+    // The hero walks a step: the arena scrolls back by the same step, and every
+    // mark above stays on the ground it was laid on.
+    coop.translateWorldEntities(-12, 5);
+    coop.playerMoveX = 12;
+    coop.playerMoveY = -5;
+    coop.updateSkillVisualEffects(16);
+    const patch = coop.blazeFirePatches[0];
+    expect(patch.x).toBeCloseTo(288, 5);
+    expect(patch.y).toBeCloseTo(205, 5);
+    const storm = coop.playerBlizzards[0];
+    expect(storm.x).toBeCloseTo(308, 5);
+    expect(storm.y).toBeCloseTo(215, 5);
+    expect(storm.shards[0].x).toBeCloseTo(318, 5);
+    expect(storm.shards[0].y).toBeCloseTo(225, 5);
+    const sigil = coop.chaosFields[0];
+    expect(sigil.x).toBeCloseTo(268, 5);
+    expect(sigil.y).toBeCloseTo(245, 5);
+    expect(aura.x).toBeCloseTo(238, 5);
+    expect(aura.y).toBeCloseTo(255, 5);
+  });
+
+  it("does not carry its fires, blizzards or sigils into the next area", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = act1AreaIndex(component, "Stony Field");
+    coop.blazeFirePatches.push({
+      x: 1, y: 2, life: 3, maxLife: 3, radius: 10, seed: 0,
+      tickRemaining: 0, tickInterval: 1, damagePerTick: 1, underBoulder: false,
+    });
+    coop.playerBlizzards.push({
+      x: 1, y: 2, time: 0, duration: 4, radius: 110, damagePerShard: 1, seed: 0, shards: [],
+    });
+    coop.chaosFields.push({
+      kind: "sigil", sigil: "rancor", x: 1, y: 2, radius: 40, life: 5, maxLife: 5,
+      tickRemaining: 0, tickInterval: 1, damagePerTick: 0, damageType: "magic", color: "#fff",
+    });
+    coop.skillVisualEffects.push({
+      name: "Sigil Death", kind: "burst", sigilAura: true, stationary: true,
+      x: 1, y: 2, targetX: 1, targetY: 2, facingX: 1, facingY: 0,
+      time: 0, duration: 1, color: "#fff", seed: 0,
+    });
+    spyOn(coop, "playerWorldPosition").and.returnValue({ x: 10, y: 10 });
+    spyOn(coop, "switchCampaignWorld");
+    spyOn(coop, "keepAreaGarrison");
+    spyOn(coop, "clearClickMoveCommands");
+    spyOn(coop, "prebakeCampaignWalkChain");
+    spyOn(coop, "announceZoneEntry");
+    spyOn(coop, "speakHeroVoice");
+    spyOn(coop, "persistRunProgress");
+    spyOn(coop, "draw");
+
+    expect(coop.transitionCampaignArea(act1AreaIndex(component, "Cold Plains"), { x: 1, y: 0 }, true))
+      .toBeTrue();
+    expect(coop.blazeFirePatches.length).withContext("the fires stay behind").toBe(0);
+    expect(coop.playerBlizzards.length).withContext("the storms stay behind").toBe(0);
+    expect(coop.chaosFields.length).withContext("the sigils stay behind").toBe(0);
+    expect((coop.skillVisualEffects as any[]).some((effect) => effect.sigilAura))
+      .withContext("the seal stays behind").toBeFalse();
+  });
+
   it("keeps Fissure, Meteor and Blizzard off the walls", () => {
     component.playerX = 250;
     component.playerY = 250;
@@ -25943,6 +26265,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       { species: "spikeFiend", x: 430, missileId: "d2-spikefiendmissle", sourceOnlyArt: true },
       { species: "skeletonArcher", x: 430, missileId: "d2-arrow", sourceOnlyArt: undefined },
       { species: "vampire", x: 430, missileId: "d2-shamanfireball", sourceOnlyArt: undefined },
+      // The Ghoul Lord is a vampire of the tombs: the same fireball.
+      { species: "ghoulLord", x: 430, missileId: "d2-shamanfireball", sourceOnlyArt: undefined },
+      // The Horror Mage and the Bat Demon throw the game's own lightning bolt.
+      { species: "horrorMage", x: 430, missileId: "d2-lightningbolt", sourceOnlyArt: true },
+      { species: "batDemon", x: 430, missileId: "d2-lightningbolt", sourceOnlyArt: true },
     ];
 
     for (const { species, x, missileId, sourceOnlyArt } of cases) {
@@ -28122,7 +28449,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   it("holds an area's edge until its guardian falls", () => {
     const coop = component as any;
     component.currentAct = 2;
-    component.currentAreaIndex = areaIndexFor(component, "Sewers");
+    component.currentAreaIndex = areaIndexFor(component, "Sewers Level 3");
     component.runActive = true;
     coop.campaignWorldPendingCentre = false;
     coop.campaignWaypointTravelPending = false;
@@ -28159,13 +28486,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   });
   it("holds the area's way out until its guardian falls", () => {
     component.currentAct = 2;
-    component.currentAreaIndex = areaIndexFor(component, "Sewers");
+    component.currentAreaIndex = areaIndexFor(component, "Sewers Level 3");
     (component as any).areaSuperUniquesSpawned.clear();
     (component as any).areaExitBlockHints.clear();
     component.enemies = [];
 
     expect((component as any).areaExitBlocked()).toBeTrue();
-    (component as any).areaSuperUniquesSpawned.add("Sewers");
+    (component as any).areaSuperUniquesSpawned.add("Sewers Level 3");
     expect((component as any).areaExitBlocked()).toBeFalse();
   });
 
@@ -39071,6 +39398,68 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(far.hp).toBeCloseTo(0, 5);
   });
 
+  it("shares a party paladin's running Resist aura with a hero inside its radius", () => {
+    component.selectedClass = "amazon";
+    component.runActive = true;
+    const me = (component as any).coopHeroPoint() as { x: number; y: number };
+    const auras = (component as any).activePaladinAuras as Record<string, { remaining: number; tick: number }>;
+    for (const key of Object.keys(auras)) delete auras[key];
+
+    const paladin = {
+      connectionId: "party-paladin", name: "Paladin", classId: "paladin", level: 10,
+      x: 0, y: 0, worldX: me.x + 20, worldY: me.y + 20,
+      facingX: 0, facingY: 1, hpFraction: 1, animation: "idle", seenAt: Date.now(),
+      auras: [{ skill: "Resist Fire", rank: 1 }],
+    };
+    component.coopPlayers = [paladin];
+
+    // Rank 1 is +52% fire resistance, and only fire: the other auras are off.
+    expect(component.paladinFireResistanceBonus).toBe(52);
+    expect(component.paladinColdResistanceBonus).toBe(0);
+
+    // A partner far outside the radius gives nothing.
+    paladin.worldX = me.x + 2000;
+    expect(component.paladinFireResistanceBonus).toBe(0);
+
+    // The partner's own client publishes the aura it runs, with its rank.
+    component.selectedClass = "paladin";
+    component.skillLevels = { "Resist Cold": 6 };
+    auras["Resist Cold"] = { remaining: 10, tick: 0 };
+    expect((component as any).coopSharedAuras()).toEqual([{ skill: "Resist Cold", rank: 6 }]);
+  });
+
+  it("runs the Flickering Flame runeword's Resist Fire aura while the hero wears it", () => {
+    const coop = component as any;
+    const word = D2_RUNEWORD_TABLE.find((entry) => entry.name === "Flickering Flame")!;
+    const helm = {
+      id: "flickering-flame-cap", name: "Cap", desc: "", rarity: "normal", slot: "armor",
+      baseName: "Cap", sockets: 3, affixes: [], stats: {},
+    } as any;
+    coop.applyRuneword(helm, word);
+    // The text line the spec lists carries a stat, so the aura can run.
+    expect(helm.stats.equippedAuraResistFire).withContext("the helm's aura rank").toBe(6);
+
+    // A barbarian holds no aura in his hands; the helm's runs for him.
+    component.selectedClass = "barbarian";
+    component.skillLevels = {};
+    component.equipment.helmet = helm;
+    coop.syncPaladinHandAuras();
+    expect(coop.activePaladinAuras["Resist Fire"]).withContext("the worn aura burns").toBeDefined();
+    // Rank 6 is the table's sixth step, +98% fire resistance, and only fire.
+    expect(component.paladinFireResistanceBonus).toBe(98);
+    expect(component.paladinColdResistanceBonus).toBe(0);
+    expect(component.equippedFireResistance).toBeGreaterThan(component.equippedColdResistance);
+    // It reaches the party the way a hand-held aura does.
+    expect(coop.coopSharedAuras()).toEqual([{ skill: "Resist Fire", rank: 6 }]);
+
+    // Taking the helm off puts the aura out.
+    component.equipment.helmet = null;
+    coop.syncPaladinHandAuras();
+    expect(coop.activePaladinAuras["Resist Fire"]).withContext("the aura goes out").toBeUndefined();
+    expect(component.paladinFireResistanceBonus).toBe(0);
+    expect(component.equippedFireResistance).toBe(component.equippedColdResistance);
+  });
+
   it("follows the defensive aura tables for radius, resistance and Defense", () => {
     component.selectedClass = "paladin";
     component.skillLevels = {
@@ -42785,7 +43174,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // Standing still refreshes one patch instead of stacking fires in place.
     expect((component as any).blazeFirePatches.length).toBe(1);
 
+    // A step scrolls the arena back with the whole ground, the way the walk
+    // does; the fire stays on the floor it was laid on.
     (component as any).playerMoveX = 30;
+    (component as any).translateWorldEntities(-30, 0);
     (component as any).updateSkillVisualEffects(200);
     (component as any).playerMoveX = 0;
     const patches = (component as any).blazeFirePatches;
@@ -44680,6 +45072,33 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.campaignBlockedAt(context, 70, 100)).toBeFalse();
   });
 
+  it("opens the monastery gate as the hero walks up to it", () => {
+    const coop = component as any;
+    component.runActive = true;
+    spyOn(coop, "currentWorldEntry").and.returnValue({
+      slug: "a1-monastery-gate", imageWidth: 6720, imageHeight: 3616,
+    });
+    spyOn(coop, "monasteryGatePlacement").and.returnValue({
+      bars: { x: 0, y: 0, w: 128, h: 416, sx: 576, sy: 992, depth: 0, order: 0 },
+      offset: { x: 0, y: 0 },
+      center: { x: 500, y: 500 },
+      inward: { x: 1, y: 0 },
+    });
+    spyOn(coop, "campaignDoorHits").and.returnValue([]);
+    spyOn(coop, "draw");
+    const hero = spyOn(coop, "playerWorldPosition").and.returnValue({ x: 500, y: 560 });
+
+    // The gate is the game's own: walking up to it opens it, no click needed.
+    coop.settleWalkInDoor();
+    expect(coop.monasteryGateOpen).toBeTrue();
+
+    // A hero across the yard leaves it shut.
+    coop.monasteryGateOpen = false;
+    hero.and.returnValue({ x: 500, y: 1600 });
+    coop.settleWalkInDoor();
+    expect(coop.monasteryGateOpen).toBeFalse();
+  });
+
   it("opens the monastery bridge gate when its portcullis is clicked", () => {
     const coop = component as any;
     spyOn(coop, "currentWorldEntry").and.returnValue({
@@ -44714,6 +45133,51 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect((component as any).campaignTerrainBlocks(5, 0)).toBeTrue();
     expect((component as any).campaignTerrainBlocks(0, 5)).toBeFalse();
+  });
+
+  it("walks the Outer Cloister's painted arches but not the wall beside them", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Outer Cloister");
+    expect(component.currentArea.name).toBe("Outer Cloister");
+
+    const size = 2000;
+    // The wall the map paints: one band of stone across image rows 1100..1256,
+    // with the painted arch cut in it at image x 1068..1108 from row 1150 down.
+    const blocked = new Uint8Array(size * size);
+    for (let y = 1100; y < 1256; y += 1) {
+      for (let x = 1000; x < 1128; x += 1) blocked[y * size + x] = 1;
+    }
+    coop.campaignWorlds.set("a1-outer-cloister", {
+      layout: {
+        atlasWidth: 1024, atlasHeight: 1024, backdropWidth: size, backdropHeight: size,
+        walkable: { x: 1000, y: 1000, halfWidth: 900, halfHeight: 900 },
+        spawn: { x: 1000, y: 1100 },
+        // The cloister's wall piece that holds an arch: sx 512, sy 288 of the
+        // wall atlas, one 128x256 cell at (1000, 1000).
+        instances: [{ sx: 512, sy: 288, w: 128, h: 256, x: 1000, y: 1000 }],
+      },
+      collision: { width: size, height: size, blocked },
+    });
+    spyOn(coop, "currentWorldEntry").and.returnValue({
+      area: "Outer Cloister", slug: "a1-outer-cloister", imageWidth: size, imageHeight: size,
+    });
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: size, height: size, left: 0, top: 0,
+    });
+    spyOn(coop, "campaignSeamCorridorAt").and.returnValue(false);
+
+    const context = coop.campaignWorldCollisionContext();
+    expect(context.passages?.length ?? 0).withContext("one passage per painted arch").toBe(1);
+    expect(context.passages?.[0]).toEqual({ x0: 1068, y0: 1150, x1: 1108, y1: 1256 });
+
+    // The arch's own opening is walked through...
+    expect(coop.campaignBlockedAt(context, 1088, 1200)).toBeFalse();
+    // ...while the stone either side of the arch and the wall above it still
+    // stop the hero: only the arch is open, not the wall around it.
+    expect(coop.campaignBlockedAt(context, 1030, 1200)).toBeTrue();
+    expect(coop.campaignBlockedAt(context, 1120, 1200)).toBeTrue();
+    expect(coop.campaignBlockedAt(context, 1088, 1120)).toBeTrue();
   });
 
   it("opens Matron's Den painted gate through the courtyard wall footprint", () => {
@@ -45230,7 +45694,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     };
 
     component.currentAct = 2;
-    component.currentAreaIndex = areaIndexFor(component, "Sewers");
+    component.currentAreaIndex = areaIndexFor(component, "Sewers Level 3");
     leave();
     expect(speak).toHaveBeenCalledWith("act2_complete_radamentlair");
 

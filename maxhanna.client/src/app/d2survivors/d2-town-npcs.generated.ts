@@ -29,4 +29,5 @@ export const D2_TOWN_NPC_ART: Readonly<Record<string, D2TownNpcArt>> = {
   hratli: { path: "assets/d2survivors/npcs/hratli.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 36, cellHeight: 75, originX: 17, originY: 67, shadowX: -1.4, pixelHeight: 67, height: 78 },
   halbu: { path: "assets/d2survivors/npcs/halbu.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 48, cellHeight: 83, originX: 24, originY: 74, shadowX: -4.5, pixelHeight: 75, height: 88 },
   larzuk: { path: "assets/d2survivors/npcs/larzuk.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 53, cellHeight: 88, originX: 26, originY: 77, shadowX: -5.7, pixelHeight: 80, height: 94 },
+  atma: { path: "assets/d2survivors/npcs/atma.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 48, cellHeight: 80, originX: 24, originY: 69, shadowX: -7.4, pixelHeight: 72, height: 84 },
 };

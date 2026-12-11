@@ -52,6 +52,19 @@ ALIASES: dict[str, str] = {
     "baal": "baal",
     "baalsMinion": "baalminion1",
     "balrog": "megademon1",
+    # The Act II desert families: the bats, the mummies, the vultures, the dune
+    # beasts, the scarab beetles and the two cat folk each borrow the row whose
+    # ``MonSound`` carries their family's voice. Horror Mage is a skeleton mage
+    # row, so its death take is the skeleton family's, as the other mages' are.
+    "batDemon": "batdemon1",
+    "horrorMage": "skmage_fire4",
+    "mummy": "mummy1",
+    "huntress": "pantherwoman1",
+    "vultureDemon": "vulture1",
+    "dungSoldier": "scarab1",
+    "duneBeast": "baboon1",
+    "ghoulLord": "vampire1",
+    "slinger": "slinger1",
     "bloodGolem": "bloodgolem",
     "bloodLord": "bloodlord1",
     "blunderbore": "blunderbore1",

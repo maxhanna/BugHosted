@@ -224,9 +224,11 @@ const AREA_ALIASES: Readonly<Record<string, readonly string[]>> = {
 
 /** The area this project's map paints a book area's ground on, if it has one. */
 const AREA_HOMES: Readonly<Record<string, string>> = {
+  // The three sewer floors are three own maps here: level 2 is a second floor
+  // of the same rooms, and level 3 is Radament's own lair.
   "2|Sewers Level 1": "Sewers",
-  "2|Sewers Level 2": "Sewers",
-  "2|Sewers Level 3": "Sewers",
+  "2|Sewers Level 2": "Sewers Level 2",
+  "2|Sewers Level 3": "Sewers Level 3",
   "2|Harem Level 1": "Harem",
   "2|Harem Level 2": "Harem",
   "2|Palace Cellar Level 1": "Palace Cellar",

@@ -523,7 +523,9 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Nef", "Pul", "Vex"],
     bases: ["helm"],
     requiredLevel: 55,
-    stats: { armorPercent: 30, armor: 30, plusMana: 62, poisonLengthReductionPercent: 50, freezeLengthReductionPercent: 50 },
+    // "Level 4-8 Resist Fire Aura When Equipped" runs while the helm is worn:
+    // the stat holds rank 6, the middle of the roll, as the other ranged values do.
+    stats: { armorPercent: 30, armor: 30, plusMana: 62, poisonLengthReductionPercent: 50, freezeLengthReductionPercent: 50, equippedAuraResistFire: 6 },
     lines: ["Level 4-8 Resist Fire Aura When Equipped", "+3 To Fire Skills", "-10-15% To Enemy Fire Resistance", "+30% Enhanced Defense", "+30 Defense vs. Missile", "+50-75 To Mana", "Half Freeze Duration", "+5% To Maximum Fire Resist", "Poison Length Reduced by 50%"],
   },
   {

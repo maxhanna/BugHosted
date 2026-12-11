@@ -67,7 +67,16 @@ namespace maxhanna.Server.Hubs
       /// difficulty (cube, staff, amulet). The party's host reads them when it
       /// hands quest items out, so a hero who already did the quest is skipped.
       /// </summary>
-      string[]? Quests = null);
+      string[]? Quests = null,
+      /// <summary>
+      /// The resistance auras this hero is running, so a partner standing in
+      /// the radius adds them to its own hero. Damage stays on the client that
+      /// owns the hero, so this only carries the aura's name and rank.
+      /// </summary>
+      CoopAuraState[]? Auras = null);
+
+    /// <summary>One aura a hero runs, with the rank that sets its resistance and radius.</summary>
+    public sealed record CoopAuraState(string Skill, int Rank);
 
     /// <summary>One servant of one hero, at the moment of the report.</summary>
     public sealed record CoopSummonState(

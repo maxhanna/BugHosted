@@ -42,6 +42,9 @@ NPCS = (
     ("hratli", "HR", "Hratli"),
     ("halbu", "20", "Halbu"),
     ("larzuk", "XR", "Larzuk"),
+    # Atma of Lut Gholein: her neutral clip is a single eight-direction DCC
+    # (`astrlitnuhth.dcc`) rather than one file per facing.
+    ("atma", "AS", "Atma"),
 )
 
 DIRECTIONS = 8

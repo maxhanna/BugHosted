@@ -77,6 +77,18 @@ SPECIES: dict[str, tuple[str, str, int, int, int]] = {
     "fireGolem": ("G3", "fire-golem.png", 17, 16, 104),
     "ironGolem": ("G4", "iron-golem.png", 16, 16, 112),
     "radament": ("RD", "radament.png", 18, 16, 128),
+    # The Act II families: their sheets were imported with walk above attack
+    # only, so a waiting monster held one walk cel. The Huntress, the Slinger
+    # and the Hell Slinger share the PW sheet, and the Steel Scarab and the Dung
+    # Soldier share the SC one; each sheet is listed once and every species that
+    # reads it takes the appended band.
+    "batDemon": ("BT", "bat-demon.png", 16, 16, 120),
+    "horrorMage": ("SK", "horror-mage.png", 16, 16, 128),
+    "mummy": ("MM", "mummy.png", 16, 16, 128),
+    "huntress": ("PW", "panther-woman.png", 16, 16, 160),
+    "vultureDemon": ("VD", "vulture-demon.png", 16, 16, 128),
+    "steelScarab": ("SC", "steel-scarab.png", 16, 16, 128),
+    "duneBeast": ("BB", "dune-beast.png", 16, 16, 120),
 }
 
 IDLE_BLOCK = 2

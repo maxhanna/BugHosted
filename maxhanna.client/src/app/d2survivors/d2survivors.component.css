@@ -1716,8 +1716,6 @@
 .d2s-skill-tree-close { display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: #e4d0a3; border: 1px solid #806843; background: #171311; cursor: pointer; font-family: 'D2 Exocet'; }
 .d2s-skill-tree-close kbd { padding: 2px 5px; border: 1px solid #655032; background: #09090a; font: 10px 'D2 Exocet', monospace; }
 .d2s-skill-tree-actions { display: flex; align-items: center; gap: 8px; }
-.d2s-skill-reset { padding: 8px 12px; color: #f2d79c; border: 1px solid #9b7b48; background: linear-gradient(180deg, #332114, #15100d); cursor: pointer; font-family: 'D2 Exocet'; text-shadow: 0 1px 2px #000; }
-.d2s-skill-reset:hover, .d2s-skill-reset:focus-visible { border-color: #d0a75e; color: #ffe8b6; outline: none; }
 .d2s-skill-reset-confirm { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 18px; background: #050506e6; }
 .d2s-skill-reset-confirm > section { display: grid; width: min(390px, 100%); gap: 12px; padding: 22px; border: 3px ridge #9b7d48; background: radial-gradient(ellipse at 50% 0, #342119, #09090b 72%); box-shadow: inset 0 0 0 3px #080707, 0 8px 40px #000; color: #cbb98f; text-align: center; }
 .d2s-skill-reset-confirm h3 { margin: 0; color: #f0d6a0; font: 22px Georgia, serif; }
@@ -4692,53 +4690,33 @@
     height: 43px;
   }
 }
-/* The blacksmith's forged panel: a 10 by 10 stock grid with the anvil
-   controls painted along its foot, as D2R draws them. */
-.d2s-sheet.d2s-forge-sheet {
-  --d2s-sheet-cell: 8.434%;
-  --d2s-sheet-row: 6.503%;
-  --d2s-sheet-left: 7.23%;
-  --d2s-sheet-foot: 19.3%;
-  --d2s-sheet-columns: 10;
-  --d2s-sheet-rows: 10;
-  background-size: 100% 100%;
-}
-.d2s-forge-name {
+/* The blacksmith trades on the healer's own Buy/sell sheet: the anvil's
+   repair controls stand either side of the gold, along the sheet's foot. */
+.d2s-sheet-gold-row {
   position: absolute;
-  top: 4.8%;
-  left: 20%;
-  right: 20%;
+  top: 83.5%;
+  right: 22%;
+  left: 22%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.d2s-sheet-gold-row .d2s-sheet-gold {
+  position: static;
+  flex: 1 1 auto;
+  height: auto;
+}
+.d2s-sheet-gold-row .d2s-forge-repair { flex: none; width: 34px; }
+.d2s-sheet-gold-row .d2s-forge-repair span { bottom: -9px; }
+.d2s-sheet-gold-row + .d2s-forge-repair-cost {
+  position: absolute;
+  top: 92.5%;
+  right: 24%;
+  left: 24%;
   margin: 0;
-  color: #cdbb96;
-  font: 13px/1.2 var(--d2s-ui-font);
-  letter-spacing: 0.16em;
   text-align: center;
-  text-transform: uppercase;
-  text-shadow: 0 1px 3px #000, 0 0 6px #000;
 }
-.d2s-forge-sheet .d2s-sheet-gold {
-  top: 82.2%;
-  right: 33%;
-  left: 33%;
-  height: 5.6%;
-}
-.d2s-forge-repairs {
-  position: absolute;
-  left: 6.2%;
-  top: 82.6%;
-  width: 23%;
-  margin: 0;
-  color: #c9b483;
-  font-family: var(--d2s-ui-font);
-}
-.d2s-forge-repairs-label {
-  margin: 0 0 2px;
-  font: 9px/1 var(--d2s-ui-font);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  text-shadow: 0 1px 2px #000;
-}
-.d2s-forge-repair-buttons { display: flex; gap: 6px; }
 .d2s-forge-repair {
   position: relative;
   width: 42px;

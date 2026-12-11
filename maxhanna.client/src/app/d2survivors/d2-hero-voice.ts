@@ -349,7 +349,7 @@ export const AREA_VOICE_EVENTS: Record<string, string> = {
  * Shenk in the Bloody Foothills.
  */
 export const AREA_COMPLETE_VOICE_EVENTS: Record<string, string> = {
-  Sewers: "act2_complete_radamentlair",
+  "Sewers Level 3": "act2_complete_radamentlair",
   "Plains of Despair": "act4_free_izual",
   "Bloody Foothills": "act5_complete_stopsiege",
 };

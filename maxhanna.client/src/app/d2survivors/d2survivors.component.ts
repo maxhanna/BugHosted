@@ -18,7 +18,7 @@ import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUti
 import { Subscription } from "rxjs";
 import { D2LeaderboardEntry, D2LobbyMessage, D2SurvivorsService } from "../../services/d2survivors.service";
 import { User } from "../../services/datacontracts/user/user";
-import { CoopCastShot, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
+import { CoopAuraState, CoopCastShot, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
 import { UserEventService } from "../../services/user-event.service";
 import { TextToSpeechService } from "../../services/text-to-speech.service";
 import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
@@ -805,6 +805,8 @@ const AREA_MONSTERS: Partial<Record<number, Readonly<Record<string, readonly Ene
   },
   2: {
     "Sewers": ["ghoulLord", "mummy", "batDemon", "dungSoldier"],
+    "Sewers Level 2": ["ghoulLord", "mummy", "preservedDead", "batDemon", "dungSoldier"],
+    "Sewers Level 3": ["mummy", "preservedDead", "ghoulLord"],
     "Rocky Waste": ["vultureDemon", "duneBeast", "slinger", "huntress", "dungSoldier"],
     "Dry Hills": ["vultureDemon", "duneBeast", "huntress", "slinger", "mummy"],
     "Halls of the Dead": ["mummy", "preservedDead", "horrorMage", "batDemon", "ghoulLord"],
@@ -1041,7 +1043,7 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
       speed: 92,
       lightningEnchanted: true,
     },
-    "Sewers": {
+    "Sewers Level 3": {
       name: "Radament",
       species: "radament",
       time: 16,
@@ -1057,7 +1059,7 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
     // Horadric Cube she keeps is the whole reason the tombs are walked.
     "Halls of the Dead": {
       name: "Bloodwitch the Wild",
-      species: "vileMother",
+      species: "huntress",
       time: 40,
       announcement: "BLOODWITCH THE WILD GUARDS THE HORADRIC CUBE",
       color: "#ffb9a4",
@@ -1271,6 +1273,10 @@ const LEAPER_MELEE_REACH = 24;
 const SKELETON_ARCHER_SHOOT_RANGE = 250;
 const VAMPIRE_FIREBALL_RANGE = 210;
 const VAMPIRE_MELEE_REACH = 8;
+// The Horror Mage and the Bat Demon fight at range with a bolt of lightning and
+// never close to swing, so their reach is the throw's own.
+const ENEMY_BOLT_RANGE = 250;
+const ENEMY_BOLT_SPEED = 380;
 const LEAPER_ATTACK_ANIMATION_SECONDS = 0.9;
 const STATIC_FIELD_BASE_RADIUS = 112;
 const STATIC_FIELD_HEALTH_FRACTION = 0.25;
@@ -2790,6 +2796,12 @@ const CAMPAIGN_DOOR_ART_WIDTH = 46;
  * scale, its diamond over the cell the door stands on.
  */
 const CAMPAIGN_JAIL_STAIR_ART = "assets/d2survivors/objects/jail-stairs.png";
+/**
+ * Where the monastery gatehouse paints its shut portcullis, in the gatehouse
+ * slice's own pixels. The slice is 128 wide and 416 tall; the bars fill this
+ * window under the arch, and only this window's art is the moving gate.
+ */
+const MONASTERY_GATE_MOUTH = { x: 51, y: 188, width: 68, height: 116 } as const;
 const CAMPAIGN_JAIL_STAIR_WIDTH = 160;
 const CAMPAIGN_JAIL_STAIR_HEIGHT = 128;
 /** How far from the portal's own anchor its guardian is posted, in world units. */
@@ -3013,6 +3025,31 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
     { to: "Catacombs Level 1", x: 1590, y: 535, native: true },
     { to: "Jail Level 3", x: 2700, y: 1150, quiet: true, stair: true },
     { to: "Cathedral", x: 2500, y: 640, native: true },
+  ],
+  // The Catacombs' first floor keeps two stairs: up into the cloister and down
+  // into the second floor. The stair down stands where the game stands it, world
+  // X -1132 Y 1681, chunk -2,3 - the map pixel (969, 2534) at the mouth of the
+  // hole the floor paints itself, so the art is the door and nothing is drawn
+  // over it. Pinning it here also keeps the cloister's way on the map's other
+  // stair, at (7760, 3216), instead of the two ways trading stairs.
+  "Catacombs Level 1": [
+    { to: "Catacombs Level 2", x: 969, y: 2534, native: true },
+  ],
+  // The second floor's stair back up stands where the game stands it too, world
+  // X -263 Y -1371, chunk -1,-3 - the map pixel (6197, 1079), on open floor by
+  // the map's own north edge, where this floor paints no stair. The game's
+  // grated flight is drawn there. The stair down to the third floor is pinned on
+  // the way its own map paints, at (4880, 4656), so this pin cannot take it.
+  "Catacombs Level 2": [
+    { to: "Catacombs Level 1", x: 6197, y: 1079, quiet: true, stair: true },
+    { to: "Catacombs Level 3", x: 4880, y: 4656, native: true },
+  ],
+  // The Catacombs' deepest floor keeps one stair up, into the third floor, and
+  // it stands where the game stands it: world X 938 Y 752, chunk 1,1 - the map
+  // pixel (2288, 1955), on open floor beside the crypt's own wall. This floor
+  // paints no stair of its own, so the game's grated flight is drawn there.
+  "Catacombs Level 4": [
+    { to: "Catacombs Level 3", x: 2288, y: 1955, quiet: true, stair: true },
   ],
   // The Jail's second floor keeps two ways: in from Jail Level 1 and down into
   // the Inner Cloister. Both are the map's own stairways, at the pixels its
@@ -3352,6 +3389,7 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "cairn", act: 1, title: "The Cairn Stones", note: "Touch the five marked stones in the order the Key gives. The sixth stone stands apart and does nothing." },
   { id: "tower", act: 1, title: "The Forgotten Tower", note: "Read the Moldy Tome in the Stony Field, then descend the tower in the Black Marsh and slay the Countess. Her golden chest pays once at each difficulty." },
   { id: "andariel", act: 1, title: "Sisters to the Slaughter", note: "Slay Andariel in the Catacombs and the road east opens." },
+  { id: "radament", act: 2, title: "Radament's Lair", note: "Atma of Lut Gholein asks for the mummy lord Radament, who holds the third level of the sewers. Slay him there." },
   { id: "cube", act: 2, title: "The Horadric Cube", note: "Take the Horadric Cube. Twelve cells of its own, and it transmutes whatever is put inside." },
   { id: "staff", act: 2, title: "The Staff of Kings", note: "Coldworm the Burrower holds the shaft of the Horadric Staff in the Maggot Lair." },
   { id: "amulet", act: 2, title: "The Amulet of the Viper", note: "Fangskin guards the viper's head in the Claw Viper Temple." },
@@ -3372,7 +3410,6 @@ const SHOP_STOCK_COLUMNS = 10;
 const SANCTUARY_STOCK_COLUMNS = 8;
 /** The number of wares a blacksmith's forged shelf lays out for one act. */
 const FORGE_STOCK_SIZE = 10;
-const FORGE_SHEET_ART = "assets/d2survivors/ui/forge-sheet.webp";
 const FORGE_REPAIR_ART = "assets/d2survivors/ui/forge-repair.webp";
 const FORGE_REPAIR_ALL_ART = "assets/d2survivors/ui/forge-repair-all.webp";
 const STASH_CHEST_ART = "chestClosed" as const;
@@ -3462,7 +3499,10 @@ const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x
   // Fara's paving reads back from the world point X 113 · Y -344 · chunk 0,-1.
   // Cain stands on the world point X 420 · Y -334 · chunk 0,-1, which reads
   // back into the town's own map pixels as (5405, 2065).
-  "Lut Gholein": { fara: { x: 5009, y: 1854 }, cain: { x: 5405, y: 2065 } },
+  // Atma keeps the house front south of the market paving, two steps east of
+  // Fara's stall: the town's own pixels at (5230, 2265). Her spot is checked
+  // against the town floor like every other, so a blocked pixel drifts clear.
+  "Lut Gholein": { fara: { x: 5009, y: 1854 }, cain: { x: 5405, y: 2065 }, atma: { x: 5230, y: 2265 } },
   "Kurast Docks": { cain: { x: 5092, y: 2197 } },
   "Pandemonium Fortress": { cain: { x: 2474, y: 1662 } },
   "Harrogath": { cain: { x: 3652, y: 2117 } },
@@ -3639,6 +3679,20 @@ const TOWN_CAIN: Readonly<Record<number, TownNpcConfig>> = {
       "The Ancients do not test the weak. They test those who come to be tested.",
       "Shenk's catapults have not stopped since the gates closed, and the mountain does not care.",
       "The Worldstone hums louder each night. I do not care for the tune.",
+    ],
+  },
+};
+/**
+ * The townsfolk the story sends the hero to, who keeps no stall and no wares:
+ * Atma of Lut Gholein, who asks for the mummy lord below her city.
+ */
+const TOWN_QUEST_GIVERS: Readonly<Record<number, TownNpcConfig>> = {
+  2: {
+    slug: "atma", voicePitch: 1.08, voiceRate: 1, name: "Atma", angle: 2.2,
+    gossip: [
+      "My husband and my son are gone. The thing in the sewers keeps them still.",
+      "Radament wears my family's faces now. Do not let him wear yours.",
+      "The city drinks from wells it does not clean. That is how it began.",
     ],
   },
 };
@@ -4635,6 +4689,10 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     // waits, guarded by Bloodwitch the Wild.
     { name: "Halls of the Dead", level: 15, floorTiles: A2_TAL_RASHAS_TILES, baseFloorVariant: 4, dark: true },
     { name: "Sewers", level: 13, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
+    // The trapdoor's first floor opens on two more: a second floor of the same
+    // chambers, and the flooded cellar Radament keeps below it.
+    { name: "Sewers Level 2", level: 14, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
+    { name: "Sewers Level 3", level: 15, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
     { name: "Far Oasis", level: 14, floorTiles: A2_TILES, baseFloorVariant: 2 },
     { name: "Maggot Lair", level: 14, floorTiles: A2_SEWERS_TILES, baseFloorVariant: 7, dark: true },
     { name: "Lost City", level: 15, floorTiles: A2_TILES, baseFloorVariant: 2 },
@@ -4721,6 +4779,15 @@ const WAYPOINT_SPAWN_OFFSET = 120;
  */
 const WAYPOINT_IMAGE_HOMES: Readonly<Record<string, { x: number; y: number }>> = {
   Sewers: { x: 2960, y: 1736 },
+};
+/**
+ * Field maps that paint their own waypoint pad, in that map's ground-image
+ * pixels. The Inner Cloister's court carries the monastery's stone circle in its
+ * own masonry, so the stone stands on that circle instead of a ring-search step
+ * beside it, and the run lays none of its own pad over the baked one.
+ */
+const WAYPOINT_PAINTED_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
+  "Inner Cloister": { x: 1761, y: 1093 },
 };
 // A town paints its own waypoint pad; ours is laid over it, and this share of
 // extra covers the painted rim so none of it shows around our stone.
@@ -5033,30 +5100,36 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   boneWarrior: { columns: 16, rows: 16, animated: true },
   arachnid: { columns: 16, rows: 8, animated: true },
   hellBovine: { columns: 16, rows: 8, animated: true },
-  mummy: { columns: 16, rows: 16, animated: true },
-  greaterMummy: { columns: 16, rows: 16, animated: true },
+  // The Act II sheets gained an idle band under their walk and attack rows
+  // (tools/add_enemy_idle_blocks.py), so they are three bands of eight facings:
+  // walk, attack, then the monster's own neutral clip.
+  mummy: { columns: 16, rows: 24, animated: true },
+  greaterMummy: { columns: 16, rows: 24, animated: true },
   unraveler: { columns: 16, rows: 16, animated: true },
-  preservedDead: { columns: 16, rows: 16, animated: true },
-  huntress: { columns: 16, rows: 16, animated: true },
-  slinger: { columns: 16, rows: 16, animated: true },
-  hellSlinger: { columns: 16, rows: 16, animated: true },
-  sabreCat: { columns: 16, rows: 16, animated: true },
-  vultureDemon: { columns: 16, rows: 16, animated: true },
-  batDemon: { columns: 16, rows: 16, animated: true },
+  preservedDead: { columns: 16, rows: 24, animated: true },
+  huntress: { columns: 16, rows: 24, animated: true },
+  slinger: { columns: 16, rows: 24, animated: true },
+  hellSlinger: { columns: 16, rows: 24, animated: true },
+  sabreCat: { columns: 16, rows: 24, animated: true },
+  vultureDemon: { columns: 16, rows: 24, animated: true },
+  batDemon: { columns: 16, rows: 24, animated: true },
   locustSwarm: { columns: 16, rows: 16, animated: true },
-  duneBeast: { columns: 16, rows: 16, animated: true },
+  duneBeast: { columns: 16, rows: 24, animated: true },
   rockWorm: { columns: 16, rows: 16, animated: true },
   plagueBearer: { columns: 16, rows: 16, animated: true },
   clawViper: { columns: 16, rows: 16, animated: true },
   invader: { columns: 16, rows: 16, animated: true },
-  horrorMage: { columns: 16, rows: 16, animated: true },
+  horrorMage: { columns: 16, rows: 24, animated: true },
   hellClan: { columns: 16, rows: 16, animated: true },
   crusher: { columns: 12, rows: 16, animated: true },
   gorebelly: { columns: 16, rows: 16, animated: true },
-  steelScarab: { columns: 16, rows: 16, animated: true }, dungSoldier: { columns: 16, rows: 16, animated: true },
+  steelScarab: { columns: 16, rows: 24, animated: true }, dungSoldier: { columns: 16, rows: 24, animated: true },
   specter: { columns: 16, rows: 32, animated: true },
   apparition: { columns: 16, rows: 32, animated: true },
-  ghoulLord: { columns: 16, rows: 16, animated: true },
+  // The Ghoul Lord and the Night Lord read the vampire sheet, which carries
+  // four bands of eight facings: idle, walk, attack and death. Slicing it as
+  // two bands drew them half height, standing small among the tombs.
+  ghoulLord: { columns: 16, rows: 32, animated: true },
   thornHulk: { columns: 16, rows: 16, animated: true }, thrasher: { columns: 16, rows: 16, animated: true },
   fetishBlowpipe: { columns: 16, rows: 16, animated: true }, cloudStalker: { columns: 16, rows: 16, animated: true },
   willowisp: { columns: 16, rows: 16, animated: true }, gloam: { columns: 16, rows: 16, animated: true },
@@ -5065,7 +5138,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   wingedNightmare: { columns: 16, rows: 16, animated: true }, zakarumZealot: { columns: 16, rows: 16, animated: true },
   zakarumPriest: { columns: 16, rows: 16, animated: true }, heirophant: { columns: 16, rows: 16, animated: true },
   treeLurker: { columns: 16, rows: 16, animated: true }, swarmer: { columns: 16, rows: 16, animated: true },
-  nightLord: { columns: 16, rows: 16, animated: true }, mauler: { columns: 16, rows: 16, animated: true },
+  nightLord: { columns: 16, rows: 32, animated: true }, mauler: { columns: 16, rows: 16, animated: true },
   cadaver: { columns: 16, rows: 16, animated: true },
   doomKnight: { columns: 16, rows: 16, animated: true }, abyssKnight: { columns: 16, rows: 16, animated: true },
   oblivionKnight: { columns: 16, rows: 16, animated: true }, venomLord: { columns: 16, rows: 16, animated: true },
@@ -5120,6 +5193,8 @@ export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
   "zombie", "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "coldworm", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "summoner", "balrog", "vileChild", "vileMother", "bloodLord", "tainted", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "radament", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal",   "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
   // The Act I families rebuilt with a neutral band and the game's death clip.
   "fallen", "devilkin", "corruptRogue", "skeletonArcher", "quillRat", "gargantuanBeast", "vampire",
+  // The Ghoul Lord and the Night Lord read the vampire's own four-band sheet.
+  "ghoulLord", "nightLord",
   // The Wraith and the Dark Stalker gained the same two bands; the Specter and
   // the Apparition borrow the Wraith's sheet, so they share its bands.
   "wraith", "darkStalker", "specter", "apparition",
@@ -5128,6 +5203,7 @@ export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
 const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
   "zombie", "fallen", "devilkin", "corruptRogue", "skeletonArcher", "quillRat",
   "gargantuanBeast", "vampire", "wraith", "darkStalker", "specter", "apparition",
+  "ghoulLord", "nightLord",
 ]);
 const PALADIN_AURA_SKILLS = new Set([
   "Might", "Holy Fire", "Holy Freeze", "Holy Shock", "Concentration", "Fanaticism", "Conviction", "Thorns",
@@ -5232,6 +5308,16 @@ const ATTRIBUTE_POINTS_PER_LEVEL = 5;
 const ATTRIBUTE_KEYS = ["strength", "dexterity", "vitality", "energy"] as const;
 type AttributeKey = (typeof ATTRIBUTE_KEYS)[number];
 const RESIST_AURA_PERCENT_BY_RANK = [52, 66, 76, 85, 92, 98, 102, 106, 110, 113, 116, 118, 121, 123, 124, 127, 128, 129, 130, 131];
+/** The auras that share their resistance with a party member in the radius. */
+const PALADIN_RESIST_AURAS = ["Resist Fire", "Resist Cold", "Resist Lightning", "Salvation"] as const;
+/**
+ * The auras a worn item runs while it is equipped, keyed by the skill they
+ * carry. The stat named holds the aura's rank: Flickering Flame's "Level 4-8
+ * Resist Fire Aura When Equipped" is the one the stat model reads so far.
+ */
+const ITEM_AURA_STATS: Readonly<Record<string, keyof D2ItemStats>> = {
+  "Resist Fire": "equippedAuraResistFire",
+};
 const DEFIANCE_DEFENSE_BASE_PERCENT = 70;
 const DEFIANCE_DEFENSE_PER_RANK_PERCENT = 10;
 const CLEANSING_REDUCTION_BY_RANK = [39, 46, 51, 56, 60, 63, 65, 67, 69, 70, 72, 73, 75, 76, 76, 78, 78, 79, 79, 80];
@@ -6163,7 +6249,7 @@ private skillTooltipSize?: { width: number; height: number };
   /** The name under a town's healer or Cain while the cursor rests on them. */
   hoveredNpcTooltip: { name: string; x: number; y: number } | null = null;
   /** Which townsfolk the cursor is on, so their own art is lit up under it. */
-  hoveredTownNpc: "healer" | "cain" | "blacksmith" | null = null;
+  hoveredTownNpc: "healer" | "cain" | "blacksmith" | "atma" | null = null;
   /**
    * The ink a name on the floor is written in: its rarity, whether the find has
    * been identified yet or not, so a blue, gold, yellow or green name says what
@@ -7640,6 +7726,11 @@ private saveCacheOverride: string | null = null;
   /** Where Cain's overhead choices are pinned, in client pixels. */
   cainDialogScreenX = 0;
   cainDialogScreenY = 0;
+  /** Atma's own choices, and where they hang over her head. */
+  atmaDialogOpen = false;
+  atmaSpeech: string | null = null;
+  atmaDialogScreenX = 0;
+  atmaDialogScreenY = 0;
   /**
    * The town chest has two item pages and three material pages. The shared
    * page is the old account-wide chest, so saves written before the tabs still
@@ -7717,7 +7808,6 @@ private saveCacheOverride: string | null = null;
   blacksmithDialogScreenY = 0;
   selectedBlacksmithOffer: HealerOffer | null = null;
   repairModeArmed = false;
-  readonly forgeSheetArt = FORGE_SHEET_ART;
   readonly forgeRepairArt = FORGE_REPAIR_ART;
   readonly forgeRepairAllArt = FORGE_REPAIR_ALL_ART;
   private blacksmithSpeechTimer: number | null = null;
@@ -7733,6 +7823,8 @@ private saveCacheOverride: string | null = null;
   private healerStockAct = 0;
   private healerApproachPending = false;
   private cainApproachPending = false;
+  private atmaApproachPending = false;
+  private atmaSpeechTimer: number | null = null;
   /** Every town NPC's own anchored spot, kept per NPC so the two never share one. */
   private readonly townNpcAnchors = new Map<string, { key: string; x: number; y: number }>();
   private readonly townNpcArtCache = new Map<string, HTMLImageElement>();
@@ -7834,6 +7926,10 @@ get currentWaypointArtKey(): string | null {
   private townWaypoint(): D2TownWaypoint | null {
     return D2_TOWN_WAYPOINTS[this.currentArea?.name ?? ""] ?? null;
   }
+  /** The pad a field map paints itself, which its stone then stands on. */
+  private paintedWaypointPad(): { x: number; y: number } | null {
+    return WAYPOINT_PAINTED_IMAGE_POINTS[this.currentArea?.name ?? ""] ?? null;
+  }
 /** Screen pixels per pixel of the area's exported ground image. */
   private campaignGroundScale(): number {
     return CAMPAIGN_TILE_WORLD_SIZE * this.worldZoom * CAMPAIGN_TILE_RENDER_SCALE
@@ -7928,8 +8024,10 @@ private waypointBaseBox(
     this.waypointBaseStone.set(src, stone);
     return stone;
   }
-private drawWaypointBase(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
-    if (this.townWaypoint()) return;
+  private drawWaypointBase(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
+    // A town, or a field map like the Inner Cloister, paints the pad already;
+    // the run's own cut over it would be a second pad on the same floor.
+    if (this.townWaypoint() || this.paintedWaypointPad()) return;
     const base = this.currentWaypointBase();
     const box = this.waypointBaseBox(point, base);
     if (!base || !box) return;
@@ -7982,6 +8080,23 @@ private waypointAnchor: { key: string; x: number; y: number } | null = null;
       if (placed) {
         this.waypointAnchor = { key, x: placed.x, y: placed.y };
         return { x: placed.x, y: placed.y };
+      }
+    }
+    // A field map can paint its pad too. Its ground art arrives before its
+    // collision does, so wait for a layout here, then keep the stone only where
+    // the hero's feet would stand on it: a pad is no waypoint he cannot reach.
+    const painted = this.paintedWaypointPad();
+    if (painted && entry) {
+      const placed = this.campaignImagePointToWorld(painted.x, painted.y);
+      if (placed) {
+        if (!this.campaignWorlds.get(entry.slug)?.layout || !this.campaignCollisionContext()) return placed;
+        const point = this.worldToArenaPoint(placed.x, placed.y);
+        const cleared = this.campaignClearSpawnPoint(point.x, point.y, false);
+        if (!this.outsideCampaignWorld(placed.x, placed.y)
+          && cleared.x === point.x && cleared.y === point.y) {
+          this.waypointAnchor = { key, x: placed.x, y: placed.y };
+          return { x: placed.x, y: placed.y };
+        }
       }
     }
     if (!entry) {
@@ -8157,6 +8272,21 @@ private settleWaypointApproach(): void {
   }
   get townCainName(): string | null {
     return this.currentCainConfig?.name ?? null;
+  }
+  /** Atma, who keeps the Radament errand in Lut Gholein. */
+  get currentAtmaConfig(): TownNpcConfig | null {
+    if (!this.currentArea?.safe) return null;
+    return TOWN_QUEST_GIVERS[this.currentAct] ?? null;
+  }
+  get townAtmaName(): string | null {
+    return this.currentAtmaConfig?.name ?? null;
+  }
+  /** What Atma asks for, and what she says once the sewers are cleared. */
+  get atmaQuestText(): string {
+    if (this.questCompletedInDifficulty("radament")) {
+      return "You found him below, and you ended it. My husband and my son can rest now. So can I.";
+    }
+    return "Something below us wears my family's faces. It is Radament, and he holds the third level of the sewers. Go down, and end him for me.";
   }
   /** Where the town's own map put the healer, remembered once its floor vouched for it. */
   private get healerAnchor(): { key: string; x: number; y: number } | null {
@@ -8373,6 +8503,9 @@ private settleWaypointApproach(): void {
   private currentCainPoint(): { x: number; y: number } | null {
     return this.townNpcPoint(this.currentCainConfig);
   }
+  private currentAtmaPoint(): { x: number; y: number } | null {
+    return this.townNpcPoint(this.currentAtmaConfig);
+  }
   private currentBlacksmithPoint(): { x: number; y: number } | null {
     if (this.blacksmithSharesHealerSprite) return this.currentHealerPoint();
     return this.townNpcPoint(this.currentBlacksmithConfig);
@@ -8397,6 +8530,9 @@ private settleWaypointApproach(): void {
   }
   private cainSpriteBox(): { left: number; top: number; width: number; height: number } | null {
     return this.townNpcSpriteBox(this.currentCainConfig, this.currentCainPoint());
+  }
+  private atmaSpriteBox(): { left: number; top: number; width: number; height: number } | null {
+    return this.townNpcSpriteBox(this.currentAtmaConfig, this.currentAtmaPoint());
   }
   private blacksmithSpriteBox(): { left: number; top: number; width: number; height: number } | null {
     if (this.blacksmithSharesHealerSprite) return this.healerSpriteBox();
@@ -8424,6 +8560,9 @@ private settleWaypointApproach(): void {
   }
   private cainAtClientPoint(clientX: number, clientY: number): boolean {
     return this.townNpcAtClientPoint(this.currentCainConfig, this.currentCainPoint(), clientX, clientY);
+  }
+  private atmaAtClientPoint(clientX: number, clientY: number): boolean {
+    return this.townNpcAtClientPoint(this.currentAtmaConfig, this.currentAtmaPoint(), clientX, clientY);
   }
   private blacksmithAtClientPoint(clientX: number, clientY: number): boolean {
     if (this.blacksmithSharesHealerSprite) return false;
@@ -8458,6 +8597,10 @@ private settleWaypointApproach(): void {
     this.cainApproachPending =
       this.approachTownNpc(this.currentCainPoint(), () => this.openCainDialog()) === "walking";
   }
+  private beginAtmaApproach(): void {
+    this.atmaApproachPending =
+      this.approachTownNpc(this.currentAtmaPoint(), () => this.openAtmaDialog()) === "walking";
+  }
   private beginBlacksmithApproach(): void {
     if (this.blacksmithSharesHealerSprite) {
       this.beginHealerApproach();
@@ -8473,6 +8616,7 @@ private settleWaypointApproach(): void {
     this.cainDialogOpen = false;
     this.blacksmithDialogOpen = false;
     this.blacksmithShopOpen = false;
+    this.atmaDialogOpen = false;
     // Talking to a town's healer closes every wound and fills the pool, with
     // the refill the game plays for it.
     this.playHealerHealSound();
@@ -8559,10 +8703,40 @@ private settleWaypointApproach(): void {
     this.healerShopOpen = false;
     this.blacksmithDialogOpen = false;
     this.blacksmithShopOpen = false;
+    this.atmaDialogOpen = false;
   }
   closeCainDialog(): void {
     this.cainDialogOpen = false;
     this.textToSpeech.stopSpeaking();
+  }
+  private openAtmaDialog(): void {
+    if (!this.currentAtmaPoint()) return;
+    this.atmaDialogOpen = true;
+    this.healerDialogOpen = false;
+    this.healerShopOpen = false;
+    this.cainDialogOpen = false;
+    this.blacksmithDialogOpen = false;
+    this.blacksmithShopOpen = false;
+  }
+  closeAtmaDialog(): void {
+    this.atmaDialogOpen = false;
+    this.textToSpeech.stopSpeaking();
+  }
+  hearAtmaGossip(): void {
+    const config = this.currentAtmaConfig;
+    if (!config) return;
+    const line = config.gossip[Math.floor(Math.random() * config.gossip.length)] ?? "";
+    this.atmaSpeech = `${config.name}: “${line}”`;
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
+    if (this.atmaSpeechTimer !== null) window.clearTimeout(this.atmaSpeechTimer);
+    this.atmaSpeechTimer = window.setTimeout(() => {
+      this.atmaSpeech = null;
+      this.atmaSpeechTimer = null;
+    }, 7000);
   }
   private openBlacksmithDialog(): void {
     if (!this.currentBlacksmithPoint()) return;
@@ -8575,6 +8749,7 @@ private settleWaypointApproach(): void {
     this.cainDialogOpen = false;
     this.healerShopOpen = false;
     this.blacksmithShopOpen = false;
+    this.atmaDialogOpen = false;
   }
   closeBlacksmithDialog(): void {
     this.blacksmithDialogOpen = false;
@@ -8630,6 +8805,7 @@ private settleWaypointApproach(): void {
     this.closeBlacksmithDialog();
     this.closeHealerDialog();
     this.closeCainDialog();
+    this.closeAtmaDialog();
     if (!this.inventoryOpen) this.toggleInventory();
   }
   closeBlacksmithShop(): void {
@@ -8831,6 +9007,25 @@ private settleWaypointApproach(): void {
     // His choices close the moment the hero walks out of earshot, as hers do.
     if (this.cainDialogOpen && distance > HEALER_INTERACT_REACH + 24) this.closeCainDialog();
   }
+  private settleAtmaApproach(): void {
+    const atma = this.currentAtmaPoint();
+    if (!atma) {
+      this.atmaApproachPending = false;
+      this.atmaDialogOpen = false;
+      return;
+    }
+    const distance = Math.hypot(atma.x - this.playerX, atma.y - this.playerY);
+    if (this.atmaApproachPending) {
+      if (distance <= HEALER_INTERACT_REACH) {
+        this.atmaApproachPending = false;
+        this.clearClickGroundMove();
+        this.openAtmaDialog();
+        return;
+      }
+      if (!this.clickGroundTarget) this.atmaApproachPending = false;
+    }
+    if (this.atmaDialogOpen && distance > HEALER_INTERACT_REACH + 24) this.closeAtmaDialog();
+  }
   /**
    * Where the town's stash chest stands, in the town's own ground-image pixels: on
    * the spot the map paints for it where there is one, else a step off the
@@ -8972,6 +9167,7 @@ private settleWaypointApproach(): void {
     this.healerDialogOpen = false;
     this.blacksmithDialogOpen = false;
     this.cainDialogOpen = false;
+    this.atmaDialogOpen = false;
     this.escapeMenuOpen = false;
     this.inventoryOpen = true;
     this.keysDown.clear();
@@ -10613,6 +10809,15 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     }
     const arrivalDoorShut = (door: CampaignDoorHit): boolean =>
       !!arrivedFrom && !this.campaignArrivalDoorCleared && door.area === arrivedFrom;
+    // The monastery gate opens as the hero walks up to it, the way the game's
+    // own gate does: a click is a shortcut, not the only way through.
+    if (entry.slug === "a1-monastery-gate" && !this.monasteryGateOpen) {
+      const placement = this.monasteryGatePlacement();
+      if (placement && Math.hypot(hero.x - placement.center.x, hero.y - placement.center.y)
+        <= CAMPAIGN_WALK_IN_REACH + 60) {
+        this.openMonasteryGate();
+      }
+    }
     // A way the map itself paints - a cave mouth, a flight of stairs down -
     // takes the hero as soon as his feet reach it, whatever walk brought him
     // there: the mouth of the Den is cut a pace into the rock, and a stair a
@@ -13795,9 +14000,9 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const areas = this.currentActDetails.areas ?? [];
     const area = areas[target];
     if (!area) return false;
-    // A vent is a hole in the floor of the area it opened in. It does not walk
-    // with the hero into the next one.
-    this.clearVolcanoFloorEffects();
+    // Every fire, blizzard and sigil is a mark on the floor of the area that
+    // opened it. It does not walk with the hero into the next one.
+    this.clearAreaFloorEffects();
     if (physical && seam) {
       const departed = this.currentWorldEntry();
       const crossing = this.playerWorldPosition();
@@ -14183,7 +14388,7 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
           || dx > canvas.width + margin || dy > canvas.height + margin) {
           continue;
         }
-        // Once the gate is clicked, its bars are drawn by the raise below, not
+        // Once the gate is clicked, its bars are drawn by the rise below, not
         // by the shut portcullis the wall atlas already paints.
         if (gateOpening > 0 && slug === "a1-monastery-gate"
           && shifted.sx === 576 && shifted.sy === 992
@@ -14569,32 +14774,40 @@ private campaignWorldRoofedHut(
     ctx.drawImage(atlas, wall.sx, wall.sy, wall.w, wall.h, wall.dx, wall.dy, wall.dw, wall.dh);
   }
   /**
-   * The monastery gate's portcullis, raised into the arch. The stone jambs are
-   * painted by the wall around it, so only the bars move.
+   * The monastery gate's portcullis, rising into the arch. The gatehouse keeps
+   * its own stone: the shut bars are cut out of the arch's mouth and the same
+   * bars are drawn inside it, lifted by the opening, so the wall, the crest and
+   * the deck beneath never shift and the ground shows through the open arch.
    */
   private drawMonasteryGateBars(ctx: CanvasRenderingContext2D, wall: TristramWallDraw): void {
     const opening = this.monasteryGateOpening();
-    if (opening <= 0) return;
     const atlas = wall.atlas;
     if (!atlas?.complete || !atlas.naturalWidth) return;
     const scale = wall.dw / wall.w;
-    // The iron crest over the arch is wall decoration, not the moving gate.
-    ctx.drawImage(
-      atlas, wall.sx, wall.sy, wall.w, 140,
-      wall.dx, wall.dy, wall.dw, 140 * scale,
-    );
+    const mouth = {
+      x: wall.dx + MONASTERY_GATE_MOUTH.x * scale,
+      y: wall.dy + MONASTERY_GATE_MOUTH.y * scale,
+      width: MONASTERY_GATE_MOUTH.width * scale,
+      height: MONASTERY_GATE_MOUTH.height * scale,
+    };
+    const rise = opening * mouth.height;
     ctx.save();
     ctx.beginPath();
-    // Clip to the arch's mouth, not the whole sprite: the crest and the wall
-    // above stay put while the bars rise out of sight behind the stone.
-    ctx.rect(
-      wall.dx + 20 * scale, wall.dy + 140 * scale,
-      wall.dw - 40 * scale, wall.dh - 140 * scale,
-    );
+    ctx.rect(wall.dx, wall.dy, wall.dw, wall.dh);
+    ctx.rect(mouth.x, mouth.y, mouth.width, mouth.height);
+    ctx.clip("evenodd");
+    ctx.drawImage(atlas, wall.sx, wall.sy, wall.w, wall.h, wall.dx, wall.dy, wall.dw, wall.dh);
+    ctx.restore();
+    if (rise >= mouth.height) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(mouth.x, mouth.y, mouth.width, mouth.height);
     ctx.clip();
     ctx.drawImage(
-      atlas, wall.sx, wall.sy, wall.w, wall.h,
-      wall.dx, wall.dy - opening * wall.dh, wall.dw, wall.dh,
+      atlas,
+      wall.sx + MONASTERY_GATE_MOUTH.x, wall.sy + MONASTERY_GATE_MOUTH.y,
+      MONASTERY_GATE_MOUTH.width, MONASTERY_GATE_MOUTH.height,
+      mouth.x, mouth.y - rise, mouth.width, mouth.height,
     );
     ctx.restore();
   }
@@ -20194,6 +20407,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             event.preventDefault();
             return;
           }
+          if (this.atmaAtClientPoint(event.clientX, event.clientY)) {
+            this.beginAtmaApproach();
+            event.preventDefault();
+            return;
+          }
           if (this.stashAtClientPoint(event.clientX, event.clientY)) {
             this.beginStashApproach();
             event.preventDefault();
@@ -20372,6 +20590,13 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
     // A finger on Cain offers his gossip and his reading, never the joystick.
     if (!this.hoveredEnemy && this.cainAtClientPoint(event.clientX, event.clientY)) {
       this.beginCainApproach();
+      this.draw();
+      event.preventDefault();
+      return;
+    }
+    // A finger on Atma takes her errand, never the joystick.
+    if (!this.hoveredEnemy && this.atmaAtClientPoint(event.clientX, event.clientY)) {
+      this.beginAtmaApproach();
       this.draw();
       event.preventDefault();
       return;
@@ -21953,15 +22178,19 @@ private portalArtBox(
     const onHealer = this.healerAtClientPoint(event.clientX, event.clientY);
     const onBlacksmith = !onHealer && this.blacksmithAtClientPoint(event.clientX, event.clientY);
     const onCain = !onHealer && !onBlacksmith && this.cainAtClientPoint(event.clientX, event.clientY);
-    if (!onHealer && !onBlacksmith && !onCain) return;
+    const onAtma = !onHealer && !onBlacksmith && !onCain
+      && this.atmaAtClientPoint(event.clientX, event.clientY);
+    if (!onHealer && !onBlacksmith && !onCain && !onAtma) return;
     const box = onHealer ? this.healerSpriteBox()
-      : onBlacksmith ? this.blacksmithSpriteBox() : this.cainSpriteBox();
+      : onBlacksmith ? this.blacksmithSpriteBox()
+        : onCain ? this.cainSpriteBox() : this.atmaSpriteBox();
     const name = onHealer ? this.townHealerName
-      : onBlacksmith ? this.townBlacksmithName : this.townCainName;
+      : onBlacksmith ? this.townBlacksmithName
+        : onCain ? this.townCainName : this.townAtmaName;
     if (!box || !name) return;
     const x = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
     const y = rect.top + (box.top + box.height) * rect.height / canvas.height + 6;
-    this.hoveredTownNpc = onHealer ? "healer" : onBlacksmith ? "blacksmith" : "cain";
+    this.hoveredTownNpc = onHealer ? "healer" : onBlacksmith ? "blacksmith" : onCain ? "cain" : "atma";
     this.hoveredNpcTooltip = {
       name,
       x: Math.max(8, Math.min(x, window.innerWidth - 8)),
@@ -25109,7 +25338,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
         stats.push(`+${this.paladinAuraTablePercent(RESIST_AURA_PERCENT_BY_RANK, rank)}% ${element} resistance while active`);
         stats.push(`+${hard}% maximum ${element} resistance while active; +${Math.floor(hard / 2)}% carries over when switched off`);
         stats.push("Only hard points raise the cap; +skills from gear do not");
-        stats.push("Your minions standing in the aura share the resistance");
+        stats.push("Your minions and every party member standing in the aura share the resistance");
         stats.push(`Radius ${yards} yards`);
       }
       if (name === "Defiance") {
@@ -31049,6 +31278,8 @@ private startZealSequence(target: Enemy | undefined, damage: number, strikes: nu
       return this.selectedClass === "sorceress" || this.selectedClass === "necromancer" ? classDefault : "unarmedStrike";
     }
     if (this.thrownWeaponKind) return "weaponThrow";
+    // The form's own claws swing whatever the hero holds, bow and crossbow too.
+    if (this.druidForm) return "clawFlurry";
     const name = `${item.baseName ?? ""} ${item.name}`.toLowerCase();
     const type = getEquipmentType(item);
     if (type === "claw") return "clawFlurry";
@@ -31085,6 +31316,9 @@ private startZealSequence(target: Enemy | undefined, damage: number, strikes: nu
     return this.thrownWeaponKindFor(this.equipment.weapon);
   }
   private get bowWeaponEquipped(): boolean {
+    // A wereform has no hands to draw a string with: it swings the bow it
+    // carries like a club, so the shot, the arrow and the quiver all drop out.
+    if (this.druidForm) return false;
     const item = this.equipment.weapon;
     return !!item && isBowWeapon(item);
   }
@@ -31179,6 +31413,8 @@ private get rangedBasicAttackRange(): number {
   }
   /** Loose one arrow at the target; returns false when the quiver cannot pay. */
   private fireBowAt(target: Enemy, damage: number): boolean {
+    // A wereform never looses: nothing in it may spend an arrow.
+    if (this.druidForm) return false;
     if (!this.spendAmmoPack()) return false;
     const distance = Math.hypot(target.x - this.playerX, target.y - this.playerY) || 1;
     const speed = 650;
@@ -32357,6 +32593,14 @@ private collectEnemiesNear(x: number, y: number, radius: number): Enemy[] {
       }
     }
     return out;
+  }
+private rememberWalkFacing(enemy: Enemy, fromX: number, fromY: number): void {
+    const stepX = enemy.x - fromX;
+    const stepY = enemy.y - fromY;
+    const length = Math.hypot(stepX, stepY);
+    if (length < 0.001) return;
+    enemy.walkFacingX = stepX / length;
+    enemy.walkFacingY = stepY / length;
   }
 private separateEnemyBodies(): void {
     if (this.enemies.length < 2) return;
@@ -36135,6 +36379,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
     this.settleHealerApproach();
     this.settleBlacksmithApproach();
     this.settleCainApproach();
+    this.settleAtmaApproach();
     this.settleStashApproach();
     this.settleWalkInDoor();
     this.settleArcanePadPortal();
@@ -36671,6 +36916,16 @@ private explodeBoneFetish(enemy: Enemy): void {
     for (const patch of this.blazeFirePatches) {
       patch.x += offsetX;
       patch.y += offsetY;
+    }
+    // A Blizzard is a mark on the floor too: the camera carries it with the
+    // rest of the ground, and it is never left behind on screen.
+    for (const storm of this.playerBlizzards) {
+      storm.x += offsetX;
+      storm.y += offsetY;
+      for (const shard of storm.shards) {
+        shard.x += offsetX;
+        shard.y += offsetY;
+      }
     }
     for (const projectile of this.attackProjectiles) {
       if (projectile.wakeOfFireTrap || projectile.boneWall) {
@@ -39755,6 +40010,10 @@ private castBaalDestructiveStrike(enemy: Enemy): void {
   private updateMephistoBlizzards(seconds: number): void {
     for (let index = this.mephistoBlizzards.length - 1; index >= 0; index -= 1) {
       const effect = this.mephistoBlizzards[index];
+      // The storm falls on its own patch of floor, so it moves back with the
+      // arena instead of staying on screen while the hero walks.
+      effect.x -= this.playerMoveX;
+      effect.y -= this.playerMoveY;
       if (effect.source.hp <= 0) {
         this.mephistoBlizzards.splice(index, 1);
         continue;
@@ -40352,7 +40611,9 @@ private updateBaalEffigyLinks(): void {
       const isFetishShaman = enemy.species === "fetishShaman";
       const isSpikeFiend = enemy.species === "spikeFiend";
       const isSkeletonArcher = enemy.species === "skeletonArcher";
-      const isVampire = enemy.species === "vampire";
+      // The Ghoul Lord is a vampire of the tombs and throws the same fireball.
+      const isVampire = enemy.species === "vampire" || enemy.species === "ghoulLord";
+      const isBoltCaster = enemy.species === "horrorMage" || enemy.species === "batDemon";
       // Coldworm fights from the maggot family's own playbook: her whole brood
       // comes out of the eggs she lays.
       const isSandMaggot = enemy.species === "sandMaggot" || enemy.species === "sandMaggotQueen"
@@ -40395,6 +40656,8 @@ private updateBaalEffigyLinks(): void {
                 ? SKELETON_ARCHER_SHOOT_RANGE + (targetSummon?.r ?? 18)
               : isVampire
                 ? VAMPIRE_FIREBALL_RANGE + (targetSummon?.r ?? 18)
+                : isBoltCaster
+                  ? ENEMY_BOLT_RANGE + (targetSummon?.r ?? 18)
               : enemy.species === "leaper"
                 ? enemy.r + (targetSummon?.r ?? 18) + LEAPER_MELEE_REACH
               : enemy.r + (targetSummon?.r ?? 18);
@@ -40432,9 +40695,13 @@ private updateBaalEffigyLinks(): void {
         enemy.x = step.x;
         enemy.y = step.y;
         if (!this.enemyStepMoved(stepStartX, stepStartY, enemy, travel)) enemy.animationState = "idle";
+        else this.rememberWalkFacing(enemy, stepStartX, stepStartY);
       } else {
+        const stepStartX = enemy.x;
+        const stepStartY = enemy.y;
         enemy.x = nextEnemyX;
         enemy.y = nextEnemyY;
+        this.rememberWalkFacing(enemy, stepStartX, stepStartY);
       }
       const clearShotAfterMoving = !wallContext
         || !this.campaignLineBlocked(wallContext, enemy.x, enemy.y, targetX, targetY);
@@ -40656,6 +40923,25 @@ private updateBaalEffigyLinks(): void {
         }
         // Within reach: the shared melee blow below lands the claw.
       }
+      if (isBoltCaster) {
+        if (clearShotAfterMoving && distanceAfterMoving <= attackRange
+          && (enemy.cd === undefined || enemy.cd <= 0)) {
+          enemy.animationState = "attack";
+          enemy.attackAnimationTime = 0.5;
+          this.attackProjectiles.push({
+            x: enemy.x, y: enemy.y, startX: enemy.x, startY: enemy.y,
+            targetX, targetY,
+            target: targetSummon, source: enemy,
+            targetPlayer: !targetSummon,
+            speed: ENEMY_BOLT_SPEED, damage: enemy.dmg,
+            life: Math.max(1, distanceAfterMoving / ENEMY_BOLT_SPEED + 0.8), age: 0,
+            radius: 6, color: "#9fdcff", kind: "lightning", damageType: "lightning",
+            missileId: "d2-lightningbolt", sourceOnlyArt: true,
+          });
+          enemy.cd = enemy.kind === "boss" ? 1.3 : enemy.kind === "champion" ? 1.5 : 1.7;
+        }
+        continue;
+      }
       if (isSandMaggot) {
         if (clearShotAfterMoving && distanceAfterMoving <= maggotMeleeRange && (enemy.cd ?? 0) <= 0) {
           this.biteWithSandMaggot(enemy, targetSummon);
@@ -40768,6 +41054,8 @@ private updateBaalEffigyLinks(): void {
       if (enemy.miniBoss && enemy.customName === KHALIM_BRAIN_GUARDIAN) this.dropKhalimPiece(enemy, KHALIMS_BRAIN_NAME, () => this.createKhalimsBrain(), "KHALIM'S BRAIN");
       if (enemy.miniBoss && enemy.customName === KHALIM_HEART_GUARDIAN) this.dropKhalimPiece(enemy, KHALIMS_HEART_NAME, () => this.createKhalimsHeart(), "KHALIM'S HEART");
       if (enemy.miniBoss && enemy.customName === KHALIM_FLAIL_GUARDIAN) this.dropKhalimPiece(enemy, KHALIMS_FLAIL_NAME, () => this.createKhalimsFlail(), "KHALIM'S FLAIL");
+      // Radament's fall is Atma's errand done, kept in the book per difficulty.
+      if (enemy.species === "radament") this.recordQuestCompleted("radament");
       if (enemy.kind === "champion") {
         if (this.coopIsHost || !this.coopZone) this.spawnItemDrop(enemy.x, enemy.y, this.randomItem());
       } else if (enemy.kind === "boss") {
@@ -42070,11 +42358,17 @@ private castArmageddon(damage: number, rank: number): void {
       craterTimer: volcano ? VOLCANO_CRATER_INTERVAL : undefined,
     };
   }
-  /** Drops every volcano vent and crater, for a new area or a new run. */
-  private clearVolcanoFloorEffects(): void {
+  /** Drops every floor mark - vents, fires, blizzards, clouds and sigils - for a new area or a new run. */
+  private clearAreaFloorEffects(): void {
     this.rockShowers.length = 0;
-    for (let index = this.blazeFirePatches.length - 1; index >= 0; index -= 1) {
-      if (this.blazeFirePatches[index].art === "volcano") this.blazeFirePatches.splice(index, 1);
+    this.blazeFirePatches.length = 0;
+    this.playerBlizzards.length = 0;
+    this.mephistoBlizzards.length = 0;
+    this.chaosFields.length = 0;
+    this.poisonClouds.length = 0;
+    this.firestormTrails.length = 0;
+    for (let index = this.skillVisualEffects.length - 1; index >= 0; index -= 1) {
+      if (this.skillVisualEffects[index].sigilAura) this.skillVisualEffects.splice(index, 1);
     }
   }
   private updateRockShowers(seconds: number): void {
@@ -42201,8 +42495,6 @@ private drawRockShowers(ctx: CanvasRenderingContext2D): void {
 private updateBlazeFirePatches(seconds: number): void {
     for (let index = this.blazeFirePatches.length - 1; index >= 0; index -= 1) {
       const patch = this.blazeFirePatches[index];
-      patch.x -= this.playerMoveX;
-      patch.y -= this.playerMoveY;
       patch.life -= seconds;
       if (patch.life <= 0) {
         this.blazeFirePatches.splice(index, 1);
@@ -45541,10 +45833,17 @@ private drawImportedMissileFrame(
           && PALADIN_AURA_SKILLS.has(skill)
           && this.canUseSkill(skill))
       : [];
+    // Gear runs an aura of its own for any class: a worn Flickering Flame keeps
+    // Resist Fire burning with or without a paladin's hand slot holding it.
+    const worn = Object.keys(ITEM_AURA_STATS).filter((skill) => this.wornAuraRank(skill) > 0);
     for (const skill of Object.keys(this.activePaladinAuras)) {
-      if (hands.includes(skill)) continue;
+      if (hands.includes(skill) || worn.includes(skill)) continue;
       delete this.activePaladinAuras[skill];
       delete this.skillCastCooldowns[skill];
+    }
+    for (const skill of worn) {
+      if (this.activePaladinAuras[skill]) continue;
+      this.activePaladinAuras[skill] = { remaining: Number.POSITIVE_INFINITY, tick: 0 };
     }
     for (const skill of hands) {
       // A worn aura is never cast from its slot, so the slot is never shaded.
@@ -45574,20 +45873,31 @@ paladinAuraRadius(skill: string, rank: number): number {
     return this.paladinAuraTablePercent(yards, Math.max(1, rank)) * PALADIN_AURA_PX_PER_YARD;
   }
 private activeResistAuraPercent(skill: string): number {
-    if (this.selectedClass !== "paladin" || !this.activePaladinAuras[skill]) return 0;
-    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    // Gear's aura counts too, on any class: Flickering Flame's Resist Fire is
+    // the same aura a paladin's hand slot can hold.
+    const rank = this.activePaladinAuraRank([skill]);
+    if (rank <= 0) return 0;
     return skill === "Salvation"
       ? this.paladinAuraTablePercent(SALVATION_RESIST_BY_RANK, rank)
       : this.paladinAuraTablePercent(RESIST_AURA_PERCENT_BY_RANK, rank);
   }
   get paladinFireResistanceBonus(): number {
-    return Math.max(this.activeResistAuraPercent("Resist Fire"), this.activeResistAuraPercent("Salvation"));
+    return Math.max(
+      this.activeResistAuraPercent("Resist Fire"), this.activeResistAuraPercent("Salvation"),
+      this.partyAuraResistance("Resist Fire"), this.partyAuraResistance("Salvation"),
+    );
   }
   get paladinColdResistanceBonus(): number {
-    return Math.max(this.activeResistAuraPercent("Resist Cold"), this.activeResistAuraPercent("Salvation"));
+    return Math.max(
+      this.activeResistAuraPercent("Resist Cold"), this.activeResistAuraPercent("Salvation"),
+      this.partyAuraResistance("Resist Cold"), this.partyAuraResistance("Salvation"),
+    );
   }
   get paladinLightningResistanceBonus(): number {
-    return Math.max(this.activeResistAuraPercent("Resist Lightning"), this.activeResistAuraPercent("Salvation"));
+    return Math.max(
+      this.activeResistAuraPercent("Resist Lightning"), this.activeResistAuraPercent("Salvation"),
+      this.partyAuraResistance("Resist Lightning"), this.partyAuraResistance("Salvation"),
+    );
   }
 private paladinMaxResistanceBonus(skill: string): number {
     if (this.selectedClass !== "paladin") return 0;
@@ -45603,7 +45913,6 @@ private paladinMaxResistanceBonus(skill: string): number {
    * game, on top of the minion's own resistance.
    */
   private paladinAuraSummonResistance(summon: Enemy, damageType: EnemyDamageType): number {
-    if (this.selectedClass !== "paladin") return 0;
     if (damageType !== "fire" && damageType !== "cold" && damageType !== "lightning") return 0;
     const skill = damageType === "fire" ? "Resist Fire"
       : damageType === "cold" ? "Resist Cold" : "Resist Lightning";
@@ -45647,9 +45956,25 @@ private paladinMaxResistanceBonus(skill: string): number {
     return this.paladinAuraTablePercent(REDEMPTION_RECOVERY_BY_RANK, rank);
   }
   private activePaladinAuraRank(skills: readonly string[]): number {
-    if (this.selectedClass !== "paladin") return 0;
-    return skills.reduce((rank, skill) =>
-      this.activePaladinAuras[skill] ? Math.max(rank, this.skillLevels[skill] ?? 1) : rank, 0);
+    return skills.reduce((rank, skill) => {
+      // A hand-held aura runs at the hero's rank; a worn one at the item's.
+      const held = this.selectedClass === "paladin" && this.activePaladinAuras[skill]
+        ? Math.max(1, this.skillLevels[skill] ?? 1)
+        : 0;
+      return Math.max(rank, held, this.wornAuraRank(skill));
+    }, 0);
+  }
+  /** The rank of an aura the worn gear runs, or 0 while nothing grants it. */
+  private wornAuraRank(skill: string): number {
+    const stat = ITEM_AURA_STATS[skill];
+    if (!stat) return 0;
+    let rank = 0;
+    for (const slot of PAPERDOLL_SLOTS) {
+      const stats = this.equipment[slot]?.stats as Record<string, number> | undefined;
+      const value = stats?.[stat];
+      if (typeof value === "number" && Number.isFinite(value) && value > rank) rank = Math.floor(value);
+    }
+    return rank;
   }
   /**
    * Every curse on the hero that lightens the blows he lands. Decrepify and the
@@ -53091,8 +53416,46 @@ private coopHeroState(): CoopPlayerState {
         ? Date.now() + this.talRashaChamberRespawnRemaining * 1000
         : null,
       quests: this.coopCompletedQuestPieces(),
+      auras: this.coopSharedAuras(),
       sentAt: Date.now(),
     };
+  }
+  /**
+   * The resistance auras this hero runs, as a partner needs them. Each client
+   * works out its own hero's damage, so a shared aura only carries the skill
+   * and its rank; the hero's own client adds it to a partner in reach.
+   */
+  private coopSharedAuras(): CoopAuraState[] {
+    const shared: CoopAuraState[] = [];
+    for (const skill of PALADIN_RESIST_AURAS) {
+      // A worn Flickering Flame shares its aura with the party the same way.
+      const rank = this.activePaladinAuraRank([skill]);
+      if (rank > 0) shared.push({ skill, rank });
+    }
+    return shared;
+  }
+  /**
+   * The best resistance a party member's running aura gives this hero: the
+   * aura reaches every hero standing in its radius, as it does in the game.
+   * Only an aura from a hero in this area counts, and a hero can stand in only
+   * so many: the strongest one wins, the way two rings of the same aura stack.
+   */
+  private partyAuraResistance(skill: string): number {
+    if (!this.coopPlayers.length) return 0;
+    const me = this.coopHeroPoint();
+    let best = 0;
+    for (const player of this.coopPlayers) {
+      if (!this.coopHeroInMyArea(player)) continue;
+      const aura = player.auras?.find((entry) => entry.skill === skill);
+      if (!aura) continue;
+      const rank = Math.max(1, aura.rank);
+      if (Math.hypot(player.worldX - me.x, player.worldY - me.y) > this.paladinAuraRadius(skill, rank)) continue;
+      const percent = skill === "Salvation"
+        ? this.paladinAuraTablePercent(SALVATION_RESIST_BY_RANK, rank)
+        : this.paladinAuraTablePercent(RESIST_AURA_PERCENT_BY_RANK, rank);
+      best = Math.max(best, percent);
+    }
+    return best;
   }
   private startCoopSession(zone: string): void {
     if (this.coopZone === zone) return;
@@ -55364,6 +55727,13 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       const cainPoint = this.projectArenaPoint(cain.x, cain.y);
       if (this.isArenaPointOnScreen(cainPoint, DRAW_CULL_MARGIN)) {
         drawOrder.push({ depth: cainPoint.y, draw: () => this.drawTownCain(ctx) });
+      }
+    }
+    const atma = this.currentAtmaPoint();
+    if (atma) {
+      const atmaPoint = this.projectArenaPoint(atma.x, atma.y);
+      if (this.isArenaPointOnScreen(atmaPoint, DRAW_CULL_MARGIN)) {
+        drawOrder.push({ depth: atmaPoint.y, draw: () => this.drawTownAtma(ctx) });
       }
     }
     const blacksmith = this.blacksmithSharesHealerSprite ? null : this.currentBlacksmithPoint();
@@ -57697,8 +58067,12 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
     const dy = this.playerY - e.y;
     let spriteDrawn = false;
     if (sprite && sprite.frames.length > 0) {
-      const directionX = e.facingX ?? dx;
-      const directionY = e.facingY ?? dy;
+      // While it walks, the sprite faces the way the step really went: a
+      // monster led around a wall by a detour walks along the wall, not at the
+      // hero behind it. Idle and attack keep the facing that aims at the quarry.
+      const walking = e.animationState === "move";
+      const directionX = walking && e.walkFacingX !== undefined ? e.walkFacingX : e.facingX ?? dx;
+      const directionY = walking && e.walkFacingY !== undefined ? e.walkFacingY : e.facingY ?? dy;
       const flipSprite = e.species === "fallen" && directionX > 0;
       const directionRow = enemySpriteRow(e.species, directionX, directionY);
       const direction = enemySpriteDirectionRow(e.species, e.animationState, sprite.rows, directionRow, e.spriteBlock);
@@ -59388,6 +59762,9 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     const effect = this.addSkillVisualEffect("Sigil Death");
     if (!effect) return;
     effect.sigilAura = true;
+    // The aura is a mark on the floor, not a glow around the caster: it is
+    // left where it was laid and the floor scrolls past it.
+    effect.stationary = true;
     effect.duration = SIGIL_CAST_AURA_SECONDS;
     effect.color = color;
     effect.x = this.playerX;
@@ -60680,6 +61057,10 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     this.drawTownNpc(ctx, this.currentCainConfig, this.currentCainPoint(), this.cainSpriteBox(),
       (box) => this.pinCainDialog(box), this.hoveredTownNpc === "cain");
   }
+  private drawTownAtma(ctx: CanvasRenderingContext2D): void {
+    this.drawTownNpc(ctx, this.currentAtmaConfig, this.currentAtmaPoint(), this.atmaSpriteBox(),
+      (box) => this.pinAtmaDialog(box), this.hoveredTownNpc === "atma");
+  }
   private drawTownBlacksmith(ctx: CanvasRenderingContext2D): void {
     this.drawTownNpc(ctx, this.currentBlacksmithConfig, this.currentBlacksmithPoint(), this.blacksmithSpriteBox(),
       (box) => this.pinBlacksmithDialog(box), this.hoveredTownNpc === "blacksmith");
@@ -60693,6 +61074,16 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     if (rect.width <= 0 || rect.height <= 0) return;
     this.blacksmithDialogScreenX = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
     this.blacksmithDialogScreenY = rect.top + box.top * rect.height / canvas.height;
+  }
+  /** Keep Atma's overhead choices glued to her head, in client pixels. */
+  private pinAtmaDialog(box: { left: number; top: number; width: number; height: number }): void {
+    if (!this.atmaDialogOpen) return;
+    const canvas = this.arenaRef?.nativeElement;
+    if (!canvas || typeof canvas.getBoundingClientRect !== "function") return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    this.atmaDialogScreenX = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
+    this.atmaDialogScreenY = rect.top + box.top * rect.height / canvas.height;
   }
   /** Keep Cain's overhead choices glued to his head, in client pixels. */
   private pinCainDialog(box: { left: number; top: number; width: number; height: number }): void {
@@ -61218,7 +61609,8 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       "attackRatingVsDemons", "attackRatingVsUndead", "damageToDemonsPercent", "damageToUndeadPercent",
       "fasterHitRecoveryPercent", "fasterBlockRatePercent", "increasedBlockPercent",
       "magicDamageReductionFlat", "maxStamina", "healStaminaPercent", "damageTakenToManaPercent",
-      "manaRegenPercent", "maxStaminaPercent", "maxFireResistPercent", "maxColdResistPercent",
+      "manaRegenPercent", "maxStaminaPercent", "equippedAuraResistFire",
+      "maxFireResistPercent", "maxColdResistPercent",
       "maxLightningResistPercent", "maxPoisonResistPercent",
       "hitCausesMonsterFleePercent", "lifeAfterEachKill", "manaAfterEachKill", "quantity",
       "fireSkillDamagePercent", "coldSkillDamagePercent", "lightningSkillDamagePercent",
@@ -62130,12 +62522,12 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   vultureDemon: [16, 12], batDemon: [8, 10], locustSwarm: [10, 16], duneBeast: [10, 12],
   rockWorm: [8, 16], plagueBearer: [12, 16], clawViper: [16, 14], invader: [16, 15],
   horrorMage: [8, 16], hellClan: [8, 16], crusher: [12, 12], gorebelly: [8, 15], steelScarab: [14, 16],
-  specter: [12, 14, 16], apparition: [12, 14, 16], ghoulLord: [16, 14], dungSoldier: [14, 16],
+  specter: [12, 14, 16], apparition: [12, 14, 16],   ghoulLord: [15, 16, 14], dungSoldier: [14, 16],
   thornHulk: [14, 10], thrasher: [14, 10], fetishBlowpipe: [6, 15], cloudStalker: [8, 11],
   willowisp: [1, 10], gloam: [1, 10], bogCreature: [16, 15], drownedCarcass: [12, 16],
   giantMosquito: [8, 12], soulKiller: [6, 12], wingedNightmare: [16, 12],
   zakarumZealot: [8, 15], zakarumPriest: [8, 14], heirophant: [8, 14],
-  treeLurker: [9, 16], swarmer: [10, 16], nightLord: [16, 14], mauler: [8, 15], cadaver: [12, 16],
+  treeLurker: [9, 16], swarmer: [10, 16],   nightLord: [15, 16, 14], mauler: [8, 15], cadaver: [12, 16],
   doomKnight: [8, 16], abyssKnight: [8, 16], oblivionKnight: [8, 16], venomLord: [8, 16], pitLord: [8, 16],
   cliffLurker: [12, 11], corpseSpitter: [12, 16], fleshSpawner: [16, 16], stygianHag: [16, 16], grotesque: [16, 16],
   burningSoul: [1, 10], stranglerGhost: [10, 14], stormCaster: [10, 14], darkFamiliar: [8, 10],
@@ -62173,6 +62565,14 @@ const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   painWorm: 5, regurgitator: 9, salamander: 8, radament: 12, siegeBeast: 10, vileChild: 4,
   vileMother: 13,
   wolf: 13, grizzly: 12, bloodGolem: 4, fireGolem: 8, ironGolem: 4, duriel: 12,
+  // The Act II families got a neutral band from add_enemy_idle_blocks.py: the
+  // count is the frames that clip was drawn with, one per column.
+  batDemon: 12, darkFamiliar: 12, horrorMage: 8,
+  mummy: 14, greaterMummy: 14, preservedDead: 14,
+  huntress: 9, slinger: 9, hellSlinger: 9, sabreCat: 9,
+  vultureDemon: 16, wingedNightmare: 16,
+  steelScarab: 8, dungSoldier: 8,
+  duneBeast: 16, templeGuard: 16,
 };
 const ENEMY_IDLE_TAIL_SPECIES = new Set<EnemySpecies>(Object.keys(ENEMY_IDLE_TAIL_FRAMES) as EnemySpecies[]);
 const ENEMY_IDLE_RATE = 6;
@@ -63219,6 +63619,13 @@ attackDuration?: number;
 spriteBlock?: number;
   facingX?: number;
   facingY?: number;
+  /**
+   * The way the last step went. A wall detour walks a monster sideways while
+   * its facing still aims at the quarry, so the walk band has to follow this
+   * instead: a monster that walks right must not play the row facing left.
+   */
+  walkFacingX?: number;
+  walkFacingY?: number;
   x: number;
   y: number;
   hp: number;
@@ -63364,6 +63771,8 @@ interface CoopPlayerView {
   name: string;
   classId: string;
   level: number;
+  /** The resistance auras that hero runs, read from its own presence report. */
+  auras?: CoopAuraState[];
 x: number;
   y: number;
 worldX: number;

@@ -1007,6 +1007,20 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                   "sewnse", "sewnsewtheme", "sewnsw",
                   "sewne", "sewnew2", "sewnw2"), 3, 3,
               step=12, pave_outside=True, wall_footprint=True),
+    # Sewers Level 2 is the floor below Level 1: the same junction rooms, taken
+    # from the set's second cut of them, so every doorway meets the room beside
+    # it and the whole floor is one walk, while the stone underfoot is not the
+    # stretch the hero has already walked.
+    WorldSpec("Sewers Level 2", "a2-sewers-level-2", 2,
+              ds1("act2/sewer", "sewnsew2", "sewsew2", "sewsw2",
+                  "sewnse2", "sewnsewtheme", "sewnsw2",
+                  "sewne2", "sewnew2", "sewnw2"), 3, 3,
+              step=12, pave_outside=True, wall_footprint=True),
+    # Radament's lair is the bottom of the sewers: the drain's own chamber, the
+    # room the game hangs the mummy lord in, standing alone as his arena.
+    WorldSpec("Sewers Level 3", "a2-sewers-level-3", 2,
+              ds1("act2/sewer", "sewnrad"), 1, 1,
+              step=12, pave_outside=True, wall_footprint=True),
     # The Harem is the palace's back rooms: 17-cell quarters opening onto the
     # stair the hero takes down into the cellars.
     WorldSpec("Harem", "a2-harem", 2,

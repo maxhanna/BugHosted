@@ -592,6 +592,18 @@
           <button type="button" (click)="identifyInventoryItems()">Identify Items</button>
         </div>
       </div>
+      <div class="d2s-healer-dialog" *ngIf="atmaDialogOpen && !inventoryOpen && !escapeMenuOpen"
+        [style.left.px]="atmaDialogScreenX" [style.top.px]="atmaDialogScreenY"
+        (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()" role="dialog"
+        aria-label="Talk to Atma">
+        <p class="d2s-healer-dialog-name">{{ townAtmaName }}</p>
+        <p class="d2s-healer-dialog-speech">{{ atmaQuestText }}</p>
+        <p class="d2s-healer-dialog-speech" *ngIf="atmaSpeech">{{ atmaSpeech }}</p>
+        <div class="d2s-healer-dialog-actions">
+          <button type="button" (click)="hearAtmaGossip()">Gossip</button>
+          <button type="button" (click)="closeAtmaDialog()">Leave</button>
+        </div>
+      </div>
       <canvas #minimap class="d2s-minimap" *ngIf="minimapVisible" aria-hidden="true"></canvas>
       <p class="d2s-debug-coords" *ngIf="debugCoordinateText" aria-hidden="true">{{ debugCoordinateText }}</p>
       <div class="d2s-world-chat" *ngIf="worldChatVisible">
@@ -1192,13 +1204,12 @@
           <p class="d2s-healer-shop-empty" *ngIf="!healerStock.length">Sold out.</p>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeHealerShop()">Leave</button>
         </section>
-        <!-- The blacksmith's counter: D2R's forged vendor panel, its stock,
-             and the anvil controls the game puts under the shelf. -->
-        <section class="d2s-healer-shop d2s-forge-shop" *ngIf="!shop && blacksmithShopOpen"
+        <!-- The blacksmith's counter is the healer's own Buy/sell shelf: the
+             same sheet and stock, with the anvil's repair controls stood either
+             side of the gold along its foot. -->
+        <section class="d2s-healer-shop" *ngIf="!shop && blacksmithShopOpen"
           aria-label="Blacksmith wares and repairs">
-          <div class="d2s-sheet d2s-forge-sheet"
-            [style.background-image]="'url(' + forgeSheetArt + ')'">
-            <p class="d2s-forge-name">{{ townBlacksmithName }}</p>
+          <div class="d2s-sheet">
             <div class="d2s-stock-scroll">
               <div class="d2s-stock-grid" role="grid" aria-label="Blacksmith wares"
                 [style.--stock-columns]="shopStockColumns">
@@ -1214,30 +1225,27 @@
                   <img class="d2s-inv-art" [src]="blacksmithOfferImage(cell.offer)" alt="" draggable="false" />
                 </button>
                 <i class="d2s-stock-blank"
-                  *ngFor="let blank of sheetBlankCells(blacksmithStockCells.length, shopStockColumns, 10); trackBy: trackBlankCell"
+                  *ngFor="let blank of sheetBlankCells(blacksmithStockCells.length, shopStockColumns); trackBy: trackBlankCell"
                   aria-hidden="true"></i>
               </div>
             </div>
-            <p class="d2s-sheet-gold"><span>{{ playerGold | number:'1.0-0' }} GOLD</span></p>
-            <div class="d2s-forge-repairs">
-              <p class="d2s-forge-repairs-label">REPAIR</p>
-              <div class="d2s-forge-repair-buttons">
-                <button type="button" class="d2s-forge-repair" [class.armed]="repairModeArmed"
-                  [style.background-image]="'url(' + forgeRepairArt + ')'"
-                  [attr.aria-pressed]="repairModeArmed" aria-label="Repair one item"
-                  title="Repair one item" (click)="armRepairMode()">
-                  <span>Repair</span>
-                </button>
-                <button type="button" class="d2s-forge-repair all"
-                  [style.background-image]="'url(' + forgeRepairAllArt + ')'"
-                  aria-label="Repair all equipment"
-                  [attr.title]="repairAllCount ? 'Repair all for ' + repairAllCost + ' gold' : 'No item needs repair'"
-                  (click)="repairAllEquipment()">
-                  <span>All</span>
-                </button>
-              </div>
-              <p class="d2s-forge-repair-cost" *ngIf="repairAllCount">Repair All: {{ repairAllCost }} gold</p>
+            <div class="d2s-sheet-gold-row">
+              <button type="button" class="d2s-forge-repair" [class.armed]="repairModeArmed"
+                [style.background-image]="'url(' + forgeRepairArt + ')'"
+                [attr.aria-pressed]="repairModeArmed" aria-label="Repair one item"
+                title="Repair one item" (click)="armRepairMode()">
+                <span>Repair</span>
+              </button>
+              <p class="d2s-sheet-gold"><span>{{ playerGold | number:'1.0-0' }} GOLD</span></p>
+              <button type="button" class="d2s-forge-repair all"
+                [style.background-image]="'url(' + forgeRepairAllArt + ')'"
+                aria-label="Repair all equipment"
+                [attr.title]="repairAllCount ? 'Repair all for ' + repairAllCost + ' gold' : 'No item needs repair'"
+                (click)="repairAllEquipment()">
+                <span>All</span>
+              </button>
             </div>
+            <p class="d2s-forge-repair-cost" *ngIf="repairAllCount">Repair All: {{ repairAllCost }} gold</p>
           </div>
           <p class="d2s-healer-shop-empty" *ngIf="!blacksmithStock.length">Sold out.</p>
           <p class="d2s-healer-shop-message" role="status">{{ blacksmithMessage }}</p>

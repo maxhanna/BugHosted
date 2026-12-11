@@ -43,7 +43,19 @@ export interface CoopPlayerState {
    * items out, so a hero who already did the quest gets no second copy.
    */
   quests?: string[];
+  /**
+   * The resistance auras this hero is running, so a partner standing in the
+   * radius can add them to its own hero. Each client still works out its own
+   * hero's damage; no damage is sent between players.
+   */
+  auras?: CoopAuraState[];
   sentAt: number;
+}
+
+/** One aura a hero runs, with the rank that sets its resistance and radius. */
+export interface CoopAuraState {
+  skill: string;
+  rank: number;
 }
 
 /**
