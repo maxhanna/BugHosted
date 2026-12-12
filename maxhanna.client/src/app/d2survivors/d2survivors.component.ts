@@ -11935,7 +11935,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       return Math.max(0, Math.min(100,
         (1 - this.talRashaChamberRespawnRemaining / TAL_RASHA_CHAMBER_RESPAWN_SECONDS) * 100));
     }
-    if (this.actBossRespawnRemaining <= 0) return 0;
+    if (!this.actBossTimerVisible) return 0;
     return Math.max(0, Math.min(100,
       (1 - this.actBossRespawnRemaining / ACT_BOSS_RESPAWN_SECONDS) * 100));
   }
@@ -11969,15 +11969,18 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     if (this.actBossRespawnRemaining > 0) {
       return `Area boss returns in ${Math.ceil(this.actBossRespawnRemaining)}s`;
     }
-    if (this.currentAct === 5 && !this.actBossSpawned) return this.actMinionClearPrompt;
+    // Baal alone comes in waves: the banner names the wait, then the clear.
+    if (this.currentAct === 5 && !this.actBossSpawned) {
+      return this.actTime < ACT5_BAAL_WAVE_END_SECONDS
+        ? `Baal's waves in ${Math.ceil(ACT5_BAAL_WAVE_END_SECONDS - this.actTime)}s`
+        : this.actMinionClearPrompt;
+    }
     return "Boss battle";
   }
 get actMinionClearPrompt(): string {
-    if (this.currentAct !== 5) return "";
-    if (this.actTime < ACT5_BAAL_WAVE_END_SECONDS) {
-      return `Baal's waves in ${Math.ceil(ACT5_BAAL_WAVE_END_SECONDS - this.actTime)}s`;
-    }
-    return this.actBossStanding() ? "" : "Clear the remaining minions";
+    return this.currentAct === 5 && !this.actBossSpawned && this.actTime >= ACT5_BAAL_WAVE_END_SECONDS
+      ? "Clear the remaining minions"
+      : "";
   }
   private loadCampaignMaps(): void {
     this.loadTristramWallAssets();

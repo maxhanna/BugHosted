@@ -28817,7 +28817,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.actPortalLead).toBe("finish the campaign");
   });
 
-  fit("names the walk ahead on the act banner and counts only a felled boss's return", () => {
+  it("names the walk ahead on the act banner and counts only a felled boss's return", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = 0;
@@ -28841,7 +28841,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.actBossRespawnRemaining = 0;
   });
 
-  fit("moves the boss clock and its bar with the boss area", () => {
+  it("moves the boss clock and its bar with the boss area", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = areaIndexFor(component, "Catacombs Level 4");
@@ -28989,7 +28989,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.areaExitBlockHints.size).toBe(1);
   });
 
-  fit("leaves the act's last area with no edge to walk through", () => {
+  it("leaves the act's last area with no edge to walk through", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = component.currentActDetails.areas.length - 1;
@@ -29019,7 +29019,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).areaExitBlocked()).toBeFalse();
   });
 
-  fit("keeps the act boss out of every area but the act's last", () => {
+  it("keeps the act boss out of every area but the act's last", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = 1; // Blood Moor
@@ -29035,7 +29035,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.actBossSpawned).toBeTrue();
   });
 
-  fit("stands the area boss on arrival and posts it again after its clock runs out", () => {
+  it("stands the area boss on arrival and posts it again after its clock runs out", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = areaIndexFor(component, "Catacombs Level 4");
@@ -29059,7 +29059,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.actBossRespawnRemaining).toBe(0);
 
     // Back in its room the boss is already standing, with no reload needed.
-    component.currentAreaIndex = component.currentActDetails.areas.length - 1;
+    component.currentAreaIndex = areaIndexFor(component, "Catacombs Level 4");
     coop.spawnEnemies(16);
     expect(component.enemies.some((enemy: any) => enemy.campaignBoss && enemy.hp > 0)).toBeTrue();
   });
