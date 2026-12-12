@@ -17138,12 +17138,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     }
     const radamentIn = (): any => component.enemies.find((enemy) => enemy.customName === "Radament");
 
-    it("holds the Sewers' way out until Radament rises at sixteen seconds and falls", () => {
+    it("holds the Sewers' way out until Radament falls", () => {
       walkIntoSewers();
 
       component.spawnEnemies(16);
       expect(component.currentArea.name).toBe("Sewers Level 3");
-      expect(radamentIn()).toBeUndefined();
+      // No arrival timer: the guardian is on his floor at the first step in.
+      expect(radamentIn()).toBeDefined();
       expect((component as any).areaExitBlocked()).toBeTrue();
 
       // Walking onto the way out is refused while the guardian still owes a death.
@@ -26772,6 +26773,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       { species: "fetishShaman", x: 340, missileId: "d2-shamanfireball", sourceOnlyArt: undefined },
       { species: "spikeFiend", x: 430, missileId: "d2-spikefiendmissle", sourceOnlyArt: true },
       { species: "skeletonArcher", x: 430, missileId: "d2-arrow", sourceOnlyArt: undefined },
+      // The Fetish Blowpipe spits the game's own dart from a distance.
+      { species: "fetishBlowpipe", x: 340, missileId: "d2-blowdart", sourceOnlyArt: undefined },
       { species: "vampire", x: 430, missileId: "d2-shamanfireball", sourceOnlyArt: undefined },
       // The Ghoul Lord is a vampire of the tombs: the same fireball.
       { species: "ghoulLord", x: 430, missileId: "d2-shamanfireball", sourceOnlyArt: undefined },

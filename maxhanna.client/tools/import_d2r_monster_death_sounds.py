@@ -78,6 +78,22 @@ ALIASES: dict[str, str] = {
     "devilkin": "fallen1",
     "skeletonArcher": "skeleton1",
     "vampire": "vampire1",
+    # The Hell Bovine's own row: the cow's low bellow on its way down. The Cow
+    # King is the same monster row, so he borrows the same takes.
+    "hellBovine": "hellbovine",
+    # The Act III families: the Sucker is the giant mosquito's own row, the
+    # Thorned Hulk and the Thrasher are the first and third TH rows, the Bog
+    # Creature is the second frog demon, the Tree Lurker the fourth leaper, the
+    # Swarmer the first swarm bug, the Soul Killer the fourth fetish and the
+    # Fetish Blowpipe the first blowpipe fetish.
+    "giantMosquito": "mosquito1",
+    "thornHulk": "thornhulk1",
+    "thrasher": "thornhulk3",
+    "bogCreature": "frogdemon2",
+    "treeLurker": "sandleaper4",
+    "swarmer": "swarm1",
+    "soulKiller": "fetish4",
+    "fetishBlowpipe": "fetishblow1",
     # The Dark Stalker is the third Corrupt Rogue row and the Wraith family has
     # one voice; the Specter and the Apparition are its third and fourth rows.
     "darkStalker": "corruptrogue3",

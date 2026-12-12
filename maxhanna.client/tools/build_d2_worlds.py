@@ -1210,8 +1210,20 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
               ds1("act3/jungle", "spidnw", "spidne", "spidsw", "spidse"), 2, 2),
     WorldSpec("Great Marsh", "a3-great-marsh", 3,
               ds1("act3/jungle", "bognw", "bogne", "bogsw", "bogse"), 2, 2),
+    # The pygmy jungle's tree walls cut its ground into pockets: a hero who
+    # stepped in from the marsh could walk 5% of the floor and never reach the
+    # way on. Two roads are cut by hand, rim to rim and crossing at the area's
+    # heart, so every rim is a walk from every other and the trees on the road
+    # are removed rather than left standing over cleared ground.
     WorldSpec("Flayer Jungle", "a3-flayer-jungle", 3,
-              ds1("act3/jungle", "pygnw", "pygne", "pygsw", "pygse"), 2, 2),
+              ds1("act3/jungle", "pygnw", "pygne", "pygsw", "pygse"), 2, 2,
+              walk_route=((0.02, 0.50), (0.98, 0.50)),
+              walk_route_extra=((0.50, 0.05), (0.50, 0.95)),
+              # Each of the four chunk clearings is ringed by its own tree line,
+              # so the two roads alone still left the southern half sealed. A
+              # lane runs from the north-south road to each clearing's middle.
+              spurs=((5280, 1576, 2600, 1576), (5280, 1576, 7880, 1576),
+                     (5280, 4216, 2600, 4216), (5280, 4216, 7880, 4216))),
     # Lower Kurast is the slums quarter: its three compound blocks laid out so no
     # block repeats beside itself, with the slum gate standing on the south side.
     WorldSpec("Lower Kurast", "a3-lower-kurast", 3,

@@ -253,8 +253,8 @@ export class UserComponent extends ChildComponent implements OnInit, AfterViewIn
         this.loadLocation(this.user);
         this.getIsBeingFollowedByUser();
         this.getIsUserBlocked(this.user);
-        this.getUserLoginStreak();
-
+        this.getUserLoginStreak(); 
+        this.getNSFWValue();
         if (this.user.id == this.parentRef?.user?.id && this.user.id != 0 && this.user.id !== undefined) {
           this.notificationService.getStoppedNotifications(this.user.id).then(res => this.stoppedNotifications = res);
         }
@@ -268,20 +268,23 @@ export class UserComponent extends ChildComponent implements OnInit, AfterViewIn
         });
       }
       if (!this.user) {
-        this.usersCount = await this.userService.getUserCount();
-        this.guestAccountsCount = await this.userService.getGuestAccountCount();
-        const lidRes = await this.socialService.getLatestStoryId();
-        if (lidRes) {
-          this.latestSocialStoryId = parseInt(lidRes);
-        }
-        const lmRes = await this.fileService.getLatestMeme();
-        if (lmRes) {
-          this.latestMeme = lmRes as FileEntry;
-        }
+        this.userService.getUserCount().then(res => {this.usersCount = res;});
+        this.userService.getGuestAccountCount().then(res => {this.guestAccountsCount = res;});
+        this.socialService.getLatestStoryId().then((lidRes) => {
+          if (lidRes) {
+            this.latestSocialStoryId = parseInt(lidRes);
+          }
+        });
+       
+        this.fileService.getLatestMeme().then(lmRes => {
+          if (lmRes) {
+            this.latestMeme = lmRes as FileEntry;
+          }
+        });
+        
       } else {
         this.latestSocialStoryId = undefined;
       }
-      this.getNSFWValue();
     }
     catch (error) { console.log((error as Error).message); }
     this.stopLoading();
@@ -1474,16 +1477,15 @@ export class UserComponent extends ChildComponent implements OnInit, AfterViewIn
     return parent?.isUserOnline(lastSeen) ?? false;
   }
 
-  private getNSFWValue() {
+  private async getNSFWValue() {
     const parent = this.inputtedParentRef ?? this.parentRef;
     const user = parent?.user;
     if (user && user.id) {
-      this.userService.getUserSettings(user.id).then(res => {
-        if (res) {
-          this.isDisplayingNSFW = res.nsfwEnabled ?? false;
-        }
-      });
-    }
+      const res = await this.userService.getUserSettings(user.id);
+      if (res) {
+        this.isDisplayingNSFW = res.nsfwEnabled ?? false;
+      }
+    }    
   }
   async updateNSFW(event: Event) {
     const user = this.parentRef?.user;

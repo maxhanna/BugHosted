@@ -1278,10 +1278,12 @@
                   draggable="false" />
               </div>
             </div>
-          </div>
-          <div class="d2s-cube-actions">
-            <button type="button" class="d2s-cube-transmute" (click)="transmuteHoradricCube()">Transmute</button>
-            <button type="button" class="d2s-healer-shop-leave" (click)="closeHoradricCube()">Close the cube</button>
+            <!-- The panel's own buttons: the transmute plaque under the cells
+                 and the red X in the top-right corner of the frame. -->
+            <button type="button" class="d2s-cube-transmute" (click)="transmuteHoradricCube()"
+              aria-label="Transmute" title="Transmute"></button>
+            <button type="button" class="d2s-cube-close" (click)="closeHoradricCube()"
+              aria-label="Close the cube" title="Close the cube"></button>
           </div>
           <p class="d2s-cube-status" *ngIf="cubeStatus">{{ cubeStatus }}</p> 
         </section>
@@ -1447,11 +1449,15 @@
                   *ngIf="getPreviewItemStatDelta('mana') as manaDelta" [class.negative]="manaDelta < 0"> {{
                   formatItemStatDelta(manaDelta) }} max</small></b></div>
             <div class="d2s-resistance-grid" aria-label="Resistances">
-              <div class="d2s-resistance-line"><span>Fire Resistance</span><b>{{ sheetFireResistance }}%</b></div>
-              <div class="d2s-resistance-line"><span>Lightning Resistance</span><b>{{ sheetLightningResistance }}%</b>
+              <div class="d2s-resistance-line" (mouseenter)="showResistanceTooltip($event, 'fire')"
+                (mouseleave)="hideStatTooltip()"><span>Fire Resistance</span><b>{{ sheetFireResistance }}%</b></div>
+              <div class="d2s-resistance-line" (mouseenter)="showResistanceTooltip($event, 'lightning')"
+                (mouseleave)="hideStatTooltip()"><span>Lightning Resistance</span><b>{{ sheetLightningResistance }}%</b>
               </div>
-              <div class="d2s-resistance-line"><span>Cold Resistance</span><b>{{ sheetColdResistance }}%</b></div>
-              <div class="d2s-resistance-line"><span>Poison Resistance</span><b>{{ sheetPoisonResistance }}%</b></div>
+              <div class="d2s-resistance-line" (mouseenter)="showResistanceTooltip($event, 'cold')"
+                (mouseleave)="hideStatTooltip()"><span>Cold Resistance</span><b>{{ sheetColdResistance }}%</b></div>
+              <div class="d2s-resistance-line" (mouseenter)="showResistanceTooltip($event, 'poison')"
+                (mouseleave)="hideStatTooltip()"><span>Poison Resistance</span><b>{{ sheetPoisonResistance }}%</b></div>
             </div>
           </div>
           <p class="d2s-attribute-bar" *ngIf="attributePointsRemaining > 0">

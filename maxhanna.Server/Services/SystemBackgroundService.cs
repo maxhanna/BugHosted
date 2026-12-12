@@ -2671,9 +2671,15 @@ To unsubscribe, visit Settings &gt; About You and uncheck the Weekly Email Diges
                             // checked user_trophy after the first statement had already
                             // filled it, so the notification half never matched a row.
                             var newUserIds = new List<int>();
+                            // A rule's own table can hold a row with no owner (a base
+                            // with a null user_id) or an owner whose account is gone (a
+                            // block change by a deleted player). The join keeps such
+                            // rows out of the award, so neither a null key nor a missing
+                            // account can fail the insert.
                             using (var pickCmd = new MySqlCommand($@"
 							SELECT DISTINCT u.user_id
 							FROM ({trophy.Value}) u
+							JOIN users au ON au.id = u.user_id
 							JOIN user_trophy_type tt ON tt.name = @TrophyName
 							LEFT JOIN user_trophy ut ON ut.user_id = u.user_id AND ut.trophy_id = tt.id
 							WHERE ut.user_id IS NULL", conn))
@@ -2697,6 +2703,7 @@ To unsubscribe, visit Settings &gt; About You and uncheck the Weekly Email Diges
 							INSERT INTO user_trophy (user_id, trophy_id, date)
 							SELECT u.user_id, tt.id, UTC_TIMESTAMP()
 							FROM ({trophy.Value}) u
+							JOIN users au ON au.id = u.user_id
 							JOIN user_trophy_type tt ON tt.name = @TrophyName
 							LEFT JOIN user_trophy ut ON ut.user_id = u.user_id AND ut.trophy_id = tt.id
 							WHERE ut.user_id IS NULL", conn))

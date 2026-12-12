@@ -155,17 +155,13 @@ ACT1_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] 
     # The spider family is SP (Arach, Sand Fisher, Poison Spinner, Flame Spider,
     # Spider Magus). AS is Atma's code, so the old entry drew her robed sprite.
     "arachnid": ("SP", "arachnid.png", 16, 160, 128, ("spwlhth.cof", "spa1hth.cof")),
-    # The Hell Bovine is EC in monstats (CO is only the Act V "cow" prop and
-    # has no strike). EC carries `eca1hth` with nineteen cels a facing, so the
-    # sheet is nineteen columns wide to hold the whole swing.
-    "hellBovine": ("EC", "hell-bovine.png", 19, 180, 180, ("ecwlhth.cof", "eca1hth.cof")),
 }
 
-# Act I families rebuilt with four bands of eight facing rows: the neutral
-# (idle) clip, the walk, the attack and the death. The runtime plays the idle
-# band while the monster stands, the walk while it moves, the attack while it
-# strikes and the death band on the corpse, so rows 0-7 are the neutral clip,
-# 8-15 the walk, 16-23 the attack and 24-31 the death.
+# Families rebuilt with four bands of eight facing rows: the neutral (idle)
+# clip, the walk, the attack and the death. The runtime plays the idle band while
+# the monster stands, the walk while it moves, the attack while it strikes and
+# the death band on the corpse, so rows 0-7 are the neutral clip, 8-15 the walk,
+# 16-23 the attack and 24-31 the death.
 #
 # species -> (code, output file, columns, cell width, cell height,
 #             (idle COF, walk COF, attack COF, death COF))
@@ -192,6 +188,38 @@ FOUR_BAND_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str, str,
                ("wrnuhth.cof", "wrwlhth.cof", "wra1hth.cof", "wrdthth.cof")),
     "darkStalker": ("CR", "dark-stalker.png", 16, 114, 180,
                     ("crnubow.cof", "crwlbow.cof", "cra1bow.cof", "crdtbow.cof")),
+    # The Hell Bovine is EC in monstats (CO is only the Act V "cow" prop and
+    # has no strike). EC carries all four clips, and `eca1hth` runs nineteen
+    # cels a facing, so the sheet is nineteen columns wide to hold the whole
+    # swing. It was imported with walk and attack alone, so a standing cow
+    # held one walk cel and a felled one had no death at all.
+    "hellBovine": ("EC", "hell-bovine.png", 19, 180, 180,
+                   ("ecnuhth.cof", "ecwlhth.cof", "eca1hth.cof", "ecdthth.cof")),
+    # The Act III families: the thorned hulks (TH, and the Thrasher is another
+    # TH hulk on the same sheet), the fetish blowpipes (FC), the bog creatures
+    # (FD), the giant mosquitoes (MO), the soul killers (FE), the tree lurkers
+    # (SL) and the swarmers (SW). Each carries neutral, walk, attack and death
+    # COFs, so a standing one breathes and a felled one falls.
+    "thornHulk": ("TH", "thorn-hulk.png", 16, 170, 180,
+                  ("thnuhth.cof", "thwlhth.cof", "tha1hth.cof", "thdthth.cof")),
+    "thrasher": ("TH", "thorn-hulk.png", 16, 170, 180,
+                 ("thnuhth.cof", "thwlhth.cof", "tha1hth.cof", "thdthth.cof")),
+    # The blowpipe's cels are the smallest in the game: the standing fetish is
+    # 24x38 pixels, and at 112x96 the runtime stretched it to its drawn height
+    # and it read as blocks. The cell is wide because the fallen fetish lies
+    # 136 pixels across, and the whole sheet shares one scale.
+    "fetishBlowpipe": ("FC", "fetish-blowpipe.png", 16, 320, 140,
+                       ("fcnuhth.cof", "fcwlhth.cof", "fca1hth.cof", "fcdthth.cof")),
+    "bogCreature": ("FD", "bog-creature.png", 16, 128, 112,
+                    ("fdnuhth.cof", "fdwlhth.cof", "fda1hth.cof", "fddthth.cof")),
+    "giantMosquito": ("MO", "giant-mosquito.png", 16, 128, 96,
+                      ("monuhth.cof", "mowlhth.cof", "moa1hth.cof", "modthth.cof")),
+    "soulKiller": ("FE", "soul-killer.png", 16, 91, 101,
+                   ("fenuhth.cof", "fewlhth.cof", "fea1hth.cof", "fedthth.cof")),
+    "treeLurker": ("SL", "tree-lurker.png", 16, 120, 120,
+                   ("slnuhth.cof", "slwlhth.cof", "sla1hth.cof", "sldthth.cof")),
+    "swarmer": ("SW", "swarmer.png", 16, 128, 96,
+                ("swnuhth.cof", "swwlhth.cof", "swa1hth.cof", "swdthth.cof")),
 }
 
 # Act II families, in the same two-band shape as Act I: eight walk rows over
@@ -225,18 +253,16 @@ ACT2_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] 
 # WW willowisp, Winged Nightmare the VD vulture, Night Lord the VA vampire, and
 # Heirophant another ZP Zakarum priest.
 ACT3_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] = {
-    "thornHulk": ("TH", "thorn-hulk.png", 16, 170, 180, ("thwlhth.cof", "tha1hth.cof")),
-    "fetishBlowpipe": ("FC", "fetish-blowpipe.png", 16, 112, 96, ("fcwlhth.cof", "fca1hth.cof")),
+    # The thorned hulks, the fetish blowpipes, the bog creatures, the giant
+    # mosquitoes, the soul killers, the tree lurkers and the swarmers are not
+    # listed here: they carry a fourth band and are built by --four-band (see
+    # FOUR_BAND_SPECIES below). Building them here would write a sixteen-row
+    # sheet over the thirty-two-row one the runtime expects.
     "cloudStalker": ("BK", "cloud-stalker.png", 16, 128, 112, ("bkwlhth.cof", "bka1hth.cof")),
     "willowisp": ("WW", "willowisp.png", 16, 128, 128, ("wwwlhth.cof", "wwa1hth.cof")),
-    "bogCreature": ("FD", "bog-creature.png", 16, 128, 112, ("fdwlhth.cof", "fda1hth.cof")),
     "drownedCarcass": ("ZM", "drowned-carcass.png", 16, 112, 112, ("zmwlhth.cof", "zma1hth.cof")),
-    "giantMosquito": ("MO", "giant-mosquito.png", 16, 128, 96, ("mowlhth.cof", "moa1hth.cof")),
-    "soulKiller": ("FE", "soul-killer.png", 16, 91, 101, ("fewlhth.cof", "fea1hth.cof")),
     "zakarumZealot": ("ZZ", "zakarum-zealot.png", 16, 112, 160, ("zzwlhth.cof", "zza1hth.cof")),
     "zakarumPriest": ("ZP", "zakarum-priest.png", 16, 112, 160, ("zpwlhth.cof", "zpa1hth.cof")),
-    "treeLurker": ("SL", "tree-lurker.png", 16, 120, 120, ("slwlhth.cof", "sla1hth.cof")),
-    "swarmer": ("SW", "swarmer.png", 16, 128, 96, ("swwlhth.cof", "swa1hth.cof")),
     "mauler": ("PN", "mauler.png", 16, 85, 117, ("pnwlhth.cof", "pna1hth.cof")),
     "cadaver": ("MM", "cadaver.png", 16, 128, 128, ("mmwlhth.cof", "mma1hth.cof")),
 }
@@ -1056,13 +1082,24 @@ def build_four_band_species(source: Path, species: str) -> str:
     if directions < 8:
         return f"skip {species}: {code} has only {directions} directions"
 
+    # The box is the drawn art, not the DCC direction canvas: a canvas can be
+    # three times the size of the creature it holds, and scaling to the canvas
+    # left the fetish blowpipe a 24x39 speck in a 160x140 cell that the runtime
+    # then stretched to its drawn height. The visible bounds also put the feet
+    # on the cell's ground line.
     direction_boxes = []
     for direction in range(directions):
         boxes = []
         for _, animation, _ in clips:
             for frame in range(min(animation["frames"], columns)):
-                _, box = composite_frame(animation, direction, frame, with_box=True)
-                boxes.append((box[0], box[1], box[0] + box[2], box[1] + box[3]))
+                image, box = composite_frame(animation, direction, frame, with_box=True)
+                visible = image.getchannel("A").getbbox()
+                if visible is None:
+                    continue
+                boxes.append((box[0] + visible[0], box[1] + visible[1],
+                              box[0] + visible[2], box[1] + visible[3]))
+        if not boxes:
+            return f"skip {species}: {code} draws nothing"
         direction_boxes.append((
             min(box[0] for box in boxes), min(box[1] for box in boxes),
             max(box[2] for box in boxes), max(box[3] for box in boxes),
@@ -1084,15 +1121,28 @@ def build_four_band_species(source: Path, species: str) -> str:
             offset_x = (cell_width - (xmax - xmin) * scale) / 2 - xmin * scale
             offset_y = (cell_height - ACT1_BORDER) - ymax * scale
             for column in range(columns):
-                image, box = composite_frame(animation, direction, column % frame_count, with_box=True)
+                # A clip shorter than the sheet repeats its own cels, except the
+                # death clip: that one holds its last cel, or a beast whose fall
+                # runs fourteen cels would stand up again in the spare five.
+                if column < frame_count:
+                    frame = column
+                elif clip_name == "dt":
+                    frame = frame_count - 1
+                else:
+                    frame = column % frame_count
+                image, box = composite_frame(animation, direction, frame, with_box=True)
+                visible = image.getchannel("A").getbbox()
+                if visible is None:
+                    continue
+                image = image.crop(visible)
                 width = max(1, round(image.width * scale))
                 height = max(1, round(image.height * scale))
-                image = image.resize(
-                    (width, height),
-                    Image.LANCZOS if scale < 1 else Image.NEAREST,
-                )
-                left = column * cell_width + round(box[0] * scale + offset_x)
-                top = (row_start + direction) * cell_height + round(box[1] * scale + offset_y)
+                # Smooth both ways: a cell smaller than the art is shrunk and a
+                # cell larger than it is grown, and a nearest-neighbour grow of
+                # a small cel (the fetish blowpipe) reads as blocks on screen.
+                image = image.resize((width, height), Image.LANCZOS)
+                left = column * cell_width + round((box[0] + visible[0]) * scale + offset_x)
+                top = (row_start + direction) * cell_height + round((box[1] + visible[1]) * scale + offset_y)
                 if (left < column * cell_width or top < (row_start + direction) * cell_height
                         or left + width > (column + 1) * cell_width
                         or top + height > (row_start + direction + 1) * cell_height):

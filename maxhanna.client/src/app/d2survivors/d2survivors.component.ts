@@ -114,6 +114,7 @@ import { MONSTER_DEATH_SOUNDS } from "./d2-monster-death-sounds.generated";
 import { HERO_HURT_SOUNDS } from "./d2-hero-hurt-sounds.generated";
 import { D2_SHRINE_ART, D2_SHRINE_FRAME } from "./d2-shrine-assets.generated";
 import { type D2ShrineType, shrineTypeForArea } from "./d2-shrines";
+import { D2_SHRINE_OVERLAY_ART, type D2ShrineOverlayArt } from "./d2-shrine-overlays.generated";
 import type { D2ItemStats } from "./d2-item-stats";
 import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
 import { D2_RUNES, d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
@@ -129,7 +130,7 @@ import { D2_TOWN_WAYPOINTS, D2TownWaypoint } from "./d2-town-waypoints.generated
 import { D2_TOWN_NPC_ART } from "./d2-town-npcs.generated";
 import { D2_RUNEWORD_TABLE, type D2RunewordTableEntry } from "./d2-runeword-table";
 import { getD2BaseItemFootprint, getD2EquipmentTypeFootprint } from "./d2-item-footprints";
-import { eligibleAffixes, itemAffixTypes, rollAffix, type D2Affix, type D2ItemProc, type D2ItemProcTrigger } from "./d2-item-affixes";
+import { eligibleAffixes, itemAffixTypes, rollAffix, rollRareAffixes, type D2Affix, type D2ItemProc, type D2ItemProcTrigger } from "./d2-item-affixes";
 import {
   ATTACK_CLIP_INFO,
   attackStrikeIntensity,
@@ -709,6 +710,11 @@ const SHRINE_RESIST_PERCENT = 75;
 const SHRINE_MANA_RECHARGE_PERCENT = 400;
 const SHRINE_EXPERIENCE_MULTIPLIER = 25;
 const SHRINE_SKILL_BONUS = 2;
+// The Combat Shrine's two gifts and the Armor Shrine's one, named here so the
+// stat tooltips can print the same numbers the fight uses.
+const SHRINE_ARMOR_PERCENT = 100;
+const SHRINE_COMBAT_ATTACK_PERCENT = 200;
+const SHRINE_COMBAT_DAMAGE_MULTIPLIER = 3;
 // The stone keeps its flame this long after a use, so the gift reads at once
 // instead of the light going out under the hero's hand.
 const SHRINE_FLARE_MS = 700;
@@ -719,6 +725,12 @@ const SHRINE_FLARE_MS = 700;
 const SHRINE_FLOOR_GLOW_MS = 4200;
 // The last stretch of a blessing, in ms, where the pool dims to nothing.
 const SHRINE_FLOOR_GLOW_FADE_MS = 900;
+// The shrine icons over the hero's head are drawn in D2's own pixels, where a
+// hero sprite stands 96 pixels tall. The screen height of the hero sets the
+// scale, so the icon keeps its size on any screen and any zoom.
+const SHRINE_OVERLAY_HERO_PIXELS = 96;
+// The last stretch of a blessing, in seconds, where the icon fades away.
+const SHRINE_OVERLAY_FADE_SECONDS = 2;
 const DEATH_ANIMATION_SECONDS = 0.9;
 // Most death clips are short. Two are not. The Dark Stalker's runs on to where
 // her ghost leaves the body, and the Skeleton Archer's holds sixteen cels of a
@@ -727,6 +739,9 @@ const DEATH_ANIMATION_SECONDS = 0.9;
 const DEATH_SECONDS_BY_SPECIES: Partial<Record<EnemySpecies, number>> = {
   darkStalker: 1.4,
   skeletonArcher: 1.5,
+  // Fourteen cels of a half-tonne beast going down and staying down; the shared
+  // nine tenths of a second flicked through them in a blink.
+  hellBovine: 1.3,
 };
 // Her ghost hangs for a breath at the end of the fall, then thins away, so the
 // last frame no longer stands still over the body for the corpse's whole life.
@@ -1314,6 +1329,9 @@ const LEAPER_MELEE_REACH = 24;
 // The Skeleton Archer looses arrows and the Vampire spits fireballs from a
 // distance; the Vampire also claws whatever comes within its reach.
 const SKELETON_ARCHER_SHOOT_RANGE = 250;
+// The Fetish Blowpipe spits its dart from the edge of its reach and never closes
+// to swing: it has no melee blow at all.
+const FETISH_BLOWPIPE_RANGE = 200;
 const VAMPIRE_FIREBALL_RANGE = 210;
 const VAMPIRE_MELEE_REACH = 8;
 // The Horror Mage and the Bat Demon fight at range with a bolt of lightning and
@@ -4406,6 +4424,7 @@ const ISOMETRIC_MISSILE_ROTATION = Math.PI / 8;
 const FIRE_MISSILE_ROTATION = -7 * Math.PI / 8;
 const MISSILE_SPRITE_ORIENTATIONS: Record<string, number> = {
   "d2-arrow": ISOMETRIC_MISSILE_ROTATION,
+  "d2-blowdart": ISOMETRIC_MISSILE_ROTATION,
   "d2-xbowbolt": ISOMETRIC_MISSILE_ROTATION,
   "d2-javelin": ISOMETRIC_MISSILE_ROTATION,
   "d2-pilum": ISOMETRIC_MISSILE_ROTATION,
@@ -4982,7 +5001,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   darkStalker: "assets/d2survivors/enemies/animated/dark-stalker.png?v=2",
   boneWarrior: "assets/d2survivors/enemies/animated/bone-warrior.png?v=1",
   arachnid: "assets/d2survivors/enemies/animated/arachnid.png?v=3",
-  hellBovine: "assets/d2survivors/enemies/animated/hell-bovine.png?v=2",
+  hellBovine: "assets/d2survivors/enemies/animated/hell-bovine.png?v=3",
   // The Act II families from tools/import_d2r_enemy_atlases.py --act2. A family
   // the extraction draws with one code shares that sheet: all the Panther Women
   // are PW, a preserved dead is another MM mummy, a specter another WR wraith
@@ -5016,22 +5035,22 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   // extraction draws some variants with one code, so they share its sheet:
   // Thrasher is another TH hulk, Gloam another WW willowisp, Winged Nightmare
   // the VD vulture, Night Lord the VA vampire, Heirophant another ZP priest.
-  thornHulk: "assets/d2survivors/enemies/animated/thorn-hulk.png?v=1",
-  thrasher: "assets/d2survivors/enemies/animated/thorn-hulk.png?v=1",
-  fetishBlowpipe: "assets/d2survivors/enemies/animated/fetish-blowpipe.png?v=1",
+  thornHulk: "assets/d2survivors/enemies/animated/thorn-hulk.png?v=2",
+  thrasher: "assets/d2survivors/enemies/animated/thorn-hulk.png?v=2",
+  fetishBlowpipe: "assets/d2survivors/enemies/animated/fetish-blowpipe.png?v=2",
   cloudStalker: "assets/d2survivors/enemies/animated/cloud-stalker.png?v=1",
   willowisp: "assets/d2survivors/enemies/animated/willowisp.png?v=1",
   gloam: "assets/d2survivors/enemies/animated/willowisp.png?v=1",
-  bogCreature: "assets/d2survivors/enemies/animated/bog-creature.png?v=1",
+  bogCreature: "assets/d2survivors/enemies/animated/bog-creature.png?v=2",
   drownedCarcass: "assets/d2survivors/enemies/animated/drowned-carcass.png?v=1",
-  giantMosquito: "assets/d2survivors/enemies/animated/giant-mosquito.png?v=1",
-  soulKiller: "assets/d2survivors/enemies/animated/soul-killer.png?v=1",
+  giantMosquito: "assets/d2survivors/enemies/animated/giant-mosquito.png?v=2",
+  soulKiller: "assets/d2survivors/enemies/animated/soul-killer.png?v=2",
   wingedNightmare: "assets/d2survivors/enemies/animated/vulture-demon.png?v=1",
   zakarumZealot: "assets/d2survivors/enemies/animated/zakarum-zealot.png?v=1",
   zakarumPriest: "assets/d2survivors/enemies/animated/zakarum-priest.png?v=1",
   heirophant: "assets/d2survivors/enemies/animated/zakarum-priest.png?v=1",
-  treeLurker: "assets/d2survivors/enemies/animated/tree-lurker.png?v=1",
-  swarmer: "assets/d2survivors/enemies/animated/swarmer.png?v=1",
+  treeLurker: "assets/d2survivors/enemies/animated/tree-lurker.png?v=2",
+  swarmer: "assets/d2survivors/enemies/animated/swarmer.png?v=2",
   nightLord: "assets/d2survivors/enemies/animated/vampire.png?v=1",
   mauler: "assets/d2survivors/enemies/animated/mauler.png?v=1",
   cadaver: "assets/d2survivors/enemies/animated/cadaver.png?v=1",
@@ -5164,7 +5183,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   arachnid: { columns: 16, rows: 16, animated: true },
   // Eight walk rows above eight strike rows. The cow's swing runs nineteen
   // cels a facing, so the sheet carries nineteen columns.
-  hellBovine: { columns: 19, rows: 16, animated: true },
+  hellBovine: { columns: 19, rows: 32, animated: true },
   // The Act II sheets gained an idle band under their walk and attack rows
   // (tools/add_enemy_idle_blocks.py), so they are three bands of eight facings:
   // walk, attack, then the monster's own neutral clip.
@@ -5195,14 +5214,15 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   // four bands of eight facings: idle, walk, attack and death. Slicing it as
   // two bands drew them half height, standing small among the tombs.
   ghoulLord: { columns: 16, rows: 32, animated: true },
-  thornHulk: { columns: 16, rows: 16, animated: true }, thrasher: { columns: 16, rows: 16, animated: true },
-  fetishBlowpipe: { columns: 16, rows: 16, animated: true }, cloudStalker: { columns: 16, rows: 16, animated: true },
+  // The Act III families with a death band: idle, walk, attack, death.
+  thornHulk: { columns: 16, rows: 32, animated: true }, thrasher: { columns: 16, rows: 32, animated: true },
+  fetishBlowpipe: { columns: 16, rows: 32, animated: true }, cloudStalker: { columns: 16, rows: 16, animated: true },
   willowisp: { columns: 16, rows: 16, animated: true }, gloam: { columns: 16, rows: 16, animated: true },
-  bogCreature: { columns: 16, rows: 16, animated: true }, drownedCarcass: { columns: 16, rows: 16, animated: true },
-  giantMosquito: { columns: 16, rows: 16, animated: true }, soulKiller: { columns: 16, rows: 16, animated: true },
+  bogCreature: { columns: 16, rows: 32, animated: true }, drownedCarcass: { columns: 16, rows: 16, animated: true },
+  giantMosquito: { columns: 16, rows: 32, animated: true }, soulKiller: { columns: 16, rows: 32, animated: true },
   wingedNightmare: { columns: 16, rows: 16, animated: true }, zakarumZealot: { columns: 16, rows: 16, animated: true },
   zakarumPriest: { columns: 16, rows: 16, animated: true }, heirophant: { columns: 16, rows: 16, animated: true },
-  treeLurker: { columns: 16, rows: 16, animated: true }, swarmer: { columns: 16, rows: 16, animated: true },
+  treeLurker: { columns: 16, rows: 32, animated: true }, swarmer: { columns: 16, rows: 32, animated: true },
   nightLord: { columns: 16, rows: 32, animated: true }, mauler: { columns: 16, rows: 16, animated: true },
   cadaver: { columns: 16, rows: 16, animated: true },
   doomKnight: { columns: 16, rows: 16, animated: true }, abyssKnight: { columns: 16, rows: 16, animated: true },
@@ -5263,12 +5283,24 @@ export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
   // The Wraith and the Dark Stalker gained the same two bands; the Specter and
   // the Apparition borrow the Wraith's sheet, so they share its bands.
   "wraith", "darkStalker", "specter", "apparition",
+  // The cow's own sheet now carries its fall among the bands.
+  "hellBovine",
+  // The Act III families rebuilt with a neutral band and the game's death clip.
+  "thornHulk", "thrasher", "fetishBlowpipe", "bogCreature", "giantMosquito",
+  "soulKiller", "treeLurker", "swarmer",
 ]);
 /** Sheets built as four bands of eight facings: idle, walk, attack, death. */
 const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
   "zombie", "fallen", "devilkin", "corruptRogue", "skeletonArcher", "quillRat",
   "gargantuanBeast", "vampire", "wraith", "darkStalker", "specter", "apparition",
   "ghoulLord", "nightLord",
+  // The cow breathes on its own neutral clip and goes down when it falls, in
+  // place of the frozen walk cel and the missing death it had before.
+  "hellBovine",
+  // The Act III families: a standing hulk, mosquito, lurker or swarmer breathes
+  // on its neutral clip and falls on its death clip.
+  "thornHulk", "thrasher", "fetishBlowpipe", "bogCreature", "giantMosquito",
+  "soulKiller", "treeLurker", "swarmer",
 ]);
 const PALADIN_AURA_SKILLS = new Set([
   "Might", "Holy Fire", "Holy Freeze", "Holy Shock", "Concentration", "Fanaticism", "Conviction", "Thorns",
@@ -5713,7 +5745,10 @@ const ENEMY_SPRITE_CELLS: Record<EnemySpecies, { width: number; height: number }
   steelScarab: { width: 128, height: 128 }, dungSoldier: { width: 128, height: 128 }, specter: { width: 128, height: 128 },
   apparition: { width: 128, height: 128 }, ghoulLord: { width: 128, height: 128 },
   thornHulk: { width: 170, height: 180 }, thrasher: { width: 170, height: 180 },
-  fetishBlowpipe: { width: 112, height: 96 }, cloudStalker: { width: 128, height: 112 },
+  // The blowpipe's cels are small, so its cell is drawn larger than the art and
+  // resampled smooth: a 112x96 cell stretched the art 1.2x and read as blocks.
+  // The cell is wide because the fallen fetish lies 136 pixels across.
+  fetishBlowpipe: { width: 320, height: 140 }, cloudStalker: { width: 128, height: 112 },
   willowisp: { width: 128, height: 128 }, gloam: { width: 128, height: 128 },
   bogCreature: { width: 128, height: 112 }, drownedCarcass: { width: 112, height: 112 },
   giantMosquito: { width: 128, height: 96 }, soulKiller: { width: 91, height: 101 },
@@ -6875,6 +6910,8 @@ private arcaneTomeOpen = false;
   private readonly shrineRechargeRemaining = new Map<string, number>();
   private shrineBuffId: string | null = null;
   private shrineBuffRemaining = 0;
+  /** The game's own loop of the active shrine's icon, keyed by the gift's id. */
+  private readonly shrineOverlayImages = new Map<string, HTMLImageElement>();
   private shrineApproachPending = false;
   private shrineNotice = "";
   private shrineNoticeUntil = 0;
@@ -20094,13 +20131,17 @@ get imbueItemLevel(): number {
     }
     const itemLevel = this.imbueItemLevel;
     const base = { name: item.baseName ?? item.name, slot: item.slot, equipmentType: item.equipmentType };
-    const prefix = this.randomImbueAffix(base, itemLevel, "prefix");
-    const suffix = this.randomImbueAffix(base, itemLevel, "suffix");
+    // Charsi's art makes a rare, and a rare carries two to six affixes.
+    const picks = rollRareAffixes(
+      eligibleAffixes(base, itemLevel, "prefix"),
+      eligibleAffixes(base, itemLevel, "suffix"),
+    );
+    const prefix = picks.find((affix) => affix.kind === "prefix");
+    const suffix = picks.find((affix) => affix.kind === "suffix");
     const stats: D2ItemStats = { ...(item.stats ?? {}) };
     const affixes: string[] = [];
     const procs: D2ItemProc[] = [];
-    for (const affix of [prefix, suffix]) {
-      if (!affix) continue;
+    for (const affix of picks) {
       const rolled = rollAffix(affix, itemLevel);
       Object.assign(stats, rolled.stats);
       affixes.push(rolled.text);
@@ -20121,14 +20162,6 @@ get imbueItemLevel(): number {
     this.rebuildInventoryGrid();
     this.shopMessage = `Charsi's art, sold by Gheed: ${item.name} is now rare (item level ${itemLevel}) for ${cost} gold.`;
     this.persistRunProgress(true);
-  }
-  private randomImbueAffix(
-    base: { name: string; slot: D2InventoryItem["slot"]; equipmentType?: EquipmentType },
-    itemLevel: number,
-    kind: "prefix" | "suffix",
-  ): D2Affix | undefined {
-    const pool = eligibleAffixes(base, itemLevel, kind);
-    return pool.length ? pool[Math.floor(Math.random() * pool.length)] : undefined;
   }
   buySocketQuest(item: D2InventoryItem): void {
     const sockets = this.rollSocketQuestSockets(item);
@@ -20375,8 +20408,9 @@ get imbueItemLevel(): number {
       affixes.push(rolled.text);
       if (rolled.proc) procs.push(rolled.proc);
       if (rolled.stats.sockets) sockets = Math.max(sockets, rolled.stats.sockets);
-      if (affix.kind === "prefix") prefixName = affix.name;
-      else suffixName = affix.name;
+      // The title names one prefix and one suffix, so keep the first of each.
+      if (affix.kind === "prefix") prefixName ||= affix.name;
+      else suffixName ||= affix.name;
     };
     const randomAffix = (pool: D2Affix[]): D2Affix | undefined => (
       pool.length ? pool[Math.floor(Math.random() * pool.length)] : undefined
@@ -20395,11 +20429,10 @@ get imbueItemLevel(): number {
         applyAffix(prefix);
       }
     } else if (rarity === "rare") {
-      const prefix = randomAffix(eligiblePrefixes);
-      const suffix = randomAffix(eligibleSuffixes);
-      if (prefix) applyAffix(prefix);
-      if (suffix) applyAffix(suffix);
-      if (!prefix && !suffix) {
+      const picks = rollRareAffixes(eligiblePrefixes, eligibleSuffixes);
+      if (picks.length) {
+        for (const affix of picks) applyAffix(affix);
+      } else {
         const fallback = randomAffix(eligibleAffixes(itemForAffixes, itemLevel));
         if (fallback) applyAffix(fallback);
       }
@@ -24965,6 +24998,9 @@ private isClawWeapon(item: any): boolean {
         `+${wolverinePercent}% attack rating`,
       ));
     }
+    if (this.shrineActive("combat")) {
+      lines.push(this.statTooltipLine("Combat Shrine", `+${SHRINE_COMBAT_ATTACK_PERCENT}% attack rating`));
+    }
     lines.push(this.statTooltipLine("Total Attack Rating", `${this.inventoryAttackRating}`, true));
     const target = this.lastAttackedTarget;
     if (target) {
@@ -25024,6 +25060,12 @@ private isClawWeapon(item: any): boolean {
         `+${venom} poison damage over 0.4s`,
       ));
     }
+    if (this.shrineActive("combat")) {
+      lines.push(this.statTooltipLine(
+        "Combat Shrine",
+        `×${SHRINE_COMBAT_DAMAGE_MULTIPLIER} weapon damage`,
+      ));
+    }
     lines.push(this.statTooltipLine("Total per hit", `${this.inventoryAttackDamage}`, true));
     return lines;
   }
@@ -25070,6 +25112,14 @@ private isClawWeapon(item: any): boolean {
     }
     if (holyShield > 0) {
       lines.push(this.statTooltipLine(`Holy Shield rank ${this.skillLevels["Holy Shield"] ?? 1}`, `+${holyShield}`));
+    }
+    // The Armor Shrine doubles the armor the gear gives, so its line names the
+    // percent and the points that percent adds to the total below.
+    if (this.shrineActive("armor")) {
+      lines.push(this.statTooltipLine(
+        "Armor Shrine",
+        `+${SHRINE_ARMOR_PERCENT}% armor (+${Math.round(this.equippedArmor * SHRINE_ARMOR_PERCENT / 100)})`,
+      ));
     }
     lines.push(this.statTooltipLine("Total", `${this.equippedArmor}`, true));
     // The mirror of the Attack Rating tooltip's chance to hit line: the last
@@ -25127,6 +25177,12 @@ private bonusText(value: number): string {
     if (afterMultipliers > 0) {
       lines.push(this.statTooltipLine("Energy & +Mana per level (not multiplied)", `+${this.bonusText(afterMultipliers)}`));
     }
+    if (this.shrineActive("manaRecharge")) {
+      lines.push(this.statTooltipLine(
+        "Mana Recharge Shrine",
+        `+${SHRINE_MANA_RECHARGE_PERCENT}% Mana regeneration`,
+      ));
+    }
     lines.push(this.statTooltipLine("Total maximum Mana", `${this.effectivePlayerMaxMana}`, true));
     return lines;
   }
@@ -25164,6 +25220,25 @@ private bonusText(value: number): string {
   }
   showStatTooltip(event: MouseEvent, stat: D2StatTooltipKey): void {
     this.showStatTooltipBox(event, D2_STAT_TOOLTIPS[stat], this.statTooltipLines(stat));
+  }
+  /** The hover on one resistance row: every part, a shrine's gift included. */
+  showResistanceTooltip(event: MouseEvent, kind: "fire" | "cold" | "lightning" | "poison"): void {
+    const name = `${kind[0].toUpperCase()}${kind.slice(1)}`;
+    const parts = this.elementalResistanceParts(`${kind}ResistPercent`);
+    const lines: D2StatTooltipLine[] = [
+      this.statTooltipLine("Base", `${parts.natural}%`),
+      this.statTooltipLine("Gear, charms & sets", `+${parts.gear}%`),
+    ];
+    if (parts.aura > 0) lines.push(this.statTooltipLine("Paladin aura", `+${parts.aura}%`));
+    if (parts.shrine > 0) {
+      lines.push(this.statTooltipLine(`Resist ${name} Shrine`, `+${parts.shrine}%`));
+    }
+    lines.push(this.statTooltipLine("Maximum", `${parts.cap}%`));
+    lines.push(this.statTooltipLine("Total", `${parts.total}%`, true));
+    this.showStatTooltipBox(event, {
+      title: `${name} Resistance`,
+      description: `How much ${kind} damage the hero turns aside. The base, gear, a paladin aura and a shrine add up, and the total stops at the maximum.`,
+    }, lines);
   }
   private showStatTooltipBox(
     event: MouseEvent,
@@ -28203,7 +28278,7 @@ get playerDefense(): number {
       + this.defianceDefensePercent
       + this.cloakOfShadowsDefensePercent
       + this.coldArmorDefensePercent;
-    const shrine = this.shrineActive("armor") ? 100 : 0;
+    const shrine = this.shrineActive("armor") ? SHRINE_ARMOR_PERCENT : 0;
     return Math.round(this.equippedArmor * (1 + Math.max(0, buff + shrine) / 100));
   }
   get playerAttackSpeedMultiplier(): number {
@@ -28403,9 +28478,10 @@ get increasedSpeedPercent(): number {
   get equippedPoisonResistance(): number {
     return this.equippedElementalResistance("poisonResistPercent");
   }
-  private equippedElementalResistance(
+  /** Every part of one resistance, so the sheet's hover can print them all. */
+  private elementalResistanceParts(
     key: "fireResistPercent" | "coldResistPercent" | "lightningResistPercent" | "poisonResistPercent",
-  ): number {
+  ): { natural: number; aura: number; gear: number; shrine: number; cap: number; total: number } {
     const caps = {
       fireResistPercent: "maxFireResistPercent",
       coldResistPercent: "maxColdResistPercent",
@@ -28416,15 +28492,22 @@ get increasedSpeedPercent(): number {
       : key === "coldResistPercent" ? this.paladinMaxColdResistanceBonus
         : key === "lightningResistPercent" ? this.paladinMaxLightningResistanceBonus : 0;
     const cap = Math.min(95, 75 + this.equipmentStatTotal(caps[key]) + maxBonus);
-    const auraBonus = key === "fireResistPercent" ? this.paladinFireResistanceBonus
+    const aura = key === "fireResistPercent" ? this.paladinFireResistanceBonus
       : key === "coldResistPercent" ? this.paladinColdResistanceBonus
         : key === "lightningResistPercent" ? this.paladinLightningResistanceBonus : 0;
     const shrine = key === "fireResistPercent" ? this.shrineResistBonus("fire")
       : key === "coldResistPercent" ? this.shrineResistBonus("cold")
         : key === "lightningResistPercent" ? this.shrineResistBonus("lightning")
           : this.shrineResistBonus("poison");
-    return Math.min(95, Math.min(cap, this.naturalResistancePercent + auraBonus
-      + this.equipmentStatTotal("allResistPercent") + this.equipmentStatTotal(key)) + shrine);
+    const natural = this.naturalResistancePercent;
+    const gear = this.equipmentStatTotal("allResistPercent") + this.equipmentStatTotal(key);
+    const total = Math.min(95, Math.min(cap, natural + aura + gear) + shrine);
+    return { natural, aura, gear, shrine, cap, total };
+  }
+  private equippedElementalResistance(
+    key: "fireResistPercent" | "coldResistPercent" | "lightningResistPercent" | "poisonResistPercent",
+  ): number {
+    return this.elementalResistanceParts(key).total;
   }
   get equippedResistancePercent(): number {
     return Math.max(
@@ -28633,7 +28716,7 @@ get increasedSpeedPercent(): number {
       // Heart of Wolverine's attack rating is the hero's own too, as the spirit's
       // own skill description promises.
       + this.heartOfWolverineAttackPercent());
-    const shrine = this.shrineActive("combat") ? 200 : 0;
+    const shrine = this.shrineActive("combat") ? SHRINE_COMBAT_ATTACK_PERCENT : 0;
     return Math.floor(flat * (1 + (percent + shrine) / 100));
   }
   get basicAttackIcon(): string {
@@ -33545,7 +33628,8 @@ private accuracyRoll: () => number = () => Math.random() * 100;
     if (this.venomRemaining > 0) {
       this.queueEnemyDamage(enemy, VENOM_DAMAGE_BY_RANK[this.shadowDisciplineSteps("Venom")], "#9be36b", "poison");
     }
-    const weaponDamage = damage * this.eldritchWeaponDamageMultiplier * (this.shrineActive("combat") ? 3 : 1);
+    const weaponDamage = damage * this.eldritchWeaponDamageMultiplier
+      * (this.shrineActive("combat") ? SHRINE_COMBAT_DAMAGE_MULTIPLIER : 1);
     const critical = this.rollMasteryCritical(enemy, attackRatingPercent * MASTERY_ATTACK_RATING_TO_CRIT);
     const dealt = (critical ? weaponDamage * 2 : weaponDamage) * this.enemyResistanceMultiplier(enemy, "physical");
     this.applyOffensiveAuraAttackDamage(enemy);
@@ -41352,6 +41436,7 @@ private updateBaalEffigyLinks(): void {
       const isFetishShaman = enemy.species === "fetishShaman";
       const isSpikeFiend = enemy.species === "spikeFiend";
       const isSkeletonArcher = enemy.species === "skeletonArcher";
+      const isFetishBlowpipe = enemy.species === "fetishBlowpipe";
       // The Ghoul Lord is a vampire of the tombs and throws the same fireball.
       const isVampire = enemy.species === "vampire" || enemy.species === "ghoulLord";
       const isBoltCaster = enemy.species === "horrorMage" || enemy.species === "batDemon";
@@ -41395,6 +41480,8 @@ private updateBaalEffigyLinks(): void {
                 ? maggotYoungMeleeRange
               : isSkeletonArcher
                 ? SKELETON_ARCHER_SHOOT_RANGE + (targetSummon?.r ?? 18)
+              : isFetishBlowpipe
+                ? FETISH_BLOWPIPE_RANGE + (targetSummon?.r ?? 18)
               : isVampire
                 ? VAMPIRE_FIREBALL_RANGE + (targetSummon?.r ?? 18)
                 : isBoltCaster
@@ -41638,6 +41725,24 @@ private updateBaalEffigyLinks(): void {
             radius: 4, color: "#e6dfc2", kind: "arrow", missileId: "d2-arrow",
           });
           enemy.cd = enemy.kind === "boss" ? 1.15 : enemy.kind === "champion" ? 1.3 : 1.5;
+        }
+        continue;
+      }
+      if (isFetishBlowpipe) {
+        if (clearShotAfterMoving && distanceAfterMoving <= attackRange
+          && (enemy.cd === undefined || enemy.cd <= 0)) {
+          enemy.animationState = "attack";
+          enemy.attackAnimationTime = 0.42;
+          this.attackProjectiles.push({
+            x: enemy.x, y: enemy.y, startX: enemy.x, startY: enemy.y,
+            targetX, targetY,
+            target: targetSummon, source: enemy,
+            targetPlayer: !targetSummon,
+            speed: 300, damage: enemy.dmg,
+            life: Math.max(1, distanceAfterMoving / 300 + 0.8), age: 0,
+            radius: 4, color: "#b8d86a", kind: "arrow", missileId: "d2-blowdart",
+          });
+          enemy.cd = enemy.kind === "boss" ? 1.2 : enemy.kind === "champion" ? 1.35 : 1.6;
         }
         continue;
       }
@@ -56529,6 +56634,17 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     }
     const sightCast = this.sightCastArt && this.runTime < this.sightCastUntil
       ? this.sightCastPlacement() : null;
+    // A shrine's gift floats its own icon over the hero while it holds.
+    if (this.runActive && this.shrineOverlayArt()) {
+      const shrineSize = this.playerScreenHeight();
+      if (shrineSize > 0) {
+        drawOrder.push({
+          depth: playerPoint.y,
+          order: 0.605,
+          draw: () => this.drawShrineOverlay(ctx, playerPoint, shrineSize),
+        });
+      }
+    }
     if (sightCast) {
       const { point: sightPoint, size: sightSize } = sightCast;
       const sightArt = this.sightCastArt;
@@ -58958,7 +59074,10 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
           ctx.shadowColor = "rgba(170, 232, 255, 0.7)";
           ctx.shadowBlur = Math.max(8, size * 0.14);
         }
-        const smoothEnemySprite = e.species === "andariel" || e.species === "duriel";
+        // The blowpipe's art is the smallest in the game: drawn at its own size
+        // it is a handful of pixels, so it is smoothed like the two big bosses.
+        const smoothEnemySprite = e.species === "andariel" || e.species === "duriel"
+          || e.species === "fetishBlowpipe";
         ctx.imageSmoothingEnabled = smoothEnemySprite;
         if (smoothEnemySprite) ctx.imageSmoothingQuality = "high";
         const championTint = e.kind === "champion"
@@ -59096,7 +59215,69 @@ private drawEnemyStaticField(ctx: CanvasRenderingContext2D, enemy: Enemy, ground
     }
     ctx.restore();
   }
-private drawSightOverlay(
+/** The art of the active shrine's icon, if that gift draws one. */
+  private shrineOverlayArt(id: string | null = this.shrineBuffId): D2ShrineOverlayArt | undefined {
+    if (!id) return undefined;
+    return (D2_SHRINE_OVERLAY_ART as Record<string, D2ShrineOverlayArt>)[id];
+  }
+  /** The icon's sheet, fetched the first time its gift is taken. */
+  private shrineOverlayImage(id: string): HTMLImageElement | undefined {
+    const art = this.shrineOverlayArt(id);
+    if (!art) return undefined;
+    let image = this.shrineOverlayImages.get(id);
+    if (!image) {
+      image = new Image();
+      image.decoding = "async";
+      image.onload = () => {
+        if (this.activeTab === "run") this.draw();
+      };
+      image.onerror = () => console.warn(`Could not load the ${id} shrine overlay.`);
+      image.src = art.path;
+      this.shrineOverlayImages.set(id, image);
+    }
+    return image.complete && image.naturalWidth > 0 ? image : undefined;
+  }
+  /**
+   * The shrine's own icon, the loop the game floats over a blessed hero: it
+   * hangs just above the head, bobs a little and fades out with the last two
+   * seconds of the gift.
+   */
+  private drawShrineOverlay(
+    ctx: CanvasRenderingContext2D,
+    ground: { x: number; y: number },
+    size: number,
+  ): void {
+    const id = this.shrineBuffId;
+    if (!id || this.shrineBuffRemaining <= 0 || size <= 0) return;
+    const art = this.shrineOverlayArt(id);
+    const image = this.shrineOverlayImage(id);
+    if (!art || !image) return;
+    const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
+    // The cels are drawn in D2 pixels, so the hero's own screen height sets
+    // the scale and the icon keeps its size on any screen.
+    const scale = size / SHRINE_OVERLAY_HERO_PIXELS;
+    const width = art.cellWidth * scale;
+    const height = art.cellHeight * scale;
+    const bob = Math.sin(this.runTime * 2.1) * height * 0.06;
+    const centerY = ground.y - size * 1.06 - height / 2 + bob;
+    const fade = Math.max(0, Math.min(1, this.shrineBuffRemaining / SHRINE_OVERLAY_FADE_SECONDS));
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 0.9 * fade;
+    ctx.drawImage(
+      image,
+      frame * art.cellWidth,
+      0,
+      art.cellWidth,
+      art.cellHeight,
+      ground.x - art.originX * scale,
+      centerY - height / 2,
+      width,
+      height,
+    );
+    ctx.restore();
+  }
+  private drawSightOverlay(
     ctx: CanvasRenderingContext2D,
     artKey: "innerSight" | "slowMissiles",
     image: HTMLImageElement,
@@ -63387,18 +63568,18 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   arachnid: [12, 11],
   // The cow walks on eight cels and swings on nineteen, from `ecwlhth` and
   // `eca1hth`.
-  hellBovine: [8, 19],
+  hellBovine: [10, 8, 19],
   mummy: [12, 16], greaterMummy: [12, 16], unraveler: [16, 16], preservedDead: [12, 16],
   huntress: [16, 16], slinger: [16, 16], hellSlinger: [16, 16], sabreCat: [16, 16],
   vultureDemon: [16, 12], batDemon: [8, 10], locustSwarm: [10, 16], duneBeast: [10, 12],
   rockWorm: [8, 16], plagueBearer: [12, 16], clawViper: [16, 14], invader: [16, 15],
   horrorMage: [8, 16], hellClan: [8, 16], crusher: [12, 12], gorebelly: [8, 15], steelScarab: [14, 16],
   specter: [12, 14, 16], apparition: [12, 14, 16],   ghoulLord: [15, 16, 14], dungSoldier: [14, 16],
-  thornHulk: [14, 10], thrasher: [14, 10], fetishBlowpipe: [6, 15], cloudStalker: [8, 11],
-  willowisp: [1, 10], gloam: [1, 10], bogCreature: [16, 15], drownedCarcass: [12, 16],
-  giantMosquito: [8, 12], soulKiller: [6, 12], wingedNightmare: [16, 12],
+  thornHulk: [12, 14, 10], thrasher: [12, 14, 10], fetishBlowpipe: [10, 6, 15], cloudStalker: [8, 11],
+  willowisp: [1, 10], gloam: [1, 10], bogCreature: [7, 16, 15], drownedCarcass: [12, 16],
+  giantMosquito: [10, 8, 12], soulKiller: [12, 6, 12], wingedNightmare: [16, 12],
   zakarumZealot: [8, 15], zakarumPriest: [8, 14], heirophant: [8, 14],
-  treeLurker: [9, 16], swarmer: [10, 16],   nightLord: [15, 16, 14], mauler: [8, 15], cadaver: [12, 16],
+  treeLurker: [11, 9, 16], swarmer: [10, 10, 16],   nightLord: [15, 16, 14], mauler: [8, 15], cadaver: [12, 16],
   doomKnight: [8, 16], abyssKnight: [8, 16], oblivionKnight: [8, 16], venomLord: [8, 16], pitLord: [8, 16],
   cliffLurker: [12, 11], corpseSpitter: [12, 16], fleshSpawner: [16, 16], stygianHag: [16, 16], grotesque: [16, 16],
   burningSoul: [1, 10], stranglerGhost: [10, 14], stormCaster: [10, 14], darkFamiliar: [8, 10],
@@ -63678,16 +63859,19 @@ const ENEMY_WALK_ATTACK_BLOCK_SPECIES = new Set<EnemySpecies>([
   "sandMaggot", "sandMaggotQueen", "coldworm",
   // The Act I families: eight walk rows, then eight attack rows.
   "quillRat", "gargantuanBeast", "corruptRogue", "fallenShaman", "skeletonArcher",
-  "wraith", "vampire", "devilkin", "darkStalker", "boneWarrior", "hellBovine",
+  "wraith", "vampire", "devilkin", "darkStalker", "boneWarrior",
   // The Act II families, all built as eight walk rows then eight attack rows.
   "mummy", "greaterMummy", "unraveler", "preservedDead", "huntress", "slinger", "hellSlinger",
   "sabreCat", "vultureDemon", "batDemon", "locustSwarm", "duneBeast", "rockWorm", "plagueBearer",
   "clawViper", "invader", "horrorMage", "hellClan", "crusher", "gorebelly", "steelScarab", "dungSoldier",
   "specter", "apparition", "ghoulLord",
-  // The Act III families, all eight walk rows above eight attack rows.
-  "thornHulk", "thrasher", "fetishBlowpipe", "cloudStalker", "willowisp", "gloam", "bogCreature",
-  "drownedCarcass", "giantMosquito", "soulKiller", "wingedNightmare", "zakarumZealot", "zakarumPriest",
-  "heirophant", "treeLurker", "swarmer", "nightLord", "mauler", "cadaver",
+  // The Act III families, all eight walk rows above eight attack rows. The
+  // thorned hulks, the fetish blowpipes, the bog creatures, the giant
+  // mosquitoes, the soul killers, the tree lurkers and the swarmers carry four
+  // bands instead (see ENEMY_FOUR_BAND_SPECIES).
+  "cloudStalker", "willowisp", "gloam",
+  "drownedCarcass", "wingedNightmare", "zakarumZealot", "zakarumPriest",
+  "heirophant", "nightLord", "mauler", "cadaver",
   // The Act IV families, all eight walk rows above eight attack rows.
   "doomKnight", "abyssKnight", "oblivionKnight", "venomLord", "pitLord", "cliffLurker", "corpseSpitter",
   "fleshSpawner", "stygianHag", "grotesque", "burningSoul", "stranglerGhost", "stormCaster",

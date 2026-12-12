@@ -1259,6 +1259,53 @@ const CLASS_LOCKED_TYPES: Partial<Record<D2AffixItemType, D2AffixClassId>> = {
 
 const CLASS_SKILL_STAT = /^(amazon|assassin|barbarian|druid|necromancer|paladin|sorceress)(SkillLevels|TreeSkillLevels|ClassSkillLevel)$/;
 
+/** A rare item carries three affixes a side at most, and two a side is the floor. */
+const RARE_AFFIX_MAX_PER_SIDE = 3;
+
+/** The stats an affix grants, which is how its affix group is read here. */
+function affixStatKeys(affix: D2Affix): string[] {
+  return [...new Set(affix.rolls.map((roll) => String(roll.stat)))];
+}
+
+/**
+ * Pick the affixes of a rare item: two to six of them, no more than three a
+ * side, and never two of one kind that grant the same stat, which is how the
+ * game keeps two tiers of one affix group off the same item. A slot that rolls a
+ * side with nothing left to give takes the other side instead.
+ */
+export function rollRareAffixes(
+  prefixes: readonly D2Affix[],
+  suffixes: readonly D2Affix[],
+  random: () => number = Math.random,
+): D2Affix[] {
+  const wanted = 2 + Math.floor(random() * 5);
+  const chosen: D2Affix[] = [];
+  const perSide: Record<D2AffixKind, number> = { prefix: 0, suffix: 0 };
+  const pick = (side: D2AffixKind): D2Affix | undefined => {
+    if (perSide[side] >= RARE_AFFIX_MAX_PER_SIDE) return undefined;
+    const takenSame = chosen.filter((affix) => affix.kind === side);
+    const takenStats = new Set(takenSame.flatMap(affixStatKeys));
+    const pool = (side === "prefix" ? prefixes : suffixes).filter((affix) => (
+      !chosen.includes(affix) && !affixStatKeys(affix).some((key) => takenStats.has(key))
+    ));
+    return pool.length ? pool[Math.floor(random() * pool.length)] : undefined;
+  };
+  for (let slot = 0; slot < wanted; slot += 1) {
+    const order: D2AffixKind[] = random() < 0.5 ? ["prefix", "suffix"] : ["suffix", "prefix"];
+    let picked: D2Affix | undefined;
+    for (const side of order) {
+      picked = pick(side);
+      if (picked) {
+        perSide[side] += 1;
+        chosen.push(picked);
+        break;
+      }
+    }
+    if (!picked) break;
+  }
+  return chosen;
+}
+
 /** The class whose skills an affix names, or undefined for a neutral affix. */
 export function affixClass(affix: D2Affix): D2AffixClassId | undefined {
   for (const roll of affix.rolls) {
