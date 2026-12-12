@@ -96,8 +96,13 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     // before looking up the input so the preloaded question can actually be
     // submitted instead of leaving HostAI permanently empty.
     this.aiChatExpanded = true;
+    const input = this.chatInput?.nativeElement;
+
     const query = this.preloadedMessage.trim();
-    if (!query) return;
+    if (!query) {
+      setTimeout(() => input.focus(), 100);
+      return;
+    };
     // The input lives behind the collapsible *ngIf, so force a render pass
     // now — otherwise the ViewChild is still undefined when the send is
     // attempted (the old one-shot timer raced change detection and silently
@@ -106,7 +111,6 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     let attempts = 0;
     const trySend = () => {
       attempts++;
-      const input = this.chatInput?.nativeElement;
       if (!input) {
         // Embedded view may need another tick to settle — retry briefly.
         if (attempts < 20) setTimeout(trySend, 250);

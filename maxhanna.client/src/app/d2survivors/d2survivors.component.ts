@@ -6826,7 +6826,11 @@ private arcaneTomeOpen = false;
   private towerQuestRead = false;
   /** The Cairn Stones the hero has touched, by their place in the ring. */
   private cairnStonesLit = new Set<number>();
-  /** Each field map's shrine stone, and the seconds until it can be used again. */
+  /**
+   * Each field map's shrine stone, kept in the map's own world pixels. An arena
+   * pixel is a place on the screen, so a stone held in one walked with the hero;
+   * the world pixel stays where the stone stands.
+   */
   private readonly shrineAnchors = new Map<string, { x: number; y: number }>();
   private readonly shrineRechargeRemaining = new Map<string, number>();
   private shrineBuffId: string | null = null;
@@ -6836,6 +6840,9 @@ private arcaneTomeOpen = false;
   private shrineNoticeUntil = 0;
   /** When the last gift was taken, for the burst of light that follows it. */
   private shrineActivatedAt = 0;
+  /** The lit loop's own clock, and when it was last read. */
+  private shrineFrameClock = 0;
+  private shrineFrameClockAt = 0;
   /** When the floor pool under a one-off gift (no lasting blessing) goes dark. */
   private shrineFloorGlowUntil = 0;
   /** Each act's shrine sheet, loaded only once that act's shrine is drawn. */
@@ -8320,7 +8327,7 @@ private settleWaypointApproach(): void {
     const walkable = layout?.walkable;
     if (!entry || !layout || !walkable) return null;
     const known = this.shrineAnchors.get(entry.slug);
-    if (known) return known;
+    if (known) return this.worldToArenaPoint(known.x, known.y);
     let hash = 0;
     for (let index = 0; index < entry.area.length; index += 1) {
       hash = (hash * 31 + entry.area.charCodeAt(index)) >>> 0;
@@ -8337,9 +8344,8 @@ private settleWaypointApproach(): void {
       ?? { x: ringX, y: ringY };
     const world = this.campaignImagePointToWorldFor(entry, spot.x, spot.y);
     if (!world) return null;
-    const point = this.worldToArenaPoint(world.x, world.y);
-    this.shrineAnchors.set(entry.slug, point);
-    return point;
+    this.shrineAnchors.set(entry.slug, { x: world.x, y: world.y });
+    return this.worldToArenaPoint(world.x, world.y);
   }
   /**
    * The reachable floor cell closest to a place, read off the map's own walk.
@@ -8599,10 +8605,13 @@ private settleWaypointApproach(): void {
     const flareAge = now - this.shrineActivatedAt;
     const flare = flareAge >= 0 && flareAge < SHRINE_FLARE_MS ? 1 - flareAge / SHRINE_FLARE_MS : 0;
     const lit = ready || flare > 0;
-    // The lit flame runs on its own loop; the flare speeds it up like a draft.
-    const stepMs = flare > 0 ? art.litFrameMs * 0.55 : art.litFrameMs;
+    // The fire runs on a clock of its own, so a flare that hurries it carries on
+    // from the frame on screen instead of cutting to another one.
+    const elapsed = this.shrineFrameClockAt ? Math.min(120, now - this.shrineFrameClockAt) : 0;
+    this.shrineFrameClockAt = now;
+    this.shrineFrameClock += elapsed * (flare > 0 ? 1.8 : 1);
     const row = lit && art.litFrames > 0
-      ? art.litRowStart + Math.floor(now / stepMs) % art.litFrames
+      ? art.litRowStart + Math.floor(this.shrineFrameClock / Math.max(1, art.litFrameMs)) % art.litFrames
       : art.unlitRow;
     // The floor keeps a faint glow after a use: it rises at once and stays lit
     // while the blessing holds, then fades out with the last of the blessing.
@@ -8657,14 +8666,26 @@ private settleWaypointApproach(): void {
         ctx.stroke();
       }
     }
+    // The spent stone is one still picture. The lit rows carry the fire alone,
+    // laid over it as light, so the stone never crawls under the flame.
     ctx.drawImage(
       image,
-      0, row * D2_SHRINE_FRAME.height,
+      0, art.unlitRow * D2_SHRINE_FRAME.height,
       D2_SHRINE_FRAME.width, D2_SHRINE_FRAME.height,
       box.left, box.top, box.width, box.height,
     );
+    if (lit && art.litFrames > 0) {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.drawImage(
+        image,
+        0, row * D2_SHRINE_FRAME.height,
+        D2_SHRINE_FRAME.width, D2_SHRINE_FRAME.height,
+        box.left, box.top, box.width, box.height,
+      );
+      ctx.globalCompositeOperation = "source-over";
+    }
     if (flare > 0) {
-      // The stone itself glows at the moment the gift is taken.
+      // The fire itself flares at the moment the gift is taken.
       ctx.globalCompositeOperation = "lighter";
       ctx.globalAlpha = 0.55 * flare;
       ctx.drawImage(

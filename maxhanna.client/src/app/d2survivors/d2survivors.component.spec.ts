@@ -15952,6 +15952,26 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.shrineArtImages.size).withContext("Act IV joins when its act is asked").toBe(2);
   });
 
+  it("keeps the shrine on the same ground while the hero walks", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    seedOpenCampaignMap(component, "Blood Moor");
+
+    const before = coop.currentShrinePoint();
+    expect(before).withContext("the moor keeps a shrine").toBeTruthy();
+
+    // The hero walks one way: the chunk's own origin moves under him. The stone
+    // stands still in the world, so its place on the screen moves by the same
+    // distance the other way instead of staying at one screen spot.
+    coop.currentChunkLocalX += 120;
+    coop.currentChunkLocalY += 45;
+    const after = coop.currentShrinePoint();
+    expect(after.x).withContext("the stone does not follow him east").toBeCloseTo(before.x - 120, 4);
+    expect(after.y).withContext("the stone does not follow him south").toBeCloseTo(before.y - 45, 4);
+  });
+
   it("sets the shrine on floor the hero can walk to, not the hashed spot in a wall", () => {
     const coop = component as any;
     component.runActive = true;
