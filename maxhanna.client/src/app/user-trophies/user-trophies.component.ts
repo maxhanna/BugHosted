@@ -101,5 +101,15 @@ export class UserTrophiesComponent extends ChildComponent {
     'DigCraft Architect': 'Made 50 or more block changes in DigCraft.',
     'Bones Territory': 'Reached level 50 or higher in Bones.',
     'Bones Battle Hero': 'Reached level 500 or higher in Bones.',
+    'D2 Survivor: First Steps': 'Reached level 10 with a hero in D2 Survivors.',
+    'D2 Survivor: Seasoned': 'Reached level 25 with a hero in D2 Survivors.',
+    'D2 Survivor: Legend': 'Reached level 50 with a hero in D2 Survivors.',
+    'D2 Survivor: Act III': 'Reached Act III in a D2 Survivors run.',
+    'D2 Survivor: Act V': 'Reached Act V in a D2 Survivors run.',
+    'D2 Survivor: Thousand Slain': 'Slew 1000 monsters in one D2 Survivors run.',
+    'D2 Survivor: Den of Evil': 'Cleared the Den of Evil and heard Akara in D2 Survivors.',
+    'D2 Survivor: Normal Cleared': 'Beat Baal on Normal in D2 Survivors.',
+    'D2 Survivor: Nightmare Cleared': 'Beat Baal on Nightmare in D2 Survivors.',
+    'D2 Survivor: Hell Cleared': 'Beat Baal on Hell in D2 Survivors.',
   };
 }

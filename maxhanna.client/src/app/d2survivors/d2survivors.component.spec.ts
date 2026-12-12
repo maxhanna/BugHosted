@@ -33745,6 +33745,41 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.inventoryAttackDamage).toBe(plain);
   });
 
+  it("keeps a held aura pulsing and its ring drawn while the hero runs and swings", () => {
+    const coop = component as any;
+    component.selectedClass = "paladin";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.skillLevels = { Might: 1 };
+    // The hands are the game's job; this test holds the aura itself.
+    spyOn(coop, "syncPaladinHandAuras");
+    coop.activePaladinAuras["Might"] = { remaining: Number.POSITIVE_INFINITY, tick: 0 };
+
+    // The hero runs, swings at a monster and is still locked in the swing.
+    component.keysDown.add("d");
+    coop.heldAttackTarget = { enemy: { x: 260, y: 250, hp: 1, r: 14 }, hand: "basic" };
+    coop.playerAttackLockRemaining = 1;
+    const pulse = spyOn(coop, "applyPaladinAuraTick").and.callThrough();
+
+    coop.updateAutomaticSkillCasts(16);
+
+    expect(coop.playerRunning).withContext("the hero is running").toBeTrue();
+    expect(pulse).withContext("the aura still pulses").toHaveBeenCalledWith("Might");
+
+    // The ring is painted on both halves of the hero while he runs.
+    spyOn(coop, "paladinAuraImage").and.returnValue({ complete: true, naturalWidth: 1 });
+    spyOn(coop, "projectArenaPoint").and.returnValue({ x: 100, y: 100 });
+    const painted: number[] = [];
+    const ctx = {
+      save() { }, restore() { }, drawImage() { painted.push(1); },
+      globalAlpha: 1, globalCompositeOperation: "", imageSmoothingEnabled: true,
+    } as any;
+    coop.drawActivePaladinAuras(ctx, "back");
+    coop.drawActivePaladinAuras(ctx, "front");
+    expect(painted.length).withContext("both halves of the ring are drawn").toBe(2);
+  });
+
   it("charges the orb for every cast and refuses one the pool cannot cover", () => {
     component.selectedClass = "sorceress";
     component.runActive = true;

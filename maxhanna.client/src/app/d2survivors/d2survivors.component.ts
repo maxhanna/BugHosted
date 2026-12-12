@@ -709,8 +709,12 @@ const SHRINE_SKILL_BONUS = 2;
 // instead of the light going out under the hero's hand.
 const SHRINE_FLARE_MS = 700;
 // A faint pool of light stays on the floor under a stone that just gave its
-// gift, so the place the blessing came from can still be seen.
+// gift. A timed blessing keeps the pool lit for its whole life, then the pool
+// fades out; a gift that pays at once has no life to follow, so it keeps the
+// pool for this long instead.
 const SHRINE_FLOOR_GLOW_MS = 4200;
+// The last stretch of a blessing, in ms, where the pool dims to nothing.
+const SHRINE_FLOOR_GLOW_FADE_MS = 900;
 const DEATH_ANIMATION_SECONDS = 0.9;
 const NIHLATHAK_CORPSE_DAMAGE_MIN_FRACTION = 0.10;
 const NIHLATHAK_CORPSE_DAMAGE_MAX_FRACTION = 0.20;
@@ -4943,7 +4947,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   darkStalker: "assets/d2survivors/enemies/animated/dark-stalker.png?v=2",
   boneWarrior: "assets/d2survivors/enemies/animated/bone-warrior.png?v=1",
   arachnid: "assets/d2survivors/enemies/animated/arachnid.png?v=3",
-  hellBovine: "assets/d2survivors/enemies/animated/hell-bovine.png?v=1",
+  hellBovine: "assets/d2survivors/enemies/animated/hell-bovine.png?v=2",
   // The Act II families from tools/import_d2r_enemy_atlases.py --act2. A family
   // the extraction draws with one code shares that sheet: all the Panther Women
   // are PW, a preserved dead is another MM mummy, a specter another WR wraith
@@ -5111,8 +5115,6 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   vileChild: { columns: 10, rows: 32, animated: true }, vileMother: { columns: 17, rows: 32, animated: true },
   bloodLord: { columns: 16, rows: 32, animated: true },
   tainted: { columns: 16, rows: 32, animated: true },
-  // Eight walk rows above eight attack rows. The Hell Bovine only walks in the
-  // extraction, so its sheet stops after the first band.
   // Four bands of eight facings: neutral, walk, attack and death.
   quillRat: { columns: 16, rows: 32, animated: true },
   gargantuanBeast: { columns: 12, rows: 32, animated: true },
@@ -5125,7 +5127,9 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   darkStalker: { columns: 16, rows: 32, animated: true },
   boneWarrior: { columns: 16, rows: 16, animated: true },
   arachnid: { columns: 16, rows: 16, animated: true },
-  hellBovine: { columns: 16, rows: 8, animated: true },
+  // Eight walk rows above eight strike rows. The cow's swing runs nineteen
+  // cels a facing, so the sheet carries nineteen columns.
+  hellBovine: { columns: 19, rows: 16, animated: true },
   // The Act II sheets gained an idle band under their walk and attack rows
   // (tools/add_enemy_idle_blocks.py), so they are three bands of eight facings:
   // walk, attack, then the monster's own neutral clip.
@@ -6832,6 +6836,8 @@ private arcaneTomeOpen = false;
   private shrineNoticeUntil = 0;
   /** When the last gift was taken, for the burst of light that follows it. */
   private shrineActivatedAt = 0;
+  /** When the floor pool under a one-off gift (no lasting blessing) goes dark. */
+  private shrineFloorGlowUntil = 0;
   private shrineArtImage?: HTMLImageElement;
   /** The order the five marked stones must be touched in, drawn once per game. */
   private cairnStoneOrderValue: number[] | null = null;
@@ -8402,6 +8408,10 @@ private settleWaypointApproach(): void {
     }
     this.applyShrineGift(type, point);
     this.shrineActivatedAt = performance.now();
+    // A one-off gift has no blessing to follow, so its pool gets a fixed life.
+    // A timed gift ends the pool with its own remaining seconds instead.
+    this.shrineFloorGlowUntil = this.shrineActivatedAt
+      + (type.durationSeconds > 0 ? type.durationSeconds * 1000 : SHRINE_FLOOR_GLOW_MS);
     this.shrineRechargeRemaining.set(
       entry.slug,
       type.rechargeSeconds > 0 ? type.rechargeSeconds : Number.POSITIVE_INFINITY,
@@ -8558,11 +8568,19 @@ private settleWaypointApproach(): void {
     const row = lit
       ? D2_SHRINE_ART.litRowStart + Math.floor(now / stepMs) % D2_SHRINE_ART.litFrames
       : D2_SHRINE_ART.unlitRow;
-    // The floor keeps a faint glow after a use: it rises at once, then fades.
+    // The floor keeps a faint glow after a use: it rises at once and stays lit
+    // while the blessing holds, then fades out with the last of the blessing.
     const glowAge = now - this.shrineActivatedAt;
-    const floorGlow = glowAge >= 0 && glowAge < SHRINE_FLOOR_GLOW_MS
-      ? Math.min(1, glowAge / 220) * (1 - glowAge / SHRINE_FLOOR_GLOW_MS)
-      : 0;
+    const glowRise = Math.min(1, glowAge / 220);
+    let floorGlow = 0;
+    if (glowAge >= 0) {
+      floorGlow = type.durationSeconds > 0
+        ? (this.shrineActive(type.id)
+          ? glowRise * Math.min(1, this.shrineBuffRemaining * 1000 / SHRINE_FLOOR_GLOW_FADE_MS)
+          : 0)
+        : glowRise * Math.min(1, (this.shrineFloorGlowUntil - now) / SHRINE_FLOOR_GLOW_FADE_MS);
+      floorGlow = Math.max(0, floorGlow);
+    }
     if (floorGlow > 0) {
       const poolX = box.left + box.width / 2;
       const poolY = box.top + box.height * 0.94;
@@ -32021,16 +32039,13 @@ private tickSkillCastCooldowns(seconds: number): void {
     const seconds = dt / 1000;
     const activeSkills = this.usableClassSkills.filter((skill) =>
       skill !== this.basicAttackName && !this.isDruidFormLockedSkill(skill));
-    // Gear's auras run for every class, and no class skill list holds them: a
-    // worn Meditation or Sanctuary ticks here, at the item's own rank. A paladin
-    // who also has the skill in hand is left to the class loop below. This tick
-    // sits before the early returns, so a swing, a leap or a run never stops a
-    // worn aura: Insight refills mana through all of them.
-    for (const skill of Object.keys(ITEM_AURA_STATS)) {
-      if (this.wornAuraRank(skill) <= 0) continue;
-      if (this.selectedClass === "paladin" && activeSkills.includes(skill)) continue;
-      const aura = this.activePaladinAuras[skill];
-      if (!aura) continue;
+    // Every aura that is running pulses here: gear's auras for any class, and a
+    // paladin's hand-held ones. Each entry carries its own rank, so a worn
+    // Meditation ticks at the item's rank and a held Might at the hero's. This
+    // sits before the early returns, so a swing, a leap or a run never stops an
+    // aura: Insight still refills mana and Holy Fire still burns while the hero
+    // fights or runs.
+    for (const [skill, aura] of Object.entries(this.activePaladinAuras)) {
       aura.tick -= seconds;
       if (aura.tick > 0) continue;
       this.applyPaladinAuraTick(skill);
@@ -32114,20 +32129,10 @@ private tickSkillCastCooldowns(seconds: number): void {
         continue;
       }
       if (this.selectedClass === "paladin" && PALADIN_AURA_SKILLS.has(skill)) {
-        const activeAura = this.activePaladinAuras[skill];
-        if (activeAura) {
-          activeAura.remaining -= seconds;
-          activeAura.tick -= seconds;
-          if (activeAura.tick <= 0) {
-            this.applyPaladinAuraTick(skill);
-            activeAura.tick = this.paladinAuraPulseInterval(skill);
-          }
-          if (activeAura.remaining <= 0) {
-            delete this.activePaladinAuras[skill];
-            this.skillCastCooldowns[skill] = 2.5;
-          } else {
-            this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
-          }
+        // The aura's own pulse ran above, before the early returns. A running
+        // aura holds no timer, so the slot only stays shaded while it burns.
+        if (this.activePaladinAuras[skill]) {
+          this.skillCastCooldowns[skill] = Number.POSITIVE_INFINITY;
         } else if (!Number.isFinite(this.skillCastCooldowns[skill] ?? 0)) {
           delete this.skillCastCooldowns[skill];
         }
@@ -63165,6 +63170,9 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   darkStalker: [13, 12, 13], boneWarrior: [8, 16],
   // Twelve walk cels above eleven strike cels, from the spider's own DCCs.
   arachnid: [12, 11],
+  // The cow walks on eight cels and swings on nineteen, from `ecwlhth` and
+  // `eca1hth`.
+  hellBovine: [8, 19],
   mummy: [12, 16], greaterMummy: [12, 16], unraveler: [16, 16], preservedDead: [12, 16],
   huntress: [16, 16], slinger: [16, 16], hellSlinger: [16, 16], sabreCat: [16, 16],
   vultureDemon: [16, 12], batDemon: [8, 10], locustSwarm: [10, 16], duneBeast: [10, 12],
@@ -63202,8 +63210,6 @@ const COLDWORM_IDLE_FRAMES = 21;
 const COLDWORM_SPAWN_FRAMES = 31;
 const ENEMY_WALK_ONLY_FRAMES: Partial<Record<EnemySpecies, number>> = {
   oakSage: 7, heartOfWolverine: 7, spiritOfBarbs: 7,
-  // No attack clip in the extraction: they walk at the hero and strike.
-  hellBovine: 14,
 };
 const ENEMY_WALK_ONLY_RATE = 11;
 const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
@@ -63457,7 +63463,7 @@ const ENEMY_WALK_ATTACK_BLOCK_SPECIES = new Set<EnemySpecies>([
   "sandMaggot", "sandMaggotQueen", "coldworm",
   // The Act I families: eight walk rows, then eight attack rows.
   "quillRat", "gargantuanBeast", "corruptRogue", "fallenShaman", "skeletonArcher",
-  "wraith", "vampire", "devilkin", "darkStalker", "boneWarrior",
+  "wraith", "vampire", "devilkin", "darkStalker", "boneWarrior", "hellBovine",
   // The Act II families, all built as eight walk rows then eight attack rows.
   "mummy", "greaterMummy", "unraveler", "preservedDead", "huntress", "slinger", "hellSlinger",
   "sabreCat", "vultureDemon", "batDemon", "locustSwarm", "duneBeast", "rockWorm", "plagueBearer",

@@ -155,7 +155,10 @@ ACT1_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] 
     # The spider family is SP (Arach, Sand Fisher, Poison Spinner, Flame Spider,
     # Spider Magus). AS is Atma's code, so the old entry drew her robed sprite.
     "arachnid": ("SP", "arachnid.png", 16, 160, 128, ("spwlhth.cof", "spa1hth.cof")),
-    "hellBovine": ("CO", "hell-bovine.png", 16, 180, 180, ("cowlhth.cof", None)),
+    # The Hell Bovine is EC in monstats (CO is only the Act V "cow" prop and
+    # has no strike). EC carries `eca1hth` with nineteen cels a facing, so the
+    # sheet is nineteen columns wide to hold the whole swing.
+    "hellBovine": ("EC", "hell-bovine.png", 19, 180, 180, ("ecwlhth.cof", "eca1hth.cof")),
 }
 
 # Act I families rebuilt with four bands of eight facing rows: the neutral

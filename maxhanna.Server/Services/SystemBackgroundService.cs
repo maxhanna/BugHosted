@@ -2509,6 +2509,22 @@ To unsubscribe, visit Settings &gt; About You and uncheck the Weekly Email Diges
                 using (var conn = new MySqlConnection(_connectionString))
                 {
                     await conn.OpenAsync();
+                    // D2 Survivors keeps one JSON save per account, so its
+                    // trophies read that save. Each rule below returns the
+                    // account: the award step pays a trophy only once, however
+                    // many times its rule matches later.
+                    string d2SaveNumber(string path, int atLeast) => $@"
+                        SELECT user_id FROM maxhanna.d2survivors_progress
+                        WHERE JSON_VALID(payload)
+                          AND CAST(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.{path}')), 0) AS UNSIGNED) >= {atLeast}";
+                    string d2SaveFlag(string path) => $@"
+                        SELECT user_id FROM maxhanna.d2survivors_progress
+                        WHERE JSON_VALID(payload)
+                          AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.{path}')) = 'true'";
+                    string d2SaveCleared(string difficulty) => $@"
+                        SELECT user_id FROM maxhanna.d2survivors_progress
+                        WHERE JSON_VALID(payload)
+                          AND JSON_CONTAINS(JSON_EXTRACT(payload, '$.completedDifficulties'), '""{difficulty}""')";
                     var trophyCriteria = new Dictionary<string, string>
           {
             { "Novice Trader", "SELECT user_id FROM trade_history GROUP BY user_id HAVING COUNT(*) >= 5" },
@@ -2631,10 +2647,20 @@ To unsubscribe, visit Settings &gt; About You and uncheck the Weekly Email Diges
             { "Ender Wall Master", "SELECT DISTINCT h.user_id FROM maxhanna.ender_bike_wall w JOIN maxhanna.ender_hero h ON w.hero_id = h.id" },
             { "DigCraft Explorer", "SELECT DISTINCT user_id FROM maxhanna.digcraft_players WHERE level > 10" },
             { "DigCraft Architect", "SELECT changed_by AS user_id FROM maxhanna.digcraft_block_changes WHERE changed_by > 0 GROUP BY changed_by HAVING COUNT(*) >= 50" },
-            { "Bones Territory", "SELECT DISTINCT user_id FROM maxhanna.bones_hero level >= 50" },
+            { "Bones Territory", "SELECT DISTINCT user_id FROM maxhanna.bones_hero WHERE level >= 50" },
             { "Bones Battle Hero", "SELECT user_id FROM maxhanna.bones_hero WHERE level >= 500" },
+            { "D2 Survivor: First Steps", d2SaveNumber("run.playerLevel", 10) },
+            { "D2 Survivor: Seasoned", d2SaveNumber("run.playerLevel", 25) },
+            { "D2 Survivor: Legend", d2SaveNumber("run.playerLevel", 50) },
+            { "D2 Survivor: Act III", d2SaveNumber("run.currentAct", 3) },
+            { "D2 Survivor: Act V", d2SaveNumber("run.currentAct", 5) },
+            { "D2 Survivor: Thousand Slain", d2SaveNumber("run.runKillCount", 1000) },
+            { "D2 Survivor: Den of Evil", d2SaveFlag("run.denOfEvilReward") },
+            { "D2 Survivor: Normal Cleared", d2SaveCleared("normal") },
+            { "D2 Survivor: Nightmare Cleared", d2SaveCleared("nightmare") },
+            { "D2 Survivor: Hell Cleared", d2SaveCleared("hell") },
           };
-                                        foreach (var trophy in trophyCriteria)
+                    foreach (var trophy in trophyCriteria)
                     {
                         // Collect the winners BEFORE the insert. The old batched SQL
                         // checked user_trophy after the first statement had already
