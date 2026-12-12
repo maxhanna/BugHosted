@@ -1907,7 +1907,23 @@ export class MusicComponent
     this.stopYtHealthWatch();
 
     this.ytHealthTimer = window.setInterval(() => {
-      if (!this.ytPlayer) return;
+      if (!this.ytPlayer || !this.playerReady) return;
+
+      // A live iframe is the picture the hero sees. Firefox can refuse an API
+      // read while the tab is hidden or the video is switching, and a rebuild
+      // on that refusal made the player blink every few seconds. Only a player
+      // whose iframe is gone is treated as dead.
+      let iframe: HTMLIFrameElement | null = null;
+      try {
+        iframe = this.ytPlayer.getIframe() as HTMLIFrameElement;
+      } catch {}
+      if (iframe?.isConnected) {
+        try {
+          const now = this.ytPlayer.getCurrentTime();
+          if (typeof now === "number" && Number.isFinite(now)) this.ytDeadCount = 0;
+        } catch {}
+        return;
+      }
 
       try {
         // A lightweight call that should work if the bridge is alive

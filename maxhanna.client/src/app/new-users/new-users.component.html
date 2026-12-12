@@ -5,6 +5,7 @@
   <div *ngIf="users && users.length > 0">
     <div *ngFor="let u of users" class="userRow">
       <app-user-tag [user]="u" [inputtedParentRef]="inputtedParentRef" [displayMiniTag]="true"></app-user-tag>
+      <span class="createdAt" *ngIf="u.created" [title]="u.created">{{ u.created | date:'shortTime' }}</span>
     </div>
   </div>
 

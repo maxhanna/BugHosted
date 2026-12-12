@@ -7,5 +7,6 @@ export class Contact {
   birthday: Date | null | undefined;
   notes: string | null | undefined;
   email: string | null | undefined;
+  address: string | null | undefined;
   user: User | undefined;
 }

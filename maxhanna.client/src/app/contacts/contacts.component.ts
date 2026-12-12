@@ -20,11 +20,13 @@ export class ContactsComponent extends ChildComponent implements OnInit {
   @ViewChild('email') email!: ElementRef<HTMLInputElement>;
   @ViewChild('birthday') birthday!: ElementRef<HTMLInputElement>;
   @ViewChild('notes') notes!: ElementRef<HTMLTextAreaElement>;
+  @ViewChild('address') address!: ElementRef<HTMLInputElement>;
   @ViewChild('newContactName') newContactName!: ElementRef<HTMLInputElement>;
   @ViewChild('newContactPhone') newContactPhone!: ElementRef<HTMLInputElement>;
   @ViewChild('newContactBirthday') newContactBirthday!: ElementRef<HTMLInputElement>;
   @ViewChild('newContactNotes') newContactNotes!: ElementRef<HTMLTextAreaElement>;
   @ViewChild('newContactEmail') newContactEmail!: ElementRef<HTMLInputElement>;
+  @ViewChild('newContactAddress') newContactAddress!: ElementRef<HTMLInputElement>;
 
   constructor(private contactService: ContactService) { super(); }
 
@@ -56,6 +58,7 @@ export class ContactsComponent extends ChildComponent implements OnInit {
     tmpContact.birthday = jsDate;
     tmpContact.notes = this.newContactNotes.nativeElement.value;
     tmpContact.email = this.newContactEmail.nativeElement.value;
+    tmpContact.address = this.newContactAddress.nativeElement.value;
 
     try {
       await this.contactService.createContact(userId, tmpContact);
@@ -100,6 +103,7 @@ export class ContactsComponent extends ChildComponent implements OnInit {
       this.selectedContact.email = this.email.nativeElement.value != '' ? this.email.nativeElement.value : null;
       this.selectedContact.notes = this.notes.nativeElement.value != '' ? this.notes.nativeElement.value : null;
       this.selectedContact.phone = this.phone.nativeElement.value != '' ? this.phone.nativeElement.value : null;
+      this.selectedContact.address = this.address.nativeElement.value != '' ? this.address.nativeElement.value : null;
       if (this.birthday.nativeElement.value != '') {
         var jsDate = this.GetJsDate(this.birthday.nativeElement.value);
         this.selectedContact.birthday = jsDate;

@@ -64,6 +64,7 @@ import { CurrencyShortenPipe } from './currency-shorten';
 import { CountShortenPipe } from './count-shorten.pipe';
 import { CurrencySymbolPipe } from './currency-symbol';
 import { UserTrophiesComponent } from './user-trophies/user-trophies.component';
+import { TodayTrophiesComponent } from './today-trophies/today-trophies.component';
 import { YoutubeSearchComponent } from './youtube-search/youtube-search.component';
 import { DecodeHtmlPipe } from './decode-html.pipe';
 import { PascalCasePipe } from './pascal-case.pipe';
@@ -163,6 +164,7 @@ import { FileEntryComponent } from './file-entry/file-entry.component';
     TopComponent,
     NexusMovementComponent,
     UserTrophiesComponent,
+    TodayTrophiesComponent,
     YoutubeSearchComponent,
     TextFormattingToolbarComponent,
     TextInputComponent,
@@ -274,6 +276,7 @@ import { FileEntryComponent } from './file-entry/file-entry.component';
     TopComponent,
     NexusMovementComponent,
     UserTrophiesComponent,
+    TodayTrophiesComponent,
     YoutubeSearchComponent,
     TextFormattingToolbarComponent,
     TextInputComponent,

@@ -1,0 +1,10 @@
+<div class="today-trophies-component">
+  <div class="todayTrophiesTitle popupPanelTitle" *ngIf="awards?.length">Trophies Awarded Today:</div>
+  <div *ngIf="loading" class="loading">Loading trophies...</div>
+  <div *ngIf="loadError" class="error">{{ loadError }}</div>
+  <div *ngFor="let award of awards" class="trophyRow">
+    <app-user-tag [user]="award.user" [inputtedParentRef]="inputtedParentRef" [displayMiniTag]="true"></app-user-tag>
+    <span class="trophyName" [title]="award.trophyName">🏆 {{ award.trophyName }}</span>
+    <span class="awardedAt" *ngIf="award.date" [title]="award.date">{{ award.date | date:'shortTime' }}</span>
+  </div>
+</div>

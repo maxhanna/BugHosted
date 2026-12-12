@@ -152,7 +152,9 @@ ACT1_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] 
     # a sixteen-row sheet over the thirty-two-row one the runtime expects.
     "fallenShaman": ("FS", "fallen-shaman.png", 16, 112, 96, ("fswlhth.cof", "fsa1hth.cof")),
     "boneWarrior": ("SK", "bone-warrior.png", 16, 123, 105, ("skwl1hs.cof", "ska11hs.cof")),
-    "arachnid": ("AS", "arachnid.png", 16, 160, 128, ("aswlhth.cof", None)),
+    # The spider family is SP (Arach, Sand Fisher, Poison Spinner, Flame Spider,
+    # Spider Magus). AS is Atma's code, so the old entry drew her robed sprite.
+    "arachnid": ("SP", "arachnid.png", 16, 160, 128, ("spwlhth.cof", "spa1hth.cof")),
     "hellBovine": ("CO", "hell-bovine.png", 16, 180, 180, ("cowlhth.cof", None)),
 }
 

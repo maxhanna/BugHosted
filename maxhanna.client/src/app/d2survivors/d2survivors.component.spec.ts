@@ -13,6 +13,8 @@ import {
 
 import { D2_ITEM_ART, D2_SET_DEFINITIONS, D2_SET_ITEMS, D2_UNIQUE_ITEMS } from "./d2-item-assets.generated";
 import { MONSTER_DEATH_SOUNDS } from "./d2-monster-death-sounds.generated";
+import { HERO_HURT_SOUNDS } from "./d2-hero-hurt-sounds.generated";
+import { D2_SHRINE_TYPES } from "./d2-shrines";
 import { FIRE_ENCHANT_ART } from "./d2-fire-enchant.generated";
 import { d2BaseRequirements } from "./d2-base-requirements.generated";
 import { D2_WORLDS_BY_AREA } from "./d2-worlds.generated";
@@ -2408,6 +2410,138 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(swing).toHaveBeenCalled();
     expect(component.attackProjectiles.length).withContext("no arrow flew").toBe(0);
     expect(coop.attackStyleForEquippedWeapon("clawFlurry")).toBe("clawFlurry");
+  });
+
+  it("claws with a carried crossbow in a wereform, with no quiver and no bolt spent", () => {
+    const coop = component as any;
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.basicAttackSpell = null;
+    coop.druidForm = "werebear";
+    component.equipment.weapon = {
+      id: "xbow", name: "Crossbow", baseName: "Crossbow", slot: "weapon",
+      rarity: "normal", desc: "A heavy crossbow.", stats: {},
+    } as any;
+    component.equipment.shield = null;
+    const target = coop.makeEnemy("normal", false, "fallen");
+    target.x = component.playerX + 220;
+    target.y = component.playerY;
+    target.hp = 100;
+    target.maxHp = 100;
+    component.enemies = [target];
+    coop.rebuildEnemyGrid();
+    component.attackProjectiles.length = 0;
+
+    // The form counts the crossbow as no bow, needs no pack and spends nothing.
+    expect(coop.bowWeaponEquipped).toBeFalse();
+    expect(coop.crossbowWeaponEquipped).toBeFalse();
+    expect(coop.bowAmmoKind).toBeNull();
+    expect(coop.equippedAmmoCount).toBe(0);
+    expect(component.basicAttackSlotUnaffordable).withContext("no quiver needed").toBeFalse();
+
+    // Out of reach the hero takes a step in; nothing is loosed on the way.
+    coop.heldAttackTarget = { enemy: target, hand: "basic", swung: false };
+    expect(coop.updateHeldAttackCommand()).toBeTrue();
+    expect(coop.clickMoveTarget).withContext("the hero walks into reach").toBe(target);
+    expect(component.attackProjectiles.length).withContext("nothing is loosed").toBe(0);
+
+    // At arm's length the claw lands, and still no bolt or quiver is used.
+    coop.clickMoveTarget = null;
+    (component as any).isPlayerMoving = false;
+    target.x = component.playerX + target.r + 4;
+    (component as any).attackCooldown = 0;
+    const swing = spyOn(coop, "dealMeleeDamage").and.returnValue(6);
+    expect(coop.performWeaponAttack(target)).toBeTrue();
+    expect(swing).toHaveBeenCalled();
+    expect(component.attackProjectiles.length).withContext("no bolt flew").toBe(0);
+    expect(component.equipment.shield).withContext("no quiver was needed").toBeNull();
+  });
+
+  it("lands the wereform's own claw damage, not the bow in its hands", () => {
+    const coop = component as any;
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.basicAttackSpell = null;
+    component.basicAttackDamage = 12;
+    component.skillLevels = { Fury: 1 };
+    component.equipment.shield = null;
+    component.equipment.weapon = null;
+    const bareClaw = coop.skillCastDamage("Fury");
+
+    const target = coop.makeEnemy("normal", false, "fallen");
+    target.x = component.playerX + target.r + 4;
+    target.y = component.playerY;
+    target.hp = 1000;
+    target.maxHp = 1000;
+    component.enemies = [target];
+    let dealt = 0;
+    spyOn(coop, "dealMeleeDamage").and.callFake((_enemy: any, damage: number) => {
+      dealt = damage;
+      return 0;
+    });
+    const swing = () => {
+      (component as any).attackCooldown = 0;
+      expect(coop.performWeaponAttack(target)).toBeTrue();
+      return dealt;
+    };
+    const bareSwing = swing();
+
+    // A heavy bow would lift a human melee skill; a shifted druid still claws.
+    component.equipment.weapon = {
+      id: "bow", name: "Hydra Bow", baseName: "Hydra Bow", slot: "weapon",
+      rarity: "unique", desc: "A heavy bow.", stats: { damageMin: 40, damageMax: 80 },
+    } as any;
+    (component as any).druidForm = "werewolf";
+    expect(coop.skillCastDamage("Fury")).withContext("no bow damage in Fury").toBe(bareClaw);
+    expect(swing()).withContext("the claw blow carries no bow damage").toBe(bareSwing);
+
+    // Once the druid is human again, a melee skill takes the weapon as before.
+    (component as any).druidForm = null;
+    expect(coop.skillCastDamage("Fury")).toBeGreaterThan(bareClaw);
+  });
+
+  it("keeps charm, ring and armour damage on a wereform claw and drops only the carried weapon", () => {
+    const coop = component as any;
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.basicAttackSpell = null;
+    component.playerLevel = 60;
+    component.inventory = [];
+    component.equipment.shield = null;
+    coop.druidForm = "werewolf";
+
+    // A big axe: heavy base damage, its own flat damage and its own fire.
+    component.equipment.weapon = {
+      id: "axe", name: "War Axe", baseName: "War Axe", slot: "weapon",
+      rarity: "normal", desc: "", requiredLevel: 1,
+      stats: {
+        damageMin: 60, damageMax: 90, enhancedDamagePercent: 200,
+        plusDamageMin: 40, plusDamage: 40, fireDamage: 30,
+      },
+    } as any;
+    // Off-weapon gear on the body: 50% enhanced damage, 10 flat and 20 fire.
+    component.equipment.body = {
+      id: "plate", name: "Plate", baseName: "Plate", slot: "body",
+      rarity: "normal", desc: "", requiredLevel: 1,
+      stats: { enhancedDamagePercent: 50, plusDamageMin: 10, plusDamage: 10, fireDamage: 20 },
+    } as any;
+
+    // Only the armour's numbers reach the claw: 10/10 flat at +50% is 15, and
+    // its 20 fire rides on top. The axe's base, flat and fire all stay off.
+    expect(coop.wereformClawDamage).toBe(35);
+    // The same hero in human form swings the axe, so its numbers count there.
+    expect(coop.equippedWeaponDamage).toBe(462);
+
+    // A far heavier weapon cannot change the claw; only the worn gear can.
+    component.equipment.weapon = {
+      id: "maul", name: "Thunder Maul", baseName: "Thunder Maul", slot: "weapon",
+      rarity: "unique", desc: "", requiredLevel: 1,
+      stats: { damageMin: 200, damageMax: 300, enhancedDamagePercent: 300, fireDamage: 90 },
+    } as any;
+    expect(coop.wereformClawDamage).withContext("the carried weapon brings nothing").toBe(35);
+    // Take the off-weapon gear away and the claw loses it too.
+    component.equipment.body = null;
+    expect(coop.wereformClawDamage).withContext("nothing but the form is left").toBe(0);
   });
 
   it("mounts nothing on the hero for a quiver in the second hand", () => {
@@ -7358,6 +7492,69 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignReachableFloors.clear();
   });
 
+  it("keeps the marsh painted behind the hero at the Tamoe ramp, both ways", () => {
+    const coop = component as any;
+    component.selectedClass = "amazon";
+    component.activeTab = "run";
+    component.runActive = true;
+    component.currentAct = 1;
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    coop.arenaRef = { nativeElement: canvas } as any;
+    const width = 5440;
+    const height = 2976;
+    const seed = (name: string) => {
+      const entry = D2_WORLDS_BY_AREA[name];
+      coop.campaignWorlds.set(entry.slug, {
+        ground: { complete: true, naturalWidth: width, naturalHeight: height } as any,
+        walls: { complete: true, naturalWidth: 512, naturalHeight: 512 } as any,
+        collision: { width, height, blocked: new Uint8Array(width * height) },
+        layout: {
+          atlasWidth: 512,
+          atlasHeight: 512,
+          backdropWidth: width,
+          backdropHeight: height,
+          walkable: { x: width / 2, y: height / 2, halfWidth: width / 2, halfHeight: height / 2 },
+          spawn: { x: width / 2, y: height / 2 },
+          instances: [],
+          seals: [],
+        },
+      });
+    };
+    for (const name of ["Dark Wood", "Black Marsh", "Tamoe Highland", "Monastery Gate"]) seed(name);
+    spyOn(coop, "syncCampaignWorldArtForView");
+    const ground = spyOn(coop, "drawCampaignWorldGround");
+    // The ground images the frame paints, in the order it paints them.
+    const read = () => {
+      ground.calls.reset();
+      component.draw();
+      return (ground.calls.allArgs() as any[][]).map((args) => args[3]);
+    };
+
+    // The hero stands in the marsh, then walks up the ramp into the highland.
+    component.currentAreaIndex = act1AreaIndex(component, "Black Marsh");
+    coop.placeCampaignSeams();
+    const inMarsh = read();
+    component.currentAreaIndex = act1AreaIndex(component, "Tamoe Highland");
+    coop.placeCampaignSeams();
+    const inHighland = read();
+    // And back down the ramp into the marsh.
+    component.currentAreaIndex = act1AreaIndex(component, "Black Marsh");
+    coop.placeCampaignSeams();
+    const backInMarsh = read();
+
+    const marshSlug = D2_WORLDS_BY_AREA["Black Marsh"].slug;
+    const highlandSlug = D2_WORLDS_BY_AREA["Tamoe Highland"].slug;
+    expect(inMarsh).toContain(marshSlug);
+    expect(inHighland).withContext("the marsh is painted behind the hero in the highland")
+      .toContain(marshSlug);
+    expect(inHighland.indexOf(marshSlug)).withContext("under the highland floor")
+      .toBeLessThan(inHighland.indexOf(highlandSlug));
+    expect(backInMarsh).withContext("the marsh floor is painted again on the way back")
+      .toContain(marshSlug);
+  });
+
   it("draws game-asset ramps on both sides of the Dark Wood, Black Marsh, and Tamoe joins", () => {
     const coop = component as any;
     component.runActive = true;
@@ -7415,7 +7612,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
           entry.slug, layout, geometry, walls, canvas, 0,
         );
         const wallRails = rails.filter((rail: any) => rail.order === 0.5);
-        const torchMarkers = rails.filter((rail: any) => rail.order === 0.6);
+        const torchMarkers = rails.filter((rail: any) => rail.torch === true);
         expect(wallRails.length).withContext(`${entry.area} has visible ramp sides`).toBeGreaterThan(0);
         expect(torchMarkers.length).withContext(`${entry.area} marks both sides of the crossing`).toBe(2);
         const sharedWallAtlas = coop.campaignWorlds.get(fromRuns[0].pair.split(">").sort()[0]).walls;
@@ -7433,6 +7630,33 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.campaignDoorPoints.clear();
     coop.campaignDoorShares.clear();
     coop.campaignReachableFloors.clear();
+  });
+
+  it("washes a faint glow around each ramp torch", () => {
+    const coop = component as any;
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    const atlas = document.createElement("canvas");
+    atlas.width = 64;
+    atlas.height = 128;
+    (atlas as any).complete = true;
+    (atlas as any).naturalWidth = 64;
+    const glow = spyOn(coop, "drawRampTorchGlow");
+    const torch = {
+      atlas, sx: 0, sy: 0, w: 32, h: 89, dx: 10, dy: 20, dw: 32, dh: 89, order: 0.6, torch: true,
+    } as any;
+
+    coop.drawCampaignWorldWallSlice(ctx, torch);
+    expect(glow).withContext("the torch lights its ground").toHaveBeenCalledTimes(1);
+
+    // A rail along the ramp is stone, not fire: it gets no glow.
+    glow.calls.reset();
+    coop.drawCampaignWorldWallSlice(ctx, { ...torch, order: 0.5, torch: false });
+    expect(glow).not.toHaveBeenCalled();
+
+    // The draw order alone never lights a wall slice: only the torch flag does.
+    glow.calls.reset();
+    coop.drawCampaignWorldWallSlice(ctx, { ...torch, torch: undefined });
+    expect(glow).withContext("order 0.6 without the torch flag stays dark").not.toHaveBeenCalled();
   });
 
   it("lays a trail seam on the rim itself, with the far floor running on ahead", () => {
@@ -14506,6 +14730,56 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       .toBe(standingBefore + 2);
   });
 
+  it("runs a guest's own garrison clock and posts its floor when the host is away", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.runActive = true;
+    component.miniBossSpawned = true;
+    component.actBossSpawned = false;
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    seedOpenCampaignMap(component, "Blood Moor");
+    seedOpenCampaignMap(component, "Cold Plains");
+    component.enemies = [];
+
+    // This hero is a guest; the host stands in the next area, not here.
+    coop.coopZone = "A1:Blood Moor";
+    coop.coopIsHost = false;
+    coop.coopPlayers = [{ connectionId: "host", zone: "A1:Cold Plains" }] as any;
+    expect(coop.ownsLocalGarrison()).withContext("nobody else holds this floor").toBeTrue();
+
+    coop.populateAreaGarrison();
+    const entry = D2_WORLDS_BY_AREA["Blood Moor"];
+    const population = coop.campaignAreaGarrisonPopulation(entry, coop.areaMonsterPopulation());
+    expect(component.enemies.length).toBe(population);
+
+    // Half the warband falls, and the moor's clock takes the count.
+    component.enemies.length = Math.floor(population / 2);
+    component.spawnEnemies(16);
+    const record = coop.campaignDistantGarrisons.get(entry.slug);
+    expect(record.standing).toBe(Math.floor(population / 2));
+
+    // The guest steps into the host's area: the host's roster owns that floor,
+    // so the guest posts no warband of its own there...
+    component.currentAreaIndex = areaIndexFor(component, "Cold Plains");
+    coop.coopZone = "A1:Cold Plains";
+    expect(coop.ownsLocalGarrison()).withContext("the host holds this floor").toBeFalse();
+
+    // ...and the ground it left behind still regenerates, because the clock now
+    // runs before the client's early return.
+    const interval = coop.garrisonRefillInterval(population - record.standing);
+    component.spawnEnemies(interval * 1000 * 2 + 10);
+    expect(coop.campaignDistantGarrisons.get(entry.slug).standing)
+      .withContext("the moor's clock runs for the guest").toBe(Math.floor(population / 2) + 2);
+
+    // Walking back, the guest posts what the clock brought back.
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    coop.coopZone = "A1:Blood Moor";
+    component.enemies = [];
+    coop.populateAreaGarrison();
+    expect(component.enemies.length).withContext("only the regenerated monsters stand")
+      .toBe(Math.floor(population / 2) + 2);
+  });
+
   it("posts no warband while the hero is walking a seam", () => {
     component.currentAct = 1;
     component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
@@ -15571,6 +15845,93 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(entry?.entry.act).toBe(2);
   });
 
+  it("gives the Radament errand from Atma and pays her point once per difficulty", () => {
+    const coop = component as any;
+    component.currentAct = 2;
+    component.currentAreaIndex = areaIndexFor(component, "Lut Gholein");
+    component.questLogAct = 2;
+    component.skillPoints = 3;
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { gold: 0, inventory: [], equipment: {}, beltSlots: [] } as any;
+    spyOn(coop, "currentAtmaPoint").and.returnValue({ x: 100, y: 100 });
+    const row = () => component.questLogEntries.find((entry) => entry.entry.id === "radament")!;
+
+    // The book holds the errand unopened until she gives it.
+    expect(row().state).toBe("pending");
+    coop.openAtmaDialog();
+    expect(coop.questCompletedInDifficulty("radamentErrand")).toBeTrue();
+    expect(row().state).toBe("active");
+    expect(component.skillPoints).withContext("no point before Radament falls").toBe(3);
+
+    // A second talk before the kill still pays nothing.
+    component.closeAtmaDialog();
+    coop.openAtmaDialog();
+    expect(component.skillPoints).toBe(3);
+
+    // Radament falls: the book shows the quest done.
+    coop.recordQuestCompleted("radament");
+    expect(row().state).toBe("complete");
+
+    // Her thanks: one skill point, paid once at this difficulty.
+    component.closeAtmaDialog();
+    coop.openAtmaDialog();
+    expect(component.skillPoints).toBe(4);
+    expect(coop.questCompletedInDifficulty("radamentReward")).toBeTrue();
+    component.closeAtmaDialog();
+    coop.openAtmaDialog();
+    expect(component.skillPoints).toBe(4);
+
+    // The next difficulty has its own kill and its own point.
+    component.difficulty = "nightmare";
+    component.closeAtmaDialog();
+    coop.openAtmaDialog();
+    expect(component.skillPoints).withContext("no point without the kill at this tier").toBe(4);
+    coop.recordQuestCompleted("radament");
+    component.closeAtmaDialog();
+    coop.openAtmaDialog();
+    expect(component.skillPoints).withContext("the nightmare kill pays its own point").toBe(5);
+  });
+
+
+  it("places one shrine per field area and lets one gift hold at a time", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    seedOpenCampaignMap(component, "Blood Moor");
+    const point = coop.currentShrinePoint();
+    expect(point).withContext("the moor keeps a shrine").toBeTruthy();
+    component.playerX = point.x;
+    component.playerY = point.y;
+
+    // A health shrine pays at once and then waits out its recharge.
+    spyOn(coop, "shrineType").and.returnValue(D2_SHRINE_TYPES["health"]);
+    component.playerHp = 1;
+    coop.useShrine();
+    expect(component.playerHp).toBe(component.effectivePlayerMaxHp);
+    expect(coop.shrineRecharging()).withContext("the stone is spent").toBeTrue();
+    component.playerHp = 1;
+    coop.useShrine();
+    expect(component.playerHp).withContext("a spent stone pays nothing").toBe(1);
+
+    // A timed gift doubles the hero's defence, and the next shrine replaces it.
+    spyOnProperty(coop, "equippedArmor", "get").and.returnValue(100);
+    coop.shrineRechargeRemaining.clear();
+    (coop.shrineType as jasmine.Spy).and.returnValue(D2_SHRINE_TYPES["armor"]);
+    coop.useShrine();
+    expect(coop.shrineActive("armor")).toBeTrue();
+    expect(component.playerDefense).toBe(200);
+    coop.shrineRechargeRemaining.clear();
+    (coop.shrineType as jasmine.Spy).and.returnValue(D2_SHRINE_TYPES["resistFire"]);
+    coop.useShrine();
+    expect(coop.shrineActive("armor")).withContext("one shrine at a time").toBeFalse();
+    expect(coop.shrineActive("resistFire")).toBeTrue();
+    expect(component.equippedFireResistance).toBeGreaterThanOrEqual(75);
+
+    // The gift wears off on its own clock.
+    coop.updateShrineState(D2_SHRINE_TYPES["resistFire"].durationSeconds + 1);
+    expect(coop.shrineActive("resistFire")).toBeFalse();
+  });
 
   describe("Fire Eye and the Arcane Sanctuary portal", () => {
     const walkIntoPalaceCellar = (): void => {
@@ -19705,6 +20066,26 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).grimWards.length).toBe(0);
   });
 
+  it("keeps a planted Grim Ward on its own ground and clears it with the area", () => {
+    component.selectedClass = "barbarian";
+    const coop = component as any;
+    coop.grimWards.length = 0;
+    coop.warcryCorpses.length = 0;
+    coop.grimWards.push({ x: 300, y: 250, remaining: 20, radius: 100, slowPercent: 11 });
+    coop.warcryCorpses.push({ x: 320, y: 240, time: 0 });
+
+    // The hero walks west: the arena scrolls the other way, so the totem and
+    // the corpse it stands on move with the ground, not with the screen.
+    coop.translateWorldEntities(-40, 12);
+    expect(coop.grimWards[0]).toEqual(jasmine.objectContaining({ x: 260, y: 262 }));
+    expect(coop.warcryCorpses[0]).toEqual(jasmine.objectContaining({ x: 280, y: 252 }));
+
+    // A new area is new ground: the totem stays behind with the area it stood in.
+    coop.clearAreaFloorEffects();
+    expect(coop.grimWards.length).withContext("the totem leaves with the area").toBe(0);
+    expect(coop.warcryCorpses.length).withContext("its corpse marks leave too").toBe(0);
+  });
+
   it("reads the combat skill tables for damage, stun and synergies", () => {
     component.selectedClass = "barbarian";
     component.skillLevels = {
@@ -21588,6 +21969,48 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       (component as any).monsterDeathSoundStartedAt = Number.NEGATIVE_INFINITY;
       (component as any).playMonsterDeathSound("not-a-monster");
       expect(play.calls.count()).withContext("no take, no sound").toBe(1);
+    } finally {
+      (window as any).Audio = realAudio;
+    }
+  });
+
+  it("plays the hero's own hurt take when a blow lands", () => {
+    const realAudio = (window as any).Audio;
+    const play = jasmine.createSpy("play").and.returnValue(Promise.resolve());
+    const created: any[] = [];
+    (window as any).Audio = function AudioStub(this: any) {
+      const element = { pause: jasmine.createSpy("pause"), play, volume: 1, src: "" };
+      created.push(element);
+      return element;
+    } as any;
+    try {
+      const coop = component as any;
+      coop.menuSoundPreferred = true;
+      component.selectedClass = "amazon";
+      coop.playerLeapRemaining = 0;
+      component.playerHp = 500;
+      component.playerMana = 0;
+
+      // An area hit from no attacker skips the chance to hit and the shield.
+      const dealt = coop.applyIncomingDamage(25, undefined, "area", "fire");
+
+      expect(dealt).toBeGreaterThan(0);
+      expect(play).withContext("the hero grunts").toHaveBeenCalled();
+      expect(created[0].src).toContain("assets/d2survivors/audio/hurt/amazon/");
+
+      // A second blow inside the restart window shares the first cry.
+      coop.applyIncomingDamage(25, undefined, "area", "fire");
+      expect(play.calls.count()).withContext("no chorus").toBe(1);
+
+      // Every playable class ships its own hurt takes as tiny Ogg/Opus files.
+      for (const classId of ["amazon", "assassin", "barbarian", "druid", "necromancer", "paladin", "sorceress", "warlock"]) {
+        expect(HERO_HURT_SOUNDS[classId]?.length).withContext(classId).toBeGreaterThan(0);
+        expect(HERO_HURT_SOUNDS[classId]?.length).withContext(`${classId} takes`)
+          .toBeLessThanOrEqual(5);
+        for (const path of HERO_HURT_SOUNDS[classId]) {
+          expect(path).toMatch(new RegExp(`^assets/d2survivors/audio/hurt/${classId}/[a-z]+_gethit_\\d+\\.ogg$`));
+        }
+      }
     } finally {
       (window as any).Audio = realAudio;
     }
@@ -36416,6 +36839,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(edge.hp).toBeLessThan(2000);
   });
 
+  it("lays Flame Wave's burning wake across the wall's whole width", () => {
+    const coop = component as any;
+    component.selectedClass = "warlock";
+    component.playerX = 250;
+    component.playerY = 250;
+    coop.playerFacingX = 0;
+    coop.playerFacingY = 1;
+    component.skillLevels = { "Flame Wave": 1 };
+    component.enemies = [];
+    coop.chaosFields.length = 0;
+
+    coop.castFlameWave();
+    const wall = coop.chaosFields.find((field: any) => field.kind === "flameWave");
+    expect(wall).toBeTruthy();
+
+    // A moment of travel drops one band of burning ground.
+    coop.updateChaosFields(0.5);
+    const embers = (coop.chaosFields as any[]).filter((field) => field.kind === "ember");
+    expect(embers.length).withContext("a row of patches, not one in the middle").toBeGreaterThan(1);
+
+    // The wall rolls south, so its width lies east to west along its own line.
+    const lowest = Math.min(...embers.map((ember) => ember.x - ember.radius));
+    const highest = Math.max(...embers.map((ember) => ember.x + ember.radius));
+    expect(lowest).withContext("the band's left edge reaches the wall's").toBeCloseTo(wall.x - wall.radius, 5);
+    expect(highest).withContext("the band's right edge reaches the wall's").toBeCloseTo(wall.x + wall.radius, 5);
+    expect(embers.every((ember) => Math.abs(ember.y - wall.y) < 0.001))
+      .withContext("the row lies across the wall, not along its path").toBeTrue();
+  });
+
   it("throws Ring of Fire out of the caster as a ring of fireballs", () => {
     component.selectedClass = "warlock";
     component.playerX = 300;
@@ -37028,6 +37480,36 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.playerConsumeFireSkillDamagePercent).toBe(0);
     expect(coop.playerConsumeMagicSkillDamagePercent).toBe(20);
     expect(coop.playerConsumeEnemyMagicResistPercent).toBe(10);
+  });
+
+  it("keeps a consumed demon's place taken until its Consume buff ends", () => {
+    const coop = component as any;
+    component.selectedClass = "warlock";
+    component.skillLevels = { "Consume": 1, "Summon Goatman": 1 };
+    component.ownedSkills = ["Consume", "Summon Goatman"];
+    component.enemies = [];
+    const demon = coop.makeEnemy("normal", false, "goatman");
+    Object.assign(demon, { summonType: "warlock", summonSkill: "Summon Goatman", hp: 100, maxHp: 100 });
+    component.enemies.push(demon);
+    // Max Demons is one at this rank, and the living demon fills it.
+    expect(coop.demonicMasteryMaxDemons).toBe(1);
+    expect(coop.warlockDemonPlacesUsed()).toBe(1);
+
+    coop.castConsume(demon);
+    expect(coop.warlockDemonSummons().length).withContext("the body is spent").toBe(0);
+    expect(coop.warlockDemonPlacesUsed()).withContext("its place stays taken").toBe(1);
+
+    // A new demon cannot take the spent one's place while the buff stands.
+    coop.summonCompanion("Summon Goatman");
+    expect(coop.warlockDemonSummons().length).withContext("the summon is refused").toBe(0);
+    expect(coop.warlockDemonPlacesUsed()).toBe(1);
+
+    // The buff ends: the place comes free, and the next summon keeps it.
+    coop.playerConsumeRemaining = 0;
+    coop.clearConsumeDemonBonus();
+    expect(coop.warlockDemonPlacesUsed()).withContext("the place is free").toBe(0);
+    coop.summonCompanion("Summon Goatman");
+    expect(coop.warlockDemonSummons().length).withContext("the free place is taken").toBe(1);
   });
 
   it("prints a skill's lore in its tooltip", () => {
@@ -39439,9 +39921,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // The text line the spec lists carries a stat, so the aura can run.
     expect(helm.stats.equippedAuraResistFire).withContext("the helm's aura rank").toBe(6);
 
-    // A barbarian holds no aura in his hands; the helm's runs for him.
+    // A barbarian holds no aura in his hands; the helm's runs for him. He is
+    // high enough level to wear a level 55 runeword, so its stats count.
     component.selectedClass = "barbarian";
     component.skillLevels = {};
+    component.playerLevel = 60;
     component.equipment.helmet = helm;
     coop.syncPaladinHandAuras();
     expect(coop.activePaladinAuras["Resist Fire"]).withContext("the worn aura burns").toBeDefined();
@@ -39449,6 +39933,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.paladinFireResistanceBonus).toBe(98);
     expect(component.paladinColdResistanceBonus).toBe(0);
     expect(component.equippedFireResistance).toBeGreaterThan(component.equippedColdResistance);
+    // "+5% To Maximum Fire Resist" lifts the 75 cap to 80, so the aura's 98%
+    // is clipped at 80 and not at the plain cap.
+    expect(component.equippedFireResistance).withContext("the helm lifts the fire cap").toBe(80);
     // It reaches the party the way a hand-held aura does.
     expect(coop.coopSharedAuras()).toEqual([{ skill: "Resist Fire", rank: 6 }]);
 
@@ -39458,6 +39945,200 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.activePaladinAuras["Resist Fire"]).withContext("the aura goes out").toBeUndefined();
     expect(component.paladinFireResistanceBonus).toBe(0);
     expect(component.equippedFireResistance).toBe(component.equippedColdResistance);
+  });
+
+  it("preloads the Resist Fire sheet when worn gear runs that aura for another class", () => {
+    const coop = component as any;
+    const word = D2_RUNEWORD_TABLE.find((entry) => entry.name === "Flickering Flame")!;
+    const helm = {
+      id: "flickering-flame-cap", name: "Cap", desc: "", rarity: "normal", slot: "armor",
+      baseName: "Cap", sockets: 3, affixes: [], stats: {},
+    } as any;
+    coop.applyRuneword(helm, word);
+    component.selectedClass = "barbarian";
+    component.skillLevels = {};
+    component.equipment.helmet = helm;
+
+    const preload = spyOn(coop, "preloadPaladinAuraImage").and.returnValue(Promise.resolve());
+    spyOn(coop, "preloadDruidSpiritAuraImage").and.returnValue(Promise.resolve());
+    spyOn(coop, "preloadArmorAuraImage").and.returnValue(Promise.resolve());
+    spyOn(coop, "preloadWarcryAuraImage").and.returnValue(Promise.resolve());
+    spyOn(window, "fetch").and.returnValue(Promise.resolve({
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+    } as unknown as Response));
+
+    // The helm's aura is the only paladin sheet a barbarian's run warms.
+    coop.preloadRunAssets("barbarian");
+    expect(preload.calls.allArgs().map((args) => args[0])).toEqual(["Resist Fire"]);
+
+    // Putting the helm on mid-run starts that sheet at once.
+    const ensure = spyOn(coop, "ensurePaladinAuraImage").and.returnValue({} as any);
+    component.equipment.helmet = null;
+    coop.syncPaladinHandAuras();
+    expect(ensure).withContext("no helm, no aura sheet").not.toHaveBeenCalled();
+    component.equipment.helmet = helm;
+    coop.syncPaladinHandAuras();
+    expect(ensure.calls.allArgs().map((args) => args[0])).toEqual(["Resist Fire"]);
+  });
+
+  it("runs Insight's Meditation aura, and preloads its ring, for a class that cannot cast it", () => {
+    const coop = component as any;
+    const word = D2_RUNEWORD_TABLE.find((entry) => entry.name === "Insight")!;
+    const staff = {
+      id: "insight-staff", name: "Staff", desc: "", rarity: "normal", slot: "weapon",
+      baseName: "Staff", sockets: 4, affixes: [], stats: {},
+    } as any;
+    coop.applyRuneword(staff, word);
+    // The level band's middle step, as Flickering Flame's 4-8 becomes 6.
+    expect(staff.stats.equippedAuraMeditation).withContext("the item's aura rank").toBe(14);
+
+    component.selectedClass = "barbarian";
+    component.skillLevels = {};
+    component.equipment.weapon = staff;
+    coop.syncPaladinHandAuras();
+    expect(coop.activePaladinAuras["Meditation"]).withContext("the worn aura burns").toBeDefined();
+    // Rank 14: 300 + 13 * 25 = 625% recovery.
+    expect(component.meditationRecoveryPercent).toBe(625);
+    component.playerMana = 0;
+    coop.applyPaladinAuraTick("Meditation");
+    expect(component.playerMana).withContext("the aura restores mana").toBeGreaterThan(0);
+
+    // The ring is warmed with the run, so it never blinks on the first frame.
+    const preload = spyOn(coop, "preloadPaladinAuraImage").and.returnValue(Promise.resolve());
+    spyOn(coop, "preloadDruidSpiritAuraImage").and.returnValue(Promise.resolve());
+    spyOn(coop, "preloadArmorAuraImage").and.returnValue(Promise.resolve());
+    spyOn(coop, "preloadWarcryAuraImage").and.returnValue(Promise.resolve());
+    spyOn(window, "fetch").and.returnValue(Promise.resolve({
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+    } as unknown as Response));
+    coop.preloadRunAssets("barbarian");
+    expect(preload.calls.allArgs().map((args) => args[0])).toEqual(["Meditation"]);
+
+    component.equipment.weapon = null;
+    coop.syncPaladinHandAuras();
+    expect(coop.activePaladinAuras["Meditation"]).withContext("the aura goes out").toBeUndefined();
+    expect(component.meditationRecoveryPercent).toBe(0);
+  });
+
+  it("keeps a worn Meditation restoring mana while the hero attacks or runs", () => {
+    const coop = component as any;
+    const word = D2_RUNEWORD_TABLE.find((entry) => entry.name === "Insight")!;
+    const staff = {
+      id: "insight-staff", name: "Staff", desc: "", rarity: "normal", slot: "weapon",
+      baseName: "Staff", sockets: 4, affixes: [], stats: {},
+    } as any;
+    coop.applyRuneword(staff, word);
+    component.selectedClass = "barbarian";
+    component.skillLevels = {};
+    component.runActive = true;
+    component.equipment.weapon = staff;
+    coop.syncPaladinHandAuras();
+    expect(coop.activePaladinAuras["Meditation"]).withContext("the worn aura burns").toBeDefined();
+
+    // Mid-swing the skill update returns early for the held attack. The worn
+    // aura still pulses, so the mana keeps coming back.
+    component.playerMana = 0;
+    coop.heldAttackTarget = {
+      enemy: coop.makeEnemy("normal", false, "fallen"), hand: "basic", swung: false,
+    };
+    coop.updateAutomaticSkillCasts(1000);
+    expect(component.playerMana).withContext("mana returns during a swing").toBeGreaterThan(0);
+
+    // The same while the hero runs after a clicked enemy.
+    coop.heldAttackTarget = null;
+    const far = coop.makeEnemy("normal", false, "fallen");
+    far.x = component.playerX + 600;
+    far.y = component.playerY;
+    coop.clickMoveTarget = far;
+    expect(coop.playerChasingClickedTarget).toBeTrue();
+    component.playerMana = 0;
+    coop.updateAutomaticSkillCasts(1000);
+    expect(component.playerMana).withContext("mana returns while running").toBeGreaterThan(0);
+    coop.clickMoveTarget = null;
+  });
+
+  it("runs Lawbringer's Sanctuary aura against the undead at the item's rank", () => {
+    const coop = component as any;
+    const word = D2_RUNEWORD_TABLE.find((entry) => entry.name === "Lawbringer")!;
+    const sword = {
+      id: "lawbringer-sword", name: "Sword", desc: "", rarity: "normal", slot: "weapon",
+      baseName: "Sword", sockets: 3, affixes: [], stats: {},
+    } as any;
+    coop.applyRuneword(sword, word);
+    expect(sword.stats.equippedAuraSanctuary).withContext("the item's aura rank").toBe(17);
+
+    component.selectedClass = "barbarian";
+    component.skillLevels = {};
+    component.equipment.weapon = sword;
+    component.playerX = 250;
+    component.playerY = 250;
+    coop.syncPaladinHandAuras();
+    expect(coop.activePaladinAuras["Sanctuary"]).withContext("the worn aura burns").toBeDefined();
+
+    const undead = {
+      kind: "normal", species: "skeleton", spriteFrame: 0, x: 280, y: 250,
+      hp: 500, maxHp: 500, speed: 100, r: 14, dmg: 2,
+    } as any;
+    const living = {
+      kind: "normal", species: "fallen", spriteFrame: 0, x: 250, y: 280,
+      hp: 500, maxHp: 500, speed: 100, r: 14, dmg: 2,
+    } as any;
+    component.enemies = [undead, living];
+    coop.rebuildEnemyGrid();
+    coop.pendingDamage.clear();
+    coop.applyPaladinAuraTick("Sanctuary");
+
+    const undeadHit = coop.pendingDamage.get(undead)?.damage ?? 0;
+    const livingHit = coop.pendingDamage.get(living)?.damage ?? 0;
+    expect(undeadHit).withContext("the undead take the aura's damage").toBeGreaterThan(0);
+    // The undead bonus at rank 17 is 660%, so the skeleton burns far hotter.
+    expect(undeadHit).toBeGreaterThan(livingHit * 5);
+
+    component.equipment.weapon = null;
+    coop.syncPaladinHandAuras();
+    expect(coop.activePaladinAuras["Sanctuary"]).withContext("the aura goes out").toBeUndefined();
+  });
+
+  it("runs every runeword aura line on any class at the item's rank", () => {
+    const coop = component as any;
+    const cases: Array<[string, string, string, number]> = [
+      ["Last Wish", "Might", "equippedAuraMight", 17],
+      ["Mist", "Concentration", "equippedAuraConcentration", 10],
+      ["Pride", "Concentration", "equippedAuraConcentration", 18],
+      ["Mania", "Fanaticism", "equippedAuraFanaticism", 1],
+      ["Beast", "Fanaticism", "equippedAuraFanaticism", 9],
+      ["Hustle", "Fanaticism", "equippedAuraFanaticism", 1],
+      ["Infinity", "Conviction", "equippedAuraConviction", 12],
+      ["Plague", "Cleansing", "equippedAuraCleansing", 15],
+      ["Doom", "Holy Freeze", "equippedAuraHolyFreeze", 12],
+      ["Ice", "Holy Freeze", "equippedAuraHolyFreeze", 18],
+      ["Dream", "Holy Shock", "equippedAuraHolyShock", 15],
+      ["Harmony", "Vigor", "equippedAuraVigor", 10],
+      ["Edge", "Thorns", "equippedAuraThorns", 15],
+      ["Bramble", "Thorns", "equippedAuraThorns", 18],
+    ];
+    component.selectedClass = "barbarian";
+    component.skillLevels = {};
+
+    for (const [wordName, skill, stat, rank] of cases) {
+      const word = D2_RUNEWORD_TABLE.find((entry) => entry.name === wordName)!;
+      const item = {
+        id: `${wordName}-item`, name: "Sword", desc: "", rarity: "normal", slot: "weapon",
+        baseName: "Sword", sockets: word.runes.length, affixes: [], stats: {},
+      } as any;
+      coop.applyRuneword(item, word);
+      expect(item.stats[stat]).withContext(`${wordName} carries ${skill}`).toBe(rank);
+
+      // A barbarian cannot cast a paladin aura, but the word still runs it.
+      component.equipment.weapon = item;
+      coop.syncPaladinHandAuras();
+      expect(coop.wornAuraRank(skill)).withContext(`${wordName} ${skill} rank`).toBe(rank);
+      expect(coop.activePaladinAuras[skill]).withContext(`${wordName} ${skill} burns`).toBeDefined();
+
+      component.equipment.weapon = null;
+      coop.syncPaladinHandAuras();
+      expect(coop.activePaladinAuras[skill]).withContext(`${wordName} ${skill} goes out`).toBeUndefined();
+    }
   });
 
   it("follows the defensive aura tables for radius, resistance and Defense", () => {
@@ -44144,10 +44825,11 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const wave = numbers.chaosFields.find((field: any) => field.kind === "flameWave");
     expect(wave).toBeTruthy();
 
-    // The wall rolls on and drops a patch of fire every 0.45 seconds.
+    // The wall rolls on and drops a row of fire across its width every 0.45
+    // seconds: three rows of three patches behind it.
     numbers.updateChaosFields(1.5);
     const wake = numbers.chaosFields.filter((field: any) => field.kind === "ember");
-    expect(wake.length).withContext("three patches behind the wall").toBe(3);
+    expect(wake.length).withContext("three rows behind the wall").toBe(9);
     expect(wake.every((field: any) => field.life > 0 && field.damagePerTick > 0)).toBeTrue();
 
     // The strip's long side stands square to the way the wall rolls.

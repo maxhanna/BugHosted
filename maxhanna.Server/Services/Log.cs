@@ -283,7 +283,12 @@ public class Log
          {
            await using var notif = new MySqlCommand("INSERT INTO maxhanna.notifications (user_id, text, date, is_read) VALUES (@UserId, @Text, UTC_TIMESTAMP(), 0);", conn);
            notif.Parameters.AddWithValue("@UserId", userId);
-           notif.Parameters.AddWithValue("@Text", "A new device logged into your account: " + (ua ?? "unknown device"));
+           // The address the device signed in from, so the notice tells the
+           // reader which network the new session belongs to.
+           string notifIp = string.IsNullOrWhiteSpace(ipAddress) ? "" : ipAddress.Trim();
+           if (notifIp.Length > 64) notifIp = notifIp.Substring(0, 64);
+           notif.Parameters.AddWithValue("@Text", "A new device logged into your account: " + (ua ?? "unknown device")
+             + (notifIp.Length > 0 ? " from " + notifIp : ""));
            await notif.ExecuteNonQueryAsync();
          }
          catch { }

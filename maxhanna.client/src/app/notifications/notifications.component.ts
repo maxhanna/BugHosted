@@ -640,6 +640,8 @@ export class NotificationsComponent extends ChildComponent implements OnInit, On
   getNotificationCategory(notification: UserNotification): string {
     const text = notification.text?.toLowerCase() || '';
 
+    // Trophies are awarded by the server with this exact wording.
+    if (text.includes('awarded the trophy')) return 'Trophies';
     if (text.includes('you were slain by') || text.includes('you died') || text.includes('you killed')) return 'Bones';
     if (text.includes('executed trade') || text.includes('krakenservice') || text.includes('ttl')) return 'Crypto-Hub';
     if (text.includes('chat')) return 'Chat';

@@ -14,6 +14,22 @@ export class UserTrophiesComponent extends ChildComponent {
   @Input() inputtedParentRef?: AppComponent | undefined;
   @Input() trophies?: Trophy[] = undefined;
 
+  // The trophy whose popup panel is open, if any.
+  selectedTrophy?: Trophy = undefined;
+
+  openTrophy(trophy: Trophy) {
+    this.selectedTrophy = trophy;
+  }
+
+  closeTrophy() {
+    this.selectedTrophy = undefined;
+  }
+
+  getTrophyDescription(trophy?: Trophy): string {
+    if (!trophy?.name) return 'No description available';
+    return this.trophyDescriptions[trophy.name] || 'No description available';
+  }
+
   trophyDescriptions: { [key: string]: string } = {
     'Novice Trader': 'Executed 5 or more trades with the tradebot.',
     'Active Trader': 'Executed 25 or more trades with the tradebot.',

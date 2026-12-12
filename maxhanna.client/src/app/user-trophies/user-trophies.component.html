@@ -1,17 +1,48 @@
 <div class="trophyContainerWrapper" *ngIf="trophies && trophies.length > 0">
     <div *ngFor="let trophy of trophies">
-        <div class="trophyContainer cursorPointer" *ngIf="trophy.name">
+        <div class="trophyContainer cursorPointer" *ngIf="trophy.name" (click)="openTrophy(trophy)">
             <div class="trophy cursorPointer" [style.backgroundColor]="
            trophy.name == 'Bug Hunter' ? 'mediumblue'
            : trophy.name == 'Owner' ? 'crimson'
            : 'default'">
                 <app-media-viewer [displayExpander]="false" [displayExtraInfo]="false" [showCommentSection]="false"
-                    [showTopics]="false" [file]="trophy.file" [inputtedParentRef]="inputtedParentRef ?? parentRef">
+                    [showTopics]="false" [blockExpand]="true" [file]="trophy.file"
+                    [inputtedParentRef]="inputtedParentRef ?? parentRef">
                 </app-media-viewer>
             </div>
-            <div class="thirdFontColor" [title]="trophyDescriptions[trophy.name] || 'No description available'">
+            <div class="thirdFontColor" [title]="getTrophyDescription(trophy)">
                 {{trophy.name}}
             </div>
         </div>
     </div>
+</div>
+
+<!-- One trophy, closer up: the picture, the award date and how to earn it. -->
+<div class="popupPanel trophyPopupPanel" *ngIf="selectedTrophy">
+    <div class="popupPanelTitle" style="padding-left: 45px; padding-right: 45px;">
+        {{ selectedTrophy.name }}
+    </div>
+    <div class="trophyPopupImage" [style.backgroundColor]="
+      selectedTrophy.name == 'Bug Hunter' ? 'mediumblue'
+      : selectedTrophy.name == 'Owner' ? 'crimson'
+      : 'default'">
+        <app-media-viewer [displayExpander]="false" [displayExtraInfo]="false" [showCommentSection]="false"
+            [showTopics]="false" [blockExpand]="true" [file]="selectedTrophy.file"
+            [inputtedParentRef]="inputtedParentRef ?? parentRef">
+        </app-media-viewer>
+    </div>
+    <div class="trophyPopupSection">
+        <div class="trophyPopupLabel">Awarded</div>
+        <div class="trophyPopupValue" *ngIf="selectedTrophy.date">
+            {{ selectedTrophy.date | date:'mediumDate' }}
+        </div>
+        <div class="trophyPopupValue" *ngIf="!selectedTrophy.date">
+            Date not recorded
+        </div>
+    </div>
+    <div class="trophyPopupSection">
+        <div class="trophyPopupLabel">How to earn it</div>
+        <div class="trophyPopupValue">{{ getTrophyDescription(selectedTrophy) }}</div>
+    </div>
+    <button (click)="closeTrophy()" style="margin-top: 10px;">Close</button>
 </div>

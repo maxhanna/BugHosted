@@ -31,6 +31,7 @@ namespace maxhanna.Server.Controllers
                     c.birthday, 
                     c.notes,
                     c.email, 
+                    c.address,
                     c.user_id,
                     c.contact_user_id as contact_user_id, 
                     u.username as contact_user_name,
@@ -79,6 +80,7 @@ namespace maxhanna.Server.Controllers
 									Birthday = rdr.IsDBNull("birthday") ? null : rdr.GetDateTime("birthday"),
 									Notes = rdr.IsDBNull("notes") ? "" : rdr.GetString("notes"),
 									Email = rdr.IsDBNull("email") ? "" : rdr.GetString("email"),
+									Address = rdr.IsDBNull("address") ? "" : rdr.GetString("address"),
 									User = new User(
 												rdr.IsDBNull("contact_user_id") ? 0 : rdr.GetInt32("contact_user_id"),
 												rdr.IsDBNull("contact_user_name") ? "Anonymous" : rdr.GetString("contact_user_name"),
@@ -124,13 +126,14 @@ namespace maxhanna.Server.Controllers
 			try
 			{
 				await conn.OpenAsync();
-				string sql = "INSERT INTO contacts (name, phone, birthday, notes, email, user_id) VALUES (@Name, @Phone, @Birthday, @Notes, @Email, @Owner)";
+				string sql = "INSERT INTO contacts (name, phone, birthday, notes, email, address, user_id) VALUES (@Name, @Phone, @Birthday, @Notes, @Email, @Address, @Owner)";
 				MySqlCommand cmd = new MySqlCommand(sql, conn);
 				cmd.Parameters.AddWithValue("@Name", req.contact.Name);
 				cmd.Parameters.AddWithValue("@Phone", req.contact.Phone ?? (object)DBNull.Value);
 				cmd.Parameters.AddWithValue("@Birthday", req.contact.Birthday ?? (object)DBNull.Value);
 				cmd.Parameters.AddWithValue("@Notes", req.contact.Notes ?? (object)DBNull.Value);
 				cmd.Parameters.AddWithValue("@Email", req.contact.Email ?? (object)DBNull.Value);
+				cmd.Parameters.AddWithValue("@Address", req.contact.Address ?? (object)DBNull.Value);
 				cmd.Parameters.AddWithValue("@Owner", req.userId);
 				await cmd.ExecuteNonQueryAsync(); 
 				return Ok();
@@ -154,13 +157,14 @@ namespace maxhanna.Server.Controllers
 			try
 			{
 				await conn.OpenAsync();
-				string sql = "UPDATE contacts SET name = @Name, phone = @Phone, birthday = @Birthday, notes = @Notes, email = @Email WHERE id = @Id AND user_id = @Owner;";
+				string sql = "UPDATE contacts SET name = @Name, phone = @Phone, birthday = @Birthday, notes = @Notes, email = @Email, address = @Address WHERE id = @Id AND user_id = @Owner;";
 				MySqlCommand cmd = new MySqlCommand(sql, conn);
 				cmd.Parameters.AddWithValue("@Name", req.contact.Name);
 				cmd.Parameters.AddWithValue("@Phone", req.contact.Phone ?? (object)DBNull.Value);
 				cmd.Parameters.AddWithValue("@Birthday", req.contact.Birthday ?? (object)DBNull.Value);
 				cmd.Parameters.AddWithValue("@Notes", req.contact.Notes ?? (object)DBNull.Value);
 				cmd.Parameters.AddWithValue("@Email", req.contact.Email ?? (object)DBNull.Value);
+				cmd.Parameters.AddWithValue("@Address", req.contact.Address ?? (object)DBNull.Value);
 				cmd.Parameters.AddWithValue("@Id", id);
 				cmd.Parameters.AddWithValue("@Owner", req.userId);
 				int rowsAffected = await cmd.ExecuteNonQueryAsync();

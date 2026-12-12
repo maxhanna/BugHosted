@@ -2536,6 +2536,9 @@
     border-width: 3px;
     margin-bottom: 0;
   }
+  .des-belt-grid {
+    max-height: 24px;
+  }
   .d2s-belt-grid,
   .d2s-belt-keys {
     grid-template-columns: repeat(4, minmax(30px, 1fr));
@@ -4512,9 +4515,9 @@
     right: auto;
     bottom: 12.24%;
     left: 65.09%;
-    width: 30.25%;
+    width: 30%;
     padding: 0;
-    transform: none;
+    transform: translateY(1px);
     border: 0;
     background: none;
     box-shadow: none;
@@ -4694,7 +4697,7 @@
    repair controls stand either side of the gold, along the sheet's foot. */
 .d2s-sheet-gold-row {
   position: absolute;
-  top: 83.5%;
+  top: 87.5%;
   right: 22%;
   left: 22%;
   display: flex;

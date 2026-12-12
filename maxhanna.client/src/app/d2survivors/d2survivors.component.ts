@@ -111,6 +111,9 @@ import {
 } from "./d2-item-assets.generated";
 import { GRIMOIRE_ITEM_ART } from "./d2-grimoire-art.generated";
 import { MONSTER_DEATH_SOUNDS } from "./d2-monster-death-sounds.generated";
+import { HERO_HURT_SOUNDS } from "./d2-hero-hurt-sounds.generated";
+import { D2_SHRINE_ART } from "./d2-shrine-assets.generated";
+import { type D2ShrineType, shrineTypeForArea } from "./d2-shrines";
 import type { D2ItemStats } from "./d2-item-stats";
 import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
 import { D2_RUNES, d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
@@ -683,6 +686,10 @@ const ITEM_DROP_SOUND_PLAYERS = 3;
 // A pack that dies together should not turn into a chorus: one cry every few
 // frames, on a small pool of players so two deaths can still overlap.
 const MONSTER_DEATH_SOUND_RESTART_MS = 120;
+// A hero's hurt grunt is a short take: one cry every third of a second, on two
+// players, so a burst of blows is heard without a chorus or a cut-off take.
+const HERO_HURT_SOUND_RESTART_MS = 300;
+const HERO_HURT_SOUND_PLAYERS = 2;
 // One monster cries at most this often from a blow. The window is longer than
 // a poison tick, so a poisoned monster is not a chorus, and it is wider than
 // the death sound's own brake, so a killing blow's death adds no second cry.
@@ -691,6 +698,19 @@ const MONSTER_HIT_CRY_MS = 800;
 // cannot pile up memory; the oldest goes first.
 const BLOOD_SPLAT_LIMIT = 24;
 const MONSTER_DEATH_SOUND_PLAYERS = 4;
+// A shrine is used from arm's length, like a waypoint's stone.
+const SHRINE_INTERACT_REACH = 48;
+// The book's own numbers for the shrines this run pays in full.
+const SHRINE_RESIST_PERCENT = 75;
+const SHRINE_MANA_RECHARGE_PERCENT = 400;
+const SHRINE_EXPERIENCE_MULTIPLIER = 25;
+const SHRINE_SKILL_BONUS = 2;
+// The stone keeps its flame this long after a use, so the gift reads at once
+// instead of the light going out under the hero's hand.
+const SHRINE_FLARE_MS = 700;
+// A faint pool of light stays on the floor under a stone that just gave its
+// gift, so the place the blessing came from can still be seen.
+const SHRINE_FLOOR_GLOW_MS = 4200;
 const DEATH_ANIMATION_SECONDS = 0.9;
 const NIHLATHAK_CORPSE_DAMAGE_MIN_FRACTION = 0.10;
 const NIHLATHAK_CORPSE_DAMAGE_MAX_FRACTION = 0.20;
@@ -4605,6 +4625,12 @@ interface TristramWallDraw extends TristramWallInstance {
   atlas?: HTMLImageElement;
   /** The monastery gate's portcullis, drawn with its opening lift. */
   gateDoor?: boolean;
+  /**
+   * This slice is a ramp torch: it keeps a pool of its flame's light on the
+   * ground. The flag names the fire, so no other wall piece can glow because of
+   * the draw order it happens to share.
+   */
+  torch?: boolean;
 }
 export type D2Difficulty = "normal" | "nightmare" | "hell";
 const D2_DIFFICULTY_ORDER: D2Difficulty[] = ["normal", "nightmare", "hell"];
@@ -4916,7 +4942,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   devilkin: "assets/d2survivors/enemies/animated/devilkin.png?v=2",
   darkStalker: "assets/d2survivors/enemies/animated/dark-stalker.png?v=2",
   boneWarrior: "assets/d2survivors/enemies/animated/bone-warrior.png?v=1",
-  arachnid: "assets/d2survivors/enemies/animated/arachnid.png?v=1",
+  arachnid: "assets/d2survivors/enemies/animated/arachnid.png?v=3",
   hellBovine: "assets/d2survivors/enemies/animated/hell-bovine.png?v=1",
   // The Act II families from tools/import_d2r_enemy_atlases.py --act2. A family
   // the extraction draws with one code shares that sheet: all the Panther Women
@@ -5085,8 +5111,8 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   vileChild: { columns: 10, rows: 32, animated: true }, vileMother: { columns: 17, rows: 32, animated: true },
   bloodLord: { columns: 16, rows: 32, animated: true },
   tainted: { columns: 16, rows: 32, animated: true },
-  // Eight walk rows above eight attack rows; the Arachnid and the Hell Bovine
-  // only walk in the extraction, so their sheets stop after the first band.
+  // Eight walk rows above eight attack rows. The Hell Bovine only walks in the
+  // extraction, so its sheet stops after the first band.
   // Four bands of eight facings: neutral, walk, attack and death.
   quillRat: { columns: 16, rows: 32, animated: true },
   gargantuanBeast: { columns: 12, rows: 32, animated: true },
@@ -5098,7 +5124,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   devilkin: { columns: 13, rows: 32, animated: true },
   darkStalker: { columns: 16, rows: 32, animated: true },
   boneWarrior: { columns: 16, rows: 16, animated: true },
-  arachnid: { columns: 16, rows: 8, animated: true },
+  arachnid: { columns: 16, rows: 16, animated: true },
   hellBovine: { columns: 16, rows: 8, animated: true },
   // The Act II sheets gained an idle band under their walk and attack rows
   // (tools/add_enemy_idle_blocks.py), so they are three bands of eight facings:
@@ -5313,10 +5339,22 @@ const PALADIN_RESIST_AURAS = ["Resist Fire", "Resist Cold", "Resist Lightning", 
 /**
  * The auras a worn item runs while it is equipped, keyed by the skill they
  * carry. The stat named holds the aura's rank: Flickering Flame's "Level 4-8
- * Resist Fire Aura When Equipped" is the one the stat model reads so far.
+ * Resist Fire", Insight's "Level 12-17 Meditation" and Lawbringer's "Level
+ * 16-18 Sanctuary" are the lines the stat model reads.
  */
 const ITEM_AURA_STATS: Readonly<Record<string, keyof D2ItemStats>> = {
   "Resist Fire": "equippedAuraResistFire",
+  "Meditation": "equippedAuraMeditation",
+  "Sanctuary": "equippedAuraSanctuary",
+  "Might": "equippedAuraMight",
+  "Concentration": "equippedAuraConcentration",
+  "Fanaticism": "equippedAuraFanaticism",
+  "Conviction": "equippedAuraConviction",
+  "Cleansing": "equippedAuraCleansing",
+  "Holy Freeze": "equippedAuraHolyFreeze",
+  "Holy Shock": "equippedAuraHolyShock",
+  "Vigor": "equippedAuraVigor",
+  "Thorns": "equippedAuraThorns",
 };
 const DEFIANCE_DEFENSE_BASE_PERCENT = 70;
 const DEFIANCE_DEFENSE_PER_RANK_PERCENT = 10;
@@ -6338,6 +6376,9 @@ private playerHorrorRemaining = 0;
   private playerConsumeMagicSkillDamagePercent = 0;
   private playerConsumeEnemyFireResistPercent = 0;
   private playerConsumeEnemyMagicResistPercent = 0;
+  // A consumed demon keeps its place at the demon limit while its Consume buff
+  // stands. The book frees that place when the buff ends.
+  private consumedDemonHoldsSlot = false;
   private soulSharing = false;
   private nextSoulLinkId = 1;
   private diabloThunderEffects: DiabloThunderEffect[] = [];
@@ -6781,6 +6822,17 @@ private arcaneTomeOpen = false;
   private towerQuestRead = false;
   /** The Cairn Stones the hero has touched, by their place in the ring. */
   private cairnStonesLit = new Set<number>();
+  /** Each field map's shrine stone, and the seconds until it can be used again. */
+  private readonly shrineAnchors = new Map<string, { x: number; y: number }>();
+  private readonly shrineRechargeRemaining = new Map<string, number>();
+  private shrineBuffId: string | null = null;
+  private shrineBuffRemaining = 0;
+  private shrineApproachPending = false;
+  private shrineNotice = "";
+  private shrineNoticeUntil = 0;
+  /** When the last gift was taken, for the burst of light that follows it. */
+  private shrineActivatedAt = 0;
+  private shrineArtImage?: HTMLImageElement;
   /** The order the five marked stones must be touched in, drawn once per game. */
   private cairnStoneOrderValue: number[] | null = null;
 /**
@@ -7668,8 +7720,9 @@ private readonly baseSkillLevels: Record<string, number> = {};
       const base = target[property] ?? 0;
       const bonus = base > 0 ? this.equipmentSkillBonus(property) : this.equipmentNamedSkillBonus(property);
       const commandBonus = base > 0 && this.battleCommandRemaining > 0 ? 1 : 0;
-      if (!(property in target) && bonus === 0) return undefined;
-      return base + bonus + commandBonus;
+      const shrineBonus = base > 0 && this.shrineActive("skill") ? SHRINE_SKILL_BONUS : 0;
+      if (!(property in target) && bonus === 0 && shrineBonus === 0) return undefined;
+      return base + bonus + commandBonus + shrineBonus;
     },
   });
   get skillLevels(): Record<string, number> {
@@ -7867,6 +7920,9 @@ private itemDropSoundStartedAt = Number.NEGATIVE_INFINITY;
   private monsterDeathSoundIndex = 0;
 private monsterDeathSoundStartedAt = Number.NEGATIVE_INFINITY;
 private readonly monsterDeathSoundAudio: HTMLAudioElement[] = [];
+private heroHurtSoundIndex = 0;
+private heroHurtSoundStartedAt = Number.NEGATIVE_INFINITY;
+private readonly heroHurtSoundAudio: HTMLAudioElement[] = [];
 private levelUpAudio: HTMLAudioElement | null = null;
 private waypointIgniteAudio: HTMLAudioElement | null = null;
 private healerHealAudio: HTMLAudioElement | null = null;
@@ -8244,6 +8300,344 @@ private settleWaypointApproach(): void {
     }
     // The walk was stopped or blocked on the way: no panel will be owed.
     if (!this.clickGroundTarget) this.waypointApproachPending = false;
+  }
+  /**
+   * The field map's shrine stone: one per map, at a fixed spot inside its own
+   * floor. The act's art and the act's shrine pool both come from the stone's
+   * act, so the moor's shrine is not the desert's.
+   */
+  private currentShrinePoint(): { x: number; y: number } | null {
+    if (!this.runActive || !this.currentArea || this.currentArea.safe) return null;
+    const entry = this.currentWorldEntry();
+    const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
+    if (!entry || !walkable) return null;
+    const known = this.shrineAnchors.get(entry.slug);
+    if (known) return known;
+    let hash = 0;
+    for (let index = 0; index < entry.area.length; index += 1) {
+      hash = (hash * 31 + entry.area.charCodeAt(index)) >>> 0;
+    }
+    const angle = (hash % 360) * Math.PI / 180;
+    const world = this.campaignImagePointToWorldFor(
+      entry,
+      walkable.x + Math.cos(angle) * walkable.halfWidth * 0.58,
+      walkable.y + Math.sin(angle) * walkable.halfHeight * 0.58,
+    );
+    if (!world) return null;
+    const arena = this.worldToArenaPoint(world.x, world.y);
+    const cleared = this.campaignClearSpawnPoint(arena.x, arena.y, false);
+    const point = { x: cleared.x, y: cleared.y };
+    this.shrineAnchors.set(entry.slug, point);
+    return point;
+  }
+  private shrineType(): D2ShrineType | null {
+    if (!this.currentArea || this.currentArea.safe) return null;
+    return shrineTypeForArea(this.currentAct, this.currentArea.name);
+  }
+  private shrineRecharging(): boolean {
+    const entry = this.currentWorldEntry();
+    return !!entry && (this.shrineRechargeRemaining.get(entry.slug) ?? 0) > 0;
+  }
+  private shrineArt(): HTMLImageElement {
+    if (!this.shrineArtImage) {
+      const image = new Image();
+      image.src = D2_SHRINE_ART.path;
+      image.onload = () => {
+        if (this.runActive) this.draw();
+      };
+      this.shrineArtImage = image;
+    }
+    return this.shrineArtImage;
+  }
+  private shrineSpriteBox(point: { x: number; y: number }): { left: number; top: number; width: number; height: number } {
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const scale = this.campaignGroundScale();
+    const width = D2_SHRINE_ART.frameWidth * scale;
+    const height = D2_SHRINE_ART.frameHeight * scale;
+    return { left: ground.x - width / 2, top: ground.y - height, width, height };
+  }
+  private shrineAtClientPoint(clientX: number, clientY: number): boolean {
+    const point = this.currentShrinePoint();
+    const pointer = this.arenaCanvasPointer(clientX, clientY);
+    if (!point || !pointer) return false;
+    const box = this.shrineSpriteBox(point);
+    const pad = 8 * (this.projectionDpr || 1);
+    return pointer.x >= box.left - pad && pointer.x <= box.left + box.width + pad
+      && pointer.y >= box.top - pad && pointer.y <= box.top + box.height + pad;
+  }
+  private beginShrineApproach(): void {
+    const point = this.currentShrinePoint();
+    if (!point) return;
+    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= SHRINE_INTERACT_REACH) {
+      this.useShrine();
+      return;
+    }
+    this.startClickGroundMove(point.x, point.y);
+    this.shrineApproachPending = true;
+  }
+  private settleShrineApproach(): void {
+    if (!this.shrineApproachPending) return;
+    const point = this.currentShrinePoint();
+    if (!point) {
+      this.shrineApproachPending = false;
+      return;
+    }
+    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= SHRINE_INTERACT_REACH) {
+      this.shrineApproachPending = false;
+      this.clearClickGroundMove();
+      this.useShrine();
+      return;
+    }
+    if (!this.clickGroundTarget) this.shrineApproachPending = false;
+  }
+  private useShrine(): void {
+    const point = this.currentShrinePoint();
+    const entry = this.currentWorldEntry();
+    const type = this.shrineType();
+    if (!point || !entry || !type) return;
+    if (this.shrineRecharging()) {
+      this.shrineNotice = "This shrine is still recharging.";
+      this.shrineNoticeUntil = performance.now() + 3000;
+      return;
+    }
+    this.applyShrineGift(type, point);
+    this.shrineActivatedAt = performance.now();
+    this.shrineRechargeRemaining.set(
+      entry.slug,
+      type.rechargeSeconds > 0 ? type.rechargeSeconds : Number.POSITIVE_INFINITY,
+    );
+    this.shrineNotice = type.message;
+    this.shrineNoticeUntil = performance.now() + 6000;
+    this.floatingTexts.push({
+      x: this.playerX, y: this.playerY - 46, text: type.name.toUpperCase(), color: "#ffe0a0", life: 2.4,
+    });
+    this.persistRunProgress(true);
+  }
+  private applyShrineGift(type: D2ShrineType, point: { x: number; y: number }): void {
+    const maxHp = this.effectivePlayerMaxHp;
+    const maxMana = this.effectivePlayerMaxMana;
+    switch (type.id) {
+      case "health":
+        this.playerHp = maxHp;
+        break;
+      case "mana":
+        this.playerMana = maxMana;
+        break;
+      case "refilling":
+        this.playerHp = maxHp;
+        this.playerMana = maxMana;
+        break;
+      case "portal":
+        this.openTownPortalAtHero();
+        break;
+      case "fire":
+        for (const enemy of this.enemies) {
+          if (enemy.hp <= 0 || enemy.summonType) continue;
+          if (Math.hypot(enemy.x - point.x, enemy.y - point.y) > 160 + enemy.r) continue;
+          this.queueEnemyDamage(enemy, enemy.hp / 2, "#ff8a32", "fire");
+        }
+        this.chaosFields.push({
+          kind: "ring", art: "apocalypse", x: point.x, y: point.y, radius: 12,
+          maxRadius: 160, growPerSecond: 160, life: 0.5, maxLife: 0.5,
+          tickRemaining: 0, tickInterval: 0, damagePerTick: 0, damageType: "fire", color: "#ff8a32",
+        });
+        this.trimChaosFields();
+        break;
+      case "explosive":
+        for (let step = 0; step < 6; step += 1) {
+          const angle = step / 6 * Math.PI * 2;
+          this.addGroundFirePatch(
+            point.x + Math.cos(angle) * 64, point.y + Math.sin(angle) * 64,
+            5, 22, 2, 0.5,
+          );
+        }
+        break;
+      case "poison": {
+        const radius = 70;
+        for (const enemy of this.collectEnemiesNear(point.x, point.y, radius + 96)) {
+          if (enemy.hp <= 0 || enemy.summonType) continue;
+          if (Math.hypot(enemy.x - point.x, enemy.y - point.y) > radius + enemy.r) continue;
+          this.applyEnemyPoison(enemy, 4, 8);
+        }
+        this.poisonClouds.push({
+          x: point.x, y: point.y, radius, life: 8, maxLife: 8,
+          tickRemaining: 0, tickInterval: POISON_CLOUD_TICK_INTERVAL, damagePerTick: 0,
+        });
+        if (this.poisonClouds.length > POISON_CLOUD_LIMIT) {
+          this.poisonClouds.splice(0, this.poisonClouds.length - POISON_CLOUD_LIMIT);
+        }
+        this.ensurePoisonCloudSheet();
+        break;
+      }
+      case "monster": {
+        let nearest: Enemy | null = null;
+        let best = Number.POSITIVE_INFINITY;
+        for (const enemy of this.enemies) {
+          if (enemy.hp <= 0 || enemy.summonType) continue;
+          const distance = Math.hypot(enemy.x - point.x, enemy.y - point.y);
+          if (distance >= best) continue;
+          best = distance;
+          nearest = enemy;
+        }
+        if (nearest) {
+          nearest.kind = "champion";
+          nearest.maxHp = Math.round(nearest.maxHp * 2);
+          nearest.hp = nearest.maxHp;
+          nearest.dmg = Math.round(nearest.dmg * 1.5);
+          this.floatingTexts.push({
+            x: nearest.x, y: nearest.y - nearest.r - 8, text: "DEATH'S ADVOCATE", color: "#ff9a5a", life: 2.4,
+          });
+        }
+        break;
+      }
+      case "gem": {
+        const held = this.inventory.findIndex((item) => !!item && item.equipmentType === "gem");
+        let name = "Chipped Ruby";
+        if (held >= 0) {
+          const item = this.inventory[held]!;
+          const index = D2_GEMS.findIndex((gem) => gem.name === item.baseName || gem.name === item.name);
+          const current = index >= 0 ? D2_GEMS[index] : undefined;
+          const next = index >= 0 ? D2_GEMS[index + 1] : undefined;
+          name = current && next && next.color === current.color
+            ? next.name
+            : current?.name ?? name;
+        }
+        const upgraded = this.cubeGemItem(name);
+        const empty = this.inventory.findIndex((slot) => !slot);
+        if (upgraded) {
+          if (held >= 0) this.inventory[held] = upgraded;
+          else if (empty >= 0) this.inventory[empty] = upgraded;
+        }
+        break;
+      }
+      default:
+        break;
+    }
+    // A timed gift replaces whatever shrine the hero is under, as the game says
+    // only one shrine can hold him at a time.
+    if (type.durationSeconds > 0) {
+      this.shrineBuffId = type.id;
+      this.shrineBuffRemaining = type.durationSeconds;
+    }
+  }
+  private updateShrineState(seconds: number): void {
+    for (const [slug, remaining] of [...this.shrineRechargeRemaining]) {
+      if (!Number.isFinite(remaining)) continue;
+      const left = Math.max(0, remaining - seconds);
+      if (left <= 0) this.shrineRechargeRemaining.delete(slug);
+      else this.shrineRechargeRemaining.set(slug, left);
+    }
+    if (this.shrineBuffId && this.shrineBuffRemaining > 0) {
+      this.shrineBuffRemaining = Math.max(0, this.shrineBuffRemaining - seconds);
+      if (this.shrineBuffRemaining <= 0) this.shrineBuffId = null;
+    }
+  }
+  private shrineActive(id: string): boolean {
+    return this.shrineBuffId === id && this.shrineBuffRemaining > 0;
+  }
+  private shrineResistBonus(kind: "fire" | "cold" | "lightning" | "poison"): number {
+    return this.shrineActive(`resist${kind[0].toUpperCase()}${kind.slice(1)}`) ? SHRINE_RESIST_PERCENT : 0;
+  }
+  /** The stone with its act's art, its name, and the message it last spoke. */
+  private drawCurrentShrine(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
+    const type = this.shrineType();
+    const art = this.shrineArt();
+    if (!type || !art.complete || !art.naturalWidth) return;
+    const image = art;
+    const box = this.shrineSpriteBox(point);
+    const column = Math.min(D2_SHRINE_ART.acts - 1, Math.max(0, this.currentAct - 1));
+    const dpr = this.projectionDpr || 1;
+    const now = performance.now();
+    const ready = !this.shrineRecharging();
+    // A used shrine holds its light for the flare, then shows the spent stone.
+    const flareAge = now - this.shrineActivatedAt;
+    const flare = flareAge >= 0 && flareAge < SHRINE_FLARE_MS ? 1 - flareAge / SHRINE_FLARE_MS : 0;
+    const lit = ready || flare > 0;
+    // The lit flame runs on its own loop; the flare speeds it up like a draft.
+    const stepMs = flare > 0 ? D2_SHRINE_ART.litFrameMs * 0.55 : D2_SHRINE_ART.litFrameMs;
+    const row = lit
+      ? D2_SHRINE_ART.litRowStart + Math.floor(now / stepMs) % D2_SHRINE_ART.litFrames
+      : D2_SHRINE_ART.unlitRow;
+    // The floor keeps a faint glow after a use: it rises at once, then fades.
+    const glowAge = now - this.shrineActivatedAt;
+    const floorGlow = glowAge >= 0 && glowAge < SHRINE_FLOOR_GLOW_MS
+      ? Math.min(1, glowAge / 220) * (1 - glowAge / SHRINE_FLOOR_GLOW_MS)
+      : 0;
+    if (floorGlow > 0) {
+      const poolX = box.left + box.width / 2;
+      const poolY = box.top + box.height * 0.94;
+      const pool = box.width * 0.95;
+      ctx.save();
+      ctx.translate(poolX, poolY);
+      ctx.scale(1, 0.4);
+      const poolLight = ctx.createRadialGradient(0, 0, 1, 0, 0, pool);
+      poolLight.addColorStop(0, `rgba(255, 206, 132, ${0.16 * floorGlow})`);
+      poolLight.addColorStop(0.55, `rgba(255, 178, 92, ${0.09 * floorGlow})`);
+      poolLight.addColorStop(1, "rgba(255, 150, 60, 0)");
+      ctx.fillStyle = poolLight;
+      ctx.beginPath();
+      ctx.arc(0, 0, pool, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    this.drawGroundShadow(ctx, box.left + box.width / 2, box.top + box.height + 1, box.width * 0.4, box.width * 0.12, 0.36);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (lit) {
+      const flameX = box.left + box.width / 2;
+      const flameY = box.top + box.height * 0.3;
+      const pulse = 0.92 + 0.08 * Math.sin(now / 170);
+      const radius = box.width * 0.62 * pulse * (1 + flare * 0.9);
+      const glow = ctx.createRadialGradient(flameX, flameY, 2, flameX, flameY, radius);
+      glow.addColorStop(0, `rgba(255, 208, 130, ${0.24 * pulse + flare * 0.4})`);
+      glow.addColorStop(1, "rgba(255, 150, 60, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(flameX - radius, flameY - radius, radius * 2, radius * 2);
+      if (flare > 0) {
+        // A ring of light spreads over the floor from the stone's foot.
+        const ring = box.width * (0.22 + 0.85 * (1 - flare));
+        ctx.beginPath();
+        ctx.ellipse(flameX, box.top + box.height * 0.92, ring, ring * 0.4, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 226, 165, ${0.6 * flare})`;
+        ctx.lineWidth = Math.max(1, 3 * dpr * flare);
+        ctx.stroke();
+      }
+    }
+    ctx.drawImage(
+      image,
+      column * D2_SHRINE_ART.frameWidth, row * D2_SHRINE_ART.frameHeight,
+      D2_SHRINE_ART.frameWidth, D2_SHRINE_ART.frameHeight,
+      box.left, box.top, box.width, box.height,
+    );
+    if (flare > 0) {
+      // The stone itself glows at the moment the gift is taken.
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.55 * flare;
+      ctx.drawImage(
+        image,
+        column * D2_SHRINE_ART.frameWidth, row * D2_SHRINE_ART.frameHeight,
+        D2_SHRINE_ART.frameWidth, D2_SHRINE_ART.frameHeight,
+        box.left, box.top, box.width, box.height,
+      );
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+    }
+    ctx.restore();
+    const label = this.shrineNotice && performance.now() < this.shrineNoticeUntil
+      ? this.shrineNotice
+      : ready || flare > 0 ? type.name : `${type.name} (recharging)`;
+    ctx.save();
+    ctx.font = `italic ${Math.max(11, Math.round(12 * (this.projectionDpr || 1)))}px "Palatino Linotype", serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    const x = box.left + box.width / 2;
+    const y = box.top - 8 * (this.projectionDpr || 1);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(8, 8, 10, 0.8)";
+    ctx.strokeText(label, x, y);
+    ctx.fillStyle = ready ? "#e9d6a8" : "#9d978c";
+    ctx.fillText(label, x, y);
+    ctx.restore();
   }
   /** This act's blacksmith, while the hero stands in its town. */
   get currentBlacksmithConfig(): TownNpcConfig | null {
@@ -8717,6 +9111,46 @@ private settleWaypointApproach(): void {
     this.cainDialogOpen = false;
     this.blacksmithDialogOpen = false;
     this.blacksmithShopOpen = false;
+    this.giveAtmaErrand();
+    this.awardAtmaReward();
+  }
+  /**
+   * Atma's errand, given the first time the hero hears her ask. The book keeps
+   * it per difficulty, like every other quest.
+   */
+  private giveAtmaErrand(): void {
+    if (this.questCompletedInDifficulty("radamentErrand")) return;
+    if (this.questCompletedInDifficulty("radament")) return;
+    this.recordQuestCompleted("radamentErrand");
+    this.saveCharacterProfile();
+  }
+  /**
+   * Her thanks once Radament is down: one skill point at this difficulty. The
+   * point is booked under its own id, so a second talk, or a new run at the
+   * same tier, pays nothing more.
+   */
+  private awardAtmaReward(): void {
+    if (!this.questCompletedInDifficulty("radament")) return;
+    if (this.questCompletedInDifficulty("radamentReward")) return;
+    const config = this.currentAtmaConfig;
+    if (!config) return;
+    this.recordQuestCompleted("radamentReward");
+    this.skillPoints += 1;
+    this.saveCharacterProfile();
+    const line = "You have done what I could not. Take this, and spend it in my name.";
+    this.atmaSpeech = `${config.name}: “${line}”`;
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
+    if (this.atmaSpeechTimer !== null) window.clearTimeout(this.atmaSpeechTimer);
+    this.atmaSpeechTimer = window.setTimeout(() => {
+      this.atmaSpeech = null;
+      this.atmaSpeechTimer = null;
+    }, 7000);
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: "+1 SKILL POINT", color: "#ffe9a8", life: 3 });
+    this.persistRunProgress(true);
   }
   closeAtmaDialog(): void {
     this.atmaDialogOpen = false;
@@ -14643,7 +15077,7 @@ private campaignWorldSeamRailDraws(
           || dx > canvas.width + margin || dy > canvas.height + margin) continue;
         draws.push({
           x, y, w: markerWidth, h: markerHeight,
-          sx: markerFrame * markerWidth, sy: 0, order: 0.6,
+          sx: markerFrame * markerWidth, sy: 0, order: 0.6, torch: true,
           atlas: marker, dx, dy, dw, dh, depth: geometry.top + baseY * geometry.scale,
         });
       }
@@ -14771,7 +15205,27 @@ private campaignWorldRoofedHut(
     }
     const atlas = wall.atlas;
     if (!atlas?.complete || !atlas.naturalWidth) return;
+    // Only a slice flagged as a torch keeps a pool of flame light on the
+    // ground. The draw order says where the art sits, not what it is.
+    if (wall.torch) this.drawRampTorchGlow(ctx, wall);
     ctx.drawImage(atlas, wall.sx, wall.sy, wall.w, wall.h, wall.dx, wall.dy, wall.dw, wall.dh);
+  }
+  /**
+   * A faint warm wash around a ramp torch's flame: light enough to mark the
+   * crossing without turning the marker into a bonfire.
+   */
+  private drawRampTorchGlow(ctx: CanvasRenderingContext2D, wall: TristramWallDraw): void {
+    const radius = Math.max(16, wall.dw * 1.7);
+    const x = wall.dx + wall.dw / 2;
+    const y = wall.dy + wall.dh * 0.22;
+    const glow = ctx.createRadialGradient(x, y, radius * 0.1, x, y, radius);
+    glow.addColorStop(0, "rgba(255, 196, 120, 0.22)");
+    glow.addColorStop(0.45, "rgba(255, 150, 70, 0.1)");
+    glow.addColorStop(1, "rgba(255, 120, 40, 0)");
+    ctx.save();
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    ctx.restore();
   }
   /**
    * The monastery gate's portcullis, rising into the arch. The gatehouse keeps
@@ -20422,6 +20876,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             event.preventDefault();
             return;
           }
+          if (this.shrineAtClientPoint(event.clientX, event.clientY)) {
+            this.beginShrineApproach();
+            event.preventDefault();
+            return;
+          }
           if (this.clickedInifussTree(event)) {
             const point = this.worldToArenaPoint(INIFUSS_TREE.x, INIFUSS_TREE.y);
             if (this.portalWithinReach(point.x, point.y)) this.takeInifussScroll();
@@ -24117,6 +24576,14 @@ openCharacterSheet(): void {
       if (this.currentAct !== 1) return "complete";
       return this.towerQuestRead ? "active" : "pending";
     }
+    if (entry.id === "radament") {
+      // Atma's errand is hers to give: the book opens it when the hero hears
+      // her ask, and Radament's fall closes it at that difficulty.
+      if (this.questCompletedInDifficulty("radamentErrand")) {
+        return this.currentAct === 2 ? "active" : "complete";
+      }
+      return this.currentAct > 2 ? "complete" : "pending";
+    }
     if (entry.id === "cube") return this.findHoradricCube() ? "complete" : this.questLogItemOpen(entry.act);
     if (entry.id === "staff") return this.carriesStaffOfKings() ? "complete" : this.questLogItemOpen(entry.act);
     if (entry.id === "amulet") return this.carriesAmuletOfTheViper() ? "complete" : this.questLogItemOpen(entry.act);
@@ -24898,6 +25365,14 @@ skillTreeSectionArt(sectionName: string | undefined): string {
   /** The living demons: the Summon Goatman, Tainted and Defiler companions. */
   private warlockDemonSummons(): Enemy[] {
     return this.enemies.filter((enemy) => enemy.summonType === "warlock" && enemy.hp > 0);
+  }
+  /** The place a spent demon holds while its Consume buff stands: one, or none. */
+  private consumedDemonPlaces(): number {
+    return this.consumedDemonHoldsSlot && this.playerConsumeRemaining > 0 ? 1 : 0;
+  }
+  /** Every demon place taken: the living demons and the one a Consume spent. */
+  private warlockDemonPlacesUsed(): number {
+    return this.warlockDemonSummons().length + this.consumedDemonPlaces();
   }
   /** The demon Engorge and Consume feed first: the one lowest on life. */
   private woundedDemon(): Enemy | undefined {
@@ -27395,11 +27870,11 @@ equipmentSlotRequirementsUnmet(slot: PaperdollSlot): boolean {
     const item = this.equipment[slot];
     return !!item && !this.settleWearableEquipment().wearable.has(item);
   }
-  private equipmentStatTotal(key: keyof D2ItemStats): number {
+  private equipmentStatTotal(key: keyof D2ItemStats, ignored?: ReadonlySet<D2InventoryItem>): number {
     let total = 0;
     const { wearable } = this.settleWearableEquipment();
     for (const item of Object.values(this.equipment)) {
-      if (!item || !wearable.has(item)) continue;
+      if (!item || !wearable.has(item) || ignored?.has(item)) continue;
       const value = item?.stats?.[key];
       if (typeof value === "number") total += value;
     }
@@ -27488,7 +27963,16 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
    * does off-weapon enhanced damage (armour, charms, auras on gear) multiply
    * the total. Elemental damage on gear is separate and rides on top.
    */
-  get equippedWeaponDamage(): number {
+  /**
+   * A shifted druid strikes with the form's own claws. The bow or blade in the
+   * hero's hands is only carried: its own damage does not join the blow, while
+   * the flat and elemental damage on the rest of the gear still does.
+   */
+  private get usesWereformClaws(): boolean {
+    return !!this.druidForm;
+  }
+  /** The worn weapons whose own base damage counts, one per swinging hand. */
+  private wornWeaponHands(): D2InventoryItem[] {
     const offhand = this.equipment.shield;
     // A Barbarian's second weapon and an Assassin's off-hand claw both swing,
     // so each hand's damage counts; anything else in the off hand is a shield.
@@ -27499,25 +27983,44 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
     const { wearable } = this.settleWearableEquipment();
     const mainHand = this.equipment.weapon && wearable.has(this.equipment.weapon) ? this.equipment.weapon : null;
     const offHand = offhandWeapon && wearable.has(offhandWeapon) ? offhandWeapon : null;
-    const hands = [mainHand, offHand].filter((item): item is D2InventoryItem => !!item);
-    // The enhanced damage printed on a weapon is on-weapon ED and already
-    // belongs to that weapon's own base; the rest is off-weapon ED.
+    return [mainHand, offHand].filter((item): item is D2InventoryItem => !!item);
+  }
+  /**
+   * A blow's physical damage from its hands plus every off-weapon bonus. The
+   * enhanced damage printed on a weapon belongs to that weapon's own base; the
+   * rest is off-weapon ED. Flat damage and elemental damage count here too, so
+   * charms, rings and armour add to the blow. `ignored` leaves items out, which
+   * lets a wereform drop the carried weapon alone.
+   */
+  private gearDamage(hands: D2InventoryItem[], ignored?: ReadonlySet<D2InventoryItem>): number {
+    const statTotal = (key: keyof D2ItemStats): number => this.equipmentStatTotal(key, ignored);
     const onWeaponEnhanced = hands.reduce(
       (sum, item) => sum + (item.stats?.enhancedDamagePercent ?? 0), 0);
     const offWeaponEnhanced = Math.min(1000,
-      Math.max(0, this.equipmentStatTotal("enhancedDamagePercent") - onWeaponEnhanced)
+      Math.max(0, statTotal("enhancedDamagePercent") - onWeaponEnhanced)
       + this.playerConsumeEnhancedDamagePercent);
     let min = hands.reduce((sum, item) => sum + this.weaponMinDamageOf(item), 0);
     let max = hands.reduce((sum, item) => sum + this.weaponMaxDamageOf(item), 0);
-    min += this.equipmentStatTotal("plusDamageMin");
-    max += this.equipmentStatTotal("plusDamage")
-      + this.equipmentStatTotal("plusDamagePerLevel") * this.playerLevel;
+    min += statTotal("plusDamageMin");
+    max += statTotal("plusDamage")
+      + statTotal("plusDamagePerLevel") * this.playerLevel;
     min *= 1 + offWeaponEnhanced / 100;
     max *= 1 + offWeaponEnhanced / 100;
-    const elemental = (this.equipmentStatTotal("elementalDamageMin") + this.equipmentStatTotal("elementalDamageMax")) / 2
-      + this.equipmentStatTotal("fireDamage") + this.equipmentStatTotal("coldDamage")
-      + this.equipmentStatTotal("lightningDamage") + this.equipmentStatTotal("poisonDamage");
+    const elemental = (statTotal("elementalDamageMin") + statTotal("elementalDamageMax")) / 2
+      + statTotal("fireDamage") + statTotal("coldDamage")
+      + statTotal("lightningDamage") + statTotal("poisonDamage");
     return Math.max(0, Math.floor((Math.max(0, min) + Math.max(0, max)) / 2 + elemental));
+  }
+  get equippedWeaponDamage(): number {
+    return this.gearDamage(this.wornWeaponHands());
+  }
+  /**
+   * A shifted druid's own claw: off-weapon gear still counts, so the flat and
+   * elemental damage on charms, rings and armour rides on the blow, but the
+   * carried weapon brings neither its base nor its rolled damage.
+   */
+  get wereformClawDamage(): number {
+    return this.gearDamage([], new Set(this.wornWeaponHands()));
   }
   private weaponMinDamageOf(item: D2InventoryItem): number {
     const stats = item.stats;
@@ -27548,7 +28051,8 @@ get playerDefense(): number {
       + this.defianceDefensePercent
       + this.cloakOfShadowsDefensePercent
       + this.coldArmorDefensePercent;
-    return Math.round(this.equippedArmor * (1 + Math.max(0, buff) / 100));
+    const shrine = this.shrineActive("armor") ? 100 : 0;
+    return Math.round(this.equippedArmor * (1 + Math.max(0, buff + shrine) / 100));
   }
   get playerAttackSpeedMultiplier(): number {
     // Hex: Purge prints an attack speed while it holds the weapon.
@@ -27763,8 +28267,12 @@ get increasedSpeedPercent(): number {
     const auraBonus = key === "fireResistPercent" ? this.paladinFireResistanceBonus
       : key === "coldResistPercent" ? this.paladinColdResistanceBonus
         : key === "lightningResistPercent" ? this.paladinLightningResistanceBonus : 0;
-    return Math.min(cap, this.naturalResistancePercent + auraBonus
-      + this.equipmentStatTotal("allResistPercent") + this.equipmentStatTotal(key));
+    const shrine = key === "fireResistPercent" ? this.shrineResistBonus("fire")
+      : key === "coldResistPercent" ? this.shrineResistBonus("cold")
+        : key === "lightningResistPercent" ? this.shrineResistBonus("lightning")
+          : this.shrineResistBonus("poison");
+    return Math.min(95, Math.min(cap, this.naturalResistancePercent + auraBonus
+      + this.equipmentStatTotal("allResistPercent") + this.equipmentStatTotal(key)) + shrine);
   }
   get equippedResistancePercent(): number {
     return Math.max(
@@ -27941,9 +28449,10 @@ get increasedSpeedPercent(): number {
   formatItemStatDelta(delta: number): string {
     return `${delta > 0 ? "+" : ""}${delta}`;
   }
-  get inventoryAttackDamage(): number {
+      get inventoryAttackDamage(): number {
     const rawDamage = this.basicAttackDamage + Math.max(0, (this.skillLevels[this.basicAttackName] ?? 1) - 1) * 2
-      + this.weaponMasteryDamageBonus + this.equippedWeaponDamage;
+      + this.weaponMasteryDamageBonus
+      + (this.usesWereformClaws ? this.wereformClawDamage : this.equippedWeaponDamage);
     const melee = !this.bowWeaponEquipped && !this.thrownWeaponKind;
     const damage = melee ? this.applyStrengthToMeleeDamage(rawDamage) : rawDamage;
     // The same buffs a real blow takes are in this number: the paladin's Might,
@@ -27972,7 +28481,8 @@ get increasedSpeedPercent(): number {
       // Heart of Wolverine's attack rating is the hero's own too, as the spirit's
       // own skill description promises.
       + this.heartOfWolverineAttackPercent());
-    return Math.floor(flat * (1 + percent / 100));
+    const shrine = this.shrineActive("combat") ? 200 : 0;
+    return Math.floor(flat * (1 + (percent + shrine) / 100));
   }
   get basicAttackIcon(): string {
     return BASIC_ATTACK_MISSILE_OVERLAYS[this.basicAttackName] ? "" : this.skillIcon(this.basicAttackName);
@@ -29486,7 +29996,14 @@ private runAssetUrls(classId: string): Set<string> {
   }
 private preloadRunAssets(classId: string): Promise<void> {
     const urls = this.runAssetUrls(classId);
-    const paladinAuraEntries = classId === "paladin" ? Object.entries(PALADIN_AURA_ART) : [];
+    // A paladin wears an aura from either hand. Another class wears only the
+    // ones a piece of gear runs, such as Flickering Flame's Resist Fire, so that
+    // sheet is loaded with the run instead of on the first frame it burns.
+    const paladinAuraEntries: Array<[string, (typeof PALADIN_AURA_ART)[string]]> = classId === "paladin"
+      ? Object.entries(PALADIN_AURA_ART)
+      : Object.keys(ITEM_AURA_STATS)
+        .filter((skill) => this.wornAuraRank(skill) > 0)
+        .map((skill) => [skill, PALADIN_AURA_ART[skill]]);
     const druidAuraEntries = classId === "druid" ? Object.entries(DRUID_SPIRIT_AURA_ART) : [];
     const armorAuraEntries = Object.entries(ARMOR_AURA_ART);
     const warcryAuraEntries = classId === "barbarian" ? Object.entries(BARBARIAN_WARCRY_AURA_ART) : [];
@@ -31323,12 +31840,17 @@ private startZealSequence(target: Enemy | undefined, damage: number, strikes: nu
     return !!item && isBowWeapon(item);
   }
   private get crossbowWeaponEquipped(): boolean {
+    // A wereform swings a crossbow as a club too, so it counts as no bow at all.
+    if (this.druidForm) return false;
     const item = this.equipment.weapon;
     if (!item) return false;
     return /crossbow|arbalest|ballista/i.test(`${item.baseName ?? ""} ${item.name}`);
   }
   /** The pack of ammunition the worn weapon spends, if it is a ranged weapon. */
   private get bowAmmoKind(): "arrows" | "bolts" | null {
+    // The form needs no pack and spends nothing, so no ammo accessor may look
+    // for one while it swings: the second hand is free for a shield or nothing.
+    if (this.druidForm) return null;
     return ammoKindForWeapon(this.equipment.weapon);
   }
   /** Arrows or bolts left in a pack, never past its cap. */
@@ -31465,6 +31987,7 @@ private get rangedBasicAttackRange(): number {
   private grantExperience(amount: number): void {
     if (!this.runActive || amount <= 0) return;
     amount *= 1 + Math.max(0, this.equippedExtraExperiencePercent) / 100;
+    if (this.shrineActive("experience")) amount *= SHRINE_EXPERIENCE_MULTIPLIER;
     this.playerXp += amount;
     let levelsGained = 0;
     while (this.playerXp >= this.xpToNextLevel) {
@@ -31496,6 +32019,23 @@ private tickSkillCastCooldowns(seconds: number): void {
     // The hands decide which auras burn, whatever path changed them.
     this.syncPaladinHandAuras();
     const seconds = dt / 1000;
+    const activeSkills = this.usableClassSkills.filter((skill) =>
+      skill !== this.basicAttackName && !this.isDruidFormLockedSkill(skill));
+    // Gear's auras run for every class, and no class skill list holds them: a
+    // worn Meditation or Sanctuary ticks here, at the item's own rank. A paladin
+    // who also has the skill in hand is left to the class loop below. This tick
+    // sits before the early returns, so a swing, a leap or a run never stops a
+    // worn aura: Insight refills mana through all of them.
+    for (const skill of Object.keys(ITEM_AURA_STATS)) {
+      if (this.wornAuraRank(skill) <= 0) continue;
+      if (this.selectedClass === "paladin" && activeSkills.includes(skill)) continue;
+      const aura = this.activePaladinAuras[skill];
+      if (!aura) continue;
+      aura.tick -= seconds;
+      if (aura.tick > 0) continue;
+      this.applyPaladinAuraTick(skill);
+      aura.tick = this.paladinAuraPulseInterval(skill);
+    }
     if (this.heldAttackTarget) {
       this.tickSkillCastCooldowns(seconds);
       return;
@@ -31512,8 +32052,6 @@ private tickSkillCastCooldowns(seconds: number): void {
       this.tickSkillCastCooldowns(seconds);
       return;
     }
-    const activeSkills = this.usableClassSkills.filter((skill) =>
-      skill !== this.basicAttackName && !this.isDruidFormLockedSkill(skill));
     if (this.selectedClass === "necromancer" && this.activeBoneWalls().length < this.boneWallLimit()) delete this.skillCastCooldowns["Bone Wall"];
     const unlockedFormSkill = this.automaticDruidFormSkill(activeSkills);
     if (unlockedFormSkill) {
@@ -31595,7 +32133,9 @@ private tickSkillCastCooldowns(seconds: number): void {
         }
         continue;
       }
-      const meditationRank = this.selectedClass === "paladin" ? this.activePaladinAuraRank(["Meditation"]) : 0;
+      // A worn Insight runs Meditation for any class, so the gate is the aura
+      // itself and not the hero's class.
+      const meditationRank = this.activePaladinAuraRank(["Meditation"]);
       const cooldownRate = meditationRank > 0 ? 1 + Math.min(3, this.meditationRecoveryPercent / 300) : 1;
       this.skillCastCooldowns[skill] = Math.max(0, (this.skillCastCooldowns[skill] ?? 0) - seconds * cooldownRate);
     }
@@ -32325,7 +32865,8 @@ private performWeaponAttack(preferred?: Enemy): boolean {
     const target = meleeTarget ?? (clickedInRange && clicked ? clicked : nearest);
     const attack = this.basicAttackForClass(this.selectedClass);
     const attackLevel = this.skillLevels[this.basicAttackName] ?? 1;
-    const baseDamage = this.basicAttackDamage + (attackLevel - 1) * 2 + this.weaponMasteryDamageBonus + this.equippedWeaponDamage;
+    const baseDamage = this.basicAttackDamage + (attackLevel - 1) * 2 + this.weaponMasteryDamageBonus
+      + (this.usesWereformClaws ? this.wereformClawDamage : this.equippedWeaponDamage);
     const physicalMultiplier = this.curseDamageDealtMultiplier * this.enemyTypeDamageMultiplier(target);
     const damage = this.applyPaladinAuraDamage(baseDamage) * physicalMultiplier;
     const meleeDamage = this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(baseDamage), true) * physicalMultiplier;
@@ -32413,7 +32954,8 @@ spendSkillPoint(skillName: string): void {
     if (!targets.length) return;
     const attack = this.basicAttackForClass(this.selectedClass);
     const attackLevel = this.skillLevels[this.basicAttackName] ?? 1;
-    const baseDamage = this.basicAttackDamage + (attackLevel - 1) * 2 + this.weaponMasteryDamageBonus + this.equippedWeaponDamage;
+    const baseDamage = this.basicAttackDamage + (attackLevel - 1) * 2 + this.weaponMasteryDamageBonus
+      + (this.usesWereformClaws ? this.wereformClawDamage : this.equippedWeaponDamage);
     const physicalMultiplier = this.curseDamageDealtMultiplier * this.enemyTypeDamageMultiplier(targets[0]);
     const damage = this.applyPaladinAuraDamage(baseDamage) * physicalMultiplier;
     const meleeDamage = this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(baseDamage), true) * physicalMultiplier;
@@ -32822,7 +33364,7 @@ private accuracyRoll: () => number = () => Math.random() * 100;
     if (this.venomRemaining > 0) {
       this.queueEnemyDamage(enemy, VENOM_DAMAGE_BY_RANK[this.shadowDisciplineSteps("Venom")], "#9be36b", "poison");
     }
-    const weaponDamage = damage * this.eldritchWeaponDamageMultiplier;
+    const weaponDamage = damage * this.eldritchWeaponDamageMultiplier * (this.shrineActive("combat") ? 3 : 1);
     const critical = this.rollMasteryCritical(enemy, attackRatingPercent * MASTERY_ATTACK_RATING_TO_CRIT);
     const dealt = (critical ? weaponDamage * 2 : weaponDamage) * this.enemyResistanceMultiplier(enemy, "physical");
     this.applyOffensiveAuraAttackDamage(enemy);
@@ -36376,6 +36918,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
       }
     }
     this.settleWaypointApproach();
+    this.settleShrineApproach();
     this.settleHealerApproach();
     this.settleBlacksmithApproach();
     this.settleCainApproach();
@@ -36917,6 +37460,19 @@ private explodeBoneFetish(enemy: Enemy): void {
       patch.x += offsetX;
       patch.y += offsetY;
     }
+    // Grim Ward's totem is planted in the ground where the corpse fell. It
+    // stays on that spot while the hero walks, and it is left behind on screen
+    // by nothing: the camera carries the ground it stands on.
+    for (const ward of this.grimWards) {
+      ward.x += offsetX;
+      ward.y += offsetY;
+    }
+    // The corpse marks are ground too: a ward planted later must stand where
+    // the body fell, not on the pixel the camera last drew it on.
+    for (const corpse of this.warcryCorpses) {
+      corpse.x += offsetX;
+      corpse.y += offsetY;
+    }
     // A Blizzard is a mark on the floor too: the camera carries it with the
     // rest of the ground, and it is never left behind on screen.
     for (const storm of this.playerBlizzards) {
@@ -37292,7 +37848,10 @@ private castSummonedServant(skill: string): void {
     }
     if (this.selectedClass === "warlock") {
       const demons = this.warlockDemonSummons();
-      for (const excess of demons.slice(Math.max(0, this.demonicMasteryMaxDemons))) this.retireSummon(excess);
+      // The spent demon's place is already taken, so only the rest of the
+      // limit may stand beside it.
+      const livingCap = Math.max(0, this.demonicMasteryMaxDemons - this.consumedDemonPlaces());
+      for (const excess of demons.slice(livingCap)) this.retireSummon(excess);
     }
   }
 private restoringSummons = false;
@@ -37470,7 +38029,7 @@ private applyCarrionVineCorpseHeal(enemy: Enemy): void {
     // Max Demons is one shared column for all three demon summons: the book
     // caps them, so the next summon is refused rather than swapping one out.
     if (this.selectedClass === "warlock"
-      && this.warlockDemonSummons().length >= this.demonicMasteryMaxDemons) return;
+      && this.warlockDemonPlacesUsed() >= this.demonicMasteryMaxDemons) return;
     if (this.activeSummonCount(skill) >= this.summonLimitForSkill(skill)) return;
     const rank = this.skillLevels[skill] ?? 1;
     const isDruid = this.selectedClass === "druid";
@@ -41665,8 +42224,10 @@ private castFissure(target: { x: number; y: number }): void {
     // each hand's weapon at its own strike instead, so it is left out here.
     const weaponlessMelee = skill === "Smite" || skill === "Dragon Talon"
       || skill === "Dragon Tail" || skill === "Dragon Flight" || skill === "Double Swing";
+    // A shifted druid still brings the off-weapon gear on his body; only the
+    // carried weapon's own damage is left out of the claw.
     const meleeWeaponDamage = this.isMeleeDamageSkill(skill) && !weaponlessMelee
-      ? this.equippedWeaponDamage : 0;
+      ? (this.usesWereformClaws ? this.wereformClawDamage : this.equippedWeaponDamage) : 0;
     const baseDamage = (this.basicAttackDamage * (skill === this.basicAttackName || weaponShareSkill ? 1 : 1.5)
       + (multiplier - 1) * 3 + this.barbarianCombatFlatDamage(skill, multiplier)
       + meleeWeaponDamage) * (1 + masteryPercent / 100);
@@ -42358,8 +42919,14 @@ private castArmageddon(damage: number, rank: number): void {
       craterTimer: volcano ? VOLCANO_CRATER_INTERVAL : undefined,
     };
   }
-  /** Drops every floor mark - vents, fires, blizzards, clouds and sigils - for a new area or a new run. */
+  /**
+   * Drops every floor mark - vents, fires, blizzards, clouds, sigils and the
+   * totems planted on corpses - for a new area or a new run. A mark on the floor
+   * belongs to the area that opened it, so it never crosses into the next one.
+   */
   private clearAreaFloorEffects(): void {
+    this.grimWards.length = 0;
+    this.warcryCorpses.length = 0;
     this.rockShowers.length = 0;
     this.blazeFirePatches.length = 0;
     this.playerBlizzards.length = 0;
@@ -42626,22 +43193,34 @@ private updateChaosFields(seconds: number): void {
         // The wall drops burning ground where it has passed. The patches outlive
         // the wall and burn on behind it, as the skill's own runes do.
         field.wakeRemaining = (field.wakeRemaining ?? 0) + seconds;
+        // The band is as wide as the wall, so each drop lays a row of patches
+        // across the whole width, shoulder to shoulder.
+        const travel = Math.hypot(field.moveX ?? 0, field.moveY ?? 0) || 1;
+        const acrossX = -(field.moveY ?? 0) / travel;
+        const acrossY = (field.moveX ?? 0) / travel;
+        const emberRadius = field.radius * 0.45;
+        const patches = Math.max(1, Math.ceil(field.radius / emberRadius));
+        const span = Math.max(0, field.radius - emberRadius);
         while (field.wakeRemaining >= FLAME_WAVE_WAKE_SECONDS) {
           field.wakeRemaining -= FLAME_WAVE_WAKE_SECONDS;
-          this.chaosFields.push({
-            kind: "ember",
-            x: field.x,
-            y: field.y,
-            radius: field.radius * 0.45,
-            life: FLAME_WAVE_WAKE_LIFE_SECONDS,
-            maxLife: FLAME_WAVE_WAKE_LIFE_SECONDS,
-            tickRemaining: 0,
-            tickInterval: MIASMA_TICK_INTERVAL,
-            damagePerTick: Math.max(0.1, Math.round(field.damagePerTick * 0.6 * 10) / 10),
-            damageType: "fire",
-            color: "#ff8c40",
-          });
+          for (let patch = 0; patch < patches; patch += 1) {
+            const offset = patches === 1 ? 0 : -span + (2 * span * patch) / (patches - 1);
+            this.chaosFields.push({
+              kind: "ember",
+              x: field.x + acrossX * offset,
+              y: field.y + acrossY * offset,
+              radius: emberRadius,
+              life: FLAME_WAVE_WAKE_LIFE_SECONDS,
+              maxLife: FLAME_WAVE_WAKE_LIFE_SECONDS,
+              tickRemaining: 0,
+              tickInterval: MIASMA_TICK_INTERVAL,
+              damagePerTick: Math.max(0.1, Math.round(field.damagePerTick * 0.6 * 10) / 10),
+              damageType: "fire",
+              color: "#ff8c40",
+            });
+          }
         }
+        this.trimChaosFields();
       } else if (field.kind === "ring" && field.growPerSecond) {
         field.radius = Math.min(field.maxRadius ?? field.radius, field.radius + field.growPerSecond * seconds);
       }
@@ -45026,6 +45605,7 @@ private drawBladeSentinelAura(ctx: CanvasRenderingContext2D, effect: SkillVisual
   }
   private updateSkillVisualEffects(dt: number): void {
     const seconds = dt / 1000;
+    this.updateShrineState(seconds);
     this.updateWarcryBuffs(seconds);
     this.updateGrimWards(seconds);
     this.updateBarbarianCombatState(seconds);
@@ -45842,6 +46422,10 @@ private drawImportedMissileFrame(
       delete this.skillCastCooldowns[skill];
     }
     for (const skill of worn) {
+      // Start the sheet's load the moment the gear goes on, so its ring is not
+      // missing for the first frames it burns.
+      const art = PALADIN_AURA_ART[skill];
+      if (art) this.ensurePaladinAuraImage(skill, art.path);
       if (this.activePaladinAuras[skill]) continue;
       this.activePaladinAuras[skill] = { remaining: Number.POSITIVE_INFINITY, tick: 0 };
     }
@@ -45963,6 +46547,10 @@ private paladinMaxResistanceBonus(skill: string): number {
         : 0;
       return Math.max(rank, held, this.wornAuraRank(skill));
     }, 0);
+  }
+  /** Whether any worn item runs an aura of its own, on any class. */
+  private wornAuraRunning(): boolean {
+    return Object.keys(ITEM_AURA_STATS).some((skill) => this.wornAuraRank(skill) > 0);
   }
   /** The rank of an aura the worn gear runs, or 0 while nothing grants it. */
   private wornAuraRank(skill: string): number {
@@ -46106,7 +46694,9 @@ private updateManaRegeneration(seconds: number): void {
     const solarCreeperPercent = solarCreeperRank > 0
       ? SOLAR_CREEPER_MANA_PERCENT_BY_RANK[this.druidSummonSteps(solarCreeperRank)]
       : 0;
-    const bonusPercent = this.equipmentStatTotal("manaRegenPercent") + warmthPercent + solarCreeperPercent;
+    const shrinePercent = this.shrineActive("manaRecharge") ? SHRINE_MANA_RECHARGE_PERCENT : 0;
+    const bonusPercent = this.equipmentStatTotal("manaRegenPercent") + warmthPercent
+      + solarCreeperPercent + shrinePercent;
     const perSecond = max / MANA_REGEN_SECONDS_PER_FULL_ORB * (1 + bonusPercent / 100);
     this.playerMana = Math.min(max, this.playerMana + perSecond * seconds);
   }
@@ -46283,6 +46873,7 @@ damageType: EnemyDamageType = "physical",
     const applied = Math.max(0, this.absorbBoneArmorDamage(reducedDamage * (1 - manaShare), damageType));
     if (applied > 0) this.wearEquippedGear("armor");
     if (applied > this.effectivePlayerMaxHp * PLAYER_HIT_RECOVERY_SHARE) this.applyPlayerHitRecovery();
+    if (applied > 0) this.playHeroHurtSound();
     return applied;
   }
 private applyPlayerHitRecovery(): void {
@@ -46447,7 +47038,11 @@ private paladinAuraPulseInterval(skill: string): number {
     return PALADIN_AURA_DAMAGING_SKILLS.has(skill) ? PALADIN_AURA_PULSE_SECONDS : 1;
   }
   private applyPaladinAuraTick(skill: string): void {
-    const rank = Math.max(1, this.skillLevels[skill] ?? 1);
+    // The rank is whatever runs the aura: a hand-held one at the hero's rank, a
+    // worn one at the item's. A worn Meditation on a barbarian ticks at 14.
+    const trained = this.selectedClass === "paladin" ? Math.max(0, this.skillLevels[skill] ?? 0) : 0;
+    const rank = Math.max(this.activePaladinAuraRank([skill]), trained);
+    if (rank <= 0) return;
     const radius = this.paladinAuraRadius(skill, rank);
     if (skill === "Prayer") {
       const cost = this.paladinAuraTablePercent(PRAYER_MANA_COST_BY_RANK, rank);
@@ -46673,9 +47268,30 @@ private playMonsterDeathSound(species: string): void {
     audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
     void audio.play().catch(() => undefined);
 }
+  /**
+   * The grunt a hero gives when a blow lands on him: one of his own class's
+   * recorded hurt takes, at the game's sound volume. A class the extraction
+   * leaves silent stays silent.
+   */
+  private playHeroHurtSound(): void {
+    if (!this.menuSoundPreferred) return;
+    const takes = HERO_HURT_SOUNDS[this.selectedClass];
+    if (!takes?.length) return;
+    const now = Date.now();
+    if (now - this.heroHurtSoundStartedAt < HERO_HURT_SOUND_RESTART_MS) return;
+    this.heroHurtSoundStartedAt = now;
+    const path = takes[Math.floor(Math.random() * takes.length)];
+    const index = this.heroHurtSoundIndex % HERO_HURT_SOUND_PLAYERS;
+    this.heroHurtSoundIndex = (this.heroHurtSoundIndex + 1) % HERO_HURT_SOUND_PLAYERS;
+    const audio = this.heroHurtSoundAudio[index] ?? (this.heroHurtSoundAudio[index] = new Audio());
+    audio.pause();
+    audio.src = path;
+    audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
+    void audio.play().catch(() => undefined);
+}
 private playPotionDropSound(): void {
     this.playDropSound(POTION_DROP_SOUND);
-}
+  }
 // The take Diablo II gives a base as it hits the floor, one per item family.
 private itemDropSoundKey(item: D2InventoryItem): string {
     // A key is a loose iron key, not a charm: it lands with its own take.
@@ -52155,7 +52771,7 @@ private resetAreaGarrison(): void {
     this.areaGarrisonRefillInterval = null;
     this.areaGuardStep = 0;
     this.seamGuardStep = 0;
-    if (this.coopIsHost || !this.coopZone) this.populateAreaGarrison();
+    if (this.ownsLocalGarrison()) this.populateAreaGarrison();
     this.maintainSeamNeighbourGarrisons();
   }
   /** Leave the warband as it stands: a seam is walked over, not reloaded. */
@@ -52498,9 +53114,20 @@ private resetAreaGarrison(): void {
       if (record.standing >= record.population) record.elapsed = 0;
     }
   }
+  /**
+   * Whether this hero posts the warband of the area it stands in. A guest owns
+   * its floor while no partner stands in its zone: a host's roster covers the
+   * ground the host is on, and the rest of the act belongs to whoever is there.
+   */
+  private ownsLocalGarrison(): boolean {
+    if (!this.coopZone || this.coopIsHost) return true;
+    return !this.campaignWalkLedByOther();
+  }
   spawnEnemies(dt: number): void {
-    if (!this.coopIsHost && this.coopZone) return;
+    // The ground a hero has walked away from keeps its clock whoever he is:
+    // a guest's areas regenerate on the guest's own window too.
     this.updateDistantGarrisons(dt);
+    if (!this.ownsLocalGarrison()) return;
     // Loot laid out for the ground past a seam leaves with the rest of that
     // ground once the hero has walked on.
     this.pruneSeamNeighbourContents();
@@ -55476,7 +56103,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
     // Nova and Frost Nova are rings painted on the floor: they go down with the
     // other ground passes, under the monsters and the sorceress.
     this.drawFloorSkillEffects(ctx);
-    if (this.runActive && this.selectedClass === "paladin") {
+    if (this.runActive && (this.selectedClass === "paladin" || this.wornAuraRunning())) {
       this.drawActivePaladinAuras(ctx, "back");
       this.drawActivePaladinAuras(ctx, "front");
     }
@@ -55554,6 +56181,17 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           depth: projected.y,
           order: 0.4,
           draw: () => this.drawWaypoint(ctx, waypointPoint),
+        });
+      }
+    }
+    const shrinePoint = this.currentShrinePoint();
+    if (shrinePoint) {
+      const projected = this.projectArenaPoint(shrinePoint.x, shrinePoint.y);
+      if (this.isArenaPointOnScreen(projected, DRAW_CULL_MARGIN)) {
+        drawOrder.push({
+          depth: projected.y,
+          order: 0.35,
+          draw: () => this.drawCurrentShrine(ctx, shrinePoint),
         });
       }
     }
@@ -59399,6 +60037,7 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
   }
   /** One Consume buff stands at a time, so a new cast or its end clears the old. */
   private clearConsumeDemonBonus(): void {
+    this.consumedDemonHoldsSlot = false;
     this.playerConsumeEnhancedDamagePercent = 0;
     this.playerConsumeCrushingBlowPercent = 0;
     this.playerConsumeFireSkillDamagePercent = 0;
@@ -59433,6 +60072,9 @@ private castShadowSkill(summon: Enemy, target: Enemy, skill: string): void {
     // The spent demon's own secret joins the buff. A bound demon keeps the base
     // buff alone, as the book gives no table for one.
     this.clearConsumeDemonBonus();
+    // The demon is spent, but its place at the limit stays taken until the buff
+    // runs out.
+    this.consumedDemonHoldsSlot = true;
     if (demon.summonSkill === "Summon Goatman") {
       this.playerConsumeEnhancedDamagePercent = this.consumeDemonDamagePercent(rank);
       this.playerConsumeCrushingBlowPercent = this.consumeDemonCrushingBlowPercent();
@@ -61610,6 +62252,10 @@ export function sanitizeInventoryItem(value: unknown): D2InventoryItem | null {
       "fasterHitRecoveryPercent", "fasterBlockRatePercent", "increasedBlockPercent",
       "magicDamageReductionFlat", "maxStamina", "healStaminaPercent", "damageTakenToManaPercent",
       "manaRegenPercent", "maxStaminaPercent", "equippedAuraResistFire",
+      "equippedAuraMeditation", "equippedAuraSanctuary", "equippedAuraMight",
+      "equippedAuraConcentration", "equippedAuraFanaticism", "equippedAuraConviction",
+      "equippedAuraCleansing", "equippedAuraHolyFreeze", "equippedAuraHolyShock",
+      "equippedAuraVigor", "equippedAuraThorns",
       "maxFireResistPercent", "maxColdResistPercent",
       "maxLightningResistPercent", "maxPoisonResistPercent",
       "hitCausesMonsterFleePercent", "lifeAfterEachKill", "manaAfterEachKill", "quantity",
@@ -62517,6 +63163,8 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   skeletonArcher: [8, 8, 16], quillRat: [8, 9, 16], gargantuanBeast: [8, 12, 12],
   vampire: [15, 16, 14], fallenShaman: [14, 16], wraith: [12, 14, 16],
   darkStalker: [13, 12, 13], boneWarrior: [8, 16],
+  // Twelve walk cels above eleven strike cels, from the spider's own DCCs.
+  arachnid: [12, 11],
   mummy: [12, 16], greaterMummy: [12, 16], unraveler: [16, 16], preservedDead: [12, 16],
   huntress: [16, 16], slinger: [16, 16], hellSlinger: [16, 16], sabreCat: [16, 16],
   vultureDemon: [16, 12], batDemon: [8, 10], locustSwarm: [10, 16], duneBeast: [10, 12],
@@ -62555,7 +63203,7 @@ const COLDWORM_SPAWN_FRAMES = 31;
 const ENEMY_WALK_ONLY_FRAMES: Partial<Record<EnemySpecies, number>> = {
   oakSage: 7, heartOfWolverine: 7, spiritOfBarbs: 7,
   // No attack clip in the extraction: they walk at the hero and strike.
-  arachnid: 8, hellBovine: 14,
+  hellBovine: 14,
 };
 const ENEMY_WALK_ONLY_RATE = 11;
 const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {

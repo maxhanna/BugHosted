@@ -1422,6 +1422,28 @@ namespace maxhanna.Server.Services
                         filesThisWeekHtml.Append($"<li><a href='https://bughosted.com/File/{fileId}' style='color:#1a73e8'>{name}</a> <span style='color:#999'>({date})</span></li>");
                     }
                 }
+                // Trophies awarded in the last 7 days, read from the award time
+                // stored on user_trophy.date.
+                var trophiesThisWeekHtml = new StringBuilder();
+                using (var trophyCmd = new MySqlCommand(@"
+          SELECT tt.name AS trophy_name, ut.date
+          FROM user_trophy ut
+          JOIN user_trophy_type tt ON tt.id = ut.trophy_id
+          WHERE ut.user_id = @uid
+            AND ut.date IS NOT NULL
+            AND ut.date >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)
+          ORDER BY ut.date DESC
+          LIMIT 10", conn))
+                {
+                    trophyCmd.Parameters.AddWithValue("@uid", userId.Value);
+                    using var rdr = await trophyCmd.ExecuteReaderAsync();
+                    while (await rdr.ReadAsync())
+                    {
+                        var name = rdr.IsDBNull(rdr.GetOrdinal("trophy_name")) ? "Trophy" : rdr.GetString(rdr.GetOrdinal("trophy_name"));
+                        var date = rdr.GetDateTime("date").ToString("MMM dd");
+                        trophiesThisWeekHtml.Append($"<li>🏆 <b>{name}</b> <span style='color:#999'>({date})</span></li>");
+                    }
+                }
                 var today = DateTime.UtcNow.Date;
                 var windowEnd = today.AddDays(14);
                 var thisWeekEnd = today.AddDays(7 - (int)today.DayOfWeek);
@@ -1598,6 +1620,10 @@ namespace maxhanna.Server.Services
 {(filesThisWeekHtml.Length > 0 ? $@"
 <h3>Files Uploaded This Week</h3>
 <ul>{filesThisWeekHtml}</ul>" : "")}
+{(trophiesThisWeekHtml.Length > 0 ? $@"
+<h3>Trophies Earned This Week</h3>
+<p style='color:#666'>New trophies on your profile.</p>
+<ul>{trophiesThisWeekHtml}</ul>" : "")}
 {(calThisWeekHtml.Length > 0 || calNextWeekHtml.Length > 0 ? $@"
 <h3>Upcoming Calendar Events</h3>
 {(calThisWeekHtml.Length > 0 ? $@"
@@ -2475,6 +2501,9 @@ To unsubscribe, visit Settings &gt; About You and uncheck the Weekly Email Diges
         {
             Console.WriteLine("Assigning Trophies");
             int trophiesAssigned = 0;
+            // Every new trophy is also pushed to the winner after the database
+            // work, so collect the awards while the connection is still open.
+            var awarded = new List<(int UserId, string TrophyName)>();
             try
             {
                 using (var conn = new MySqlConnection(_connectionString))
@@ -2605,30 +2634,70 @@ To unsubscribe, visit Settings &gt; About You and uncheck the Weekly Email Diges
             { "Bones Territory", "SELECT DISTINCT user_id FROM maxhanna.bones_hero level >= 50" },
             { "Bones Battle Hero", "SELECT user_id FROM maxhanna.bones_hero WHERE level >= 500" },
           };
-                    foreach (var trophy in trophyCriteria)
+                                        foreach (var trophy in trophyCriteria)
                     {
-                        var sql = $@"
-							INSERT INTO user_trophy (user_id, trophy_id)
-							SELECT u.user_id, tt.id
+                        // Collect the winners BEFORE the insert. The old batched SQL
+                        // checked user_trophy after the first statement had already
+                        // filled it, so the notification half never matched a row.
+                        var newUserIds = new List<int>();
+                        using (var pickCmd = new MySqlCommand($@"
+							SELECT DISTINCT u.user_id
 							FROM ({trophy.Value}) u
 							JOIN user_trophy_type tt ON tt.name = @TrophyName
 							LEFT JOIN user_trophy ut ON ut.user_id = u.user_id AND ut.trophy_id = tt.id
-							WHERE ut.user_id IS NULL;
-							INSERT INTO notifications (user_id, user_profile_id, text)
-							SELECT u.user_id, u.user_id, CONCAT('You have been awarded the trophy: ', @TrophyName)
-							FROM ({trophy.Value}) u
-							JOIN user_trophy_type tt ON tt.name = @TrophyName
-							LEFT JOIN user_trophy ut ON ut.user_id = u.user_id AND ut.trophy_id = tt.id
-							WHERE ut.user_id IS NULL;
-						";
-                        using (var cmd = new MySqlCommand(sql, conn))
+							WHERE ut.user_id IS NULL", conn))
                         {
-                            cmd.Parameters.AddWithValue("@TrophyName", trophy.Key);
-                            int rowsAffected = await cmd.ExecuteNonQueryAsync();
-                            trophiesAssigned += rowsAffected / 2; // Since we insert both a trophy and a notification
+                            pickCmd.Parameters.AddWithValue("@TrophyName", trophy.Key);
+                            using var rdr = await pickCmd.ExecuteReaderAsync();
+                            while (await rdr.ReadAsync())
+                            {
+                                if (!rdr.IsDBNull(0)) newUserIds.Add(rdr.GetInt32(0));
+                            }
                         }
+                        if (newUserIds.Count == 0) continue;
+
+                        // Award the trophy first.
+                        using (var awardCmd = new MySqlCommand($@"
+							INSERT INTO user_trophy (user_id, trophy_id, date)
+							SELECT u.user_id, tt.id, UTC_TIMESTAMP()
+							FROM ({trophy.Value}) u
+							JOIN user_trophy_type tt ON tt.name = @TrophyName
+							LEFT JOIN user_trophy ut ON ut.user_id = u.user_id AND ut.trophy_id = tt.id
+							WHERE ut.user_id IS NULL", conn))
+                        {
+                            awardCmd.Parameters.AddWithValue("@TrophyName", trophy.Key);
+                            await awardCmd.ExecuteNonQueryAsync();
+                        }
+
+                        // Then put one notification in each winner's list. The date
+                        // column marks the award moment the weekly digest reads.
+                        foreach (var newUserId in newUserIds)
+                        {
+                            using var notifCmd = new MySqlCommand(@"
+								INSERT INTO notifications (user_id, user_profile_id, text)
+								VALUES (@UserId, @UserId, @Text)", conn);
+                            notifCmd.Parameters.AddWithValue("@UserId", newUserId);
+                            notifCmd.Parameters.AddWithValue("@Text", $"You have been awarded the trophy: {trophy.Key}");
+                            await notifCmd.ExecuteNonQueryAsync();
+                            awarded.Add((newUserId, trophy.Key));
+                        }
+                        trophiesAssigned += newUserIds.Count;
                     }
-                    //      _ = _log.Db($"Trophies assigned successfully. Total trophies awarded: {trophiesAssigned}", null);
+                }
+                // Pushes go out after the connection closes, so slow network
+                // calls never hold a database lock.
+                if (awarded.Count > 0)
+                {
+                    var firebaseService = new FirebaseNotificationService(_log, _config);
+                    foreach (var award in awarded)
+                    {
+                        // The trophy list lives on the winner's own profile page.
+                        await firebaseService.SendFirebaseNotification(
+                            award.UserId,
+                            $"You have been awarded the trophy: {award.TrophyName}",
+                            FirebaseNotificationService.NotificationLink(userProfileId: award.UserId));
+                    }
+                    _ = _log.Db($"Awarded {trophiesAssigned} trophies.", null, "SYSTEM", outputToConsole: true);
                 }
             }
             catch (Exception ex)

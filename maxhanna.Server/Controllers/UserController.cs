@@ -2951,7 +2951,8 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
                         ut.user_id,
                         ut.trophy_id,
                         utt.name AS trophy_name,
-                        utt.file_id
+                        utt.file_id,
+                        ut.date AS awarded_date
                     FROM user_trophy ut
                     JOIN user_trophy_type utt ON ut.trophy_id = utt.id
                     WHERE ut.user_id = @UserId;";
@@ -2970,6 +2971,9 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
                   Name = reader["trophy_name"] as string,
                   File = reader["file_id"] != DBNull.Value
                         ? new FileEntry { Id = reader.GetInt32("file_id") }
+                        : null,
+                  Date = reader["awarded_date"] != DBNull.Value
+                        ? reader.GetDateTime("awarded_date")
                         : null
                 });
               }
@@ -3529,13 +3533,15 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
 					SELECT 
 						u.id, 
 						u.username,
+						u.created,
 						u.last_seen,
 						udp.file_id as display_file_id
 					FROM maxhanna.users u 
 					LEFT JOIN maxhanna.user_display_pictures udp ON udp.user_id = u.id
 					-- include users created in the last 24 hours (UTC) instead of strict date equality
-					WHERE u.created >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR);
-				";
+																			WHERE u.created >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)
+						ORDER BY u.created DESC;
+						";
 
         using var cmd = new MySqlCommand(sql, conn);
         var users = new List<User>();
@@ -3547,6 +3553,11 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
             reader["username"]?.ToString() ?? string.Empty,
             reader.IsDBNull(reader.GetOrdinal("display_file_id")) ? null : new FileEntry(reader.GetInt32("display_file_id"))
           );
+          // MySQL hands back a bare UTC timestamp, so say it is UTC: the browser
+          // then turns it into the viewer's own local time.
+          u.Created = reader.IsDBNull(reader.GetOrdinal("created"))
+            ? null
+            : DateTime.SpecifyKind(reader.GetDateTime("created"), DateTimeKind.Utc);
           u.LastSeen = reader.IsDBNull(reader.GetOrdinal("last_seen")) ? null : reader.GetDateTime("last_seen");
           users.Add(u);
         }
@@ -3565,6 +3576,65 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
       }
     }
 
+
+    /// <summary>Every trophy awarded since the start of today (UTC), newest first.</summary>
+    [HttpGet("/User/TrophiesToday", Name = "GetTrophiesToday")]
+    public async Task<IActionResult> GetTrophiesToday()
+    {
+      using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna") ?? string.Empty);
+      try
+      {
+        await conn.OpenAsync();
+
+        string sql = @"
+					SELECT 
+						u.id, 
+						u.username,
+						udp.file_id AS display_file_id,
+						utt.name AS trophy_name,
+						ut.date
+					FROM maxhanna.user_trophy ut
+					JOIN maxhanna.user_trophy_type utt ON utt.id = ut.trophy_id
+					JOIN maxhanna.users u ON u.id = ut.user_id
+					LEFT JOIN maxhanna.user_display_pictures udp ON udp.user_id = u.id
+					WHERE ut.date >= UTC_DATE()
+					ORDER BY ut.date DESC
+					LIMIT 100;";
+
+        using var cmd = new MySqlCommand(sql, conn);
+        var awards = new List<TrophyAward>();
+        using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+          var user = new User(
+            reader.GetInt32("id"),
+            reader["username"]?.ToString() ?? string.Empty,
+            reader.IsDBNull(reader.GetOrdinal("display_file_id")) ? null : new FileEntry(reader.GetInt32("display_file_id"))
+          );
+          awards.Add(new TrophyAward
+          {
+            User = user,
+            TrophyName = reader["trophy_name"]?.ToString(),
+            // MySQL hands back a bare UTC timestamp, so say it is UTC and let
+            // the browser show the viewer's own local time.
+            Date = reader.IsDBNull(reader.GetOrdinal("date"))
+              ? null
+              : DateTime.SpecifyKind(reader.GetDateTime("date"), DateTimeKind.Utc)
+          });
+        }
+
+        return Ok(awards);
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db("Error in GetTrophiesToday: " + ex.Message, null, "USER", true);
+        return StatusCode(500, "An error occurred.");
+      }
+      finally
+      {
+        conn.Close();
+      }
+    }
 
     [HttpGet("/User/OnlineUsers", Name = "OnlineUsers")]
     public async Task<IActionResult> GetOnlineUsers()

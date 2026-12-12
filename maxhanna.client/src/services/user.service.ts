@@ -6,6 +6,7 @@ import { HttpClient } from '@angular/common/http';
 import { UserSettings } from './datacontracts/user/user-settings';
 import { Compactness, ShowPostsFrom } from './datacontracts/user/show-posts-from';
 import { UserTheme } from './datacontracts/chat/chat-theme';
+import { TrophyAward } from './datacontracts/user/trophy-award';
 
 export interface StreakInfo {
   currentStreak: number;
@@ -217,6 +218,22 @@ export class UserService {
       return await response.json() as User[];
     } catch (error) {
       console.error('Error fetching new users today:', error);
+      return [];
+    }
+  }
+
+  async getTrophiesToday(): Promise<TrophyAward[]> {
+    try {
+      const response = await fetch('/user/trophiestoday', {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+      if (response.status === 404) return [];
+      if (!response.ok) return [];
+      return await response.json() as TrophyAward[];
+    } catch (error) {
+      console.error('Error fetching trophies awarded today:', error);
       return [];
     }
   }

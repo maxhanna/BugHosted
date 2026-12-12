@@ -25,6 +25,7 @@ export class ProfileWidgetsComponent implements AfterViewInit {
   availabilityNewUsers: boolean = false;
   availabilityOnlineUsers: boolean = false;
   availabilityUserEvents: boolean = false;
+  availabilityTodayTrophies: boolean = false;
   availabilityCurrentlyPlaying: boolean = false;
   @ViewChildren(MastermindScoresComponent) mastermindComponents!: QueryList<MastermindScoresComponent>;
   @ViewChildren(EnderHighScoresComponent) enderComponents!: QueryList<EnderHighScoresComponent>;
@@ -54,6 +55,7 @@ export class ProfileWidgetsComponent implements AfterViewInit {
       case 'newusers': this.availabilityNewUsers = has; break;
       case 'onlineusers': this.availabilityOnlineUsers = has; break;
       case 'userevents': this.availabilityUserEvents = has; break;
+      case 'todaytrophies': this.availabilityTodayTrophies = has; break;
     }
     this.reorder();
   }

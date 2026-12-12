@@ -70,8 +70,19 @@ export interface D2ItemStats {
   fasterBlockRatePercent?: number;
   /** Percent of maximum mana regained each second by equipment. */
   manaRegenPercent?: number;
-  /** The rank of the Resist Fire aura a worn item runs, as "aura when equipped". */
+  /** The rank of an aura a worn item runs, as "aura when equipped". */
   equippedAuraResistFire?: number;
+  equippedAuraMeditation?: number;
+  equippedAuraSanctuary?: number;
+  equippedAuraMight?: number;
+  equippedAuraConcentration?: number;
+  equippedAuraFanaticism?: number;
+  equippedAuraConviction?: number;
+  equippedAuraCleansing?: number;
+  equippedAuraHolyFreeze?: number;
+  equippedAuraHolyShock?: number;
+  equippedAuraVigor?: number;
+  equippedAuraThorns?: number;
   /** Additive percentage points on the 75 cap of each resistance. */
   maxFireResistPercent?: number;
   maxColdResistPercent?: number;

@@ -118,16 +118,19 @@ iframe {
   height: 300px;
 }
 
+/*
+ * No opacity animation on the player boxes. Firefox repaints a cross-origin
+ * YouTube iframe that sits under a layer whose opacity is transitioned, which
+ * shows as a white flash every few frames. The classes now only show or hide.
+ */
 .youtube-active {
   opacity: 1;
   pointer-events: auto;
-  transition: opacity 150ms ease-in-out;
 }
 
 .youtube-inactive {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 150ms ease-in-out;
 }
 
 .file-active {
@@ -135,16 +138,12 @@ iframe {
   pointer-events: auto;
   position: relative;
   z-index: 3;
-  transition: opacity 150ms ease-in-out;
 }
 
+/* An idle file viewer is taken out of the page, not left as a transparent
+ * layer over the YouTube iframe: Firefox kept repainting the iframe under it. */
 .file-inactive {
-  opacity: 0;
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  transition: opacity 150ms ease-in-out;
+  display: none;
 }
 
 .normalSongList {

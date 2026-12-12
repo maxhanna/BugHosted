@@ -10,6 +10,7 @@ namespace maxhanna.Server.Controllers.DataContracts.Contacts
 		public DateTime? Birthday { get; set; }
 		public string? Notes { get; set; }
 		public string? Email { get; set; }
+		public string? Address { get; set; }
 		public User? User { get; set; }
 	}
 }

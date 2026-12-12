@@ -31,7 +31,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Amn", "Lem", "Ko"],
     bases: ["sword", "hammer", "scepter"],
     requiredLevel: 43,
-    stats: { lifeStealPercent: 7, plusDexterity: 10, goldFindPercent: 75, fireDamage: 180, coldDamage: 155, preventMonsterHeal: 1 },
+    stats: { lifeStealPercent: 7, plusDexterity: 10, goldFindPercent: 75, fireDamage: 180, coldDamage: 155, preventMonsterHeal: 1, equippedAuraSanctuary: 17 },
     lines: [
       "20% Chance to Cast Level 15 Decrepify on Striking",
       "Level 16-18 Sanctuary Aura When Equipped",
@@ -227,7 +227,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Cham", "Shael", "Gul", "Thul", "Ith"],
     bases: ["missile"],
     requiredLevel: 67,
-    stats: { attackSpeedPercent: 20, enhancedDamagePercent: 350, plusDamage: 9, attackRatingPercent: 20, coldDamage: 8, plusVitality: 24, allResistPercent: 40 },
+    stats: { attackSpeedPercent: 20, enhancedDamagePercent: 350, plusDamage: 9, attackRatingPercent: 20, coldDamage: 8, plusVitality: 24, allResistPercent: 40, equippedAuraConcentration: 10 },
     lines: [
       "Level 8-12 Concentration Aura When Equipped",
       "+3 To All Skills",
@@ -288,7 +288,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Shael", "Ko", "Eld"],
     bases: ["weapons"],
     requiredLevel: 39,
-    stats: { attackSpeedPercent: 30, enhancedDamagePercent: 190, damageToUndeadPercent: 75, attackRatingVsUndead: 50, plusDexterity: 10 },
+    stats: { attackSpeedPercent: 30, enhancedDamagePercent: 190, damageToUndeadPercent: 75, attackRatingVsUndead: 50, plusDexterity: 10, equippedAuraFanaticism: 1 },
     lines: [
       "5% Chance to cast level 1 Burst of Speed on striking",
       "Level 1 Fanaticism Aura When Equipped",
@@ -447,7 +447,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Ber", "Mal", "Ber", "Ist"],
     bases: ["polearm", "spear"],
     requiredLevel: 63,
-    stats: { movementSpeedPercent: 35, enhancedDamagePercent: 290, crushingBlowPercent: 40, preventMonsterHeal: 1, magicFindPercent: 30, plusVitality: 25 },
+    stats: { movementSpeedPercent: 35, enhancedDamagePercent: 290, crushingBlowPercent: 40, preventMonsterHeal: 1, magicFindPercent: 30, plusVitality: 25, equippedAuraConviction: 12 },
     lines: [
       "50% Chance To Cast Level 20 Chain Lightning When You Kill An Enemy",
       "Level 12 Conviction Aura When Equipped",
@@ -466,7 +466,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Cham", "Sur", "Io", "Lo"],
     bases: ["polearm", "spear"],
     requiredLevel: 67,
-    stats: { attackRatingPercent: 280, lightningDamage: 165, deadlyStrikePercent: 20, plusVitality: 10, replenishLife: 8 },
+    stats: { attackRatingPercent: 280, lightningDamage: 165, deadlyStrikePercent: 20, plusVitality: 10, replenishLife: 8, equippedAuraConcentration: 18 },
     lines: [
       "25% Chance To Cast Level 17 Fire Wall When Struck",
       "Level 16-20 Concentration Aura When Equipped",
@@ -525,7 +525,7 @@ export const D2_RUNEWORD_TABLE = [
     requiredLevel: 55,
     // "Level 4-8 Resist Fire Aura When Equipped" runs while the helm is worn:
     // the stat holds rank 6, the middle of the roll, as the other ranged values do.
-    stats: { armorPercent: 30, armor: 30, plusMana: 62, poisonLengthReductionPercent: 50, freezeLengthReductionPercent: 50, equippedAuraResistFire: 6 },
+    stats: { armorPercent: 30, armor: 30, plusMana: 62, poisonLengthReductionPercent: 50, freezeLengthReductionPercent: 50, equippedAuraResistFire: 6, maxFireResistPercent: 5 },
     lines: ["Level 4-8 Resist Fire Aura When Equipped", "+3 To Fire Skills", "-10-15% To Enemy Fire Resistance", "+30% Enhanced Defense", "+30 Defense vs. Missile", "+50-75 To Mana", "Half Freeze Duration", "+5% To Maximum Fire Resist", "Poison Length Reduced by 50%"],
   },
   {
@@ -552,7 +552,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Hel", "Ohm", "Um", "Lo", "Cham"],
     bases: ["axe", "polearm", "hammer"],
     requiredLevel: 67,
-    stats: { attackSpeedPercent: 45, enhancedDamagePercent: 350, deadlyStrikePercent: 20, openWoundsPercent: 25, preventMonsterHeal: 1, requirementsPercent: 20 },
+    stats: { attackSpeedPercent: 45, enhancedDamagePercent: 350, deadlyStrikePercent: 20, openWoundsPercent: 25, preventMonsterHeal: 1, requirementsPercent: 20, equippedAuraHolyFreeze: 12 },
     lines: [
       "5% Chance To Cast Level 18 Volcano On Striking",
       "Level 12 Holy Freeze Aura When Equipped",
@@ -697,7 +697,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Tir", "Ith", "Sol", "Ko"],
     bases: ["missile"],
     requiredLevel: 39,
-    stats: { enhancedDamagePercent: 237, plusDamageMin: 9, plusDamage: 9, lightningDamage: 107, fireDamage: 107, coldDamage: 107, plusDexterity: 10, manaPercent: 20, manaAfterEachKill: 2, lightRadius: 2 },
+    stats: { enhancedDamagePercent: 237, plusDamageMin: 9, plusDamage: 9, lightningDamage: 107, fireDamage: 107, coldDamage: 107, plusDexterity: 10, manaPercent: 20, manaAfterEachKill: 2, lightRadius: 2, equippedAuraVigor: 10 },
     lines: [
       "Level 10 Vigor Aura When Equipped",
       "+200-275% Enhanced Damage",
@@ -719,7 +719,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Jah", "Mal", "Jah", "Sur", "Jah", "Ber"],
     bases: ["sword", "hammer", "axe"],
     requiredLevel: 65,
-    stats: { enhancedDamagePercent: 350, crushingBlowPercent: 65, preventMonsterHeal: 1, magicFindPercent: 25 },
+    stats: { enhancedDamagePercent: 350, crushingBlowPercent: 65, preventMonsterHeal: 1, magicFindPercent: 25, equippedAuraMight: 17 },
     lines: [
       "6% Chance To Cast Level 11 Fade When Struck",
       "10% Chance To Cast Level 18 Life Tap On Striking",
@@ -738,7 +738,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Ral", "Tir", "Tal", "Sol"],
     bases: ["polearm", "staff", "missile"],
     requiredLevel: 27,
-    stats: { fasterCastPercent: 35, enhancedDamagePercent: 230, plusDamageMin: 9, attackRatingPercent: 215, fireDamage: 17, poisonDamage: 75, plusStrength: 5, plusDexterity: 5, plusVitality: 5, plusEnergy: 5, manaAfterEachKill: 2, magicFindPercent: 23 },
+    stats: { fasterCastPercent: 35, enhancedDamagePercent: 230, plusDamageMin: 9, attackRatingPercent: 215, fireDamage: 17, poisonDamage: 75, plusStrength: 5, plusDexterity: 5, plusVitality: 5, plusEnergy: 5, manaAfterEachKill: 2, magicFindPercent: 23, equippedAuraMeditation: 14 },
     lines: [
       "Level 12-17 Meditation Aura When Equipped",
       "+35% Faster Cast Rate",
@@ -758,7 +758,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Tir", "Tal", "Amn"],
     bases: ["missile"],
     requiredLevel: 25,
-    stats: { attackSpeedPercent: 35, damageToDemonsPercent: 350, damageToUndeadPercent: 280, poisonDamage: 75, lifeStealPercent: 7, preventMonsterHeal: 1, plusStrength: 7, plusDexterity: 7, plusVitality: 7, plusEnergy: 7, manaAfterEachKill: 2 },
+    stats: { attackSpeedPercent: 35, damageToDemonsPercent: 350, damageToUndeadPercent: 280, poisonDamage: 75, lifeStealPercent: 7, preventMonsterHeal: 1, plusStrength: 7, plusDexterity: 7, plusVitality: 7, plusEnergy: 7, manaAfterEachKill: 2, equippedAuraThorns: 15 },
     lines: [
       "Level 15 Thorns Aura When Equipped",
       "+35% Increased Attack Speed",
@@ -777,7 +777,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Io", "Jah", "Pul"],
     bases: ["helm", "shield"],
     requiredLevel: 65,
-    stats: { fasterHitRecoveryPercent: 25, armorPercent: 30, armor: 185, plusVitality: 10, plusLife: 50, plusMana: 31, allResistPercent: 12, magicFindPercent: 18 },
+    stats: { fasterHitRecoveryPercent: 25, armorPercent: 30, armor: 185, plusVitality: 10, plusLife: 50, plusMana: 31, allResistPercent: 12, magicFindPercent: 18, equippedAuraHolyShock: 15 },
     lines: [
       "10% Chance To Cast Level 15 Confuse When Struck",
       "Level 15 Holy Shock Aura When Equipped",
@@ -880,7 +880,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Ral", "Ohm", "Sur", "Eth"],
     bases: ["body"],
     requiredLevel: 61,
-    stats: { fasterHitRecoveryPercent: 50, armor: 300, poisonResistPercent: 100, fireResistPercent: 30, lifeAfterEachKill: 13, manaPercent: 5 },
+    stats: { fasterHitRecoveryPercent: 50, armor: 300, poisonResistPercent: 100, fireResistPercent: 30, lifeAfterEachKill: 13, manaPercent: 5, equippedAuraThorns: 18 },
     lines: ["Level 15-21 Thorns Aura When Equipped", "+50% Faster Hit Recovery", "+25-50% To Poison Skill Damage", "+300 Defense", "Increase Maximum Mana 5%", "Regenerate Mana 15%", "+5% To Maximum Cold Resist", "Fire Resist +30%", "Poison Resist +100%", "+13 Life After Each Kill", "Level 13 Spirit of Barbs (33 Charges)"],
   },
   {
@@ -953,7 +953,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Cham", "Shael", "Um"],
     bases: ["sword", "katar", "dagger"],
     requiredLevel: 67,
-    stats: { attackSpeedPercent: 20, enhancedDamagePercent: 270, openWoundsPercent: 25, deadlyStrikePercent: 15 },
+    stats: { attackSpeedPercent: 20, enhancedDamagePercent: 270, openWoundsPercent: 25, deadlyStrikePercent: 15, equippedAuraCleansing: 15 },
     lines: [
       "20% Chance To Cast Level 12 Lower Resist When Struck",
       "25% Chance to Cast Level 15 Poison Nova On Striking",
@@ -972,7 +972,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Ber", "Tir", "Um", "Mal", "Lum"],
     bases: ["axe", "scepter", "hammer"],
     requiredLevel: 63,
-    stats: { attackSpeedPercent: 40, enhancedDamagePercent: 255, crushingBlowPercent: 20, openWoundsPercent: 25, preventMonsterHeal: 1, plusStrength: 32, plusEnergy: 10, manaAfterEachKill: 2 },
+    stats: { attackSpeedPercent: 40, enhancedDamagePercent: 255, crushingBlowPercent: 20, openWoundsPercent: 25, preventMonsterHeal: 1, plusStrength: 32, plusEnergy: 10, manaAfterEachKill: 2, equippedAuraFanaticism: 9 },
     lines: [
       "Level 9 Fanaticism Aura When Equipped",
       "+40% Increased Attack Speed",
@@ -993,7 +993,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Shael", "Ko", "Eld"],
     bases: ["weapons", "body"],
     requiredLevel: 39,
-    stats: { attackSpeedPercent: 30, enhancedDamagePercent: 190, damageToUndeadPercent: 75, attackRatingVsUndead: 50, plusDexterity: 10, movementSpeedPercent: 65, fasterHitRecoveryPercent: 20, allResistPercent: 10 },
+    stats: { attackSpeedPercent: 30, enhancedDamagePercent: 190, damageToUndeadPercent: 75, attackRatingVsUndead: 50, plusDexterity: 10, movementSpeedPercent: 65, fasterHitRecoveryPercent: 20, allResistPercent: 10, equippedAuraFanaticism: 1 },
     lines: [
       "5% Chance to cast level 1 Burst of Speed on striking",
       "Level 1 Fanaticism Aura When Equipped",
@@ -1159,7 +1159,7 @@ export const D2_RUNEWORD_TABLE = [
     runes: ["Amn", "Shael", "Jah", "Lo"],
     bases: ["missile"],
     requiredLevel: 65,
-    stats: { attackSpeedPercent: 20, enhancedDamagePercent: 175, lifeStealPercent: 7, deadlyStrikePercent: 20, magicFindPercent: 25 },
+    stats: { attackSpeedPercent: 20, enhancedDamagePercent: 175, lifeStealPercent: 7, deadlyStrikePercent: 20, magicFindPercent: 25, equippedAuraHolyFreeze: 18 },
     lines: ["100% Chance To Cast Level 40 Blizzard When You Level Up", "25% Chance To Cast Level 22 Frost Nova On Striking", "Level 18 Holy Freeze Aura When Equipped", "+20% Increased Attack Speed", "+140-210% Enhanced Damage", "Ignore Target's Defense", "+25-30% To Cold Skill Damage", "-20% To Enemy Cold Resistance", "7% Life Stolen Per Hit", "20% Deadly Strike", "3.125-309.375% Extra Gold From Monsters (Based on Character Level)"],
   },
   {
