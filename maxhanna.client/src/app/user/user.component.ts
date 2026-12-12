@@ -1386,15 +1386,16 @@ export class UserComponent extends ChildComponent implements OnInit, AfterViewIn
     }
   }
   closeAboutPanel() {
-    this.isAboutPanelOpen = false;
-    const parent = this.parentRef ?? this.inputtedParentRef;
-    if (parent) {
-      parent.closeOverlay();
-    }
+    console.log("closing about panel");
+    this.isAboutPanelOpen = false; 
     this.isTrophyExpanded = false;
     this.isAboutExpanded = false;
     this.isFriendRequestsExpanded = false;
     this.isMusicContainerExpanded = false;
+    const parent = this.parentRef ?? this.inputtedParentRef;
+    if (parent) {
+      parent.closeOverlay();
+    }
   }
   isFollowingUser() {
     const parent = this.parentRef ?? this.inputtedParentRef;
