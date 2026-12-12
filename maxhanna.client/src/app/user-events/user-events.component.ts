@@ -30,6 +30,7 @@ export class UserEventsComponent extends ChildComponent implements OnInit, OnDes
   pageSize = 10;
   currentPage = 1;
   hasMoreEvents = false;
+  isInitialized = false;
 
   constructor(private userEventService: UserEventService, private commentService: CommentService, private cdr: ChangeDetectorRef) { super(); }
 
@@ -39,7 +40,9 @@ export class UserEventsComponent extends ChildComponent implements OnInit, OnDes
     }
     this.excludeSelf = localStorage.getItem('userEventsExcludeSelf') === 'true';
     await this.loadEventToggles();
-    await this.loadEvents();
+    await this.loadEvents().then(res => {
+      this.isInitialized = true;
+    }); 
     this.pollingInterval = setInterval(async () => {
       await this.loadEvents();
     }, 30000);

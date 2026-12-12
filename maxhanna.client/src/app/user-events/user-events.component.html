@@ -28,7 +28,7 @@
           }}</span>
       </div>
     </div>
-    <div *ngIf="!loading && (!events || events.length == 0)">
+    <div *ngIf="!loading && (!events || events.length == 0) && isInitialized">
       No recent activity.
     </div>
     <div *ngIf="events && events.length > 0 && hasMoreEvents && !loading" class="loading">

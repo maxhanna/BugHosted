@@ -2,7 +2,7 @@
   <div class="newUsersTitle popupPanelTitle" *ngIf="users?.length">Online Users:</div>
   <div *ngIf="loading" class="loading">Loading online users...</div>
   <div *ngIf="loadError" class="error">{{ loadError }}</div>
-  <div *ngIf="users && users.length > 0">
+  <div *ngIf="users && users.length > 0" class="userList">
     <div *ngFor="let u of users" class="userRow">
       <app-user-tag [user]="u" [inputtedParentRef]="inputtedParentRef"></app-user-tag>
     </div>

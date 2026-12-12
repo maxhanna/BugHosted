@@ -1,6 +1,19 @@
-.new-users-component .componentTitle { font-weight: bold; margin-bottom: 8px; }
-.userRow { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
-.username { font-size: 0.9rem; }
+.new-users-component .componentTitle {
+    font-weight: bold;
+    margin-bottom: 8px;
+}
+
+.userRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+}
+
+.username {
+    font-size: 0.9rem;
+}
+
 .newUsersTitle {
     display: flex;
     align-items: center;
@@ -10,4 +23,9 @@
     margin-bottom: 1rem;
     cursor: pointer;
     text-decoration: underline;
+}
+
+.userList {
+    display: flex;
+    flex-wrap: nowrap;
 }
