@@ -400,12 +400,16 @@ namespace maxhanna.Server.Controllers
           negative_prompt = "text, words, letters, watermark, signature, low quality, blurry, deformed, extra limbs",
           steps = 28,
           cfg_scale = 6.5,
-          width = 1024,
-          height = 1024,
+          width = 512,
+          height = 512,
+          enable_hr = true,
+          hr_scale = 2,
+          hr_upscaler = "R-ESRGAN 4x+",
+          hr_second_pass_steps = 15, 
           sampler_name = "DPM++ 2M Karras",
           seed = -1,
           batch_size = 1,
-          n_iter = 1
+          n_iter = 1,
         };
 
         using var httpReq = new HttpRequestMessage(HttpMethod.Post, $"{imageServerUrl}/sdapi/v1/txt2img")
@@ -419,7 +423,13 @@ namespace maxhanna.Server.Controllers
         if (!response.IsSuccessStatusCode)
         {
           _ = _log.Db($"Image AI error {(int)response.StatusCode}: {body}", null, "AiController", true);
-          return StatusCode(502, new { error = "The picture server did not answer." });
+          // A 404 comes from the web UI itself, which serves its API routes only
+          // when it was started with --api. Say what to fix instead of blaming
+          // the server for not answering when it plainly is.
+          var reason = (int)response.StatusCode == 404
+            ? $"The picture server is running, but its API is off, so there is nothing at {imageServerUrl}/sdapi/v1/txt2img. Start Stable Diffusion with --api."
+            : $"The picture server did not answer. It said: {(int)response.StatusCode}.";
+          return StatusCode(502, new { error = reason });
         }
 
         using var parsed = JsonDocument.Parse(body);

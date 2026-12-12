@@ -45969,6 +45969,66 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.monasteryGateOpen).toBeTrue();
   });
 
+  it("draws the monastery gatehouse again across the Tamoe ramp", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Monastery Gate");
+    // The whole map fits the view, so no gatehouse piece is culled off screen.
+    component.arenaW = 6800;
+    component.arenaH = 3700;
+    coop.arenaRef = {
+      nativeElement: { width: 6800, height: 3700, clientWidth: 6800, clientHeight: 3700 },
+    };
+    coop.projectionDpr = 1;
+    spyOn(coop, "campaignWorldGeometry").and.returnValue({
+      scale: 1, width: 6720, height: 3616, left: 0, top: 0,
+    });
+    // The facade's own gatehouse: two wall bays, the arch's jambs and the
+    // portcullis between them, then the wall bays past the arch.
+    const gatehouse = [
+      { x: 4704, y: 2368, w: 96, h: 384, sx: 512, sy: 1856 },
+      { x: 4752, y: 2408, w: 128, h: 384, sx: 288, sy: 1856 },
+      { x: 4832, y: 2416, w: 128, h: 416, sx: 448, sy: 992 },
+      { x: 4912, y: 2456, w: 128, h: 416, sx: 576, sy: 992 },
+      { x: 4992, y: 2496, w: 128, h: 416, sx: 704, sy: 992 },
+      { x: 5072, y: 2568, w: 128, h: 352, sx: 640, sy: 2240 },
+      { x: 5280, y: 2640, w: 128, h: 352, sx: 0, sy: 2240 },
+    ];
+    coop.campaignWorlds.set("a1-monastery-gate", {
+      walls: { complete: true, naturalWidth: 1024, naturalHeight: 3373 },
+      layout: {
+        backdropWidth: 6720,
+        backdropHeight: 3616,
+        walkable: { x: 3320, y: 1936, halfWidth: 3320, halfHeight: 1680 },
+        instances: gatehouse,
+      },
+    });
+
+    const draws = coop.campaignWorldWallDraws(160) as Array<{
+      x: number; sx: number; sy: number; gateDoor?: boolean;
+    }>;
+    const gates = draws.filter((draw) => draw.sx === 576 && draw.sy === 992);
+    // The wall keeps its own gate, and the ramp gets one built of the same
+    // pieces: no portcullis is taken out of the wall, so no hole is left in it.
+    expect(gates.length).withContext("two gates, one at the wall and one at the ramp").toBe(2);
+    expect(gates.some((draw) => Math.round(draw.x) === 4912))
+      .withContext("the facade keeps its own portcullis").toBeTrue();
+    expect(gates.some((draw) => Math.abs(draw.x - 1632) <= 2))
+      .withContext("the ramp gets the gatehouse too").toBeTrue();
+    expect(draws.filter((draw) => draw.sy === 1856).length)
+      .withContext("the ramp gate stands in a stretch of the wall").toBe(4);
+
+    // Opened, both portcullises rise instead of one painted shut gate.
+    coop.monasteryGateOpen = true;
+    coop.monasteryGateOpenedAt = performance.now() - 1000;
+    const opened = (coop.campaignWorldWallDraws(160) as Array<{
+      sx: number; sy: number; gateDoor?: boolean;
+    }>).filter((draw) => draw.sx === 576 && draw.sy === 992);
+    expect(opened.every((draw) => draw.gateDoor === true))
+      .withContext("the gate lifts where it stands and where it was copied").toBeTrue();
+    coop.campaignWorlds.delete("a1-monastery-gate");
+  });
+
   it("blocks Matron's Den with the monastery wall mask while leaving its gate passable", () => {
     const mask = { width: 100, height: 100, blocked: new Uint8Array(100 * 100) };
     mask.blocked[50 * 100 + 55] = 1;

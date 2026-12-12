@@ -78,6 +78,8 @@ BODY_STEPS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 WALK_ROUTE_WIDTH = 240
 WALK_ROUTE_CLEARING_RADIUS = 360
 WALK_ROUTE_WAYPOINT_OFFSET = 400
+#: Radius of the clearing at each end of a spur, in map pixels.
+SPUR_CLEARING_RADIUS = 280
 
 # Diablo II marks the space outside a preset's rooms with its "blank" tile: main
 # index 30 of the shared outdoor blank.dt1, a flat black diamond.  Every catacomb
@@ -517,6 +519,10 @@ class WorldSpec:
     #: pockets - the deep wood's tree walls - is still one walk from every ramp to
     #: every other, and to the set piece that stands off its road.
     walk_route_extra: tuple[tuple[float, float], tuple[float, float]] | None = None
+    #: Short lanes off the route, as map pixels: (x0, y0, x1, y1).  Each one is
+    #: cut at the route's width with a clearing at both ends, so a set piece
+    #: standing off the road - a cave mouth in the trees - is a walk from it.
+    spurs: tuple[tuple[float, float, float, float], ...] = ()
     #: Props Diablo II draws from tiles instead of DCC sprites.  A preset lists its
     #: stone landmarks (the Cairn Stones) only as objects, and the game paints
     #: those out of the act's ``objects.dt1``; each entry is that tileset plus the
@@ -829,6 +835,19 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               ways=(("The Hole Level 1", 7, 3, 4.8, 3.2),
                     ("Forgotten Tower", 3, 3, 4.5, 3.5)),
               torch_ways=("The Hole Level 1", "Forgotten Tower"),
+              # The marsh's timber crowds every rim the way the wood's does, so
+              # its road is cut by hand too: one lane from the Dark Wood seam
+              # to the Tamoe Highland seam, through the middle.  Both ends are
+              # the middles of the diamond edges those two walks meet, so the
+              # ramp the client lays stands on this lane instead of in trees,
+              # and the hero crosses into cleared ground at every join.
+              walk_route=((3220 / 12960, 1876 / 6736),
+                          (9660 / 12960, 1876 / 6736)),
+              # The Hole's mouth stands off that road in the marsh's thicket,
+              # with its apron fenced in by trees and rock: a spur joins the
+              # road to the mouth and clears the ground around it, so the way
+              # down is a walk from the road instead of a hole behind walls.
+              spurs=((8588, 2282, 9168, 3816),),
               entrance_clear=4),
     # The Monastery Gate is the facade the hero walks through to reach the
     # cloister, and it is one authored piece on the monastery wall.
@@ -3130,14 +3149,17 @@ def drawn_wall_collision(layout: dict, atlas: Image.Image) -> Image.Image:
 def clear_authored_walk_route(
     layout: dict,
     route: tuple[tuple[float, float], tuple[float, float]] | None,
+    spurs: tuple[tuple[float, float, float, float], ...] = (),
 ) -> Image.Image | None:
     """Clear a broad, visible route from an outdoor area's entry to its exit.
 
     The route passes through the middle clearing, where the generated waypoint
     is placed. Walls are removed as complete props when their art overlaps the
-    lane, so the hero never walks through a tree that is still drawn.
+    lane, so the hero never walks through a tree that is still drawn. Any spur
+    off that route is cut the same way, with a clearing at both ends, so a way
+    down that stands in the thicket is a walk from the road.
     """
-    if route is None:
+    if route is None and not spurs:
         return None
 
     width = layout["imageWidth"]
@@ -3148,14 +3170,21 @@ def clear_authored_walk_route(
         (round(route[0][0] * width), round(route[0][1] * height)),
         waypoint,
         (round(route[1][0] * width), round(route[1][1] * height)),
-    ]
+    ] if route else []
     lane = Image.new("L", (width, height), 0)
     draw = ImageDraw.Draw(lane)
-    draw.line(points, fill=255, width=WALK_ROUTE_WIDTH, joint="curve")
-    centre_x, centre_y = waypoint
-    radius = WALK_ROUTE_CLEARING_RADIUS
-    draw.ellipse((centre_x - radius, centre_y - radius,
-                  centre_x + radius, centre_y + radius), fill=255)
+    if points:
+        draw.line(points, fill=255, width=WALK_ROUTE_WIDTH, joint="curve")
+        centre_x, centre_y = waypoint
+        radius = WALK_ROUTE_CLEARING_RADIUS
+        draw.ellipse((centre_x - radius, centre_y - radius,
+                      centre_x + radius, centre_y + radius), fill=255)
+    for spur in spurs:
+        draw.line([(spur[0], spur[1]), (spur[2], spur[3])],
+                  fill=255, width=WALK_ROUTE_WIDTH)
+        for x, y in ((spur[0], spur[1]), (spur[2], spur[3])):
+            radius = SPUR_CLEARING_RADIUS
+            draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=255)
 
     inside = Image.new("L", (width, height), 0)
     draw = ImageDraw.Draw(inside)
@@ -3179,7 +3208,8 @@ def clear_authored_walk_route(
         else:
             kept.append(instance)
     layout["instances"] = kept
-    print(f"  walk route: removed {removed} wall props")
+    print(f"  walk route: removed {removed} wall props"
+          + (f" ({len(spurs)} spurs cleared)" if spurs else ""))
     return lane
 
 
@@ -3236,7 +3266,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     walls, layout = export_walls(scene, catalogue, palette, (0, 0), source,
                                  spec.stream and not spec.keep_water_walls,
                                  spec.wall_lift, spec.object_points)
-    walk_route = clear_authored_walk_route(layout, spec.walk_route)
+    walk_route = clear_authored_walk_route(layout, spec.walk_route, spec.spurs)
     walk_route_extra = clear_authored_walk_route(layout, spec.walk_route_extra)
     if walk_route_extra is not None:
         walk_route = (walk_route_extra if walk_route is None

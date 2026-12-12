@@ -2826,6 +2826,22 @@ const CAMPAIGN_JAIL_STAIR_ART = "assets/d2survivors/objects/jail-stairs.png";
  * window under the arch, and only this window's art is the moving gate.
  */
 const MONASTERY_GATE_MOUTH = { x: 51, y: 188, width: 68, height: 116 } as const;
+/**
+ * The gatehouse pieces of the monastery facade, as their (sx, sy) in its wall
+ * atlas: two wall bays either side of the arch, and the arch's left jamb, its
+ * portcullis and its right jamb. The client draws this same house a second time
+ * across the seam ramp, so the gate the hero walks through is the game's own
+ * masonry cut into a wall, not a lone portcullis in the open.
+ */
+const MONASTERY_GATEHOUSE: readonly { sx: number; sy: number; gate?: boolean }[] = [
+  { sx: 512, sy: 1856 },
+  { sx: 288, sy: 1856 },
+  { sx: 448, sy: 992 },
+  { sx: 576, sy: 992, gate: true },
+  { sx: 704, sy: 992 },
+  { sx: 640, sy: 2240 },
+  { sx: 0, sy: 2240 },
+];
 const CAMPAIGN_JAIL_STAIR_WIDTH = 160;
 const CAMPAIGN_JAIL_STAIR_HEIGHT = 128;
 /** How far from the portal's own anchor its guardian is posted, in world units. */
@@ -11112,10 +11128,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     return { box, ground: { x: box.left + box.width / 2, y: box.top + box.height } };
   }
   /**
-   * The gate art the facade preset paints on the south-east rim is moved to
-   * the ramp from Tamoe Highland, on the diamond edge the road enters by. The
-   * three pieces keep their offsets, so the portcullis stays framed by its
-   * stone jambs.
+   * Where the seam ramp from Tamoe Highland takes the gatehouse the facade
+   * paints: on the diamond edge the road enters by. The facade keeps its own
+   * gate; this is the second house, drawn from the same pieces with the same
+   * offsets, so the portcullis is framed by the monastery's own stone jambs.
    */
   private monasteryGatePlacement(): {
     bars: TristramWallInstance;
@@ -12472,6 +12488,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     assets: CampaignWorldAssets | undefined,
     mouth: { x: number; y: number },
     inward: { x: number; y: number },
+    requireOpenGround = false,
   ): CampaignSeamGate | null {
     const mask = assets?.collision;
     if (!mask) return null;
@@ -12494,7 +12511,16 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       if (!clear(inner.x, inner.y)) continue;
       return { mouth: { x: mouth.x, y: mouth.y }, inner, halfWidth: CAMPAIGN_SEAM_GATE_HALF_WIDTH };
     }
-    return null;
+    if (requireOpenGround) return null;
+    // A rim the map's own timber holds everywhere within reach is still a way
+    // on: the ramp is cut over that timber, so the lane opens the ground the
+    // search could not find. Standing at the rim instead leaves the hero
+    // pushing at trees that never part.
+    return {
+      mouth: { x: mouth.x, y: mouth.y },
+      inner: { x: mouth.x + inward.x * 90, y: mouth.y + inward.y * 90 },
+      halfWidth: CAMPAIGN_SEAM_GATE_HALF_WIDTH,
+    };
   }
   /**
    * The world point a map is entered through: the mouth of the lane cut across
@@ -12893,7 +12919,7 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       const currentAssets = this.campaignWorlds.get(current.slug);
       const opensOut = (mouth: { x: number; y: number }): boolean => {
         const gate = this.campaignSeamGateAt(
-          currentAssets, mouth, this.campaignInwardAt(currentWalkable, mouth),
+          currentAssets, mouth, this.campaignInwardAt(currentWalkable, mouth), true,
         );
         return !!gate && (this.campaignReachableImageAt(gate.inner.x, gate.inner.y)
           || this.campaignReachableImageAt(mouth.x, mouth.y));
@@ -12952,12 +12978,13 @@ private currentWorldEntry(): D2WorldEntry | undefined {
          this.campaignSeamEntryNear(
            targetWalkable,
            entryImage,
-           (mouth) =>
-             this.campaignSeamGateAt(
-               assets,
-               mouth,
-               this.campaignInwardAt(targetWalkable, mouth),
-             ) !== null,
+                       (mouth) =>
+              this.campaignSeamGateAt(
+                assets,
+                mouth,
+                this.campaignInwardAt(targetWalkable, mouth),
+                true,
+              ) !== null,
          ) ?? entryImage;
      }
     const entryWorld = this.campaignImagePointToWorldFor(target, entryImage.x, entryImage.y);
@@ -14862,67 +14889,95 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       const gate = this.campaignSeamGates.get(slug);
       const gateOpening = slug === "a1-monastery-gate" ? this.monasteryGateOpening() : 0;
       const gatePlacement = slug === "a1-monastery-gate" ? this.monasteryGatePlacement() : null;
+      // The gatehouse the facade paints, as the pieces nearest its portcullis.
+      const gatehouseSource = (instance: TristramWallInstance): boolean => {
+        if (!gatePlacement) return false;
+        const gate = gatePlacement.bars;
+        if (Math.hypot(instance.x - gate.x, instance.y - gate.y) > 720) return false;
+        return MONASTERY_GATEHOUSE.some((part) => part.sx === instance.sx && part.sy === instance.sy);
+      };
       for (const instance of layout.instances) {
         if (instance.roof && instance.hut === insideHut) continue;
         // A plot the hero has walked into shows its floor: its walls would be
         // drawn over him, so they stand aside until he steps back out.
         if (shelter && this.campaignWallInsidePlot(instance, shelter)) continue;
-        // The gate art is the way on, not scenery across it: the seam's own
-        // clearing must not hide the portcullis and its jambs.
-        const gatePart = gatePlacement && instance.sy === 992
-          && (instance.sx === 448 || instance.sx === 576 || instance.sx === 704);
         // A gate is a way on, so no trunk or rock standing on closed ground is
         // painted across its lane. Props on open floor stay painted: the lane
         // reaches far inward, and they never blocked the way on.
-        if (gate && !gatePart && this.campaignGateWallHidden(slug, gate, instance)) continue;
+        if (gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
         // A laid seam's ramp stays visibly clear too: no trunk or rock stands
-        // on the run the hero walks, on either map of the join.
-        // The gate arch and its parapets are part of the bridge, not scenery
-        // standing across the ramp.
-        if (!gatePart && !this.campaignWallOnBridge(slug, instance)
+        // on the run the hero walks, on either map of the join. The gatehouse
+        // is the join itself, so its own stonework stays where the ramp cuts
+        // through it.
+        if (!gatehouseSource(instance) && !this.campaignWallOnBridge(slug, instance)
           && this.campaignWallOverlapsSeamRamp(slug, instance)) continue;
-        const shifted = gatePart
-          ? {
-            ...instance,
-            x: instance.x + gatePlacement.offset.x,
-            y: instance.y + gatePlacement.offset.y,
-            depth: instance.y + gatePlacement.offset.y + instance.h,
-          }
-          : instance;
-        const dx = left + shifted.x * scale;
-        const dy = top + shifted.y * scale;
-        const dw = shifted.w * scale;
-        const dh = shifted.h * scale;
+        const dx = left + instance.x * scale;
+        const dy = top + instance.y * scale;
+        const dw = instance.w * scale;
+        const dh = instance.h * scale;
         if (dx + dw < -margin || dy + dh < -margin
           || dx > canvas.width + margin || dy > canvas.height + margin) {
           continue;
         }
-        // Once the gate is clicked, its bars are drawn by the rise below, not
-        // by the shut portcullis the wall atlas already paints.
-        if (gateOpening > 0 && slug === "a1-monastery-gate"
-          && shifted.sx === 576 && shifted.sy === 992
-          && shifted.w === 128 && shifted.h === 416) {
-          draws.push({
-            ...shifted,
-            atlas,
-            dx,
-            dy,
-            dw,
-            dh,
-            depth: this.campaignWallDepth(slug, shifted, scale, top),
-            gateDoor: true,
-          });
-          continue;
-        }
+        // Once the gate is opened, its bars are drawn by the rise below, not by
+        // the shut portcullis the wall atlas already paints.
+        const opens = gateOpening > 0 && slug === "a1-monastery-gate"
+          && instance.sx === 576 && instance.sy === 992
+          && instance.w === 128 && instance.h === 416;
         draws.push({
-          ...shifted,
+          ...instance,
           atlas,
           dx,
           dy,
           dw,
           dh,
-          depth: this.campaignWallDepth(slug, shifted, scale, top),
+          depth: this.campaignWallDepth(slug, instance, scale, top),
+          ...(opens ? { gateDoor: true } : {}),
         });
+      }
+      // The gatehouse the facade paints is drawn once more across the seam
+      // ramp, so the hero walks through a real gate of the monastery's own
+      // make: the wall keeps its gate where the preset puts it, and the ramp
+      // gets a gate cut into a stretch of that same wall instead of a lone
+      // portcullis standing in the open.
+      if (gatePlacement) {
+        const bars = gatePlacement.bars;
+        for (const part of MONASTERY_GATEHOUSE) {
+          let source: TristramWallInstance | null = null;
+          let nearest = Number.POSITIVE_INFINITY;
+          for (const instance of layout.instances) {
+            if (instance.sx !== part.sx || instance.sy !== part.sy) continue;
+            const distance = Math.hypot(instance.x - bars.x, instance.y - bars.y);
+            if (distance >= nearest) continue;
+            nearest = distance;
+            source = instance;
+          }
+          if (!source) continue;
+          const moved: TristramWallInstance = {
+            ...source,
+            x: source.x + gatePlacement.offset.x,
+            y: source.y + gatePlacement.offset.y,
+            depth: source.y + gatePlacement.offset.y + source.h,
+          };
+          const dx = left + moved.x * scale;
+          const dy = top + moved.y * scale;
+          const dw = moved.w * scale;
+          const dh = moved.h * scale;
+          if (dx + dw < -margin || dy + dh < -margin
+            || dx > canvas.width + margin || dy > canvas.height + margin) {
+            continue;
+          }
+          draws.push({
+            ...moved,
+            atlas,
+            dx,
+            dy,
+            dw,
+            dh,
+            depth: this.campaignWallDepth(slug, moved, scale, top),
+            ...(gateOpening > 0 && part.gate ? { gateDoor: true } : {}),
+          });
+        }
       }
       // The wall around the map is its own scenery: the rocks, trees and fences
       // it already paints, standing on the cells its collision mask seals.
