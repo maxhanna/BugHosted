@@ -8328,34 +8328,27 @@ private settleWaypointApproach(): void {
     const angle = (hash % 360) * Math.PI / 180;
     const ringX = walkable.x + Math.cos(angle) * walkable.halfWidth * 0.58;
     const ringY = walkable.y + Math.sin(angle) * walkable.halfHeight * 0.58;
-    // The hashed ring spot often falls in a wall, under a painted prop or in a
-    // pocket of the preset cut off from where the hero arrives. The stone goes
-    // on the nearest cell of the map's reachable floor instead, the same walk a
-    // waypoint and a door read, so there is always a way to walk to it.
+    // The hashed ring spot often falls in a wall or in a pocket of the preset
+    // cut off from where the hero arrives. The stone goes on the nearest cell
+    // of the map's reachable floor instead, the same walk a waypoint and a door
+    // read, so there is always a way to walk to it.
     this.campaignEnsureReachableFloor(entry);
-    const spot = this.campaignReachableImagePointNearest(entry, layout, ringX, ringY)
-      ?? this.campaignReachableImagePointNearest(entry, layout, ringX, ringY, false);
-    const world = this.campaignImagePointToWorldFor(entry, spot?.x ?? ringX, spot?.y ?? ringY);
+    const spot = this.campaignReachableImagePointNearest(entry, ringX, ringY)
+      ?? { x: ringX, y: ringY };
+    const world = this.campaignImagePointToWorldFor(entry, spot.x, spot.y);
     if (!world) return null;
-    const arena = this.worldToArenaPoint(world.x, world.y);
-    // A cell of the reachable floor already carries the hero's clearance; only
-    // the hashed fallback, which can land anywhere, is nudged clear of rock.
-    const point = spot ? arena : this.campaignClearSpawnPoint(arena.x, arena.y, false);
+    const point = this.worldToArenaPoint(world.x, world.y);
     this.shrineAnchors.set(entry.slug, point);
     return point;
   }
   /**
-   * The cell of a map's reachable floor closest to a place, read off the rim
-   * walk's flood. Props are skipped unless `skipArt` is false: a stone keeps
-   * beside a boulder or a ruin rather than under its art, but a cellar whose
-   * whole arrival room is under scenery still gets its stone there.
+   * The reachable floor cell closest to a place, read off the map's own walk.
+   * Every cell it can answer with carries the hero's clearance.
    */
   private campaignReachableImagePointNearest(
     entry: D2WorldEntry,
-    layout: TristramWallLayout,
     imageX: number,
     imageY: number,
-    skipArt = true,
   ): { x: number; y: number } | null {
     const floor = this.campaignReachableFloors.get(entry.slug);
     if (!floor) return null;
@@ -8366,9 +8359,8 @@ private settleWaypointApproach(): void {
         if (floor.reached[row * floor.columns + column] !== 1) continue;
         const x = column * floor.stride;
         const y = row * floor.stride;
-        const distance = Math.hypot(x - imageX, y - imageY);
+        const distance = (x - imageX) ** 2 + (y - imageY) ** 2;
         if (distance >= bestDistance) continue;
-        if (skipArt && this.campaignPropCoversImagePoint(layout, x, y)) continue;
         best = { x, y };
         bestDistance = distance;
       }
@@ -27932,11 +27924,11 @@ equipmentSlotRequirementsUnmet(slot: PaperdollSlot): boolean {
     const item = this.equipment[slot];
     return !!item && !this.settleWearableEquipment().wearable.has(item);
   }
-  private equipmentStatTotal(key: keyof D2ItemStats, ignored?: ReadonlySet<D2InventoryItem>): number {
+  private equipmentStatTotal(key: keyof D2ItemStats): number {
     let total = 0;
     const { wearable } = this.settleWearableEquipment();
     for (const item of Object.values(this.equipment)) {
-      if (!item || !wearable.has(item) || ignored?.has(item)) continue;
+      if (!item || !wearable.has(item)) continue;
       const value = item?.stats?.[key];
       if (typeof value === "number") total += value;
     }
@@ -28025,14 +28017,6 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
    * does off-weapon enhanced damage (armour, charms, auras on gear) multiply
    * the total. Elemental damage on gear is separate and rides on top.
    */
-  /**
-   * A shifted druid strikes with the form's own claws. The bow or blade in the
-   * hero's hands is only carried: its own damage does not join the blow, while
-   * the flat and elemental damage on the rest of the gear still does.
-   */
-  private get usesWereformClaws(): boolean {
-    return !!this.druidForm;
-  }
   /** The worn weapons whose own base damage counts, one per swinging hand. */
   private wornWeaponHands(): D2InventoryItem[] {
     const offhand = this.equipment.shield;
@@ -28051,11 +28035,11 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
    * A blow's physical damage from its hands plus every off-weapon bonus. The
    * enhanced damage printed on a weapon belongs to that weapon's own base; the
    * rest is off-weapon ED. Flat damage and elemental damage count here too, so
-   * charms, rings and armour add to the blow. `ignored` leaves items out, which
-   * lets a wereform drop the carried weapon alone.
+   * charms, rings and armour add to the blow. A shifted druid swings the same
+   * weapon, so his blow reads this too.
    */
-  private gearDamage(hands: D2InventoryItem[], ignored?: ReadonlySet<D2InventoryItem>): number {
-    const statTotal = (key: keyof D2ItemStats): number => this.equipmentStatTotal(key, ignored);
+  private gearDamage(hands: D2InventoryItem[]): number {
+    const statTotal = (key: keyof D2ItemStats): number => this.equipmentStatTotal(key);
     const onWeaponEnhanced = hands.reduce(
       (sum, item) => sum + (item.stats?.enhancedDamagePercent ?? 0), 0);
     const offWeaponEnhanced = Math.min(1000,
@@ -28075,14 +28059,6 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
   }
   get equippedWeaponDamage(): number {
     return this.gearDamage(this.wornWeaponHands());
-  }
-  /**
-   * A shifted druid's own claw: off-weapon gear still counts, so the flat and
-   * elemental damage on charms, rings and armour rides on the blow, but the
-   * carried weapon brings neither its base nor its rolled damage.
-   */
-  get wereformClawDamage(): number {
-    return this.gearDamage([], new Set(this.wornWeaponHands()));
   }
   private weaponMinDamageOf(item: D2InventoryItem): number {
     const stats = item.stats;
@@ -28514,7 +28490,7 @@ get increasedSpeedPercent(): number {
       get inventoryAttackDamage(): number {
     const rawDamage = this.basicAttackDamage + Math.max(0, (this.skillLevels[this.basicAttackName] ?? 1) - 1) * 2
       + this.weaponMasteryDamageBonus
-      + (this.usesWereformClaws ? this.wereformClawDamage : this.equippedWeaponDamage);
+      + this.equippedWeaponDamage;
     const melee = !this.bowWeaponEquipped && !this.thrownWeaponKind;
     const damage = melee ? this.applyStrengthToMeleeDamage(rawDamage) : rawDamage;
     // The same buffs a real blow takes are in this number: the paladin's Might,
@@ -32915,7 +32891,7 @@ private performWeaponAttack(preferred?: Enemy): boolean {
     const attack = this.basicAttackForClass(this.selectedClass);
     const attackLevel = this.skillLevels[this.basicAttackName] ?? 1;
     const baseDamage = this.basicAttackDamage + (attackLevel - 1) * 2 + this.weaponMasteryDamageBonus
-      + (this.usesWereformClaws ? this.wereformClawDamage : this.equippedWeaponDamage);
+      + this.equippedWeaponDamage;
     const physicalMultiplier = this.curseDamageDealtMultiplier * this.enemyTypeDamageMultiplier(target);
     const damage = this.applyPaladinAuraDamage(baseDamage) * physicalMultiplier;
     const meleeDamage = this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(baseDamage), true) * physicalMultiplier;
@@ -33004,7 +32980,7 @@ spendSkillPoint(skillName: string): void {
     const attack = this.basicAttackForClass(this.selectedClass);
     const attackLevel = this.skillLevels[this.basicAttackName] ?? 1;
     const baseDamage = this.basicAttackDamage + (attackLevel - 1) * 2 + this.weaponMasteryDamageBonus
-      + (this.usesWereformClaws ? this.wereformClawDamage : this.equippedWeaponDamage);
+      + this.equippedWeaponDamage;
     const physicalMultiplier = this.curseDamageDealtMultiplier * this.enemyTypeDamageMultiplier(targets[0]);
     const damage = this.applyPaladinAuraDamage(baseDamage) * physicalMultiplier;
     const meleeDamage = this.applyPaladinAuraDamage(this.applyStrengthToMeleeDamage(baseDamage), true) * physicalMultiplier;
@@ -42273,10 +42249,10 @@ private castFissure(target: { x: number; y: number }): void {
     // each hand's weapon at its own strike instead, so it is left out here.
     const weaponlessMelee = skill === "Smite" || skill === "Dragon Talon"
       || skill === "Dragon Tail" || skill === "Dragon Flight" || skill === "Double Swing";
-    // A shifted druid still brings the off-weapon gear on his body; only the
-    // carried weapon's own damage is left out of the claw.
+    // A shifted druid swings the same weapon: D2 keeps weapon damage in both
+    // forms, and only the shot is gone.
     const meleeWeaponDamage = this.isMeleeDamageSkill(skill) && !weaponlessMelee
-      ? (this.usesWereformClaws ? this.wereformClawDamage : this.equippedWeaponDamage) : 0;
+      ? this.equippedWeaponDamage : 0;
     const baseDamage = (this.basicAttackDamage * (skill === this.basicAttackName || weaponShareSkill ? 1 : 1.5)
       + (multiplier - 1) * 3 + this.barbarianCombatFlatDamage(skill, multiplier)
       + meleeWeaponDamage) * (1 + masteryPercent / 100);

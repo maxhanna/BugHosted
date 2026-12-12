@@ -29,6 +29,7 @@ describe('MusicComponent', () => {
   it('rebuilds a crashed player whose iframe is still in the page', () => {
     const coop = component as any;
     jasmine.clock().install();
+    const visibility = spyOnProperty(document, 'visibilityState', 'get').and.returnValue('visible');
     try {
       coop.ytPlayer = {
         getIframe: () => ({ isConnected: true }),
@@ -43,12 +44,14 @@ describe('MusicComponent', () => {
     } finally {
       coop.stopYtHealthWatch();
       jasmine.clock().uninstall();
+      visibility.and.callThrough();
     }
   });
 
   it('leaves a player that answers its bridge alone', () => {
     const coop = component as any;
     jasmine.clock().install();
+    const visibility = spyOnProperty(document, 'visibilityState', 'get').and.returnValue('visible');
     try {
       coop.ytPlayer = {
         getIframe: () => ({ isConnected: true }),
@@ -63,12 +66,14 @@ describe('MusicComponent', () => {
     } finally {
       coop.stopYtHealthWatch();
       jasmine.clock().uninstall();
+      visibility.and.callThrough();
     }
   });
 
   it('waits a gap before rebuilding again, so the player cannot blink', () => {
     const coop = component as any;
     jasmine.clock().install();
+    const visibility = spyOnProperty(document, 'visibilityState', 'get').and.returnValue('visible');
     try {
       coop.ytPlayer = {
         getIframe: () => ({ isConnected: true }),
@@ -84,6 +89,7 @@ describe('MusicComponent', () => {
     } finally {
       coop.stopYtHealthWatch();
       jasmine.clock().uninstall();
+      visibility.and.callThrough();
     }
   });
 

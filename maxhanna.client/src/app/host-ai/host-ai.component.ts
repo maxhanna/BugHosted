@@ -249,6 +249,14 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
 
     this.checkIfUserWantsToChangeResponseLengthToVerbose(this.userMessage);
 
+    // "Generate ... picture ..." draws with the server's image model instead of
+    // the chat model, and puts the picture in the conversation.
+    const picturePrompt = this.picturePromptFrom(this.userMessage);
+    if (picturePrompt !== null) {
+      void this.generatePicture(picturePrompt);
+      return;
+    }
+
     this.startLoading();
     const userText = this.userMessage;
     this.pushMessage({ sender: 'You', message: userText.replace('\n', "<br>") });
@@ -341,6 +349,57 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
       this.stopLoading();
       this.pushMessage({ sender: 'System', message: 'Failed to reach the AI.' });
     });
+  }
+
+  /**
+   * The picture prompt inside a "Generate ... picture ..." message: the words
+   * that name what to draw, with the request words taken out. Null when the
+   * message is not a picture request.
+   */
+  private picturePromptFrom(message: string): string | null {
+    const text = (message || '').trim();
+    if (!/\bgenerate\b[\s\S]*\b(?:picture|image|drawing)\b/i.test(text)) return null;
+    const prompt = text
+      .replace(/^[\s\S]*?\bgenerate\b/i, ' ')
+      .replace(/\b(?:me\s+)?(?:an?\s+)?(?:picture|image|drawing)\b(?:\s*(?:of|showing|with))?/i, ' ')
+      .replace(/^\s*(?:of|showing|with)\s+/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (prompt) return prompt;
+    // "Generate a picture" with no subject still names what was asked.
+    const fallback = text.replace(/\b(?:generate|picture|image|drawing)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+    return fallback || text;
+  }
+
+  /** Draws one picture on the server's GPU and shows it in the chat. */
+  private async generatePicture(prompt: string): Promise<void> {
+    const parent = this.parentRef;
+    if (!parent) return;
+    if (this.isStreaming) return;
+
+    this.startLoading();
+    this.pushMessage({ sender: 'You', message: this.aiService.parseMessage(`Generate a picture of ${prompt}`) });
+    this.pushMessage({ sender: this.hostName, message: 'Drawing that picture…' });
+    const liveMsg = this.chatMessages[this.chatMessages.length - 1];
+
+    try {
+      const reply = await this.aiService.generateImage(parent.user?.id ?? 0, prompt);
+      const url: string | undefined = reply?.imageUrl ?? reply?.ImageUrl;
+      if (!url) throw new Error(reply?.error ?? 'no picture came back');
+      const alt = prompt.replace(/"/g, '&quot;');
+      liveMsg.message = `<a href="${url}" target="_blank"><img class="generated-picture" src="${url}" alt="${alt}"></a>`;
+      this.savedMessageHistory.push(`[picture of ${prompt}]`);
+    } catch (error) {
+      console.error('Picture generation failed:', error);
+      liveMsg.message = 'I could not draw that picture. Is the picture server on the server running?';
+      parent.showNotification('Picture generation unavailable.');
+    }
+
+    this.chatInput.nativeElement.value = '';
+    this.userMessage = '';
+    this.cdr.detectChanges();
+    this.chatInput.nativeElement.focus();
+    this.stopLoading();
   }
 
   /** Interrupt the in-flight stream (used by the Cancel button). */

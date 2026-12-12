@@ -2457,7 +2457,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.equipment.shield).withContext("no quiver was needed").toBeNull();
   });
 
-  it("lands the wereform's own claw damage, not the bow in its hands", () => {
+  it("carries the bow's damage into a wereform's blow, as D2 does", () => {
     const coop = component as any;
     component.selectedClass = "druid";
     component.runActive = true;
@@ -2466,7 +2466,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.skillLevels = { Fury: 1 };
     component.equipment.shield = null;
     component.equipment.weapon = null;
-    const bareClaw = coop.skillCastDamage("Fury");
+    const bareBlow = coop.skillCastDamage("Fury");
 
     const target = coop.makeEnemy("normal", false, "fallen");
     target.x = component.playerX + target.r + 4;
@@ -2486,21 +2486,23 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     };
     const bareSwing = swing();
 
-    // A heavy bow would lift a human melee skill; a shifted druid still claws.
+    // D2 keeps weapon damage in the form: the heavy bow lifts both blows.
     component.equipment.weapon = {
       id: "bow", name: "Hydra Bow", baseName: "Hydra Bow", slot: "weapon",
       rarity: "unique", desc: "A heavy bow.", stats: { damageMin: 40, damageMax: 80 },
     } as any;
     (component as any).druidForm = "werewolf";
-    expect(coop.skillCastDamage("Fury")).withContext("no bow damage in Fury").toBe(bareClaw);
-    expect(swing()).withContext("the claw blow carries no bow damage").toBe(bareSwing);
+    expect(coop.skillCastDamage("Fury")).withContext("the bow lifts Fury").toBeGreaterThan(bareBlow);
+    expect(swing()).withContext("the bow lifts the swing").toBeGreaterThan(bareSwing);
 
-    // Once the druid is human again, a melee skill takes the weapon as before.
+    // The form is a shape, not a damage rule: the same bow hits as hard as it
+    // does in human form.
+    const shiftedFury = coop.skillCastDamage("Fury");
     (component as any).druidForm = null;
-    expect(coop.skillCastDamage("Fury")).toBeGreaterThan(bareClaw);
+    expect(coop.skillCastDamage("Fury")).withContext("both forms take the bow").toBe(shiftedFury);
   });
 
-  it("keeps charm, ring and armour damage on a wereform claw and drops only the carried weapon", () => {
+  it("adds the carried weapon's damage to a wereform blow, with the rest of the gear", () => {
     const coop = component as any;
     component.selectedClass = "druid";
     component.runActive = true;
@@ -2526,22 +2528,27 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       stats: { enhancedDamagePercent: 50, plusDamageMin: 10, plusDamage: 10, fireDamage: 20 },
     } as any;
 
-    // Only the armour's numbers reach the claw: 10/10 flat at +50% is 15, and
-    // its 20 fire rides on top. The axe's base, flat and fire all stay off.
-    expect(coop.wereformClawDamage).toBe(35);
-    // The same hero in human form swings the axe, so its numbers count there.
+    // The axe's base, flat and fire count, and the armour's 10/10 flat at +50%
+    // and its 20 fire ride on top.
     expect(coop.equippedWeaponDamage).toBe(462);
+    component.skillLevels = { Fury: 1 };
+    const shiftedFury = coop.skillCastDamage("Fury");
+    coop.druidForm = null;
+    expect(coop.skillCastDamage("Fury"))
+      .withContext("the form neither adds nor drops weapon damage").toBe(shiftedFury);
 
-    // A far heavier weapon cannot change the claw; only the worn gear can.
+    // A far heavier weapon lifts the shifted blow too.
+    coop.druidForm = "werewolf";
     component.equipment.weapon = {
       id: "maul", name: "Thunder Maul", baseName: "Thunder Maul", slot: "weapon",
       rarity: "unique", desc: "", requiredLevel: 1,
       stats: { damageMin: 200, damageMax: 300, enhancedDamagePercent: 300, fireDamage: 90 },
     } as any;
-    expect(coop.wereformClawDamage).withContext("the carried weapon brings nothing").toBe(35);
-    // Take the off-weapon gear away and the claw loses it too.
-    component.equipment.body = null;
-    expect(coop.wereformClawDamage).withContext("nothing but the form is left").toBe(0);
+    expect(coop.skillCastDamage("Fury"))
+      .withContext("the carried weapon is part of the blow").toBeGreaterThan(shiftedFury);
+    // Take the weapon away and the blow loses it.
+    component.equipment.weapon = null;
+    expect(coop.skillCastDamage("Fury")).toBeLessThan(shiftedFury);
   });
 
   it("mounts nothing on the hero for a quiver in the second hand", () => {

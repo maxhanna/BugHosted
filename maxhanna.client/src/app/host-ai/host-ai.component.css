@@ -414,3 +414,12 @@ ul {
   vertical-align: sub;
   line-height: 1;
 }
+/* A picture drawn for the chat: fits the column, opens full size on click. */
+.message .generated-picture {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  margin: 8px 0;
+  border: 1px solid var(--third-font-color, #555);
+  border-radius: 6px;
+}

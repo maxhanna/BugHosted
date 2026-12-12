@@ -2662,52 +2662,60 @@ To unsubscribe, visit Settings &gt; About You and uncheck the Weekly Email Diges
           };
                     foreach (var trophy in trophyCriteria)
                     {
-                        // Collect the winners BEFORE the insert. The old batched SQL
-                        // checked user_trophy after the first statement had already
-                        // filled it, so the notification half never matched a row.
-                        var newUserIds = new List<int>();
-                        using (var pickCmd = new MySqlCommand($@"
+                        try
+                        {
+                            // Collect the winners BEFORE the insert. The old batched SQL
+                            // checked user_trophy after the first statement had already
+                            // filled it, so the notification half never matched a row.
+                            var newUserIds = new List<int>();
+                            using (var pickCmd = new MySqlCommand($@"
 							SELECT DISTINCT u.user_id
 							FROM ({trophy.Value}) u
 							JOIN user_trophy_type tt ON tt.name = @TrophyName
 							LEFT JOIN user_trophy ut ON ut.user_id = u.user_id AND ut.trophy_id = tt.id
 							WHERE ut.user_id IS NULL", conn))
-                        {
-                            pickCmd.Parameters.AddWithValue("@TrophyName", trophy.Key);
-                            using var rdr = await pickCmd.ExecuteReaderAsync();
-                            while (await rdr.ReadAsync())
                             {
-                                if (!rdr.IsDBNull(0)) newUserIds.Add(rdr.GetInt32(0));
+                                pickCmd.Parameters.AddWithValue("@TrophyName", trophy.Key);
+                                using var rdr = await pickCmd.ExecuteReaderAsync();
+                                while (await rdr.ReadAsync())
+                                {
+                                    if (!rdr.IsDBNull(0)) newUserIds.Add(rdr.GetInt32(0));
+                                }
                             }
-                        }
-                        if (newUserIds.Count == 0) continue;
+                            if (newUserIds.Count == 0) continue;
 
-                        // Award the trophy first.
-                        using (var awardCmd = new MySqlCommand($@"
+                            // Award the trophy first.
+                            using (var awardCmd = new MySqlCommand($@"
 							INSERT INTO user_trophy (user_id, trophy_id, date)
 							SELECT u.user_id, tt.id, UTC_TIMESTAMP()
 							FROM ({trophy.Value}) u
 							JOIN user_trophy_type tt ON tt.name = @TrophyName
 							LEFT JOIN user_trophy ut ON ut.user_id = u.user_id AND ut.trophy_id = tt.id
 							WHERE ut.user_id IS NULL", conn))
-                        {
-                            awardCmd.Parameters.AddWithValue("@TrophyName", trophy.Key);
-                            await awardCmd.ExecuteNonQueryAsync();
-                        }
+                            {
+                                awardCmd.Parameters.AddWithValue("@TrophyName", trophy.Key);
+                                await awardCmd.ExecuteNonQueryAsync();
+                            }
 
-                        // Then put one notification in each winner's list. The date
-                        // column marks the award moment the weekly digest reads.
-                        foreach (var newUserId in newUserIds)
-                        {
-                            using var notifCmd = new MySqlCommand(@"
+                            // Then put one notification in each winner's list. The date
+                            // column marks the award moment the weekly digest reads.
+                            foreach (var newUserId in newUserIds)
+                            {
+                                using var notifCmd = new MySqlCommand(@"
 								INSERT INTO notifications (user_id, user_profile_id, text)
 								VALUES (@UserId, @UserId, @Text)", conn);
-                            notifCmd.Parameters.AddWithValue("@UserId", newUserId);
-                            notifCmd.Parameters.AddWithValue("@Text", $"You have been awarded the trophy: {trophy.Key}");
-                            await notifCmd.ExecuteNonQueryAsync();
-                            awarded.Add((newUserId, trophy.Key));
+                                notifCmd.Parameters.AddWithValue("@UserId", newUserId);
+                                notifCmd.Parameters.AddWithValue("@Text", $"You have been awarded the trophy: {trophy.Key}");
+                                await notifCmd.ExecuteNonQueryAsync();
+                                awarded.Add((newUserId, trophy.Key));
+                            }
+                            trophiesAssigned += newUserIds.Count;
                         }
-                        trophiesAssigned += newUserIds.Count;
+                        catch (Exception trophyError)
+                        {
+                            // One broken rule must not stop the rest of the pass.
+                            _ = _log.Db($"Trophy rule '{trophy.Key}' failed: {trophyError.Message}", null, "SYSTEM", true);
+                        }
                     }
                 }
                 // Pushes go out after the connection closes, so slow network

@@ -32,6 +32,11 @@ namespace maxhanna.Server.Controllers
     // All AI chat and vision traffic goes to the local Ollama instance.
     private const string LocalAiBaseUrl = "http://localhost:11434/v1";
     private const string LocalAiModel = "gemma4";
+    // Ollama writes text and reads pictures, but it cannot draw one. Image
+    // generation runs in a Stable Diffusion web UI on the same machine's GPU:
+    // AUTOMATIC1111 or Forge started with --api (default port 7860).
+    private const string DefaultImageServerUrl = "http://127.0.0.1:7860";
+    private const string GeneratedPictureDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Generated/";
 		private readonly string _memeDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Meme/";
 
     public AiController(Log log, IConfiguration config, KrakenService krakenService)
@@ -368,6 +373,82 @@ namespace maxhanna.Server.Controllers
       {
         _ = _log.Db($"Error in MedicalChat: {ex.Message}", null, "AiController", true);
         return StatusCode(500, new { error = "Medical AI unavailable" });
+      }
+    }
+
+    /// <summary>
+    /// Draws one picture from a text prompt through the local Stable Diffusion
+    /// web UI, saves the PNG in the upload tree, and answers with its URL.
+    /// </summary>
+    [HttpPost("/Ai/GenerateImageWithAi", Name = "GenerateImageWithAi")]
+    public async Task<IActionResult> GenerateImageWithAi([FromBody] GenerateImageRequest request)
+    {
+      try
+      {
+        if (request == null || string.IsNullOrWhiteSpace(request.Message))
+        {
+          return BadRequest(new { error = "Say what to draw." });
+        }
+
+        var prompt = request.Message.Trim();
+        if (prompt.Length > 1200) prompt = prompt[..1200];
+        var imageServerUrl = _config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl;
+
+        var payload = new
+        {
+          prompt,
+          negative_prompt = "text, words, letters, watermark, signature, low quality, blurry, deformed, extra limbs",
+          steps = 28,
+          cfg_scale = 6.5,
+          width = 1024,
+          height = 1024,
+          sampler_name = "DPM++ 2M Karras",
+          seed = -1,
+          batch_size = 1,
+          n_iter = 1
+        };
+
+        using var httpReq = new HttpRequestMessage(HttpMethod.Post, $"{imageServerUrl}/sdapi/v1/txt2img")
+        {
+          Content = new StringContent(
+            JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+        };
+
+        var response = await _httpClient.SendAsync(httpReq);
+        var body = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+        {
+          _ = _log.Db($"Image AI error {(int)response.StatusCode}: {body}", null, "AiController", true);
+          return StatusCode(502, new { error = "The picture server did not answer." });
+        }
+
+        using var parsed = JsonDocument.Parse(body);
+        var images = parsed.RootElement.GetProperty("images");
+        if (images.GetArrayLength() == 0)
+        {
+          return StatusCode(502, new { error = "The picture server sent no picture." });
+        }
+
+        // The web UI answers with the PNG as base64, sometimes as a data URL.
+        var base64 = images[0].GetString() ?? string.Empty;
+        var comma = base64.IndexOf(',');
+        if (comma >= 0) base64 = base64[(comma + 1)..];
+        var bytes = Convert.FromBase64String(base64);
+
+        Directory.CreateDirectory(GeneratedPictureDirectory);
+        var name = $"picture-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.png";
+        await System.IO.File.WriteAllBytesAsync(Path.Combine(GeneratedPictureDirectory, name), bytes);
+
+        return Ok(new
+        {
+          Prompt = prompt,
+          ImageUrl = $"/assets/Uploads/Generated/{name}"
+        });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Error in GenerateImageWithAi: {ex.Message}", null, "AiController", true);
+        return StatusCode(500, new { error = "The picture server is unavailable." });
       }
     }
 
@@ -2008,6 +2089,12 @@ public class RecipeExtractionResult
   public List<string> Ingredients { get; set; } = new();
   public List<string> Instructions { get; set; } = new();
   public List<string> Tags { get; set; } = new();
+}
+
+public class GenerateImageRequest
+{
+  public int UserId { get; set; }
+  public required string Message { get; set; }
 }
 
 public class AiRequest

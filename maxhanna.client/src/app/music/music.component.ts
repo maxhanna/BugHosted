@@ -148,7 +148,7 @@ export class MusicComponent
   // rebuilds, so a player that comes back late cannot blink.
   private static readonly YT_DEAD_PINGS = 3;
   private static readonly YT_REBUILD_GAP_MS = 30_000;
-  private ytLastRebuildAt = 0;
+  private ytLastRebuildAt = Number.NEGATIVE_INFINITY;
   // Bounded self-heal budget (see MAX_YT_REBUILDS). Reset on a confirmed build
   // (onReady / iframe appears) or on a fresh user-initiated rebuild.
   private ytRebuildCount = 0;
