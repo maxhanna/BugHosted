@@ -112,7 +112,7 @@ import {
 import { GRIMOIRE_ITEM_ART } from "./d2-grimoire-art.generated";
 import { MONSTER_DEATH_SOUNDS } from "./d2-monster-death-sounds.generated";
 import { HERO_HURT_SOUNDS } from "./d2-hero-hurt-sounds.generated";
-import { D2_SHRINE_ART } from "./d2-shrine-assets.generated";
+import { D2_SHRINE_ART, D2_SHRINE_FRAME } from "./d2-shrine-assets.generated";
 import { type D2ShrineType, shrineTypeForArea } from "./d2-shrines";
 import type { D2ItemStats } from "./d2-item-stats";
 import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
@@ -6838,7 +6838,8 @@ private arcaneTomeOpen = false;
   private shrineActivatedAt = 0;
   /** When the floor pool under a one-off gift (no lasting blessing) goes dark. */
   private shrineFloorGlowUntil = 0;
-  private shrineArtImage?: HTMLImageElement;
+  /** Each act's shrine sheet, loaded only once that act's shrine is drawn. */
+  private readonly shrineArtImages = new Map<number, HTMLImageElement>();
   /** The order the five marked stones must be touched in, drawn once per game. */
   private cairnStoneOrderValue: number[] | null = null;
 /**
@@ -8315,8 +8316,9 @@ private settleWaypointApproach(): void {
   private currentShrinePoint(): { x: number; y: number } | null {
     if (!this.runActive || !this.currentArea || this.currentArea.safe) return null;
     const entry = this.currentWorldEntry();
-    const walkable = entry ? this.campaignWorlds.get(entry.slug)?.layout?.walkable : undefined;
-    if (!entry || !walkable) return null;
+    const layout = entry ? this.campaignWorlds.get(entry.slug)?.layout : undefined;
+    const walkable = layout?.walkable;
+    if (!entry || !layout || !walkable) return null;
     const known = this.shrineAnchors.get(entry.slug);
     if (known) return known;
     let hash = 0;
@@ -8324,17 +8326,54 @@ private settleWaypointApproach(): void {
       hash = (hash * 31 + entry.area.charCodeAt(index)) >>> 0;
     }
     const angle = (hash % 360) * Math.PI / 180;
-    const world = this.campaignImagePointToWorldFor(
-      entry,
-      walkable.x + Math.cos(angle) * walkable.halfWidth * 0.58,
-      walkable.y + Math.sin(angle) * walkable.halfHeight * 0.58,
-    );
+    const ringX = walkable.x + Math.cos(angle) * walkable.halfWidth * 0.58;
+    const ringY = walkable.y + Math.sin(angle) * walkable.halfHeight * 0.58;
+    // The hashed ring spot often falls in a wall, under a painted prop or in a
+    // pocket of the preset cut off from where the hero arrives. The stone goes
+    // on the nearest cell of the map's reachable floor instead, the same walk a
+    // waypoint and a door read, so there is always a way to walk to it.
+    this.campaignEnsureReachableFloor(entry);
+    const spot = this.campaignReachableImagePointNearest(entry, layout, ringX, ringY)
+      ?? this.campaignReachableImagePointNearest(entry, layout, ringX, ringY, false);
+    const world = this.campaignImagePointToWorldFor(entry, spot?.x ?? ringX, spot?.y ?? ringY);
     if (!world) return null;
     const arena = this.worldToArenaPoint(world.x, world.y);
-    const cleared = this.campaignClearSpawnPoint(arena.x, arena.y, false);
-    const point = { x: cleared.x, y: cleared.y };
+    // A cell of the reachable floor already carries the hero's clearance; only
+    // the hashed fallback, which can land anywhere, is nudged clear of rock.
+    const point = spot ? arena : this.campaignClearSpawnPoint(arena.x, arena.y, false);
     this.shrineAnchors.set(entry.slug, point);
     return point;
+  }
+  /**
+   * The cell of a map's reachable floor closest to a place, read off the rim
+   * walk's flood. Props are skipped unless `skipArt` is false: a stone keeps
+   * beside a boulder or a ruin rather than under its art, but a cellar whose
+   * whole arrival room is under scenery still gets its stone there.
+   */
+  private campaignReachableImagePointNearest(
+    entry: D2WorldEntry,
+    layout: TristramWallLayout,
+    imageX: number,
+    imageY: number,
+    skipArt = true,
+  ): { x: number; y: number } | null {
+    const floor = this.campaignReachableFloors.get(entry.slug);
+    if (!floor) return null;
+    let best: { x: number; y: number } | null = null;
+    let bestDistance = Infinity;
+    for (let row = 0; row < floor.rows; row += 1) {
+      for (let column = 0; column < floor.columns; column += 1) {
+        if (floor.reached[row * floor.columns + column] !== 1) continue;
+        const x = column * floor.stride;
+        const y = row * floor.stride;
+        const distance = Math.hypot(x - imageX, y - imageY);
+        if (distance >= bestDistance) continue;
+        if (skipArt && this.campaignPropCoversImagePoint(layout, x, y)) continue;
+        best = { x, y };
+        bestDistance = distance;
+      }
+    }
+    return best;
   }
   private shrineType(): D2ShrineType | null {
     if (!this.currentArea || this.currentArea.safe) return null;
@@ -8344,22 +8383,28 @@ private settleWaypointApproach(): void {
     const entry = this.currentWorldEntry();
     return !!entry && (this.shrineRechargeRemaining.get(entry.slug) ?? 0) > 0;
   }
-  private shrineArt(): HTMLImageElement {
-    if (!this.shrineArtImage) {
-      const image = new Image();
-      image.src = D2_SHRINE_ART.path;
-      image.onload = () => {
-        if (this.runActive) this.draw();
-      };
-      this.shrineArtImage = image;
-    }
-    return this.shrineArtImage;
+  /**
+   * The art of the act the hero stands in, fetched on first use. Each act has
+   * its own sheet, so a run never downloads the four it does not draw.
+   */
+  private shrineArt(act: number): HTMLImageElement | null {
+    const entry = D2_SHRINE_ART[act];
+    if (!entry) return null;
+    const known = this.shrineArtImages.get(act);
+    if (known) return known;
+    const image = new Image();
+    image.src = entry.path;
+    image.onload = () => {
+      if (this.runActive) this.draw();
+    };
+    this.shrineArtImages.set(act, image);
+    return image;
   }
   private shrineSpriteBox(point: { x: number; y: number }): { left: number; top: number; width: number; height: number } {
     const ground = this.projectArenaPoint(point.x, point.y);
     const scale = this.campaignGroundScale();
-    const width = D2_SHRINE_ART.frameWidth * scale;
-    const height = D2_SHRINE_ART.frameHeight * scale;
+    const width = D2_SHRINE_FRAME.width * scale;
+    const height = D2_SHRINE_FRAME.height * scale;
     return { left: ground.x - width / 2, top: ground.y - height, width, height };
   }
   private shrineAtClientPoint(clientX: number, clientY: number): boolean {
@@ -8551,11 +8596,10 @@ private settleWaypointApproach(): void {
   /** The stone with its act's art, its name, and the message it last spoke. */
   private drawCurrentShrine(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
     const type = this.shrineType();
-    const art = this.shrineArt();
-    if (!type || !art.complete || !art.naturalWidth) return;
-    const image = art;
+    const art = D2_SHRINE_ART[this.currentAct];
+    const image = this.shrineArt(this.currentAct);
+    if (!type || !art || !image || !image.complete || !image.naturalWidth) return;
     const box = this.shrineSpriteBox(point);
-    const column = Math.min(D2_SHRINE_ART.acts - 1, Math.max(0, this.currentAct - 1));
     const dpr = this.projectionDpr || 1;
     const now = performance.now();
     const ready = !this.shrineRecharging();
@@ -8564,10 +8608,10 @@ private settleWaypointApproach(): void {
     const flare = flareAge >= 0 && flareAge < SHRINE_FLARE_MS ? 1 - flareAge / SHRINE_FLARE_MS : 0;
     const lit = ready || flare > 0;
     // The lit flame runs on its own loop; the flare speeds it up like a draft.
-    const stepMs = flare > 0 ? D2_SHRINE_ART.litFrameMs * 0.55 : D2_SHRINE_ART.litFrameMs;
-    const row = lit
-      ? D2_SHRINE_ART.litRowStart + Math.floor(now / stepMs) % D2_SHRINE_ART.litFrames
-      : D2_SHRINE_ART.unlitRow;
+    const stepMs = flare > 0 ? art.litFrameMs * 0.55 : art.litFrameMs;
+    const row = lit && art.litFrames > 0
+      ? art.litRowStart + Math.floor(now / stepMs) % art.litFrames
+      : art.unlitRow;
     // The floor keeps a faint glow after a use: it rises at once and stays lit
     // while the blessing holds, then fades out with the last of the blessing.
     const glowAge = now - this.shrineActivatedAt;
@@ -8623,8 +8667,8 @@ private settleWaypointApproach(): void {
     }
     ctx.drawImage(
       image,
-      column * D2_SHRINE_ART.frameWidth, row * D2_SHRINE_ART.frameHeight,
-      D2_SHRINE_ART.frameWidth, D2_SHRINE_ART.frameHeight,
+      0, row * D2_SHRINE_FRAME.height,
+      D2_SHRINE_FRAME.width, D2_SHRINE_FRAME.height,
       box.left, box.top, box.width, box.height,
     );
     if (flare > 0) {
@@ -8633,8 +8677,8 @@ private settleWaypointApproach(): void {
       ctx.globalAlpha = 0.55 * flare;
       ctx.drawImage(
         image,
-        column * D2_SHRINE_ART.frameWidth, row * D2_SHRINE_ART.frameHeight,
-        D2_SHRINE_ART.frameWidth, D2_SHRINE_ART.frameHeight,
+        0, row * D2_SHRINE_FRAME.height,
+        D2_SHRINE_FRAME.width, D2_SHRINE_FRAME.height,
         box.left, box.top, box.width, box.height,
       );
       ctx.globalAlpha = 1;

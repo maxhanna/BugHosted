@@ -15933,6 +15933,64 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.shrineActive("resistFire")).toBeFalse();
   });
 
+  it("loads one act's shrine sheet at a time", () => {
+    const coop = component as any;
+    const first = coop.shrineArt(1);
+    expect(first.src).toContain("shrine-act1.png");
+    expect(coop.shrineArtImages.size).withContext("only Act I is fetched").toBe(1);
+    expect(coop.shrineArt(1)).withContext("the sheet is fetched once").toBe(first);
+    expect(coop.shrineArtImages.size).toBe(1);
+    const act4 = coop.shrineArt(4);
+    expect(act4.src).toContain("shrine-act4.png");
+    expect(coop.shrineArtImages.size).withContext("Act IV joins when its act is asked").toBe(2);
+  });
+
+  it("sets the shrine on floor the hero can walk to, not the hashed spot in a wall", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    // The tower's own map pixels, so a place on it converts back to the same
+    // place the walk reads.
+    component.currentAreaIndex = areaIndexFor(component, "Forgotten Tower");
+    const entry = D2_WORLDS_BY_AREA["Forgotten Tower"];
+    const width = entry.imageWidth;
+    const height = entry.imageHeight;
+    // One round room around the arrival, rock from its rim to the map's edge:
+    // the hashed ring spot, 58% of the way out, falls inside that rock.
+    const centre = { x: width / 2, y: height / 2 };
+    const open = 200;
+    const blocked = new Uint8Array(width * height);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (Math.hypot(x - centre.x, y - centre.y) > open) blocked[y * width + x] = 1;
+      }
+    }
+    coop.campaignWorlds.set(entry.slug, {
+      ground: {} as any,
+      collision: { width, height, blocked },
+      layout: {
+        atlasWidth: 1, atlasHeight: 1, backdropWidth: width, backdropHeight: height,
+        walkable: { x: centre.x, y: centre.y, halfWidth: centre.x, halfHeight: centre.y },
+        spawn: { x: centre.x, y: centre.y },
+        instances: [],
+        seals: [],
+      },
+    });
+    coop.campaignWorldOffsets.set(entry.slug, { x: 0, y: 0 });
+
+    const point = coop.currentShrinePoint();
+    expect(point).withContext("the tower keeps a shrine").toBeTruthy();
+    // The stone is held in arena pixels; the map reads world pixels.
+    const world = coop.arenaToWorldPoint(point.x, point.y);
+    const image = coop.campaignWorldPointToImage(world.x, world.y);
+    expect(Math.hypot(image.x - centre.x, image.y - centre.y))
+      .withContext("the stone stands in the open room")
+      .toBeLessThan(open);
+    expect(coop.campaignReachableAt(world.x, world.y))
+      .withContext("the hero can walk to the stone")
+      .toBeTrue();
+  });
+
   describe("Fire Eye and the Arcane Sanctuary portal", () => {
     const walkIntoPalaceCellar = (): void => {
       const coop = component as any;

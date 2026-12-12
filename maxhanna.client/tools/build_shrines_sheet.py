@@ -1,20 +1,22 @@
-"""Build the single shrine sprite sheet from the shipped Diablo II: Resurrected art.
+"""Build one shrine sprite sheet per act from the shipped Diablo II: Resurrected art.
 
 Every act of Diablo II dresses its shrines as its own object: the Forest Altar
 in the Act I woods, the desert shrines across Act II, the inner-hell shrine of
 Kurast, the Shrine Altar of the hells and the deer shrine of the expansion.
 The extract keeps those object layers as DCC animations under
 ``global/objects/<token>/tr``; this tool reads the unlit stone and the lit
-flame loop from each one, and lays them out in one sheet.
+flame loop from each one, and lays each act's frames out on a sheet of its own
+so a run only ever loads the act it stands in.
 
-Layout: five columns, one per act. The top row holds the spent, unlit stone.
-The rows under it hold ``LIT_FRAMES`` frames of the lit flame loop, in play
-order. Every frame of an act is cut with the same box, so the stone neither
-jumps nor changes size while the flame plays.
+Layout: one column. The top row holds the spent, unlit stone. The rows under
+it hold the act's lit frames, in play order. An act whose lit look does not
+move, like the Act I-III stones, keeps one real frame instead of eight
+identical ones. Every frame of an act is cut with the same box, so the stone
+neither jumps nor changes size while the flame plays.
 
 Outputs:
 
-* ``assets/d2survivors/objects/shrines.png``
+* ``assets/d2survivors/objects/shrine-act1.png`` .. ``shrine-act5.png``
 * ``src/app/d2survivors/d2-shrine-assets.generated.ts``
 
 Usage:
@@ -33,15 +35,16 @@ import d2r_dcc as dcc
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
-ASSET_PATH = Path("assets/d2survivors/objects/shrines.png")
+ASSET_DIR = Path("assets/d2survivors/objects")
+ASSET_NAME = "shrine-act{act}.png"
 GENERATED = PROJECT_ROOT / "src" / "app" / "d2survivors" / "d2-shrine-assets.generated.ts"
 
 CELL_WIDTH = 160
 CELL_HEIGHT = 256
 UNLIT_ROW = 0
 LIT_ROW_START = 1
-#: Frames of the lit loop kept per act: enough for a moving flame, few enough
-#: to keep the sheet small.
+#: Frames of the lit loop sampled per act: enough for a moving flame, few
+#: enough to keep the sheet small.
 LIT_FRAMES = 8
 #: Milliseconds a lit frame holds before the next one shows.
 LIT_FRAME_MS = 90
@@ -107,6 +110,23 @@ def sample(frames: list[Image.Image], count: int) -> list[Image.Image]:
     return [frames[min(len(frames) - 1, round(index * step))] for index in range(count)]
 
 
+def real_frames(frames: list[Image.Image]) -> list[Image.Image]:
+    """The frames that show a new picture, in play order.
+
+    A lit look with no flame motion has the same picture every time: the
+    static stones of Acts I-III. One row of that picture is the whole loop.
+    """
+    kept: list[Image.Image] = []
+    previous: bytes | None = None
+    for frame in frames:
+        pixels = frame.tobytes()
+        if pixels == previous:
+            continue
+        kept.append(frame)
+        previous = pixels
+    return kept or frames[:1]
+
+
 def cell_frame(sprite: Image.Image, box: tuple[int, int, int, int], scale: float) -> Image.Image:
     """Cut one frame to the shared box and fit it into the shared cell."""
     cut = sprite.crop(box)
@@ -124,6 +144,37 @@ def fit_scale(box: tuple[int, int, int, int]) -> float:
     return min(1.0, CELL_WIDTH / (box[2] - box[0]), CELL_HEIGHT / (box[3] - box[1]))
 
 
+def build_act(act: int, source: Path, palette: list[tuple[int, int, int]]):
+    """One act's unlit stone and its real lit frames, cut and fitted."""
+    token = ACT_TOKENS[act]
+    folder = source / "global" / "objects" / token / "tr"
+    unlit_path = folder / f"{token}trlitnuhth.dcc"
+    if not unlit_path.is_file():
+        raise SystemExit(f"act {act} ({token}) has no unlit DCC at {unlit_path}")
+    lit_path = next(
+        (folder / f"{token}tr{suffix}.dcc" for suffix in LIT_SUFFIXES
+         if (folder / f"{token}tr{suffix}.dcc").is_file()),
+        unlit_path,
+    )
+
+    unlit = object_frames(unlit_path, palette)[0]
+    sampled = sample(object_frames(lit_path, palette), LIT_FRAMES)
+    lit = real_frames(sampled)
+    # A lit look that is the spent stone and nothing more adds no row at all.
+    if len(lit) == 1 and lit[0].tobytes() == unlit.tobytes():
+        lit = []
+    box = union_box([unlit, *lit])
+    scale = fit_scale(box)
+    sheet = Image.new("RGBA", (CELL_WIDTH, CELL_HEIGHT * (1 + len(lit))), (0, 0, 0, 0))
+    sheet.alpha_composite(cell_frame(unlit, box, scale), (0, UNLIT_ROW * CELL_HEIGHT))
+    for index, frame in enumerate(lit):
+        sheet.alpha_composite(cell_frame(frame, box, scale), (0, (LIT_ROW_START + index) * CELL_HEIGHT))
+    print(f"act {act} {token}: box {box[2] - box[0]}x{box[3] - box[1]}, "
+          f"scale {scale:.2f}, lit loop {lit_path.name} "
+          f"({len(lit)} real frames of {LIT_FRAMES} sampled)")
+    return sheet, len(lit)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE,
@@ -131,60 +182,58 @@ def main() -> int:
     args = parser.parse_args()
     palette = load_units_palette(args.source / "global" / "palette" / "units" / "pal.dat")
 
-    acts = sorted(ACT_TOKENS)
-    rows = 1 + LIT_FRAMES
-    sheet = Image.new("RGBA", (CELL_WIDTH * len(acts), CELL_HEIGHT * rows), (0, 0, 0, 0))
-    for column, act in enumerate(acts):
-        token = ACT_TOKENS[act]
-        folder = args.source / "global" / "objects" / token / "tr"
-        unlit_path = folder / f"{token}trlitnuhth.dcc"
-        if not unlit_path.is_file():
-            raise SystemExit(f"act {act} ({token}) has no unlit DCC at {unlit_path}")
-        lit_path = next(
-            (folder / f"{token}tr{suffix}.dcc" for suffix in LIT_SUFFIXES
-             if (folder / f"{token}tr{suffix}.dcc").is_file()),
-            unlit_path,
-        )
+    output_dir = PROJECT_ROOT / "src" / ASSET_DIR
+    output_dir.mkdir(parents=True, exist_ok=True)
+    entries: list[tuple[int, str, int, int]] = []
+    for act in sorted(ACT_TOKENS):
+        sheet, lit_frames = build_act(act, args.source, palette)
+        name = ASSET_NAME.format(act=act)
+        output = output_dir / name
+        sheet.save(output, "PNG", optimize=True)
+        entries.append((act, f"{ASSET_DIR.as_posix()}/{name}", lit_frames, output.stat().st_size))
+        print(f"act {act} sheet: {sheet.width}x{sheet.height} -> {name} ({output.stat().st_size} bytes)")
 
-        unlit = object_frames(unlit_path, palette)[0]
-        lit = sample(object_frames(lit_path, palette), LIT_FRAMES)
-        box = union_box([unlit, *lit])
-        scale = fit_scale(box)
-
-        sheet.alpha_composite(cell_frame(unlit, box, scale), (column * CELL_WIDTH, UNLIT_ROW * CELL_HEIGHT))
-        for index, frame in enumerate(lit):
-            row = LIT_ROW_START + index
-            sheet.alpha_composite(cell_frame(frame, box, scale), (column * CELL_WIDTH, row * CELL_HEIGHT))
-        print(f"act {act} {token}: box {box[2] - box[0]}x{box[3] - box[1]}, "
-              f"scale {scale:.2f}, lit loop {lit_path.name} ({LIT_FRAMES} frames)")
-
-    output = PROJECT_ROOT / "src" / ASSET_PATH
-    output.parent.mkdir(parents=True, exist_ok=True)
-    sheet.save(output, "PNG", optimize=True)
+    # The old five-column sheet is gone: each act loads only its own art.
+    legacy = output_dir / "shrines.png"
+    if legacy.is_file():
+        legacy.unlink()
+        print("removed the old combined sheet shrines.png")
 
     lines = [
         "// Generated by tools/build_shrines_sheet.py. Do not edit by hand.",
-        "// One column per act: the spent stone on top, the lit flame loop under it.",
+        "// One sheet per act: the spent stone on top, the lit flame rows under it.",
         "",
-        "export const D2_SHRINE_ART = {",
-        f'  path: "{ASSET_PATH.as_posix()}",',
-        f"  frameWidth: {CELL_WIDTH},",
-        f"  frameHeight: {CELL_HEIGHT},",
-        f"  acts: {len(acts)},",
-        f"  unlitRow: {UNLIT_ROW},",
-        f"  litRowStart: {LIT_ROW_START},",
-        f"  litFrames: {LIT_FRAMES},",
-        f"  litFrameMs: {LIT_FRAME_MS},",
-        f"  anchorX: {CELL_WIDTH // 2},",
-        f"  anchorY: {CELL_HEIGHT},",
+        "export interface D2ShrineArt {",
+        "  readonly path: string;",
+        "  readonly unlitRow: number;",
+        "  readonly litRowStart: number;",
+        f"  /** Real lit frames; 0 when the lit look is the spent stone itself. */",
+        "  readonly litFrames: number;",
+        "  readonly litFrameMs: number;",
+        "}",
+        "",
+        "export const D2_SHRINE_FRAME = {",
+        f"  width: {CELL_WIDTH},",
+        f"  height: {CELL_HEIGHT},",
         "} as const;",
         "",
+        "export const D2_SHRINE_ART: Readonly<Record<number, D2ShrineArt>> = {",
     ]
+    for act, path, lit_frames, _ in entries:
+        lines.append(f'  {act}: {{')
+        lines.append(f'    path: "{path}",')
+        lines.append(f"    unlitRow: {UNLIT_ROW},")
+        lines.append(f"    litRowStart: {LIT_ROW_START},")
+        lines.append(f"    litFrames: {lit_frames},")
+        lines.append(f"    litFrameMs: {LIT_FRAME_MS},")
+        lines.append("  },")
+    lines.append("};")
+    lines.append("")
     GENERATED.write_text("\n".join(lines), encoding="utf-8")
 
-    print(f"shrine sheet: {len(acts)} acts, 1 unlit + {LIT_FRAMES} lit frames each, "
-          f"{CELL_WIDTH}x{CELL_HEIGHT} cells -> {ASSET_PATH.as_posix()} "
-          f"({sheet.width}x{sheet.height}, {output.stat().st_size} bytes)")
+    total = sum(size for _, _, _, size in entries)
+    print(f"shrine sheets: {len(entries)} acts, {CELL_WIDTH}x{CELL_HEIGHT} cells, "
+          f"{total} bytes in all -> {ASSET_DIR.as_posix()}")
     return 0
 
 
