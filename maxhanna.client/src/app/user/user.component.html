@@ -255,6 +255,10 @@
                 <input *ngIf="loginUsernameHasEmail" type="button" value="📧 Email Reset"
                   (click)="sendPasswordResetEmail()" [disabled]="isLoading" />
               </div>
+              <div *ngIf="isCreatingUser" class="creatingUserNotice" role="status">
+                <span class="creatingUserSpinner"></span>
+                Creating {{ creatingGuest ? 'guest' : 'user' }}…
+              </div>
             </form>
             <div *ngIf="loginLockInfo" class="lockWarning">
               <div class="popupPanelTitle" style="color:red;">🔒 Account Locked</div>

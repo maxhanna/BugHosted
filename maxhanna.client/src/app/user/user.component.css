@@ -790,3 +790,22 @@
   0% { transform: rotate(0deg); }
   100% { transform: rotate(360deg); }
 }
+/* The wait while a new account is made: the words and a small turning ring. */
+.creatingUserNotice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 0.9em;
+  color: var(--secondary-font-color, #aaa);
+}
+
+.creatingUserSpinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-top-color: var(--main-highlight-color, #4a90d9);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}

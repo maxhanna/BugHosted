@@ -167,7 +167,11 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     if (!userText && !this.capturedImage) return;
 
     this.startLoading();
-    this.pushMessage({ sender: 'You', message: userText ? userText + (this.capturedImage ? ' 📷' : '') : '📷 Medical image' });
+    // The picture the user sent stands in his own bubble, not a camera glyph.
+    const pictureTag = this.capturedImage
+      ? `<a href="${this.capturedImage}" target="_blank"><img class="chat-image" src="${this.capturedImage}" alt="Your picture"></a>`
+      : '';
+    this.pushMessage({ sender: 'You', message: userText + pictureTag });
 
     const content: any[] = [{ type: 'text', text: userText || 'Analyze this medical image' }];
     if (this.capturedImage) {

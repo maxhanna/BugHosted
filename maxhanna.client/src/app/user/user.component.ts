@@ -89,6 +89,10 @@ export class UserComponent extends ChildComponent implements OnInit, AfterViewIn
   notifications: Array<string> = [];
   usersCount: string | null = null;
   guestAccountsCount: string | null = null;
+  /** True while a new account (a guest or a named user) is being made. */
+  isCreatingUser = false;
+  /** True when that new account is a guest. */
+  creatingGuest = false;
   isGeneralToggled = false;
   isNicehashApiKeysToggled = false;
   isWeatherLocationToggled = false;
@@ -1059,6 +1063,11 @@ export class UserComponent extends ChildComponent implements OnInit, AfterViewIn
     }
     if (tmpUserName.trim() == "") { return alert("Username cannot be empty!"); }
     if (!confirm(`Create user ${tmpUserName}?`)) { return; }
+    // The account takes a moment to make, so a spinner stands by the buttons and
+    // the top loading bar runs until the whole operation is done.
+    this.isCreatingUser = true;
+    this.creatingGuest = !!guest;
+    this.startLoading();
     if (tmpUserName) {
       const tmpUser = new User(undefined, tmpUserName, tmpPassword);
       try {
@@ -1091,7 +1100,13 @@ export class UserComponent extends ChildComponent implements OnInit, AfterViewIn
         } else {
           parent?.showNotification(`Error: ${message}`);
         }
+      } finally {
+        this.isCreatingUser = false;
+        this.stopLoading();
       }
+    } else {
+      this.isCreatingUser = false;
+      this.stopLoading();
     }
   }
 

@@ -330,11 +330,17 @@ ul {
   }
 }
 
+/* A picture the user sent: shown in the bubble at a readable size, and it
+   opens full size on click. */
 .chat-image {
+  display: block;
   max-width: 100%;
+  max-height: 320px;
+  object-fit: contain;
   height: auto;
   border-radius: 8px;
-  margin-top: 10px;
+  margin-top: 8px;
+  border: 1px solid var(--third-font-color, #555);
 }
 
 .emptyHostAiMessage {
