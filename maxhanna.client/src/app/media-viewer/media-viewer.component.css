@@ -19,6 +19,18 @@
   padding: 5px;
 }
 
+.commentSection {
+  margin-left:auto;
+  margin-right:auto;
+  max-width: 50vw;
+  max-width: 50dvw;
+}
+
+.commentSectionContainer {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
 
 .close-overlay {
   position: fixed;

@@ -1807,7 +1807,7 @@ public class WebCrawler
     var builder = new StringBuilder();
     char[] buffer = new char[4096];
     int totalRead = 0;
-    while (!reader.EndOfStream && totalRead < maxBytes)
+    while (totalRead < maxBytes)
     {
       int toRead = Math.Min(buffer.Length, maxBytes - totalRead);
       int read = await reader.ReadAsync(buffer, 0, toRead);

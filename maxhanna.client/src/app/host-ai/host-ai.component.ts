@@ -385,17 +385,25 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     if (this.isStreaming) return;
 
     this.startLoading();
-    this.pushMessage({ sender: 'You', message: this.aiService.parseMessage(`Generate a picture of ${prompt}`) });
+    // A picture in the camera or upload box is the base of the drawing, so the
+    // same prompt redraws that picture instead of starting from nothing.
+    const baseImage = this.capturedImage;
+    const asked = baseImage
+      ? `Generate a picture of ${prompt} from my picture`
+      : `Generate a picture of ${prompt}`;
+    this.pushMessage({ sender: 'You', message: this.aiService.parseMessage(asked) });
     this.pushMessage({ sender: this.hostName, message: 'Drawing that picture…' });
     const liveMsg = this.chatMessages[this.chatMessages.length - 1];
 
     try {
-      const reply = await this.aiService.generateImage(parent.user?.id ?? 0, prompt);
+      const reply = await this.aiService.generateImage(parent.user?.id ?? 0, prompt, baseImage);
       const url: string | undefined = reply?.imageUrl ?? reply?.ImageUrl;
       if (!url) throw new Error('The picture server sent no picture.');
       const alt = prompt.replace(/"/g, '&quot;');
       liveMsg.message = `<a href="${url}" target="_blank"><img class="generated-picture" src="${url}" alt="${alt}"></a>`;
       this.savedMessageHistory.push(`[picture of ${prompt}]`);
+      // The base picture is spent, as the medical assistant's picture is.
+      if (baseImage) this.capturedImage = null;
     } catch (error: any) {
       console.error('Picture generation failed:', error);
       const reason = typeof error?.message === 'string' ? error.message : '';

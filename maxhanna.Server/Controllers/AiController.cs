@@ -378,7 +378,8 @@ namespace maxhanna.Server.Controllers
 
     /// <summary>
     /// Draws one picture from a text prompt through the local Stable Diffusion
-    /// web UI, saves the PNG in the upload tree, and answers with its URL.
+    /// web UI, saves the PNG in the upload tree, and answers with its URL. A
+    /// base picture in the request draws from that picture instead.
     /// </summary>
     [HttpPost("/Ai/GenerateImageWithAi", Name = "GenerateImageWithAi")]
     public async Task<IActionResult> GenerateImageWithAi([FromBody] GenerateImageRequest request)
@@ -394,26 +395,67 @@ namespace maxhanna.Server.Controllers
         if (prompt.Length > 1200) prompt = prompt[..1200];
         var imageServerUrl = _config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl;
 
-        var payload = new
+        // A base picture turns the same request into an image-to-image pass:
+        // the web UI keeps that picture's shape and lays the prompt over it.
+        byte[]? initBytes;
+        try
         {
-          prompt,
-          negative_prompt = "text, words, letters, watermark, signature, low quality, blurry, deformed, extra limbs",
-          steps = 28,
-          cfg_scale = 6.5,
-          width = 512,
-          height = 512,
-          enable_hr = true,
-          hr_scale = 2,
-          hr_upscaler = "R-ESRGAN 4x+",
-          hr_second_pass_steps = 15,
-          denoising_strength = 0.45,
-          sampler_name = "DPM++ 2M Karras",
-          seed = -1,
-          batch_size = 1,
-          n_iter = 1,
-        };
+          initBytes = DecodeInitImage(request.InitImage);
+        }
+        catch (ArgumentException ex)
+        {
+          return BadRequest(new { error = ex.Message });
+        }
 
-        using var httpReq = new HttpRequestMessage(HttpMethod.Post, $"{imageServerUrl}/sdapi/v1/txt2img")
+        const string negativePrompt = "text, words, letters, watermark, signature, low quality, blurry, deformed, extra limbs";
+        string endpoint;
+        object payload;
+        if (initBytes is null)
+        {
+          endpoint = "txt2img";
+          payload = new
+          {
+            prompt,
+            negative_prompt = negativePrompt,
+            steps = 28,
+            cfg_scale = 6.5,
+            width = 512,
+            height = 512,
+            enable_hr = true,
+            hr_scale = 2,
+            hr_upscaler = "R-ESRGAN 4x+",
+            hr_second_pass_steps = 15,
+            denoising_strength = 0.45,
+            sampler_name = "DPM++ 2M Karras",
+            seed = -1,
+            batch_size = 1,
+            n_iter = 1,
+          };
+        }
+        else
+        {
+          var (drawWidth, drawHeight) = ImageToImageSize(initBytes);
+          endpoint = "img2img";
+          payload = new
+          {
+            prompt,
+            negative_prompt = negativePrompt,
+            steps = 28,
+            cfg_scale = 6.5,
+            width = drawWidth,
+            height = drawHeight,
+            // Crop the base picture to the draw size instead of stretching it.
+            resize_mode = 1,
+            denoising_strength = 0.55,
+            sampler_name = "DPM++ 2M Karras",
+            seed = -1,
+            batch_size = 1,
+            n_iter = 1,
+            init_images = new[] { Convert.ToBase64String(initBytes) },
+          };
+        }
+
+        using var httpReq = new HttpRequestMessage(HttpMethod.Post, $"{imageServerUrl}/sdapi/v1/{endpoint}")
         {
           Content = new StringContent(
             JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
@@ -428,7 +470,7 @@ namespace maxhanna.Server.Controllers
           // when it was started with --api. Say what to fix instead of blaming
           // the server for not answering when it plainly is.
           var reason = (int)response.StatusCode == 404
-            ? $"The picture server is running, but its API is off, so there is nothing at {imageServerUrl}/sdapi/v1/txt2img. Start Stable Diffusion with --api."
+            ? $"The picture server is running, but its API is off, so there is nothing at {imageServerUrl}/sdapi/v1/{endpoint}. Start Stable Diffusion with --api."
             : $"The picture server did not answer. It said: {(int)response.StatusCode}.";
           return StatusCode(502, new { error = reason });
         }
@@ -450,10 +492,50 @@ namespace maxhanna.Server.Controllers
         var name = $"picture-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.png";
         await System.IO.File.WriteAllBytesAsync(Path.Combine(GeneratedPictureDirectory, name), bytes);
 
+        // Register the picture in file_uploads the same way /File/Upload does,
+        // so the file browser and the rest of the site can find it. The picture
+        // is a public asset, so the row is public.
+        int? width = null;
+        int? height = null;
+        try
+        {
+          using var ms = new MemoryStream(bytes);
+          var info = new MagickImageInfo(ms);
+          if (info.Width > 0 && info.Height > 0)
+          {
+            width = (int)info.Width;
+            height = (int)info.Height;
+          }
+        }
+        catch { /* keep the row without a size */ }
+
+        try
+        {
+          await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+          await conn.OpenAsync();
+          using var cmd = new MySqlCommand(@"
+            INSERT IGNORE INTO maxhanna.file_uploads
+              (user_id, file_name, upload_date, folder_path, is_public, is_folder, file_size, width, height, last_updated, last_updated_by_user_id)
+            VALUES
+              (@user_id, @fileName, UTC_TIMESTAMP(), @folderPath, 1, 0, @file_size, @width, @height, UTC_TIMESTAMP(), @user_id);", conn);
+          cmd.Parameters.AddWithValue("@user_id", request.UserId);
+          cmd.Parameters.AddWithValue("@fileName", name);
+          cmd.Parameters.AddWithValue("@folderPath", GeneratedPictureDirectory);
+          cmd.Parameters.AddWithValue("@file_size", bytes.Length);
+          cmd.Parameters.AddWithValue("@width", width);
+          cmd.Parameters.AddWithValue("@height", height);
+          await cmd.ExecuteNonQueryAsync();
+        }
+        catch (Exception dbEx)
+        {
+          _ = _log.Db($"Could not register generated picture {name}: {dbEx.Message}", request.UserId, "AiController", true);
+        }
+
         return Ok(new
         {
           Prompt = prompt,
-          ImageUrl = $"/assets/Uploads/Generated/{name}"
+          ImageUrl = $"/assets/Uploads/Generated/{name}",
+          ImageToImage = initBytes is not null
         });
       }
       catch (Exception ex)
@@ -461,6 +543,67 @@ namespace maxhanna.Server.Controllers
         _ = _log.Db($"Error in GenerateImageWithAi: {ex.Message}", null, "AiController", true);
         return StatusCode(500, new { error = "The picture server is unavailable." });
       }
+    }
+
+    /// <summary>The largest base picture a drawing request may carry.</summary>
+    private const int MaxPictureUploadBytes = 12 * 1024 * 1024;
+
+    /// <summary>
+    /// The bytes of a base picture sent as a data URL or as bare base64. A
+    /// request with no picture gives null; one that cannot be read says why.
+    /// </summary>
+    private static byte[]? DecodeInitImage(string? initImage)
+    {
+      if (string.IsNullOrWhiteSpace(initImage)) return null;
+      var data = initImage.Trim();
+      if (data.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+      {
+        var comma = data.IndexOf(',');
+        if (comma >= 0) data = data[(comma + 1)..];
+      }
+      data = data.Trim();
+      byte[] bytes;
+      try
+      {
+        bytes = Convert.FromBase64String(data);
+      }
+      catch (FormatException)
+      {
+        throw new ArgumentException("The base picture is not readable.");
+      }
+      if (bytes.Length == 0) throw new ArgumentException("The base picture is empty.");
+      if (bytes.Length > MaxPictureUploadBytes) throw new ArgumentException("The base picture is too big.");
+      try
+      {
+        using var stream = new MemoryStream(bytes);
+        var info = new MagickImageInfo(stream);
+        if (info.Width == 0 || info.Height == 0) throw new ArgumentException("The base picture is not readable.");
+      }
+      catch (ArgumentException)
+      {
+        throw;
+      }
+      catch (Exception)
+      {
+        throw new ArgumentException("The base picture is not readable.");
+      }
+      return bytes;
+    }
+
+    /// <summary>
+    /// The draw size of an image-to-image pass: the base picture's own shape,
+    /// with its longer side at 768 pixels and every side a multiple of 64.
+    /// </summary>
+    private static (int Width, int Height) ImageToImageSize(byte[] initBytes)
+    {
+      const double longestSide = 768;
+      using var stream = new MemoryStream(initBytes);
+      var info = new MagickImageInfo(stream);
+      var sourceWidth = Math.Max(1.0, (double)info.Width);
+      var sourceHeight = Math.Max(1.0, (double)info.Height);
+      var scale = longestSide / Math.Max(sourceWidth, sourceHeight);
+      static int Rounded(double value) => Math.Clamp((int)Math.Round(value / 64.0) * 64, 256, 1024);
+      return (Rounded(sourceWidth * scale), Rounded(sourceHeight * scale));
     }
 
     [HttpPost("/Ai/GetMarketSentiment", Name = "GetMarketSentiment")]
@@ -1858,9 +2001,10 @@ Constraints:
         using var stream = await resp.Content.ReadAsStreamAsync();
         using var reader = new StreamReader(stream);
 
-        while (!reader.EndOfStream && !ct.IsCancellationRequested)
+        while (!ct.IsCancellationRequested)
         {
           var line = await reader.ReadLineAsync();
+          if (line is null) break;
           if (string.IsNullOrEmpty(line)) continue;
           if (!line.StartsWith("data: ")) continue;
 
@@ -2003,9 +2147,10 @@ Constraints:
         using var stream = await resp.Content.ReadAsStreamAsync();
         using var reader = new StreamReader(stream);
 
-        while (!reader.EndOfStream && !ct.IsCancellationRequested)
+        while (!ct.IsCancellationRequested)
         {
           var line = await reader.ReadLineAsync();
+          if (line is null) break;
           if (string.IsNullOrEmpty(line)) continue;
           if (!line.StartsWith("data: ")) continue;
 
@@ -2106,6 +2251,8 @@ public class GenerateImageRequest
 {
   public int UserId { get; set; }
   public required string Message { get; set; }
+  /// <summary>A base picture as a data URL or bare base64, for image-to-image.</summary>
+  public string? InitImage { get; set; }
 }
 
 public class AiRequest

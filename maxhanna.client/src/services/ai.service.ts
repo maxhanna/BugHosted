@@ -101,14 +101,21 @@ export class AiService {
     }
   }
 
-  /** Draws one picture on the server's image model. Throws with the server's reason. */
-  async generateImage(userId: number, message: string): Promise<{ imageUrl?: string; ImageUrl?: string; prompt?: string }> {
+  /**
+   * Draws one picture on the server's image model. Throws with the server's
+   * reason. A base image (a data URL) draws from that picture instead.
+   */
+  async generateImage(
+    userId: number,
+    message: string,
+    initImage?: string | null,
+  ): Promise<{ imageUrl?: string; ImageUrl?: string; prompt?: string }> {
     const response = await fetch(`/ai/generateimagewithai`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ UserId: userId, Message: message }),
+      body: JSON.stringify({ UserId: userId, Message: message, InitImage: initImage || null }),
     });
 
     const reply = await response.json().catch(() => null);

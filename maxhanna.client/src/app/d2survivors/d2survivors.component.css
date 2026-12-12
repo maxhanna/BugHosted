@@ -3510,6 +3510,12 @@
   .d2s-inv-panel {
     --d2s-pack-width: min(520px, calc(100vw - 20px));
   }
+  /* The chest takes the pack's width on a phone. At 33vw its five page names
+     were cut to a few letters each: the strip is 84% of the sheet, so a 128px
+     chest left 21px for a name that needs 43. */
+  .d2s-stash {
+    width: var(--d2s-pack-width, min(520px, calc(100vw - 20px)));
+  }
   .d2s-inventory-right,
   .d2s-character-stats {
     width: var(--d2s-pack-width, min(520px, calc(100vw - 20px)));
@@ -4161,19 +4167,30 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: 0 0.15em;
+  padding: 0 0.1em;
   border: 1px solid transparent;
   border-radius: 2px;
   background: none;
   color: #a8a292;
   font-family: 'D2 Exocet';
-  font-size: 0.95em;
+  /* The strip is 84% of the chest, split five ways, so a narrow chest leaves
+     about 14% of its width for each name. The size follows the chest's own
+     width (cqw) and the spacing gives back the rest, so no name is cut. */
+  font-size: clamp(7px, 2.35cqw, 0.95em);
   line-height: 1;
-  letter-spacing: .07em;
+  letter-spacing: .05em;
   text-transform: uppercase;
   white-space: nowrap;
   text-shadow: 0 -1px 0 #000000e6, 0 1px 0 #ffffff1f;
   cursor: pointer;
+}
+/* In a narrow chest the letters sit closer together so the longest name still
+   fits: at 844px wide the strip leaves 38px for a name that needs 41. */
+@media (max-width: 1024px) {
+  .d2s-stash-tab {
+    letter-spacing: 0;
+    padding: 0 0.05em;
+  }
 }
 .d2s-stash-tab:hover,
 .d2s-stash-tab:focus-visible {
@@ -4340,12 +4357,18 @@
   background: url('../../assets/d2survivors/items/horadric-cube-transmute.png') 0 0 / 300% 100% no-repeat;
   cursor: pointer;
 }
-.d2s-cube-transmute:hover,
-.d2s-cube-transmute:focus-visible {
+.d2s-cube-transmute:hover:not(:disabled),
+.d2s-cube-transmute:focus-visible:not(:disabled) {
   background-position: 50% 0;
 }
 .d2s-cube-transmute:active {
   background-position: 100% 0;
+}
+/* Nothing in the cube makes a recipe: the plaque goes dark like the game's own
+   spent buttons, and its lit frames stay off. */
+.d2s-cube-transmute:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .d2s-cube-close {
   position: absolute;

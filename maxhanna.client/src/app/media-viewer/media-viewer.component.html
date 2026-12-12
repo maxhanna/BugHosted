@@ -37,13 +37,13 @@
     <div *ngIf="autoload && selectedFileSrc != ''" class="mediaDiv">
       <img #mediaContainer (click)="expandFile({url: selectedFile, extension: selectedFileExtension})"
         *ngIf="imageFileExtensionsIncludes(this.selectedFileExtension)" [src]="selectedFileSrc"
-        (load)="onMediaDisplayed($event)" (error)="onMediaDisplayed($event)"
-        [attr.title]="title ? title : null" class="media" />
+        (load)="onMediaDisplayed($event)" (error)="onMediaDisplayed($event)" [attr.title]="title ? title : null"
+        class="media" />
       <video #mediaContainer *ngIf="videoFileExtensionsIncludes(this.selectedFileExtension)" [src]="selectedFileSrc"
         [controls]="displayControls" [autoplay]="autoplay" [loop]="loop" [muted]="muted" (waiting)="onVideoWaiting()"
-        (canplay)="onVideoCanPlay($event)" (error)="onMediaDisplayed($event)" (stalled)="onVideoStalled()" (touchend)="togglePlay(mediaContainer)"
-        (play)="togglePlay(mediaContainer)" (ended)="onMediaEnded()" (loadedmetadata)="onVideoMetadataLoaded($event)"
-        playsinline preload="auto" class="video media">
+        (canplay)="onVideoCanPlay($event)" (error)="onMediaDisplayed($event)" (stalled)="onVideoStalled()"
+        (touchend)="togglePlay(mediaContainer)" (play)="togglePlay(mediaContainer)" (ended)="onMediaEnded()"
+        (loadedmetadata)="onVideoMetadataLoaded($event)" playsinline preload="auto" class="video media">
       </video>
       <audio #mediaContainer *ngIf="audioFileExtensionsIncludes(this.selectedFileExtension)" [src]="selectedFileSrc"
         controls preload="auto" [autoplay]="false" [muted]="muted" [loop]="loop" (touchend)="togglePlay(mediaContainer)"
@@ -61,7 +61,8 @@
           </span>
         </div>
         <div class="filetype" *ngIf="displayExtraInfo">
-          <span (click)="createUserProfileComponent(selectedFile?.user)" class="usernameProfileLink cursorPointerUnderlined">
+          <span (click)="createUserProfileComponent(selectedFile?.user)"
+            class="usernameProfileLink cursorPointerUnderlined">
             {{selectedFile?.user?.username}}
           </span>
           <span class="notification">{{ selectedFile?.date | date: 'MMMM d, y h:mm a' }}</span>
@@ -88,8 +89,7 @@
     [attachedTopics]="file?.topics ?? selectedFile?.topics" (topicClicked)="topicClicked($event)">
   </app-topics>
   <div *ngIf="!isLoadedFromURL || (isLoadedFromURL && isMediaInformationToggled)"
-    [class.popupPanel]="isShowingMediaInformation" 
-    [class.bordered]="isLoadedFromURL"
+    [class.popupPanel]="isShowingMediaInformation" [class.bordered]="isLoadedFromURL"
     [style]="isShowingMediaInformation ? 'padding:20px;' : 'width:100%'">
     <div
       *ngIf="(isShowingMediaInformation && selectedFile) || (isLoadedFromURL && selectedFile && (selectedFile.fileName || selectedFile.givenFileName))"
@@ -271,8 +271,8 @@
           Created By:
         </div>
         <div class="optionsStatsDescription">
-          <app-user-tag *ngIf="selectedFile.user" [user]="selectedFile.user" [userId]="selectedFile.user.id" [inputtedParentRef]="parentRef"
-            [displayMiniTag]="true" [displayHoverPicture]="true" ></app-user-tag>
+          <app-user-tag *ngIf="selectedFile.user" [user]="selectedFile.user" [userId]="selectedFile.user.id"
+            [inputtedParentRef]="parentRef" [displayMiniTag]="true" [displayHoverPicture]="true"></app-user-tag>
         </div>
       </div>
       <div class="optionsStatsDiv" *ngIf="selectedFile.lastUpdated && selectedFile.lastUpdated !== selectedFile.date">
@@ -289,9 +289,9 @@
           Updated By:
         </div>
         <div class="optionsStatsDescription">
-          <app-user-tag *ngIf="selectedFile.lastUpdatedBy" [user]="selectedFile.lastUpdatedBy" [userId]="selectedFile.lastUpdatedBy.id"
-            [inputtedParentRef]="parentRef" [displayMiniTag]="true" [displayHoverPicture]="true"
-            ></app-user-tag>
+          <app-user-tag *ngIf="selectedFile.lastUpdatedBy" [user]="selectedFile.lastUpdatedBy"
+            [userId]="selectedFile.lastUpdatedBy.id" [inputtedParentRef]="parentRef" [displayMiniTag]="true"
+            [displayHoverPicture]="true"></app-user-tag>
         </div>
       </div>
       <div class="optionsStatsDiv" *ngIf="selectedFile && isVideoOrAudio(selectedFile)">
@@ -313,22 +313,25 @@
         <div class="optionsStatsDescription">
           <app-share-button [inputtedParentRef]="parentRef" [link]="getFileLink(selectedFile)"></app-share-button>
         </div>
-      </div> 
-    </div> 
+      </div>
+    </div>
     <div *ngIf="isShowingMediaInformation">
       <button id="closeOverlay" (click)="closeMediaInformationButtonClicked();">Close</button>
     </div>
   </div>
-  <app-comments *ngIf="(selectedFile || file) && showCommentSection" [inputtedParentRef]="parentRef" [type]="'File'"
-    [showComments]="showCommentSectionOnLoad" [showCommentsHeader]="showCommentSectionHeader"
-    [component_id]="selectedFile?.id || file?.id ?? 0" [component]="selectedFile || file"
-    [commentList]="file?.fileComments ?? selectedFile?.fileComments ?? []" 
-    [fileId]="fileId ?? file?.id ?? selectedFile?.id ?? file?.id"
-    [commentsCount]="file?.commentsCount ?? selectedFile?.commentsCount"
-    [scrollToCommentId]="commentId"
-    (commentAddedEvent)="commentAddedEvent($event)"
-    (commentHeaderClickedEvent)="commentHeaderClickedEvent.emit($event)">
-  </app-comments>
+  <div class="commentSectionContainer">
+    <div class="commentSection">
+      <app-comments *ngIf="(selectedFile || file) && showCommentSection" [inputtedParentRef]="parentRef" [type]="'File'"
+        [showComments]="showCommentSectionOnLoad" [showCommentsHeader]="showCommentSectionHeader"
+        [component_id]="selectedFile?.id || file?.id ?? 0" [component]="selectedFile || file"
+        [commentList]="file?.fileComments ?? selectedFile?.fileComments ?? []"
+        [fileId]="fileId ?? file?.id ?? selectedFile?.id ?? file?.id"
+        [commentsCount]="file?.commentsCount ?? selectedFile?.commentsCount" [scrollToCommentId]="commentId"
+        (commentAddedEvent)="commentAddedEvent($event)"
+        (commentHeaderClickedEvent)="commentHeaderClickedEvent.emit($event)">
+      </app-comments>
+    </div>
+  </div>
 </div>
 
 <!-- File viewers Popup -->
@@ -338,7 +341,8 @@
   </div>
   <div class="fileViewerDiv">
     <div *ngFor="let viewer of fileViewers" class="fileViewerLi">
-      <app-user-tag [user]="viewer.user" [userId]="viewer.user.id" [inputtedParentRef]="parentRef" [displayHoverPicture]="true" [displayMiniTag]="true"></app-user-tag>
+      <app-user-tag [user]="viewer.user" [userId]="viewer.user.id" [inputtedParentRef]="parentRef"
+        [displayHoverPicture]="true" [displayMiniTag]="true"></app-user-tag>
       <span>({{viewer.accessCount}})</span>
     </div>
   </div>
@@ -352,7 +356,8 @@
   </div>
   <div class="fileViewerDiv">
     <div *ngFor="let viewer of fileFavouriters" class="fileViewerLi">
-      <app-user-tag [user]="viewer" [userId]="viewer.id" [inputtedParentRef]="parentRef" [displayHoverPicture]="true" [displayMiniTag]="true"></app-user-tag>
+      <app-user-tag [user]="viewer" [userId]="viewer.id" [inputtedParentRef]="parentRef" [displayHoverPicture]="true"
+        [displayMiniTag]="true"></app-user-tag>
     </div>
   </div>
   <button id="closeOverlay" (click)="closeFileFavouriters()">Close</button>

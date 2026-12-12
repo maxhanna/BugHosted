@@ -18,7 +18,7 @@ import { clone as cloneSkinnedModel } from "three/examples/jsm/utils/SkeletonUti
 import { Subscription } from "rxjs";
 import { D2LeaderboardEntry, D2LobbyMessage, D2SurvivorsService } from "../../services/d2survivors.service";
 import { User } from "../../services/datacontracts/user/user";
-import { CoopAuraState, CoopCastShot, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
+import { CoopAuraState, CoopCastShot, CoopEvent, CoopLootAdd, CoopMonsterPose, CoopMonsterSpawn, CoopPlayerState, CoopPortalState, CoopShrineUse, CoopSummonState, D2SurvivorsCoopService } from "../../services/d2survivors-coop.service";
 import { UserEventService } from "../../services/user-event.service";
 import { TextToSpeechService } from "../../services/text-to-speech.service";
 import { D2_WORLDS_BY_AREA, type D2WorldEntry } from "./d2-worlds.generated";
@@ -3553,15 +3553,18 @@ const TOWN_PORTAL_CLEARANCE = 44;
 /**
  * A town's stash spot, in its ground-image pixels, where the town's own map draws
  * the stash's ground: the Rogue Encampment keeps its chest on the grass in front
- * of the camp's cart and urns, and Lut Gholein's on the paved corner north of
- * its market. A town not painted here puts its chest a step off its waypoint pad
- * instead.
+ * of the camp's cart and urns, Lut Gholein's on the paved corner north of its
+ * market, and the Kurast Docks' on the quay north of its waypoint. A town not
+ * painted here puts its chest a step off its waypoint pad instead.
  */
 const TOWN_STASH_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Rogue Encampment": { x: 4470, y: 2005 },
   // The player pointed at the world point X 222 · Y -456 · chunk 0,-1, which
   // reads back into the town's own map pixels as (5304, 1852).
   "Lut Gholein": { x: 5304, y: 1852 },
+  // The player pointed at the world point X 203 · Y -426 · chunk 0,-1, which
+  // reads back into the docks' own map pixels as (5239, 1859).
+  "Kurast Docks": { x: 5239, y: 1859 },
 };
 /**
  * The townsfolk each town's own map paints, in image pixels: the Rogue Encampment's
@@ -3580,7 +3583,10 @@ const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x
   // Fara's stall: the town's own pixels at (5230, 2265). Her spot is checked
   // against the town floor like every other, so a blocked pixel drifts clear.
   "Lut Gholein": { fara: { x: 5009, y: 1854 }, cain: { x: 5405, y: 2065 }, atma: { x: 5230, y: 2265 } },
-  "Kurast Docks": { cain: { x: 5092, y: 2197 } },
+  // Ormus keeps the west quay: the world point X 96 · Y -30 · chunk 0,-1, read
+  // back into the town's own map pixels. Without it he was placed by bearing
+  // from the arrival cell and stood off the docks, out of sight.
+  "Kurast Docks": { cain: { x: 5092, y: 2197 }, ormus: { x: 4568, y: 2052 } },
   "Pandemonium Fortress": { cain: { x: 2474, y: 1662 } },
   "Harrogath": { cain: { x: 3652, y: 2117 } },
 };
@@ -6922,6 +6928,11 @@ private arcaneTomeOpen = false;
   private shrineFrameClockAt = 0;
   /** When the floor pool under a one-off gift (no lasting blessing) goes dark. */
   private shrineFloorGlowUntil = 0;
+  /** A partner's gift at the same stone: when it flared, and when its pool fades. */
+  private shrineCoopFlareAt = 0;
+  private shrineCoopPoolUntil = 0;
+  /** The epoch time of the partner's gift already taken, so a repeat adds nothing. */
+  private shrineCoopFlareSource = 0;
   /** Each act's shrine sheet, loaded only once that act's shrine is drawn. */
   private readonly shrineArtImages = new Map<number, HTMLImageElement>();
   /** The order the five marked stones must be touched in, drawn once per game. */
@@ -8679,7 +8690,9 @@ private settleWaypointApproach(): void {
     const now = performance.now();
     const ready = !this.shrineRecharging();
     // A used shrine holds its light for the flare, then shows the spent stone.
-    const flareAge = now - this.shrineActivatedAt;
+    // A partner's gift at the same stone runs on the same clock here.
+    const firedAt = Math.max(this.shrineActivatedAt, this.shrineCoopFlareAt);
+    const flareAge = now - firedAt;
     const flare = flareAge >= 0 && flareAge < SHRINE_FLARE_MS ? 1 - flareAge / SHRINE_FLARE_MS : 0;
     const lit = ready || flare > 0;
     // The fire runs on a clock of its own, so a flare that hurries it carries on
@@ -8692,17 +8705,14 @@ private settleWaypointApproach(): void {
       : art.unlitRow;
     // The floor keeps a faint glow after a use: it rises at once and stays lit
     // while the blessing holds, then fades out with the last of the blessing.
-    const glowAge = now - this.shrineActivatedAt;
+    // The pool of a partner's gift is kept beside this hero's own, so either
+    // one lights the floor in the same way.
+    const glowAge = now - firedAt;
     const glowRise = Math.min(1, glowAge / 220);
-    let floorGlow = 0;
-    if (glowAge >= 0) {
-      floorGlow = type.durationSeconds > 0
-        ? (this.shrineActive(type.id)
-          ? glowRise * Math.min(1, this.shrineBuffRemaining * 1000 / SHRINE_FLOOR_GLOW_FADE_MS)
-          : 0)
-        : glowRise * Math.min(1, (this.shrineFloorGlowUntil - now) / SHRINE_FLOOR_GLOW_FADE_MS);
-      floorGlow = Math.max(0, floorGlow);
-    }
+    const poolUntil = Math.max(this.shrineFloorGlowUntil, this.shrineCoopPoolUntil);
+    const floorGlow = glowAge >= 0
+      ? Math.max(0, glowRise * Math.min(1, (poolUntil - now) / SHRINE_FLOOR_GLOW_FADE_MS))
+      : 0;
     if (floorGlow > 0) {
       const poolX = box.left + box.width / 2;
       const poolY = box.top + box.height * 0.94;
@@ -46091,6 +46101,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
     if (this.runActive && this.isBoneArmorActive()) this.drawBoneArmorAura(ctx, "front");
     if (this.runActive && this.isCycloneArmorActive()) this.drawCycloneArmorAura(ctx, "front");
     this.drawCoopShieldAuras(ctx, "front");
+    this.drawCoopShrineOverlays(ctx);
     this.drawThunderStormStrikes(ctx);
     this.drawDiabloEffects(ctx);
     this.drawBaalEffects(ctx);
@@ -49029,6 +49040,29 @@ private drawCycloneArmorAura(
     return this.activeArmorAuraSkill();
   }
   /** Every neighbour's timed shield, in the same back/front halves as the hero's. */
+  /**
+   * Every blessed neighbour floats the same shrine icon over their own head,
+   * on the gift and the seconds their last report carried.
+   */
+  private drawCoopShrineOverlays(ctx: CanvasRenderingContext2D): void {
+    if (!this.runActive || !this.coopPlayers.length) return;
+    const size = this.playerScreenHeight();
+    if (size <= 0) return;
+    const now = Date.now();
+    for (const player of this.coopPlayers) {
+      if (!this.coopHeroInMyArea(player)) continue;
+      const id = player.shrineBuff;
+      if (!id) continue;
+      // The report carries the seconds left at the moment it was sent, so the
+      // icon keeps counting down between reports and fades on its own.
+      const remaining = Math.max(0, (player.shrineBuffRemaining ?? 0) - (now - player.seenAt) / 1000);
+      if (remaining <= 0) continue;
+      this.syncCoopPlayerWindowPoint(player);
+      const ground = this.projectArenaPoint(player.x, player.y);
+      if (!this.isArenaPointOnScreen(ground, DRAW_CULL_MARGIN * 2)) continue;
+      this.drawShrineOverlay(ctx, ground, size, id, remaining);
+    }
+  }
   private drawCoopShieldAuras(ctx: CanvasRenderingContext2D, half: "back" | "front"): void {
     if (!this.runActive) return;
     for (const player of this.coopPlayers) {
@@ -52166,6 +52200,11 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     this.selectedItem = null;
     this.persistRunProgress(true);
   }
+  /** True when the cube holds a set of ingredients its recipes know. */
+  get cubeCanTransmute(): boolean {
+    const items = this.cube.filter((item): item is D2InventoryItem => !!item);
+    return !!horadricCubeRecipe(items);
+  }
   /**
    * Transmute: what this game's items can actually make. Three runes of one
    * kind climb a tier, spending a gem from Thul up; three gems of one colour
@@ -54361,8 +54400,68 @@ private coopHeroState(): CoopPlayerState {
         : null,
       quests: this.coopCompletedQuestPieces(),
       auras: this.coopSharedAuras(),
+      // A shrine's gift floats its icon over the blessed hero, so a partner
+      // needs the gift's name and the seconds it has left.
+      shrineBuff: this.shrineBuffId,
+      shrineBuffRemaining: this.shrineBuffRemaining,
+      shrineUses: this.coopShrineUses(),
+      // The stone's burst of light and its floor pool belong to the party too.
+      shrineFlareAt: this.shrineActivatedAt > 0
+        ? Math.round(Date.now() - (performance.now() - this.shrineActivatedAt))
+        : null,
+      shrinePoolRemaining: Math.max(0, (this.shrineFloorGlowUntil - performance.now()) / 1000),
       sentAt: Date.now(),
     };
+  }
+  /**
+   * The shrines this hero has spent, so a partner sees the same stones go dark.
+   * A one-off gift never comes back in the run, so it travels as -1.
+   */
+  private coopShrineUses(): CoopShrineUse[] {
+    const uses: CoopShrineUse[] = [];
+    for (const [slug, remaining] of this.shrineRechargeRemaining) {
+      if (!(remaining > 0)) continue;
+      uses.push({ slug, remaining: Number.isFinite(remaining) ? remaining : -1 });
+    }
+    return uses;
+  }
+  /**
+   * A partner's spent shrine is spent here too: the stone goes dark and refuses
+   * a gift until its own recharge ends, exactly as if this hero had used it.
+   */
+  private applyCoopShrineUses(uses: CoopShrineUse[] | undefined, sentAt: number): void {
+    if (!uses?.length) return;
+    const sent = Number.isFinite(sentAt) ? sentAt : Date.now();
+    const elapsed = Math.max(0, (Date.now() - sent) / 1000);
+    for (const use of uses) {
+      if (!use?.slug) continue;
+      const left = use.remaining < 0 ? Number.POSITIVE_INFINITY : use.remaining - elapsed;
+      if (!(left > 0)) continue;
+      const known = this.shrineRechargeRemaining.get(use.slug) ?? 0;
+      if (left > known) this.shrineRechargeRemaining.set(use.slug, left);
+    }
+  }
+  /**
+   * A partner's gift at the same stone flares here too: the burst of light and
+   * the pool on the floor start from the moment the partner took it. Only the
+   * stone shares this; the gift's blessing stays with the partner's own hero.
+   */
+  private applyCoopShrineFlare(
+    flareAt: number | null | undefined,
+    poolRemaining: number | undefined,
+    sentAt: number,
+  ): void {
+    const at = Number(flareAt);
+    if (!Number.isFinite(at) || at <= this.shrineCoopFlareSource) return;
+    this.shrineCoopFlareSource = at;
+    const elapsed = Math.max(0, Date.now() - at);
+    this.shrineCoopFlareAt = performance.now() - elapsed;
+    const pool = Number(poolRemaining);
+    if (!Number.isFinite(pool) || pool <= 0) return;
+    const sinceReport = Math.max(0, Date.now() - (Number.isFinite(sentAt) ? sentAt : Date.now()));
+    const poolMs = pool * 1000 - sinceReport;
+    if (poolMs <= 0) return;
+    this.shrineCoopPoolUntil = Math.max(this.shrineCoopPoolUntil, performance.now() + poolMs);
   }
   /**
    * The resistance auras this hero runs, as a partner needs them. Each client
@@ -54463,6 +54562,10 @@ private coopHeroState(): CoopPlayerState {
           ...event.player, x: local.x, y: local.y,
           worldX: world.x, worldY: world.y, seenAt: Date.now(),
         };
+        this.applyCoopShrineUses(event.player.shrineUses, event.player.sentAt);
+        this.applyCoopShrineFlare(
+          event.player.shrineFlareAt, event.player.shrinePoolRemaining, event.player.sentAt,
+        );
         const index = this.coopPlayers.findIndex((other) => other.connectionId === player.connectionId);
         const target = this.coopPlayerTargets.get(player.connectionId);
         if (!target) {
@@ -59246,9 +59349,10 @@ private drawEnemyStaticField(ctx: CanvasRenderingContext2D, enemy: Enemy, ground
     ctx: CanvasRenderingContext2D,
     ground: { x: number; y: number },
     size: number,
+    id: string | null = this.shrineBuffId,
+    remaining: number = this.shrineBuffRemaining,
   ): void {
-    const id = this.shrineBuffId;
-    if (!id || this.shrineBuffRemaining <= 0 || size <= 0) return;
+    if (!id || remaining <= 0 || size <= 0) return;
     const art = this.shrineOverlayArt(id);
     const image = this.shrineOverlayImage(id);
     if (!art || !image) return;
@@ -59260,7 +59364,7 @@ private drawEnemyStaticField(ctx: CanvasRenderingContext2D, enemy: Enemy, ground
     const height = art.cellHeight * scale;
     const bob = Math.sin(this.runTime * 2.1) * height * 0.06;
     const centerY = ground.y - size * 1.06 - height / 2 + bob;
-    const fade = Math.max(0, Math.min(1, this.shrineBuffRemaining / SHRINE_OVERLAY_FADE_SECONDS));
+    const fade = Math.max(0, Math.min(1, remaining / SHRINE_OVERLAY_FADE_SECONDS));
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = 0.9 * fade;
@@ -64849,6 +64953,10 @@ energyShieldHits?: number;
 energyShieldHitDirection?: number;
 /** This client's countdown for that flash, kept locally. */
 energyShieldHitRemaining?: number;
+/** The shrine gift that hero is under, so their icon floats over them too. */
+shrineBuff?: string | null;
+/** Seconds that gift had left when the report arrived. */
+shrineBuffRemaining?: number;
   look?: string;
 seenAt: number;
 }

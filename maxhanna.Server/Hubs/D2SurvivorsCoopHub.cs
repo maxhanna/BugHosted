@@ -73,7 +73,28 @@ namespace maxhanna.Server.Hubs
       /// the radius adds them to its own hero. Damage stays on the client that
       /// owns the hero, so this only carries the aura's name and rank.
       /// </summary>
-      CoopAuraState[]? Auras = null);
+      CoopAuraState[]? Auras = null,
+      /// <summary>
+      /// The shrine gift this hero is under, and the seconds it has left, so
+      /// every neighbour floats the same icon over that hero's head.
+      /// </summary>
+      string? ShrineBuff = null,
+      double ShrineBuffRemaining = 0,
+      /// <summary>
+      /// The shrines this hero has spent, so a partner sees the same stones go
+      /// dark and cannot take a gift that is already gone.
+      /// </summary>
+      CoopShrineUse[]? ShrineUses = null,
+      /// <summary>
+      /// The moment this hero took the current area's gift, as an epoch time,
+      /// and the seconds its floor pool has left. A partner then plays the
+      /// same burst of light and the same pool at the stone.
+      /// </summary>
+      long? ShrineFlareAt = null,
+      double ShrinePoolRemaining = 0);
+
+    /// <summary>One spent shrine: its area's slug and the seconds left on it.</summary>
+    public sealed record CoopShrineUse(string Slug, double Remaining);
 
     /// <summary>One aura a hero runs, with the rank that sets its resistance and radius.</summary>
     public sealed record CoopAuraState(string Skill, int Rank);

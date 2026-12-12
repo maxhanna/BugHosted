@@ -49,7 +49,26 @@ export interface CoopPlayerState {
    * hero's damage; no damage is sent between players.
    */
   auras?: CoopAuraState[];
+  /** The shrine gift this hero is under, so neighbours float its icon too. */
+  shrineBuff?: string | null;
+  /** Seconds that gift has left, counted from the report. */
+  shrineBuffRemaining?: number;
+  /** The shrines this hero has spent, so a partner sees the same spent stones. */
+  shrineUses?: CoopShrineUse[];
+  /**
+   * The moment this hero took the area's gift (epoch ms), so a partner plays
+   * the same burst of light at the stone.
+   */
+  shrineFlareAt?: number | null;
+  /** Seconds the gift's floor pool has left, counted from the report. */
+  shrinePoolRemaining?: number;
   sentAt: number;
+}
+
+/** One spent shrine: its area's slug and the seconds left on it (-1 = never). */
+export interface CoopShrineUse {
+  slug: string;
+  remaining: number;
 }
 
 /** One aura a hero runs, with the rank that sets its resistance and radius. */
