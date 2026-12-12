@@ -301,6 +301,10 @@ const HEALTH_POTION_HEAL_RATE = HEALTH_POTION_HEAL / HEALTH_POTION_HEAL_SECONDS;
 const POTION_DROP_LANDING_SECONDS = 0.28;
 const POTION_DROP_RANGE = 48;
 const ACT_BOSS_TIME_SECONDS = 135;
+// The area's boss keeps its ground: it stands there from the first step in,
+// and only a fall starts a clock. When that clock runs out the boss stands
+// again, whether or not a hero was in the area to watch it come back.
+const ACT_BOSS_RESPAWN_SECONDS = ACT_BOSS_TIME_SECONDS;
 const ACT5_BAAL_WAVE_END_SECONDS = 180;
 // Every field map is meant to feel occupied: a garrison starts at a full
 // warband and refills at a trickle, so a wipe never lands back in one frame.
@@ -716,6 +720,21 @@ const SHRINE_FLOOR_GLOW_MS = 4200;
 // The last stretch of a blessing, in ms, where the pool dims to nothing.
 const SHRINE_FLOOR_GLOW_FADE_MS = 900;
 const DEATH_ANIMATION_SECONDS = 0.9;
+// Most death clips are short. Two are not. The Dark Stalker's runs on to where
+// her ghost leaves the body, and the Skeleton Archer's holds sixteen cels of a
+// fall and a bone scatter, which the shared time squeezed into a blink. They
+// play at their own length, so every cel of their clip shows.
+const DEATH_SECONDS_BY_SPECIES: Partial<Record<EnemySpecies, number>> = {
+  darkStalker: 1.4,
+  skeletonArcher: 1.5,
+};
+// Her ghost hangs for a breath at the end of the fall, then thins away, so the
+// last frame no longer stands still over the body for the corpse's whole life.
+const DARK_STALKER_GHOST_HOLD_SECONDS = 0.45;
+const DARK_STALKER_GHOST_FADE_SECONDS = 0.9;
+// The sheet's last frame still has the ghost only halfway out of the body, so
+// it climbs on this far in screen pixels as it thins instead of stopping there.
+const DARK_STALKER_GHOST_RISE = 26;
 const NIHLATHAK_CORPSE_DAMAGE_MIN_FRACTION = 0.10;
 const NIHLATHAK_CORPSE_DAMAGE_MAX_FRACTION = 0.20;
 const NIHLATHAK_MINION_LIMIT = 6;
@@ -6829,6 +6848,11 @@ difficulty: D2Difficulty = "normal";
 private completedDifficultiesUserId: number | null = null;
 baalVictory: { name: string; title: string; difficulty: string; unlocked: string } | null = null;
   actBossSpawned = false;
+  /**
+   * Seconds until the felled area boss stands again. Zero while it stands and
+   * while it has never been felled, so the bar counts only a return.
+   */
+  private actBossRespawnRemaining = 0;
   miniBossSpawned = false;
 private areaSuperUniquesSpawned = new Set<string>();
 /** When each respawning guardian may be posted again, on the area's clock. */
@@ -10185,6 +10209,7 @@ travelToWaypoint(areaName: string): void {
 private enterActWaypoint(act: number): void {
     this.currentAct = act;
     this.actBossSpawned = false;
+    this.actBossRespawnRemaining = 0;
     this.actTransitionReady = false;
     this.actPortalOpen = false;
     this.townPortalOpen = false;
@@ -11889,12 +11914,20 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   private isTalRashaChamber(): boolean {
     return this.currentArea.name === TAL_RASHA_CHAMBER;
   }
-  /** The bar is the boss area's own clock, or Duriel's chamber respawn clock. */
+  /** Whether the act's boss stands in this area right now. */
+  private actBossStanding(): boolean {
+    return this.enemies.some((enemy) => enemy.campaignBoss && enemy.hp > 0
+      && !this.garrisonElsewhere(enemy));
+  }
+  /**
+   * The bar counts a felled boss back to its feet. A boss that stands, or one
+   * that has never fallen, has nothing to count.
+   */
   get actBossTimerVisible(): boolean {
     if (this.isTalRashaChamber()) return this.talRashaChamberRespawnRemaining > 0;
     // The true tomb's boss waits behind a portal, not a clock.
     if (this.currentArea.name === TAL_RASHA_ENTRANCE_AREA) return false;
-    return this.isCampaignBossArea();
+    return this.isCampaignBossArea() && this.actBossRespawnRemaining > 0;
   }
   get actProgress(): number {
     if (this.isTalRashaChamber()) {
@@ -11902,17 +11935,13 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       return Math.max(0, Math.min(100,
         (1 - this.talRashaChamberRespawnRemaining / TAL_RASHA_CHAMBER_RESPAWN_SECONDS) * 100));
     }
-    if (!this.actBossTimerVisible) return 0;
-    const bossArrivalTime = this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS;
-    if (this.actBossSpawned) return 100;
-    if (!this.campaignBossPassageOpen()) return 0;
-    return Math.min(100, this.actTime / bossArrivalTime * 100);
+    if (this.actBossRespawnRemaining <= 0) return 0;
+    return Math.max(0, Math.min(100,
+      (1 - this.actBossRespawnRemaining / ACT_BOSS_RESPAWN_SECONDS) * 100));
   }
   get actSecondsRemaining(): number {
     if (this.isTalRashaChamber()) return Math.max(0, this.talRashaChamberRespawnRemaining);
-    if (!this.campaignBossPassageOpen()) return 0;
-    const bossArrivalTime = this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS;
-    return Math.max(0, bossArrivalTime - this.actTime);
+    return Math.max(0, this.actBossRespawnRemaining);
   }
   /** The act banner's one line: the way on, or the boss area's own countdown. */
   get actObjectiveLine(): string {
@@ -11935,15 +11964,20 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
         ? `Next Area: ${next.to}`
         : `${next.detail} · ${next.to}`;
     }
-    if (this.actBossSpawned) return "Boss battle";
     // The tomb's boss waits behind the orifice: the banner names the way in.
     if (!this.campaignBossPassageOpen()) return "Set the Horadric Staff in the Orifice";
-    return this.actMinionClearPrompt || `Area boss in ${Math.ceil(this.actSecondsRemaining)}s`;
+    if (this.actBossRespawnRemaining > 0) {
+      return `Area boss returns in ${Math.ceil(this.actBossRespawnRemaining)}s`;
+    }
+    if (this.currentAct === 5 && !this.actBossSpawned) return this.actMinionClearPrompt;
+    return "Boss battle";
   }
 get actMinionClearPrompt(): string {
-    return this.currentAct === 5 && !this.actBossSpawned && this.actSecondsRemaining <= 0
-      ? "Clear the remaining minions"
-      : "";
+    if (this.currentAct !== 5) return "";
+    if (this.actTime < ACT5_BAAL_WAVE_END_SECONDS) {
+      return `Baal's waves in ${Math.ceil(ACT5_BAAL_WAVE_END_SECONDS - this.actTime)}s`;
+    }
+    return this.actBossStanding() ? "" : "Clear the remaining minions";
   }
   private loadCampaignMaps(): void {
     this.loadTristramWallAssets();
@@ -17571,6 +17605,7 @@ private async warmMenuTheme(): Promise<void> {
     this.currentAreaIndex = townIndex;
     this.actTime = 0;
     this.actBossSpawned = false;
+    this.actBossRespawnRemaining = 0;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
     this.areaSuperUniqueRespawnAt.clear();
@@ -35944,6 +35979,7 @@ private startActiveCharacter(): void {
     this.baalVictory = null;
     if (!this.difficultyUnlocked(this.difficulty)) this.difficulty = "normal";
     this.actBossSpawned = false;
+    this.actBossRespawnRemaining = 0;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
     this.areaSuperUniqueRespawnAt.clear();
@@ -41808,6 +41844,9 @@ private updateBaalEffigyLinks(): void {
     const campaignBossCount = this.currentActDetails.bosses?.length ?? 1;
     if (defeatedCampaignBoss && this.campaignBossKills >= campaignBossCount) {
       this.actTransitionReady = true;
+      // The fall starts the clock to the boss's next stand. Duriel's chamber
+      // keeps its own clock, wound just above.
+      if (!this.isTalRashaChamber()) this.actBossRespawnRemaining = ACT_BOSS_RESPAWN_SECONDS;
       this.floatingTexts.push({ x: this.playerX, y: this.playerY - 48, text: `ACT ${this.currentAct} BOSS DEFEATED`, color: "#ffd27a", life: 3 });
       // The boss's fall is itself the way on where the story says so: his red
       // portal opens beside the hero and carries him straight into the next
@@ -44246,7 +44285,8 @@ private drawCorpseSprite(
     if (!species || !sprite || !sprite.frames.length) return false;
     const directionRow = enemySpriteRow(species, corpse.facingX ?? 0, corpse.facingY ?? 1);
     const row = enemySpriteDirectionRow(species, "death", sprite.rows, directionRow);
-    const progress = Math.min(1, age / DEATH_ANIMATION_SECONDS);
+    const deathSeconds = DEATH_SECONDS_BY_SPECIES[species] ?? DEATH_ANIMATION_SECONDS;
+    const progress = Math.min(1, age / deathSeconds);
     const frameIndex = Math.min(sprite.columns - 1, Math.floor(progress * sprite.columns));
     const frame = sprite.frames[row]?.[frameIndex];
     if (!frame || frame.width <= 0 || frame.height <= 0) return false;
@@ -44256,14 +44296,28 @@ private drawCorpseSprite(
     const drawHeight = frame.height * scale;
     const foot = sprite.deathFootFraction || sprite.footFraction || 0.78;
     const smooth = species === "andariel" || species === "duriel";
+    // Her ghost leaves the body on the last frames: hold it a moment, then let
+    // it thin out. The corpse stays for the skills that raise or blast it, but
+    // nothing is painted once the ghost is gone.
+    let alpha = fade;
+    let rise = 0;
+    if (species === "darkStalker") {
+      const tail = age - deathSeconds - DARK_STALKER_GHOST_HOLD_SECONDS;
+      if (tail > 0) {
+        const gone = Math.min(1, tail / DARK_STALKER_GHOST_FADE_SECONDS);
+        alpha *= 1 - gone;
+        rise = gone * DARK_STALKER_GHOST_RISE * this.worldZoom;
+      }
+    }
+    if (alpha <= 0.01) return true;
     ctx.save();
-    ctx.globalAlpha = fade;
+    ctx.globalAlpha = alpha;
     ctx.imageSmoothingEnabled = smooth;
     if (smooth) ctx.imageSmoothingQuality = "high";
     ctx.drawImage(
       this.tintedEnemyFrame(species, row, frameIndex, frame, corpse.tint ?? ""),
       point.x - drawWidth / 2,
-      point.y - drawHeight * foot,
+      point.y - drawHeight * foot - rise,
       drawWidth,
       drawHeight,
     );
@@ -53270,6 +53324,12 @@ private resetAreaGarrison(): void {
     // The ground a hero has walked away from keeps its clock whoever he is:
     // a guest's areas regenerate on the guest's own window too.
     this.updateDistantGarrisons(dt);
+    // The felled boss's clock runs with the act, not with the hero's company:
+    // a party in another area lets it run out, so the boss stands there when
+    // the next hero walks in, with no need to load the area to bring it back.
+    if (!this.campaignVictory && this.actBossRespawnRemaining > 0) {
+      this.actBossRespawnRemaining = Math.max(0, this.actBossRespawnRemaining - dt / 1000);
+    }
     if (!this.ownsLocalGarrison()) return;
     // Loot laid out for the ground past a seam leaves with the rest of that
     // ground once the hero has walked on.
@@ -53301,8 +53361,12 @@ private resetAreaGarrison(): void {
     // tomb's boss is behind the orifice's red portal, not on this clock.
     const bossArea = this.isCampaignBossArea() && this.currentArea.name !== TAL_RASHA_ENTRANCE_AREA;
     const act5MinionPhaseEnded = this.currentAct === 5 && bossArea && this.actTime >= ACT5_BAAL_WAVE_END_SECONDS;
-    if (bossArea && !this.actBossSpawned && this.campaignBossPassageOpen()
-      && this.actTime >= (this.currentAct === 5 ? ACT5_BAAL_WAVE_END_SECONDS : ACT_BOSS_TIME_SECONDS)) {
+    // No waiting for the boss: it stands in its area already, and the only bar
+    // is the one that counts a felled boss back to its feet. Baal alone keeps
+    // his waves, and he walks out when the last of them is down.
+    if (bossArea && !this.actBossStanding() && this.actBossRespawnRemaining <= 0
+      && this.campaignBossPassageOpen()
+      && (this.currentAct !== 5 || this.actTime >= ACT5_BAAL_WAVE_END_SECONDS)) {
       this.spawnAcc = 0;
       const remainingMonsters = this.enemies.some((enemy) => !enemy.summonType && enemy.hp > 0
         && !this.garrisonElsewhere(enemy));
@@ -53346,9 +53410,10 @@ private resetAreaGarrison(): void {
       this.floatingTexts.push({ x: this.playerX, y: this.playerY - 54, text: miniBoss.announcement, color: miniBoss.color, life: 3 });
     }
     const areaSuperUnique = AREA_SUPER_UNIQUES[this.currentAct]?.[this.currentArea.name];
+    // A guardian keeps his ground from the first step in, like the act's boss:
+    // no arrival timer, only the wait after his own fall.
     if (areaSuperUnique && this.areaSuperUniqueSpawnReady(this.currentArea.name, areaSuperUnique)
-      && !act5MinionPhaseEnded && !this.actBossSpawned
-      && this.actTime >= areaSuperUnique.time) {
+      && !act5MinionPhaseEnded && !this.actBossSpawned) {
       // The gate waits on this death, so he always gets a slot: a floor held at
       // the crowd cap gives up the plain monster farthest from the hero rather
       // than keep him away, so the fight in front of the hero keeps its enemies.
@@ -53600,6 +53665,7 @@ private stopHeroVoice(): void {
     this.lastTime = performance.now();
     this.actTime = 0;
     this.actBossSpawned = false;
+    this.actBossRespawnRemaining = 0;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
     this.areaSuperUniqueRespawnAt.clear();
@@ -55919,6 +55985,7 @@ private respawnInActTown(): boolean {
     this.currentAreaIndex = townIndex;
     this.actTime = 0;
     this.actBossSpawned = false;
+    this.actBossRespawnRemaining = 0;
     this.miniBossSpawned = false;
     this.areaSuperUniquesSpawned.clear();
     this.areaSuperUniqueRespawnAt.clear();
@@ -63254,7 +63321,12 @@ const ENEMY_D2_PIX_HEIGHTS: Partial<Record<EnemySpecies, number>> = {
   fetish: 48, boneFetish: 48, fetishShaman: 64, council: 123, summoner: 122,
   balrog: 152, baalsMinion: 136, bloodLord: 118, tainted: 84,
   quillRat: 48, gargantuanBeast: 127, corruptRogue: 112, fallenShaman: 76, skeletonArcher: 80,
-  wraith: 96, vampire: 100, devilkin: 64, darkStalker: 144, boneWarrior: 80, arachnid: 120, hellBovine: 160,
+  wraith: 96, vampire: 100, devilkin: 64,
+  // A Dark Stalker is a Corrupt Rogue with her bow drawn, on that same cel: she
+  // stands three quarters of the old 144, a little under the 112 her sisters
+  // are drawn at, instead of towering over them.
+  darkStalker: 108,
+  boneWarrior: 80, arachnid: 120, hellBovine: 160,
   mummy: 84, greaterMummy: 100, unraveler: 104, preservedDead: 84, huntress: 120, slinger: 120, hellSlinger: 120,
   sabreCat: 120, vultureDemon: 90, batDemon: 60, locustSwarm: 40, duneBeast: 80, rockWorm: 48, plagueBearer: 80,
   clawViper: 96, invader: 144, horrorMage: 84, hellClan: 150, crusher: 127, gorebelly: 117, steelScarab: 104,

@@ -28817,34 +28817,48 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.actPortalLead).toBe("finish the campaign");
   });
 
-  it("names the walk ahead on the act banner and the countdown in the boss area", () => {
+  it("names the walk ahead on the act banner and counts only a felled boss's return", () => {
+    const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = 0;
     expect(component.actBossTimerVisible).toBeFalse();
     expect(component.actObjectiveLine).toContain("Blood Moor");
 
+    // The boss stands on its own floor: no wait to count, so the banner names
+    // the fight rather than a countdown to it.
     component.currentAreaIndex = component.currentActDetails.areas.length - 1;
     component.actTime = 30;
+    coop.actBossRespawnRemaining = 0;
+    expect(component.actBossTimerVisible).toBeFalse();
+    expect(component.actProgress).toBe(0);
+    expect(component.actObjectiveLine).toBe("Boss battle");
+
+    // Its fall winds the bar, and the line counts to its next stand.
+    coop.actBossRespawnRemaining = 90;
     expect(component.actBossTimerVisible).toBeTrue();
     expect(component.actProgress).toBeGreaterThan(0);
-    expect(component.actObjectiveLine).toContain("Area boss in");
+    expect(component.actObjectiveLine).toContain("Area boss returns in");
+    coop.actBossRespawnRemaining = 0;
   });
 
   it("moves the boss clock and its bar with the boss area", () => {
+    const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = component.currentActDetails.areas.length - 1;
     component.actBossSpawned = true;
+    coop.actBossRespawnRemaining = 60;
     expect(component.actBossTimerVisible).toBeTrue();
-    expect(component.actObjectiveLine).toBe("Boss battle");
+    expect(component.actObjectiveLine).toContain("Area boss returns in");
 
-    // A waypoint or a town portal can carry the hero out of the boss area after
-    // the fight has begun. The banner follows the area, so the bar goes and the
-    // line names the walk ahead again.
+    // A waypoint or a town portal can carry the hero out of the boss area while
+    // the clock runs. The banner follows the area, so the bar goes and the line
+    // names the walk ahead again.
     component.currentAreaIndex = 0;
     expect(component.actBossTimerVisible).toBeFalse();
     expect(component.actProgress).toBe(0);
     expect(component.actObjectiveLine).toContain("Blood Moor");
     component.actBossSpawned = false;
+    coop.actBossRespawnRemaining = 0;
   });
 
   it("follows the floor's own outer wall when the map stops short of its rim", () => {
@@ -28990,7 +29004,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     // The boss area ends the act: its way on is the red portal, not its rim.
     expect(coop.crossCampaignEdge(10, 0)).toBeFalse();
-    expect(component.actBossTimerVisible).toBeTrue();
+    // The boss stands there from the first step in, so no bar counts.
+    expect(component.actBossTimerVisible).toBeFalse();
   });
   it("holds the area's way out until its guardian falls", () => {
     component.currentAct = 2;
@@ -29018,6 +29033,35 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.actTime = 600;
     coop.spawnEnemies(16);
     expect(component.actBossSpawned).toBeTrue();
+  });
+
+  it("stands the area boss on arrival and posts it again after its clock runs out", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    component.currentAreaIndex = component.currentActDetails.areas.length - 1;
+    component.actBossSpawned = false;
+    component.actTime = 0;
+    coop.actBossRespawnRemaining = 0;
+    component.enemies = [];
+
+    // No countdown to its arrival: the boss holds its floor at the first step in.
+    coop.spawnEnemies(16);
+    expect(component.enemies.some((enemy: any) => enemy.campaignBoss))
+      .withContext("the area boss stands on arrival").toBeTrue();
+    expect(component.actBossSpawned).toBeTrue();
+    expect(component.actBossTimerVisible).toBeFalse();
+
+    // Its fall winds a clock that runs on the act, away from the area too.
+    component.enemies = [];
+    coop.actBossRespawnRemaining = 135;
+    component.currentAreaIndex = 1; // Blood Moor
+    coop.spawnEnemies(135_000);
+    expect(coop.actBossRespawnRemaining).toBe(0);
+
+    // Back in its room the boss is already standing, with no reload needed.
+    component.currentAreaIndex = component.currentActDetails.areas.length - 1;
+    coop.spawnEnemies(16);
+    expect(component.enemies.some((enemy: any) => enemy.campaignBoss && enemy.hp > 0)).toBeTrue();
   });
 
   it("draws a soft shadow beneath loose item drops", () => {
