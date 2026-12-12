@@ -431,6 +431,10 @@ class WorldSpec:
     #: ground its preset leaves, so the plane's textures are that water's original
     #: art; giving them here paints the sea with it instead of one flat colour.
     sea_art: str | None = None
+    #: Whether the sea is painted over the preset's own water.  Off, the map
+    #: keeps the water art its preset renders and no fill goes over it; the water
+    #: is still found and blocked, so the hero never walks on it.
+    paint_sea: bool = True
     #: Signature set pieces (path relative to the extraction's ``data`` folder)
     #: stamped over the assembled grid at a chunk offset.  Diablo II drops these
     #: inside a wilderness room the same way - the Cairn Stones on the Stony
@@ -1173,10 +1177,13 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
     # Kurast Docks is the town map itself: the authored 65x49 dock preset, its
     # shacks, market, quays and the boat lying over open water.  The sea is a
     # backdrop because the preset leaves it transparent, and it blocks movement.
+    # The sea keeps the map's own water: the preset's water is what D2 draws,
+    # and a fill over it covered the harbour in a flat blue sheet.  The mask still
+    # comes back from the preset's flat water tile, so the sea stays impassable.
     WorldSpec("Kurast Docks", "a3-kurast-docks", 3,
               ("global/tiles/act3/docktown/docktown3.ds1",), 1, 1,
               backdrop=(26, 58, 66), backdrop_from=(8, 4, 4),
-              sea_art="hd/env/texture/act3/docktown/act3_docktown_water"),
+              paint_sea=False),
     # The three jungle areas are the game's own quadrant presets: north-west,
     # north-east, south-west and south-east of each jungle, joined in their
     # original order, so the tree lines and paths meet the way they do in game.
@@ -2034,7 +2041,8 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
                   water_cells: list[int] | None = None,
                   shadow_alpha: float | None = None,
                   wall_lift: int = tristram.WALL_Y_OFFSET,
-                  sea: Image.Image | None = None
+                  sea: Image.Image | None = None,
+                  paint_sea: bool = True,
                   ) -> tuple[Image.Image, Image.Image | None, Image.Image | None]:
     """Crop the shared base terrain pass and flatten it for the client.
 
@@ -2071,8 +2079,9 @@ def export_ground(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], t
             near = band if near is None else ImageChops.multiply(near, band)
         assert near is not None
         sea_mask = near
-        fill = tiled_sea(sea, rgb.size) if sea is not None else Image.new("RGB", rgb.size, backdrop)
-        rgb = Image.composite(fill, rgb, near)
+        if paint_sea:
+            fill = tiled_sea(sea, rgb.size) if sea is not None else Image.new("RGB", rgb.size, backdrop)
+            rgb = Image.composite(fill, rgb, near)
     brightened = rgb.point(lambda value: round(255 * (value / 255) ** BACKDROP_GAMMA))
     water = None
     if stream:
@@ -3194,7 +3203,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     sea = sea_water(source, spec.sea_art, spec.backdrop or (0, 0, 0)) if spec.sea_art else None
     ground, water, sea_mask = export_ground(scene, catalogue, palette, spec.backdrop,
                                             spec.backdrop_from, spec.stream, water_cells,
-                                            shadow_alpha, spec.wall_lift, sea)
+                                            shadow_alpha, spec.wall_lift, sea, spec.paint_sea)
     # Keep authored coordinates in the layout, but bound the ground image's
     # decoded size. Three full-resolution RGBA fields can exhaust browser memory.
     runtime_ground = ground.convert("RGBA")

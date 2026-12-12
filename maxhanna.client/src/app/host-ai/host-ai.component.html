@@ -62,7 +62,7 @@
     <div class="input-container" *ngIf="showChatbox && (!collapsibleChat || aiChatExpanded)"> 
       <!-- <button (click)="sayOutloud()" *ngIf="!startedTalking" [disabled]="isLoading || !userMessage.trim()"
         title="Repeat out loud.">🔊</button> -->
-      <app-speech-recognition [disabled]="isLoading || startedTalking"
+      <app-speech-recognition [disabled]="isLoading || startedTalking" [continuous]="true"
         buttonStyle="width: 40px; height: 54px; line-height: 0;"
         (speechRecognitionEvent)="speechRecognitionEvent($event)"
         (speechInterimEvent)="speechInterimEvent($event)"
@@ -125,7 +125,7 @@
       <ul>
         <li><strong>Type</strong> your message in the input box and press Enter</li>
         <li><strong>Shift+Enter</strong> for a new line</li>
-        <li><strong>Click the microphone</strong> to speak your message</li>
+        <li><strong>Click the microphone</strong> to speak your message. Click it again to stop.</li>
         <li><strong>Upload files</strong> to discuss images or videos</li>
       </ul>
 

@@ -221,6 +221,15 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     this.userMessage = this.chatInput.nativeElement.value.trim();
     if (this.preloadedMessage) this.preloadedMessage = undefined;
 
+    // "Generate ... picture ..." draws with the server's image model instead of
+    // the chat model. This check must come before the mode check: the medical
+    // assistant is the default mode, and it answered picture requests with text.
+    const picturePrompt = this.picturePromptFrom(this.userMessage);
+    if (picturePrompt !== null) {
+      void this.generatePicture(picturePrompt);
+      return;
+    }
+
     if (this.aiMode === 'medical') {
       this.sendMedicalMessage();
       return;
@@ -248,14 +257,6 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     }
 
     this.checkIfUserWantsToChangeResponseLengthToVerbose(this.userMessage);
-
-    // "Generate ... picture ..." draws with the server's image model instead of
-    // the chat model, and puts the picture in the conversation.
-    const picturePrompt = this.picturePromptFrom(this.userMessage);
-    if (picturePrompt !== null) {
-      void this.generatePicture(picturePrompt);
-      return;
-    }
 
     this.startLoading();
     const userText = this.userMessage;
@@ -385,13 +386,16 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     try {
       const reply = await this.aiService.generateImage(parent.user?.id ?? 0, prompt);
       const url: string | undefined = reply?.imageUrl ?? reply?.ImageUrl;
-      if (!url) throw new Error(reply?.error ?? 'no picture came back');
+      if (!url) throw new Error('The picture server sent no picture.');
       const alt = prompt.replace(/"/g, '&quot;');
       liveMsg.message = `<a href="${url}" target="_blank"><img class="generated-picture" src="${url}" alt="${alt}"></a>`;
       this.savedMessageHistory.push(`[picture of ${prompt}]`);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Picture generation failed:', error);
-      liveMsg.message = 'I could not draw that picture. Is the picture server on the server running?';
+      const reason = typeof error?.message === 'string' ? error.message : '';
+      liveMsg.message = reason
+        ? `I could not draw that picture. The picture server said: ${reason}`
+        : 'I could not draw that picture. The picture server did not answer.';
       parent.showNotification('Picture generation unavailable.');
     }
 
@@ -409,33 +413,46 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     // unwinds and the live bubble gets its final (stopped) state.
   }
 
-  // Live partial transcript — stream words into the input as they're spoken.
+  // The words of the utterance still being heard. They are kept apart from the
+  // typed text, so the next partial replaces them instead of repeating them.
+  private voiceInterimTail = '';
+
+  // Live partial transcript — the words appear in the message box as they are
+  // spoken. This is the notepad's dictation: each new chunk is added after the
+  // text already there, and nothing is sent until the user presses Send.
   speechInterimEvent(transcript?: string) {
-    if (!transcript) return;
-    this.startedTalking = true;
-    this.userMessage = transcript;
-    this.chatInput.nativeElement.value = transcript;
-    this.cdr.detectChanges();
+    this.applyVoiceText((transcript ?? '').trim(), true);
   }
 
   speechRecognitionEvent(transcript: string | undefined) {
-    if (transcript) {
-      this.startedTalking = true;
-      // Replace (not append) since the interim stream already showed the
-      // partial — this is the finalized wording of the same utterance.
-      this.userMessage = transcript;
-      this.chatInput.nativeElement.value = transcript;
-      this.cdr.detectChanges();
-      // Add a small delay to allow for finalization of speech
-      setTimeout(() => {
-        // Only send message if there's content and we're not in the middle of speech
-        if (this.chatInput.nativeElement.value.trim()) {
-          this.sendMessage();
-        }
-      }, 500);
-    } else {
-      this.startedTalking = false;
+    if (!transcript?.trim()) {
+      // The mic closed: the words it left are the message's own now.
+      this.voiceInterimTail = '';
+      return;
     }
+    this.applyVoiceText(transcript.trim(), false);
+  }
+
+  /** Add the spoken words to the message box, after the text already typed. */
+  private applyVoiceText(spoken: string, interim: boolean) {
+    const input = this.chatInput?.nativeElement;
+    if (!input) return;
+    const base = this.voiceWithoutInterim(input.value);
+    const text = spoken ? this.voiceJoin(base, spoken) : base;
+    this.voiceInterimTail = interim ? spoken : '';
+    input.value = text;
+    this.userMessage = text;
+    this.cdr.detectChanges();
+  }
+
+  private voiceWithoutInterim(value: string): string {
+    if (!this.voiceInterimTail || !value.endsWith(this.voiceInterimTail)) return value;
+    return value.slice(0, -this.voiceInterimTail.length).replace(/\s+$/, '');
+  }
+
+  private voiceJoin(base: string, spoken: string): string {
+    const separator = base && !base.endsWith(' ') ? ' ' : '';
+    return base + separator + spoken;
   }
   generateImage() {
     return alert("Feature not yet available");
@@ -590,6 +607,8 @@ console.log("Hello, world!");
   }
 
   stopListening() {
+    // The mic is off: the words it left are the message's own now.
+    this.voiceInterimTail = '';
     this.startedTalking = false;
     this.cdr.detectChanges();
   }

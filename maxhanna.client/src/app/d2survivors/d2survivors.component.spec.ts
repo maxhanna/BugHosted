@@ -40880,11 +40880,57 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     coop.startAreaEnemySpriteLoads();
 
-    // The sheet for another act is released and will be built again on return.
+    // The sheet for another act is released, held in the cache and put back on
+    // the floor when the hero returns to that act.
     expect(coop.enemySprites[stale]).toBeUndefined();
     expect(coop.enemySpriteStarted.has(stale)).toBeFalse();
+    expect(coop.enemySpriteCache.get(stale)).toBeDefined();
     expect(coop.enemySprites[kept]).toBeDefined();
     expect(started).toEqual(area);
+  });
+
+  it("asks for the art of every monster family the act's zones spawn", () => {
+    const coop = component as any;
+    component.currentAct = 1;
+    const species: string[] = coop.currentAreaEnemySpecies();
+
+    // The quill rats, shamans, rogue archers and gargantuan beasts are what the
+    // act's zones actually put on the floor, and none of them is in the act's
+    // own three-family fallback pool. A phone only loads what this list names.
+    expect(species).toContain("fallen");
+    expect(species).toContain("quillRat");
+    expect(species).toContain("fallenShaman");
+    expect(species).toContain("skeletonArcher");
+  });
+
+  it("puts a left act's sheet back from the cache without downloading it again", async () => {
+    spyOn(window, "matchMedia").and.callFake((query: string) => ({
+      matches: query.includes("coarse"), media: query, onchange: null,
+      addListener: () => undefined, removeListener: () => undefined,
+      addEventListener: () => undefined, removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    } as unknown as MediaQueryList));
+    const coop = component as any;
+    const area: string[] = coop.currentAreaEnemySpecies();
+    const left = area.includes("mephisto") ? "duriel" : "mephisto";
+    const sheet = { frames: [[]], columns: 1, rows: 1, animated: true, contentHeight: 1, footFraction: 0.8 };
+    coop.enemySprites[left] = sheet;
+    coop.enemySpriteStarted.add(left);
+    const load = spyOn(coop, "startEnemySpriteLoad").and.returnValue(Promise.resolve());
+
+    coop.startAreaEnemySpriteLoads();
+
+    expect(coop.enemySprites[left]).toBeUndefined();
+    expect(coop.enemySpriteCache.get(left)).toBe(sheet);
+
+    // Back in that act: the stored sheet is put back, and neither the server nor
+    // the cel cutter is asked for it again.
+    const cut = spyOn(coop, "buildEnemySpriteSheet");
+    load.and.callThrough();
+    await coop.startEnemySpriteLoad(left);
+
+    expect(coop.enemySprites[left]).toBe(sheet);
+    expect(cut).not.toHaveBeenCalled();
   });
 
   it("leaves the roster sweep to desktop, where the canvas budget allows it", async () => {

@@ -101,19 +101,21 @@ export class AiService {
     }
   }
 
-  async generateImage(userId: number, message: string) {
-    try {
-      const response = await fetch(`/ai/generateimagewithai`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ UserId: userId, Message: message }),
-      });
+  /** Draws one picture on the server's image model. Throws with the server's reason. */
+  async generateImage(userId: number, message: string): Promise<{ imageUrl?: string; ImageUrl?: string; prompt?: string }> {
+    const response = await fetch(`/ai/generateimagewithai`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ UserId: userId, Message: message }),
+    });
 
-      return await response.json();
-    } catch (error) {
+    const reply = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(reply?.error ?? `The picture server answered ${response.status}.`);
     }
+    return reply ?? {};
   }
 
 

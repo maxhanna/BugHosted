@@ -2664,6 +2664,9 @@ To unsubscribe, visit Settings &gt; About You and uncheck the Weekly Email Diges
                     {
                         try
                         {
+                            // A rule that broke the connection must not take the rest
+                            // of the pass down with it: open it again for this rule.
+                            if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync();
                             // Collect the winners BEFORE the insert. The old batched SQL
                             // checked user_trophy after the first statement had already
                             // filled it, so the notification half never matched a row.
@@ -2676,10 +2679,15 @@ To unsubscribe, visit Settings &gt; About You and uncheck the Weekly Email Diges
 							WHERE ut.user_id IS NULL", conn))
                             {
                                 pickCmd.Parameters.AddWithValue("@TrophyName", trophy.Key);
-                                using var rdr = await pickCmd.ExecuteReaderAsync();
-                                while (await rdr.ReadAsync())
+                                // The reader has its own block: a row that fails to read
+                                // closes it and its command before the catch runs, so no
+                                // half-read result is left on the connection.
+                                using (var rdr = await pickCmd.ExecuteReaderAsync())
                                 {
-                                    if (!rdr.IsDBNull(0)) newUserIds.Add(rdr.GetInt32(0));
+                                    while (await rdr.ReadAsync())
+                                    {
+                                        if (!rdr.IsDBNull(0)) newUserIds.Add(rdr.GetInt32(0));
+                                    }
                                 }
                             }
                             if (newUserIds.Count == 0) continue;

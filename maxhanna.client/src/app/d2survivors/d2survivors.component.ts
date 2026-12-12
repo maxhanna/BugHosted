@@ -29979,7 +29979,11 @@ private runAssetUrls(classId: string): Set<string> {
       }
       for (const area of act.areas ?? []) urls.add(area.floorTiles);
     }
-    for (const species of this.currentAreaEnemySpecies()) urls.add(ENEMY_SPRITE_PATHS[species]);
+    for (const species of this.currentAreaEnemySpecies()) {
+      // Art already built or held for a return needs no second download.
+      if (this.enemySprites[species] || this.enemySpriteCache.has(species)) continue;
+      urls.add(ENEMY_SPRITE_PATHS[species]);
+    }
     // Only the class that can wear or summon them warms these sheets: the four
     // Druid wereform and summon atlases are ~1.9 MB that every other hero would
     // otherwise wait on during the loading cel for art it can never use.
@@ -30920,6 +30924,13 @@ private loadPaladinAuraHitImages(): void {
     }
   }
 private readonly enemySpriteReady = new Map<EnemySpecies, Promise<void>>();
+  /**
+   * The sheets of an act the hero has left wait here. Coming back to that act
+   * puts them on the floor again without asking the server for the picture or
+   * cutting its cels a second time. The list is capped, so a phone keeps what
+   * it just left and does not end up holding the whole roster.
+   */
+  private readonly enemySpriteCache = new Map<EnemySpecies, EnemySprite>();
 private readonly settleEnemySprite = new Map<EnemySpecies, () => void>();
 private readonly enemySpriteStarted = new Set<EnemySpecies>();
 private enemySpriteCutQueue: Promise<void> = Promise.resolve();
@@ -30964,9 +30975,9 @@ private startAreaEnemySpriteLoads(): Array<Promise<void>> {
     return species.map((entry) => this.startEnemySpriteLoad(entry));
   }
   /**
-   * A phone's canvas memory cannot hold the roster. Nothing outside the area
-   * about to load can spawn, so those sheets are dropped here and asked for
-   * again if the hero comes back to that area.
+   * A phone's canvas memory cannot hold the roster. Nothing outside the act
+   * about to load can spawn, so those sheets are dropped here. They are held in
+   * the cache first, so coming back to that act needs no second download.
    */
   private releaseEnemySpritesOutsideArea(species: EnemySpecies[]): void {
     if (!this.coarsePointerDevice()) return;
@@ -30978,10 +30989,25 @@ private startAreaEnemySpriteLoads(): Array<Promise<void>> {
     }
     for (const entry of Object.keys(this.enemySprites) as EnemySpecies[]) {
       if (keep.has(entry)) continue;
+      this.cacheEnemySprite(entry, this.enemySprites[entry]);
       delete this.enemySprites[entry];
       this.enemySpriteStarted.delete(entry);
       this.enemySpriteReady.delete(entry);
       this.settleEnemySprite.delete(entry);
+    }
+  }
+  /**
+   * Hold a sheet the hero walks away from. The oldest one goes first, so the
+   * cache never grows past about two acts of art.
+   */
+  private cacheEnemySprite(species: EnemySpecies, sheet: EnemySprite | undefined): void {
+    if (!sheet) return;
+    this.enemySpriteCache.delete(species);
+    this.enemySpriteCache.set(species, sheet);
+    while (this.enemySpriteCache.size > ENEMY_SPRITE_CACHE_SHEETS) {
+      const oldest = this.enemySpriteCache.keys().next().value as EnemySpecies | undefined;
+      if (oldest === undefined) break;
+      this.enemySpriteCache.delete(oldest);
     }
   }
   /** Phones report a coarse pointer; they also have the smallest canvas budget. */
@@ -31003,6 +31029,16 @@ private startEnemySpriteLoad(species: EnemySpecies): Promise<void> {
       this.enemySpriteReady.set(species, new Promise<void>((resolve) => {
         this.settleEnemySprite.set(species, resolve);
       }));
+    }
+    // An act the hero has already visited keeps its sheets here: the same art
+    // must not be asked of the server twice.
+    const cached = this.enemySpriteCache.get(species);
+    if (cached) {
+      this.enemySpriteCache.delete(species);
+      this.enemySprites[species] = cached;
+      this.enemySpriteStarted.add(species);
+      this.settleEnemySprite.get(species)?.();
+      return this.enemySpriteReady.get(species) ?? Promise.resolve();
     }
     if (this.enemySpriteStarted.has(species)) {
       return this.enemySpriteReady.get(species) ?? Promise.resolve();
@@ -31071,6 +31107,12 @@ private async startDeferredEnemySpriteLoads(): Promise<void> {
 private currentAreaEnemySpecies(): EnemySpecies[] {
     const act = this.currentActDetails;
     const species = new Set<EnemySpecies>([...act.enemies, act.boss, ...(act.bosses ?? [])]);
+    // A zone spawns the family the game puts there, which is not always in the
+    // act's own fallback pool. Every zone of this act is listed here, so one
+    // act change loads the act's whole roster and its zones ask for no more.
+    for (const pool of Object.values(AREA_MONSTERS[act.act] ?? {})) {
+      for (const entry of pool) species.add(entry);
+    }
     const miniBoss = MINI_BOSSES[act.act];
     if (miniBoss) species.add(miniBoss.species);
     const areaUnique = AREA_SUPER_UNIQUES[act.act]?.[this.currentArea.name];
@@ -63126,6 +63168,8 @@ const ENEMY_SHADOW_FOOT_LIFT_BY_SPECIES: Partial<Record<EnemySpecies, number>> =
 // is what lets a phone hold the sheets of a whole area at once.
 const ENEMY_FRAME_STORE_HEADROOM = 1.35;
 const ENEMY_FRAME_MIN_STORE_HEIGHT = 64;
+/** How many cut sheets of acts already left are held for a quick return. */
+const ENEMY_SPRITE_CACHE_SHEETS = 30;
 const ENEMY_D2_PIX_HEIGHTS: Partial<Record<EnemySpecies, number>> = {
   fallen: 64, goatman: 85, skeleton: 80, skeletonWarrior: 80, zombie: 80,
   skeletalMageCold: 80, skeletalMageFire: 80, skeletalMageLightning: 80, skeletalMagePoison: 80,
