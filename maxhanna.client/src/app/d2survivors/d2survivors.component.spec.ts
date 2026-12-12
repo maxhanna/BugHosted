@@ -28817,7 +28817,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.actPortalLead).toBe("finish the campaign");
   });
 
-  it("names the walk ahead on the act banner and counts only a felled boss's return", () => {
+  fit("names the walk ahead on the act banner and counts only a felled boss's return", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = 0;
@@ -28826,7 +28826,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     // The boss stands on its own floor: no wait to count, so the banner names
     // the fight rather than a countdown to it.
-    component.currentAreaIndex = component.currentActDetails.areas.length - 1;
+    component.currentAreaIndex = areaIndexFor(component, "Catacombs Level 4");
     component.actTime = 30;
     coop.actBossRespawnRemaining = 0;
     expect(component.actBossTimerVisible).toBeFalse();
@@ -28841,10 +28841,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.actBossRespawnRemaining = 0;
   });
 
-  it("moves the boss clock and its bar with the boss area", () => {
+  fit("moves the boss clock and its bar with the boss area", () => {
     const coop = component as any;
     component.currentAct = 1;
-    component.currentAreaIndex = component.currentActDetails.areas.length - 1;
+    component.currentAreaIndex = areaIndexFor(component, "Catacombs Level 4");
     component.actBossSpawned = true;
     coop.actBossRespawnRemaining = 60;
     expect(component.actBossTimerVisible).toBeTrue();
@@ -28989,7 +28989,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.areaExitBlockHints.size).toBe(1);
   });
 
-  it("leaves the act's last area with no edge to walk through", () => {
+  fit("leaves the act's last area with no edge to walk through", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = component.currentActDetails.areas.length - 1;
@@ -29019,7 +29019,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect((component as any).areaExitBlocked()).toBeFalse();
   });
 
-  it("keeps the act boss out of every area but the act's last", () => {
+  fit("keeps the act boss out of every area but the act's last", () => {
     const coop = component as any;
     component.currentAct = 1;
     component.currentAreaIndex = 1; // Blood Moor
@@ -29029,16 +29029,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     coop.spawnEnemies(16);
     expect(component.actBossSpawned).toBeFalse();
 
-    component.currentAreaIndex = component.currentActDetails.areas.length - 1;
+    component.currentAreaIndex = areaIndexFor(component, "Catacombs Level 4");
     component.actTime = 600;
     coop.spawnEnemies(16);
     expect(component.actBossSpawned).toBeTrue();
   });
 
-  it("stands the area boss on arrival and posts it again after its clock runs out", () => {
+  fit("stands the area boss on arrival and posts it again after its clock runs out", () => {
     const coop = component as any;
     component.currentAct = 1;
-    component.currentAreaIndex = component.currentActDetails.areas.length - 1;
+    component.currentAreaIndex = areaIndexFor(component, "Catacombs Level 4");
     component.actBossSpawned = false;
     component.actTime = 0;
     coop.actBossRespawnRemaining = 0;

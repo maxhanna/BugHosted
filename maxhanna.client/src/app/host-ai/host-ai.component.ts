@@ -90,17 +90,19 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
   }
 
   ngAfterViewInit() {
+    const input = this.chatInput?.nativeElement;
+    setTimeout(() => { 
+      input.focus();
+    }, 100);
     if (!this.preloadedMessage) return;
 
     // Embedded crawler searches may use the collapsible chat layout. Expand it
     // before looking up the input so the preloaded question can actually be
     // submitted instead of leaving HostAI permanently empty.
     this.aiChatExpanded = true;
-    const input = this.chatInput?.nativeElement;
 
     const query = this.preloadedMessage.trim();
-    if (!query) {
-      setTimeout(() => input.focus(), 100);
+    if (!query) { 
       return;
     };
     // The input lives behind the collapsible *ngIf, so force a render pass
