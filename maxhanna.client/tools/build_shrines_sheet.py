@@ -9,9 +9,9 @@ flame loop from each one, and lays each act's frames out on a sheet of its own
 so a run only ever loads the act it stands in.
 
 Layout: one column. The top row holds the spent, unlit stone. The rows under
-it hold the act's lit frames, in play order. An act whose lit look does not
-move, like the Act I-III stones, keeps one real frame instead of eight
-identical ones. Every frame of an act is cut with the same box, so the stone
+it hold the act's lit frames, in play order. An act whose loop repeats a
+picture keeps only the frames that show a new one, so no sheet carries the
+same row twice. Every frame of an act is cut with the same box, so the stone
 neither jumps nor changes size while the flame plays.
 
 Outputs:
@@ -113,8 +113,8 @@ def sample(frames: list[Image.Image], count: int) -> list[Image.Image]:
 def real_frames(frames: list[Image.Image]) -> list[Image.Image]:
     """The frames that show a new picture, in play order.
 
-    A lit look with no flame motion has the same picture every time: the
-    static stones of Acts I-III. One row of that picture is the whole loop.
+    A loop that repeats a picture, like the Act II stone whose flame rises,
+    holds, and falls from one still, needs that picture once.
     """
     kept: list[Image.Image] = []
     previous: bytes | None = None

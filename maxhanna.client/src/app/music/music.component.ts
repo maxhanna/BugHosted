@@ -143,6 +143,12 @@ export class MusicComponent
   private ytIds: string[] = [];
   private ytIndex = 0;
   private ytDeadCount = 0;
+  // Pings that must find a dead bridge in a row before a rebuild, so a video
+  // switch is never taken for a crash; and the shortest gap between two
+  // rebuilds, so a player that comes back late cannot blink.
+  private static readonly YT_DEAD_PINGS = 3;
+  private static readonly YT_REBUILD_GAP_MS = 30_000;
+  private ytLastRebuildAt = 0;
   // Bounded self-heal budget (see MAX_YT_REBUILDS). Reset on a confirmed build
   // (onReady / iframe appears) or on a fresh user-initiated rebuild.
   private ytRebuildCount = 0;
@@ -1462,6 +1468,7 @@ export class MusicComponent
     // dead) funnels here. If construction keeps failing, destroy+rebuild would
     // loop forever — after a few attempts we stop and surface a message.
     this.ytRebuildCount++;
+    this.ytLastRebuildAt = performance.now();
     this.destroyYTPlayer();
     setTimeout(() => {
       if (this.ytRebuildCount > MusicComponent.MAX_YT_REBUILDS) {
@@ -1667,9 +1674,11 @@ export class MusicComponent
           : null;
       const hasIframe = !!domIframe || !!playerIframe;
 
-      // If iframe was inserted or player is ready, cancel polling
+      // If iframe was inserted or player is ready, cancel polling.
+      // An iframe alone is not proof of a live player: only onReady (the
+      // bridge answering) resets the rebuild budget, so a crashed bridge
+      // cannot reset its way into a rebuild loop.
       if (hasIframe || this.playerReady) {
-        this.ytRebuildCount = 0; // confirmed build — reset the retry budget
         try {
           clearInterval(this.iframeCheckTimer!);
         } catch {}
@@ -1909,44 +1918,48 @@ export class MusicComponent
     this.ytHealthTimer = window.setInterval(() => {
       if (!this.ytPlayer || !this.playerReady) return;
 
-      // A live iframe is the picture the hero sees. Firefox can refuse an API
-      // read while the tab is hidden or the video is switching, and a rebuild
-      // on that refusal made the player blink every few seconds. Only a player
-      // whose iframe is gone is treated as dead.
+      // A hidden tab is no crash: Firefox refuses API reads there, and a
+      // rebuild on that refusal is what made the player blink. Wait for a
+      // visible tab before judging the bridge.
+      if (document.visibilityState === "hidden") return;
+
       let iframe: HTMLIFrameElement | null = null;
       try {
         iframe = this.ytPlayer.getIframe() as HTMLIFrameElement;
       } catch {}
-      if (iframe?.isConnected) {
-        try {
-          const now = this.ytPlayer.getCurrentTime();
-          if (typeof now === "number" && Number.isFinite(now)) this.ytDeadCount = 0;
-        } catch {}
+      const connected = !!iframe?.isConnected;
+
+      // The iframe can stay in the page while its bridge is dead, so the API
+      // call is asked either way: it is the only proof the player answers.
+      let answered = false;
+      try {
+        const now = this.ytPlayer.getCurrentTime();
+        answered = typeof now === "number" && Number.isFinite(now);
+      } catch {}
+      if (answered) {
+        this.ytDeadCount = 0;
         return;
       }
 
+      this.ytDeadCount++;
+      console.warn("[YT] health ping failed", this.ytDeadCount);
+      // A lost iframe is dead at once; a frame that is still there gets a few
+      // pings first, in case a video switch is under way.
+      if (this.ytDeadCount < (connected ? MusicComponent.YT_DEAD_PINGS : 2)) return;
+      // One rebuild in a gap at most: a player that answers late must not
+      // blink while it recovers.
+      if (performance.now() - this.ytLastRebuildAt < MusicComponent.YT_REBUILD_GAP_MS) return;
+      this.ytDeadCount = 0;
+
+      let id: string | undefined;
       try {
-        // A lightweight call that should work if the bridge is alive
-        this.ytPlayer.getCurrentTime();
-        this.ytDeadCount = 0;
-      } catch {
-        this.ytDeadCount++;
-        console.warn("[YT] health ping failed", this.ytDeadCount);
+        id = this.ytPlayer?.getVideoData()?.video_id;
+      } catch {}
+      id = id || this.parseYoutubeId(this.currentUrl || "") || this.ytIds[this.ytIndex];
 
-        // after a couple failures, rebuild
-        if (this.ytDeadCount >= 2) {
-          this.ytDeadCount = 0;
-
-          const id =
-            this.ytPlayer?.getVideoData()?.video_id ||
-            this.parseYoutubeId(this.currentUrl || "") ||
-            this.ytIds[this.ytIndex];
-
-          if (id) {
-            console.warn("[YT] rebuilding after suspected crash", id);
-            this.hardRebuild(id);
-          }
-        }
+      if (id) {
+        console.warn("[YT] rebuilding after suspected crash", id);
+        this.hardRebuild(id);
       }
     }, 4000);
   }

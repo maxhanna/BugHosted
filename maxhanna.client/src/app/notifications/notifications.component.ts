@@ -289,6 +289,9 @@ export class NotificationsComponent extends ChildComponent implements OnInit, On
     if (!notification.isRead) { this.read(notification, true); }
     this.createComponent("Chat", { chatId: notification.chatId });
   }
+  notificationTextLowercase(notification?: UserNotification | undefined): string {
+    return notification?.text?.toLowerCase() ?? "";
+  }
   viewProfileByNotification(notification?: UserNotification) {
     if (!notification) return;
     this.read(notification, true);
