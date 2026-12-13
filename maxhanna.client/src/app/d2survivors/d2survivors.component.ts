@@ -3651,7 +3651,9 @@ const TOWN_PORTAL_SCROLL_LABEL_HEIGHT = 14;
 const TOWN_PORTAL_PAD_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   "Rogue Encampment": { x: 4394, y: 2415 },
   "Lut Gholein": { x: 6598, y: 2009 },
-  "Kurast Docks": { x: 6000, y: 2700 },
+  // The player pointed at world X 334, Y -369, chunk 0,-1: the grass clearing
+  // east of the stash, where the town's portals belong.
+  "Kurast Docks": { x: 5338, y: 1985 },
 };
 /**
  * Where the hero stands when it is not a door that sets him down: the area's
@@ -4915,6 +4917,13 @@ const WAYPOINT_IMAGE_HOMES: Readonly<Record<string, { x: number; y: number }>> =
   Sewers: { x: 2960, y: 1736 },
 };
 /**
+ * Waypoints whose game world point is fixed, so the ring search cannot move
+ * them. The Great Marsh stone stands at world X 1237, Y -6451, chunk 1,-14.
+ */
+const WAYPOINT_WORLD_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
+  "Great Marsh": { x: 1237, y: -6451 },
+};
+/**
  * Field maps that paint their own waypoint pad, in that map's ground-image
  * pixels. The Inner Cloister's court carries the monastery's stone circle in its
  * own masonry, so the stone stands on that circle instead of a ring-search step
@@ -5093,7 +5102,7 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   gloam: "assets/d2survivors/enemies/animated/willowisp.png?v=1",
   bogCreature: "assets/d2survivors/enemies/animated/bog-creature.png?v=2",
   drownedCarcass: "assets/d2survivors/enemies/animated/drowned-carcass.png?v=1",
-  giantMosquito: "assets/d2survivors/enemies/animated/giant-mosquito.png?v=2",
+  giantMosquito: "assets/d2survivors/enemies/animated/giant-mosquito.png?v=3",
   soulKiller: "assets/d2survivors/enemies/animated/soul-killer.png?v=2",
   wingedNightmare: "assets/d2survivors/enemies/animated/vulture-demon.png?v=1",
   zakarumZealot: "assets/d2survivors/enemies/animated/zakarum-zealot.png?v=1",
@@ -6157,6 +6166,10 @@ interface EnemySprite {
   animated: boolean;
   contentHeight: number;
   footFraction: number;
+  // Some four-band sheets place a direction's idle, walk and attack cels at
+  // different heights inside the cell. Their feet are still on one line, so
+  // remember the foot line of each row instead of one value for the sheet.
+  rowFootFractions?: number[];
 deathFootFraction?: number;
 }
 type PortalArt = typeof D2_PORTAL_ART | typeof D2_BLUE_PORTAL_ART | typeof D2_ARCANE_PORTAL_ART;
@@ -8277,6 +8290,11 @@ private waypointAnchor: { key: string; x: number; y: number } | null = null;
     const key = entry ? entry.slug : `area:${this.currentArea?.name ?? ""}`;
     if (this.waypointAnchor?.key === key) {
       return { x: this.waypointAnchor.x, y: this.waypointAnchor.y };
+    }
+    const exact = WAYPOINT_WORLD_POINTS[this.currentArea?.name ?? ""];
+    if (exact) {
+      this.waypointAnchor = { key, x: exact.x, y: exact.y };
+      return { x: exact.x, y: exact.y };
     }
     // A town's map already paints its waypoint, so the stone belongs on that
     // pad instead of a couple of tiles off the cell the hero walks in at.
@@ -31490,7 +31508,11 @@ private startAreaEnemySpriteLoads(): Array<Promise<void>> {
   private enemyFrameStoreHeight(species: EnemySpecies): number {
     const drawn = enemyD2PixelHeight(species) * ENEMY_SOURCE_PIXEL_SCALE
       * (BOSS_HERO_HEIGHT_RATIOS[species] ?? 1);
-    return Math.max(ENEMY_FRAME_MIN_STORE_HEIGHT, Math.round(drawn * ENEMY_FRAME_STORE_HEADROOM));
+    // The blowpipe's 320x140 cells hold a 34x53 fetish. Scaling the whole cell
+    // to the normal store height would leave the art at about half size and
+    // then blur it when the game draws it larger.
+    const minimum = species === "fetishBlowpipe" ? ENEMY_SPRITE_CELLS[species].height : 0;
+    return Math.max(ENEMY_FRAME_MIN_STORE_HEIGHT, Math.round(drawn * ENEMY_FRAME_STORE_HEADROOM), minimum);
   }
 private startEnemySpriteLoad(species: EnemySpecies): Promise<void> {
     if (!this.enemySpriteReady.has(species)) {
@@ -31632,11 +31654,14 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     // 3584x4864) that canvas cannot be used at all, so those sheets never
     // arrived and the monster was drawn as a bare ellipse from the first frame.
     const frames: HTMLCanvasElement[][] = [];
+    const rowFootFractions: number[] = [];
     let contentHeight = 0;
     let footFraction = 0;
     let deathFootFraction = 0;
     for (let row = 0; row < rows; row += 1) {
       const directionFrames: HTMLCanvasElement[] = [];
+      const rowBottoms: number[] = [];
+      let rowStoredHeight = 1;
       for (let column = 0; column < columns; column += 1) {
         const celLeft = layout.animated ? Math.floor(column * source.naturalWidth / columns) : 0;
         const celTop = layout.animated ? Math.floor(row * source.naturalHeight / rows) : 0;
@@ -31654,6 +31679,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
         const frame = document.createElement("canvas");
         frame.width = Math.max(1, Math.round(targetWidth * shrink));
         frame.height = Math.max(1, Math.round(targetHeight * shrink));
+        rowStoredHeight = frame.height;
         const frameContext = frame.getContext("2d", { willReadFrequently: true });
         if (!frameContext) {
           console.warn(`Could not prepare a ${species} cel at ${frame.width}x${frame.height}`);
@@ -31710,7 +31736,7 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
           await yieldToBrowser();
         }
         const deathRow = ENEMY_DEATH_SPECIES.has(species) && row >= rows - ENEMY_BLOCK_ROWS;
-        if (row < 8 || deathRow) {
+        if (row < 8 || deathRow || species === "fetishBlowpipe") {
           const data = frameData ?? frameContext.getImageData(0, 0, frame.width, frame.height).data;
           let firstFilled = frame.height;
           let lastFilled = 0;
@@ -31729,15 +31755,28 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
           } else if (lastFilled > 0) {
             deathFootFraction = Math.max(deathFootFraction, lastFilled / frame.height);
           }
+          if (species === "fetishBlowpipe" && lastFilled > 0) {
+            rowBottoms.push(lastFilled);
+          }
         }
         directionFrames.push(frame);
         await yieldToBrowser();
       }
       frames.push(directionFrames);
+      if (species === "fetishBlowpipe") {
+        // The row's longest cel may be a blowpipe tip below the feet. The
+        // median bottom is the body's foot line, not that one cel.
+        rowBottoms.sort((left, right) => left - right);
+        const rowBottom = rowBottoms.length
+          ? rowBottoms[Math.floor((rowBottoms.length - 1) / 2)]
+          : 0;
+        rowFootFractions.push(rowBottom / Math.max(1, rowStoredHeight));
+      }
     }
     this.enemySprites[species] = {
       frames, columns, rows, animated: layout.animated,
       contentHeight: Math.max(1, contentHeight), footFraction: footFraction || 0.78,
+      rowFootFractions: species === "fetishBlowpipe" ? rowFootFractions : undefined,
       deathFootFraction: deathFootFraction || undefined,
     };
   }
@@ -59422,7 +59461,10 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
         const drawHeight = frame.height * spriteScale;
         const drawWidth = frame.width * spriteScale;
         const drawX = ground.x - drawWidth / 2;
-        const drawY = ground.y - drawHeight * (sprite.footFraction || 0.78);
+        const footFraction = e.species === "fetishBlowpipe"
+          ? (sprite.rowFootFractions?.[direction] || sprite.footFraction)
+          : sprite.footFraction;
+        const drawY = ground.y - drawHeight * (footFraction || 0.78);
         if (e.kind === "boss") {
           ctx.save();
           ctx.globalAlpha = 0.3;
@@ -59442,10 +59484,9 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
           ctx.shadowColor = "rgba(170, 232, 255, 0.7)";
           ctx.shadowBlur = Math.max(8, size * 0.14);
         }
-        // The blowpipe's art is the smallest in the game: drawn at its own size
-        // it is a handful of pixels, so it is smoothed like the two big bosses.
-        const smoothEnemySprite = e.species === "andariel" || e.species === "duriel"
-          || e.species === "fetishBlowpipe";
+        // The two big bosses are smoothed because their art is painted large.
+        // The blowpipe stays sharp: its small pixels blur when smoothed.
+        const smoothEnemySprite = e.species === "andariel" || e.species === "duriel";
         ctx.imageSmoothingEnabled = smoothEnemySprite;
         if (smoothEnemySprite) ctx.imageSmoothingQuality = "high";
         const championTint = e.kind === "champion"
@@ -63885,8 +63926,8 @@ const ENEMY_D2_PIX_HEIGHTS: Partial<Record<EnemySpecies, number>> = {
   clawViper: 96, invader: 144, horrorMage: 84, hellClan: 150, crusher: 127, gorebelly: 117, steelScarab: 104,
   specter: 96, apparition: 96, ghoulLord: 118, dungSoldier: 104,
   thornHulk: 150, thrasher: 150, fetishBlowpipe: 64, cloudStalker: 70, willowisp: 60, gloam: 60,
-  bogCreature: 96, drownedCarcass: 80, giantMosquito: 50, soulKiller: 60, wingedNightmare: 90,
-  zakarumZealot: 130, zakarumPriest: 130, heirophant: 130, treeLurker: 64, swarmer: 40,
+  bogCreature: 96, drownedCarcass: 80, giantMosquito: 100, soulKiller: 60, wingedNightmare: 90,
+  zakarumZealot: 130, zakarumPriest: 130, heirophant: 130, treeLurker: 64, swarmer: 160,
   nightLord: 118, mauler: 117, cadaver: 84,
   doomKnight: 140, abyssKnight: 140, oblivionKnight: 140, venomLord: 152, pitLord: 152,
   cliffLurker: 120, corpseSpitter: 96, fleshSpawner: 96, stygianHag: 96, grotesque: 96,
@@ -63977,6 +64018,11 @@ const ENEMY_WALK_ONLY_FRAMES: Partial<Record<EnemySpecies, number>> = {
   oakSage: 7, heartOfWolverine: 7, spiritOfBarbs: 7,
 };
 const ENEMY_WALK_ONLY_RATE = 11;
+// The Swarmer is drawn large, so its short 10-cel cycles need a faster playback
+// to read as a moving swarm instead of a stuttering cloud.
+const ENEMY_ANIMATION_RATES: Partial<Record<EnemySpecies, { idle: number; move: number }>> = {
+  swarmer: { idle: 9, move: 12 },
+};
 const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   goatman: 10, skeleton: 8, skeletonWarrior: 8, golem: 4, sandRaider: 15, sandMaggotYoung: 8,
   spiderDemon: 12, spikeFiend: 8, scarab: 8, leaper: 11, blunderbore: 8,
@@ -64029,13 +64075,14 @@ function enemySpriteFrame(enemy: Enemy, columns: number, runTime: number): numbe
     const idleFrames = rowBlockFrames.length === 3 ? rowBlockFrames[0] : 0;
     const walkFrames = rowBlockFrames.length === 3 ? rowBlockFrames[1] : rowBlockFrames[0];
     const attackFrames = rowBlockFrames.length === 3 ? rowBlockFrames[2] : rowBlockFrames[1];
+    const animationRates = ENEMY_ANIMATION_RATES[enemy.species];
     if (state === "attack") {
       const duration = enemy.kind === "boss" ? 0.55 : 0.38;
       const progress = 1 - Math.max(0, Math.min(1, (enemy.attackAnimationTime ?? duration) / duration));
       return Math.min(attackFrames - 1, Math.floor(progress * attackFrames));
     }
-    if (state === "move") return Math.floor(runTime * 10 + phaseOffset) % walkFrames;
-    if (idleFrames > 0) return Math.floor(runTime * 7 + phaseOffset) % idleFrames;
+    if (state === "move") return Math.floor(runTime * (animationRates?.move ?? 10) + phaseOffset) % walkFrames;
+    if (idleFrames > 0) return Math.floor(runTime * (animationRates?.idle ?? 7) + phaseOffset) % idleFrames;
     return 0;
   }
   const walkOnlyFrames = ENEMY_WALK_ONLY_FRAMES[enemy.species];

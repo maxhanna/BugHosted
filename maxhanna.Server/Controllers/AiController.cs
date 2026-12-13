@@ -2124,7 +2124,6 @@ namespace maxhanna.Server.Controllers
           string gentlePrompt = BuildGentlePrompt(base64ImagesClean.Count > 1);
           string[] stopSeq = { "!!!IMG!!!", "!!!IMAGE!!!", "!!!IMPORTANT!!!", "[IMAGE]", "[CAPTION]" };
 
-          // Second attempt: LLaVA 7B
           var retry2 = await SendVisionAsync(
             model: LocalAiModel,
             prompt: gentlePrompt,
