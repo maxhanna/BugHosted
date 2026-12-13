@@ -516,7 +516,7 @@ namespace maxhanna.Server.Controllers
       if (message.Length > 500) message = message[..500];
       try
       {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var intent = await ClassifyPictureIntent(message, request.HasImage, timeout.Token);
         stopwatch.Stop();
         await _log.Db($"Classified message intent: {intent} (took {stopwatch.ElapsedMilliseconds} ms)", request.UserId, "AiController", true);
