@@ -1,5 +1,4 @@
--- HostAI chat history. Kept apart from maxhanna.host_ai_calls, which records
--- rate-limit counts. The server does not apply this file on start. Call
+-- HostAI chat history. The server does not apply this file on start. Call
 -- RestoreSqlSchema.EnsureCreatedAsync from Program.cs when the tables are needed.
 CREATE TABLE IF NOT EXISTS maxhanna.host_ai_conversations (
     user_id INT NOT NULL,

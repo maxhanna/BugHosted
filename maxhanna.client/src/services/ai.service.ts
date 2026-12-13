@@ -128,13 +128,14 @@ export class AiService {
     userId: number,
     message: string,
     initImage?: string | null,
+    progressId?: string,
   ): Promise<{ imageUrl?: string; ImageUrl?: string; prompt?: string; Prompt?: string; ImageToImage?: boolean; durationMs?: number; DurationMs?: number }> {
     const response = await fetch(`/ai/generateimagewithai`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ UserId: userId, Message: message, InitImage: initImage || null }),
+      body: JSON.stringify({ UserId: userId, Message: message, InitImage: initImage || null, ProgressId: progressId || null }),
     });
 
     const reply = await response.json().catch(() => null);
@@ -145,6 +146,20 @@ export class AiService {
   }
 
 
+  /** One fast classifier call: what should handle this message? */
+  async classifyMessage(message: string, hasImage: boolean): Promise<'draw' | 'edit' | 'chat'> {
+    const response = await fetch('/ai/classifymessage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ Message: message, HasImage: hasImage }),
+    });
+    if (!response.ok) throw new Error(`The message classifier answered ${response.status}.`);
+    const body = await response.json().catch(() => null);
+    const intent = typeof body?.intent === 'string' ? body.intent.toLowerCase() : '';
+    if (intent === 'draw' || intent === 'edit' || intent === 'chat') return intent;
+    throw new Error('The message classifier returned an unknown word.');
+  }
+
   async getImageGenerationEstimate(userId: number, encryptedUserId: string): Promise<{ averageMs: number; sampleCount: number }> {
     const response = await fetch(`/ai/getimagegenerationestimate?userId=${encodeURIComponent(userId)}`, {
       headers: { 'Encrypted-UserId': encryptedUserId },
@@ -154,6 +169,17 @@ export class AiService {
     return {
       averageMs: Number(body?.averageMs) || 0,
       sampleCount: Number(body?.sampleCount) || 0,
+    };
+  }
+
+  async getImageProgress(progressId: string): Promise<{ percent: number; stage: string; done: boolean }> {
+    const response = await fetch(`/ai/imageprogress/${encodeURIComponent(progressId)}`, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Could not load the picture progress (${response.status}).`);
+    const body = await response.json().catch(() => null);
+    return {
+      percent: Number(body?.percent) || 0,
+      stage: String(body?.stage ?? ''),
+      done: body?.done === true,
     };
   }
 

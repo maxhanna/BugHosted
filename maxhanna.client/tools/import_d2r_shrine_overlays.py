@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import deque
 from pathlib import Path
 
 from PIL import Image
@@ -59,6 +60,50 @@ def load_animation(source: Path, relative: str) -> dict:
     return dcc.parse(path.read_bytes())["dirs"][0]
 
 
+def clear_outer_black(image: Image.Image, threshold: int = 12) -> int:
+    """Make the black backdrop of an overlay clear, not a black box.
+
+    D2's overlay DCCs carry a near-black backdrop behind the glow. Normal alpha
+    blending shows that backdrop as a black square over the hero. Remove only
+    near-black pixels joined to the outside of the sheet, so black details
+    enclosed by the icon stay visible.
+    """
+    pixels = image.load()
+    width, height = image.size
+
+    def is_black(x: int, y: int) -> bool:
+        red, green, blue, alpha = pixels[x, y]
+        return alpha > 0 and max(red, green, blue) <= threshold
+
+    queue: deque[tuple[int, int]] = deque()
+    seen: set[tuple[int, int]] = set()
+    for y in range(height):
+        for x in range(width):
+            if not is_black(x, y):
+                continue
+            touches_outside = x == 0 or y == 0 or x == width - 1 or y == height - 1
+            if not touches_outside:
+                for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+                    if pixels[nx, ny][3] == 0:
+                        touches_outside = True
+                        break
+            if touches_outside:
+                seen.add((x, y))
+                queue.append((x, y))
+
+    while queue:
+        x, y = queue.popleft()
+        pixels[x, y] = (0, 0, 0, 0)
+        for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+            if not (0 <= nx < width and 0 <= ny < height):
+                continue
+            if (nx, ny) not in seen and is_black(nx, ny):
+                seen.add((nx, ny))
+                queue.append((nx, ny))
+
+    return len(seen)
+
+
 def build_overlay(source: Path, relative: str, slug: str, palette: list[tuple[int, int, int]]) -> dict:
     direction = load_animation(source, relative)
     frames = direction["frames"]
@@ -78,10 +123,11 @@ def build_overlay(source: Path, relative: str, slug: str, palette: list[tuple[in
         cel = dcc.frame_image(bitmap, frame["width"], frame["height"], palette)
         sheet.alpha_composite(cel, (index * cell_width + frame["xmin"] - left, frame["ymin"] - top))
 
+    removed = clear_outer_black(sheet)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     output = OUTPUT_DIR / f"{slug}.png"
     sheet.save(output, optimize=True)
-    print(f"{slug:22} {sheet.width:4}x{sheet.height:<4} {len(frames):2} frames, cell {cell_width}x{cell_height}")
+    print(f"{slug:22} {sheet.width:4}x{sheet.height:<4} {len(frames):2} frames, cell {cell_width}x{cell_height}, {removed} black px cleared")
     return {
         "path": f"assets/d2survivors/effects/{slug}.png",
         "columns": len(frames),

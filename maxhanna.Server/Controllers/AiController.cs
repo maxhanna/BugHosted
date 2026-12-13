@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net.WebSockets;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Text.Json;
@@ -26,6 +28,7 @@ namespace maxhanna.Server.Controllers
     private readonly HttpClient _visionHttpClient;
     private static readonly SemaphoreSlim _analyzeLock = new SemaphoreSlim(1, 1);
     private static readonly SemaphoreSlim _sitemapLock = new(1, 1);
+    private static readonly ConcurrentDictionary<string, ComfyImageProgress> _imageProgress = new();
     private readonly string _sitemapPath = Path.Combine(Directory.GetCurrentDirectory(), "../maxhanna.Client/src/sitemap.xml");
 
     private readonly int _maxVisionThumbnails;
@@ -373,6 +376,7 @@ namespace maxhanna.Server.Controllers
     [HttpPost("/Ai/GenerateImageWithAi", Name = "GenerateImageWithAi")]
     public async Task<IActionResult> GenerateImageWithAi([FromBody] GenerateImageRequest request)
     {
+      ComfyImageProgress? progress = null;
       try
       {
         var startedUtc = DateTime.UtcNow;
@@ -397,6 +401,8 @@ namespace maxhanna.Server.Controllers
           return BadRequest(new { error = ex.Message });
         }
 
+        progress = BeginImageProgress(request.ProgressId);
+
         // ComfyUI draws by running a workflow graph. Text alone goes to the
         // fast 8-step Z-Image-Turbo graph; a base picture goes to FLUX Kontext,
         // which edits the picture and keeps its subject.
@@ -411,23 +417,25 @@ namespace maxhanna.Server.Controllers
             sentPrompt = await EnhanceTextToImagePrompt(prompt);
             _ = _log.Db($"Text-to-image prompt, original: {prompt}", request.UserId, "AiController", true);
             _ = _log.Db($"Text-to-image prompt, enhanced: {sentPrompt}", request.UserId, "AiController", true);
-            bytes = await ComfyDrawFromZImageTurbo(comfyUrl, sentPrompt);
+            bytes = await ComfyDrawFromZImageTurbo(comfyUrl, sentPrompt, progress);
           }
           else
           {
             sentPrompt = await EnhanceEditPromptForKontext(prompt);
             _ = _log.Db($"Kontext prompt, original: {prompt}", request.UserId, "AiController", true);
             _ = _log.Db($"Kontext prompt, enhanced: {sentPrompt}", request.UserId, "AiController", true);
-            bytes = await ComfyEditWithFluxKontext(comfyUrl, sentPrompt, initBytes);
+            bytes = await ComfyEditWithFluxKontext(comfyUrl, sentPrompt, initBytes, progress);
           }
         }
         catch (PictureServerException ex)
         {
+          progress?.Fail("Error");
           _ = _log.Db($"Image AI error: {ex.Message}", null, "AiController", true);
           return StatusCode(502, new { error = ex.Message });
         }
         catch (HttpRequestException)
         {
+          progress?.Fail("Error");
           _ = _log.Db($"Image AI error: no answer from {comfyUrl}", null, "AiController", true);
           return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
         }
@@ -476,6 +484,7 @@ namespace maxhanna.Server.Controllers
         }
 
         var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
+        progress?.Complete();
         return Ok(new
         {
           Prompt = sentPrompt,
@@ -486,8 +495,132 @@ namespace maxhanna.Server.Controllers
       }
       catch (Exception ex)
       {
+        progress?.Fail("Error");
         _ = _log.Db($"Error in GenerateImageWithAi: {ex.Message}", null, "AiController", true);
         return StatusCode(500, new { error = "The picture server is unavailable." });
+      }
+    }
+
+    /// <summary>One fast word: draw, edit, or chat.</summary>
+    [HttpPost("/Ai/ClassifyMessage", Name = "ClassifyMessage")]
+    public async Task<IActionResult> ClassifyMessage([FromBody] ClassifyMessageRequest request)
+    {
+      if (request == null || string.IsNullOrWhiteSpace(request.Message))
+      {
+        return Ok(new { intent = "chat" });
+      }
+      var message = request.Message.Trim();
+      if (message.Length > 500) message = message[..500];
+      try
+      {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var intent = await ClassifyPictureIntent(message, request.HasImage, timeout.Token);
+        return Ok(new { intent });
+      }
+      catch (OperationCanceledException)
+      {
+        _ = _log.Db("Message classification timed out.", null, "AiController", true);
+        return StatusCode(504, new { error = "The message classifier took too long." });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Message classification failed: {ex.Message}", null, "AiController", true);
+        return StatusCode(502, new { error = "The message classifier is unavailable." });
+      }
+    }
+
+    /// <summary>
+    /// Asks the local text model for one word. A short prompt and one output
+    /// token keep the first step fast.
+    /// </summary>
+    private async Task<string> ClassifyPictureIntent(string message, bool hasImage, CancellationToken cancellationToken)
+    {
+      var prompt =
+        "Classify one message for a chat app with a picture generator. " +
+        "Reply with exactly one word, lowercase: draw, edit, or chat. " +
+        "draw = make a new picture from text. " +
+        "edit = change the attached picture. " +
+        "chat = all other messages, including questions and normal talk. " +
+        "Examples: draw a red dragon = draw. Make this photo black and white with a picture = edit. What is in this photo? = chat. " +
+        (hasImage ? "A picture is attached. " : "No picture is attached; never reply edit. ") +
+        $"Message: {message}\nAnswer:";
+      var payload = new Dictionary<string, object?>
+      {
+        ["model"] = LocalAiModel,
+        ["messages"] = new[] { new { role = "user", content = prompt } },
+        ["stream"] = false,
+        ["temperature"] = 0,
+        ["max_tokens"] = 1,
+      };
+      var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
+      {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+      });
+      using var req = new HttpRequestMessage(HttpMethod.Post, $"{LocalAiBaseUrl}/chat/completions")
+      {
+        Content = new StringContent(json, Encoding.UTF8, "application/json")
+      };
+      using var resp = await _httpClient.SendAsync(req, cancellationToken);
+      var body = await resp.Content.ReadAsStringAsync(cancellationToken);
+      if (!resp.IsSuccessStatusCode)
+      {
+        throw new InvalidOperationException($"The classifier answered {(int)resp.StatusCode}.");
+      }
+      using var document = JsonDocument.Parse(body);
+      if (!document.RootElement.TryGetProperty("choices", out var choices)
+        || choices.ValueKind != JsonValueKind.Array
+        || choices.GetArrayLength() == 0)
+      {
+        throw new InvalidOperationException("The classifier returned no answer.");
+      }
+      var content = choices[0].TryGetProperty("message", out var responseMessage)
+        && responseMessage.TryGetProperty("content", out var contentElement)
+        && contentElement.ValueKind == JsonValueKind.String
+        ? contentElement.GetString() ?? string.Empty
+        : string.Empty;
+      var word = Regex.Match(content, "[A-Za-z]+").Value.ToUpperInvariant();
+      if (word == "EDIT" && !hasImage) return "chat";
+      return word switch
+      {
+        "DRAW" => "draw",
+        "EDIT" => "edit",
+        "CHAT" => "chat",
+        _ => throw new InvalidOperationException("The classifier returned an unknown word."),
+      };
+    }
+
+    /// <summary>Live ComfyUI step percent for one picture request.</summary>
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [HttpGet("/Ai/ImageProgress/{id:guid}", Name = "GetImageProgress")]
+    public IActionResult GetImageProgress(Guid id)
+    {
+      if (!_imageProgress.TryGetValue(id.ToString("D"), out var progress))
+      {
+        return NotFound();
+      }
+      var (percent, stage, done) = progress.Snapshot();
+      return Ok(new { percent, stage, done });
+    }
+
+    /// <summary>Starts a live progress slot; a bad or missing id means no slot.</summary>
+    private static ComfyImageProgress? BeginImageProgress(string? id)
+    {
+      if (!Guid.TryParse(id, out var guid)) return null;
+      PruneImageProgress();
+      var progress = new ComfyImageProgress();
+      _imageProgress[guid.ToString("D")] = progress;
+      return progress;
+    }
+
+    private static void PruneImageProgress()
+    {
+      var cutoff = DateTime.UtcNow.AddMinutes(-15);
+      foreach (var pair in _imageProgress)
+      {
+        if (pair.Value.UpdatedAt < cutoff)
+        {
+          _imageProgress.TryRemove(pair.Key, out _);
+        }
       }
     }
 
@@ -570,6 +703,223 @@ namespace maxhanna.Server.Controllers
       public PictureServerException(string message) : base(message) { }
     }
 
+    /// <summary>The step percent the browser can poll while ComfyUI draws.</summary>
+    private sealed class ComfyImageProgress
+    {
+      private readonly object _gate = new();
+      private int _percent;
+      private string _stage = "Preparing";
+      private bool _done;
+      private DateTime _updatedAt = DateTime.UtcNow;
+
+      public DateTime UpdatedAt
+      {
+        get { lock (_gate) return _updatedAt; }
+      }
+
+      public void SetPercent(int percent, string stage)
+      {
+        lock (_gate)
+        {
+          _percent = Math.Clamp(percent, 0, 100);
+          _stage = stage;
+          _updatedAt = DateTime.UtcNow;
+        }
+      }
+
+      public void Complete()
+      {
+        lock (_gate)
+        {
+          _percent = 100;
+          _stage = "Done";
+          _done = true;
+          _updatedAt = DateTime.UtcNow;
+        }
+      }
+
+      public void Fail(string stage)
+      {
+        lock (_gate)
+        {
+          _stage = stage;
+          _done = true;
+          _updatedAt = DateTime.UtcNow;
+        }
+      }
+
+      public (int Percent, string Stage, bool Done) Snapshot()
+      {
+        lock (_gate) return (_percent, _stage, _done);
+      }
+    }
+
+    /// <summary>
+    /// Listens to ComfyUI's WebSocket while one workflow runs. The progress
+    /// message carries the sampler's step value and maximum; the prompt id
+    /// keeps a second job on the same ComfyUI out of this bar.
+    /// </summary>
+    private sealed class ComfyProgressFeed : IAsyncDisposable
+    {
+      private readonly string _comfyUrl;
+      private readonly string _clientId;
+      private readonly ComfyImageProgress _progress;
+      private readonly CancellationTokenSource _stop = new();
+      private readonly object _promptGate = new();
+      private ClientWebSocket? _socket;
+      private Task? _receiveTask;
+      private string? _promptId;
+
+      public ComfyProgressFeed(string comfyUrl, string clientId, ComfyImageProgress progress)
+      {
+        _comfyUrl = comfyUrl;
+        _clientId = clientId;
+        _progress = progress;
+      }
+
+      public string? PromptId
+      {
+        get { lock (_promptGate) return _promptId; }
+        set { lock (_promptGate) _promptId = value; }
+      }
+
+      public async Task StartAsync()
+      {
+        try
+        {
+          var builder = new UriBuilder(_comfyUrl);
+          builder.Scheme = string.Equals(builder.Scheme, "https", StringComparison.OrdinalIgnoreCase)
+            ? "wss"
+            : "ws";
+          var basePath = builder.Path.TrimEnd('/');
+          builder.Path = $"{basePath}/ws";
+          builder.Query = $"clientId={Uri.EscapeDataString(_clientId)}";
+
+          var socket = new ClientWebSocket();
+          _socket = socket;
+          using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+          timeout.CancelAfter(TimeSpan.FromSeconds(2));
+          await socket.ConnectAsync(builder.Uri, timeout.Token);
+          _progress.SetPercent(0, "Queued");
+          _receiveTask = ReceiveLoopAsync(_stop.Token);
+        }
+        catch
+        {
+          // The picture still draws over HTTP when progress is unavailable.
+          _socket?.Dispose();
+          _socket = null;
+        }
+      }
+
+      private async Task ReceiveLoopAsync(CancellationToken token)
+      {
+        var socket = _socket;
+        if (socket is null) return;
+        var buffer = new byte[16 * 1024];
+        using var text = new MemoryStream();
+        try
+        {
+          while (!token.IsCancellationRequested)
+          {
+            var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), token);
+            if (result.MessageType == WebSocketMessageType.Close) break;
+            if (result.MessageType == WebSocketMessageType.Binary) continue;
+            text.Write(buffer, 0, result.Count);
+            if (!result.EndOfMessage) continue;
+            if (text.Length == 0) continue;
+            var json = Encoding.UTF8.GetString(text.GetBuffer(), 0, (int)text.Length);
+            text.SetLength(0);
+            HandleMessage(json);
+          }
+        }
+        catch (OperationCanceledException) { }
+        catch (WebSocketException) { }
+      }
+
+      private void HandleMessage(string json)
+      {
+        var currentPromptId = PromptId;
+        if (string.IsNullOrEmpty(currentPromptId)) return;
+
+        try
+        {
+          using var document = JsonDocument.Parse(json);
+          var root = document.RootElement;
+          if (!root.TryGetProperty("type", out var typeElement)
+            || typeElement.ValueKind != JsonValueKind.String)
+          {
+            return;
+          }
+          var type = typeElement.GetString();
+          if (string.IsNullOrEmpty(type)
+            || !root.TryGetProperty("data", out var data)
+            || data.ValueKind != JsonValueKind.Object)
+          {
+            return;
+          }
+          if (data.TryGetProperty("prompt_id", out var promptElement)
+            && promptElement.ValueKind == JsonValueKind.String
+            && !string.Equals(promptElement.GetString(), currentPromptId, StringComparison.Ordinal))
+          {
+            return;
+          }
+
+          switch (type)
+          {
+            case "progress":
+            {
+              var value = JsonInt(data, "value");
+              var maximum = JsonInt(data, "max");
+              if (value is int step && maximum is int steps && steps > 0)
+              {
+                _progress.SetPercent((int)Math.Round(step * 100.0 / steps), "Sampling");
+              }
+              break;
+            }
+            case "executing":
+              if (data.TryGetProperty("node", out var node) && node.ValueKind == JsonValueKind.Null)
+              {
+                _progress.SetPercent(100, "Finishing");
+              }
+              break;
+            case "execution_success":
+              _progress.SetPercent(100, "Finishing");
+              break;
+            case "execution_error":
+              _progress.Fail("Error");
+              break;
+            case "execution_interrupted":
+              _progress.Fail("Interrupted");
+              break;
+          }
+        }
+        catch (JsonException) { }
+      }
+
+      private static int? JsonInt(JsonElement data, string name)
+      {
+        if (!data.TryGetProperty(name, out var element) || element.ValueKind != JsonValueKind.Number)
+        {
+          return null;
+        }
+        if (element.TryGetInt32(out var value)) return value;
+        return element.TryGetDouble(out var number) ? (int)number : null;
+      }
+
+      public async ValueTask DisposeAsync()
+      {
+        try { _stop.Cancel(); } catch { }
+        // Abort first so a receive that ignores cancellation cannot hold the picture.
+        _socket?.Abort();
+        if (_receiveTask is not null)
+        {
+          try { await _receiveTask; } catch { }
+        }
+        _socket?.Dispose();
+        _stop.Dispose();
+      }
+    }
+
     /// <summary>The size of a picture drawn from text only, in pixels.</summary>
     private const int ComfyDrawSize = 768;
 
@@ -577,7 +927,7 @@ namespace maxhanna.Server.Controllers
     private const int ComfyTurboSteps = 8;
 
     /// <summary>Draws a picture from a text prompt alone with Z-Image-Turbo.</summary>
-    private async Task<byte[]> ComfyDrawFromZImageTurbo(string comfyUrl, string prompt)
+    private async Task<byte[]> ComfyDrawFromZImageTurbo(string comfyUrl, string prompt, ComfyImageProgress? progress = null)
     {
       var models = await ComfyModelNames(comfyUrl);
       var (sampler, scheduler) = await ComfySampler(comfyUrl);
@@ -646,7 +996,7 @@ namespace maxhanna.Server.Controllers
           ["filename_prefix"] = "bughosted",
         }),
       };
-      return await ComfyRun(comfyUrl, workflow);
+      return await ComfyRun(comfyUrl, workflow, progress);
     }
 
     /// <summary>The FLUX.1 Kontext model file that edits base pictures.</summary>
@@ -656,32 +1006,25 @@ namespace maxhanna.Server.Controllers
     private const string ComfyFluxVae = "ae.safetensors";
 
     /// <summary>
-    /// Asks the local text model to turn a short edit request into the detailed
+    /// Asks the local text model to turn an edit request into the detailed
     /// instruction FLUX Kontext needs, for example "put a sunset behind me"
     /// becomes "Change the sky to a golden sunset, while keeping the person's
-    /// face, clothing, and pose unchanged." A prompt that is already long is
-    /// used as it is. If the text model is off or answers badly, the user's
-    /// words are used unchanged, so a picture is still drawn.
+    /// face, clothing, and pose unchanged." If the text model is off or answers
+    /// badly, the user's words are used unchanged, so a picture is still drawn.
     /// </summary>
     private async Task<string> EnhanceEditPromptForKontext(string editPrompt)
     {
-      // A long prompt already names the change and what to keep.
-      if (editPrompt.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 25)
-      {
-        return editPrompt;
-      }
-
       const string instructions =
         "You rewrite one picture edit request into a single detailed instruction for the FLUX Kontext image model. " +
         "Write in the third person. Never write me, my, mine, myself, or I; say \"the person in the picture\" or \"the person's\" instead. " +
         "Say what changes in the picture and say what stays the same: faces, clothing, pose, and background details. " +
-        "Name the subject, the place, the light and the colors when the request implies them. " +
+        "Name the subject, the place, the light and the colors when the request implies them; add useful visual detail that fits the request. " +
         "Keep every fact, object, action, comparison and constraint in the request. " +
         "If the request says \"instead of X\", say that X is replaced; never leave X out. " +
         "Do not drop words that change the meaning, such as only, without, keep, remove, add, replace, or instead of. " +
         "Do not repeat the command words \"edit this picture\" or \"generate a picture\"; write only what the picture should show. " +
         "Do not add new subjects that the request does not name. Do not answer the request. " +
-        "Use one or two short sentences. Return only the instruction, with no title, no preamble, and no quotes.";
+        "Use about 40 to 80 words in one detailed paragraph. Return only the instruction, with no title, no preamble, and no quotes.";
 
       try
       {
@@ -716,35 +1059,33 @@ namespace maxhanna.Server.Controllers
     }
 
     /// <summary>
-    /// Asks the local text model to turn a short draw request into the detailed
-    /// scene description Z-Image-Turbo draws best. "a red dragon" becomes a
-    /// sentence that names the dragon, the place, the light and the colors. A
-    /// prompt that is already long is used as it is. If the text model is off
-    /// or answers badly, the user's words are used unchanged, so a picture is
-    /// still drawn.
+    /// Asks the local text model to turn a draw request into the detailed scene
+    /// description Z-Image-Turbo draws best. "a red dragon" becomes a paragraph
+    /// that names the dragon, the place, the light and the colors. If the text
+    /// model is off or answers badly, the user's words are used unchanged, so a
+    /// picture is still drawn.
     /// </summary>
     private async Task<string> EnhanceTextToImagePrompt(string drawPrompt)
     {
-      // A long prompt already names the subject, the place and the light.
-      if (drawPrompt.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 25)
-      {
-        return drawPrompt;
-      }
-
       const string instructions =
-        "You rewrite one request into a single detailed generation prompt for the Z-Image-Turbo image model. " +
-        "Describe what is in the picture, not what to do: the subject, the setting, the composition, the light and the colors, and keep any style, medium or mood the request names. " +
+        "You rewrite one request into a rich, detailed generation prompt for the Z-Image-Turbo image model. " +
+        "Describe what is in the picture, not what to do: the subject, the setting, the composition, the camera angle, the light, the colors, the textures, the depth, the mood, and keep any style, medium or mood the request names. " +
+        "Add useful visual detail that fits the request, but do not add a new subject, action or fact. " +
         "Keep every subject, setting, style, color, comparison and constraint in the request. " +
         "Do not drop words that change the meaning, such as only, without, keep, remove, add, replace, or instead of. " +
         "Do not repeat the command words \"generate a picture\"; write only what the picture should show. " +
         "Write in the third person. Never write me, my, mine, myself, or I; say \"a person\" or \"the person's\" instead. " +
         "Do not ask for text, a watermark or a signature in the picture. " +
-        "Do not answer the request or add facts it does not imply. " +
-        "Use one or two short sentences. Return only the prompt, with no title, no preamble, and no quotes.";
+        "Do not answer the request. " +
+        "Use about 60 to 120 words in one detailed paragraph. Return only the prompt, with no title, no preamble, and no quotes.";
 
       try
       {
-        var reply = await SendChatToAI($"{instructions}\n\nRequest: {drawPrompt}");
+        // Do not hold the picture back for minutes when the text model is slow.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var reply = await SendChatToAI(
+          $"{instructions}\n\nRequest: {drawPrompt}",
+          cancellationToken: timeout.Token);
         var enhanced = (reply ?? string.Empty).Trim();
         if (enhanced.Length < 10
           || enhanced.Contains("Service unavailable", StringComparison.OrdinalIgnoreCase))
@@ -830,7 +1171,7 @@ namespace maxhanna.Server.Controllers
     /// at 1.0 because the reference latent does the preserving. The edit prompt
     /// arrives already detailed.
     /// </summary>
-    private async Task<byte[]> ComfyEditWithFluxKontext(string comfyUrl, string editPrompt, byte[] initBytes)
+    private async Task<byte[]> ComfyEditWithFluxKontext(string comfyUrl, string editPrompt, byte[] initBytes, ComfyImageProgress? progress = null)
     {
       var uploadedName = await ComfyUploadImage(comfyUrl, initBytes);
       var workflow = new JsonObject
@@ -908,7 +1249,7 @@ namespace maxhanna.Server.Controllers
           ["filename_prefix"] = "bughosted_edit",
         }),
       };
-      return await ComfyRun(comfyUrl, workflow);
+      return await ComfyRun(comfyUrl, workflow, progress);
     }
 
     private static long ComfySeed() => Random.Shared.NextInt64(1, int.MaxValue);
@@ -935,12 +1276,18 @@ namespace maxhanna.Server.Controllers
     /// Sends one workflow to ComfyUI, waits for the job to finish, and returns
     /// the PNG bytes it saved.
     /// </summary>
-    private async Task<byte[]> ComfyRun(string comfyUrl, JsonObject workflow)
+    private async Task<byte[]> ComfyRun(string comfyUrl, JsonObject workflow, ComfyImageProgress? progress = null)
     {
+      var clientId = Guid.NewGuid().ToString("N");
+      await using var progressFeed = progress is null
+        ? null
+        : new ComfyProgressFeed(comfyUrl, clientId, progress);
+      if (progressFeed is not null) await progressFeed.StartAsync();
+
       var payload = new JsonObject
       {
         ["prompt"] = workflow,
-        ["client_id"] = Guid.NewGuid().ToString("N"),
+        ["client_id"] = clientId,
       };
 
       string promptId;
@@ -960,6 +1307,7 @@ namespace maxhanna.Server.Controllers
           throw new PictureServerException("ComfyUI took the drawing but gave no job number.");
         }
         promptId = id!;
+        if (progressFeed is not null) progressFeed.PromptId = promptId;
       }
 
       // The job runs on the GPU. Ask for its result until ComfyUI reports it.
@@ -2194,7 +2542,7 @@ Constraints:
       long limit = 0;
       int MaxTextRequestsPerHourGlobal = 600;
       int MaxTextRequestsPerHourUser = 100;
-      int MaxImageRequestsPerHour = 1;
+      int MaxImageRequestsPerHour = 60;
 
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
@@ -3085,12 +3433,20 @@ public class RecipeExtractionResult
   public List<string> Tags { get; set; } = new();
 }
 
+public class ClassifyMessageRequest
+{
+  public string Message { get; set; } = string.Empty;
+  public bool HasImage { get; set; }
+}
+
 public class GenerateImageRequest
 {
   public int UserId { get; set; }
   public required string Message { get; set; }
   /// <summary>A base picture as a data URL or bare base64, for image-to-image.</summary>
   public string? InitImage { get; set; }
+  /// <summary>A client-made id for live ComfyUI step progress, when polling.</summary>
+  public string? ProgressId { get; set; }
 }
 
 public class AiRequest

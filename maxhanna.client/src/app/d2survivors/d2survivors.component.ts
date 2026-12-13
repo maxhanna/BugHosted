@@ -5085,8 +5085,8 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   // extraction draws some variants with one code, so they share its sheet:
   // Thrasher is another TH hulk, Gloam another WW willowisp, Winged Nightmare
   // the VD vulture, Night Lord the VA vampire, Heirophant another ZP priest.
-  thornHulk: "assets/d2survivors/enemies/animated/thorn-hulk.png?v=2",
-  thrasher: "assets/d2survivors/enemies/animated/thorn-hulk.png?v=2",
+  thornHulk: "assets/d2survivors/enemies/animated/thorn-hulk.png?v=3",
+  thrasher: "assets/d2survivors/enemies/animated/thorn-hulk.png?v=3",
   fetishBlowpipe: "assets/d2survivors/enemies/animated/fetish-blowpipe.png?v=2",
   cloudStalker: "assets/d2survivors/enemies/animated/cloud-stalker.png?v=1",
   willowisp: "assets/d2survivors/enemies/animated/willowisp.png?v=1",
@@ -5264,8 +5264,10 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   // four bands of eight facings: idle, walk, attack and death. Slicing it as
   // two bands drew them half height, standing small among the tombs.
   ghoulLord: { columns: 16, rows: 32, animated: true },
-  // The Act III families with a death band: idle, walk, attack, death.
-  thornHulk: { columns: 16, rows: 32, animated: true }, thrasher: { columns: 16, rows: 32, animated: true },
+  // The Act III families with a death band: idle, walk, attack, death. The
+  // thorned hulk's death runs 23 cels; the old 16-column sheet cut the last
+  // seven and left it half sunk. The live clips keep their own frame counts.
+  thornHulk: { columns: 23, rows: 32, animated: true }, thrasher: { columns: 23, rows: 32, animated: true },
   fetishBlowpipe: { columns: 16, rows: 32, animated: true }, cloudStalker: { columns: 16, rows: 16, animated: true },
   willowisp: { columns: 16, rows: 16, animated: true }, gloam: { columns: 16, rows: 16, animated: true },
   bogCreature: { columns: 16, rows: 32, animated: true }, drownedCarcass: { columns: 16, rows: 16, animated: true },
@@ -6966,6 +6968,7 @@ private arcaneTomeOpen = false;
   private forgeApproachPending = false;
   private shrineNotice = "";
   private shrineNoticeUntil = 0;
+  private shrineHovered = false;
   /** When the last gift was taken, for the burst of light that follows it. */
   private shrineActivatedAt = 0;
   /** The lit loop's own clock, and when it was last read. */
@@ -8547,6 +8550,31 @@ private settleWaypointApproach(): void {
     return pointer.x >= box.left - pad && pointer.x <= box.left + box.width + pad
       && pointer.y >= box.top - pad && pointer.y <= box.top + box.height + pad;
   }
+  /** The visible stone, not the empty top of the 160x256 frame. */
+  private shrineHoverAtClientPoint(clientX: number, clientY: number): boolean {
+    const point = this.currentShrinePoint();
+    const pointer = this.arenaCanvasPointer(clientX, clientY);
+    if (!point || !pointer) return false;
+    const box = this.shrineSpriteBox(point);
+    const dpr = this.projectionDpr || 1;
+    const stoneTop = box.top
+      + (SHRINE_STONE_TOP[this.currentAct] ?? 0) * (box.height / D2_SHRINE_FRAME.height);
+    const pad = 8 * dpr;
+    return pointer.x >= box.left - pad && pointer.x <= box.left + box.width + pad
+      && pointer.y >= stoneTop - pad && pointer.y <= box.top + box.height + pad;
+  }
+  private updateShrineHover(clientX: number, clientY: number): void {
+    if (!this.d2CursorEnabled || !this.runActive) {
+      this.setShrineHovered(false);
+      return;
+    }
+    this.setShrineHovered(this.shrineHoverAtClientPoint(clientX, clientY));
+  }
+  private setShrineHovered(hovered: boolean): void {
+    if (this.shrineHovered === hovered) return;
+    this.shrineHovered = hovered;
+    if (this.runActive) this.draw();
+  }
   private beginShrineApproach(): void {
     const point = this.currentShrinePoint();
     if (!point) return;
@@ -8880,23 +8908,69 @@ private settleWaypointApproach(): void {
       ctx.globalCompositeOperation = "source-over";
     }
     ctx.restore();
-    const label = this.shrineNotice && performance.now() < this.shrineNoticeUntil
+    const notice = this.shrineNotice && performance.now() < this.shrineNoticeUntil
       ? this.shrineNotice
-      : ready || flare > 0 ? type.name : `${type.name} (recharging)`;
-    ctx.save();
-    ctx.font = `italic ${Math.max(11, Math.round(12 * (this.projectionDpr || 1)))}px "Palatino Linotype", serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "bottom";
+      : "";
     const x = box.left + box.width / 2;
-    const stoneTop = SHRINE_STONE_TOP[this.currentAct] ?? 0;
-    const y = box.top
-      + stoneTop * (box.height / D2_SHRINE_FRAME.height)
-      - 8 * (this.projectionDpr || 1);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(8, 8, 10, 0.8)";
-    ctx.strokeText(label, x, y);
+    const fontSize = Math.max(11, Math.round(12 * (this.projectionDpr || 1)));
+    // A mouse user gets the name in a tooltip under the stone. A touch user
+    // keeps the name above the stone, because there is no hover.
+    if (!this.d2CursorEnabled || notice) {
+      const label = notice || (ready || flare > 0 ? type.name : `${type.name} (recharging)`);
+      ctx.save();
+      ctx.font = `italic ${fontSize}px "Palatino Linotype", serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      const stoneTop = SHRINE_STONE_TOP[this.currentAct] ?? 0;
+      const y = box.top
+        + stoneTop * (box.height / D2_SHRINE_FRAME.height)
+        - 8 * (this.projectionDpr || 1);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(8, 8, 10, 0.8)";
+      ctx.strokeText(label, x, y);
+      ctx.fillStyle = ready ? "#e9d6a8" : "#9d978c";
+      ctx.fillText(label, x, y);
+      ctx.restore();
+    }
+    if (this.d2CursorEnabled && this.shrineHovered) {
+      this.drawShrineTooltip(
+        ctx,
+        type.name,
+        x,
+        box.top + box.height + 10 * (this.projectionDpr || 1),
+        ready,
+        fontSize,
+      );
+    }
+  }
+
+  /** A small name box under the stone, for a hovering mouse. */
+  private drawShrineTooltip(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    ready: boolean,
+    fontSize: number,
+  ): void {
+    const dpr = this.projectionDpr || 1;
+    const padX = 8 * dpr;
+    const padY = 4 * dpr;
+    ctx.save();
+    ctx.font = `italic ${fontSize}px "Palatino Linotype", serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const width = ctx.measureText(text).width + padX * 2;
+    const height = fontSize + padY * 2;
+    ctx.fillStyle = "rgba(8, 8, 10, 0.88)";
+    ctx.strokeStyle = "rgba(233, 214, 168, 0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.rect(x - width / 2, y, width, height);
+    ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = ready ? "#e9d6a8" : "#9d978c";
-    ctx.fillText(label, x, y);
+    ctx.fillText(text, x, y + padY);
     ctx.restore();
   }
   /** This act's blacksmith, while the hero stands in its town. */
@@ -24570,6 +24644,7 @@ private d2CursorPointerMoveHandler?: (event: PointerEvent) => void;
   trackD2Cursor(event: PointerEvent): void {
     if (event.pointerType === "touch") return;
     this.lastPointerWasTouch = false;
+    this.updateShrineHover(event.clientX, event.clientY);
     if (this.hoveredSkillTooltip) this.positionSkillTooltipAt(event.clientX, event.clientY);
     if (!this.d2CursorEnabled) return;
     const cursor = this.d2CursorRef?.nativeElement;
@@ -24628,6 +24703,7 @@ private d2CursorCoversPoint(cursor: HTMLElement, clientX: number, clientY: numbe
   }
   @HostListener("window:blur")
   hideD2Cursor(): void {
+    this.setShrineHovered(false);
     this.d2CursorRef?.nativeElement.classList.remove("pressed");
     this.leaderboardScrollDrag = undefined;
     this.heldWhirlwindGround = null;

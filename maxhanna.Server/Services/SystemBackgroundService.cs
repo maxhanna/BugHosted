@@ -398,8 +398,6 @@ namespace maxhanna.Server.Services
                 catch (Exception ex) { _ = _log.Db($"Error in FetchAndStoreFearGreedAsync: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
                 try { await _dbQueue.EnqueueAsync(async () => { await FetchAndStoreGlobalMetricsAsync(); }); }
                 catch (Exception ex) { _ = _log.Db($"Error in FetchAndStoreGlobalMetricsAsync: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
-                try { await _dbQueue.EnqueueAsync(async () => { await DeleteHostAiRequests(); }); }
-                catch (Exception ex) { _ = _log.Db($"Error in DeleteHostAiRequests: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
                 try { await _dbQueue.EnqueueAsync(async () => { await DeleteOldCalendarNotifications(); }); }
                 catch (Exception ex) { _ = _log.Db($"Error in DeleteOldCalendarNotifications: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
             }
@@ -1819,36 +1817,7 @@ To unsubscribe, visit Settings &gt; About You and uncheck the Weekly Email Diges
                 _ = _log.Db("Error occurred while establishing the database connection or transaction." + ex.Message, null);
             }
         }
-        private async Task DeleteHostAiRequests()
-        {
-            try
-            {
-                await using MySqlConnection conn = new MySqlConnection(_connectionString);
-                await conn.OpenAsync();
-                await using MySqlTransaction transaction = await conn.BeginTransactionAsync();
-                try
-                {
-                    var deleteSql = @"
-                DELETE FROM maxhanna.host_ai_calls 
-                WHERE created < UTC_TIMESTAMP() - INTERVAL 5 YEAR;";
-                    await using (var deleteCmd = new MySqlCommand(deleteSql, conn, transaction))
-                    {
-                        int affectedRows = await deleteCmd.ExecuteNonQueryAsync();
-                        _ = _log.Db($"Deleted {affectedRows} host ai calls.", null);
-                    }
-                    await transaction.CommitAsync();
-                }
-                catch (Exception ex)
-                {
-                    _ = _log.Db("Error occurred while deleting old HostAI calls. Rolling back transaction." + ex.Message, null);
-                    await transaction.RollbackAsync();
-                }
-            }
-            catch (Exception ex)
-            {
-                _ = _log.Db("Error occurred while establishing the database connection or transaction." + ex.Message, null);
-            }
-        }
+       
         private async Task DeleteExpiredDigCraftDrops()
         {
             try

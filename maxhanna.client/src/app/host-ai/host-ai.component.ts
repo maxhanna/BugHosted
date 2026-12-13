@@ -7,7 +7,9 @@ import { FileEntry } from '../../services/datacontracts/file/file-entry';
 import { MediaSelectorComponent } from '../media-selector/media-selector.component';
 import { AppComponent } from '../app.component';
 
-export class AIMessage { sender?: string; message: any; kind?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureProgressText?: string };
+type PictureIntent = 'draw' | 'edit' | 'chat';
+
+export class AIMessage { sender?: string; message: any; kind?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string };
 
 /** One saved HostAI conversation, shown as a tab. */
 export interface HostAiConversation {
@@ -49,16 +51,20 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
   private historySaveTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingServerSave: Promise<void> | null = null;
   private pictureProgressTimer: ReturnType<typeof setInterval> | null = null;
+  private pictureProgressPoll: ReturnType<typeof setInterval> | null = null;
+  private pictureProgressRun = 0;
   private loadedHistoryKey = '';
 
   // Streaming state for the general assistant: while a reply is being
   // streamed we show a live status (thinking… → streaming…) and a Cancel
   // button that aborts the fetch so long answers can be interrupted.
   isStreaming = false;
+  isClassifying = false;
   hasReceivedToken = false;
   private streamAbortController: AbortController | null = null;
 
   get canSend(): boolean {
+    if (this.isClassifying) return false;
     if (this.aiMode === 'medical') {
       return !!this.userMessage.trim() || !!this.capturedImage;
     }
@@ -259,16 +265,56 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     if (!this.parentRef) return alert("No parent ref?");
     this.userMessage = this.chatInput.nativeElement.value.trim();
     if (this.preloadedMessage) this.preloadedMessage = undefined;
+    if (this.isClassifying || this.isStreaming) return;
+    void this.routeMessage();
+  }
 
-    // "Generate ... picture ..." draws with the server's image model instead of
-    // the chat model. This check must come before the mode check: the medical
-    // assistant is the default mode, and it answered picture requests with text.
-    const pictureRequest = this.pictureRequestFrom(this.userMessage);
-    if (pictureRequest) {
-      void this.generatePicture(pictureRequest.prompt, pictureRequest.edit);
+  /** Ask the AI what the message wants, then take the right path. */
+  private async routeMessage(): Promise<void> {
+    const text = this.userMessage.trim();
+    if (!text) {
+      this.sendChatMessage();
       return;
     }
+    const hasImage = !!(this.capturedImage || this.pickedImageUrl(this.selectedFile));
+    this.isClassifying = true;
+    let intent: PictureIntent = 'chat';
+    try {
+      intent = await this.classifyPictureIntent(text, hasImage);
+    } catch (error) {
+      console.error('Could not classify the message.', error);
+      intent = this.pictureIntentFromRules(text);
+    } finally {
+      this.isClassifying = false;
+    }
+    if (this.isStreaming) return;
+    // Send the words the classifier saw, even if the user typed more while waiting.
+    this.userMessage = text;
+    this.chatInput.nativeElement.value = text;
+    if (intent === 'draw' || intent === 'edit') {
+      void this.generatePicture(text, intent === 'edit');
+      return;
+    }
+    this.sendChatMessage();
+  }
 
+  /** One fast word from the AI; the old word check is the fallback. */
+  private async classifyPictureIntent(message: string, hasImage: boolean): Promise<PictureIntent> {
+    try {
+      return await this.aiService.classifyMessage(message, hasImage);
+    } catch (error) {
+      console.error('AI message classification failed; using the old picture check.', error);
+      return this.pictureIntentFromRules(message);
+    }
+  }
+
+  private pictureIntentFromRules(message: string): PictureIntent {
+    const legacy = this.pictureRequestFrom(message);
+    if (!legacy) return 'chat';
+    return legacy.edit ? 'edit' : 'draw';
+  }
+
+  private sendChatMessage(): void {
     if (this.aiMode === 'medical') {
       this.sendMedicalMessage();
       return;
@@ -279,14 +325,16 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     // button would no longer be able to stop it).
     if (this.isStreaming) return;
 
-    const user = this.parentRef.user ?? new User(0);
+    const parent = this.parentRef;
+    if (!parent) return;
+    const user = parent.user ?? new User(0);
 
     if (!this.userMessage.trim() && !this.selectedFile) return alert("No message sent");
 
     // Check for voice commands
     if (this.userWantsToForgetHistory(this.userMessage)) {
       this.savedMessageHistory = [];
-      this.parentRef.showNotification("Memory cleared.");
+      parent.showNotification("Memory cleared.");
     }
     if (this.userWantsToChangeResponseLength(this.userMessage)) {
       this.userMessage = "";
@@ -303,7 +351,7 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     this.isStreaming = true;
     this.hasReceivedToken = false;
     this.streamAbortController = new AbortController();
-    this.parentRef.getSessionToken().then(async sessionToken => {
+    parent.getSessionToken().then(async sessionToken => {
       const prompt = userText + this.engineeredText + JSON.stringify(this.savedMessageHistory) + ")";
       // Live assistant bubble — tokens stream into it as they arrive.
       this.pushMessage({ sender: this.hostName, message: '' });
@@ -395,9 +443,8 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
   }
 
   /**
-   * The full words of a drawing request, and whether it asks to change a
-   * picture at hand. Null when the message is not a drawing request. The words
-   * are not shortened here: the server's AI prompt writer keeps every detail.
+   * Fallback when the AI classifier is unavailable. The full words of a
+   * drawing request, and whether it asks to change a picture at hand.
    */
   private pictureRequestFrom(message: string): { prompt: string; edit: boolean } | null {
     const original = (message || '').trim();
@@ -423,7 +470,7 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
   }
 
   /**
-   * The picture a drawing starts from: the one in the camera or upload box,
+   * The picture an edit starts from: the one in the camera or upload box,
    * else one picked with the file selector. Null when there is no picture.
    */
   private async basePicture(): Promise<string | null> {
@@ -467,10 +514,9 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     if (this.isStreaming) return;
 
     this.startLoading();
-    // A picture in the camera or upload box is the base of the drawing, and so
-    // is one picked with the file selector: the same prompt redraws it instead
-    // of starting from nothing.
-    const baseImage = await this.basePicture();
+    // Only an edit uses a base picture. A draw starts from text, even when a
+    // picture is attached, because the classifier chose the text-to-image path.
+    const baseImage = editRequest ? await this.basePicture() : null;
     if (editRequest && !baseImage) {
       this.stopLoading();
       this.pushMessage({
@@ -505,10 +551,11 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     this.pushMessage({ sender: this.hostName, message: 'Drawing that picture…' });
     const liveMsg = this.chatMessages[this.chatMessages.length - 1];
     const startedAt = Date.now();
-    this.startPictureProgress(liveMsg, averageMs, startedAt);
+    const progressId = this.newPictureProgressId();
+    this.startPictureProgress(liveMsg, averageMs, startedAt, progressId);
 
     try {
-      const reply = await this.aiService.generateImage(parent.user?.id ?? 0, prompt, baseImage);
+      const reply = await this.aiService.generateImage(parent.user?.id ?? 0, prompt, baseImage, progressId);
       const url: string | undefined = reply?.imageUrl ?? reply?.ImageUrl;
       if (!url) throw new Error('The picture server sent no picture.');
       const serverMs = Number(reply?.durationMs ?? reply?.DurationMs);
@@ -563,16 +610,19 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     return Math.round(durations.reduce((sum, ms) => sum + ms, 0) / durations.length);
   }
 
-  /** Show a bar that follows the average time, not a server progress claim. */
-  private startPictureProgress(message: AIMessage, averageMs: number, startedAt: number): void {
+  /** Show the average while waiting, then switch to ComfyUI's real step percent. */
+  private startPictureProgress(message: AIMessage, averageMs: number, startedAt: number, progressId: string): void {
     this.stopPictureProgress();
     message.pictureHasEstimate = averageMs > 0;
     message.pictureProgress = 0;
+    message.pictureLive = false;
     message.pictureProgressText = '';
+    const run = ++this.pictureProgressRun;
     const update = () => {
-      if (message.pictureHasEstimate && averageMs > 0) {
+      if (run !== this.pictureProgressRun) return;
+      if (!message.pictureLive && message.pictureHasEstimate && averageMs > 0) {
         const elapsed = Date.now() - startedAt;
-        // Stop at 95% until the picture is really here. The time is an average.
+        // Stop at 95% until a real step or the finished picture arrives.
         message.pictureProgress = Math.min(95, Math.round((elapsed / averageMs) * 100));
         const seconds = Math.max(0, Math.ceil((averageMs - elapsed) / 1000));
         message.pictureProgressText = seconds > 0
@@ -583,19 +633,65 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     };
     update();
     this.pictureProgressTimer = setInterval(update, 500);
+    this.startPictureProgressPoll(message, progressId, run);
+  }
+
+  /** Poll the server's ComfyUI WebSocket step percent while the picture runs. */
+  private startPictureProgressPoll(message: AIMessage, progressId: string, run: number): void {
+    let inFlight = false;
+    const poll = async () => {
+      if (inFlight || run !== this.pictureProgressRun) return;
+      inFlight = true;
+      try {
+        const progress = await this.aiService.getImageProgress(progressId);
+        if (run !== this.pictureProgressRun) return;
+        if (progress.stage === 'Error' || progress.stage === 'Interrupted') return;
+        if (progress.done || progress.percent > 0) {
+          const finishing = progress.done || progress.stage === 'Finishing';
+          message.pictureLive = true;
+          message.pictureHasEstimate = true;
+          message.pictureProgress = progress.done ? 100 : progress.percent;
+          message.pictureProgressText = finishing ? 'Finishing…' : `Drawing… ${progress.percent}%`;
+          this.cdr.detectChanges();
+        }
+      } catch {
+        // The average bar is the fallback until ComfyUI reports a step.
+      } finally {
+        inFlight = false;
+      }
+    };
+    this.pictureProgressPoll = setInterval(poll, 500);
+    void poll();
+  }
+
+  /** A valid UUID for one progress slot; crypto is missing in some webviews. */
+  private newPictureProgressId(): string {
+    const cryptoApi = globalThis.crypto;
+    if (cryptoApi && typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+      const random = Math.floor(Math.random() * 16);
+      const value = char === 'x' ? random : (random & 0x3) | 0x8;
+      return value.toString(16);
+    });
   }
 
   private finishPictureProgress(message: AIMessage): void {
     this.stopPictureProgress();
     message.pictureProgress = undefined;
     message.pictureHasEstimate = undefined;
+    message.pictureLive = undefined;
     message.pictureProgressText = undefined;
   }
 
   private stopPictureProgress(): void {
+    this.pictureProgressRun += 1;
     if (this.pictureProgressTimer) {
       clearInterval(this.pictureProgressTimer);
       this.pictureProgressTimer = null;
+    }
+    if (this.pictureProgressPoll) {
+      clearInterval(this.pictureProgressPoll);
+      this.pictureProgressPoll = null;
     }
   }
 

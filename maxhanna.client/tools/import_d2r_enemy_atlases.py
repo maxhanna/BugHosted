@@ -200,9 +200,12 @@ FOUR_BAND_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str, str,
     # (FD), the giant mosquitoes (MO), the soul killers (FE), the tree lurkers
     # (SL) and the swarmers (SW). Each carries neutral, walk, attack and death
     # COFs, so a standing one breathes and a felled one falls.
-    "thornHulk": ("TH", "thorn-hulk.png", 16, 170, 180,
+    # The hulk's death runs 23 cels: with sixteen columns the last seven were
+    # cut off and the body stopped half sunk. The living clips repeat into the
+    # spare columns; the runtime only reads their own frame counts for them.
+    "thornHulk": ("TH", "thorn-hulk.png", 23, 170, 180,
                   ("thnuhth.cof", "thwlhth.cof", "tha1hth.cof", "thdthth.cof")),
-    "thrasher": ("TH", "thorn-hulk.png", 16, 170, 180,
+    "thrasher": ("TH", "thorn-hulk.png", 23, 170, 180,
                  ("thnuhth.cof", "thwlhth.cof", "tha1hth.cof", "thdthth.cof")),
     # The blowpipe's cels are the smallest in the game: the standing fetish is
     # 24x38 pixels, and at 112x96 the runtime stretched it to its drawn height
