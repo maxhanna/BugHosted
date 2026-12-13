@@ -48,6 +48,7 @@ import { BONE_PRISON_ART } from "./d2-bone-prison.generated";
 import { BONE_WALL_ART } from "./d2-bone-wall.generated";
 import { FROST_NOVA_ART } from "./d2-frost-nova.generated";
 import { FIRE_ENCHANT_ART } from "./d2-fire-enchant.generated";
+import { TELEKINESIS_AURA_ART } from "./d2-telekinesis-aura.generated";
 import { NOVA_RING_ART } from "./d2-nova-ring.generated";
 import { BLOOD_BOIL_ART } from "./d2-blood-boil.generated";
 import { CLEAVE_SWEEP_ART } from "./d2-cleave.generated";
@@ -5756,6 +5757,9 @@ const HEX_SIPHON_WEAPON_GLOW = 0x00c8e8;
 const ENCHANT_CAST_HEIGHT = 1.2;
 /** How far above his feet the overlay's origin sits, in hero heights. */
 const ENCHANT_CAST_ORIGIN_LIFT = 0.08;
+/** Telekinesis's electric cast sits a little lower than Enchant's flame. */
+const TELEKINESIS_AURA_HEIGHT = 1.0;
+const TELEKINESIS_AURA_ORIGIN_LIFT = 0.04;
 const PSYCHIC_DAMAGE_BY_RANK = [3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 13.5, 14.5, 16.5, 17.5, 19.5, 20.5, 22.5, 24.5, 26.5, 28.5, 30.5];
 const CYCLONE_ARMOR_AURA = {
   path: "assets/d2survivors/auras/cyclone-armor.png",
@@ -6755,6 +6759,8 @@ private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_
   private frostNovaSheetRequested = false;
   private readonly fireEnchantSheet = new Image();
   private fireEnchantSheetRequested = false;
+  private readonly telekinesisAuraSheet = new Image();
+  private telekinesisAuraSheetRequested = false;
   private readonly novaRingSheet = new Image();
   private novaRingSheetRequested = false;
   private readonly bloodBoilSheet = new Image();
@@ -29774,6 +29780,11 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         );
         return true;
       }
+      if (skill === "Telekinesis" && this.selectedClass === "sorceress") {
+        this.castTelekinesisAura();
+        this.triggerAttackAnimation(castAnimation);
+        return true;
+      }
       if (this.missileOverlayId(skill)) {
         this.castUntargetedMissile(skill, bareGround);
         this.triggerAttackAnimation(castAnimation);
@@ -30347,7 +30358,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
           : this.selectedClass === "amazon" ? "amazonJab" : castAnimation);
       }
     } else if (telekinesisStun) {
-      this.addSkillVisualEffect(skill, nearest);
+      this.castTelekinesisAura();
       this.triggerAttackAnimation(castAnimation);
     }
     return true;
@@ -42540,6 +42551,32 @@ private castEnchant(): void {
     });
     this.triggerAttackAnimation("sorceressCast");
   }
+  /** Telekinesis has no missile: the game plays this lightning cast on the caster. */
+  private castTelekinesisAura(): void {
+    this.skillVisualEffects.push({
+      name: "Telekinesis",
+      kind: "burst",
+      x: this.playerX,
+      y: this.playerY,
+      targetX: this.playerX,
+      targetY: this.playerY,
+      facingX: this.playerFacingX,
+      facingY: this.playerFacingY,
+      time: 0,
+      duration: TELEKINESIS_AURA_ART.duration,
+      color: "#a9dcff",
+      seed: 0,
+      stationary: true,
+      telekinesisAura: true,
+    });
+    if (this.skillVisualEffects.length > 24) {
+      this.skillVisualEffects.splice(0, this.skillVisualEffects.length - 24);
+    }
+    this.drawSkillVisualEffects();
+    if (this.activeTab === "run" && !this.rafId) {
+      this.rafId = requestAnimationFrame((time) => this.loop(time));
+    }
+  }
 private lightningSteps(skill: string, rank = this.skillLevels[skill] ?? 1): number {
     return Math.min(19, Math.max(0, rank - 1));
   }
@@ -46036,6 +46073,55 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
       width: FIRE_ENCHANT_ART.frameWidth * scale,
       height,
     };
+  }
+  private ensureTelekinesisAuraSheet(): HTMLImageElement {
+    if (!this.telekinesisAuraSheetRequested) {
+      this.telekinesisAuraSheetRequested = true;
+      this.telekinesisAuraSheet.decoding = "async";
+      this.telekinesisAuraSheet.onload = () => {
+        if (this.activeTab === "run") {
+          this.draw();
+          this.drawSkillVisualEffects();
+        }
+      };
+      this.telekinesisAuraSheet.onerror = () => console.warn("Could not load the Telekinesis aura art.");
+      this.telekinesisAuraSheet.src = TELEKINESIS_AURA_ART.path;
+    }
+    return this.telekinesisAuraSheet;
+  }
+  /**
+   * Telekinesis's own cast: the game's LightningCast overlay, a short ring of
+   * blue-white sparks around the hero, played once with no missile in flight.
+   */
+  private drawTelekinesisAura(
+    ctx: CanvasRenderingContext2D,
+    effect: SkillVisualEffect,
+    center: { x: number; y: number },
+  ): void {
+    const image = this.ensureTelekinesisAuraSheet();
+    if (!image.complete || image.naturalWidth === 0) return;
+    const progress = Math.max(0, Math.min(1, effect.time / effect.duration));
+    const frame = Math.min(TELEKINESIS_AURA_ART.frames - 1, Math.floor(progress * TELEKINESIS_AURA_ART.frames));
+    const fade = Math.min(1, effect.time / 0.03, Math.max(0, (effect.duration - effect.time) / 0.12));
+    if (fade <= 0.01) return;
+    const heroHeight = this.playerScreenHeight();
+    if (heroHeight <= 0) return;
+    const height = heroHeight * TELEKINESIS_AURA_HEIGHT;
+    const scale = height / TELEKINESIS_AURA_ART.frameHeight;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = fade;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(
+      image,
+      frame * TELEKINESIS_AURA_ART.frameWidth, 0,
+      TELEKINESIS_AURA_ART.frameWidth, TELEKINESIS_AURA_ART.frameHeight,
+      center.x - TELEKINESIS_AURA_ART.originX * scale,
+      center.y - heroHeight * TELEKINESIS_AURA_ORIGIN_LIFT - TELEKINESIS_AURA_ART.originY * scale,
+      TELEKINESIS_AURA_ART.frameWidth * scale,
+      height,
+    );
+    ctx.restore();
   }
   private async preloadThunderStormAura(): Promise<void> {
     try {
@@ -50586,6 +50672,10 @@ private drawFistOfTheHeavensArt(
     }
     if (effect.fireEnchantCast) {
       this.drawEnchantCast(ctx, effect, origin);
+      return;
+    }
+    if (effect.telekinesisAura) {
+      this.drawTelekinesisAura(ctx, effect, origin);
       return;
     }
     if (effect.lightningNova) {
@@ -64497,6 +64587,8 @@ sourceEnemy?: Enemy;
   bloodBoil?: boolean;
   /** Enchant's own cast overlay, rising around the caster. */
   fireEnchantCast?: boolean;
+  /** Telekinesis's short electric cast overlay around the caster. */
+  telekinesisAura?: boolean;
   lightningNova?: boolean;
   poisonNova?: boolean;
   staticField?: boolean;

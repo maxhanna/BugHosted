@@ -3442,6 +3442,7 @@ public class ClassifyMessageRequest
 {
   public string Message { get; set; } = string.Empty;
   public bool HasImage { get; set; }
+  public int UserId { get; set; }
 }
 
 public class GenerateImageRequest

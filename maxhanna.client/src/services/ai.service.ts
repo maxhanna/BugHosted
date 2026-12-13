@@ -147,11 +147,11 @@ export class AiService {
 
 
   /** One fast classifier call: what should handle this message? */
-  async classifyMessage(message: string, hasImage: boolean): Promise<'draw' | 'edit' | 'chat'> {
+  async classifyMessage(message: string, hasImage: boolean, userId: number): Promise<'draw' | 'edit' | 'chat'> {
     const response = await fetch('/ai/classifymessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ Message: message, HasImage: hasImage }),
+      body: JSON.stringify({ Message: message, HasImage: hasImage, UserId: userId }),
     });
     if (!response.ok) throw new Error(`The message classifier answered ${response.status}.`);
     const body = await response.json().catch(() => null);

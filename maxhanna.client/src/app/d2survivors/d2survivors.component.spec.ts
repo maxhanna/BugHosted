@@ -22748,10 +22748,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     expect(near.stunRemaining).toBeCloseTo(1.2);
     expect(far.stunRemaining).toBeUndefined();
+    expect(component.attackProjectiles).toHaveSize(0);
+    expect((component as any).skillVisualEffects.some((effect: any) => effect.telekinesisAura)).toBeTrue();
     expect((component as any).getSkillRankStats("Telekinesis", "strike", 1))
       .toContain("Stun 1.2s, pickup reach +40%");
     expect((component as any).getSkillRankStats("Telekinesis", "strike", 1))
       .toContain("1-2 lightning damage at range");
+  });
+
+  it("plays the lightning cast on bare ground instead of a Telekinesis missile", () => {
+    component.selectedClass = "sorceress";
+    component.playerX = 250;
+    component.playerY = 250;
+    component.playerMana = 100;
+    component.playerMaxMana = 100;
+    component.ownedSkills = ["Telekinesis"];
+    component.skillLevels = { Telekinesis: 1 };
+    component.enemies = [];
+    component.attackProjectiles = [];
+    (component as any).skillVisualEffects.length = 0;
+
+    expect(component.activateOwnedSkill("Telekinesis", undefined, { x: 500, y: 250 })).toBeTrue();
+
+    expect(component.attackProjectiles).toHaveSize(0);
+    const aura = (component as any).skillVisualEffects.find((effect: any) => effect.telekinesisAura);
+    expect(aura).withContext("Telekinesis cast aura").toBeTruthy();
+    expect(aura.name).toBe("Telekinesis");
   });
 
   it("measures Telekinesis pickup reach without sweeping loot up", () => {
