@@ -208,11 +208,12 @@ export const D2_WORLD_CHESTS: Readonly<Record<string, readonly D2WorldChest[]>> 
     { x: 3605, y: 3971, locked: true },
   ],
   "a3-kurast-bazaar": [
-    { x: 4803, y: 969, locked: true },
-    { x: 5769, y: 1526 },
-    { x: 4653, y: 2149 },
-    { x: 2971, y: 2676 },
-    { x: 5247, y: 2833 },
+    { x: 6956, y: 2208, locked: true },
+    { x: 3446, y: 2452 },
+    { x: 6752, y: 3020 },
+    { x: 8877, y: 3700, locked: true },
+    { x: 7831, y: 4255 },
+    { x: 5839, y: 4825, locked: true },
   ],
   "a3-upper-kurast": [
     { x: 4617, y: 1051 },
@@ -234,13 +235,6 @@ export const D2_WORLD_CHESTS: Readonly<Record<string, readonly D2WorldChest[]>> 
     { x: 920, y: 1249 },
     { x: 1586, y: 1836 },
     { x: 4517, y: 1837, locked: true },
-  ],
-  "a3-durance-of-hate": [
-    { x: 3405, y: 874, locked: true },
-    { x: 3966, y: 986 },
-    { x: 4226, y: 1500 },
-    { x: 866, y: 1504 },
-    { x: 3970, y: 2228, locked: true },
   ],
   "a4-outer-steppes": [
     { x: 4070, y: 1099 },

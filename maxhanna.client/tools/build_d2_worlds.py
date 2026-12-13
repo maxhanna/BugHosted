@@ -1208,8 +1208,14 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
     # original order, so the tree lines and paths meet the way they do in game.
     WorldSpec("Spider Forest", "a3-spider-forest", 3,
               ds1("act3/jungle", "spidnw", "spidne", "spidsw", "spidse"), 2, 2),
+    # The four marsh pieces belong on the level's own 32-cell grid, where they
+    # share their boundary cells, as they do in the game: laid at their full 33
+    # cells they left a wall of water between them and only 46% of the floor was
+    # one walk.  The mask comes from the wall art itself, so the reeds and the
+    # water are walls only where they are drawn and the marsh is one floor.
     WorldSpec("Great Marsh", "a3-great-marsh", 3,
-              ds1("act3/jungle", "bognw", "bogne", "bogsw", "bogse"), 2, 2),
+              ds1("act3/jungle", "bognw", "bogne", "bogsw", "bogse"), 2, 2,
+              step=32, wall_footprint=True),
     # The pygmy jungle's tree walls cut its ground into pockets: a hero who
     # stepped in from the marsh could walk 5% of the floor and never reach the
     # way on. Two roads are cut by hand, rim to rim and crossing at the area's
@@ -1234,11 +1240,24 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
                         ("global/tiles/act3/kurast/slumsgaten.ds1", 0, 1))),
     # The Bazaar is the market: the seven metro blocks in one pass, with the
     # bazaar gate on the road in and a temple compound off the square.
+    # Kurast Bazaar is four blocks across and five down, the size the game gives
+    # the quarter (57x80 cells), with the temple compound in the middle of the
+    # market instead of in a corner.  The blocks share their boundary cells on
+    # the level's 16-cell grid and the mask comes from the wall art, so the
+    # streets run the length of the market.
     WorldSpec("Kurast Bazaar", "a3-kurast-bazaar", 3,
               ds1("act3/kurast", "metro16x16_0", "metro16x16_1", "metro16x16_2",
-                  "metro16x16_3", "metro16x16_4", "metro16x16_5",
-                  "metro16x16_6", "metrogaten", "metro16x16_0"), 3, 3,
-              overlays=(("global/tiles/act3/kurast/metrotemple2.ds1", 0, 0),)),
+                  "metro16x16_3",
+                  "metro16x16_4", "metro16x16_5", "metro16x16_6", "metro16x16_0",
+                  "metro16x16_1", "metro16x16_2", "metro16x16_3", "metro16x16_4",
+                  "metro16x16_5", "metro16x16_6", "metro16x16_0", "metro16x16_1",
+                  "metro16x16_2", "metro16x16_3", "metro16x16_4", "metro16x16_5"),
+              4, 5,
+              step=15, wall_footprint=True,
+              walk_route=((0.04, 0.50), (0.96, 0.50)),
+              walk_route_extra=((0.50, 0.04), (0.50, 0.96)),
+              overlays=(("global/tiles/act3/kurast/metrotemple2.ds1", 1, 2),
+                        ("global/tiles/act3/kurast/metrogaten.ds1", 1, 4))),
     # Upper Kurast is the temple district: the burbs blocks with both temple
     # compounds inside the ring of houses.
     WorldSpec("Upper Kurast", "a3-upper-kurast", 3,
@@ -1255,10 +1274,13 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
               overlays=(("global/tiles/act3/kurast/metrotemple3.ds1", 1, 2),)),
     WorldSpec("Travincal", "a3-travincal", 3,
               ds1("act3/travincal", "travs"), 1, 1),
+    # The Durance is one long hall in the game, not a square of rooms: its rooms
+    # open on all four sides and are laid end to end here, on the level's own
+    # 12-cell grid so the doorways share a cell and the hall is one walk.
     WorldSpec("Durance of Hate", "a3-durance-of-hate", 3,
               ds1("act3/travincal", "mephnsew", "mephnsew2", "mephnsew",
-                  "mephnsewtheme", "mephnsew", "mephnsew2",
-                  "mephnsew", "mephnsewtheme", "mephnsew"), 3, 3),
+                  "mephnsewtheme", "mephnsew", "mephnsew2"), 1, 6, step=12,
+              walk_route=((0.06, 0.88), (0.91, 0.12))),
 )
 
 # Act IV: the steppes and city are 17-cell mesa chunks laid out 3x3; the River of

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using maxhanna.Server.Controllers.DataContracts.Files;
 using Microsoft.AspNetCore.Mvc;
@@ -33,9 +34,9 @@ namespace maxhanna.Server.Controllers
     private const string LocalAiBaseUrl = "http://localhost:11434/v1";
     private const string LocalAiModel = "gemma4";
     // Ollama writes text and reads pictures, but it cannot draw one. Image
-    // generation runs in a Stable Diffusion web UI on the same machine's GPU:
-    // AUTOMATIC1111 or Forge started with --api (default port 7860).
-    private const string DefaultImageServerUrl = "http://127.0.0.1:7860";
+    // generation runs as a ComfyUI workflow on the same machine's GPU. ComfyUI
+    // answers on port 8188 by default.
+    private const string DefaultImageServerUrl = "http://127.0.0.1:8188";
     private const string GeneratedPictureDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Generated/";
 		private readonly string _memeDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Meme/";
 
@@ -377,9 +378,10 @@ namespace maxhanna.Server.Controllers
     }
 
     /// <summary>
-    /// Draws one picture from a text prompt through the local Stable Diffusion
-    /// web UI, saves the PNG in the upload tree, and answers with its URL. A
-    /// base picture in the request draws from that picture instead.
+    /// Draws one picture from a text prompt with a ComfyUI workflow, saves the
+    /// PNG in the upload tree, and answers with its URL. A base picture in the
+    /// request draws from that picture instead. Same request as before:
+    /// ComfyUI replaced the Stable Diffusion web UI that used to answer here.
     /// </summary>
     [HttpPost("/Ai/GenerateImageWithAi", Name = "GenerateImageWithAi")]
     public async Task<IActionResult> GenerateImageWithAi([FromBody] GenerateImageRequest request)
@@ -393,7 +395,7 @@ namespace maxhanna.Server.Controllers
 
         var prompt = request.Message.Trim();
         if (prompt.Length > 1200) prompt = prompt[..1200];
-        var imageServerUrl = _config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl;
+        var comfyUrl = (_config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl).TrimEnd('/');
 
         // A base picture turns the same request into an image-to-image pass:
         // the web UI keeps that picture's shape and lays the prompt over it.
@@ -408,85 +410,27 @@ namespace maxhanna.Server.Controllers
         }
 
         const string negativePrompt = "text, words, letters, watermark, signature, low quality, blurry, deformed, extra limbs";
-        string endpoint;
-        object payload;
-        if (initBytes is null)
-        {
-          endpoint = "txt2img";
-          payload = new
-          {
-            prompt,
-            negative_prompt = negativePrompt,
-            steps = 28,
-            cfg_scale = 6.5,
-            width = 512,
-            height = 512,
-            enable_hr = true,
-            hr_scale = 2,
-            hr_upscaler = "R-ESRGAN 4x+",
-            hr_second_pass_steps = 15,
-            denoising_strength = 0.45,
-            sampler_name = "DPM++ 2M Karras",
-            seed = -1,
-            batch_size = 1,
-            n_iter = 1,
-          };
-        }
-        else
-        {
-          var (drawWidth, drawHeight) = ImageToImageSize(initBytes);
-          endpoint = "img2img";
-          payload = new
-          {
-            prompt,
-            negative_prompt = negativePrompt,
-            steps = 28,
-            cfg_scale = 6.5,
-            width = drawWidth,
-            height = drawHeight,
-            // Crop the base picture to the draw size instead of stretching it.
-            resize_mode = 1,
-            denoising_strength = 0.55,
-            sampler_name = "DPM++ 2M Karras",
-            seed = -1,
-            batch_size = 1,
-            n_iter = 1,
-            init_images = new[] { Convert.ToBase64String(initBytes) },
-          };
-        }
 
-        using var httpReq = new HttpRequestMessage(HttpMethod.Post, $"{imageServerUrl}/sdapi/v1/{endpoint}")
+        // ComfyUI draws by running a workflow graph: load a checkpoint, encode
+        // the prompt, sample, then decode and save. An image-to-image pass adds
+        // the base picture as the starting latent instead of an empty one.
+        byte[] bytes;
+        try
         {
-          Content = new StringContent(
-            JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
-        };
-
-        var response = await _httpClient.SendAsync(httpReq);
-        var body = await response.Content.ReadAsStringAsync();
-        if (!response.IsSuccessStatusCode)
-        {
-          _ = _log.Db($"Image AI error {(int)response.StatusCode}: {body}", null, "AiController", true);
-          // A 404 comes from the web UI itself, which serves its API routes only
-          // when it was started with --api. Say what to fix instead of blaming
-          // the server for not answering when it plainly is.
-          var reason = (int)response.StatusCode == 404
-            ? $"The picture server is running, but its API is off, so there is nothing at {imageServerUrl}/sdapi/v1/{endpoint}. Start Stable Diffusion with --api."
-            : $"The picture server did not answer. It said: {(int)response.StatusCode}.";
-          return StatusCode(502, new { error = reason });
+          bytes = initBytes is null
+            ? await ComfyDrawFromText(comfyUrl, prompt, negativePrompt)
+            : await ComfyDrawFromImage(comfyUrl, prompt, negativePrompt, initBytes);
         }
-
-        using var parsed = JsonDocument.Parse(body);
-        var images = parsed.RootElement.GetProperty("images");
-        if (images.GetArrayLength() == 0)
+        catch (PictureServerException ex)
         {
-          return StatusCode(502, new { error = "The picture server sent no picture." });
+          _ = _log.Db($"Image AI error: {ex.Message}", null, "AiController", true);
+          return StatusCode(502, new { error = ex.Message });
         }
-
-        // The web UI answers with the PNG as base64, sometimes as a data URL.
-        var base64 = images[0].GetString() ?? string.Empty;
-        var comma = base64.IndexOf(',');
-        if (comma >= 0) base64 = base64[(comma + 1)..];
-        var bytes = Convert.FromBase64String(base64);
+        catch (HttpRequestException)
+        {
+          _ = _log.Db($"Image AI error: no answer from {comfyUrl}", null, "AiController", true);
+          return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
+        }
 
         Directory.CreateDirectory(GeneratedPictureDirectory);
         var name = $"picture-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.png";
@@ -604,6 +548,370 @@ namespace maxhanna.Server.Controllers
       var scale = longestSide / Math.Max(sourceWidth, sourceHeight);
       static int Rounded(double value) => Math.Clamp((int)Math.Round(value / 64.0) * 64, 256, 1024);
       return (Rounded(sourceWidth * scale), Rounded(sourceHeight * scale));
+    }
+
+    /// <summary>A problem ComfyUI reported, in words the user can act on.</summary>
+    private sealed class PictureServerException : Exception
+    {
+      public PictureServerException(string message) : base(message) { }
+    }
+
+    /// <summary>The size of a picture drawn from text only, in pixels.</summary>
+    private const int ComfyDrawSize = 768;
+
+    /// <summary>Draws a picture from a text prompt alone.</summary>
+    private async Task<byte[]> ComfyDrawFromText(string comfyUrl, string prompt, string negativePrompt)
+    {
+      var checkpoint = await ComfyCheckpointName(comfyUrl);
+      var (sampler, scheduler) = await ComfySampler(comfyUrl);
+      var workflow = new JsonObject
+      {
+        ["1"] = ComfyNode("CheckpointLoaderSimple", new JsonObject { ["ckpt_name"] = checkpoint }),
+        ["2"] = ComfyNode("CLIPTextEncode", new JsonObject { ["text"] = prompt, ["clip"] = ComfyLink("1", 1) }),
+        ["3"] = ComfyNode("CLIPTextEncode", new JsonObject { ["text"] = negativePrompt, ["clip"] = ComfyLink("1", 1) }),
+        ["4"] = ComfyNode("EmptyLatentImage", new JsonObject
+        {
+          ["width"] = ComfyDrawSize,
+          ["height"] = ComfyDrawSize,
+          ["batch_size"] = 1,
+        }),
+        ["5"] = ComfyNode("KSampler", new JsonObject
+        {
+          ["seed"] = ComfySeed(),
+          ["steps"] = 28,
+          ["cfg"] = 6.5,
+          ["sampler_name"] = sampler,
+          ["scheduler"] = scheduler,
+          ["denoise"] = 1.0,
+          ["model"] = ComfyLink("1", 0),
+          ["positive"] = ComfyLink("2", 0),
+          ["negative"] = ComfyLink("3", 0),
+          ["latent_image"] = ComfyLink("4", 0),
+        }),
+        ["6"] = ComfyNode("VAEDecode", new JsonObject
+        {
+          ["samples"] = ComfyLink("5", 0),
+          ["vae"] = ComfyLink("1", 2),
+        }),
+        ["7"] = ComfyNode("SaveImage", new JsonObject
+        {
+          ["images"] = ComfyLink("6", 0),
+          ["filename_prefix"] = "bughosted",
+        }),
+      };
+      return await ComfyRun(comfyUrl, workflow);
+    }
+
+    /// <summary>Draws over a base picture, keeping its shape.</summary>
+    private async Task<byte[]> ComfyDrawFromImage(string comfyUrl, string prompt, string negativePrompt, byte[] initBytes)
+    {
+      var checkpoint = await ComfyCheckpointName(comfyUrl);
+      var (sampler, scheduler) = await ComfySampler(comfyUrl);
+      var (drawWidth, drawHeight) = ImageToImageSize(initBytes);
+      var uploadedName = await ComfyUploadImage(comfyUrl, initBytes);
+      var workflow = new JsonObject
+      {
+        ["1"] = ComfyNode("CheckpointLoaderSimple", new JsonObject { ["ckpt_name"] = checkpoint }),
+        ["2"] = ComfyNode("CLIPTextEncode", new JsonObject { ["text"] = prompt, ["clip"] = ComfyLink("1", 1) }),
+        ["3"] = ComfyNode("CLIPTextEncode", new JsonObject { ["text"] = negativePrompt, ["clip"] = ComfyLink("1", 1) }),
+        ["8"] = ComfyNode("LoadImage", new JsonObject { ["image"] = uploadedName }),
+        ["9"] = ComfyNode("ImageScale", new JsonObject
+        {
+          ["image"] = ComfyLink("8", 0),
+          ["upscale_method"] = "bilinear",
+          ["width"] = drawWidth,
+          ["height"] = drawHeight,
+          // Crop the base picture to the draw size instead of stretching it.
+          ["crop"] = "center",
+        }),
+        ["4"] = ComfyNode("VAEEncode", new JsonObject
+        {
+          ["pixels"] = ComfyLink("9", 0),
+          ["vae"] = ComfyLink("1", 2),
+        }),
+        ["5"] = ComfyNode("KSampler", new JsonObject
+        {
+          ["seed"] = ComfySeed(),
+          ["steps"] = 28,
+          ["cfg"] = 6.5,
+          ["sampler_name"] = sampler,
+          ["scheduler"] = scheduler,
+          ["denoise"] = 0.55,
+          ["model"] = ComfyLink("1", 0),
+          ["positive"] = ComfyLink("2", 0),
+          ["negative"] = ComfyLink("3", 0),
+          ["latent_image"] = ComfyLink("4", 0),
+        }),
+        ["6"] = ComfyNode("VAEDecode", new JsonObject
+        {
+          ["samples"] = ComfyLink("5", 0),
+          ["vae"] = ComfyLink("1", 2),
+        }),
+        ["7"] = ComfyNode("SaveImage", new JsonObject
+        {
+          ["images"] = ComfyLink("6", 0),
+          ["filename_prefix"] = "bughosted",
+        }),
+      };
+      return await ComfyRun(comfyUrl, workflow);
+    }
+
+    private static long ComfySeed() => Random.Shared.NextInt64(1, int.MaxValue);
+
+    /// <summary>One node of a ComfyUI workflow, in the API format.</summary>
+    private static JsonObject ComfyNode(string classType, JsonObject inputs)
+    {
+      var node = new JsonObject();
+      node["class_type"] = classType;
+      node["inputs"] = inputs;
+      return node;
+    }
+
+    /// <summary>A link to a node's output, as ComfyUI writes it: [node, slot].</summary>
+    private static JsonArray ComfyLink(string nodeId, int slot)
+    {
+      var link = new JsonArray();
+      link.Add(JsonValue.Create(nodeId));
+      link.Add(JsonValue.Create(slot));
+      return link;
+    }
+
+    /// <summary>
+    /// Sends one workflow to ComfyUI, waits for the job to finish, and returns
+    /// the PNG bytes it saved.
+    /// </summary>
+    private async Task<byte[]> ComfyRun(string comfyUrl, JsonObject workflow)
+    {
+      var payload = new JsonObject
+      {
+        ["prompt"] = workflow,
+        ["client_id"] = Guid.NewGuid().ToString("N"),
+      };
+
+      string promptId;
+      using (var content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"))
+      {
+        var response = await _httpClient.PostAsync($"{comfyUrl}/prompt", content);
+        var body = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+        {
+          throw new PictureServerException(
+            $"ComfyUI refused the drawing. It said: {(int)response.StatusCode} {ComfyShorten(body)}");
+        }
+        using var queued = JsonDocument.Parse(body);
+        var id = queued.RootElement.TryGetProperty("prompt_id", out var idElement) ? idElement.GetString() : null;
+        if (string.IsNullOrWhiteSpace(id))
+        {
+          throw new PictureServerException("ComfyUI took the drawing but gave no job number.");
+        }
+        promptId = id!;
+      }
+
+      // The job runs on the GPU. Ask for its result until ComfyUI reports it.
+      var deadline = DateTime.UtcNow.AddMinutes(10);
+      JsonElement outputs = default;
+      while (true)
+      {
+        if (DateTime.UtcNow > deadline)
+        {
+          throw new PictureServerException("ComfyUI did not finish the drawing in 10 minutes.");
+        }
+        await Task.Delay(500);
+
+        var historyBody = await _httpClient.GetStringAsync($"{comfyUrl}/history/{promptId}");
+        using var history = JsonDocument.Parse(historyBody);
+        if (!history.RootElement.TryGetProperty(promptId, out var entry)) continue;
+
+        if (entry.TryGetProperty("status", out var status))
+        {
+          var statusText = status.TryGetProperty("status_str", out var statusStr) ? statusStr.GetString() : null;
+          if (string.Equals(statusText, "error", StringComparison.OrdinalIgnoreCase))
+          {
+            throw new PictureServerException(
+              $"ComfyUI could not draw the picture. It said: {ComfyErrorText(status)}");
+          }
+          var done = status.TryGetProperty("completed", out var completed) && completed.ValueKind == JsonValueKind.True;
+          if (!done && !string.Equals(statusText, "success", StringComparison.OrdinalIgnoreCase)) continue;
+        }
+
+        if (entry.TryGetProperty("outputs", out var nodeOutputs) && nodeOutputs.ValueKind == JsonValueKind.Object)
+        {
+          outputs = nodeOutputs.Clone();
+        }
+        break;
+      }
+
+      var fileName = default(string);
+      var subfolder = string.Empty;
+      var folder = "output";
+      if (outputs.ValueKind == JsonValueKind.Object)
+      {
+        foreach (var node in outputs.EnumerateObject())
+        {
+          if (!node.Value.TryGetProperty("images", out var images)
+            || images.ValueKind != JsonValueKind.Array
+            || images.GetArrayLength() == 0)
+          {
+            continue;
+          }
+          var first = images[0];
+          fileName = first.TryGetProperty("filename", out var nameElement) ? nameElement.GetString() : null;
+          subfolder = first.TryGetProperty("subfolder", out var folderElement) ? folderElement.GetString() ?? string.Empty : string.Empty;
+          folder = first.TryGetProperty("type", out var typeElement) ? typeElement.GetString() ?? "output" : "output";
+          break;
+        }
+      }
+      if (string.IsNullOrWhiteSpace(fileName))
+      {
+        throw new PictureServerException("ComfyUI finished the drawing but sent no picture.");
+      }
+
+      var imageUrl = $"{comfyUrl}/view?filename={Uri.EscapeDataString(fileName!)}"
+        + $"&subfolder={Uri.EscapeDataString(subfolder)}&type={Uri.EscapeDataString(folder)}";
+      return await _httpClient.GetByteArrayAsync(imageUrl);
+    }
+
+    /// <summary>
+    /// Puts the base picture where ComfyUI can read it and answers with the
+    /// name its LoadImage node needs. A fresh name keeps two requests apart.
+    /// </summary>
+    private async Task<string> ComfyUploadImage(string comfyUrl, byte[] bytes)
+    {
+      var uploadName = $"bughosted-{Guid.NewGuid():N}.png";
+      using var form = new MultipartFormDataContent();
+      form.Add(new ByteArrayContent(bytes), "image", uploadName);
+      form.Add(new StringContent("input"), "type");
+      form.Add(new StringContent("true"), "overwrite");
+
+      var response = await _httpClient.PostAsync($"{comfyUrl}/upload/image", form);
+      var body = await response.Content.ReadAsStringAsync();
+      if (!response.IsSuccessStatusCode)
+      {
+        throw new PictureServerException(
+          $"ComfyUI could not take the base picture. It said: {(int)response.StatusCode} {ComfyShorten(body)}");
+      }
+      using var parsed = JsonDocument.Parse(body);
+      var name = parsed.RootElement.TryGetProperty("name", out var nameElement) ? nameElement.GetString() : null;
+      if (string.IsNullOrWhiteSpace(name)) return uploadName;
+      var subfolder = parsed.RootElement.TryGetProperty("subfolder", out var folderElement) ? folderElement.GetString() : null;
+      return string.IsNullOrWhiteSpace(subfolder) ? name! : $"{subfolder}/{name}";
+    }
+
+    /// <summary>
+    /// The checkpoint ComfyUI should draw with: the one named in Ai:ComfyCheckpoint,
+    /// else the first one ComfyUI lists.
+    /// </summary>
+    private async Task<string> ComfyCheckpointName(string comfyUrl)
+    {
+      var configured = _config.GetValue<string>("Ai:ComfyCheckpoint");
+      if (!string.IsNullOrWhiteSpace(configured)) return configured.Trim();
+
+      var json = await _httpClient.GetStringAsync($"{comfyUrl}/object_info/CheckpointLoaderSimple");
+      try
+      {
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.TryGetProperty("CheckpointLoaderSimple", out var loader)
+          && loader.TryGetProperty("input", out var input)
+          && input.TryGetProperty("required", out var required)
+          && required.TryGetProperty("ckpt_name", out var names)
+          && ComfyCombo(names) is { Count: > 0 } choices)
+        {
+          return choices[0];
+        }
+      }
+      catch (JsonException)
+      {
+        throw new PictureServerException("ComfyUI answered with something that is not its node list.");
+      }
+
+      throw new PictureServerException(
+        "ComfyUI has no checkpoint, so it cannot draw. Put a model file in ComfyUI/models/checkpoints and restart ComfyUI.");
+    }
+
+    /// <summary>
+    /// The sampler ComfyUI should use. Read the names ComfyUI offers and take
+    /// one it has, so a build without the preferred names still draws.
+    /// </summary>
+    private async Task<(string Sampler, string Scheduler)> ComfySampler(string comfyUrl)
+    {
+      try
+      {
+        var json = await _httpClient.GetStringAsync($"{comfyUrl}/object_info/KSampler");
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.TryGetProperty("KSampler", out var node)
+          && node.TryGetProperty("input", out var input)
+          && input.TryGetProperty("required", out var required))
+        {
+          var samplers = required.TryGetProperty("sampler_name", out var samplerSpec)
+            ? ComfyCombo(samplerSpec)
+            : new List<string>();
+          var schedulers = required.TryGetProperty("scheduler", out var schedulerSpec)
+            ? ComfyCombo(schedulerSpec)
+            : new List<string>();
+          return (
+            ComfyPick(samplers, "dpmpp_2m", "euler"),
+            ComfyPick(schedulers, "karras", "normal"));
+        }
+      }
+      catch (JsonException)
+      {
+        // Fall back to a sampler every ComfyUI build has.
+      }
+      return ("euler", "normal");
+    }
+
+    /// <summary>The names inside one ComfyUI combo input, which is a list in a list.</summary>
+    private static List<string> ComfyCombo(JsonElement spec)
+    {
+      var choices = new List<string>();
+      if (spec.ValueKind == JsonValueKind.Array
+        && spec.GetArrayLength() > 0
+        && spec[0].ValueKind == JsonValueKind.Array)
+      {
+        foreach (var item in spec[0].EnumerateArray())
+        {
+          if (item.GetString() is string text && text.Length > 0) choices.Add(text);
+        }
+      }
+      return choices;
+    }
+
+    private static string ComfyPick(List<string> choices, params string[] preferred)
+    {
+      foreach (var name in preferred)
+      {
+        if (choices.Contains(name)) return name;
+      }
+      return choices.Count > 0 ? choices[0] : preferred[^1];
+    }
+
+    /// <summary>The first reason inside a ComfyUI error status, kept short.</summary>
+    private static string ComfyErrorText(JsonElement status)
+    {
+      if (status.TryGetProperty("messages", out var messages) && messages.ValueKind == JsonValueKind.Array)
+      {
+        foreach (var message in messages.EnumerateArray())
+        {
+          if (message.ValueKind != JsonValueKind.Array || message.GetArrayLength() < 2) continue;
+          var detail = message[1];
+          if (detail.ValueKind == JsonValueKind.Object
+            && detail.TryGetProperty("exception_message", out var reason)
+            && reason.GetString() is string text
+            && text.Length > 0)
+          {
+            return ComfyShorten(text);
+          }
+        }
+      }
+      return "no reason given";
+    }
+
+    /// <summary>A long server message cut to one short line.</summary>
+    private static string ComfyShorten(string text)
+    {
+      var line = text.Replace('\r', ' ').Replace('\n', ' ').Trim();
+      if (line.Length > 300) line = line[..300] + "...";
+      return line;
     }
 
     [HttpPost("/Ai/GetMarketSentiment", Name = "GetMarketSentiment")]

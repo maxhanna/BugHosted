@@ -382,6 +382,44 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     return fallback || text;
   }
 
+  /**
+   * The picture a drawing starts from: the one in the camera or upload box,
+   * else one picked with the file selector. Null when there is no picture.
+   */
+  private async basePicture(): Promise<string | null> {
+    if (this.capturedImage) return this.capturedImage;
+    const url = this.pickedImageUrl(this.selectedFile);
+    if (!url) return null;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) return null;
+      const blob = await response.blob();
+      return await new Promise<string | null>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  /** The served URL of a picked file, when that file is an image. */
+  private pickedImageUrl(file?: FileEntry): string | null {
+    if (!file || file.isFolder || !file.fileName) return null;
+    const name = file.fileName.toLowerCase();
+    const isImage = (file.fileType ?? '').toLowerCase().startsWith('image')
+      || /\.(png|jpe?g|webp|gif|bmp)$/.test(name);
+    if (!isImage) return null;
+    let folder = (file.directory ?? '').replace(/\\/g, '/');
+    const cut = folder.toLowerCase().lastIndexOf('assets/uploads/');
+    if (cut >= 0) folder = folder.slice(cut + 'assets/uploads/'.length);
+    folder = folder.replace(/^\.?\/?/, '').replace(/\/+$/, '');
+    const path = folder && folder !== '.' ? `${folder}/${file.fileName}` : file.fileName;
+    return `/assets/Uploads/${path.split('/').map(encodeURIComponent).join('/')}`;
+  }
+
   /** Draws one picture on the server's GPU and shows it in the chat. */
   private async generatePicture(prompt: string): Promise<void> {
     const parent = this.parentRef;
@@ -389,9 +427,10 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     if (this.isStreaming) return;
 
     this.startLoading();
-    // A picture in the camera or upload box is the base of the drawing, so the
-    // same prompt redraws that picture instead of starting from nothing.
-    const baseImage = this.capturedImage;
+    // A picture in the camera or upload box is the base of the drawing, and so
+    // is one picked with the file selector: the same prompt redraws it instead
+    // of starting from nothing.
+    const baseImage = await this.basePicture();
     const asked = baseImage
       ? `Generate a picture of ${prompt} from my picture`
       : `Generate a picture of ${prompt}`;
@@ -407,7 +446,11 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
       liveMsg.message = `<a href="${url}" target="_blank"><img class="generated-picture" src="${url}" alt="${alt}"></a>`;
       this.savedMessageHistory.push(`[picture of ${prompt}]`);
       // The base picture is spent, as the medical assistant's picture is.
-      if (baseImage) this.capturedImage = null;
+      if (baseImage) {
+        this.capturedImage = null;
+        this.selectedFile = undefined;
+        this.fileSelector?.removeAllFiles();
+      }
     } catch (error: any) {
       console.error('Picture generation failed:', error);
       const reason = typeof error?.message === 'string' ? error.message : '';
