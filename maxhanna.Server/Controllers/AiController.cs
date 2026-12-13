@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
@@ -409,16 +410,26 @@ namespace maxhanna.Server.Controllers
           return BadRequest(new { error = ex.Message });
         }
 
-        // ComfyUI draws by running a workflow graph: load the Z-Image-Turbo
-        // files, encode the prompt, sample, then decode and save. An
-        // image-to-image pass starts from the base picture's latent instead of
-        // an empty one.
+        // ComfyUI draws by running a workflow graph. Text alone goes to the
+        // fast 8-step Z-Image-Turbo graph; a base picture goes to FLUX Kontext,
+        // which edits the picture and keeps its subject.
+        // The words actually sent to the picture model. An edit may get a
+        // longer, clearer prompt from the text model first.
+        var sentPrompt = prompt;
         byte[] bytes;
         try
         {
-          bytes = initBytes is null
-            ? await ComfyDrawFromZImageTurbo(comfyUrl, prompt)
-            : await ComfyDrawFromImage(comfyUrl, prompt, initBytes);
+          if (initBytes is null)
+          {
+            bytes = await ComfyDrawFromZImageTurbo(comfyUrl, prompt);
+          }
+          else
+          {
+            sentPrompt = await EnhanceEditPromptForKontext(prompt);
+            _ = _log.Db($"Kontext prompt, original: {prompt}", request.UserId, "AiController", true);
+            _ = _log.Db($"Kontext prompt, enhanced: {sentPrompt}", request.UserId, "AiController", true);
+            bytes = await ComfyEditWithFluxKontext(comfyUrl, sentPrompt, initBytes);
+          }
         }
         catch (PictureServerException ex)
         {
@@ -476,7 +487,7 @@ namespace maxhanna.Server.Controllers
 
         return Ok(new
         {
-          Prompt = prompt,
+          Prompt = sentPrompt,
           ImageUrl = $"/assets/Uploads/Generated/{name}",
           ImageToImage = initBytes is not null
         });
@@ -531,22 +542,6 @@ namespace maxhanna.Server.Controllers
         throw new ArgumentException("The base picture is not readable.");
       }
       return bytes;
-    }
-
-    /// <summary>
-    /// The draw size of an image-to-image pass: the base picture's own shape,
-    /// with its longer side at 768 pixels and every side a multiple of 64.
-    /// </summary>
-    private static (int Width, int Height) ImageToImageSize(byte[] initBytes)
-    {
-      const double longestSide = 768;
-      using var stream = new MemoryStream(initBytes);
-      var info = new MagickImageInfo(stream);
-      var sourceWidth = Math.Max(1.0, (double)info.Width);
-      var sourceHeight = Math.Max(1.0, (double)info.Height);
-      var scale = longestSide / Math.Max(sourceWidth, sourceHeight);
-      static int Rounded(double value) => Math.Clamp((int)Math.Round(value / 64.0) * 64, 256, 1024);
-      return (Rounded(sourceWidth * scale), Rounded(sourceHeight * scale));
     }
 
     /// <summary>A problem ComfyUI reported, in words the user can act on.</summary>
@@ -634,81 +629,167 @@ namespace maxhanna.Server.Controllers
       return await ComfyRun(comfyUrl, workflow);
     }
 
-    /// <summary>Draws over a base picture, keeping its shape.</summary>
-    private async Task<byte[]> ComfyDrawFromImage(string comfyUrl, string prompt, byte[] initBytes)
+    /// <summary>The FLUX.1 Kontext model file that edits base pictures.</summary>
+    private const string ComfyKontextModel = "flux1-dev-kontext_fp8_scaled.safetensors";
+
+    /// <summary>The Flux VAE file that both picture paths can read.</summary>
+    private const string ComfyFluxVae = "ae.safetensors";
+
+    /// <summary>
+    /// Asks the local text model to turn a short edit request into the detailed
+    /// instruction FLUX Kontext needs, for example "put a sunset behind me"
+    /// becomes "Change the sky to a golden sunset, while keeping the person's
+    /// face, clothing, and pose unchanged." A prompt that is already long is
+    /// used as it is. If the text model is off or answers badly, the user's
+    /// words are used unchanged, so a picture is still drawn.
+    /// </summary>
+    private async Task<string> EnhanceEditPromptForKontext(string editPrompt)
     {
-      var models = await ComfyModelNames(comfyUrl);
-      var (sampler, scheduler) = await ComfySampler(comfyUrl);
-      var (drawWidth, drawHeight) = ImageToImageSize(initBytes);
+      // A long prompt already names the change and what to keep.
+      if (editPrompt.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 25)
+      {
+        return editPrompt;
+      }
+
+      const string instructions =
+        "You rewrite one picture edit request into a single detailed instruction for the FLUX Kontext image model. " +
+        "Write in the third person. Never write me, my, mine, myself, or I; say \"the person in the picture\" or \"the person's\" instead. " +
+        "Say what changes in the picture and say what stays the same: faces, clothing, pose, and background details. " +
+        "Name the subject, the place, the light and the colors when the request implies them. " +
+        "Do not add new subjects that the request does not name. Do not answer the request. " +
+        "Use one or two short sentences. Return only the instruction, with no title, no preamble, and no quotes.";
+
+      try
+      {
+        var reply = await SendChatToAI($"{instructions}\n\nEdit request: {editPrompt}");
+        var enhanced = (reply ?? string.Empty).Trim();
+        if (enhanced.Length < 10
+          || enhanced.Contains("Service unavailable", StringComparison.OrdinalIgnoreCase))
+        {
+          return editPrompt;
+        }
+
+        enhanced = CleanKontextInstruction(enhanced);
+        if (enhanced.Length > 1200) enhanced = enhanced[..1200];
+        return enhanced.Length < 10 ? editPrompt : enhanced;
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Kontext prompt enhancement failed: {ex.Message}", null, "AiController", true);
+        return editPrompt;
+      }
+    }
+
+    /// <summary>
+    /// Turns the text model's reply into one instruction: no preamble and no
+    /// first person. "me" becomes "the person in the picture" and "my"
+    /// becomes "the person's".
+    /// </summary>
+    private static string CleanKontextInstruction(string reply)
+    {
+      var text = reply.Replace('\r', ' ').Replace('\n', ' ').Trim();
+
+      // Drop a friendly opener such as "Sure, ..." before the instruction.
+      text = Regex.Replace(text,
+        @"^(?:sure|certainly|of course|okay|ok)[,.!:\s]+",
+        "", RegexOptions.IgnoreCase);
+      // Drop a label such as "Here is the instruction:" or "Prompt:".
+      text = Regex.Replace(text,
+        @"^(?:here(?:'s| is)\s+)?(?:the\s+|your\s+|a\s+)?(?:detailed\s+|rewritten\s+|new\s+|final\s+)?(?:instruction|prompt)\s*[.:\-–]\s*",
+        "", RegexOptions.IgnoreCase);
+
+      // The picture model must hear about the person in the picture, not about
+      // the user. This also catches a model reply that ignored the rules.
+      text = Regex.Replace(text, @"\bmine\b", "the person's", RegexOptions.IgnoreCase);
+      text = Regex.Replace(text, @"\bmyself\b", "the person in the picture", RegexOptions.IgnoreCase);
+      text = Regex.Replace(text, @"\bmy\b", "the person's", RegexOptions.IgnoreCase);
+      text = Regex.Replace(text, @"\bme\b", "the person in the picture", RegexOptions.IgnoreCase);
+
+      return text.Trim().Trim('"', '\'', '`').Trim();
+    }
+
+    /// <summary>
+    /// Edits a base picture with FLUX.1 Kontext. The picture is the starting
+    /// latent, and ReferenceLatent keeps its faces and details. Denoise stays
+    /// at 1.0 because the reference latent does the preserving. The edit prompt
+    /// arrives already detailed.
+    /// </summary>
+    private async Task<byte[]> ComfyEditWithFluxKontext(string comfyUrl, string editPrompt, byte[] initBytes)
+    {
       var uploadedName = await ComfyUploadImage(comfyUrl, initBytes);
       var workflow = new JsonObject
       {
+        // Kontext needs its own diffusion model, a dual text encoder
+        // (clip_l and t5xxl), and the Flux VAE.
         ["1"] = ComfyNode("UNETLoader", new JsonObject
         {
-          ["unet_name"] = models.Unet,
-          // The full bf16 file is about 12 GB. Load it as fp8 so it fits in
-          // 12 GB of VRAM; ComfyUI quantizes it on the fly.
-          ["weight_dtype"] = "fp8_e4m3fn",
+          ["unet_name"] = ComfyKontextModel,
+          // The file is already fp8_scaled, so keep its own weight type.
+          ["weight_dtype"] = "default",
         }),
-        ["2"] = ComfyNode("CLIPLoader", new JsonObject
+        ["2"] = ComfyNode("DualCLIPLoader", new JsonObject
         {
-          ["clip_name"] = models.Clip,
-          ["type"] = models.ClipType,
+          ["clip_name1"] = "clip_l.safetensors",
+          ["clip_name2"] = "t5xxl_fp8_e4m3fn_scaled.safetensors",
+          ["type"] = "flux",
           ["device"] = "default",
         }),
-        ["3"] = ComfyNode("VAELoader", new JsonObject { ["vae_name"] = models.Vae }),
-        ["4"] = ComfyNode("CLIPTextEncode", new JsonObject
+        ["3"] = ComfyNode("VAELoader", new JsonObject { ["vae_name"] = ComfyFluxVae }),
+        ["4"] = ComfyNode("LoadImage", new JsonObject { ["image"] = uploadedName }),
+        // Kontext works best on its native bucket sizes, so scale the picture
+        // to the nearest one instead of forcing a pixel size.
+        ["5"] = ComfyNode("FluxKontextImageScale", new JsonObject
         {
-          ["text"] = prompt,
+          ["image"] = ComfyLink("4", 0),
+        }),
+        ["6"] = ComfyNode("VAEEncode", new JsonObject
+        {
+          ["pixels"] = ComfyLink("5", 0),
+          ["vae"] = ComfyLink("3", 0),
+        }),
+        ["7"] = ComfyNode("CLIPTextEncode", new JsonObject
+        {
+          ["text"] = editPrompt,
           ["clip"] = ComfyLink("2", 0),
         }),
-        ["11"] = ComfyNode("LoadImage", new JsonObject { ["image"] = uploadedName }),
-        ["12"] = ComfyNode("ImageScale", new JsonObject
+        // ReferenceLatent ties the edit to the base picture, so faces and
+        // subjects stay the same.
+        ["8"] = ComfyNode("ReferenceLatent", new JsonObject
         {
-          ["image"] = ComfyLink("11", 0),
-          ["upscale_method"] = "bilinear",
-          ["width"] = drawWidth,
-          ["height"] = drawHeight,
-          // Crop the base picture to the draw size instead of stretching it.
-          ["crop"] = "center",
+          ["conditioning"] = ComfyLink("7", 0),
+          ["latent"] = ComfyLink("6", 0),
         }),
-        ["5"] = ComfyNode("VAEEncode", new JsonObject
+        ["9"] = ComfyNode("FluxGuidance", new JsonObject
         {
-          ["pixels"] = ComfyLink("12", 0),
-          ["vae"] = ComfyLink("3", 0),
+          ["guidance"] = 2.5,
+          ["conditioning"] = ComfyLink("8", 0),
         }),
-        ["6"] = ComfyNode("ModelSamplingAuraFlow", new JsonObject
+        ["10"] = ComfyNode("ConditioningZeroOut", new JsonObject
         {
-          ["shift"] = 3.0,
-          ["sampling"] = "flow",
-          ["model"] = ComfyLink("1", 0),
+          ["conditioning"] = ComfyLink("7", 0),
         }),
-        ["7"] = ComfyNode("ConditioningZeroOut", new JsonObject
-        {
-          ["conditioning"] = ComfyLink("4", 0),
-        }),
-        ["8"] = ComfyNode("KSampler", new JsonObject
+        ["11"] = ComfyNode("KSampler", new JsonObject
         {
           ["seed"] = ComfySeed(),
-          ["steps"] = ComfyTurboSteps,
+          ["steps"] = 20,
           ["cfg"] = 1.0,
-          ["sampler_name"] = sampler,
-          ["scheduler"] = scheduler,
-          ["denoise"] = 0.55,
-          ["model"] = ComfyLink("6", 0),
-          ["positive"] = ComfyLink("4", 0),
-          ["negative"] = ComfyLink("7", 0),
-          ["latent_image"] = ComfyLink("5", 0),
+          ["sampler_name"] = "euler",
+          ["scheduler"] = "simple",
+          ["denoise"] = 1.0,
+          ["model"] = ComfyLink("1", 0),
+          ["positive"] = ComfyLink("9", 0),
+          ["negative"] = ComfyLink("10", 0),
+          ["latent_image"] = ComfyLink("6", 0),
         }),
-        ["9"] = ComfyNode("VAEDecode", new JsonObject
+        ["12"] = ComfyNode("VAEDecode", new JsonObject
         {
-          ["samples"] = ComfyLink("8", 0),
+          ["samples"] = ComfyLink("11", 0),
           ["vae"] = ComfyLink("3", 0),
         }),
-        ["10"] = ComfyNode("SaveImage", new JsonObject
+        ["13"] = ComfyNode("SaveImage", new JsonObject
         {
-          ["images"] = ComfyLink("9", 0),
-          ["filename_prefix"] = "bughosted",
+          ["images"] = ComfyLink("12", 0),
+          ["filename_prefix"] = "bughosted_edit",
         }),
       };
       return await ComfyRun(comfyUrl, workflow);

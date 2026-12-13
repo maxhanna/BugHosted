@@ -236,7 +236,8 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     // assistant is the default mode, and it answered picture requests with text.
     const picturePrompt = this.picturePromptFrom(this.userMessage);
     if (picturePrompt !== null) {
-      void this.generatePicture(picturePrompt);
+      // A polite opener still asks for an edit: "Please edit this picture".
+      void this.generatePicture(picturePrompt, /^\s*(?:please\s*,?\s*)?edit\b/i.test(this.userMessage));
       return;
     }
 
@@ -363,23 +364,78 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
   }
 
   /**
-   * The picture prompt inside a "Generate ... picture ..." message: the words
-   * that name what to draw, with the request words taken out. Null when the
-   * message is not a picture request.
+   * The picture prompt inside a drawing request. A message counts when it says
+   * a drawing word (generate, draw, paint, ...) and a picture word (picture,
+   * image, art, ...), or when it asks to change an existing picture: "use this
+   * picture to ...", "turn this picture into ...", "based on this picture
+   * ...", "redraw this picture as ...", "make this picture look like ...".
+   * The words that name what to draw are the prompt. Null when the message is
+   * not a drawing request.
    */
   private picturePromptFrom(message: string): string | null {
-    const text = (message || '').trim();
-    if (!/\bgenerate\b[\s\S]*\b(?:picture|image|drawing)\b/i.test(text)) return null;
-    const prompt = text
-      .replace(/^[\s\S]*?\bgenerate\b/i, ' ')
-      .replace(/\b(?:me\s+)?(?:an?\s+)?(?:picture|image|drawing)\b(?:\s*(?:of|showing|with))?/i, ' ')
-      .replace(/^\s*(?:of|showing|with)\s+/i, '')
+    const original = (message || '').trim();
+    if (!original) return null;
+
+    const thisPicture = '(?:this|the|my)\\s+(?:picture|image|photo|drawing|selfie)';
+    const verbs = '(?:generate|create|draw|paint|sketch|illustrate|render|make|design|edit)';
+    const nouns = '(?:picture|image|photo|drawing|artwork|art|illustration|painting|sketch|portrait|cartoon|wallpaper|scene|landscape|character|poster|logo|banner|icon)';
+
+    // A message about a picture already at hand: the words after the phrase
+    // name the change to draw.
+    const usesBasePicture = new RegExp(
+      `\\b(?:use\\s+${thisPicture}\\s+to|turn\\s+${thisPicture}\\s+(?:into|to)|`
+      + `(?:redraw|rework|repaint|restyle)\\s+${thisPicture}\\s+(?:as|into|to)|`
+      + `make\\s+${thisPicture}\\b|convert\\s+${thisPicture}\\s+(?:to|into)|`
+      + `edit\\s+${thisPicture}\\b|based\\s+on\\s+${thisPicture}\\b)`, 'i').test(original);
+
+    const namesDrawing = new RegExp(`\\b${verbs}\\b[\\s\\S]*\\b${nouns}\\b`, 'i').test(original);
+    if (!usesBasePicture && !namesDrawing) return null;
+
+    // Take the words after the base-picture phrase.
+    let text = original
+      .replace(new RegExp(`^[\\s\\S]*?\\buse\\s+${thisPicture}\\s+to\\b`, 'i'), ' ')
+      .replace(new RegExp(`^[\\s\\S]*?\\bturn\\s+${thisPicture}\\s+(?:into|to)\\b`, 'i'), ' ')
+      .replace(new RegExp(`^[\\s\\S]*?\\b(?:redraw|rework|repaint|restyle)\\s+${thisPicture}\\s+(?:as|into|to)\\b`, 'i'), ' ')
+      .replace(new RegExp(`^[\\s\\S]*?\\bedit\\s+${thisPicture}\\s+(?:to|into|as)\\b`, 'i'), ' ')
+      .replace(new RegExp(`^[\\s\\S]*?\\bedit\\s+${thisPicture}\\b`, 'i'), ' ')
+      .replace(new RegExp(`^[\\s\\S]*?\\bmake\\s+${thisPicture}\\b`, 'i'), ' ')
+      .replace(new RegExp(`^[\\s\\S]*?\\bconvert\\s+${thisPicture}\\s+(?:to|into)\\b`, 'i'), ' ')
+      .replace(new RegExp(`^[\\s\\S]*?\\bbased\\s+on\\s+${thisPicture}\\b,?`, 'i'), ' ');
+
+    // Drop the request verb, then leading "me", "it" and "look like" words.
+    text = text
+      .replace(new RegExp(`^\\s*(?:please\\s+)?${verbs}\\b`, 'i'), ' ')
+      .replace(/^\s*me\s+/i, ' ')
+      .replace(/^\s*it\s+/i, ' ')
+      .replace(/^\s*(?:look\s+like|be|into)\s+/i, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    if (prompt) return prompt;
+
+    // "a picture of a bear" gives "a bear". When only the picture word is
+    // left ("a cartoon"), keep it as the subject.
+    const withoutNoun = text
+      .replace(new RegExp(`^\\s*(?:an?\\s+|the\\s+)?${nouns}\\b(?:\\s*(?:of|showing|with|about))\\s*`, 'i'), ' ')
+      .replace(/^\s*(?:of|showing|with)\s+/i, '')
+      .replace(/^\s*(?:and|then)\s+/i, '')
+      .replace(/^[\s,;:.!?\-]+/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (withoutNoun) text = withoutNoun;
+
+    if (text) return text;
+
+    // "Edit this picture" with no change named: improve it, do not rebuild it.
+    if (usesBasePicture) {
+      return 'Improve this picture with small changes, keeping the subject and details the same.';
+    }
+
     // "Generate a picture" with no subject still names what was asked.
-    const fallback = text.replace(/\b(?:generate|picture|image|drawing)\b/gi, ' ').replace(/\s+/g, ' ').trim();
-    return fallback || text;
+    const fallback = original
+      .replace(new RegExp(verbs, 'gi'), ' ')
+      .replace(new RegExp(nouns, 'gi'), ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return fallback || original;
   }
 
   /**
@@ -421,7 +477,7 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
   }
 
   /** Draws one picture on the server's GPU and shows it in the chat. */
-  private async generatePicture(prompt: string): Promise<void> {
+  private async generatePicture(prompt: string, editRequest = false): Promise<void> {
     const parent = this.parentRef;
     if (!parent) return;
     if (this.isStreaming) return;
@@ -431,9 +487,20 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     // is one picked with the file selector: the same prompt redraws it instead
     // of starting from nothing.
     const baseImage = await this.basePicture();
-    const asked = baseImage
-      ? `Generate a picture of ${prompt} from my picture`
-      : `Generate a picture of ${prompt}`;
+    if (editRequest && !baseImage) {
+      this.stopLoading();
+      this.pushMessage({
+        sender: this.hostName,
+        message: 'To edit a picture, add one with Camera, Upload, or the file selector, then send the message again.'
+      });
+      this.cdr.detectChanges();
+      return;
+    }
+    const asked = editRequest
+      ? this.userMessage
+      : baseImage
+        ? `Generate a picture of ${prompt} from my picture`
+        : `Generate a picture of ${prompt}`;
     this.pushMessage({ sender: 'You', message: this.aiService.parseMessage(asked) });
     this.pushMessage({ sender: this.hostName, message: 'Drawing that picture…' });
     const liveMsg = this.chatMessages[this.chatMessages.length - 1];
