@@ -119,6 +119,62 @@
   line-height: 1.4;
 }
 
+.chat-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 6px 10px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.chat-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  max-width: 220px;
+  padding: 6px 9px;
+  border: 1px solid var(--main-border-color, #444);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  background: rgba(128, 128, 128, 0.08);
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.chat-tab:hover {
+  background: rgba(128, 128, 128, 0.18);
+}
+
+.chat-tab.active {
+  background: rgba(128, 128, 128, 0.28);
+  border-color: var(--third-font-color, #888);
+}
+
+.chat-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-tab-delete {
+  padding: 0 2px;
+  line-height: 1;
+  opacity: 0.65;
+}
+
+.chat-tab-delete:hover {
+  opacity: 1;
+  color: #ff6666;
+}
+
+.chat-tab-new {
+  border-bottom: 1px solid var(--main-border-color, #444);
+  border-radius: 8px;
+}
+
 .chat-container {
   flex: 1;
   display: flex;
@@ -157,6 +213,7 @@
   padding-left: 20px;
   padding-right: 20px;
   display: inline-block;
+  vertical-align: top;
   word-break: break-word;
 }
 
@@ -367,6 +424,62 @@ ul {
   justify-content: center;
 }
 
+.menuHistory {
+  align-items: stretch;
+  gap: 8px;
+  padding-top: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.menuHistoryTitle {
+  font-weight: 600;
+  text-align: center;
+}
+
+.menuHistoryEmpty {
+  text-align: center;
+  opacity: 0.7;
+}
+
+.menuHistoryItem {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+}
+
+.menuHistoryOpen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.menuHistoryOpen.active {
+  background: rgba(128, 128, 128, 0.22);
+}
+
+.menuHistoryName {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menuHistoryDate {
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.menuHistoryDelete {
+  flex: 0 0 auto;
+  padding: 6px 8px;
+}
+
 .help-popup {
   padding: 20px;
   border-radius: 10px;
@@ -417,12 +530,41 @@ ul {
   vertical-align: sub;
   line-height: 1;
 }
-/* A picture drawn for the chat: fits the column, opens full size on click. */
-.message .generated-picture {
+/* A picture drawn for the chat: fits the column, opens full size on click.
+   The markup arrives through [innerHTML], so it carries no Angular scope
+   attribute; ::ng-deep lets the component's own rules reach it. */
+:host ::ng-deep .message .generated-picture-link {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+}
+
+:host ::ng-deep .message .generated-picture {
   display: block;
   max-width: 100%;
   max-height: 420px;
   margin: 8px 0;
   border: 1px solid var(--third-font-color, #555);
   border-radius: 6px;
+}
+
+/* The words the picture model used, under the picture for comparison. */
+:host ::ng-deep .message .generated-prompt {
+  max-width: 640px;
+  margin: 6px 0 10px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--third-font-color, #777);
+  border-radius: 0 6px 6px 0;
+  background: rgba(128, 128, 128, 0.12);
+  font-size: 0.85em;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+:host ::ng-deep .message .generated-prompt-label {
+  display: block;
+  margin-bottom: 2px;
+  font-weight: 600;
+  opacity: 0.8;
 }

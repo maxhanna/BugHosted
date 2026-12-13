@@ -19,6 +19,17 @@
     </div>
   </div>
 
+  <div class="chat-tabs" *ngIf="!embedded && showChatbox && chatHistory.length > 0">
+    <button class="chat-tab" *ngFor="let conversation of chatHistory"
+      [class.active]="conversation.id === activeConversationId"
+      (click)="openConversation(conversation.id)" [title]="conversation.title">
+      <span class="chat-tab-title">{{ conversation.title }}</span>
+      <span class="chat-tab-delete" (click)="deleteConversation(conversation.id, $event)"
+        title="Delete this chat">×</span>
+    </button>
+    <button class="chat-tab chat-tab-new" (click)="startNewChat()" title="Start a new chat">+ New</button>
+  </div>
+
   <div class="chat-container" #chatContainer
     [class.chat-container--with-controls]="aiMode === 'medical'">
     <div class="chat-box" *ngIf="chatMessages && chatMessages.length > 0">
@@ -72,7 +83,7 @@
       <button (click)="stopTalking()" *ngIf="startedTalking" [disabled]="isLoading">🤐</button>
 
       <button (click)="sendMessage()" [disabled]="isLoading || !canSend">Send</button>
-      <textarea [value]="userMessage" (input)="refreshScreen()" (keydown)="handleKeyDown($event)"
+      <textarea (input)="refreshScreen()" (keydown)="handleKeyDown($event)"
         placeholder="Type your message..." rows="1" #chatInput [disabled]="isLoading"></textarea>
     </div>
   </div>
@@ -98,6 +109,20 @@
     </div>
 
   </div> 
+  <div class="menuOptionDiv menuHistory">
+    <div class="menuHistoryTitle">Chat history</div>
+    <div class="menuHistoryEmpty" *ngIf="chatHistory.length === 0">No saved chats yet.</div>
+    <div class="menuHistoryItem" *ngFor="let conversation of chatHistory">
+      <button class="menuHistoryOpen" [class.active]="conversation.id === activeConversationId"
+        (click)="openConversation(conversation.id)" [title]="'Open ' + conversation.title">
+        <span class="menuHistoryName">{{ conversation.title }}</span>
+        <span class="menuHistoryDate">{{ conversationDate(conversation) }}</span>
+      </button>
+      <button class="menuHistoryDelete" (click)="deleteConversation(conversation.id, $event)"
+        title="Delete this chat">🗑</button>
+    </div>
+    <button (click)="startNewChat()" title="Start a new chat">+ New chat</button>
+  </div>
   <button id="closeOverlay" (click)="closeMenuPanel()" class="closeButton">Close</button> 
 </div>
 

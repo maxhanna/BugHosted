@@ -1279,6 +1279,38 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
       speed: 88,
     },
   },
+  4: {
+    // Izual lies on the Plains of Despair. He is a fallen angel, so his body
+    // wears the largest winged demon the act imports, and his fall pays
+    // Tyrael's two skill points.
+    "Plains of Despair": {
+      name: "Izual",
+      species: "balrog",
+      minions: 4,
+      farFromEntry: true,
+      time: 38,
+      announcement: "IZUAL LIES IN CHAINS ON THE PLAINS OF DESPAIR",
+      color: "#a9d8ff",
+      health: 420,
+      damage: 10,
+      radius: 32,
+      speed: 70,
+    },
+    // Hephasto the Armorer keeps the Hellforge hammer in the River of Flame.
+    "River of Flame": {
+      name: "Hephasto the Armorer",
+      species: "blunderbore",
+      minions: 3,
+      fireEnchanted: true,
+      time: 40,
+      announcement: "HEPHASTO THE ARMORER HAMMERS AT THE RIVER OF FLAME",
+      color: "#ff8a5c",
+      health: 480,
+      damage: 11,
+      radius: 34,
+      speed: 74,
+    },
+  },
 };
 const LIGHTNING_ENCHANTED_BOLTS = 8;
 const LIGHTNING_ENCHANTED_RANGE = 190;
@@ -3428,6 +3460,11 @@ const MOLDY_TOME_AREA = "Stony Field";
 const MOLDY_TOME_POINT = { x: 6700, y: 3700 };
 /** The super unique whose chest ends the Forgotten Tower's quest. */
 const TOWER_COUNTESS_NAME = "The Countess";
+/** Act IV's two side quests: Izual on the plains, Hephasto at the forge. */
+const IZUAL_NAME = "Izual";
+const HEPHASTO_NAME = "Hephasto the Armorer";
+const HELLFORGE_HAMMER_NAME = "Hellforge Hammer";
+const MEPHISTOS_SOULSTONE_NAME = "Mephisto's Soulstone";
 /**
  * The Countess's rune tables: `special` is the top rune of her own table, and
  * `normal` the top rune of her item table, which is much rarer. Rune orders run
@@ -3477,6 +3514,8 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "lamEsen", act: 3, title: "Lam Esen's Tome", note: "Take the Black Book from Battlemaid Sarina in Kurast Bazaar and bring it to Ormus." },
   { id: "blackenedTemple", act: 3, title: "The Blackened Temple", note: "Defeat the High Council in Travincal and smash the Compelling Orb with Khalim's Will." },
   { id: "mephisto", act: 3, title: "The Guardian", note: "Slay Mephisto in the Durance of Hate." },
+  { id: "izual", act: 4, title: "The Fallen Angel", note: "Defeat Izual in the Plains of Despair. Tyrael pays two skill points for his release." },
+  { id: "hellforge", act: 4, title: "The Hellforge", note: "Defeat Hephasto the Armorer in the River of Flame, take the Hellforge Hammer and Mephisto's Soulstone, then smash the stone at the forge." },
   { id: "diablo", act: 4, title: "Terror's End", note: "Slay Diablo in the Chaos Sanctuary." },
   { id: "baal", act: 5, title: "Eve of Destruction", note: "Slay Baal atop the Worldstone Keep." },
 ];
@@ -22618,6 +22657,9 @@ private applySharedGold(amount: number): void {
     // The bark of the Tree of Inifuss is taken once per character and
     // difficulty: the ledger keeps it, so a later run finds the tree bare.
     if (drop.item.name === INIFUSS_SCROLL_NAME) this.recordQuestCompleted("inifuss");
+    if (drop.item.name === HELLFORGE_HAMMER_NAME || drop.item.name === MEPHISTOS_SOULSTONE_NAME) {
+      this.tryShatterSoulstone();
+    }
     drop.life = 0;
     if (!this.coopIsHost && this.coopZone) this.coopService.lootTaken(this.coopZone, drop.item.id);
     this.persistRunProgress(true);
@@ -23474,6 +23516,64 @@ private endHeldBasicOrder(): void {
       () => this.carriesNamedItem(name) || this.carriesNamedItem(KHALIMS_WILL_NAME),
       `The guardian falls, but you already carry ${name}.`,
       [KHALIM_PIECE_QUEST_IDS[name] ?? "khalim", "khalim"]);
+  }
+  /**
+   * Izual's fall frees him. Tyrael's thanks is two skill points, paid once per
+   * difficulty; the lines the hero speaks over the body are the game's own.
+   */
+  private freeIzual(enemy: Enemy): void {
+    if (this.questCompletedInDifficulty("izual")) return;
+    this.recordQuestCompleted("izual");
+    this.skillPoints += 2;
+    this.saveCharacterProfile();
+    this.inventoryStatus = "Izual is free. Tyrael's thanks: two skill points.";
+    this.floatingTexts.push({ x: enemy.x, y: enemy.y - 46, text: "IZUAL IS FREE · TYRAEL'S THANKS: +2 SKILL POINTS", color: "#ffe9a8", life: 3.6 });
+    this.persistRunProgress(true);
+  }
+  /** Hephasto carries the hammer and the Soulstone the Hellforge needs. */
+  private dropHellforgeItems(enemy: Enemy): void {
+    if (this.questCompletedInDifficulty("hellforge")) return;
+    this.dropQuestItemForParty(enemy, "THE HELLFORGE HAMMER", () => this.createHellforgeHammer(),
+      () => this.carriesNamedItem(HELLFORGE_HAMMER_NAME),
+      "Hephasto falls, but you already carry the Hellforge Hammer.", ["hellforge"]);
+    this.dropQuestItemForParty(enemy, "MEPHISTO'S SOULSTONE", () => this.createMephistosSoulstone(),
+      () => this.carriesNamedItem(MEPHISTOS_SOULSTONE_NAME),
+      "Hephasto falls, but you already carry the Soulstone.", ["hellforge"]);
+  }
+  createHellforgeHammer(): D2InventoryItem {
+    return this.createAct3QuestItem(HELLFORGE_HAMMER_NAME, "hellforge hammer",
+      "Hephasto's hammer. Only it can break Mephisto's Soulstone on the Hellforge.");
+  }
+  createMephistosSoulstone(): D2InventoryItem {
+    return this.createAct3QuestItem(MEPHISTOS_SOULSTONE_NAME, "mephisto's soulstone",
+      "The stone Mephisto left behind. The Hellforge is the only fire that can destroy it.");
+  }
+  /**
+   * The Hellforge: with the hammer and the Soulstone in the pack, the hero
+   * smashes the stone where Hephasto fell. The forge pays a rune and two gems,
+   * once per difficulty.
+   */
+  private tryShatterSoulstone(): void {
+    if (this.questCompletedInDifficulty("hellforge")) return;
+    if (this.currentArea?.name !== "River of Flame") return;
+    // A quest piece may have been put in the stash or the cube: take it from
+    // wherever it is, the same as carriesNamedItem reads.
+    const grids = [this.inventory, this.stash, this.cube];
+    const hammerGrid = grids.find((grid) => grid.some((item) => !!item && item.name === HELLFORGE_HAMMER_NAME));
+    const stoneGrid = grids.find((grid) => grid.some((item) => !!item && item.name === MEPHISTOS_SOULSTONE_NAME));
+    if (!hammerGrid || !stoneGrid) return;
+    const hammerSlot = hammerGrid.findIndex((item) => !!item && item.name === HELLFORGE_HAMMER_NAME);
+    const stoneSlot = stoneGrid.findIndex((item) => !!item && item.name === MEPHISTOS_SOULSTONE_NAME);
+    hammerGrid[hammerSlot] = null;
+    stoneGrid[stoneSlot] = null;
+    this.rebuildInventoryGrid();
+    this.recordQuestCompleted("hellforge");
+    this.spawnItemDrop(this.playerX, this.playerY, this.createRuneItem(20), 0, 3);
+    this.spawnItemDrop(this.playerX, this.playerY, this.createGemItem(20), 1, 3);
+    this.spawnItemDrop(this.playerX, this.playerY, this.createGemItem(20), 2, 3);
+    this.inventoryStatus = "The Hellforge consumes the Soulstone and pays a rune and two gems.";
+    this.floatingTexts.push({ x: this.playerX, y: this.playerY - 52, text: "THE SOULSTONE IS DESTROYED · HELLFORGE COMPLETE", color: "#ffe9a8", life: 3.6 });
+    this.persistRunProgress(true);
   }
   /**
    * Act III's plain quest pieces lie in the pack as one-cell charms. The flail
@@ -24798,6 +24898,11 @@ openCharacterSheet(): void {
     if (entry.id === "cube") return this.findHoradricCube() ? "complete" : this.questLogItemOpen(entry.act);
     if (entry.id === "staff") return this.carriesStaffOfKings() ? "complete" : this.questLogItemOpen(entry.act);
     if (entry.id === "amulet") return this.carriesAmuletOfTheViper() ? "complete" : this.questLogItemOpen(entry.act);
+    // Act IV's two side quests close when their deeds are done, not when the
+    // act is left behind.
+    if (entry.id === "izual" || entry.id === "hellforge") {
+      return this.questCompletedInDifficulty(entry.id) ? "complete" : this.questLogItemOpen(entry.act);
+    }
     if (this.campaignVictory || this.currentAct > entry.act) return "complete";
     return this.currentAct === entry.act ? "active" : "pending";
   }
@@ -41910,6 +42015,8 @@ private updateBaalEffigyLinks(): void {
       if (enemy.miniBoss && enemy.customName === KHALIM_BRAIN_GUARDIAN) this.dropKhalimPiece(enemy, KHALIMS_BRAIN_NAME, () => this.createKhalimsBrain(), "KHALIM'S BRAIN");
       if (enemy.miniBoss && enemy.customName === KHALIM_HEART_GUARDIAN) this.dropKhalimPiece(enemy, KHALIMS_HEART_NAME, () => this.createKhalimsHeart(), "KHALIM'S HEART");
       if (enemy.miniBoss && enemy.customName === KHALIM_FLAIL_GUARDIAN) this.dropKhalimPiece(enemy, KHALIMS_FLAIL_NAME, () => this.createKhalimsFlail(), "KHALIM'S FLAIL");
+      if (enemy.miniBoss && enemy.customName === IZUAL_NAME) this.freeIzual(enemy);
+      if (enemy.miniBoss && enemy.customName === HEPHASTO_NAME) this.dropHellforgeItems(enemy);
       // Radament's fall is Atma's errand done, kept in the book per difficulty.
       if (enemy.species === "radament") this.recordQuestCompleted("radament");
       if (enemy.kind === "champion") {

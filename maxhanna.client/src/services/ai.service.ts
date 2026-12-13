@@ -109,7 +109,7 @@ export class AiService {
     userId: number,
     message: string,
     initImage?: string | null,
-  ): Promise<{ imageUrl?: string; ImageUrl?: string; prompt?: string }> {
+  ): Promise<{ imageUrl?: string; ImageUrl?: string; prompt?: string; Prompt?: string; ImageToImage?: boolean }> {
     const response = await fetch(`/ai/generateimagewithai`, {
       method: 'POST',
       headers: {

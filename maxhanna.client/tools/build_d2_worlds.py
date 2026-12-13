@@ -1293,33 +1293,114 @@ ACT4_WORLDS: tuple[WorldSpec, ...] = (
     # cathedral, the stairs down to the lava rock it stands on.
     WorldSpec("Pandemonium Fortress", "a4-pandemonium-fortress", 4,
               ("global/tiles/act4/fort/fortress.ds1",), 1, 1),
-    # The steppes are plateau country: every one of the five outer mesa blocks,
-    # laid four by four so no plateau repeats beside itself.  The outer chasms
-    # are the drops the lava rivers run through.
+    # levels.txt gives the steppes an 80x64 field: five 16-cell blocks across
+    # and four down.  Diablo II fills that field from the Outer mesa set's 24,
+    # 16 and 8-cell pieces on an 8-cell block grid, and rolls the arrangement
+    # again every game.  This is one fixed laying of the same pieces at the
+    # game's own size, with the set's broken cliff strips along the east edge.
+    # Stamping at cell offsets (not chunk steps) lets the three piece sizes
+    # share their boundary cells the way the level generator lays them.
     WorldSpec("Outer Steppes", "a4-outer-steppes", 4,
-              ds1("act4/mesa", "outer16x16_0", "outer16x16_1", "outer16x16_2", "outer16x16_3",
-                  "outer16x16_4", "outer16x16_2", "outer16x16_0", "outer16x16_1",
-                  "outer16x16_1", "outer16x16_3", "outer16x16_4", "outer16x16_2",
-                  "outer16x16_2", "outer16x16_0", "outer16x16_1", "outer16x16_4"), 4, 4),
-    # The Plains of Despair use the same plateau set one ring in: the mid blocks
-    # carry the pits and the lava seams that cut the plain.
+              ("global/tiles/act4/mesa/outer24x24_0.ds1",), 1, 1,
+              attachments=(
+                  ("global/tiles/act4/mesa/outer24x24_1.ds1", 24, 0),
+                  ("global/tiles/act4/mesa/outer24x24_2.ds1", 48, 0),
+                  ("global/tiles/act4/mesa/outer08x16_0.ds1", 72, 0),
+                  ("global/tiles/act4/mesa/outer08x08_0.ds1", 72, 16),
+                  ("global/tiles/act4/mesa/outer24x24_3.ds1", 0, 24),
+                  ("global/tiles/act4/mesa/outer24x24_4.ds1", 24, 24),
+                  ("global/tiles/act4/mesa/outer24x24_0.ds1", 48, 24),
+                  ("global/tiles/act4/mesa/outer08x16_1.ds1", 72, 24),
+                  ("global/tiles/act4/mesa/outer08x08_1.ds1", 72, 40),
+                  ("global/tiles/act4/mesa/outer16x16_0.ds1", 0, 48),
+                  ("global/tiles/act4/mesa/outer16x16_1.ds1", 16, 48),
+                  ("global/tiles/act4/mesa/outer16x16_2.ds1", 32, 48),
+                  ("global/tiles/act4/mesa/outer16x16_3.ds1", 48, 48),
+                  ("global/tiles/act4/mesa/outer16x16_4.ds1", 64, 48)),
+              # The plateaus' rim art is a low broken wall with gaps, not a solid
+              # fence: build the mask from the drawn wall pixels so the seams
+              # stay open where the game leaves a gap, and the field is one walk.
+              wall_footprint=True),
+    # levels.txt gives the Plains a 64x80 field: four 16-cell blocks across and
+    # five down. Diablo II fills that field from the Mid mesa set's 24, 16 and
+    # 8-cell pieces, and rolls the arrangement again every game. This is one
+    # fixed laying of the same pieces at the game's own size, with the set's
+    # small broken pieces along the south edge. Stamping at cell offsets (not
+    # chunk steps) lets the three piece sizes share their boundary cells the
+    # way the level generator lays them.
     WorldSpec("Plains of Despair", "a4-plains-of-despair", 4,
-              ds1("act4/mesa", "mid16x16_0", "mid16x16_1", "mid16x16_2", "mid16x16_3",
-                  "mid16x16_4", "mid16x16_2", "mid16x16_1", "mid16x16_0",
-                  "mid16x16_3", "mid16x16_0", "mid16x16_4", "mid16x16_1",
-                  "mid16x16_2", "mid16x16_3", "mid16x16_0", "mid16x16_4"), 4, 4),
-    # The City of the Damned is the ruined city quarter: the four chaos blocks
-    # are the broken compounds, and the pit blocks are the lava moats and cracks
-    # that run between them.
+              ("global/tiles/act4/mesa/mid24x24_0.ds1",), 1, 1,
+              attachments=(
+                  ("global/tiles/act4/mesa/mid24x24_1.ds1", 24, 0),
+                  ("global/tiles/act4/mesa/mid16x16_0.ds1", 48, 0),
+                  ("global/tiles/act4/mesa/mid16x08_0.ds1", 48, 16),
+                  ("global/tiles/act4/mesa/mid24x24_2.ds1", 0, 24),
+                  ("global/tiles/act4/mesa/mid24x24_3.ds1", 24, 24),
+                  ("global/tiles/act4/mesa/mid16x16_1.ds1", 48, 24),
+                  ("global/tiles/act4/mesa/mid16x08_1.ds1", 48, 40),
+                  ("global/tiles/act4/mesa/mid24x24_4.ds1", 0, 48),
+                  ("global/tiles/act4/mesa/mid24x24_0.ds1", 24, 48),
+                  ("global/tiles/act4/mesa/mid16x16_2.ds1", 48, 48),
+                  ("global/tiles/act4/mesa/mid16x08_2.ds1", 48, 64),
+                  ("global/tiles/act4/mesa/mid08x08_0.ds1", 0, 72),
+                  ("global/tiles/act4/mesa/mid08x08_1.ds1", 8, 72),
+                  ("global/tiles/act4/mesa/mid08x08_2.ds1", 16, 72),
+                  ("global/tiles/act4/mesa/mid08x08_3.ds1", 24, 72),
+                  ("global/tiles/act4/mesa/mid08x08_4.ds1", 32, 72),
+                  ("global/tiles/act4/mesa/mid08x08_0.ds1", 40, 72),
+                  ("global/tiles/act4/mesa/mid08x08_1.ds1", 48, 72),
+                  ("global/tiles/act4/mesa/mid08x08_2.ds1", 56, 72)),
+              # The plateaus' rim art is a low broken wall with gaps, not a solid
+              # fence: build the mask from the drawn wall pixels so the seams
+              # stay open where the game leaves a gap, and the plain is one walk.
+              wall_footprint=True),
+    # levels.txt gives the city an 80x64 field: five 16-cell blocks across and
+    # four down. Diablo II fills that field from the Chaos mesa set's 24, 16 and
+    # 8-cell pieces, and rolls the arrangement again every game. This is one
+    # fixed laying of the same pieces at the game's own size, with the ruined
+    # compounds sharing their boundary cells the way the level generator lays
+    # them.
     WorldSpec("City of the Damned", "a4-city-of-the-damned", 4,
-              ds1("act4/mesa", "chaos16x16_0", "chaos16x16_1", "chaos16x16_2", "chaos16x16_3",
-                  "chaos16x16_1", "midpit16x16_0", "chaos16x16_3", "chaos16x16_0",
-                  "chaos16x16_2", "chaos16x16_3", "outpit16x16_0", "chaos16x16_1",
-                  "chaos16x16_3", "chaos16x16_0", "chaos16x16_1", "outpit16x16_1"), 4, 4),
-    # The River of Flame is one authored lava preset: its basalt islands, bridges
-    # and the river itself are painted into the DS1 and have no seams to join.
+              ("global/tiles/act4/mesa/chaos24x24_0.ds1",), 1, 1,
+              attachments=(
+                  ("global/tiles/act4/mesa/chaos16x16_0.ds1", 24, 0),
+                  ("global/tiles/act4/mesa/chaos16x08_0.ds1", 24, 16),
+                  ("global/tiles/act4/mesa/chaos24x24_1.ds1", 40, 0),
+                  ("global/tiles/act4/mesa/chaos16x16_1.ds1", 64, 0),
+                  ("global/tiles/act4/mesa/chaos16x08_1.ds1", 64, 16),
+                  ("global/tiles/act4/mesa/chaos16x16_2.ds1", 0, 24),
+                  ("global/tiles/act4/mesa/chaos16x08_2.ds1", 0, 40),
+                  ("global/tiles/act4/mesa/chaos24x24_2.ds1", 16, 24),
+                  ("global/tiles/act4/mesa/chaos24x24_3.ds1", 40, 24),
+                  ("global/tiles/act4/mesa/chaos16x16_3.ds1", 64, 24),
+                  ("global/tiles/act4/mesa/chaos16x08_3.ds1", 64, 40),
+                  ("global/tiles/act4/mesa/chaos16x16_0.ds1", 0, 48),
+                  ("global/tiles/act4/mesa/chaos16x16_1.ds1", 16, 48),
+                  ("global/tiles/act4/mesa/chaos16x16_2.ds1", 32, 48),
+                  ("global/tiles/act4/mesa/chaos16x16_3.ds1", 48, 48),
+                  ("global/tiles/act4/mesa/chaos16x16_0.ds1", 64, 48)),
+              # The ruined compounds' rim art is a low broken wall with gaps, not
+              # a solid fence: build the mask from the drawn wall pixels so the
+              # seams stay open where the game leaves a gap, and the city is one
+              # walk.
+              wall_footprint=True),
+    # levels.txt gives the river a 200x200 field, and its own lava generator
+    # fills it from the 24x24 Lava set: basalt islands joined by bridges over a
+    # lava sea, with the entry from the city at one end and the Hellforge at the
+    # other. The renderer holds the ground as one texture, so this is the largest
+    # 24-cell grid that fits: 4x4 pieces (97x97 cells). The original 200x200
+    # field is 8x8 pieces and would need a 31040x16032 texture. The pieces and
+    # their seams are the game's own: the entry, a bend and the forge pair, with
+    # pure lava everywhere else.
     WorldSpec("River of Flame", "a4-river-of-flame", 4,
-              ds1("act4/lava", "lavanew2"), 1, 1),
+              tuple(ds1("act4/lava", {
+                  1: "entry1", 5: "lavanw", 4: "lavase",
+                  8: "forgew", 12: "forgee",
+              }.get(index, "lavax"))[0] for index in range(16)),
+              4, 4, step=24,
+              # The islands' rock rims are low broken walls with gaps: build the
+              # mask from the drawn wall pixels so the bridge seams stay open.
+              wall_footprint=True),
     # The sanctuary's heart: the pentagram hall with its four cathedral gates.
     WorldSpec("Chaos Sanctuary", "a4-chaos-sanctuary", 4,
               ds1("act4/diab", "heart"), 1, 1),
@@ -2266,13 +2347,26 @@ def spawn_anchor(scene: tristram.Scene, mask: Image.Image | None = None) -> tupl
         column_index = min(depth.shape[1] - 1, max(0, x // CLEARANCE_STRIDE))
         return int(depth[row_index, column_index])
 
+    # The clearance sample is coarse, so the widest cell can still have a wall
+    # pixel on its exact centre.  A spawn there leaves the hero standing in the
+    # art, so only cells with a clear centre are allowed to win.
+    def centre_clear(cell: tuple[int, int]) -> bool:
+        row, column = cell
+        x = origin_x + (column - row) * TILE_WIDTH // 2 - left + TILE_WIDTH // 2
+        y = origin_y + (column + row) * TILE_HEIGHT // 2 - top + TILE_HEIGHT // 2
+        if not (0 <= x < mask.width and 0 <= y < mask.height):
+            return False
+        return mask.crop((x - 4, y - 4, x + 5, y + 5)).getextrema()[1] <= 127
+
     # Stay near the middle of the area - an open corner would otherwise win - and
     # take the widest cell of that middle band.
     near_middle = [cell for cell in candidates
                    if abs(cell[1] - middle_x) <= width / 4
                    and abs(cell[0] - middle_y) <= height / 4]
-    row, column = max(near_middle or candidates,
-                      key=lambda cell: (clearance(cell), to_middle(cell)))
+    clear_middle = [cell for cell in near_middle if centre_clear(cell)]
+    clear_any = [cell for cell in candidates if centre_clear(cell)]
+    pool = clear_middle or clear_any or near_middle or candidates
+    row, column = max(pool, key=lambda cell: (clearance(cell), to_middle(cell)))
     return column, row
 
 

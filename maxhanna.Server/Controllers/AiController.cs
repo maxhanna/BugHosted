@@ -421,7 +421,10 @@ namespace maxhanna.Server.Controllers
         {
           if (initBytes is null)
           {
-            bytes = await ComfyDrawFromZImageTurbo(comfyUrl, prompt);
+            sentPrompt = await EnhanceTextToImagePrompt(prompt);
+            _ = _log.Db($"Text-to-image prompt, original: {prompt}", request.UserId, "AiController", true);
+            _ = _log.Db($"Text-to-image prompt, enhanced: {sentPrompt}", request.UserId, "AiController", true);
+            bytes = await ComfyDrawFromZImageTurbo(comfyUrl, sentPrompt);
           }
           else
           {
@@ -678,6 +681,71 @@ namespace maxhanna.Server.Controllers
         _ = _log.Db($"Kontext prompt enhancement failed: {ex.Message}", null, "AiController", true);
         return editPrompt;
       }
+    }
+
+    /// <summary>
+    /// Asks the local text model to turn a short draw request into the detailed
+    /// scene description Z-Image-Turbo draws best. "a red dragon" becomes a
+    /// sentence that names the dragon, the place, the light and the colors. A
+    /// prompt that is already long is used as it is. If the text model is off
+    /// or answers badly, the user's words are used unchanged, so a picture is
+    /// still drawn.
+    /// </summary>
+    private async Task<string> EnhanceTextToImagePrompt(string drawPrompt)
+    {
+      // A long prompt already names the subject, the place and the light.
+      if (drawPrompt.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 25)
+      {
+        return drawPrompt;
+      }
+
+      const string instructions =
+        "You rewrite one request into a single detailed generation prompt for the Z-Image-Turbo image model. " +
+        "Describe what is in the picture, not what to do: the subject, the setting, the composition, the light and the colors, and keep any style, medium or mood the request names. " +
+        "Write in the third person. Never write me, my, mine, myself, or I; say \"a person\" or \"the person's\" instead. " +
+        "Do not ask for text, a watermark or a signature in the picture. " +
+        "Do not answer the request or add facts it does not imply. " +
+        "Use one or two short sentences. Return only the prompt, with no title, no preamble, and no quotes.";
+
+      try
+      {
+        var reply = await SendChatToAI($"{instructions}\n\nRequest: {drawPrompt}");
+        var enhanced = (reply ?? string.Empty).Trim();
+        if (enhanced.Length < 10
+          || enhanced.Contains("Service unavailable", StringComparison.OrdinalIgnoreCase))
+        {
+          return drawPrompt;
+        }
+
+        enhanced = CleanImagePrompt(enhanced);
+        if (enhanced.Length > 1200) enhanced = enhanced[..1200];
+        return enhanced.Length < 10 ? drawPrompt : enhanced;
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Text-to-image prompt enhancement failed: {ex.Message}", null, "AiController", true);
+        return drawPrompt;
+      }
+    }
+
+    /// <summary>
+    /// Strips a friendly opener, a label and wrapping quotes from the text
+    /// model's reply, so only the picture prompt remains.
+    /// </summary>
+    private static string CleanImagePrompt(string reply)
+    {
+      var text = reply.Replace('\r', ' ').Replace('\n', ' ').Trim();
+
+      // Drop a friendly opener such as "Sure, ..." before the prompt.
+      text = Regex.Replace(text,
+        @"^(?:sure|certainly|of course|okay|ok)[,.!:\s]+",
+        "", RegexOptions.IgnoreCase);
+      // Drop a label such as "Here is the prompt:" or "Prompt:".
+      text = Regex.Replace(text,
+        @"^(?:here(?:'s| is)\s+)?(?:the\s+|your\s+|a\s+)?(?:detailed\s+|rewritten\s+|new\s+|final\s+|generation\s+)?(?:image\s+)?(?:prompt|description)\s*[.:\-–]\s*",
+        "", RegexOptions.IgnoreCase);
+
+      return text.Trim().Trim('"', '\'', '`').Trim();
     }
 
     /// <summary>
