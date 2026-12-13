@@ -417,7 +417,7 @@ namespace maxhanna.Server.Controllers
         try
         {
           bytes = initBytes is null
-            ? await ComfyDrawFromText(comfyUrl, prompt)
+            ? await ComfyDrawFromZImageTurbo(comfyUrl, prompt)
             : await ComfyDrawFromImage(comfyUrl, prompt, initBytes);
         }
         catch (PictureServerException ex)
@@ -562,7 +562,7 @@ namespace maxhanna.Server.Controllers
     private const int ComfyTurboSteps = 8;
 
     /// <summary>Draws a picture from a text prompt alone with Z-Image-Turbo.</summary>
-    private async Task<byte[]> ComfyDrawFromText(string comfyUrl, string prompt)
+    private async Task<byte[]> ComfyDrawFromZImageTurbo(string comfyUrl, string prompt)
     {
       var models = await ComfyModelNames(comfyUrl);
       var (sampler, scheduler) = await ComfySampler(comfyUrl);
@@ -573,7 +573,9 @@ namespace maxhanna.Server.Controllers
         ["1"] = ComfyNode("UNETLoader", new JsonObject
         {
           ["unet_name"] = models.Unet,
-          ["weight_dtype"] = "default",
+          // The full bf16 file is about 12 GB. Load it as fp8 so it fits in
+          // 12 GB of VRAM; ComfyUI quantizes it on the fly.
+          ["weight_dtype"] = "fp8_e4m3fn",
         }),
         ["2"] = ComfyNode("CLIPLoader", new JsonObject
         {
@@ -644,7 +646,9 @@ namespace maxhanna.Server.Controllers
         ["1"] = ComfyNode("UNETLoader", new JsonObject
         {
           ["unet_name"] = models.Unet,
-          ["weight_dtype"] = "default",
+          // The full bf16 file is about 12 GB. Load it as fp8 so it fits in
+          // 12 GB of VRAM; ComfyUI quantizes it on the fly.
+          ["weight_dtype"] = "fp8_e4m3fn",
         }),
         ["2"] = ComfyNode("CLIPLoader", new JsonObject
         {
