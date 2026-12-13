@@ -37,6 +37,10 @@ namespace maxhanna.Server.Controllers
     // All AI chat and vision traffic goes to the local Ollama instance.
     private const string LocalAiBaseUrl = "http://localhost:11434/v1";
     private const string LocalAiModel = "gemma4";
+    // Message routing and picture-prompt rewriting need short, bounded text.
+    // A small model keeps those steps fast; normal chat and vision keep the
+    // larger model above.
+    private const string LocalFastModel = "gemma3:1b";
     // Ollama writes text and reads pictures, but it cannot draw one. Image
     // generation runs as a ComfyUI workflow on the same machine's GPU. ComfyUI
     // answers on port 8188 by default.
@@ -552,7 +556,7 @@ namespace maxhanna.Server.Controllers
         $"Message: {message}\nAnswer:";
       var payload = new Dictionary<string, object?>
       {
-        ["model"] = LocalAiModel,
+        ["model"] = LocalFastModel,
         ["messages"] = new[] { new { role = "user", content = prompt } },
         ["stream"] = false,
         ["temperature"] = 0,
@@ -1039,6 +1043,7 @@ namespace maxhanna.Server.Controllers
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var reply = await SendChatToAI(
           $"{instructions}\n\nEdit request: {editPrompt}",
+          model: LocalFastModel,
           cancellationToken: timeout.Token);
         var enhanced = (reply ?? string.Empty).Trim();
         if (enhanced.Length < 10
@@ -1091,6 +1096,7 @@ namespace maxhanna.Server.Controllers
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var reply = await SendChatToAI(
           $"{instructions}\n\nRequest: {drawPrompt}",
+          model: LocalFastModel,
           cancellationToken: timeout.Token);
         var enhanced = (reply ?? string.Empty).Trim();
         if (enhanced.Length < 10
