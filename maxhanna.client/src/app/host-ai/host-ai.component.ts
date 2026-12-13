@@ -9,7 +9,7 @@ import { AppComponent } from '../app.component';
 
 type PictureIntent = 'draw' | 'edit' | 'chat';
 
-export class AIMessage { sender?: string; message: any; kind?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string };
+export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string };
 
 /** One saved HostAI conversation, shown as a tab. */
 export interface HostAiConversation {
@@ -200,11 +200,12 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     if (!userText && !this.capturedImage) return;
 
     this.startLoading();
-    // The picture the user sent stands in his own bubble, not a camera glyph.
-    const pictureTag = this.capturedImage
-      ? `<a href="${this.capturedImage}" target="_blank"><img class="chat-image" src="${this.capturedImage}" alt="Your picture"></a>`
-      : '';
-    this.pushMessage({ sender: 'You', message: userText + pictureTag });
+    // Keep the picture on the message for this browser session. It is not saved.
+    this.pushMessage({
+      sender: 'You',
+      message: userText,
+      attachedImage: this.capturedImage ?? undefined,
+    });
 
     const content: any[] = [{ type: 'text', text: userText || 'Analyze this medical image' }];
     if (this.capturedImage) {
@@ -347,7 +348,8 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
 
     this.startLoading();
     const userText = this.userMessage;
-    this.pushMessage({ sender: 'You', message: userText.replace('\n', "<br>") });
+    const attachedImage = this.pickedImageUrl(this.selectedFile) ?? undefined;
+    this.pushMessage({ sender: 'You', message: userText.replace('\n', "<br>"), attachedImage });
     this.isStreaming = true;
     this.hasReceivedToken = false;
     this.streamAbortController = new AbortController();
@@ -514,9 +516,10 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     if (this.isStreaming) return;
 
     this.startLoading();
-    // Only an edit uses a base picture. A draw starts from text, even when a
-    // picture is attached, because the classifier chose the text-to-image path.
-    const baseImage = editRequest ? await this.basePicture() : null;
+    // The attached picture stays in the chat. Only an edit sends it as the base;
+    // a draw starts from text, because the classifier chose text-to-image.
+    const attachedPicture = await this.basePicture();
+    const baseImage = editRequest ? attachedPicture : null;
     if (editRequest && !baseImage) {
       this.stopLoading();
       this.pushMessage({
@@ -546,7 +549,12 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
 
     // Show the user's exact words. The server writes the picture prompt; the
     // browser does not replace the request with a shorter sentence.
-    this.pushMessage({ sender: 'You', kind: 'image', message: this.aiService.parseMessage(prompt) });
+    this.pushMessage({
+      sender: 'You',
+      kind: 'image',
+      message: this.aiService.parseMessage(prompt),
+      attachedImage: attachedPicture ?? undefined,
+    });
     const imagePromptMsg = this.chatMessages[this.chatMessages.length - 1];
     this.pushMessage({ sender: this.hostName, message: 'Drawing that picture…' });
     const liveMsg = this.chatMessages[this.chatMessages.length - 1];
@@ -568,7 +576,7 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
       liveMsg.message = this.pictureMarkup(url, prompt, promptUsed);
       this.savedMessageHistory.push(`[picture of ${prompt}]`);
       // The base picture is spent, as the medical assistant's picture is.
-      if (baseImage) {
+      if (attachedPicture) {
         this.capturedImage = null;
         this.selectedFile = undefined;
         this.fileSelector?.removeAllFiles();

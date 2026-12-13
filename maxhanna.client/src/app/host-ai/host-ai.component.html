@@ -38,6 +38,8 @@
         <div>
           <strong>{{ message.sender }}:</strong>
           <span class="message" [innerHTML]="message.message"></span>
+          <img *ngIf="message.attachedImage" class="chat-image"
+            [src]="message.attachedImage" alt="Attached picture" />
           <div class="picture-progress" *ngIf="message.pictureProgress !== undefined">
             <div class="picture-progress-track">
               <div class="picture-progress-fill"
@@ -62,7 +64,10 @@
         <button class="ai-cancel-btn" (click)="cancelStream()" title="Stop generating the response">■ Cancel</button>
       </div>
     </div>
-    <div *ngIf="!isLoading && (!chatMessages || chatMessages.length == 0) && !preloadedMessage" class="emptyHostAiMessage">
+    <div class="ai-stream-status" *ngIf="isClassifying" role="status" aria-live="polite">
+      <span class="ai-thinking"><span class="ai-thinking-dots"></span> Checking…</span>
+    </div>
+    <div *ngIf="!isLoading && !isClassifying && (!chatMessages || chatMessages.length == 0) && !preloadedMessage" class="emptyHostAiMessage">
       <div>{{ greetingMessage() }}{{ parentRef?.user?.username ? ', ' + parentRef!.user!.username : '' }}.</div>
 
       <div>Start by typing a message <span *ngIf="!speechRecognitionUnavailable">or by pressing on the

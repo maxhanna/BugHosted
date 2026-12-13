@@ -414,7 +414,8 @@ ul {
   text-align: left;
 }
 .menuHistoryOpen.active {
-  background: rgba(128, 128, 128, 0.22);
+  background: var(--gradient-background);
+  color: var(--main-link-color); 
 }
 .menuHistoryName {
   max-width: 100%;
