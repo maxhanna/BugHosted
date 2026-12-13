@@ -59,7 +59,7 @@
   <div *ngIf="errorMessage" class="error-message">{{ errorMessage }}</div>
 
   <ol class="entries-container">
-    <li *ngFor="let entry of topEntries" class="entry-card">
+    <li *ngFor="let entry of topEntries" class="entry-card" [id]="'top-entry-' + entry.id">
       <div style="display: flex; flex-direction: row; flex-wrap: nowrap; justify-content: space-between;">
         <div>
           <div class="entry-header" *ngIf="entry.url">
