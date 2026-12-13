@@ -102,6 +102,10 @@
       [class.active]="menuTab === 'history'" [attr.aria-selected]="menuTab === 'history'"
       (click)="setMenuTab('history')">Chat History</button>
   </div>
+  <div class="menuHistorySearch" *ngIf="menuTab === 'history'">
+    <input type="search" placeholder="Search saved chats..." aria-label="Search saved chats by title"
+      [value]="historySearch" (input)="updateHistorySearch($event)" />
+  </div>
   <div class="menuTabBody" role="tabpanel">
   <div class="menuOptionDiv" *ngIf="menuTab === 'general'">
     <div>
@@ -118,7 +122,8 @@
   </div> 
   <div class="menuOptionDiv menuHistory" *ngIf="menuTab === 'history'">
     <div class="menuHistoryEmpty" *ngIf="chatHistory.length === 0">No saved chats yet.</div>
-    <div class="menuHistoryItem" *ngFor="let conversation of chatHistory">
+    <div class="menuHistoryEmpty" *ngIf="chatHistory.length > 0 && filteredChatHistory.length === 0">No chats match your search.</div>
+    <div class="menuHistoryItem" *ngFor="let conversation of filteredChatHistory">
       <button class="menuHistoryOpen" [class.active]="conversation.id === activeConversationId"
         (click)="openConversation(conversation.id)" [title]="'Open ' + conversation.title">
         <span class="menuHistoryName">{{ conversation.title }}</span>
@@ -263,12 +268,10 @@
 
     <div class="help-section">
       <h3>Examples</h3>
-      <p><strong>"Explain quantum computing simply"</strong></p>
-      <p><strong>"What's in this image?"</strong> (with file attached)</p>
-      <p><strong>"Give me a detailed analysis of..."</strong></p>
-      <p><strong>"Generate a picture of a foggy jungle temple"</strong></p>
-      <p><strong>"Use this picture to add a hat"</strong> (with a picture attached)</p>
-      <p><strong>"Response length 50"</strong> (for very short answers)</p>
+      <button type="button" class="help-example" *ngFor="let example of helpExamples"
+        (click)="useHelpExample(example.text)">
+        <strong>"{{ example.text }}"</strong><span *ngIf="example.note"> ({{ example.note }})</span>
+      </button>
     </div>
   </div>
   <button id="closeOverlay" class="close-button closeButton" (click)="closeHelpPopup()">Got It!</button>

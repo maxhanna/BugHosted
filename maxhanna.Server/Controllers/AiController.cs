@@ -379,6 +379,62 @@ namespace maxhanna.Server.Controllers
     /// in player gets one private memory per NPC, so Akara never remembers what
     /// Charsi was told.
     /// </summary>
+    /// <summary>
+    /// One short reply from the fast model for a server-side caller. The HTTP
+    /// action below uses this same method, so both paths share one prompt path.
+    /// </summary>
+    [NonAction]
+    public async Task<string?> SendQuickChat(string message, CancellationToken cancellationToken = default)
+    {
+      var reply = await SendChatToAI(message, model: LocalFastModel, cancellationToken: cancellationToken);
+      if (string.IsNullOrWhiteSpace(reply) || reply == "Service unavailable.") return null;
+      return reply;
+    }
+
+    [HttpPost("/Ai/SendQuickChat", Name = "SendQuickChat")]
+    public async Task<IActionResult> SendQuickChat(
+      [FromBody] QuickChatRequest request,
+      [FromHeader(Name = "Encrypted-UserId")] string? encryptedUserIdHeader = null)
+    {
+      try
+      {
+        if (request == null || string.IsNullOrWhiteSpace(request.Message))
+          return BadRequest(new { error = "Message cannot be empty." }); 
+
+        var message = request.Message.Trim();
+        if (message.Any(char.IsControl))
+          return BadRequest(new { error = "Invalid message." });
+
+        var userId = Math.Max(0, request.UserId);
+        if (userId > 0 && !await _log.ValidateUserLoggedIn(userId, encryptedUserIdHeader ?? string.Empty))
+          return Unauthorized();
+      
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+        cts.CancelAfter(TimeSpan.FromSeconds(20));
+        var reply = await SendQuickChat(message, cts.Token);
+ 
+        if (reply is null)
+          return StatusCode(502, new { error = "The NPC has nothing to say just now." });
+ 
+        return Ok(new { reply });
+      }
+      catch (OperationCanceledException)
+      {
+        return StatusCode(504, new { error = "The system took too long to answer." });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Error in SendQuickChat: {ex.Message}", null, "AiController", true);
+        return StatusCode(500, new { error = "The system has returned an error." });
+      }
+    }
+
+    /// <summary>
+    /// A short, in-character answer from a town NPC. The fast model is used so
+    /// the reply can appear over the NPC's head while the player waits. A signed
+    /// in player gets one private memory per NPC, so Akara never remembers what
+    /// Charsi was told.
+    /// </summary>
     [HttpPost("/Ai/NpcChat", Name = "NpcChat")]
     public async Task<IActionResult> NpcChat(
       [FromBody] NpcChatRequest request,
@@ -715,7 +771,9 @@ namespace maxhanna.Server.Controllers
       if (message.Length > 500) message = message[..500];
       try
       {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        // A slow classifier must not hold a normal chat message. Four seconds
+        // is enough for the local fast model to name one intent.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
         var intent = await ClassifyPictureIntent(message, request.HasImage, timeout.Token);
         stopwatch.Stop();
         // The log write is not part of the answer. A slow database must not keep
@@ -757,7 +815,9 @@ namespace maxhanna.Server.Controllers
         ["messages"] = new[] { new { role = "user", content = prompt } },
         ["stream"] = false,
         ["temperature"] = 0,
-        ["max_tokens"] = 1,
+        // A few tokens let the model finish the word after a newline or a
+        // split, without giving it room to write a sentence.
+        ["max_tokens"] = 4,
       };
       var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
       {
@@ -785,7 +845,10 @@ namespace maxhanna.Server.Controllers
         && contentElement.ValueKind == JsonValueKind.String
         ? contentElement.GetString() ?? string.Empty
         : string.Empty;
-      var word = Regex.Match(content, "[A-Za-z]+").Value.ToUpperInvariant();
+      // The local model sometimes puts a newline before the word, a mark of
+      // punctuation after it, or a space inside it. Keep only the letters so
+      // those shapes still read as one word; any other text is not an answer.
+      var word = Regex.Replace(content, "[^A-Za-z]", string.Empty).ToUpperInvariant();
       if (word == "EDIT" && !hasImage) return "chat";
       if (word == "DRAW" && hasImage) return "edit";
       return word switch
@@ -969,6 +1032,7 @@ namespace maxhanna.Server.Controllers
     /// </summary>
     private sealed class ComfyProgressFeed : IAsyncDisposable
     {
+      private readonly Log _log;
       private readonly string _comfyUrl;
       private readonly string _clientId;
       private readonly ComfyImageProgress _progress;
@@ -977,9 +1041,11 @@ namespace maxhanna.Server.Controllers
       private ClientWebSocket? _socket;
       private Task? _receiveTask;
       private string? _promptId;
+      private bool _sawExecutionSuccess;
 
-      public ComfyProgressFeed(string comfyUrl, string clientId, ComfyImageProgress progress)
+      public ComfyProgressFeed(Log log, string comfyUrl, string clientId, ComfyImageProgress progress)
       {
+        _log = log;
         _comfyUrl = comfyUrl;
         _clientId = clientId;
         _progress = progress;
@@ -1011,9 +1077,10 @@ namespace maxhanna.Server.Controllers
           _progress.SetPercent(0, "Queued");
           _receiveTask = ReceiveLoopAsync(_stop.Token);
         }
-        catch
+        catch (Exception ex)
         {
           // The picture still draws over HTTP when progress is unavailable.
+          _ = _log.Db($"ComfyUI progress WebSocket did not connect at {_comfyUrl}/ws: {ex.Message}", null, "AiController", true);
           _socket?.Dispose();
           _socket = null;
         }
@@ -1030,7 +1097,14 @@ namespace maxhanna.Server.Controllers
           while (!token.IsCancellationRequested)
           {
             var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), token);
-            if (result.MessageType == WebSocketMessageType.Close) break;
+            if (result.MessageType == WebSocketMessageType.Close)
+            {
+              if (!_sawExecutionSuccess && !_progress.Snapshot().Done)
+              {
+                _ = _log.Db($"ComfyUI progress WebSocket closed early at {_comfyUrl}/ws: {result.CloseStatus}", null, "AiController", true);
+              }
+              break;
+            }
             if (result.MessageType == WebSocketMessageType.Binary) continue;
             text.Write(buffer, 0, result.Count);
             if (!result.EndOfMessage) continue;
@@ -1041,7 +1115,13 @@ namespace maxhanna.Server.Controllers
           }
         }
         catch (OperationCanceledException) { }
-        catch (WebSocketException) { }
+        catch (WebSocketException ex)
+        {
+          if (!_sawExecutionSuccess && !_progress.Snapshot().Done)
+          {
+            _ = _log.Db($"ComfyUI progress WebSocket closed early at {_comfyUrl}/ws: {ex.Message}", null, "AiController", true);
+          }
+        }
       }
 
       private void HandleMessage(string json)
@@ -1087,10 +1167,12 @@ namespace maxhanna.Server.Controllers
             case "executing":
               if (data.TryGetProperty("node", out var node) && node.ValueKind == JsonValueKind.Null)
               {
+                _sawExecutionSuccess = true;
                 _progress.SetPercent(100, "Finishing");
               }
               break;
             case "execution_success":
+              _sawExecutionSuccess = true;
               _progress.SetPercent(100, "Finishing");
               break;
             case "execution_error":
@@ -1300,11 +1382,21 @@ namespace maxhanna.Server.Controllers
       try
       {
         // Do not hold the picture back for minutes when the text model is slow.
+        // The wait cap is enforced here as well as on the HTTP call, so a model
+        // that ignores cancellation still cannot delay the picture.
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var reply = await SendChatToAI(
+        var replyTask = SendChatToAI(
           $"{instructions}\n\nRequest: {source}",
           model: LocalFastModel,
           cancellationToken: timeout.Token);
+        var finished = await Task.WhenAny(replyTask, Task.Delay(TimeSpan.FromSeconds(30)));
+        if (finished != replyTask)
+        {
+          timeout.Cancel();
+          _ = _log.Db("Text-to-image prompt enhancement timed out after 30 seconds; using the original prompt.", null, "AiController", true);
+          return source;
+        }
+        var reply = await replyTask;
         var enhanced = (reply ?? string.Empty).Trim();
         if (enhanced.Length < 10
           || enhanced.Contains("Service unavailable", StringComparison.OrdinalIgnoreCase))
@@ -1322,10 +1414,15 @@ namespace maxhanna.Server.Controllers
         if (enhanced.Length > 600) enhanced = enhanced[..600];
         return enhanced.Length < 10 ? source : enhanced;
       }
+      catch (OperationCanceledException)
+      {
+        _ = _log.Db("Text-to-image prompt enhancement timed out after 30 seconds; using the original prompt.", null, "AiController", true);
+        return source;
+      }
       catch (Exception ex)
       {
         _ = _log.Db($"Text-to-image prompt enhancement failed: {ex.Message}", null, "AiController", true);
-        return drawPrompt;
+        return source;
       }
     }
 
@@ -1569,7 +1666,7 @@ namespace maxhanna.Server.Controllers
       var clientId = Guid.NewGuid().ToString("N");
       await using var progressFeed = progress is null
         ? null
-        : new ComfyProgressFeed(comfyUrl, clientId, progress);
+        : new ComfyProgressFeed(_log, comfyUrl, clientId, progress);
       if (progressFeed is not null) await progressFeed.StartAsync();
 
       var payload = new JsonObject
@@ -3744,6 +3841,11 @@ public class AiRequest
   public int? FileId { get; set; }
   public required bool SkipSave { get; set; }
   public required int MaxCount { get; set; }
+}
+public class QuickChatRequest
+{
+  public int UserId { get; set; }
+  public string? Message { get; set; }
 }
 
 public class NpcChatRequest

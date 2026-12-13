@@ -510,15 +510,17 @@ class WorldSpec:
     ways: tuple[tuple[str, int, int, float, float], ...] = ()
     #: Native ways that should be highlighted with the game's torch marker.
     torch_ways: tuple[str, ...] = ()
-    #: An outdoor route through the map, as normalized entry and exit points.
-    #: The builder clears its wall strips and collision around this route and
-    #: the area's centre, so a waypoint and both ramps share walkable ground.
-    walk_route: tuple[tuple[float, float], tuple[float, float]] | None = None
-    #: A second route through the same map, as normalized entry and exit points.
+    #: An outdoor route through the map, as normalized points from its entry to
+    #: its exit.  The builder clears its wall strips and collision along every
+    #: leg and around the area's centre, so a waypoint and both ramps share
+    #: walkable ground.  More than two points bend the road; the waypoint is
+    #: placed in the middle of the list, so the route may wind on either side.
+    walk_route: tuple[tuple[float, float], ...] | None = None
+    #: A second route through the same map, as normalized points.
     #: Both routes meet at the area's centre, so an area whose ground is cut into
     #: pockets - the deep wood's tree walls - is still one walk from every ramp to
     #: every other, and to the set piece that stands off its road.
-    walk_route_extra: tuple[tuple[float, float], tuple[float, float]] | None = None
+    walk_route_extra: tuple[tuple[float, float], ...] | None = None
     #: Short lanes off the route, as map pixels: (x0, y0, x1, y1).  Each one is
     #: cut at the route's width with a clearing at both ends, so a set piece
     #: standing off the road - a cave mouth in the trees - is a walk from it.
@@ -563,6 +565,19 @@ class WorldSpec:
     #: props and the shadows they cast together; a map drawn at one lift and
     #: shadowed at another floats its buildings above their own shadows.
     wall_lift: int = tristram.WALL_Y_OFFSET
+    #: A town whose thatched roofs are baked into ordinary wall tiles instead of
+    #: orientation-15 roof tiles.  This is the share of thatch-coloured pixels
+    #: that marks a wall sprite as roof art.
+    thatch_roof_share: float | None = None
+    #: Roof cells this close (Chebyshev distance) belong to one hut.  Docks and
+    #: open markets have gaps between roof strips that are still one canopy.
+    roof_merge_distance: int = 1
+    #: A roof cluster smaller than this is furniture or trim, not a hut.
+    roof_min_cells: int = 1
+    #: Extra trigger plots for a building whose entrance steps or courtyard have
+    #: no roof cells of their own: (hut, column0, row0, column1, row1).  They are
+    #: tested after the generated plots, so a real hut still wins where they meet.
+    hut_plots: tuple[tuple[int, int, int, int, int], ...] = ()
 
 
 def ds1(folder: str, *names: str) -> tuple[str, ...]:
@@ -1024,7 +1039,11 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
               water_cells=True,
               # The sewer steps: the quay's ramp down to the landing the town
               # paints its sewer door on, kept open through the sea wall.
-              open_ramps=(((5455, 3230), (5165, 3455)),)),
+              open_ramps=(((5455, 3230), (5165, 3455)),),
+              # Jerhyn's palace roof ends at the head of its stairs.  Its steps
+              # and the court below them are inside the palace gate but carry no
+              # roof cells, so give the palace plot that ground as well.
+              hut_plots=((1, 14, 29, 21, 34),)),
     WorldSpec("Sewers", "a2-sewers", 2,
               ds1("act2/sewer", "sewnsew", "sewsew", "sewsw",
                   "sewnse", "sewnsewtheme", "sewnsw",
@@ -1192,6 +1211,14 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
 # four quarters of its own set (66x66 tiles); Kurast's city chunks are 17-cell
 # rooms laid out 3x3, Travincal is one authored square, and the Durance repeats
 # its four-way junction room like the other 13-cell dungeons.
+#
+# Every jungle quarter bakes its landmark into the preset: a spider nest, a
+# marsh bridge or a pygmy pit.  The base four repeat that landmark four times.
+# The alternate variant at each corner keeps the seam layout but changes the
+# clearing, its props and the landmark's pose.  One S-shaped road joins the
+# clearings and flows north, so each area is walked as a winding forest and not
+# as four stamped rooms with two straight roads.
+JUNGLE_WALK_ROUTE = ((0.56, 0.90), (0.28, 0.66), (0.72, 0.34), (0.70, 0.10))
 ACT3_WORLDS: tuple[WorldSpec, ...] = (
     # Kurast Docks is the town map itself: the authored 65x49 dock preset, its
     # shacks, market, quays and the boat lying over open water.  The sea is a
@@ -1202,32 +1229,42 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
     WorldSpec("Kurast Docks", "a3-kurast-docks", 3,
               ("global/tiles/act3/docktown/docktown3.ds1",), 1, 1,
               backdrop=(26, 58, 66), backdrop_from=(8, 4, 4),
-              paint_sea=False),
+              paint_sea=False,
+              # The docktown preset bakes its thatched canopies into ordinary
+              # wall tiles.  Treat the thatch-heavy sprites as roofs, join roof
+              # strips across small gaps, and drop tiny clusters of furniture.
+              thatch_roof_share=0.24, roof_merge_distance=2, roof_min_cells=3),
     # The three jungle areas are the game's own quadrant presets: north-west,
     # north-east, south-west and south-east of each jungle, joined in their
     # original order, so the tree lines and paths meet the way they do in game.
     WorldSpec("Spider Forest", "a3-spider-forest", 3,
-              ds1("act3/jungle", "spidnw", "spidne", "spidsw", "spidse"), 2, 2),
+              ds1("act3/jungle", "spidnw3", "spidne2", "spidsw2", "spidse2"), 2, 2,
+              walk_route=JUNGLE_WALK_ROUTE),
     # The four marsh pieces belong on the level's own 32-cell grid, where they
     # share their boundary cells, as they do in the game: laid at their full 33
     # cells they left a wall of water between them and only 46% of the floor was
     # one walk.  The mask comes from the wall art itself, so the reeds and the
     # water are walls only where they are drawn and the marsh is one floor.
+    # Two marsh pools, not four: the north-west and south-east quarters keep
+    # their water and bridges, while the north-east and south-west quarters use
+    # plain jungle variants. The map then has a wet side and a dry side, and the
+    # northward road runs between the pools instead of repeating one pool in
+    # every quarter.
     WorldSpec("Great Marsh", "a3-great-marsh", 3,
-              ds1("act3/jungle", "bognw", "bogne", "bogsw", "bogse"), 2, 2,
-              step=32, wall_footprint=True),
+              ds1("act3/jungle", "bognw3", "pygne2", "pygsw2", "bogse2"), 2, 2,
+              step=32, wall_footprint=True,
+              walk_route=JUNGLE_WALK_ROUTE),
     # The pygmy jungle's tree walls cut its ground into pockets: a hero who
     # stepped in from the marsh could walk 5% of the floor and never reach the
-    # way on. Two roads are cut by hand, rim to rim and crossing at the area's
-    # heart, so every rim is a walk from every other and the trees on the road
-    # are removed rather than left standing over cleared ground.
+    # way on.  The S road is cut by hand from rim to rim through the area's
+    # heart, so every clearing is a walk from every other and the trees on the
+    # road are removed rather than left standing over cleared ground.
     WorldSpec("Flayer Jungle", "a3-flayer-jungle", 3,
-              ds1("act3/jungle", "pygnw", "pygne", "pygsw", "pygse"), 2, 2,
-              walk_route=((0.02, 0.50), (0.98, 0.50)),
-              walk_route_extra=((0.50, 0.05), (0.50, 0.95)),
+              ds1("act3/jungle", "pygnw3", "pygne2", "pygsw2", "pygse2"), 2, 2,
+              walk_route=JUNGLE_WALK_ROUTE,
               # Each of the four chunk clearings is ringed by its own tree line,
-              # so the two roads alone still left the southern half sealed. A
-              # lane runs from the north-south road to each clearing's middle.
+              # so the S road alone still left some clearings sealed. A lane
+              # runs from the area's heart to each clearing's middle.
               spurs=((5280, 1576, 2600, 1576), (5280, 1576, 7880, 1576),
                      (5280, 4216, 2600, 4216), (5280, 4216, 7880, 4216))),
     # Lower Kurast is the slums quarter: its three compound blocks laid out so no
@@ -2436,7 +2473,11 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                  source: Path,
                  drop_water_art: bool = False,
                  wall_lift: int = tristram.WALL_Y_OFFSET,
-                 object_points: tuple[tuple[float, float, float, float], ...] = ()
+                 object_points: tuple[tuple[float, float, float, float], ...] = (),
+                 thatch_roof_share: float | None = None,
+                 roof_merge_distance: int = 1,
+                 roof_min_cells: int = 1,
+                 hut_plots: tuple[tuple[int, int, int, int, int], ...] = (),
                  ) -> tuple[Image.Image, dict]:
     """Pack every upper-wall tile once and list the cells that use it.
 
@@ -2468,6 +2509,25 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                     cell = (column + offset_column, row + offset_row)
                     if cell not in overlay_cells:
                         entrance_ring.add(cell)
+    roof_scores: dict[tuple[int, int, int], float] = {}
+
+    def thatch_share(key: tuple[int, int, int], tile: tristram.Tile) -> float:
+        cached = roof_scores.get(key)
+        if cached is not None:
+            return cached
+        sprite, _ = tristram.render_wall_sprite(tile, palette)
+        pixels = [pixel for pixel in sprite.getdata() if pixel[3] > 80]
+        if not pixels:
+            roof_scores[key] = 0.0
+            return 0.0
+        thatch = sum(
+            1 for red, green, blue, alpha in pixels
+            if 70 <= red <= 230 and 50 <= green <= 190 and 15 <= blue <= 140
+            and red > green + 4 and green > blue + 8 and red - blue > 25
+        )
+        roof_scores[key] = thatch / len(pixels)
+        return roof_scores[key]
+
     placements_by_cell: list[tuple[float, float, tuple[int, int, int], int, int, bool]] = []
     for layer in scene.layers:
         if layer.kind != "wall" or not layer.orientations:
@@ -2498,8 +2558,11 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                     continue
             if entrance_ring is not None and (column, row) in entrance_ring:
                 continue
+            is_roof = orientation == 15
+            if not is_roof and thatch_roof_share is not None:
+                is_roof = thatch_share(key, tile) >= thatch_roof_share
             placements_by_cell.append((float(row + column), float(column), key, column, row,
-                                       orientation == 15))
+                                       is_roof))
     placements_by_cell.sort(key=lambda entry: entry[:2])
 
     # Roofs are overhead, so a hut's thatch has to draw above every wall of that
@@ -2507,24 +2570,45 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
     # off as a whole when the hero walks in.  Touching roof cells are one hut.
     roof_cells = {(column, row) for _, _, _, column, row, roof
                   in placements_by_cell if roof}
-    hut_of: dict[tuple[int, int], int] = {}
-    hut_base: dict[int, float] = {}
+    # Collect touching roofs, then join clusters that are only a small gap apart.
+    # A dock's canopy is often painted in strips with a cell or two of air
+    # between them, and a table or two of furniture can look like a roof.
+    raw_huts: list[set[tuple[int, int]]] = []
+    seen_cells: set[tuple[int, int]] = set()
     for cell in sorted(roof_cells):
-        if cell in hut_of:
+        if cell in seen_cells:
             continue
-        hut = len(hut_base)
-        hut_of[cell] = hut
+        cluster: set[tuple[int, int]] = set()
         stack = [cell]
-        base = 0.0
+        seen_cells.add(cell)
         while stack:
             column, row = stack.pop()
-            base = max(base, float(origin_y + (column + row) * TILE_HEIGHT // 2 - top + TILE_HEIGHT))
-            for neighbour in ((column - 1, row), (column + 1, row),
-                              (column, row - 1), (column, row + 1)):
-                if neighbour in roof_cells and neighbour not in hut_of:
-                    hut_of[neighbour] = hut
+            cluster.add((column, row))
+            if roof_merge_distance <= 1:
+                neighbours = ((column - 1, row), (column + 1, row),
+                              (column, row - 1), (column, row + 1))
+            else:
+                neighbours = ((column + dc, row + dr)
+                              for dc in range(-roof_merge_distance, roof_merge_distance + 1)
+                              for dr in range(-roof_merge_distance, roof_merge_distance + 1)
+                              if dc or dr)
+            for neighbour in neighbours:
+                if neighbour in roof_cells and neighbour not in seen_cells:
+                    seen_cells.add(neighbour)
                     stack.append(neighbour)
+        raw_huts.append(cluster)
+    hut_of: dict[tuple[int, int], int] = {}
+    hut_base: dict[int, float] = {}
+    for cluster in raw_huts:
+        if len(cluster) < roof_min_cells:
+            continue
+        hut = len(hut_base)
+        base = 0.0
+        for column, row in cluster:
+            hut_of[(column, row)] = hut
+            base = max(base, float(origin_y + (column + row) * TILE_HEIGHT // 2 - top + TILE_HEIGHT))
         hut_base[hut] = base
+    roof_cells = set(hut_of)
 
     sprites: dict[tuple[int, int, int], Image.Image] = {}
     boxes: dict[tuple[int, int, int], tuple[int, int, int, int]] = {}
@@ -2589,7 +2673,7 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
             "depth": tile_y - top + TILE_HEIGHT,
             "order": order,
         }
-        if roof:
+        if roof and (column, row) in hut_of:
             hut = hut_of[(column, row)]
             instance["roof"] = 1
             instance["hut"] = hut
@@ -2671,6 +2755,15 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                 "row1": max(box[1] for box in hut_boxes[hut]),
             }
             for hut in sorted(hut_boxes)
+        ] + [
+            {
+                "hut": hut,
+                "column0": column0,
+                "column1": column1,
+                "row0": row0,
+                "row1": row1,
+            }
+            for hut, column0, row0, column1, row1 in hut_plots
         ],
         "ways": [
             {
@@ -3293,16 +3386,18 @@ def drawn_wall_collision(layout: dict, atlas: Image.Image) -> Image.Image:
 
 def clear_authored_walk_route(
     layout: dict,
-    route: tuple[tuple[float, float], tuple[float, float]] | None,
+    route: tuple[tuple[float, float], ...] | None,
     spurs: tuple[tuple[float, float, float, float], ...] = (),
 ) -> Image.Image | None:
     """Clear a broad, visible route from an outdoor area's entry to its exit.
 
     The route passes through the middle clearing, where the generated waypoint
-    is placed. Walls are removed as complete props when their art overlaps the
-    lane, so the hero never walks through a tree that is still drawn. Any spur
-    off that route is cut the same way, with a clearing at both ends, so a way
-    down that stands in the thicket is a walk from the road.
+    is placed. A route of more than two points bends across the map, so the
+    road can flow north while it winds instead of cutting one straight lane.
+    Walls are removed as complete props when their art overlaps the lane, so
+    the hero never walks through a tree that is still drawn. Any spur off that
+    route is cut the same way, with a clearing at both ends, so a way down that
+    stands in the thicket is a walk from the road.
     """
     if route is None and not spurs:
         return None
@@ -3311,11 +3406,14 @@ def clear_authored_walk_route(
     height = layout["imageHeight"]
     floor = layout["walkable"]
     waypoint = (round(floor["x"]), round(floor["y"] - WALK_ROUTE_WAYPOINT_OFFSET))
-    points = [
-        (round(route[0][0] * width), round(route[0][1] * height)),
-        waypoint,
-        (round(route[1][0] * width), round(route[1][1] * height)),
-    ] if route else []
+    if route:
+        anchors = [(round(x * width), round(y * height)) for x, y in route]
+        # The waypoint belongs in the middle of the road, not at its end: the
+        # legs before it lead in from the entry, the legs after it lead out.
+        split = len(anchors) // 2
+        points = [*anchors[:split], waypoint, *anchors[split:]]
+    else:
+        points = []
     lane = Image.new("L", (width, height), 0)
     draw = ImageDraw.Draw(lane)
     if points:
@@ -3410,7 +3508,9 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     # placements the client draws, so it cannot drift from the picture.
     walls, layout = export_walls(scene, catalogue, palette, (0, 0), source,
                                  spec.stream and not spec.keep_water_walls,
-                                 spec.wall_lift, spec.object_points)
+                                 spec.wall_lift, spec.object_points,
+                                 spec.thatch_roof_share, spec.roof_merge_distance,
+                                 spec.roof_min_cells, spec.hut_plots)
     walk_route = clear_authored_walk_route(layout, spec.walk_route, spec.spurs)
     walk_route_extra = clear_authored_walk_route(layout, spec.walk_route_extra)
     if walk_route_extra is not None:

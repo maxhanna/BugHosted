@@ -2800,6 +2800,14 @@ const CAMPAIGN_AREA_PLACEMENT_BEARINGS: Readonly<Record<string, { x: number; y: 
   // the road from Tamoe Highland runs to. Leave by the gate, through the
   // walled courtyard, rather than out into the dark ground beyond it.
   "Monastery Gate|Outer Cloister": { x: 1, y: 1 },
+  // The Act III jungle is walked north: the marsh leaves by its north-east
+  // rim for the pygmy wood, and the wood's road into Lower Kurast leaves the
+  // same way. The return legs leave by the south-west rim, so a round trip
+  // uses the same road.
+  "Great Marsh|Flayer Jungle": { x: 0, y: -1 },
+  "Flayer Jungle|Great Marsh": { x: 0, y: 1 },
+  "Flayer Jungle|Lower Kurast": { x: 0, y: -1 },
+  "Lower Kurast|Flayer Jungle": { x: 0, y: 1 },
 };
 // Per-area world anchors: Dry Hills (-4,-3) to Far Oasis (-4,3).
 const CAMPAIGN_WALK_SEAM_ANCHORS: Readonly<Record<string, {
@@ -8786,23 +8794,34 @@ private settleWaypointApproach(): void {
         break;
       }
       case "gem": {
-        const held = this.inventory.findIndex((item) => !!item && item.equipmentType === "gem");
-        let name = "Chipped Ruby";
-        if (held >= 0) {
-          const item = this.inventory[held]!;
-          const index = D2_GEMS.findIndex((gem) => gem.name === item.baseName || gem.name === item.name);
-          const current = index >= 0 ? D2_GEMS[index] : undefined;
+        // The shrine picks one gem or skull that can still improve.  Perfect
+        // gems are not eligible, and the pick is random among the rest.
+        const held = this.inventory
+          .map((item, index) => ({ item, index }))
+          .filter((entry) => {
+            const item = entry.item;
+            if (!item || item.equipmentType !== "gem") return false;
+            const gem = D2_GEM_BY_NAME[item.baseName || item.name];
+            return !!gem && gem.grade !== "Perfect";
+          });
+        const pick = held[Math.floor(Math.random() * held.length)];
+        const item = pick?.item;
+        if (pick && item) {
+          const current = D2_GEM_BY_NAME[item.baseName || item.name];
+          const index = current ? D2_GEMS.findIndex((gem) => gem.name === current.name) : -1;
           const next = index >= 0 ? D2_GEMS[index + 1] : undefined;
-          name = current && next && next.color === current.color
-            ? next.name
-            : current?.name ?? name;
+          if (current && next && next.color === current.color) {
+            const upgraded = this.cubeGemItem(next.name);
+            if (upgraded) this.inventory[pick.index] = upgraded;
+          }
+          break;
         }
-        const upgraded = this.cubeGemItem(name);
-        const empty = this.inventory.findIndex((slot) => !slot);
-        if (upgraded) {
-          if (held >= 0) this.inventory[held] = upgraded;
-          else if (empty >= 0) this.inventory[empty] = upgraded;
-        }
+        // No gem can improve, including a pack that holds only perfect gems:
+        // the shrine drops one random chipped gem or skull on the ground.
+        const chipped = D2_GEMS.filter((gem) => gem.grade === "Chipped");
+        const rolled = chipped[Math.floor(Math.random() * chipped.length)] ?? D2_GEMS[0];
+        const drop = this.cubeGemItem(rolled.name);
+        if (drop) this.spawnItemDrop(point.x, point.y, drop);
         break;
       }
       default:
@@ -8939,60 +8958,69 @@ private settleWaypointApproach(): void {
       ctx.globalCompositeOperation = "source-over";
     }
     ctx.restore();
+  }
+
+  /**
+   * The hover name is drawn after the scene, so a hero or a wall cannot cover
+   * it. It stays under the stone when the screen has room, and moves above the
+   * stone when the bottom edge would cut it off.
+   */
+  private drawCurrentShrineTooltip(ctx: CanvasRenderingContext2D): void {
+    const touch = !this.d2CursorEnabled;
+    if (!touch && !this.shrineHovered) return;
+    const point = this.currentShrinePoint();
+    const type = this.shrineType();
+    if (!point || !type) return;
+    const projected = this.projectArenaPoint(point.x, point.y);
+    if (!this.isArenaPointOnScreen(projected, DRAW_CULL_MARGIN)) return;
+    const box = this.shrineSpriteBox(point);
+    const dpr = this.projectionDpr || 1;
+    const fontSize = Math.max(11, Math.round(12 * dpr));
+    const stoneTop = box.top
+      + (SHRINE_STONE_TOP[this.currentAct] ?? 0) * (box.height / D2_SHRINE_FRAME.height);
+    const ready = !this.shrineRecharging();
+    if (!touch) {
+      this.drawShrineTooltip(ctx, type.name, box, stoneTop, ready, fontSize);
+      return;
+    }
+    // A touch user has no hover, so the name stays under the stone. A notice
+    // takes its place while it lasts, and a spent stone says it is recharging.
     const notice = this.shrineNotice && performance.now() < this.shrineNoticeUntil
       ? this.shrineNotice
       : "";
-    const x = box.left + box.width / 2;
-    const fontSize = Math.max(11, Math.round(12 * (this.projectionDpr || 1)));
-    // A mouse user gets the name in a tooltip under the stone. A touch user
-    // keeps the name above the stone, because there is no hover.
-    if (!this.d2CursorEnabled || notice) {
-      const label = notice || (ready || flare > 0 ? type.name : `${type.name} (recharging)`);
-      ctx.save();
-      ctx.font = `italic ${fontSize}px "Palatino Linotype", serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "bottom";
-      const stoneTop = SHRINE_STONE_TOP[this.currentAct] ?? 0;
-      const y = box.top
-        + stoneTop * (box.height / D2_SHRINE_FRAME.height)
-        - 8 * (this.projectionDpr || 1);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "rgba(8, 8, 10, 0.8)";
-      ctx.strokeText(label, x, y);
-      ctx.fillStyle = ready ? "#e9d6a8" : "#9d978c";
-      ctx.fillText(label, x, y);
-      ctx.restore();
-    }
-    if (this.d2CursorEnabled && this.shrineHovered) {
-      this.drawShrineTooltip(
-        ctx,
-        type.name,
-        x,
-        box.top + box.height + 10 * (this.projectionDpr || 1),
-        ready,
-        fontSize,
-      );
-    }
+    const label = notice || (ready ? type.name : `${type.name} (recharging)`);
+    this.drawShrineTooltip(ctx, label, box, stoneTop, ready, fontSize);
   }
 
-  /** A small name box under the stone, for a hovering mouse. */
+  /** A small name box under the stone, kept inside the canvas. */
   private drawShrineTooltip(
     ctx: CanvasRenderingContext2D,
     text: string,
-    x: number,
-    y: number,
+    box: { left: number; top: number; width: number; height: number },
+    stoneTop: number,
     ready: boolean,
     fontSize: number,
   ): void {
     const dpr = this.projectionDpr || 1;
     const padX = 8 * dpr;
     const padY = 4 * dpr;
+    const margin = 6 * dpr;
+    const gap = 10 * dpr;
     ctx.save();
     ctx.font = `italic ${fontSize}px "Palatino Linotype", serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     const width = ctx.measureText(text).width + padX * 2;
     const height = fontSize + padY * 2;
+    const centerX = box.left + box.width / 2;
+    const belowY = box.top + box.height + gap;
+    const aboveY = stoneTop - gap - height;
+    let y = belowY;
+    if (belowY + height > ctx.canvas.height - margin) {
+      y = aboveY;
+    }
+    y = Math.max(margin, Math.min(y, ctx.canvas.height - margin - height));
+    const x = Math.max(margin + width / 2, Math.min(centerX, ctx.canvas.width - margin - width / 2));
     ctx.fillStyle = "rgba(8, 8, 10, 0.88)";
     ctx.strokeStyle = "rgba(233, 214, 168, 0.35)";
     ctx.lineWidth = 1;
@@ -23838,12 +23866,17 @@ private endHeldBasicOrder(): void {
       // A quest item comes off the floor named: no Scroll of Identify names it.
       this.spawnItemDrop(enemy.x, enemy.y, create(), index, drops, false);
     }
-    this.floatingTexts.push({
-      x: enemy.x, y: enemy.y - 40,
-      text: drops === 1 ? label : `${label} ×${drops}`,
-      color: "#b8860b", life: 3.2,
-    });
-    if (drops === 0) this.inventoryStatus = alreadyMessage;
+    // A hero who needs none of the piece sees only the reason, never a "×0"
+    // count over the body.
+    if (drops > 0) {
+      this.floatingTexts.push({
+        x: enemy.x, y: enemy.y - 40,
+        text: drops === 1 ? label : `${label} ×${drops}`,
+        color: "#b8860b", life: 3.2,
+      });
+    } else {
+      this.inventoryStatus = alreadyMessage;
+    }
   }
   /** Act III's four fetch quests: each guardian hands its piece to the party. */
   private dropJadeFigurine(enemy: Enemy): void {
@@ -57632,6 +57665,7 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
       ctx.textAlign = "center";
       ctx.fillText(floatingText.text, point.x, point.y);
     }
+    this.drawCurrentShrineTooltip(ctx);
   }
 private darknessLayer?: HTMLCanvasElement;
 /**

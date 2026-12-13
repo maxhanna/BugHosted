@@ -33,6 +33,88 @@ public class Log
     return; // fire-and-forget to keep callers fast
   }
 
+  /// <summary>
+  /// Runs git log in the repository and returns the commits from the last
+  /// 24 hours. The command prompt is hidden; a missing git or a failed command
+  /// is logged and gives an empty list.
+  /// </summary>
+  public async Task<List<GitCommitInfo>> GetGitCommitsInLast24H()
+  {
+    var commits = new List<GitCommitInfo>();
+    try
+    {
+      var repoRoot = FindGitRoot();
+      if (repoRoot is null)
+      {
+        await Db("Git log skipped: no .git folder was found above the server.", null, "GIT", true);
+        return commits;
+      }
+
+      var isWindows = OperatingSystem.IsWindows();
+      var startInfo = new ProcessStartInfo
+      {
+        FileName = isWindows ? "cmd.exe" : "/bin/bash",
+        Arguments = isWindows
+          ? "/c git log --since=24.hours.ago --pretty=format:%h%x1f%s%x1f%an%x1f%ad --date=iso"
+          : "-lc \"git log --since=24.hours.ago --pretty=format:%h%x1f%s%x1f%an%x1f%ad --date=iso\"",
+        WorkingDirectory = repoRoot,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
+        UseShellExecute = false,
+        CreateNoWindow = true,
+        StandardOutputEncoding = Encoding.UTF8,
+        StandardErrorEncoding = Encoding.UTF8,
+      };
+
+      using var process = Process.Start(startInfo);
+      if (process is null)
+      {
+        await Db("Git log skipped: the command prompt did not start.", null, "GIT", true);
+        return commits;
+      }
+
+      var outputTask = process.StandardOutput.ReadToEndAsync();
+      var errorTask = process.StandardError.ReadToEndAsync();
+      await process.WaitForExitAsync();
+      var output = await outputTask;
+      var error = await errorTask;
+
+      if (process.ExitCode != 0)
+      {
+        await Db($"Git log failed ({process.ExitCode}): {error.Trim()}", null, "GIT", true);
+        return commits;
+      }
+
+      foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+      {
+        var parts = line.Split('\u001f');
+        if (parts.Length < 4) continue;
+        commits.Add(new GitCommitInfo(
+          parts[0].Trim(),
+          parts[1].Trim(),
+          parts[2].Trim(),
+          parts[3].Trim()));
+      }
+    }
+    catch (Exception ex)
+    {
+      await Db($"Git log failed: {ex.Message}", null, "GIT", true);
+    }
+    return commits;
+  }
+
+  private static string? FindGitRoot()
+  {
+    var directory = new DirectoryInfo(AppContext.BaseDirectory);
+    while (directory is not null)
+    {
+      var gitPath = Path.Combine(directory.FullName, ".git");
+      if (Directory.Exists(gitPath) || File.Exists(gitPath)) return directory.FullName;
+      directory = directory.Parent;
+    }
+    return null;
+  }
+
 
 
   public async Task<List<LogDto>> GetLogs(int? userId = null, string? component = null, int limit = 1000, string keywords = "", int page = 1, string? search = null, DateTime? fromDate = null, DateTime? toDate = null, CancellationToken ct = default)
@@ -954,3 +1036,9 @@ public sealed record LogDto(
     string Component,
     int? UserId,
     DateTime TimestampUtc);
+
+public sealed record GitCommitInfo(
+    string Hash,
+    string Message,
+    string Author,
+    string Date);

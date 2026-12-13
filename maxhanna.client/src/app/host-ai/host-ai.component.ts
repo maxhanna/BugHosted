@@ -30,6 +30,14 @@ export class HostAiComponent
 {
   selectedFile?: FileEntry;
   isShowingHelpPopup: boolean = false;
+  helpExamples = [
+    { text: "Explain quantum computing simply" },
+    { text: "What's in this image?", note: "with file attached" },
+    { text: "Give me a detailed analysis of..." },
+    { text: "Generate a picture of a foggy jungle temple" },
+    { text: "Use this picture to add a hat", note: "with a picture attached" },
+    { text: "Response length 50", note: "for very short answers" },
+  ];
   userMessage: string = "";
   chatMessages: AIMessage[] = [];
   hostName: string = "Host";
@@ -39,6 +47,7 @@ export class HostAiComponent
   responseLength? = 200;
   isMenuOpen = false;
   menuTab: "general" | "history" = "history";
+  historySearch = "";
   startedTalking = false;
   tmpStartTalkingVariable = false;
   speechRecognitionUnavailable?: boolean = undefined;
@@ -1050,6 +1059,7 @@ console.log("Hello, world!");
     }
     this.isMenuOpen = true;
     this.menuTab = "history";
+    this.historySearch = "";
     if (this.parentRef) {
       this.parentRef.showOverlay();
     }
@@ -1057,6 +1067,19 @@ console.log("Hello, world!");
   }
   setMenuTab(tab: "general" | "history"): void {
     this.menuTab = tab;
+  }
+  updateHistorySearch(event: Event): void {
+    this.historySearch = (event.target as HTMLInputElement).value;
+    this.cdr.detectChanges();
+  }
+  get filteredChatHistory(): HostAiConversation[] {
+    const query = this.historySearch.trim().toLowerCase();
+    if (!query) return this.chatHistory;
+    return this.chatHistory.filter((conversation) =>
+      String(conversation.title ?? "")
+        .toLowerCase()
+        .includes(query),
+    );
   }
   closeMenuPanel() {
     this.isMenuOpen = false;
@@ -1664,5 +1687,14 @@ console.log("Hello, world!");
   closeHelpPopup() {
     this.isShowingHelpPopup = false;
     this.parentRef?.closeOverlay();
+  }
+  useHelpExample(text: string): void {
+    this.closeHelpPopup();
+    this.userMessage = text;
+    if (this.chatInput) {
+      this.chatInput.nativeElement.value = text;
+      this.chatInput.nativeElement.focus();
+    }
+    this.cdr.detectChanges();
   }
 }

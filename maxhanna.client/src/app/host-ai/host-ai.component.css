@@ -336,6 +336,28 @@ ul {
   align-items: center;
   justify-content: center;
 }
+.menuHistorySearch {
+  flex: 0 0 auto;
+  padding: 12px 20px 0;
+}
+.menuHistorySearch input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--main-border-color, #ccc);
+  border-radius: 4px;
+  background: var(--component-background-color, #202020);
+  color: var(--main-font-color, #b0c2b1);
+  font: inherit;
+}
+.menuHistorySearch input::placeholder {
+  color: var(--secondary-font-color, #fff);
+  opacity: 0.6;
+}
+.menuHistorySearch input:focus-visible {
+  outline: 2px solid var(--main-highlight-color);
+  outline-offset: -2px;
+}
 .menuHistory {
   align-items: stretch;
   gap: 8px;
@@ -480,6 +502,29 @@ ul {
 }
 .help-section li {
   margin-bottom: 8px;
+}
+.help-example {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--main-border-color);
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.08);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.help-example:hover {
+  background: rgba(128, 128, 128, 0.18);
+}
+.help-example:focus-visible {
+  outline: 2px solid var(--main-highlight-color);
+  outline-offset: -2px;
+}
+.help-example strong {
+  color: var(--secondary-font-color);
 }
 .close-button {
   margin-top: 10px;

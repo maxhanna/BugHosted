@@ -1,83 +1,130 @@
-import { AfterViewInit, ChangeDetectorRef, Component, ComponentRef, HostListener, OnInit, Type, ViewChild, ViewContainerRef, createNgModuleRef } from '@angular/core';
-import { NavigationEnd, Router, RouterEvent, RouterOutlet } from '@angular/router';
-import { Location } from '@angular/common';
-import { CalendarComponent } from './calendar/calendar.component';
-import { FavouritesComponent } from './favourites/favourites.component';
-import { WeatherComponent } from './weather/weather.component';
-import { FileComponent } from './file/file.component';
-import { TodoComponent } from './todo/todo.component';
-import { ContactsComponent } from './contacts/contacts.component';
-import { NotepadComponent } from './notepad/notepad.component';
-import { MusicComponent } from './music/music.component';
-import { MovieComponent } from './movie/movie.component';
-import { UserComponent } from './user/user.component';
-import { MenuItem } from '../services/datacontracts/user/menu-item';
-import { MemeComponent } from './meme/meme.component';
-import { SocialComponent } from './social/social.component';
-import { NewsComponent } from './news/news.component';
-import { NavigationComponent } from './navigation/navigation.component';
-import { WordlerComponent } from './wordler/wordler.component';
-import { UpdateUserSettingsComponent } from './update-user-settings/update-user-settings.component';
-import { ArrayComponent } from './array/array.component';
-import { NexusComponent } from './nexus/nexus.component';
-import { MetaComponent } from './meta/meta.component';
-import { User } from '../services/datacontracts/user/user';
-import { ModalComponent } from './modal/modal.component';
-import { NotificationsComponent } from './notifications/notifications.component';
-import { UserService } from '../services/user.service';
-import { SessionVault } from '../services/session-vault.service';
-import { HostAiComponent } from './host-ai/host-ai.component';
-import { DomSanitizer, Meta, Title } from '@angular/platform-browser';
-import { MediaViewerComponent } from './media-viewer/media-viewer.component';
-import { ThemesComponent } from './themes/themes.component';
-import { FileEntry } from '../services/datacontracts/file/file-entry';
-import { CrawlerComponent } from './crawler/crawler.component';
-import { CrawlerService } from '../services/crawler.service';
-import { FavouriteService } from '../services/favourite.service';
-import { FileService } from '../services/file.service';
-import { TopComponent } from './top/top.component';
-import { PollService } from '../services/poll.service';
-import { MastermindComponent } from './mastermind/mastermind.component';
-import { ArtComponent } from './art/art.component';
-import { EnderComponent } from './ender/ender.component';
-import { BonesComponent } from './bones/bones.component';
-import { YoutubeVideo } from '../services/datacontracts/youtube';
-import { SigIntComponent } from './sig-int/sig-int.component';
-import { linkPlaceMentionsInText } from './globe/place-mentions';
-import { UserEventsComponent } from './user-events/user-events.component';
-import { PlanterComponent } from './planter/planter.component';
-import { WeaverComponent } from './weaver/weaver.component';
-import { RecipeComponent } from './recipe/recipe.component';
-import { PaintComponent } from './paint/paint.component';
-import { ModeratorComponent } from './moderator/moderator.component';
-import { UserEventService } from '../services/user-event.service';
-import { ConversionComponent } from './conversion/conversion.component';
-import { ChatService } from '../services/chat.service';
-import { PublicChatInfo } from '../services/datacontracts/moderator/moderator';
-import { GetChatThemeResponse } from '../services/datacontracts/chat/chat-theme';
-import { SpaceEvolvesComponent } from './space-evolves/space-evolves.component';
-import { MtgArenaComponent } from './mtg-arena/mtg-arena.component';
-import { EbooksComponent } from './ebooks/ebooks.component';
+import {
+  AfterViewInit,
+  ChangeDetectorRef,
+  Component,
+  ComponentRef,
+  HostListener,
+  OnInit,
+  Type,
+  ViewChild,
+  ViewContainerRef,
+  createNgModuleRef,
+} from "@angular/core";
+import { NavigationEnd, Router, RouterOutlet } from "@angular/router";
+import { Location } from "@angular/common";
+import { CalendarComponent } from "./calendar/calendar.component";
+import { FavouritesComponent } from "./favourites/favourites.component";
+import { WeatherComponent } from "./weather/weather.component";
+import { FileComponent } from "./file/file.component";
+import { TodoComponent } from "./todo/todo.component";
+import { ContactsComponent } from "./contacts/contacts.component";
+import { NotepadComponent } from "./notepad/notepad.component";
+import { MusicComponent } from "./music/music.component";
+import { MovieComponent } from "./movie/movie.component";
+import { UserComponent } from "./user/user.component";
+import { MenuItem } from "../services/datacontracts/user/menu-item";
+import { MemeComponent } from "./meme/meme.component";
+import { SocialComponent } from "./social/social.component";
+import { NewsComponent } from "./news/news.component";
+import { NavigationComponent } from "./navigation/navigation.component";
+import { WordlerComponent } from "./wordler/wordler.component";
+import { UpdateUserSettingsComponent } from "./update-user-settings/update-user-settings.component";
+import { ArrayComponent } from "./array/array.component";
+import { NexusComponent } from "./nexus/nexus.component";
+import { MetaComponent } from "./meta/meta.component";
+import { User } from "../services/datacontracts/user/user";
+import { ModalComponent } from "./modal/modal.component";
+import { NotificationsComponent } from "./notifications/notifications.component";
+import { UserService } from "../services/user.service";
+import { SessionVault } from "../services/session-vault.service";
+import { HostAiComponent } from "./host-ai/host-ai.component";
+import { DomSanitizer, Meta, Title } from "@angular/platform-browser";
+import { MediaViewerComponent } from "./media-viewer/media-viewer.component";
+import { ThemesComponent } from "./themes/themes.component";
+import { FileEntry } from "../services/datacontracts/file/file-entry";
+import { CrawlerComponent } from "./crawler/crawler.component";
+import { CrawlerService } from "../services/crawler.service";
+import { FavouriteService } from "../services/favourite.service";
+import { FileService } from "../services/file.service";
+import { TopComponent } from "./top/top.component";
+import { PollService } from "../services/poll.service";
+import { MastermindComponent } from "./mastermind/mastermind.component";
+import { ArtComponent } from "./art/art.component";
+import { EnderComponent } from "./ender/ender.component";
+import { BonesComponent } from "./bones/bones.component";
+import { YoutubeVideo } from "../services/datacontracts/youtube";
+import { SigIntComponent } from "./sig-int/sig-int.component";
+import { linkPlaceMentionsInText } from "./globe/place-mentions";
+import { UserEventsComponent } from "./user-events/user-events.component";
+import { PlanterComponent } from "./planter/planter.component";
+import { WeaverComponent } from "./weaver/weaver.component";
+import { RecipeComponent } from "./recipe/recipe.component";
+import { PaintComponent } from "./paint/paint.component";
+import { ModeratorComponent } from "./moderator/moderator.component";
+import { UserEventService } from "../services/user-event.service";
+import { ConversionComponent } from "./conversion/conversion.component";
+import { ChatService } from "../services/chat.service";
+import { PublicChatInfo } from "../services/datacontracts/moderator/moderator";
+import { GetChatThemeResponse } from "../services/datacontracts/chat/chat-theme";
+import { SpaceEvolvesComponent } from "./space-evolves/space-evolves.component";
+import { MtgArenaComponent } from "./mtg-arena/mtg-arena.component";
+import { EbooksComponent } from "./ebooks/ebooks.component";
 
-/** Every component key accepted by createComponent, across the eager map and
- *  the lazy loaders. Single source of truth: the type is derived from this
- *  list, so adding a component here updates the type and the runtime guard. */
 export const APP_COMPONENT_NAMES = [
-  'Navigation', 'Favourites', 'Calendar', 'Weather', 'Files', 'Todo',
-  'Music', 'Movie', 'Notepad', 'Contacts', 'Array', 'Bug-Wars',
-  'Meta-Bots', 'Wordler', 'Mastermind', 'Art', 'SigInt', 'News',
-  'User', 'Social', 'HostAi', 'Theme', 'MediaViewer', 'Crawler',
-  'Meme', 'Top100', 'Ender', 'Bones', 'MTG-Arena', 'Space: Evolves',
-  'SpaceEvolves', 'Planter', 'Weaver', 'Recipe', 'eBooks',
-  'Notifications', 'UpdateUserSettings', 'User-Events', 'Paint',
-  'Moderator', 'Conversion', 'Marbles', 'Emulator', 'Chat',
-  'DigCraft', 'GrandTheft', 'Racing', 'Crypto-Hub', 'D2Survivors',
+  "Navigation",
+  "Favourites",
+  "Calendar",
+  "Weather",
+  "Files",
+  "Todo",
+  "Music",
+  "Movie",
+  "Notepad",
+  "Contacts",
+  "Array",
+  "Bug-Wars",
+  "Meta-Bots",
+  "Wordler",
+  "Mastermind",
+  "Art",
+  "SigInt",
+  "News",
+  "User",
+  "Social",
+  "HostAi",
+  "Theme",
+  "MediaViewer",
+  "Crawler",
+  "Meme",
+  "Top100",
+  "Ender",
+  "Bones",
+  "MTG-Arena",
+  "Space: Evolves",
+  "SpaceEvolves",
+  "Planter",
+  "Weaver",
+  "Recipe",
+  "eBooks",
+  "Notifications",
+  "UpdateUserSettings",
+  "User-Events",
+  "Paint",
+  "Moderator",
+  "Conversion",
+  "Marbles",
+  "Emulator",
+  "Chat",
+  "DigCraft",
+  "GrandTheft",
+  "Racing",
+  "Crypto-Hub",
+  "D2Survivors",
 ] as const;
 export type AppComponentName = (typeof APP_COMPONENT_NAMES)[number];
 export function isAppComponentName(value: string): value is AppComponentName {
   return (APP_COMPONENT_NAMES as readonly string[]).includes(value);
 }
-
 
 @Component({
   selector: "app-root",
@@ -95,10 +142,8 @@ export class AppComponent implements OnInit, AfterViewInit {
   @ViewChild(MediaViewerComponent)
   userTagPopupMediaViewer!: MediaViewerComponent;
   notifications: string[] = [];
-  // Whether the current device is considered desktop (used to show left panel)
   isDesktop: boolean =
     typeof window !== "undefined" ? window.innerWidth >= 1024 : false;
-  // Components for which the extended left navigation panel should NOT be shown on desktop
   excludedExtendedNavigationComponents: string[] = [
     "EmulatorComponent",
     "NexusComponent",
@@ -1149,13 +1194,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
   passwordResetResultSuccess = false;
   private securityTimeout: any = null;
   private securityCountdown: any = null;
-  /**
-   * Client-side mirrors of the server's token windows:
-   *  - login / RenewSession mint or extend a token to 6 hours
-   *  - UpdateLastSeen (presence ping) extends the token the same way
-   *  - the security warning pops up 15 minutes BEFORE the token actually
-   *    expires, so the user can renew in time
-   */
   private readonly SESSION_FULL_WINDOW_MS = 6 * 60 * 60 * 1000;
   private readonly SESSION_PRESENCE_WINDOW_MS = 6 * 60 * 60 * 1000;
   private readonly SESSION_WARNING_LEAD_MS = 15 * 60 * 1000;
@@ -1203,12 +1241,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     Moderator: ModeratorComponent,
     Conversion: ConversionComponent,
   };
-  /**
-   * Lazily-loaded apps: each entry is a dynamic import so its code (and any
-   * exclusive dependencies like renderers, chart.js or firebase) is split into a
-   * separate chunk fetched only when the app is first opened — keeping the
-   * initial main.js payload small.
-   */
   private componentLoaders: Partial<
     Record<
       AppComponentName,
@@ -1246,9 +1278,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
         module: m.CryptoModule,
       })),
   };
-  /** Guards against a slow lazy chunk resolving after a newer navigation superseded it. */
   private _createSeq = 0;
-  /** Navigation deferred because the open component has unsaved text input. */
   private _pendingNav: {
     componentType: AppComponentName;
     inputs?: { [key: string]: any };
@@ -1277,9 +1307,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     if (this.getCookie("user")) {
       this.user = JSON.parse(this.getCookie("user"));
     }
-    // Second persistence layer: restore the session token from the encrypted
-    // localStorage vault so a reload never depends solely on the HttpOnly
-    // cookie bridge. Best-effort — a missing/undecryptable entry is fine.
     await this.restoreSessionFromVault();
 
     await this.getSelectedMenuItems().then(() => {
@@ -1289,9 +1316,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker
         .register("/firebase-messaging-sw.js")
-        .then((registration) => {
-          //console.log('Service Worker registered:', registration);
-        })
         .catch((error) => {
           console.error("Service Worker registration failed:", error);
         });
@@ -1331,8 +1355,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
             .toLowerCase()
             .split("social/")[1]
             ?.split("?")[0];
-          // Preserve ?topic= / ?chatId= filters from the URL so deep links like
-          // /Social?topic=Weaver or /Social?chatId=42 pre-load that view.
           const query = new URLSearchParams(
             this.router.url.split("?")[1] ?? "",
           );
@@ -1558,12 +1580,11 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
           this.checkAndClearRouterOutlet();
           this.createComponent("Conversion");
         } else if (this.router.url.toLowerCase().includes("moderator")) {
-          // Push and notification links: /Moderator?tab=myappeals opens the
-          // requester's appeals, /Moderator?tab=appeals the review queue.
           this.checkAndClearRouterOutlet();
-          const tab = new URLSearchParams(
-            this.router.url.split("?")[1] ?? "",
-          ).get("tab") ?? undefined;
+          const tab =
+            new URLSearchParams(this.router.url.split("?")[1] ?? "").get(
+              "tab",
+            ) ?? undefined;
           this.angLocation.replaceState(this.router.url.split("?")[0]);
           this.createComponent("Moderator", { initialTab: tab });
         } else if (this.router.url.toLowerCase().includes("notifications")) {
@@ -1669,9 +1690,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     previousComponentParameters?: { [key: string]: any },
     skipHistoryPush: boolean = false,
   ) {
-    //console.log("in create component : " + componentType);
-    // Gameplay/full-canvas components must keep the desktop navigation hidden;
-    // other components use the normal collapsed navigation state.
     const hideExtendedNavigation =
       this.excludedExtendedNavigationComponents.includes(componentType) ||
       this.excludedExtendedNavigationComponents.includes(
@@ -1792,18 +1810,10 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     return childComponentRef;
   }
 
-  /**
-   * Navigate back through the component history. Unlike the old behaviour (which
-   * re-pushed the target onto the stack, so history never unwound and profile→profile
-   * bounced forever), this pops the current entry and returns to the one beneath it
-   * WITHOUT pushing again — history now behaves like a real back stack.
-   */
   goBack() {
     if (this.previousComponent.length <= 1) {
       return;
     }
-    // If the open component has unsaved text, ask it to confirm discarding
-    // BEFORE we unwind history, so cancelling leaves the stack untouched.
     const target = this.previousComponent[this.previousComponent.length - 2];
     const unsavedBlocker = this.findUnsavedBlocker();
     if (unsavedBlocker && target) {
@@ -1819,7 +1829,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       );
       return;
     }
-    // Drop the entry we're leaving; the new top is where we're returning to.
     this.previousComponent.pop();
     const t = this.previousComponent[this.previousComponent.length - 1];
     if (!t) return;
@@ -1831,10 +1840,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     );
   }
 
-  /**
-   * Top-most open component that has unsaved text-input content and supports the
-   * discard-confirmation contract (hasUnsavedInput + requestDiscardConfirm).
-   */
   private findUnsavedBlocker(): any {
     for (let i = this.componentsReferences.length - 1; i >= 0; i--) {
       const inst: any = this.componentsReferences[i]?.instance;
@@ -1850,12 +1855,10 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     return null;
   }
 
-  /** Re-run the navigation that was deferred by a discard confirmation. */
   resumePendingNavigation() {
     const p = this._pendingNav;
     this._pendingNav = null;
     if (!p) return;
-    // A deferred goBack() must unwind history now that the user confirmed discard.
     if (p.popFirst && this.previousComponent.length > 1) {
       this.previousComponent.pop();
     }
@@ -1885,9 +1888,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     this.componentsReferences = this.componentsReferences.filter(
       (x) => x.instance.unique_key !== key,
     );
-    // The user closed this component with ✕ — drop it from the history stack too,
-    // otherwise a later Back press would resurrect a component they deliberately
-    // dismissed.
     if (componentRef) {
       const removedType = Object.entries(this.componentMap).find(
         ([, cls]) => componentRef.instance instanceof cls,
@@ -1951,8 +1951,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     }
     return "";
   }
-  // One vault decrypt attempt per page load — PBKDF2 is ~100ms, so don't run
-  // it on every getSessionToken() call (that method is hit constantly).
   private _sessionVaultChecked = false;
   private async restoreSessionFromVault(): Promise<void> {
     if (this._sessionVaultChecked) return;
@@ -1965,21 +1963,11 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     }
   }
   async getSessionToken(): Promise<string> {
-    // In-memory copy is the fast path. After a reload it's gone, so fall back
-    // to the encrypted localStorage vault (second persistence layer) before
-    // the HttpOnly cookie bridge is the only hope. A stale vault token is
-    // harmless: the server simply refuses it and the cookie-bridge recovery
-    // path (renewSession without a token) takes over.
     if (!this.sessionToken && !this._sessionVaultChecked) {
       await this.restoreSessionFromVault();
     }
     return this.sessionToken ?? "";
   }
-  /**
-   * True once the cached session mirror says the token has run past its window.
-   * A zero mirror means "not known yet" — right after a reload the cookie token
-   * is re-validated on the next ping — so it is not treated as expired.
-   */
   get isSessionExpired(): boolean {
     return !!this.sessionExpiresAt && this.sessionExpiresAt <= Date.now();
   }
@@ -2088,10 +2076,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     }, 500);
   }
 
-  // Hover card for the inline poll voter avatars. Reuses the exact app-user-tag
-  // hover-picture plumbing (hidden showUserTagX/Y/UserId inputs + the hidden
-  // show/hide buttons) so voters get the same profile preview card that every
-  // other user tag shows, including the 'View profile' link.
   private _voterHoverUserId = 0;
   private _voterHoverTimer: any;
 
@@ -2267,10 +2251,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     if (user && user.username) {
       user.pass = undefined;
       this.user = user;
-      // The server minted this session token at login — keep it in memory
-      // for the Encrypted-UserId header flow. It also set the token as an
-      // HttpOnly cookie (not JS-readable), and we keep an encrypted copy in
-      // localStorage so reloads never depend solely on the cookie bridge.
       this.sessionToken = (
         loginData as { user: User; sessionToken: string }
       ).sessionToken;
@@ -2314,38 +2294,14 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
   }
   getTimedGreetingMessage(username: string): string {
     const hour = new Date().getHours();
-    let greeting = "";
-
-    if (hour === 6) {
-      greeting = `Early bird special, ${username}! Perfect start to your day!`;
-    } else if (hour === 7) {
-      greeting = `Hop to it, ${username}! You've got a great start today.`;
-    } else if (hour === 8) {
-      greeting = `Coffee is brewing, ${username} - ready to conquer the day?`;
-    } else if (hour === 9) {
-      greeting = `Rise and shine, ${username}! Morning energy!`;
-    } else if (hour >= 10 && hour < 12) {
-      greeting = `Morning energy, ${username}! Starting strong!`;
-    } else if (hour >= 12 && hour < 14) {
-      greeting = `Lunch break time, ${username} - enjoy your meal!`;
-    } else if (hour >= 14 && hour < 18) {
-      greeting = `Afternoon drive, ${username}! Keep it going!`;
-    } else if (hour >= 18 && hour <= 21) {
-      greeting = `Evening vibes only, ${username}!`;
-    } else if (hour > 21 || hour < 6) {
-      greeting = `Midnight madness in progress, ${username}. Stay curious.`;
-    }
-
-    return greeting;
+    const messages =
+      TIMED_GREETING_MESSAGES[hour] ?? TIMED_GREETING_MESSAGES[0];
+    const template = messages[Math.floor(Math.random() * messages.length)];
+    return template.replace("{name}", username || "friend");
   }
   cleanStoryText(text: string) {
     return text?.replace(/\[\/?[^]\]/g, "")?.replace(/https?:\/\/[^\s]+/g, "");
   }
-  /** Cached <meta> element references + last-written content, so meta updates
-   *  never re-run the Meta service's querySelector per tag. Each unique
-   *  selector is resolved once and written to directly afterwards; unchanged
-   *  values skip the DOM write entirely (replacePageTitleAndDescription is
-   *  called on navigations too). */
   private _metaEls = new Map<string, HTMLMetaElement>();
   private _metaLast = new Map<string, string>();
   private setMeta(selector: string, content: string) {
@@ -2594,11 +2550,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     return this.sanitizer.bypassSecurityTrustHtml(text);
   }
 
-  /** Interactive poll state saved when processPolls renders an un-voted poll,
-   *  keyed by componentId: the regenerable interactive HTML (so 'Back to
-   *  voting' can restore it without re-parsing raw text) and the current
-   *  result signature (so the chat poll tick doesn't instantly overwrite the
-   *  restored view). 'View results' peeks at tallies without voting. */
   private _pollVoteData = new Map<
     string,
     { interactiveHtml: string; signature: string; viewingResults?: boolean }
@@ -2649,7 +2600,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       options.forEach((option: string, index: number) => {
         if (!option.includes("votes, ")) {
           const escOption = ("" + option).replace(/'/g, "");
-          // mark interactive options with an extra class so we can layout checkbox next to text
           pollHtml += `
             <div class="poll-option">
               <div class="poll-option-interactive">
@@ -2661,7 +2611,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
         } else {
           hasVoted = true;
           const optionText = option.trim();
-          // Robustly extract percentage (handles commas inside option text)
           let percentage = 0;
           const pctMatch = optionText.match(/(\d+)\s*%/);
           if (pctMatch && pctMatch[1]) {
@@ -2678,10 +2627,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
 
       pollHtml += `</div>`;
       if (!hasVoted) {
-        // 'View results' lets a user peek at tallies without voting (and the
-        // results view offers 'Back to voting', so the poll never freezes).
-        // The parsed question/options are stashed so the interactive view can
-        // be restored exactly without re-parsing raw text.
         const safeQ = this.htmlEncodeForInput(question);
         pollHtml += `<div class="poll-controls"><button type="button" class="poll-view-results" onclick="document.getElementById('pollComponentId').value='${normalizedComponentId}';document.getElementById('pollQuestion').value='${safeQ}';document.getElementById('pollViewResultsButton').click()">View results</button></div>`;
         this._pollVoteData.set(normalizedComponentId, {
@@ -2717,8 +2662,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     );
     const emojiRegex = new RegExp(escapedKeys.join("|"), "g");
 
-    // Mask component tokens (including titles such as "Space: Evolves") so
-    // emojis inside them are not replaced before the clickable span is built.
     const componentRegex = /\|\|\s*component:([^|\r\n]+?)\s*\|\|/g;
     const placeholders: string[] = [];
     const placeholderPrefix = "__COMPONENT_PLACEHOLDER_";
@@ -2728,10 +2671,8 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       return `${placeholderPrefix}${idx}__`;
     });
 
-    // Split the masked message into parts that are URLs and parts that are not
     const parts = masked.split(urlRegex);
 
-    // Process each part (skip URLs)
     const processedParts = parts.map((part) => {
       if (urlRegex.test(part)) {
         return part;
@@ -2740,7 +2681,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       }
     });
 
-    // Reassemble and unmask component tokens
     let result = processedParts.join("");
     for (let i = 0; i < placeholders.length; i++) {
       result = result.split(`${placeholderPrefix}${i}__`).join(placeholders[i]);
@@ -2757,7 +2697,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       document.getElementById("scrollToQuoteMessageInput") as HTMLInputElement
     ).value;
     if (!timestamp || !message) {
-      //console.log("No message or timestamp found for quote.");
       return;
     }
     message = decodeURIComponent(message);
@@ -2797,17 +2736,15 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
   convertUtcToLocalTime(date?: Date): string {
     if (!date) return "";
 
-    // Get the user's local time zone dynamically
     const userTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-    // Check if the date is already in UTC format, if not, treat it as UTC
     const utcDate = date.toString().includes("Z")
       ? new Date(date)
       : new Date(date + "Z");
 
     const options = {
-      timeZone: userTimeZone, // Use the user's local time zone
-      hour12: false, // 24-hour format
+      timeZone: userTimeZone,
+      hour12: false,
       year: "numeric",
       month: "numeric",
       day: "numeric",
@@ -2816,7 +2753,7 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       second: "numeric",
     } as Intl.DateTimeFormatOptions;
 
-    return utcDate.toLocaleString("en-US", options); // Format the date with the user's time zone
+    return utcDate.toLocaleString("en-US", options);
   }
   getDirectoryName(file: FileEntry): string {
     let base = file.directory
@@ -2874,10 +2811,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     if (!url) return null;
     return this.fileService.parseYoutubeId(url);
   }
-  /**
-   * Wraps the place names in a post's text in globe links, leaving URLs (which
-   * are turned into anchors later) untouched by masking them for the pass.
-   */
   private linkPlaceNames(text: string): string {
     if (!text) return text;
     const urls: string[] = [];
@@ -2886,7 +2819,10 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       return `\u0000URL${urls.length - 1}\u0000`;
     });
     const linked = linkPlaceMentionsInText(masked);
-    return linked.replace(/\u0000URL(\d+)\u0000/g, (_match, index: string) => urls[Number(index)] ?? "");
+    return linked.replace(
+      /\u0000URL(\d+)\u0000/g,
+      (_match, index: string) => urls[Number(index)] ?? "",
+    );
   }
 
   private isYoutubeVideoUrl(url: string): boolean {
@@ -2922,7 +2858,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     }
   }
 
-  /** A place named in post text: close what is open and show it on the globe. */
   @HostListener("document:click", ["$event"])
   onPlaceLinkClick(event: Event): void {
     const target = event.target as HTMLElement | null;
@@ -2937,7 +2872,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     );
   }
 
-  /** Same link, reached from the keyboard. */
   @HostListener("document:keydown.enter", ["$event"])
   onPlaceLinkEnter(event: Event): void {
     const target = event.target as HTMLElement | null;
@@ -2951,7 +2885,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     );
   }
 
-  /** Opens the globe centred on a place a post mentions. */
   openGlobeAt(lat: number, lon: number, label?: string): void {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
     void this.createComponent("SigInt", {
@@ -2995,8 +2928,6 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
       );
       this.playYoutubeVideo(videoId);
     } else {
-      // YouTube channel pages (and other non-video YouTube URLs) are normal
-      // destinations, not playable videos, so open them in a separate tab.
       this.userEventService.insertUserEvent(
         this.user?.id ?? 0,
         "link",
@@ -4284,3 +4215,126 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
     }
   }
 }
+
+const TIMED_GREETING_MESSAGES: Readonly<Record<number, readonly string[]>> = {
+  0: [
+    "Midnight madness in progress, {name}. Stay curious.",
+    "Still up, {name}? The night is quiet.",
+    "The witching hour suits you, {name}.",
+  ],
+  1: [
+    "One in the morning, {name}. The world is asleep.",
+    "Late-night focus, {name}. Keep it calm.",
+    "The stars are out, {name}. So are you.",
+  ],
+  2: [
+    "Two o'clock, {name}. Even the bugs are resting.",
+    "Deep night, {name}. Take it slow.",
+    "The quiet hours belong to you, {name}.",
+  ],
+  3: [
+    "Three in the morning, {name}. Dawn is close.",
+    "The night shift salutes you, {name}.",
+    "Still going, {name}? Respect.",
+  ],
+  4: [
+    "Four o'clock, {name}. First light is near.",
+    "The early hours are yours, {name}.",
+    "A quiet start, {name}. Good to see you.",
+  ],
+  5: [
+    "Five in the morning, {name}. The day is waking.",
+    "First light soon, {name}.",
+    "Early start, {name}. Nice.",
+  ],
+  6: [
+    "Early bird special, {name}! Perfect start to your day!",
+    "Six o'clock, {name}. The sun is up.",
+    "Morning has broken, {name}.",
+  ],
+  7: [
+    "Hop to it, {name}! You've got a great start today.",
+    "Seven o'clock, {name}. Time to move.",
+    "Good morning, {name}. The day is fresh.",
+  ],
+  8: [
+    "Coffee is brewing, {name} - ready to conquer the day?",
+    "Eight o'clock, {name}. Let's get going.",
+    "Morning rush, {name}. You've got this.",
+  ],
+  9: [
+    "Rise and shine, {name}! Morning energy!",
+    "Nine o'clock, {name}. The day is in gear.",
+    "Good morning, {name}. Make it count.",
+  ],
+  10: [
+    "Morning energy, {name}! Starting strong!",
+    "Ten o'clock, {name}. Keep the momentum.",
+    "Mid-morning, {name}. You're doing fine.",
+  ],
+  11: [
+    "Eleven o'clock, {name}. Almost lunch.",
+    "Late morning, {name}. Stay sharp.",
+    "One more hour, {name}. You've got this.",
+  ],
+  12: [
+    "Lunch break time, {name} - enjoy your meal!",
+    "Noon, {name}. Take a breather.",
+    "Midday, {name}. Fuel up.",
+  ],
+  13: [
+    "One o'clock, {name}. Afternoon begins.",
+    "Post-lunch, {name}. Easy does it.",
+    "Early afternoon, {name}. Keep it steady.",
+  ],
+  14: [
+    "Afternoon drive, {name}! Keep it going!",
+    "Two o'clock, {name}. The day is rolling.",
+    "Afternoon, {name}. Stay on track.",
+  ],
+  15: [
+    "Three o'clock, {name}. The home stretch begins.",
+    "Mid-afternoon, {name}. Keep going.",
+    "Afternoon, {name}. You're doing well.",
+  ],
+  16: [
+    "Four o'clock, {name}. The day is winding down.",
+    "Late afternoon, {name}. Almost there.",
+    "Afternoon, {name}. Finish strong.",
+  ],
+  17: [
+    "Five o'clock, {name}. The day is done.",
+    "Evening is near, {name}.",
+    "Time to clock out, {name}.",
+  ],
+  18: [
+    "Evening vibes only, {name}!",
+    "Six o'clock, {name}. The night begins.",
+    "Good evening, {name}. Relax.",
+  ],
+  19: [
+    "Seven o'clock, {name}. Evening is here.",
+    "Good evening, {name}. Take it easy.",
+    "Night is coming, {name}.",
+  ],
+  20: [
+    "Eight o'clock, {name}. The night is young.",
+    "Evening, {name}. Enjoy the quiet.",
+    "Good evening, {name}. Unwind.",
+  ],
+  21: [
+    "Nine o'clock, {name}. The day is closing.",
+    "Late evening, {name}. Rest soon.",
+    "Good night soon, {name}.",
+  ],
+  22: [
+    "Ten o'clock, {name}. The night is calm.",
+    "Late night, {name}. Take care.",
+    "The day is done, {name}.",
+  ],
+  23: [
+    "Eleven o'clock, {name}. Almost midnight.",
+    "Late night, {name}. Rest when you can.",
+    "The night is quiet, {name}.",
+  ],
+};

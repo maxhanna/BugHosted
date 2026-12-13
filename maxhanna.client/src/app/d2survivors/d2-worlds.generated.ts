@@ -422,11 +422,12 @@ export const D2_WORLDS_BY_AREA: Readonly<Record<string, D2WorldEntry>> = {
     ground: "assets/d2survivors/maps/worlds/a3-spider-forest-ground.png",
     walls: "assets/d2survivors/maps/worlds/a3-spider-forest-walls.png",
     layout: "assets/d2survivors/maps/worlds/a3-spider-forest-walls.json",
-    collision: "assets/d2survivors/maps/worlds/a3-spider-forest-walls-collision.png",
+    collision: "assets/d2survivors/maps/worlds/a3-spider-forest-walls-collision.bin",
     imageWidth: 10560,
     imageHeight: 5536,
     tileWidth: 160,
     tileHeight: 80,
+    groundTransparent: true,
   },
   "Great Marsh": {
     area: "Great Marsh",

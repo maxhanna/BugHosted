@@ -18,6 +18,7 @@ public class NewsService
   int cryptoNewsServiceAccountNo = 309;
   int memeServiceAccountNo = 314;
   int musicServiceAccountNo = 399;
+  int bhManifestAccountNo = 489;
   private const string MemeFolderPath = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Meme/";
   private static readonly HashSet<string> Stopwords = new(StringComparer.OrdinalIgnoreCase)
   {
@@ -502,12 +503,14 @@ public class NewsService
 
   private readonly NewsHttpClient _newsHttp;
   private readonly SocialStoryService _socialStoryService;
-  public NewsService(IConfiguration config, Log log, NewsHttpClient newsHttp, SocialStoryService socialStoryService)
+  private readonly AiController _aiController;
+  public NewsService(IConfiguration config, Log log, NewsHttpClient newsHttp, SocialStoryService socialStoryService, KrakenService krakenService)
   {
     _config = config;
     _log = log;
     _newsHttp = newsHttp;
     _socialStoryService = socialStoryService;
+    _aiController = new AiController(log, config, krakenService);
   }
   public async Task<ArticlesResult?> GetTopHeadlines(string? keywords)
   {
@@ -817,6 +820,9 @@ public class NewsService
    
     try { await PostDailyMemeAsync(); }
     catch (Exception ex) { await _log.Db("Error in PostDailyMemeAsync: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
+
+    try { await PostDailyBHManifest(); }
+    catch (Exception ex) { await _log.Db("Error in PostDailyBHManifest: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
    
     try
     {
@@ -924,6 +930,108 @@ public class NewsService
     {
       _loadLock.Release();
     }
+  }
+
+  /// <summary>
+  /// Posts the daily BugHosted manifest as user 489 (BugHostedNews). The AI
+  /// writes a short summary, then the method lists every commit from the last
+  /// 24 hours in the post markup that getTextForDOM renders.
+  /// </summary>
+  public async Task PostDailyBHManifest()
+  {
+    try
+    {
+      var commits = await _log.GetGitCommitsInLast24H();
+      if (commits.Count == 0)
+      {
+        await _log.Db("No git commits in the last 24 hours. Skipping daily BH Manifest.", null, "NEWSSERVICE", true);
+        return;
+      }
+
+      await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+      await conn.OpenAsync();
+
+      if (await HasPostedBHManifestTodayAsync(conn))
+      {
+        await _log.Db("Daily BH Manifest already exists. Skipping creation.", null, "NEWSSERVICE", true);
+        return;
+      }
+
+      var commitLines = string.Join("\n", commits.Select(commit =>
+        $"- {commit.Hash}: {commit.Message} ({commit.Author})"));
+      var prompt =
+        "You are BugHostedNews, the BugHosted changelog account. " +
+        "Write a short daily changelog for BugHosted users. " +
+        "Summarize the work in 2 to 4 short sentences. Use plain text only. " +
+        "Do not invent work. Do not list the commits; a list follows your summary.\n\n" +
+        "Commits from the last 24 hours:\n" + commitLines;
+
+      using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+      var summary = await _aiController.SendQuickChat(prompt, timeout.Token);
+      if (string.IsNullOrWhiteSpace(summary))
+      {
+        await _log.Db("Daily BH Manifest skipped: the AI summary was empty.", null, "NEWSSERVICE", true);
+        return;
+      }
+
+      summary = summary.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+      if (summary.Length > 1200) summary = summary[..1200].TrimEnd() + "…";
+
+      var sb = new StringBuilder();
+      sb.AppendLine($"🛠️ [b]BugHosted Updates[/b] — {DateTime.UtcNow:MMMM d, yyyy}");
+      sb.AppendLine("[i]What changed on BugHosted in the last 24 hours.[/i]");
+      sb.AppendLine();
+      sb.AppendLine("### Summary");
+      sb.AppendLine(SanitizeManifestText(summary));
+      sb.AppendLine();
+      sb.AppendLine("### Commits");
+      foreach (var commit in commits)
+      {
+        var message = string.IsNullOrWhiteSpace(commit.Message) ? "(no message)" : commit.Message;
+        sb.AppendLine($"[*][b]{SanitizeManifestText(commit.Hash)}[/b] " +
+          $"{SanitizeManifestText(message)} — {SanitizeManifestText(commit.Author)}[/*]");
+      }
+      sb.AppendLine();
+      sb.AppendLine("Ask HostAi about these changes: ||component:HostAi||");
+
+      var story = new Story
+      {
+        StoryText = sb.ToString().Trim(),
+        ProfileUserId = bhManifestAccountNo,
+        StoryTopics = await ResolveTopicsAsync(conn, "News"),
+      };
+
+      await _socialStoryService.CreateStoryAsync(story, bhManifestAccountNo, "posted");
+      await _log.Db($"Daily BH Manifest posted with {commits.Count} commits.", bhManifestAccountNo, "NEWSSERVICE", true);
+    }
+    catch (Exception ex)
+    {
+      await _log.Db($"Error in PostDailyBHManifest: {ex.Message}", null, "NEWSSERVICE", true);
+    }
+  }
+
+  private async Task<bool> HasPostedBHManifestTodayAsync(MySqlConnection conn)
+  {
+    const string sql = @"
+      SELECT COUNT(*) FROM stories
+      WHERE user_id = @userId
+        AND DATE(date) = CURDATE()
+        AND story_text LIKE '%BugHosted Updates%';";
+
+    using var cmd = new MySqlCommand(sql, conn);
+    cmd.Parameters.AddWithValue("@userId", bhManifestAccountNo);
+    return Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+  }
+
+  /// <summary>Keeps commit text from adding post markup or user mentions.</summary>
+  private static string SanitizeManifestText(string? text)
+  {
+    if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+    return WebUtility.HtmlEncode(text.Trim())
+      .Replace("[", "&#91;")
+      .Replace("]", "&#93;")
+      .Replace("|", "&#124;")
+      .Replace("@", "&#64;");
   }
 
   /// <summary>
