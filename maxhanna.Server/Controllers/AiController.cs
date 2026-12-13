@@ -1018,25 +1018,27 @@ namespace maxhanna.Server.Controllers
     private const string ComfyFluxVae = "ae.safetensors";
 
     /// <summary>
-    /// Asks the local text model to turn an edit request into the detailed
-    /// instruction FLUX Kontext needs, for example "put a sunset behind me"
-    /// becomes "Change the sky to a golden sunset, while keeping the person's
-    /// face, clothing, and pose unchanged." If the text model is off or answers
-    /// badly, the user's words are used unchanged, so a picture is still drawn.
+    /// Asks the local text model to turn an edit request into a short, literal
+    /// instruction for FLUX Kontext. Only the named change is rewritten; the
+    /// picture's subject, pose, clothing, background, light and camera stay put.
+    /// A short request is sent as written. If the model adds a new scene or
+    /// drops a named object, the user's words are used unchanged.
     /// </summary>
     private async Task<string> EnhanceEditPromptForKontext(string editPrompt)
     {
+      // A clear request needs no expansion. Expanding it is what changed crocs
+      // into boots in a forest.
+      if (WordCount(editPrompt) <= 14) return editPrompt.Trim();
+
       const string instructions =
-        "You rewrite one picture edit request into a single detailed instruction for the FLUX Kontext image model. " +
-        "Write in the third person. Never write me, my, mine, myself, or I; say \"the person in the picture\" or \"the person's\" instead. " +
-        "Say what changes in the picture and say what stays the same: faces, clothing, pose, and background details. " +
-        "Name the subject, the place, the light and the colors when the request implies them; add useful visual detail that fits the request. " +
-        "Keep every fact, object, action, comparison and constraint in the request. " +
-        "If the request says \"instead of X\", say that X is replaced; never leave X out. " +
-        "Do not drop words that change the meaning, such as only, without, keep, remove, add, replace, or instead of. " +
-        "Do not repeat the command words \"edit this picture\" or \"generate a picture\"; write only what the picture should show. " +
-        "Do not add new subjects that the request does not name. Do not answer the request. " +
-        "Use about 40 to 80 words in one detailed paragraph. Return only the instruction, with no title, no preamble, and no quotes.";
+        "Rewrite one picture edit request as one short, literal instruction for FLUX Kontext. " +
+        "Change only what the request names. Keep the picture's existing subject, face, body, pose, clothing, background, lighting, colors, framing and camera angle unchanged. " +
+        "Do not add a new place, mood, style, object, story or camera angle unless the request asks for it. " +
+        "Do not describe the original picture. Do not invent details to make it richer. " +
+        "If the request says \"these\" or \"this\", keep that reference; the picture supplies the subject. " +
+        "Keep every fact, object, action and constraint in the request, including instead of, without, only, keep, remove, add and replace. " +
+        "Write in the third person. Never write me, my, mine, myself or I. " +
+        "Use 10 to 30 words in one sentence. Return only the instruction, with no title, preamble or quotes.";
 
       try
       {
@@ -1055,8 +1057,13 @@ namespace maxhanna.Server.Controllers
         }
 
         enhanced = CleanKontextInstruction(enhanced);
-        if (DropsImportantWords(editPrompt, enhanced)) return editPrompt;
-        if (enhanced.Length > 1200) enhanced = enhanced[..1200];
+        if (DropsImportantWords(editPrompt, enhanced)
+          || !KeepsRequestWords(editPrompt, enhanced)
+          || WordCount(enhanced) > 50)
+        {
+          return editPrompt;
+        }
+        if (enhanced.Length > 600) enhanced = enhanced[..600];
         return enhanced.Length < 10 ? editPrompt : enhanced;
       }
       catch (OperationCanceledException)
@@ -1072,45 +1079,52 @@ namespace maxhanna.Server.Controllers
     }
 
     /// <summary>
-    /// Asks the local text model to turn a draw request into the detailed scene
-    /// description Z-Image-Turbo draws best. "a red dragon" becomes a paragraph
-    /// that names the dragon, the place, the light and the colors. If the text
-    /// model is off or answers badly, the user's words are used unchanged, so a
-    /// picture is still drawn.
+    /// Asks the local text model to turn a draw request into a short, literal
+    /// prompt for Z-Image-Turbo. The named subject stays the subject. A short
+    /// request is sent as written, and a reply that invents a scene or drops the
+    /// subject falls back to the user's words.
     /// </summary>
     private async Task<string> EnhanceTextToImagePrompt(string drawPrompt)
     {
+      var source = CleanTextToImageRequest(drawPrompt);
+      // "Generate a picture of a mantis UFO" is already clear. It must not
+      // become a lone figure beside a nebula.
+      if (WordCount(source) <= 14) return source;
+
       const string instructions =
-        "You rewrite one request into a rich, detailed generation prompt for the Z-Image-Turbo image model. " +
-        "Describe what is in the picture, not what to do: the subject, the setting, the composition, the camera angle, the light, the colors, the textures, the depth, the mood, and keep any style, medium or mood the request names. " +
-        "Add useful visual detail that fits the request, but do not add a new subject, action or fact. " +
-        "Keep every subject, setting, style, color, comparison and constraint in the request. " +
-        "Do not drop words that change the meaning, such as only, without, keep, remove, add, replace, or instead of. " +
-        "Do not repeat the command words \"generate a picture\"; write only what the picture should show. " +
-        "Write in the third person. Never write me, my, mine, myself, or I; say \"a person\" or \"the person's\" instead. " +
-        "Do not ask for text, a watermark or a signature in the picture. " +
-        "Do not answer the request. " +
-        "Use about 60 to 120 words in one detailed paragraph. Return only the prompt, with no title, no preamble, and no quotes.";
+        "Rewrite one picture request as one short, literal prompt for Z-Image-Turbo. " +
+        "Keep the request's subject, action, setting, style, colors and constraints exactly. " +
+        "Add only concrete visual detail that the named subject needs to be drawn. Do not add a new subject, place, story, mood, lighting, camera angle or style. " +
+        "Do not make the scene richer, grander or more mysterious. " +
+        "Do not drop words that change the meaning, such as only, without, keep, remove, add, replace or instead of. " +
+        "Do not write commands such as generate, create, draw or make. Write what the picture shows. " +
+        "Write in the third person. Never write me, my, mine, myself or I. " +
+        "Use 12 to 35 words in one sentence. Return only the prompt, with no title, preamble or quotes.";
 
       try
       {
         // Do not hold the picture back for minutes when the text model is slow.
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var reply = await SendChatToAI(
-          $"{instructions}\n\nRequest: {drawPrompt}",
+          $"{instructions}\n\nRequest: {source}",
           model: LocalFastModel,
           cancellationToken: timeout.Token);
         var enhanced = (reply ?? string.Empty).Trim();
         if (enhanced.Length < 10
           || enhanced.Contains("Service unavailable", StringComparison.OrdinalIgnoreCase))
         {
-          return drawPrompt;
+          return source;
         }
 
         enhanced = CleanImagePrompt(enhanced);
-        if (DropsImportantWords(drawPrompt, enhanced)) return drawPrompt;
-        if (enhanced.Length > 1200) enhanced = enhanced[..1200];
-        return enhanced.Length < 10 ? drawPrompt : enhanced;
+        if (DropsImportantWords(source, enhanced)
+          || !KeepsRequestWords(source, enhanced)
+          || WordCount(enhanced) > 55)
+        {
+          return source;
+        }
+        if (enhanced.Length > 600) enhanced = enhanced[..600];
+        return enhanced.Length < 10 ? source : enhanced;
       }
       catch (Exception ex)
       {
@@ -1144,6 +1158,70 @@ namespace maxhanna.Server.Controllers
     /// first person. "me" becomes "the person in the picture" and "my"
     /// becomes "the person's".
     /// </summary>
+    /// <summary>
+    /// Words that do not name the picture's subject. They are not required in
+    /// the model's reply, so a clean synonym is not rejected for missing a
+    /// command word such as "generate" or "make".
+    /// </summary>
+    private static readonly HashSet<string> PromptRequestStopWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+      "please", "generate", "create", "draw", "make", "paint", "render", "illustrate", "design",
+      "picture", "image", "photo", "drawing", "illustration", "artwork", "art", "scene",
+      "the", "and", "for", "with", "from", "this", "that", "these", "those", "them", "they",
+      "their", "there", "into", "like", "look", "looks", "looking", "want", "wants", "would",
+      "could", "can", "should", "you", "your", "really", "very", "cool", "nice", "good",
+      "awesome", "best", "super", "just", "some", "more", "show", "showing", "give", "put",
+      "set", "turn", "change", "add", "remove", "replace", "keep", "only", "without", "instead",
+      "unchanged", "same", "original", "existing", "picture's", "image's",
+    };
+
+    /// <summary>Words in one prompt, used to keep an expanded prompt short.</summary>
+    private static int WordCount(string text)
+    {
+      return Regex.Matches(text ?? string.Empty, @"[A-Za-z0-9']+").Count;
+    }
+
+    /// <summary>
+    /// Drops "generate a picture of" from a draw request. The picture model
+    /// should receive the subject, not the chat command.
+    /// </summary>
+    private static string CleanTextToImageRequest(string request)
+    {
+      var original = (request ?? string.Empty).Trim();
+      var text = Regex.Replace(original,
+        @"^(?:please\s+)?(?:generate|create|draw|make|paint|render|illustrate|design)\s+(?:me\s+)?(?:a|an|the)?\s*(?:picture|image|photo|drawing|illustration|artwork)\s*(?:of|showing)?\s*[:\-–]?\s*",
+        "", RegexOptions.IgnoreCase);
+      text = text.Trim().Trim('"', '\'', '`', ' ', '-', '–', ':').Trim();
+      return text.Length >= 3 ? text : original;
+    }
+
+    /// <summary>
+    /// True when the reply still names every important word of the request.
+    /// This is the guard that stops "mantis UFO" from becoming a lone figure
+    /// beside a nebula, or crocs from becoming boots in a forest.
+    /// </summary>
+    private static bool KeepsRequestWords(string original, string enhanced)
+    {
+      var required = Regex.Matches(original.ToLowerInvariant(), @"[a-z0-9']+")
+        .Select((match) => match.Value)
+        .Where((word) => word.Length >= 3 && !PromptRequestStopWords.Contains(word))
+        .Distinct()
+        .ToArray();
+      if (required.Length == 0) return true;
+
+      var answer = new HashSet<string>(
+        Regex.Matches(enhanced.ToLowerInvariant(), @"[a-z0-9']+").Select((match) => match.Value),
+        StringComparer.Ordinal);
+      foreach (var word in required)
+      {
+        if (answer.Contains(word)) continue;
+        if (word.EndsWith('s') && answer.Contains(word[..^1])) continue;
+        if (answer.Contains(word + "s")) continue;
+        return false;
+      }
+      return true;
+    }
+
     /// <summary>
     /// True when the text model dropped a word that changes the request, such
     /// as "instead of" or "without". The full request is safer to use then.
