@@ -409,17 +409,16 @@ namespace maxhanna.Server.Controllers
           return BadRequest(new { error = ex.Message });
         }
 
-        const string negativePrompt = "text, words, letters, watermark, signature, low quality, blurry, deformed, extra limbs";
-
-        // ComfyUI draws by running a workflow graph: load a checkpoint, encode
-        // the prompt, sample, then decode and save. An image-to-image pass adds
-        // the base picture as the starting latent instead of an empty one.
+        // ComfyUI draws by running a workflow graph: load the Z-Image-Turbo
+        // files, encode the prompt, sample, then decode and save. An
+        // image-to-image pass starts from the base picture's latent instead of
+        // an empty one.
         byte[] bytes;
         try
         {
           bytes = initBytes is null
-            ? await ComfyDrawFromText(comfyUrl, prompt, negativePrompt)
-            : await ComfyDrawFromImage(comfyUrl, prompt, negativePrompt, initBytes);
+            ? await ComfyDrawFromText(comfyUrl, prompt)
+            : await ComfyDrawFromImage(comfyUrl, prompt, initBytes);
         }
         catch (PictureServerException ex)
         {
@@ -559,43 +558,74 @@ namespace maxhanna.Server.Controllers
     /// <summary>The size of a picture drawn from text only, in pixels.</summary>
     private const int ComfyDrawSize = 768;
 
-    /// <summary>Draws a picture from a text prompt alone.</summary>
-    private async Task<byte[]> ComfyDrawFromText(string comfyUrl, string prompt, string negativePrompt)
+    /// <summary>The step count Z-Image-Turbo was distilled to use.</summary>
+    private const int ComfyTurboSteps = 8;
+
+    /// <summary>Draws a picture from a text prompt alone with Z-Image-Turbo.</summary>
+    private async Task<byte[]> ComfyDrawFromText(string comfyUrl, string prompt)
     {
-      var checkpoint = await ComfyCheckpointName(comfyUrl);
+      var models = await ComfyModelNames(comfyUrl);
       var (sampler, scheduler) = await ComfySampler(comfyUrl);
       var workflow = new JsonObject
       {
-        ["1"] = ComfyNode("CheckpointLoaderSimple", new JsonObject { ["ckpt_name"] = checkpoint }),
-        ["2"] = ComfyNode("CLIPTextEncode", new JsonObject { ["text"] = prompt, ["clip"] = ComfyLink("1", 1) }),
-        ["3"] = ComfyNode("CLIPTextEncode", new JsonObject { ["text"] = negativePrompt, ["clip"] = ComfyLink("1", 1) }),
-        ["4"] = ComfyNode("EmptyLatentImage", new JsonObject
+        // Z-Image-Turbo is not a checkpoint: it needs a diffusion model, a
+        // text encoder, and a VAE, each from its own loader.
+        ["1"] = ComfyNode("UNETLoader", new JsonObject
+        {
+          ["unet_name"] = models.Unet,
+          ["weight_dtype"] = "default",
+        }),
+        ["2"] = ComfyNode("CLIPLoader", new JsonObject
+        {
+          ["clip_name"] = models.Clip,
+          ["type"] = models.ClipType,
+          ["device"] = "default",
+        }),
+        ["3"] = ComfyNode("VAELoader", new JsonObject { ["vae_name"] = models.Vae }),
+        ["4"] = ComfyNode("CLIPTextEncode", new JsonObject
+        {
+          ["text"] = prompt,
+          ["clip"] = ComfyLink("2", 0),
+        }),
+        ["5"] = ComfyNode("EmptySD3LatentImage", new JsonObject
         {
           ["width"] = ComfyDrawSize,
           ["height"] = ComfyDrawSize,
           ["batch_size"] = 1,
         }),
-        ["5"] = ComfyNode("KSampler", new JsonObject
+        ["6"] = ComfyNode("ModelSamplingAuraFlow", new JsonObject
+        {
+          ["shift"] = 3.0,
+          ["sampling"] = "flow",
+          ["model"] = ComfyLink("1", 0),
+        }),
+        // At cfg 1 the sampler ignores the negative prompt, but it still needs
+        // one, so pass a zeroed copy of the prompt.
+        ["7"] = ComfyNode("ConditioningZeroOut", new JsonObject
+        {
+          ["conditioning"] = ComfyLink("4", 0),
+        }),
+        ["8"] = ComfyNode("KSampler", new JsonObject
         {
           ["seed"] = ComfySeed(),
-          ["steps"] = 28,
-          ["cfg"] = 6.5,
+          ["steps"] = ComfyTurboSteps,
+          ["cfg"] = 1.0,
           ["sampler_name"] = sampler,
           ["scheduler"] = scheduler,
           ["denoise"] = 1.0,
-          ["model"] = ComfyLink("1", 0),
-          ["positive"] = ComfyLink("2", 0),
-          ["negative"] = ComfyLink("3", 0),
-          ["latent_image"] = ComfyLink("4", 0),
+          ["model"] = ComfyLink("6", 0),
+          ["positive"] = ComfyLink("4", 0),
+          ["negative"] = ComfyLink("7", 0),
+          ["latent_image"] = ComfyLink("5", 0),
         }),
-        ["6"] = ComfyNode("VAEDecode", new JsonObject
+        ["9"] = ComfyNode("VAEDecode", new JsonObject
         {
-          ["samples"] = ComfyLink("5", 0),
-          ["vae"] = ComfyLink("1", 2),
+          ["samples"] = ComfyLink("8", 0),
+          ["vae"] = ComfyLink("3", 0),
         }),
-        ["7"] = ComfyNode("SaveImage", new JsonObject
+        ["10"] = ComfyNode("SaveImage", new JsonObject
         {
-          ["images"] = ComfyLink("6", 0),
+          ["images"] = ComfyLink("9", 0),
           ["filename_prefix"] = "bughosted",
         }),
       };
@@ -603,53 +633,77 @@ namespace maxhanna.Server.Controllers
     }
 
     /// <summary>Draws over a base picture, keeping its shape.</summary>
-    private async Task<byte[]> ComfyDrawFromImage(string comfyUrl, string prompt, string negativePrompt, byte[] initBytes)
+    private async Task<byte[]> ComfyDrawFromImage(string comfyUrl, string prompt, byte[] initBytes)
     {
-      var checkpoint = await ComfyCheckpointName(comfyUrl);
+      var models = await ComfyModelNames(comfyUrl);
       var (sampler, scheduler) = await ComfySampler(comfyUrl);
       var (drawWidth, drawHeight) = ImageToImageSize(initBytes);
       var uploadedName = await ComfyUploadImage(comfyUrl, initBytes);
       var workflow = new JsonObject
       {
-        ["1"] = ComfyNode("CheckpointLoaderSimple", new JsonObject { ["ckpt_name"] = checkpoint }),
-        ["2"] = ComfyNode("CLIPTextEncode", new JsonObject { ["text"] = prompt, ["clip"] = ComfyLink("1", 1) }),
-        ["3"] = ComfyNode("CLIPTextEncode", new JsonObject { ["text"] = negativePrompt, ["clip"] = ComfyLink("1", 1) }),
-        ["8"] = ComfyNode("LoadImage", new JsonObject { ["image"] = uploadedName }),
-        ["9"] = ComfyNode("ImageScale", new JsonObject
+        ["1"] = ComfyNode("UNETLoader", new JsonObject
         {
-          ["image"] = ComfyLink("8", 0),
+          ["unet_name"] = models.Unet,
+          ["weight_dtype"] = "default",
+        }),
+        ["2"] = ComfyNode("CLIPLoader", new JsonObject
+        {
+          ["clip_name"] = models.Clip,
+          ["type"] = models.ClipType,
+          ["device"] = "default",
+        }),
+        ["3"] = ComfyNode("VAELoader", new JsonObject { ["vae_name"] = models.Vae }),
+        ["4"] = ComfyNode("CLIPTextEncode", new JsonObject
+        {
+          ["text"] = prompt,
+          ["clip"] = ComfyLink("2", 0),
+        }),
+        ["11"] = ComfyNode("LoadImage", new JsonObject { ["image"] = uploadedName }),
+        ["12"] = ComfyNode("ImageScale", new JsonObject
+        {
+          ["image"] = ComfyLink("11", 0),
           ["upscale_method"] = "bilinear",
           ["width"] = drawWidth,
           ["height"] = drawHeight,
           // Crop the base picture to the draw size instead of stretching it.
           ["crop"] = "center",
         }),
-        ["4"] = ComfyNode("VAEEncode", new JsonObject
+        ["5"] = ComfyNode("VAEEncode", new JsonObject
         {
-          ["pixels"] = ComfyLink("9", 0),
-          ["vae"] = ComfyLink("1", 2),
+          ["pixels"] = ComfyLink("12", 0),
+          ["vae"] = ComfyLink("3", 0),
         }),
-        ["5"] = ComfyNode("KSampler", new JsonObject
+        ["6"] = ComfyNode("ModelSamplingAuraFlow", new JsonObject
+        {
+          ["shift"] = 3.0,
+          ["sampling"] = "flow",
+          ["model"] = ComfyLink("1", 0),
+        }),
+        ["7"] = ComfyNode("ConditioningZeroOut", new JsonObject
+        {
+          ["conditioning"] = ComfyLink("4", 0),
+        }),
+        ["8"] = ComfyNode("KSampler", new JsonObject
         {
           ["seed"] = ComfySeed(),
-          ["steps"] = 28,
-          ["cfg"] = 6.5,
+          ["steps"] = ComfyTurboSteps,
+          ["cfg"] = 1.0,
           ["sampler_name"] = sampler,
           ["scheduler"] = scheduler,
           ["denoise"] = 0.55,
-          ["model"] = ComfyLink("1", 0),
-          ["positive"] = ComfyLink("2", 0),
-          ["negative"] = ComfyLink("3", 0),
-          ["latent_image"] = ComfyLink("4", 0),
+          ["model"] = ComfyLink("6", 0),
+          ["positive"] = ComfyLink("4", 0),
+          ["negative"] = ComfyLink("7", 0),
+          ["latent_image"] = ComfyLink("5", 0),
         }),
-        ["6"] = ComfyNode("VAEDecode", new JsonObject
+        ["9"] = ComfyNode("VAEDecode", new JsonObject
         {
-          ["samples"] = ComfyLink("5", 0),
-          ["vae"] = ComfyLink("1", 2),
+          ["samples"] = ComfyLink("8", 0),
+          ["vae"] = ComfyLink("3", 0),
         }),
-        ["7"] = ComfyNode("SaveImage", new JsonObject
+        ["10"] = ComfyNode("SaveImage", new JsonObject
         {
-          ["images"] = ComfyLink("6", 0),
+          ["images"] = ComfyLink("9", 0),
           ["filename_prefix"] = "bughosted",
         }),
       };
@@ -797,35 +851,80 @@ namespace maxhanna.Server.Controllers
       return string.IsNullOrWhiteSpace(subfolder) ? name! : $"{subfolder}/{name}";
     }
 
+    /// <summary>The model files and text encoder type Z-Image-Turbo draws with.</summary>
+    private sealed record ComfyModels(string Unet, string Clip, string ClipType, string Vae);
+
     /// <summary>
-    /// The checkpoint ComfyUI should draw with: the one named in Ai:ComfyCheckpoint,
-    /// else the first one ComfyUI lists.
+    /// The files Z-Image-Turbo needs: a diffusion model, a text encoder, and a
+    /// VAE. A name set in appsettings wins; else take the matching file ComfyUI
+    /// lists, so the standard names work with no setup.
     /// </summary>
-    private async Task<string> ComfyCheckpointName(string comfyUrl)
+    private async Task<ComfyModels> ComfyModelNames(string comfyUrl)
     {
-      var configured = _config.GetValue<string>("Ai:ComfyCheckpoint");
+      var unet = await ComfyModelFile(comfyUrl, "UNETLoader", "unet_name",
+        _config.GetValue<string>("Ai:ComfyDiffusionModel"),
+        "ComfyUI has no diffusion model, so it cannot draw. Put z_image_turbo_bf16.safetensors in ComfyUI/models/diffusion_models and restart ComfyUI.",
+        "z_image_turbo", "z-image-turbo", "z_image", "zimage");
+      var clip = await ComfyModelFile(comfyUrl, "CLIPLoader", "clip_name",
+        _config.GetValue<string>("Ai:ComfyTextEncoder"),
+        "ComfyUI has no text encoder, so it cannot draw. Put qwen_3_4b.safetensors in ComfyUI/models/text_encoders and restart ComfyUI.",
+        "qwen_3_4b", "qwen");
+      var vae = await ComfyModelFile(comfyUrl, "VAELoader", "vae_name",
+        _config.GetValue<string>("Ai:ComfyVae"),
+        "ComfyUI has no VAE, so it cannot draw. Put ae.safetensors in ComfyUI/models/vae and restart ComfyUI.",
+        "ae.safetensors");
+
+      // Z-Image-Turbo's Qwen text encoder loads as the lumina2 clip type.
+      var clipTypes = await ComfyChoices(comfyUrl, "CLIPLoader", "type");
+      if (clipTypes.Count > 0 && !clipTypes.Contains("lumina2"))
+      {
+        throw new PictureServerException(
+          "This ComfyUI build cannot load the Z-Image text encoder. Update ComfyUI and restart it.");
+      }
+
+      return new ComfyModels(unet, clip, "lumina2", vae);
+    }
+
+    /// <summary>
+    /// One model file name: the configured name when given, else the first
+    /// listed name that contains one of the preferred words.
+    /// </summary>
+    private async Task<string> ComfyModelFile(string comfyUrl, string nodeName, string inputName,
+      string? configured, string missingMessage, params string[] preferred)
+    {
       if (!string.IsNullOrWhiteSpace(configured)) return configured.Trim();
 
-      var json = await _httpClient.GetStringAsync($"{comfyUrl}/object_info/CheckpointLoaderSimple");
+      var choices = await ComfyChoices(comfyUrl, nodeName, inputName);
+      foreach (var word in preferred)
+      {
+        var match = choices.FirstOrDefault(name => name.Contains(word, StringComparison.OrdinalIgnoreCase));
+        if (match is not null) return match;
+      }
+      if (choices.Count > 0) return choices[0];
+
+      throw new PictureServerException(missingMessage);
+    }
+
+    /// <summary>The names ComfyUI lists for one input of one node.</summary>
+    private async Task<List<string>> ComfyChoices(string comfyUrl, string nodeName, string inputName)
+    {
+      var json = await _httpClient.GetStringAsync($"{comfyUrl}/object_info/{nodeName}");
       try
       {
         using var doc = JsonDocument.Parse(json);
-        if (doc.RootElement.TryGetProperty("CheckpointLoaderSimple", out var loader)
-          && loader.TryGetProperty("input", out var input)
+        if (doc.RootElement.TryGetProperty(nodeName, out var node)
+          && node.TryGetProperty("input", out var input)
           && input.TryGetProperty("required", out var required)
-          && required.TryGetProperty("ckpt_name", out var names)
-          && ComfyCombo(names) is { Count: > 0 } choices)
+          && required.TryGetProperty(inputName, out var spec))
         {
-          return choices[0];
+          return ComfyCombo(spec);
         }
       }
       catch (JsonException)
       {
         throw new PictureServerException("ComfyUI answered with something that is not its node list.");
       }
-
-      throw new PictureServerException(
-        "ComfyUI has no checkpoint, so it cannot draw. Put a model file in ComfyUI/models/checkpoints and restart ComfyUI.");
+      return new List<string>();
     }
 
     /// <summary>
@@ -849,8 +948,8 @@ namespace maxhanna.Server.Controllers
             ? ComfyCombo(schedulerSpec)
             : new List<string>();
           return (
-            ComfyPick(samplers, "dpmpp_2m", "euler"),
-            ComfyPick(schedulers, "karras", "normal"));
+            ComfyPick(samplers, "res_multistep", "euler"),
+            ComfyPick(schedulers, "simple", "normal"));
         }
       }
       catch (JsonException)
