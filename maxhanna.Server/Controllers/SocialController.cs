@@ -2241,7 +2241,7 @@ namespace maxhanna.Server.Controllers
             {
               Title = $"New Story Post from {username}",
               Body = message,
-              ImageUrl = "https://www.bughosted.com/assets/logo.jpg"
+              ImageUrl = "https://bughosted.com/assets/logo.jpg"
             },
             Data = new Dictionary<string, string>
             {

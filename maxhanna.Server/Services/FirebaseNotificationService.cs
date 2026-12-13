@@ -71,7 +71,7 @@ namespace maxhanna.Server.Services
 						{
 							Title = $"Bughosted.com",
 							Body = tmpMessage,
-							ImageUrl = "https://www.bughosted.com/assets/logo.jpg"
+							ImageUrl = "https://bughosted.com/assets/logo.jpg"
 						},
 						Data = new Dictionary<string, string>
 						{
@@ -108,7 +108,7 @@ namespace maxhanna.Server.Services
 					{
 						Title = $"Bughosted.com",
 						Body = tmpMessage,
-						ImageUrl = "https://www.bughosted.com/assets/logo.jpg"
+						ImageUrl = "https://bughosted.com/assets/logo.jpg"
 					},
 					Data = new Dictionary<string, string>
 						{

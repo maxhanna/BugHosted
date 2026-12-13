@@ -851,7 +851,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
   /**
    * Artwork was cached and stored as an absolute `https://bughosted.com/...` URL
    * before the enrichment service switched to relative paths. The site is served
-   * from `www.bughosted.com`, so fetching one of those absolute URLs is
+   * from `bughosted.com`, so fetching one of those absolute URLs is
    * cross-origin and the browser rejects it (the static file has no
    * Access-Control-Allow-Origin header). Keeping only the path makes the very
    * same request same-origin, for existing database rows as well as new ones.

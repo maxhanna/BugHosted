@@ -1076,6 +1076,7 @@ public class NewsService
       if (summary.Length > 1200) summary = summary[..1200].TrimEnd() + "…";
 
       int commitNo = 0;
+      var seenMessages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
       var sb = new StringBuilder();
       sb.AppendLine($"## 🛠️ BugHosted Updates");
       sb.AppendLine($"[i]What changed on BugHosted — {DateTime.UtcNow:MMMM d, yyyy}.[/i]");
@@ -1087,8 +1088,10 @@ public class NewsService
       foreach (var commit in commits)
       {
         var message = string.IsNullOrWhiteSpace(commit.Message) ? "(no message)" : commit.Message;
+        var sanitizedMessage = SanitizeManifestText(message);
+        if (!seenMessages.Add(sanitizedMessage)) continue;
         sb.AppendLine($"[*][b]{SanitizeManifestText((++commitNo).ToString())}[/b]: " +
-          $"{SanitizeManifestText(message)}[/*]");
+          $"{sanitizedMessage}[/*]");
       }
 
       var story = new Story

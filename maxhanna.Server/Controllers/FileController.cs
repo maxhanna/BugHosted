@@ -30,7 +30,7 @@ namespace maxhanna.Server.Controllers
         private static readonly TimeSpan _userCacheTtl = TimeSpan.FromMinutes(5);
         private static DateTime _lastUserCacheCleanup = DateTime.UtcNow;
         private readonly string _baseTarget = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/";
-        private readonly string _logo = "https://www.bughosted.com/assets/logo.jpg";
+        private readonly string _logo = "https://bughosted.com/assets/logo.jpg";
         private static readonly HashSet<string> RomExtensions =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {

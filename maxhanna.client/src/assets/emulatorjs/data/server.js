@@ -30,7 +30,6 @@ const server = https.createServer({
 
 const ALLOWED_ORIGINS = [
   'https://bughosted.com',      // your Angular app in prod
-  'https://www.bughosted.com',       
   'https://localhost:443',               // dev
   'http://localhost:80',               // dev, optional
 ];

@@ -15,7 +15,7 @@ namespace maxhanna.Server.Services
     private readonly HttpClient _httpClient;
     private readonly string _gameArtworkFolder;
     // Relative on purpose: the artwork is served from the same host as the site,
-    // and the site runs on www.bughosted.com. An absolute https://bughosted.com/
+    // and the site runs on bughosted.com. An absolute https://bughosted.com/
     // URL makes every client request cross-origin, which the browser blocks (the
     // static file carries no Access-Control-Allow-Origin header).
     private const string GameArtworkUrlRoot = "/assets/Uploads/GameArtwork/";
