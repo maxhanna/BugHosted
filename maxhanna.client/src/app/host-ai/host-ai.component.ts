@@ -243,6 +243,9 @@ export class HostAiComponent
       intent = this.pictureIntentFromRules(text);
     } finally {
       this.isClassifying = false;
+      if (intent === "draw" && hasImage) {
+        intent = "edit";
+      }
       // The classifier's promise can settle outside Angular's change pass.
       // Clear the checking label now instead of waiting for the next event.
       try {

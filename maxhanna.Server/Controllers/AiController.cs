@@ -748,7 +748,7 @@ namespace maxhanna.Server.Controllers
         "draw = make a new picture from text. " +
         "edit = change the attached picture. " +
         "chat = all other messages, including questions and normal talk. " +
-        "Examples: draw a red dragon = draw. Make this photo black and white with a picture = edit. What is in this photo? = chat. " +
+        "Examples: draw a red dragon = draw. Make this photo black and white = edit. What is in this photo? = chat. " +
         (hasImage ? "A picture is attached. " : "No picture is attached; never reply edit. ") +
         $"Message: {message}\nAnswer:";
       var payload = new Dictionary<string, object?>
@@ -787,6 +787,7 @@ namespace maxhanna.Server.Controllers
         : string.Empty;
       var word = Regex.Match(content, "[A-Za-z]+").Value.ToUpperInvariant();
       if (word == "EDIT" && !hasImage) return "chat";
+      if (word == "DRAW" && hasImage) return "edit";
       return word switch
       {
         "DRAW" => "draw",

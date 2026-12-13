@@ -144,6 +144,7 @@ namespace maxhanna.Server.Controllers
       prompt.AppendLine($"What you know from your own life: {profile.PersonalLore}");
       prompt.AppendLine($"What is happening in this act: {actKnowledge}");
       prompt.AppendLine($"The player before you is {playerName}, a level {level} {playerClass} on {difficulty} difficulty. They are {condition}.");
+      prompt.AppendLine("Your feelings toward this player grow from what they have done and what you remember. Show warmth, worry, respect or distrust when it fits.");
       if (completed.Length > 0)
         prompt.AppendLine($"You know the player has completed these great deeds: {completed}.");
       else
@@ -163,6 +164,7 @@ namespace maxhanna.Server.Controllers
             : "Player";
           prompt.AppendLine($"{speaker}: {Clean(memory.Content, 300, string.Empty)}");
         }
+        prompt.AppendLine("You remember these talks. You may refer back to them, but do not recite them word for word.");
       }
 
       prompt.AppendLine();

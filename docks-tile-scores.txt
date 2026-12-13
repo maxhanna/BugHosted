@@ -1,0 +1,173 @@
+ 0.87  2:13:17 x  1 opaque=  6155 bright=0.79 size=160x288
+ 0.73  2:13:16 x  1 opaque=  6713 bright=0.69 size=160x288
+ 0.69  2:13:34 x  1 opaque=  1273 bright=0.56 size=128x160
+ 0.63  2:13:33 x  1 opaque=  4349 bright=0.57 size=160x160
+ 0.63  2:13:32 x  1 opaque=  3525 bright=0.55 size=160x160
+ 0.53  1:13: 0 x  1 opaque=  8726 bright=0.68 size=96x256
+ 0.52  1:13:10 x  1 opaque=  6131 bright=0.48 size=128x192
+ 0.52  2:13:22 x  1 opaque=  6573 bright=0.50 size=160x512
+ 0.52  2:13:18 x  1 opaque=  5878 bright=0.27 size=160x288
+ 0.51  2:14: 2 x  1 opaque= 22702 bright=0.43 size=160x512
+ 0.50  2:14: 3 x  1 opaque= 23185 bright=0.43 size=160x480
+ 0.50  2:13:23 x  1 opaque=  6038 bright=0.45 size=160x480
+ 0.47  3: 3:10 x  1 opaque= 11834 bright=0.48 size=160x224
+ 0.47  1:14: 1 x  1 opaque= 21634 bright=0.54 size=96x416
+ 0.46  2:13:28 x  1 opaque=  3600 bright=0.46 size=160x288
+ 0.45  1: 3: 3 x  1 opaque= 21203 bright=0.54 size=160x224
+ 0.45  3:13: 0 x  1 opaque= 12187 bright=0.41 size=160x288
+ 0.44  2:14: 5 x  1 opaque= 27199 bright=0.37 size=160x480
+ 0.43  2:14: 4 x  1 opaque= 27642 bright=0.36 size=160x480
+ 0.43  1: 3: 7 x  1 opaque= 18522 bright=0.65 size=160x224
+ 0.43  1:14: 3 x  1 opaque= 13675 bright=0.46 size=96x384
+ 0.42  1:14: 0 x  1 opaque= 14129 bright=0.44 size=96x320
+ 0.40  2:13:27 x  1 opaque=  8547 bright=0.39 size=160x288
+ 0.39  5:14: 2 x  1 opaque=  9968 bright=0.46 size=128x224
+ 0.39  1:14: 2 x  1 opaque= 25472 bright=0.46 size=96x448
+ 0.39  1:10: 1 x  2 opaque= 17985 bright=0.50 size=96x352
+ 0.38  6:13:10 x  1 opaque= 10538 bright=0.33 size=160x288
+ 0.38  2: 3: 3 x  1 opaque= 19725 bright=0.40 size=160x224
+ 0.38  2: 3: 7 x  1 opaque= 18595 bright=0.40 size=160x256
+ 0.37  6:14: 2 x  1 opaque= 31561 bright=0.32 size=160x448
+ 0.37  2:14: 0 x  1 opaque= 19602 bright=0.38 size=160x416
+ 0.37  5:10: 0 x  2 opaque=  6543 bright=0.50 size=64x288
+ 0.36  1:13:15 x  1 opaque=  9422 bright=0.45 size=128x224
+ 0.35  2:13:11 x  1 opaque=  8327 bright=0.18 size=160x224
+ 0.35  2:13:30 x  1 opaque=  8637 bright=0.32 size=160x288
+ 0.34  2:13:26 x  1 opaque=  4073 bright=0.37 size=160x256
+ 0.34 12: 3: 2 x  1 opaque=  4242 bright=0.45 size=160x128
+ 0.34  1:13: 2 x  1 opaque= 10163 bright=0.54 size=96x416
+ 0.33  2: 3: 2 x  1 opaque= 13905 bright=0.41 size=160x256
+ 0.32  2: 3: 6 x  1 opaque= 12651 bright=0.45 size=160x256
+ 0.32  2: 5: 2 x  1 opaque=  1806 bright=0.49 size=128x288
+ 0.31  2:13:24 x  1 opaque= 10364 bright=0.32 size=160x480
+ 0.31  2:10: 3 x  2 opaque= 18340 bright=0.43 size=160x352
+ 0.31  2:13:25 x  1 opaque=  9767 bright=0.35 size=160x480
+ 0.31  1: 3:14 x  1 opaque= 12053 bright=0.40 size=96x288
+ 0.31  1:13: 1 x  1 opaque= 10289 bright=0.42 size=96x320
+ 0.30  2:13:12 x  1 opaque=  4248 bright=0.22 size=160x224
+ 0.29 12: 3: 0 x  2 opaque=  3918 bright=0.39 size=160x128
+ 0.29  1: 3: 2 x  1 opaque= 11855 bright=0.38 size=160x256
+ 0.29  1: 3:15 x  1 opaque= 11784 bright=0.40 size=96x288
+ 0.28  1:13:13 x  1 opaque= 12657 bright=0.42 size=96x448
+ 0.27  2:13:19 x  1 opaque=  6022 bright=0.14 size=160x288
+ 0.27  1: 3:13 x  1 opaque= 12368 bright=0.42 size=96x256
+ 0.27  1: 3:10 x  1 opaque= 11664 bright=0.37 size=160x256
+ 0.27  6:13:11 x  1 opaque= 18998 bright=0.30 size=160x448
+ 0.27  2:14: 1 x  1 opaque= 12002 bright=0.27 size=160x320
+ 0.26  1: 3:16 x  1 opaque= 10699 bright=0.47 size=96x224
+ 0.26  1:13:14 x  1 opaque=  7791 bright=0.44 size=96x384
+ 0.25  2:13: 1 x  1 opaque= 11350 bright=0.33 size=160x416
+ 0.25  2: 3:10 x  1 opaque= 11887 bright=0.38 size=160x256
+ 0.24  2:13:10 x  1 opaque=  6895 bright=0.17 size=160x224
+ 0.24  1:13:11 x  1 opaque=  4136 bright=0.20 size=96x192
+ 0.22  2:13: 2 x  1 opaque= 10652 bright=0.26 size=160x320
+ 0.22  6:10: 1 x  3 opaque= 23592 bright=0.30 size=160x352
+ 0.21  1:10: 2 x  2 opaque= 15115 bright=0.39 size=96x320
+ 0.21  1:10: 4 x  3 opaque= 14991 bright=0.36 size=96x320
+ 0.21  2:10: 2 x  2 opaque= 18020 bright=0.30 size=160x352
+ 0.21 12: 3: 1 x  3 opaque=  3918 bright=0.25 size=128x128
+ 0.21 14: 0:10 x  6 opaque= 10133 bright=0.20 size=128x288
+ 0.20  2:10: 4 x  2 opaque=  7369 bright=0.29 size=160x320
+ 0.20  1: 3: 6 x  1 opaque= 13407 bright=0.56 size=160x256
+ 0.19  2:13: 0 x  1 opaque=  9168 bright=0.35 size=160x256
+ 0.18 14: 0: 8 x  6 opaque=  6403 bright=0.18 size=160x256
+ 0.18  2:13:13 x  1 opaque=  4846 bright=0.11 size=160x224
+ 0.17  6:10: 0 x  2 opaque= 19757 bright=0.24 size=160x320
+ 0.17  3:13:10 x  1 opaque=  6561 bright=0.09 size=160x192
+ 0.13  2:13:20 x  1 opaque=  3426 bright=0.08 size=160x288
+ 0.12 14: 0: 6 x  4 opaque= 13912 bright=0.14 size=160x320
+ 0.12  2:13:14 x  1 opaque=  6052 bright=0.12 size=160x224
+ 0.11  1:12: 3 x  1 opaque= 18515 bright=0.51 size=160x352
+ 0.09  7:12: 0 x  1 opaque=   211 bright=0.17 size=128x128
+ 0.09  3:12: 0 x  1 opaque= 16129 bright=0.24 size=160x320
+ 0.09 14: 0:18 x  3 opaque= 16647 bright=0.13 size=160x320
+ 0.08  1:10:13 x  1 opaque= 22942 bright=0.07 size=160x416
+ 0.08  1: 3: 0 x  1 opaque= 38022 bright=0.44 size=96x608
+ 0.08  2: 5: 1 x  1 opaque=  9565 bright=0.17 size=160x256
+ 0.07  1:12: 2 x  1 opaque= 14172 bright=0.58 size=96x288
+ 0.07  1: 3:12 x  1 opaque= 11878 bright=0.34 size=96x288
+ 0.06 14: 0:15 x 18 opaque=  1276 bright=0.13 size=96x160
+ 0.06  2: 5: 0 x  1 opaque= 11029 bright=0.12 size=160x192
+ 0.06 14: 0:14 x  1 opaque=  9475 bright=0.08 size=160x192
+ 0.06  2: 4:16 x  1 opaque=  3916 bright=0.31 size=160x160
+ 0.06  2:12: 5 x  1 opaque=  6051 bright=0.29 size=160x192
+ 0.06  1: 3:17 x  1 opaque=  9653 bright=0.46 size=96x288
+ 0.05  2: 4:19 x  1 opaque= 11677 bright=0.48 size=160x320
+ 0.05  1: 4: 4 x  1 opaque=  5894 bright=0.52 size=96x192
+ 0.05  1:10:11 x  1 opaque=  9473 bright=0.02 size=96x288
+ 0.05  1: 3: 1 x  1 opaque= 23074 bright=0.42 size=96x448
+ 0.05 12: 4: 2 x  2 opaque=  3658 bright=0.36 size=160x192
+ 0.05  1: 4: 1 x  1 opaque=  5421 bright=0.57 size=96x192
+ 0.05  1: 4: 7 x  2 opaque=  1290 bright=0.57 size=32x160
+ 0.05  1: 4: 2 x  2 opaque=  6617 bright=0.49 size=128x192
+ 0.05  1: 4: 8 x  5 opaque=  5147 bright=0.48 size=96x192
+ 0.05 14: 0:22 x  2 opaque= 29240 bright=0.13 size=160x416
+ 0.05 14: 0:19 x  4 opaque= 32492 bright=0.11 size=160x448
+ 0.05  1: 4: 3 x  1 opaque=  5641 bright=0.57 size=96x192
+ 0.05 14: 0:17 x 34 opaque=   541 bright=0.11 size=96x160
+ 0.05  1: 4:16 x  1 opaque=  5333 bright=0.49 size=96x192
+ 0.05  1:12: 0 x  1 opaque= 15034 bright=0.47 size=96x320
+ 0.04  1: 4:10 x  7 opaque=  2040 bright=0.47 size=64x160
+ 0.04 14: 0:23 x  2 opaque= 13972 bright=0.11 size=160x384
+ 0.04  2: 3:12 x  1 opaque= 35642 bright=0.29 size=160x608
+ 0.04 14: 0:16 x 16 opaque=  1426 bright=0.09 size=128x160
+ 0.04  1: 4: 9 x  4 opaque=  2794 bright=0.43 size=96x192
+ 0.04  1: 4:17 x  1 opaque=  3365 bright=0.42 size=96x192
+ 0.04  1:10: 5 x  3 opaque=  5435 bright=0.25 size=64x256
+ 0.04  1: 4:11 x  7 opaque=  4532 bright=0.47 size=96x160
+ 0.04  1:12: 1 x  1 opaque= 14130 bright=0.46 size=96x288
+ 0.04  2: 4:24 x  1 opaque=  2916 bright=0.39 size=160x192
+ 0.04  1: 4:15 x  3 opaque=  3199 bright=0.47 size=96x160
+ 0.04  1:10: 3 x  2 opaque=  5538 bright=0.27 size=64x256
+ 0.04  1:10:12 x  1 opaque= 18741 bright=0.03 size=128x384
+ 0.03  1: 4:19 x  1 opaque=  5545 bright=0.44 size=96x192
+ 0.03 14: 0:20 x  4 opaque= 18977 bright=0.08 size=160x448
+ 0.03  2: 3: 1 x  1 opaque= 27077 bright=0.28 size=160x448
+ 0.03  7:12: 3 x  1 opaque=    67 bright=0.12 size=96x128
+ 0.03  2: 4:18 x  1 opaque= 13279 bright=0.37 size=160x288
+ 0.03  2: 4:17 x  1 opaque= 12732 bright=0.20 size=160x256
+ 0.03 14: 0: 0 x  1 opaque= 20168 bright=0.07 size=160x288
+ 0.03  1: 5:14 x  1 opaque=  6681 bright=0.34 size=96x192
+ 0.03  2: 4:20 x  1 opaque= 14088 bright=0.26 size=160x288
+ 0.03  2: 4: 9 x  3 opaque=  2304 bright=0.35 size=160x160
+ 0.02  7: 4: 0 x 10 opaque=  2988 bright=0.37 size=128x192
+ 0.02  3: 4: 0 x  3 opaque=  5810 bright=0.23 size=160x192
+ 0.02  2: 4:10 x  4 opaque=  1933 bright=0.35 size=160x128
+ 0.02  2:12: 2 x  1 opaque= 15512 bright=0.23 size=160x384
+ 0.02  2: 4:26 x  4 opaque=  5303 bright=0.30 size=160x192
+ 0.02  2:12: 6 x  1 opaque= 12349 bright=0.25 size=160x288
+ 0.02  2:12: 0 x  1 opaque= 14564 bright=0.27 size=160x320
+ 0.02  2: 4:11 x  3 opaque=  4680 bright=0.26 size=160x160
+ 0.02  2: 4: 3 x  1 opaque=  5600 bright=0.27 size=160x192
+ 0.02  2: 3: 0 x  1 opaque=  9676 bright=0.26 size=160x288
+ 0.02  2: 4:14 x  1 opaque=  1213 bright=0.45 size=128x160
+ 0.02  2:12: 1 x  1 opaque= 24377 bright=0.10 size=160x352
+ 0.02  7:10: 1 x  2 opaque=    65 bright=0.18 size=96x128
+ 0.01  2: 4:25 x  1 opaque=  2828 bright=0.30 size=160x160
+ 0.01  2: 4: 8 x  3 opaque=  5232 bright=0.31 size=160x192
+ 0.01  2: 4:21 x  1 opaque=  5888 bright=0.23 size=160x192
+ 0.01  2: 5:10 x  1 opaque=  6477 bright=0.38 size=160x256
+ 0.01  3: 4: 1 x  1 opaque=  3235 bright=0.19 size=160x160
+ 0.01  2: 4: 5 x  1 opaque=  6333 bright=0.27 size=160x192
+ 0.01  7: 5:14 x  1 opaque=   953 bright=0.45 size=128x128
+ 0.01  2: 4: 2 x  3 opaque=  1604 bright=0.25 size=160x160
+ 0.01 14: 0: 4 x  1 opaque= 13546 bright=0.04 size=160x288
+ 0.01  2: 4:23 x  2 opaque=  5767 bright=0.27 size=160x192
+ 0.01  2: 4:13 x  1 opaque=  1101 bright=0.31 size=160x128
+ 0.01  1:10:14 x  1 opaque=  7912 bright=0.01 size=128x384
+ 0.01  2:12: 3 x  1 opaque= 13205 bright=0.09 size=160x320
+ 0.01  2:10:11 x  7 opaque=  2956 bright=0.03 size=160x192
+ 0.00  2: 5:11 x  1 opaque=  7782 bright=0.30 size=160x256
+ 0.00  1: 5: 0 x  5 opaque=  3684 bright=0.03 size=128x160
+ 0.00  2:10:10 x  7 opaque=  4640 bright=0.04 size=160x160
+ 0.00 14: 0: 1 x  1 opaque=  1417 bright=0.00 size=64x256
+ 0.00 12: 3: 3 x  2 opaque= 13132 bright=0.19 size=160x224
+ 0.00 12: 3: 4 x  3 opaque= 10108 bright=0.19 size=160x160
+ 0.00  2: 5:15 x  1 opaque=  7884 bright=0.23 size=160x224
+ 0.00  2: 5:14 x  1 opaque=  4756 bright=0.20 size=160x160
+ 0.00 14: 0: 2 x  1 opaque=   233 bright=0.00 size=160x288
+ 0.00  7:10: 2 x  3 opaque=     7 bright=0.00 size=96x128
+ 0.00  7:10: 0 x  2 opaque=    30 bright=0.23 size=96x128
+ 0.00  2:13:29 x  1 opaque=  2988 bright=0.10 size=160x192
+ 0.00  2: 5:12 x  1 opaque=  4707 bright=0.31 size=160x192
+ 0.00  1:10:10 x  1 opaque=   733 bright=0.00 size=32x224
