@@ -17,18 +17,7 @@
         <button class="remove-image-btn" (click)="removeCapturedImage()">✕ Remove</button>
       </div>
     </div>
-  </div>
-
-  <div class="chat-tabs" *ngIf="!embedded && showChatbox && chatHistory.length > 0">
-    <button class="chat-tab" *ngFor="let conversation of chatHistory"
-      [class.active]="conversation.id === activeConversationId"
-      (click)="openConversation(conversation.id)" [title]="conversation.title">
-      <span class="chat-tab-title">{{ conversation.title }}</span>
-      <span class="chat-tab-delete" (click)="deleteConversation(conversation.id, $event)"
-        title="Delete this chat">×</span>
-    </button>
-    <button class="chat-tab chat-tab-new" (click)="startNewChat()" title="Start a new chat">+ New</button>
-  </div>
+  </div> 
 
   <div class="chat-container" #chatContainer
     [class.chat-container--with-controls]="aiMode === 'medical'">

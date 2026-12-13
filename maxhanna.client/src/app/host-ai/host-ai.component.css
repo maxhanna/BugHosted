@@ -100,54 +100,7 @@
   font-size: 12px;
   line-height: 1.4;
 }
-.chat-tabs {
-  display: flex;
-  align-items: stretch;
-  gap: 6px;
-  flex-shrink: 0;
-  padding: 6px 10px 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-.chat-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-  max-width: 220px;
-  padding: 6px 9px;
-  border: 1px solid var(--main-border-color, #444);
-  border-bottom: none;
-  border-radius: 8px 8px 0 0;
-  background: rgba(128, 128, 128, 0.08);
-  color: inherit;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.chat-tab:hover {
-  background: rgba(128, 128, 128, 0.18);
-}
-.chat-tab.active {
-  background: rgba(128, 128, 128, 0.28);
-  border-color: var(--third-font-color, #888);
-}
-.chat-tab-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.chat-tab-delete {
-  padding: 0 2px;
-  line-height: 1;
-  opacity: 0.65;
-}
-.chat-tab-delete:hover {
-  opacity: 1;
-  color: #ff6666;
-}
-.chat-tab-new {
-  border-bottom: 1px solid var(--main-border-color, #444);
-  border-radius: 8px;
-}
+ 
 .chat-container {
   flex: 1;
   display: flex;
