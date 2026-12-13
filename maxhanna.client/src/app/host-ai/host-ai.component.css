@@ -169,6 +169,27 @@
 .message code {
   word-break: break-word;
 }
+:host ::ng-deep .message .ai-markdown-table-wrap {
+  max-width: 100%;
+  margin: 8px 0;
+  overflow-x: auto;
+}
+:host ::ng-deep .message .ai-markdown-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+:host ::ng-deep .message .ai-markdown-table th,
+:host ::ng-deep .message .ai-markdown-table td {
+  padding: 6px 8px;
+  border: 1px solid var(--third-font-color, #555);
+  text-align: left;
+  vertical-align: top;
+}
+:host ::ng-deep .message .ai-markdown-table th {
+  background: rgba(128, 128, 128, 0.18);
+  font-weight: 600;
+}
 .message pre ::ng-deep *,
 .message code ::ng-deep * {
   word-break: break-word;

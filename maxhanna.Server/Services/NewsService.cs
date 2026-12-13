@@ -977,9 +977,10 @@ public class NewsService
       summary = summary.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
       if (summary.Length > 1200) summary = summary[..1200].TrimEnd() + "…";
 
+      int commitNo = 0;
       var sb = new StringBuilder();
-      sb.AppendLine($"🛠️ [b]BugHosted Updates[/b] — {DateTime.UtcNow:MMMM d, yyyy}");
-      sb.AppendLine("[i]What changed on BugHosted in the last 24 hours.[/i]");
+      sb.AppendLine($"##🛠️ BugHosted Updates");
+      sb.AppendLine($"[i]What changed on BugHosted — {DateTime.UtcNow:MMMM d, yyyy}.[/i]");
       sb.AppendLine();
       sb.AppendLine("### Summary");
       sb.AppendLine(SanitizeManifestText(summary));
@@ -988,11 +989,9 @@ public class NewsService
       foreach (var commit in commits)
       {
         var message = string.IsNullOrWhiteSpace(commit.Message) ? "(no message)" : commit.Message;
-        sb.AppendLine($"[*][b]{SanitizeManifestText(commit.Hash)}[/b] " +
-          $"{SanitizeManifestText(message)} — {SanitizeManifestText(commit.Author)}[/*]");
+        sb.AppendLine($"[*][b]{SanitizeManifestText(++commitNo)}[/b]: " +
+          $"{SanitizeManifestText(message)}[/*]");
       }
-      sb.AppendLine();
-      sb.AppendLine("Ask HostAi about these changes: ||component:HostAi||");
 
       var story = new Story
       {
@@ -1099,7 +1098,7 @@ public class NewsService
       // Check if we already posted a meme today
       if (await HasPostedMemeTodayAsync(conn))
       {
-        await _log.Db("Already posted a meme today. Skipping.", null, "MEMESERVICE", outputToConsole: true);
+        await _log.Db("Already posted a meme today. Skipping.", null, "NEWSSERVICE", outputToConsole: true);
         return;
       }
 
@@ -1108,7 +1107,7 @@ public class NewsService
 
       if (topMeme == null)
       {
-        await _log.Db("No memes uploaded today to post.", null, "MEMESERVICE", outputToConsole: true);
+        await _log.Db("No memes uploaded today to post.", null, "NEWSSERVICE", outputToConsole: true);
         return;
       }
 
@@ -1121,11 +1120,11 @@ public class NewsService
       // Insert the story
       await InsertMemeStoryAsync(conn, storyText, topMeme.Id, memeServiceAccountNo);
 
-      await _log.Db($"Successfully posted daily meme: {topMeme.FileName}", null, "MEMESERVICE", outputToConsole: true);
+      await _log.Db($"Successfully posted daily meme: {topMeme.FileName}", null, "NEWSSERVICE", outputToConsole: true);
     }
     catch (Exception ex)
     {
-      await _log.Db($"Error in PostDailyMemeAsync: {ex.Message}", null, "MEMESERVICE", outputToConsole: true);
+      await _log.Db($"Error in PostDailyMemeAsync: {ex.Message}", null, "NEWSSERVICE", outputToConsole: true);
     }
   }
   public async Task CreateDailyMusicStoryAsync()
@@ -1138,7 +1137,7 @@ public class NewsService
       // Check if we already posted today's music
       if (await HasPostedMusicTodayAsync(conn))
       {
-        await _log.Db("Already posted daily music today. Skipping.", null, "MUSICSERVICE", outputToConsole: true);
+        await _log.Db("Already posted daily music today. Skipping.", null, "NEWSSERVICE", outputToConsole: true);
         return;
       }
 
@@ -1168,7 +1167,7 @@ public class NewsService
 
       if (todos.Count == 0)
       {
-        await _log.Db("No songs added today to post.", null, "MUSICSERVICE", outputToConsole: true);
+        await _log.Db("No songs added today to post.", null, "NEWSSERVICE", outputToConsole: true);
         return;
       }
 
@@ -1198,11 +1197,11 @@ public class NewsService
       // the URLs embedded in the story text by the shared pipeline).
       await InsertMusicStoryAsync(conn, fullStoryText, firstFileId, musicServiceAccountNo);
 
-      await _log.Db($"Successfully posted daily music with {todos.Count} entries.", null, "MUSICSERVICE", outputToConsole: true);
+      await _log.Db($"Successfully posted daily music with {todos.Count} entries.", null, "NEWSSERVICE", outputToConsole: true);
     }
     catch (Exception ex)
     {
-      await _log.Db($"Error in PostDailyMusicAsync: {ex.Message}", null, "MUSICSERVICE", outputToConsole: true);
+      await _log.Db($"Error in PostDailyMusicAsync: {ex.Message}", null, "NEWSSERVICE", outputToConsole: true);
     }
   }
 
@@ -1219,7 +1218,7 @@ public class NewsService
     var exists = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
     if (exists)
     {
-      await _log.Db("Daily music story already exists. Skipping.", null, "MUSICSERVICE", outputToConsole: true);
+      await _log.Db("Daily music story already exists. Skipping.", null, "NEWSSERVICE", outputToConsole: true);
       return true;
     }
     return false;

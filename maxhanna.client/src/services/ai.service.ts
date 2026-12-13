@@ -351,6 +351,10 @@ export class AiService {
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
 
+    // 2b) Markdown tables. This runs before code fences are restored, so a
+    // table inside a code block stays code.
+    message = this.parseMarkdownTables(message);
+
     // 3) Restore code fences
     message = message.replace(/&lt;pre-placeholder-(\d+)&gt;/g, (_, index) => {
       return preBlocks[parseInt(index, 10)];
@@ -382,6 +386,79 @@ export class AiService {
     message = message.replace(/\n/g, '<br>');
 
     return message;
+  }
+
+  /** Turn GitHub-style markdown tables into real HTML tables. */
+  private parseMarkdownTables(message: string): string {
+    const lines = message.split('\n');
+    const output: string[] = [];
+    for (let index = 0; index < lines.length; index += 1) {
+      const headerLine = lines[index].trim();
+      const separatorLine = lines[index + 1]?.trim() ?? '';
+      if (!this.isMarkdownTableRow(headerLine) || !this.isMarkdownTableSeparator(separatorLine)) {
+        output.push(lines[index]);
+        continue;
+      }
+      const headers = this.splitMarkdownTableRow(headerLine);
+      const separators = this.splitMarkdownTableRow(separatorLine);
+      if (headers.length < 2 || separators.length !== headers.length) {
+        output.push(lines[index]);
+        continue;
+      }
+      const rows: string[][] = [];
+      let rowIndex = index + 2;
+      while (rowIndex < lines.length) {
+        const rowLine = lines[rowIndex].trim();
+        if (!this.isMarkdownTableRow(rowLine) || this.isMarkdownTableSeparator(rowLine)) break;
+        const cells = this.splitMarkdownTableRow(rowLine);
+        if (cells.length !== headers.length) break;
+        rows.push(cells);
+        rowIndex += 1;
+      }
+      const alignments = separators.map((separator) => {
+        const left = separator.startsWith(':');
+        const right = separator.endsWith(':');
+        if (left && right) return 'center';
+        if (right) return 'right';
+        return 'left';
+      });
+      const alignAttribute = (column: number) =>
+        alignments[column] === 'center'
+          ? ' style="text-align:center"'
+          : alignments[column] === 'right'
+            ? ' style="text-align:right"'
+            : '';
+      const headerHtml = headers
+        .map((cell, column) => `<th${alignAttribute(column)}>${cell}</th>`)
+        .join('');
+      const bodyHtml = rows
+        .map((row) => `<tr>${row.map((cell, column) => `<td${alignAttribute(column)}>${cell}</td>`).join('')}</tr>`)
+        .join('');
+      output.push(`<div class="ai-markdown-table-wrap"><table class="ai-markdown-table"><thead><tr>${headerHtml}</tr></thead><tbody>${bodyHtml}</tbody></table></div>`);
+      index = rowIndex - 1;
+    }
+    return output.join('\n');
+  }
+
+  private isMarkdownTableRow(line: string): boolean {
+    if (!line.includes('|')) return false;
+    return this.splitMarkdownTableRow(line).length >= 2;
+  }
+
+  private isMarkdownTableSeparator(line: string): boolean {
+    if (!line.includes('|')) return false;
+    const cells = this.splitMarkdownTableRow(line);
+    return cells.length >= 2 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+  }
+
+  private splitMarkdownTableRow(line: string): string[] {
+    const escapedPipe = '\u0000';
+    let row = line.trim().replace(/\\\|/g, escapedPipe);
+    if (row.startsWith('|')) row = row.slice(1);
+    if (row.endsWith('|')) row = row.slice(0, -1);
+    return row
+      .split('|')
+      .map((cell) => cell.replace(new RegExp(escapedPipe, 'g'), '|').trim());
   }
 
   private escapeHTML(str: string): string {

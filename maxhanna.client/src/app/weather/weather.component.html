@@ -109,6 +109,11 @@
       <div class="optionsStatsDescription" title="Humidity %">{{ weather.current.humidity.toFixed(0) }} %</div>
     </div>
     <div class="optionsStatsDiv">
+      <div class="optionsStatsHeader" title="Barometric pressure">Pressure:</div>
+      <div class="optionsStatsDescription" title="Barometric pressure in millibars and inches">{{
+        (weather.current.pressure_mb ?? 0).toFixed(0) }} mb ({{ (weather.current.pressure_in ?? 0).toFixed(2) }} in)</div>
+    </div>
+    <div class="optionsStatsDiv">
       <div class="optionsStatsHeader" title="Cloud to sky %">Cloud to Sky Ratio:</div>
       <div class="optionsStatsDescription" title="Cloud to sky %">{{ weather.current.cloud.toFixed(0) }} %</div>
     </div>
@@ -117,6 +122,7 @@
     <div>Legend:</div>
     <div>W: Wind speed KM/H</div>
     <div>H: Humidity %</div>
+    <div>P: Pressure hPa</div>
     <div>C: Cloud to Sky %</div>
   </div>
   <div class="mainTableContainer">
@@ -129,6 +135,7 @@
           <th></th>
           <th title="Wind speed in Kilometers per Hour">W</th>
           <th title="Humidity %">H</th>
+          <th title="Barometric pressure in hPa">P</th>
           <th title="Cloud to sky %">C</th>
         </tr>
         <ng-container *ngFor="let day of weather.forecast.forecastday; let isFirst = first">
@@ -157,6 +164,8 @@
                 [class.collapsed]="isCollapsed(day.date)">{{ calculateAverage(day.hour, 'wind_kph') }}</span></td>
             <td title="Humidity %"><span [class.collapsible]="!isCollapsed(day.date)"
                 [class.collapsed]="isCollapsed(day.date)">{{ calculateAverage(day.hour, 'humidity') }}</span></td>
+            <td title="Barometric pressure in hPa"><span [class.collapsible]="!isCollapsed(day.date)"
+                [class.collapsed]="isCollapsed(day.date)">{{ calculateAverage(day.hour, 'pressure_mb') }}</span></td>
             <td title="Cloud to sky %"><span [class.collapsible]="!isCollapsed(day.date)"
                 [class.collapsed]="isCollapsed(day.date)">{{ calculateAverage(day.hour, 'cloud') }}</span></td>
           </tr>
@@ -168,6 +177,7 @@
               <td [title]="hour.condition.text"><img class=smallConditionIcon [src]="hour.condition.icon" /></td>
               <td title="Wind speed in Kilometers per Hour">{{ hour.wind_kph }}</td>
               <td title="Humidity %">{{ hour.humidity }}</td>
+              <td title="Barometric pressure in hPa">{{ hour.pressure_mb ?? '—' }}</td>
               <td title="Cloud to sky %">{{ hour.cloud }}</td>
             </tr>
           </ng-container>

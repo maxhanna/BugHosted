@@ -60,8 +60,8 @@ interface Hour {
   wind_kph: number;
   wind_degree: number;
   wind_dir: string;
-  pressure_mb: number;
-  pressure_in: number;
+  pressure_mb?: number;
+  pressure_in?: number;
   precip_mm: number;
   precip_in: number;
   snow_cm: number;
@@ -111,8 +111,8 @@ interface CurrentWeather {
   wind_kph: number;
   wind_degree: number;
   wind_dir: string;
-  pressure_mb: number;
-  pressure_in: number;
+  pressure_mb?: number;
+  pressure_in?: number;
   precip_mm: number;
   precip_in: number;
   humidity: number;

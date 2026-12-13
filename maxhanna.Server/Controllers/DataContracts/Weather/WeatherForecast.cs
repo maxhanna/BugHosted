@@ -14,6 +14,8 @@ namespace maxhanna.Server.Controllers.DataContracts.Weather
 		public Condition? condition { get; set; }
 		public double? wind_kph { get; set; }
 		public double? wind_mph { get; set; }
+		public double? pressure_mb { get; set; }
+		public double? pressure_in { get; set; }
 		public int? humidity { get; set; }
 		public int? cloud { get; set; }
 	}
@@ -37,6 +39,8 @@ namespace maxhanna.Server.Controllers.DataContracts.Weather
 		public Condition? condition { get; set; }
 		public double? wind_kph { get; set; }
 		public double? wind_mph { get; set; }
+		public double? pressure_mb { get; set; }
+		public double? pressure_in { get; set; }
 		public int? humidity { get; set; }
 		public int? cloud { get; set; }
 	}
