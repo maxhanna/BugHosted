@@ -41,7 +41,7 @@ export class HostAiComponent
   userMessage: string = "";
   chatMessages: AIMessage[] = [];
   hostName: string = "Host";
-  aiMode: "general" | "chat" = "chat";
+  aiMode: "general" | "chat" = "general";
   capturedImage: string | null = null;
   chatMessageHistory: { role: string; content: any }[] = [];
   responseLength? = 200;
@@ -90,7 +90,7 @@ export class HostAiComponent
     if (this.inputtedParentRef) this.parentRef = this.inputtedParentRef;
     void this.loadChatHistory();
     if (this.preloadedMessage) {
-      this.aiMode = "general";
+      this.aiMode = "chat";
       this.hostName = "AI Search";
     } else if (!this.embedded) {
       this.resetChatForOpen();
@@ -251,7 +251,7 @@ export class HostAiComponent
       else this.sendGeneralChatMessage();
       return;
     }
-    if (skipClassifier || this.aiMode === "chat") {
+    if (skipClassifier) {
       this.sendChatMessage();
       return;
     }
@@ -283,7 +283,8 @@ export class HostAiComponent
       void this.generatePicture(text, intent);
       return;
     }
-    this.sendGeneralChatMessage();
+    if (this.aiMode === "chat") this.sendChatMessage();
+    else this.sendGeneralChatMessage();
   }
   /** One fast word from the AI; the old word check is the fallback. */
   private async classifyPictureIntent(

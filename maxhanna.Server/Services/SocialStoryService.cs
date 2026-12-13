@@ -17,14 +17,14 @@ public class SocialStoryService
   private readonly IConfiguration _config;
   private readonly Log _log;
   private readonly WebCrawler _crawler;
-  private static readonly SemaphoreSlim _sitemapLock = new(1, 1);
-  private readonly string _sitemapPath = Path.Combine(Directory.GetCurrentDirectory(), "../maxhanna.Client/src/sitemap.xml");
+  private readonly SitemapService _sitemap;
 
-  public SocialStoryService(IConfiguration config, Log log, WebCrawler crawler)
+  public SocialStoryService(IConfiguration config, Log log, WebCrawler crawler, SitemapService sitemap)
   {
     _config = config;
     _log = log;
     _crawler = crawler;
+    _sitemap = sitemap;
   }
 
   /// <summary>
@@ -95,7 +95,14 @@ public class SocialStoryService
 
     // Only public posts belong in a search-engine sitemap. AppendToSitemapAsync
     // also removes an older entry if a post is restricted.
-    await AppendToSitemapAsync(storyId, encryptedInTransit ? null : storyText, visibility);
+    var sitemapCategory = story.StoryTopics?.Any(topic =>
+      string.Equals(topic.TopicText, "News", StringComparison.OrdinalIgnoreCase)) == true
+      ? SitemapCategory.News
+      : story.StoryTopics?.Any(topic =>
+        string.Equals(topic.TopicText, "Meme", StringComparison.OrdinalIgnoreCase)) == true
+        ? SitemapCategory.Memes
+        : SitemapCategory.Social;
+    await AppendToSitemapAsync(storyId, encryptedInTransit ? null : storyText, visibility, sitemapCategory);
 
     if (userId.HasValue && userId.Value != 0)
     {
@@ -172,7 +179,7 @@ public class SocialStoryService
     return "Deleted metadata";
   }
 
-  public async Task AppendToSitemapAsync(int targetId, string? storyText = null, string? visibility = null)
+  public async Task AppendToSitemapAsync(int targetId, string? storyText = null, string? visibility = null, SitemapCategory? category = null)
   {
     // A sitemap is public by definition. Never publish links for restricted posts.
     if (!string.IsNullOrWhiteSpace(visibility) && !string.Equals(visibility, "public", StringComparison.OrdinalIgnoreCase))
@@ -183,55 +190,27 @@ public class SocialStoryService
 
     string storyUrl = $"https://bughosted.com/Social/{targetId}";
     string lastMod = DateTime.UtcNow.ToString("yyyy-MM-dd");
+    XNamespace ns = SitemapService.Ns;
+    XNamespace socialNs = SitemapService.SocialNs;
 
-    await _sitemapLock.WaitAsync();
-    try
+    XElement newUrlElement = new XElement(ns + "url",
+        new XElement(ns + "loc", storyUrl),
+        new XElement(ns + "lastmod", lastMod),
+        new XElement(ns + "changefreq", "daily"),
+        new XElement(ns + "priority", "0.8")
+    );
+    if (storyText != null)
     {
-      XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-      XNamespace socialNs = "https://bughosted.com/schemas/sitemap-social/1.0";
-      XDocument sitemap;
-
-      if (System.IO.File.Exists(_sitemapPath))
-      {
-        sitemap = XDocument.Load(_sitemapPath);
-        sitemap.Root?.SetAttributeValue(XNamespace.Xmlns + "social", socialNs);
-        var existingUrl = sitemap.Descendants(ns + "loc")
-                                 .FirstOrDefault(x => x.Value == storyUrl);
-        if (existingUrl != null && existingUrl.Parent != null)
-        {
-          var urlElement = existingUrl.Parent;
-          urlElement.Element(ns + "lastmod")?.SetValue(lastMod);
-          if (storyText != null)
-          {
-            SetSitemapPostText(urlElement, socialNs, storyText);
-          }
-          sitemap.Save(_sitemapPath);
-          return;
-        }
-      }
-      else
-      {
-        sitemap = new XDocument(new XElement(ns + "urlset"));
-        sitemap.Root?.SetAttributeValue(XNamespace.Xmlns + "social", socialNs);
-      }
-
-      XElement newUrlElement = new XElement(ns + "url",
-          new XElement(ns + "loc", storyUrl),
-          new XElement(ns + "lastmod", lastMod),
-          new XElement(ns + "changefreq", "daily"),
-          new XElement(ns + "priority", "0.8")
-      );
-      if (storyText != null)
-      {
-        SetSitemapPostText(newUrlElement, socialNs, storyText);
-      }
-      sitemap.Root?.Add(newUrlElement);
-      sitemap.Save(_sitemapPath);
+      SetSitemapPostText(newUrlElement, socialNs, storyText);
     }
-    finally
-    {
-      _sitemapLock.Release();
-    }
+
+    var targetCategory = category
+      ?? await _sitemap.FindCategoryAsync(storyUrl)
+      ?? SitemapCategory.Social;
+    await _sitemap.RemoveAsync(SitemapCategory.Social, storyUrl);
+    await _sitemap.RemoveAsync(SitemapCategory.News, storyUrl);
+    await _sitemap.RemoveAsync(SitemapCategory.Memes, storyUrl);
+    await _sitemap.UpsertAsync(targetCategory, newUrlElement);
   }
 
   private static void SetSitemapPostText(XElement urlElement, XNamespace socialNs, string storyText)
@@ -247,26 +226,9 @@ public class SocialStoryService
   public async Task RemoveFromSitemapAsync(int targetId)
   {
     string targetUrl = $"https://bughosted.com/Social/{targetId}";
-    await _sitemapLock.WaitAsync();
-    try
-    {
-      if (System.IO.File.Exists(_sitemapPath))
-      {
-        XDocument sitemap = XDocument.Load(_sitemapPath);
-        XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-        var targetElement = sitemap.Descendants(ns + "url")
-            .FirstOrDefault(x => x.Element(ns + "loc")?.Value == targetUrl);
-        if (targetElement != null)
-        {
-          targetElement.Remove();
-          sitemap.Save(_sitemapPath);
-          _ = _log.Db($"Removed {targetUrl} from sitemap!", null, "SOCIAL", true);
-        }
-      }
-    }
-    finally
-    {
-      _sitemapLock.Release();
-    }
+    await _sitemap.RemoveAsync(SitemapCategory.Social, targetUrl);
+    await _sitemap.RemoveAsync(SitemapCategory.News, targetUrl);
+    await _sitemap.RemoveAsync(SitemapCategory.Memes, targetUrl);
+    _ = _log.Db($"Removed {targetUrl} from sitemap!", null, "SOCIAL", true);
   }
 }

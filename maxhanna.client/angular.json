@@ -36,6 +36,11 @@
               "src/robots.txt",
               "src/firebase-messaging-sw.js",
               {
+                "glob": "*.xml",
+                "input": "src/sitemaps",
+                "output": "sitemaps"
+              },
+              {
                 "glob": "**/*",
                 "input": "src/assets/ender",
                 "output": "assets/ender"
@@ -193,7 +198,12 @@
               "src/favicon.ico",
               "src/sitemap.xml",
               "src/assets",
-              "src/firebase-messaging-sw.js"
+              "src/firebase-messaging-sw.js",
+              {
+                "glob": "*.xml",
+                "input": "src/sitemaps",
+                "output": "sitemaps"
+              }
             ],
             "styles": [
               "src/styles.css"

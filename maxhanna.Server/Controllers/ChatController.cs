@@ -19,12 +19,14 @@ namespace maxhanna.Server.Controllers
 		private readonly Log _log;
 		private readonly IConfiguration _config;
 		private readonly IHubContext<ChatHub> _chatHub;
+		private readonly SitemapService _sitemap;
 
-		public ChatController(Log log, IConfiguration config, IHubContext<ChatHub> chatHub)
+		public ChatController(Log log, IConfiguration config, IHubContext<ChatHub> chatHub, SitemapService sitemap)
 		{
 			_log = log;
 			_config = config;
 			_chatHub = chatHub;
+			_sitemap = sitemap;
 		}
 
 		[HttpPost("/Chat/Notifications", Name = "GetChatNotifications")]
@@ -1715,7 +1717,6 @@ namespace maxhanna.Server.Controllers
 			catch { return false; }
 		}
   
-		private static readonly SemaphoreSlim _chatSitemapLock = new(1, 1);
 		private async Task<int> CountChatMembersAsync(MySqlConnection conn, int chatId)
 		{
 			// Membership is inferred from the receiver lists on messages; count distinct member ids.
@@ -1750,45 +1751,16 @@ namespace maxhanna.Server.Controllers
 		{
 			string chatUrl = $"https://bughosted.com/Chat/{chatId}";
 			string lastMod = DateTime.UtcNow.ToString("yyyy-MM-dd");
-			string sitemapPath = Path.Combine(Directory.GetCurrentDirectory(), "../maxhanna.Client/src/sitemap.xml");
+			XNamespace ns = SitemapService.Ns;
 
-			await _chatSitemapLock.WaitAsync();
-			try
-			{
-				XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-				XDocument sitemap;
+			XElement newUrlElement = new XElement(ns + "url",
+				new XElement(ns + "loc", chatUrl),
+				new XElement(ns + "lastmod", lastMod),
+				new XElement(ns + "changefreq", "daily"),
+				new XElement(ns + "priority", "0.8")
+			);
 
-				if (System.IO.File.Exists(sitemapPath))
-				{
-					sitemap = XDocument.Load(sitemapPath);
-					var existingUrl = sitemap.Descendants(ns + "loc")
-											 .FirstOrDefault(x => x.Value == chatUrl);
-					if (existingUrl != null)
-					{
-						existingUrl.Parent?.Element(ns + "lastmod")?.SetValue(lastMod);
-						sitemap.Save(sitemapPath);
-						return;
-					}
-				}
-				else
-				{
-					sitemap = new XDocument(new XElement(ns + "urlset"));
-				}
-
-				XElement newUrlElement = new XElement(ns + "url",
-					new XElement(ns + "loc", chatUrl),
-					new XElement(ns + "lastmod", lastMod),
-					new XElement(ns + "changefreq", "daily"),
-					new XElement(ns + "priority", "0.8")
-				);
-
-				sitemap?.Root?.Add(newUrlElement);
-				sitemap?.Save(sitemapPath);
-			}
-			finally
-			{
-				_chatSitemapLock.Release();
-			}
+			await _sitemap.UpsertAsync(SitemapCategory.Chats, newUrlElement);
 		} 
 
 		/// <summary>Records (or clears) a member's history cut-off.</summary>

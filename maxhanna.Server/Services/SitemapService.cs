@@ -1,0 +1,530 @@
+using System.Xml.Linq;
+using MySqlConnector;
+
+/// <summary>The sitemap file a URL belongs in.</summary>
+public enum SitemapCategory
+{
+  Latest,
+  Pages,
+  Media,
+  Social,
+  Memes,
+  Recipes,
+  News,
+  Users,
+  Chats,
+}
+
+/// <summary>
+/// Owns the sitemap index and its category sitemaps. Existing URLs in the old
+/// single sitemap are split once, then every writer adds or removes only the
+/// matching category file. Every change also updates the latest-entries file.
+/// </summary>
+public sealed class SitemapService
+{
+  public const string BaseUrl = "https://bughosted.com";
+  public const int LatestLimit = 5000;
+
+  public static readonly XNamespace Ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
+  public static readonly XNamespace VideoNs = "http://www.google.com/schemas/sitemap-video/1.1";
+  public static readonly XNamespace ImageNs = "http://www.google.com/schemas/sitemap-image/1.1";
+  public static readonly XNamespace SocialNs = "https://bughosted.com/schemas/sitemap-social/1.0";
+
+  private static readonly SitemapCategory[] IndexOrder =
+  {
+    SitemapCategory.Latest,
+    SitemapCategory.Pages,
+    SitemapCategory.Media,
+    SitemapCategory.Memes,
+    SitemapCategory.Recipes,
+    SitemapCategory.News,
+    SitemapCategory.Social,
+    SitemapCategory.Users,
+    SitemapCategory.Chats,
+  };
+
+  private readonly IConfiguration _config;
+  private readonly string _sourceRoot;
+  private readonly string _folder;
+  private readonly string _indexPath;
+  private readonly SemaphoreSlim _lock = new(1, 1);
+  private readonly Lazy<Task> _ready;
+
+  public SitemapService(IConfiguration config)
+  {
+    _config = config;
+    _sourceRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "../maxhanna.Client/src"));
+    _folder = Path.Combine(_sourceRoot, "sitemaps");
+    _indexPath = Path.Combine(_sourceRoot, "sitemap.xml");
+    _ready = new Lazy<Task>(() => EnsureCreatedAsync());
+  }
+
+  public Task EnsureReadyAsync() => _ready.Value;
+
+  public static string FileName(SitemapCategory category) => category switch
+  {
+    SitemapCategory.Pages => "pages.xml",
+    SitemapCategory.Media => "media.xml",
+    SitemapCategory.Social => "social.xml",
+    SitemapCategory.Memes => "memes.xml",
+    SitemapCategory.Recipes => "recipes.xml",
+    SitemapCategory.News => "news.xml",
+    SitemapCategory.Users => "users.xml",
+    SitemapCategory.Chats => "chats.xml",
+    _ => "latest.xml",
+  };
+
+  public static SitemapCategory CategoryForUrl(string url)
+  {
+    try
+    {
+      var first = new Uri(url).AbsolutePath
+        .Trim('/')
+        .Split('/', StringSplitOptions.RemoveEmptyEntries)
+        .FirstOrDefault()?
+        .ToLowerInvariant();
+      return first switch
+      {
+        "file" or "media" => SitemapCategory.Media,
+        "social" => SitemapCategory.Social,
+        "memes" => SitemapCategory.Memes,
+        "recipe" => SitemapCategory.Recipes,
+        "news" => SitemapCategory.News,
+        "user" => SitemapCategory.Users,
+        "chat" => SitemapCategory.Chats,
+        _ => SitemapCategory.Pages,
+      };
+    }
+    catch
+    {
+      return SitemapCategory.Pages;
+    }
+  }
+
+  public async Task UpsertAsync(SitemapCategory category, XElement urlElement)
+  {
+    var url = (string?)urlElement.Element(Ns + "loc");
+    if (string.IsNullOrWhiteSpace(url)) return;
+
+    await EnsureReadyAsync();
+    await _lock.WaitAsync();
+    try
+    {
+      var path = CategoryPath(category);
+      var document = LoadOrCreate(path);
+      var existing = document.Root?.Elements(Ns + "url")
+        .FirstOrDefault(element => (string?)element.Element(Ns + "loc") == url);
+      existing?.Remove();
+      document.Root?.Add(new XElement(urlElement));
+      Save(document, path);
+
+      await UpsertLatestLockedAsync(urlElement);
+      WriteIndex();
+    }
+    finally
+    {
+      _lock.Release();
+    }
+  }
+
+  public async Task<SitemapCategory?> FindCategoryAsync(string url)
+  {
+    await EnsureReadyAsync();
+    await _lock.WaitAsync();
+    try
+    {
+      foreach (var category in IndexOrder)
+      {
+        if (category == SitemapCategory.Latest) continue;
+        var document = LoadOrCreate(CategoryPath(category));
+        if (document.Root?.Elements(Ns + "url")
+          .Any(entry => (string?)entry.Element(Ns + "loc") == url) == true)
+        {
+          return category;
+        }
+      }
+      return null;
+    }
+    finally
+    {
+      _lock.Release();
+    }
+  }
+
+  public async Task<bool> UpdateAsync(SitemapCategory category, string url, Action<XElement> update)
+  {
+    await EnsureReadyAsync();
+    await _lock.WaitAsync();
+    try
+    {
+      var found = false;
+      var path = CategoryPath(category);
+      var document = LoadOrCreate(path);
+      var element = document.Root?.Elements(Ns + "url")
+        .FirstOrDefault(item => (string?)item.Element(Ns + "loc") == url);
+      if (element != null)
+      {
+        update(element);
+        Save(document, path);
+        found = true;
+      }
+
+      var latestPath = CategoryPath(SitemapCategory.Latest);
+      var latest = LoadOrCreate(latestPath);
+      var latestElement = latest.Root?.Elements(Ns + "url")
+        .FirstOrDefault(item => (string?)item.Element(Ns + "loc") == url);
+      if (latestElement != null)
+      {
+        update(latestElement);
+        Save(latest, latestPath);
+        found = true;
+      }
+
+      if (found) WriteIndex();
+      return found;
+    }
+    finally
+    {
+      _lock.Release();
+    }
+  }
+
+  public async Task RemoveAsync(SitemapCategory category, string url)
+  {
+    await EnsureReadyAsync();
+    await _lock.WaitAsync();
+    try
+    {
+      var removed = false;
+
+      var path = CategoryPath(category);
+      var document = LoadOrCreate(path);
+      var element = document.Root?.Elements(Ns + "url")
+        .FirstOrDefault(item => (string?)item.Element(Ns + "loc") == url);
+      if (element != null)
+      {
+        element.Remove();
+        Save(document, path);
+        removed = true;
+      }
+
+      var latestPath = CategoryPath(SitemapCategory.Latest);
+      var latest = LoadOrCreate(latestPath);
+      var latestElement = latest.Root?.Elements(Ns + "url")
+        .FirstOrDefault(item => (string?)item.Element(Ns + "loc") == url);
+      if (latestElement != null)
+      {
+        latestElement.Remove();
+        Save(latest, latestPath);
+        removed = true;
+      }
+
+      if (removed) WriteIndex();
+    }
+    finally
+    {
+      _lock.Release();
+    }
+  }
+
+  private async Task EnsureCreatedAsync()
+  {
+    await _lock.WaitAsync();
+    try
+    {
+      Directory.CreateDirectory(_folder);
+      foreach (var category in IndexOrder)
+      {
+        EnsureFile(category);
+      }
+
+      if (System.IO.File.Exists(_indexPath))
+      {
+        var current = XDocument.Load(_indexPath);
+        if (current.Root?.Name == Ns + "sitemapindex")
+        {
+          await ReclassifySocialLockedAsync();
+          EnsureLandingPages();
+          WriteIndex();
+          return;
+        }
+      }
+
+      var oldEntries = new List<XElement>();
+      if (System.IO.File.Exists(_indexPath))
+      {
+        var old = XDocument.Load(_indexPath);
+        if (old.Root?.Name == Ns + "urlset")
+        {
+          oldEntries = old.Root.Elements(Ns + "url").ToList();
+        }
+      }
+
+      var socialCategories = await LoadSocialCategoriesAsync(oldEntries);
+      var grouped = new Dictionary<SitemapCategory, List<XElement>>();
+      foreach (var entry in oldEntries)
+      {
+        var url = (string?)entry.Element(Ns + "loc");
+        if (string.IsNullOrWhiteSpace(url)) continue;
+        var category = CategoryForUrl(url);
+        if (category == SitemapCategory.Social
+          && TryStoryId(url, out var storyId)
+          && socialCategories.TryGetValue(storyId, out var topicCategory))
+        {
+          category = topicCategory;
+        }
+        if (!grouped.TryGetValue(category, out var list))
+        {
+          list = new List<XElement>();
+          grouped[category] = list;
+        }
+        list.Add(entry);
+      }
+
+      foreach (var category in IndexOrder)
+      {
+        if (category == SitemapCategory.Latest) continue;
+        var document = NewUrlset();
+        if (grouped.TryGetValue(category, out var entries))
+        {
+          foreach (var entry in entries)
+          {
+            document.Root?.Add(new XElement(entry));
+          }
+        }
+        Save(document, CategoryPath(category));
+      }
+
+      var latest = NewUrlset();
+      var latestEntries = oldEntries
+        .Where(entry => !string.IsNullOrWhiteSpace((string?)entry.Element(Ns + "loc")))
+        .OrderByDescending(entry => ReadLastModified(entry))
+        .Take(LatestLimit);
+      foreach (var entry in latestEntries)
+      {
+        latest.Root?.Add(new XElement(entry));
+      }
+      Save(latest, CategoryPath(SitemapCategory.Latest));
+
+      EnsureLandingPages();
+      WriteIndex();
+    }
+    finally
+    {
+      _lock.Release();
+    }
+  }
+
+  private async Task ReclassifySocialLockedAsync()
+  {
+    var socialPath = CategoryPath(SitemapCategory.Social);
+    var social = LoadOrCreate(socialPath);
+    var socialEntries = social.Root?.Elements(Ns + "url").ToList() ?? new List<XElement>();
+    if (socialEntries.Count == 0) return;
+
+    var categories = await LoadSocialCategoriesAsync(socialEntries);
+    if (categories.Count == 0) return;
+
+    var moved = false;
+    foreach (var entry in socialEntries)
+    {
+      var url = (string?)entry.Element(Ns + "loc");
+      if (string.IsNullOrWhiteSpace(url)
+        || !TryStoryId(url, out var storyId)
+        || !categories.TryGetValue(storyId, out var target)
+        || target == SitemapCategory.Social)
+      {
+        continue;
+      }
+
+      var targetPath = CategoryPath(target);
+      var targetDocument = LoadOrCreate(targetPath);
+      if (targetDocument.Root?.Elements(Ns + "url")
+        .Any(item => (string?)item.Element(Ns + "loc") == url) != true)
+      {
+        targetDocument.Root?.Add(new XElement(entry));
+        Save(targetDocument, targetPath);
+      }
+      entry.Remove();
+      moved = true;
+    }
+
+    if (moved) Save(social, socialPath);
+  }
+
+  private async Task<Dictionary<int, SitemapCategory>> LoadSocialCategoriesAsync(List<XElement> entries)
+  {
+    var result = new Dictionary<int, SitemapCategory>();
+    var ids = entries
+      .Select(entry => (string?)entry.Element(Ns + "loc"))
+      .Where(url => CategoryForUrl(url ?? string.Empty) == SitemapCategory.Social)
+      .Select(url => TryStoryId(url ?? string.Empty, out var id) ? id : 0)
+      .Where(id => id > 0)
+      .Distinct()
+      .ToList();
+    if (ids.Count == 0) return result;
+
+    try
+    {
+      var connectionString = _config.GetValue<string>("ConnectionStrings:maxhanna");
+      if (string.IsNullOrWhiteSpace(connectionString)) return result;
+
+      await using var conn = new MySqlConnection(connectionString);
+      await conn.OpenAsync();
+      var sql = $@"
+        SELECT s.id,
+          MAX(CASE WHEN LOWER(t.topic) = 'news' THEN 1 ELSE 0 END) AS is_news,
+          MAX(CASE WHEN LOWER(t.topic) = 'meme' THEN 1 ELSE 0 END) AS is_meme
+        FROM maxhanna.stories s
+        JOIN maxhanna.story_topics st ON st.story_id = s.id
+        JOIN maxhanna.topics t ON t.id = st.topic_id
+        WHERE s.id IN ({string.Join(",", ids)})
+        GROUP BY s.id;";
+      await using var cmd = new MySqlCommand(sql, conn);
+      await using var reader = await cmd.ExecuteReaderAsync();
+      while (await reader.ReadAsync())
+      {
+        var id = reader.GetInt32("id");
+        if (reader.GetInt32("is_news") == 1)
+        {
+          result[id] = SitemapCategory.News;
+        }
+        else if (reader.GetInt32("is_meme") == 1)
+        {
+          result[id] = SitemapCategory.Memes;
+        }
+      }
+    }
+    catch
+    {
+      // The split still works without the database; only the topic-aware
+      // sorting of old social posts is skipped.
+    }
+    return result;
+  }
+
+  private async Task UpsertLatestLockedAsync(XElement urlElement)
+  {
+    var url = (string?)urlElement.Element(Ns + "loc");
+    if (string.IsNullOrWhiteSpace(url)) return;
+
+    var path = CategoryPath(SitemapCategory.Latest);
+    var latest = LoadOrCreate(path);
+    var entries = latest.Root?.Elements(Ns + "url").ToList() ?? new List<XElement>();
+    entries.RemoveAll(entry => (string?)entry.Element(Ns + "loc") == url);
+    entries.Insert(0, new XElement(urlElement));
+    if (entries.Count > LatestLimit)
+    {
+      entries.RemoveRange(LatestLimit, entries.Count - LatestLimit);
+    }
+    latest.Root?.ReplaceNodes(entries);
+    Save(latest, path);
+    await Task.CompletedTask;
+  }
+
+  private void EnsureLandingPages()
+  {
+    AddLandingPage(SitemapCategory.Media, $"{BaseUrl}/File");
+    AddLandingPage(SitemapCategory.Social, $"{BaseUrl}/Social");
+    AddLandingPage(SitemapCategory.Memes, $"{BaseUrl}/Memes");
+    AddLandingPage(SitemapCategory.Recipes, $"{BaseUrl}/Recipe");
+    AddLandingPage(SitemapCategory.News, $"{BaseUrl}/News");
+  }
+
+  private void AddLandingPage(SitemapCategory category, string url)
+  {
+    var path = CategoryPath(category);
+    var document = LoadOrCreate(path);
+    if (document.Root?.Elements(Ns + "url").Any(entry => (string?)entry.Element(Ns + "loc") == url) == true)
+    {
+      return;
+    }
+    document.Root?.Add(new XElement(Ns + "url",
+      new XElement(Ns + "loc", url),
+      new XElement(Ns + "lastmod", DateTime.UtcNow.ToString("yyyy-MM-dd")),
+      new XElement(Ns + "changefreq", "daily"),
+      new XElement(Ns + "priority", "0.6")));
+    Save(document, path);
+  }
+
+  private void WriteIndex()
+  {
+    var document = new XDocument(
+      new XElement(Ns + "sitemapindex",
+        IndexOrder.Select(category =>
+        {
+          var path = CategoryPath(category);
+          return new XElement(Ns + "sitemap",
+            new XElement(Ns + "loc", $"{BaseUrl}/sitemaps/{FileName(category)}"),
+            new XElement(Ns + "lastmod", LastModified(path)));
+        })));
+    Save(document, _indexPath);
+  }
+
+  private void EnsureFile(SitemapCategory category)
+  {
+    var path = CategoryPath(category);
+    if (System.IO.File.Exists(path)) return;
+    Save(NewUrlset(), path);
+  }
+
+  private XDocument LoadOrCreate(string path)
+  {
+    if (!System.IO.File.Exists(path))
+    {
+      return NewUrlset();
+    }
+    var document = XDocument.Load(path);
+    EnsureNamespaces(document);
+    return document;
+  }
+
+  private static XDocument NewUrlset()
+  {
+    var document = new XDocument(new XElement(Ns + "urlset"));
+    EnsureNamespaces(document);
+    return document;
+  }
+
+  private static void EnsureNamespaces(XDocument document)
+  {
+    var root = document.Root;
+    if (root == null) return;
+    root.SetAttributeValue(XNamespace.Xmlns + "video", VideoNs.NamespaceName);
+    root.SetAttributeValue(XNamespace.Xmlns + "image", ImageNs.NamespaceName);
+    root.SetAttributeValue(XNamespace.Xmlns + "social", SocialNs.NamespaceName);
+  }
+
+  private static void Save(XDocument document, string path)
+  {
+    var folder = Path.GetDirectoryName(path);
+    if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
+    var temp = path + ".tmp";
+    document.Save(temp);
+    System.IO.File.Move(temp, path, true);
+  }
+
+  private string CategoryPath(SitemapCategory category)
+    => Path.Combine(_folder, FileName(category));
+
+  private static DateTime ReadLastModified(XElement entry)
+  {
+    var value = (string?)entry.Element(Ns + "lastmod");
+    return DateTime.TryParse(value, out var date) ? date : DateTime.MinValue;
+  }
+
+  private static string LastModified(string path)
+    => System.IO.File.Exists(path)
+      ? System.IO.File.GetLastWriteTimeUtc(path).ToString("yyyy-MM-dd")
+      : DateTime.UtcNow.ToString("yyyy-MM-dd");
+
+  private static bool TryStoryId(string url, out int storyId)
+  {
+    storyId = 0;
+    if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+    var segments = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+    return segments.Length >= 2
+      && string.Equals(segments[0], "Social", StringComparison.OrdinalIgnoreCase)
+      && int.TryParse(segments[1], out storyId);
+  }
+}

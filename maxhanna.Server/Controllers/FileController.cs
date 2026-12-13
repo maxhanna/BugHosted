@@ -216,14 +216,14 @@ namespace maxhanna.Server.Controllers
 , "vitaquake3"
 , "vice_x64"
 };
-        private static readonly SemaphoreSlim _sitemapLock = new(1, 1);
-        private readonly string _sitemapPath = Path.Combine(Directory.GetCurrentDirectory(), "../maxhanna.Client/src/sitemap.xml");
+        private readonly SitemapService _sitemap;
 
-        public FileController(Log log, IConfiguration config, FirebaseNotificationService firebaseNotificationService)
+        public FileController(Log log, IConfiguration config, FirebaseNotificationService firebaseNotificationService, SitemapService sitemap)
         {
             _log = log;
             _config = config;
             _firebaseNotificationService = firebaseNotificationService;
+            _sitemap = sitemap;
             _connectionString = config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
             var configPath = config.GetValue<string>("FileUploads:BasePath") ?? "";
             if (string.IsNullOrWhiteSpace(configPath))
@@ -4176,61 +4176,33 @@ namespace maxhanna.Server.Controllers
                 : $"https://bughosted.com/File/{fileEntry.Id}";
 
             string lastMod = DateTime.UtcNow.ToString("yyyy-MM-dd");
+            XNamespace ns = SitemapService.Ns;
+            XNamespace videoNs = SitemapService.VideoNs;
 
-            await _sitemapLock.WaitAsync();
-            try
+            var urlElement = new XElement(ns + "url",
+                new XElement(ns + "loc", fileUrl),
+                new XElement(ns + "lastmod", lastMod),
+                new XElement(ns + "changefreq", "daily"),
+                new XElement(ns + "priority", "0.8")
+            );
+
+            // Check if the file is a video
+            if (IsVideoFileFromExtensionString(fileEntry.FileType))
             {
-                XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-                XNamespace videoNs = "http://www.google.com/schemas/sitemap-video/1.1";
-                XDocument sitemap;
-
-                if (System.IO.File.Exists(_sitemapPath))
-                {
-                    sitemap = XDocument.Load(_sitemapPath);
-                }
-                else
-                {
-                    sitemap = new XDocument(new XElement(ns + "urlset"));
-                }
-
-                // Ensure video namespace is declared
-                sitemap?.Root?.SetAttributeValue(XNamespace.Xmlns + "video", videoNs);
-
-                // Remove existing entry (if any) to prevent duplicates
-                var existingEntry = sitemap?.Descendants(ns + "url")
-                                           .FirstOrDefault(x => x.Element(ns + "loc")?.Value == fileUrl);
-                existingEntry?.Remove();
-
-                var urlElement = new XElement(ns + "url",
-                    new XElement(ns + "loc", fileUrl),
-                    new XElement(ns + "lastmod", lastMod),
-                    new XElement(ns + "changefreq", "daily"),
-                    new XElement(ns + "priority", "0.8")
+                var videoElement = new XElement(videoNs + "video",
+                    new XElement(videoNs + "title", fileEntry.FileName),
+                    new XElement(videoNs + "description", "Video: " + fileEntry.FileName),
+                    new XElement(videoNs + "content_loc", GetVideoContentLoc(fileEntry.Directory, fileEntry.FileName)),
+                    new XElement(videoNs + "duration", fileEntry.Duration ?? 0),
+                    new XElement(videoNs + "publication_date", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssK")),
+                    new XElement(videoNs + "family_friendly", "yes"),
+                    new XElement(videoNs + "thumbnail_loc", _logo)
                 );
 
-                // Check if the file is a video
-                if (IsVideoFileFromExtensionString(fileEntry.FileType))
-                {
-                    var videoElement = new XElement(videoNs + "video",
-                        new XElement(videoNs + "title", fileEntry.FileName),
-                        new XElement(videoNs + "description", "Video: " + fileEntry.FileName),
-                        new XElement(videoNs + "content_loc", GetVideoContentLoc(fileEntry.Directory, fileEntry.FileName)),
-                        new XElement(videoNs + "duration", fileEntry.Duration ?? 0),
-                        new XElement(videoNs + "publication_date", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssK")),
-                        new XElement(videoNs + "family_friendly", "yes"),
-                        new XElement(videoNs + "thumbnail_loc", _logo)
-                    );
-
-                    urlElement.Add(videoElement);
-                }
-
-                sitemap?.Root?.Add(urlElement);
-                sitemap?.Save(_sitemapPath);
+                urlElement.Add(videoElement);
             }
-            finally
-            {
-                _sitemapLock.Release();
-            }
+
+            await _sitemap.UpsertAsync(SitemapCategory.Media, urlElement);
         }
 
 
@@ -4244,60 +4216,34 @@ namespace maxhanna.Server.Controllers
             string fileUrl = $"https://bughosted.com/File/{fileId}";
             string lastMod = DateTime.UtcNow.ToString("yyyy-MM-dd");
 
-            await _sitemapLock.WaitAsync();
             try
             {
-                XDocument sitemap;
-
-                if (System.IO.File.Exists(_sitemapPath))
+                XNamespace ns = SitemapService.Ns;
+                XNamespace videoNamespace = SitemapService.VideoNs;
+                var updated = await _sitemap.UpdateAsync(SitemapCategory.Media, fileUrl, urlElement =>
                 {
-                    sitemap = XDocument.Load(_sitemapPath);
-                }
-                else
-                {
-                    _ = _log.Db("Sitemap not found, unable to update.", null, "FILE", true);
-                    return;
-                }
+                    urlElement.Element(ns + "lastmod")?.SetValue(lastMod);
+                    var videoElement = urlElement.Element(videoNamespace + "video");
+                    if (videoElement != null)
+                    {
+                        // Update the title and description for the video
+                        string desc = "";
+                        if (!string.IsNullOrEmpty(description)) { desc = description; }
+                        else if (!string.IsNullOrEmpty(fileName)) { desc = fileName; }
+                        else { desc = "Updated video file description."; }
 
-                var urlElement = sitemap.Descendants(XName.Get("url", "http://www.sitemaps.org/schemas/sitemap/0.9"))
-                        .FirstOrDefault(x => x.Element(XName.Get("loc", "http://www.sitemaps.org/schemas/sitemap/0.9"))?.Value == fileUrl);
-
-                if (urlElement == null)
+                        videoElement.Element(videoNamespace + "title")?.SetValue(fileName);
+                        videoElement.Element(videoNamespace + "description")?.SetValue(desc);
+                    }
+                });
+                if (!updated)
                 {
                     _ = _log.Db($"No sitemap entry found for file {fileId}.", null, "FILE", true);
-                    return;
                 }
-
-                urlElement.Element(XName.Get("lastmod", "http://www.sitemaps.org/schemas/sitemap/0.9"))?.SetValue(lastMod);
-                XNamespace videoNamespace = "http://www.google.com/schemas/sitemap-video/1.1";
-
-                var videoElement = urlElement.Element(videoNamespace + "video");
-                if (videoElement != null)
-                {
-                    // Update the title and description for the video
-                    string desc = "";
-                    if (!string.IsNullOrEmpty(description)) { desc = description; }
-                    else if (!string.IsNullOrEmpty(fileName)) { desc = fileName; }
-                    else { desc = "Updated video file description."; }
-
-                    videoElement.Element(videoNamespace + "title")?.SetValue(fileName);
-                    videoElement.Element(videoNamespace + "description")?.SetValue(desc);
-                }
-                else
-                {
-                    //	_ = _log.Db("No <video:video> element found in sitemap for file.", null, "FILE", true);
-                }
-
-                // Save the updated sitemap
-                sitemap.Save(_sitemapPath);
             }
             catch (Exception ex)
             {
                 _ = _log.Db("An error occurred while updating the sitemap entry. " + ex.Message, null, "FILE", true);
-            }
-            finally
-            {
-                _sitemapLock.Release();
             }
         }
 
@@ -4305,35 +4251,8 @@ namespace maxhanna.Server.Controllers
         {
             string targetUrl = $"https://bughosted.com/File/{targetId}";
             _ = _log.Db($"Removing {targetUrl} from sitemap.", null, "FILE", true);
-
-            await _sitemapLock.WaitAsync();
-            try
-            {
-                if (System.IO.File.Exists(_sitemapPath))
-                {
-                    XDocument sitemap = XDocument.Load(_sitemapPath);
-                    XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9"; // Declare the default namespace
-
-                    // Use the namespace to search for <url> and <loc> elements
-                    var targetElement = sitemap.Descendants(ns + "url")
-                                                .FirstOrDefault(x => x.Element(ns + "loc")?.Value == targetUrl);
-
-                    if (targetElement != null)
-                    {
-                        targetElement.Remove();
-                        sitemap.Save(_sitemapPath);
-                        _ = _log.Db($"Removed {targetUrl} from sitemap!", null, "FILE", true);
-                    }
-                    else
-                    {
-                        _ = _log.Db($"Could not remove sitemap entry, {targetUrl} not found in sitemap!", null, "FILE", true);
-                    }
-                }
-            }
-            finally
-            {
-                _sitemapLock.Release();
-            }
+            await _sitemap.RemoveAsync(SitemapCategory.Media, targetUrl);
+            _ = _log.Db($"Removed {targetUrl} from sitemap!", null, "FILE", true);
         }
 
         private string GetVideoContentLoc(string? directory, string? fileName)

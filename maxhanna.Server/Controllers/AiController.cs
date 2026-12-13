@@ -27,11 +27,10 @@ namespace maxhanna.Server.Controllers
     // job's cancellation cap in ConversionController.
     private readonly HttpClient _visionHttpClient;
     private static readonly SemaphoreSlim _analyzeLock = new SemaphoreSlim(1, 1);
-    private static readonly SemaphoreSlim _sitemapLock = new(1, 1);
     private static readonly SemaphoreSlim _npcChatTableLock = new(1, 1);
     private static bool _npcChatTableReady;
     private static readonly ConcurrentDictionary<string, ComfyImageProgress> _imageProgress = new();
-    private readonly string _sitemapPath = Path.Combine(Directory.GetCurrentDirectory(), "../maxhanna.Client/src/sitemap.xml");
+    private readonly SitemapService _sitemap;
 
     private readonly int _maxVisionThumbnails;
     private readonly long _maxCombinedImageBytes;
@@ -50,11 +49,12 @@ namespace maxhanna.Server.Controllers
     private const string GeneratedPictureDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Generated/";
 		private readonly string _memeDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Meme/";
 
-    public AiController(Log log, IConfiguration config, KrakenService krakenService)
+    public AiController(Log log, IConfiguration config, KrakenService krakenService, SitemapService sitemap)
     {
       _log = log;
       _config = config;
       _krakenService = krakenService;
+      _sitemap = sitemap;
       _httpClient = new HttpClient
       {
         Timeout = TimeSpan.FromMinutes(20)
@@ -392,7 +392,7 @@ namespace maxhanna.Server.Controllers
     }
 
     [HttpPost("/Ai/SendQuickChat", Name = "SendQuickChat")]
-    public async Task<IActionResult> SendQuickChat(
+    public async Task<IActionResult> SendQuickChatToAI(
       [FromBody] QuickChatRequest request,
       [FromHeader(Name = "Encrypted-UserId")] string? encryptedUserIdHeader = null)
     {
@@ -3254,93 +3254,62 @@ Constraints:
         $"https://bughosted.com/Media/{fileId}"
       };
 
-      await _sitemapLock.WaitAsync();
+      XNamespace ns = SitemapService.Ns;
+      XNamespace vidNs = SitemapService.VideoNs;
+      XNamespace imgNs = SitemapService.ImageNs;
+      var captionText = !string.IsNullOrEmpty(description) ? description : fileName;
+
       try
       {
-        if (!System.IO.File.Exists(_sitemapPath))
-        {
-          _ = _log.Db("Sitemap not found, unable to update.", null, "AiController", true);
-          return;
-        }
-        var sitemap = XDocument.Load(_sitemapPath);
-
-        // namespaces
-        XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-        XNamespace vidNs = "http://www.google.com/schemas/sitemap-video/1.1";
-        XNamespace imgNs = "http://www.google.com/schemas/sitemap-image/1.1";
-
-        // ensure image namespace on root
-        var root = sitemap.Root;
-        if (root?.Attribute(XNamespace.Xmlns + "image") == null)
-          root?.SetAttributeValue(XNamespace.Xmlns + "image", imgNs.NamespaceName);
-
         foreach (var fileUrl in urlPatterns)
         {
-          // find existing <url> for this pattern
-          var urlElem = sitemap
-            .Descendants(ns + "url")
-            .FirstOrDefault(u => (string?)u.Element(ns + "loc") == fileUrl);
-
-          if (urlElem == null)
+          var updated = await _sitemap.UpdateAsync(SitemapCategory.Media, fileUrl, urlElem =>
           {
-            // create new <url> if missing
-            urlElem = new XElement(ns + "url",
-              new XElement(ns + "loc", fileUrl),
-              new XElement(ns + "lastmod", lastMod)
-            );
-            root?.Add(urlElem);
-          }
-          else
-          {
-            // update lastmod
             urlElem.Element(ns + "lastmod")?.SetValue(lastMod);
-          }
-
-          // now update or add video vs. image block
-          var videoElement = urlElem.Element(vidNs + "video");
-          if (videoElement != null)
-          {
-            // update existing <video:video>
-            var descText = !string.IsNullOrEmpty(description) ? description : fileName;
-            videoElement.Element(vidNs + "title")?.SetValue(fileName);
-            videoElement.Element(vidNs + "description")?.SetValue(descText);
-          }
-          else
-          {
-            // treat as image
-            var imageElem = urlElem.Element(imgNs + "image");
-            var captionText = !string.IsNullOrEmpty(description) ? description : fileName;
-
-            if (imageElem != null)
+            var videoElement = urlElem.Element(vidNs + "video");
+            if (videoElement != null)
             {
-              // update existing
-              imageElem.Element(imgNs + "loc")?.SetValue(fileUrl);
-              imageElem.Element(imgNs + "title")?.SetValue(fileName);
-              imageElem.Element(imgNs + "caption")?.SetValue(captionText);
+              videoElement.Element(vidNs + "title")?.SetValue(fileName);
+              videoElement.Element(vidNs + "description")?.SetValue(captionText);
             }
             else
             {
-              // create new <image:image>
-              imageElem = new XElement(imgNs + "image",
+              var imageElem = urlElem.Element(imgNs + "image");
+              if (imageElem != null)
+              {
+                imageElem.Element(imgNs + "loc")?.SetValue(fileUrl);
+                imageElem.Element(imgNs + "title")?.SetValue(fileName);
+                imageElem.Element(imgNs + "caption")?.SetValue(captionText);
+              }
+              else
+              {
+                urlElem.Add(new XElement(imgNs + "image",
+                  new XElement(imgNs + "loc", fileUrl),
+                  new XElement(imgNs + "title", fileName),
+                  new XElement(imgNs + "caption", captionText)
+                ));
+              }
+            }
+          });
+
+          if (!updated)
+          {
+            var urlElem = new XElement(ns + "url",
+              new XElement(ns + "loc", fileUrl),
+              new XElement(ns + "lastmod", lastMod),
+              new XElement(imgNs + "image",
                 new XElement(imgNs + "loc", fileUrl),
                 new XElement(imgNs + "title", fileName),
                 new XElement(imgNs + "caption", captionText)
-              );
-              urlElem.Add(imageElem);
-            }
+              )
+            );
+            await _sitemap.UpsertAsync(SitemapCategory.Media, urlElem);
           }
         }
-
-        // persist changes
-        sitemap.Save(_sitemapPath);
       }
       catch (Exception ex)
       {
         _ = _log.Db("An error occurred while updating the sitemap entry. " + ex.Message, null, "AiController", true);
-      }
-      finally
-      {
-        _sitemapLock.Release();
       }
     }
 

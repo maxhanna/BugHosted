@@ -504,13 +504,13 @@ public class NewsService
   private readonly NewsHttpClient _newsHttp;
   private readonly SocialStoryService _socialStoryService;
   private readonly AiController _aiController;
-  public NewsService(IConfiguration config, Log log, NewsHttpClient newsHttp, SocialStoryService socialStoryService, KrakenService krakenService)
+  public NewsService(IConfiguration config, Log log, NewsHttpClient newsHttp, SocialStoryService socialStoryService, KrakenService krakenService, SitemapService sitemapService)
   {
     _config = config;
     _log = log;
     _newsHttp = newsHttp;
     _socialStoryService = socialStoryService;
-    _aiController = new AiController(log, config, krakenService);
+    _aiController = new AiController(log, config, krakenService, sitemapService);
   }
   public async Task<ArticlesResult?> GetTopHeadlines(string? keywords)
   {
@@ -979,13 +979,13 @@ public class NewsService
 
       int commitNo = 0;
       var sb = new StringBuilder();
-      sb.AppendLine($"##🛠️ BugHosted Updates");
+      sb.AppendLine($"## 🛠️ BugHosted Updates");
       sb.AppendLine($"[i]What changed on BugHosted — {DateTime.UtcNow:MMMM d, yyyy}.[/i]");
       sb.AppendLine();
       sb.AppendLine("### Summary");
       sb.AppendLine(SanitizeManifestText(summary));
       sb.AppendLine();
-      sb.AppendLine("### Commits");
+      sb.AppendLine("[b]Commits[/b]");
       foreach (var commit in commits)
       {
         var message = string.IsNullOrWhiteSpace(commit.Message) ? "(no message)" : commit.Message;

@@ -30,13 +30,29 @@ describe('HostAiComponent', () => {
   it('clears the checking state when classification returns', async () => {
     const ai = TestBed.inject(AiService);
     spyOn(ai, 'classifyMessage').and.resolveTo('chat');
-    spyOn(component as any, 'sendGeneralChatMessage');
+    spyOn(component as any, 'sendChatMessage');
+    component.aiMode = 'chat';
     component.userMessage = 'hello';
     (component as any).chatInput = { nativeElement: { value: 'hello' } };
 
     await (component as any).routeMessage();
 
+    expect(ai.classifyMessage).toHaveBeenCalled();
     expect(component.isClassifying).toBeFalse();
+  });
+
+  it('takes the picture path when the classifier says draw', async () => {
+    const ai = TestBed.inject(AiService);
+    spyOn(ai, 'classifyMessage').and.resolveTo('draw');
+    spyOn(component as any, 'generatePicture');
+    component.aiMode = 'chat';
+    component.userMessage = 'a red dragon';
+    (component as any).chatInput = { nativeElement: { value: 'a red dragon' } };
+
+    await (component as any).routeMessage();
+
+    expect(component.isClassifying).toBeFalse();
+    expect((component as any).generatePicture).toHaveBeenCalled();
   });
 
   it('skips the classifier when asked', async () => {

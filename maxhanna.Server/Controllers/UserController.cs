@@ -22,6 +22,7 @@ namespace maxhanna.Server.Controllers
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly string _baseTarget;
     private readonly maxhanna.Server.Services.EmailService _emailService;
+    private readonly SitemapService _sitemap;
     // Whitelist supported setting column names to avoid SQL injection
     private static readonly HashSet<string> ALLOWED_USER_SETTINGS = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
         "nsfw_enabled","ghost_read","compactness","show_posts_from","notifications_enabled","last_character_name","last_character_color",
@@ -51,13 +52,14 @@ namespace maxhanna.Server.Controllers
       public string? RequiredPin { get; set; }
     }
 
-    public UserController(IHttpClientFactory httpClientFactory, Log log, IConfiguration config, maxhanna.Server.Services.EmailService emailService)
+    public UserController(IHttpClientFactory httpClientFactory, Log log, IConfiguration config, maxhanna.Server.Services.EmailService emailService, SitemapService sitemap)
     {
       _httpClientFactory = httpClientFactory;
       _log = log;
       _config = config;
       _baseTarget = _config.GetValue<string>("ConnectionStrings:baseUploadPath") ?? "";
       _emailService = emailService;
+      _sitemap = sitemap;
     }
 
     /// <summary>
@@ -3945,91 +3947,26 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
       public int UserId { get; set; }
       public int BlockedUserId { get; set; }
     }
-    private static readonly SemaphoreSlim _sitemapLock = new(1, 1);
-    private readonly string _sitemapPath = Path.Combine(Directory.GetCurrentDirectory(), "../maxhanna.Client/src/sitemap.xml");
     private async Task AppendToSitemapAsync(int targetId)
     {
       string userUrl = $"https://bughosted.com/User/{targetId}";
       string lastMod = DateTime.UtcNow.ToString("yyyy-MM-dd");
+      XNamespace ns = SitemapService.Ns;
 
-      await _sitemapLock.WaitAsync();
-      try
-      {
-        XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-        XDocument sitemap;
+      XElement newUrlElement = new XElement(ns + "url",
+          new XElement(ns + "loc", userUrl),
+          new XElement(ns + "lastmod", lastMod),
+          new XElement(ns + "changefreq", "daily"),
+          new XElement(ns + "priority", "0.8")
+      );
 
-        if (System.IO.File.Exists(_sitemapPath))
-        {
-          sitemap = XDocument.Load(_sitemapPath);
-          var existingUrl = sitemap.Descendants(ns + "loc")
-                                   .FirstOrDefault(x => x.Value == userUrl);
-          if (existingUrl != null)
-          {
-            // Update lastmod if the entry exists
-            existingUrl.Parent?.Element(ns + "lastmod")?.SetValue(lastMod);
-            sitemap.Save(_sitemapPath);
-            return;
-          }
-        }
-        else
-        {
-          sitemap = new XDocument(
-              new XElement(ns + "urlset")
-          );
-        }
-
-        // Add new entry with proper namespace
-        XElement newUrlElement = new XElement(ns + "url",
-            new XElement(ns + "loc", userUrl),
-            new XElement(ns + "lastmod", lastMod),
-            new XElement(ns + "changefreq", "daily"),
-            new XElement(ns + "priority", "0.8")
-        );
-
-        sitemap?.Root?.Add(newUrlElement);
-
-        sitemap?.Save(_sitemapPath);
-      }
-      finally
-      {
-        _sitemapLock.Release();
-      }
+      await _sitemap.UpsertAsync(SitemapCategory.Users, newUrlElement);
     }
     private async Task RemoveFromSitemapAsync(int targetId)
     {
       string targetUrl = $"https://bughosted.com/User/{targetId}";
-
-      await _sitemapLock.WaitAsync();
-      try
-      {
-        if (System.IO.File.Exists(_sitemapPath))
-        {
-          XDocument sitemap = XDocument.Load(_sitemapPath);
-
-          // Define the namespace for the sitemap
-          XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-
-          // Use LINQ to find the <url> element that contains the target URL in <loc>
-          var targetElement = sitemap.Descendants(ns + "url")
-              .FirstOrDefault(x => x.Element(ns + "loc")?.Value == targetUrl);
-
-          if (targetElement != null)
-          {
-            // Remove the element if found
-            targetElement.Remove();
-            sitemap.Save(_sitemapPath);
-            _ = _log.Db($"Removed {targetUrl} from sitemap!", null, "USER", true);
-          }
-          else
-          {
-            _ = _log.Db($"URL {targetUrl} not found in sitemap.", null, "USER", true);
-          }
-        }
-      }
-      finally
-      {
-        _sitemapLock.Release();
-      }
+      await _sitemap.RemoveAsync(SitemapCategory.Users, targetUrl);
+      _ = _log.Db($"Removed {targetUrl} from sitemap!", null, "USER", true);
     }
     string GetStringSafe(IDataRecord reader, string columnName)
     {

@@ -39,13 +39,13 @@ public class RecipeController : ControllerBase
 {
     private readonly string _connectionString;
     private readonly Log _log;
-    private static readonly SemaphoreSlim _sitemapLock = new(1, 1);
-    private readonly string _sitemapPath = Path.Combine(Directory.GetCurrentDirectory(), "../maxhanna.Client/src/sitemap.xml");
+    private readonly SitemapService _sitemap;
 
-    public RecipeController(IConfiguration configuration, Log log)
+    public RecipeController(IConfiguration configuration, Log log, SitemapService sitemap)
     {
         _connectionString = configuration.GetValue<string>("ConnectionStrings:maxhanna") ?? string.Empty;
         _log = log;
+        _sitemap = sitemap;
     }
 
     [HttpGet]
@@ -237,43 +237,17 @@ public class RecipeController : ControllerBase
         var url = $"https://bughosted.com/recipe/{recipeId}";
         var lastMod = DateTime.UtcNow.ToString("yyyy-MM-dd");
 
-        await _sitemapLock.WaitAsync();
         try
         {
-            XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-            XNamespace imageNs = "http://www.google.com/schemas/sitemap-image/1.1";
-            XNamespace videoNs = "http://www.google.com/schemas/sitemap-video/1.1";
-            XDocument sitemap;
-
-            if (System.IO.File.Exists(_sitemapPath))
-            {
-                sitemap = XDocument.Load(_sitemapPath);
-            }
-            else
-            {
-                sitemap = new XDocument(new XElement(ns + "urlset"));
-            }
-
-            // The recipe entries carry image-sitemap metadata (image loc/title/
-            // caption), matching the media entries already in the file, plus
-            // video-sitemap metadata when the recipe embeds a YouTube video.
-            sitemap.Root?.SetAttributeValue(XNamespace.Xmlns + "image", imageNs);
-            sitemap.Root?.SetAttributeValue(XNamespace.Xmlns + "video", videoNs);
-
-            var existingEntry = sitemap.Descendants(ns + "url")
-                .FirstOrDefault(x => x.Element(ns + "loc")?.Value == url);
-            existingEntry?.Remove();
-
-            sitemap.Root?.Add(BuildSitemapUrlElement(url, name, description, lastMod, imageFileIds, externalLinks, ns, imageNs, videoNs));
-            sitemap.Save(_sitemapPath);
+            XNamespace ns = SitemapService.Ns;
+            XNamespace imageNs = SitemapService.ImageNs;
+            XNamespace videoNs = SitemapService.VideoNs;
+            var urlElement = BuildSitemapUrlElement(url, name, description, lastMod, imageFileIds, externalLinks, ns, imageNs, videoNs);
+            await _sitemap.UpsertAsync(SitemapCategory.Recipes, urlElement);
         }
         catch (Exception ex)
         {
             _ = _log.Db($"Failed to update sitemap for recipe {recipeId}: {ex.Message}", null, "RECIPE", true);
-        }
-        finally
-        {
-            _sitemapLock.Release();
         }
     }
 

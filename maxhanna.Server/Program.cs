@@ -69,6 +69,7 @@ builder.Services.AddSingleton<WebCrawler>();
 builder.Services.AddSingleton<AiController>();
 builder.Services.AddSingleton<NewsService>();
 builder.Services.AddSingleton<SocialStoryService>();
+builder.Services.AddSingleton<SitemapService>();
 builder.Services.AddSingleton<ProfitCalculationService>();
 builder.Services.AddSingleton<TradeIndicatorService>();
 builder.Services.AddSingleton<KrakenService>();
@@ -106,6 +107,15 @@ catch (Exception firebaseError)
 }
 
 var app = builder.Build();
+
+try
+{
+	await app.Services.GetRequiredService<SitemapService>().EnsureReadyAsync();
+}
+catch (Exception sitemapError)
+{
+	Console.WriteLine($"Could not prepare sitemaps: {sitemapError.Message}");
+}
 
 // Schema restore is manual. Uncomment when the database needs the tables in
 // ./restore-sql. The server does not run it on start.
