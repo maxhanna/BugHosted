@@ -30,7 +30,7 @@ describe('HostAiComponent', () => {
   it('clears the checking state when classification returns', async () => {
     const ai = TestBed.inject(AiService);
     spyOn(ai, 'classifyMessage').and.resolveTo('chat');
-    spyOn(component as any, 'sendChatMessage');
+    spyOn(component as any, 'sendGeneralChatMessage');
     component.userMessage = 'hello';
     (component as any).chatInput = { nativeElement: { value: 'hello' } };
 
@@ -39,12 +39,35 @@ describe('HostAiComponent', () => {
     expect(component.isClassifying).toBeFalse();
   });
 
-  it('reads the picture prompt out of a "generate ... picture ..." request', () => {
-    const prompt = (text: string) => (component as any).picturePromptFrom(text);
-    expect(prompt('Generate a picture of a red dragon')).toBe('a red dragon');
-    expect(prompt('can you generate an image showing a cat')).toBe('a cat');
-    expect(prompt('generate picture: a castle in the rain')).toBe(': a castle in the rain');
-    expect(prompt('write me a poem about rain')).toBeNull();
-    expect(prompt('generate a picture')).withContext('no subject still draws').toBeTruthy();
+  it('skips the classifier when asked', async () => {
+    const ai = TestBed.inject(AiService);
+    spyOn(ai, 'classifyMessage');
+    spyOn(component as any, 'sendChatMessage');
+    component.aiMode = 'general';
+    component.userMessage = 'hello';
+    (component as any).chatInput = { nativeElement: { value: 'hello' } };
+
+    await (component as any).routeMessage(true);
+
+    expect(ai.classifyMessage).not.toHaveBeenCalled();
+    expect(component.isClassifying).toBeFalse();
+  });
+
+  it('detects a picture request', () => {
+    const request = (text: string) => (component as any).pictureRequestFrom(text);
+    expect(request('Generate a picture of a red dragon')).toEqual({
+      prompt: 'Generate a picture of a red dragon',
+      edit: false,
+    });
+    expect(request('can you generate an image showing a cat')).toEqual({
+      prompt: 'can you generate an image showing a cat',
+      edit: false,
+    });
+    expect(request('generate picture: a castle in the rain')).toEqual({
+      prompt: 'generate picture: a castle in the rain',
+      edit: false,
+    });
+    expect(request('write me a poem about rain')).toBeNull();
+    expect(request('generate a picture')).withContext('no subject still draws').toBeTruthy();
   });
 });

@@ -16,7 +16,7 @@ export interface HostAiConversation {
   updatedAt: number;
   messages: AIMessage[];
   memory: string[];
-  medical: { role: string; content: any }[];
+  chat: { role: string; content: any }[];
 }
 @Component({
   selector: "app-host-ai",
@@ -41,9 +41,9 @@ export class HostAiComponent
   userMessage: string = "";
   chatMessages: AIMessage[] = [];
   hostName: string = "Host";
-  aiMode: "general" | "medical" = "medical";
+  aiMode: "general" | "chat" = "chat";
   capturedImage: string | null = null;
-  medicalChatHistory: { role: string; content: any }[] = [];
+  chatMessageHistory: { role: string; content: any }[] = [];
   responseLength? = 200;
   isMenuOpen = false;
   menuTab: "general" | "history" = "history";
@@ -77,6 +77,7 @@ export class HostAiComponent
   @Input() embedded = false;
   @Input() showChatbox = true;
   @Input() collapsibleChat = false;
+  @Input() skipClassifier = false;
 
   constructor(
     private aiService: AiService,
@@ -120,13 +121,13 @@ export class HostAiComponent
         return;
       input.value = query;
       this.userMessage = query;
-      this.sendMessage();
+      this.sendMessage(true);
     };
     setTimeout(trySend, 100);
   }
   get canSend(): boolean {
     if (this.isClassifying) return false;
-    if (this.aiMode === "medical") {
+    if (this.aiMode === "chat") {
       return !!this.userMessage.trim() || !!this.capturedImage;
     }
     return !!this.userMessage.trim() || !!this.selectedFile;
@@ -162,7 +163,7 @@ export class HostAiComponent
   removeCapturedImage() {
     this.capturedImage = null;
   }
-  async sendMedicalMessage() {
+  async sendChatMessage() {
     if (!this.parentRef) return alert("No parent ref?");
     const userText = this.userMessage.trim();
     if (!userText && !this.capturedImage) return;
@@ -173,7 +174,7 @@ export class HostAiComponent
       attachedImage: this.capturedImage ?? undefined,
     });
     const content: any[] = [
-      { type: "text", text: userText || "Analyze this medical image" },
+      { type: "text", text: userText || "Analyze this image" },
     ];
     if (this.capturedImage) {
       content.push({
@@ -182,34 +183,34 @@ export class HostAiComponent
       });
     }
     const messages = [
-      ...this.medicalChatHistory.slice(-20),
+      ...this.chatMessageHistory.slice(-20),
       { role: "user", content },
     ];
     try {
-      const response = await fetch("/ai/medicalchat", {
+      const response = await fetch("/ai/chatmessage", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages }),
       });
       if (!response.ok) {
-        throw new Error(`Medical AI returned ${response.status}`);
+        throw new Error(`Chat AI returned ${response.status}`);
       }
       const data = await response.json();
       const reply =
-        data.choices?.[0]?.message?.content || "No response from medical AI";
+        data.choices?.[0]?.message?.content || "No response from the chat AI";
       const parsedReply = this.aiService.parseMessage(reply);
-      this.medicalChatHistory.push({ role: "user", content });
-      this.medicalChatHistory.push({ role: "assistant", content: reply });
+      this.chatMessageHistory.push({ role: "user", content });
+      this.chatMessageHistory.push({ role: "assistant", content: reply });
       this.pushMessage({ sender: this.hostName, message: parsedReply });
       this.capturedImage = null;
-      this.chatInput.nativeElement.value = "";
+      if (this.chatInput) this.chatInput.nativeElement.value = "";
       this.userMessage = "";
     } catch (error) {
-      console.error("Medical AI error:", error);
-      this.parentRef.showNotification("Medical AI unavailable.");
+      console.error("Chat AI error:", error);
+      this.parentRef.showNotification("Chat AI unavailable.");
       this.pushMessage({
         sender: "System",
-        message: "Failed to reach Medical AI.",
+        message: "Failed to reach the chat AI.",
       });
     }
     this.stopLoading();
@@ -226,17 +227,31 @@ export class HostAiComponent
       this.stopTalking();
     }, 50);
   }
-  sendMessage() {
+  sendMessage(skipClassifier = false) {
     if (!this.parentRef) return alert("No parent ref?");
-    this.userMessage = this.chatInput.nativeElement.value.trim();
+    const inputValue = this.chatInput?.nativeElement?.value;
+    if (typeof inputValue === "string") this.userMessage = inputValue.trim();
     if (this.preloadedMessage) this.preloadedMessage = undefined;
     if (this.isClassifying || this.isStreaming) return;
-    void this.routeMessage();
+    void this.routeMessage(skipClassifier || this.skipClassifier);
+  }
+  /** Send text and get a text answer, without the picture classifier. */
+  sendTextMessage(text: string, skipClassifier = true): void {
+    const value = (text ?? "").trim();
+    if (!value) return;
+    this.userMessage = value;
+    if (this.chatInput) this.chatInput.nativeElement.value = value;
+    this.sendMessage(skipClassifier);
   }
   /** Ask the AI what the message wants, then take the right path. */
-  private async routeMessage(): Promise<void> {
+  private async routeMessage(skipClassifier = false): Promise<void> {
     const text = this.userMessage.trim();
     if (!text) {
+      if (this.aiMode === "chat") this.sendChatMessage();
+      else this.sendGeneralChatMessage();
+      return;
+    }
+    if (skipClassifier || this.aiMode === "chat") {
       this.sendChatMessage();
       return;
     }
@@ -268,7 +283,7 @@ export class HostAiComponent
       void this.generatePicture(text, intent);
       return;
     }
-    this.sendChatMessage();
+    this.sendGeneralChatMessage();
   }
   /** One fast word from the AI; the old word check is the fallback. */
   private async classifyPictureIntent(
@@ -294,11 +309,7 @@ export class HostAiComponent
     if (!legacy) return "chat";
     return legacy.edit ? "edit" : "draw";
   }
-  private sendChatMessage(): void {
-    if (this.aiMode === "medical") {
-      this.sendMedicalMessage();
-      return;
-    }
+  private sendGeneralChatMessage(): void {
     if (this.isStreaming) return;
     const parent = this.parentRef;
     if (!parent) return;
@@ -1123,7 +1134,7 @@ console.log("Hello, world!");
     this.activeConversationId = null;
     this.chatMessages = [];
     this.savedMessageHistory = [];
-    this.medicalChatHistory = [];
+    this.chatMessageHistory = [];
     this.userMessage = "";
     if (this.chatInput) this.chatInput.nativeElement.value = "";
     this.clearLocalChatHistory();
@@ -1220,7 +1231,7 @@ console.log("Hello, world!");
       memory: Array.isArray(row.memory)
         ? row.memory.map((item) => String(item))
         : [],
-      medical: Array.isArray(row.medical) ? row.medical : [],
+      chat: Array.isArray(row.chat) ? row.chat : [],
     };
   }
   private toServerChat(conversation: HostAiConversation): HostAiStoredChat {
@@ -1244,11 +1255,11 @@ console.log("Hello, world!");
       memory: (conversation.memory ?? []).map((entry) =>
         this.storableMessage(entry),
       ),
-      medical: this.storableMedical(conversation.medical),
+      chat: this.storableChat(conversation.chat),
     };
   }
-  private storableMedical(medical: { role: string; content: any }[]): any[] {
-    return (medical ?? []).map((entry) => ({
+  private storableChat(chat: { role: string; content: any }[]): any[] {
+    return (chat ?? []).map((entry) => ({
       role: entry.role,
       content: Array.isArray(entry.content)
         ? entry.content.map((part) =>
@@ -1428,7 +1439,7 @@ console.log("Hello, world!");
       memory: Array.isArray(entry.memory)
         ? entry.memory.map((item: any) => String(item))
         : [],
-      medical: Array.isArray(entry.medical) ? entry.medical : [],
+      chat: Array.isArray(entry.chat) ? entry.chat : [],
     };
   }
   /** A short name for a chat, taken from its first words. */
@@ -1463,7 +1474,7 @@ console.log("Hello, world!");
       updatedAt: now,
       messages: [],
       memory: [],
-      medical: [],
+      chat: [],
     });
     if (this.chatHistory.length > 20) this.chatHistory.length = 20;
   }
@@ -1479,7 +1490,7 @@ console.log("Hello, world!");
       ...message,
     }));
     conversation.memory = [...this.savedMessageHistory];
-    conversation.medical = this.medicalChatHistory.map((message) => ({
+    conversation.chat = this.chatMessageHistory.map((message) => ({
       ...message,
     }));
     conversation.updatedAt = Date.now();
@@ -1540,7 +1551,7 @@ console.log("Hello, world!");
           durationMs: message.durationMs ?? undefined,
           createdAt: message.createdAt ?? conversation.createdAt,
         })),
-        medical: this.storableMedical(conversation.medical),
+        chat: this.storableChat(conversation.chat),
         memory: conversation.memory.map((entry) => this.storableMessage(entry)),
       }));
       localStorage.setItem(this.historyKey(), JSON.stringify(stored));
@@ -1583,7 +1594,7 @@ console.log("Hello, world!");
       ...message,
     }));
     this.savedMessageHistory = [...(conversation.memory ?? [])];
-    this.medicalChatHistory = (conversation.medical ?? []).map((message) => ({
+    this.chatMessageHistory = (conversation.chat ?? []).map((message) => ({
       ...message,
     }));
     this.userMessage = "";
@@ -1608,7 +1619,7 @@ console.log("Hello, world!");
     this.activeConversationId = null;
     this.chatMessages = [];
     this.savedMessageHistory = [];
-    this.medicalChatHistory = [];
+    this.chatMessageHistory = [];
     this.userMessage = "";
     this.capturedImage = null;
     this.selectedFile = undefined;
@@ -1628,7 +1639,7 @@ console.log("Hello, world!");
       this.activeConversationId = null;
       this.chatMessages = [];
       this.savedMessageHistory = [];
-      this.medicalChatHistory = [];
+      this.chatMessageHistory = [];
       this.userMessage = "";
       if (this.chatInput) this.chatInput.nativeElement.value = "";
     }

@@ -30777,7 +30777,7 @@ private preloadRunAssets(classId: string): Promise<void> {
     const sorceressSheets = classId === "sorceress";
     this.assetsLoaded = 0;
     this.assetsTotal = urls.size + paladinAuraEntries.length + druidAuraEntries.length + armorAuraEntries.length
-      + warcryAuraEntries.length + (sorceressSheets ? 4 : 0);
+      + warcryAuraEntries.length + (sorceressSheets ? 5 : 0);
     const paladinAuraLoads = paladinAuraEntries.map(([skill, art]) =>
       this.preloadPaladinAuraImage(skill, art.path).finally(() => {
         this.assetsLoaded += 1;
@@ -30800,6 +30800,7 @@ private preloadRunAssets(classId: string): Promise<void> {
         this.preloadNovaRingSheet(),
         this.preloadInfernoSheet(),
         this.preloadThunderStormAura(),
+        this.preloadTelekinesisAura(),
       ].map((work) => work.finally(() => {
         this.assetsLoaded += 1;
       }))
@@ -46342,6 +46343,12 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
     try {
       await this.ensureThunderStormAuraImage().decode();
       await this.ensureThunderStormBoltImage().decode();
+    } catch {
+    }
+  }
+  private async preloadTelekinesisAura(): Promise<void> {
+    try {
+      await this.ensureTelekinesisAuraSheet().decode();
     } catch {
     }
   }

@@ -8,19 +8,19 @@
 
 
 
-  <div class="medical-controls" *ngIf="aiMode === 'medical' && showChatbox">
-    <div class="medical-controls-inner">
-      <button class="med-btn" (click)="triggerCamera()" title="Take a photo with your camera" [disabled]="isLoading" *ngIf="onMobile()">📷 Camera</button>
-      <button class="med-btn" (click)="triggerImageUpload()" title="Upload an image" [disabled]="isLoading">🖼️ Upload</button>
+  <div class="chat-controls" *ngIf="aiMode === 'chat' && showChatbox">
+    <div class="chat-controls-inner">
+      <button class="chat-btn" (click)="triggerCamera()" title="Take a photo with your camera" [disabled]="isLoading" *ngIf="onMobile()">📷 Camera</button>
+      <button class="chat-btn" (click)="triggerImageUpload()" title="Upload an image" [disabled]="isLoading">🖼️ Upload</button>
       <div class="image-preview" *ngIf="capturedImage">
-        <img [src]="capturedImage" alt="Medical image" />
+        <img [src]="capturedImage" alt="Chat image" />
         <button class="remove-image-btn" (click)="removeCapturedImage()">✕ Remove</button>
       </div>
     </div>
   </div> 
 
   <div class="chat-container" #chatContainer
-    [class.chat-container--with-controls]="aiMode === 'medical'">
+    [class.chat-container--with-controls]="aiMode === 'chat'">
     <div class="chat-box" *ngIf="chatMessages && chatMessages.length > 0">
       <div *ngFor="let message of chatMessages; let i = index">
         <div class="hr" *ngIf="i > 0"></div>

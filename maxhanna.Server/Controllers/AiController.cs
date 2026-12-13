@@ -326,19 +326,19 @@ namespace maxhanna.Server.Controllers
         .Replace("\t", "\\t");
     }
 
-    [HttpPost("/Ai/MedicalChat", Name = "MedicalChat")]
-    public async Task<IActionResult> MedicalChat([FromBody] JsonElement requestBody)
+    [HttpPost("/Ai/ChatMessage", Name = "ChatMessage")]
+    public async Task<IActionResult> ChatMessage([FromBody] JsonElement requestBody)
     {
       try
       {
         var ollamaBaseUrl = LocalAiBaseUrl;
-        var medicalModel = LocalAiModel;
+        var chatModel = LocalAiModel;
 
         var messages = requestBody.GetProperty("messages");
 
         var payload = new
         {
-          model = medicalModel,
+          model = chatModel,
           messages = messages,
           stream = false,
           keep_alive = "25m"
@@ -360,16 +360,16 @@ namespace maxhanna.Server.Controllers
 
         if (!response.IsSuccessStatusCode)
         {
-          _ = _log.Db($"Medical AI error {(int)response.StatusCode}: {respBody}", null, "AiController", true);
-          return StatusCode((int)response.StatusCode, new { error = "Medical AI unavailable" });
+          _ = _log.Db($"Chat AI error {(int)response.StatusCode}: {respBody}", null, "AiController", true);
+          return StatusCode((int)response.StatusCode, new { error = "Chat AI unavailable" });
         }
 
         return Content(respBody, "application/json");
       }
       catch (Exception ex)
       {
-        _ = _log.Db($"Error in MedicalChat: {ex.Message}", null, "AiController", true);
-        return StatusCode(500, new { error = "Medical AI unavailable" });
+        _ = _log.Db($"Error in ChatMessage: {ex.Message}", null, "AiController", true);
+        return StatusCode(500, new { error = "Chat AI unavailable" });
       }
     }
 
@@ -3001,7 +3001,7 @@ Constraints:
       await conn.OpenAsync();
 
       const string chatsSql = @"
-        SELECT id, title, created_at, updated_at, memory, medical
+        SELECT id, title, created_at, updated_at, memory, medical AS chat
         FROM maxhanna.host_ai_conversations
         WHERE user_id = @userId
         ORDER BY updated_at DESC
@@ -3019,7 +3019,7 @@ Constraints:
             CreatedAt = ToUnixMilliseconds(reader.GetDateTime("created_at")),
             UpdatedAt = ToUnixMilliseconds(reader.GetDateTime("updated_at")),
             Memory = ReadStringList(reader, "memory"),
-            Medical = ReadJson(reader, "medical"),
+            Chat = ReadJson(reader, "chat"),
           };
           chats[chat.Id] = chat;
         }
@@ -3110,12 +3110,12 @@ Constraints:
         var title = string.IsNullOrWhiteSpace(chat.Title) ? "New chat" : chat.Title.Trim();
         if (title.Length > 255) title = title[..255];
         var memory = JsonSerializer.Serialize(chat.Memory ?? new List<string>());
-        var medical = chat.Medical.HasValue ? chat.Medical.Value.GetRawText() : "[]";
+        var chatJson = chat.Chat.HasValue ? chat.Chat.Value.GetRawText() : "[]";
 
         using (var upsert = new MySqlCommand(@"
           INSERT INTO maxhanna.host_ai_conversations
             (user_id, id, title, created_at, updated_at, memory, medical)
-          VALUES (@userId, @id, @title, @created, @updated, @memory, @medical)
+          VALUES (@userId, @id, @title, @created, @updated, @memory, @chat)
           ON DUPLICATE KEY UPDATE
             title = VALUES(title),
             updated_at = VALUES(updated_at),
@@ -3128,7 +3128,7 @@ Constraints:
           upsert.Parameters.AddWithValue("@created", created);
           upsert.Parameters.AddWithValue("@updated", updated);
           upsert.Parameters.AddWithValue("@memory", memory);
-          upsert.Parameters.AddWithValue("@medical", medical);
+          upsert.Parameters.AddWithValue("@chat", chatJson);
           await upsert.ExecuteNonQueryAsync();
         }
 
@@ -3882,7 +3882,7 @@ public class HostAiChatDto
   public long UpdatedAt { get; set; }
   public List<HostAiChatMessageDto> Messages { get; set; } = new();
   public List<string> Memory { get; set; } = new();
-  public JsonElement? Medical { get; set; }
+  public JsonElement? Chat { get; set; }
 }
 
 public class HostAiChatSyncRequest

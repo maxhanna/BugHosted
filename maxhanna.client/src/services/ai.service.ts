@@ -19,7 +19,7 @@ export interface HostAiStoredChat {
   updatedAt: number;
   messages: HostAiStoredChatMessage[];
   memory: string[];
-  medical: any[];
+  chat: any[];
 }
 
 @Injectable({
