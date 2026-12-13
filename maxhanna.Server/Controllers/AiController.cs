@@ -523,7 +523,9 @@ namespace maxhanna.Server.Controllers
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var intent = await ClassifyPictureIntent(message, request.HasImage, timeout.Token);
         stopwatch.Stop();
-        await _log.Db($"Classified message intent: {intent} (took {stopwatch.ElapsedMilliseconds} ms)", request.UserId, "AiController", true);
+        // The log write is not part of the answer. A slow database must not keep
+        // the browser waiting after the classifier has already replied.
+        _ = _log.Db($"Classified message intent: {intent} (took {stopwatch.ElapsedMilliseconds} ms)", request.UserId, "AiController", true);
 
         return Ok(new { intent });
       }

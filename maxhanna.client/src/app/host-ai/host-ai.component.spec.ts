@@ -4,6 +4,7 @@ import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { HostAiComponent } from './host-ai.component';
+import { AiService } from '../../services/ai.service';
 
 describe('HostAiComponent', () => {
   let component: HostAiComponent;
@@ -24,6 +25,18 @@ describe('HostAiComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('clears the checking state when classification returns', async () => {
+    const ai = TestBed.inject(AiService);
+    spyOn(ai, 'classifyMessage').and.resolveTo('chat');
+    spyOn(component as any, 'sendChatMessage');
+    component.userMessage = 'hello';
+    (component as any).chatInput = { nativeElement: { value: 'hello' } };
+
+    await (component as any).routeMessage();
+
+    expect(component.isClassifying).toBeFalse();
   });
 
   it('reads the picture prompt out of a "generate ... picture ..." request', () => {

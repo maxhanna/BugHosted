@@ -6854,6 +6854,9 @@ water?: Uint8Array;
 private readonly campaignWorldFailures = new Set<string>();
 private campaignWorldPendingCentre = false;
 private campaignWaypointTravelPending = false;
+// A waypoint arrival keeps the act's walk-chain placement, so the same area
+// shows the same layout whether the hero walked in or took the stone.
+private campaignWaypointLayoutArea = "";
 private waypointTravelWaitSeconds = 0;
 private pendingCampaignAreaIndex: number | null = null;
   private tristramWallAtlas?: HTMLImageElement;
@@ -10416,6 +10419,17 @@ travelToWaypoint(areaName: string): void {
     this.waypointPanelAct = null;
     this.waypointPanelOpen = false;
     this.currentAreaIndex = target;
+    // A waypoint is a fresh entrance. Drop the old shared-ground offsets so
+    // the act's walk chain is laid in its own order, not re-centred on this
+    // area at its own origin. The chain then gives Great Marsh the same place
+    // it has when the hero walks there from Spider Forest.
+    this.campaignWorldOffsets.clear();
+    this.campaignSeamCorridors.clear();
+    this.campaignSeamGates.clear();
+    this.campaignRecentDepartures.clear();
+    this.campaignPrebakeArea = "";
+    this.campaignActPlacementsReady = false;
+    this.campaignWaypointLayoutArea = areaName;
     // The stone drops the hero into a map that may not be here yet: the cel
     // goes up before the switch and stays until the area is ready.
     this.beginAreaTransitionGate();
@@ -13591,8 +13605,18 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     })) return;
 
     const currentEntry = D2_WORLDS_BY_AREA[currentName];
+    // The seam pass can put the fresh map at the origin before the chain runs.
+    // Drop that temporary placement so the chain can lay the walk position.
+    if (this.campaignWaypointLayoutArea === currentName && currentEntry) {
+      this.campaignWorldOffsets.delete(currentEntry.slug);
+      this.campaignSeamCorridors.delete(currentEntry.slug);
+      this.campaignSeamGates.delete(currentEntry.slug);
+    }
     const currentOffset = currentEntry ? this.campaignWorldOffsets.get(currentEntry.slug) : undefined;
-    const anchor = currentOffset ?? { x: 0, y: 0 };
+    // Only keep a placement the map already has. A waypoint arrival, and a
+    // fresh map with no offset, let the chain put the area where the walk puts
+    // it instead of forcing the current area back to the world origin.
+    const anchor = this.campaignWaypointLayoutArea === currentName ? undefined : currentOffset;
     const originalAreaIndex = this.currentAreaIndex;
     try {
       const rootIndex = areas.findIndex((area) => area.name === chain[0]);
@@ -13610,8 +13634,8 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     } finally {
       this.currentAreaIndex = originalAreaIndex;
     }
-    if (currentEntry) {
-      const placed = this.campaignWorldOffsets.get(currentEntry.slug) ?? { x: 0, y: 0 };
+    if (currentEntry && anchor) {
+      const placed = this.campaignWorldOffsets.get(currentEntry.slug) ?? anchor;
       const shiftX = anchor.x - placed.x;
       const shiftY = anchor.y - placed.y;
       for (const entry of chainEntries) {
@@ -13625,6 +13649,13 @@ private currentWorldEntry(): D2WorldEntry | undefined {
       }
     }
     this.campaignActPlacementsReady = true;
+    // The chain can move the map after the stone already put the hero down.
+    // Put him on the stone again so both entrances stand on the same map.
+    if (this.campaignWaypointLayoutArea === currentName) {
+      this.campaignWaypointLayoutArea = "";
+      this.waypointAnchor = null;
+      this.teleportPlayerToAreaWaypoint();
+    }
     this.draw();
   }
   /** Retire departed ground only after the hero is far away and it is well off-screen. */
@@ -14816,6 +14847,8 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const areas = this.currentActDetails.areas ?? [];
     const area = areas[target];
     if (!area) return false;
+    // A walk or a door is not a waypoint arrival: no chain placement is owed.
+    this.campaignWaypointLayoutArea = "";
     // Every fire, blizzard and sigil is a mark on the floor of the area that
     // opened it. It does not walk with the hero into the next one.
     this.clearAreaFloorEffects();

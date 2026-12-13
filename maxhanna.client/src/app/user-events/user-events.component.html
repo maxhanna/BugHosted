@@ -3,7 +3,7 @@
     (menuClicked)="showMenuPanel()"></app-title-bar>
 
   <div *ngIf="commentLoading" class="loading"><app-loading-spinner></app-loading-spinner>Loading comment...</div>
-  <div *ngIf="loading" class="loading">Loading events...</div>
+  <div *ngIf="loading || (!loading && (!events || events.length == 0) && !isInitialized)" class="loading"><app-loading-spinner [icon]="'📜'"></app-loading-spinner>Loading events...</div>
   <div *ngIf="loadError" class="error">{{ loadError }}</div>
 
   <div class="user-events-component">
