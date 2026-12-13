@@ -253,7 +253,7 @@ export class HostAiComponent
     this.userMessage = text;
     this.chatInput.nativeElement.value = text;
     if (intent === "draw" || intent === "edit") {
-      void this.generatePicture(text, intent === "edit");
+      void this.generatePicture(text, intent);
       return;
     }
     this.sendChatMessage();
@@ -498,11 +498,12 @@ export class HostAiComponent
   /** Draws one picture on the server's GPU and shows it in the chat. */
   private async generatePicture(
     prompt: string,
-    editRequest = false,
+    intent: "draw" | "edit",
   ): Promise<void> {
     const parent = this.parentRef;
     if (!parent) return;
     if (this.isStreaming) return;
+    const editRequest = intent === "edit";
     this.startLoading();
     const attachedPicture = await this.basePicture();
     const baseImage = editRequest ? attachedPicture : null;
@@ -561,7 +562,7 @@ export class HostAiComponent
       const durationMs = serverMs > 0 ? serverMs : Date.now() - startedAt;
       imagePromptMsg.durationMs = Math.max(1, Math.round(durationMs));
       const promptUsed = (reply?.Prompt ?? reply?.prompt ?? prompt).trim();
-      liveMsg.message = this.pictureMarkup(url, prompt, promptUsed);
+      liveMsg.message = this.pictureMarkup(url, prompt, promptUsed, intent);
       this.savedMessageHistory.push(`[picture of ${prompt}]`);
       if (attachedPicture) {
         this.capturedImage = null;
@@ -704,7 +705,7 @@ export class HostAiComponent
     }
   }
   /** The picture and, under it, the prompt the picture model was given. */
-  private pictureMarkup(url: string, alt: string, sentPrompt: string): string {
+  private pictureMarkup(url: string, alt: string, sentPrompt: string, intent: "draw" | "edit"): string {
     const safeUrl = this.escapeHtml(url);
     const safeAlt = this.escapeHtml(alt);
     const image =
@@ -714,6 +715,8 @@ export class HostAiComponent
     if (!sent) return image;
     return (
       image +
+      '<div class="generated-prompt"><span class="generated-prompt-label">Intent:</span>' +
+      `${this.escapeHtml(intent)}</div>` +
       '<div class="generated-prompt"><span class="generated-prompt-label">Prompt used:</span>' +
       `${this.escapeHtml(sent)}</div>`
     );

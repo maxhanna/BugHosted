@@ -467,6 +467,8 @@ namespace maxhanna.Server.Services
                 catch (Exception ex) { _ = _log.Db($"Error in DeleteExpiredPasswordResetTokens: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
                 try { await _dbQueue.EnqueueAsync(async () => { await DeleteOldUserEvents(); }); }
                 catch (Exception ex) { _ = _log.Db($"Error in DeleteOldUserEvents: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
+                try { await _dbQueue.EnqueueAsync(async () => { await DeleteOldNpcChatMessages(); }); }
+                catch (Exception ex) { _ = _log.Db($"Error in DeleteOldNpcChatMessages: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
                 try { await _dbQueue.EnqueueAsync(async () => { await new FollowNotificationService(_config, _log, _emailService).DeleteOldFollowNotifications(); }); }
                 catch (Exception ex) { _ = _log.Db("Error in DeleteOldFollowNotifications: " + ex.Message, null, "SYSTEM", outputToConsole: true); }
                 try { await _dbQueue.EnqueueAsync(async () => { await DeleteInvalidBenchmarks(); }); }
@@ -2942,6 +2944,49 @@ To unsubscribe, visit Settings &gt; About You and uncheck the Weekly Email Diges
             catch (Exception ex)
             {
                 _ = _log.Db("DeleteOldUserEvents failure: " + ex.Message, null, "SYSTEM", true);
+            }
+        }
+        /// <summary>
+        /// NPCs forget talks older than six months. Delete in small batches so
+        /// the daily job does not lock the chat table while a player is talking.
+        /// </summary>
+        private async Task DeleteOldNpcChatMessages()
+        {
+            try
+            {
+                await using var conn = new MySqlConnection(_connectionString);
+                await conn.OpenAsync();
+
+                const string existsSql = @"SELECT COUNT(*) FROM information_schema.tables
+                    WHERE table_schema = 'maxhanna' AND table_name = 'd2_npc_chat_messages';";
+                await using (var existsCmd = new MySqlCommand(existsSql, conn))
+                {
+                    var exists = Convert.ToInt32(await existsCmd.ExecuteScalarAsync());
+                    if (exists == 0) return;
+                }
+
+                const int batchSize = 5000;
+                const string deleteSql = @"DELETE FROM maxhanna.d2_npc_chat_messages
+                    WHERE created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 6 MONTH)
+                    LIMIT @BatchSize;";
+                var total = 0;
+                while (true)
+                {
+                    await using var cmd = new MySqlCommand(deleteSql, conn) { CommandTimeout = 120 };
+                    cmd.Parameters.AddWithValue("@BatchSize", batchSize);
+                    var deleted = await cmd.ExecuteNonQueryAsync();
+                    if (deleted <= 0) break;
+                    total += deleted;
+                    if (deleted < batchSize) break;
+                }
+                if (total > 0)
+                {
+                    _ = _log.Db($"Deleted {total} NPC chat rows older than 6 months.", null, "SYSTEM", outputToConsole: true);
+                }
+            }
+            catch (Exception ex)
+            {
+                _ = _log.Db("Error deleting old NPC chat messages: " + ex.Message, null, "SYSTEM", true);
             }
         }
         private async Task DeleteOldCalendarNotifications()

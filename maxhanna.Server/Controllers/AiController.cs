@@ -28,6 +28,8 @@ namespace maxhanna.Server.Controllers
     private readonly HttpClient _visionHttpClient;
     private static readonly SemaphoreSlim _analyzeLock = new SemaphoreSlim(1, 1);
     private static readonly SemaphoreSlim _sitemapLock = new(1, 1);
+    private static readonly SemaphoreSlim _npcChatTableLock = new(1, 1);
+    private static bool _npcChatTableReady;
     private static readonly ConcurrentDictionary<string, ComfyImageProgress> _imageProgress = new();
     private readonly string _sitemapPath = Path.Combine(Directory.GetCurrentDirectory(), "../maxhanna.Client/src/sitemap.xml");
 
@@ -369,6 +371,199 @@ namespace maxhanna.Server.Controllers
         _ = _log.Db($"Error in MedicalChat: {ex.Message}", null, "AiController", true);
         return StatusCode(500, new { error = "Medical AI unavailable" });
       }
+    }
+
+    /// <summary>
+    /// A short, in-character answer from a town NPC. The fast model is used so
+    /// the reply can appear over the NPC's head while the player waits. A signed
+    /// in player gets one private memory per NPC, so Akara never remembers what
+    /// Charsi was told.
+    /// </summary>
+    [HttpPost("/Ai/NpcChat", Name = "NpcChat")]
+    public async Task<IActionResult> NpcChat(
+      [FromBody] NpcChatRequest request,
+      [FromHeader(Name = "Encrypted-UserId")] string? encryptedUserIdHeader = null)
+    {
+      try
+      {
+        if (request == null || string.IsNullOrWhiteSpace(request.Message))
+          return BadRequest(new { error = "Message cannot be empty." });
+
+        var npc = (request.Npc ?? string.Empty).Trim();
+        if (npc.Length == 0 || npc.Length > 60)
+          return BadRequest(new { error = "NPC name is required." });
+
+        var message = request.Message.Trim();
+        if (message.Length > 500 || message.Any(char.IsControl))
+          return BadRequest(new { error = "Invalid NPC message." });
+
+        var userId = Math.Max(0, request.UserId);
+        if (userId > 0 && !await _log.ValidateUserLoggedIn(userId, encryptedUserIdHeader ?? string.Empty))
+          return Unauthorized();
+
+        var area = string.IsNullOrWhiteSpace(request.Area) ? "a town in Sanctuary" : request.Area.Trim();
+        if (area.Length > 80) area = area[..80];
+        var slug = NpcChatProfiles.ResolveSlug(request.Slug, npc);
+
+        var history = new List<NpcChatMemory>();
+        if (userId > 0)
+        {
+          try
+          {
+            await EnsureNpcChatTableAsync();
+            history = await LoadNpcChatHistoryAsync(userId, slug);
+          }
+          catch (Exception ex)
+          {
+            _ = _log.Db($"NPC chat history read failed for {slug}: {ex.Message}", userId, "AI", true);
+          }
+        }
+
+        var prompt = NpcChatProfiles.BuildSystemPrompt(request, npc, area, message, history);
+
+        if (userId > 0)
+        {
+          try { await SaveNpcChatMessageAsync(userId, slug, request, "user", message); }
+          catch (Exception ex) { _ = _log.Db($"NPC chat user memory failed for {slug}: {ex.Message}", userId, "AI", true); }
+        }
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+        cts.CancelAfter(TimeSpan.FromSeconds(20));
+        var reply = await SendChatToAI(prompt, model: LocalFastModel, cancellationToken: cts.Token);
+        reply = CleanNpcReply(reply, npc);
+
+        if (string.IsNullOrWhiteSpace(reply) || reply == "Service unavailable.")
+          return StatusCode(502, new { error = "The NPC has nothing to say just now." });
+
+        if (userId > 0)
+        {
+          try { await SaveNpcChatMessageAsync(userId, slug, request, "assistant", reply); }
+          catch (Exception ex) { _ = _log.Db($"NPC chat reply memory failed for {slug}: {ex.Message}", userId, "AI", true); }
+        }
+
+        return Ok(new { reply });
+      }
+      catch (OperationCanceledException)
+      {
+        return StatusCode(504, new { error = "The NPC took too long to answer." });
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Error in NpcChat: {ex.Message}", null, "AiController", true);
+        return StatusCode(500, new { error = "The NPC has nothing to say just now." });
+      }
+    }
+
+    /// <summary>
+    /// Makes the private NPC memory table on first use. The restore-sql copy is
+    /// not applied on server start, so this keeps a fresh database working.
+    /// </summary>
+    private async Task EnsureNpcChatTableAsync()
+    {
+      if (_npcChatTableReady) return;
+      await _npcChatTableLock.WaitAsync();
+      try
+      {
+        if (_npcChatTableReady) return;
+        await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+        await conn.OpenAsync();
+        const string sql = @"CREATE TABLE IF NOT EXISTS maxhanna.d2_npc_chat_messages (
+          id BIGINT NOT NULL AUTO_INCREMENT,
+          user_id INT NOT NULL,
+          npc_slug VARCHAR(64) NOT NULL,
+          character_name VARCHAR(64) NOT NULL DEFAULT '',
+          act TINYINT UNSIGNED NOT NULL DEFAULT 1,
+          difficulty VARCHAR(16) NOT NULL DEFAULT 'normal',
+          role VARCHAR(16) NOT NULL,
+          content TEXT NOT NULL,
+          created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (id),
+          KEY ix_d2_npc_chat_lookup (user_id, npc_slug, id),
+          KEY ix_d2_npc_chat_created (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
+        await using var cmd = new MySqlCommand(sql, conn);
+        await cmd.ExecuteNonQueryAsync();
+        _npcChatTableReady = true;
+      }
+      finally
+      {
+        _npcChatTableLock.Release();
+      }
+    }
+
+    /// <summary>Reads only this player's last few talks with this one NPC.</summary>
+    private async Task<List<NpcChatMemory>> LoadNpcChatHistoryAsync(int userId, string slug)
+    {
+      await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+      await conn.OpenAsync();
+      const string sql = @"SELECT role, content
+        FROM maxhanna.d2_npc_chat_messages
+        WHERE user_id = @UserId AND npc_slug = @Slug
+        ORDER BY id DESC
+        LIMIT 16;";
+      await using var cmd = new MySqlCommand(sql, conn);
+      cmd.Parameters.AddWithValue("@UserId", userId);
+      cmd.Parameters.AddWithValue("@Slug", slug);
+      var history = new List<NpcChatMemory>();
+      await using var reader = await cmd.ExecuteReaderAsync();
+      while (await reader.ReadAsync())
+      {
+        history.Add(new NpcChatMemory(reader.GetString("role"), reader.GetString("content")));
+      }
+      history.Reverse();
+      return history;
+    }
+
+    /// <summary>Writes one line into this player's private history with this NPC.</summary>
+    private async Task SaveNpcChatMessageAsync(
+      int userId,
+      string slug,
+      NpcChatRequest request,
+      string role,
+      string content)
+    {
+      await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+      await conn.OpenAsync();
+      const string sql = @"INSERT INTO maxhanna.d2_npc_chat_messages
+        (user_id, npc_slug, character_name, act, difficulty, role, content, created_at)
+        VALUES (@UserId, @Slug, @CharacterName, @Act, @Difficulty, @Role, @Content, UTC_TIMESTAMP(3));";
+      await using var cmd = new MySqlCommand(sql, conn);
+      var characterName = (request.PlayerName ?? string.Empty).Trim();
+      if (characterName.Length > 64) characterName = characterName[..64];
+      var difficulty = (request.Difficulty ?? string.Empty).Trim().ToLowerInvariant();
+      if (difficulty.Length > 16) difficulty = difficulty[..16];
+      if (difficulty.Length == 0) difficulty = "normal";
+      if (content.Length > 2000) content = content[..2000];
+      cmd.Parameters.AddWithValue("@UserId", userId);
+      cmd.Parameters.AddWithValue("@Slug", slug);
+      cmd.Parameters.AddWithValue("@CharacterName", characterName);
+      cmd.Parameters.AddWithValue("@Act", Math.Clamp(request.Act, 1, 5));
+      cmd.Parameters.AddWithValue("@Difficulty", difficulty);
+      cmd.Parameters.AddWithValue("@Role", role);
+      cmd.Parameters.AddWithValue("@Content", content);
+      await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>
+    /// Keeps an NPC line to one clean sentence pair: no name prefix, no model
+    /// chatter, no quoted label, and no run-on paragraph over the NPC's head.
+    /// </summary>
+    private static string CleanNpcReply(string? reply, string npc)
+    {
+      if (string.IsNullOrWhiteSpace(reply)) return string.Empty;
+
+      var line = reply.Replace("\r", " ").Replace("\n", " ").Trim();
+      line = line.Trim('"', '\'', '“', '”', '‘', '’', ' ');
+      if (line.StartsWith($"{npc}:", StringComparison.OrdinalIgnoreCase))
+        line = line[(npc.Length + 1)..].Trim();
+      if (line.StartsWith("NPC:", StringComparison.OrdinalIgnoreCase))
+        line = line[4..].Trim();
+      line = line.Trim('"', '\'', '“', '”', '‘', '’', ' ');
+      line = Regex.Replace(line, "\\s+", " ");
+      if (line.Length <= 220) return line;
+      var cut = line.LastIndexOfAny(new[] { '.', '!', '?' }, 219);
+      if (cut > 40) return line[..(cut + 1)].Trim();
+      return line[..220].TrimEnd() + "…";
     }
 
     /// <summary>
@@ -3548,6 +3743,23 @@ public class AiRequest
   public int? FileId { get; set; }
   public required bool SkipSave { get; set; }
   public required int MaxCount { get; set; }
+}
+
+public class NpcChatRequest
+{
+  public int UserId { get; set; }
+  public string? Npc { get; set; }
+  public string? Slug { get; set; }
+  public string? Area { get; set; }
+  public int Act { get; set; } = 1;
+  public string? Difficulty { get; set; }
+  public string? PlayerName { get; set; }
+  public string? PlayerClass { get; set; }
+  public int PlayerLevel { get; set; } = 1;
+  public int PlayerHealthPercent { get; set; } = 100;
+  public List<string>? CompletedQuests { get; set; }
+  public List<string>? OpenQuests { get; set; }
+  public string? Message { get; set; }
 }
 
 public class HostAiChatMessageDto

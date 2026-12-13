@@ -3677,6 +3677,8 @@ interface TownNpcConfig {
   readonly voicePitch: number;
   readonly voiceRate: number;
 }
+/** Which of a town's overhead dialogs a chat message is meant for. */
+type TownNpcKind = "healer" | "blacksmith" | "cain" | "atma";
 /**
  * The blacksmith each act's town keeps: Charsi, Fara, Hratli, Halbu and Larzuk.
  * Fara is also Act II's healer, so her smith's stall is the healer's own dialog.
@@ -7749,6 +7751,8 @@ private classPreviewResizeObserver?: ResizeObserver;
   private lobbyMessageSubscription?: Subscription;
   /** World chat on the field: lines other heroes said, newest last. */
   worldChatLines: Array<{ id: number; username: string; message: string; at: number }> = [];
+  /** Only the newest NPC chat may put its answer over the NPC's head. */
+  private npcChatRequestId = 0;
   worldChatTyping = false;
   worldChatDraft = "";
   @ViewChild("worldChatInput") private worldChatInputRef?: ElementRef<HTMLInputElement>;
@@ -18272,6 +18276,8 @@ private observeLeaderboardScrollbar(): void {
     const message = this.worldChatDraft.trim();
     this.closeWorldChat();
     if (!message) return;
+    // A message that names a nearby townsfolk is spoken to them, not broadcast.
+    if (await this.talkToMentionedNpc(message)) return;
     const session = await this.getLobbySession();
     if (!session) {
       this.showWorldChatLine({ username: "World", message: "Sign in to speak in world chat." });
@@ -18280,6 +18286,149 @@ private observeLeaderboardScrollbar(): void {
     const result = await this.d2SurvivorsService.sendLobbyMessage(session.userId, message, session.token);
     if (result.ok && result.data) this.receiveWorldChatMessage(result.data);
     else this.showWorldChatLine({ username: "World", message: "Message could not be sent." });
+  }
+  /**
+   * Finds the townsfolk a chat line names, but only when the hero is standing
+   * close enough to speak to them. A name spoken across the town is just chat.
+   */
+  private mentionedNearbyNpc(message: string): { kind: TownNpcKind; config: TownNpcConfig } | null {
+    const candidates: Array<{
+      kind: TownNpcKind;
+      config: TownNpcConfig | null;
+      point: { x: number; y: number } | null;
+    }> = [
+      { kind: "healer", config: this.currentHealerConfig, point: this.currentHealerPoint() },
+      { kind: "blacksmith", config: this.currentBlacksmithConfig, point: this.currentBlacksmithPoint() },
+      { kind: "cain", config: this.currentCainConfig, point: this.currentCainPoint() },
+      { kind: "atma", config: this.currentAtmaConfig, point: this.currentAtmaPoint() },
+    ];
+    for (const candidate of candidates) {
+      if (!candidate.config || !candidate.point) continue;
+      if (!this.npcNameMentioned(message, candidate.config.name)) continue;
+      if (Math.hypot(candidate.point.x - this.playerX, candidate.point.y - this.playerY) > HEALER_INTERACT_REACH) continue;
+      return { kind: candidate.kind, config: candidate.config };
+    }
+    return null;
+  }
+  /** Matches a full name or its last word, always as a whole word. */
+  private npcNameMentioned(message: string, name: string): boolean {
+    const terms = [name, ...name.split(/\s+/)];
+    return terms.some((term) => {
+      if (term.length < 3) return false;
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`\\b${escaped}\\b`, "i").test(message);
+    });
+  }
+  /** Opens the NPC's own window and asks the fast model for a short reply. */
+  private async talkToMentionedNpc(message: string): Promise<boolean> {
+    const target = this.mentionedNearbyNpc(message);
+    if (!target) return false;
+
+    const requestId = ++this.npcChatRequestId;
+    this.openTownNpcChatWindow(target.kind);
+    this.setTownNpcSpeechText(target.kind, target.config, "…");
+
+    try {
+      // A signed-in player gets one private memory per NPC. Without a session
+      // the conversation still works, but the NPC has nothing to remember.
+      const session = await this.getLobbySession();
+      const quests = this.npcQuestContext();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (session?.token) headers["Encrypted-UserId"] = session.token;
+      const response = await fetch("/ai/npcchat", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          userId: session?.userId ?? 0,
+          npc: target.config.name,
+          slug: target.config.slug,
+          act: this.currentAct,
+          area: this.currentArea?.name ?? "",
+          difficulty: this.difficulty,
+          playerName: this.selectedCharacterName,
+          playerClass: this.selectedClassName,
+          playerLevel: this.playerLevel,
+          playerHealthPercent: Math.round(100 * this.playerHp / Math.max(1, this.effectivePlayerMaxHp)),
+          completedQuests: quests.completed,
+          openQuests: quests.open,
+          message,
+        }),
+      });
+      if (!response.ok) throw new Error(`NPC chat returned ${response.status}`);
+      const payload = await response.json() as { reply?: string; Reply?: string };
+      const reply = (payload.reply ?? payload.Reply ?? "").trim();
+      if (!reply) throw new Error("NPC chat returned an empty reply");
+      if (requestId !== this.npcChatRequestId) return true;
+      this.showTownNpcSpeech(target.kind, target.config, reply);
+    } catch (error) {
+      console.warn("NPC chat failed:", error);
+      if (requestId !== this.npcChatRequestId) return true;
+      // A local model can be busy or absent. Her own gossip still answers.
+      const fallback = target.config.gossip[Math.floor(Math.random() * target.config.gossip.length)] ?? "…";
+      this.showTownNpcSpeech(target.kind, target.config, fallback);
+    }
+    return true;
+  }
+  /** The quests this hero has finished, and the open errands of the current act. */
+  private npcQuestContext(): { completed: string[]; open: string[] } {
+    return {
+      completed: QUEST_LOG_ENTRIES
+        .filter((entry) => this.questCompletedInDifficulty(entry.id))
+        .map((entry) => entry.title),
+      open: QUEST_LOG_ENTRIES
+        .filter((entry) => entry.act === this.currentAct && !this.questCompletedInDifficulty(entry.id))
+        .map((entry) => entry.title),
+    };
+  }
+  /** The window that normally hangs over the NPC's head, opened for chat. */
+  private openTownNpcChatWindow(kind: TownNpcKind): void {
+    this.healerShopOpen = false;
+    this.blacksmithShopOpen = false;
+    this.healerDialogOpen = kind === "healer";
+    this.blacksmithDialogOpen = kind === "blacksmith";
+    this.cainDialogOpen = kind === "cain";
+    this.atmaDialogOpen = kind === "atma";
+  }
+  private setTownNpcSpeechText(kind: TownNpcKind, config: TownNpcConfig, line: string): void {
+    const text = `${config.name}: “${line}”`;
+    if (kind === "healer") this.healerSpeech = text;
+    else if (kind === "blacksmith") this.blacksmithSpeech = text;
+    else if (kind === "cain") this.cainSpeech = text;
+    else this.atmaSpeech = text;
+  }
+  /** Prints and speaks one line in the townsfolk's own voice. */
+  private showTownNpcSpeech(kind: TownNpcKind, config: TownNpcConfig, line: string): void {
+    this.setTownNpcSpeechText(kind, config, line);
+    this.textToSpeech.speakMessage(line, {
+      speaker: config.slug,
+      pitch: config.voicePitch,
+      rate: config.voiceRate,
+    });
+    if (kind === "healer") {
+      if (this.healerSpeechTimer !== null) window.clearTimeout(this.healerSpeechTimer);
+      this.healerSpeechTimer = window.setTimeout(() => {
+        this.healerSpeech = null;
+        this.healerSpeechTimer = null;
+      }, 9000);
+    } else if (kind === "blacksmith") {
+      if (this.blacksmithSpeechTimer !== null) window.clearTimeout(this.blacksmithSpeechTimer);
+      this.blacksmithSpeechTimer = window.setTimeout(() => {
+        this.blacksmithSpeech = null;
+        this.blacksmithSpeechTimer = null;
+      }, 9000);
+    } else if (kind === "cain") {
+      if (this.cainSpeechTimer !== null) window.clearTimeout(this.cainSpeechTimer);
+      this.cainSpeechTimer = window.setTimeout(() => {
+        this.cainSpeech = null;
+        this.cainSpeechTimer = null;
+      }, 9000);
+    } else {
+      if (this.atmaSpeechTimer !== null) window.clearTimeout(this.atmaSpeechTimer);
+      this.atmaSpeechTimer = window.setTimeout(() => {
+        this.atmaSpeech = null;
+        this.atmaSpeechTimer = null;
+      }, 9000);
+    }
   }
   private addLobbyMessage(message: D2LobbyMessage): void {
     if (this.lobbyMessages.some((existing) => existing.id === message.id)) return;
