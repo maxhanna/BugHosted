@@ -11,6 +11,7 @@ public enum SitemapCategory
   Memes,
   Recipes,
   News,
+  NewsArticles,
   Users,
   Chats,
 }
@@ -38,6 +39,7 @@ public sealed class SitemapService
     SitemapCategory.Memes,
     SitemapCategory.Recipes,
     SitemapCategory.News,
+    SitemapCategory.NewsArticles,
     SitemapCategory.Social,
     SitemapCategory.Users,
     SitemapCategory.Chats,
@@ -69,6 +71,7 @@ public sealed class SitemapService
     SitemapCategory.Memes => "memes.xml",
     SitemapCategory.Recipes => "recipes.xml",
     SitemapCategory.News => "news.xml",
+    SitemapCategory.NewsArticles => "news-articles.xml",
     SitemapCategory.Users => "users.xml",
     SitemapCategory.Chats => "chats.xml",
     _ => "latest.xml",
@@ -78,11 +81,14 @@ public sealed class SitemapService
   {
     try
     {
-      var first = new Uri(url).AbsolutePath
+      var segments = new Uri(url).AbsolutePath
         .Trim('/')
-        .Split('/', StringSplitOptions.RemoveEmptyEntries)
-        .FirstOrDefault()?
-        .ToLowerInvariant();
+        .Split('/', StringSplitOptions.RemoveEmptyEntries);
+      var first = segments.FirstOrDefault()?.ToLowerInvariant();
+      if (first == "news" && segments.Length > 1 && int.TryParse(segments[1], out _))
+      {
+        return SitemapCategory.NewsArticles;
+      }
       return first switch
       {
         "file" or "media" => SitemapCategory.Media,
@@ -98,6 +104,53 @@ public sealed class SitemapService
     catch
     {
       return SitemapCategory.Pages;
+    }
+  }
+
+  public async Task UpsertManyAsync(SitemapCategory category, IEnumerable<XElement> urlElements)
+  {
+    var elements = urlElements
+      .Where(element => !string.IsNullOrWhiteSpace((string?)element.Element(Ns + "loc")))
+      .Select(element => new XElement(element))
+      .ToList();
+    if (elements.Count == 0) return;
+
+    await EnsureReadyAsync();
+    await _lock.WaitAsync();
+    try
+    {
+      var urls = elements
+        .Select(element => (string?)element.Element(Ns + "loc"))
+        .Where(url => !string.IsNullOrWhiteSpace(url))
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+      var path = CategoryPath(category);
+      var document = LoadOrCreate(path);
+      document.Root?.Elements(Ns + "url")
+        .Where(element => urls.Contains((string?)element.Element(Ns + "loc")))
+        .Remove();
+      foreach (var element in elements)
+      {
+        document.Root?.Add(element);
+      }
+      Save(document, path);
+
+      var latestPath = CategoryPath(SitemapCategory.Latest);
+      var latest = LoadOrCreate(latestPath);
+      var latestEntries = latest.Root?.Elements(Ns + "url").ToList() ?? new List<XElement>();
+      latestEntries.RemoveAll(entry => urls.Contains((string?)entry.Element(Ns + "loc")));
+      latestEntries.InsertRange(0, elements.Select(element => new XElement(element)));
+      if (latestEntries.Count > LatestLimit)
+      {
+        latestEntries.RemoveRange(LatestLimit, latestEntries.Count - LatestLimit);
+      }
+      latest.Root?.ReplaceNodes(latestEntries);
+      Save(latest, latestPath);
+      WriteIndex();
+    }
+    finally
+    {
+      _lock.Release();
     }
   }
 

@@ -111,6 +111,7 @@ var app = builder.Build();
 try
 {
 	await app.Services.GetRequiredService<SitemapService>().EnsureReadyAsync();
+	await app.Services.GetRequiredService<NewsService>().BackfillNewsSitemapAsync();
 }
 catch (Exception sitemapError)
 {

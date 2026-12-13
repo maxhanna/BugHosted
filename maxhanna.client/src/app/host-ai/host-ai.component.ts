@@ -644,7 +644,7 @@ export class HostAiComponent
     message.pictureHasEstimate = averageMs > 0;
     message.pictureProgress = 0;
     message.pictureLive = false;
-    message.pictureProgressText = "";
+    message.pictureProgressText = "Drawing…";
     const run = ++this.pictureProgressRun;
     const update = () => {
       if (run !== this.pictureProgressRun) return;

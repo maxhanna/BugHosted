@@ -1,4 +1,4 @@
-﻿import { Component, ElementRef, OnInit, ViewChild } from '@angular/core';
+﻿import { Component, ElementRef, Input, OnInit, ViewChild } from '@angular/core';
 import { ChildComponent } from '../child.component';
 import { NewsService } from '../../services/news.service';
 import { Article, ArticlesResult, Statuses } from '../../services/datacontracts/news/news-data';
@@ -13,6 +13,7 @@ import { NotepadService } from '../../services/notepad.service';
 export class NewsComponent extends ChildComponent implements OnInit {
   newsArticles?: undefined | ArticlesResult;
   selectedArticle?: Article;
+  @Input() articleId?: number;
   notifications: string[] = [];
   defaultSearch? : string;
   currentPage: number = 1;
@@ -39,6 +40,10 @@ export class NewsComponent extends ChildComponent implements OnInit {
     super();
   }
   async ngOnInit() {
+    if (this.articleId && this.articleId > 0) {
+      await this.openArticleById(this.articleId);
+      return;
+    }
     // Show the loading symbol immediately so "No news to show" never flashes
     // before the first fetch resolves.
     this.isLoading = true;
@@ -78,6 +83,41 @@ export class NewsComponent extends ChildComponent implements OnInit {
     }
     if (!preventLoadNews) { 
       this.loadNews(); 
+    }
+  }
+
+  async onReopen(inputs?: { [key: string]: any }) {
+    const articleId = Number(inputs?.['articleId'] ?? 0);
+    if (articleId > 0) {
+      this.articleId = articleId;
+      await this.openArticleById(articleId);
+      return;
+    }
+    this.articleId = undefined;
+    this.selectedArticle = undefined;
+    await this.loadNews();
+  }
+
+  private async openArticleById(id: number) {
+    this.startLoading();
+    try {
+      const article = await this.newsService.getArticle(id);
+      if (!article) {
+        this.newsArticles = { articles: [], totalResults: 0, status: Statuses.OK };
+        this.totalResults = 0;
+        this.totalPages = 1;
+        this.parentRef?.showNotification("News article not found");
+        return;
+      }
+      this.newsArticles = { articles: [article], totalResults: 1, status: Statuses.OK };
+      this.totalResults = 1;
+      this.totalPages = 1;
+      this.selectedArticle = article;
+      this.parentRef?.hideBodyOverflow();
+    } catch {
+      this.parentRef?.showNotification("Error fetching news article");
+    } finally {
+      this.stopLoading();
     }
   }
 

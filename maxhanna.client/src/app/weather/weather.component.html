@@ -111,7 +111,9 @@
     <div class="optionsStatsDiv">
       <div class="optionsStatsHeader" title="Barometric pressure">Pressure:</div>
       <div class="optionsStatsDescription" title="Barometric pressure in millibars and inches">{{
-        (weather.current.pressure_mb ?? 0).toFixed(0) }} mb ({{ (weather.current.pressure_in ?? 0).toFixed(2) }} in)</div>
+        (weather.current.pressure_mb ?? 0) > 0
+          ? (weather.current.pressure_mb ?? 0).toFixed(0) + ' mb (' + (weather.current.pressure_in ?? 0).toFixed(2) + ' in)'
+          : '—' }}</div>
     </div>
     <div class="optionsStatsDiv">
       <div class="optionsStatsHeader" title="Cloud to sky %">Cloud to Sky Ratio:</div>

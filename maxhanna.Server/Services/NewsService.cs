@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Xml.Linq;
 using System.Text.RegularExpressions;
 using maxhanna.Server.Controllers;
 using maxhanna.Server.Controllers.DataContracts.Files;
@@ -504,12 +505,14 @@ public class NewsService
   private readonly NewsHttpClient _newsHttp;
   private readonly SocialStoryService _socialStoryService;
   private readonly AiController _aiController;
+  private readonly SitemapService _sitemap;
   public NewsService(IConfiguration config, Log log, NewsHttpClient newsHttp, SocialStoryService socialStoryService, KrakenService krakenService, SitemapService sitemapService)
   {
     _config = config;
     _log = log;
     _newsHttp = newsHttp;
     _socialStoryService = socialStoryService;
+    _sitemap = sitemapService;
     _aiController = new AiController(log, config, krakenService, sitemapService);
   }
   public async Task<ArticlesResult?> GetTopHeadlines(string? keywords)
@@ -580,6 +583,15 @@ public class NewsService
       successfullyInsertedCount = await IndexAndInsertArticles(top60, conn, transaction);
 
       await transaction.CommitAsync();
+
+      try
+      {
+        await AddArticlesToSitemapAsync(top60, conn);
+      }
+      catch (Exception ex)
+      {
+        await _log.Db("Failed to add news sitemap entries: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true);
+      }
 
       if (successfullyInsertedCount > 0)
       {
@@ -717,7 +729,7 @@ public class NewsService
       // Base SQL query with SQL_CALC_FOUND_ROWS
       var sql = new System.Text.StringBuilder(@"
             SELECT SQL_CALC_FOUND_ROWS 
-                title, description, url, published_at, url_to_image, author, content, saved_at
+                id, title, description, url, published_at, url_to_image, author, content, saved_at
             FROM news_headlines
             WHERE 1=1");
 
@@ -768,6 +780,7 @@ public class NewsService
       {
         result.Articles.Add(new Article
         {
+          Id = Convert.ToInt32(reader["id"]),
           Title = reader["title"]?.ToString(),
           Description = reader["description"]?.ToString(),
           Url = reader["url"]?.ToString(),
@@ -803,6 +816,98 @@ public class NewsService
 
     return result;
   }
+
+  public async Task<Article?> GetArticleById(int id)
+  {
+    if (id <= 0) return null;
+    try
+    {
+      using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+      await conn.OpenAsync();
+      using var cmd = new MySqlCommand(@"
+        SELECT id, title, description, url, published_at, url_to_image, author, content
+        FROM news_headlines
+        WHERE id = @id
+        LIMIT 1;", conn);
+      cmd.Parameters.AddWithValue("@id", id);
+      using var reader = await cmd.ExecuteReaderAsync();
+      if (!await reader.ReadAsync()) return null;
+      return new Article
+      {
+        Id = Convert.ToInt32(reader["id"]),
+        Title = reader["title"]?.ToString(),
+        Description = reader["description"]?.ToString(),
+        Url = reader["url"]?.ToString(),
+        PublishedAt = reader["published_at"] as DateTime?,
+        Source = new ApiSource
+        {
+          Id = "local-db",
+          Name = reader["url"]?.ToString() ?? reader["author"]?.ToString(),
+        },
+        Author = reader["author"]?.ToString(),
+        Content = reader["content"]?.ToString(),
+        UrlToImage = reader["url_to_image"]?.ToString(),
+      };
+    }
+    catch (Exception ex)
+    {
+      await _log.Db("Exception in GetArticleById (" + id + "): " + ex.Message, null, "NEWSSERVICE", outputToConsole: true);
+      return null;
+    }
+  }
+
+  public async Task BackfillNewsSitemapAsync()
+  {
+    try
+    {
+      using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+      await conn.OpenAsync();
+      using var cmd = new MySqlCommand(@"
+        SELECT id, published_at
+        FROM news_headlines
+        ORDER BY published_at DESC, id DESC", conn);
+      using var reader = await cmd.ExecuteReaderAsync();
+      var entries = new List<XElement>();
+      while (await reader.ReadAsync())
+      {
+        var id = Convert.ToInt32(reader["id"]);
+        var published = reader["published_at"] as DateTime? ?? DateTime.UtcNow;
+        entries.Add(NewsSitemapEntry(id, published));
+      }
+      await _sitemap.UpsertManyAsync(SitemapCategory.NewsArticles, entries);
+    }
+    catch (Exception ex)
+    {
+      await _log.Db("News sitemap backfill skipped: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true);
+    }
+  }
+
+  private async Task AddArticlesToSitemapAsync(IEnumerable<Article> articles, MySqlConnection conn)
+  {
+    var entries = new List<XElement>();
+    foreach (var article in articles)
+    {
+      if (string.IsNullOrWhiteSpace(article.Url)) continue;
+      using var idCmd = new MySqlCommand("SELECT id FROM news_headlines WHERE url = @url LIMIT 1", conn);
+      idCmd.Parameters.AddWithValue("@url", article.Url);
+      var found = await idCmd.ExecuteScalarAsync();
+      if (found == null || found == DBNull.Value) continue;
+      var id = Convert.ToInt32(found);
+      if (id <= 0) continue;
+      entries.Add(NewsSitemapEntry(id, article.PublishedAt ?? DateTime.UtcNow));
+    }
+    await _sitemap.UpsertManyAsync(SitemapCategory.NewsArticles, entries);
+  }
+
+  private static XElement NewsSitemapEntry(int id, DateTime publishedAt)
+  {
+    return new XElement(SitemapService.Ns + "url",
+      new XElement(SitemapService.Ns + "loc", $"{SitemapService.BaseUrl}/News/{id}"),
+      new XElement(SitemapService.Ns + "lastmod", publishedAt.ToString("yyyy-MM-dd")),
+      new XElement(SitemapService.Ns + "changefreq", "daily"),
+      new XElement(SitemapService.Ns + "priority", "0.7"));
+  }
+
   public async Task CreateDailyNewsStoryAsync()
   {
     if (!await _loadLock.WaitAsync(0))
@@ -966,14 +1071,7 @@ public class NewsService
         "Do not invent work. Do not list the commits; a list follows your summary.\n\n" +
         "Commits from the last 24 hours:\n" + commitLines;
 
-      using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-      var summary = await _aiController.SendQuickChat(prompt, timeout.Token);
-      if (string.IsNullOrWhiteSpace(summary))
-      {
-        await _log.Db("Daily BH Manifest skipped: the AI summary was empty.", null, "NEWSSERVICE", true);
-        return;
-      }
-
+      var summary = await GetDailyManifestSummaryAsync(prompt, commits);
       summary = summary.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
       if (summary.Length > 1200) summary = summary[..1200].TrimEnd() + "…";
 
@@ -1007,6 +1105,50 @@ public class NewsService
     {
       await _log.Db($"Error in PostDailyBHManifest: {ex.Message}", null, "NEWSSERVICE", true);
     }
+  }
+
+  private async Task<string> GetDailyManifestSummaryAsync(string prompt, List<GitCommitInfo> commits)
+  {
+    try
+    {
+      using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+      var reply = await _aiController.SendQuickChat(prompt, timeout.Token);
+      if (!string.IsNullOrWhiteSpace(reply)) return reply;
+      await _log.Db("Daily BH Manifest AI summary was empty. Using commit messages.", null, "NEWSSERVICE", true);
+    }
+    catch (Exception ex)
+    {
+      await _log.Db("Daily BH Manifest AI summary failed: " + ex.Message + ". Using commit messages.", null, "NEWSSERVICE", true);
+    }
+
+    return BuildCommitMessageSummary(commits);
+  }
+
+  private static string BuildCommitMessageSummary(IReadOnlyCollection<GitCommitInfo> commits)
+  {
+    var messages = commits
+      .Select(commit => ShortCommitMessage(commit.Message))
+      .Where(message => message.Length > 0)
+      .Distinct(StringComparer.OrdinalIgnoreCase)
+      .Take(3)
+      .ToList();
+
+    var lead = commits.Count == 1
+      ? "BugHosted had one update in the last 24 hours."
+      : $"BugHosted had {commits.Count} updates in the last 24 hours.";
+    if (messages.Count == 0) return lead + " The changelog list is below.";
+
+    var detail = messages.Count == 1
+      ? messages[0]
+      : string.Join("; ", messages);
+    return $"{lead} {detail}.";
+  }
+
+  private static string ShortCommitMessage(string? message)
+  {
+    if (string.IsNullOrWhiteSpace(message)) return string.Empty;
+    var text = Regex.Replace(message, @"\s+", " ").Trim();
+    return text.Length <= 140 ? text : text[..140].TrimEnd() + "…";
   }
 
   private async Task<bool> HasPostedBHManifestTodayAsync(MySqlConnection conn)

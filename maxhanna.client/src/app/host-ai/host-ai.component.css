@@ -144,13 +144,30 @@
   overflow: hidden;
   border-radius: 4px;
   background: rgba(128, 128, 128, 0.25);
+  position: relative;
 }
 .picture-progress-fill {
   width: 0;
+  min-width: 16px;
   height: 100%;
   border-radius: 4px;
   background: var(--main-highlight-color, #4a9eff);
   transition: width 0.4s linear;
+  position: relative;
+  overflow: hidden;
+}
+.picture-progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.5) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: picture-progress-shimmer 1.1s linear infinite;
 }
 .picture-progress-fill--indeterminate {
   width: 35%;
@@ -164,6 +181,10 @@
 @keyframes picture-progress-slide {
   0% { transform: translateX(-110%); }
   100% { transform: translateX(300%); }
+}
+@keyframes picture-progress-shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
 }
 .message pre,
 .message code {
@@ -324,6 +345,10 @@ ul {
   .ai-thinking-dots {
     animation: none;
     border-top-color: var(--main-highlight-color, #4a90d9);
+  }
+  .picture-progress-fill::after {
+    animation: none;
+    opacity: 0.35;
   }
 }
 .chat-image {

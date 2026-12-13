@@ -8,6 +8,8 @@ const routes: Routes = [
   { path: 'Memes', component: AppComponent },
   { path: 'Social/:storyId', component: AppComponent },
   { path: 'Social', component: AppComponent },
+  { path: 'News/:articleId', component: AppComponent },
+  { path: 'News', component: AppComponent },
   { path: 'User/:userId', component: AppComponent },
   { path: 'User/:userId/:storyId', component: AppComponent },
   { path: 'Chat/:chatId', component: AppComponent },

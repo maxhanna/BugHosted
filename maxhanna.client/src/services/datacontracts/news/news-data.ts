@@ -7,6 +7,7 @@ export interface ArticlesResult {
 }
 
 export interface Article {
+  id?: number;
   // source may be null when the upstream data doesn't provide it
   source: Source | null;
   author: string;

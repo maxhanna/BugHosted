@@ -6,6 +6,7 @@ using maxhanna.Infrastructure;
 using MySqlConnector;
 public class Log
 {
+  private static readonly TimeSpan GitLogTimeout = TimeSpan.FromSeconds(120);
   private readonly IConfiguration _config;
   private readonly DbOperationQueue _dbQueue;
 
@@ -75,7 +76,33 @@ public class Log
 
       var outputTask = process.StandardOutput.ReadToEndAsync();
       var errorTask = process.StandardError.ReadToEndAsync();
-      await process.WaitForExitAsync();
+      using (var timeout = new CancellationTokenSource(GitLogTimeout))
+      {
+        try
+        {
+          await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+          var killed = false;
+          try
+          {
+            if (!process.HasExited)
+            {
+              process.Kill(entireProcessTree: true);
+              killed = true;
+            }
+          }
+          catch (Exception killError)
+          {
+            await Db($"Git log timed out and the process could not be killed: {killError.Message}", null, "GIT", true);
+          }
+          await Db(killed
+            ? $"Git log timed out after {GitLogTimeout.TotalSeconds:0} seconds. Process {process.Id} was killed."
+            : $"Git log timed out after {GitLogTimeout.TotalSeconds:0} seconds. Process {process.Id} was not running.", null, "GIT", true);
+          return commits;
+        }
+      }
       var output = await outputTask;
       var error = await errorTask;
 

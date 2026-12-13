@@ -15,6 +15,7 @@ namespace maxhanna.Server.Controllers.DataContracts.News
 
     public class Article
     {
+        [JsonPropertyName("id")] public int Id { get; set; }
         [JsonPropertyName("source")] public ApiSource? Source { get; set; }
         [JsonPropertyName("author")] public string? Author { get; set; }
         [JsonPropertyName("title")] public string? Title { get; set; }

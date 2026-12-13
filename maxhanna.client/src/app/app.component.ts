@@ -1593,6 +1593,16 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
         } else if (this.router.url.toLowerCase().includes("calendar")) {
           this.checkAndClearRouterOutlet();
           this.createComponent("Calendar");
+        } else if (this.router.url.toLowerCase().includes("news")) {
+          this.checkAndClearRouterOutlet();
+          const articleId = parseInt(
+            this.router.url.toLowerCase().split("news/")[1]?.split("?")[0] ?? "",
+            10,
+          );
+          this.angLocation.replaceState(this.router.url.split("?")[0]);
+          this.createComponent("News", {
+            articleId: Number.isFinite(articleId) && articleId > 0 ? articleId : undefined,
+          });
         } else if (!this.user) {
           this.createComponent("User");
         }

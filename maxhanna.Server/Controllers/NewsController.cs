@@ -48,6 +48,13 @@ namespace maxhanna.Server.Controllers
       }
     }
 
+    [HttpGet("/News/Article/{id:int}", Name = "GetNewsArticle")]
+    public async Task<IActionResult> GetArticle(int id)
+    {
+      var article = await _newsService.GetArticleById(id);
+      return article == null ? NotFound() : Ok(article);
+    }
+
     [HttpPost("/News/GetDefaultSearch", Name = "GetDefaultSearch")]
     public async Task<IActionResult> GetDefaultSearch([FromBody] int UserId)
     {

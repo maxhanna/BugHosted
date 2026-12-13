@@ -15965,6 +15965,93 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(coop.shrineActive("resistFire")).toBeFalse();
   });
 
+  it("upgrades one random non-perfect gem by one tier", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    seedOpenCampaignMap(component, "Blood Moor");
+    const point = coop.currentShrinePoint();
+    expect(point).withContext("the moor keeps a shrine").toBeTruthy();
+    component.playerX = point.x;
+    component.playerY = point.y;
+    spyOn(coop, "shrineType").and.returnValue(D2_SHRINE_TYPES["gem"]);
+
+    const perfect = coop.cubeGemItem("Perfect Ruby");
+    const chipped = coop.cubeGemItem("Chipped Sapphire");
+    const flawed = coop.cubeGemItem("Flawed Sapphire");
+    component.inventory = Array.from(
+      { length: component.inventoryColumns * component.inventoryRows },
+      () => null,
+    );
+    component.inventory[0] = perfect;
+    component.inventory[1] = chipped;
+    component.inventory[2] = flawed;
+    component.itemDrops = [];
+    // Two gems can improve; the roll takes the second one.
+    spyOn(Math, "random").and.returnValue(0.99);
+
+    coop.useShrine();
+
+    expect(component.inventory[0]).withContext("perfect gems are not eligible").toBe(perfect);
+    expect(component.inventory[1]).withContext("the other gem is not picked").toBe(chipped);
+    expect(component.inventory[2]?.name).toBe("Sapphire");
+    expect(component.itemDrops.length).withContext("no gem falls").toBe(0);
+  });
+
+  it("drops a chipped gem when only perfect gems are held", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    seedOpenCampaignMap(component, "Blood Moor");
+    const point = coop.currentShrinePoint();
+    expect(point).withContext("the moor keeps a shrine").toBeTruthy();
+    component.playerX = point.x;
+    component.playerY = point.y;
+    spyOn(coop, "shrineType").and.returnValue(D2_SHRINE_TYPES["gem"]);
+
+    const perfectRuby = coop.cubeGemItem("Perfect Ruby");
+    const perfectSapphire = coop.cubeGemItem("Perfect Sapphire");
+    component.inventory = [perfectRuby, perfectSapphire];
+    component.itemDrops = [];
+    spyOn(Math, "random").and.returnValue(0);
+
+    coop.useShrine();
+
+    expect(component.inventory[0]).toBe(perfectRuby);
+    expect(component.inventory[1]).toBe(perfectSapphire);
+    expect(component.itemDrops.length).toBe(1);
+    expect(component.itemDrops[0].item.name.startsWith("Chipped ")).toBeTrue();
+  });
+
+  it("drops a chipped gem on the ground when the inventory is empty", () => {
+    const coop = component as any;
+    component.runActive = true;
+    component.currentAct = 1;
+    component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
+    seedOpenCampaignMap(component, "Blood Moor");
+    const point = coop.currentShrinePoint();
+    expect(point).withContext("the moor keeps a shrine").toBeTruthy();
+    component.playerX = point.x;
+    component.playerY = point.y;
+    spyOn(coop, "shrineType").and.returnValue(D2_SHRINE_TYPES["gem"]);
+
+    component.inventory = [];
+    component.itemDrops = [];
+    spyOn(Math, "random").and.returnValue(0);
+
+    coop.useShrine();
+
+    expect(component.itemDrops.length).toBe(1);
+    const drop = component.itemDrops[0];
+    expect(drop.item.equipmentType).toBe("gem");
+    expect(drop.item.name.startsWith("Chipped ")).toBeTrue();
+    expect(Number.isFinite(drop.x)).toBeTrue();
+    expect(Number.isFinite(drop.y)).toBeTrue();
+    expect(drop.life).toBeGreaterThan(0);
+  });
+
   it("loads one act's shrine sheet at a time", () => {
     const coop = component as any;
     const first = coop.shrineArt(1);

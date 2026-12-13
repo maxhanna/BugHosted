@@ -58,6 +58,17 @@ export class NewsService {
     }
   } 
 
+  async getArticle(id: number): Promise<Article | null> {
+    try {
+      const res = await fetch(`/news/article/${id}`);
+      if (!res.ok) return null;
+      return await res.json() as Article;
+    } catch (error) {
+      console.error('Error fetching news article:', error);
+      return null;
+    }
+  }
+
   async saveDefaultSearch(userId: number, search: string) {
     try {
       const res = await fetch(`/news/savedefaultsearch`, {
