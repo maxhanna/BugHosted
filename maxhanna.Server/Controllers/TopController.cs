@@ -1,6 +1,7 @@
 ﻿using System.Data;
 using maxhanna.Server.Controllers.DataContracts.Top;
 using maxhanna.Server.Controllers.DataContracts.Topics;
+using maxhanna.Server.Services;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
 
@@ -12,12 +13,14 @@ namespace maxhanna.Server.Controllers
 	{
 		private readonly Log _log;
 		private readonly IConfiguration _config;
+		private readonly CatalogSitemapService _catalogSitemap;
 		private readonly string _connectionString;
 	 
-		public TopController(Log log, IConfiguration config)
+		public TopController(Log log, IConfiguration config, CatalogSitemapService catalogSitemap)
 		{
 			_log = log;
 			_config = config;
+			_catalogSitemap = catalogSitemap;
 			_connectionString = config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";  
 		}
 
@@ -352,6 +355,7 @@ namespace maxhanna.Server.Controllers
 
 				if (rowsAffected > 0)
 				{
+					_ = _catalogSitemap.SyncTopEntryAsync((int)cmd.LastInsertedId);
 					return Ok(new { success = true, message = "Entry added successfully." });
 				}
 				else
@@ -427,6 +431,7 @@ namespace maxhanna.Server.Controllers
 
 				if (rowsAffected > 0)
 				{
+					_ = _catalogSitemap.SyncTopEntryAsync(req.EntryId);
 					return Ok(new { success = true, message = "Entry updated successfully." });
 				}
 
@@ -558,6 +563,7 @@ namespace maxhanna.Server.Controllers
 
 				if (rowsAffected > 0)
 				{
+					_ = _catalogSitemap.RemoveTopEntryAsync(req.EntryId);
 					return Ok(new { success = true, message = "Entry deleted successfully." });
 				}
 

@@ -18275,6 +18275,12 @@ private observeLeaderboardScrollbar(): void {
       }
     }, 500);
   }
+  /** Mobile menu button: close the pause menu and open the chat composer. */
+  openMobileWorldChat(): void {
+    if (!this.onMobile() || !this.optionsWorldChat) return;
+    this.closeEscapeMenu();
+    this.beginWorldChat();
+  }
   /** Enter on the field opens the composer; the hero can still be seen moving. */
   beginWorldChat(): void {
     if (!this.optionsWorldChat || this.worldChatTyping) return;

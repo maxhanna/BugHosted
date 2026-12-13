@@ -44,6 +44,20 @@ export class PlanterService {
     }
   }
 
+  async getPublicPlant(plantId: number): Promise<UserPlant | null> {
+    try {
+      const response = await fetch(`/planter/getpublicplant?plantId=${plantId}`, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!response.ok) return null;
+      return await response.json() as UserPlant;
+    } catch (error) {
+      console.error('Error fetching public plant:', error);
+      return null;
+    }
+  }
+
   async getPublicPlants(): Promise<UserPlant[]> {
     try {
       const response = await fetch('/planter/getpublicplants', {

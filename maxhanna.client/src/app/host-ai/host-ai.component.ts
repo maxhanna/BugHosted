@@ -567,7 +567,7 @@ export class HostAiComponent
     const imagePromptMsg = this.chatMessages[this.chatMessages.length - 1];
     this.pushMessage({
       sender: this.hostName,
-      message: "Drawing that picture…",
+      message: editRequest ? "Editing that picture…" : "Drawing that picture…",
     });
     const liveMsg = this.chatMessages[this.chatMessages.length - 1];
     const startedAt = Date.now();

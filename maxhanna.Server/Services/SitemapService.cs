@@ -12,6 +12,11 @@ public enum SitemapCategory
   Recipes,
   News,
   NewsArticles,
+  Books,
+  Music,
+  Movies,
+  Planter,
+  Top100,
   Users,
   Chats,
 }
@@ -40,6 +45,11 @@ public sealed class SitemapService
     SitemapCategory.Recipes,
     SitemapCategory.News,
     SitemapCategory.NewsArticles,
+    SitemapCategory.Books,
+    SitemapCategory.Music,
+    SitemapCategory.Movies,
+    SitemapCategory.Planter,
+    SitemapCategory.Top100,
     SitemapCategory.Social,
     SitemapCategory.Users,
     SitemapCategory.Chats,
@@ -72,6 +82,11 @@ public sealed class SitemapService
     SitemapCategory.Recipes => "recipes.xml",
     SitemapCategory.News => "news.xml",
     SitemapCategory.NewsArticles => "news-articles.xml",
+    SitemapCategory.Books => "books.xml",
+    SitemapCategory.Music => "music.xml",
+    SitemapCategory.Movies => "movies.xml",
+    SitemapCategory.Planter => "plants.xml",
+    SitemapCategory.Top100 => "top.xml",
     SitemapCategory.Users => "users.xml",
     SitemapCategory.Chats => "chats.xml",
     _ => "latest.xml",
@@ -96,6 +111,11 @@ public sealed class SitemapService
         "memes" => SitemapCategory.Memes,
         "recipe" => SitemapCategory.Recipes,
         "news" => SitemapCategory.News,
+        "books" => SitemapCategory.Books,
+        "music" => SitemapCategory.Music,
+        "movie" => SitemapCategory.Movies,
+        "planter" => SitemapCategory.Planter,
+        "top" => SitemapCategory.Top100,
         "user" => SitemapCategory.Users,
         "chat" => SitemapCategory.Chats,
         _ => SitemapCategory.Pages,
@@ -482,6 +502,11 @@ public sealed class SitemapService
     AddLandingPage(SitemapCategory.Memes, $"{BaseUrl}/Memes");
     AddLandingPage(SitemapCategory.Recipes, $"{BaseUrl}/Recipe");
     AddLandingPage(SitemapCategory.News, $"{BaseUrl}/News");
+    AddLandingPage(SitemapCategory.Books, $"{BaseUrl}/Books");
+    AddLandingPage(SitemapCategory.Music, $"{BaseUrl}/Music");
+    AddLandingPage(SitemapCategory.Movies, $"{BaseUrl}/Movie");
+    AddLandingPage(SitemapCategory.Planter, $"{BaseUrl}/Planter");
+    AddLandingPage(SitemapCategory.Top100, $"{BaseUrl}/Top");
   }
 
   private void AddLandingPage(SitemapCategory category, string url)

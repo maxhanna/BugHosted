@@ -37,6 +37,7 @@ export class MovieComponent extends ChildComponent implements OnInit, OnDestroy,
 
   @Input() user?: User;
   @Input() smallPlayer = false;
+  @Input() playlistId?: number;
   @Input() inputtedParentRef?: AppComponent;
   @Output() gotPlaylistEvent = new EventEmitter<Array<Todo>>(); 
 
@@ -291,7 +292,12 @@ export class MovieComponent extends ChildComponent implements OnInit, OnDestroy,
   private async tryInitialLoad() {
     // Movie playlists are all public — show the gallery right away.
     await this.loadPlaylists();
-    await this.refreshPlaylist();
+    if (this.playlistId && this.playlists.some(playlist => playlist.id === this.playlistId)) {
+      this.selectedPlaylistId = this.playlistId;
+      await this.loadPlaylistSongs();
+    } else {
+      await this.refreshPlaylist();
+    }
     if (this.songs.length && this.songs[0]?.url) {
       const url = this.songs[0].url!;
       this.pendingPlay = { url, fileId: null };

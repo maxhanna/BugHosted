@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using maxhanna.Server.Controllers.DataContracts.Files;
 using maxhanna.Server.Controllers.DataContracts.Planter;
+using maxhanna.Server.Services;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
 
@@ -14,13 +15,15 @@ namespace maxhanna.Server.Controllers
         private readonly IConfiguration _config;
         private readonly Log _log;
         private readonly AiController _ai;
+        private readonly CatalogSitemapService _catalogSitemap;
         private readonly string _plantPhotoDirectory;
 
-        public PlanterController(IConfiguration config, Log log, AiController ai)
+        public PlanterController(IConfiguration config, Log log, AiController ai, CatalogSitemapService catalogSitemap)
         {
             _config = config;
             _log = log;
             _ai = ai;
+            _catalogSitemap = catalogSitemap;
             _plantPhotoDirectory = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Planter/";
             if (!Directory.Exists(_plantPhotoDirectory))
                 Directory.CreateDirectory(_plantPhotoDirectory);
@@ -110,6 +113,44 @@ namespace maxhanna.Server.Controllers
             }
         }
 
+        [HttpGet("/Planter/GetPublicPlant")]
+        public async Task<IActionResult> GetPublicPlant([FromQuery] int plantId)
+        {
+            if (plantId <= 0) return BadRequest("PlantId is required.");
+            try
+            {
+                using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+                await conn.OpenAsync();
+                const string sql = @"
+                    SELECT up.id, up.user_id, up.name, up.species, up.location,
+                           up.created_at, up.updated_at,
+                           (SELECT COUNT(*) FROM maxhanna.plant_photos pp WHERE pp.plant_id = up.id) AS photo_count
+                    FROM maxhanna.user_plants up
+                    WHERE up.id = @PlantId
+                    LIMIT 1";
+                using var cmd = new MySqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("@PlantId", plantId);
+                using var reader = await cmd.ExecuteReaderAsync();
+                if (!await reader.ReadAsync()) return NotFound("Plant not found.");
+                return Ok(new UserPlant
+                {
+                    Id = reader.GetInt32("id"),
+                    UserId = reader.GetInt32("user_id"),
+                    Name = reader.GetString("name"),
+                    Species = reader.IsDBNull(reader.GetOrdinal("species")) ? null : reader.GetString("species"),
+                    Location = reader.IsDBNull(reader.GetOrdinal("location")) ? null : reader.GetString("location"),
+                    PhotoCount = reader.GetInt32("photo_count"),
+                    CreatedAt = reader.GetDateTime("created_at"),
+                    UpdatedAt = reader.GetDateTime("updated_at")
+                });
+            }
+            catch (Exception ex)
+            {
+                _ = _log.Db($"Error in GetPublicPlant: {ex.Message}", null, "PLANTER", true);
+                return StatusCode(500, "An error occurred while fetching the plant.");
+            }
+        }
+
         [HttpPost("/Planter/AddPlant")]
         public async Task<IActionResult> AddPlant([FromBody] AddPlantRequest request)
         {
@@ -144,6 +185,7 @@ namespace maxhanna.Server.Controllers
                     await linkCmd.ExecuteNonQueryAsync();
                 }
 
+                _ = _catalogSitemap.SyncPlantAsync(plantId);
                 return Ok(new { Id = plantId });
             }
             catch (Exception ex)
@@ -187,6 +229,7 @@ namespace maxhanna.Server.Controllers
                     cmd.Parameters.AddWithValue(kvp.Key, kvp.Value);
 
                 await cmd.ExecuteNonQueryAsync();
+                _ = _catalogSitemap.SyncPlantAsync(request.PlantId);
                 return Ok(new { Success = true });
             }
             catch (Exception ex)
@@ -238,6 +281,7 @@ namespace maxhanna.Server.Controllers
                     }
 
                     await tx.CommitAsync();
+                    _ = _catalogSitemap.RemovePlantAsync(plantId);
                     return Ok(new { Success = true });
                 }
                 catch

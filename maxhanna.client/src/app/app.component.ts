@@ -1411,8 +1411,13 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
           this.createComponent("Music", { shareToken: shareToken });
         } else if (this.router.url.toLowerCase().includes("movie")) {
           this.checkAndClearRouterOutlet();
+          const playlistId = this.parseInteger(
+            this.router.url.toLowerCase().split("movie/")[1]?.split("?")[0],
+          );
           this.angLocation.replaceState(this.router.url.split("?")[0]);
-          this.createComponent("Movie");
+          this.createComponent("Movie", {
+            playlistId: playlistId > 0 ? playlistId : undefined,
+          });
         } else if (this.router.url.toLowerCase().includes("emulator")) {
           try {
             const url = new URL(window.location.href);
@@ -1490,7 +1495,13 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
           this.createComponent("Wordler");
         } else if (this.router.url.includes("Top")) {
           this.checkAndClearRouterOutlet();
-          this.createComponent("Top100");
+          const entryId = this.parseInteger(
+            this.router.url.toLowerCase().split("top/")[1]?.split("?")[0],
+          );
+          this.angLocation.replaceState(this.router.url.split("?")[0]);
+          this.createComponent("Top100", {
+            entryId: entryId > 0 ? entryId : undefined,
+          });
         } else if (this.router.url.toLowerCase().includes("ender")) {
           this.checkAndClearRouterOutlet();
           this.createComponent("Ender");
@@ -1529,7 +1540,13 @@ Retro pixel visuals, short rounds, and emergent tactics make every match intense
           this.createComponent("D2Survivors");
         } else if (this.router.url.toLowerCase().includes("planter")) {
           this.checkAndClearRouterOutlet();
-          this.createComponent("Planter");
+          const plantId = this.parseInteger(
+            this.router.url.toLowerCase().split("planter/")[1]?.split("?")[0],
+          );
+          this.angLocation.replaceState(this.router.url.split("?")[0]);
+          this.createComponent("Planter", {
+            plantId: plantId > 0 ? plantId : undefined,
+          });
         } else if (
           this.router.url.toLowerCase().includes("ebooks") ||
           this.router.url.toLowerCase().includes("books")

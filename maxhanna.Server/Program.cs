@@ -70,6 +70,7 @@ builder.Services.AddSingleton<AiController>();
 builder.Services.AddSingleton<NewsService>();
 builder.Services.AddSingleton<SocialStoryService>();
 builder.Services.AddSingleton<SitemapService>();
+builder.Services.AddSingleton<CatalogSitemapService>();
 builder.Services.AddSingleton<ProfitCalculationService>();
 builder.Services.AddSingleton<TradeIndicatorService>();
 builder.Services.AddSingleton<KrakenService>();
@@ -112,6 +113,7 @@ try
 {
 	await app.Services.GetRequiredService<SitemapService>().EnsureReadyAsync();
 	await app.Services.GetRequiredService<NewsService>().BackfillNewsSitemapAsync();
+	await app.Services.GetRequiredService<CatalogSitemapService>().BackfillAsync();
 }
 catch (Exception sitemapError)
 {

@@ -1,4 +1,4 @@
-﻿import { ChangeDetectorRef, Component, ElementRef, OnInit, ViewChild } from '@angular/core';
+﻿import { ChangeDetectorRef, Component, ElementRef, Input, OnInit, ViewChild } from '@angular/core';
 import { ChildComponent } from '../child.component';
 import { Topic } from '../../services/datacontracts/topics/topic';
 import { TopService } from '../../services/top.service';
@@ -26,6 +26,7 @@ export class TopComponent extends ChildComponent implements OnInit {
   @ViewChild('urlEditInput') urlEditInput!: ElementRef<HTMLInputElement>;
   @ViewChild('textEditInput') textEditInput!: ElementRef<HTMLInputElement>;
 
+  @Input() entryId?: number;
   topicInputted?: Topic[];
   topEntries: any[] = []; // Changed to array for better typing
   errorMessage: string | null = null;
@@ -116,6 +117,7 @@ export class TopComponent extends ChildComponent implements OnInit {
     await this.topService.getTop(this.topicInputted).then(
       (res) => {
         this.topEntries = res || [];
+        this.focusRequestedEntry();
         if (scrollAfter) {
           setTimeout(() => {
             document.getElementsByClassName("componentMain")[0].scrollTo({
@@ -133,6 +135,18 @@ export class TopComponent extends ChildComponent implements OnInit {
         console.error(err);
       }
     );
+  }
+
+  private focusRequestedEntry(): void {
+    if (!this.entryId) return;
+    const entry = this.topEntries.find(item => item.id === this.entryId);
+    if (!entry) return;
+    setTimeout(() => {
+      document.getElementById(`top-entry-${entry.id}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }, 80);
   }
 
   async onTopicAdded(topics: Topic[]) {

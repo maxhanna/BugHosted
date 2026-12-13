@@ -17,6 +17,7 @@ import { UserEventService } from '../../services/user-event.service';
 export class PlanterComponent extends ChildComponent implements OnInit, OnDestroy, AfterViewInit {
   @Input() inputtedParentRef?: AppComponent;
   @Input() showTitleBar = true;
+  @Input() plantId?: number;
   @Output() hasData = new EventEmitter<boolean>();
   plants: UserPlant[] = [];
   viewingOtherPlants = false;
@@ -55,8 +56,28 @@ export class PlanterComponent extends ChildComponent implements OnInit, OnDestro
 
   async ngOnInit() {
     if (this.inputtedParentRef) { this.parentRef = this.inputtedParentRef; }
- 
+
+    if (this.plantId) {
+      await this.loadPublicPlant(this.plantId);
+      return;
+    }
     await this.loadPlants();
+  }
+
+  private async loadPublicPlant(plantId: number): Promise<void> {
+    this.isLoading = true;
+    this.viewingOtherPlants = true;
+    try {
+      const plant = await this.planterService.getPublicPlant(plantId);
+      if (!plant) {
+        await this.loadPlants();
+        return;
+      }
+      this.plants = [plant];
+      await this.selectPlant(plant);
+    } finally {
+      this.isLoading = false;
+    }
   }
   get isLoggedIn(): boolean { return !!this.parentRef?.user?.id; }
   async togglePlantView() {

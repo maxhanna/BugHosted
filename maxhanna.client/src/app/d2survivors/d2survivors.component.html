@@ -1099,6 +1099,8 @@
         </p>
         <div class="d2s-escape-menu-items">
           <button type="button" (click)="closeEscapeMenu()">Return to Game</button>
+          <button *ngIf="onMobile() && optionsWorldChat" type="button" (click)="openMobileWorldChat()"
+            aria-label="Open the world chat prompt">World Chat</button>
           <button type="button" (click)="toggleInventory()">Inventory</button>
           <button type="button" (click)="openGameOptions()">Game Options</button>
           <button type="button" (click)="saveRunNow()">{{ campaignVictory ? 'Return to Sanctuary' : 'Save and Exit Game'

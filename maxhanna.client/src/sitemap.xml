@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <sitemap>
     <loc>https://bughosted.com/sitemaps/latest.xml</loc>
@@ -26,6 +26,26 @@
   </sitemap>
   <sitemap>
     <loc>https://bughosted.com/sitemaps/news-articles.xml</loc>
+    <lastmod>2026-12-13</lastmod>
+  </sitemap>
+  <sitemap>
+    <loc>https://bughosted.com/sitemaps/books.xml</loc>
+    <lastmod>2026-12-13</lastmod>
+  </sitemap>
+  <sitemap>
+    <loc>https://bughosted.com/sitemaps/music.xml</loc>
+    <lastmod>2026-12-13</lastmod>
+  </sitemap>
+  <sitemap>
+    <loc>https://bughosted.com/sitemaps/movies.xml</loc>
+    <lastmod>2026-12-13</lastmod>
+  </sitemap>
+  <sitemap>
+    <loc>https://bughosted.com/sitemaps/plants.xml</loc>
+    <lastmod>2026-12-13</lastmod>
+  </sitemap>
+  <sitemap>
+    <loc>https://bughosted.com/sitemaps/top.xml</loc>
     <lastmod>2026-12-13</lastmod>
   </sitemap>
   <sitemap>

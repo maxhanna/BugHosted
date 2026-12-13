@@ -1,4 +1,5 @@
 ﻿using maxhanna.Server.Controllers.DataContracts.Todos;
+using maxhanna.Server.Services;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
 
@@ -10,10 +11,12 @@ namespace maxhanna.Server.Controllers
     {
         private readonly Log _log;
         private readonly IConfiguration _config;
-        public TodoController(Log log, IConfiguration config)
+        private readonly CatalogSitemapService _catalogSitemap;
+        public TodoController(Log log, IConfiguration config, CatalogSitemapService catalogSitemap)
         {
             _log = log;
             _config = config;
+            _catalogSitemap = catalogSitemap;
         }
 
         public async Task<IActionResult> Get([FromBody] int userId, [FromQuery] string type, [FromQuery] string? search)
@@ -1229,11 +1232,20 @@ namespace maxhanna.Server.Controllers
             {
                 using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
                 await conn.OpenAsync();
+                string? shareToken = null;
+                using (var tokenCmd = new MySqlCommand(
+                    "SELECT share_token FROM music_playlists WHERE id = @Id AND user_id = @UserId LIMIT 1", conn))
+                {
+                    tokenCmd.Parameters.AddWithValue("@Id", req.playlistId);
+                    tokenCmd.Parameters.AddWithValue("@UserId", req.userId);
+                    shareToken = await tokenCmd.ExecuteScalarAsync() as string;
+                }
                 string sql = "DELETE FROM music_playlists WHERE id = @Id AND user_id = @UserId";
                 using var cmd = new MySqlCommand(sql, conn);
                 cmd.Parameters.AddWithValue("@Id", req.playlistId);
                 cmd.Parameters.AddWithValue("@UserId", req.userId);
                 var rows = await cmd.ExecuteNonQueryAsync();
+                if (rows > 0) _ = _catalogSitemap.RemoveMusicPlaylistAsync(shareToken);
                 return rows > 0 ? Ok("Playlist deleted.") : StatusCode(404, "Playlist not found.");
             }
             catch (Exception ex)
@@ -1404,6 +1416,14 @@ namespace maxhanna.Server.Controllers
             {
                 using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
                 await conn.OpenAsync();
+                string? previousShareToken = null;
+                using (var oldCmd = new MySqlCommand(
+                    "SELECT share_token FROM music_playlists WHERE id = @PlaylistId AND user_id = @UserId LIMIT 1", conn))
+                {
+                    oldCmd.Parameters.AddWithValue("@PlaylistId", req.playlistId);
+                    oldCmd.Parameters.AddWithValue("@UserId", req.userId);
+                    previousShareToken = await oldCmd.ExecuteScalarAsync() as string;
+                }
                 string? shareToken = null;
                 if (req.isPublic)
                 {
@@ -1417,6 +1437,7 @@ namespace maxhanna.Server.Controllers
                 cmd.Parameters.AddWithValue("@PlaylistId", req.playlistId);
                 cmd.Parameters.AddWithValue("@UserId", req.userId);
                 await cmd.ExecuteNonQueryAsync();
+                _ = _catalogSitemap.SyncMusicPlaylistAsync(req.playlistId, previousShareToken);
                 return Ok(new { shareToken });
             }
             catch (Exception ex)
@@ -1539,7 +1560,10 @@ namespace maxhanna.Server.Controllers
                 cmd.Parameters.AddWithValue("@UserId", req.userId);
                 var result = await cmd.ExecuteScalarAsync();
                 if (result != null)
+                {
+                    _ = _catalogSitemap.SyncMoviePlaylistAsync(Convert.ToInt32(result));
                     return Ok(result);
+                }
                 return StatusCode(500, "Failed to create playlist.");
             }
             catch (Exception ex)
@@ -1561,6 +1585,7 @@ namespace maxhanna.Server.Controllers
                 cmd.Parameters.AddWithValue("@Id", req.playlistId);
                 cmd.Parameters.AddWithValue("@UserId", req.userId);
                 var rows = await cmd.ExecuteNonQueryAsync();
+                if (rows > 0) _ = _catalogSitemap.RemoveMoviePlaylistAsync(req.playlistId);
                 return rows > 0 ? Ok("Playlist deleted.") : StatusCode(404, "Playlist not found.");
             }
             catch (Exception ex)

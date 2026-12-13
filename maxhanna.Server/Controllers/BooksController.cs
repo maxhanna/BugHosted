@@ -14,6 +14,7 @@ namespace maxhanna.Server.Controllers
 	{
 		private readonly Log _log;
 		private readonly IConfiguration _config;
+		private readonly CatalogSitemapService _catalogSitemap;
 		private readonly string _connectionString;
 		private readonly string _baseTarget;
 
@@ -23,10 +24,11 @@ namespace maxhanna.Server.Controllers
 			"pdf", "epub", "txt", "doc", "docx", "docm", "dot", "dotx", "dotm", "rtf", "odt"
 		};
 
-		public BooksController(IConfiguration config, Log log)
+		public BooksController(IConfiguration config, Log log, CatalogSitemapService catalogSitemap)
 		{
 			_config = config;
 			_log = log;
+			_catalogSitemap = catalogSitemap;
 			_connectionString = config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
 
 			var configPath = config.GetValue<string>("FileUploads:BasePath") ?? "";
@@ -293,6 +295,7 @@ namespace maxhanna.Server.Controllers
 								upd.Parameters.AddWithValue("@uid", req.UserId);
 								await upd.ExecuteNonQueryAsync();
 							}
+							_ = _catalogSitemap.SyncBookAsync(req.FileId);
 							return Ok(new { bookId = Convert.ToInt32(existing), fileId = req.FileId, updated = true });
 						}
 					}
@@ -319,6 +322,7 @@ namespace maxhanna.Server.Controllers
 					// someone else's book can never change their file's visibility.
 					if (ownsFile) await SyncFileVisibility(conn, req.FileId, req.UserId, req.IsPublic);
 					_ = isPublic;
+					_ = _catalogSitemap.SyncBookAsync(req.FileId);
 
 					return Ok(new { bookId, fileId = req.FileId, updated = false });
 				}
@@ -363,14 +367,15 @@ namespace maxhanna.Server.Controllers
 					if (rows == 0) return NotFound("Book not found in your library.");
 				}
 
+				var fileId = await GetFileIdForBook(conn, req.BookId > 0 ? req.BookId : req.FileId, req.BookId > 0);
 				if (req.IsPublic.HasValue)
 				{
 					// Only the file's owner may change its visibility — a saved copy
 					// of someone else's book cannot flip their file public/private.
-					var fileId = await GetFileIdForBook(conn, req.BookId > 0 ? req.BookId : req.FileId, req.BookId > 0);
 					if (fileId.HasValue && await FileBelongsToUser(conn, fileId.Value, req.UserId))
 						await SyncFileVisibility(conn, fileId.Value, req.UserId, req.IsPublic);
 				}
+				if (fileId.HasValue) _ = _catalogSitemap.SyncBookAsync(fileId.Value);
 				return Ok(new { success = true });
 			}
 			catch (Exception ex)
@@ -405,6 +410,7 @@ namespace maxhanna.Server.Controllers
 						return StatusCode(403, "Only the book's owner can make it public.");
 					await SyncFileVisibility(conn, fileId.Value, req.UserId, true);
 					await TouchBook(conn, req.BookId);
+					_ = _catalogSitemap.SyncBookAsync(fileId.Value);
 					return Ok(new { success = true, isPublic = true, sharedWith = new int[0] });
 				}
 
@@ -436,6 +442,7 @@ namespace maxhanna.Server.Controllers
 				}
 				if (changed) await SaveSharedWith(conn, fileId.Value, sharedWith);
 				await TouchBook(conn, req.BookId);
+				_ = _catalogSitemap.SyncBookAsync(fileId.Value);
 
 				return Ok(new { success = true, isPublic = false, sharedWith, unknownUsernames = unknown });
 			}
@@ -492,6 +499,7 @@ namespace maxhanna.Server.Controllers
 					await SaveSharedWith(conn, fileId.Value, sharedWith);
 				}
 				await TouchBook(conn, req.BookId);
+				_ = _catalogSitemap.SyncBookAsync(fileId.Value);
 				return Ok(new { success = true });
 			}
 			catch (Exception ex)
@@ -526,6 +534,7 @@ namespace maxhanna.Server.Controllers
 				}
 				// The uploaded file itself is left untouched — the owner can delete it
 				// from Files if they want; unregistering only removes it from the library.
+				_ = _catalogSitemap.SyncBookAsync(fileId.Value);
 				return Ok(new { success = true });
 			}
 			catch (Exception ex)

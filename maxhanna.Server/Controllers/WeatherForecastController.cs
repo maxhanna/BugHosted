@@ -1,3 +1,9 @@
+using maxhanna.Server.Controllers.DataContracts.Weather;
+using Microsoft.AspNetCore.Mvc;
+using MySqlConnector;
+using Newtonsoft.Json;
+using RestSharp;
+
 namespace maxhanna.Server.Controllers
 {
 	[ApiController]
