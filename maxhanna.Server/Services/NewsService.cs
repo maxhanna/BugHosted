@@ -989,7 +989,7 @@ public class NewsService
       foreach (var commit in commits)
       {
         var message = string.IsNullOrWhiteSpace(commit.Message) ? "(no message)" : commit.Message;
-        sb.AppendLine($"[*][b]{SanitizeManifestText(++commitNo)}[/b]: " +
+        sb.AppendLine($"[*][b]{SanitizeManifestText((++commitNo).ToString())}[/b]: " +
           $"{SanitizeManifestText(message)}[/*]");
       }
 
