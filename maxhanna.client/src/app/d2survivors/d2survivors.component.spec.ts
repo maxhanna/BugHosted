@@ -3846,6 +3846,31 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.effectivePlayerMaxHp).toBe(lifeBefore + 20);
   });
 
+  it("counts the Jade Figurine's life from every difficulty in the Life tooltip", () => {
+    const coop = component as any;
+    component.selectedClass = "amazon";
+    component.playerMaxHp = 400;
+    component.playerHp = 400;
+    coop.saveCharacterProfile();
+    const key = coop.characterProfileKey(component.selectedClass);
+    coop.characterProfiles[key] = { ...coop.characterProfiles[key], quests: {} };
+    const before = component.effectivePlayerMaxHp;
+
+    // Normal's Potion of Life stays with the hero on later difficulties, and
+    // Nightmare's adds a second twenty to the total.
+    coop.recordQuestCompleted("jade", "normal");
+    coop.recordQuestCompleted("jade", "nightmare");
+    component.difficulty = "hell";
+    expect(component.effectivePlayerMaxHp).toBe(before + 40);
+
+    component.inventoryOpen = true;
+    component.showStatTooltip({ clientX: 10, clientY: 10 } as MouseEvent, "life");
+    expect(component.hoveredStatTooltip?.lines
+      .find((line) => line.label === "Ormus's Potion of Life")?.value).toBe("+40");
+    expect(component.hoveredStatTooltip?.lines.find((line) => line.total)?.value)
+      .toBe(`${component.effectivePlayerMaxHp}`);
+  });
+
   it("drops Khalim's relics, fuses them in the cube, and opens the Durance only when the Orb breaks", () => {
     const coop = component as any;
     component.currentAct = 3;

@@ -6364,7 +6364,7 @@ const D2_STAT_TOOLTIPS: Record<D2StatTooltipKey, { title: string; description: s
   },
   life: {
     title: "Life",
-    description: "Current and maximum health. At 0 Life the run ends. Maximum Life is your class base and upgrades plus the Life Bonus from gear, charms, sets and Oak Sage.",
+    description: "Current and maximum health. At 0 Life the run ends. Maximum Life is your class base and upgrades plus the Life Bonus from gear, charms and sets, the Potion of Life from Ormus's Jade Figurine quest at each difficulty, and Oak Sage.",
   },
   mana: {
     title: "Mana",
@@ -25435,8 +25435,9 @@ private bonusText(value: number): string {
     return Number.isInteger(value) ? `${value}` : `${Math.round(value * 100) / 100}`;
   }
   private lifeStatTooltipLines(): D2StatTooltipLine[] {
+    const questLife = this.ormusJadeLifeBonus;
     const withoutOak = Math.max(1, Math.round(
-      (this.playerMaxHp + this.levelLifeBonus + this.equippedLifeBonus)
+      (this.playerMaxHp + this.levelLifeBonus + this.equippedLifeBonus + questLife)
       * (1 + this.staminaLifeBonusFraction()) * (1 + this.battleOrdersLifeFraction())
       + this.attributePointLifeBonus + this.equippedVitalityLifeBonus));
     const oakSagePercent = this.activeOakSageSummon()
@@ -25447,6 +25448,9 @@ private bonusText(value: number): string {
       this.statTooltipLine(`Level ${this.playerLevel} gains`, `+${this.bonusText(this.levelLifeBonus)}`),
       ...this.lifeBonusStatTooltipLines(),
     ];
+    if (questLife > 0) {
+      lines.push(this.statTooltipLine("Ormus's Potion of Life", `+${questLife}`));
+    }
     if (oakSagePercent > 0) {
       lines.push(this.statTooltipLine(
         `Oak Sage rank ${this.skillLevels["Oak Sage"] ?? 1}`,
@@ -28663,9 +28667,17 @@ get equippedManaBonus(): number {
 get equippedManaPerLevelBonus(): number {
     return this.equipmentStatTotal("manaPerLevel") * this.playerLevel;
   }
+  /**
+   * The life Ormus's Jade Figurine reward has given this hero in total. The
+   * quest pays once per difficulty, and the Potion of Life's life is permanent.
+   */
+  get ormusJadeLifeBonus(): number {
+    return D2_DIFFICULTY_ORDER
+      .filter((difficulty) => this.questCompletedInDifficulty("jade", difficulty))
+      .length * 20;
+  }
   get effectivePlayerMaxHp(): number {
-    // The Jade Figurine's Potion of Life adds twenty life at each difficulty.
-    const questLife = this.questCompletedInDifficulty("jade") ? 20 : 0;
+    const questLife = this.ormusJadeLifeBonus;
     const flat = Math.max(1, this.playerMaxHp + this.levelLifeBonus + this.equippedLifeBonus + questLife);
     return Math.max(1, Math.round(flat * (1 + this.staminaLifeBonusFraction())
       * (1 + this.oakSageLifeBonusFraction()) * (1 + this.wereformLifeFraction())

@@ -509,12 +509,19 @@ namespace maxhanna.Server.Controllers
       {
         return Ok(new { intent = "chat" });
       }
+
+      Timer timer = new Timer();
+      timer.Start();
+
       var message = request.Message.Trim();
       if (message.Length > 500) message = message[..500];
       try
       {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         var intent = await ClassifyPictureIntent(message, request.HasImage, timeout.Token);
+        await _log.Db($"Classified message intent: {intent} (took {timer.ElapsedMilliseconds} ms)", request.UserId, "AiController", true);
+        await timer.Stop();
+        await timer.Dispose();
         return Ok(new { intent });
       }
       catch (OperationCanceledException)
