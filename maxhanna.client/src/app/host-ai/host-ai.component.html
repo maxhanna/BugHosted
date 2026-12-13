@@ -10,7 +10,7 @@
 
   <div class="medical-controls" *ngIf="aiMode === 'medical' && showChatbox">
     <div class="medical-controls-inner">
-      <button class="med-btn" (click)="triggerCamera()" title="Take a photo with your camera" [disabled]="isLoading">📷 Camera</button>
+      <button class="med-btn" (click)="triggerCamera()" title="Take a photo with your camera" [disabled]="isLoading" *ngIf="onMobile()">📷 Camera</button>
       <button class="med-btn" (click)="triggerImageUpload()" title="Upload an image" [disabled]="isLoading">🖼️ Upload</button>
       <div class="image-preview" *ngIf="capturedImage">
         <img [src]="capturedImage" alt="Medical image" />
@@ -38,6 +38,14 @@
         <div>
           <strong>{{ message.sender }}:</strong>
           <span class="message" [innerHTML]="message.message"></span>
+          <div class="picture-progress" *ngIf="message.pictureProgress !== undefined">
+            <div class="picture-progress-track">
+              <div class="picture-progress-fill"
+                [class.picture-progress-fill--indeterminate]="!message.pictureHasEstimate"
+                [style.width.%]="message.pictureHasEstimate ? message.pictureProgress : null"></div>
+            </div>
+            <div class="picture-progress-text" *ngIf="message.pictureProgressText">{{ message.pictureProgressText }}</div>
+          </div>
           <button *ngIf="message.sender === hostName" (click)="listenToChatMessage(message)">{{startedTalking ? '🤐' :
             '🔊'}}</button>
         </div>
@@ -74,7 +82,6 @@
       <!-- <button (click)="sayOutloud()" *ngIf="!startedTalking" [disabled]="isLoading || !userMessage.trim()"
         title="Repeat out loud.">🔊</button> -->
       <app-speech-recognition [disabled]="isLoading || startedTalking" [continuous]="true"
-        buttonStyle="width: 40px; height: 54px; line-height: 0;"
         (speechRecognitionEvent)="speechRecognitionEvent($event)"
         (speechInterimEvent)="speechInterimEvent($event)"
         (speechRecognitionStopListeningEvent)="stopListening()"
@@ -89,11 +96,20 @@
   </div>
 </div>
 
-<div class="popupPanel" *ngIf="isMenuOpen">
+<div class="popupPanel hostAiMenuPanel" *ngIf="isMenuOpen">
   <div class="popupPanelTitle">
     <span>Menu</span>
   </div>
-  <div class="menuOptionDiv">
+  <div class="menuTabs" role="tablist" aria-label="Menu sections">
+    <button class="menuTab" type="button" role="tab"
+      [class.active]="menuTab === 'general'" [attr.aria-selected]="menuTab === 'general'"
+      (click)="setMenuTab('general')">General</button>
+    <button class="menuTab" type="button" role="tab"
+      [class.active]="menuTab === 'history'" [attr.aria-selected]="menuTab === 'history'"
+      (click)="setMenuTab('history')">Chat History</button>
+  </div>
+  <div class="menuTabBody" role="tabpanel">
+  <div class="menuOptionDiv" *ngIf="menuTab === 'general'">
     <div>
       Response length:
       <select #periodSelect (change)="changeResponseLength($event)" [value]="responseLength">
@@ -104,13 +120,9 @@
         <option value="undefined">Unfiltered</option>
       </select>
     </div>
-    <div>
-      <button (click)="clearMemory()" title="Clear interaction history">Clear Memory</button>
-    </div>
 
   </div> 
-  <div class="menuOptionDiv menuHistory">
-    <div class="menuHistoryTitle">Chat history</div>
+  <div class="menuOptionDiv menuHistory" *ngIf="menuTab === 'history'">
     <div class="menuHistoryEmpty" *ngIf="chatHistory.length === 0">No saved chats yet.</div>
     <div class="menuHistoryItem" *ngFor="let conversation of chatHistory">
       <button class="menuHistoryOpen" [class.active]="conversation.id === activeConversationId"
@@ -122,6 +134,9 @@
         title="Delete this chat">🗑</button>
     </div>
     <button (click)="startNewChat()" title="Start a new chat">+ New chat</button>
+    <button class="menuHistoryDeleteAll" *ngIf="chatHistory.length > 0 || parentRef?.user?.id"
+      (click)="deleteAllChats()" title="Delete all saved chats">Delete all chats</button>
+  </div>
   </div>
   <button id="closeOverlay" (click)="closeMenuPanel()" class="closeButton">Close</button> 
 </div>
@@ -176,28 +191,68 @@
     <div class="help-section">
       <h3>Generating Pictures</h3>
       <p>
-        HostAI can draw a picture from your words. Use a drawing word
-        (<strong>generate</strong>, <strong>create</strong>, <strong>draw</strong>,
-        <strong>paint</strong>, <strong>sketch</strong>, <strong>illustrate</strong>,
-        <strong>render</strong>, <strong>make</strong> or <strong>design</strong>)
-        and a picture word (<strong>picture</strong>, <strong>image</strong>,
-        <strong>drawing</strong>, <strong>art</strong>, <strong>painting</strong> or
-        <strong>illustration</strong>).
+        HostAI can draw a new picture from your words, or change a picture you
+        add. Use a drawing word (<strong>generate</strong>,
+        <strong>create</strong>, <strong>draw</strong>, <strong>paint</strong>,
+        <strong>sketch</strong>, <strong>illustrate</strong>,
+        <strong>render</strong>, <strong>make</strong> or
+        <strong>design</strong>) and a picture word (<strong>picture</strong>,
+        <strong>image</strong>, <strong>drawing</strong>, <strong>art</strong>,
+        <strong>painting</strong> or <strong>illustration</strong>).
+      </p>
+
+      <h4>Text to image</h4>
+      <p>
+        Start with a drawing word and a picture word, then say what to draw.
+        Name the subject, the setting, the style, the light and the colors. More
+        detail gives a closer result.
       </p>
       <ul>
-        <li><strong>Type</strong> "Generate a picture of a red dragon over Kurast" and press Enter</li>
-        <li>Or name the look: "Draw a foggy jungle temple, oil painting"</li>
-        <li>Add a picture with <strong>Camera</strong>, <strong>Upload</strong> or the file selector first, and the drawing starts from that picture.</li>
-        <li>Then say <strong>"Use this picture to ..."</strong>, for example "Use this picture to make it a snowy night".</li>
-        <li>Or say <strong>"Edit this picture"</strong> to improve it, or "Edit this picture to a sunset" to change it.</li>
-        <li>Other ways to change a picture: "Turn this picture into a cartoon", "Based on this picture, draw a winter scene", "Make this picture look like a painting", "Redraw this picture as anime".</li>
-        <li>The words after the request are the prompt. Name the subject, the setting and the light.</li>
-        <li>The picture appears in the chat. <strong>Click it</strong> to open the full size.</li>
-        <li>One picture is drawn for each message. It takes a few seconds.</li>
+        <li><strong>"Draw a picture of a red dragon over Kurast, storm clouds, cinematic light."</strong></li>
+        <li><strong>"Generate a picture of a foggy jungle temple at dawn, oil painting, warm light, wide shot."</strong></li>
+        <li><strong>"Paint a ruined stone bridge in the rain, oil painting, dark fantasy, blue and gray colors."</strong></li>
       </ul>
       <p>
-        If the picture server is off, HostAI says it could not draw the picture
-        and gives the reason.
+        The words after the request are the prompt. The picture model may add
+        detail to the prompt. The prompt it used is shown under the picture.
+        Do not add a picture for text to image. If a picture is in the
+        <strong>Camera</strong> or <strong>Upload</strong> box, or picked with
+        the file selector, the request starts from that picture instead.
+      </p>
+
+      <h4>Image to image</h4>
+      <p>
+        Add the picture you want to change first. Use <strong>Camera</strong>,
+        <strong>Upload</strong> or the file selector. Then say how to change it.
+        Say what to keep and what to change: the subject, the background, the
+        style, the light, the colors, the pose or the framing.
+      </p>
+      <ul>
+        <li><strong>"Use this picture to make it a snowy night. Keep the buildings and the pose."</strong></li>
+        <li><strong>"Turn this picture into a watercolor painting, soft light, keep the face."</strong></li>
+        <li><strong>"Based on this picture, draw the same street in a thunderstorm, cinematic."</strong></li>
+        <li><strong>"Make this picture look like an old photograph, sepia colors."</strong></li>
+        <li><strong>"Redraw this picture as anime, keep the armor and the pose."</strong></li>
+        <li><strong>"Edit this picture to add a red cloak and a sunset sky."</strong></li>
+        <li><strong>"Edit this picture."</strong> makes small improvements and keeps the subject.</li>
+      </ul>
+      <p>
+        These phrases start an image change: <strong>"Use this picture to ..."</strong>,
+        <strong>"Turn this picture into ..."</strong>,
+        <strong>"Based on this picture, draw ..."</strong>,
+        <strong>"Make this picture look like ..."</strong>,
+        <strong>"Redraw this picture as ..."</strong>,
+        <strong>"Edit this picture"</strong> and
+        <strong>"Edit this picture to ..."</strong>. If you ask to edit a
+        picture but none is added, HostAI tells you to add one with Camera,
+        Upload or the file selector.
+      </p>
+      <p>
+        The picture appears in the chat. <strong>Click it</strong> to open the
+        full size. The prompt the picture model used is shown under it, so you
+        can compare it with your words. One picture is drawn for each message.
+        It takes a few seconds. If the picture server is off, HostAI says it
+        could not draw the picture and gives the reason.
       </p>
     </div>
 

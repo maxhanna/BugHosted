@@ -5,6 +5,7 @@ using Google.Apis.Auth.OAuth2;
 using maxhanna.Api.Extensions;
 using maxhanna.Server.Controllers;
 using maxhanna.Server.Helpers;
+using maxhanna.Server.RestoreSql;
 using maxhanna.Server.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.Features;
@@ -105,6 +106,11 @@ catch (Exception firebaseError)
 }
 
 var app = builder.Build();
+
+// Schema restore is manual. Uncomment when the database needs the tables in
+// ./restore-sql. The server does not run it on start.
+// await RestoreSqlSchema.EnsureCreatedAsync(
+//   app.Configuration.GetConnectionString("maxhanna"), app.Logger);
 
 // A bad request or a browser that hung up is not a server fault: answer it with
 // a plain 400 before the hosting layer can log it as an unhandled error.

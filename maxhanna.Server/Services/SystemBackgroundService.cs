@@ -174,7 +174,7 @@ namespace maxhanna.Server.Services
                 return;
             }
             try
-            { 
+            {
                 try { await _dbQueue.EnqueueAsync(async () => { await FetchWebsiteMetadata(); }); }
                 catch (Exception ex) { _ = _log.Db($"Error in FetchWebsiteMetadata: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
             }
@@ -1830,7 +1830,7 @@ To unsubscribe, visit Settings &gt; About You and uncheck the Weekly Email Diges
                 {
                     var deleteSql = @"
                 DELETE FROM maxhanna.host_ai_calls 
-                WHERE created < UTC_TIMESTAMP() - INTERVAL 1 YEAR;";
+                WHERE created < UTC_TIMESTAMP() - INTERVAL 5 YEAR;";
                     await using (var deleteCmd = new MySqlCommand(deleteSql, conn, transaction))
                     {
                         int affectedRows = await deleteCmd.ExecuteNonQueryAsync();
@@ -3273,7 +3273,7 @@ To unsubscribe, visit Settings &gt; About You and uncheck the Weekly Email Diges
         {
             using (var conn = new MySqlConnection(_connectionString))
             {
-                await conn.OpenAsync(); 
+                await conn.OpenAsync();
 
                 DateTime nowUtc = DateTime.UtcNow;
                 DateTime target = new DateTime(nowUtc.Year, nowUtc.Month, nowUtc.Day, nowUtc.Hour, 0, 0, DateTimeKind.Utc); // last completed hour

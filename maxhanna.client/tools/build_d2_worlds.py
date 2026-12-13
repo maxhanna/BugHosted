@@ -1401,9 +1401,26 @@ ACT4_WORLDS: tuple[WorldSpec, ...] = (
               # The islands' rock rims are low broken walls with gaps: build the
               # mask from the drawn wall pixels so the bridge seams stay open.
               wall_footprint=True),
-    # The sanctuary's heart: the pentagram hall with its four cathedral gates.
+    # levels.txt gives the sanctuary a 120x120 field: a 5x5 grid of 24-cell
+    # pieces with the pentagram heart in the middle, the four wings around it
+    # and the entry from the river at the south. The renderer holds one ground
+    # texture, so this is the largest plus that fits: the same heart, wings and
+    # entry on a 4x4 grid (97x97 cells), with lava in the corners. The original
+    # 120x120 field would need a 19520-pixel-wide texture.
     WorldSpec("Chaos Sanctuary", "a4-chaos-sanctuary", 4,
-              ds1("act4/diab", "heart"), 1, 1),
+              tuple({
+                  5: ds1("act4/diab", "heart")[0],
+                  1: ds1("act4/diab", "wingn1")[0],
+                  6: ds1("act4/diab", "winge1")[0],
+                  9: ds1("act4/diab", "wings1")[0],
+                  4: ds1("act4/diab", "wingw1")[0],
+                  13: ds1("act4/diab", "entry1")[0],
+              }.get(index, ds1("act4/lava", "lavax")[0]) for index in range(16)),
+              4, 4, step=24,
+              # The cathedral's walls are solid, but the doorways between the
+              # heart and the wings are gaps in the art: build the mask from the
+              # drawn wall pixels so those gaps stay open.
+              wall_footprint=True),
 )
 
 # Act V: the snowfield areas are the siege set's 9-cell ground pieces laid out

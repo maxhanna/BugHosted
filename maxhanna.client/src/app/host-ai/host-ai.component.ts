@@ -1,5 +1,5 @@
 ﻿import { Component, ViewChild, ElementRef, OnDestroy, ChangeDetectorRef, Input, OnInit, AfterViewInit } from '@angular/core';
-import { AiService } from '../../services/ai.service';
+import { AiService, HostAiStoredChat } from '../../services/ai.service';
 import { ChildComponent } from '../child.component';
 import { User } from '../../services/datacontracts/user/user';
 import { SpeechRecognitionComponent } from '../speech-recognition/speech-recognition.component';
@@ -7,9 +7,9 @@ import { FileEntry } from '../../services/datacontracts/file/file-entry';
 import { MediaSelectorComponent } from '../media-selector/media-selector.component';
 import { AppComponent } from '../app.component';
 
-export class AIMessage { sender?: string; message: any };
+export class AIMessage { sender?: string; message: any; kind?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureProgressText?: string };
 
-/** One saved HostAI conversation, shown as a tab and kept in this browser. */
+/** One saved HostAI conversation, shown as a tab. */
 export interface HostAiConversation {
   id: string;
   title: string;
@@ -47,6 +47,8 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
   chatHistory: HostAiConversation[] = [];
   activeConversationId: string | null = null;
   private historySaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingServerSave: Promise<void> | null = null;
+  private pictureProgressTimer: ReturnType<typeof setInterval> | null = null;
   private loadedHistoryKey = '';
 
   // Streaming state for the general assistant: while a reply is being
@@ -65,6 +67,7 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
 
   responseLength? = 200;
   isMenuOpen = false;
+  menuTab: 'general' | 'history' = 'history';
   startedTalking = false;
   tmpStartTalkingVariable = false;
   private utterance: SpeechSynthesisUtterance | null = null;
@@ -99,12 +102,17 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
 
   ngOnInit() {
     if (this.inputtedParentRef) this.parentRef = this.inputtedParentRef;
-    this.loadChatHistory();
+    void this.loadChatHistory();
     if (this.preloadedMessage) {
       // Crawler AI search: use the general assistant (AIController) rather than
       // the medical model, and label the assistant accordingly.
       this.aiMode = 'general';
       this.hostName = 'AI Search';
+    } else if (!this.embedded) {
+      // Opening HostAI starts a fresh chat. The saved chats stay in the menu
+      // until the user picks one; the first message creates the new chat and
+      // names it after its first words.
+      this.resetChatForOpen();
     }
   }
 
@@ -241,6 +249,7 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     // Tear down any in-flight stream so a closed component can't leak.
     this.streamAbortController?.abort();
     this.streamAbortController = null;
+    this.stopPictureProgress();
     setTimeout(() => {
       this.stopTalking();
     }, 50);
@@ -254,10 +263,9 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     // "Generate ... picture ..." draws with the server's image model instead of
     // the chat model. This check must come before the mode check: the medical
     // assistant is the default mode, and it answered picture requests with text.
-    const picturePrompt = this.picturePromptFrom(this.userMessage);
-    if (picturePrompt !== null) {
-      // A polite opener still asks for an edit: "Please edit this picture".
-      void this.generatePicture(picturePrompt, /^\s*(?:please\s*,?\s*)?edit\b/i.test(this.userMessage));
+    const pictureRequest = this.pictureRequestFrom(this.userMessage);
+    if (pictureRequest) {
+      void this.generatePicture(pictureRequest.prompt, pictureRequest.edit);
       return;
     }
 
@@ -387,78 +395,31 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
   }
 
   /**
-   * The picture prompt inside a drawing request. A message counts when it says
-   * a drawing word (generate, draw, paint, ...) and a picture word (picture,
-   * image, art, ...), or when it asks to change an existing picture: "use this
-   * picture to ...", "turn this picture into ...", "based on this picture
-   * ...", "redraw this picture as ...", "make this picture look like ...".
-   * The words that name what to draw are the prompt. Null when the message is
-   * not a drawing request.
+   * The full words of a drawing request, and whether it asks to change a
+   * picture at hand. Null when the message is not a drawing request. The words
+   * are not shortened here: the server's AI prompt writer keeps every detail.
    */
-  private picturePromptFrom(message: string): string | null {
+  private pictureRequestFrom(message: string): { prompt: string; edit: boolean } | null {
     const original = (message || '').trim();
     if (!original) return null;
 
     const thisPicture = '(?:this|the|my)\\s+(?:picture|image|photo|drawing|selfie)';
-    const verbs = '(?:generate|create|draw|paint|sketch|illustrate|render|make|design|edit)';
+    const verbs = '(?:generate|create|draw|paint|sketch|illustrate|render|make|design|edit|change|modify|alter|replace|remove|add|turn|redraw|rework|repaint|restyle|convert)';
     const nouns = '(?:picture|image|photo|drawing|artwork|art|illustration|painting|sketch|portrait|cartoon|wallpaper|scene|landscape|character|poster|logo|banner|icon)';
 
-    // A message about a picture already at hand: the words after the phrase
-    // name the change to draw.
-    const usesBasePicture = new RegExp(
+    const basePhrase = new RegExp(
       `\\b(?:use\\s+${thisPicture}\\s+to|turn\\s+${thisPicture}\\s+(?:into|to)|`
       + `(?:redraw|rework|repaint|restyle)\\s+${thisPicture}\\s+(?:as|into|to)|`
       + `make\\s+${thisPicture}\\b|convert\\s+${thisPicture}\\s+(?:to|into)|`
-      + `edit\\s+${thisPicture}\\b|based\\s+on\\s+${thisPicture}\\b)`, 'i').test(original);
+      + `edit\\s+${thisPicture}\\b|based\\s+on\\s+${thisPicture}\\b)`, 'i');
+    // "instead of breakfast, edit this picture" still changes a picture.
+    const changesPicture = new RegExp(
+      `\\b(?:edit|change|modify|alter|replace|remove|add|turn|make|redraw|rework|repaint|restyle|convert)\\b[\\s\\S]*\\b${thisPicture}\\b`, 'i');
+    const namesDrawing = new RegExp(`\\b${verbs}\\b[\\s\\S]*\\b${nouns}\\b`, 'i');
 
-    const namesDrawing = new RegExp(`\\b${verbs}\\b[\\s\\S]*\\b${nouns}\\b`, 'i').test(original);
-    if (!usesBasePicture && !namesDrawing) return null;
-
-    // Take the words after the base-picture phrase.
-    let text = original
-      .replace(new RegExp(`^[\\s\\S]*?\\buse\\s+${thisPicture}\\s+to\\b`, 'i'), ' ')
-      .replace(new RegExp(`^[\\s\\S]*?\\bturn\\s+${thisPicture}\\s+(?:into|to)\\b`, 'i'), ' ')
-      .replace(new RegExp(`^[\\s\\S]*?\\b(?:redraw|rework|repaint|restyle)\\s+${thisPicture}\\s+(?:as|into|to)\\b`, 'i'), ' ')
-      .replace(new RegExp(`^[\\s\\S]*?\\bedit\\s+${thisPicture}\\s+(?:to|into|as)\\b`, 'i'), ' ')
-      .replace(new RegExp(`^[\\s\\S]*?\\bedit\\s+${thisPicture}\\b`, 'i'), ' ')
-      .replace(new RegExp(`^[\\s\\S]*?\\bmake\\s+${thisPicture}\\b`, 'i'), ' ')
-      .replace(new RegExp(`^[\\s\\S]*?\\bconvert\\s+${thisPicture}\\s+(?:to|into)\\b`, 'i'), ' ')
-      .replace(new RegExp(`^[\\s\\S]*?\\bbased\\s+on\\s+${thisPicture}\\b,?`, 'i'), ' ');
-
-    // Drop the request verb, then leading "me", "it" and "look like" words.
-    text = text
-      .replace(new RegExp(`^\\s*(?:please\\s+)?${verbs}\\b`, 'i'), ' ')
-      .replace(/^\s*me\s+/i, ' ')
-      .replace(/^\s*it\s+/i, ' ')
-      .replace(/^\s*(?:look\s+like|be|into)\s+/i, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-    // "a picture of a bear" gives "a bear". When only the picture word is
-    // left ("a cartoon"), keep it as the subject.
-    const withoutNoun = text
-      .replace(new RegExp(`^\\s*(?:an?\\s+|the\\s+)?${nouns}\\b(?:\\s*(?:of|showing|with|about))\\s*`, 'i'), ' ')
-      .replace(/^\s*(?:of|showing|with)\s+/i, '')
-      .replace(/^\s*(?:and|then)\s+/i, '')
-      .replace(/^[\s,;:.!?\-]+/, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (withoutNoun) text = withoutNoun;
-
-    if (text) return text;
-
-    // "Edit this picture" with no change named: improve it, do not rebuild it.
-    if (usesBasePicture) {
-      return 'Improve this picture with small changes, keeping the subject and details the same.';
-    }
-
-    // "Generate a picture" with no subject still names what was asked.
-    const fallback = original
-      .replace(new RegExp(verbs, 'gi'), ' ')
-      .replace(new RegExp(nouns, 'gi'), ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    return fallback || original;
+    const edit = basePhrase.test(original) || changesPicture.test(original);
+    if (!edit && !namesDrawing.test(original)) return null;
+    return { prompt: original, edit };
   }
 
   /**
@@ -519,19 +480,40 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
       this.cdr.detectChanges();
       return;
     }
-    const asked = editRequest
-      ? this.userMessage
-      : baseImage
-        ? `Generate a picture of ${prompt} from my picture`
-        : `Generate a picture of ${prompt}`;
-    this.pushMessage({ sender: 'You', message: this.aiService.parseMessage(asked) });
+
+    // The server has every saved picture time. The browser copy is the fallback
+    // for a guest, or when the server cannot answer.
+    let averageMs = 0;
+    const userId = parent.user?.id ?? 0;
+    if (userId > 0) {
+      try {
+        const sessionToken = await parent.getSessionToken();
+        if (sessionToken) {
+          const estimate = await this.aiService.getImageGenerationEstimate(userId, sessionToken);
+          averageMs = estimate.averageMs;
+        }
+      } catch (error) {
+        console.error('Could not load the picture time estimate.', error);
+      }
+    }
+    if (averageMs <= 0) averageMs = this.averageImageGenerationMs();
+
+    // Show the user's exact words. The server writes the picture prompt; the
+    // browser does not replace the request with a shorter sentence.
+    this.pushMessage({ sender: 'You', kind: 'image', message: this.aiService.parseMessage(prompt) });
+    const imagePromptMsg = this.chatMessages[this.chatMessages.length - 1];
     this.pushMessage({ sender: this.hostName, message: 'Drawing that picture…' });
     const liveMsg = this.chatMessages[this.chatMessages.length - 1];
+    const startedAt = Date.now();
+    this.startPictureProgress(liveMsg, averageMs, startedAt);
 
     try {
       const reply = await this.aiService.generateImage(parent.user?.id ?? 0, prompt, baseImage);
       const url: string | undefined = reply?.imageUrl ?? reply?.ImageUrl;
       if (!url) throw new Error('The picture server sent no picture.');
+      const serverMs = Number(reply?.durationMs ?? reply?.DurationMs);
+      const durationMs = serverMs > 0 ? serverMs : Date.now() - startedAt;
+      imagePromptMsg.durationMs = Math.max(1, Math.round(durationMs));
       // The server returns the words it sent to the picture model. For an edit,
       // the text model may have made them longer and clearer, so show them under
       // the picture to compare with what the user typed.
@@ -551,6 +533,8 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
         ? `I could not draw that picture. The picture server said: ${reason}`
         : 'I could not draw that picture. The picture server did not answer.';
       parent.showNotification('Picture generation unavailable.');
+    } finally {
+      this.finishPictureProgress(liveMsg);
     }
 
     this.chatInput.nativeElement.value = '';
@@ -559,6 +543,60 @@ export class HostAiComponent extends ChildComponent implements OnInit, AfterView
     this.chatInput.nativeElement.focus();
     this.saveCurrentConversation();
     this.stopLoading();
+  }
+
+  /** Average time of the last 10 saved picture prompts, from the browser copy. */
+  private averageImageGenerationMs(): number {
+    const recent: AIMessage[] = [];
+    for (const conversation of this.chatHistory) {
+      for (const message of conversation.messages) {
+        if (message.kind === 'image' && typeof message.durationMs === 'number' && message.durationMs > 0) {
+          recent.push(message);
+        }
+      }
+    }
+    const durations = recent
+      .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+      .slice(0, 10)
+      .map(message => message.durationMs ?? 0);
+    if (!durations.length) return 0;
+    return Math.round(durations.reduce((sum, ms) => sum + ms, 0) / durations.length);
+  }
+
+  /** Show a bar that follows the average time, not a server progress claim. */
+  private startPictureProgress(message: AIMessage, averageMs: number, startedAt: number): void {
+    this.stopPictureProgress();
+    message.pictureHasEstimate = averageMs > 0;
+    message.pictureProgress = 0;
+    message.pictureProgressText = '';
+    const update = () => {
+      if (message.pictureHasEstimate && averageMs > 0) {
+        const elapsed = Date.now() - startedAt;
+        // Stop at 95% until the picture is really here. The time is an average.
+        message.pictureProgress = Math.min(95, Math.round((elapsed / averageMs) * 100));
+        const seconds = Math.max(0, Math.ceil((averageMs - elapsed) / 1000));
+        message.pictureProgressText = seconds > 0
+          ? `About ${seconds} second${seconds === 1 ? '' : 's'} left`
+          : 'Almost done';
+      }
+      this.cdr.detectChanges();
+    };
+    update();
+    this.pictureProgressTimer = setInterval(update, 500);
+  }
+
+  private finishPictureProgress(message: AIMessage): void {
+    this.stopPictureProgress();
+    message.pictureProgress = undefined;
+    message.pictureHasEstimate = undefined;
+    message.pictureProgressText = undefined;
+  }
+
+  private stopPictureProgress(): void {
+    if (this.pictureProgressTimer) {
+      clearInterval(this.pictureProgressTimer);
+      this.pictureProgressTimer = null;
+    }
   }
 
   /** The picture and, under it, the prompt the picture model was given. */
@@ -678,13 +716,18 @@ console.log("Hello, world!");
   }
 
   pushMessage(message: any) {
-    if (!this.activeConversationId) {
+    if (!this.activeConversationId
+        || !this.chatHistory.some(conversation => conversation.id === this.activeConversationId)) {
       this.beginConversation(message.sender === 'You' ? message.message : '');
     }
-    this.chatMessages.push(message);
+    const outgoing = {
+      ...message,
+      createdAt: typeof message.createdAt === 'number' ? message.createdAt : Date.now(),
+    };
+    this.chatMessages.push(outgoing);
     this.scheduleHistorySave();
-    if (message.sender === this.hostName) {
-      this.speakMessage(message.message);
+    if (outgoing.sender === this.hostName) {
+      this.speakMessage(outgoing.message);
     }
     setTimeout(() => {
       const tgt = document.getElementsByClassName("chat-box")[0];
@@ -919,15 +962,25 @@ console.log("Hello, world!");
   }
 
   showMenuPanel() {
-    this.loadChatHistory();
+    // Save the chat on screen before the menu reads the list.
+    this.flushChatHistory();
     if (this.isMenuOpen) {
       this.closeMenuPanel();
       return;
     }
     this.isMenuOpen = true;
+    // Chat history is the main menu view every time the popup opens.
+    this.menuTab = 'history';
     if (this.parentRef) {
       this.parentRef.showOverlay();
     }
+    // The menu is opened from the title bar, outside this component's own
+    // click handler; render it now so the history list is visible at once.
+    this.cdr.detectChanges();
+  }
+
+  setMenuTab(tab: 'general' | 'history'): void {
+    this.menuTab = tab;
   }
 
   closeMenuPanel() {
@@ -937,10 +990,45 @@ console.log("Hello, world!");
     }
   }
 
-  clearMemory() {
+  async deleteAllChats(): Promise<void> {
+    if (this.isLoading || this.isStreaming) {
+      this.parentRef?.showNotification('Wait for the current answer to finish.');
+      return;
+    }
+    if (!confirm('Delete all chats? This cannot be undone.')) return;
+
+    // A save may still be on its way. Let it finish before the delete, or it
+    // could put the chat back on the server after the delete.
+    if (this.pendingServerSave) {
+      try { await this.pendingServerSave; } catch { }
+    }
+
+    const userId = this.parentRef?.user?.id ?? 0;
+    if (userId > 0) {
+      try {
+        const sessionToken = await this.parentRef?.getSessionToken();
+        if (!sessionToken) {
+          this.parentRef?.showNotification('Could not delete the chats. Please sign in again.');
+          return;
+        }
+        await this.aiService.deleteAllChats(userId, sessionToken);
+      } catch (error) {
+        console.error('Could not delete all chats from the server.', error);
+        this.parentRef?.showNotification('Could not delete the saved chats. Nothing was removed.');
+        return;
+      }
+    }
+
+    this.chatHistory = [];
+    this.activeConversationId = null;
+    this.chatMessages = [];
     this.savedMessageHistory = [];
-    this.saveCurrentConversation();
-    this.parentRef?.showNotification("Memory cleared.");
+    this.medicalChatHistory = [];
+    this.userMessage = '';
+    if (this.chatInput) this.chatInput.nativeElement.value = '';
+    this.clearLocalChatHistory();
+    this.cdr.detectChanges();
+    this.parentRef?.showNotification('All chats deleted.');
     this.closeMenuPanel();
   }
 
@@ -949,23 +1037,233 @@ console.log("Hello, world!");
     return `hostAi.chatHistory.v1.${this.parentRef?.user?.id ?? 0}`;
   }
 
-  /** Read this user's saved chats once per browser session. */
-  private loadChatHistory(): void {
-    const key = this.historyKey();
-    if (key === this.loadedHistoryKey) return;
-    this.loadedHistoryKey = key;
+  /**
+   * A signed-in user gets the saved chats from the server. Chats left in this
+   * browser are merged in and uploaded once, then the browser copy is removed.
+   * A guest has no server identity, so the browser copy stays the source.
+   */
+  private async loadChatHistory(): Promise<void> {
+    this.loadLocalChatHistory();
+    const userId = this.parentRef?.user?.id ?? 0;
+    if (userId <= 0) return;
+
     try {
-      const raw = localStorage.getItem(key);
-      const parsed = raw ? JSON.parse(raw) : [];
-      this.chatHistory = Array.isArray(parsed)
-        ? parsed.filter((conversation: HostAiConversation) =>
-            !!conversation
-            && typeof conversation.id === 'string'
-            && Array.isArray(conversation.messages)).slice(0, 20)
-        : [];
-    } catch {
-      this.chatHistory = [];
+      const sessionToken = await this.parentRef?.getSessionToken();
+      if (!sessionToken) return;
+
+      const remote = await this.aiService.getChats(userId, sessionToken);
+      const local = this.chatHistory.slice();
+      this.chatHistory = this.mergeChats(local, remote);
+      this.cdr.detectChanges();
+
+      const remoteById = new Map(remote.map(chat => [chat.id, chat]));
+      const toSave = local.filter(chat => {
+        const saved = remoteById.get(chat.id);
+        return !saved || chat.updatedAt > saved.updatedAt;
+      });
+      if (toSave.length) {
+        await this.aiService.syncChats(userId, toSave.map(chat => this.toServerChat(chat)), sessionToken);
+      }
+
+      // The server now holds every browser chat. Drop the browser copy so a
+      // cleared browser cannot lose the history.
+      this.clearLocalChatHistory();
+    } catch (error) {
+      console.error('Could not load the server chat history.', error);
+      this.parentRef?.showNotification('Could not load saved chats. This browser keeps a copy.');
     }
+  }
+
+  private mergeChats(local: HostAiConversation[], remote: HostAiStoredChat[]): HostAiConversation[] {
+    const byId = new Map<string, HostAiConversation>();
+    for (const chat of local) byId.set(chat.id, chat);
+    for (const row of remote) {
+      const saved = this.conversationFromServerChat(row);
+      const current = byId.get(saved.id);
+      if (!current || saved.updatedAt >= current.updatedAt) byId.set(saved.id, saved);
+    }
+    return [...byId.values()]
+      .sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt))
+      .slice(0, 20);
+  }
+
+  private conversationFromServerChat(row: HostAiStoredChat): HostAiConversation {
+    const createdAt = Number(row.createdAt) || Date.now();
+    const updatedAt = Number(row.updatedAt) || createdAt;
+    const messages: AIMessage[] = (row.messages ?? [])
+      .filter(message => message && typeof message.content === 'string')
+      .map(message => ({
+        sender: message.role === 'user' ? 'You' : message.role === 'system' ? 'System' : this.hostName,
+        message: message.content,
+        kind: message.kind === 'image' ? 'image' : 'text',
+        durationMs: Number(message.durationMs) || undefined,
+        createdAt: Number(message.createdAt) || undefined,
+      }));
+    return {
+      id: row.id,
+      title: row.title || this.conversationTitle(messages.find(message => message.sender === 'You')?.message ?? ''),
+      createdAt,
+      updatedAt,
+      messages,
+      memory: Array.isArray(row.memory) ? row.memory.map(item => String(item)) : [],
+      medical: Array.isArray(row.medical) ? row.medical : [],
+    };
+  }
+
+  private toServerChat(conversation: HostAiConversation): HostAiStoredChat {
+    return {
+      id: conversation.id,
+      title: conversation.title,
+      createdAt: conversation.createdAt,
+      updatedAt: conversation.updatedAt,
+      messages: conversation.messages.map(message => ({
+        role: message.sender === 'You' ? 'user' : message.sender === 'System' ? 'system' : 'assistant',
+        kind: message.kind === 'image' ? 'image' : 'text',
+        content: this.storableMessage(message.message),
+        durationMs: message.durationMs ?? undefined,
+        createdAt: message.createdAt ?? conversation.createdAt,
+      })),
+      memory: (conversation.memory ?? []).map(entry => this.storableMessage(entry)),
+      medical: this.storableMedical(conversation.medical),
+    };
+  }
+
+  private storableMedical(medical: { role: string; content: any }[]): any[] {
+    return (medical ?? []).map(entry => ({
+      role: entry.role,
+      content: Array.isArray(entry.content)
+        ? entry.content.map(part => part?.type === 'image_url' ? { type: 'text', text: '[picture]' } : part)
+        : entry.content,
+    }));
+  }
+
+  private localHistoryKeys(): string[] {
+    const key = this.historyKey();
+    return [...new Set([key, 'hostAi.chatHistory.v1.0', 'hostAi.chatHistory.v1', 'hostAi.chatHistory'])];
+  }
+
+  private clearLocalChatHistory(): void {
+    for (const storageKey of this.localHistoryKeys()) {
+      try { localStorage.removeItem(storageKey); } catch { }
+    }
+  }
+
+  /**
+   * Read the browser copy. The current user's key is the source of truth, but a
+   * chat saved before sign-in (the guest key) or by an older build (the legacy
+   * keys) is merged in and moved to the current key, so a history that was
+   * already in this browser is not hidden by a changed user id.
+   */
+  private loadLocalChatHistory(force = false): void {
+    const key = this.historyKey();
+    if (!force && key === this.loadedHistoryKey) return;
+    this.loadedHistoryKey = key;
+    const keys = this.localHistoryKeys();
+
+    const byId = new Map<string, HostAiConversation>();
+    let migrated = false;
+    for (const storageKey of keys) {
+      let raw: string | null = null;
+      try {
+        raw = localStorage.getItem(storageKey);
+      } catch {
+        continue;
+      }
+      if (!raw) continue;
+      let parsed: any;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        continue;
+      }
+      const conversations = this.normalizeStoredHistory(parsed);
+      if (!conversations.length) continue;
+      if (storageKey !== key) migrated = true;
+      for (const conversation of conversations) {
+        if (!byId.has(conversation.id)) byId.set(conversation.id, conversation);
+      }
+    }
+
+    this.chatHistory = [...byId.values()]
+      .sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt))
+      .slice(0, 20);
+
+    if (migrated && this.chatHistory.length) {
+      // Only drop the old copies once the merged list is safely stored.
+      if (this.persistLocalChatHistory()) {
+        for (const storageKey of keys) {
+          if (storageKey === key) continue;
+          try {
+            localStorage.removeItem(storageKey);
+          } catch {
+            // Storage is blocked: the old copy stays, and the merge runs again.
+          }
+        }
+      }
+    }
+  }
+
+  /** Turn a stored value into conversations, including the older shapes. */
+  private normalizeStoredHistory(value: any): HostAiConversation[] {
+    if (!value) return [];
+    if (Array.isArray(value) && value.length
+        && value.every((item: any) => item && typeof item === 'object'
+          && typeof item.sender === 'string' && 'message' in item)) {
+      return [this.makeConversation(value)];
+    }
+    const entries = Array.isArray(value) ? value : [value];
+    const conversations: HostAiConversation[] = [];
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object') continue;
+      let messages: AIMessage[] = Array.isArray(entry.messages)
+        ? entry.messages
+            .filter((message: any) => message && typeof message === 'object'
+              && 'sender' in message && 'message' in message)
+            .map((message: any) => ({
+              sender: String(message.sender),
+              message: typeof message.message === 'string'
+                ? message.message
+                : String(message.message ?? ''),
+              kind: message.kind === 'image' ? 'image' : 'text',
+              durationMs: typeof message.durationMs === 'number' ? message.durationMs : undefined,
+              createdAt: typeof message.createdAt === 'number' ? message.createdAt : undefined,
+            }))
+        : [];
+      if (!messages.length && typeof entry.sender === 'string' && 'message' in entry) {
+        messages = [{
+          sender: String(entry.sender),
+          message: typeof entry.message === 'string' ? entry.message : String(entry.message ?? ''),
+          kind: entry.kind === 'image' ? 'image' : 'text',
+          durationMs: typeof entry.durationMs === 'number' ? entry.durationMs : undefined,
+          createdAt: typeof entry.createdAt === 'number' ? entry.createdAt : undefined,
+        }];
+      }
+      if (!messages.length) continue;
+      conversations.push(this.makeConversation(messages, entry));
+    }
+    return conversations;
+  }
+
+  private makeConversation(messages: AIMessage[], entry: any = {}): HostAiConversation {
+    const now = Date.now();
+    const createdAt = typeof entry.createdAt === 'number' ? entry.createdAt : now;
+    const updatedAt = typeof entry.updatedAt === 'number' ? entry.updatedAt : createdAt;
+    const firstUser = messages.find(message => message.sender === 'You');
+    const storedTitle = typeof entry.title === 'string' ? entry.title.trim() : '';
+    const title = storedTitle && storedTitle !== 'New chat'
+      ? storedTitle
+      : this.conversationTitle(firstUser?.message ?? '');
+    return {
+      id: typeof entry.id === 'string' && entry.id
+        ? entry.id
+        : `chat-${createdAt}-${Math.random().toString(36).slice(2, 8)}`,
+      title,
+      createdAt,
+      updatedAt,
+      messages,
+      memory: Array.isArray(entry.memory) ? entry.memory.map((item: any) => String(item)) : [],
+      medical: Array.isArray(entry.medical) ? entry.medical : [],
+    };
   }
 
   /** A short name for a chat, taken from its first words. */
@@ -1006,6 +1304,9 @@ console.log("Hello, world!");
   /** Keep the tab's copy of the chat in step with the conversation on screen. */
   private saveCurrentConversation(): void {
     if (!this.activeConversationId) return;
+    // A chat with no messages is only the empty page: do not fill the menu
+    // with "New chat" entries.
+    if (!this.chatMessages.length) return;
     const conversation = this.chatHistory.find(item => item.id === this.activeConversationId);
     if (!conversation) return;
     conversation.messages = this.chatMessages.map(message => ({ ...message }));
@@ -1020,25 +1321,56 @@ console.log("Hello, world!");
     this.persistChatHistory();
   }
 
-  private persistChatHistory(): void {
+  /**
+   * Save the active chat. A signed-in user saves to the server; a guest keeps
+   * the browser copy, because a guest has no server account to attach it to.
+   */
+  private persistChatHistory(): boolean {
+    const userId = this.parentRef?.user?.id ?? 0;
+    if (userId <= 0) return this.persistLocalChatHistory();
+    const save = this.saveConversationToServer();
+    this.pendingServerSave = save;
+    void save.then(() => {
+      if (this.pendingServerSave === save) this.pendingServerSave = null;
+    });
+    return true;
+  }
+
+  private async saveConversationToServer(): Promise<void> {
+    const userId = this.parentRef?.user?.id ?? 0;
+    if (userId <= 0) return;
+    const conversation = this.chatHistory.find(chat => chat.id === this.activeConversationId);
+    if (!conversation) return;
+    try {
+      const sessionToken = await this.parentRef?.getSessionToken();
+      if (!sessionToken) return;
+      await this.aiService.syncChats(userId, [this.toServerChat(conversation)], sessionToken);
+    } catch (error) {
+      console.error('Could not save the chat to the server.', error);
+      // Keep a browser copy so the next load can try the upload again.
+      this.persistLocalChatHistory();
+    }
+  }
+
+  private persistLocalChatHistory(): boolean {
     try {
       const stored = this.chatHistory.slice(0, 20).map(conversation => ({
         ...conversation,
         messages: conversation.messages.map(message => ({
           sender: message.sender,
           message: this.storableMessage(message.message),
+          kind: message.kind === 'image' ? 'image' : 'text',
+          durationMs: message.durationMs ?? undefined,
+          createdAt: message.createdAt ?? conversation.createdAt,
         })),
-        medical: (conversation.medical ?? []).map(entry => ({
-          role: entry.role,
-          content: Array.isArray(entry.content)
-            ? entry.content.map(part => part?.type === 'image_url' ? { type: 'text', text: '[picture]' } : part)
-            : entry.content,
-        })),
+        medical: this.storableMedical(conversation.medical),
         memory: conversation.memory.map(entry => this.storableMessage(entry)),
       }));
       localStorage.setItem(this.historyKey(), JSON.stringify(stored));
+      return true;
     } catch {
       // Storage is full or blocked: the chats stay in memory for this visit.
+      return false;
     }
   }
 
@@ -1091,6 +1423,14 @@ console.log("Hello, world!");
       return;
     }
     this.flushChatHistory();
+    this.resetChatForOpen();
+    if (this.isMenuOpen) this.closeMenuPanel();
+    this.cdr.detectChanges();
+    setTimeout(() => this.chatInput?.nativeElement.focus(), 50);
+  }
+
+  /** Clear the page for a fresh chat, keeping the saved list. */
+  private resetChatForOpen(): void {
     this.activeConversationId = null;
     this.chatMessages = [];
     this.savedMessageHistory = [];
@@ -1100,9 +1440,6 @@ console.log("Hello, world!");
     this.selectedFile = undefined;
     this.fileSelector?.removeAllFiles();
     if (this.chatInput) this.chatInput.nativeElement.value = '';
-    if (this.isMenuOpen) this.closeMenuPanel();
-    this.cdr.detectChanges();
-    setTimeout(() => this.chatInput?.nativeElement.focus(), 50);
   }
 
   deleteConversation(id: string, event?: Event): void {
@@ -1120,8 +1457,26 @@ console.log("Hello, world!");
       this.userMessage = '';
       if (this.chatInput) this.chatInput.nativeElement.value = '';
     }
-    this.persistChatHistory();
+    if ((this.parentRef?.user?.id ?? 0) > 0) {
+      void this.deleteChatOnServer(id);
+    }
+    // Remove the deleted chat from any browser fallback copy too, so it cannot
+    // be uploaded again on the next load.
+    this.persistLocalChatHistory();
     this.cdr.detectChanges();
+  }
+
+  private async deleteChatOnServer(chatId: string): Promise<void> {
+    const userId = this.parentRef?.user?.id ?? 0;
+    if (userId <= 0) return;
+    try {
+      const sessionToken = await this.parentRef?.getSessionToken();
+      if (!sessionToken) return;
+      await this.aiService.deleteChat(userId, chatId, sessionToken);
+    } catch (error) {
+      console.error('Could not delete the chat from the server.', error);
+      this.parentRef?.showNotification('Could not delete the saved chat. It may come back.');
+    }
   }
 
   private scrollChatToBottom(): void {

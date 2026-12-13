@@ -79,13 +79,7 @@ namespace maxhanna.Server.Controllers
         bool hasExceeded = await HasExceededUsageLimit("text", request.UserId);
         if (hasExceeded)
         {
-          return StatusCode(429, new { Reply = "You have exceeded the maximum number of text requests for this month." });
-        }
-
-        // Update usage count if needed
-        if (!request.SkipSave)
-        {
-          await UpdateUserRequestCount(request.UserId, request.Message, "text");
+          return StatusCode(429, new { Reply = "You have exceeded the maximum number of text requests for this hour." });
         }
 
         string basePrompt = await BuildPromptWithModifiers(request);
@@ -124,9 +118,6 @@ namespace maxhanna.Server.Controllers
           "Set isRecipe to false when the content is not a recipe. Use empty strings or arrays for fields that are not present. " +
           "Keep ingredient quantities in each ingredient string, preserve instruction order, and do not invent missing details. " +
           "The description should contain useful introductory or serving information, but never duplicate the ingredient or instruction lists.";
-
-        if (!request.SkipSave)
-          await UpdateUserRequestCount(request.UserId, request.Content, "text");
 
         var prompt = instructions + "\n\nContent to extract:\n" + request.Content;
         var aiText = await SendChatToAI(prompt);
@@ -225,14 +216,9 @@ namespace maxhanna.Server.Controllers
 
         if (await HasExceededUsageLimit("text", request.UserId))
         {
-          await WriteSseEventAsync("error", "{\"error\":\"You have exceeded the maximum number of text requests for this month.\"}");
+          await WriteSseEventAsync("error", "{\"error\":\"You have exceeded the maximum number of text requests for this hour.\"}");
           await Response.Body.FlushAsync(ct);
           return;
-        }
-
-        if (!request.SkipSave)
-        {
-          await UpdateUserRequestCount(request.UserId, request.Message, "text");
         }
 
         string basePrompt = await BuildPromptWithModifiers(request);
@@ -389,6 +375,7 @@ namespace maxhanna.Server.Controllers
     {
       try
       {
+        var startedUtc = DateTime.UtcNow;
         if (request == null || string.IsNullOrWhiteSpace(request.Message))
         {
           return BadRequest(new { error = "Say what to draw." });
@@ -488,11 +475,13 @@ namespace maxhanna.Server.Controllers
           _ = _log.Db($"Could not register generated picture {name}: {dbEx.Message}", request.UserId, "AiController", true);
         }
 
+        var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
         return Ok(new
         {
           Prompt = sentPrompt,
           ImageUrl = $"/assets/Uploads/Generated/{name}",
-          ImageToImage = initBytes is not null
+          ImageToImage = initBytes is not null,
+          DurationMs = durationMs
         });
       }
       catch (Exception ex)
@@ -500,6 +489,34 @@ namespace maxhanna.Server.Controllers
         _ = _log.Db($"Error in GenerateImageWithAi: {ex.Message}", null, "AiController", true);
         return StatusCode(500, new { error = "The picture server is unavailable." });
       }
+    }
+
+    /// <summary>The average time of the last 10 pictures the user drew.</summary>
+    [HttpGet("/Ai/GetImageGenerationEstimate", Name = "GetImageGenerationEstimate")]
+    public async Task<IActionResult> GetImageGenerationEstimate([FromQuery] int userId, [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
+    {
+      if (userId <= 0) return Ok(new { averageMs = 0, sampleCount = 0 });
+      if (!await _log.ValidateUserLoggedIn(userId, encryptedUserIdHeader)) return Unauthorized(new { error = "Access Denied." });
+
+      using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+      await conn.OpenAsync();
+      const string sql = @"
+        SELECT generation_ms
+        FROM maxhanna.host_ai_messages
+        WHERE user_id = @userId
+          AND kind = 'image'
+          AND generation_ms IS NOT NULL
+          AND generation_ms > 0
+        ORDER BY created_at DESC
+        LIMIT 10;";
+      using var cmd = new MySqlCommand(sql, conn);
+      cmd.Parameters.AddWithValue("@userId", userId);
+      using var reader = await cmd.ExecuteReaderAsync();
+      var times = new List<int>();
+      while (await reader.ReadAsync()) times.Add(reader.GetInt32("generation_ms"));
+
+      var averageMs = times.Count == 0 ? 0 : (int)Math.Round(times.Average());
+      return Ok(new { averageMs, sampleCount = times.Count });
     }
 
     /// <summary>The largest base picture a drawing request may carry.</summary>
@@ -659,12 +676,21 @@ namespace maxhanna.Server.Controllers
         "Write in the third person. Never write me, my, mine, myself, or I; say \"the person in the picture\" or \"the person's\" instead. " +
         "Say what changes in the picture and say what stays the same: faces, clothing, pose, and background details. " +
         "Name the subject, the place, the light and the colors when the request implies them. " +
+        "Keep every fact, object, action, comparison and constraint in the request. " +
+        "If the request says \"instead of X\", say that X is replaced; never leave X out. " +
+        "Do not drop words that change the meaning, such as only, without, keep, remove, add, replace, or instead of. " +
+        "Do not repeat the command words \"edit this picture\" or \"generate a picture\"; write only what the picture should show. " +
         "Do not add new subjects that the request does not name. Do not answer the request. " +
         "Use one or two short sentences. Return only the instruction, with no title, no preamble, and no quotes.";
 
       try
       {
-        var reply = await SendChatToAI($"{instructions}\n\nEdit request: {editPrompt}");
+        // Do not hold the picture back for minutes when the text model is slow.
+        // After 30 seconds, the user's own words go to Kontext unchanged.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var reply = await SendChatToAI(
+          $"{instructions}\n\nEdit request: {editPrompt}",
+          cancellationToken: timeout.Token);
         var enhanced = (reply ?? string.Empty).Trim();
         if (enhanced.Length < 10
           || enhanced.Contains("Service unavailable", StringComparison.OrdinalIgnoreCase))
@@ -673,8 +699,14 @@ namespace maxhanna.Server.Controllers
         }
 
         enhanced = CleanKontextInstruction(enhanced);
+        if (DropsImportantWords(editPrompt, enhanced)) return editPrompt;
         if (enhanced.Length > 1200) enhanced = enhanced[..1200];
         return enhanced.Length < 10 ? editPrompt : enhanced;
+      }
+      catch (OperationCanceledException)
+      {
+        _ = _log.Db("Kontext prompt enhancement timed out after 30 seconds; using the original prompt.", null, "AiController", true);
+        return editPrompt;
       }
       catch (Exception ex)
       {
@@ -702,6 +734,9 @@ namespace maxhanna.Server.Controllers
       const string instructions =
         "You rewrite one request into a single detailed generation prompt for the Z-Image-Turbo image model. " +
         "Describe what is in the picture, not what to do: the subject, the setting, the composition, the light and the colors, and keep any style, medium or mood the request names. " +
+        "Keep every subject, setting, style, color, comparison and constraint in the request. " +
+        "Do not drop words that change the meaning, such as only, without, keep, remove, add, replace, or instead of. " +
+        "Do not repeat the command words \"generate a picture\"; write only what the picture should show. " +
         "Write in the third person. Never write me, my, mine, myself, or I; say \"a person\" or \"the person's\" instead. " +
         "Do not ask for text, a watermark or a signature in the picture. " +
         "Do not answer the request or add facts it does not imply. " +
@@ -718,6 +753,7 @@ namespace maxhanna.Server.Controllers
         }
 
         enhanced = CleanImagePrompt(enhanced);
+        if (DropsImportantWords(drawPrompt, enhanced)) return drawPrompt;
         if (enhanced.Length > 1200) enhanced = enhanced[..1200];
         return enhanced.Length < 10 ? drawPrompt : enhanced;
       }
@@ -753,6 +789,18 @@ namespace maxhanna.Server.Controllers
     /// first person. "me" becomes "the person in the picture" and "my"
     /// becomes "the person's".
     /// </summary>
+    /// <summary>
+    /// True when the text model dropped a word that changes the request, such
+    /// as "instead of" or "without". The full request is safer to use then.
+    /// </summary>
+    private static bool DropsImportantWords(string original, string enhanced)
+    {
+      var markers = new[] { "instead of", "without", "only", "except", "no longer", "keep", "remove", "replace" };
+      var source = original.ToLowerInvariant();
+      var answer = enhanced.ToLowerInvariant();
+      return markers.Any(marker => source.Contains(marker) && !answer.Contains(marker));
+    }
+
     private static string CleanKontextInstruction(string reply)
     {
       var text = reply.Replace('\r', ' ').Replace('\n', ' ').Trim();
@@ -1264,9 +1312,6 @@ namespace maxhanna.Server.Controllers
         var prompt = $"Analyze the following {request.Currency ?? "BTC"} wallet balance data: {System.Text.Json.JsonSerializer.Serialize(latest)}. " +
                "Focus on trends, volatility, and price action over the last 5 days. Identify: - Recent trends (uptrend, downtrend, or consolidation). - Volatility and major swings. - Potential buy or sell signals with justification. Avoid disclaimers.";
 
-        // Update usage count
-        if (!request.SkipSave) await UpdateUserRequestCount(request.UserId, prompt, "text");
-
         var fullResponse = await SendChatToAI(prompt);
         return Ok(new { Reply = fullResponse });
       }
@@ -1334,8 +1379,6 @@ namespace maxhanna.Server.Controllers
         var prompt = $"Analyze the following {request.Coin} price history: {System.Text.Json.JsonSerializer.Serialize(history)}. " +
           $"Also consider this market volume snapshot for the last 5 hours: {System.Text.Json.JsonSerializer.Serialize(recentVolumes)}. " +
           "Focus on trends, volatility, major swings, and provide a short recommendation (buy/sell/hold) with justification. In your analysis, explicitly consider volume spikes and how they affect volatility and trade signals. Avoid disclaimers.";
-
-        if (!request.SkipSave) await UpdateUserRequestCount(request.UserId, prompt, "text");
 
         var fullResponse = await SendChatToAI(prompt);
         return Ok(new { Reply = fullResponse });
@@ -2162,9 +2205,10 @@ Constraints:
         limit = MaxTextRequestsPerHourGlobal;
         sql = @"
 					SELECT COUNT(*)
-					FROM maxhanna.host_ai_calls
-					WHERE type = 'text'
-					AND created >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR);";
+					FROM maxhanna.host_ai_messages
+					WHERE role = 'user'
+					AND kind = 'text'
+					AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR);";
 
         using var cmdTextGlobal = new MySqlCommand(sql, conn);
         long globalCount = (long)(await cmdTextGlobal.ExecuteScalarAsync() ?? 0L);
@@ -2175,10 +2219,11 @@ Constraints:
         // Check user-specific text requests in the last hour
         sql = @"
 					SELECT COUNT(*)
-					FROM maxhanna.host_ai_calls
-					WHERE type = 'text'
+					FROM maxhanna.host_ai_messages
+					WHERE role = 'user'
+					AND kind = 'text'
 					AND user_id = @userId
-					AND created >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR);";
+					AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR);";
 
         using var cmdTextUser = new MySqlCommand(sql, conn);
         cmdTextUser.Parameters.AddWithValue("@userId", userId);
@@ -2189,43 +2234,276 @@ Constraints:
       }
       else
       {
-        // Check image requests in the current calendar month
+        // Check image requests in the last hour
         limit = MaxImageRequestsPerHour;
         sql = @"
 					SELECT COUNT(*)
-					FROM maxhanna.host_ai_calls
-					WHERE type = 'image'
-					AND created >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR);";
+					FROM maxhanna.host_ai_messages
+					WHERE role = 'user'
+					AND kind = 'image'
+					AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR);";
 
         using var cmdImage = new MySqlCommand(sql, conn);
         currentCount = (long)(await cmdImage.ExecuteScalarAsync() ?? 0L);
-        _ = _log.Db($"Current image requests this month: {currentCount} (Limit: {limit})", null);
+        _ = _log.Db($"Current image requests this hour: {currentCount} (Limit: {limit})", null);
 
         return currentCount >= limit;
       }
     }
-    private async Task UpdateUserRequestCount(int userId, string message, string callType)
+    /// <summary>
+    /// The saved chats for the signed-in user. The browser copy is only a
+    /// migration source now; this is the history that survives a cleared
+    /// browser. The rate-limit table is not read here.
+    /// </summary>
+    [HttpGet("/Ai/GetChats", Name = "GetChats")]
+    public async Task<IActionResult> GetChats([FromQuery] int userId, [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
     {
-      // Basic validation for callType
-      if (callType != "text" && callType != "image")
+      if (userId <= 0) return Ok(Array.Empty<HostAiChatDto>());
+      if (!await _log.ValidateUserLoggedIn(userId, encryptedUserIdHeader))
       {
-        _ = _log.Db($"Invalid callType '{callType}' provided to UpdateUserRequestCount.", null);
-        // Decide if you want to throw an exception or just log and potentially skip insert
-        return; // Or throw new ArgumentException("Invalid callType");
+        return Unauthorized(new { error = "Access Denied." });
       }
 
-      string sql = @"
-				INSERT INTO maxhanna.host_ai_calls (user_id, created, message, type)
-				VALUES (@UserId, UTC_TIMESTAMP(), @message, @type);";
+      var chats = new Dictionary<string, HostAiChatDto>(StringComparer.Ordinal);
+      using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+      await conn.OpenAsync();
+
+      const string chatsSql = @"
+        SELECT id, title, created_at, updated_at, memory, medical
+        FROM maxhanna.host_ai_conversations
+        WHERE user_id = @userId
+        ORDER BY updated_at DESC
+        LIMIT 20;";
+      using (var cmd = new MySqlCommand(chatsSql, conn))
+      {
+        cmd.Parameters.AddWithValue("@userId", userId);
+        using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+          var chat = new HostAiChatDto
+          {
+            Id = reader.GetString("id"),
+            Title = reader.GetString("title"),
+            CreatedAt = ToUnixMilliseconds(reader.GetDateTime("created_at")),
+            UpdatedAt = ToUnixMilliseconds(reader.GetDateTime("updated_at")),
+            Memory = ReadStringList(reader, "memory"),
+            Medical = ReadJson(reader, "medical"),
+          };
+          chats[chat.Id] = chat;
+        }
+      }
+
+      if (chats.Count > 0)
+      {
+        const string messagesSql = @"
+          SELECT m.conversation_id, m.role, m.kind, m.content, m.generation_ms, m.created_at
+          FROM maxhanna.host_ai_messages m
+          JOIN (
+            SELECT id FROM maxhanna.host_ai_conversations
+            WHERE user_id = @userId
+            ORDER BY updated_at DESC
+            LIMIT 20
+          ) c ON c.id = m.conversation_id
+          WHERE m.user_id = @userId
+          ORDER BY m.conversation_id, m.position;";
+        using var cmd = new MySqlCommand(messagesSql, conn);
+        cmd.Parameters.AddWithValue("@userId", userId);
+        using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+          if (!chats.TryGetValue(reader.GetString("conversation_id"), out var chat)) continue;
+          chat.Messages.Add(new HostAiChatMessageDto
+          {
+            Role = reader.GetString("role"),
+            Kind = reader.GetString("kind"),
+            Content = reader.GetString("content"),
+            DurationMs = reader.IsDBNull(reader.GetOrdinal("generation_ms"))
+              ? null
+              : reader.GetInt32("generation_ms"),
+            CreatedAt = ToUnixMilliseconds(reader.GetDateTime("created_at")),
+          });
+        }
+      }
+
+      return Ok(chats.Values.OrderByDescending(chat => chat.UpdatedAt).ToList());
+    }
+
+    /// <summary>
+    /// Saves one or more chats. The browser sends the local chats once after
+    /// sign-in; later saves send only the chat that changed. A stale save never
+    /// replaces a newer server copy.
+    /// </summary>
+    [HttpPost("/Ai/SyncChats", Name = "SyncChats")]
+    public async Task<IActionResult> SyncChats([FromBody] HostAiChatSyncRequest request, [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
+    {
+      if (request == null || request.UserId <= 0)
+      {
+        return Unauthorized(new { error = "Access Denied." });
+      }
+      if (!await _log.ValidateUserLoggedIn(request.UserId, encryptedUserIdHeader))
+      {
+        return Unauthorized(new { error = "Access Denied." });
+      }
+
+      var chats = (request.Chats ?? new List<HostAiChatDto>())
+        .Where(chat => chat != null && !string.IsNullOrWhiteSpace(chat.Id) && chat.Id.Length <= 64)
+        .Take(20)
+        .ToList();
+      if (chats.Count == 0) return Ok(new { saved = 0 });
 
       using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
       await conn.OpenAsync();
-      using var cmd = new MySqlCommand(sql, conn);
-      cmd.Parameters.AddWithValue("@UserId", userId); // Assuming 0 for anonymous/unknown if user is null
-      cmd.Parameters.AddWithValue("@message", message);
-      cmd.Parameters.AddWithValue("@type", callType); // Add the type parameter
-      await cmd.ExecuteNonQueryAsync();
+      await using var transaction = await conn.BeginTransactionAsync();
+      var saved = 0;
+
+      foreach (var chat in chats)
+      {
+        var updated = FromUnixMilliseconds(chat.UpdatedAt);
+        var created = chat.CreatedAt > 0 ? FromUnixMilliseconds(chat.CreatedAt) : updated;
+
+        using (var check = new MySqlCommand(
+          "SELECT updated_at FROM maxhanna.host_ai_conversations WHERE user_id = @userId AND id = @id;",
+          conn, transaction))
+        {
+          check.Parameters.AddWithValue("@userId", request.UserId);
+          check.Parameters.AddWithValue("@id", chat.Id);
+          var existing = await check.ExecuteScalarAsync();
+          if (existing is DateTime existingUpdated
+              && DateTime.SpecifyKind(existingUpdated, DateTimeKind.Utc) > updated)
+          {
+            continue;
+          }
+        }
+
+        var title = string.IsNullOrWhiteSpace(chat.Title) ? "New chat" : chat.Title.Trim();
+        if (title.Length > 255) title = title[..255];
+        var memory = JsonSerializer.Serialize(chat.Memory ?? new List<string>());
+        var medical = chat.Medical.HasValue ? chat.Medical.Value.GetRawText() : "[]";
+
+        using (var upsert = new MySqlCommand(@"
+          INSERT INTO maxhanna.host_ai_conversations
+            (user_id, id, title, created_at, updated_at, memory, medical)
+          VALUES (@userId, @id, @title, @created, @updated, @memory, @medical)
+          ON DUPLICATE KEY UPDATE
+            title = VALUES(title),
+            updated_at = VALUES(updated_at),
+            memory = VALUES(memory),
+            medical = VALUES(medical);", conn, transaction))
+        {
+          upsert.Parameters.AddWithValue("@userId", request.UserId);
+          upsert.Parameters.AddWithValue("@id", chat.Id);
+          upsert.Parameters.AddWithValue("@title", title);
+          upsert.Parameters.AddWithValue("@created", created);
+          upsert.Parameters.AddWithValue("@updated", updated);
+          upsert.Parameters.AddWithValue("@memory", memory);
+          upsert.Parameters.AddWithValue("@medical", medical);
+          await upsert.ExecuteNonQueryAsync();
+        }
+
+        using (var clear = new MySqlCommand(
+          "DELETE FROM maxhanna.host_ai_messages WHERE user_id = @userId AND conversation_id = @id;",
+          conn, transaction))
+        {
+          clear.Parameters.AddWithValue("@userId", request.UserId);
+          clear.Parameters.AddWithValue("@id", chat.Id);
+          await clear.ExecuteNonQueryAsync();
+        }
+
+        var position = 0;
+        foreach (var message in (chat.Messages ?? new List<HostAiChatMessageDto>()).Take(500))
+        {
+          var content = message.Content ?? string.Empty;
+          if (content.Length > 200_000) content = content[..200_000];
+          var messageCreated = message.CreatedAt > 0 ? FromUnixMilliseconds(message.CreatedAt) : updated;
+          using var insert = new MySqlCommand(@"
+            INSERT INTO maxhanna.host_ai_messages
+              (user_id, conversation_id, position, role, kind, content, generation_ms, created_at)
+            VALUES (@userId, @id, @position, @role, @kind, @content, @generation_ms, @created);", conn, transaction);
+          insert.Parameters.AddWithValue("@userId", request.UserId);
+          insert.Parameters.AddWithValue("@id", chat.Id);
+          insert.Parameters.AddWithValue("@position", position++);
+          insert.Parameters.AddWithValue("@role", NormalizeChatRole(message.Role));
+          insert.Parameters.AddWithValue("@kind", NormalizeChatKind(message.Kind));
+          insert.Parameters.AddWithValue("@content", content);
+          insert.Parameters.AddWithValue("@generation_ms",
+            message.DurationMs is > 0 ? message.DurationMs.Value : DBNull.Value);
+          insert.Parameters.AddWithValue("@created", messageCreated);
+          await insert.ExecuteNonQueryAsync();
+        }
+
+        saved++;
+      }
+
+      await transaction.CommitAsync();
+      return Ok(new { saved });
     }
+
+    [HttpDelete("/Ai/DeleteChat", Name = "DeleteChat")]
+    public async Task<IActionResult> DeleteChat([FromQuery] int userId, [FromQuery] string chatId, [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
+    {
+      if (userId <= 0 || string.IsNullOrWhiteSpace(chatId)) return BadRequest(new { error = "A user and a chat id are required." });
+      if (!await _log.ValidateUserLoggedIn(userId, encryptedUserIdHeader)) return Unauthorized(new { error = "Access Denied." });
+
+      using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+      await conn.OpenAsync();
+      using var cmd = new MySqlCommand(
+        "DELETE FROM maxhanna.host_ai_conversations WHERE user_id = @userId AND id = @id;", conn);
+      cmd.Parameters.AddWithValue("@userId", userId);
+      cmd.Parameters.AddWithValue("@id", chatId);
+      var deleted = await cmd.ExecuteNonQueryAsync();
+      return Ok(new { deleted = deleted > 0 });
+    }
+
+    [HttpDelete("/Ai/DeleteChats", Name = "DeleteChats")]
+    public async Task<IActionResult> DeleteChats([FromQuery] int userId, [FromHeader(Name = "Encrypted-UserId")] string encryptedUserIdHeader)
+    {
+      if (userId <= 0) return BadRequest(new { error = "A user is required." });
+      if (!await _log.ValidateUserLoggedIn(userId, encryptedUserIdHeader)) return Unauthorized(new { error = "Access Denied." });
+
+      using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+      await conn.OpenAsync();
+      using var cmd = new MySqlCommand(
+        "DELETE FROM maxhanna.host_ai_conversations WHERE user_id = @userId;", conn);
+      cmd.Parameters.AddWithValue("@userId", userId);
+      var deleted = await cmd.ExecuteNonQueryAsync();
+      return Ok(new { deleted });
+    }
+
+    private static long ToUnixMilliseconds(DateTime value)
+      => new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
+
+    private static DateTime FromUnixMilliseconds(long value)
+    {
+      if (value <= 0) return DateTime.UtcNow;
+      try { return DateTimeOffset.FromUnixTimeMilliseconds(value).UtcDateTime; }
+      catch { return DateTime.UtcNow; }
+    }
+
+    private static List<string> ReadStringList(MySqlDataReader reader, string column)
+    {
+      var index = reader.GetOrdinal(column);
+      if (reader.IsDBNull(index)) return new List<string>();
+      try { return JsonSerializer.Deserialize<List<string>>(reader.GetString(index)) ?? new List<string>(); }
+      catch { return new List<string>(); }
+    }
+
+    private static JsonElement? ReadJson(MySqlDataReader reader, string column)
+    {
+      var index = reader.GetOrdinal(column);
+      if (reader.IsDBNull(index)) return null;
+      try
+      {
+        using var doc = JsonDocument.Parse(reader.GetString(index));
+        return doc.RootElement.Clone();
+      }
+      catch { return null; }
+    }
+
+    private static string NormalizeChatRole(string? role)
+      => role == "assistant" ? "assistant" : role == "system" ? "system" : "user";
+
+    private static string NormalizeChatKind(string? kind)
+      => kind == "image" ? "image" : "text";
 
     public async Task UpdateSitemapEntry(int? fileId, string? fileName, string? description)
     {
@@ -2483,7 +2761,7 @@ Constraints:
       return await SendVisionAsync(aiModel, prompt, base64Images, temperature, null, ct);
     }
 
-    public async Task<string> SendChatToAI(string prompt, string? url = null, string? model = null)
+    public async Task<string> SendChatToAI(string prompt, string? url = null, string? model = null, CancellationToken cancellationToken = default)
     {
       var baseUrl = url ?? LocalAiBaseUrl;
       var aiModel = model ?? LocalAiModel;
@@ -2505,8 +2783,8 @@ Constraints:
         Content = new StringContent(json, Encoding.UTF8, "application/json")
       };
 
-      using var resp = await _httpClient.SendAsync(req);
-      var body = await resp.Content.ReadAsStringAsync();
+      using var resp = await _httpClient.SendAsync(req, cancellationToken);
+      var body = await resp.Content.ReadAsStringAsync(cancellationToken);
 
       if (!resp.IsSuccessStatusCode)
       {
@@ -2823,6 +3101,33 @@ public class AiRequest
   public required bool SkipSave { get; set; }
   public required int MaxCount { get; set; }
 }
+
+public class HostAiChatMessageDto
+{
+  public string Role { get; set; } = "user";
+  public string Kind { get; set; } = "text";
+  public string Content { get; set; } = string.Empty;
+  public int? DurationMs { get; set; }
+  public long CreatedAt { get; set; }
+}
+
+public class HostAiChatDto
+{
+  public string Id { get; set; } = string.Empty;
+  public string Title { get; set; } = "New chat";
+  public long CreatedAt { get; set; }
+  public long UpdatedAt { get; set; }
+  public List<HostAiChatMessageDto> Messages { get; set; } = new();
+  public List<string> Memory { get; set; } = new();
+  public JsonElement? Medical { get; set; }
+}
+
+public class HostAiChatSyncRequest
+{
+  public int UserId { get; set; }
+  public List<HostAiChatDto> Chats { get; set; } = new();
+}
+
 public class AnalyzeWalletRequest
 {
   public required int UserId { get; set; }

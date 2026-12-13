@@ -3,6 +3,25 @@ import { Injectable } from '@angular/core';
 import { User } from './datacontracts/user/user';
 import { Observable } from 'rxjs/internal/Observable';
 import { HttpClient } from '@angular/common/http';
+
+export interface HostAiStoredChatMessage {
+  role: string;
+  kind?: string;
+  content: string;
+  durationMs?: number;
+  createdAt?: number;
+}
+
+export interface HostAiStoredChat {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  messages: HostAiStoredChatMessage[];
+  memory: string[];
+  medical: any[];
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -109,7 +128,7 @@ export class AiService {
     userId: number,
     message: string,
     initImage?: string | null,
-  ): Promise<{ imageUrl?: string; ImageUrl?: string; prompt?: string; Prompt?: string; ImageToImage?: boolean }> {
+  ): Promise<{ imageUrl?: string; ImageUrl?: string; prompt?: string; Prompt?: string; ImageToImage?: boolean; durationMs?: number; DurationMs?: number }> {
     const response = await fetch(`/ai/generateimagewithai`, {
       method: 'POST',
       headers: {
@@ -125,6 +144,55 @@ export class AiService {
     return reply ?? {};
   }
 
+
+  async getImageGenerationEstimate(userId: number, encryptedUserId: string): Promise<{ averageMs: number; sampleCount: number }> {
+    const response = await fetch(`/ai/getimagegenerationestimate?userId=${encodeURIComponent(userId)}`, {
+      headers: { 'Encrypted-UserId': encryptedUserId },
+    });
+    if (!response.ok) throw new Error(`Could not load the picture time estimate (${response.status}).`);
+    const body = await response.json().catch(() => null);
+    return {
+      averageMs: Number(body?.averageMs) || 0,
+      sampleCount: Number(body?.sampleCount) || 0,
+    };
+  }
+
+  async getChats(userId: number, encryptedUserId: string): Promise<HostAiStoredChat[]> {
+    const response = await fetch(`/ai/getchats?userId=${encodeURIComponent(userId)}`, {
+      headers: { 'Encrypted-UserId': encryptedUserId },
+    });
+    if (!response.ok) throw new Error(`Could not load chats (${response.status}).`);
+    const rows = await response.json();
+    return Array.isArray(rows) ? rows : [];
+  }
+
+  async syncChats(userId: number, chats: HostAiStoredChat[], encryptedUserId: string): Promise<void> {
+    const response = await fetch('/ai/syncchats', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Encrypted-UserId': encryptedUserId,
+      },
+      body: JSON.stringify({ UserId: userId, Chats: chats }),
+    });
+    if (!response.ok) throw new Error(`Could not save chats (${response.status}).`);
+  }
+
+  async deleteChat(userId: number, chatId: string, encryptedUserId: string): Promise<void> {
+    const response = await fetch(
+      `/ai/deletechat?userId=${encodeURIComponent(userId)}&chatId=${encodeURIComponent(chatId)}`,
+      { method: 'DELETE', headers: { 'Encrypted-UserId': encryptedUserId } },
+    );
+    if (!response.ok) throw new Error(`Could not delete the chat (${response.status}).`);
+  }
+
+  async deleteAllChats(userId: number, encryptedUserId: string): Promise<void> {
+    const response = await fetch(`/ai/deletechats?userId=${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+      headers: { 'Encrypted-UserId': encryptedUserId },
+    });
+    if (!response.ok) throw new Error(`Could not delete the chats (${response.status}).`);
+  }
 
   async getMarketSentiment(startDate?: string, endDate?: string) {
     try {

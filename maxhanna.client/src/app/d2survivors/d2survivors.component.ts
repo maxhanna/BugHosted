@@ -705,6 +705,11 @@ const BLOOD_SPLAT_LIMIT = 24;
 const MONSTER_DEATH_SOUND_PLAYERS = 4;
 // A shrine is used from arm's length, like a waypoint's stone.
 const SHRINE_INTERACT_REACH = 48;
+// The first visible pixel row in each act's 160x256 shrine frame. The frame has
+// a tall empty top; the name must sit above the stone, not the empty frame.
+const SHRINE_STONE_TOP: Readonly<Record<number, number>> = { 1: 135, 2: 165, 3: 122, 4: 135, 5: 122 };
+// The Hellforge is a large set piece: the hero stands at its lip, not on it.
+const FORGE_INTERACT_REACH = 200;
 // The book's own numbers for the shrines this run pays in full.
 const SHRINE_RESIST_PERCENT = 75;
 const SHRINE_MANA_RECHARGE_PERCENT = 400;
@@ -6958,6 +6963,7 @@ private arcaneTomeOpen = false;
   /** The game's own loop of the active shrine's icon, keyed by the gift's id. */
   private readonly shrineOverlayImages = new Map<string, HTMLImageElement>();
   private shrineApproachPending = false;
+  private forgeApproachPending = false;
   private shrineNotice = "";
   private shrineNoticeUntil = 0;
   /** When the last gift was taken, for the burst of light that follows it. */
@@ -8566,6 +8572,56 @@ private settleWaypointApproach(): void {
     }
     if (!this.clickGroundTarget) this.shrineApproachPending = false;
   }
+  /**
+   * The Hellforge's own place: the top-right 2x1 forge pair of the River of
+   * Flame's 4x4 lava grid, 24 cells east and 36 cells north of the map middle.
+   */
+  private currentForgePoint(): { x: number; y: number } | null {
+    if (this.currentArea?.name !== "River of Flame") return null;
+    const entry = this.currentWorldEntry();
+    const layout = entry ? this.campaignWorlds.get(entry.slug)?.layout : undefined;
+    const walkable = layout?.walkable;
+    if (!entry || !layout || !walkable) return null;
+    const world = this.campaignImagePointToWorldFor(
+      entry,
+      walkable.x + (24 + 36) * 80,
+      walkable.y + (24 - 36) * 40,
+    );
+    return world ? this.worldToArenaPoint(world.x, world.y) : null;
+  }
+  private forgeAtClientPoint(clientX: number, clientY: number): boolean {
+    const point = this.currentForgePoint();
+    const pointer = this.arenaCanvasPointer(clientX, clientY);
+    if (!point || !pointer) return false;
+    const screen = this.projectArenaPoint(point.x, point.y);
+    const reach = 140 * (this.projectionDpr || 1);
+    return Math.hypot(pointer.x - screen.x, pointer.y - screen.y) <= reach;
+  }
+  private beginForgeApproach(): void {
+    const point = this.currentForgePoint();
+    if (!point) return;
+    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= FORGE_INTERACT_REACH) {
+      this.useHellforge();
+      return;
+    }
+    this.startClickGroundMove(point.x, point.y);
+    this.forgeApproachPending = true;
+  }
+  private settleForgeApproach(): void {
+    if (!this.forgeApproachPending) return;
+    const point = this.currentForgePoint();
+    if (!point) {
+      this.forgeApproachPending = false;
+      return;
+    }
+    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= FORGE_INTERACT_REACH) {
+      this.forgeApproachPending = false;
+      this.clearClickGroundMove();
+      this.useHellforge();
+      return;
+    }
+    if (!this.clickGroundTarget) this.forgeApproachPending = false;
+  }
   private useShrine(): void {
     const point = this.currentShrinePoint();
     const entry = this.currentWorldEntry();
@@ -8832,7 +8888,10 @@ private settleWaypointApproach(): void {
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
     const x = box.left + box.width / 2;
-    const y = box.top - 8 * (this.projectionDpr || 1);
+    const stoneTop = SHRINE_STONE_TOP[this.currentAct] ?? 0;
+    const y = box.top
+      + stoneTop * (box.height / D2_SHRINE_FRAME.height)
+      - 8 * (this.projectionDpr || 1);
     ctx.lineWidth = 3;
     ctx.strokeStyle = "rgba(8, 8, 10, 0.8)";
     ctx.strokeText(label, x, y);
@@ -21131,6 +21190,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
             event.preventDefault();
             return;
           }
+          if (this.forgeAtClientPoint(event.clientX, event.clientY)) {
+            this.beginForgeApproach();
+            event.preventDefault();
+            return;
+          }
           if (this.clickedInifussTree(event)) {
             const point = this.worldToArenaPoint(INIFUSS_TREE.x, INIFUSS_TREE.y);
             if (this.portalWithinReach(point.x, point.y)) this.takeInifussScroll();
@@ -22657,9 +22721,6 @@ private applySharedGold(amount: number): void {
     // The bark of the Tree of Inifuss is taken once per character and
     // difficulty: the ledger keeps it, so a later run finds the tree bare.
     if (drop.item.name === INIFUSS_SCROLL_NAME) this.recordQuestCompleted("inifuss");
-    if (drop.item.name === HELLFORGE_HAMMER_NAME || drop.item.name === MEPHISTOS_SOULSTONE_NAME) {
-      this.tryShatterSoulstone();
-    }
     drop.life = 0;
     if (!this.coopIsHost && this.coopZone) this.coopService.lootTaken(this.coopZone, drop.item.id);
     this.persistRunProgress(true);
@@ -23039,7 +23100,7 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
    * waypoint stone with, so standing on one raises a button that does what the
    * click would. It reports the door the hero is inside, nearest first.
    */
-  get mobileInteractAction(): { label: string; aria: string; tone: "act" | "town" | "waypoint" } | null {
+  get mobileInteractAction(): { label: string; aria: string; tone: "act" | "town" | "waypoint" | "forge" } | null {
     if (!this.mobileSkillButtonsEnabled || !this.runActive || this.activeTab !== "run") return null;
     if (this.escapeMenuOpen || this.inventoryOpen || this.skillTreeOpen || this.waypointPanelOpen) return null;
     if (this.campaignVictory || !this.currentArea) return null;
@@ -23053,6 +23114,11 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
     if (townMouth && this.portalWithinReach(townMouth.x, townMouth.y)) {
       return { label: "ENTER PORTAL", aria: "Step back through the blue portal to where it was opened", tone: "town" };
     }
+    const forge = this.currentForgePoint();
+    if (forge && !this.questCompletedInDifficulty("hellforge")
+      && Math.hypot(forge.x - this.playerX, forge.y - this.playerY) <= FORGE_INTERACT_REACH) {
+      return { label: "USE FORGE", aria: "Use the Hellforge to destroy Mephisto's Soulstone", tone: "forge" };
+    }
     const stone = this.currentWaypointPoint();
     if (stone && this.currentWaypointLabel
       && Math.hypot(stone.x - this.playerX, stone.y - this.playerY) <= WAYPOINT_INTERACT_REACH) {
@@ -23065,6 +23131,10 @@ private clickedPortalPoint(event: PointerEvent): PortalHit | null {
   onMobileInteract(): void {
     const action = this.mobileInteractAction;
     if (!action) return;
+    if (action.tone === "forge") {
+      this.useHellforge();
+      return;
+    }
     if (action.tone === "waypoint") {
       this.interactWithWaypoint();
       return;
@@ -23550,18 +23620,29 @@ private endHeldBasicOrder(): void {
   }
   /**
    * The Hellforge: with the hammer and the Soulstone in the pack, the hero
-   * smashes the stone where Hephasto fell. The forge pays a rune and two gems,
-   * once per difficulty.
+   * smashes the stone at the forge itself. The forge pays a rune and two gems,
+   * once per difficulty. Picking the pieces up is not enough: the forge must
+   * be used.
    */
-  private tryShatterSoulstone(): void {
-    if (this.questCompletedInDifficulty("hellforge")) return;
+  private useHellforge(): void {
     if (this.currentArea?.name !== "River of Flame") return;
+    if (this.questCompletedInDifficulty("hellforge")) {
+      this.inventoryStatus = "The Hellforge is cold. Its work here is done.";
+      return;
+    }
     // A quest piece may have been put in the stash or the cube: take it from
     // wherever it is, the same as carriesNamedItem reads.
     const grids = [this.inventory, this.stash, this.cube];
     const hammerGrid = grids.find((grid) => grid.some((item) => !!item && item.name === HELLFORGE_HAMMER_NAME));
     const stoneGrid = grids.find((grid) => grid.some((item) => !!item && item.name === MEPHISTOS_SOULSTONE_NAME));
-    if (!hammerGrid || !stoneGrid) return;
+    if (!hammerGrid || !stoneGrid) {
+      this.inventoryStatus = "The Hellforge needs the Hellforge Hammer and Mephisto's Soulstone.";
+      this.floatingTexts.push({
+        x: this.playerX, y: this.playerY - 46,
+        text: "THE FORGE NEEDS THE HAMMER AND THE SOULSTONE", color: "#ffcf72", life: 2.8,
+      });
+      return;
+    }
     const hammerSlot = hammerGrid.findIndex((item) => !!item && item.name === HELLFORGE_HAMMER_NAME);
     const stoneSlot = stoneGrid.findIndex((item) => !!item && item.name === MEPHISTOS_SOULSTONE_NAME);
     hammerGrid[hammerSlot] = null;
@@ -37300,6 +37381,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
     }
     this.settleWaypointApproach();
     this.settleShrineApproach();
+    this.settleForgeApproach();
     this.settleHealerApproach();
     this.settleBlacksmithApproach();
     this.settleCainApproach();
