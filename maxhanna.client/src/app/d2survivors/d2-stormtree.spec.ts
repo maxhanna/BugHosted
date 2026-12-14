@@ -53,6 +53,37 @@ describe("Stormtree", () => {
       .withContext("Lower Kurast no longer posts him").toEqual([]);
   });
 
+  it("leaves the walk back to Great Marsh open while he holds Lower Kurast", async () => {
+    const coop = await createComponent();
+    coop.runActive = true;
+    coop.currentAreaIndex = coop.currentActDetails.areas.findIndex(
+      (area: { name: string }) => area.name === "Flayer Jungle",
+    );
+    coop.areaSuperUniquesSpawned.add("Flayer Jungle");
+    coop.enemies = [{ miniBoss: true, customName: "Stormtree", species: "thrasher", hp: 100, x: 0, y: 0 }];
+
+    // The gate he holds is closed; the road behind the hero is not his.
+    expect(coop.areaExitBlocked("Lower Kurast")).toBeTrue();
+    expect(coop.areaExitBlocked("Great Marsh"))
+      .withContext("the way back to the marsh is open")
+      .toBeFalse();
+
+    spyOn(coop, "currentWorldEntry").and.returnValue({ slug: "a3-flayer-jungle" });
+    spyOn(coop, "campaignWalkLegFor").and.returnValue({ to: "Great Marsh" });
+    spyOn(coop, "transitionCampaignArea").and.returnValue(true);
+    const announce = spyOn(coop, "announceAreaExitBlocked");
+
+    expect(coop.crossCampaignSeam(1, 0))
+      .withContext("the walk to the marsh is not the gate Stormtree holds")
+      .toBeTrue();
+    expect(announce).not.toHaveBeenCalled();
+
+    // The gate itself still stops the step into Lower Kurast.
+    (coop.campaignWalkLegFor as jasmine.Spy).and.returnValue({ to: "Lower Kurast" });
+    expect(coop.crossCampaignSeam(1, 0)).toBeFalse();
+    expect(announce).toHaveBeenCalled();
+  });
+
   it("takes the walk-seam gate when the area has no portal", async () => {
     const coop = await createComponent();
     coop.arenaW = 800;

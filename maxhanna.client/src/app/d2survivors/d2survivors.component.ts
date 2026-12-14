@@ -449,8 +449,8 @@ const CAMPAIGN_TOWN_BRIDGES: Readonly<Record<string, {
   start: { x: number; y: number };
   end: { x: number; y: number };
 }>> = {
-  // The Rogue Encampment's bridge deck in town-map pixels, between the rails.
-  "a1-rogue-encampment": { start: { x: 5736, y: 2920 }, end: { x: 6396, y: 3176 } },
+  // The Rogue Encampment is a dry camp with no river and no bridge: its way out
+  // is its own road on the west side, so it has no deck here.
   // Kurast Docks' stone bridge out of the town's north side, over the harbour:
   // its far end is world X 193, Y -1058, chunk 0,-3, where the Spider Forest's
   // ground begins.
@@ -768,6 +768,10 @@ const GHOST_DEATH_TAILS: Partial<Record<EnemySpecies, {
   // only a little higher as it thins.
   corruptRogue: { hold: 0.55, fade: 1.2, rise: 10 },
 };
+// Where the death clip has put the body down. Once a spirit has thinned away,
+// that cel is held on the ground for the rest of the corpse's life: Corpse
+// Explosion, Raise Skeleton, Revive and Death Sentry all need a body to aim at.
+const RESTING_BODY_FRAME_SHARE = 0.72;
 const NIHLATHAK_CORPSE_DAMAGE_MIN_FRACTION = 0.10;
 const NIHLATHAK_CORPSE_DAMAGE_MAX_FRACTION = 0.20;
 const NIHLATHAK_MINION_LIMIT = 6;
@@ -5688,9 +5692,15 @@ const MARTIAL_MAX_CHARGES = 3;
 // Feral Rage is the wolf's power-up: every blow it lands banks one more charge
 // for 20 seconds. The page's ladder is a straight line: +50% damage and +20%
 // attack rating at rank one, 5 and 10 points a rank, and both apply to the
-// Feral Rage blow itself. Life leech runs 4% on the first hit to 12% on the
-// third, the top end growing 4 points a rank; velocity runs 19% to 31%,
-// topping out at 55%.
+// Feral Rage blow itself.
+//
+// The stack is three charges at every rank. The book says the skill "can be
+// powered up for three levels", and the printed ladder is those same three
+// steps: life leech runs from 4% on the first charge to the rank's top on the
+// third (88% at level 20), and velocity from 19% to the rank's top (55% at
+// level 20). The "3 + floor(slvl / 3)" figure in older notes comes from a modded
+// reading of the skill: nine charges at level 20 would spread the printed
+// 4-88% range over nine steps and no longer match the page.
 const FERAL_RAGE_CHARGE_SECONDS = 20;
 const FERAL_RAGE_MAX_CHARGES = 3;
 const FERAL_RAGE_LEECH_BOTTOM_PERCENT = 4;
@@ -9991,6 +10001,11 @@ private settleWaypointApproach(): void {
     event.stopPropagation();
     this.buyBlacksmithOffer(offer);
   }
+  /** The forge shelf's touch button: it buys the ware the tap picked. */
+  buySelectedBlacksmithWare(): void {
+    const offer = this.selectedBlacksmithOffer;
+    if (offer) this.buyBlacksmithOffer(offer);
+  }
   buyBlacksmithOffer(offer: HealerOffer): void {
     if (!this.blacksmithStock.includes(offer) || !offer.item) return;
     if (this.playerGold < offer.price) {
@@ -10546,6 +10561,14 @@ private settleWaypointApproach(): void {
     event.preventDefault();
     event.stopPropagation();
     this.buyHealerOffer(offer);
+  }
+  /**
+   * A phone has no right click. Its shelf carries a Buy button instead: the tap
+   * picks the ware, and the button buys the pick.
+   */
+  buySelectedHealerWare(): void {
+    const offer = this.selectedHealerOffer;
+    if (offer) this.buyHealerOffer(offer);
   }
   buyHealerOffer(offer: HealerOffer): void {
     if (!this.healerStock.includes(offer)) return;
@@ -15207,10 +15230,6 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return false;
     if (this.actBossSpawned) return false;
     if (this.campaignWalkLedByOther()) return false;
-    if (this.areaExitBlocked()) {
-      this.announceAreaExitBlocked();
-      return false;
-    }
     const areas = this.currentActDetails.areas ?? [];
     if (this.currentAct === 8 || areas.length < 2 || !this.currentWorldEntry()) return false;
     const length = Math.hypot(dx, dy);
@@ -15233,6 +15252,13 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     const target = walk ? areas.findIndex((area) => area.name === walk.to) : -1;
     if (!walk || target < 0) {
       if (!crossedPair) this.announceCampaignDoorWayOn();
+      return false;
+    }
+    // A guardian holds one way out, not the whole map. Stormtree holds the
+    // gate to Lower Kurast, and the walk back to Great Marsh stays open, so
+    // the block names the area the hero is crossing into.
+    if (this.areaExitBlocked(walk.to)) {
+      this.announceAreaExitBlocked();
       return false;
     }
     if (this.compellingOrbBlocksWay(walk.to)) {
@@ -22969,6 +22995,20 @@ private approachTownPortalScroll(drop: TownPortalScrollDrop): void {
    */
   get showsItemWindowActions(): boolean {
     return this.coarsePointerDevice();
+  }
+  /**
+   * A phone has no right click, so a shelf carries a Buy button for the ware a
+   * tap picked. The button waits for a pick that is still on the shelf.
+   */
+  get showsHealerBuyButton(): boolean {
+    if (!this.coarsePointerDevice()) return false;
+    const offer = this.selectedHealerOffer;
+    return !!offer && this.healerStock.includes(offer);
+  }
+  get showsBlacksmithBuyButton(): boolean {
+    if (!this.coarsePointerDevice()) return false;
+    const offer = this.selectedBlacksmithOffer;
+    return !!offer && this.blacksmithStock.includes(offer);
   }
   get showsMobileSellButton(): boolean {
     if (!this.coarsePointerDevice()) return false;
@@ -45702,9 +45742,8 @@ private drawCorpseSprite(
     const row = enemySpriteDirectionRow(species, "death", sprite.rows, directionRow);
     const deathSeconds = DEATH_SECONDS_BY_SPECIES[species] ?? DEATH_ANIMATION_SECONDS;
     const progress = Math.min(1, age / deathSeconds);
-    const frameIndex = Math.min(sprite.columns - 1, Math.floor(progress * sprite.columns));
-    const frame = sprite.frames[row]?.[frameIndex];
-    if (!frame || frame.width <= 0 || frame.height <= 0) return false;
+    let frameIndex = Math.min(sprite.columns - 1, Math.floor(progress * sprite.columns));
+    let frame = sprite.frames[row]?.[frameIndex];
     const height = corpse.height ?? this.enemySpriteHeightFor(species);
     const scale = height / Math.max(1, sprite.contentHeight || frame.height);
     const drawWidth = frame.width * scale;
@@ -45712,8 +45751,9 @@ private drawCorpseSprite(
     const foot = sprite.deathFootFraction || sprite.footFraction || 0.78;
     const smooth = species === "andariel" || species === "duriel";
     // A spirit left standing on the last frames hangs for a breath, then thins
-    // out. The corpse stays for the skills that raise or blast it, but nothing
-    // is painted once the spirit is gone.
+    // out. The spirit goes; the body it left does not. Once the spirit is gone,
+    // the cel where the body came to rest is held on the ground until the
+    // corpse expires, so corpse skills still have something to stand on.
     let alpha = fade;
     let rise = 0;
     const ghostTail = GHOST_DEATH_TAILS[species];
@@ -45721,10 +45761,19 @@ private drawCorpseSprite(
       const tail = age - deathSeconds - ghostTail.hold;
       if (tail > 0) {
         const gone = Math.min(1, tail / ghostTail.fade);
-        alpha *= 1 - gone;
-        rise = gone * ghostTail.rise * this.worldZoom;
+        if (gone < 1) {
+          alpha *= 1 - gone;
+          rise = gone * ghostTail.rise * this.worldZoom;
+        } else {
+          frameIndex = Math.min(
+            sprite.columns - 1,
+            Math.floor(sprite.columns * RESTING_BODY_FRAME_SHARE),
+          );
+          frame = sprite.frames[row]?.[frameIndex];
+        }
       }
     }
+    if (!frame || frame.width <= 0 || frame.height <= 0) return false;
     if (alpha <= 0.01) return true;
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -49732,8 +49781,11 @@ private addMartialCharge(skill: string, rank: number): void {
   private feralRageVelocityMultiplier(): number {
     if (!this.runActive || this.feralRageCharges <= 0 || this.druidForm !== "werewolf") return 1;
     const top = FERAL_RAGE_VELOCITY_TOP_BY_RANK[this.feralRageRankSteps()];
+    // The same three steps the leech uses: the charge count is clamped here too,
+    // so a stray charge from a save can never push the speed past its rank's top.
+    const banked = Math.min(FERAL_RAGE_MAX_CHARGES, this.feralRageCharges);
     const percent = FERAL_RAGE_VELOCITY_BOTTOM_PERCENT
-      + (top - FERAL_RAGE_VELOCITY_BOTTOM_PERCENT) * (this.feralRageCharges - 1) / (FERAL_RAGE_MAX_CHARGES - 1);
+      + (top - FERAL_RAGE_VELOCITY_BOTTOM_PERCENT) * (banked - 1) / (FERAL_RAGE_MAX_CHARGES - 1);
     return 1 + percent / 100;
   }
   private addFeralRageCharge(): void {
@@ -51086,7 +51138,9 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     const fade = Math.min(1, this.feralRageRemaining);
     if (fade <= 0) return;
     const art = FERAL_RAGE_ORB_ART;
-    const level = Math.min(art.levels.length, this.feralRageCharges) - 1;
+    // One sheet per charge, and never a sheet past the cap: the orb, the leech
+    // and the speed all read the same three steps.
+    const level = Math.min(FERAL_RAGE_MAX_CHARGES, art.levels.length, this.feralRageCharges) - 1;
     const image = this.feralRageOrbImages.get(art.levels[level]);
     if (!image || !image.complete || image.naturalWidth === 0) return;
     const centre = this.projectArenaPoint(this.playerX, this.playerY);

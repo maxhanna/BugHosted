@@ -569,6 +569,10 @@ class WorldSpec:
     #: a fixed pixel and the preset's heap of coals sits beside it; the client
     #: burns the animated flame on that pixel, so the coals are centred there.
     object_points: tuple[tuple[float, float, float, float], ...] = ()
+    #: Tile sets whose art is left out of the map, by file name.  A town preset
+    #: can carry pieces the area does not use: Rogue Encampment's preset names a
+    #: river and a bridge at its east edge, and the camp has neither.
+    drop_tilesets: tuple[str, ...] = ()
     #: Blend the preset's hard-edged shadow layer like the game does.
     blend_shadows: bool = False
     #: How far the preset's walls stand above their cells.  The preset's baked
@@ -669,6 +673,7 @@ SEED_ROOM_PLANS = {
     2: PROJECT_ROOT / "tools" / "d2-levels" / "act2-seed1337-rooms.json",
     3: PROJECT_ROOT / "tools" / "d2-levels" / "act3-seed1337-rooms.json",
     4: PROJECT_ROOT / "tools" / "d2-levels" / "act4-seed1337-rooms.json",
+    5: PROJECT_ROOT / "tools" / "d2-levels" / "act5-seed1337-rooms.json",
 }
 SEED_ROOMS_PLAN = SEED_ROOM_PLANS[1]
 #: How many of a field's own floor variants the out rooms mix.  The game picks
@@ -727,10 +732,11 @@ class SeedField:
 #: bridge and its fire pit.  Such an area keeps its authored spec.
 AUTHORED_AREAS = frozenset({
     # Towns: one authored preset, the same on every seed.
-    "Rogue Encampment", "Lut Gholein", "The Pandemonium Fortress",
+    "Rogue Encampment", "Lut Gholein", "The Pandemonium Fortress", "Harrogath",
     # Levels too big for one picture: a browser canvas stops at 16,384 pixels a
     # side, and these are wider than that at the game's own cell scale.
     "Arcane Sanctuary", "River of Flame", "Chaos Sanctuary",
+    "Bloody Foothills", "Frigid Highlands", "Arreat Plateau", "Frozen Tundra",
 })
 
 
@@ -934,16 +940,17 @@ def pave_out_rooms(layers: list[tristram.Layer], width: int, columns: int, rows:
 # Act I's.
 ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # The Rogue Encampment is the authored 57x41 town preset the game loads,
-    # fences, tents, caravan and gate included, with its stream and the bridge
-    # over it on the east edge.  Nothing else is laid on it: the east
-    # transition strip is the next level's west rim, not the town's, so the
-    # stream and the deck end on the map's own edge, where the seam to Blood
-    # Moor picks them up.  Hanging that strip here painted foreign ground,
-    # trees and road inside the town map, and where its cells overlap the
-    # town's edge column they replaced the town's own cells with its own.
+    # fences, tents, caravan and gate included.  The camp has no river and no
+    # bridge: the water and the deck the preset carries at its east edge are
+    # the next level's west rim, and the town's own way out runs west, along
+    # the camp's road toward the Blood Moor.
     WorldSpec("Rogue Encampment", "a1-rogue-encampment", 1,
-              ("global/tiles/act1/town/towne1.ds1",), 1, 1, stream=True,
-              keep_water_walls=True,
+              ("global/tiles/act1/town/towne1.ds1",), 1, 1,
+              # The preset names the openscape river and bridge pieces, but the
+              # camp has no water and no crossing: its own way out is its road on
+              # the west side, and that road runs into the Blood Moor.
+              drop_tilesets=("bridge.dt1", "river.dt1"),
+              ways=(("Blood Moor", 0, 0, 13, 29),),
               # The camp fire pit is part of the town's floor picture, and the
               # animated flame burns on its pixel.  The preset's heap of coals
               # (its object at column 31.4, row 16.4) stands beside that pit, so
@@ -1935,6 +1942,23 @@ ACT5_WORLDS: tuple[WorldSpec, ...] = (
     # Baal's throne room is its own preset.
     WorldSpec("Throne of Destruction", "a5-throne-of-destruction", 5,
               ds1("expansion/baallair", "wthrone"), 1, 1),
+    # The rest of Act V's caves and halls, built from the game's own rooms for
+    # seed 1337 as the other acts are: every room is its DS1 at the cell the
+    # generator put it, the map walks on the game's collision grid, and its ways
+    # are the joins the game made.
+    *(
+        WorldSpec(area, slug, 5, (), 1, 1, step=8)
+        for area, slug in (
+            ("Drifter Cavern", "a5-drifter-cavern"),
+            ("Icy Cellar", "a5-icy-cellar"),
+            ("Halls of Anguish", "a5-halls-of-anguish"),
+            ("Halls of Pain", "a5-halls-of-pain"),
+            ("Abaddon", "a5-abaddon"),
+            ("Pit of Acheron", "a5-pit-of-acheron"),
+            ("Infernal Pit", "a5-infernal-pit"),
+            ("The Worldstone Chamber", "a5-worldstone-chamber"),
+        )
+    ),
 )
 
 ACT6_WORLDS: tuple[WorldSpec, ...] = (
@@ -2035,6 +2059,48 @@ def load_chunk_tiles(source: Path, relative: str,
             if origins is not None:
                 origins.setdefault(key, tile_set)
     return scene
+
+
+def drop_tileset_cells(scene: tristram.Scene, source: Path,
+                       names: tuple[str, ...],
+                       tilesets: tuple[str, ...] = ()) -> int:
+    """Blank every cell whose art comes from one of the named tile sets.
+
+    A preset names every tile set it can use, and some of its cells paint pieces
+    of a set the area does not want.  Only tiles that no other set of the same
+    preset also offers are dropped, so shared art stays.
+    """
+    wanted = {name.lower() for name in names}
+    dropped: set[tuple[int, int, int]] = set()
+    shared: set[tuple[int, int, int]] = set()
+    for name in tilesets or tuple(scene.tilesets):
+        path = tristram.resolve_path(source, name)
+        if not path and name.lower().endswith(".tg1"):
+            path = tristram.resolve_path(source, name[:-4] + ".dt1")
+        if not path:
+            continue
+        keys = {(tile.orientation, tile.main, tile.sub)
+                for tile in tristram.read_dt1(path)}
+        if name.lower().replace("\\", "/").rsplit("/", 1)[-1] in wanted:
+            dropped |= keys
+        else:
+            shared |= keys
+    dropped -= shared
+    if not dropped:
+        return 0
+    removed = 0
+    for layer in scene.layers:
+        orientations = layer.orientations or (0,) * len(layer.cells)
+        cells = []
+        for cell, orientation in zip(layer.cells, orientations):
+            key = (orientation, (cell >> 20) & 0x3F, (cell >> 8) & 0x3F)
+            if cell and key in dropped:
+                cells.append(0)
+                removed += 1
+            else:
+                cells.append(cell)
+        layer.cells = tuple(cells)
+    return removed
 
 
 def assemble(spec: WorldSpec, source: Path,
@@ -2339,6 +2405,15 @@ def assemble(spec: WorldSpec, source: Path,
         # are opened the same way a maze's stairs are.
         way_cells.extend((column * step_x + local_x, row * step_y + local_y)
                          for _, column, row, local_x, local_y in spec.ways)
+    if spec.drop_tilesets:
+        # The stamped scene names no tile sets: they come from the chunks.
+        preset_tilesets: tuple[str, ...] = ()
+        for relative in chunks[:1]:
+            if relative:
+                preset_tilesets = tuple(tristram.read_scene(source / relative).tilesets)
+        removed = drop_tileset_cells(scene, source, spec.drop_tilesets, preset_tilesets)
+        if removed:
+            print(f"  left out {removed} cells of {', '.join(spec.drop_tilesets)}")
     scene.maze_way_cells = tuple(way_cells)
     scene.tile_props = spec.tile_props
     scene.clearing = spec.clearing
@@ -3718,7 +3793,10 @@ def snap_ways_to_floor(layout: dict, collision: Image.Image) -> int:
         if 0 <= x < width and 0 <= y < height and pixels[y, x] <= 127:
             continue
         best = None
-        for radius in range(40, 480, 40):
+        # Some room borders are thick, and the game's join cell can sit deep
+        # inside the rock: Halls of Pain's stair to the Halls of Vaught is 738
+        # pixels from the nearest open cell.
+        for radius in range(40, 840, 40):
             for offset in range(-radius, radius + 1, 40):
                 for near_x, near_y in ((x + offset, y - radius), (x + offset, y + radius),
                                        (x - radius, y + offset), (x + radius, y + offset)):

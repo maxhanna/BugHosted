@@ -1217,6 +1217,10 @@
             <p class="d2s-sheet-gold"><span>{{ playerGold | number:'1.0-0' }} GOLD</span></p>
           </div>
           <p class="d2s-healer-shop-empty" *ngIf="!healerStock.length">Sold out.</p>
+          <button type="button" class="d2s-shop-touch-buy" *ngIf="showsHealerBuyButton"
+            (click)="buySelectedHealerWare()">
+            Buy {{ selectedHealerOffer?.name }} · {{ selectedHealerOffer?.price }} GOLD
+          </button>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeHealerShop()">Leave</button>
         </section>
         <!-- The blacksmith's counter is the healer's own Buy/sell shelf: the
@@ -1264,6 +1268,10 @@
           </div>
           <p class="d2s-healer-shop-empty" *ngIf="!blacksmithStock.length">Sold out.</p>
           <p class="d2s-healer-shop-message" role="status">{{ blacksmithMessage }}</p>
+          <button type="button" class="d2s-shop-touch-buy" *ngIf="showsBlacksmithBuyButton"
+            (click)="buySelectedBlacksmithWare()">
+            Buy {{ selectedBlacksmithOffer?.name }} · {{ selectedBlacksmithOffer?.price }} GOLD
+          </button>
           <p class="d2s-healer-shop-hint">Right-click a ware to buy it. Arm Repair, then click an item in the pack or on your body.</p>
           <button type="button" class="d2s-healer-shop-leave" (click)="closeBlacksmithShop()">Leave</button>
         </section>

@@ -4063,6 +4063,19 @@
   cursor: pointer;
 }
 .d2s-healer-shop-leave:hover { border-color: #b3935c; color: #ffe9b8; }
+/* A phone has no right click, so the shelf shows a Buy button for the pick. */
+.d2s-shop-touch-buy {
+  align-self: flex-start;
+  padding: 6px 14px;
+  border: 1px solid #b3935c;
+  background: linear-gradient(180deg, #3a2a16, #1a1409);
+  color: #ffe9b8;
+  font: 12px 'D2 Exocet', serif;
+  letter-spacing: .06em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.d2s-shop-touch-buy:hover { border-color: #e0c489; }
 .d2s-delete-character-button {
   flex: 0 0 auto;
   overflow: hidden;

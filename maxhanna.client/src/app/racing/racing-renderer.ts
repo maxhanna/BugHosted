@@ -5055,7 +5055,12 @@ void main() { FragColor = texture(uTex, vUV); }`;
     const greenMid = [0.05, 0.28, 0.04];
     const greenDark = [0.03, 0.2, 0.03];
     let treeIdx = 0;
-    for (let i = 0; i < pts.length; i += 2) {
+    // Half of this treeline is drawn by RacingThreeEnvironment's sprite layer:
+    // the meshes stay on every second station, and the trees between them come
+    // from the billboards.  Sprites cost one quad each, the cones below cost a
+    // few dozen triangles, so this keeps the same wall of green for less work.
+    const treeCap = this.lowQuality ? 64 : 96;
+    for (let i = 0; i < pts.length; i += 4) {
       const p = pts[i];
       const ppx = -p.dirZ;
       const ppz = p.dirX;
@@ -5097,9 +5102,9 @@ void main() { FragColor = texture(uTex, vUV); }`;
           const sz = tz + (Math.random() - 0.5) * 1.5;
           this.addSphere(verts, idxs, sx, 0.2, sz, 0.2 + Math.random() * 0.15, 6, greenDark);
         }
-        if (treeIdx++ > 200) break;
+        if (treeIdx++ > treeCap) break;
       }
-      if (treeIdx > 200) break;
+      if (treeIdx > treeCap) break;
     }
     for (let i = 0; i < 60; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -7038,7 +7043,11 @@ void main() { FragColor = texture(uTex, vUV); }`;
     // 1. Dense canopy: trees packed close to the road on both sides — this is
     //    the "more jungle" ask, far denser than Rio's promenade palms.
     let treeIdx = 0;
-    for (let i = 0; i < pts.length; i += 1) {
+    // Every second station gets a native tree; the gap between them is filled
+    // by the sprite treeline in RacingThreeEnvironment, so the canopy reads as
+    // dense as before with fewer sphere-stacked meshes to build and draw.
+    const treeCap = this.lowQuality ? 56 : 88;
+    for (let i = 0; i < pts.length; i += 2) {
       const p = pts[i];
       const ppx = -p.dirZ, ppz = p.dirX;
       for (const side of [-1, 1]) {
@@ -7046,16 +7055,18 @@ void main() { FragColor = texture(uTex, vUV); }`;
         const tx = p.x + ppx * dist * side + (Math.random() - 0.5) * 6;
         const tz = p.z + ppz * dist * side + (Math.random() - 0.5) * 6;
         this.addAmazonTree(verts, idxs, tx, tz, 0.85 + Math.random() * 0.8);
-        if (treeIdx++ > (this.lowQuality ? 80 : 130)) break;
+        if (treeIdx++ > treeCap) break;
       }
-      if (treeIdx > (this.lowQuality ? 80 : 130)) break;
+      if (treeIdx > treeCap) break;
     }
     // 2. Ferns + bushes carpeting the jungle floor between the trees.
     let fernIdx = 0;
     for (let i = 0; i < pts.length; i += 2) {
       const p = pts[i];
       const ppx = -p.dirZ, ppz = p.dirX;
-      const dist = p.width / 2 + 8 + Math.random() * 26;
+      // The first strip beside the road belongs to the sprite shrubs now, so
+      // the native ferns start past them instead of sharing their band.
+      const dist = p.width / 2 + 12 + Math.random() * 24;
       const side = (i / 2) % 2 === 0 ? -1 : 1;
       const fx = p.x + ppx * dist * side + (Math.random() - 0.5) * 8;
       const fz = p.z + ppz * dist * side + (Math.random() - 0.5) * 8;
@@ -7064,7 +7075,8 @@ void main() { FragColor = texture(uTex, vUV); }`;
       } else {
         this.addSphere(verts, idxs, fx, 0.6, fz, 0.6 + Math.random() * 0.5, 5, [0.14, 0.42, 0.12]);
       }
-      if (fernIdx++ > (this.lowQuality ? 50 : 85)) break;
+      // A third of the ferns are sprite shrubs now; see RacingThreeEnvironment.
+      if (fernIdx++ > (this.lowQuality ? 38 : 62)) break;
     }
     // 3. Hanging vines from the canopy along the road edge.
     let vineIdx = 0;
@@ -9051,18 +9063,9 @@ void main() { FragColor = texture(uTex, vUV); }`;
       }
       if (bIdx > 32) break;
     }
-    let flowerIdx = 0;
-    for (let i = 0; i < pts.length; i += 16) {
-      const p = pts[i];
-      const ppx = -p.dirZ;
-      const ppz = p.dirX;
-      const side = (i / 16) % 2 === 0 ? -1 : 1;
-      const dist = p.width / 2 + 2.6 + Math.random() * 4;
-      const fx = p.x + ppx * dist * side + (Math.random() - 0.5) * 2;
-      const fz = p.z + ppz * dist * side + (Math.random() - 0.5) * 2;
-      this.addFlowerCluster(verts, idxs, fx, fz, 0.7 + Math.random() * 0.5);
-      if (flowerIdx++ > 30) break;
-    }
+    // The shoulder flowers are Three.js sprites now (montreal is in the sprite
+    // layer's flower themes), so the native clusters that drew on the same
+    // shoulder are gone. Drawing both put two flowers on every station.
     let flagIdx = 0;
     for (let i = 0; i < pts.length; i += 26) {
       const p = pts[i];
@@ -9137,19 +9140,6 @@ void main() { FragColor = texture(uTex, vUV); }`;
         cr * 0.52, cr * 0.42, cr * 0.42, 6, crown);
     }
     this.addEllipsoid(verts, idxs, x, cy + 0.2 * s, z, cr * 0.5, cr * 0.4, cr * 0.5, 6, crown);
-  }
-  private addFlowerCluster(verts: number[], idxs: number[], x: number, z: number, s: number) {
-    const petals: [number, number, number][] = [
-      [0.95, 0.15, 0.3], [1, 0.85, 0.2], [0.95, 0.95, 0.98], [0.7, 0.3, 0.85], [1, 0.55, 0.25],
-    ];
-    const n = 3 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < n; i++) {
-      const ox = (Math.random() - 0.5) * 0.9 * s;
-      const oz = (Math.random() - 0.5) * 0.9 * s;
-      const stemH = (0.2 + Math.random() * 0.18) * s;
-      this.addCylinder(verts, idxs, x + ox, 0, z + oz, 0.02 * s, stemH, 4, [0.12, 0.5, 0.12]);
-      this.addSphere(verts, idxs, x + ox, stemH + 0.05 * s, z + oz, 0.09 * s, 4, petals[i % petals.length]);
-    }
   }
   private addFlagOnPole(verts: number[], idxs: number[], x: number, z: number, dirX: number, dirZ: number, kind: 'canada' | 'quebec' | 'italy', poleH: number, size: number) {
     this.addCylinder(verts, idxs, x, 0, z, 0.05 * size, poleH, 6, [0.55, 0.55, 0.58]);

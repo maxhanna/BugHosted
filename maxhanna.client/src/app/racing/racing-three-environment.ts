@@ -230,8 +230,12 @@ export class RacingThreeEnvironment {
       || this.theme === "golden"
       || this.theme === "city";
     const texture = useRocks ? this.rockTexture : this.treeTexture;
-    const limit = this.lowQuality ? 12 : 30;
-    const step = this.lowQuality ? 18 : 8;
+    // The native pipeline leaves every other roadside station to this layer
+    // (see the renderer's forest and jungle scenery), so the sprite treeline
+    // runs denser than it used to: one quad per tree is the cheapest way to
+    // keep the same wall of green.
+    const limit = this.lowQuality ? 20 : 48;
+    const step = this.lowQuality ? 12 : 5;
     let placed = 0;
 
     if (texture) {
@@ -239,7 +243,10 @@ export class RacingThreeEnvironment {
       for (let index = 0; index < this.points.length && placed < limit; index += step) {
         const point = this.points[index];
         for (const side of [-1, 1]) {
-          const offset = point.width / 2 + (useRocks ? 8 : 15) + (index % 3) * 4;
+          // The sprite trees stand in the band the native treeline uses (22 to
+          // 44 units past the road edge), so a station drawn by the mesh ring
+          // and the next drawn here read as one treeline.
+          const offset = point.width / 2 + (useRocks ? 8 : 20) + (index % 3) * 4;
           const x = point.x - point.dirZ * offset * side;
           const z = point.z + point.dirX * offset * side;
           const y = point.y + (point.bank ?? 0) * offset * side;
@@ -265,8 +272,8 @@ export class RacingThreeEnvironment {
   private addGiantTrees(): number {
     if (!this.giantTreeTexture) return 0;
     const materials = this.makeSpriteMaterials(this.giantTreeTexture, false, [0xffffff, 0xdce8cf]);
-    const step = this.lowQuality ? 30 : 14;
-    const limit = this.lowQuality ? 4 : 10;
+    const step = this.lowQuality ? 20 : 9;
+    const limit = this.lowQuality ? 6 : 16;
     let placed = 0;
     for (let index = 0; index < this.points.length && placed < limit; index += step) {
       const point = this.points[index];
@@ -291,8 +298,8 @@ export class RacingThreeEnvironment {
   private addShrubs(): number {
     if (!this.shrubTexture) return 0;
     const materials = this.makeSpriteMaterials(this.shrubTexture, false, [0xffffff, 0xd6e4c4, 0xb9d3a8]);
-    const step = this.lowQuality ? 12 : 6;
-    const limit = this.lowQuality ? 8 : 22;
+    const step = this.lowQuality ? 8 : 4;
+    const limit = this.lowQuality ? 12 : 36;
     let placed = 0;
     for (let index = 0; index < this.points.length && placed < limit; index += step) {
       const point = this.points[index];
@@ -317,8 +324,8 @@ export class RacingThreeEnvironment {
   private addFlowers(): number {
     if (!this.flowerTexture) return 0;
     const materials = this.makeSpriteMaterials(this.flowerTexture, false, [0xffffff, 0xffe6ef, 0xf2ffd8]);
-    const step = this.lowQuality ? 18 : 9;
-    const limit = this.lowQuality ? 6 : 18;
+    const step = this.lowQuality ? 12 : 6;
+    const limit = this.lowQuality ? 10 : 30;
     let placed = 0;
     for (let index = 0; index < this.points.length && placed < limit; index += step) {
       const point = this.points[index];

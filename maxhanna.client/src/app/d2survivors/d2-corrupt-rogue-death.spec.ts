@@ -62,8 +62,20 @@ describe("Corrupt Rogue death", () => {
     expect(context.globalAlpha).toBeLessThan(1);
   });
 
-  it("paints nothing once the spirit has gone", () => {
+  it("leaves the body on the ground once the spirit has gone", () => {
     expect(coop.drawCorpseSprite(context, corpse, { x: 100, y: 100 }, 3.2, 1)).toBe(true);
-    expect(drawImage).not.toHaveBeenCalled();
+    expect(drawImage).toHaveBeenCalled();
+    // The cel where the body came to rest, at full strength: eleven of sixteen.
+    expect((coop.tintedEnemyFrame as jasmine.Spy).calls.mostRecent().args[2]).toBe(11);
+    expect(context.globalAlpha).toBe(1);
+  });
+
+  it("holds that body until the corpse expires", () => {
+    expect(coop.drawCorpseSprite(context, corpse, { x: 100, y: 100 }, 9.5, 1)).toBe(true);
+    expect(drawImage).toHaveBeenCalledTimes(1);
+    expect((coop.tintedEnemyFrame as jasmine.Spy).calls.mostRecent().args[2]).toBe(11);
+    // The corpse's own last stretch of life still fades it out.
+    coop.drawCorpseSprite(context, corpse, { x: 100, y: 100 }, 9.5, 0.4);
+    expect(context.globalAlpha).toBeCloseTo(0.4, 6);
   });
 });

@@ -108,6 +108,33 @@ ACT2_AREAS = {
     "ArcaneSanctuary": "Arcane Sanctuary",
 }
 
+ACT5_AREAS = {
+    "Harrogath": "Harrogath",
+    "BloodyFoothills": "Bloody Foothills",
+    "FrigidHighlands": "Frigid Highlands",
+    "ArreatPlateau": "Arreat Plateau",
+    "FrozenTundra": "Frozen Tundra",
+    # The level names the game shows are not the internal ones: the cave pieces
+    # below carry the names on the map.
+    "CrystalizedCavernLevel1": "Crystalline Passage",
+    "CrystalizedCavernLevel2": "Glacial Trail",
+    "CellarOfPity": "Frozen River",
+    "EchoChamber": "Drifter Cavern",
+    "CrystallinePassage": "Ancients' Way",
+    "GlacialTrail": "Icy Cellar",
+    "TheAncientsWay": "Arreat Summit",
+    "NihlathaksTemple": "Nihlathak's Temple",
+    "HallsOfAnguish": "Halls of Anguish",
+    "HallsOfPain": "Halls of Pain",
+    "HallsOfVaught": "Halls of Vaught",
+    "Hell1": "Abaddon",
+    "Hell2": "Pit of Acheron",
+    "Hell3": "Infernal Pit",
+    "WorldstoneKeepLevel1": "Worldstone Keep",
+    "ThroneOfDestruction": "Throne of Destruction",
+    "TheWorldstoneChamber": "The Worldstone Chamber",
+}
+
 ACT4_AREAS = {
     "PandemoniumFortress": "The Pandemonium Fortress",
     "OuterSteppes": "Outer Steppes",
@@ -161,6 +188,8 @@ ACTS = {
         "reference generator, seed 1337, Act 3, Normal"),
     4: (ACT4_AREAS, "seed1337-act4-normal.json", "act4-seed1337-rooms.json",
         "reference generator, seed 1337, Act 4, Normal"),
+    5: (ACT5_AREAS, "seed1337-act5-normal.json", "act5-seed1337-rooms.json",
+        "reference generator, seed 1337, Act 5, Normal"),
 }
 #: A D2 cell is 160x80 pixels; the tables and the dump work in fifths of a tile.
 FIFTHS = 5
