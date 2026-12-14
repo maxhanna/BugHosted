@@ -3097,10 +3097,18 @@ const CAMPAIGN_WAYPOINT_DOORS: ReadonlySet<string> = new Set([
 ]);
 const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor[]>> = {
   // The Den of Evil's cave mouth stands in the Blood Moor on the hole the map
-  // paints, at map pixel (5644, 841). The art is the whole door, so nothing is
-  // drawn over it, and the feet that reach the mouth walk straight in.
+  // paints, at map pixel (4406, 2593) - the map's own way, a step off the mouth
+  // so the door is clear floor the hero walks to. The art is the whole door, so
+  // nothing is drawn over it.
   "Blood Moor": [
-    { to: "Den of Evil", x: 5644, y: 841, quiet: true, native: true, name: "The Den of Evil" },
+    { to: "Den of Evil", x: 4406, y: 2593, quiet: true, native: true, name: "The Den of Evil" },
+  ],
+  // The Mausoleum's own map paints no stair up into the Burial Grounds: the way
+  // the seed plan gives stands in the crypt's south wall. The post takes the
+  // nearest floor the hero can walk to from where he arrives, and wears the
+  // game's grated flight up.
+  "Mausoleum": [
+    { to: "Burial Grounds", x: 2880, y: 3416, quiet: true, snap: true, stair: true },
   ],
   // The Cairn Stones' portal to Tristram opens in the middle of the ring, where
   // the five marked stones stand around it, and not at the field's rim.
@@ -3119,7 +3127,7 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   // Level 2's stair back up, at the foot of the flight its map paints: world
   // (351, 199), chunk 0,0.
   "Underground Passage Level 2": [
-    { to: "Underground Passage Level 1", x: 2042.667, y: 1094.667, quiet: true, native: true, name: "The stairs back up" },
+    { to: "Underground Passage Level 1", x: 1920, y: 1256, quiet: true, native: true, name: "The stairs back up" },
   ],
   // The Claw Viper Temple's stairs down, at the head of the valley's stone
   // steps: chunk 0,0, map world X 228 Y 1, which is the valley's own pixel
@@ -3169,8 +3177,8 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   // the Monastery Gate and the Outer Cloister are not on this floor at all;
   // see CAMPAIGN_NO_DOOR_LEGS.
   "Jail Level 1": [
-    { to: "Barracks", x: 2749.3333, y: 1186.6667, native: true },
-    { to: "Jail Level 2", x: 4240, y: 3588, native: true },
+    { to: "Barracks", x: 5680, y: 3736, native: true },
+    { to: "Jail Level 2", x: 5723, y: 1620, native: true },
   ],
   // The Inner Cloister's stair down into the Catacombs is the map's own
   // stairway, the grated flight it paints at (1590, 460) in the north walk. The
@@ -3193,7 +3201,7 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   // over it. Pinning it here also keeps the cloister's way on the map's other
   // stair, at (7760, 3216), instead of the two ways trading stairs.
   "Catacombs Level 1": [
-    { to: "Catacombs Level 2", x: 969, y: 2534, native: true },
+    { to: "Catacombs Level 2", x: 2880, y: 1736, native: true },
   ],
   // The second floor's stair back up stands where the game stands it too, world
   // X -263 Y -1371, chunk -1,-3 - the map pixel (6197, 1079), on open floor by
@@ -3201,15 +3209,15 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   // grated flight is drawn there. The stair down to the third floor is pinned on
   // the way its own map paints, at (4880, 4656), so this pin cannot take it.
   "Catacombs Level 2": [
-    { to: "Catacombs Level 1", x: 6197, y: 1079, quiet: true, stair: true },
-    { to: "Catacombs Level 3", x: 4880, y: 4656, native: true },
+    { to: "Catacombs Level 1", x: 5743, y: 2233, quiet: true, stair: true },
+    { to: "Catacombs Level 3", x: 3832, y: 1248, native: true },
   ],
   // The Catacombs' deepest floor keeps one stair up, into the third floor, and
   // it stands where the game stands it: world X 938 Y 752, chunk 1,1 - the map
   // pixel (2288, 1955), on open floor beside the crypt's own wall. This floor
   // paints no stair of its own, so the game's grated flight is drawn there.
   "Catacombs Level 4": [
-    { to: "Catacombs Level 3", x: 2288, y: 1955, quiet: true, stair: true },
+    { to: "Catacombs Level 3", x: 2299, y: 1959, quiet: true, stair: true },
   ],
   // The Jail's second floor keeps two ways: in from Jail Level 1 and down into
   // the Inner Cloister. Both are the map's own stairways, at the pixels its
@@ -3226,7 +3234,7 @@ const CAMPAIGN_PINNED_DOORS: Readonly<Record<string, readonly CampaignPinnedDoor
   // is drawn, marked and walked into as one, the way the Barracks' stair into
   // this Jail is.
   "Jail Level 3": [
-    { to: "Inner Cloister", x: 3960, y: 1730, native: true },
+    { to: "Inner Cloister", x: 4065, y: 1757, native: true },
   ],
   // The cellar has three doors: the Arcane Sanctuary's portal, the temple
   // stairs back up into Lut Gholein, and the harem's stair up into the palace.
@@ -3316,6 +3324,10 @@ export const CAMPAIGN_NO_DOOR_LEGS: Readonly<Record<string, readonly string[]>> 
   // the yard keeps its own stair down into the Jail's third floor as a side
   // road, so the way back down to the second floor is not on its floor.
   "Inner Cloister": ["Jail Level 2"],
+  // The first Catacombs floor has two stairs - up into the Cathedral and down
+  // into the second floor. The book's side ways to the cloister and the yard
+  // are not on its floor.
+  "Catacombs Level 1": ["Outer Cloister", "Inner Cloister"],
 };
 /** A way on that the book itself calls a portal: it opens as a red doorway. */
 const isPortalLeg = (detail: string): boolean => /\bportal\b/i.test(detail);
@@ -6006,6 +6018,10 @@ const ENEMY_DETOUR_NEIGHBOURS: ReadonlyArray<readonly [number, number]> = [
 const WALL_SLIDE_DEGREES: ReadonlyArray<number> = [30, -30, 60, -60, 90, -90, 120, -120, 150, -150];
 /** Extra cost, in steps, for leaving a wall's side once a walker is already hugging it. */
 const WALL_SLIDE_SWITCH_COST = 0.75;
+/** Every laid map, found by its slug, for the passes that hold one map only. */
+const D2_WORLD_ENTRIES_BY_SLUG: ReadonlyMap<string, D2WorldEntry> = new Map(
+  Object.values(D2_WORLDS_BY_AREA).map((entry) => [entry.slug, entry] as const),
+);
 export const CAMPAIGN_COLLISION_PROBES: ReadonlyArray<readonly [number, number]> = [
   [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1],
   [0.707, 0.707], [-0.707, 0.707], [0.707, -0.707], [-0.707, -0.707],
@@ -15760,6 +15776,10 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
         // painted across its lane. Props on open floor stay painted: the lane
         // reaches far inward, and they never blocked the way on.
         if (gate && this.campaignGateWallHidden(slug, gate, instance)) continue;
+        // The field next door keeps its timber off the floor the hero stands on.
+        if (this.campaignWallOverCurrentFloor(slug, instance.x + instance.w / 2, instance.y + instance.h)) {
+          continue;
+        }
         // A laid seam's ramp stays visibly clear too: no trunk or rock stands
         // on the run the hero walks, on either map of the join. The gatehouse
         // is the join itself, so its own stonework stays where the ramp cuts
@@ -15898,6 +15918,24 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
     if (sprite) this.campaignWorldSeamRailSprites.set(layout, sprite);
     return sprite;
   }
+  /**
+   * A map the hero is not standing on keeps its scenery off the floor he is on:
+   * the trees and palisade of the field next door show beyond the rim, but no
+   * trunk or fence stands across the camp's own ground.
+   */
+  private campaignWallOverCurrentFloor(slug: string, x: number, y: number): boolean {
+    const current = this.currentWorldEntry();
+    if (!current || current.slug === slug) return false;
+    const entry = D2_WORLD_ENTRIES_BY_SLUG.get(slug);
+    const floor = this.campaignWorlds.get(current.slug)?.layout?.walkable;
+    if (!entry || !floor) return false;
+    const world = this.campaignImagePointToWorldFor(entry, x, y);
+    if (!world) return false;
+    const image = this.campaignWorldPointToImage(world.x, world.y);
+    if (!image) return false;
+    return Math.abs(image.x - floor.x) / Math.max(1, floor.halfWidth)
+      + Math.abs(image.y - floor.y) / Math.max(1, floor.halfHeight) <= 1;
+  }
   /** A wall sprite is kept out of the lane when any part of it would hang over the ramp. */
   private campaignWallOverlapsSeamRamp(slug: string, wall: Pick<TristramWallInstance, "x" | "y" | "w" | "h">): boolean {
     const runs = this.campaignSeamCorridors.get(slug);
@@ -15968,6 +16006,9 @@ private crossCampaignSeam(dx: number, dy: number, crossedPair?: string): boolean
       const centreY = point.y;
       // The only holes are actual placed seams or the native town bridge.
       if (bridge && this.campaignOnBridgeDeck({ x: centreX, y: centreY }, bridge)) continue;
+      // A map the hero is not on stands its props beyond the rim, never across
+      // the ground he is walking.
+      if (this.campaignWallOverCurrentFloor(slug, centreX, centreY)) continue;
       if (bridge && Math.hypot(centreX - bridge.end.x, centreY - bridge.end.y)
         <= Math.max(280, sprite.h)) continue;
       if (gate && this.campaignInsideSeamGate(gate, centreX, centreY)) continue;

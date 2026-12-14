@@ -606,6 +606,10 @@ class WorldSpec:
     #: orientation-15 roof tiles.  This is the share of thatch-coloured pixels
     #: that marks a wall sprite as roof art.
     thatch_roof_share: float | None = None
+    #: A level built from one whole preset is a rectangle of cells, not a field:
+    #: size the client's fence from that rectangle instead of its inscribed
+    #: diamond, or a wide level's own edges fall outside the walk.
+    preset_diamond: bool = False
     #: Roof cells this close (Chebyshev distance) belong to one hut.  Docks and
     #: open markets have gaps between roof strips that are still one canopy.
     roof_merge_distance: int = 1
@@ -1147,21 +1151,37 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # (the Outer Cloister mouth), so the roads out sit between each pair.
     WorldSpec("Monastery Gate", "a1-monastery-gate", 1,
               ("global/tiles/act1/Monastry/facade1.ds1",), 1, 1,
+              preset_diamond=True,
               ways=(("Tamoe Highland", 0, 0, 28.6, 17.2),
-                    ("Outer Cloister", 0, 0, 53.9, 11.5)),
+                    ("Outer Cloister", 0, 0, 55.5, 11.1)),
               torch_ways=("Tamoe Highland", "Outer Cloister")),
-    # The Outer Cloister stands behind the gate, its court pieces joined the way
-    # the cloister's own two rooms meet in the plan.
+    # The Outer Cloister is one preset too, not a grid.  LvlPrest row 166, "Act 1
+    # - Courtyard 1", LevelId 27, lists three files - CourtW, CourtN, CourtE -
+    # and the engine picks the one whose gate faces the way the hero came in by.
+    # The seed 1337 plan names its pick for this level: ``courtw.ds1``, 35 times
+    # over, because it lays the one 57x41 piece out as if it were a room grid.
+    # The piece is the whole 56x40 level (Levels.txt SizeX/SizeY 56x40), so it
+    # is placed once.
     WorldSpec("Outer Cloister", "a1-outer-cloister", 1,
-              (), 2, 2),
+              ("global/tiles/act1/Court/courtw.ds1",), 1, 1,
+              preset_diamond=True,
+              # The level's two doors, at the cells the plan's own exits name: the
+              # gate in from the Monastery Gate on the south side, and the
+              # Barracks' doorway on the east side.
+              ways=(("Monastery Gate", 0, 0, 28.5, 36.5),
+                    ("Barracks", 0, 0, 52.5, 28.5))),
     # The Barracks' halls come from the shared seed's plan, so its east, west,
     # north and south rooms are the game's own choice.  Its doorways and stairs
     # are arches and steps the presets paint, so the mask is that wall art, like
     # the Jail's, not the whole cell: stamped whole, the arch closed the way it
     # stands over.  The blank rim two rooms share is paved and each open side
     # gets its doorway cleared, as on the Jail floors.
+    # The Barracks is a maze level: LvlMaze row "Act 1 - Barracks" asks for 10
+    # rooms on a 10x14 grid with Merge 500, so the halls stand on a 5x5 grid of
+    # 10x14 cells - 50x70 tiles, the size the plan gives.  The old 5x2 spec laid
+    # ten rooms on two rows and left two thirds of the level empty.
     WorldSpec("Barracks", "a1-barracks", 1,
-              (), 5, 2, step=(10, 14),
+              (), 5, 5, step=(10, 14),
               wall_footprint=True, pave_seams=True),
     # Every Jail floor is its own level, its rooms taken from the shared seed's
     # plan, as in the game.
@@ -2564,6 +2584,31 @@ def walkable_diamond(scene: tristram.Scene) -> dict[str, float]:
     }
 
 
+def preset_level_diamond(scene: tristram.Scene) -> dict[str, float]:
+    """The diamond that holds a whole-preset level's cell frame.
+
+    A level the game builds from one preset (LvlPrest SizeX/SizeY = 0) is one
+    rectangle of cells: the Monastery Gate is 64x18, twice as wide as it is
+    thick.  The inscribed diamond ``walkable_diamond`` draws cuts the long sides
+    of such a rectangle off, and both of the gate's arches stood outside it, so
+    the client could cut no seam at either gate.  This diamond takes its size
+    from the frame's own width, which puts the whole road inside the fence.
+    """
+    left, top, _, _ = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    first_x = origin_x - left + TILE_WIDTH // 2
+    first_y = origin_y - top + TILE_HEIGHT // 2
+    columns = scene.width - 1
+    rows = scene.height - 1
+    return {
+        "x": first_x + (columns - rows) * TILE_WIDTH // 4,
+        "y": first_y + (columns + rows) * TILE_HEIGHT // 4,
+        "halfWidth": columns * TILE_WIDTH // 2,
+        "halfHeight": columns * TILE_HEIGHT // 2,
+    }
+
+
 #: The DT1 sets whose floor tiles are the bed of a preset's stream.  Act I's
 #: town names them ``river.dt1``.
 STREAM_BED_TILESETS = ("river.dt1", "water.dt1")
@@ -3004,6 +3049,7 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
                  roof_merge_distance: int = 1,
                  roof_min_cells: int = 1,
                  hut_plots: tuple[tuple[int, int, int, int, int], ...] = (),
+                 preset_diamond: bool = False,
                  ) -> tuple[Image.Image, dict]:
     """Pack every upper-wall tile once and list the cells that use it.
 
@@ -3245,6 +3291,8 @@ def export_walls(scene: tristram.Scene, catalogue: dict[tuple[int, int, int], tr
     half_step_x = TILE_WIDTH // 2
     half_step_y = TILE_HEIGHT // 2
     walkable = walkable_diamond(scene)
+    if preset_diamond:
+        walkable = preset_level_diamond(scene)
 
     # Where the hero starts, in the same pixel space: the middle of a cell that
     # belongs to the level's largest walkable region.
@@ -4261,7 +4309,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
                                  spec.stream and not spec.keep_water_walls,
                                  spec.wall_lift, spec.object_points,
                                  spec.thatch_roof_share, spec.roof_merge_distance,
-                                 spec.roof_min_cells, spec.hut_plots)
+                                 spec.roof_min_cells, spec.hut_plots,
+                                 spec.preset_diamond)
     walk_route = clear_authored_walk_route(layout, spec.walk_route, spec.spurs)
     walk_route_extra = clear_authored_walk_route(layout, spec.walk_route_extra)
     if walk_route_extra is not None:

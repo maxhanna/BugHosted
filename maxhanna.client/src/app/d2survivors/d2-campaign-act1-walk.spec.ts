@@ -767,6 +767,107 @@ describe("Act I can be walked, area to area", () => {
     expect(clips).withContext("a standalone map keeps its existing full-ground draw").toBe(0);
   });
 
+  it("lays the Outer Cloister's own way on the Monastery Gate's door", async () => {
+    const coop = component as any;
+    const gate = D2_WORLDS_BY_AREA["Monastery Gate"];
+    const cloister = D2_WORLDS_BY_AREA["Outer Cloister"];
+    const gateAssets = await loadAssets(gate);
+    const cloisterAssets = await loadAssets(cloister);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Monastery Gate");
+    coop.runActive = true;
+    coop.campaignWorlds.set(gate.slug, {
+      ground: new Image(), collision: gateAssets.collision, layout: gateAssets.layout,
+    });
+    coop.campaignWorlds.set(cloister.slug, {
+      ground: new Image(), collision: cloisterAssets.collision, layout: cloisterAssets.layout,
+    });
+    coop.placeCampaignSeams();
+    const gateWay = ((gateAssets.layout as any).ways as { x: number; y: number; area: string }[])
+      .find((way) => way.area === "Outer Cloister");
+    const cloisterWay = ((cloisterAssets.layout as any).ways as { x: number; y: number; area: string }[])
+      .find((way) => way.area === "Monastery Gate");
+    expect(gateWay).withContext("the gate has a way into the cloister").toBeTruthy();
+    expect(cloisterWay).withContext("the cloister has a way back to the gate").toBeTruthy();
+    const runs = coop.campaignSeamCorridors.get(gate.slug) as { pair: string; entry?: { x: number; y: number }; mouth?: { x: number; y: number } }[] | undefined;
+    console.log("SEAM DEBUG", JSON.stringify({
+      offset: coop.campaignWorldOffsets.get(cloister.slug),
+      run: runs?.[0],
+      gateWay, cloisterWay, gateMouth: coop.campaignSeamGates.get(gate.slug),
+      cloisterMouth: coop.campaignSeamGates.get(cloister.slug),
+      reachableAtWay: coop.campaignReachableImageAt(5072, 2960),
+      gateAtWay: coop.campaignSeamGateAt(
+        coop.campaignWorlds.get(gate.slug),
+        { x: 5072, y: 2960 },
+        coop.campaignInwardAt(gateAssets.layout.walkable, { x: 5072, y: 2960 }),
+        true,
+      ),
+      gateAtMouth: coop.campaignSeamGateAt(
+        coop.campaignWorlds.get(gate.slug),
+        { x: 5952, y: 3192 },
+        coop.campaignInwardAt(gateAssets.layout.walkable, { x: 5952, y: 3192 }),
+        true,
+      ),
+    }));
+    const gateWorld = coop.campaignImagePointToWorldFor(gate, gateWay!.x, gateWay!.y) as { x: number; y: number };
+    const cloisterWorld = coop.campaignImagePointToWorldFor(cloister, cloisterWay!.x, cloisterWay!.y) as { x: number; y: number };
+    // The two ends of the join are one place in the world: stepping through the
+    // gate puts the hero on the cloister's own way back.
+    expect(Math.hypot(gateWorld.x - cloisterWorld.x, gateWorld.y - cloisterWorld.y))
+      .withContext("the gate's door and the cloister's way are one place")
+      .toBeLessThan(40);
+  });
+
+  it("holds the field next door's timber back from the camp's own floor", async () => {
+    const coop = component as any;
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const townAssets = await loadAssets(town);
+    const moorAssets = await loadAssets(moor);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
+    coop.runActive = true;
+    coop.campaignWorlds.set(town.slug, {
+      ground: new Image(), collision: townAssets.collision, layout: townAssets.layout,
+    });
+    coop.campaignWorlds.set(moor.slug, {
+      ground: new Image(), collision: moorAssets.collision, layout: moorAssets.layout,
+    });
+    coop.placeCampaignSeams();
+    // The moor's own timber, and its rim beside the camp card's west wall.
+    type Wall = { x: number; y: number; w: number; h: number };
+    const walls = moorAssets.layout.instances as Wall[];
+    const gate = coop.campaignSeamGates.get(town.slug) as { mouth: { x: number; y: number } } | undefined;
+    expect(gate).withContext("the town's west wall has a gate").toBeTruthy();
+    let near = 0;
+    // The draw pass skips every wall this names, so the count is the timber
+    // held back from the camp.
+    let held = 0;
+    for (const wall of walls) {
+      const baseX = wall.x + wall.w / 2;
+      const baseY = wall.y + wall.h;
+      const world = coop.campaignImagePointToWorldFor(moor, baseX, baseY);
+      const image = world ? coop.campaignWorldPointToImage(world.x, world.y) : null;
+      if (image && Math.hypot(image.x - gate!.mouth.x, image.y - gate!.mouth.y) < 1400) near += 1;
+      if (coop.campaignWallOverCurrentFloor(moor.slug, baseX, baseY)) held += 1;
+    }
+    expect(near).withContext("the moor's timber stands beside the camp's west wall").toBeGreaterThan(0);
+    expect(held).withContext("the timber that reached the camp's floor is held back").toBeGreaterThan(0);
+    expect(walls.length - held).withContext("the rest of the moor's timber still stands").toBeGreaterThan(0);
+  });
+
   it("joins Blood Moor ground to the Rogue Encampment bridge without false fence grids", async () => {
     const coop = component as any;
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
@@ -959,7 +1060,10 @@ describe("Act I can be walked, area to area", () => {
       component.currentAreaIndex = areaIndexFor(component, area.name);
       coop.runActive = true;
       coop.campaignWorlds.set(entry.slug, { ground: new Image(), collision: assets.collision, layout: assets.layout });
-      const doors = coop.campaignDoorHits() as { x: number; y: number; area: string }[];
+      // The tome and the orifice are props the area stands beside its doors,
+      // not ways on the book gives it: only the book's own legs are counted.
+      const doors = (coop.campaignDoorHits() as { x: number; y: number; area: string }[])
+        .filter((door) => links.some((link) => link.to === door.area));
       expect(doors.length).withContext(`${area.name} has a door for each of its ways on`).toBe(links.length);
       const spots = new Set(doors.map((door) => `${Math.round(door.x)},${Math.round(door.y)}`));
       if (spots.size !== doors.length) problems.push(`${area.name}: two doors stand on one dot`);

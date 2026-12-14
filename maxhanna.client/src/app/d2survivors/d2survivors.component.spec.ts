@@ -15377,8 +15377,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(levelTwo.map((door) => door.area)).withContext("the passage's one way back")
       .toEqual(["Underground Passage Level 1"]);
     const up = at(levelTwo, "Underground Passage Level 1");
-    expect(up.x).toBeCloseTo(351, 0);
-    expect(up.y).toBeCloseTo(199, 0);
+    expect(up.x).toBeCloseTo(486, 0);
+    expect(up.y).toBeCloseTo(366, 0);
     expect(up.label).toBe("The stairs back up");
     expect(levelTwo[0].native && levelTwo[0].quiet).toBeTrue();
   });
@@ -15455,9 +15455,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       { x: number; y: number; area: string; native?: boolean }[];
     const down = doors.find((door) => door.area === "Catacombs Level 2");
     expect(down).withContext("no stair down into the Catacombs' second floor").toBeDefined();
-    // World X -1132, Y 1681, chunk -2,3: the mouth of the hole the floor paints.
-    expect(Math.round(down!.x)).toBe(-1132);
-    expect(Math.round(down!.y)).toBe(1681);
+    // The map's own way down, on clear floor beside the hole the floor paints.
+    expect(Math.round(down!.x)).toBe(-954);
+    expect(Math.round(down!.y)).toBe(366);
     expect(down!.native).withContext("the painted stair is the door").toBeTrue();
   });
 
@@ -15487,9 +15487,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       { x: number; y: number; area: string; stair?: boolean; quiet?: boolean }[];
     const up = doors.find((door) => door.area === "Catacombs Level 3");
     expect(up).withContext("no stair up into the Catacombs' third floor").toBeDefined();
-    // World X 938, Y 752, chunk 1,1: open floor beside the crypt's own wall.
-    expect(Math.round(up!.x)).toBe(938);
-    expect(Math.round(up!.y)).toBe(752);
+    // Open floor beside the crypt's own wall, at the foot of the stair.
+    expect(Math.round(up!.x)).toBe(1005);
+    expect(Math.round(up!.y)).toBe(751);
     expect(up!.stair).withContext("the game's grated flight is drawn there").toBeTrue();
   });
 
@@ -15524,15 +15524,16 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       { x: number; y: number; area: string; stair?: boolean; native?: boolean }[];
     const up = doors.find((door) => door.area === "Catacombs Level 1");
     expect(up).withContext("no stair up into the Catacombs' first floor").toBeDefined();
-    // World X -263, Y -1371, chunk -1,-3: open floor at the map's north edge.
-    expect(Math.round(up!.x)).toBe(-263);
-    expect(Math.round(up!.y)).toBe(-1371);
+    // The foot of the flight on the map's own way up, clear of the wall the
+    // game's stair cell stands in.
+    expect(Math.round(up!.x)).toBe(492);
+    expect(Math.round(up!.y)).toBe(-335);
     expect(up!.stair).withContext("the game's grated flight is drawn there").toBeTrue();
     // The way down to the third floor keeps the stair its own map paints.
     const entry = coop.currentWorldEntry();
     const down = doors.find((door) => door.area === "Catacombs Level 3");
     expect(down).withContext("no stair down into the Catacombs' third floor").toBeDefined();
-    const painted = coop.campaignImagePointToWorldFor(entry, 4880, 4656);
+    const painted = coop.campaignImagePointToWorldFor(entry, 3832, 1248);
     expect(Math.round(down!.x)).toBe(Math.round(painted.x));
     expect(Math.round(down!.y)).toBe(Math.round(painted.y));
   });
@@ -15772,10 +15773,10 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const stair = doors.find((door) => door.area === "Inner Cloister");
     expect(stair).withContext("no stair up to the Inner Cloister").toBeDefined();
     const pixel = coop.campaignWorldPointToImage(stair!.x, stair!.y);
-    // The foot of the flight the jail's art paints, beside the room the hero
-    // arrives in at (3680, 1856).
-    expect(Math.round(pixel.x)).toBe(3960);
-    expect(Math.round(pixel.y)).toBe(1730);
+    // The foot of the flight the jail's art paints, on the clear floor beside
+    // it: the stair cell itself stands in the wall.
+    expect(Math.round(pixel.x)).toBe(4065);
+    expect(Math.round(pixel.y)).toBe(1757);
     expect(stair!.label).toContain("Stairs up to the Inner Cloister");
     // It is the map's own stair: drawn, marked and walked into as one, and on
     // floor the hero reaches from where he arrives.
@@ -17268,7 +17269,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       coop.campaignWorldOffsets.set("a1-den-of-evil", { x: 0, y: 0 });
       spyOn(coop, "resetAreaGarrison");
       coop.pendingDoorArrivalFrom = "Blood Moor";
-      coop.pendingDoorLanding = { x: -1231, y: -1547 };
+      coop.pendingDoorLanding = { x: -948, y: -954 };
       coop.campaignWorldPendingCentre = true;
 
       coop.settlePlayerOnCampaignWorld();
@@ -17301,7 +17302,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
           spawn: { x: 7040, y: 4096 },
           instances: [],
           seals: [],
-          ways: [{ x: 5652, y: 836, area: "Den of Evil" }],
+          ways: [{ x: 4406, y: 2593, area: "Den of Evil" }],
         },
       });
       coop.campaignWorldOffsets.set("a1-blood-moor", { x: 0, y: 0 });
@@ -17313,7 +17314,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       coop.settlePlayerOnCampaignWorld();
 
       const landed = coop.playerWorldPosition();
-      const stair = coop.campaignImagePointToWorld(5644, 841);
+      const stair = coop.campaignImagePointToWorld(4406, 2593);
       expect(stair).toBeTruthy();
       expect(Math.hypot(landed.x - stair.x, landed.y - stair.y))
         .withContext("distance from the Blood Moor's way down to the Den")
