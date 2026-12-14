@@ -719,13 +719,21 @@ class SeedField:
     walkable: tuple[int, int, bytes] | None = None
 
 
+#: Areas the game does not generate from rooms.  Rogue Encampment is one
+#: authored town preset - fences, tents, caravan, gate, stream and bridge - the
+#: same on every seed, and the dump's room list leaves out its stream, its
+#: bridge and its fire pit.  Such an area keeps its authored spec.
+AUTHORED_AREAS = frozenset({"Rogue Encampment"})
+
+
 def seed_area_names(act: int = 1) -> frozenset[str]:
     """The areas the seed's room plan covers, so a spec needs no extra field."""
     plan_path = SEED_ROOM_PLANS.get(act)
     if plan_path is None or not plan_path.is_file():
         return frozenset()
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
-    return frozenset(entry["name"] for entry in plan["areas"])
+    return frozenset(entry["name"] for entry in plan["areas"]
+                     if entry["name"] not in AUTHORED_AREAS)
 
 
 def load_seed_field(area: str, act: int = 1) -> SeedField:
