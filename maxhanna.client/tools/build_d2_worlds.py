@@ -541,6 +541,10 @@ class WorldSpec:
     #: These keep a clickable transition on the visible cave mouth/tower door,
     #: rather than on an unrelated map edge.
     ways: tuple[tuple[str, int, int, float, float], ...] = ()
+    #: Where the hero starts, as a cell (column, row), for an area whose middle
+    #: is not the place a hero should arrive: the Rogue Encampment's middle is
+    #: the open ground east of the camp's fence.
+    spawn_cell: tuple[float, float] | None = None
     #: Native ways that should be highlighted with the game's torch marker.
     torch_ways: tuple[str, ...] = ()
     #: An outdoor route through the map, as normalized points from its entry to
@@ -595,6 +599,9 @@ class WorldSpec:
     #: can carry pieces the area does not use: Rogue Encampment's preset names a
     #: river and a bridge at its east edge, and the camp has neither.
     drop_tilesets: tuple[str, ...] = ()
+    #: Sets of ``drop_tilesets`` to drop only over the area's own walls: a
+    #: town's border woods stay on the ground beyond its fence.
+    spread_tilesets: tuple[str, ...] = ()
     #: Blend the preset's hard-edged shadow layer like the game does.
     blend_shadows: bool = False
     #: How far the preset's walls stand above their cells.  The preset's baked
@@ -998,6 +1005,13 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               # stand over the camp floor and roofs.  Their sets are left out,
               # and the river bed they leave takes the town's own open ground.
               drop_tilesets=("bridge.dt1", "river.dt1", "treegroups.dt1"),
+              # The woods dress the ground beyond the fence: only the trees
+              # that stand over the camp itself come out.
+              spread_tilesets=("treegroups.dt1",),
+              # The hero starts inside the camp, on the open ground south of the
+              # fire pit: the middle of the preset is the grass east of the
+              # fence, and the camp's own floor is where a hero belongs.
+              spawn_cell=(27, 31),
               # The gate road leaves the camp through its south-west gate at
               # column 27, row 36 - the cell the seed's own exit names - and runs
               # on to the map's south-west edge.  The way out stands on the last
@@ -2107,12 +2121,18 @@ def _tileset_stem(name: str) -> str:
 
 def drop_tileset_cells(scene: tristram.Scene, source: Path,
                        names: tuple[str, ...],
-                       tilesets: tuple[str, ...] = ()) -> int:
+                       tilesets: tuple[str, ...] = (),
+                       spread: tuple[str, ...] = ()) -> int:
     """Blank every cell whose art comes from one of the named tile sets.
 
     A preset names every tile set it can use, and some of its cells paint pieces
     of a set the area does not want.  Only tiles that no other set of the same
     preset also offers are dropped, so shared art stays.
+
+    A set named in ``spread`` is dropped only where it stands over the area's
+    own buildings: the tile itself stays on the ground beyond them.  A camp's
+    border woods are left where they dress the ground outside its fence, and
+    only the trees that stand over the camp's floor and roofs come out.
     """
     # A DS1 names its sets as .tg1 while the spec names the .dt1 file beside
     # them, so the extension is dropped from both sides before they are matched.
@@ -2120,7 +2140,9 @@ def drop_tileset_cells(scene: tristram.Scene, source: Path,
     # town's river and bridge and its border woods all survived the drop.
     wanted = {_tileset_stem(name) for name in names}
     dropped: set[tuple[int, int, int]] = set()
+    spread_keys: set[tuple[int, int, int]] = set()
     shared: set[tuple[int, int, int]] = set()
+    spread_stems = {_tileset_stem(name) for name in spread}
     for name in tilesets or tuple(scene.tilesets):
         path = tristram.resolve_path(source, name)
         if not path and name.lower().endswith(".tg1"):
@@ -2131,11 +2153,32 @@ def drop_tileset_cells(scene: tristram.Scene, source: Path,
                 for tile in tristram.read_dt1(path)}
         if _tileset_stem(name) in wanted:
             dropped |= keys
+            if _tileset_stem(name) in spread_stems:
+                spread_keys |= keys
         else:
             shared |= keys
     dropped -= shared
+    spread_keys -= shared
     if not dropped:
         return 0
+    # The area's own buildings: every wall cell the drop leaves standing.  The
+    # cells past them, plus one, are the ground beyond the fence.
+    bounds: tuple[int, int, int, int] | None = None
+    if spread_keys:
+        columns: list[int] = []
+        rows: list[int] = []
+        for layer in scene.layers:
+            if layer.kind != "wall":
+                continue
+            orientations = layer.orientations or (0,) * len(layer.cells)
+            for index, (cell, orientation) in enumerate(zip(layer.cells, orientations)):
+                key = (orientation, (cell >> 20) & 0x3F, (cell >> 8) & 0x3F)
+                if not cell or key in dropped:
+                    continue
+                columns.append(index % scene.width)
+                rows.append(index // scene.width)
+        if columns:
+            bounds = (min(columns) - 1, min(rows) - 1, max(columns) + 1, max(rows) + 1)
     removed = 0
     for layer in scene.layers:
         orientations = layer.orientations or (0,) * len(layer.cells)
@@ -2144,6 +2187,13 @@ def drop_tileset_cells(scene: tristram.Scene, source: Path,
         for index, (cell, orientation) in enumerate(zip(layer.cells, orientations)):
             key = (orientation, (cell >> 20) & 0x3F, (cell >> 8) & 0x3F)
             if cell and key in dropped:
+                if key in spread_keys and bounds is not None:
+                    column = index % scene.width
+                    row = index // scene.width
+                    if (column < bounds[0] or column > bounds[2]
+                            or row < bounds[1] or row > bounds[3]):
+                        cells.append(cell)
+                        continue
                 cells.append(0)
                 blanked.add(index)
                 removed += 1
@@ -2494,7 +2544,8 @@ def assemble(spec: WorldSpec, source: Path,
         for relative in chunks[:1]:
             if relative:
                 preset_tilesets = tuple(tristram.read_scene(source / relative).tilesets)
-        removed = drop_tileset_cells(scene, source, spec.drop_tilesets, preset_tilesets)
+        removed = drop_tileset_cells(scene, source, spec.drop_tilesets, preset_tilesets,
+                                     spec.spread_tilesets)
         if removed:
             print(f"  left out {removed} cells of {', '.join(spec.drop_tilesets)}")
     scene.maze_way_cells = tuple(way_cells)
@@ -4383,13 +4434,17 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     seed_built = spec.area in seed_area_names(spec.act)
     seed_walkable = load_seed_field(spec.area, spec.act).walkable if seed_built else None
     if seed_walkable is not None:
-        # The game's own collision grid for this level: every cell the real game
-        # blocks is blocked here and every cell it leaves open is walked.  The
-        # walls in the picture are then only a picture, exactly as in the game,
-        # so no seal, lane or door has to be cut by hand.
-        collision = cell_grid_mask(scene, seed_walkable, collision.size)
+        # The game's own collision grid for this level, cell by cell.  The grid
+        # blocks whole cells, and the game's generator blocks plenty of cells
+        # that its own picture leaves as open grass - the barriers it stands
+        # between rooms.  Taken whole, those cells are walls the hero cannot
+        # see, all over every field.  A cell is therefore solid only where the
+        # picture is solid too: the grid says where the game's walls stand, and
+        # the art says whether one is there to see.
+        grid = cell_grid_mask(scene, seed_walkable, collision.size)
+        collision = ImageChops.multiply(grid, collision)
         moved = snap_ways_to_floor(layout, collision)
-        print("  collision: the game's own walkable grid"
+        print("  collision: the game's own walkable grid, where the picture shows a wall"
               + (f", {moved} doors moved off a wall" if moved else ""))
     elif spec.pave_seams or spec.open_rooms or spec.wilderness or spec.seed_area:
         open_room_doors(collision, scene, getattr(scene, "room_doors", ()))
@@ -4450,8 +4505,14 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         {"x": layout["walkable"]["x"],
          "y": layout["walkable"]["y"] - WALK_ROUTE_WAYPOINT_OFFSET}
         if spec.walk_route or spec.walk_route_extra
+        else spawn_point(scene, spec.spawn_cell)
+        if spec.spawn_cell
         else seed_spawn or spawn_point(scene, spawn_anchor(scene, collision))
     )
+    if spec.spawn_cell:
+        # A prop can stand on the chosen cell's middle: the hero starts on the
+        # nearest clear point of the mask, not inside the fire pit's coals.
+        layout["spawn"] = nearest_floor_point(collision, layout["spawn"])
     layout["seals"] = seals
     if spec.hide_walls is not None and origin:
         # The plot's walls step aside while the hero stands in it: the client

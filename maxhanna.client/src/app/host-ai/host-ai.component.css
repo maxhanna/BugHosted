@@ -512,6 +512,7 @@ ul {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  flex-direction: column;
 }
 .menuTabBody>.menuOptionDiv {
   flex: 1;
@@ -622,4 +623,9 @@ ul {
   margin-bottom: 2px;
   font-weight: 600;
   opacity: 0.8;
+}
+.chatHistoryActions {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
 }

@@ -1,8 +1,5 @@
 ﻿<div [class]="embedded ? 'hostAiEmbedded' : 'componentMain'">
-  <app-title-bar *ngIf="!embedded" 
-    [title]="hostName"
-    (helpClicked)="showHelpPopup()"
-    (menuClicked)="showMenuPanel()"
+  <app-title-bar *ngIf="!embedded" [title]="hostName" (helpClicked)="showHelpPopup()" (menuClicked)="showMenuPanel()"
     (closeClicked)="remove_me('HostAiComponent');">
   </app-title-bar>
 
@@ -10,40 +7,40 @@
 
   <div class="chat-controls" *ngIf="aiMode === 'general' && showChatbox">
     <div class="chat-controls-inner">
-      <button class="chat-btn" (click)="triggerCamera()" title="Take a photo with your camera" [disabled]="isLoading" *ngIf="onMobile()">📷 Camera</button>
-      <button class="chat-btn" (click)="triggerImageUpload()" title="Upload an image" [disabled]="isLoading">🖼️ Upload</button>
+      <button class="chat-btn" (click)="triggerCamera()" title="Take a photo with your camera" [disabled]="isLoading"
+        *ngIf="onMobile()">📷 Camera</button>
+      <button class="chat-btn" (click)="triggerImageUpload()" title="Upload an image" [disabled]="isLoading">🖼️
+        Upload</button>
       <div class="image-preview" *ngIf="capturedImage">
         <img [src]="capturedImage" alt="Chat image" />
         <button class="remove-image-btn" (click)="removeCapturedImage()">✕ Remove</button>
       </div>
     </div>
-  </div> 
+  </div>
 
-  <div class="chat-container" #chatContainer
-    [class.chat-container--with-controls]="aiMode === 'chat'">
+  <div class="chat-container" #chatContainer [class.chat-container--with-controls]="aiMode === 'chat'">
     <div class="chat-box" *ngIf="chatMessages && chatMessages.length > 0">
       <div *ngFor="let message of chatMessages; let i = index">
         <div class="hr" *ngIf="i > 0"></div>
         <div>
           <strong>{{ message.sender }}:</strong>
           <span class="message" [innerHTML]="message.message"></span>
-          <img *ngIf="message.attachedImage" class="chat-image"
-            [src]="message.attachedImage" alt="Attached picture" />
-          <audio *ngIf="message.audioUrl" class="chat-audio" controls preload="none"
-            [src]="message.audioUrl"></audio>
+          <img *ngIf="message.attachedImage" class="chat-image" [src]="message.attachedImage" alt="Attached picture" />
+          <audio *ngIf="message.audioUrl" class="chat-audio" controls preload="none" [src]="message.audioUrl"></audio>
           <div class="picture-progress" *ngIf="message.pictureProgress !== undefined">
             <div class="picture-progress-track">
               <div class="picture-progress-fill"
                 [class.picture-progress-fill--indeterminate]="!message.pictureHasEstimate"
                 [style.width.%]="message.pictureHasEstimate ? message.pictureProgress : null"></div>
             </div>
-            <div class="picture-progress-text" *ngIf="message.pictureProgressText">{{ message.pictureProgressText }}</div>
+            <div class="picture-progress-text" *ngIf="message.pictureProgressText">{{ message.pictureProgressText }}
+            </div>
           </div>
           <button *ngIf="message.sender === hostName" (click)="listenToChatMessage(message)">{{startedTalking ? '🤐' :
             '🔊'}}</button>
         </div>
       </div>
-      <div class="loadingResponseDiv" *ngIf="isLoading">Loading...</div> 
+      <div class="loadingResponseDiv" *ngIf="isLoading">Loading...</div>
       <div class="ai-stream-status" *ngIf="isStreaming">
         <span class="ai-thinking" *ngIf="!hasReceivedToken">
           <span class="ai-thinking-dots"></span>
@@ -56,13 +53,14 @@
     <div class="ai-stream-status" *ngIf="isClassifying" role="status" aria-live="polite">
       <span class="ai-thinking"><span class="ai-thinking-dots"></span> Checking…</span>
     </div>
-    <div *ngIf="!isLoading && !isClassifying && (!chatMessages || chatMessages.length == 0) && !preloadedMessage" class="emptyHostAiMessage">
+    <div *ngIf="!isLoading && !isClassifying && (!chatMessages || chatMessages.length == 0) && !preloadedMessage"
+      class="emptyHostAiMessage">
       <div>{{ greetingMessage() }}{{ parentRef?.user?.username ? ', ' + parentRef!.user!.username : '' }}.</div>
 
       <div>Start by typing a message <span *ngIf="!speechRecognitionUnavailable">or by pressing on the
           microphone</span>.</div>
       <div *ngIf="speechRecognitionUnavailable">(Speech recognition unavailable on this browser).</div>
-  <!-- Help button relocated to header (next to menu). Removed from inline empty state. -->
+      <!-- Help button relocated to header (next to menu). Removed from inline empty state. -->
     </div>
 
     <div class="aiChatExpandBar" *ngIf="collapsibleChat && showChatbox">
@@ -72,20 +70,19 @@
       </button>
     </div>
 
-    <div class="input-container" *ngIf="showChatbox && (!collapsibleChat || aiChatExpanded)"> 
+    <div class="input-container" *ngIf="showChatbox && (!collapsibleChat || aiChatExpanded)">
       <!-- <button (click)="sayOutloud()" *ngIf="!startedTalking" [disabled]="isLoading || !userMessage.trim()"
         title="Repeat out loud.">🔊</button> -->
       <app-speech-recognition [disabled]="isLoading || startedTalking" [continuous]="true"
-        (speechRecognitionEvent)="speechRecognitionEvent($event)"
-        (speechInterimEvent)="speechInterimEvent($event)"
+        (speechRecognitionEvent)="speechRecognitionEvent($event)" (speechInterimEvent)="speechInterimEvent($event)"
         (speechRecognitionStopListeningEvent)="stopListening()"
         (speechRecognitionNotSupportedEvent)="speechRecognitionNotSupportedEvent($event)">
       </app-speech-recognition>
       <button (click)="stopTalking()" *ngIf="startedTalking" [disabled]="isLoading">🤐</button>
 
       <button (click)="sendMessage()" [disabled]="isLoading || !canSend">Send</button>
-      <textarea (input)="refreshScreen()" (keydown)="handleKeyDown($event)"
-        placeholder="Type your message..." rows="1" #chatInput [disabled]="isLoading"></textarea>
+      <textarea (input)="refreshScreen()" (keydown)="handleKeyDown($event)" placeholder="Type your message..." rows="1"
+        #chatInput [disabled]="isLoading"></textarea>
     </div>
   </div>
 </div>
@@ -95,54 +92,51 @@
     <span>Menu</span>
   </div>
   <div class="menuTabs" role="tablist" aria-label="Menu sections">
-    <button class="menuTab" type="button" role="tab"
-      [class.active]="menuTab === 'general'" [attr.aria-selected]="menuTab === 'general'"
-      (click)="setMenuTab('general')">General</button>
-    <button class="menuTab" type="button" role="tab"
-      [class.active]="menuTab === 'history'" [attr.aria-selected]="menuTab === 'history'"
-      (click)="setMenuTab('history')">Chat History</button>
+    <button class="menuTab" type="button" role="tab" [class.active]="menuTab === 'general'"
+      [attr.aria-selected]="menuTab === 'general'" (click)="setMenuTab('general')">General</button>
+    <button class="menuTab" type="button" role="tab" [class.active]="menuTab === 'history'"
+      [attr.aria-selected]="menuTab === 'history'" (click)="setMenuTab('history')">Chat History</button>
   </div>
   <div class="menuHistorySearch" *ngIf="menuTab === 'history'">
     <input type="search" placeholder="Search saved chats..." aria-label="Search saved chats by title"
       [value]="historySearch" (input)="updateHistorySearch($event)" />
   </div>
   <div class="menuTabBody" role="tabpanel">
-  <div class="menuOptionDiv" *ngIf="menuTab === 'general'">
-    <div>
-      Response length:
-      <select #periodSelect (change)="changeResponseLength($event)" [value]="responseLength">
-        <option value="30">Super short</option>
-        <option value="200">Short</option>
-        <option value="450">Medium</option>
-        <option value="600">Long</option>
-        <option value="undefined">Unfiltered</option>
-      </select>
-    </div> 
-  </div> 
-  <div class="menuOptionDiv menuHistory" *ngIf="menuTab === 'history'">
-    <div class="menuHistoryEmpty" *ngIf="chatHistory.length === 0">No saved chats yet.</div>
-    <div class="menuHistoryEmpty" *ngIf="chatHistory.length > 0 && filteredChatHistory.length === 0">No chats match your search.</div>
-    <div class="menuHistoryItem" *ngFor="let conversation of filteredChatHistory">
-      <button class="menuHistoryOpen" [class.active]="conversation.id === activeConversationId"
-        (click)="openConversation(conversation.id)" [title]="'Open ' + conversation.title">
-        <span class="menuHistoryName">{{ conversation.title }}</span>
-        <span class="menuHistoryDate">{{ conversationDate(conversation) }}</span>
-      </button>
-      <button class="menuHistoryDelete" (click)="deleteConversation(conversation.id, $event)"
-        title="Delete this chat">🗑️</button>
-    </div> 
+    <div class="menuOptionDiv" *ngIf="menuTab === 'general'">
+      <div>
+        Response length:
+        <select #periodSelect (change)="changeResponseLength($event)" [value]="responseLength">
+          <option value="30">Super short</option>
+          <option value="200">Short</option>
+          <option value="450">Medium</option>
+          <option value="600">Long</option>
+          <option value="undefined">Unfiltered</option>
+        </select>
+      </div>
+    </div>
+    <div class="menuOptionDiv menuHistory" *ngIf="menuTab === 'history'">
+      <div class="menuHistoryEmpty" *ngIf="chatHistory.length === 0">No saved chats yet.</div>
+      <div class="menuHistoryEmpty" *ngIf="chatHistory.length > 0 && filteredChatHistory.length === 0">No chats match
+        your search.</div>
+      <div class="menuHistoryItem" *ngFor="let conversation of filteredChatHistory">
+        <button class="menuHistoryOpen" [class.active]="conversation.id === activeConversationId"
+          (click)="openConversation(conversation.id)" [title]="'Open ' + conversation.title">
+          <span class="menuHistoryName">{{ conversation.title }}</span>
+          <span class="menuHistoryDate">{{ conversationDate(conversation) }}</span>
+        </button>
+        <button class="menuHistoryDelete" (click)="deleteConversation(conversation.id, $event)"
+          title="Delete this chat">🗑️</button>
+      </div>
+    </div>
   </div>
-  <div class="menuOptionDiv" *ngIf="menuTab === 'history'">
-      <button (click)="startNewChat()" title="Start a new chat">+ New chat</button>
-      <button class="menuHistoryDeleteAll" 
-        *ngIf="chatHistory.length > 0 || parentRef?.user?.id" 
-        (click)="deleteAllChats()"
-        title="Delete all saved chats">
-        Delete all chats
-      </button>
+  <div class="chatHistoryActions" *ngIf="menuTab === 'history'">
+    <button (click)="startNewChat()" title="Start a new chat">+ New chat</button>
+    <button class="menuHistoryDeleteAll" *ngIf="chatHistory.length > 0 || parentRef?.user?.id"
+      (click)="deleteAllChats()" title="Delete all saved chats">
+      Delete all chats
+    </button>
   </div>
-  </div>
-  <button id="closeOverlay" (click)="closeMenuPanel()" class="closeButton">Close</button> 
+  <button id="closeOverlay" (click)="closeMenuPanel()" class="closeButton">Close</button>
 </div>
 
 <div class="popupPanel" style="overflow: auto;" *ngIf="isShowingHelpPopup">
@@ -213,8 +207,10 @@
       </p>
       <ul>
         <li><strong>"Draw a picture of a red dragon over Kurast, storm clouds, cinematic light."</strong></li>
-        <li><strong>"Generate a picture of a foggy jungle temple at dawn, oil painting, warm light, wide shot."</strong></li>
-        <li><strong>"Paint a ruined stone bridge in the rain, oil painting, dark fantasy, blue and gray colors."</strong></li>
+        <li><strong>"Generate a picture of a foggy jungle temple at dawn, oil painting, warm light, wide shot."</strong>
+        </li>
+        <li><strong>"Paint a ruined stone bridge in the rain, oil painting, dark fantasy, blue and gray
+            colors."</strong></li>
       </ul>
       <p>
         The words after the request are the prompt. The picture model may add

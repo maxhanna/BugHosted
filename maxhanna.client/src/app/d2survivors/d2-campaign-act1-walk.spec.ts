@@ -767,6 +767,44 @@ describe("Act I can be walked, area to area", () => {
     expect(clips).withContext("a standalone map keeps its existing full-ground draw").toBe(0);
   });
 
+  it("leaves the camp's road out to the moor without a cut ramp", async () => {
+    const coop = component as any;
+    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
+    const moor = D2_WORLDS_BY_AREA["Blood Moor"];
+    const townAssets = await loadAssets(town);
+    const moorAssets = await loadAssets(moor);
+    coop.campaignWorlds.clear();
+    coop.campaignWorldOffsets.clear();
+    coop.campaignSeamGates.clear();
+    coop.campaignDoorPoints.clear();
+    coop.campaignDoorShares.clear();
+    coop.campaignReachableFloors.clear();
+    coop.campaignSeamCorridors.clear();
+    component.currentAreaIndex = areaIndexFor(component, "Rogue Encampment");
+    coop.runActive = true;
+    coop.campaignWorlds.set(town.slug, {
+      ground: new Image(), collision: townAssets.collision, layout: townAssets.layout,
+    });
+    coop.campaignWorlds.set(moor.slug, {
+      ground: new Image(), collision: moorAssets.collision, layout: moorAssets.layout,
+    });
+    coop.placeCampaignSeams();
+    const runs = coop.campaignSeamCorridors.get(town.slug) ?? [];
+    expect(runs.length).withContext("the camp's road is a laid join").toBeGreaterThan(0);
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200;
+    canvas.height = 800;
+    const geometry = { scale: 1, left: 0, top: 0 };
+    for (const [entry, assets] of [[town, townAssets], [moor, moorAssets]] as const) {
+      const rails = coop.campaignWorldSeamRailDraws(
+        entry.slug, assets.layout, geometry, new Image(), canvas, 0,
+      ) as unknown[];
+      expect(rails.length)
+        .withContext(`${entry.area} stands no cut ramp at the camp's road`)
+        .toBe(0);
+    }
+  });
+
   it("lays the Outer Cloister's own way on the Monastery Gate's door", async () => {
     const coop = component as any;
     const gate = D2_WORLDS_BY_AREA["Monastery Gate"];
