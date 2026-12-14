@@ -91,6 +91,7 @@ import { D2_RAMP_TORCH_ART } from "./d2-ramp-torch-assets.generated";
 import { D2_ARCANE_TOME_ART } from "./d2-arcane-tome-assets.generated";
 import { D2_ARCANE_PLATFORM_ART } from "./d2-arcane-platform-assets.generated";
 import { D2_CAIRN_STONES_ART } from "./d2-cairn-stones-assets.generated";
+import { D2_LEECH_GLOW_ART } from "./d2-leech-glow.generated";
 import { D2_SEVEN_TOMBS_RECEPTACLE_ART } from "./d2-seven-tombs-receptacle-assets.generated";
 import { D2_SUMMONER_SPRITE } from "./d2-summoner-sprite.generated";
 import { D2_TAL_RASHA_ENTRANCE_ART } from "./d2-tal-rasha-entrance-assets.generated";
@@ -117,6 +118,7 @@ import { D2_SHRINE_ART, D2_SHRINE_FRAME } from "./d2-shrine-assets.generated";
 import { type D2ShrineType, shrineTypeForArea } from "./d2-shrines";
 import { D2_SHRINE_OVERLAY_ART, type D2ShrineOverlayArt } from "./d2-shrine-overlays.generated";
 import type { D2ItemStats } from "./d2-item-stats";
+import { localWeaponDamage, smiteDamageForBase } from "./d2-item-damage";
 import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
 import { D2_RUNES, d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
 import { ACT_THEME_MUSIC } from "./d2-act-music.generated";
@@ -738,24 +740,34 @@ const SHRINE_OVERLAY_HERO_PIXELS = 96;
 // The last stretch of a blessing, in seconds, where the icon fades away.
 const SHRINE_OVERLAY_FADE_SECONDS = 2;
 const DEATH_ANIMATION_SECONDS = 0.9;
-// Most death clips are short. Two are not. The Dark Stalker's runs on to where
-// her ghost leaves the body, and the Skeleton Archer's holds sixteen cels of a
-// fall and a bone scatter, which the shared time squeezed into a blink. They
-// play at their own length, so every cel of their clip shows.
+// Most death clips are short. Some are not. The Dark Stalker's and the Corrupt
+// Rogue's run on to where a spirit leaves the body, and the Skeleton Archer's
+// holds sixteen cels of a fall and a bone scatter, which the shared time
+// squeezed into a blink. They play at their own length, so every cel shows.
 const DEATH_SECONDS_BY_SPECIES: Partial<Record<EnemySpecies, number>> = {
   darkStalker: 1.4,
+  // Sixteen cels of the rogue falling while her spirit pulls free.
+  corruptRogue: 1.4,
   skeletonArcher: 1.5,
   // Fourteen cels of a half-tonne beast going down and staying down; the shared
   // nine tenths of a second flicked through them in a blink.
   hellBovine: 1.3,
+  // Sixteen cels of the drowned body sinking and settling into the marsh.
+  drownedCarcass: 1.3,
 };
-// Her ghost hangs for a breath at the end of the fall, then thins away, so the
-// last frame no longer stands still over the body for the corpse's whole life.
-const DARK_STALKER_GHOST_HOLD_SECONDS = 0.45;
-const DARK_STALKER_GHOST_FADE_SECONDS = 0.9;
-// The sheet's last frame still has the ghost only halfway out of the body, so
-// it climbs on this far in screen pixels as it thins instead of stopping there.
-const DARK_STALKER_GHOST_RISE = 26;
+// Some death clips end with a spirit still standing over the body. Hold that
+// last cel for a breath, then thin it away, so the spirit no longer stays over
+// the corpse for the corpse's whole ten seconds.
+const GHOST_DEATH_TAILS: Partial<Record<EnemySpecies, {
+  hold: number;
+  fade: number;
+  rise: number;
+}>> = {
+  darkStalker: { hold: 0.45, fade: 0.9, rise: 26 },
+  // The rogue's spirit is already tall at the end of the clip, so it drifts
+  // only a little higher as it thins.
+  corruptRogue: { hold: 0.55, fade: 1.2, rise: 10 },
+};
 const NIHLATHAK_CORPSE_DAMAGE_MIN_FRACTION = 0.10;
 const NIHLATHAK_CORPSE_DAMAGE_MAX_FRACTION = 0.20;
 const NIHLATHAK_MINION_LIMIT = 6;
@@ -800,8 +812,10 @@ farFromEntry?: boolean;
 minions?: number;
 /** What he shrugs off, in percent of each damage type - 75 is 75%. */
 resistances?: EnemyResistances;
-/** The area's way out waits for this super unique to die. */
-blocksAreaExit?: boolean;
+  /** The area's way out waits for this super unique to die. */
+  blocksAreaExit?: boolean;
+  /** The one way out he holds; with no target, every way out waits. */
+  blocksAreaExitTo?: string;
 /** The area's own map pixel he is posted at, rather than a spot of the floor. */
 pin?: { x: number; y: number };
 /** He guards the area's way out, wherever the map ends up placing it. */
@@ -891,6 +905,9 @@ const AREA_MONSTERS: Partial<Record<number, Readonly<Record<string, readonly Ene
     "Spider Forest": ["giantMosquito", "swarmer", "fetishBlowpipe", "soulKiller", "thornHulk", "bogCreature"],
     "Great Marsh": ["bogCreature", "giantMosquito", "swarmer", "drownedCarcass", "soulKiller", "cloudStalker"],
     "Flayer Jungle": ["fetishBlowpipe", "soulKiller", "thornHulk", "thrasher", "bogCreature", "treeLurker"],
+    "Flayer Dungeon Level 1": ["fetish", "fetishBlowpipe", "soulKiller", "fetishShaman", "thornHulk"],
+    "Flayer Dungeon Level 2": ["fetish", "boneFetish", "fetishBlowpipe", "soulKiller", "fetishShaman", "thornHulk"],
+    "Flayer Dungeon Level 3": ["fetish", "boneFetish", "fetishShaman", "soulKiller"],
     "Lower Kurast": ["zakarumZealot", "zakarumPriest", "mauler", "cloudStalker", "thornHulk"],
     "Kurast Bazaar": ["zakarumZealot", "zakarumPriest", "heirophant", "mauler", "cloudStalker"],
     "Upper Kurast": ["zakarumZealot", "zakarumPriest", "heirophant", "mauler", "cloudStalker"],
@@ -1195,8 +1212,8 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
     },
   },
   3: {
-    // Act III posts its own guardians in the campaign's areas: the Flayer
-    // Jungle keeps Endugu for the dungeon quest and Stormtree at the gate.
+    // Act III posts its own guardians in the campaign's areas: Stormtree holds
+    // the Flayer Jungle gate, and Endugu waits on the dungeon's third floor.
     "Spider Forest": {
       name: "Sszark the Burning",
       species: "spiderDemon",
@@ -1223,38 +1240,38 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSupe
       radius: 24,
       speed: 104,
     },
-    "Flayer Jungle": [
-      {
-        name: "Witch Doctor Endugu",
-        species: "fetishShaman",
-        farFromEntry: true,
-        minions: 3,
-        time: 36,
-        announcement: "WITCH DOCTOR ENDUGU GUARDS KHALIM'S BRAIN",
-        color: "#d8a0ff",
-        health: 320,
-        damage: 9,
-        radius: 24,
-        speed: 82,
-      },
-      {
-        // Stormtree is a Thrasher, not a Thorned Hulk, and he holds the road
-        // out of the jungle: the gate to Lower Kurast waits on his fall.
-        name: "Stormtree",
-        species: "thrasher",
-        atPortal: true,
-        blocksAreaExit: true,
-        minions: 3,
-        lightningEnchanted: true,
-        time: 32,
-        announcement: "STORMTREE BLOCKS THE ROAD TO LOWER KURAST",
-        color: "#b9e6ff",
-        health: 340,
-        damage: 10,
-        radius: 30,
-        speed: 70,
-      },
-    ],
+    "Flayer Jungle": {
+      // Stormtree is a Thrasher, not a Thorned Hulk, and he holds the road
+      // out of the jungle: the gate to Lower Kurast waits on his fall.
+      name: "Stormtree",
+      species: "thrasher",
+      atPortal: true,
+      blocksAreaExit: true,
+      blocksAreaExitTo: "Lower Kurast",
+      minions: 3,
+      lightningEnchanted: true,
+      time: 32,
+      announcement: "STORMTREE BLOCKS THE ROAD TO LOWER KURAST",
+      color: "#b9e6ff",
+      health: 340,
+      damage: 10,
+      radius: 30,
+      speed: 70,
+    },
+    // Endugu keeps the golden Brain chest on the dungeon's lowest floor.
+    "Flayer Dungeon Level 3": {
+      name: "Witch Doctor Endugu",
+      species: "fetishShaman",
+      farFromEntry: true,
+      minions: 3,
+      time: 36,
+      announcement: "WITCH DOCTOR ENDUGU GUARDS KHALIM'S BRAIN",
+      color: "#d8a0ff",
+      health: 320,
+      damage: 9,
+      radius: 24,
+      speed: 82,
+    },
     "Kurast Bazaar": {
       name: "Battlemaid Sarina",
       species: "corruptRogue",
@@ -1818,8 +1835,8 @@ const HYDRA_CAST_RANGE = 240;
 const HYDRA_TARGET_RANGE = 360;
 const HYDRA_BOLT_SPEED = 340;
 const HYDRA_HEAD_OFFSETS: ReadonlyArray<readonly [number, number]> = [[-20, 8], [0, -12], [20, 8]];
-// A vine lives underground and only breaks the soil to feed: the whole summon
-// runs on these four states rather than a walk cycle.
+// A vine lives underground and only breaks the soil to feed or to wait with the
+// hero: the whole summon runs on these five states rather than a walk cycle.
 const VINE_EMERGE_SECONDS = 0.5;
 const VINE_STRIKE_SECONDS = 1.3;
 const VINE_WRITHE_SECONDS = 1.1;
@@ -1830,7 +1847,8 @@ const VINE_SNAP_DISTANCE = 620;
 const VINE_BREACH_DISTANCE = 26;
 const VINE_ART_SCALE = 1.1;
 const VINE_WRITHE_RATE = 9;
-const VINE_DUST_SECONDS = 0.55;
+// The idle plant leans around its root without leaving the spot.
+const VINE_IDLE_TWIRL_RATE = 2.6;
 /** How long a roster card has to be held before it can be dragged. */
 const ROSTER_DRAG_HOLD_MS = 360;
 interface ThunderStormStrike {
@@ -1976,6 +1994,10 @@ const POISON_CLOUD_LIMIT = 16;
 const POISON_CLOUD_COLOR = "#9bdb56";
 const PLAYER_BASE_MOVE_SPEED = 220;
 const ENEMY_BODY_GAP = 2;
+// Two bodies stop a small gap apart so their sprites do not draw as one. A
+// melee blow has to reach across that gap, or two fighters stop just outside
+// each other's reach and shove instead of trading blows.
+const BODY_CONTACT_REACH = ENEMY_BODY_GAP + 1;
 const ENEMY_BODY_SEPARATION_STEP = 8;
 const ENEMY_BODY_QUERY_RADIUS = 64;
 const PLAYER_BODY_RADIUS = 16;
@@ -2944,6 +2966,8 @@ const CAMPAIGN_TOME_OFFSET_X = 74;
 const CAMPAIGN_TOME_OFFSET_Y = 34;
 const TOME_FRAME_SECONDS = 0.22;
 const TOME_ART_WORLD_SCALE = 1.6;
+/** The Stony Field's moldy tome is half the Summoner's stand. */
+const MOLDY_TOME_ART_SCALE = 0.5;
 /**
  * The Cairn Stones of the Stony Field: five marked stones in a ring and the
  * unmarked sixth that stands apart from them, at the cells the field's own
@@ -3482,9 +3506,36 @@ const QUEST_LOG_SEALS = {
 } as const;
 /** The book's page order: the five acts of the campaign. */
 const QUEST_LOG_ACTS = [1, 2, 3, 4, 5] as const;
+/**
+ * Quest items a hero can meet in each act. The loading gate warms these and
+ * nothing else: random loot and the rest of the ground-item atlas load on the
+ * first drop that needs them.
+ */
+const QUEST_ITEM_ART_KEYS: Readonly<Record<number, readonly string[]>> = {
+  1: ["scroll of inifuss"],
+  2: ["staff of kings", "amulet of the viper", "horadric cube", "horadric staff"],
+  3: [
+    "a jade figurine", "the gidbinn", "lam esen's tome", "khalim's flail",
+    "khalim's eye", "khalim's brain", "khalim's heart", "khalim's will",
+  ],
+  4: ["hellforge hammer", "mephisto's soulstone"],
+  5: [],
+};
+/** Quest art that the shared item atlas does not hold. */
+const QUEST_ITEM_CUSTOM_ART: Readonly<Record<string, readonly string[]>> = {
+  "staff of kings": [STAFF_OF_KINGS_ART],
+  "amulet of the viper": [AMULET_OF_THE_VIPER_ART],
+  "horadric cube": [HORADRIC_CUBE_ART],
+  "horadric staff": [HORADRIC_STAFF_ART],
+};
 /** The Moldy Tome's stand: the Stony Field's ruined chapel, in map pixels. */
 const MOLDY_TOME_AREA = "Stony Field";
 const MOLDY_TOME_POINT = { x: 6700, y: 3700 };
+/** The Countess's story, read from the tome and spoken in a narrator's voice. */
+const MOLDY_TOME_TEXT: readonly string[] = [
+  `"...And so it came to pass that the Countess, who once bathed in the rejuvenating blood of a hundred virgins, was buried alive... And her castle in which so many cruel deeds took place fell rapidly into ruin. Rising over the buried dungeons in that god-forsaken wilderness, a solitary tower, like some monument to Evil, is all that remains.`,
+  `The Countess' fortune was believed to be divided among the clergy, although some say that more remains unfound, still buried alongside the rotting skulls that bear mute witness to the inhumanity of the human creature."`,
+];
 /** The super unique whose chest ends the Forgotten Tower's quest. */
 const TOWER_COUNTESS_NAME = "The Countess";
 /** Act IV's two side quests: Izual on the plains, Hephasto at the forge. */
@@ -3537,7 +3588,7 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "duriel", act: 2, title: "The Seven Tombs", note: "Slay Duriel beneath Tal Rasha's Tomb." },
   { id: "jade", act: 3, title: "The Golden Bird", note: "Take the Jade Figurine from Gloom Drinker in the Great Marsh and bring it to Ormus." },
   { id: "blade", act: 3, title: "Blade of the Old Religion", note: "Take the Gidbinn from the altar in the Flayer Jungle and bring it to Ormus." },
-  { id: "khalim", act: 3, title: "Khalim's Will", note: "Recover Khalim's Flail, Eye, Brain and Heart. The Brain lies in a golden chest guarded by Witch Doctor Endugu. Fuse all four in the Horadric Cube." },
+  { id: "khalim", act: 3, title: "Khalim's Will", note: "Recover Khalim's Flail, Eye, Brain and Heart. The Brain lies in a golden chest guarded by Witch Doctor Endugu on the third level of the Flayer Dungeon. Fuse all four in the Horadric Cube." },
   { id: "lamEsen", act: 3, title: "Lam Esen's Tome", note: "Take the Black Book from Battlemaid Sarina in Kurast Bazaar and bring it to Ormus." },
   { id: "blackenedTemple", act: 3, title: "The Blackened Temple", note: "Defeat the High Council in Travincal and smash the Compelling Orb with Khalim's Will." },
   { id: "mephisto", act: 3, title: "The Guardian", note: "Slay Mephisto in the Durance of Hate." },
@@ -3909,21 +3960,6 @@ const DRUID_ANIMATION_SOURCES: Record<DruidAnimationName, { url: string; columns
   raven: { url: "assets/d2survivors/models/druid/animations/raven.png", columns: 12 },
   "poison-creeper": { url: "assets/d2survivors/models/druid/animations/poison-creeper.png", columns: D2_CREEPER_ART.columns },
 };
-const ENEMY_MISSILE_OVERLAY_IDS = [
-  "d2-andarielspell",
-  "d2-baalmissile", "d2-baalnova", "d2-baalsummonmissile", "d2-baalsummonmissile2", "d2-baalsummonoverlay",
-  "d2-baalteleport", "d2-bluenovab",
-  "d2-boneshield", "d2-groundfiremedium",
-  "d2-cursearea", "d2-cursecast", "d2-cursedecrepifyeffect", "d2-curseeffectred",
-  "d2-curseweakeneffect",
-  "d2-cursemissle", "d2-novablue",
-  "d2-bigheadlightningmissile", "d2-blowdart", "d2-catapultpoisonbomb",
-  "d2-deathmaulermissile", "d2-diablolightning", "d2-firenova", "d2-frogpoisonmissile",
-  "d2-highpriestlightning", "d2-impfireball", "d2-mephistomissile",
-  "d2-sandmaggotgoospit", "d2-shamanfireball", "d2-shockwave", "d2-siegrock",
-  "d2-spider_goo_missile", "d2-spikefiendmissle",
-  "d2-slugmissile", "d2-unholybolt", "d2-vampiremissile",
-];
 const PLAYER_IMPACT_MISSILE_IDS = ["d2-impacting01", "d2-moltenboulderexplode04", "d2-electricnova"];
 const FIRE_BLAST_MISSILE_FILTER = "hue-rotate(180deg) saturate(1.5) brightness(1.12)";
 const SHAMAN_FIREBALL_MISSILE_FILTER = "hue-rotate(180deg) saturate(1.45) brightness(1.12)";
@@ -4872,6 +4908,12 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Spider Forest", level: 21, floorTiles: A3_SPIDER_FOREST_TILES, baseFloorVariant: 0, floorTileScale: 2 },
     { name: "Great Marsh", level: 22, floorTiles: A3_TILES, baseFloorVariant: 5 },
     { name: "Flayer Jungle", level: 22, floorTiles: A3_FLAYER_TILES, baseFloorVariant: 8 },
+    // The Flayer Dungeon's three floors are a side branch off the jungle.
+    // Their maps are stand-ins from the Act II dungeons until real Flayer
+    // Dungeon art is cut, so the floors use the Durance's stone as a fallback.
+    { name: "Flayer Dungeon Level 1", level: 22, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 0, dark: true },
+    { name: "Flayer Dungeon Level 2", level: 22, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 4, dark: true },
+    { name: "Flayer Dungeon Level 3", level: 23, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 8, dark: true },
     { name: "Lower Kurast", level: 22, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 12 },
     { name: "Kurast Bazaar", level: 22, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 14 },
     { name: "Upper Kurast", level: 23, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 5 },
@@ -5008,6 +5050,9 @@ const AREAS_WITHOUT_WAYPOINT: ReadonlySet<string> = new Set([
   "Underground Passage Level 2",
   "Forgotten Tower",
   "Pit Level 1",
+  "Flayer Dungeon Level 1",
+  "Flayer Dungeon Level 2",
+  "Flayer Dungeon Level 3",
 ]);
 const MAX_CHARACTERS = 15;
 const CHARACTER_NAME_PATTERN = /^[A-Za-z][A-Za-z' -]{1,15}$/;
@@ -5125,8 +5170,10 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   willowisp: "assets/d2survivors/enemies/animated/willowisp.png?v=1",
   gloam: "assets/d2survivors/enemies/animated/willowisp.png?v=1",
   bogCreature: "assets/d2survivors/enemies/animated/bog-creature.png?v=2",
-  drownedCarcass: "assets/d2survivors/enemies/animated/drowned-carcass.png?v=1",
-  giantMosquito: "assets/d2survivors/enemies/animated/giant-mosquito.png?v=3",
+  drownedCarcass: "assets/d2survivors/enemies/animated/drowned-carcass.png?v=2",
+  // The mosquito's own body and wings are black; the sheet's empty space is
+  // already alpha 0. Bump the URL whenever the atlas is rebuilt.
+  giantMosquito: "assets/d2survivors/enemies/animated/giant-mosquito.png?v=4",
   soulKiller: "assets/d2survivors/enemies/animated/soul-killer.png?v=2",
   wingedNightmare: "assets/d2survivors/enemies/animated/vulture-demon.png?v=1",
   zakarumZealot: "assets/d2survivors/enemies/animated/zakarum-zealot.png?v=1",
@@ -5303,7 +5350,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   thornHulk: { columns: 23, rows: 32, animated: true }, thrasher: { columns: 23, rows: 32, animated: true },
   fetishBlowpipe: { columns: 16, rows: 32, animated: true }, cloudStalker: { columns: 16, rows: 16, animated: true },
   willowisp: { columns: 16, rows: 16, animated: true }, gloam: { columns: 16, rows: 16, animated: true },
-  bogCreature: { columns: 16, rows: 32, animated: true }, drownedCarcass: { columns: 16, rows: 16, animated: true },
+  bogCreature: { columns: 16, rows: 32, animated: true }, drownedCarcass: { columns: 16, rows: 24, animated: true },
   giantMosquito: { columns: 16, rows: 32, animated: true }, soulKiller: { columns: 16, rows: 32, animated: true },
   wingedNightmare: { columns: 16, rows: 16, animated: true }, zakarumZealot: { columns: 16, rows: 16, animated: true },
   zakarumPriest: { columns: 16, rows: 16, animated: true }, heirophant: { columns: 16, rows: 16, animated: true },
@@ -5373,6 +5420,9 @@ export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
   // The Act III families rebuilt with a neutral band and the game's death clip.
   "thornHulk", "thrasher", "fetishBlowpipe", "bogCreature", "giantMosquito",
   "soulKiller", "treeLurker", "swarmer",
+  // The drowned carcass kept only its walk and attack bands; its own death
+  // clip is appended below them now.
+  "drownedCarcass",
 ]);
 /** Sheets built as four bands of eight facings: idle, walk, attack, death. */
 const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
@@ -5636,29 +5686,23 @@ const BOW_WEAPON_DAMAGE_FACTOR = 0.75;
 const MARTIAL_CHARGE_SECONDS = 10;
 const MARTIAL_MAX_CHARGES = 3;
 // Feral Rage is the wolf's power-up: every blow it lands banks one more charge
-// for 20 seconds. The guidebook's ladder is a straight line — +50% damage at
-// rank one, 5 points a rank, and the blow climbs to it with the rage: 25% on the
-// first hit, the rank's full bonus on the third; life leech 4% on the first hit
-// to 12% on the third, the top end growing 4 points a rank; velocity 19% to 31%,
-// topping out at 54%.
+// for 20 seconds. The page's ladder is a straight line: +50% damage and +20%
+// attack rating at rank one, 5 and 10 points a rank, and both apply to the
+// Feral Rage blow itself. Life leech runs 4% on the first hit to 12% on the
+// third, the top end growing 4 points a rank; velocity runs 19% to 31%,
+// topping out at 55%.
 const FERAL_RAGE_CHARGE_SECONDS = 20;
 const FERAL_RAGE_MAX_CHARGES = 3;
 const FERAL_RAGE_LEECH_BOTTOM_PERCENT = 4;
 const FERAL_RAGE_LEECH_TOP_BY_RANK = [12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84, 88];
 const FERAL_RAGE_VELOCITY_BOTTOM_PERCENT = 19;
-const FERAL_RAGE_VELOCITY_TOP_BY_RANK = [31, 36, 36, 40, 40, 43, 43, 45, 45, 47, 47, 49, 49, 50, 50, 52, 52, 53, 53, 54];
-const FERAL_RAGE_DAMAGE_BOTTOM_PERCENT = 25;
-/**
- * The blow itself grows with the rage: half the rank's +50% on the first hit,
- * the rank's whole bonus on the third, so banking a charge is what makes the
- * next blow bite harder instead of the full bonus landing from the first swing.
- */
-const feralRageDamageBonusPercent = (rank: number, charges: number): number => {
-  const top = 50 + 5 * (Math.max(1, rank) - 1);
-  const banked = Math.min(FERAL_RAGE_MAX_CHARGES, Math.max(1, charges));
-  return FERAL_RAGE_DAMAGE_BOTTOM_PERCENT
-    + (top - FERAL_RAGE_DAMAGE_BOTTOM_PERCENT) * (banked - 1) / (FERAL_RAGE_MAX_CHARGES - 1);
-};
+const FERAL_RAGE_VELOCITY_TOP_BY_RANK = [31, 36, 36, 40, 40, 43, 43, 45, 45, 47, 47, 49, 49, 50, 50, 52, 52, 53, 53, 55];
+/** The Feral Rage blow's own damage: +50% at rank one, 5 points a rank. */
+const feralRageDamageBonusPercent = (rank: number): number =>
+  50 + 5 * (Math.max(1, rank) - 1);
+/** The Feral Rage blow's own attack rating: +20% at rank one, 10 a rank. */
+const feralRageAttackRatingPercent = (rank: number): number =>
+  20 + 10 * (Math.max(1, rank) - 1);
 // Maul is the bear's power-up: every blow banks a charge for 20 seconds, worth
 // +20% damage and +3% attack speed, and the guidebook's top bonus is what caps
 // the stack (60% at rank one, 260% at twenty, so three charges to thirteen).
@@ -5715,6 +5759,15 @@ const KICK_DAMAGE_BY_BOOT_BASE: Array<readonly [string, number, number]> = [
   ["boots", 3, 8],
 ];
 const UNARMED_KICK_DAMAGE: readonly [number, number] = [1, 2];
+/** A pair of boots' own kick range: armor.txt's mindam/maxdam for its row. */
+function kickDamageForItem(item: { baseName?: string; name?: string } | null | undefined): readonly [number, number] {
+  if (!item) return UNARMED_KICK_DAMAGE;
+  const name = `${item.baseName ?? ""} ${item.name ?? ""}`.toLowerCase();
+  for (const [base, min, max] of KICK_DAMAGE_BY_BOOT_BASE) {
+    if (name.includes(base)) return [min, max];
+  }
+  return UNARMED_KICK_DAMAGE;
+}
 const MARTIAL_CHARGE_SKILLS = new Set(["Tiger Strike", "Fists of Fire", "Cobra Strike", "Claws of Thunder", "Blades of Ice", "Phoenix Strike"]);
 /** The game's own charge-up bursts that are missiles rather than claw overlays. */
 const MARTIAL_CHARGE_MISSILE_IDS = [
@@ -6661,6 +6714,12 @@ private readonly heldItemCelFrames = new Map<string, { roll: number; gripX: numb
   private readonly summonAttackEffects: SummonAttackEffect[] = [];
   private skeletalMageElementIndex = 0;
   private readonly skillVisualEffects: SkillVisualEffect[] = [];
+  /** The game's own life and mana leech overlays, each played once per hit. */
+  private readonly leechGlowImages = new Map<"life" | "mana", HTMLImageElement>();
+  private readonly leechGlowStartedAt: Record<"life" | "mana", number> = {
+    life: Number.NEGATIVE_INFINITY,
+    mana: Number.NEGATIVE_INFINITY,
+  };
   private readonly warcryAuraEffects: Array<{ skill: string; x: number; y: number; time: number }> = [];
   private readonly warcryAuraImages = new Map<string, HTMLImageElement>();
   private warcryVoiceAudio?: HTMLAudioElement;
@@ -6761,6 +6820,8 @@ private playerHitRecoveryRemaining = 0;
   private readonly feralRageOrbImages = new Map<string, HTMLImageElement>();
   private readonly maulOrbImages = new Map<string, HTMLImageElement>();
   private readonly rabiesAuraImage = new Image();
+  /** The orange-red overlay that marks each infected target. */
+  private readonly rabiesHitAuraImage = new Image();
   private readonly stunOverlayImage = new Image();
   private readonly innerSightOverlayImage = new Image();
   private innerSightOverlaySprite?: HTMLCanvasElement;
@@ -6769,7 +6830,9 @@ private playerHitRecoveryRemaining = 0;
   private readonly redemptionOverlayImage = new Image();
   private redemptionOverlaySprite?: HTMLCanvasElement;
 private stunOverlaySprite?: HTMLCanvasElement;
-private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_ART, HTMLImageElement>();
+  private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_ART, HTMLImageElement>();
+  private boneFetishDeathArtRequested = false;
+
   private readonly leapLandOverlayImage = new Image();
   private readonly knockbackOverlayImage = new Image();
   private knockbackOverlaySprite?: HTMLCanvasElement;
@@ -7989,6 +8052,14 @@ private saveCacheOverride: string | null = null;
   atmaSpeech: string | null = null;
   atmaDialogScreenX = 0;
   atmaDialogScreenY = 0;
+  /** The Moldy Tome's own reading box, pinned over the little stand. */
+  moldyTomeDialogOpen = false;
+  moldyTomeDialogScreenX = 0;
+  moldyTomeDialogScreenY = 0;
+  readonly moldyTomeLines = MOLDY_TOME_TEXT;
+  private moldyTomeAnimStartedAt = Number.NEGATIVE_INFINITY;
+  private moldyTomeAnimating = false;
+  private moldyTomeRestFrame = 0;
   /**
    * The town chest has two item pages and three material pages. The shared
    * page is the old account-wide chest, so saves written before the tabs still
@@ -8578,19 +8649,28 @@ private settleWaypointApproach(): void {
     return !!entry && (this.shrineRechargeRemaining.get(entry.slug) ?? 0) > 0;
   }
   /**
-   * The art of the act the hero stands in, fetched on first use. Each act has
-   * its own sheet, so a run never downloads the four it does not draw.
+   * The art of the act the hero stands in. Only one act's stone is drawn, so a
+   * new act drops the old sheet and fetches its own. A run never downloads the
+   * four sheets it does not draw.
    */
   private shrineArt(act: number): HTMLImageElement | null {
-    const entry = D2_SHRINE_ART[act];
-    if (!entry) return null;
     const known = this.shrineArtImages.get(act);
     if (known) return known;
+    // The hero has left that act: its stone is not on this screen any more.
+    for (const [otherAct, image] of [...this.shrineArtImages]) {
+      if (otherAct === act) continue;
+      image.onload = null;
+      image.onerror = null;
+      image.removeAttribute("src");
+      this.shrineArtImages.delete(otherAct);
+    }
+    const entry = D2_SHRINE_ART[act];
+    if (!entry) return null;
     const image = new Image();
-    image.src = entry.path;
     image.onload = () => {
       if (this.runActive) this.draw();
     };
+    image.src = entry.path;
     this.shrineArtImages.set(act, image);
     return image;
   }
@@ -9900,6 +9980,7 @@ private settleWaypointApproach(): void {
   }
   closeBlacksmithShop(): void {
     this.blacksmithShopOpen = false;
+    this.hoveredItem = null;
     this.blacksmithMessage = "";
     this.selectedBlacksmithOffer = null;
     this.repairModeArmed = false;
@@ -9942,8 +10023,9 @@ private settleWaypointApproach(): void {
     }
     return this.blacksmithCells;
   }
-  selectBlacksmithOffer(offer: HealerOffer): void {
+  selectBlacksmithOffer(offer: HealerOffer, event?: MouseEvent): void {
     this.selectedBlacksmithOffer = this.selectedBlacksmithOffer === offer ? null : offer;
+    this.raiseTappedWarePreview(offer.item ?? null, event);
   }
   onBlacksmithOfferHover(offer: HealerOffer, event: MouseEvent): void {
     if (offer.item) this.onShopItemHover(offer.item, event);
@@ -10455,6 +10537,7 @@ private settleWaypointApproach(): void {
   }
   closeHealerShop(): void {
     this.healerShopOpen = false;
+    this.hoveredItem = null;
     this.healerMessage = "";
     this.selectedHealerOffer = null;
     if (this.inventoryOpen) this.toggleInventory();
@@ -10544,11 +10627,32 @@ private settleWaypointApproach(): void {
     }
     return this.healerCells;
   }
-  selectHealerOffer(offer: HealerOffer): void {
+  selectHealerOffer(offer: HealerOffer, event?: MouseEvent): void {
     this.selectedHealerOffer = this.selectedHealerOffer === offer ? null : offer;
+    this.raiseTappedWarePreview(offer.item ?? null, event);
   }
   onHealerOfferHover(offer: HealerOffer, event: MouseEvent): void {
     if (offer.item) this.onShopItemHover(offer.item, event);
+  }
+  /**
+   * A finger has no hover, so it never raised a merchant's item window: a ware
+   * on the shelf could be tapped but its stats stayed hidden. A tap now shows
+   * the same window a mouse's hover does, where the finger landed. A mouse's
+   * click leaves the hover alone, since the window already follows it.
+   */
+  private raiseTappedWarePreview(item: D2InventoryItem | null, event?: MouseEvent): void {
+    if (!this.lastPointerWasTouch && !this.coarsePointerDevice()) return;
+    if (!item) {
+      this.hoveredItem = null;
+      return;
+    }
+    this.cancelItemPreviewHide();
+    this.itemPreviewDismissed = false;
+    this.hoveredItem = item;
+    this.hoveredSlotIndex = null;
+    this.hoveredEquipmentSlot = null;
+    this.equipmentSocketHoles = [];
+    this.moveItemPreviewTo(event?.clientX ?? this.itemPreviewAnchorX, event?.clientY ?? this.itemPreviewAnchorY, true);
   }
   private gheedsCells: StockCell<GheedsOffer>[] | null = null;
   get gheedsStockCells(): StockCell<GheedsOffer>[] {
@@ -10557,8 +10661,9 @@ private settleWaypointApproach(): void {
     }
     return this.gheedsCells;
   }
-  selectGheedsOffer(offer: GheedsOffer): void {
+  selectGheedsOffer(offer: GheedsOffer, event?: MouseEvent): void {
     this.selectedGheedsOffer = this.selectedGheedsOffer === offer ? null : offer;
+    this.raiseTappedWarePreview(offer.item, event);
   }
   private sanctuaryCells: StockCell<D2InventoryItem>[] | null = null;
   private sanctuaryCellsStock: D2InventoryItem[] | null = null;
@@ -10760,6 +10865,7 @@ travelToWaypoint(areaName: string): void {
 // is left behind leaves its clock, boss and garrison with it.
 private enterActWaypoint(act: number): void {
     this.currentAct = act;
+    this.warmQuestItemArt(act);
     this.actBossSpawned = false;
     this.actBossRespawnRemaining = 0;
     this.actTransitionReady = false;
@@ -10864,9 +10970,10 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     return this.currentAct > 5 || CAMPAIGN_BOSS_AREAS.has(this.currentArea.name);
   }
   /** True while the area's super unique still has to die for the way out. */
-  private areaExitBlocked(): boolean {
+  private areaExitBlocked(target?: string): boolean {
     const gate = this.areaSuperUniqueSchedules(this.currentArea.name)
-      .find((entry) => entry.blocksAreaExit);
+      .find((entry) => entry.blocksAreaExit
+        && (!target || !entry.blocksAreaExitTo || entry.blocksAreaExitTo === target));
     if (!gate) return false;
     if (!this.areaSuperUniquesSpawned.has(this.currentArea.name)) return true;
     // The gate is the super unique himself, not his pack: Fire Eye's own raiders
@@ -10876,7 +10983,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     }
     return this.enemies.some((enemy) => enemy.species === gate.species && enemy.hp > 0);
   }
-  /** Every guardian an area posts: one, or the Flayer Jungle's two. */
+  /** Every guardian an area posts, one or more. */
   private areaSuperUniqueSchedules(area: string): readonly MiniBossSchedule[] {
     const entry = AREA_SUPER_UNIQUES[this.currentAct]?.[area];
     if (!entry) return [];
@@ -11053,28 +11160,70 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   /**
    * Reading the Moldy Tome: the Countess's story starts the Forgotten Tower's
-   * quest. It is read once; a second click only says what it already said.
+   * quest once. Every click turns the pages and speaks the story again.
    */
   private readMoldyTome(): void {
     if (!this.runActive || this.campaignVictory || this.actTransitionReady) return;
-    if (this.towerQuestRead) {
-      this.floatingTexts.push({
-        x: this.playerX, y: this.playerY - 48,
-        text: "THE MOLDY TOME HOLDS ITS STORY STILL", color: "#c9c2a8", life: 2.4,
-      });
-      return;
-    }
+    this.playMoldyTomeReading();
+    if (this.towerQuestRead) return;
     this.towerQuestRead = true;
-    // The tome's own words, as the game reads them aloud over the pedestal.
     this.floatingTexts.push({
-      x: this.playerX, y: this.playerY - 56,
-      text: "\"...THE COUNTESS... WAS BURIED ALIVE...\"", color: "#d8c9a8", life: 4,
-    });
-    this.floatingTexts.push({
-      x: this.playerX, y: this.playerY - 78,
+      x: this.playerX, y: this.playerY - 48,
       text: "QUEST ADDED: THE FORGOTTEN TOWER", color: "#ffd27a", life: 4,
     });
     this.persistRunProgress(true);
+  }
+  /** The box's Read Again button: the same reading, without a second quest. */
+  hearMoldyTome(): void {
+    this.readMoldyTome();
+  }
+  closeMoldyTomeDialog(): void {
+    this.moldyTomeDialogOpen = false;
+    this.moldyTomeAnimating = false;
+    this.moldyTomeRestFrame = 0;
+    this.textToSpeech.stopSpeaking();
+  }
+  /** Opens the box, flips the pages once, and speaks the Countess's story. */
+  private playMoldyTomeReading(): void {
+    this.moldyTomeDialogOpen = true;
+    this.moldyTomeAnimStartedAt = performance.now();
+    this.moldyTomeAnimating = true;
+    this.textToSpeech.speakMessage(MOLDY_TOME_TEXT.join(" "), {
+      speaker: "moldy-tome",
+      pitch: 0.78,
+      rate: 0.86,
+    });
+  }
+  /** The page that shows: frame zero until a click, then the turn held at its end. */
+  private moldyTomeFrame(): number {
+    if (!this.moldyTomeAnimating) return this.moldyTomeRestFrame;
+    const frame = Math.floor(
+      (performance.now() - this.moldyTomeAnimStartedAt) / (TOME_FRAME_SECONDS * 1000),
+    );
+    if (frame >= D2_ARCANE_TOME_ART.frames) {
+      this.moldyTomeAnimating = false;
+      this.moldyTomeRestFrame = D2_ARCANE_TOME_ART.frames - 1;
+      return this.moldyTomeRestFrame;
+    }
+    return Math.max(0, frame);
+  }
+  /** Keep the reading box over the stand while the camera moves under it. */
+  private pinMoldyTomeDialog(ground: { x: number; y: number }, height: number): void {
+    if (!this.moldyTomeDialogOpen) return;
+    const canvas = this.arenaRef?.nativeElement;
+    if (!canvas || typeof canvas.getBoundingClientRect !== "function") return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    this.moldyTomeDialogScreenX = rect.left + ground.x * rect.width / canvas.width;
+    this.moldyTomeDialogScreenY = rect.top + (ground.y - height - 4) * rect.height / canvas.height;
+  }
+  /** The reading ends when the hero walks out of earshot of the stand. */
+  private settleMoldyTomeReading(): void {
+    if (!this.moldyTomeDialogOpen) return;
+    const tome = this.campaignMoldyTomeHit();
+    if (!tome || Math.hypot(tome.x - this.playerX, tome.y - this.playerY) > HEALER_INTERACT_REACH + 24) {
+      this.closeMoldyTomeDialog();
+    }
   }
   /**
    * The Countess's runes. She rolls her own table three times, and a slot now
@@ -11412,7 +11561,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   /** Whether a portal leg is on the floor at all: a tome's way must be read. */
   private campaignPortalShows(door: CampaignDoorHit): boolean {
-    if (this.areaExitBlocked()) return false;
+    if (this.areaExitBlocked(door.area)) return false;
     if (ARCANE_TOME_AREAS.has(this.currentArea.name) && door.area === "Canyon of the Magi") {
       return this.arcaneTomeOpen;
     }
@@ -11875,7 +12024,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       this.announceCompellingOrbGate();
       return;
     }
-    if (this.areaExitBlocked()) {
+    if (this.areaExitBlocked(door.area)) {
       this.announceAreaExitBlocked();
       return;
     }
@@ -13509,7 +13658,12 @@ private currentWorldEntry(): D2WorldEntry | undefined {
         if (!length) return;
         direction = { x: dx / length, y: dy / length };
       }
-      exitImage = this.campaignSeamEdgeImage(currentWalkable, direction);
+      // Act I's maps carry the joins their own generator made: the cell the
+      // dump lists toward this area is where the game crosses, and the builder
+      // clears a lane there, so the seam stands on it instead of on a rim edge
+      // guessed from a bearing.
+      const ownWay = this.campaignWayImageToward(current, target.area);
+      exitImage = ownWay ?? this.campaignSeamEdgeImage(currentWalkable, direction);
       // A map's floor does not always reach the rim edge the road runs to: the
       // gate map's timber stands well inside its diamond, and a rock lip holds
       // the moor back. A walk leg cuts its own lane, though, so a rim held by
@@ -13525,6 +13679,9 @@ private currentWorldEntry(): D2WorldEntry | undefined {
         return !!gate && (this.campaignReachableImageAt(gate.inner.x, gate.inner.y)
           || this.campaignReachableImageAt(mouth.x, mouth.y));
       };
+      // The game's crossing is tried first. A doorway its own walls still close
+      // to the hero falls back to the nearest rim mouth whose lane opens, so the
+      // way out stands on the game's cell whenever that cell can be walked to.
       if (!opensOut(exitImage)) {
         const nearest = this.campaignSeamEntryNear(currentWalkable, exitImage, opensOut);
         if (nearest) {
@@ -13559,20 +13716,28 @@ private currentWorldEntry(): D2WorldEntry | undefined {
     const entryDirection = bridge
       ? { x: -bridge.direction.x, y: -bridge.direction.y }
       : { x: -direction.x, y: -direction.y };
-     let entryImage = this.campaignSeamEdgeImage(
-       targetWalkable,
-       entryDirection,
-     );
+    // The far side of the join is the game's own crossing too: the cell its
+    // dump lists toward the area the hero leaves. Both ends of the seam then
+    // stand on the pair of cells the generator joined.
+    const wayEntry = this.campaignWayImageToward(target, current.area);
+    let entryImage = wayEntry ?? this.campaignSeamEdgeImage(
+      targetWalkable,
+      entryDirection,
+    );
      // A walled map holds the ground behind its rim solid, so the bearing the
      // road runs in on can be rock all the way through: a landing cut there is
      // a wall to stand in, not a way in. The seam then comes in at the nearest
      // place on that rim whose lane does open through.
+     // A landing that opens on floor is what the hero steps onto, whether the
+     // join comes in over a bridge or as a trail: a deck that lands in the far
+     // map's timber is a wall to stand in too, so the same search runs for it.
      if (
-       !bridge &&
+       !wayEntry &&
        !this.campaignSeamGateAt(
          assets,
          entryImage,
          this.campaignInwardAt(targetWalkable, entryImage),
+         true,
        )
      ) {
        entryImage =
@@ -13743,6 +13908,19 @@ private currentWorldEntry(): D2WorldEntry | undefined {
    * leaves a black wedge between the floor diamonds, and the road across it
    * is walled off on both sides.
    */
+  /**
+   * The cell a map's own dump lists as its way toward another area, in that
+   * map's pixels. Diablo II joined the two areas at this cell when it built
+   * them, so it is where the hero walks across and where the seam belongs.
+   */
+  private campaignWayImageToward(
+    entry: D2WorldEntry,
+    area: string,
+  ): { x: number; y: number } | null {
+    const way = this.campaignWorlds.get(entry.slug)?.layout?.ways
+      ?.find((candidate) => candidate.area === area);
+    return way ? { x: way.x, y: way.y } : null;
+  }
   private campaignSeamEdgeImage(
     walkable: CampaignWorldDiamond,
     direction: { x: number; y: number },
@@ -14453,10 +14631,11 @@ private updateWaypointTravel(seconds: number): void {
     this.movePlayerToWorld(clear.x, clear.y);
     return true;
   }
-private announceZoneEntry(): void {
+  private announceZoneEntry(): void {
     const area = this.currentArea;
     // The act's theme covers every area of the act, so a new area keeps it.
     this.syncActTheme();
+    if (area.name !== MOLDY_TOME_AREA) this.closeMoldyTomeDialog();
     // Walking into the tower starts its quest too, the way the game's does.
     if (area.name === "Forgotten Tower" || area.name.startsWith("Tower Cellar")) {
       this.towerQuestRead = true;
@@ -18640,7 +18819,7 @@ private observeLeaderboardScrollbar(): void {
 
     const requestId = ++this.npcChatRequestId;
     this.openTownNpcChatWindow(target.kind);
-    this.setTownNpcSpeechText(target.kind, target.config, "Thinking...");
+    this.setTownNpcSpeechText(target.kind, target.config, "thinking...");
 
     try {
       // A signed-in player gets one private memory per NPC. Without a session
@@ -20267,6 +20446,7 @@ private remoteClassSources = new Map<string, Promise<THREE.Group | null>>();
 private remoteClassRetryAt = new Map<string, number>();
 private remoteClassFailuresReported = new Set<string>();
 private readonly coopClassAssetsRequested = new Set<string>();
+private readonly remoteSkillArtRequested = new Set<string>();
 private readonly prefetchedClassSounds = new Set<string>();
   private remoteHeroPending = new Set<string>();
 private remoteHeroRetryAt = new Map<string, number>();
@@ -20764,6 +20944,8 @@ shopHoverSellValue(item: D2InventoryItem): number {
     if (gheeds) return `Price: ${gheeds.cost} gold`;
     const healer = this.healerStock.find((offer) => offer.item?.id === item.id);
     if (healer) return `Price: ${healer.price} gold`;
+    const blacksmith = this.blacksmithStock.find((offer) => offer.item?.id === item.id);
+    if (blacksmith) return `Price: ${blacksmith.price} gold`;
     return "";
   }
 sellHoveredShopItem(): void {
@@ -24343,7 +24525,7 @@ private endHeldBasicOrder(): void {
   }
   createKhalimsBrain(): D2InventoryItem {
     return this.createAct3QuestItem(KHALIMS_BRAIN_NAME, "khalim's brain",
-      "One of Khalim's relics, taken from the golden chest guarded by Witch Doctor Endugu.");
+      "One of Khalim's relics, taken from the golden chest in the Flayer Dungeon guarded by Witch Doctor Endugu.");
   }
   createKhalimsHeart(): D2InventoryItem {
     return this.createAct3QuestItem(KHALIMS_HEART_NAME, "khalim's heart",
@@ -30829,16 +31011,22 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
         return true;
       } else if (skill === "Feral Rage" && this.selectedClass === "druid" && this.druidForm === "werewolf") {
         this.addSkillVisualEffect(skill, nearest);
-        // The blow is the power-up's engine: it lands at the bonus of the charge
-        // it earns, banks that charge, and leeches at its strength — the
-        // guidebook's 4% on the first hit up to its top on the third, and the
-        // damage climbing the same way so every hit really is stronger.
+        // The blow is the power-up's engine: it carries the rank's own damage
+        // and attack rating, banks the charge it earns, and leeches at that
+        // charge — 4% on the first hit up to the rank's top on the third. A
+        // miss or a block banks nothing and leaves the timer alone.
         const feralCharge = Math.min(FERAL_RAGE_MAX_CHARGES, this.feralRageCharges + 1);
         const feralDealt = this.dealMeleeDamage(
-          nearest, damage * (1 + feralRageDamageBonusPercent(multiplier, feralCharge) / 100),
+          nearest,
+          damage * (1 + feralRageDamageBonusPercent(multiplier) / 100),
+          false,
+          feralRageAttackRatingPercent(multiplier),
+          // Its own blow leeches at the charge it is about to earn; every
+          // other melee blow takes the standing buff instead.
+          false,
         );
-        this.addFeralRageCharge();
         if (feralDealt > 0) {
+          this.addFeralRageCharge();
           this.feralRageLeech(feralDealt, feralCharge);
           this.floatingTexts.push({ x: nearest.x, y: nearest.y - nearest.r, text: this.floatingDamageText(feralDealt), color: "#ff7a50", life: 0.8 });
         }
@@ -30928,7 +31116,7 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
     void this.flushServerSave(true);
   }
   ngAfterViewInit(): void {
-    // Only what the loading cel needs: this area's enemy sheets, the act's map
+    // Only what the loading cel needs: this act's enemy sheets, the act's map
     // art, and the menu. Summon, missile, aura and combat-effect art waits for
     // the gate (startDeferredEffectArtLoads) so the hero model and the maps are
     // not queued behind thousands of effect frames on a phone.
@@ -30954,6 +31142,8 @@ activateOwnedSkill(skill: string, preferred?: Enemy, groundPoint?: { x: number; 
 assetsTotal = 0;
   assetsLoaded = 0;
   assetsReady = false;
+  /** Quest-item images already started, so an act revisit asks for nothing twice. */
+  private readonly warmedQuestItemArt = new Map<string, HTMLImageElement>();
 private readonly runWorldLoadTimeoutMs = 25000;
   /**
    * How long a phone's gate waits on the run's whole art manifest before the
@@ -30995,6 +31185,30 @@ private preloadMenuAssets(): void {
       this.loadingArtReady = true;
     };
     art.src = this.loadingScreenArt.path;
+  }
+  /** Every path a quest item of this act can show, in the pack or on the ground. */
+  private questItemAssetPaths(act: number): string[] {
+    const urls = new Set<string>();
+    for (const key of QUEST_ITEM_ART_KEYS[act] ?? []) {
+      const inventoryArt = D2_ITEM_ART[key];
+      if (inventoryArt) urls.add(inventoryArt);
+      const groundArt = D2_GROUND_ITEM_ART[key];
+      if (groundArt) urls.add(groundArt);
+      const animation = D2_GROUND_ITEM_ANIMATIONS[key];
+      if (animation) urls.add(animation.path);
+      for (const custom of QUEST_ITEM_CUSTOM_ART[key] ?? []) urls.add(custom);
+    }
+    return [...urls];
+  }
+  /** Starts the current act's quest art without blocking the waypoint transition. */
+  private warmQuestItemArt(act: number): void {
+    if (typeof Image === "undefined") return;
+    for (const path of this.questItemAssetPaths(act)) {
+      if (this.warmedQuestItemArt.has(path)) continue;
+      const image = new Image();
+      this.warmedQuestItemArt.set(path, image);
+      image.src = path;
+    }
   }
 private runAssetUrls(classId: string): Set<string> {
     const urls = new Set<string>();
@@ -31048,7 +31262,11 @@ private runAssetUrls(classId: string): Set<string> {
       }
       for (const area of act.areas ?? []) urls.add(area.floorTiles);
     }
-    for (const species of this.currentAreaEnemySpecies()) {
+    const areaSpecies = this.currentAreaEnemySpecies();
+    // The stone's sheet belongs to this act alone.
+    const shrine = D2_SHRINE_ART[this.currentAct];
+    if (shrine) urls.add(shrine.path);
+    for (const species of areaSpecies) {
       // Art already built or held for a return needs no second download.
       if (this.enemySprites[species] || this.enemySpriteCache.has(species)) continue;
       urls.add(ENEMY_SPRITE_PATHS[species]);
@@ -31102,11 +31320,17 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(BLOOD_BOIL_ART.path);
     urls.add(CLEAVE_SWEEP_ART.path);
     urls.add(D2_COMBAT_EFFECT_ART.knockback.path);
-    for (const art of Object.values(BONE_FETISH_DEATH_ART)) urls.add(art.path);
+    // The bone fetish only bursts in an act that spawns one.
+    if (areaSpecies.includes("boneFetish")) {
+      for (const art of Object.values(BONE_FETISH_DEATH_ART)) urls.add(art.path);
+    }
     for (const art of Object.values(BARBARIAN_COMBAT_EFFECT_ART)) urls.add(art.path);
     urls.add(D2_COMBAT_EFFECT_ART.leapLand.path);
     for (const art of Object.values(D2_PALADIN_AURA_HIT_ART)) urls.add(art.path);
-    for (const animation of Object.values(D2_GROUND_ITEM_ANIMATIONS)) urls.add(animation.path);
+    // Random loot and the rest of the ground-item atlas load on the first drop
+    // that needs them. Warming every ground animation here made the loading cel
+    // wait on the whole item set; only this act's quest items belong in it.
+    for (const path of this.questItemAssetPaths(this.currentAct)) urls.add(path);
     return urls;
   }
 private preloadRunAssets(classId: string): Promise<void> {
@@ -31191,7 +31415,6 @@ private beginAreaLoadingScreen(): void {
         this.lastTime = performance.now();
         // The gate is open, so the rest of the roster streams in behind it.
         this.startDeferredEffectArtLoads();
-        void this.startDeferredEnemySpriteLoads();
       }, remaining);
     });
   }
@@ -31388,13 +31611,12 @@ private actArtReady(act: number): boolean {
     this.drawSkillVisualEffects();
   }
   /**
-   * The art every hero can meet, whatever class is playing: enemy shots, the
-   * trap parts, basic attacks and the few shared skill shapes. Everything else
-   * belongs to a class and waits for that class to stand in the area.
+   * The art every hero can meet, whatever class is playing: the trap parts,
+   * basic attacks and the few shared skill shapes. Enemy shots arrive only when
+   * an enemy in this act fires one, and class art only for a class in the area.
    */
   private coreMissileOverlayIds(): Set<string> {
     return new Set([
-      ...ENEMY_MISSILE_OVERLAY_IDS,
       ...TRAP_OVERLAY_IDS,
       ...PLAYER_IMPACT_MISSILE_IDS,
       ...Object.values(SKILL_VISUAL_MISSILES),
@@ -31518,7 +31740,7 @@ private actArtReady(act: number): boolean {
       }
     }
     // A class that arrives mid-run must never push the fight behind a burst of
-    // image decodes: two strips at a time leaves frames free to draw.
+    // image decodes: a lazy strip takes two at a time, a class warm list four.
     void this.runAssetTasks([...firstFrames, ...remainingFrames], pending.length === 1 ? 2 : 4);
   }
   /** A drawing that needs a strip starts it once, then draws whatever is ready. */
@@ -31966,6 +32188,8 @@ private loadBladeSentinelAura(): void {
     }
   }
 private loadBoneFetishDeathArt(): void {
+    if (this.boneFetishDeathArtRequested) return;
+    this.boneFetishDeathArtRequested = true;
     for (const key of Object.keys(BONE_FETISH_DEATH_ART) as Array<keyof typeof BONE_FETISH_DEATH_ART>) {
       const image = new Image();
       image.decoding = "async";
@@ -32076,8 +32300,6 @@ private readonly enemySpriteReady = new Map<EnemySpecies, Promise<void>>();
 private readonly settleEnemySprite = new Map<EnemySpecies, () => void>();
 private readonly enemySpriteStarted = new Set<EnemySpecies>();
 private enemySpriteCutQueue: Promise<void> = Promise.resolve();
-private readonly enemySpriteActOrder: EnemySpecies[] = [];
-  private enemySpriteDeferredStarted = false;
   /** The class-independent effect art (missiles, auras' hits, combat fx). */
   private effectsArtCoreStarted = false;
   /**
@@ -32091,30 +32313,23 @@ private readonly enemySpriteActOrder: EnemySpecies[] = [];
   private summonSheetArtClass = "";
   private loadEnemySprites(): void {
     const traps = this.loadTrapTurretSprites();
-    const actOrder = new Map<EnemySpecies, number>();
-    for (const act of CAMPAIGN_ACTS) {
-      for (const species of [...act.enemies, act.boss, ...(act.bosses ?? [])]) {
-        if (!actOrder.has(species)) actOrder.set(species, act.act);
-      }
-    }
-    const ordered = [...ENEMY_SPECIES].sort((a, b) => (actOrder.get(a) ?? 99) - (actOrder.get(b) ?? 99));
-    this.enemySpriteActOrder.splice(0, this.enemySpriteActOrder.length, ...ordered);
-    for (const species of ordered) {
-      if (this.enemySpriteReady.has(species)) continue;
-      this.enemySpriteReady.set(species, new Promise<void>((resolve) => {
-        this.settleEnemySprite.set(species, resolve);
-      }));
-    }
-    // Page load asks for this area's sheets only. Downloading the whole roster
+    // Page load asks for this act's sheets only. Downloading the whole roster
     // here made it compete with the hero model and the act's map art, which is
     // what stalled a phone on the loading cel.
     const loads = this.startAreaEnemySpriteLoads();
     void Promise.all([traps, ...loads]).then(() => this.enemySpriteCutQueue);
   }
-private startAreaEnemySpriteLoads(): Array<Promise<void>> {
+  private startAreaEnemySpriteLoads(): Array<Promise<void>> {
     const species = this.currentAreaEnemySpecies();
     this.releaseEnemySpritesOutsideArea(species);
+    this.ensureActEnemyArt(species);
+    // This also drops the stone sheet of the act the hero has just left.
+    this.shrineArt(this.currentAct);
     return species.map((entry) => this.startEnemySpriteLoad(entry));
+  }
+  /** Art that belongs to one enemy family loads only in an act that spawns it. */
+  private ensureActEnemyArt(species: readonly EnemySpecies[] = this.currentAreaEnemySpecies()): void {
+    if (species.includes("boneFetish")) this.loadBoneFetishDeathArt();
   }
   /**
    * A phone's canvas memory cannot hold the roster. Nothing outside the act
@@ -32214,7 +32429,6 @@ private startDeferredEffectArtLoads(): void {
       this.loadMissileOverlays();
       this.loadMartialChargeImages();
       this.loadCombatEffectImages();
-      this.loadBoneFetishDeathArt();
       this.loadPaladinAuraHitImages();
     }
     if (this.effectArtClassesLoaded.has(classId)) return;
@@ -32235,21 +32449,6 @@ private startDeferredEffectArtLoads(): void {
       this.loadChargeOrbImages();
     }
   }
-private async startDeferredEnemySpriteLoads(): Promise<void> {
-    if (this.enemySpriteDeferredStarted) return;
-    this.enemySpriteDeferredStarted = true;
-    // Every area loads its own sheets when it opens, so a phone gains nothing
-    // from holding the whole roster: it only loses the canvas memory the later
-    // acts need, and their sheets come out blank.
-    if (this.coarsePointerDevice()) return;
-    for (const species of this.enemySpriteActOrder) {
-      if (this.enemySpriteStarted.has(species)) continue;
-      await this.startEnemySpriteLoad(species);
-      // A turn of the event loop between sheets keeps the canvas work off the
-      // frames the player is now playing.
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    }
-  }
 private currentAreaEnemySpecies(): EnemySpecies[] {
     const act = this.currentActDetails;
     const species = new Set<EnemySpecies>([...act.enemies, act.boss, ...(act.bosses ?? [])]);
@@ -32261,8 +32460,11 @@ private currentAreaEnemySpecies(): EnemySpecies[] {
     }
     const miniBoss = MINI_BOSSES[act.act];
     if (miniBoss) species.add(miniBoss.species);
-    for (const areaUnique of this.areaSuperUniqueSchedules(this.currentArea.name)) {
-      species.add(areaUnique.species);
+    // Every super unique the act can post, so one in another zone never needs
+    // its sheet fetched after the gate has opened.
+    for (const entry of Object.values(AREA_SUPER_UNIQUES[act.act] ?? {})) {
+      const schedules: readonly MiniBossSchedule[] = Array.isArray(entry) ? entry : [entry as MiniBossSchedule];
+      for (const schedule of schedules) species.add(schedule.species);
     }
     for (const [skill, summoned] of Object.entries(SUMMON_SPECIES)) {
       if ((this.skillLevels[skill] ?? 0) <= 0) continue;
@@ -33808,6 +34010,18 @@ castMobileAttackSlot(hand: "basic" | "secondary"): boolean {
       || this.playerFrozenRemaining > 0 || this.playerLeapRemaining > 0
       || this.playerChargeRemaining > 0 || this.movementRefusesCast(slotSkill)
       || this.attackCooldown > 0) return false;
+    // Teleport needs no monster in reach: a touch cast always takes the hero
+    // its full reach the way she already faces. Keep the held button from
+    // warping again on every frame until the finger lifts.
+    if (slotSkill === "Teleport" && this.selectedClass === "sorceress") {
+      const reach = {
+        x: this.playerX + this.playerFacingX * TELEPORT_RANGE,
+        y: this.playerY + this.playerFacingY * TELEPORT_RANGE,
+      };
+      const cast = this.tryAttackSlotSpell(hand, undefined, reach);
+      if (cast) this.mobileHeldAttackHand = null;
+      return cast;
+    }
     const target = this.mobileAttackTarget();
     if (target) {
       const dx = target.x - this.playerX;
@@ -34538,12 +34752,83 @@ private enemyBodyBlocksStep(dx: number, dy: number): boolean {
 private floatingDamageText(damage: number): string {
     return `-${Math.ceil(damage)}`;
   }
-  private applyMeleeLeech(damage: number): void {
+  private applyMeleeLeech(damage: number, includeFeralRage = true): void {
     if (!(damage > 0) || !this.runActive) return;
-    const lifeSteal = damage * this.equippedLifeStealPercent / 100;
+    // The rage's leech is the wolf's own buff: every melee blow while the
+    // charges stand steals at their strength, not only Feral Rage itself.
+    const feralPercent = includeFeralRage
+      && this.druidForm === "werewolf"
+      && this.feralRageCharges > 0
+      ? this.feralRageLeechPercent(this.feralRageCharges)
+      : 0;
+    const lifeSteal = damage * (this.equippedLifeStealPercent + feralPercent) / 100;
     const manaSteal = damage * this.equippedManaStealPercent / 100;
-    if (lifeSteal > 0) this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + lifeSteal);
-    if (manaSteal > 0) this.playerMana = Math.min(this.effectivePlayerMaxMana, this.playerMana + manaSteal);
+    if (lifeSteal > 0) {
+      const before = this.playerHp;
+      this.playerHp = Math.min(this.effectivePlayerMaxHp, this.playerHp + lifeSteal);
+      if (this.playerHp > before) this.showLeechGlow("life");
+    }
+    if (manaSteal > 0) {
+      const before = this.playerMana;
+      this.playerMana = Math.min(this.effectivePlayerMaxMana, this.playerMana + manaSteal);
+      if (this.playerMana > before) this.showLeechGlow("mana");
+    }
+  }
+  /** Starts the one-shot overlay that the original game shows for this leech. */
+  private showLeechGlow(kind: "life" | "mana"): void {
+    this.leechGlowStartedAt[kind] = performance.now();
+    this.leechGlowImage(kind);
+    this.drawSkillVisualEffects();
+    if (this.activeTab === "run" && !this.rafId) {
+      this.rafId = requestAnimationFrame((time) => this.loop(time));
+    }
+  }
+  private leechGlowImage(kind: "life" | "mana"): HTMLImageElement {
+    let image = this.leechGlowImages.get(kind);
+    if (!image) {
+      image = new Image();
+      image.decoding = "async";
+      image.onload = () => {
+        if (this.activeTab === "run") {
+          this.draw();
+          this.drawSkillVisualEffects();
+        }
+      };
+      image.onerror = () => console.warn(`Could not load the ${kind} leech glow asset.`);
+      image.src = D2_LEECH_GLOW_ART[kind].path;
+      this.leechGlowImages.set(kind, image);
+    }
+    return image;
+  }
+  /** Draws the red life glow and the blue mana glow around the hero's feet. */
+  private drawLeechGlow(ctx: CanvasRenderingContext2D): void {
+    if (!this.runActive) return;
+    const now = performance.now();
+    const ground = this.projectArenaPoint(this.playerX, this.playerY);
+    const scale = this.worldZoom;
+    for (const kind of ["life", "mana"] as const) {
+      const art = D2_LEECH_GLOW_ART[kind];
+      const duration = art.columns / art.frameRate;
+      const elapsed = (now - this.leechGlowStartedAt[kind]) / 1000;
+      if (!(elapsed >= 0 && elapsed < duration)) continue;
+      const image = this.leechGlowImage(kind);
+      if (!image.complete || image.naturalWidth <= 0) continue;
+      const frame = Math.min(art.columns - 1, Math.floor(elapsed * art.frameRate));
+      const fade = Math.min(1, (duration - elapsed) * 8);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = 0.9 * fade;
+      ctx.drawImage(
+        image,
+        frame * art.cellWidth, 0, art.cellWidth, art.cellHeight,
+        ground.x - art.originX * scale,
+        ground.y - art.originY * scale,
+        art.cellWidth * scale,
+        art.cellHeight * scale,
+      );
+      ctx.restore();
+    }
   }
 private rollMasteryCritical(enemy?: Enemy, extraCritPercent = 0): boolean {
     const sight = enemy && (enemy.innerSightRemaining ?? 0) > 0 ? (enemy.innerSightDefense ?? 0) * 0.02 : 0;
@@ -34558,7 +34843,13 @@ private rollMasteryCritical(enemy?: Enemy, extraCritPercent = 0): boolean {
   }
 private accuracyRoll: () => number = () => Math.random() * 100;
   private blockRoll: () => number = () => Math.random() * 100;
-  private dealMeleeDamage(enemy: Enemy, damage: number, autoHit = false, attackRatingPercent = 0): number {
+  private dealMeleeDamage(
+    enemy: Enemy,
+    damage: number,
+    autoHit = false,
+    attackRatingPercent = 0,
+    includeFeralRageLeech = true,
+  ): number {
     this.lastAttackedTarget = {
       name: this.getEnemyDisplayName(enemy),
       defense: this.enemyDefense(enemy),
@@ -34603,7 +34894,7 @@ private accuracyRoll: () => number = () => Math.random() * 100;
     if (!(dealt > 0)) return 0;
     this.damageCoopMonster(enemy, dealt);
     this.applyRabiesPoisonOnBlow(enemy);
-    this.applyMeleeLeech(dealt);
+    this.applyMeleeLeech(dealt, includeFeralRageLeech);
     // A hit from a hexed weapon carries the page's hex onto the monster.
     this.applyEldritchWeaponHexHit(enemy);
     this.applyWeaponKnockback(enemy);
@@ -34704,10 +34995,13 @@ private applyEnemyPoison(enemy: Enemy, totalDamage: number, seconds: number): vo
     enemy.poisonDps = totalDamage / seconds;
     enemy.poisonTickRemaining = Math.min(enemy.poisonTickRemaining ?? ENEMY_POISON_TICK_SECONDS, ENEMY_POISON_TICK_SECONDS);
   }
-private updateEnemyPoison(enemy: Enemy, seconds: number): void {
+  private updateEnemyPoison(enemy: Enemy, seconds: number): void {
     const remaining = enemy.poisonRemaining ?? 0;
     if (remaining <= 0 || enemy.hp <= 0) return;
     enemy.poisonRemaining = Math.max(0, remaining - seconds);
+    // The hit aura follows Rabies' own poison, not every other poison.
+    enemy.rabiesRemaining = Math.max(0, (enemy.rabiesRemaining ?? 0) - seconds);
+    if (enemy.poisonRemaining <= 0) enemy.rabiesRemaining = 0;
     enemy.poisonTickRemaining = (enemy.poisonTickRemaining ?? ENEMY_POISON_TICK_SECONDS) - seconds;
     if (enemy.poisonTickRemaining > 0) return;
     enemy.poisonTickRemaining = ENEMY_POISON_TICK_SECONDS;
@@ -36244,6 +36538,8 @@ private releaseBonePrison(cage: AttackProjectile): void {
     ctx.restore();
   }
   private drawTrap(ctx: CanvasRenderingContext2D, trap: AttackProjectile): void {
+    this.ensureMissileOverlay("d2-groundfiresmall");
+    this.ensureMissileOverlay("d2-firespikesground");
     const point = this.projectArenaPoint(trap.x, trap.y);
     const dpr = this.arenaRef?.nativeElement.clientWidth
       ? this.arenaRef.nativeElement.width / this.arenaRef.nativeElement.clientWidth
@@ -36428,6 +36724,7 @@ private releaseBonePrison(cage: AttackProjectile): void {
       this.drawBoneTooth(ctx, point, start, projectile);
       return;
     }
+    this.ensureMissileOverlay(missileId);
     const overlays = this.missileOverlayImages.get(missileId);
     const frameDuration = this.missileFrameDuration(missileId);
     const desiredFrame = overlays?.length ? Math.floor(renderAge * 1000 / frameDuration) % overlays.length : 0;
@@ -36543,6 +36840,7 @@ private releaseBonePrison(cage: AttackProjectile): void {
   /** The landing ring, laid on the floor under the monsters the blast will catch. */
   private drawMeteorTargetRing(ctx: CanvasRenderingContext2D, projectile: AttackProjectile): void {
     if (projectile.impactAge !== undefined) return;
+    this.ensureMissileOverlay(METEOR_ART.ring);
     const frames = this.missileOverlayImages.get(METEOR_ART.ring) ?? [];
     if (!frames.length) return;
     const radius = projectile.impactRadius ?? METEOR_RADIUS_YARDS * 20;
@@ -38163,6 +38461,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
     this.settleBlacksmithApproach();
     this.settleCainApproach();
     this.settleAtmaApproach();
+    this.settleMoldyTomeReading();
     this.settleStashApproach();
     this.settleWalkInDoor();
     this.settleArcanePadPortal();
@@ -42076,10 +42375,13 @@ private updateBaalEffigyLinks(): void {
         targetX = target.x;
         targetY = target.y;
         const distance = Math.hypot(target.x - summon.x, target.y - summon.y) || 1;
-        const attackRange = summon.summonType === "golem" ? 38
+        const baseAttackRange = summon.summonType === "golem" ? 38
           : summon.summonSkill === "Raise Skeleton" ? 34
           : summon.summonSkill === "Skeletal Mage" || summon.summonSkill === "Raven" ? 150
           : 34;
+        // The bodies cannot stand closer than their radii plus the separation
+        // gap, so the servant's reach must cover that gap too.
+        const attackRange = Math.max(baseAttackRange, summon.r + target.r + BODY_CONTACT_REACH);
         summon.facingX = (target.x - summon.x) / distance;
         summon.facingY = (target.y - summon.y) / distance;
         const shadowSkill = this.shadowReadySkill(summon);
@@ -42462,7 +42764,9 @@ private updateBaalEffigyLinks(): void {
                   ? ENEMY_BOLT_RANGE + (targetSummon?.r ?? 18)
               : enemy.species === "leaper"
                 ? enemy.r + (targetSummon?.r ?? 18) + LEAPER_MELEE_REACH
-              : enemy.r + (targetSummon?.r ?? 18);
+              // A servant is held a separation gap away from the monster, so a
+              // melee blow has to reach over that gap to land.
+              : enemy.r + (targetSummon?.r ?? 18) + (targetSummon ? BODY_CONTACT_REACH : 0);
       const clearShot = !wallContext
         || !this.campaignLineBlocked(wallContext, enemy.x, enemy.y, targetX, targetY);
       const wasInAttackRange = clearShot && distance <= attackRange;
@@ -44698,6 +45002,7 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     return Math.max(fallback, (rim * 1.1) / scale);
   }
   private ringOfFireFlames(field: ChaosField): RingOfFireFlame[] {
+    this.ensureMissileOverlay(CHAOS_FIELD_ART.ring);
     const frames = this.missileOverlayImages.get(CHAOS_FIELD_ART.ring) ?? [];
     const ready = frames.filter((frame) => this.isMissileFrameReady(frame));
     if (!ready.length) return [];
@@ -44818,6 +45123,7 @@ private drawPoisonClouds(ctx: CanvasRenderingContext2D): void {
     scale: number,
     art: string = MIASMA_CHAIN_ART,
   ): void {
+    this.ensureMissileOverlay(art);
     const frames = this.missileOverlayImages.get(art) ?? [];
     if (!frames.length || typeof ctx.createPattern !== "function") return;
     const frameDuration = Math.max(1, this.missileFrameDuration(art));
@@ -45405,17 +45711,18 @@ private drawCorpseSprite(
     const drawHeight = frame.height * scale;
     const foot = sprite.deathFootFraction || sprite.footFraction || 0.78;
     const smooth = species === "andariel" || species === "duriel";
-    // Her ghost leaves the body on the last frames: hold it a moment, then let
-    // it thin out. The corpse stays for the skills that raise or blast it, but
-    // nothing is painted once the ghost is gone.
+    // A spirit left standing on the last frames hangs for a breath, then thins
+    // out. The corpse stays for the skills that raise or blast it, but nothing
+    // is painted once the spirit is gone.
     let alpha = fade;
     let rise = 0;
-    if (species === "darkStalker") {
-      const tail = age - deathSeconds - DARK_STALKER_GHOST_HOLD_SECONDS;
+    const ghostTail = GHOST_DEATH_TAILS[species];
+    if (ghostTail) {
+      const tail = age - deathSeconds - ghostTail.hold;
       if (tail > 0) {
-        const gone = Math.min(1, tail / DARK_STALKER_GHOST_FADE_SECONDS);
+        const gone = Math.min(1, tail / ghostTail.fade);
         alpha *= 1 - gone;
-        rise = gone * DARK_STALKER_GHOST_RISE * this.worldZoom;
+        rise = gone * ghostTail.rise * this.worldZoom;
       }
     }
     if (alpha <= 0.01) return true;
@@ -46477,6 +46784,7 @@ private strokeLightningPath(
     ctx.restore();
   }
 private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEffect): void {
+    this.ensureMissileOverlay("d2-poisonnova");
     const frames = this.missileOverlayImages.get("d2-poisonnova") ?? [];
     if (!frames.length) return;
     const canvas = this.skillEffectsCanvasRef?.nativeElement;
@@ -46879,6 +47187,7 @@ private drawPoisonNovaRing(ctx: CanvasRenderingContext2D, effect: SkillVisualEff
     const dpr = canvas?.clientWidth ? canvas.width / canvas.clientWidth : 1;
     const fade = Math.min(1, effect.time * 12, Math.max(0, (effect.duration - effect.time) * 10));
     if (fade <= 0.01) return;
+    for (const id of ARCTIC_BLAST_MISSILE_IDS) this.ensureMissileOverlay(id);
     const strips = ARCTIC_BLAST_MISSILE_IDS
       .map((id) => this.missileOverlayImages.get(id) ?? [])
       .filter((frames) => frames.length > 0);
@@ -47154,6 +47463,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
     this.drawMephistoEffects(ctx);
           this.drawPlayerBlizzards(ctx);
       this.drawMartialChargeBursts(ctx);
+      this.drawLeechGlow(ctx);
     }
   private drawPlayerBlizzards(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive || !this.playerBlizzards.length) return;
@@ -47309,6 +47619,7 @@ private isFloorRingEffect(effect: SkillVisualEffect): boolean {
         wall.x + tangentX * wall.halfLength,
         wall.y + tangentY * wall.halfLength,
       );
+      this.ensureMissileOverlay(FIRE_WALL_MISSILE_ID);
       const frames = this.missileOverlayImages.get(FIRE_WALL_MISSILE_ID) ?? [];
       const fallbackFrame = frames.find((frame) => this.isMissileFrameReady(frame));
       if (!fallbackFrame) continue;
@@ -49287,14 +49598,8 @@ private applyHeroBlock(frames: number): void {
         return clawMastery;
     }
   }
-get kickDamageRange(): readonly [number, number] {
-    const boots = this.equipment.boots;
-    if (!boots) return UNARMED_KICK_DAMAGE;
-    const name = `${boots.baseName ?? ""} ${boots.name ?? ""}`.toLowerCase();
-    for (const [base, min, max] of KICK_DAMAGE_BY_BOOT_BASE) {
-      if (name.includes(base)) return [min, max];
-    }
-    return UNARMED_KICK_DAMAGE;
+  get kickDamageRange(): readonly [number, number] {
+    return kickDamageForItem(this.equipment.boots);
   }
   private kickSkillDamage(skill: string): number {
     const rank = Math.max(1, this.skillLevels[skill] ?? 1);
@@ -49344,7 +49649,9 @@ private addMartialCharge(skill: string, rank: number): void {
   }
   private feralRageLeech(dealt: number, charges: number): void {
     if (dealt <= 0) return;
+    const before = this.playerHp;
     this.playerHp = Math.min(this.playerMaxHp, this.playerHp + dealt * this.feralRageLeechPercent(charges) / 100);
+    if (this.playerHp > before) this.showLeechGlow("life");
   }
   /** Maul's stack quickens the bear's own swing: +3% attack speed a charge. */
   private get maulAttackSpeedPercent(): number {
@@ -49389,10 +49696,13 @@ private addMartialCharge(skill: string, rank: number): void {
   }
   /** While the plague runs, every werewolf blow leaves its poison in the wound. */
   private applyRabiesPoisonOnBlow(enemy: Enemy): void {
-    if (!this.runActive || this.rabiesRemaining <= 0) return;
+    if (!this.runActive || this.rabiesRemaining <= 0 || enemy.hp <= 0) return;
     if (this.selectedClass !== "druid" || this.druidForm !== "werewolf") return;
     const rank = Math.max(1, this.skillLevels["Rabies"] ?? 1);
-    this.applyEnemyPoison(enemy, this.rabiesPoisonDamage(rank), this.rabiesPoisonSeconds(rank));
+    const seconds = this.rabiesPoisonSeconds(rank);
+    this.applyEnemyPoison(enemy, this.rabiesPoisonDamage(rank), seconds);
+    // The orange hit aura clings to every target the plague reaches.
+    enemy.rabiesRemaining = Math.max(enemy.rabiesRemaining ?? 0, seconds);
   }
   /** The plague belongs to the wolf's bite: nothing carries it past his form. */
   private clearRabies(): void {
@@ -49407,12 +49717,16 @@ private addMartialCharge(skill: string, rank: number): void {
     this.rabiesRemaining = Math.max(0, this.rabiesRemaining - seconds);
   }
   private loadRabiesAuraImage(): void {
-    this.rabiesAuraImage.decoding = "async";
-    this.rabiesAuraImage.onload = () => {
-      if (this.activeTab === "run") this.draw();
+    const load = (image: HTMLImageElement, path: string): void => {
+      image.decoding = "async";
+      image.onload = () => {
+        if (this.activeTab === "run") this.draw();
+      };
+      image.onerror = () => console.warn(`Could not load the Rabies aura art ${path}.`);
+      image.src = path;
     };
-    this.rabiesAuraImage.onerror = () => console.warn(`Could not load the Rabies aura art ${RABIES_AURA_ART.path}.`);
-    this.rabiesAuraImage.src = RABIES_AURA_ART.path;
+    load(this.rabiesAuraImage, RABIES_AURA_ART.path);
+    load(this.rabiesHitAuraImage, RABIES_AURA_ART.hitPath);
   }
   /** A charged wolf runs faster: 19% on the first charge, its rank's top on the third. */
   private feralRageVelocityMultiplier(): number {
@@ -50854,6 +51168,39 @@ private drawThunderStormStrikes(ctx: CanvasRenderingContext2D): void {
     );
     ctx.restore();
   }
+  /**
+   * The plague's hit aura: the same extracted rabies overlay, tinted orange-red
+   * and laid on every infected target for as long as its poison runs.
+   */
+  private drawRabiesHitAura(
+    ctx: CanvasRenderingContext2D,
+    enemy: Enemy,
+    ground: { x: number; y: number },
+  ): void {
+    const remaining = enemy.rabiesRemaining ?? 0;
+    if (!this.runActive || remaining <= 0 || enemy.hp <= 0) return;
+    const art = RABIES_AURA_ART;
+    const image = this.rabiesHitAuraImage;
+    if (!image.complete || image.naturalWidth === 0) return;
+    const fade = Math.min(1, remaining * 2);
+    const scale = this.worldZoom;
+    const width = Math.max(38, enemy.r * 4.8) * scale;
+    const height = width * 0.86;
+    const frame = Math.floor(this.runTime * art.frameRate) % art.columns;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.9 * fade;
+    ctx.drawImage(
+      image,
+      frame * art.cell, 0, art.cell, art.cell,
+      ground.x - width / 2,
+      ground.y - height * 0.44 + enemy.r * 0.08 * scale,
+      width,
+      height,
+    );
+    ctx.restore();
+  }
   private drawEnergyShieldAura(ctx: CanvasRenderingContext2D): void {
     if (!this.runActive) return;
     if (this.energyShieldRemaining > 0 && this.energyShieldHitRemaining > 0) {
@@ -51145,6 +51492,7 @@ private drawFistOfTheHeavensArt(
     playbackRate = 1,
   ): void {
     if (alpha <= 0.01 || height <= 0) return;
+    this.ensureMissileOverlay(id);
     const frames = this.missileOverlayImages.get(id);
     if (!frames?.length) return;
     const frameDuration = Math.max(1, this.missileFrameDuration(id));
@@ -51390,6 +51738,7 @@ private drawFistOfTheHeavensArt(
     const missileId = this.missileOverlayId(effect.name);
     if (!missileId) return;
     const missileArtworkAngle = angle + (MISSILE_SPRITE_ORIENTATIONS[missileId] ?? 0);
+    this.ensureMissileOverlay(missileId);
     const missileFrames = this.missileOverlayImages.get(missileId);
     const frameCount = missileFrames?.length ?? 0;
     if (!frameCount) return;
@@ -51528,9 +51877,6 @@ shopOfferStatText(item: D2InventoryItem): string {
     const lines: string[] = [];
     if (item.stats) {
       const stats = item.stats;
-      if (stats.damageMin != null && stats.damageMax != null) {
-        lines.push(`Damage: ${stats.damageMin} to ${stats.damageMax}`);
-      }
       if (stats.armor != null) {
         lines.push(`Armor: ${stats.armor}`);
       }
@@ -51595,12 +51941,60 @@ requirementLineUnmet(item: D2InventoryItem | null, line: string): boolean {
     if (/Dexterity$/.test(line)) return required.dexterity > this.attributeDexterity;
     return false;
   }
-itemStatText(item: D2InventoryItem | null): string[] {
+  itemStatText(item: D2InventoryItem | null): string[] {
     const lines = this.getItemStatText(item);
     if (!item || !isTwoHandedWeapon(item, this.selectedClass)) return lines;
-    const damageIndex = lines.findIndex((line) => line.startsWith("Damage:"));
-    lines.splice(damageIndex >= 0 ? damageIndex + 1 : 0, 0, "Two-Handed — occupies both hands");
+    lines.unshift("Two-Handed — occupies both hands");
     return lines;
+  }
+  /**
+   * The damage lines the tooltip prints under the item's name and base type:
+   * the weapon's own range, or the hidden Smite or Kick range a Paladin or an
+   * Assassin reads on a shield or a pair of boots. A line whose numbers a
+   * local modifier lifted is flagged so the window can print it in blue.
+   */
+  itemDamageLines(item: D2InventoryItem | null): Array<{ text: string; boosted: boolean }> {
+    if (!item || item.identified === false) return [];
+    const lines: Array<{ text: string; boosted: boolean }> = [];
+    const armour = this.armourClassDamageLine(item);
+    if (armour) lines.push(armour);
+    const stats = item.stats;
+    if (item.slot !== "weapon" || stats?.damageMin == null || stats.damageMax == null) return lines;
+    const damage = localWeaponDamage({
+      baseMin: stats.damageMin,
+      baseMax: stats.damageMax,
+      ethereal: item.ethereal === true,
+      enhancedDamagePercent: stats.enhancedDamagePercent,
+      enhancedMaxDamagePercent: stats.enhancedMaxDamagePercent,
+      plusMinDamage: stats.plusDamageMin,
+      plusMaxDamage: stats.plusDamage,
+      ranged: isBowWeapon(item),
+    });
+    lines.push({
+      text: `${this.itemDamageLabel(item)}: ${damage.min} to ${damage.max}`,
+      boosted: damage.boosted,
+    });
+    return lines;
+  }
+  private itemDamageLabel(item: D2InventoryItem): string {
+    if (this.isThrowingWeapon(item)) return "Throw Damage";
+    return isTwoHandedWeapon(item, this.selectedClass) ? "Two-Hand Damage" : "One-Hand Damage";
+  }
+  /**
+   * The damage an armour slot hides: a shield's Smite range belongs to the
+   * Paladin alone, a pair of boots' kick range to the Assassin.
+   */
+  private armourClassDamageLine(item: D2InventoryItem): { text: string; boosted: boolean } | null {
+    const type = item.equipmentType ?? getEquipmentType(item);
+    if (this.selectedClass === "paladin" && (type === "shield" || type === "paladinShield")) {
+      const smite = smiteDamageForBase(item.baseName ?? item.name);
+      if (smite) return { text: `Smite Damage: ${smite[0]} to ${smite[1]}`, boosted: false };
+    }
+    if (this.selectedClass === "assassin" && type === "boots") {
+      const [min, max] = kickDamageForItem(item);
+      return { text: `Kick Damage: ${min} to ${max}`, boosted: false };
+    }
+    return null;
   }
   getItemAtSlot(slotIndex: number): D2InventoryItem | undefined {
     return this.inventory[slotIndex] ?? undefined;
@@ -53021,6 +53415,8 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
     if (!item) return;
     // A drag that ends over a cube cell is no click: its own drop already ran.
     if (this.suppressInventoryTap) return;
+    // A ware raised by a tap steps aside for the item now picked.
+    this.hoveredItem = null;
     this.selectedItem = item;
     this.selectedSlotIndex = null;
     this.selectedEquipmentSlot = null;
@@ -53632,6 +54028,8 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
       return;
     }
     if (this.claimQuestRewardTarget(item)) return;
+    // A ware raised by a tap steps aside for the item now picked.
+    this.hoveredItem = null;
     this.selectedItem = item;
     this.selectedSlotIndex = null;
     this.selectedEquipmentSlot = null;
@@ -53827,11 +54225,15 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   }
   selectInventoryItem(slotIndex: number, item: D2InventoryItem | null, event?: MouseEvent): void {
     if (item && this.repairOneItem(item)) return;
+    // A ware raised by a tap steps aside for the item now picked; the item the
+    // mouse already hovers keeps the window where it is.
+    const stillHovered = !!item && this.hoveredItem?.id === item.id;
+    if (!stillHovered) this.hoveredItem = null;
     this.selectedItem = item;
     this.selectedSlotIndex = item ? slotIndex : null;
     this.selectedEquipmentSlot = null;
     if (item) this.itemPreviewDismissed = false;
-    if (item && !event && this.hoveredItem?.id === item.id) {
+    if (item && !event && stillHovered) {
       this.moveItemPreviewTo(this.itemPreviewAnchorX, this.itemPreviewAnchorY, true);
     }
     if (!item) {
@@ -53842,6 +54244,8 @@ private socketHostAt(drag: DragState | null, slotIndex: number): D2InventoryItem
   }
   selectEquipmentItem(slot: PaperdollSlot, event?: MouseEvent): void {
     if (this.equipment[slot] && this.repairOneItem(this.equipment[slot])) return;
+    // A ware raised by a tap steps aside for the piece now picked.
+    this.hoveredItem = null;
     this.selectedEquipmentSlot = slot;
     this.selectedItem = this.equipment[slot];
     this.selectedSlotIndex = null;
@@ -54864,6 +55268,7 @@ private stopHeroVoice(): void {
       return;
     }
     this.currentAct += 1;
+    this.warmQuestItemArt(this.currentAct);
     this.currentChunkCoordX = 0;
     this.currentChunkCoordY = 0;
     this.currentChunkLocalX = this.chunkTileColumns * CAMPAIGN_TILE_WORLD_SIZE / 2;
@@ -55013,12 +55418,12 @@ private stopHeroVoice(): void {
     this.ensureKhalimBrainChest();
   }
   /**
-   * The golden chest that holds Khalim's Brain. This project has no separate
-   * Flayer Dungeon map, so the chest stands at Endugu's guarded corner of the
-   * Flayer Jungle. It comes back only while the Brain is still owed.
+   * The golden chest that holds Khalim's Brain. It stands on the third Flayer
+   * Dungeon floor, beside Endugu's guarded corner. It comes back only while
+   * the Brain is still owed.
    */
   private ensureKhalimBrainChest(): void {
-    if (this.currentArea?.name !== "Flayer Jungle") return;
+    if (this.currentArea?.name !== "Flayer Dungeon Level 3") return;
     if (this.carriesNamedItem(KHALIMS_BRAIN_NAME) || this.carriesNamedItem(KHALIMS_WILL_NAME)
       || this.questCompletedInDifficulty("khalim")) return;
     if (this.chests.some((chest) => chest.quest === "brain")) return;
@@ -56680,9 +57085,19 @@ private remoteClassSource(classId: string): Promise<THREE.Group | null> {
     this.loadMissileOverlays(this.classMissileOverlayIds(classId), false);
     this.prefetchClassSkillSounds(classId);
     void this.remoteClassSource(classId);
+    // The shields and fields a Necromancer can raise over a neighbour are
+    // sheets of their own, not missile strips.
+    if (classId === "necromancer") {
+      this.ensurePoisonCloudSheet();
+      this.ensureBoneArmorSheet();
+      this.ensureBoneWallSheet();
+      this.ensureBonePrisonSheet();
+    }
   }
   /** Only the art of the skills a neighbour is actually running or casting. */
   private ensureRemoteSkillArt(skill: string): void {
+    if (this.remoteSkillArtRequested.has(skill)) return;
+    this.remoteSkillArtRequested.add(skill);
     this.ensureMissileOverlay(this.skillMissileOverlayId(skill));
     const paladin = PALADIN_AURA_ART[skill];
     if (paladin) void this.preloadPaladinAuraImage(skill, paladin.path);
@@ -58062,10 +58477,16 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
         continue;
       }
       if (door.moldyTome) {
-        // The same pedestal and book in the Stony Field, lit once it is read.
+        // The same pedestal and book in the Stony Field, half the Summoner's
+        // size. Its pages stay still until a click turns them once.
         drawOrder.push({
           depth: ground.y, order: 0.42,
-          draw: () => this.drawArcaneTome(ctx, ground, this.towerQuestRead),
+          draw: () => {
+            const size = this.drawArcaneTome(
+              ctx, ground, this.towerQuestRead, MOLDY_TOME_ART_SCALE, this.moldyTomeFrame(),
+            );
+            if (size) this.pinMoldyTomeDialog(ground, size.height);
+          },
         });
         continue;
       }
@@ -58369,14 +58790,16 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
     ctx: CanvasRenderingContext2D,
     ground: { x: number; y: number },
     open: boolean,
-  ): void {
+    scaleShare = 1,
+    frameOverride?: number,
+  ): { width: number; height: number } | null {
     const art = D2_ARCANE_TOME_ART;
-    const scale = this.worldZoom * this.projectionDpr * TOME_ART_WORLD_SCALE;
+    const scale = this.worldZoom * this.projectionDpr * TOME_ART_WORLD_SCALE * scaleShare;
     const image = this.objectArtImage(`${art.path}?v=${PORTAL_ART_CACHE_VERSION}`);
-    if (!image.complete || image.naturalWidth <= 0) return;
+    if (!image.complete || image.naturalWidth <= 0) return null;
     const width = art.frameWidth * scale;
     const height = art.frameHeight * scale;
-    const frame = Math.floor(performance.now() / 1000 / TOME_FRAME_SECONDS) % art.frames;
+    const frame = frameOverride ?? Math.floor(performance.now() / 1000 / TOME_FRAME_SECONDS) % art.frames;
     this.drawGroundShadow(ctx, ground.x, ground.y + 1.5 * this.worldZoom, width * 0.52, width * 0.18, 0.34);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
@@ -58401,6 +58824,7 @@ private liftDarknessForWarcryRings(ctx: CanvasRenderingContext2D): void {
       ctx.fill();
     }
     ctx.restore();
+    return { width, height };
   }
   /**
    * The Compelling Orb: a red globe on a low stone stand, pulsing until
@@ -60308,6 +60732,7 @@ private playerShadowImage(): HTMLCanvasElement | undefined {
       shadowWidth * 0.32,
       e.kind === "boss" ? 0.52 : e.kind === "champion" ? 0.48 : 0.46,
     );
+    this.drawRabiesHitAura(ctx, e, ground);
     const dx = this.playerX - e.x;
     const dy = this.playerY - e.y;
     let spriteDrawn = false;
@@ -60544,6 +60969,9 @@ private drawEnemyStaticField(ctx: CanvasRenderingContext2D, enemy: Enemy, ground
     const fade = Math.max(0, Math.min(1, remaining / SHRINE_OVERLAY_FADE_SECONDS));
     ctx.save();
     ctx.imageSmoothingEnabled = true;
+    // D2 paints the icon additively: its dark backing adds no light, so the
+    // hero's head shows through while the glow and symbol stay bright.
+    ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = 0.9 * fade;
     ctx.drawImage(
       image,
@@ -61154,18 +61582,18 @@ private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
     return summon.summonSkill ?? "Summon";
   }
   /**
-   * A vine spends most of its life underground. Buried it has no body at all:
-   * the hero sees the soil rippling over it and the clods it drags along. Once
-   * it breaches, `pod_walk_1` grows it out of that same patch of ground, the
-   * lash from `pod_attack_1` comes over the quarry, and the walk clip's tail is
-   * played backwards to sink it again.
+   * A vine spends most of its life underground. Buried it has no body at all,
+   * and this project draws nothing for its passage. Once it breaches,
+   * `pod_walk_1` grows it out of the ground, the lash from `pod_attack_1` comes
+   * over the quarry, and the walk clip's tail is played backwards to sink it
+   * again. While the hero stands still with nothing to hunt, the vine comes up
+   * beside him and turns slowly around its own root.
    */
   private drawVineSummon(
     ctx: CanvasRenderingContext2D,
     vine: Enemy,
     ground: { x: number; y: number },
   ): { width: number; height: number } | undefined {
-    this.drawVineGroundDisturbance(ctx, vine, ground);
     const animation = this.druidAnimations["poison-creeper"];
     const state = vine.vineState ?? "submerged";
     if (!animation || state === "submerged") return undefined;
@@ -61179,7 +61607,16 @@ private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
       const progress = Math.min(1, seconds / VINE_RETRACT_SECONDS);
       column = art.sinkStart + art.sinkFrames - 1
         - Math.min(art.sinkFrames - 1, Math.floor(progress * art.sinkFrames));
-    } else if (seconds < VINE_STRIKE_SECONDS) {
+    } else if (state === "idling") {
+      if (seconds < VINE_EMERGE_SECONDS) {
+        const progress = seconds / VINE_EMERGE_SECONDS;
+        column = art.riseStart + Math.min(art.riseFrames - 1, Math.floor(progress * art.riseFrames));
+      } else {
+        // The stand clip is the vine turning and twisting on its own root.
+        const step = Math.floor(this.runTime * VINE_WRITHE_RATE + vine.x * 0.02) % art.standFrames;
+        column = art.standStart + step;
+      }
+    } else if (state === "surface" && seconds < VINE_STRIKE_SECONDS) {
       const progress = seconds / VINE_STRIKE_SECONDS;
       column = art.attackStart + Math.min(art.attackFrames - 1, Math.floor(progress * art.attackFrames));
     } else {
@@ -61195,53 +61632,25 @@ private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
     const width = art.cellWidth * scale;
     const height = art.cellHeight * scale;
     const tint = this.druidSummonLook(vine.summonSkill ?? "")?.tint;
+    // The idle vine leans around its root in a slow circle. It never leaves the
+    // spot, so the hero can stand beside it without a trail of moving earth.
+    const twirl = state === "idling" && seconds >= VINE_EMERGE_SECONDS;
+    const twirlPhase = this.runTime * VINE_IDLE_TWIRL_RATE + vine.x * 0.01;
+    const leanX = twirl ? Math.cos(twirlPhase) * width * 0.055 : 0;
+    const leanY = twirl ? Math.sin(twirlPhase) * height * 0.02 : 0;
+    const tilt = twirl ? Math.sin(twirlPhase) * 0.09 : 0;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     if (tint) ctx.filter = tint;
-    ctx.drawImage(frame, ground.x - width / 2, ground.y - height, width, height);
+    ctx.translate(ground.x + leanX, ground.y);
+    ctx.rotate(tilt);
+    ctx.drawImage(frame, -width / 2, -height + leanY, width, height);
     ctx.restore();
     return { width, height };
-  }
-  private drawVineGroundDisturbance(
-    ctx: CanvasRenderingContext2D,
-    vine: Enemy,
-    ground: { x: number; y: number },
-  ): void {
-    const zoom = this.worldZoom;
-    if ((vine.vineState ?? "submerged") === "submerged") {
-      ctx.save();
-      // The dark bulge of its back, so a buried head still has a place on the floor.
-      ctx.fillStyle = "rgba(38, 28, 20, 0.34)";
-      ctx.beginPath();
-      ctx.ellipse(ground.x, ground.y, 13 * zoom, 5.5 * zoom, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // A ripple that widens away from it as it travels.
-      const pulse = (this.runTime * 1.4 + vine.x * 0.01) % 1;
-      ctx.strokeStyle = `rgba(150, 116, 74, ${0.4 * (1 - pulse)})`;
-      ctx.lineWidth = Math.max(1, 1.2 * zoom);
-      ctx.beginPath();
-      ctx.ellipse(ground.x, ground.y, (9 + 16 * pulse) * zoom, (4 + 7 * pulse) * zoom, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-    const dust = vine.vineDust;
-    if (!dust?.length) return;
-    ctx.save();
-    for (const puff of dust) {
-      const fade = Math.max(0, Math.min(1, puff.life / VINE_DUST_SECONDS));
-      const point = this.projectArenaPoint(puff.x, puff.y);
-      const radius = puff.size * zoom * (1.6 - fade * 0.6);
-      ctx.fillStyle = `rgba(104, 82, 54, ${0.5 * fade})`;
-      ctx.beginPath();
-      ctx.ellipse(point.x, point.y, radius, radius * 0.45, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
   }
   /** The vine's whole lifecycle: buried, breaching, lashing, sinking back. */
   private updateVineSummon(vine: Enemy, seconds: number): void {
     vine.attackAnimationTime = Math.max(0, (vine.attackAnimationTime ?? 0) - seconds);
-    this.ageVineDust(vine, seconds);
     // Past the tether the head dives and comes up under the hero's feet instead
     // of crawling across the whole map after him.
     if (Math.hypot(vine.x - this.playerX, vine.y - this.playerY) > VINE_SNAP_DISTANCE) {
@@ -61256,6 +61665,15 @@ private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
     const state = vine.vineState;
     if (state === "submerged") {
       this.digVine(vine, seconds);
+      return;
+    }
+    if (state === "idling") {
+      // A moving hero, or fresh prey within reach, sends the vine under again.
+      if (this.isPlayerMoving || this.vineQuarry(vine)) {
+        vine.vineState = "submerged";
+        vine.vineSeconds = 0;
+        vine.animationState = "move";
+      }
       return;
     }
     if (state === "emerging") {
@@ -61298,12 +61716,10 @@ private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
       vine.x += dx / distance * step;
       vine.y += dy / distance * step;
       vine.animationState = "move";
-      this.trailVineDirt(vine, seconds);
       if (distance <= VINE_BREACH_DISTANCE) {
         vine.vineState = "emerging";
         vine.vineSeconds = 0;
         vine.animationState = "attack";
-        this.spawnVineDirt(vine, 7, 18);
       }
       return;
     }
@@ -61319,8 +61735,12 @@ private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
       vine.animationState = "move";
     } else {
       vine.animationState = "idle";
+      // At the hero's feet with nothing to hunt, the vine waits above ground.
+      if (!this.isPlayerMoving) {
+        vine.vineState = "idling";
+        vine.vineSeconds = 0;
+      }
     }
-    this.trailVineDirt(vine, seconds);
   }
   /** What a head digs towards: an enemy to bite, or a corpse it is starving for. */
   private vineQuarry(vine: Enemy): { x: number; y: number; enemy?: Enemy; corpse?: Corpse } | undefined {
@@ -61388,30 +61808,6 @@ private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
     );
     this.floatingTexts.push({ x: corpse.x, y: corpse.y - 18, text: "LIFE", color: "#7fc25a", life: 0.9 });
   }
-  private trailVineDirt(vine: Enemy, seconds: number): void {
-    if (Math.random() > Math.min(1, seconds * 18)) return;
-    this.spawnVineDirt(vine, 1, 9);
-  }
-  private spawnVineDirt(vine: Enemy, count: number, spread: number): void {
-    const dust = vine.vineDust ?? (vine.vineDust = []);
-    for (let index = 0; index < count; index += 1) {
-      dust.push({
-        x: vine.x + (Math.random() - 0.5) * spread,
-        y: vine.y + (Math.random() - 0.5) * spread * 0.6,
-        life: VINE_DUST_SECONDS * (0.6 + Math.random() * 0.7),
-        size: 2.4 + Math.random() * 3.4,
-      });
-    }
-    if (dust.length > 26) dust.splice(0, dust.length - 26);
-  }
-  private ageVineDust(vine: Enemy, seconds: number): void {
-    const dust = vine.vineDust;
-    if (!dust?.length) return;
-    for (let index = dust.length - 1; index >= 0; index -= 1) {
-      dust[index].life -= seconds;
-      if (dust[index].life <= 0) dust.splice(index, 1);
-    }
-  }
   private snapVineToHero(vine: Enemy): void {
     const landing = this.summonLandingPoint();
     vine.x = landing.x;
@@ -61420,7 +61816,6 @@ private summonSpriteTint(skill: string, element?: SkeletalMageElement): string {
     vine.vineSeconds = 0;
     vine.vineStruck = false;
     vine.animationState = "move";
-    vine.vineDust = undefined;
     vine.summonLockedTarget = undefined;
   }
   private drawDruidSummon(ctx: CanvasRenderingContext2D, summon: Enemy, ground: { x: number; y: number }): void {
@@ -64863,7 +65258,8 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   thornHulk: [12, 14, 10], thrasher: [12, 14, 10], fetishBlowpipe: [10, 6, 15], cloudStalker: [8, 11],
   willowisp: [1, 10], gloam: [1, 10], bogCreature: [7, 16, 15],
   // The drowned carcass has no neutral clip. A one-frame idle holds the
-  // feet-together walk pose instead of cycling the walk band in place.
+  // feet-together walk pose instead of cycling the walk band in place; its
+  // eight-row death block is appended below the walk and attack bands.
   drownedCarcass: [1, 12, 16],
   giantMosquito: [10, 8, 12], soulKiller: [12, 6, 12], wingedNightmare: [16, 12],
   zakarumZealot: [8, 15], zakarumPriest: [8, 14], heirophant: [8, 14],
@@ -65936,13 +66332,11 @@ hydraGroup?: number;
   hydraVolleysFired?: number;
   hydraVolleyCooldown?: number;
   /** Where a vine is in its underground lifecycle. */
-  vineState?: "submerged" | "emerging" | "surface" | "retracting";
+  vineState?: "submerged" | "emerging" | "surface" | "retracting" | "idling";
   /** Seconds spent in the current vine state. */
   vineSeconds?: number;
   /** The current breach has already bit or eaten. */
   vineStruck?: boolean;
-  /** The earth the vine is dragging along with it. */
-  vineDust?: Array<{ x: number; y: number; life: number; size: number }>;
 eggProxy?: boolean;
 summonElement?: SkeletalMageElement;
   summonAttackCooldown?: number;
@@ -66026,8 +66420,10 @@ innerSightRemaining?: number;
 slowMissilesRemaining?: number;
 cloakOfShadowsRemaining?: number;
 bonePrisonRemaining?: number;
-poisonRemaining?: number;
+  poisonRemaining?: number;
   poisonDps?: number;
+  /** Seconds of Rabies' orange hit aura still on this target. */
+  rabiesRemaining?: number;
   poisonTickRemaining?: number;
 cageStrikeCooldown?: number;
 summonResistPercent?: number;
@@ -66422,6 +66818,12 @@ art?: string;
   desc: string;
   stats?: D2ItemStats;
   affixes?: string[];
+  /**
+   * An ethereal base: half again its damage and defence, in exchange for a
+   * part of its durability. No drop rolls it yet, but the tooltip's own
+   * damage line already counts it.
+   */
+  ethereal?: boolean;
   /** A floor find no Scroll of Identify has named yet; absent means named. */
   identified?: boolean;
 }

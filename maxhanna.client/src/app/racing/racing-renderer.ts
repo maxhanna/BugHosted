@@ -5132,15 +5132,8 @@ void main() { FragColor = texture(uTex, vUV); }`;
         } else if (roll < 0.6) {
           // Fallen log.
           this.addCylinder(verts, idxs, fx, 0.22, fz, 0.16, 0.4, 6, [0.45, 0.28, 0.14]);
-        } else {
-          // Wildflower patch.
-          for (let w = 0; w < 4; w++) {
-            const wx = fx + (Math.random() - 0.5) * 1.4;
-            const wz = fz + (Math.random() - 0.5) * 1.4;
-            this.addCylinder(verts, idxs, wx, 0.05, wz, 0.012, 0.24, 4, [0.15, 0.5, 0.15]);
-            this.addSphere(verts, idxs, wx, 0.3, wz, 0.045, 4, Math.random() < 0.5 ? [0.95, 0.9, 0.4] : [0.9, 0.4, 0.7]);
-          }
         }
+        // Wildflower clumps are Three.js sprites now; see RacingThreeEnvironment.
         if (floorIdx++ > (this.lowQuality ? 40 : 90)) break;
       }
       if (floorIdx > (this.lowQuality ? 40 : 90)) break;

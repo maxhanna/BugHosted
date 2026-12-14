@@ -2,7 +2,6 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { ChildComponent } from '../child.component';
 import { WeatherService } from '../../services/weather.service';
 import { WeatherResponse } from '../../services/datacontracts/weather/weather-response';
-
 @Component({
   selector: 'app-weather',
   templateUrl: './weather.component.html',
@@ -16,13 +15,9 @@ export class WeatherComponent extends ChildComponent implements OnInit, OnDestro
   country?: string = undefined;
   location?: string = undefined;
   activeTab: 'now' | 'plus6' | 'plus12' = 'now';
-
   private tabInterval: any;
   private userInteracted = false;
-
-
   constructor(private weatherService: WeatherService) { super(); }
-
   ngOnInit() {
     this.getForecasts();
     this.getLocation();
@@ -45,7 +40,6 @@ export class WeatherComponent extends ChildComponent implements OnInit, OnDestro
   }
   async getForecasts() {
     this.startLoading();
-
     const res = await this.weatherService.getWeather(this.parentRef?.user?.id ?? 0);
     if (res) {
       this.weather = res;
@@ -59,7 +53,6 @@ export class WeatherComponent extends ChildComponent implements OnInit, OnDestro
       this.weather.current.feelslike_c = this.calculateFeelsLikeC(this.weather.current.temp_c, this.weather.current.wind_kph, this.weather.current.humidity);
       this.weather.current.feelslike_f = this.calculateFeelsLikeF(this.weather.current.temp_f, this.weather.current.wind_mph, this.weather.current.humidity);
     }
-
     this.stopLoading();
   }
   calculateFeelsLikeC(temp_c: number, wind_kph: number, humidity: number) {
@@ -73,18 +66,14 @@ export class WeatherComponent extends ChildComponent implements OnInit, OnDestro
     const WS = wind_mph;
     const E = (humidity / 100) * (6.105 * Math.exp((17.27 * Ta_C) / (237.7 + Ta_C)));
     const feelsLikeF = (Ta_C + 0.33 * E - 0.7 * WS - 4) * (9 / 5) + 32;
-
     return parseInt(feelsLikeF.toFixed(2));
   }
-
   calculateAverage(hours: any[], property: string): string | number {
     if (hours.length === 0) return 0;
-
     let sum: number | string = 0;
     let countNumeric = 0;
     let countText = 0;
     let textMap: { [key: string]: number } = {};
-
     for (let hour of hours) {
       let value = hour[property];
       if (property == "conditionIcon") {
@@ -120,10 +109,8 @@ export class WeatherComponent extends ChildComponent implements OnInit, OnDestro
     if (mostFrequentText) {
       return mostFrequentText;
     }
-
     return numericAverage.toFixed(0);
   }
-
   toggleDay(date: string) {
     const index = this.collapsedDays.indexOf(date);
     if (index === -1) {
@@ -135,12 +122,17 @@ export class WeatherComponent extends ChildComponent implements OnInit, OnDestro
   isCollapsed(date: string) {
     return this.collapsedDays.includes(date);
   }
-  isCurrentHour(time: string): boolean {
+  isCurrentHour(time: string, date: string): boolean {
     const currentTime = new Date();
     const hour = currentTime.getHours();
     const timeParts = time.split(' ');
     const hourPart = parseInt(timeParts[1].split(':')[0]);
-    return hourPart === hour;
+    const forecastDate = new Date(date);
+    const sameDate = 
+      forecastDate.getDate() === currentTime.getDate() &&
+      forecastDate.getMonth() === currentTime.getMonth() &&
+      forecastDate.getFullYear() === currentTime.getFullYear();
+    return ((hourPart === hour) && sameDate);
   }
   createUpdateUserComponent() {
     this.parentRef?.createComponent('UpdateUserSettings', {
@@ -151,32 +143,26 @@ export class WeatherComponent extends ChildComponent implements OnInit, OnDestro
       previousComponent: "Weather"
     });
   }
-
   isCountryAmerica(country: string) {
     return country.toLowerCase().includes("united states") || country.toLowerCase().includes("america") || country.toLowerCase().includes("usa");
   }
   getFutureHours(hoursAhead: number): any[] {
     if (!this.weather?.forecast) return [];
-
     const now = new Date();
     const targetTime = new Date(now.getTime() + hoursAhead * 60 * 60 * 1000);
     const targetHour = targetTime.getHours();
-
     const forecastDay = this.weather.forecast.forecastday.find(day => {
       const forecastDate = new Date(day.date);
       return forecastDate.getDate() === targetTime.getDate() &&
         forecastDate.getMonth() === targetTime.getMonth() &&
         forecastDate.getFullYear() === targetTime.getFullYear();
     });
-
     if (!forecastDay) return [];
-
     const hour = forecastDay.hour.find(hour => {
       const hourTime = new Date(hour.time);
       return hourTime.getHours() === targetHour;
     });
-
-    return hour ? [hour] : []; // Return as array
+    return hour ? [hour] : []; 
   }
   getTargetHour(hoursAhead: number) {
     const now = new Date();
@@ -184,21 +170,18 @@ export class WeatherComponent extends ChildComponent implements OnInit, OnDestro
     const targetHour = targetTime.getHours();
     return targetHour;
   }
-
   startTabRotation() {
     this.tabInterval = setInterval(() => {
       if (!this.userInteracted) {
         this.rotateToNextTab();
       }
-    }, 5000); // Rotate every 5 seconds
+    }, 5000); 
   }
-
   stopTabRotation() {
     if (this.tabInterval) {
       clearInterval(this.tabInterval);
     }
   }
-
   rotateToNextTab() {
     switch (this.activeTab) {
       case 'now':
@@ -212,7 +195,6 @@ export class WeatherComponent extends ChildComponent implements OnInit, OnDestro
         break;
     }
   }
-
   onTabClick(tab: 'now' | 'plus6' | 'plus12') {
     this.userInteracted = true;
     this.activeTab = tab;
@@ -221,25 +203,17 @@ export class WeatherComponent extends ChildComponent implements OnInit, OnDestro
   getCurrentDate() {
     return new Date();
   }
-
   getLunarPhase() {
     const now = this.getCurrentDate();
     const day = now.getDate();
-    const month = now.getMonth() + 1; // getMonth() returns0-11
+    const month = now.getMonth() + 1; 
     const year = now.getFullYear();
-
-    // Calculate the Julian Day Number
     let a = Math.floor((14 - month) / 12);
     let y = year + 4800 - a;
     let m = month + 12 * a - 3;
-
     const jdn = day + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) - 32045;
-
-    // Calculate the phase of the moon
     const daysSinceNewMoon = (jdn - 2451549.5) % 29.530588853;
     const phase = daysSinceNewMoon / 29.530588853;
-
-    // Determine the lunar phase name
     if (phase < 0.03 || phase >= 0.97) {
       return 'New Moon';
     } else if (phase < 0.22) {

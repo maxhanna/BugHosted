@@ -172,7 +172,7 @@
                 [class.collapsed]="isCollapsed(day.date)">{{ calculateAverage(day.hour, 'cloud') }}</span></td>
           </tr>
           <ng-container *ngIf="!isCollapsed(day.date)">
-            <tr *ngFor="let hour of day.hour" [class]="{'highlight': isCurrentHour(hour.time)}">
+            <tr *ngFor="let hour of day.hour" [class]="{'highlight': isCurrentHour(hour.time, day.date)}">
               <td>{{ hour.time.split(' ')[1] }}</td>
               <td title="Temperature in Celsius" class="secondaryFontColor">{{ hour.temp_c }}° ({{hour.feelslike_c}}°)</td>
               <td title="Temperature in Fahrenheit" class="secondaryFontColor">{{ hour.temp_f }} ({{hour.feelslike_f}}°)</td>

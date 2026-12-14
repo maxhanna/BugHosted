@@ -117,8 +117,7 @@
         <option value="600">Long</option>
         <option value="undefined">Unfiltered</option>
       </select>
-    </div>
-
+    </div> 
   </div> 
   <div class="menuOptionDiv menuHistory" *ngIf="menuTab === 'history'">
     <div class="menuHistoryEmpty" *ngIf="chatHistory.length === 0">No saved chats yet.</div>
@@ -130,11 +129,17 @@
         <span class="menuHistoryDate">{{ conversationDate(conversation) }}</span>
       </button>
       <button class="menuHistoryDelete" (click)="deleteConversation(conversation.id, $event)"
-        title="Delete this chat">🗑</button>
-    </div>
-    <button (click)="startNewChat()" title="Start a new chat">+ New chat</button>
-    <button class="menuHistoryDeleteAll" *ngIf="chatHistory.length > 0 || parentRef?.user?.id"
-      (click)="deleteAllChats()" title="Delete all saved chats">Delete all chats</button>
+        title="Delete this chat">🗑️</button>
+    </div> 
+  </div>
+  <div class="menuOptionDiv" *ngIf="menuTab === 'history'">
+      <button (click)="startNewChat()" title="Start a new chat">+ New chat</button>
+      <button class="menuHistoryDeleteAll" 
+        *ngIf="chatHistory.length > 0 || parentRef?.user?.id" 
+        (click)="deleteAllChats()"
+        title="Delete all saved chats">
+        Delete all chats
+      </button>
   </div>
   </div>
   <button id="closeOverlay" (click)="closeMenuPanel()" class="closeButton">Close</button> 

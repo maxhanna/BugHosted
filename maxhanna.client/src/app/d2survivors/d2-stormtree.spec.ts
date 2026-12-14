@@ -28,7 +28,20 @@ describe("Stormtree", () => {
     const coop = await createComponent();
     const guardians = coop.areaSuperUniqueSchedules("Flayer Jungle");
     expect(guardians.map((guardian: any) => guardian.name))
-      .toEqual(["Witch Doctor Endugu", "Stormtree"]);
+      .toEqual(["Stormtree"]);
+    expect(coop.areaSuperUniqueSchedules("Flayer Dungeon Level 3")
+      .map((guardian: any) => guardian.name))
+      .withContext("Endugu waits on the dungeon's third floor")
+      .toEqual(["Witch Doctor Endugu"]);
+    coop.currentAreaIndex = coop.currentActDetails.areas.findIndex(
+      (area: { name: string }) => area.name === "Flayer Jungle",
+    );
+    expect(coop.areaExitBlocked("Lower Kurast"))
+      .withContext("Stormtree holds the road to Lower Kurast")
+      .toBeTrue();
+    expect(coop.areaExitBlocked("Flayer Dungeon Level 1"))
+      .withContext("the dungeon stairs stay open")
+      .toBeFalse();
 
     const stormtree = guardians.find((guardian: any) => guardian.name === "Stormtree");
     expect(stormtree.species).withContext("Thrasher, not Thorned Hulk").toBe("thrasher");

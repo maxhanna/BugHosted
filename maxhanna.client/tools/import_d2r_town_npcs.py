@@ -113,10 +113,15 @@ def build(source: Path, slug: str, code: str) -> dict:
 
     sheet = Image.new("RGBA", (cell_width * frames, cell_height * DIRECTIONS), (0, 0, 0, 0))
     for direction in range(DIRECTIONS):
+        # frame_crop returns a canvas the size of this direction's own DCC box,
+        # so place it at that box's corner, not the union's corner. Using the
+        # union corner shifts every turn by the difference and reads as a
+        # sideways teleport.
+        direction_xmin, direction_ymin, _, _ = animation["dirs"][direction]["box"]
         for frame in range(frames):
             cel = tool.frame_crop(animation, direction, frame)
-            sheet.alpha_composite(cel, (frame * cell_width + origin_x + xmin,
-                                        direction * cell_height + origin_y + ymin))
+            sheet.alpha_composite(cel, (frame * cell_width + origin_x + direction_xmin,
+                                        direction * cell_height + origin_y + direction_ymin))
 
     ASSET_ROOT.mkdir(parents=True, exist_ok=True)
     destination = ASSET_ROOT / f"{slug}.png"

@@ -21,6 +21,8 @@ export interface D2ItemStats {
   armorPercent?: number;
   armorPerLevel?: number;
   enhancedDamagePercent?: number;
+  /** +% Enhanced Maximum Damage: lifts a weapon's top end alone. */
+  enhancedMaxDamagePercent?: number;
   plusDamagePerLevel?: number;
   elementalDamageMin?: number;
   elementalDamageMax?: number;

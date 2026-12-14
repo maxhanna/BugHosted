@@ -1,0 +1,6996 @@
+{
+  "seed": 1337,
+  "levelSeedBase": "A70A1777",
+  "chunkTiles": 8,
+  "source": "Levels.txt, LvlPrest.txt, LvlSub.txt",
+  "notPorted": [
+    "border stamps (LvlSub Type 0-3)",
+    "rivers",
+    "caves",
+    "roads",
+    "Act I area list",
+    "act link builder (seam length)"
+  ],
+  "areas": [
+    {
+      "name": "Blood Moor",
+      "level": 2,
+      "theme": 0,
+      "levelSeed": "A70A1779",
+      "columns": 12,
+      "rows": 7,
+      "seams": {
+        "west": {
+          "neighbour": "Rogue Encampment",
+          "preset": true
+        },
+        "east": {
+          "neighbour": "Cold Plains",
+          "preset": false
+        }
+      },
+      "cliffRuns": [],
+      "cells": [
+        [
+          {
+            "def": 9,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord6.ds1",
+            "name": "Act 1 - Wild Border 6",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord3b.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord3c.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord3b.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord3c.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord3b.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord3c.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 10,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord7.ds1",
+            "name": "Act 1 - Wild Border 7",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 13,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord10.ds1",
+            "name": "Act 1 - Wild Border 10",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord4.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord2b.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord4c.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord2.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 3,
+            "path": "global/tiles/act1/outdoors/bord4o.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": true,
+            "cliff": false,
+            "opening": true
+          }
+        ],
+        [
+          {
+            "def": 12,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord9.ds1",
+            "name": "Act 1 - Wild Border 9",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord4b.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord2b.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord4.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 8,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord5.ds1",
+            "name": "Act 1 - Wild Border 5",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord1c.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord1c.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord1c.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 11,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord8.ds1",
+            "name": "Act 1 - Wild Border 8",
+            "seam": false,
+            "cliff": false
+          }
+        ]
+      ],
+      "waypoint": null,
+      "shrine": {
+        "file": "global/tiles/act1/outdoors/shrined.ds1",
+        "name": "Deer Shrine",
+        "column": 5,
+        "row": 1
+      },
+      "props": [
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 3,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 4,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 4,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 4,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 6,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 7,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 9,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 9,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 10,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 10,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 10,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 1,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 1,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 2,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 3,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 3,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 4,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 4,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 6,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 7,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 7,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 9,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 9,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 10,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 10,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 4,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 5,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 6,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 7,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 8,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 9,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 9,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 10,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 1,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 1,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 2,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 2,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 3,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 3,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 6,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 6,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 9,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 9,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 9,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 10,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 10,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 10,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 1,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 2,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 3,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 4,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 4,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 6,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 6,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 9,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 9,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 10,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 10,
+          "row": 5
+        }
+      ],
+      "coveredCells": 0
+    },
+    {
+      "name": "Cold Plains",
+      "level": 3,
+      "theme": 1,
+      "levelSeed": "A70A177A",
+      "columns": 10,
+      "rows": 10,
+      "seams": {
+        "west": {
+          "neighbour": "Blood Moor",
+          "preset": false
+        },
+        "east": {
+          "neighbour": "Stony Field",
+          "preset": false
+        }
+      },
+      "cliffRuns": [],
+      "cells": [
+        [
+          {
+            "def": 9,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord6.ds1",
+            "name": "Act 1 - Wild Border 6",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord3b.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord3c.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord3b.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord3c.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord3b.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 10,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord7.ds1",
+            "name": "Act 1 - Wild Border 7",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord2b.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord4b.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord2.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord4c.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord2c.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord4b.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 3,
+            "path": "global/tiles/act1/outdoors/bord2o.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": true,
+            "cliff": false,
+            "opening": true
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 3,
+            "path": "global/tiles/act1/outdoors/bord4o.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": true,
+            "cliff": false,
+            "opening": true
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord2c.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord4.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord2b.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord4c.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord2c.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord4.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord2b.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord4b.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 8,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord5.ds1",
+            "name": "Act 1 - Wild Border 5",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord1c.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord1c.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord1c.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 11,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord8.ds1",
+            "name": "Act 1 - Wild Border 8",
+            "seam": false,
+            "cliff": false
+          }
+        ]
+      ],
+      "waypoint": {
+        "file": "global/tiles/act1/outdoors/waypoint.ds1",
+        "name": "Act 1 Waypoint L",
+        "column": 5,
+        "row": 4
+      },
+      "shrine": {
+        "file": "global/tiles/act1/outdoors/shrinef.ds1",
+        "name": "Forest Shrine",
+        "column": 5,
+        "row": 1
+      },
+      "props": [
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 4,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 5,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 6,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 2,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 3,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 5,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 6,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 7,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 3,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 4,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 6,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 8,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 8
+        }
+      ],
+      "coveredCells": 0
+    },
+    {
+      "name": "Stony Field",
+      "level": 4,
+      "theme": 2,
+      "levelSeed": "A70A177B",
+      "columns": 10,
+      "rows": 10,
+      "seams": {
+        "west": {
+          "neighbour": "Cold Plains",
+          "preset": false
+        },
+        "north": {
+          "neighbour": "Dark Wood",
+          "preset": false
+        }
+      },
+      "cliffRuns": [],
+      "cells": [
+        [
+          {
+            "def": 9,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord6.ds1",
+            "name": "Act 1 - Wild Border 6",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord3b.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 3,
+            "path": "global/tiles/act1/outdoors/bord3o.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": true,
+            "cliff": false,
+            "opening": true
+          },
+          {
+            "def": 6,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord3c.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord3b.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord3c.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 10,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord7.ds1",
+            "name": "Act 1 - Wild Border 7",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord2.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord4c.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord2c.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord4.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord2b.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord4b.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 3,
+            "path": "global/tiles/act1/outdoors/bord2o.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": true,
+            "cliff": false,
+            "opening": true
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord4c.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord2b.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord4.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord2.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord4b.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord2b.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord4c.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord2.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord4.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 8,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord5.ds1",
+            "name": "Act 1 - Wild Border 5",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord1c.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord1c.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 11,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord8.ds1",
+            "name": "Act 1 - Wild Border 8",
+            "seam": false,
+            "cliff": false
+          }
+        ]
+      ],
+      "waypoint": {
+        "file": "global/tiles/act1/outdoors/waypoint.ds1",
+        "name": "Act 1 Waypoint L",
+        "column": 4,
+        "row": 8
+      },
+      "shrine": {
+        "file": "global/tiles/act1/outdoors/shrined.ds1",
+        "name": "Deer Shrine",
+        "column": 6,
+        "row": 6
+      },
+      "props": [
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 3,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 6,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 2,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 5,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 7,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 8,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 1,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 2,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 6,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 3,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 6,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 1,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 3,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 5,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 8,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 3,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 5,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 5,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 8
+        }
+      ],
+      "coveredCells": 0
+    },
+    {
+      "name": "Dark Wood",
+      "level": 5,
+      "theme": 3,
+      "levelSeed": "A70A177C",
+      "columns": 10,
+      "rows": 10,
+      "seams": {
+        "east": {
+          "neighbour": "Black Marsh",
+          "preset": false
+        },
+        "south": {
+          "neighbour": "Stony Field",
+          "preset": false
+        }
+      },
+      "cliffRuns": [
+        "(0,9) \u2192 (0,0) \u2192 (9,0)"
+      ],
+      "cells": [
+        [
+          {
+            "def": 19,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf6a.ds1",
+            "name": "Act 1 - Wild Cliff Border 6A",
+            "seam": false,
+            "cliff": true
+          },
+          {
+            "def": 17,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf3.ds1",
+            "name": "Act 1 - Wild Cliff Border 3",
+            "seam": false,
+            "cliff": true
+          },
+          {
+            "def": 17,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf3.ds1",
+            "name": "Act 1 - Wild Cliff Border 3",
+            "seam": false,
+            "cliff": true
+          },
+          {
+            "def": 17,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf3.ds1",
+            "name": "Act 1 - Wild Cliff Border 3",
+            "seam": false,
+            "cliff": true
+          },
+          {
+            "def": 17,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf3.ds1",
+            "name": "Act 1 - Wild Cliff Border 3",
+            "seam": false,
+            "cliff": true
+          },
+          {
+            "def": 17,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf3.ds1",
+            "name": "Act 1 - Wild Cliff Border 3",
+            "seam": false,
+            "cliff": true
+          },
+          {
+            "def": 17,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf3.ds1",
+            "name": "Act 1 - Wild Cliff Border 3",
+            "seam": false,
+            "cliff": true
+          },
+          {
+            "def": 17,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf3.ds1",
+            "name": "Act 1 - Wild Cliff Border 3",
+            "seam": false,
+            "cliff": true
+          },
+          {
+            "def": 17,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf3.ds1",
+            "name": "Act 1 - Wild Cliff Border 3",
+            "seam": false,
+            "cliff": true
+          },
+          {
+            "def": 22,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf7.ds1",
+            "name": "Act 1 - Wild Cliff Border 7",
+            "seam": false,
+            "cliff": true
+          }
+        ],
+        [
+          {
+            "def": 16,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf2.ds1",
+            "name": "Act 1 - Wild Cliff Border 2",
+            "seam": false,
+            "cliff": true
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord4b.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 16,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf2.ds1",
+            "name": "Act 1 - Wild Cliff Border 2",
+            "seam": false,
+            "cliff": true
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord4c.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 16,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf2.ds1",
+            "name": "Act 1 - Wild Cliff Border 2",
+            "seam": false,
+            "cliff": true
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord4b.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 16,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf2.ds1",
+            "name": "Act 1 - Wild Cliff Border 2",
+            "seam": false,
+            "cliff": true
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 3,
+            "path": "global/tiles/act1/outdoors/bord4o.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": true,
+            "cliff": false,
+            "opening": true
+          }
+        ],
+        [
+          {
+            "def": 16,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf2.ds1",
+            "name": "Act 1 - Wild Cliff Border 2",
+            "seam": false,
+            "cliff": true
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord4.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 16,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf2.ds1",
+            "name": "Act 1 - Wild Cliff Border 2",
+            "seam": false,
+            "cliff": true
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord4c.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 16,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf2.ds1",
+            "name": "Act 1 - Wild Cliff Border 2",
+            "seam": false,
+            "cliff": true
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord4.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 16,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf2.ds1",
+            "name": "Act 1 - Wild Cliff Border 2",
+            "seam": false,
+            "cliff": true
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord4b.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 18,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/stnclf5.ds1",
+            "name": "Act 1 - Wild Cliff Border 5",
+            "seam": false,
+            "cliff": true
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord1c.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 3,
+            "path": "global/tiles/act1/outdoors/bord1o.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": true,
+            "cliff": false,
+            "opening": true
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 11,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord8.ds1",
+            "name": "Act 1 - Wild Border 8",
+            "seam": false,
+            "cliff": false
+          }
+        ]
+      ],
+      "waypoint": {
+        "file": "global/tiles/act1/outdoors/waypoint.ds1",
+        "name": "Act 1 Waypoint L",
+        "column": 1,
+        "row": 1
+      },
+      "shrine": {
+        "file": "global/tiles/act1/outdoors/shrineh.ds1",
+        "name": "Horn Shrine",
+        "column": 1,
+        "row": 1
+      },
+      "props": [
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 2,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 3,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 4,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 6,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 7,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 4,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 2,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 3,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 3,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 8,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 1,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 2,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 5,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 2,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 4,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 6,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 7,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 7,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 5,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 8,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 8,
+          "row": 8
+        }
+      ],
+      "coveredCells": 0
+    },
+    {
+      "name": "Black Marsh",
+      "level": 6,
+      "theme": 4,
+      "levelSeed": "A70A177D",
+      "columns": 10,
+      "rows": 10,
+      "seams": {
+        "west": {
+          "neighbour": "Dark Wood",
+          "preset": false
+        },
+        "east": {
+          "neighbour": "Tamoe Highland",
+          "preset": false
+        }
+      },
+      "cliffRuns": [],
+      "cells": [
+        [
+          {
+            "def": 9,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord6.ds1",
+            "name": "Act 1 - Wild Border 6",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord3b.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord3c.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord3b.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord3c.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord3b.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 10,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord7.ds1",
+            "name": "Act 1 - Wild Border 7",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord2c.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord4c.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord2b.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord4.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord2.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord4c.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 3,
+            "path": "global/tiles/act1/outdoors/bord2o.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": true,
+            "cliff": false,
+            "opening": true
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 3,
+            "path": "global/tiles/act1/outdoors/bord4o.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": true,
+            "cliff": false,
+            "opening": true
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord2.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord4b.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord2c.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord4.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord2.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord4b.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord2c.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord4c.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 8,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord5.ds1",
+            "name": "Act 1 - Wild Border 5",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord1c.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord1c.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 11,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord8.ds1",
+            "name": "Act 1 - Wild Border 8",
+            "seam": false,
+            "cliff": false
+          }
+        ]
+      ],
+      "waypoint": {
+        "file": "global/tiles/act1/outdoors/waypoint.ds1",
+        "name": "Act 1 Waypoint L",
+        "column": 2,
+        "row": 5
+      },
+      "shrine": {
+        "file": "global/tiles/act1/outdoors/shrinef.ds1",
+        "name": "Forest Shrine",
+        "column": 2,
+        "row": 4
+      },
+      "props": [
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 2,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 2,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 2,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 3,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 3,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 3,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 3,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 4,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 4,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 4,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 6,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 7,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 1,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 1,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 1,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 2,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 2,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 3,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 3,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 4,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 4,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 4,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 6,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 7,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 7,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 8,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 8,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 2,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 2,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 4,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 4,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 4,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 5,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 6,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 7,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 7,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 7,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 8,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 8,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 1,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 1,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 1,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 2,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 2,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 3,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 3,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 3,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 5,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 6,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 6,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 8,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 8,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 2,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 3,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 3,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 4,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 4,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 5,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 5,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 6,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 6,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 1,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 1,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 2,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 2,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 3,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 3,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 3,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 4,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 4,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 4,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 5,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 5,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 6,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 6,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 6,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 7,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 7,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 8,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 8,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 1,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 1,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 1,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 2,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 2,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 3,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 3,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 3,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 4,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 4,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 5,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 6,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 6,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 7,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 7,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 8,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 8,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 1,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 2,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 2,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 2,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 3,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 3,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 3,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 4,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 4,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 5,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 5,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 5,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 6,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 6,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 7,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 7,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 7,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp2.ds1",
+          "name": "Swamp Big",
+          "column": 8,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/swamp.ds1",
+          "name": "Swamp Small",
+          "column": 8,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 8,
+          "row": 8
+        }
+      ],
+      "coveredCells": 0
+    },
+    {
+      "name": "Tamoe Highland",
+      "level": 7,
+      "theme": 2,
+      "levelSeed": "A70A177E",
+      "columns": 10,
+      "rows": 10,
+      "seams": {
+        "west": {
+          "neighbour": "Black Marsh",
+          "preset": false
+        },
+        "east": {
+          "neighbour": "Monastery Gate",
+          "preset": true
+        }
+      },
+      "cliffRuns": [],
+      "cells": [
+        [
+          {
+            "def": 9,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord6.ds1",
+            "name": "Act 1 - Wild Border 6",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord3b.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord3c.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord3b.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord3c.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord3.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord3b.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 6,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord3c.ds1",
+            "name": "Act 1 - Wild Border 3",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 10,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord7.ds1",
+            "name": "Act 1 - Wild Border 7",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord2c.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord4.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord2b.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord4b.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord2.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 14,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord11.ds1",
+            "name": "Act 1 - Wild Border 11",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 3,
+            "path": "global/tiles/act1/outdoors/bord2o.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": true,
+            "cliff": false,
+            "opening": true
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord4.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord2.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord4b.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord2c.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 15,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord12.ds1",
+            "name": "Act 1 - Wild Border 12",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord2.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord4.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 5,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord2c.ds1",
+            "name": "Act 1 - Wild Border 2",
+            "seam": false,
+            "cliff": false
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          {
+            "def": 7,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord4b.ds1",
+            "name": "Act 1 - Wild Border 4",
+            "seam": false,
+            "cliff": false
+          }
+        ],
+        [
+          {
+            "def": 8,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord5.ds1",
+            "name": "Act 1 - Wild Border 5",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord1c.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord1c.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord1.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 2,
+            "path": "global/tiles/act1/outdoors/bord1c.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 4,
+            "file": 1,
+            "path": "global/tiles/act1/outdoors/bord1b.ds1",
+            "name": "Act 1 - Wild Border 1",
+            "seam": false,
+            "cliff": false
+          },
+          {
+            "def": 11,
+            "file": 0,
+            "path": "global/tiles/act1/outdoors/bord8.ds1",
+            "name": "Act 1 - Wild Border 8",
+            "seam": false,
+            "cliff": false
+          }
+        ]
+      ],
+      "waypoint": null,
+      "shrine": {
+        "file": "global/tiles/act1/outdoors/shrined.ds1",
+        "name": "Deer Shrine",
+        "column": 4,
+        "row": 2
+      },
+      "props": [
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 3,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 5,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 6,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 8,
+          "row": 1
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 3,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 6,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 2
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 1,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 3,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 5,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 6,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 6,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 3
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 4,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 5,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 5,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 7,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 4
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 1,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 4,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 7,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 8,
+          "row": 5
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 1,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 6,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 6
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 4,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 6,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 6,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 7
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 1,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 2,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 2,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/pud.ds1",
+          "name": "Puddles",
+          "column": 2,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 2,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 3,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 3,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 4,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 4,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 5,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 5,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 6,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/object.ds1",
+          "name": "Wild Objects",
+          "column": 6,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 7,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/stone.ds1",
+          "name": "Stone",
+          "column": 8,
+          "row": 8
+        },
+        {
+          "file": "global/tiles/act1/outdoors/trees.ds1",
+          "name": "Trees",
+          "column": 8,
+          "row": 8
+        }
+      ],
+      "coveredCells": 0
+    }
+  ]
+}

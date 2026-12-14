@@ -4,7 +4,7 @@ import { D2SurvivorsService } from "../../services/d2survivors.service";
 import { D2SurvivorsComponent } from "./d2survivors.component";
 
 describe("Khalim's Brain golden chest", () => {
-  async function createComponent(): Promise<any> {
+  async function createComponent(areaName = "Flayer Dungeon Level 3"): Promise<any> {
     await TestBed.configureTestingModule({
       imports: [D2SurvivorsComponent],
       providers: [{
@@ -22,16 +22,16 @@ describe("Khalim's Brain golden chest", () => {
     const component = TestBed.createComponent(D2SurvivorsComponent).componentInstance as any;
     component.currentAct = 3;
     component.currentAreaIndex = component.currentActDetails.areas
-      .findIndex((area: { name: string }) => area.name === "Flayer Jungle");
+      .findIndex((area: { name: string }) => area.name === areaName);
     component.arenaW = 800;
     component.arenaH = 600;
     component.chests = [];
     return component;
   }
 
-  it("lays one golden chest at Endugu's corner while the Brain is owed", async () => {
+  it("lays one golden chest at Endugu's corner on the third floor while the Brain is owed", async () => {
     const coop = await createComponent();
-    spyOn(coop, "currentWorldEntry").and.returnValue({ slug: "a3-flayer-jungle" });
+    spyOn(coop, "currentWorldEntry").and.returnValue({ slug: "a3-flayer-dungeon-level-3" });
     spyOn(coop, "farthestGuardPostFrom").and.returnValue({ x: 400, y: 300 });
     spyOn(coop, "carriesNamedItem").and.returnValue(false);
     spyOn(coop, "questCompletedInDifficulty").and.returnValue(false);
@@ -44,6 +44,14 @@ describe("Khalim's Brain golden chest", () => {
 
     coop.ensureKhalimBrainChest();
     expect(coop.chests.length).withContext("one chest, not two").toBe(1);
+  });
+
+  it("keeps the golden chest out of the open Flayer Jungle", async () => {
+    const coop = await createComponent("Flayer Jungle");
+
+    coop.ensureKhalimBrainChest();
+
+    expect(coop.chests).toHaveSize(0);
   });
 
   it("pays the Brain when the golden chest opens", async () => {

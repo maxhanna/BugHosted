@@ -2286,7 +2286,7 @@
 .d2s-character-occluder-canvas,
 .d2s-skill-effects-canvas,
 .d2s-minimap { filter: var(--d2s-brightness, none); }
-.d2s-menu-status { margin: 0; color: #b9a477; font: 11px Georgia, serif; text-align: center; }
+.d2s-menu-status { margin: 0; color: #b9a477; font: 11px 'D2 Exocet', serif; text-align: center; }
 .d2s-signin-notice {
   margin: 0 0 2px;
   padding: 7px 10px;
@@ -2296,6 +2296,9 @@
   font: 11px Georgia, serif;
   line-height: 1.4;
   text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .d2s-orb-well {
   position: absolute;
@@ -2923,6 +2926,7 @@
   box-shadow: inset 0 0 0 2px #080809, 0 5px 18px #000c;
   pointer-events: none;
   box-sizing: border-box;
+  overflow-wrap: anywhere;
 }
 .d2s-stat-tooltip strong {
   display: block;
@@ -2930,6 +2934,7 @@
   color: #f0d6a0;
   font: 13px Georgia, serif;
   letter-spacing: .06em;
+  overflow-wrap: anywhere;
 }
 .d2s-stat-tooltip-breakdown {
   display: grid;
@@ -2945,18 +2950,24 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
+  min-width: 0;
   color: #bfae8c;
   font: 10px/1.35 Georgia, serif;
 }
 .d2s-stat-tooltip-breakdown li span {
+  flex: 1 1 auto;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .d2s-stat-tooltip-breakdown li b {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   color: #e5cc98;
   font: 10px/1.35 Consolas, monospace;
   text-align: right;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .d2s-stat-tooltip-breakdown li.is-total {
   margin-top: 2px;
@@ -2973,6 +2984,7 @@
   margin: 0;
   color: #cfc0a1;
   font: 11px/1.45 Georgia, serif;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 820px) {
   .d2s-stat-tooltip {
@@ -3354,6 +3366,17 @@
 .d2s-item-window-title.normal { color: #ded8cb; }
 .d2s-item-window-title.runeword { color: #d8b45a; }
 .d2s-item-window-title.socketed { color: #7c8084; }
+/* The damage under the item's name: white for a plain base, the sheet's own
+   blue once a local modifier lifts the numbers. */
+.d2s-item-window-damage {
+  margin: 0 0.75rem 0.35rem;
+  font-family: 'D2 Exocet', monospace;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: #ded8cb;
+}
+.d2s-item-window-damage p { margin: 0.12rem 0; }
+.d2s-item-window-damage p.boosted { color: #8fb4ed; }
 .d2s-item-window-base {
   margin: 0 0.75rem 0.35rem;
   font-size: 0.7rem;
@@ -3969,6 +3992,21 @@
   font-size: 10px;
   font-style: italic;
   line-height: 1.35;
+}
+.d2s-tome-dialog {
+  width: min(340px, 78vw);
+  min-width: 240px;
+  gap: 5px;
+}
+.d2s-tome-dialog .d2s-healer-dialog-name {
+  color: #d9b978;
+  letter-spacing: .12em;
+}
+.d2s-tome-dialog .d2s-tome-speech {
+  max-width: none;
+  color: #d7c6a3;
+  font-size: 10px;
+  line-height: 1.4;
 }
 .d2s-healer-dialog-actions { display: grid; gap: 4px; }
 .d2s-healer-dialog-actions button {
@@ -4976,6 +5014,14 @@
   object-fit: contain;
   filter: drop-shadow(0 1px 2px #000);
   pointer-events: none;
+}
+/* Gems keep their own pixels: draw the art smaller than the cell instead of
+   blowing a small gem up to fill it, which made the facets look soft. */
+.d2s-sheet .d2s-stash-resource.gem-stack img {
+  top: 14%;
+  left: 14%;
+  width: 72%;
+  height: 72%;
 }
 .d2s-sheet .d2s-stash-resource-blank { pointer-events: none; }
 .d2s-healer-shop:has(.d2s-sheet),

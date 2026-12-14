@@ -16,6 +16,10 @@
 # Mono auto generated files
 mono_crash.*
 
+# Sitemaps are written at runtime by maxhanna.Server/Services/SitemapService.cs.
+/maxhanna.client/src/sitemap.xml
+/maxhanna.client/src/sitemaps/
+
 # Build results
 [Dd]ebug/
 [Dd]ebugPublic/

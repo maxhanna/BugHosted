@@ -72,6 +72,22 @@ describe("the campaign's own map of its areas", () => {
     expect(Object.values(CAMPAIGN_BOOK_AREAS).filter((area) => area.waypoint).length).toBeGreaterThan(20);
   });
 
+  it("lays the Flayer Dungeon's three floors as a side branch off the jungle", () => {
+    const floors = ["Flayer Dungeon Level 1", "Flayer Dungeon Level 2", "Flayer Dungeon Level 3"];
+    for (const floor of floors) {
+      const area = CAMPAIGN_BOOK_AREAS[`3|${floor}`];
+      expect(area).withContext(`${floor} is in the book`).toBeTruthy();
+      expect(campaignAreaHome(area)).withContext(`${floor} has a map`).toBe(floor);
+      expect(D2_WORLDS_BY_AREA[floor]).withContext(`${floor} has a world`).toBeTruthy();
+    }
+    expect(campaignLinks("Flayer Jungle").some((link) => link.to === "Flayer Dungeon Level 1"))
+      .withContext("the jungle opens onto the first floor")
+      .toBeTrue();
+    expect(campaignLinks("Flayer Dungeon Level 2").map((link) => link.to))
+      .withContext("the second floor joins both neighbours")
+      .toEqual(jasmine.arrayWithExactContents(["Flayer Dungeon Level 1", "Flayer Dungeon Level 3"]));
+  });
+
   it("opens every exit onto an area of its own act, or the story's next act", () => {
     for (const area of Object.values(CAMPAIGN_BOOK_AREAS)) {
       for (const label of area.exits) {

@@ -15,6 +15,7 @@ import { D2_ITEM_ART, D2_SET_DEFINITIONS, D2_SET_ITEMS, D2_UNIQUE_ITEMS } from "
 import { MONSTER_DEATH_SOUNDS } from "./d2-monster-death-sounds.generated";
 import { HERO_HURT_SOUNDS } from "./d2-hero-hurt-sounds.generated";
 import { D2_SHRINE_TYPES } from "./d2-shrines";
+import { D2_SHRINE_ART } from "./d2-shrine-assets.generated";
 import { FIRE_ENCHANT_ART } from "./d2-fire-enchant.generated";
 import { d2BaseRequirements } from "./d2-base-requirements.generated";
 import { D2_WORLDS_BY_AREA } from "./d2-worlds.generated";
@@ -1218,6 +1219,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(cast).toHaveBeenCalledWith({ x: 800, y: 900 - 320 }, undefined);
   });
 
+  it("sends a phone's Teleport button its full reach with no monster in reach", () => {
+    const coop = component as any;
+    component.selectedClass = "sorceress";
+    component.ownedSkills = ["Teleport"];
+    component.secondaryAttackSpell = "Teleport";
+    component.runActive = true;
+    component.activeTab = "run";
+    coop.attackCooldown = 0;
+    component.enemies = [];
+    coop.mobileSkillButtonsEnabled = true;
+    coop.playerX = 500;
+    coop.playerY = 500;
+    coop.playerFacingX = 1;
+    coop.playerFacingY = 0;
+    spyOn(coop, "paySkillManaCost").and.returnValue(true);
+    spyOn(coop, "recordRecentSkill");
+    spyOn(coop, "playSkillSound");
+    spyOn(coop, "triggerAttackAnimation");
+    const cast = spyOn(coop, "castActiveTeleport");
+    spyOn(component, "onMobile").and.returnValue(false);
+
+    expect(component.castMobileAttackSlot("secondary")).toBeTrue();
+    expect(cast).toHaveBeenCalledWith({ x: 500 + 320, y: 500 }, undefined);
+    expect(coop.mobileHeldAttackHand).toBeNull();
+  });
+
   it("leaves the desktop Teleport aimed where it was clicked", () => {
     const coop = component as any;
     component.selectedClass = "sorceress";
@@ -1229,6 +1256,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     spyOn(coop, "playSkillSound");
     spyOn(coop, "triggerAttackAnimation");
     const cast = spyOn(coop, "castActiveTeleport");
+    coop.mobileSkillButtonsEnabled = false;
     spyOn(component, "onMobile").and.returnValue(false);
 
     const enemy = { id: "aim", x: 900, y: 900, hp: 10, r: 10 } as any;
@@ -3234,6 +3262,27 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.showAttackSlotTooltip({ clientX: 40, clientY: 40 } as MouseEvent, "basic");
     fixture.detectChanges();
     expect(tooltip.textContent).toContain("Total per hit");
+  });
+
+  it("keeps long attribute tooltip values inside their box", () => {
+    component.inventoryOpen = true;
+    (component as any).showStatTooltipBox(
+      { clientX: 40, clientY: 40 } as MouseEvent,
+      { title: "Feral Rage damage", description: "How much one hit of Feral Rage deals in this slot, and each rank bonus, class mastery, synergy and buff that goes into the total." },
+      [
+        { label: "Strength from gear & points (132)", value: "+132% melee damage" },
+        { label: "Heart of Wolverine (rank 1)", value: "+20% damage, +25% attack rating" },
+        { label: "A long modifier that repeats itself again and again", value: "+123% damage, +456% attack rating, 78% critical strike" },
+        { label: "Total per hit", value: "95", total: true },
+      ],
+    );
+    fixture.detectChanges();
+
+    const tooltip = fixture.nativeElement.querySelector(".d2s-stat-tooltip") as HTMLElement;
+    expect(tooltip).toBeTruthy();
+    expect(tooltip.scrollWidth)
+      .withContext("tooltip text must wrap inside the box")
+      .toBeLessThanOrEqual(tooltip.clientWidth + 1);
   });
 
   it("shows the last monster's chance to land an attack on the defense hover", () => {
@@ -13268,10 +13317,47 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     const bow = { id: "bow", name: "Long Bow", baseName: "Long Bow", slot: "weapon", equipmentType: "weapon", stats: { damageMin: 5, damageMax: 11 } } as any;
     const sword = { id: "sword", name: "Short Sword", baseName: "Short Sword", slot: "weapon", equipmentType: "weapon", stats: { damageMin: 3, damageMax: 8 } } as any;
 
+    // The range is the window's own line under the name; the note leads the
+    // stat lines below it.
+    expect(component.itemDamageLines(bow)).toEqual([{ text: "Two-Hand Damage: 5 to 11", boosted: false }]);
     const bowLines = component.itemStatText(bow);
-    expect(bowLines[0]).toBe("Damage: 5 to 11");
-    expect(bowLines[1]).toBe("Two-Handed — occupies both hands");
+    expect(bowLines[0]).toBe("Two-Handed — occupies both hands");
     expect(component.itemStatText(sword)).not.toContain("Two-Handed — occupies both hands");
+  });
+
+  it("prints the hidden damage a class reads on a shield or a pair of boots", () => {
+    const targe = {
+      id: "targe", name: "Sacred Targe", baseName: "Sacred Targe", slot: "armor",
+      equipmentType: "paladinShield", desc: "", stats: { armor: 120 },
+    } as any;
+    const boots = {
+      id: "greaves", name: "Myrmidon Greaves", baseName: "Myrmidon Greaves", slot: "armor",
+      equipmentType: "boots", desc: "", stats: { armor: 60 },
+    } as any;
+
+    component.selectedClass = "amazon";
+    expect(component.itemDamageLines(targe)).toEqual([]);
+    expect(component.itemDamageLines(boots)).toEqual([]);
+
+    // The shield's own Smite range, untouched by its defence.
+    component.selectedClass = "paladin";
+    expect(component.itemDamageLines(targe)).toEqual([{ text: "Smite Damage: 22 to 70", boosted: false }]);
+
+    component.selectedClass = "assassin";
+    expect(component.itemDamageLines(boots)).toEqual([{ text: "Kick Damage: 83 to 149", boosted: false }]);
+  });
+
+  it("prints a locally boosted weapon's range in blue and a plain one in white", () => {
+    component.selectedClass = "amazon";
+    const sharp = {
+      id: "sharp", name: "Sharp Short Sword", baseName: "Short Sword", slot: "weapon",
+      equipmentType: "weapon", desc: "", stats: { damageMin: 3, damageMax: 8, enhancedDamagePercent: 50 },
+    } as any;
+    const plain = { ...sharp, id: "plain", name: "Short Sword", stats: { damageMin: 3, damageMax: 8 } };
+
+    // 3 * 1.5 = 4.5 floors to 4; 8 * 1.5 is 12.
+    expect(component.itemDamageLines(sharp)).toEqual([{ text: "One-Hand Damage: 4 to 12", boosted: true }]);
+    expect(component.itemDamageLines(plain)).toEqual([{ text: "One-Hand Damage: 3 to 8", boosted: false }]);
   });
 
   it("treats great axes as two-handed and locks the off hand", () => {
@@ -16052,16 +16138,30 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(drop.life).toBeGreaterThan(0);
   });
 
-  it("loads one act's shrine sheet at a time", () => {
+  it("keeps only the current act's shrine sheet", () => {
     const coop = component as any;
     const first = coop.shrineArt(1);
     expect(first.src).toContain("shrine-act1.png");
     expect(coop.shrineArtImages.size).withContext("only Act I is fetched").toBe(1);
     expect(coop.shrineArt(1)).withContext("the sheet is fetched once").toBe(first);
     expect(coop.shrineArtImages.size).toBe(1);
+
     const act4 = coop.shrineArt(4);
     expect(act4.src).toContain("shrine-act4.png");
-    expect(coop.shrineArtImages.size).withContext("Act IV joins when its act is asked").toBe(2);
+    expect(coop.shrineArtImages.size).withContext("Act I is dropped").toBe(1);
+    expect(coop.shrineArtImages.has(1)).toBeFalse();
+    expect(coop.shrineArtImages.get(4)).toBe(act4);
+  });
+
+  it("warms only the current act's shrine sheet with the run", () => {
+    const coop = component as any;
+    component.currentAct = 2;
+
+    const urls = coop.runAssetUrls("amazon") as Set<string>;
+
+    expect(urls.has(D2_SHRINE_ART[2].path)).toBeTrue();
+    expect(urls.has(D2_SHRINE_ART[1].path)).toBeFalse();
+    expect(urls.has(D2_SHRINE_ART[5].path)).toBeFalse();
   });
 
   it("keeps the shrine on the same ground while the hero walks", () => {
@@ -34666,7 +34766,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     (component as any).updateVineSummon(vine, 0.2);
     expect(vine.vineState).toBe("submerged");
     expect(vine.x).toBeGreaterThan(300);
-    expect(vine.vineDust?.length ?? 0).toBeGreaterThanOrEqual(0);
+    // Buried travel leaves nothing on the ground: no mound, ripple or dust.
+    expect(vine.vineDust).toBeUndefined();
     expect((component as any).summonAttackEffects.length).toBe(0);
 
     // It arrives on the monster's tile and breaks the soil.
@@ -34689,6 +34790,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(vine.vineState).toBe("retracting");
     (component as any).updateVineSummon(vine, 0.5);
     expect(vine.vineState).toBe("submerged");
+  });
+
+  it("leaves no moving ground and twirls only while the hero idles", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    (component as any).isPlayerMoving = false;
+    const vine = {
+      kind: "normal", species: "sandMaggot", spriteFrame: 0, summonType: "druid",
+      summonSkill: "Poison Creeper", x: 270, y: 250, hp: 100, maxHp: 100,
+      speed: 90, r: 15, dmg: 10, vineState: "submerged", vineSeconds: 0,
+      animationState: "move",
+    } as any;
+    component.enemies = [vine];
+    (component as any).rebuildEnemyGrid();
+
+    (component as any).updateVineSummon(vine, 0.1);
+    expect(vine.vineState).toBe("idling");
+    expect(vine.vineDust).toBeUndefined();
+
+    // The first step sends it under again, and its passage stays invisible.
+    (component as any).isPlayerMoving = true;
+    (component as any).updateVineSummon(vine, 0.1);
+    expect(vine.vineState).toBe("submerged");
+    expect(vine.vineDust).toBeUndefined();
   });
 
   it("digs up a corpse only when the hero is starving for it", () => {
@@ -39428,14 +39555,13 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(gains[0]).withContext("the first blow steals life").toBeGreaterThan(0);
     expect(gains[1]).toBeGreaterThan(gains[0]);
     expect(gains[2]).toBeGreaterThan(gains[1]);
-    // 4%, 8%, 12% of the blow's own damage, and the blow itself is 25% then
-    // its full 50%: the third steals 1.2 * 3 = 3.6 times what the first did.
+    // 4%, 8%, 12% of the same blow: the third steals three times the first.
     expect((component as any).feralRageLeechPercent(3)
       / (component as any).feralRageLeechPercent(1)).toBeCloseTo(3, 6);
-    expect(gains[2] / gains[0]).toBeCloseTo(3.6, 6);
+    expect(gains[2] / gains[0]).toBeCloseTo(3, 6);
   });
 
-  it("hits harder with each Feral Rage charge, to the rank's full bonus on the third", () => {
+  it("lands the rank's full Feral Rage damage bonus on every hit", () => {
     component.selectedClass = "druid";
     component.runActive = true;
     component.playerX = 250;
@@ -39458,11 +39584,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
       hits.push(before - target.hp);
     }
 
-    expect(hits[0]).withContext("the first blow lands at half the rank's bonus").toBeGreaterThan(0);
-    expect(hits[1]).toBeGreaterThan(hits[0]);
-    expect(hits[2]).toBeGreaterThan(hits[1]);
-    // 25% then the rank's full 50% of the same blow: the third hits 1.2x the first.
-    expect(hits[2] / hits[0]).toBeCloseTo(1.2, 6);
+    expect(hits[0]).withContext("the first blow lands the rank's full bonus").toBeGreaterThan(0);
+    expect(hits[1]).toBeCloseTo(hits[0], 6);
+    expect(hits[2]).toBeCloseTo(hits[0], 6);
+  });
+
+  it("adds the rank's Feral Rage attack rating and banks nothing on a miss", () => {
+    component.selectedClass = "druid";
+    component.runActive = true;
+    component.playerX = 250;
+    component.playerY = 250;
+    component.basicAttackDamage = 100;
+    component.ownedSkills = ["Feral Rage"];
+    component.skillLevels = { "Feral Rage": 1 };
+    (component as any).druidForm = "werewolf";
+    const target = { kind: "normal", species: "fallen", spriteFrame: 0, x: 270, y: 250, hp: 500_000, maxHp: 500_000, speed: 0, r: 14, dmg: 2 } as any;
+    component.enemies = [target];
+    const strike = spyOn<any>(component as any, "dealMeleeDamage").and.returnValue(0);
+
+    component.activateOwnedSkill("Feral Rage", target);
+    expect(strike.calls.mostRecent().args[3]).toBe(20);
+    expect((component as any).feralRageCharges).toBe(0);
+    expect((component as any).feralRageRemaining).toBe(0);
+
+    component.skillLevels = { "Feral Rage": 20 };
+    component.activateOwnedSkill("Feral Rage", target);
+    expect(strike.calls.mostRecent().args[3]).toBe(210);
   });
 
   it("drops the banked Feral Rage on a run's start, end, death, area change and form reset", () => {
@@ -41004,34 +41151,32 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(neededSettled).toBeTrue();
   });
 
-  it("starts only the area's enemy sheets until the gate opens, then the rest in act order", async () => {
+  it("starts only the act's enemy sheets and leaves the rest of the roster alone", () => {
     const coop = component as any;
     const started: string[] = [];
     spyOn(coop, "loadTrapTurretSprites").and.returnValue(Promise.resolve());
-    // Mirrors the real method's own bookkeeping, so the pass after the gate sees
-    // the area's sheets as already asked for.
     spyOn(coop, "startEnemySpriteLoad").and.callFake((species: string) => {
       started.push(species);
       coop.enemySpriteStarted.add(species);
       return Promise.resolve();
     });
 
+    component.currentAct = 1;
+    component.currentAreaIndex = 0;
     coop.loadEnemySprites();
-    const area: string[] = coop.currentAreaEnemySpecies();
+    expect(started).toEqual(coop.currentAreaEnemySpecies());
+    expect(started).toContain("andariel");
+    expect(started).not.toContain("fetish");
 
-    // Page load touches this area's sheets and nothing else, so the hero model
-    // and the act's map art keep the first frame's bandwidth.
-    expect(started).toEqual(area);
-
-    await coop.startDeferredEnemySpriteLoads();
-
-    // The rest follow once the gate is open, each asked for once, still in the
-    // act order the cut queue keeps.
-    expect(started.slice(0, area.length)).toEqual(area);
-    expect(new Set(started).size).toBe(started.length);
-    expect(started.slice(area.length)).toEqual(
-      coop.enemySpriteActOrder.filter((species: string) => !area.includes(species)),
-    );
+    // Act III asks for its own families, and drops Act I's boss.
+    component.currentAct = 3;
+    component.currentAreaIndex = 0;
+    started.length = 0;
+    coop.enemySpriteStarted.clear();
+    coop.loadEnemySprites();
+    expect(started).toEqual(coop.currentAreaEnemySpecies());
+    expect(started).toContain("fetish");
+    expect(started).not.toContain("andariel");
   });
 
   it("cuts a cel at the size it is drawn instead of copying the whole sheet", async () => {
@@ -41134,23 +41279,15 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(cut).not.toHaveBeenCalled();
   });
 
-  it("leaves the roster sweep to desktop, where the canvas budget allows it", async () => {
-    spyOn(window, "matchMedia").and.callFake((query: string) => ({
-      matches: query.includes("coarse"), media: query, onchange: null,
-      addListener: () => undefined, removeListener: () => undefined,
-      addEventListener: () => undefined, removeEventListener: () => undefined,
-      dispatchEvent: () => false,
-    } as unknown as MediaQueryList));
+  it("loads the bone fetish burst only in an act that spawns one", () => {
     const coop = component as any;
-    const started: string[] = [];
-    spyOn(coop, "startEnemySpriteLoad").and.callFake((species: string) => {
-      started.push(species);
-      return Promise.resolve();
-    });
+    const bone = spyOn(coop, "loadBoneFetishDeathArt").and.callThrough();
 
-    await coop.startDeferredEnemySpriteLoads();
+    coop.ensureActEnemyArt(["fallen", "andariel"]);
+    expect(bone).not.toHaveBeenCalled();
 
-    expect(started).toEqual([]);
+    coop.ensureActEnemyArt(["fetish", "boneFetish"]);
+    expect(bone).toHaveBeenCalledTimes(1);
   });
 
   it("keeps summon, missile, aura and combat-effect art off page load until the gate opens", () => {
@@ -41158,7 +41295,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     component.selectedClass = "druid";
     const deferred = [
       "loadSummonSprites", "loadMissileOverlays", "loadCycloneArmorAura", "loadBladeSentinelAura",
-      "loadCombatEffectImages", "loadBoneFetishDeathArt", "loadPaladinAuraHitImages",
+      "loadCombatEffectImages", "loadPaladinAuraHitImages",
     ];
     const artLoads = deferred.map((name) => spyOn(coop, name));
     spyOn(coop, "loadEnemySprites");
@@ -41199,6 +41336,9 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     // Another class's art is not in this run's warm list at all.
     expect(ids).not.toContain("d2-arcticblastice");
     expect(ids).not.toContain("d2-meteortail");
+    // Enemy-only shots wait for the act's enemy that fires them, not page load.
+    expect(ids).not.toContain("d2-andarielspell");
+    expect(ids).not.toContain("d2-baalmissile");
   });
 
   it("warms a joining class's first frames, sounds and body without repeating them", () => {
@@ -42167,7 +42307,7 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(floor.identified).toBeTrue();
     expect(coop.inventory[0]).toBeNull();
     expect(component.itemDisplayName(floor)).toBe("Bloodletter");
-    expect(component.getItemStatText(floor).join(" ")).toContain("Damage: 9 to 22");
+    expect(component.itemDamageLines(floor)).toEqual([{ text: "One-Hand Damage: 9 to 22", boosted: false }]);
     expect(component.identifyScrollArmed).toBeFalse();
   });
 

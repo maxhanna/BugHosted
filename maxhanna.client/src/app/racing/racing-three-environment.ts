@@ -14,12 +14,28 @@ export interface RacingEnvironmentPoint {
 
 const TREE_TEXTURE = "assets/metabots/tree.png";
 const ROCK_TEXTURE = "assets/metabots/rocks.png";
+const GIANT_TREE_TEXTURE = "assets/metabots/giantTree.png";
+const SHRUB_TEXTURE = "assets/metabots/shrub.png";
+const FLOWER_TEXTURE = "assets/metabots/flowerbush.png";
+
+// Green circuits get the softer roadside layers. Rock-only circuits keep their
+// boulders alone, and the bridge, tunnel and city circuits keep their own art.
+const GIANT_TREE_THEMES = new Set(["default", "mushroom", "hyrule", "rio", "amazon"]);
+const SHRUB_THEMES = new Set([
+  "default", "miami", "mountain", "alpine", "monaco", "monaco-night", "montreal",
+  "italy", "japan", "mushroom", "hyrule", "rio", "amazon", "sonic",
+]);
+const FLOWER_THEMES = new Set([
+  "default", "miami", "monaco", "monaco-night", "montreal", "italy", "japan",
+  "mushroom", "hyrule", "rio", "amazon", "sonic",
+]);
 
 /**
  * A small Three.js layer for the parts of the circuit that are easier to load
- * as art than to build from boxes: roadside trees and rocks. It shares the
- * custom renderer's WebGL2 context and depth buffer, draws before the cars, and
- * then the existing renderer paints the current car meshes on top unchanged.
+ * as art than to build from boxes: roadside trees, giant trees, rocks, shrubs
+ * and flowers. It shares the custom renderer's WebGL2 context and depth buffer,
+ * draws before the cars, and then the existing renderer paints the current car
+ * meshes on top unchanged.
  */
 export class RacingThreeEnvironment {
   private readonly renderer: THREE.WebGLRenderer;
@@ -29,6 +45,9 @@ export class RacingThreeEnvironment {
   private readonly lowQuality: boolean;
   private treeTexture: THREE.Texture | null = null;
   private rockTexture: THREE.Texture | null = null;
+  private giantTreeTexture: THREE.Texture | null = null;
+  private shrubTexture: THREE.Texture | null = null;
+  private flowerTexture: THREE.Texture | null = null;
   private pendingTextures = 0;
   private points: readonly RacingEnvironmentPoint[] = [];
   private theme = "default";
@@ -103,14 +122,20 @@ export class RacingThreeEnvironment {
     this.clearGroup();
     this.treeTexture?.dispose();
     this.rockTexture?.dispose();
+    this.giantTreeTexture?.dispose();
+    this.shrubTexture?.dispose();
+    this.flowerTexture?.dispose();
     this.treeTexture = null;
     this.rockTexture = null;
+    this.giantTreeTexture = null;
+    this.shrubTexture = null;
+    this.flowerTexture = null;
     this.renderer.dispose();
   }
 
   private loadTextures(): void {
     const loader = new THREE.TextureLoader();
-    this.pendingTextures = 2;
+    this.pendingTextures = 5;
     loader.load(
       TREE_TEXTURE,
       texture => {
@@ -123,7 +148,36 @@ export class RacingThreeEnvironment {
     loader.load(
       ROCK_TEXTURE,
       texture => {
-        this.rockTexture = this.prepareRockTexture(texture);
+        this.rockTexture = this.prepareFrameTexture(texture, 32, 32);
+        this.textureReady();
+      },
+      undefined,
+      () => this.textureReady(),
+    );
+    loader.load(
+      GIANT_TREE_TEXTURE,
+      texture => {
+        this.giantTreeTexture = this.prepareTexture(texture);
+        this.textureReady();
+      },
+      undefined,
+      () => this.textureReady(),
+    );
+    loader.load(
+      SHRUB_TEXTURE,
+      texture => {
+        this.shrubTexture = this.prepareTexture(texture);
+        this.textureReady();
+      },
+      undefined,
+      () => this.textureReady(),
+    );
+    loader.load(
+      FLOWER_TEXTURE,
+      texture => {
+        // The sheet holds four flower clumps in a row; the first one is enough
+        // for a single roadside sprite.
+        this.flowerTexture = this.prepareFrameTexture(texture, 18, 16);
         this.textureReady();
       },
       undefined,
@@ -145,18 +199,19 @@ export class RacingThreeEnvironment {
     return texture;
   }
 
-  /** The rock sheet is a row of 32x32 sprites; take the first one so the
-   *  roadside rocks read as single boulders, not a strip of them. */
-  private prepareRockTexture(source: THREE.Texture): THREE.Texture {
+  /** Take the first cell of a sprite sheet so a roadside sprite shows one
+   *  object, not a strip of them. */
+  private prepareFrameTexture(source: THREE.Texture, width: number, height: number): THREE.Texture {
     const image = source.image as HTMLImageElement | undefined;
     if (!image) return this.prepareTexture(source);
     const canvas = document.createElement("canvas");
-    canvas.width = 32;
-    canvas.height = 32;
+    canvas.width = width;
+    canvas.height = height;
     const context = canvas.getContext("2d");
     if (!context) return this.prepareTexture(source);
-    context.drawImage(image, 0, 0, 32, 32, 0, 0, 32, 32);
+    context.drawImage(image, 0, 0, width, height, 0, 0, width, height);
     const texture = new THREE.CanvasTexture(canvas);
+    source.dispose();
     return this.prepareTexture(texture);
   }
 
@@ -175,35 +230,122 @@ export class RacingThreeEnvironment {
       || this.theme === "golden"
       || this.theme === "city";
     const texture = useRocks ? this.rockTexture : this.treeTexture;
-    if (!texture) return;
-
-    const step = this.lowQuality ? 18 : 8;
     const limit = this.lowQuality ? 12 : 30;
-    const materials = this.makeMaterials(texture, useRocks);
+    const step = this.lowQuality ? 18 : 8;
+    let placed = 0;
+
+    if (texture) {
+      const materials = this.makeMaterials(texture, useRocks);
+      for (let index = 0; index < this.points.length && placed < limit; index += step) {
+        const point = this.points[index];
+        for (const side of [-1, 1]) {
+          const offset = point.width / 2 + (useRocks ? 8 : 15) + (index % 3) * 4;
+          const x = point.x - point.dirZ * offset * side;
+          const z = point.z + point.dirX * offset * side;
+          const y = point.y + (point.bank ?? 0) * offset * side;
+          const height = useRocks ? 2.4 : 7.5;
+          const sprite = new THREE.Sprite(materials[placed % materials.length]);
+          sprite.scale.set(useRocks ? 3.2 : 6.2, height, 1);
+          sprite.position.set(x, y + height / 2 - (useRocks ? 0.15 : 0.4), z);
+          this.group.add(sprite);
+          placed++;
+          if (placed >= limit) break;
+        }
+      }
+    }
+
+    if (!useRocks && GIANT_TREE_THEMES.has(this.theme)) placed += this.addGiantTrees();
+    if (!useRocks && SHRUB_THEMES.has(this.theme)) placed += this.addShrubs();
+    if (!useRocks && FLOWER_THEMES.has(this.theme)) placed += this.addFlowers();
+    this.built = placed > 0;
+  }
+
+  /** A few taller trees sit behind the near treeline, so the forest has depth
+   *  without another few hundred native meshes. */
+  private addGiantTrees(): number {
+    if (!this.giantTreeTexture) return 0;
+    const materials = this.makeSpriteMaterials(this.giantTreeTexture, false, [0xffffff, 0xdce8cf]);
+    const step = this.lowQuality ? 30 : 14;
+    const limit = this.lowQuality ? 4 : 10;
     let placed = 0;
     for (let index = 0; index < this.points.length && placed < limit; index += step) {
       const point = this.points[index];
       for (const side of [-1, 1]) {
-        const offset = point.width / 2 + (useRocks ? 8 : 15) + (index % 3) * 4;
+        const offset = point.width / 2 + 26 + (index % 3) * 5;
         const x = point.x - point.dirZ * offset * side;
         const z = point.z + point.dirX * offset * side;
         const y = point.y + (point.bank ?? 0) * offset * side;
-        const height = useRocks ? 2.4 : 7.5;
+        const height = this.lowQuality ? 9 : 12;
         const sprite = new THREE.Sprite(materials[placed % materials.length]);
-        sprite.scale.set(useRocks ? 3.2 : 6.2, height, 1);
-        sprite.position.set(x, y + height / 2 - (useRocks ? 0.15 : 0.4), z);
+        sprite.scale.set(height * 1.15, height, 1);
+        sprite.position.set(x, y + height / 2 - 0.5, z);
         this.group.add(sprite);
         placed++;
         if (placed >= limit) break;
       }
     }
-    this.built = placed > 0;
+    return placed;
+  }
+
+  /** Low shrubs fill the strip between the road and the trees. */
+  private addShrubs(): number {
+    if (!this.shrubTexture) return 0;
+    const materials = this.makeSpriteMaterials(this.shrubTexture, false, [0xffffff, 0xd6e4c4, 0xb9d3a8]);
+    const step = this.lowQuality ? 12 : 6;
+    const limit = this.lowQuality ? 8 : 22;
+    let placed = 0;
+    for (let index = 0; index < this.points.length && placed < limit; index += step) {
+      const point = this.points[index];
+      for (const side of [-1, 1]) {
+        const offset = point.width / 2 + 8 + (index % 3) * 1.6;
+        const x = point.x - point.dirZ * offset * side;
+        const z = point.z + point.dirX * offset * side;
+        const y = point.y + (point.bank ?? 0) * offset * side;
+        const height = 1.5 + (index % 3) * 0.22;
+        const sprite = new THREE.Sprite(materials[placed % materials.length]);
+        sprite.scale.set(height * 1.25, height, 1);
+        sprite.position.set(x, y + height / 2 - 0.08, z);
+        this.group.add(sprite);
+        placed++;
+        if (placed >= limit) break;
+      }
+    }
+    return placed;
+  }
+
+  /** Small flower clumps hug the very edge of the shoulder. */
+  private addFlowers(): number {
+    if (!this.flowerTexture) return 0;
+    const materials = this.makeSpriteMaterials(this.flowerTexture, false, [0xffffff, 0xffe6ef, 0xf2ffd8]);
+    const step = this.lowQuality ? 18 : 9;
+    const limit = this.lowQuality ? 6 : 18;
+    let placed = 0;
+    for (let index = 0; index < this.points.length && placed < limit; index += step) {
+      const point = this.points[index];
+      for (const side of [-1, 1]) {
+        const offset = point.width / 2 + 5.2 + (index % 3) * 1.2;
+        const x = point.x - point.dirZ * offset * side;
+        const z = point.z + point.dirX * offset * side;
+        const y = point.y + (point.bank ?? 0) * offset * side;
+        const height = 0.85 + (index % 2) * 0.12;
+        const sprite = new THREE.Sprite(materials[placed % materials.length]);
+        sprite.scale.set(height * 1.15, height, 1);
+        sprite.position.set(x, y + height / 2 - 0.03, z);
+        this.group.add(sprite);
+        placed++;
+        if (placed >= limit) break;
+      }
+    }
+    return placed;
   }
 
   private makeMaterials(texture: THREE.Texture, rocks: boolean): THREE.SpriteMaterial[] {
-    const colours = rocks
+    return this.makeSpriteMaterials(texture, rocks, rocks
       ? [0xffffff, 0xd8d2c4, 0xb9b4aa]
-      : [0xffffff, 0xdce8cf, 0xc7dbb8];
+      : [0xffffff, 0xdce8cf, 0xc7dbb8]);
+  }
+
+  private makeSpriteMaterials(texture: THREE.Texture, rocks: boolean, colours: number[]): THREE.SpriteMaterial[] {
     return colours.map(colour => new THREE.SpriteMaterial({
       map: texture,
       color: colour,
@@ -216,10 +358,13 @@ export class RacingThreeEnvironment {
   }
 
   private clearGroup(): void {
+    // Several sprites share one material; dispose each material once.
+    const materials = new Set<THREE.SpriteMaterial>();
     for (const child of [...this.group.children]) {
       this.group.remove(child);
-      if (child instanceof THREE.Sprite) child.material.dispose();
+      if (child instanceof THREE.Sprite) materials.add(child.material);
     }
+    for (const material of materials) material.dispose();
     this.built = false;
   }
 }

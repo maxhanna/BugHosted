@@ -19,15 +19,15 @@ export interface D2TownNpcArt {
 }
 
 export const D2_TOWN_NPC_ART: Readonly<Record<string, D2TownNpcArt>> = {
-  akara: { path: "assets/d2survivors/npcs/akara.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 34, cellHeight: 81, originX: 17, originY: 71, shadowX: -2.9, pixelHeight: 73, height: 85 },
-  fara: { path: "assets/d2survivors/npcs/fara.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 50, cellHeight: 86, originX: 25, originY: 74, shadowX: -7.8, pixelHeight: 78, height: 91 },
-  ormus: { path: "assets/d2survivors/npcs/ormus.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 73, cellHeight: 117, originX: 36, originY: 100, shadowX: -14.2, pixelHeight: 109, height: 127 },
-  jamella: { path: "assets/d2survivors/npcs/jamella.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 50, cellHeight: 87, originX: 25, originY: 77, shadowX: -6.9, pixelHeight: 79, height: 92 },
-  malah: { path: "assets/d2survivors/npcs/malah.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 38, cellHeight: 77, originX: 19, originY: 67, shadowX: -3.7, pixelHeight: 69, height: 81 },
-  cain: { path: "assets/d2survivors/npcs/cain.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 65, cellHeight: 94, originX: 33, originY: 83, shadowX: -12.3, pixelHeight: 86, height: 101 },
-  charsi: { path: "assets/d2survivors/npcs/charsi.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 40, cellHeight: 78, originX: 20, originY: 69, shadowX: -4.2, pixelHeight: 70, height: 82 },
-  hratli: { path: "assets/d2survivors/npcs/hratli.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 36, cellHeight: 75, originX: 17, originY: 67, shadowX: -1.4, pixelHeight: 67, height: 78 },
-  halbu: { path: "assets/d2survivors/npcs/halbu.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 48, cellHeight: 83, originX: 24, originY: 74, shadowX: -4.5, pixelHeight: 75, height: 88 },
-  larzuk: { path: "assets/d2survivors/npcs/larzuk.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 53, cellHeight: 88, originX: 26, originY: 77, shadowX: -5.7, pixelHeight: 80, height: 94 },
-  atma: { path: "assets/d2survivors/npcs/atma.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 48, cellHeight: 80, originX: 24, originY: 69, shadowX: -7.4, pixelHeight: 72, height: 84 },
+  akara: { path: "assets/d2survivors/npcs/akara.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 34, cellHeight: 81, originX: 17, originY: 71, shadowX: -0.5, pixelHeight: 73, height: 85 },
+  fara: { path: "assets/d2survivors/npcs/fara.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 50, cellHeight: 86, originX: 25, originY: 74, shadowX: -0.8, pixelHeight: 78, height: 91 },
+  ormus: { path: "assets/d2survivors/npcs/ormus.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 73, cellHeight: 117, originX: 36, originY: 100, shadowX: -0.2, pixelHeight: 109, height: 127 },
+  jamella: { path: "assets/d2survivors/npcs/jamella.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 50, cellHeight: 87, originX: 25, originY: 77, shadowX: -0.7, pixelHeight: 79, height: 92 },
+  malah: { path: "assets/d2survivors/npcs/malah.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 38, cellHeight: 77, originX: 19, originY: 67, shadowX: -0.5, pixelHeight: 69, height: 81 },
+  cain: { path: "assets/d2survivors/npcs/cain.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 65, cellHeight: 94, originX: 33, originY: 83, shadowX: -0.3, pixelHeight: 86, height: 101 },
+  charsi: { path: "assets/d2survivors/npcs/charsi.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 40, cellHeight: 78, originX: 20, originY: 69, shadowX: -0.4, pixelHeight: 70, height: 82 },
+  hratli: { path: "assets/d2survivors/npcs/hratli.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 36, cellHeight: 75, originX: 17, originY: 67, shadowX: 0.6, pixelHeight: 67, height: 78 },
+  halbu: { path: "assets/d2survivors/npcs/halbu.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 48, cellHeight: 83, originX: 24, originY: 74, shadowX: -0.5, pixelHeight: 75, height: 88 },
+  larzuk: { path: "assets/d2survivors/npcs/larzuk.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 53, cellHeight: 88, originX: 26, originY: 77, shadowX: -0.3, pixelHeight: 80, height: 94 },
+  atma: { path: "assets/d2survivors/npcs/atma.png", columns: 8, rows: 8, frameRate: 8, cellWidth: 48, cellHeight: 80, originX: 24, originY: 69, shadowX: -0.5, pixelHeight: 72, height: 84 },
 };

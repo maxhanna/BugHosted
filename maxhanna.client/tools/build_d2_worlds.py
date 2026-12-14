@@ -410,6 +410,15 @@ class WorldSpec:
     #: Chunk layout; the chunk count must equal ``columns * rows``.
     columns: int
     rows: int
+    #: A field's plan from ``d2_wilderness_seed.py``, by area name.  When set, the
+    #: ring, the out rooms and the ``LvlSub`` props come from the shared plan
+    #: file, so the map follows the game's own rules on one seed.
+    wilderness: str | None = None
+    #: A field's rooms from ``d2_seed_fields.py``, by area name.  This is the
+    #: layout the real game's map code produced for seed 1337, so the field is a
+    #: copy of the game's own rooms instead of a plan that only follows its
+    #: rules.  It replaces ``wilderness`` when set.
+    seed_area: str | None = None
     #: Ways down into the water that the sea wall would otherwise seal, as pixel
     #: lines kept open on the exported map: (ramp start, landing) per ramp.
     open_ramps: tuple[tuple[tuple[int, int], tuple[int, int]], ...] = ()
@@ -645,6 +654,242 @@ def seeded_field_grid(pool: tuple[str, ...], columns: int, rows: int, seed: int,
     return tuple(path for path in grid if path is not None)
 
 
+#: The plan ``d2_wilderness_seed.py`` writes: one seed, the real ring of border
+#: pieces, the out rooms the game generates inside it, and the field's own
+#: ``LvlSub`` stamps.  Every Act I field reads its chunks from this file, so the
+#: whole party and every client draw one world from one seed.
+WILDERNESS_PLAN = PROJECT_ROOT / "tools" / "d2-levels" / "act1-wilderness-seed1337.json"
+#: The rooms the reference generator produced for seed 1337, by area.  A field
+#: builds from these when its spec names a ``seed_area``.
+SEED_ROOMS_PLAN = PROJECT_ROOT / "tools" / "d2-levels" / "act1-seed1337-rooms.json"
+#: How many of a field's own floor variants the out rooms mix.  The game picks
+#: its ground from the level type's tileset, so a field is grass made of the
+#: family's own variants rather than a few tiles on a repeat.
+OUT_ROOM_FLOORS = 12
+#: The most a variant's average colour may differ from the field's own floor, per
+#: channel, and still count as the same ground.  A blend tile of the same family
+#: is half dirt and misses by tens; a grass variant misses by a few.
+OUT_ROOM_COLOUR_SHIFT = 6
+#: How much a variant's pixels may differ from the field's own floor, on average
+#: per channel.  This keeps the ground texture the same and drops another ground
+#: that happens to share the same average colour.
+OUT_ROOM_PIXEL_SHIFT = 6.5
+#: How much more of a variant may be dark, which is a blade clump or a small rock
+#: rather than plain ground.  Those still come in, only far less often.
+OUT_ROOM_DARK_SHARE = 0.05
+#: How many cells of the field's plain floor come before one clump variant, which
+#: sets how much of the ground carries a clump: about one cell in five.
+OUT_ROOM_BASE_SHARE = 48
+
+
+@dataclass(frozen=True)
+class WildernessField:
+    """One field from the plan: its ring pieces, its props and its out rooms."""
+
+    #: One entry per chunk cell, in row order.  An empty string is an out room:
+    #: the game generates its plain ground instead of stamping a DS1 there.
+    chunks: tuple[str, ...]
+    #: The field's ``LvlSub`` stamps - stone, trees, puddles, objects, the
+    #: waypoint and the shrine - as (path, column, row, scatter) in chunk cells.
+    #: ``scatter`` stamps are dropped off the chunk grid, as the engine drops
+    #: ``LvlSub`` pieces; the waypoint and shrine keep their authored cell.
+    props: tuple[tuple[str, int, int, bool], ...]
+
+
+@dataclass(frozen=True)
+class SeedField:
+    """One area's rooms, as the reference seed generator placed them."""
+
+    area: str
+    size: tuple[int, int]
+    #: (DS1 path, cell column, cell row) per room, in the game's own order.
+    rooms: tuple[tuple[str, int, int], ...]
+    #: (area name, cell column, cell row) per neighbouring area, at the middle
+    #: of the join the game itself built.
+    exits: tuple[tuple[str, int, int], ...] = ()
+
+
+def seed_area_names(plan_path: Path = SEED_ROOMS_PLAN) -> frozenset[str]:
+    """The areas the seed's room plan covers, so a spec needs no extra field."""
+    if not plan_path.is_file():
+        return frozenset()
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    return frozenset(entry["name"] for entry in plan["areas"])
+
+
+def load_seed_field(area: str, plan_path: Path = SEED_ROOMS_PLAN) -> SeedField:
+    """Read one area's rooms out of the seed's room plan."""
+    if not plan_path.is_file():
+        raise SystemExit(f"Missing room plan {plan_path}: "
+                         "run tools/d2_seed_fields.py --write")
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    for entry in plan["areas"]:
+        if entry["name"] != area:
+            continue
+        rooms = tuple((room["path"], room["x"], room["y"]) for room in entry["rooms"])
+        exits = tuple((exit_point["area"], exit_point["x"], exit_point["y"])
+                      for exit_point in entry.get("exits", ()))
+        return SeedField(area, (entry["size"][0], entry["size"][1]), rooms, exits)
+    names = ", ".join(sorted(entry["name"] for entry in plan["areas"]))
+    raise SystemExit(f"The room plan has no {area}; it has {names}")
+
+
+def load_wilderness_field(area: str, plan_path: Path = WILDERNESS_PLAN) -> WildernessField:
+    """Read one area's plan out of the shared seed's file."""
+    if not plan_path.is_file():
+        raise SystemExit(f"Missing wilderness plan {plan_path}: "
+                         "run tools/d2_wilderness_seed.py --write")
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    for entry in plan["areas"]:
+        if entry["name"] != area:
+            continue
+        chunks = []
+        for line in entry["cells"]:
+            for cell in line:
+                chunks.append(cell["path"] if cell else "")
+        # A field's own stamps are thrown anywhere in the out room the way the
+        # engine drops them, so they carry a scatter flag; the waypoint and the
+        # shrine stand where they were authored.
+        props = [(stamp["file"], stamp["column"], stamp["row"], True)
+                 for stamp in entry["props"]]
+        for key in ("waypoint", "shrine"):
+            stamp = entry.get(key)
+            if stamp:
+                props.append((stamp["file"], stamp["column"], stamp["row"], False))
+        return WildernessField(tuple(chunks), tuple(props))
+    names = ", ".join(sorted(entry["name"] for entry in plan["areas"]))
+    raise SystemExit(f"The wilderness plan has no {area}; it has {names}")
+
+
+def tile_picture(tile: tristram.Tile, palette: list[tuple[int, int, int, int]]) -> Image.Image:
+    """A floor tile drawn as the game draws it, on a transparent canvas."""
+    canvas = Image.new("RGBA", (TILE_WIDTH, TILE_HEIGHT), (0, 0, 0, 0))
+    tristram.draw_tile(canvas, tile, 0, 0, palette)
+    return canvas
+
+
+def tile_look(picture: Image.Image) -> tuple[float, tuple[int, int, int], float]:
+    """A tile's painted share, average colour and share of dark pixels."""
+    pixels = [pixel for pixel in picture.getdata() if pixel[3] > 0]
+    if not pixels:
+        return 0.0, (0, 0, 0), 0.0
+    share = len(pixels) / (TILE_WIDTH * TILE_HEIGHT)
+    average = tuple(sum(pixel[colour] for pixel in pixels) // len(pixels) for colour in range(3))
+    dark = sum(1 for pixel in pixels if sum(pixel[:3]) < 120) / (TILE_WIDTH * TILE_HEIGHT)
+    return share, average, dark
+
+
+def field_floor_variants(counts: dict[int, int], catalogue: dict[tuple[int, int, int], tristram.Tile],
+                         palette: list[tuple[int, int, int, int]] | None) -> list[int]:
+    """The field's own floor tiles that read as the same ground, closest first.
+
+    A floor main index holds a whole 5x5 family: one full grass tile, its blend
+    neighbours towards the field's other ground, and a set of grass variants.
+    The out rooms take the full tile and the variants that paint the same diamond
+    with the same ground showing through, and leave the blend tiles to the
+    presets that place them.
+    """
+    if not counts:
+        return []
+    base_cell = max(counts.items(), key=lambda item: (item[1], -item[0]))[0]
+    main = (base_cell >> 20) & 0x3F
+    base_sub = (base_cell >> 8) & 0x3F
+    variants: list[int] = [base_cell]
+    if palette is None:
+        return variants
+    base_tile = catalogue.get((0, main, base_sub))
+    if base_tile is None:
+        return variants
+    base_picture = tile_picture(base_tile, palette)
+    base_share, base_colour, base_dark = tile_look(base_picture)
+    base_pixels = list(base_picture.getdata())
+    scored: list[tuple[float, int]] = []
+    for sub in range(64):
+        tile = catalogue.get((0, main, sub))
+        if tile is None or sub == base_sub:
+            continue
+        picture = tile_picture(tile, palette)
+        share, colour, dark = tile_look(picture)
+        if abs(share - base_share) > 0.02:
+            continue  # a blend tile leaves part of its diamond open
+        if any(abs(colour[channel] - base_colour[channel]) > OUT_ROOM_COLOUR_SHIFT
+               for channel in range(3)):
+            continue  # another ground, not a variant of this one
+        if dark < base_dark - OUT_ROOM_DARK_SHARE:
+            continue  # much more of a darker detail than the field's own floor
+        pixels = list(picture.getdata())
+        difference = sum(abs(a[channel] - b[channel])
+                         for a, b in zip(pixels, base_pixels)
+                         for channel in range(3)) / (len(pixels) * 3)
+        if difference > OUT_ROOM_PIXEL_SHIFT:
+            continue
+        scored.append((difference, (base_cell & ~(0x3F << 8)) | (sub << 8)))
+    scored.sort()
+    variants.extend(cell for _, cell in scored[:OUT_ROOM_FLOORS - 1])
+    return variants
+
+
+def ground_noise(seed: int, column: int, row: int) -> int:
+    """A stable value per cell, so one field's ground never reshuffles."""
+    value = (column * 0x1F123BB5 ^ row * 0x27220A95 ^ seed * 0x165667B1) & 0xFFFFFFFF
+    value ^= value >> 13
+    value = (value * 0x5BD1E995) & 0xFFFFFFFF
+    value ^= value >> 15
+    return value
+
+
+def pave_out_rooms(layers: list[tristram.Layer], width: int, columns: int, rows: int,
+                   step_x: int, step_y: int,
+                   catalogue: dict[tuple[int, int, int], tristram.Tile] | None = None,
+                   palette: list[tuple[int, int, int, int]] | None = None,
+                   seed: int = 0) -> int:
+    """Pave the plain ground the game generates inside a field's ring.
+
+    A wilderness level's border is a ring of DS1 pieces; everything inside it is
+    out rooms, which have no DS1 at all - the engine fills them with the level
+    type's own floor tiles and scatters its props over them.  This lays that
+    ground under the ring out of the field's own grass and its variants, one
+    grass with a sparse random scatter of clumps, which is what stops a field
+    from reading as a tiled sheet.
+    """
+    floors = [layer for layer in layers if layer.kind == "floor"]
+    if not floors or step_x <= 0 or step_y <= 0:
+        return 0
+    counts: dict[int, int] = {}
+    for layer in floors:
+        for cell in layer.cells:
+            if not cell or cell & 0x80000000 or is_void_cell(cell):
+                continue
+            if (cell >> 20) & 0x3F == 0:
+                continue  # the blank tile a preset uses to mean "no floor here"
+            counts[cell] = counts.get(cell, 0) + 1
+    if not counts:
+        return 0
+    base = [0] * len(layers[0].cells)
+    height = len(base) // width if width else 0
+    variants = field_floor_variants(counts, catalogue or {}, palette)
+    if not variants:
+        return 0
+    # The field's own floor holds most cells and each variant takes one share of
+    # the rest.  A variant is that floor with a clump of blades or a stone on it,
+    # so a heavy scatter would put a clump in every cell, at the same spot in the
+    # cell, and that reads as a grid.  A sparse scatter reads as the game's own
+    # ground: one grass, a few clumps at random.
+    pool: list[int] = [variants[0]] * OUT_ROOM_BASE_SHARE + variants[1:]
+    paved = 0
+    for row in range(step_y, min((rows - 1) * step_y, height)):
+        for column in range(step_x, min((columns - 1) * step_x, width)):
+            base[row * width + column] = pool[ground_noise(seed, column, row) % len(pool)]
+            paved += 1
+    if not paved:
+        return 0
+    # The base goes under the ring's own floor tiles, which still paint the
+    # shared rim cells and their trails over it.
+    first_floor = next(index for index, layer in enumerate(layers) if layer.kind == "floor")
+    layers.insert(first_floor, tristram.Layer("floor", tuple(base), None))
+    return paved
+
+
 # Every campaign area is built from the real chunk presets for its act.  The
 # presets are laid out in a fixed order (no random rolls), so an area renders the
 # same world every run.  Each set offers one chunk size per world: the 9-cell
@@ -674,37 +919,33 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # chunks with trails, a pond, boulder fields, ruined walls, the fallen camp
     # and lone trees on its rim.  No deep forest - that starts past the Cold
     # Plains, so only the outer rows carry the woodsy border chunks.
-    WorldSpec("Blood Moor", "a1-blood-moor", 1,
-              seeded_field_grid(ds1("act1/outdoors", "bord5", "bord6", "bord2c", "bord6", "bord7", "bord1b",
-                  "bord8", "bord1o", "bord3o", "bord2oe", "bord1oe", "bord9",
-                  "6rock", "bord4o", "4rock", "bord1o", "bord3o", "xrock",
-                  "bord2o", "fallcmp", "bord1oe", "bord2o", "bord4oe", "bord3b",
-                  "4rock", "bord3oe", "pond1", "bord1o", "bord2o", "bord6",
-                  "bord7", "bord2o", "bord4o", "bord3oe", "bord1c", "bord8"),
-                                10, 10, 0xA100B100, {"fallcmp": (5, 4)}), 10, 10, step=8,
+    # Its ring and its rooms come from the shared seed's plan; the size is the
+    # 12x7 cells the act's own link builder writes, not a square field.
+    WorldSpec("Blood Moor", "a1-blood-moor", 1, (), 12, 7, step=8,
+              seed_area="Blood Moor",
               # The Den of Evil's mouth is the game's own entrance preset - the
               # one its LvlPrest table names "Act 1 - DOE Entrance" and loads
               # from ``Act1/Caves/DenEnt.ds1`` - not the cliff-cave preset other
               # cave mouths in a field reuse.  Its DS1 object is the exact
               # entrance hotspot (cell 4.8, 3.2 of the chunk), so the way below
               # stands on the painted hole.
-              overlays=(("global/tiles/act1/caves/denent.ds1", 7, 6),),
-              ways=(("Den of Evil", 7, 6, 4.8, 3.2),),
-              # The moor's own trees and stone fences crowd the outcrop, hanging
-              # their canopies over the mouth and fencing in its apron: the ring
-              # keeps the entrance in the open, so the hole is the one thing
-              # standing there to hover and click.
+              # The moor's own authored set pieces: the fallen camp, and the Den
+              # of Evil's mouth, both dropped into a room the way the game does.
+              overlays=(
+                  ("global/tiles/act1/outdoors/fallcmp.ds1", 5, 4),
+                  ("global/tiles/act1/caves/denent.ds1", 8, 4),
+              ),
+              ways=(("Den of Evil", 8, 4, 4.8, 3.2),),
+              # Its trees and stone fences crowd the outcrop, hanging canopies
+              # over the mouth: the clear keeps the entrance in the open, so the
+              # hole is the one thing standing there to hover and click.
               entrance_clear=4),
     # Cold Plains is the treeline: the border chunks carry the woods on every
     # edge and the standing stones stand in the clearing at its heart.
-    WorldSpec("Cold Plains", "a1-cold-plains", 1,
-              seeded_field_grid(ds1("act1/outdoors", "bord1", "bord2c", "bord3", "bord2b", "bord4",
-                  "bord1b", "bord1oe", "bord2o", "bord3oe", "bord3b",
-                  "bord1c", "bord4o", "circle", "bord2oe", "bord4c",
-                  "bord2", "bord3o", "bord4oe", "bord1oe", "bord2c",
-                  "bord4", "bord2oe", "bord3o", "bord1o", "bord3b"),
-                                10, 10, 0xA1C01D01, {"circle": (5, 5)}), 10, 10, step=8,
-              walk_route=((0.343, 0.402), (0.317, 0.244))),
+    WorldSpec("Cold Plains", "a1-cold-plains", 1, (), 10, 10, step=8,
+              seed_area="Cold Plains",
+              # The standing stones are the plain's own authored set piece.
+              overlays=(("global/tiles/act1/outdoors/circle.ds1", 5, 5),)),
     # Stony Field is rock and ruin around the Cairn Stones, which stand in the
     # middle of the grid the way the cairn field sits in the real area.
     #
@@ -714,89 +955,50 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # preset gives them, in its own order and alternation: chunk 5,5 starts at
     # cell 40,40 on the eight-cell field, so the ring stands where the game puts
     # it, once, on open ground the hero can walk into from the field around it.
-    WorldSpec("Stony Field", "a1-stony-field", 1,
-              seeded_field_grid(ds1("act1/outdoors", "4rock", "6rock", "xrock",
-                  "bord1o", "bord1oe", "bord2o", "bord2oe", "bord3o", "bord3oe",
-                  "bord4o", "bord4oe", "bord1", "bord3b", "bord4b", "cairn2"),
-                                10, 10, 0xA15A0F13, {"cairn2": (5, 5)}), 10, 10, step=8,
+    WorldSpec("Stony Field", "a1-stony-field", 1, (), 10, 10, step=8,
+              seed_area="Stony Field",
               # The ring stands in a clearing: trees and rock piles crowd the rest
               # of the field, and a cairn buried in them cannot be walked around.
-              clearing=(43, 45, 7),
-              tile_props=("global/tiles/act1/outdoors/objects.dt1", (
-                  # (4.6, 3.0), (5.8, 4.8), (2.0, 7.0), (3.0, 4.6),
-                  # (4.6, 6.0), (3.0, 3.0) in the preset, plus the chunk offset.
-                  (44, 43, 12, 0x5, 0x1),
-                  (45, 44, 12, 0x5, 0x0),
-                  (42, 47, 12, 0x5, 0x1),
-                  (43, 44, 12, 0x5, 0x0),
-                  (44, 46, 12, 0x5, 0x1),
-                  (43, 43, 12, 0x5, 0x0),
-              )),
               # The Underground Passage's mouth is the same entrance preset as
               # the Den of Evil's (LvlPrest "Act 1 - DOE Entrance",
               # ``Act1/Caves/DenEnt.ds1``), stamped into the clearing on the
               # field's eastern edge, clear of the rock ridge so its apron stays
               # open ground the hero can walk up to.  Its DS1 object is the
               # exact entrance hotspot.
-              overlays=(("global/tiles/act1/caves/denent.ds1", 8, 2),),
+              overlays=(
+                  # The cairn ring is the field's own authored set piece.
+                  ("global/tiles/act1/outdoors/cairn2.ds1", 5, 5),
+                  ("global/tiles/act1/caves/denent.ds1", 8, 2),
+              ),
               ways=(("Underground Passage Level 1", 8, 2, 4.8, 3.2),),
               torch_ways=("Underground Passage Level 1",),
-              # The lane stops a cell short of the outcrop instead of running to
-              # the hotspot itself: it clears whole wall props, and a lane drawn
-              # to the entrance cut the rock in half and left the way on standing
-              # on open grass away from the mouth.
-              walk_route=((5760 / 12960, 2896 / 6736),
-                          (10080 / 12960, 3600 / 6736)),
               blend_shadows=True),
     # Dark Wood is the deep forest: every chunk but one carries trees, and the
     # Tree of Inifuss stands in the single clearing.
-    WorldSpec("Dark Wood", "a1-dark-wood", 1,
-              seeded_field_grid(ds1("act1/outdoors", "bord1", "bord2c", "bord3", "bord2b", "bord4",
-                  "bord1b", "bord3c", "bord1c", "bord4b", "bord3b",
-                  "bord3", "bord2c", "funktree", "bord1b", "bord4c",
-                  "bord4b", "bord1c", "bord3o", "bord2b", "bord1",
-                  "bord3c", "bord2b", "bord4c", "bord1b", "bord3b"),
-                                10, 10, 0xA1DA4B42, {"funktree": (5, 5)}), 10, 10, step=8,
-              # The tree stands alone in the wood's one clearing, the way the game
-              # puts it at the end of a path with no thicket across its roots.
-              clearing=(44, 44, 6),
+    WorldSpec("Dark Wood", "a1-dark-wood", 1, (), 10, 10, step=8,
+              seed_area="Dark Wood",
               # The passage's mouth is the Den of Evil's own entrance preset -
               # the game's "Act 1 - DOE Entrance", ``Act1/Caves/DenEnt.ds1`` -
               # stamped on the wood's lane east of the tree, so the hero walks up
               # to it instead of finding a bare door at the map's rim. Its DS1
               # object is the exact entrance hotspot (cell 4.8, 3.2 of the
               # chunk), and the ring keeps the thicket off its apron.
-              overlays=(("global/tiles/act1/caves/denent.ds1", 6, 4),),
+              overlays=(
+                  # The Tree of Inifuss is the wood's own authored set piece.
+                  ("global/tiles/act1/outdoors/funktree.ds1", 5, 5),
+                  ("global/tiles/act1/caves/denent.ds1", 6, 4),
+              ),
               ways=(("Underground Passage Level 1", 6, 4, 4.8, 3.2),),
               torch_ways=("Underground Passage Level 1",),
-              entrance_clear=4,
-              # The wood's tree walls cut its ground into closed pockets, so the
-              # road has to be cut by hand: one lane from rim to rim, past the
-              # area's heart, so the way back to the field and the way on to the
-              # marsh are both ground the hero can walk to.
-              walk_route=((3220 / 12960, 1876 / 6736),
-                          (9660 / 12960, 5116 / 6736)),
-              # The clearing the tree stands in is its own pocket: a short lane
-              # joins the tree's own root to the middle of the wood, so it is
-              # reachable. The root stands mid-clearing, at world X 680, Y 555,
-              # chunk 0,1 - map pixel 6486.667, 3791.333.
-              walk_route_extra=((6486.667 / 12960, 3791.333 / 6736),
-                                (6486.667 / 12960, 3791.333 / 6736))),
+              entrance_clear=4),
     # Tamoe Highland is the rocky climb to the monastery. Its native cliff-cave
     # mouth marks the Pit entrance; tower set pieces belong in Black Marsh.
-    WorldSpec("Tamoe Highland", "a1-tamoe-highland", 1,
-              seeded_field_grid(tile("act1/outdoors/stnclfl1", "act1/outdoors/bord1", "act1/outdoors/bord2c",
-                  "act1/outdoors/bord3b", "act1/caves/clfcave2",
-                  "act1/outdoors/bord4b", "act1/outdoors/stnclfr1", "act1/outdoors/bord1o",
-                  "act1/outdoors/bord3o", "act1/outdoors/bord4c",
-                  "act1/outdoors/bord2o", "act1/outdoors/bord1oe", "act1/outdoors/stnclf6b",
-                  "act1/outdoors/bord2oe", "act1/outdoors/bord1o",
-                  "act1/outdoors/bord3o", "act1/outdoors/bord4o", "act1/outdoors/bord2o",
-                  "act1/outdoors/ruin1", "act1/outdoors/bord2c",
-                  "act1/outdoors/bord1c", "act1/outdoors/stnclfr2", "act1/outdoors/bord3oe",
-                  "act1/outdoors/bord2b"),
-                                10, 10, 0xA1A0E005,
-                                {"clfcave2": (3, 4)}), 10, 10, step=8,
+    WorldSpec("Tamoe Highland", "a1-tamoe-highland", 1, (), 10, 10, step=8,
+              seed_area="Tamoe Highland",
+              # The Pit's mouth is the game's own cliff-cave piece, standing where
+              # the field's room holds it.
+              overlays=(("global/tiles/act1/caves/clfcave2.ds1", 3, 4),),
+              entrance_clear=4,
               # The Pit's mouth keeps the game's own spot: world X 1415, Y -4641
               # (chunk 1,-10). A field's cave piece sits on the eight-cell grid,
               # so the nearest place it can stand is chunk column 3, row 4, whose
@@ -811,28 +1013,23 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               maze_exits=("up", "down"), wall_footprint=True, open_rooms=True),
     # Black Marsh uses the swamp fill and the native Tower 1 approach found in
     # its wilderness level type. The cliff-cave piece marks the Hole entrance.
-    WorldSpec("Black Marsh", "a1-black-marsh", 1,
-              seeded_field_grid(tile("act1/outdoors/bord4", "act1/outdoors/bord1b", "act1/outdoors/bord7",
-                  "act1/outdoors/bord2c", "act1/outdoors/bord6",
-                  "act1/outdoors/4rock", "act1/outdoors/bord3o", "act1/outdoors/bord1c",
-                  "act1/outdoors/bord2oe", "act1/outdoors/swamp3",
-                  "act1/outdoors/bord1oe", "act1/outdoors/pond1", "act1/outdoors/bord3b",
-                  "act1/outdoors/bord2o", "act1/outdoors/ruin1",
-                  "act1/outdoors/bord3oe", "act1/outdoors/bord4o", "act1/outdoors/bord1",
-                  "act1/outdoors/xrock", "act1/outdoors/bord2b",
-                  "act1/outdoors/bord4oe", "act1/outdoors/bord1o", "act1/outdoors/bord3",
-                  "act1/outdoors/bord2", "act1/outdoors/bord4c",
-                  "act1/outdoors/tower1", "act1/outdoors/swamp4"),
-                                10, 10, 0xA1B1AC45,
-                                {"tower1": (3, 3), "pond1": (6, 5),
-                                 "swamp3": (2, 7), "swamp4": (7, 7)}), 10, 10, step=8,
+    WorldSpec("Black Marsh", "a1-black-marsh", 1, (), 10, 10, step=8,
+              seed_area="Black Marsh",
               # The way down to the Hole is a rocky hole in the marsh floor, so
               # it uses the Den of Evil's own entrance preset - the game's "Act 1
               # - DOE Entrance", ``Act1/Caves/DenEnt.ds1`` - not the cliff-cave
               # tile it stood on before. Its DS1 object is the exact entrance
               # hotspot (cell 4.8, 3.2 of the chunk), so the way below stands on
               # the painted hole.
-              overlays=(("global/tiles/act1/caves/denent.ds1", 7, 3),),
+              overlays=(
+                  # The marsh's own authored pieces: the tower, its ponds and the
+                  # swamps, plus the Hole's mouth.
+                  ("global/tiles/act1/outdoors/tower1.ds1", 3, 3),
+                  ("global/tiles/act1/outdoors/pond1.ds1", 6, 5),
+                  ("global/tiles/act1/outdoors/swamp3.ds1", 2, 7),
+                  ("global/tiles/act1/outdoors/swamp4.ds1", 7, 7),
+                  ("global/tiles/act1/caves/denent.ds1", 7, 3),
+              ),
               # The tower's door is an object hung on the wall cell (6, 2) of its
               # chunk, so that cell stays walled while the picture shows a door.
               # It is opened here, and the tower's own plot of walls steps aside
@@ -850,19 +1047,6 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               ways=(("The Hole Level 1", 7, 3, 4.8, 3.2),
                     ("Forgotten Tower", 3, 3, 4.5, 3.5)),
               torch_ways=("The Hole Level 1", "Forgotten Tower"),
-              # The marsh's timber crowds every rim the way the wood's does, so
-              # its road is cut by hand too: one lane from the Dark Wood seam
-              # to the Tamoe Highland seam, through the middle.  Both ends are
-              # the middles of the diamond edges those two walks meet, so the
-              # ramp the client lays stands on this lane instead of in trees,
-              # and the hero crosses into cleared ground at every join.
-              walk_route=((3220 / 12960, 1876 / 6736),
-                          (9660 / 12960, 1876 / 6736)),
-              # The Hole's mouth stands off that road in the marsh's thicket,
-              # with its apron fenced in by trees and rock: a spur joins the
-              # road to the mouth and clears the ground around it, so the way
-              # down is a walk from the road instead of a hole behind walls.
-              spurs=((8588, 2282, 9168, 3816),),
               entrance_clear=4),
     # The Monastery Gate is the facade the hero walks through to reach the
     # cloister, and it is one authored piece on the monastery wall.
@@ -1772,7 +1956,8 @@ def load_chunk_tiles(source: Path, relative: str,
 
 
 def assemble(spec: WorldSpec, source: Path,
-             origins: dict[tuple[int, int, int], str] | None = None
+             origins: dict[tuple[int, int, int], str] | None = None,
+             palette: list[tuple[int, int, int, int]] | None = None,
              ) -> tuple[tristram.Scene, dict[tuple[int, int, int], tristram.Tile], int]:
     """Lay the spec's DS1 chunks on the level grid, the way the editor does.
 
@@ -1785,12 +1970,26 @@ def assemble(spec: WorldSpec, source: Path,
     """
     columns, rows = spec.columns, spec.rows
     chunks = spec.chunks
+    field: WildernessField | None = None
+    seed_field: SeedField | None = None
+    seed_name = spec.seed_area
+    if seed_name is None and spec.act == 1 and spec.area in seed_area_names():
+        seed_name = spec.area
+    if seed_name:
+        # The reference generator's rooms for this area: every room is its own
+        # DS1 at the cell the game put it, and a room it left empty stays black.
+        seed_field = load_seed_field(seed_name)
+        columns, rows = seed_field.size
+        chunks = ()
+    elif spec.wilderness:
+        field = load_wilderness_field(spec.wilderness)
+        chunks = field.chunks
     terminal_locations: dict[str, tuple[int, int]] = {}
-    if spec.maze:
+    if spec.maze and seed_field is None:
         folder, prefix, columns, rows, seed = spec.maze
         chunks, terminal_locations = cave_chunks(
             source, folder, prefix, columns, rows, seed, spec.maze_exits, True)
-    if len(chunks) != columns * rows:
+    if seed_field is None and len(chunks) != columns * rows:
         raise SystemExit(f"{spec.area} lists {len(chunks)} chunks for a "
                          f"{columns}x{rows} grid")
     catalogue: dict[tuple[int, int, int], tristram.Tile] = {}
@@ -1798,7 +1997,15 @@ def assemble(spec: WorldSpec, source: Path,
     objects: list[tristram.SceneObject] = []
     maze_way_cells: dict[str, tuple[float, float]] = {}
     chunk_width = chunk_height = None
+    if isinstance(spec.step, tuple):
+        step_x, step_y = spec.step
+    else:
+        step_x = step_y = spec.step or 0
     for index, relative in enumerate(chunks):
+        if not relative:
+            # An out room: no DS1 piece stands here at all.  Its ground is laid
+            # under the ring after the pieces are copied.
+            continue
         scene = load_chunk_tiles(source, relative, catalogue, origins)
         if chunk_width is None:
             chunk_width, chunk_height = scene.width, scene.height
@@ -1806,14 +2013,10 @@ def assemble(spec: WorldSpec, source: Path,
             raise SystemExit(
                 f"{relative} is {scene.width}x{scene.height}; every chunk in {spec.area} "
                 f"must be {chunk_width}x{chunk_height}")
-        if isinstance(spec.step, tuple):
-            step_x, step_y = spec.step
-        else:
-            step_x = step_y = spec.step or 0
-        step_x = step_x or scene.width
-        step_y = step_y or scene.height
-        offset_x = (index % columns) * step_x
-        offset_y = (index // columns) * step_y
+        cell_step_x = step_x or scene.width
+        cell_step_y = step_y or scene.height
+        offset_x = (index % columns) * cell_step_x
+        offset_y = (index // columns) * cell_step_y
         grid.append((scene, offset_x, offset_y, False))
         # DS1 object coordinates are measured in fifths of a tile. Move the
         # original prop with its preset so doors, stairs, trees and landmarks
@@ -1822,6 +2025,56 @@ def assemble(spec: WorldSpec, source: Path,
                                              obj.x + offset_x * 5,
                                              obj.y + offset_y * 5, obj.flags)
                        for obj in scene.objects)
+
+    step_x = step_x or chunk_width or 0
+    step_y = step_y or chunk_height or 0
+    if seed_field is not None:
+        # Every room at the cell the game put it, moved as one with its own
+        # objects, exactly like a chunk on a grid but on no fixed step.
+        for relative, column, row in seed_field.rooms:
+            scene = load_chunk_tiles(source, relative, catalogue, origins)
+            grid.append((scene, column, row, False))
+            objects.extend(tristram.SceneObject(obj.kind, obj.object_id,
+                                                obj.x + column * 5,
+                                                obj.y + row * 5, obj.flags)
+                           for obj in scene.objects)
+    # A field's `LvlSub` stamps are laid before its own overlay set pieces, so a
+    # landmark still stands on top of the field's scattered rock and trees.  On
+    # the chunk grid every stamp would repeat its ground cells on an 8-cell
+    # lattice, so a scattered stamp is nudged off that grid by its own stable
+    # roll: the ground under it is the field's generated ground, and the stamp
+    # only lays its picture there.
+    scatter_seed = zlib.crc32(spec.slug.encode("utf-8"))
+    stamps = []
+    for index, (relative, column, row, scatter) in enumerate(field.props if field else ()):
+        scene = load_chunk_tiles(source, relative, catalogue, origins)
+        step_cell_x = step_x or scene.width
+        step_cell_y = step_y or scene.height
+        stamps.append((scene, column * step_cell_x, row * step_cell_y,
+                       scatter, index, column, row))
+    # The picture's right and bottom edges come from the widest stamps, so the
+    # stamps that make those edges stay where they are: a scatter is only ever
+    # inward, and nudging the edge stamp would shrink the field.
+    edge_x = max([offset_x + scene.width for scene, offset_x, _, _, _, _, _ in stamps]
+                 + [offset_x + scene.width for scene, offset_x, _, _ in grid])
+    edge_y = max([offset_y + scene.height for scene, _, offset_y, _, _, _, _ in stamps]
+                 + [offset_y + scene.height for scene, _, offset_y, _ in grid])
+    for scene, offset_x, offset_y, scatter, index, column, row in stamps:
+        if scatter and step_x and step_y:
+            # The stamps next to the ring keep their authored spot: they carry
+            # the ground where two areas join, and the way in and out is cut
+            # there.  Only the ones well inside the ring move.
+            if (2 <= column <= columns - 3 and offset_x + scene.width < edge_x):
+                offset_x = max(0, offset_x - ground_noise(scatter_seed, index, 1) % step_x)
+            if (2 <= row <= rows - 3 and offset_y + scene.height < edge_y):
+                offset_y = max(0, offset_y - ground_noise(scatter_seed, index, 2) % step_y)
+        grid.append((scene, offset_x, offset_y, True))
+
+    # A stamp is authored larger than one room and would otherwise widen the
+    # world past its ring, so field overlays are clipped to the out rooms.
+    clip: tuple[int, int, int, int] | None = None
+    if field is not None:
+        clip = (step_x, step_y, (columns - 1) * step_x, (rows - 1) * step_y)
 
     for tag, (column, row) in terminal_locations.items():
         room, offset_x, offset_y, _ = grid[row * columns + column]
@@ -1844,7 +2097,30 @@ def assemble(spec: WorldSpec, source: Path,
     authored_way_areas = {area for area, *_ in spec.ways}
     campaign_way_points = [way for way in campaign_way_points
                            if way.get("area") not in authored_way_areas]
-    for area, column, row, local_x, local_y in spec.ways:
+    if seed_field is not None:
+        # The game's own joins: one way per neighbouring area, at the middle of
+        # the crossing the generator built between them.
+        # The client's floor is read as a diamond, while the game's area is a
+        # rectangle: a crossing at a far corner of that rectangle (the moor's
+        # west tip, the tower's south end) lies outside the diamond and could
+        # never be walked to. The crossing keeps its side of the map and steps
+        # in along that side until it stands inside the diamond.
+        plan_width, plan_height = seed_field.size
+        reach_cells = (plan_width + plan_height) / 4 - 2
+        for area, exit_x, exit_y in seed_field.exits:
+            if (abs(exit_x - plan_width / 2) > reach_cells
+                    or abs(exit_y - plan_height / 2) > reach_cells):
+                print(f"  the way to {area} steps in from ({exit_x:.0f},{exit_y:.0f}) "
+                      f"onto the map's diamond")
+            exit_x = min(max(exit_x, plan_width / 2 - reach_cells), plan_width / 2 + reach_cells)
+            exit_y = min(max(exit_y, plan_height / 2 - reach_cells), plan_height / 2 + reach_cells)
+            way = {"x": exit_x, "y": exit_y, "area": area}
+            if area in spec.torch_ways:
+                way["torch"] = True
+            campaign_way_points.append(way)
+            way_cell = (exit_x, exit_y)
+            maze_way_cells[f"seed:{area}"] = way_cell
+    for area, column, row, local_x, local_y in (() if seed_field is not None else spec.ways):
         if not (0 <= column < columns and 0 <= row < rows):
             raise SystemExit(f"{area} transition is outside the {columns}x{rows} field")
         chunk_x = column * step_x
@@ -1890,6 +2166,15 @@ def assemble(spec: WorldSpec, source: Path,
 
     width = max(offset_x + scene.width for scene, offset_x, _, _ in grid)
     height = max(offset_y + scene.height for scene, _, offset_y, _ in grid)
+    if seed_field is not None:
+        # The area is the size the game gives it: a room authored wider than its
+        # cell is cut at the level's edge, never allowed to push the edge out.
+        width, height = seed_field.size
+    if field is not None:
+        # Empty out rooms leave no scene to measure, so the grid's own size keeps
+        # the last ring column and row whole.
+        width = max(width, (columns - 1) * step_x + (chunk_width or 0))
+        height = max(height, (rows - 1) * step_y + (chunk_height or 0))
 
     cells = width * height
     wall_layers = max(len([layer for layer in scene.layers if layer.kind == "wall"])
@@ -1916,7 +2201,15 @@ def assemble(spec: WorldSpec, source: Path,
                     # cells are authoritative when chunks overlap.
                     if not cell:
                         continue
-                    target = (offset_y + row) * width + offset_x + column
+                    target_column = offset_x + column
+                    target_row = offset_y + row
+                    if not (0 <= target_column < width and 0 <= target_row < height):
+                        continue  # a room authored wider than the level's edge
+                    if clip is not None and overlay and not (
+                            clip[0] <= target_column < clip[2]
+                            and clip[1] <= target_row < clip[3]):
+                        continue
+                    target = target_row * width + target_column
                     cells_out[target] = cell
                     if with_orientation and layer.orientations:
                         orientations_out[target] = layer.orientations[source_index]
@@ -1932,6 +2225,11 @@ def assemble(spec: WorldSpec, source: Path,
     shadow_cells, _ = copy_layer("shadow", 0, False)
     layers.append(tristram.Layer("shadow", tuple(shadow_cells), None))
 
+    if field is not None:
+        out_room_cells = pave_out_rooms(layers, width, columns, rows, step_x, step_y,
+                                        catalogue, palette,
+                                        zlib.crc32(spec.slug.encode("utf-8")))
+        print(f"  {out_room_cells} out-room cells paved")
     void_cells = fill_ground_holes(layers, width, height, spec.pave_outside)
     if spec.pave_seams:
         pave_seam_cells(layers, width, height, columns, rows, step_x, step_y)
@@ -1953,7 +2251,13 @@ def assemble(spec: WorldSpec, source: Path,
     scene.campaign_ways = campaign_way_points
     # The cells a maze's warp stairs stand in: their door dot sits on art the
     # preset paints, so the mask opens that dot after the walls are stamped.
-    scene.maze_way_cells = tuple(maze_way_cells.values())
+    way_cells = list(maze_way_cells.values())
+    if field is not None or seed_field is not None:
+        # A tree or a rock can stand on an area's door dot, so a field's own ways
+        # are opened the same way a maze's stairs are.
+        way_cells.extend((column * step_x + local_x, row * step_y + local_y)
+                         for _, column, row, local_x, local_y in spec.ways)
+    scene.maze_way_cells = tuple(way_cells)
     scene.tile_props = spec.tile_props
     scene.clearing = spec.clearing
     scene.overlay_cells = overlay_cells
@@ -2851,7 +3155,9 @@ def wall_cell_stamp(tile: tristram.Tile,
 
 def is_open_ground(spec: WorldSpec) -> bool:
     """Whether an area is outdoor terrain rather than a built interior."""
-    return all(chunk.split("/")[3] in OPEN_GROUND_FOLDERS for chunk in spec.chunks)
+    # An out room has no chunk at all: it is plain generated ground, so it never
+    # makes a field an interior.
+    return all(chunk.split("/")[3] in OPEN_GROUND_FOLDERS for chunk in spec.chunks if chunk)
 
 
 def water_collision(ground: Image.Image, colour: tuple[int, int, int]) -> Image.Image:
@@ -3343,11 +3649,136 @@ def open_room_doors(collision: Image.Image, scene: tristram.Scene,
     return opened
 
 
+def floor_region(collision: Image.Image, seed: tuple[int, int],
+                 stride: int = 8) -> tuple[np.ndarray, int]:
+    """The floor the hero can walk, sampled every ``stride`` pixels.
+
+    Returns the true/false mask of that one region and the stride it was read
+    at, so a caller can ask which cells share the hero's own ground.
+    """
+    width, height = collision.size
+    solid = collision.point(lambda value: 255 if value > 127 else 0).resize(
+        (max(1, width // stride), max(1, height // stride)), Image.NEAREST)
+    free = np.asarray(solid, dtype=np.uint8) == 0
+    rows, cols = free.shape
+    column = min(max(seed[0] // stride, 0), cols - 1)
+    row = min(max(seed[1] // stride, 0), rows - 1)
+    if not free[row, column]:
+        for radius in range(1, 5):
+            found = False
+            for offset_y in range(-radius, radius + 1):
+                for offset_x in range(-radius, radius + 1):
+                    near_column, near_row = column + offset_x, row + offset_y
+                    if 0 <= near_row < rows and 0 <= near_column < cols and free[near_row, near_column]:
+                        column, row, found = near_column, near_row, True
+                        break
+                if found:
+                    break
+            if found:
+                break
+    seen = np.zeros_like(free)
+    seen[row, column] = True
+    while True:
+        grown = seen.copy()
+        grown[1:, :] |= seen[:-1, :]
+        grown[:-1, :] |= seen[1:, :]
+        grown[:, 1:] |= seen[:, :-1]
+        grown[:, :-1] |= seen[:, 1:]
+        grown &= free
+        if np.array_equal(grown, seen):
+            return seen, stride
+        seen = grown
+
+
+def join_way_floor(collision: Image.Image, scene: tristram.Scene,
+                   start: dict[str, float] | None = None) -> int:
+    """Join each way's doorway to the map's floor.
+
+    Diablo II's exits are gaps in the border art, and its generator leaves them
+    open.  Here the wall footprint stamps that border solid, so the doorway cell
+    is a lone open dot in the timber: the hero can stand on it and walk nowhere.
+    A lane one body wide is cleared from the dot to the nearest patch of open
+    floor, which is the gap the game has there.  No other wall is touched.
+    """
+    ways = getattr(scene, "campaign_ways", ())
+    if not ways:
+        return 0
+    left, top, _, _ = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    pixels = np.asarray(collision, dtype=np.uint8)
+    height, width = pixels.shape
+    reach = TILE_HEIGHT * 2
+    draw = ImageDraw.Draw(collision)
+    joined = 0
+    hero = floor_region(collision, (int(start["x"]), int(start["y"]))) if start else None
+    for way in ways:
+        x = int(origin_x + (way["x"] - way["y"]) * TILE_WIDTH / 2 - left + TILE_WIDTH / 2)
+        y = int(origin_y + (way["x"] + way["y"]) * TILE_HEIGHT / 2 - top + TILE_HEIGHT / 2)
+        if not (0 <= x < width and 0 <= y < height):
+            continue
+        target = None
+        if hero is not None:
+            # Prefer the hero's own floor: a lane that reaches it is the door the
+            # map's own people use, whatever the walls around the dot look like.
+            mask, stride = hero
+            ys, xs = np.nonzero(mask)
+            if len(xs):
+                distance = (xs - x // stride) ** 2 + (ys - y // stride) ** 2
+                best = int(np.argmin(distance))
+                target = (int(xs[best]) * stride, int(ys[best]) * stride)
+        for radius in range(TILE_HEIGHT, TILE_HEIGHT * 14, TILE_HEIGHT):
+            if target is not None:
+                break
+            for offset in range(-radius, radius + 1, TILE_HEIGHT):
+                for px, py in ((x + offset, y - radius), (x + offset, y + radius),
+                               (x - radius, y + offset), (x + radius, y + offset)):
+                    if not (0 <= px < width and 0 <= py < height):
+                        continue
+                    if pixels[py, px] > 127:
+                        continue
+                    # Open floor all round, not one lucky pixel in a wall gap.
+                    window = pixels[max(0, py - reach):py + reach,
+                                    max(0, px - reach):px + reach]
+                    if (window > 127).any():
+                        continue
+                    target = (px, py)
+                    break
+                if target:
+                    break
+            if target:
+                break
+        if target is None:
+            continue
+        draw.line([(x, y), target], fill=0, width=TILE_HEIGHT)
+        draw.ellipse((target[0] - TILE_HEIGHT, target[1] - TILE_HEIGHT,
+                      target[0] + TILE_HEIGHT, target[1] + TILE_HEIGHT), fill=0)
+        pixels = np.asarray(collision, dtype=np.uint8)
+        joined += 1
+    return joined
+
+
+def way_pixels(scene: tristram.Scene) -> list[tuple[int, int]]:
+    """Each of the map's ways as a pixel of its exported picture."""
+    left, top, _, _ = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    return [
+        (int(origin_x + (way["x"] - way["y"]) * TILE_WIDTH / 2 - left + TILE_WIDTH // 2),
+         int(origin_y + (way["x"] + way["y"]) * TILE_HEIGHT / 2 - top + TILE_HEIGHT // 2))
+        for way in getattr(scene, "campaign_ways", ())
+    ]
+
+
 def seal_exits(scene: tristram.Scene, collision: Image.Image) -> list[dict[str, int]]:
     """Close the exit cells in the collision mask and report them to the client."""
     cells = exit_seal_cells(scene, collision)
-    if not cells:
-        return []
+    # A way the map's own dump lists is a real crossing, not a gap to close: the
+    # hero has to walk out of it onto the next area, so the cells under it and
+    # the ring around it keep the art's collision.
+    keep = [(way["x"], way["y"]) for way in getattr(scene, "campaign_ways", ())]
+    cells = [cell for cell in cells
+             if all(max(abs(cell[0] - x), abs(cell[1] - y)) > 1 for x, y in keep)]
     left, top, _, _ = crop_origin(scene)
     origin_x = scene.height * TILE_WIDTH // 2
     origin_y = 512
@@ -3461,7 +3892,7 @@ def clear_authored_walk_route(
 def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     palette = load_palette(source, spec.act)
     origins: dict[tuple[int, int, int], str] = {}
-    scene, catalogue, void_cells = assemble(spec, source, origins)
+    scene, catalogue, void_cells = assemble(spec, source, origins, palette)
     unpainted_paved = pave_unpainted_cells(scene, catalogue, palette)
     rock_cells: Image.Image | None = None
     if unpainted_paved:
@@ -3577,7 +4008,8 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
                            landing[0] + OPEN_RAMP_LANDING, landing[1] + OPEN_RAMP_LANDING), fill=0)
     if walk_route is not None:
         collision.paste(0, mask=walk_route)
-    if spec.pave_seams or spec.open_rooms:
+    seed_built = spec.act == 1 and spec.area in seed_area_names()
+    if spec.pave_seams or spec.open_rooms or spec.wilderness or spec.seed_area or seed_built:
         open_room_doors(collision, scene, getattr(scene, "room_doors", ()))
         clear_maze_way_stairs(collision, scene, getattr(scene, "maze_way_cells", ()))
     origin = layout.get("cellOrigin") if isinstance(layout.get("cellOrigin"), dict) else None
@@ -3612,6 +4044,14 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     # lead into the next area.  They also go into the layout so the client can
     # draw a rock lip over them.
     seals = seal_exits(scene, collision)
+    seed_spawn = None
+    if seed_built:
+        # The start is read before the ways are joined, so each way's lane runs
+        # to the ground the hero actually stands on.
+        seed_spawn = spawn_point(scene, spawn_anchor(scene, collision))
+        joined = join_way_floor(collision, scene, seed_spawn)
+        if joined:
+            print(f"  {joined} ways joined to the map's floor")
     # Avoid decoding an 87M-pixel image through a browser canvas for every map.
     # The runtime reads this compressed one-bit mask directly.
     collision_bits = np.packbits(
@@ -3627,7 +4067,7 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         {"x": layout["walkable"]["x"],
          "y": layout["walkable"]["y"] - WALK_ROUTE_WAYPOINT_OFFSET}
         if spec.walk_route or spec.walk_route_extra
-        else spawn_point(scene, spawn_anchor(scene, collision))
+        else seed_spawn or spawn_point(scene, spawn_anchor(scene, collision))
     )
     layout["seals"] = seals
     if spec.hide_walls is not None and origin:

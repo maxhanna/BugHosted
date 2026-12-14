@@ -37,7 +37,7 @@
             [title]="user.username">{{user.username}}</div>
         </div>
         <div class="largeAvatar emptyAvatarContainer" *ngIf="!loginOnly && user && !user.displayPictureFile">
-          <app-user-tag (click)="openDisplayPicturePanel()"></app-user-tag>
+          <app-user-tag (click)="openDisplayPicturePanel()" [displayOnlyAvatar]="true"></app-user-tag>
           <div [class]="'blackFontColor linkHighlights profileHeaderInfo' + (onMobile() ? ' smallFont' : '')"
             [title]="user.username ?? 'Anonymous'">{{user.username ?? "Anonymous"}}</div>
         </div>

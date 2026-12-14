@@ -390,7 +390,7 @@
                       [class.set]="cell.item?.rarity === 'set'" [class.magic]="cell.item?.rarity === 'magic'"
                       [class.normal]="cell.item?.rarity === 'normal'" [ngStyle]="shopStockStyle(cell)"
                       [attr.aria-label]="cell.offer.name + ', ' + cell.offer.cost + ' gold'"
-                      (click)="selectGheedsOffer(cell.offer)" (contextmenu)="buyGheedsStock(cell.offer, $event)"
+                      (click)="selectGheedsOffer(cell.offer, $event)" (contextmenu)="buyGheedsStock(cell.offer, $event)"
                       (mouseenter)="cell.item && onShopItemHover(cell.item, $event)"
                       (mouseleave)="onItemPreviewLeave()">
                       <img *ngIf="cell.item as ware" class="d2s-inv-art" [src]="inventoryItemImage(ware)" alt=""
@@ -602,6 +602,19 @@
         <div class="d2s-healer-dialog-actions">
           <button type="button" (click)="hearAtmaGossip()">Gossip</button>
           <button type="button" (click)="closeAtmaDialog()">Leave</button>
+        </div>
+      </div>
+      <div class="d2s-healer-dialog d2s-tome-dialog"
+        *ngIf="moldyTomeDialogOpen && !inventoryOpen && !escapeMenuOpen"
+        [style.left.px]="moldyTomeDialogScreenX" [style.top.px]="moldyTomeDialogScreenY"
+        (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()" role="dialog"
+        aria-label="Read the Moldy Tome">
+        <p class="d2s-healer-dialog-name">The Moldy Tome</p>
+        <p class="d2s-healer-dialog-speech d2s-tome-speech"
+          *ngFor="let paragraph of moldyTomeLines">{{ paragraph }}</p>
+        <div class="d2s-healer-dialog-actions">
+          <button type="button" (click)="hearMoldyTome()">Read Again</button>
+          <button type="button" (click)="closeMoldyTomeDialog()">Close</button>
         </div>
       </div>
       <canvas #minimap class="d2s-minimap" *ngIf="minimapVisible" aria-hidden="true"></canvas>
@@ -1184,7 +1197,7 @@
                   [class.set]="cell.item?.rarity === 'set'" [class.magic]="cell.item?.rarity === 'magic'"
                   [class.normal]="cell.item?.rarity === 'normal'" [ngStyle]="shopStockStyle(cell)"
                   [attr.aria-label]="cell.offer.name + ', ' + cell.offer.price + ' gold'"
-                  (click)="selectHealerOffer(cell.offer)" (contextmenu)="buyHealerStock(cell.offer, $event)"
+                  (click)="selectHealerOffer(cell.offer, $event)" (contextmenu)="buyHealerStock(cell.offer, $event)"
                   (mouseenter)="onHealerOfferHover(cell.offer, $event)">
                   <img class="d2s-inv-art" [src]="healerOfferImage(cell.offer)" alt="" draggable="false" />
                   <ng-container *ngIf="hoveredItem === cell.item">
@@ -1222,7 +1235,7 @@
                   [class.set]="cell.item?.rarity === 'set'" [class.magic]="cell.item?.rarity === 'magic'"
                   [class.normal]="cell.item?.rarity === 'normal'" [ngStyle]="shopStockStyle(cell)"
                   [attr.aria-label]="cell.offer.name + ', ' + cell.offer.price + ' gold'"
-                  (click)="selectBlacksmithOffer(cell.offer)" (contextmenu)="buyBlacksmithStock(cell.offer, $event)"
+                  (click)="selectBlacksmithOffer(cell.offer, $event)" (contextmenu)="buyBlacksmithStock(cell.offer, $event)"
                   (mouseenter)="onBlacksmithOfferHover(cell.offer, $event)">
                   <img class="d2s-inv-art" [src]="blacksmithOfferImage(cell.offer)" alt="" draggable="false" />
                 </button>
@@ -1357,7 +1370,8 @@
               (dragover)="$event.preventDefault()" (drop)="onResourceStashDrop($event)">
               <ng-container *ngFor="let cell of stashResourceCells; trackBy: trackStashResourceCell">
                 <button *ngIf="cell.entry as entry; else emptyResourceCell" type="button"
-                  class="d2s-stash-cell d2s-stash-resource" role="gridcell" [class.empty]="!entry.count"
+                  class="d2s-stash-cell d2s-stash-resource" [class.gem-stack]="stashTab === 'gems'"
+                  role="gridcell" [class.empty]="!entry.count"
                   [attr.aria-label]="entry.name + (entry.count ? ', ' + entry.count : ', none')"
                   [attr.title]="entry.count ? entry.name + ' (' + entry.count + ')' : entry.name + ' — none yet'"
                   (click)="withdrawActiveStack(entry.name)">
@@ -1638,6 +1652,13 @@
           <p class="d2s-item-window-base"
             *ngIf="previewItem.identified !== false && previewItem.baseName && previewItem.baseName !== previewItem.name">Base
             item: {{ previewItem.baseName }}</p>
+          <!-- The weapon's own range sits under the name, above durability and
+               requirements, the way the game prints it. -->
+          <ng-container *ngIf="itemDamageLines(previewItem) as damageLines">
+            <div class="d2s-item-window-damage" *ngIf="damageLines.length">
+              <p *ngFor="let line of damageLines" [class.boosted]="line.boosted">{{ line.text }}</p>
+            </div>
+          </ng-container>
           <p class="d2s-item-window-description" *ngIf="previewItem.identified !== false">{{ previewItem.desc }}</p>
           <ng-container *ngIf="isCairnKey(previewItem)">
             <ng-container *ngTemplateOutlet="cairnKeyScroll"></ng-container>
@@ -1740,6 +1761,11 @@
         <p class="d2s-item-window-base"
           *ngIf="shopPreviewItem.baseName && shopPreviewItem.baseName !== shopPreviewItem.name">Base item: {{
           shopPreviewItem.baseName }}</p>
+        <ng-container *ngIf="itemDamageLines(shopPreviewItem) as damageLines">
+          <div class="d2s-item-window-damage" *ngIf="damageLines.length">
+            <p *ngFor="let line of damageLines" [class.boosted]="line.boosted">{{ line.text }}</p>
+          </div>
+        </ng-container>
         <p class="d2s-item-window-description">{{ shopPreviewItem.desc }}</p>
         <ng-container *ngIf="isCairnKey(shopPreviewItem)">
           <ng-container *ngTemplateOutlet="cairnKeyScroll"></ng-container>

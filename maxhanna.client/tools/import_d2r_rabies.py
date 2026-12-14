@@ -1,14 +1,13 @@
 """Build Rabies' ground aura sheet from the D2R overlay extraction.
 
-Rabies is the werewolf's poison: while the plague his bite leaves is running,
-the game shows the skill's own plague cloud pooled at his feet. The graphic is
+Rabies is the werewolf's poison. The graphic is
 ``global/overlays/expansion/rabies.dcc`` (30 frames), which the game lists as
 overlay ``rabiesplague``: a ring of wisps with the biter's body cut out of the
-middle, so drawn under the hero it reads as a cloud around his legs.
+middle. One green tint pools the cloud under the wolf; one orange-red tint is
+the hit aura that clings to every infected target.
 
-The extracted frames are the same blue-white D2 recolours at draw time, so they
-are tinted the poison green the skill wears in game, the way the feral rage
-sheets are tinted red.
+The extracted frames are blue-white D2 recolours, so they are tinted at draw
+time, the way the feral rage sheets are tinted red.
 
 Every frame is centred in one 80px cell, so the sheet is a single row the game
 plays at the overlay's own 16 fps.
@@ -38,12 +37,15 @@ CELL = 80
 FRAME_RATE = 16
 STEM = "rabies"
 
-# The plague's green, lit from its own luminance so the wisps keep their shape:
-# the faint smoke stays dark and the hot streaks run to white-green.
-TINT = (168, 240, 120)
+# The plague's green pools under the wolf; the orange-red sheet is the hit
+# aura that clings to every infected target. Both keep the wisps' luminance.
+TINTS = {
+    "rabies-aura": ((168, 240, 120), 1.0),
+    "rabies-hit-aura": ((255, 112, 40), 2.2),
+}
 
 
-def tinted(image: Image.Image) -> Image.Image:
+def tinted(image: Image.Image, tint: tuple[int, int, int], gain: float = 1.0) -> Image.Image:
     out = Image.new("RGBA", image.size, (0, 0, 0, 0))
     source = image.load()
     target = out.load()
@@ -53,12 +55,12 @@ def tinted(image: Image.Image) -> Image.Image:
             if not a:
                 continue
             luma = (max(r, g, b) * 0.75 + min(r, g, b) * 0.25) / 255
-            glow = luma ** 0.7
+            glow = min(1.0, (luma ** 0.7) * gain)
             core = luma ** 5
             target[x, y] = (
-                min(255, int(round(TINT[0] * glow + 255 * core))),
-                min(255, int(round(TINT[1] * glow + 255 * core))),
-                min(255, int(round(TINT[2] * glow + 255 * core))),
+                min(255, int(round(tint[0] * glow + 255 * core))),
+                min(255, int(round(tint[1] * glow + 255 * core))),
+                min(255, int(round(tint[2] * glow + 255 * core))),
                 a,
             )
     return out
@@ -70,14 +72,17 @@ def write_metadata(columns: int) -> None:
         "",
         "export interface RabiesAuraArt {",
         "  path: string;",
+        "  /** The orange-red overlay that clings to infected targets. */",
+        "  hitPath: string;",
         "  columns: number;",
         "  frameRate: number;",
         "  cell: number;",
         "}",
         "",
-        "/** The rabiesplague overlay: the cloud the werewolf's bite pools beneath him. */",
+        "/** The rabiesplague overlay: the cloud under the wolf and the hit aura. */",
         "export const RABIES_AURA_ART: RabiesAuraArt = {",
         '  path: "assets/d2survivors/auras/druid/rabies-aura.png",',
+        '  hitPath: "assets/d2survivors/auras/druid/rabies-hit-aura.png",',
         f"  columns: {columns},",
         f"  frameRate: {FRAME_RATE},",
         f"  cell: {CELL},",
@@ -94,19 +99,26 @@ def build(source: Path) -> None:
         raise FileNotFoundError(f"missing Rabies overlay: {path}")
     palette = dcc.load_palette(source / "global" / "palette" / "units" / "pal.dat")
     direction = dcc.parse(path.read_bytes())["dirs"][0]
-    tiles: list[Image.Image] = []
-    for frame, bitmap in zip(direction["frames"], direction["bitmaps"]):
-        image = tinted(dcc.frame_image(bitmap, frame["width"], frame["height"], palette))
-        tile = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
-        tile.alpha_composite(image, ((CELL - frame["width"]) // 2, (CELL - frame["height"]) // 2))
-        tiles.append(tile)
+    frames: list[Image.Image] = [
+        dcc.frame_image(bitmap, frame["width"], frame["height"], palette)
+        for frame, bitmap in zip(direction["frames"], direction["bitmaps"])
+    ]
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    sheet = Image.new("RGBA", (CELL * len(tiles), CELL), (0, 0, 0, 0))
-    for index, tile in enumerate(tiles):
-        sheet.alpha_composite(tile, (index * CELL, 0))
-    sheet.save(OUTPUT_DIR / "rabies-aura.png", optimize=True)
-    print(f"{'rabies-aura':14} {sheet.width:4}x{sheet.height:<3} {len(tiles)} frames")
-    write_metadata(len(tiles))
+    for name, (tint, gain) in TINTS.items():
+        tiles: list[Image.Image] = []
+        for frame, image in zip(direction["frames"], frames):
+            tile = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
+            tile.alpha_composite(
+                tinted(image, tint, gain),
+                ((CELL - frame["width"]) // 2, (CELL - frame["height"]) // 2),
+            )
+            tiles.append(tile)
+        sheet = Image.new("RGBA", (CELL * len(tiles), CELL), (0, 0, 0, 0))
+        for index, tile in enumerate(tiles):
+            sheet.alpha_composite(tile, (index * CELL, 0))
+        sheet.save(OUTPUT_DIR / f"{name}.png", optimize=True)
+        print(f"{name:16} {sheet.width:4}x{sheet.height:<3} {len(tiles)} frames")
+    write_metadata(len(frames))
     print(f"wrote {METADATA.relative_to(PROJECT_ROOT)}")
 
 

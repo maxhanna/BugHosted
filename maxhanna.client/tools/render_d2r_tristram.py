@@ -255,7 +255,12 @@ def read_scene(path: Path) -> Scene:
             cursor += 4
         group_count = struct.unpack_from("<i", data, cursor)[0]
         cursor += 4
-        cursor += group_count * (20 if version >= 13 else 16)
+        group_size = 20 if version >= 13 else 16
+        # A preset can name more tag groups than its file carries: the field's
+        # trees.ds1 (version 12) says 14 and holds 13 and a half.  The groups are
+        # only tags this reader never uses, so it skips what the file holds and
+        # keeps the chunk, instead of losing the whole piece over its tail.
+        cursor += min(group_count * group_size, len(data) - cursor)
     if version >= 14:
         npc_count = struct.unpack_from("<i", data, cursor)[0]
         cursor += 4

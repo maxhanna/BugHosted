@@ -40,4 +40,10 @@ describe("Act III enemy idle animation", () => {
     expect(enemySpriteFrame(drowned, 16, 30)).toBe(0);
     expect(enemySpriteDirectionRow("drownedCarcass", "idle", 16, 0)).toBe(0);
   });
+
+  it("falls through the drowned carcass's own death block", () => {
+    expect(enemySpriteDirectionRow("drownedCarcass", "move", 24, 3)).toBe(3);
+    expect(enemySpriteDirectionRow("drownedCarcass", "attack", 24, 3)).toBe(11);
+    expect(enemySpriteDirectionRow("drownedCarcass", "death", 24, 3)).toBe(19);
+  });
 });

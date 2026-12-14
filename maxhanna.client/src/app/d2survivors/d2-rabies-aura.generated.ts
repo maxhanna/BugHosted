@@ -2,14 +2,17 @@
 
 export interface RabiesAuraArt {
   path: string;
+  /** The orange-red overlay that clings to infected targets. */
+  hitPath: string;
   columns: number;
   frameRate: number;
   cell: number;
 }
 
-/** The rabiesplague overlay: the cloud the werewolf's bite pools beneath him. */
+/** The rabiesplague overlay: the cloud under the wolf and the hit aura. */
 export const RABIES_AURA_ART: RabiesAuraArt = {
   path: "assets/d2survivors/auras/druid/rabies-aura.png",
+  hitPath: "assets/d2survivors/auras/druid/rabies-hit-aura.png",
   columns: 30,
   frameRate: 16,
   cell: 80,
