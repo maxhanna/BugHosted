@@ -666,7 +666,9 @@ WILDERNESS_PLAN = PROJECT_ROOT / "tools" / "d2-levels" / "act1-wilderness-seed13
 #: is in its act's plan.
 SEED_ROOM_PLANS = {
     1: PROJECT_ROOT / "tools" / "d2-levels" / "act1-seed1337-rooms.json",
+    2: PROJECT_ROOT / "tools" / "d2-levels" / "act2-seed1337-rooms.json",
     3: PROJECT_ROOT / "tools" / "d2-levels" / "act3-seed1337-rooms.json",
+    4: PROJECT_ROOT / "tools" / "d2-levels" / "act4-seed1337-rooms.json",
 }
 SEED_ROOMS_PLAN = SEED_ROOM_PLANS[1]
 #: How many of a field's own floor variants the out rooms mix.  The game picks
@@ -723,7 +725,13 @@ class SeedField:
 #: authored town preset - fences, tents, caravan, gate, stream and bridge - the
 #: same on every seed, and the dump's room list leaves out its stream, its
 #: bridge and its fire pit.  Such an area keeps its authored spec.
-AUTHORED_AREAS = frozenset({"Rogue Encampment"})
+AUTHORED_AREAS = frozenset({
+    # Towns: one authored preset, the same on every seed.
+    "Rogue Encampment", "Lut Gholein", "The Pandemonium Fortress",
+    # Levels too big for one picture: a browser canvas stops at 16,384 pixels a
+    # side, and these are wider than that at the game's own cell scale.
+    "Arcane Sanctuary", "River of Flame", "Chaos Sanctuary",
+})
 
 
 def seed_area_names(act: int = 1) -> frozenset[str]:
@@ -1417,6 +1425,27 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
                   "tombnsewtheme", "tombnsew2", "tombnsew",
                   "tombnsew3", "tombnsewtheme", "tombnsew2"), 3, 3,
               wall_footprint=True),
+    # The rest of Act II's dungeons, built from the game's own rooms for seed
+    # 1337 exactly as Act I's maps are: every room is its DS1 at the cell the
+    # generator put it, the map walks on the game's own collision grid, and its
+    # ways are the joins the game made.
+    *(
+        WorldSpec(area, slug, 2, (), 1, 1, step=8)
+        for area, slug in (
+            ("Harem Level 2", "a2-harem-level-2"),
+            ("Palace Cellar Level 2", "a2-palace-cellar-level-2"),
+            ("Palace Cellar Level 3", "a2-palace-cellar-level-3"),
+            ("Stony Tomb Level 1", "a2-stony-tomb-level-1"),
+            ("Stony Tomb Level 2", "a2-stony-tomb-level-2"),
+            ("Halls of the Dead Level 2", "a2-halls-of-the-dead-level-2"),
+            ("Halls of the Dead Level 3", "a2-halls-of-the-dead-level-3"),
+            ("Claw Viper Temple Level 2", "a2-claw-viper-temple-level-2"),
+            ("Maggot Lair Level 2", "a2-maggot-lair-level-2"),
+            ("Maggot Lair Level 3", "a2-maggot-lair-level-3"),
+            ("Ancient Tunnels", "a2-ancient-tunnels"),
+            ("Tal Rasha's Chamber", "a2-tal-rashas-chamber"),
+        )
+    ),
 )
 
 # Act III: the jungle quarters are 33-cell presets, so each jungle area is the

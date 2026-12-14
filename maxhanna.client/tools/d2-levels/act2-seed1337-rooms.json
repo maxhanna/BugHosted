@@ -1,0 +1,8431 @@
+{
+ "seed": 1337,
+ "source": "reference generator, seed 1337, Act 2, Normal",
+ "areas": [
+  {
+   "name": "Lut Gholein",
+   "levelNo": 40,
+   "origin": [
+    5000,
+    5000
+   ],
+   "size": [
+    56,
+    56
+   ],
+   "tableSize": [
+    56,
+    56
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 48,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 24,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 16,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 8,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 0,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 48,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 40,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 32,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 8,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 48,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 40,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 48,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 48,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 32,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 48,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 48,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 32,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/lutw.ds1",
+     "name": "Act 2 - Town ",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "RockyWaste",
+     "area": "Rocky Waste",
+     "x": 4,
+     "y": 28
+    },
+    {
+     "level": "SewersLevel1Act2",
+     "area": "Sewers",
+     "x": 44,
+     "y": 36
+    },
+    {
+     "level": "HaremLevel1",
+     "area": "Harem",
+     "x": 12,
+     "y": 28
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 56,
+    "height": 56,
+    "units": [
+     280,
+     280
+    ],
+    "blocked": "////////////////////////////////+f//////w3j//////8EIPP7////AEAD8/9z/wQAA/P+E+8ECAPz/APCAAAD8/wAIAAAA/P8AAAAAAPz/AAAAAAD8/wAAAMAH/P8AjuGAB/z/AI4hgAf4/wBuIAAG+P8MbiAABvz/DAAARQb8/wwAAEHG/P8NwAAAAvz/B8whAAL8/x+MIAAG/P8fACAAB/z/PwAAAAD8/z8AAAAA/P9/PwAAAPz/f0MCEAD8/z/DAADA/P9/BwAAAPz/fwMAAAD4/z8DAAAA+P8/RgD8AfD/P/4A/AH0/z8EAPQF9P8/AID8wez/fwEA4B3s//8DAAAA/P//AwBMAvz//wOAHwb8//8HAh8G/P////8fDvz/////nw/8//////8P/P//////f/////////////////////////////////////////////////////////////////////////////////////////////////////////8="
+   }
+  },
+  {
+   "name": "Rocky Waste",
+   "levelNo": 41,
+   "origin": [
+    4600,
+    5000
+   ],
+   "size": [
+    80,
+    80
+   ],
+   "tableSize": [
+    80,
+    80
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/outdoors/edge8.ds1",
+     "name": "Act 2 - Desert Border 8",
+     "x": 64,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 56,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge5.ds1",
+     "name": "Act 2 - Desert Border 5",
+     "x": 48,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge8.ds1",
+     "name": "Act 2 - Desert Border 8",
+     "x": 32,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 24,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 16,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge5.ds1",
+     "name": "Act 2 - Desert Border 5",
+     "x": 8,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 64,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 48,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 40,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 32,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 8,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge8.ds1",
+     "name": "Act 2 - Desert Border 8",
+     "x": 72,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 64,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/wagon2.ds1",
+     "name": "Act 2 - Desert Fill Wagon 1",
+     "x": 32,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 8,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge5.ds1",
+     "name": "Act 2 - Desert Border 5",
+     "x": 0,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/mesarm.ds1",
+     "name": "Act 2 - Desert Fill Mesa 1",
+     "x": 64,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/head1.ds1",
+     "name": "Act 2 - Desert Fill Head 1",
+     "x": 48,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 24,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 0,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/bone1.ds1",
+     "name": "Act 2 - Desert Fill Bone 1",
+     "x": 48,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 40,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 32,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin4.ds1",
+     "name": "Act 2 - Desert Ruins 08X08",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 8,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge6.ds1",
+     "name": "Act 2 - Desert Border 6",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/tombent1.ds1",
+     "name": "Act 2 - Desert Tomb 1",
+     "x": 56,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 40,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge5.ds1",
+     "name": "Act 2 - Desert Border 5",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/bone2.ds1",
+     "name": "Act 2 - Desert Fill Bone 2",
+     "x": 48,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis1.ds1",
+     "name": "Act 2 - Desert Oasis 1",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 48,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge6.ds1",
+     "name": "Act 2 - Desert Border 6",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/transw2.ds1",
+     "name": "Act 2 - Desert Transition W",
+     "x": 72,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/transw2.ds1",
+     "name": "Act 2 - Desert Transition W",
+     "x": 72,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/transw2.ds1",
+     "name": "Act 2 - Desert Transition W",
+     "x": 72,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/transw2.ds1",
+     "name": "Act 2 - Desert Transition W",
+     "x": 72,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/transw2.ds1",
+     "name": "Act 2 - Desert Transition W",
+     "x": 72,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/transw2.ds1",
+     "name": "Act 2 - Desert Transition W",
+     "x": 72,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/town/transw2.ds1",
+     "name": "Act 2 - Desert Transition W",
+     "x": 72,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 64,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 56,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge6.ds1",
+     "name": "Act 2 - Desert Border 6",
+     "x": 48,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge7.ds1",
+     "name": "Act 2 - Desert Border 7",
+     "x": 32,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge6.ds1",
+     "name": "Act 2 - Desert Border 6",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "LutGholein",
+     "area": "Lut Gholein",
+     "x": 76,
+     "y": 28
+    },
+    {
+     "level": "StonyTombLevel1",
+     "area": "Stony Tomb Level 1",
+     "x": 60,
+     "y": 36
+    },
+    {
+     "level": "DryHills",
+     "area": "Dry Hills",
+     "x": 68,
+     "y": 4
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 80,
+    "height": 80,
+    "units": [
+     400,
+     400
+    ],
+    "blocked": "/////////3/+//////////9//v//////////f/7//////////z/+//////////9//v//////////f/z/////f////z94f////wD+//8AAAD//38A/v9/AAAA//9/CP7/f2QAAP//fwD+/39+ZgD//z+A/v8//M4A//9/AP7/f/4sAP//fwD8/398YAD/fz+AeH8/5OAA/wAAAAAAABDgAH8AAAAAMAAAAAB/riYIXjAC4jYAfwbueA782C58AH8Q7nge/P4GwAB/MG6AJv4+mMLAf37u4H7+Hj6A4H9szOBY/AA+wOA/AAIAAPwMMADgfwUAfHUFAAAA4P8fjv7/HwBmyOD/P57+/z8AxP7g/3/c/v9/AAD64P9/3v7/fzzg/OD/fx7+/39cbPjg/38a/v9/PHzI4P8/gP7/P0BQouD/fwD+/38AAADg/38E/v9/7ABM4P9/MP7/f/wA3OD/f0L+/z8CABjg/39y/v9/PjgA/P9/cPz/f358eP7/fxB4fz98ODj+/z8AAAAAAAB8/v9/AHx1BQAAAP7/fwD+/x8CzOL+/38A/v8/GNzC/v8/AP7/fzgeHP7/fwD+/3+8XNz+/38A/v9/Phzc/v8/AP7/fw7YHv7/AAD+/z8IwND+fwAA/v9/AAAM/n+YAP7/fwAmHv5/vMj+/38Afj7+fzD8/v8/AFhu/n82+P7/fwgAJv5/dvz8/38AeBz+f7D4eH8/ALwI/j8yyAAAAAAOAP5/BQAAAAAAAHz//x8GQADmIMj+//8/TgYAfj78/v//fzwEHIh++v7//398ADg2fPz+//9/fAYIcAD4/v//fwAWAGAQyv7//z8IMAAEAET+//9/AAB8dQUA/v//fwCg/v8fRv7//38E4P7/P+7+//9/AOD+/3/M/v//fwwA/v9/zP7//38cGP7/f/z+//9/HPj+/38M/v//Pxpg/v8/bP7//391df//f3X///////////////////////////////////////////////////////////////////////////////////////////////8="
+   }
+  },
+  {
+   "name": "Dry Hills",
+   "levelNo": 42,
+   "origin": [
+    4840,
+    4600
+   ],
+   "size": [
+    80,
+    80
+   ],
+   "tableSize": [
+    80,
+    80
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/outdoors/edge8.ds1",
+     "name": "Act 2 - Desert Border 8",
+     "x": 56,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 48,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 40,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 32,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 24,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 16,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 8,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge5.ds1",
+     "name": "Act 2 - Desert Border 5",
+     "x": 0,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge8.ds1",
+     "name": "Act 2 - Desert Border 8",
+     "x": 72,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 64,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 56,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/desert6.ds1",
+     "name": "Act 2 - Desert Fill Berms 2",
+     "x": 48,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/burm5.ds1",
+     "name": "Act 2 - Desert Fill Berms 4",
+     "x": 40,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/burm1.ds1",
+     "name": "Act 2 - Desert Fill Berms 3",
+     "x": 32,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/burm1.ds1",
+     "name": "Act 2 - Desert Fill Berms 3",
+     "x": 24,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/burm5.ds1",
+     "name": "Act 2 - Desert Fill Berms 4",
+     "x": 8,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 0,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/tombent1.ds1",
+     "name": "Act 2 - Desert Tomb 1",
+     "x": 64,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 40,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 32,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 24,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 8,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge6.ds1",
+     "name": "Act 2 - Desert Border 6",
+     "x": 0,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/burm1.ds1",
+     "name": "Act 2 - Desert Fill Berms 3",
+     "x": 56,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/desert6.ds1",
+     "name": "Act 2 - Desert Fill Berms 2",
+     "x": 48,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 24,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/desert1.ds1",
+     "name": "Act 2 - Desert Fill Berms 1",
+     "x": 16,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 8,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge5.ds1",
+     "name": "Act 2 - Desert Border 5",
+     "x": 0,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/head2.ds1",
+     "name": "Act 2 - Desert Fill Head 2",
+     "x": 40,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffru.ds1",
+     "name": "Act 2 - Desert Cliff Right Ends",
+     "x": 72,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffru.ds1",
+     "name": "Act 2 - Desert Cliff Right Ends",
+     "x": 64,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right Wall",
+     "x": 56,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right Wall",
+     "x": 48,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrp.ds1",
+     "name": "Act 2 - Desert Cliff Right Path",
+     "x": 40,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrp.ds1",
+     "name": "Act 2 - Desert Cliff Right Path",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right Wall",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right Wall",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffru.ds1",
+     "name": "Act 2 - Desert Cliff Right Ends",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffru.ds1",
+     "name": "Act 2 - Desert Cliff Right Ends",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/desert1.ds1",
+     "name": "Act 2 - Desert Fill Berms 1",
+     "x": 64,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/desert1.ds1",
+     "name": "Act 2 - Desert Fill Berms 1",
+     "x": 56,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/desert1.ds1",
+     "name": "Act 2 - Desert Fill Berms 1",
+     "x": 48,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/burm1.ds1",
+     "name": "Act 2 - Desert Fill Berms 3",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/burm5.ds1",
+     "name": "Act 2 - Desert Fill Berms 4",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin4.ds1",
+     "name": "Act 2 - Desert Ruins 08X08",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/desert6.ds1",
+     "name": "Act 2 - Desert Fill Berms 2",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis1.ds1",
+     "name": "Act 2 - Desert Oasis 1",
+     "x": 64,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/desert1.ds1",
+     "name": "Act 2 - Desert Fill Berms 1",
+     "x": 48,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 32,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/desert6.ds1",
+     "name": "Act 2 - Desert Fill Berms 2",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/desert6.ds1",
+     "name": "Act 2 - Desert Fill Berms 2",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge7.ds1",
+     "name": "Act 2 - Desert Border 7",
+     "x": 72,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 64,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 56,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge7.ds1",
+     "name": "Act 2 - Desert Border 7",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/mesarm.ds1",
+     "name": "Act 2 - Desert Fill Mesa 1",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge7.ds1",
+     "name": "Act 2 - Desert Border 7",
+     "x": 56,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 48,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge6.ds1",
+     "name": "Act 2 - Desert Border 6",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge7.ds1",
+     "name": "Act 2 - Desert Border 7",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge6.ds1",
+     "name": "Act 2 - Desert Border 6",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "RockyWaste",
+     "area": "Rocky Waste",
+     "x": 20,
+     "y": 76
+    },
+    {
+     "level": "HallsOfTheDeadLevel1",
+     "area": "Halls of the Dead",
+     "x": 68,
+     "y": 60
+    },
+    {
+     "level": "FarOasis",
+     "area": "Far Oasis",
+     "x": 4,
+     "y": 20
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 80,
+    "height": 80,
+    "units": [
+     400,
+     400
+    ],
+    "blocked": "/////////////////////////////////////////////////////////////////////////////////39/////f/////8AAP7//wD+//9/AAz+/38A/v//fwAe/v9/AP7//38APv7/fwD+//8/GG7+/38A/v//fxgm/v9/AP7//38AHPz/fwD8//8/AAh4/38AeH//AAAAAP4/IAAA/gUAAAD+fwAAAP4fAjAA/n8AACD+P0AOJv5/Qh5+/n84An7+P0Aefv5/CCJY/n9AIH7+fyAwAPx/MAx+/n8AAAB4PwAMfP4/AAAAAAAADHj+fwAAAAAAAAAA/n8AAAAAAAAYHP5/QABCAEBACAT+fzgAQAAIIAAC/n8IAECAAABAAP5/BgAwgDAEKED+fwAACMAIAAAI/j8AAADAAAAAAP4/AAAAAAAAAAD+/wH8AMwA/AD+/v/////////////////////////////////////////q4frh/+H64v8/AAAAgAUAAAD/PwAAAMAHAAAA/n8AAAAAAAAAAP5/AOAYxgAMAAD+fwBgOOQQHAYA/n8AgDgAIBgGAP5/AAY4JkAAAD7+fwBuOH4AAAp+/n8ATDBYAAAAfP4/AAAAAAAABAD+fwUAfHUFAAAA/v8fMP7/HzgAYv7/Pwj+/z8IPED+/38A/v9/BjIA/v9/QP7/fwIQwP7/fyD+/38CEMD+/38Q/v9/AAAA/v8/AP7/PwAAAP7/fwD+/38AAAD+/38A/v9/sAAA/v9/MP7/fzAAAP7/P3D+/z88AAD+/39g/v9/fABw/v9/APz/f3wAcP7/PwB4fz8AAAD+/wAAAAAAQAAA/n8AAAAAAAB8df9/AAAMAHwY/v//fzA+QA44AP7//38YfkACAAD+//9/DnwQfAYy/v//f0AATDhAAP7//38gEAAEOAD+//8/AAAAAAAA/v//fwV8dXV1df////8f/v//////////P/7//////////3/+//////////9//v//////////f/7//////////3/+//////////8//v////////8="
+   }
+  },
+  {
+   "name": "Far Oasis",
+   "levelNo": 43,
+   "origin": [
+    4440,
+    4360
+   ],
+   "size": [
+    80,
+    80
+   ],
+   "tableSize": [
+    80,
+    80
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/outdoors/edge8.ds1",
+     "name": "Act 2 - Desert Border 8",
+     "x": 72,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 64,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 56,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 48,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 40,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 32,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 24,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 16,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge5.ds1",
+     "name": "Act 2 - Desert Border 5",
+     "x": 8,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 72,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis1.ds1",
+     "name": "Act 2 - Desert Oasis 1",
+     "x": 48,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 8,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 72,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 56,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 48,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 40,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 8,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge5.ds1",
+     "name": "Act 2 - Desert Border 5",
+     "x": 0,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/head1.ds1",
+     "name": "Act 2 - Desert Fill Head 1",
+     "x": 64,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 56,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 48,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis1.ds1",
+     "name": "Act 2 - Desert Oasis 1",
+     "x": 8,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 0,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/maggot/hole1.ds1",
+     "name": "Act 2 - Desert Lair 1",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/wagon2.ds1",
+     "name": "Act 2 - Desert Fill Wagon 1",
+     "x": 8,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffru.ds1",
+     "name": "Act 2 - Desert Cliff Right Ends",
+     "x": 72,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffru.ds1",
+     "name": "Act 2 - Desert Cliff Right Ends",
+     "x": 64,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrp.ds1",
+     "name": "Act 2 - Desert Cliff Right Path",
+     "x": 56,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrp.ds1",
+     "name": "Act 2 - Desert Cliff Right Path",
+     "x": 48,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right Wall",
+     "x": 40,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right Wall",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right Wall",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right Wall",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffru.ds1",
+     "name": "Act 2 - Desert Cliff Right Ends",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffru.ds1",
+     "name": "Act 2 - Desert Cliff Right Ends",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis1.ds1",
+     "name": "Act 2 - Desert Oasis 1",
+     "x": 48,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis1.ds1",
+     "name": "Act 2 - Desert Oasis 1",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/mesarm.ds1",
+     "name": "Act 2 - Desert Fill Mesa 1",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 72,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis5.ds1",
+     "name": "Act 2 - Desert Oasis 2",
+     "x": 64,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis5.ds1",
+     "name": "Act 2 - Desert Oasis 2",
+     "x": 56,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis5.ds1",
+     "name": "Act 2 - Desert Oasis 2",
+     "x": 64,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis5.ds1",
+     "name": "Act 2 - Desert Oasis 2",
+     "x": 56,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 48,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis9.ds1",
+     "name": "Act 2 - Desert Oasis 3",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis9.ds1",
+     "name": "Act 2 - Desert Oasis 3",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis9.ds1",
+     "name": "Act 2 - Desert Oasis 3",
+     "x": 32,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis9.ds1",
+     "name": "Act 2 - Desert Oasis 3",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis1.ds1",
+     "name": "Act 2 - Desert Oasis 1",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge6.ds1",
+     "name": "Act 2 - Desert Border 6",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 72,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis1.ds1",
+     "name": "Act 2 - Desert Oasis 1",
+     "x": 64,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 56,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge6.ds1",
+     "name": "Act 2 - Desert Border 6",
+     "x": 48,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis1.ds1",
+     "name": "Act 2 - Desert Oasis 1",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis1.ds1",
+     "name": "Act 2 - Desert Oasis 1",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin4.ds1",
+     "name": "Act 2 - Desert Ruins 08X08",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge7.ds1",
+     "name": "Act 2 - Desert Border 7",
+     "x": 72,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 64,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge6.ds1",
+     "name": "Act 2 - Desert Border 6",
+     "x": 56,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge7.ds1",
+     "name": "Act 2 - Desert Border 7",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 32,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge6.ds1",
+     "name": "Act 2 - Desert Border 6",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "DryHills",
+     "area": "Dry Hills",
+     "x": 76,
+     "y": 68
+    },
+    {
+     "level": "MaggotLairLevel1",
+     "area": "Maggot Lair",
+     "x": 20,
+     "y": 44
+    },
+    {
+     "level": "LostCity",
+     "area": "Lost City",
+     "x": 76,
+     "y": 20
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 80,
+    "height": 80,
+    "units": [
+     400,
+     400
+    ],
+    "blocked": "//////////////////////////////////////////////////////////////////////////////////9/f3////9/////AAAA/v//AP7/fwAwAP7/fzD+/38AMH7+/38w/v9/QPx+/v9//P7/f0D8fv7/P/z+/39A/n7+/3/+/v9/YP5+/v9//vz/f0D8fv7/P/x4/z8A/AD+/wD8AP9/ABgA/n8ADHz/f34YA/5/AAz+/39++A/+fwA8/v8/fvgP/j8Afv7/f37+D/5/AH/+/39+/g/8fwB//v8/fv4PeD8Afv7/AAD4DwAAAH7+fwAMgAAAAIB9/n8CHjgAIH6Af/5/AD4+AH5+4Hn+fwBuPgB+fuA5/n8AJj4Afn74R/5/YBw+AH5++Af+fwAIPgB8fuAH/j8AAD4AeACAA/4/AAAAAAAAAAD+/wH8APwAzAD+/v/////////////////////////////////////////q4frh+uH/4v8/AAAAAACABQD/PwAAAAAAwAcA/n8AAAAAAAAAAP5/AAAAAABAAAD+fwAAAAAIAgAA/n8cCBgAAAAAAP5/OAAYAAAgAAD+fwgAAAAAIBwA/n8AAAAEAAAcAP4/AAAAAAAAAAD+fwAAAAB8dQUA/n9+ZAYA/v8fAP5/fn6OAP7/PwD+f358ggD+/38A/n9+/ggA/v9/CP5/fnwAAP7/fwD+f35kEID+/38A/j8AAAAA/v8/AP5/BQAAAP7/fwD+/x8AADD+/38A/v8/AAxw/v9/gP7/fwAOcP7/PwD+/38ADHD+/38A/v9/AABw/P9/APz/fwAAYHh/PwB4/z8AAAAAAAAAAP9/AAAAAAAAAHz/f4AAAAAgEAT+/38AAAAAfgAA/v9/AAAAAH4AAP7/f1AAfAB+AAD+/38AQHwAfgAA/v9/AAB8AHwAAP7/PwAAeAB4AAD+/391dXV1dXV1//////////////////////////////////////////////////////////////////////////////////////////////8="
+   }
+  },
+  {
+   "name": "Lost City",
+   "levelNo": 44,
+   "origin": [
+    4840,
+    4120
+   ],
+   "size": [
+    80,
+    80
+   ],
+   "tableSize": [
+    80,
+    80
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/outdoors/edge8.ds1",
+     "name": "Act 2 - Desert Border 8",
+     "x": 56,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 48,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 40,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 32,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 24,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 16,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 8,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge5.ds1",
+     "name": "Act 2 - Desert Border 5",
+     "x": 0,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge8.ds1",
+     "name": "Act 2 - Desert Border 8",
+     "x": 72,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 64,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 56,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin4.ds1",
+     "name": "Act 2 - Desert Ruins 08X08",
+     "x": 32,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 0,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/mesarm.ds1",
+     "name": "Act 2 - Desert Fill Mesa 1",
+     "x": 56,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruindarkelder.ds1",
+     "name": "Act 2 - Desert Ruins Elder",
+     "x": 48,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruindarkelder.ds1",
+     "name": "Act 2 - Desert Ruins Elder",
+     "x": 40,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruindarkelder.ds1",
+     "name": "Act 2 - Desert Ruins Elder",
+     "x": 48,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruindarkelder.ds1",
+     "name": "Act 2 - Desert Ruins Elder",
+     "x": 40,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 32,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 24,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 16,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin2.ds1",
+     "name": "Act 2 - Desert Ruins 08X16",
+     "x": 8,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin2.ds1",
+     "name": "Act 2 - Desert Ruins 08X16",
+     "x": 8,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 0,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 24,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 16,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 0,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin1.ds1",
+     "name": "Act 2 - Desert Ruins 16X16",
+     "x": 64,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin1.ds1",
+     "name": "Act 2 - Desert Ruins 16X16",
+     "x": 56,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin1.ds1",
+     "name": "Act 2 - Desert Ruins 16X16",
+     "x": 64,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin1.ds1",
+     "name": "Act 2 - Desert Ruins 16X16",
+     "x": 56,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin4.ds1",
+     "name": "Act 2 - Desert Ruins 08X08",
+     "x": 32,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin4.ds1",
+     "name": "Act 2 - Desert Ruins 08X08",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/oasis1.ds1",
+     "name": "Act 2 - Desert Oasis 1",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffru.ds1",
+     "name": "Act 2 - Desert Cliff Right Ends",
+     "x": 72,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffru.ds1",
+     "name": "Act 2 - Desert Cliff Right Ends",
+     "x": 64,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right Wall",
+     "x": 56,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right Wall",
+     "x": 48,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right Wall",
+     "x": 40,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right Wall",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrp.ds1",
+     "name": "Act 2 - Desert Cliff Right Path",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffrp.ds1",
+     "name": "Act 2 - Desert Cliff Right Path",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffru.ds1",
+     "name": "Act 2 - Desert Cliff Right Ends",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/cliffru.ds1",
+     "name": "Act 2 - Desert Cliff Right Ends",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin4.ds1",
+     "name": "Act 2 - Desert Ruins 08X08",
+     "x": 64,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/desert1.ds1",
+     "name": "Act 2 - Desert Fill Berms 1",
+     "x": 56,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin3.ds1",
+     "name": "Act 2 - Desert Ruins 16X08",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin3.ds1",
+     "name": "Act 2 - Desert Ruins 16X08",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin4.ds1",
+     "name": "Act 2 - Desert Ruins 08X08",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/desert6.ds1",
+     "name": "Act 2 - Desert Fill Berms 2",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin4.ds1",
+     "name": "Act 2 - Desert Ruins 08X08",
+     "x": 56,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/head2.ds1",
+     "name": "Act 2 - Desert Fill Head 2",
+     "x": 48,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 32,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin4.ds1",
+     "name": "Act 2 - Desert Ruins 08X08",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruinsewr.ds1",
+     "name": "Act 2 - Desert Ruins Sewer",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge7.ds1",
+     "name": "Act 2 - Desert Border 7",
+     "x": 72,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 64,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 56,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/ruin4.ds1",
+     "name": "Act 2 - Desert Ruins 08X08",
+     "x": 48,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge7.ds1",
+     "name": "Act 2 - Desert Border 7",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge7.ds1",
+     "name": "Act 2 - Desert Border 7",
+     "x": 56,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 48,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge6.ds1",
+     "name": "Act 2 - Desert Border 6",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge7.ds1",
+     "name": "Act 2 - Desert Border 7",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge6.ds1",
+     "name": "Act 2 - Desert Border 6",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "FarOasis",
+     "area": "Far Oasis",
+     "x": 4,
+     "y": 68
+    },
+    {
+     "level": "ValleyOfSnakes",
+     "area": "Valley of Snakes",
+     "x": 4,
+     "y": 20
+    },
+    {
+     "level": "AncientTunnels",
+     "area": "Ancient Tunnels",
+     "x": 12,
+     "y": 20
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 80,
+    "height": 80,
+    "units": [
+     400,
+     400
+    ],
+    "blocked": "/////////////////////////////////////////////////////////////////////////////////39/////f/////8AAP7//wD+//9/AAD+/38A/v//fwAI/v9/AP7//38AAP7/fwD+//8/AAD+/38A/v//fwAA/v9/AP7//38ABPz/fwD8//8/AAB4/38AeH//AAAAAP4/AAAA/gUAAAD+fwAAAP4fAAAA/n8AAAD+PwAAAP5/EAAA/n8GAAD+PyAAAP5/AgAA/n9AAAD+fwAAAPx/AAAA/n8AAAB4PwAAAP4/AAAAAAAAAAD+fwAAAAAAAAAA/n8CAAAAAAAAAP5/QABAAkAAQgD+fzgAQABAAEAA/n8IAEAAQABAAP5/IABgAEAAMAD+fwAAQPg/AAAA/j8AAAAAAAAAAP4/AAAAAAAAAAD+/wHMAPwA/AD+/v/////////////////////////////////////////q4f/h+uH64v8/AIAFAAAAAAD/PwDABwAAAAAA/n8AMAAAAAAAAP5/ADAABAAAAAD+fwD8QAQAAAAA/n8A/EAAAAAAAP5/Pv5ACAAgAAD+f37+YAAAOAAA/n98/EAAIDgAAP4/APwAAAIIAAD+fwB8dQUAAAAA/n8A/v8fAAAAAP5/AP7/PwAAAAD+fwD+/38AAAAC/n8A/v9/AAAAAP5/AP7/fwAAIBD+fwD+/38AAAAD/j8A/v8/AAAAAP5/AP7/fwAADAD+fwD+/38AAB4A/n8A/v9/AAA+AP4/CP7/PwAAbhj+fzj+/38AACYY/n8Y/P9/AAAcAP4/AHh/P0AACAD+AAAAAAAAAAAA/gUAAAAAAAB8df8fAAAABAAA/v//PwAAAAQAAP7//38AAAAAAAD+//9/AAAACAAA/v//fxwAAAAAAP7//38cAAAAAAD+//8/IAAAAAAA/v//f3V1dXV1df////////////////////////////////////////////////////////////////////////////////////////////////8="
+   }
+  },
+  {
+   "name": "Valley of Snakes",
+   "levelNo": 45,
+   "origin": [
+    4680,
+    4120
+   ],
+   "size": [
+    32,
+    32
+   ],
+   "tableSize": [
+    32,
+    32
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/outdoors/edge8.ds1",
+     "name": "Act 2 - Desert Border 8",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge5.ds1",
+     "name": "Act 2 - Desert Border 5",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/viper1.ds1",
+     "name": "Act 2 - Desert Tomb 2",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/viper1.ds1",
+     "name": "Act 2 - Desert Tomb 2",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/viper1.ds1",
+     "name": "Act 2 - Desert Tomb 2",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/viper1.ds1",
+     "name": "Act 2 - Desert Tomb 2",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge7.ds1",
+     "name": "Act 2 - Desert Border 7",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge3.ds1",
+     "name": "Act 2 - Desert Border 3",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge6.ds1",
+     "name": "Act 2 - Desert Border 6",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "LostCity",
+     "area": "Lost City",
+     "x": 28,
+     "y": 20
+    },
+    {
+     "level": "ClawViperTempleLevel1",
+     "area": "Claw Viper Temple",
+     "x": 20,
+     "y": 12
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 32,
+    "height": 32,
+    "units": [
+     160,
+     160
+    ],
+    "blocked": "/////////////////////////////////39///8AAP5/AAD+fwAA/n8AAP5/AAD+fwAA/n/AA/x/4A94PwADAH8AAHx/HxD+fw4Q/n8AQP5/AAj+fwAA/n8AAP4/AAD+f3V1//////////////////////////////////////8="
+   }
+  },
+  {
+   "name": "Canyon of the Magi",
+   "levelNo": 46,
+   "origin": [
+    12500,
+    5000
+   ],
+   "size": [
+    80,
+    80
+   ],
+   "tableSize": [
+    80,
+    80
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/outdoors/edge8.ds1",
+     "name": "Act 2 - Desert Border 8",
+     "x": 64,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 56,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 48,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge5.ds1",
+     "name": "Act 2 - Desert Border 5",
+     "x": 40,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge8.ds1",
+     "name": "Act 2 - Desert Border 8",
+     "x": 32,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 24,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 16,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 8,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 64,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/wagon2.ds1",
+     "name": "Act 2 - Desert Fill Wagon 1",
+     "x": 48,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 40,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 32,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/ruin/ruin1.ds1",
+     "name": "Act 2 - Desert Valley Ruin 1",
+     "x": 24,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/ruin/ruin1.ds1",
+     "name": "Act 2 - Desert Valley Ruin 1",
+     "x": 16,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/kinglftmesa.ds1",
+     "name": "Act 2 - Desert Cliff Left King Ends",
+     "x": 0,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/kinglftmesa.ds1",
+     "name": "Act 2 - Desert Cliff Left King Ends",
+     "x": 0,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge8.ds1",
+     "name": "Act 2 - Desert Border 8",
+     "x": 72,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 64,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 40,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge7.ds1",
+     "name": "Act 2 - Desert Border 7",
+     "x": 32,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 24,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/burm1.ds1",
+     "name": "Act 2 - Desert Fill Berms 3",
+     "x": 64,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge1.ds1",
+     "name": "Act 2 - Desert Border 1",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 24,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/ruin/ruin1.ds1",
+     "name": "Act 2 - Desert Valley Ruin 1",
+     "x": 8,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talleft1.ds1",
+     "name": "Act 2 - Desert Cliff Left King Tomb",
+     "x": 0,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talleft1.ds1",
+     "name": "Act 2 - Desert Cliff Left King Tomb",
+     "x": 0,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/ruin/ruin7.ds1",
+     "name": "Act 2 - Desert Valley Ruin 2",
+     "x": 32,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/bone2.ds1",
+     "name": "Act 2 - Desert Fill Bone 2",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/ruin/ruin7.ds1",
+     "name": "Act 2 - Desert Valley Ruin 2",
+     "x": 8,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/ruin/ruin1.ds1",
+     "name": "Act 2 - Desert Valley Ruin 1",
+     "x": 64,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge10.ds1",
+     "name": "Act 2 - Desert Border 10",
+     "x": 56,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge11.ds1",
+     "name": "Act 2 - Desert Border 11",
+     "x": 48,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/kingwarp.ds1",
+     "name": "Act 2 - Desert Valley Warp",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/ruin/ruin1.ds1",
+     "name": "Act 2 - Desert Valley Ruin 1",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talleft1.ds1",
+     "name": "Act 2 - Desert Cliff Left King Tomb",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talleft1.ds1",
+     "name": "Act 2 - Desert Cliff Left King Tomb",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge2.ds1",
+     "name": "Act 2 - Desert Border 2",
+     "x": 56,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 48,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/bone1.ds1",
+     "name": "Act 2 - Desert Fill Bone 1",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/burm5.ds1",
+     "name": "Act 2 - Desert Fill Berms 4",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/ruin/ruin7.ds1",
+     "name": "Act 2 - Desert Valley Ruin 2",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge9.ds1",
+     "name": "Act 2 - Desert Border 9",
+     "x": 56,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge12.ds1",
+     "name": "Act 2 - Desert Border 12",
+     "x": 48,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/ruin/ruin7.ds1",
+     "name": "Act 2 - Desert Valley Ruin 2",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/ruin/ruin1.ds1",
+     "name": "Act 2 - Desert Valley Ruin 1",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talleft1.ds1",
+     "name": "Act 2 - Desert Cliff Left King Tomb",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talleft1.ds1",
+     "name": "Act 2 - Desert Cliff Left King Tomb",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/outdoors/edge4.ds1",
+     "name": "Act 2 - Desert Border 4",
+     "x": 72,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/ruin/ruin7.ds1",
+     "name": "Act 2 - Desert Valley Ruin 2",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/kingrghtmesa.ds1",
+     "name": "Act 2 - Desert Cliff Right King Ends",
+     "x": 72,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/kingrghtmesa.ds1",
+     "name": "Act 2 - Desert Cliff Right King Ends",
+     "x": 64,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right King Tomb",
+     "x": 56,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right King Tomb",
+     "x": 48,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right King Tomb",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right King Tomb",
+     "x": 32,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right King Tomb",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talrght1.ds1",
+     "name": "Act 2 - Desert Cliff Right King Tomb",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talcor.ds1",
+     "name": "Act 2 - Desert Cliff Top King Tomb",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talcor.ds1",
+     "name": "Act 2 - Desert Cliff Top King Tomb",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talcor.ds1",
+     "name": "Act 2 - Desert Cliff Top King Tomb",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/bigcliff/talcor.ds1",
+     "name": "Act 2 - Desert Cliff Top King Tomb",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "TalRashasTomb4",
+     "area": "TalRashasTomb4",
+     "x": 4,
+     "y": 60
+    },
+    {
+     "level": "TalRashasTomb3",
+     "area": "TalRashasTomb3",
+     "x": 4,
+     "y": 44
+    },
+    {
+     "level": "TalRashasTomb2",
+     "area": "TalRashasTomb2",
+     "x": 4,
+     "y": 28
+    },
+    {
+     "level": "TalRashasTomb7",
+     "area": "TalRashasTomb7",
+     "x": 60,
+     "y": 4
+    },
+    {
+     "level": "TalRashasTomb6",
+     "area": "TalRashasTomb6",
+     "x": 44,
+     "y": 4
+    },
+    {
+     "level": "TalRashasTomb5",
+     "area": "TalRashasTomb5",
+     "x": 28,
+     "y": 4
+    },
+    {
+     "level": "TalRashasTomb1",
+     "area": "Tal Rasha's Tomb",
+     "x": 4,
+     "y": 4
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 80,
+    "height": 80,
+    "units": [
+     400,
+     400
+    ],
+    "blocked": "////////////////////////////////////////////////////////////////////VaH/ofOh/+L//wAAMAAAACAA/38AAAAAAAAAAP4/AAAAAAAAAAD+PwAAAAAAAAAA/j8AAAAAADQAAP4/AAwAAABwAgD+PwAcAAAAYAAA/j8AGABAAAAAAP4/AAAAAABAAAD+PwAAgAAAAAAA/j8AAAAAAHwFAP4/AAAAAAD+Hwj+PwAAAAAA/j8A/j8AAAAAcv5/AP4/QAAAAGD+fwD+PwAAAAAA/n8A/j8AAAACAP5/AP4/AAAAAAD+PwD+PwAAAAAA/n8A/j8AAAAAAv5/AP4/QAAIQhj+fwD+PwAACEA4/n8A/j8AAABAvP5/AP4/IHYAMD7+fwD+PwA2AAgO/n8I/j8AAAAACP4/AP4/AAAAAAD+fwD+PwAAAAAG/n8A/j8AcIA0Bv5/AP4/AHAAAMD+PwD+PwAAAATA/n8A/j8AAAAkAPx/AP4/AACAAAB4PwD+PwAAAAACAAAA/j8AAAAAAAAAAP4/AAACAAAAAAD+PwAA2AAAAAAA/j8AAP4AAAAAAP4/AAA+AAAAAED+PwAAHgAQAAAA/j8AAAAAAAAAAP4/AAAMAAAAAAD+PwAAfHUFAAAA/j8AAP7/HxAAAP4/QAD+/z8AAA7+PwAA/v9/AgAC/j8AAP7/fwAAfP4/AAD+/38AADj+HwAA/v9/AAAE/j8AAP7/PwAAAP4fAAD+/38AAHz/HzQA/v9/AAD+/z8wgP7/fwAA/v8/MAD+/38AAP7/PwAA/v9/HAD+/z8AAPz/fxwU/v8/QAB4/38cAP7/PwAAAP4/CAD+/z8AAAD+fwAA/v8/GAAA/n8AGP7/PzgAAP5/ADj+/z84AAD+fxw4/v8/OAAC/n84OP7/PzgAAP5/CDr+//8wDAD+fwAw/v//AAAA/j8AAP7//3V1df9/dXX///////////////////////////////////////////////////////////////////////////////////////////////8="
+   }
+  },
+  {
+   "name": "Sewers",
+   "levelNo": 47,
+   "origin": [
+    7500,
+    5000
+   ],
+   "size": [
+    60,
+    72
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/sewer/sewnw.ds1",
+     "name": "Act 2 - Sewer NW",
+     "x": 24,
+     "y": 60,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnsw.ds1",
+     "name": "Act 2 - Sewer NSW",
+     "x": 24,
+     "y": 48,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewse.ds1",
+     "name": "Act 2 - Sewer SE",
+     "x": 12,
+     "y": 48,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnewtheme.ds1",
+     "name": "Act 2 - Sewer Theme NEW",
+     "x": 12,
+     "y": 60,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewe.ds1",
+     "name": "Act 2 - Sewer E ",
+     "x": 0,
+     "y": 60,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewns.ds1",
+     "name": "Act 2 - Sewer NS",
+     "x": 24,
+     "y": 36,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnstheme.ds1",
+     "name": "Act 2 - Sewer Theme NS",
+     "x": 24,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewsew.ds1",
+     "name": "Act 2 - Sewer SEW",
+     "x": 24,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/seweup.ds1",
+     "name": "Act 2 - Sewer Prev E",
+     "x": 12,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewewtheme.ds1",
+     "name": "Act 2 - Sewer Theme EW",
+     "x": 36,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnsw.ds1",
+     "name": "Act 2 - Sewer NSW",
+     "x": 48,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnsdock.ds1",
+     "name": "Act 2 - Sewer Prev NS",
+     "x": 48,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewn.ds1",
+     "name": "Act 2 - Sewer N",
+     "x": 48,
+     "y": 36,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewsdown.ds1",
+     "name": "Act 2 - Sewer Next S",
+     "x": 48,
+     "y": 0,
+     "width": 12,
+     "height": 12
+    }
+   ],
+   "exits": [
+    {
+     "level": "LutGholein",
+     "area": "Lut Gholein",
+     "x": 54,
+     "y": 30
+    },
+    {
+     "level": "SewersLevel2Act2",
+     "area": "Sewers Level 2",
+     "x": 54,
+     "y": 6
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 60,
+    "height": 72,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/////////////////x/A////////Mfz//////x/C////////Afz//////x/A////////8f3//////x/f////////8f3//////x/A////////x////////3/8////////x///Gfz/ARz8/x/A/x/Awf//AXzAARz8/9/dB9zf3f//3QEA/MGB/98dwMEfHPz/AQAcHADA/x/Ax9/BAf//AXzgHRzw////x///x////3/8/3/8////x///x////x/8/x/8////wf//wf///x/A/x/8////Afz/x////x/A/3/8////Afz/x////x/A/3/g////B/z/B////3/A/3/w////x///x////3/8/3/8////x///x////x/8/x/A////wf///f3//x/A/9/f////cfz//f3//x/H/x//////cfz/8f///x/H/x/4////cfz//////x/A////////x////////3/8////////x///////Pxz8///////Hwf//////fxyA///////HHfz/////f8DB//////8HHPz/////B8DB/////3/AH/z/////B3zA/////3/8x///////x3/8/////3/8x////x/AAXz8////ARzcx////x/AwX3A/////d3fH/z//98f/MHB/////cEdHP///x8AAADw////ARzAAf///x/AARzw////////////////////////"
+   }
+  },
+  {
+   "name": "Sewers Level 2",
+   "levelNo": 48,
+   "origin": [
+    7500,
+    6500
+   ],
+   "size": [
+    72,
+    48
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/sewer/sewnsw.ds1",
+     "name": "Act 2 - Sewer NSW",
+     "x": 24,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewsw.ds1",
+     "name": "Act 2 - Sewer SW",
+     "x": 24,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewse.ds1",
+     "name": "Act 2 - Sewer SE",
+     "x": 12,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnew.ds1",
+     "name": "Act 2 - Sewer NEW",
+     "x": 12,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewne.ds1",
+     "name": "Act 2 - Sewer NE",
+     "x": 24,
+     "y": 36,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnw.ds1",
+     "name": "Act 2 - Sewer NW",
+     "x": 36,
+     "y": 36,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnsetheme.ds1",
+     "name": "Act 2 - Sewer Theme NSE",
+     "x": 36,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnewtheme.ds1",
+     "name": "Act 2 - Sewer Theme NEW",
+     "x": 48,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewsetheme.ds1",
+     "name": "Act 2 - Sewer Theme SE",
+     "x": 36,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/seweup.ds1",
+     "name": "Act 2 - Sewer Prev E",
+     "x": 0,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewwdown.ds1",
+     "name": "Act 2 - Sewer Next W",
+     "x": 60,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnsw.ds1",
+     "name": "Act 2 - Sewer NSW",
+     "x": 48,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewswaypoint.ds1",
+     "name": "Act 2 - Sewer Waypoint S",
+     "x": 48,
+     "y": 0,
+     "width": 12,
+     "height": 12
+    }
+   ],
+   "exits": [
+    {
+     "level": "SewersLevel1Act2",
+     "area": "Sewers",
+     "x": 6,
+     "y": 30
+    },
+    {
+     "level": "SewersLevel3Act2",
+     "area": "Sewers Level 3",
+     "x": 66,
+     "y": 30
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 72,
+    "height": 48,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////////////B///////////J///////////J///////////Z///////////B///////////d///////////d///////////d///////////B///////////x///////////x///////////x////x/A/x/Awf///x/A/x/Awf///x/A/x/AAfj//x/H/x/AHfz//x8H8B8AHPz//x8f8B8fHPz//x8fwB8fHPz//x//wR//H/z//x/8wR/8B/z//3/8x3/8x////3/8x3/8x////3/8x3/8x///GRzAwR/AAXzwARzfwR/AwX3zARzfwR/AwX2C3d3f3R/c/X3w3cEfHBgc/AHw3cEdHHwc3AHwAQAAAHwAAACAARzAAX/AAXzwARzAAX/AAXzw////x3/8////////x3/8////////x3/8////////AXz8////////fXz8////////fXzA////////ffzB////////AcDB////////8cHx////////8QHw////////8R3w////////ARzw////////////////////////////"
+   }
+  },
+  {
+   "name": "Sewers Level 3",
+   "levelNo": 49,
+   "origin": [
+    7500,
+    8000
+   ],
+   "size": [
+    72,
+    48
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/sewer/sewnw.ds1",
+     "name": "Act 2 - Sewer NW",
+     "x": 36,
+     "y": 36,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnsew.ds1",
+     "name": "Act 2 - Sewer NSEW",
+     "x": 36,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnsew.ds1",
+     "name": "Act 2 - Sewer NSEW",
+     "x": 24,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnew.ds1",
+     "name": "Act 2 - Sewer NEW",
+     "x": 24,
+     "y": 36,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewsetheme.ds1",
+     "name": "Act 2 - Sewer Theme SE",
+     "x": 12,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewsewtheme.ds1",
+     "name": "Act 2 - Sewer Theme SEW",
+     "x": 24,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnsew.ds1",
+     "name": "Act 2 - Sewer NSEW",
+     "x": 36,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewew.ds1",
+     "name": "Act 2 - Sewer EW",
+     "x": 12,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewewtheme.ds1",
+     "name": "Act 2 - Sewer Theme EW",
+     "x": 48,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewerad.ds1",
+     "name": "Act 2 - Sewer Radament's Lair E",
+     "x": 0,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewne.ds1",
+     "name": "Act 2 - Sewer NE",
+     "x": 12,
+     "y": 36,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/seww.ds1",
+     "name": "Act 2 - Sewer W",
+     "x": 48,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewswtheme.ds1",
+     "name": "Act 2 - Sewer Theme SW",
+     "x": 60,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sews.ds1",
+     "name": "Act 2 - Sewer S",
+     "x": 36,
+     "y": 0,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnup.ds1",
+     "name": "Act 2 - Sewer Prev N",
+     "x": 60,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    }
+   ],
+   "exits": [
+    {
+     "level": "SewersLevel2Act2",
+     "area": "Sewers Level 2",
+     "x": 66,
+     "y": 30
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 72,
+    "height": 48,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/////////////////x/A/////////x/A/////////x/A/////////9/H/////////9/H/////////9/H/////////9/H/////////9/H/////////x/A/////////3/8/////////3/8/////////3/8/////////3/8ARzA3////3/8AdzBwf//AXz8AdzBwf//AXz8/d3BycEfAAAA/AHAwcEfwAEA/AHAAQAAwAEAHADAAxzAx3/8HXzAAxzAB378HXzA////x3/8/3/8////x3/8/3/8////x3/8/3/8/x/AAXj8/x/A/x/AAX/83x/c/x/AAX/8xx/c/x/AcX/8xx/f/x8AcAAAAB7//x8fcAAAwB///x8fAAAAwB/2/x//B3z83x/w/x/8B3z83x/w/3/8x3/83////3/8x3/8/////3/8x3/8/////3/AARz8///////H8R3c///////H8R3A///////H/R3c//////8D/AHc//////8H3AHf//////8HAAD//////9/HAXz//////x/AAXzg////////////////////////////"
+   }
+  },
+  {
+   "name": "Harem",
+   "levelNo": 50,
+   "origin": [
+    10000,
+    5000
+   ],
+   "size": [
+    16,
+    19
+   ],
+   "tableSize": [
+    16,
+    19
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/palace/harem2.ds1",
+     "name": "Act 2 - Harem",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 3
+    },
+    {
+     "path": "global/tiles/act2/palace/harem2.ds1",
+     "name": "Act 2 - Harem",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 3
+    },
+    {
+     "path": "global/tiles/act2/palace/harem2.ds1",
+     "name": "Act 2 - Harem",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/harem2.ds1",
+     "name": "Act 2 - Harem",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/harem2.ds1",
+     "name": "Act 2 - Harem",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/harem2.ds1",
+     "name": "Act 2 - Harem",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "HaremLevel2",
+     "area": "Harem Level 2",
+     "x": 12,
+     "y": 17
+    },
+    {
+     "level": "LutGholein",
+     "area": "Lut Gholein",
+     "x": 4,
+     "y": 12
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 16,
+    "height": 19,
+    "units": [
+     80,
+     95
+    ],
+    "blocked": "D/AP8A/zD/IP8A/wAwADAAIAAwADAAMAAwAP8A/wD/AP8g/wD/A="
+   }
+  },
+  {
+   "name": "Harem Level 2",
+   "levelNo": 51,
+   "origin": [
+    10000,
+    5595
+   ],
+   "size": [
+    32,
+    32
+   ],
+   "tableSize": [
+    100,
+    100
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/palace/subnw.ds1",
+     "name": "Act 2 - Corrupt Harem NW",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subnw.ds1",
+     "name": "Act 2 - Corrupt Harem NW",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subnw.ds1",
+     "name": "Act 2 - Corrupt Harem NW",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subnw.ds1",
+     "name": "Act 2 - Corrupt Harem NW",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subsw.ds1",
+     "name": "Act 2 - Corrupt Harem SW",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subsw.ds1",
+     "name": "Act 2 - Corrupt Harem SW",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subsw.ds1",
+     "name": "Act 2 - Corrupt Harem SW",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subsw.ds1",
+     "name": "Act 2 - Corrupt Harem SW",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subse.ds1",
+     "name": "Act 2 - Corrupt Harem SE",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subse.ds1",
+     "name": "Act 2 - Corrupt Harem SE",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subse.ds1",
+     "name": "Act 2 - Corrupt Harem SE",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subse.ds1",
+     "name": "Act 2 - Corrupt Harem SE",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subne.ds1",
+     "name": "Act 2 - Corrupt Harem NE",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subne.ds1",
+     "name": "Act 2 - Corrupt Harem NE",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subne.ds1",
+     "name": "Act 2 - Corrupt Harem NE",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/subne.ds1",
+     "name": "Act 2 - Corrupt Harem NE",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "PalaceCellarLevel1",
+     "area": "Palace Cellar",
+     "x": 28,
+     "y": 28
+    },
+    {
+     "level": "HaremLevel1",
+     "area": "Harem",
+     "x": 28,
+     "y": 4
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 32,
+    "height": 32,
+    "units": [
+     500,
+     500
+    ],
+    "blocked": "AAAAMAAAAAAMAAAABAQAAAAAAAAAAAAAAAkQAAAAAARAAAAAAAAAAAAIECAAAAAAAAAAAAAAABBAAAAEAAAAAAAAAABAAAAAAAAAAAAAAAAABAAAAAAABAAAAAAAAAAAAAAAAAAAAACAIEIAAAAAAAEAACABAAAAAAAAAAAAAAA="
+   }
+  },
+  {
+   "name": "Palace Cellar",
+   "levelNo": 52,
+   "origin": [
+    10000,
+    6595
+   ],
+   "size": [
+    32,
+    32
+   ],
+   "tableSize": [
+    100,
+    100
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/palace/celnw.ds1",
+     "name": "Act 2 - Basement NW",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celnw.ds1",
+     "name": "Act 2 - Basement NW",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celnw.ds1",
+     "name": "Act 2 - Basement NW",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celnw.ds1",
+     "name": "Act 2 - Basement NW",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celsw.ds1",
+     "name": "Act 2 - Basement SW",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celsw.ds1",
+     "name": "Act 2 - Basement SW",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celsw.ds1",
+     "name": "Act 2 - Basement SW",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celsw.ds1",
+     "name": "Act 2 - Basement SW",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celse.ds1",
+     "name": "Act 2 - Basement SE",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celse.ds1",
+     "name": "Act 2 - Basement SE",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celse.ds1",
+     "name": "Act 2 - Basement SE",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celse.ds1",
+     "name": "Act 2 - Basement SE",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celne.ds1",
+     "name": "Act 2 - Basement NE",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celne.ds1",
+     "name": "Act 2 - Basement NE",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celne.ds1",
+     "name": "Act 2 - Basement NE",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celne.ds1",
+     "name": "Act 2 - Basement NE",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "PalaceCellarLevel2",
+     "area": "Palace Cellar Level 2",
+     "x": 28,
+     "y": 28
+    },
+    {
+     "level": "HaremLevel2",
+     "area": "Harem Level 2",
+     "x": 28,
+     "y": 4
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 32,
+    "height": 32,
+    "units": [
+     500,
+     500
+    ],
+    "blocked": "ABAAIAEAAAAMgQAACAAAAAAAIAAAAAAAAAAAAAAAIAAIhAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAQBAAAgADQAAAAwAAAAAAIAAQABAAAEAAAABAAAAAAMAAEACCAAAAAAAAAAAQAAAAAAAAA="
+   }
+  },
+  {
+   "name": "Palace Cellar Level 2",
+   "levelNo": 53,
+   "origin": [
+    10000,
+    7595
+   ],
+   "size": [
+    32,
+    32
+   ],
+   "tableSize": [
+    100,
+    100
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/palace/celnw.ds1",
+     "name": "Act 2 - Basement NW",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celnw.ds1",
+     "name": "Act 2 - Basement NW",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celnw.ds1",
+     "name": "Act 2 - Basement NW",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celnw.ds1",
+     "name": "Act 2 - Basement NW",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celsw.ds1",
+     "name": "Act 2 - Basement SW",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celsw.ds1",
+     "name": "Act 2 - Basement SW",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celsw.ds1",
+     "name": "Act 2 - Basement SW",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celsw.ds1",
+     "name": "Act 2 - Basement SW",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celse.ds1",
+     "name": "Act 2 - Basement SE",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celse.ds1",
+     "name": "Act 2 - Basement SE",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celse.ds1",
+     "name": "Act 2 - Basement SE",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celse.ds1",
+     "name": "Act 2 - Basement SE",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celne.ds1",
+     "name": "Act 2 - Basement NE",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celne.ds1",
+     "name": "Act 2 - Basement NE",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celne.ds1",
+     "name": "Act 2 - Basement NE",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celne.ds1",
+     "name": "Act 2 - Basement NE",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "PalaceCellarLevel3",
+     "area": "Palace Cellar Level 3",
+     "x": 28,
+     "y": 28
+    },
+    {
+     "level": "PalaceCellarLevel1",
+     "area": "Palace Cellar",
+     "x": 28,
+     "y": 4
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 32,
+    "height": 32,
+    "units": [
+     500,
+     500
+    ],
+    "blocked": "ABAACAEAAAAMgQABCAAAAAAAAgAAAAAAAAAAAAAAAAAIhAAgAAAAAAAAAAAAABAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAQBAAAgAAQAAAAAAAAAAAIAAQABAAAAAAAAAAAAAAAMAAEACCAAAAAAAAAAAQAAAAAAAAA="
+   }
+  },
+  {
+   "name": "Palace Cellar Level 3",
+   "levelNo": 54,
+   "origin": [
+    10000,
+    8595
+   ],
+   "size": [
+    32,
+    32
+   ],
+   "tableSize": [
+    100,
+    100
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/palace/celnw.ds1",
+     "name": "Act 2 - Basement NW",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celnw.ds1",
+     "name": "Act 2 - Basement NW",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celnw.ds1",
+     "name": "Act 2 - Basement NW",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celnw.ds1",
+     "name": "Act 2 - Basement NW",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celsw.ds1",
+     "name": "Act 2 - Basement SW",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celsw.ds1",
+     "name": "Act 2 - Basement SW",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celsw.ds1",
+     "name": "Act 2 - Basement SW",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celsw.ds1",
+     "name": "Act 2 - Basement SW",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celse.ds1",
+     "name": "Act 2 - Basement SE",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celse.ds1",
+     "name": "Act 2 - Basement SE",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celse.ds1",
+     "name": "Act 2 - Basement SE",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celse.ds1",
+     "name": "Act 2 - Basement SE",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celne.ds1",
+     "name": "Act 2 - Basement NE",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celne.ds1",
+     "name": "Act 2 - Basement NE",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celne.ds1",
+     "name": "Act 2 - Basement NE",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/palace/celne.ds1",
+     "name": "Act 2 - Basement NE",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "PalaceCellarLevel2",
+     "area": "Palace Cellar Level 2",
+     "x": 28,
+     "y": 4
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 32,
+    "height": 32,
+    "units": [
+     500,
+     500
+    ],
+    "blocked": "ABAAIAEAAAAAgQAAAAAAAAAAIAAAAAAAAAAAAAAAIAAIhAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAEAAAAAAAAAAAAAAAEAAAAAAAAAUBAAAAAAABAAAAAAAAACABAAAAAAAAAAAAAAAAABAEAgAAAAAAAAAJAAAAAAAAAAAAAAA="
+   }
+  },
+  {
+   "name": "Stony Tomb Level 1",
+   "levelNo": 55,
+   "origin": [
+    15000,
+    5000
+   ],
+   "size": [
+    48,
+    32
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwwarpnext.ds1",
+     "name": "Act 2 - Tomb Next W",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwwarpnext.ds1",
+     "name": "Act 2 - Tomb Next W",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwwarpnext.ds1",
+     "name": "Act 2 - Tomb Next W",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwwarpnext.ds1",
+     "name": "Act 2 - Tomb Next W",
+     "x": 32,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombetheme.ds1",
+     "name": "Act 2 - Tomb Theme E",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombetheme.ds1",
+     "name": "Act 2 - Tomb Theme E",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombetheme.ds1",
+     "name": "Act 2 - Tomb Theme E",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombetheme.ds1",
+     "name": "Act 2 - Tomb Theme E",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "RockyWaste",
+     "area": "Rocky Waste",
+     "x": 20,
+     "y": 4
+    },
+    {
+     "level": "StonyTombLevel2",
+     "area": "Stony Tomb Level 2",
+     "x": 44,
+     "y": 12
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 48,
+    "height": 32,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "//////////8v/P////8P/P////8P/P////9//AfwH+B//AfwH+B//AfwHwAAANCBHyAQIMCBHwAAAMCDH+A/+MfxH+B//Afw//9//Afw//9//Afw//9//f////9//P////9//P////9//P////9//P////9//P////8f8f////8f8P////8f8P////8f8P////8f8f////8f8P////8f8P////8f8P//////////////////////////////////"
+   }
+  },
+  {
+   "name": "Halls of the Dead",
+   "levelNo": 56,
+   "origin": [
+    15000,
+    6500
+   ],
+   "size": [
+    48,
+    64
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/tombnswwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSW",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnswwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSW",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnswwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSW",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnswwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSW",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwarpnext.ds1",
+     "name": "Act 2 - Tomb Next N",
+     "x": 24,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwarpnext.ds1",
+     "name": "Act 2 - Tomb Next N",
+     "x": 16,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwarpnext.ds1",
+     "name": "Act 2 - Tomb Next N",
+     "x": 24,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwarpnext.ds1",
+     "name": "Act 2 - Tomb Next N",
+     "x": 16,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 8,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombe.ds1",
+     "name": "Act 2 - Tomb E",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsetheme.ds1",
+     "name": "Act 2 - Tomb Theme SE",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsetheme.ds1",
+     "name": "Act 2 - Tomb Theme SE",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsetheme.ds1",
+     "name": "Act 2 - Tomb Theme SE",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsetheme.ds1",
+     "name": "Act 2 - Tomb Theme SE",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwtheme.ds1",
+     "name": "Act 2 - Tomb Theme NW",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwtheme.ds1",
+     "name": "Act 2 - Tomb Theme NW",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwtheme.ds1",
+     "name": "Act 2 - Tomb Theme NW",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwtheme.ds1",
+     "name": "Act 2 - Tomb Theme NW",
+     "x": 32,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 32,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "DryHills",
+     "area": "Dry Hills",
+     "x": 28,
+     "y": 36
+    },
+    {
+     "level": "HallsOfTheDeadLevel2",
+     "area": "Halls of the Dead Level 2",
+     "x": 20,
+     "y": 60
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 48,
+    "height": 64,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/////////////////////////////z/+/////z/+/////z/+/////z/+/////z/+/////z/+/////////////////////3/8/////3/8/////3/8/////3/8/////3/8///+/3/8///9/3/8///7/3/8///3/3/8//8P4A/5//8P4A/4//8P4A/4//+PAwD4//+PIxD4//+PAwD4//8P/A/4//8P/P////8P/P////9//f////9//P////9//P////9//P////9//P////9//P////9/kP////9/gP//H+B/gP//H+B/nP//HwAAnP//HyAAnP//HwAAnP//H+B/nP//H+B/gP////9/gP////9/gP////9//P////9//P////9//P////9//P////9//P//////////////////////+P//////+P//////+P//////+P//////+P//////+P//////+P////8/+P////9/+P////8/+P//////////"
+   }
+  },
+  {
+   "name": "Halls of the Dead Level 2",
+   "levelNo": 57,
+   "origin": [
+    15000,
+    8000
+   ],
+   "size": [
+    32,
+    80
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 8,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwwaypoint.ds1",
+     "name": "Act 2 - Tomb Waypoint W",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwwaypoint.ds1",
+     "name": "Act 2 - Tomb Waypoint W",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwwaypoint.ds1",
+     "name": "Act 2 - Tomb Waypoint W",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwwaypoint.ds1",
+     "name": "Act 2 - Tomb Waypoint W",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 8,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 0,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 8,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 0,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwtheme.ds1",
+     "name": "Act 2 - Tomb Theme NW",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwtheme.ds1",
+     "name": "Act 2 - Tomb Theme NW",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwtheme.ds1",
+     "name": "Act 2 - Tomb Theme NW",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwtheme.ds1",
+     "name": "Act 2 - Tomb Theme NW",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 8,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 0,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 8,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 0,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswarpnext.ds1",
+     "name": "Act 2 - Tomb Next S",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswarpnext.ds1",
+     "name": "Act 2 - Tomb Next S",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswarpnext.ds1",
+     "name": "Act 2 - Tomb Next S",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswarpnext.ds1",
+     "name": "Act 2 - Tomb Next S",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "HallsOfTheDeadLevel1",
+     "area": "Halls of the Dead",
+     "x": 4,
+     "y": 36
+    },
+    {
+     "level": "HallsOfTheDeadLevel3",
+     "area": "Halls of the Dead Level 3",
+     "x": 20,
+     "y": 4
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 32,
+    "height": 80,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "//////////////////8f////P////x///////////////z/+//8//v//P/7//z/+//8//v////////////9//P7/f/yBgX/8gYF//AGAf/yBgg/5AYAP+IGBD/iBAQD4gYEQ+IEBAPjr1w/448f//wPA//8DwP//A8D//3/8//9//P//f/z//3/8//9//P//f/zH8X/8x/EX+MfxBxgAgAcYAIA/HgCAP/7Hsf//x7H//8eBf/z//3/8//9//P//f/z//3/8//9//P//f/z//w/h//8P4P//D+D//w/g//8P4P//D+D//w/g//8P4P//D+D//3/9//9//P//f/z//3/8//9//P//f/z//3/8//8f8f//H/D//x/w//8f8P//H/D//x/w//8f8P//H/D///////////////////////8="
+   }
+  },
+  {
+   "name": "Claw Viper Temple",
+   "levelNo": 58,
+   "origin": [
+    15000,
+    9500
+   ],
+   "size": [
+    80,
+    80
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 40,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 32,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 40,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombew.ds1",
+     "name": "Act 2 - Tomb EW",
+     "x": 56,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombew.ds1",
+     "name": "Act 2 - Tomb EW",
+     "x": 48,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombew.ds1",
+     "name": "Act 2 - Tomb EW",
+     "x": 56,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombew.ds1",
+     "name": "Act 2 - Tomb EW",
+     "x": 48,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsetheme.ds1",
+     "name": "Act 2 - Tomb Theme NSE",
+     "x": 40,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsetheme.ds1",
+     "name": "Act 2 - Tomb Theme NSE",
+     "x": 32,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsetheme.ds1",
+     "name": "Act 2 - Tomb Theme NSE",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsetheme.ds1",
+     "name": "Act 2 - Tomb Theme NSE",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombew.ds1",
+     "name": "Act 2 - Tomb EW",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombew.ds1",
+     "name": "Act 2 - Tomb EW",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombew.ds1",
+     "name": "Act 2 - Tomb EW",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombew.ds1",
+     "name": "Act 2 - Tomb EW",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 8,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 56,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 48,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 56,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 48,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnw.ds1",
+     "name": "Act 2 - Tomb NW",
+     "x": 56,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnw.ds1",
+     "name": "Act 2 - Tomb NW",
+     "x": 48,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnw.ds1",
+     "name": "Act 2 - Tomb NW",
+     "x": 56,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnw.ds1",
+     "name": "Act 2 - Tomb NW",
+     "x": 48,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwtheme.ds1",
+     "name": "Act 2 - Tomb Theme NW",
+     "x": 72,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwtheme.ds1",
+     "name": "Act 2 - Tomb Theme NW",
+     "x": 64,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwtheme.ds1",
+     "name": "Act 2 - Tomb Theme NW",
+     "x": 72,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnwtheme.ds1",
+     "name": "Act 2 - Tomb Theme NW",
+     "x": 64,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 72,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 64,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 72,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 64,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnstheme.ds1",
+     "name": "Act 2 - Tomb Theme NS",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnstheme.ds1",
+     "name": "Act 2 - Tomb Theme NS",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnstheme.ds1",
+     "name": "Act 2 - Tomb Theme NS",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnstheme.ds1",
+     "name": "Act 2 - Tomb Theme NS",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 40,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 32,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 40,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombne.ds1",
+     "name": "Act 2 - Tomb NE",
+     "x": 32,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwwarpnext.ds1",
+     "name": "Act 2 - Tomb Next W",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwwarpnext.ds1",
+     "name": "Act 2 - Tomb Next W",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwwarpnext.ds1",
+     "name": "Act 2 - Tomb Next W",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwwarpnext.ds1",
+     "name": "Act 2 - Tomb Next W",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "ValleyOfSnakes",
+     "area": "Valley of Snakes",
+     "x": 36,
+     "y": 36
+    },
+    {
+     "level": "ClawViperTempleLevel2",
+     "area": "Claw Viper Temple Level 2",
+     "x": 28,
+     "y": 12
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 80,
+    "height": 80,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/v///////////4GB//////////+Bgf//////////AYD//////////4GCB/D///////8BgAfw////////gYEH8P///////4EB0IH///////+BgcCB////////gQHAg////////+vXx/H////////jxwfw////////A8AH8P///////wPAB/D///////8DwP//////////f/z//////////3/8//////////9//P//////////f/z//////////3/8//////////8P4f///////w/gD+D///////8P4A/g////////D+AP4P///////w/gD+D///////8P4A/g////////D+AP4P///////w/gD+D///////8P4A/g////////D+B//f///////3/9f/z///////9//H/8////////f/x//P///////3/8Afz//7/4Afx//AGA//8/+AGAf/wBhP//B8ABhH/8AYAP4AfAAYAP+QGMD+AHwAGMD/gBjA/gB8ABjA/41w8AAAAA9A8A+McPECAIQfAPEPgBDAAAAADwDwD4AYwP4AfAMaAP+AGAD+A/+AGA//8BhA/gP/hBgP//AYD//z/4AYD//wH8//9//T+A////////f/z//////////3/8//////////9//P//////////f/z//////////3/8//////////9/4f//////////f+D//////////3/gP/j///////8PADz4////////DyAM+P///////w8ADPj///////9/4A/4////////f+A//v///////3/g//////////9//f//////////f/x//P///////3/8f/z///////9//H/8////////f/x//P///////3/8f/z///////9//H/8////////D+EP4f///////w/gD+D///////8P4A/g////////DwAA4P///////w8gEOD///////8PAADg////////D+AP4P///////w/gD+D///////8P4A/g//////////////////////////////////////////8="
+   }
+  },
+  {
+   "name": "Stony Tomb Level 2",
+   "levelNo": 59,
+   "origin": [
+    15000,
+    11000
+   ],
+   "size": [
+    48,
+    32
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/tombnewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NEW",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NEW",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NEW",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NEW",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombeconsol.ds1",
+     "name": "Act 2 - Tomb Chest E",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombeconsol.ds1",
+     "name": "Act 2 - Tomb Chest E",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombeconsol.ds1",
+     "name": "Act 2 - Tomb Chest E",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombeconsol.ds1",
+     "name": "Act 2 - Tomb Chest E",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsleatherarm.ds1",
+     "name": "Act 2 - Tomb Leatherarm S",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsleatherarm.ds1",
+     "name": "Act 2 - Tomb Leatherarm S",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsleatherarm.ds1",
+     "name": "Act 2 - Tomb Leatherarm S",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsleatherarm.ds1",
+     "name": "Act 2 - Tomb Leatherarm S",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwtreasure.ds1",
+     "name": "Act 2 - Tomb Treasure W",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwtreasure.ds1",
+     "name": "Act 2 - Tomb Treasure W",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwtreasure.ds1",
+     "name": "Act 2 - Tomb Treasure W",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwtreasure.ds1",
+     "name": "Act 2 - Tomb Treasure W",
+     "x": 32,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "StonyTombLevel1",
+     "area": "Stony Tomb Level 1",
+     "x": 28,
+     "y": 28
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 48,
+    "height": 32,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "//////////////////////////////////8P4P////8P4P////8P4P////8P4P////8P4P////8P4P////8P4P////8P4P////8P4P////9//P////9//P////9//P////9//P////9//P////9//P//f/x//P//f/x//A/gD+B//A/gD+B//A/gDwAAAADgDyAAABDgDwAAAADgD+DHxw/gD+DHxw/g//8HwQ/g//8HwP////8HwP//////////"
+   }
+  },
+  {
+   "name": "Halls of the Dead Level 3",
+   "levelNo": 60,
+   "origin": [
+    15000,
+    12500
+   ],
+   "size": [
+    48,
+    64
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsewarpprev.ds1",
+     "name": "Act 2 - Tomb Prev NSE",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsw.ds1",
+     "name": "Act 2 - Tomb SW",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswtheme.ds1",
+     "name": "Act 2 - Tomb Theme SW",
+     "x": 40,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswtheme.ds1",
+     "name": "Act 2 - Tomb Theme SW",
+     "x": 32,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswtheme.ds1",
+     "name": "Act 2 - Tomb Theme SW",
+     "x": 40,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombswtheme.ds1",
+     "name": "Act 2 - Tomb Theme SW",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 24,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 16,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 24,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 16,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 40,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 32,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnetheme.ds1",
+     "name": "Act 2 - Tomb Theme NE",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnetheme.ds1",
+     "name": "Act 2 - Tomb Theme NE",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnetheme.ds1",
+     "name": "Act 2 - Tomb Theme NE",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnetheme.ds1",
+     "name": "Act 2 - Tomb Theme NE",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombcubes.ds1",
+     "name": "Act 2 - Tomb Cube S",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombcubes.ds1",
+     "name": "Act 2 - Tomb Cube S",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombcubes.ds1",
+     "name": "Act 2 - Tomb Cube S",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombcubes.ds1",
+     "name": "Act 2 - Tomb Cube S",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "HallsOfTheDeadLevel2",
+     "area": "Halls of the Dead Level 2",
+     "x": 20,
+     "y": 36
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 48,
+    "height": 64,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////////////////////////////////H/D/////H/D/////H/D/////H/D/////H/D/////H/D/////H/D/////H/D/////f/3/////f/z/////f/z/////f/z/////f/z/////f/z/////f/z/////D+EP4P//D+AP4P//D+AP4P//PwAA4P//PyAQ4P//DwAA4P//D+AP4P//D+MP4P//D+MP4P////9//f////9//P////9//P////9//P////9//P////9//P////9//P////9//A/g//9//A/g//8X+A/g//8HGADk//8HGBDh//8/HkDg//8//g/g/////w/g/////w/g//9//H/9//9//H/8//9//H/8//9//H/8//9//H/8//9//H/8//9//H/8/////x/x//8P4B/w//8P4B/w//8P4B/w//8P4B/x//8P4B/w//8P4B/w//8P4B/w//8P4P//////////////////////////"
+   }
+  },
+  {
+   "name": "Claw Viper Temple Level 2",
+   "levelNo": 61,
+   "origin": [
+    15000,
+    14000
+   ],
+   "size": [
+    16,
+    16
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/serpent1.ds1",
+     "name": "Act 2 - Tomb Tainted Sun X",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/serpent1.ds1",
+     "name": "Act 2 - Tomb Tainted Sun X",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/serpent1.ds1",
+     "name": "Act 2 - Tomb Tainted Sun X",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/serpent1.ds1",
+     "name": "Act 2 - Tomb Tainted Sun X",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "ClawViperTempleLevel1",
+     "area": "Claw Viper Temple",
+     "x": 12,
+     "y": 4
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 16,
+    "height": 16,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "//9//X/8f/x//H/8A4ADgIOHw4RDhMOFA4ELgAOA//8="
+   }
+  },
+  {
+   "name": "Maggot Lair",
+   "levelNo": 62,
+   "origin": [
+    17500,
+    5000
+   ],
+   "size": [
+    50,
+    60
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/maggot/magnsew.ds1",
+     "name": "Act 2 - Lair NSEW",
+     "x": 20,
+     "y": 30,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magsew.ds1",
+     "name": "Act 2 - Lair SEW",
+     "x": 20,
+     "y": 20,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnse.ds1",
+     "name": "Act 2 - Lair NSE",
+     "x": 10,
+     "y": 20,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magne.ds1",
+     "name": "Act 2 - Lair NE",
+     "x": 10,
+     "y": 30,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magsew.ds1",
+     "name": "Act 2 - Lair SEW",
+     "x": 30,
+     "y": 30,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnw.ds1",
+     "name": "Act 2 - Lair NW",
+     "x": 40,
+     "y": 30,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnse.ds1",
+     "name": "Act 2 - Lair NSE",
+     "x": 20,
+     "y": 40,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnsew.ds1",
+     "name": "Act 2 - Lair NSEW",
+     "x": 10,
+     "y": 10,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnew.ds1",
+     "name": "Act 2 - Lair NEW",
+     "x": 20,
+     "y": 10,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnw.ds1",
+     "name": "Act 2 - Lair NW",
+     "x": 30,
+     "y": 10,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnw.ds1",
+     "name": "Act 2 - Lair NW",
+     "x": 30,
+     "y": 40,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magswarpprev.ds1",
+     "name": "Act 2 - Lair Prev S",
+     "x": 30,
+     "y": 0,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magn.ds1",
+     "name": "Act 2 - Lair N",
+     "x": 20,
+     "y": 50,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magsw.ds1",
+     "name": "Act 2 - Lair SW",
+     "x": 20,
+     "y": 0,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magewarpnext.ds1",
+     "name": "Act 2 - Lair Next E",
+     "x": 0,
+     "y": 10,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magsw.ds1",
+     "name": "Act 2 - Lair SW",
+     "x": 40,
+     "y": 20,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magew.ds1",
+     "name": "Act 2 - Lair EW",
+     "x": 30,
+     "y": 20,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magse.ds1",
+     "name": "Act 2 - Lair SE",
+     "x": 10,
+     "y": 0,
+     "width": 10,
+     "height": 10
+    }
+   ],
+   "exits": [
+    {
+     "level": "FarOasis",
+     "area": "Far Oasis",
+     "x": 35,
+     "y": 5
+    },
+    {
+     "level": "MaggotLairLevel2",
+     "area": "Maggot Lair Level 2",
+     "x": 5,
+     "y": 15
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 50,
+    "height": 60,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////////////////////////////A//m////9/sB////3+8H/P//f78/8P//f/z++/////777/////vvv///zw+///7/H775/vv/f/jm++//fwAYOID//4B/Hv7//wP+efj//x/44eP////j+///////7///////v////4////7nx9/9//tv7373//+/vfvd/88DBgJw/9/33wf//X/bf1/89/8df/zw3//P//7/H////vv/v///++////7/77///Pv/v//+5e////77hz/+/wcAAADw//+///7B/////vsH////++8//P//77//////v//+//////77//////vv/////+9//P///4//7////x8Av////3/4O/7////jb/////+/v/3//////vH/////+///////7///////v/////////7///////v//////7v//////wf8/////x/w/////3/A//////8D////////////"
+   }
+  },
+  {
+   "name": "Maggot Lair Level 2",
+   "levelNo": 63,
+   "origin": [
+    17500,
+    6500
+   ],
+   "size": [
+    60,
+    60
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/maggot/magnw.ds1",
+     "name": "Act 2 - Lair NW",
+     "x": 40,
+     "y": 50,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnsew.ds1",
+     "name": "Act 2 - Lair NSEW",
+     "x": 40,
+     "y": 40,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magsew.ds1",
+     "name": "Act 2 - Lair SEW",
+     "x": 30,
+     "y": 40,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magne.ds1",
+     "name": "Act 2 - Lair NE",
+     "x": 30,
+     "y": 50,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magsw.ds1",
+     "name": "Act 2 - Lair SW",
+     "x": 40,
+     "y": 30,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magw.ds1",
+     "name": "Act 2 - Lair W",
+     "x": 50,
+     "y": 40,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnew.ds1",
+     "name": "Act 2 - Lair NEW",
+     "x": 30,
+     "y": 30,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magns.ds1",
+     "name": "Act 2 - Lair NS",
+     "x": 30,
+     "y": 20,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magns.ds1",
+     "name": "Act 2 - Lair NS",
+     "x": 30,
+     "y": 10,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/mags.ds1",
+     "name": "Act 2 - Lair S",
+     "x": 30,
+     "y": 0,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magsew.ds1",
+     "name": "Act 2 - Lair SEW",
+     "x": 20,
+     "y": 30,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magew.ds1",
+     "name": "Act 2 - Lair EW",
+     "x": 10,
+     "y": 30,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magewarpprev.ds1",
+     "name": "Act 2 - Lair Prev E",
+     "x": 0,
+     "y": 30,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnse.ds1",
+     "name": "Act 2 - Lair NSE",
+     "x": 20,
+     "y": 40,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnwarpnext.ds1",
+     "name": "Act 2 - Lair Next N",
+     "x": 20,
+     "y": 50,
+     "width": 10,
+     "height": 10
+    }
+   ],
+   "exits": [
+    {
+     "level": "MaggotLairLevel1",
+     "area": "Maggot Lair",
+     "x": 5,
+     "y": 35
+    },
+    {
+     "level": "MaggotLairLevel3",
+     "area": "Maggot Lair Level 3",
+     "x": 25,
+     "y": 55
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 60,
+    "height": 60,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "//////////////////////////////////8P/v//////f8D///////8H/P//////f8D///////8P/P////////v///////+///////////v///////+///////////v///////9//P///////7z///////+3+///////f7v///////93+P////////z///////+///////////v///////+///////////v///////+P////////f+f///////+3/f//////f9v///////+P/f///////8f///////+///////////v//3/7//+///n/A/////sP/z/w//+///D/BwDAAw4A/////xv///7///+/8f/v/////wf///7//////v/v/////+////7//////v/v/////+////7n/////v/vP/z//+P///7H//8fAAAAQPz//+G///7H//8//vvvP/z//++///7H/////vvv/////++///7//////vvv/////++///7//////vvv/////++///7///+/+zvg/////wG//f////8f8Nv//////wF//P////8/8P//////////////"
+   }
+  },
+  {
+   "name": "Maggot Lair Level 3",
+   "levelNo": 64,
+   "origin": [
+    17500,
+    8000
+   ],
+   "size": [
+    60,
+    30
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/maggot/magnew.ds1",
+     "name": "Act 2 - Lair NEW",
+     "x": 30,
+     "y": 10,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magsew.ds1",
+     "name": "Act 2 - Lair SEW",
+     "x": 30,
+     "y": 0,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magse.ds1",
+     "name": "Act 2 - Lair SE",
+     "x": 20,
+     "y": 0,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnew.ds1",
+     "name": "Act 2 - Lair NEW",
+     "x": 20,
+     "y": 10,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magsew.ds1",
+     "name": "Act 2 - Lair SEW",
+     "x": 40,
+     "y": 0,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magw.ds1",
+     "name": "Act 2 - Lair Treasure W",
+     "x": 50,
+     "y": 0,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnw.ds1",
+     "name": "Act 2 - Lair NW",
+     "x": 40,
+     "y": 10,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magew.ds1",
+     "name": "Act 2 - Lair EW",
+     "x": 10,
+     "y": 10,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnse.ds1",
+     "name": "Act 2 - Lair NSE",
+     "x": 0,
+     "y": 10,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magqueen.ds1",
+     "name": "Act 2 - Lair Tight Spot S",
+     "x": 0,
+     "y": 0,
+     "width": 10,
+     "height": 10
+    },
+    {
+     "path": "global/tiles/act2/maggot/magnwarpprev.ds1",
+     "name": "Act 2 - Lair Prev N",
+     "x": 0,
+     "y": 20,
+     "width": 10,
+     "height": 10
+    }
+   ],
+   "exits": [
+    {
+     "level": "MaggotLairLevel2",
+     "area": "Maggot Lair Level 2",
+     "x": 5,
+     "y": 25
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 60,
+    "height": 30,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "//////////////9//vzn/////9uXP/z7//+/ffjHPf//DxgAQNzz/3///f7HA///99/vP/z+/39//P7H7///8fvv///+/++///7/7////vvv///+4++///7/79/9/vvv////3f+///7/8wADDwfg/9/34H/v/f//bQ/+9t7//9/x4R/v/f//8////8H////+////////7//////////+////////4////////9///////////f///////7/9////////h////////3/4////////j///////////////////"
+   }
+  },
+  {
+   "name": "Ancient Tunnels",
+   "levelNo": 65,
+   "origin": [
+    20000,
+    5000
+   ],
+   "size": [
+    48,
+    48
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/sewer/sewnsw.ds1",
+     "name": "Act 2 - Sewer NSW",
+     "x": 24,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnswtheme.ds1",
+     "name": "Act 2 - Sewer Theme NSW",
+     "x": 24,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnsew.ds1",
+     "name": "Act 2 - Sewer NSEW",
+     "x": 12,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnsew.ds1",
+     "name": "Act 2 - Sewer NSEW",
+     "x": 12,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewetheme.ds1",
+     "name": "Act 2 - Sewer Theme E ",
+     "x": 0,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewnw.ds1",
+     "name": "Act 2 - Sewer NW",
+     "x": 24,
+     "y": 36,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewse.ds1",
+     "name": "Act 2 - Sewer SE",
+     "x": 12,
+     "y": 0,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewsewtheme.ds1",
+     "name": "Act 2 - Sewer Theme SEW",
+     "x": 24,
+     "y": 0,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewne.ds1",
+     "name": "Act 2 - Sewer NE",
+     "x": 12,
+     "y": 36,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewse.ds1",
+     "name": "Act 2 - Sewer SE",
+     "x": 0,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewwup.ds1",
+     "name": "Act 2 - Sewer Prev W",
+     "x": 36,
+     "y": 0,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/sewer/sewncon.ds1",
+     "name": "Act 2 - Sewer Chest N",
+     "x": 0,
+     "y": 36,
+     "width": 12,
+     "height": 12
+    }
+   ],
+   "exits": [
+    {
+     "level": "LostCity",
+     "area": "Lost City",
+     "x": 42,
+     "y": 6
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 48,
+    "height": 48,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/////////x/A/5/B/x/A/x/A/x/AARzA/x/HARzf/x8HAADf/x8fwAHf/x8fwAHH/x//x1/H/x/8Bx7H/3/8x////3/8x////3/8x////3/8wf//33/8wf//wX/8wf//wX/8wf//wQEAAPj/wQEAAPz/wQEAAPz/x338x///B3z8x////3/8x////3/8x////3/8x///PxyAwf//fxzwwf//fxzwAfj/fxz3Hfz/fwAHHPz/fwAHHPz/BwAAHPz/B3zAH/z/B3zAB/z/x3/8x///x3/8x///x3/8x///x3/Awf//x//Hwf3/x//HAfz/x//Hwf3/AfwDwP3/AfwH8P3/AfwH8P//wd/H9///wR/AB/7/////////////////"
+   }
+  },
+  {
+   "name": "Tal Rasha's Tomb",
+   "levelNo": 66,
+   "origin": [
+    22500,
+    5000
+   ],
+   "size": [
+    96,
+    64
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewwarpprev.ds1",
+     "name": "Act 2 - Tomb Prev SEW",
+     "x": 32,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 56,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 48,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 56,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnew.ds1",
+     "name": "Act 2 - Tomb NEW",
+     "x": 48,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 40,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 32,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 40,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombn.ds1",
+     "name": "Act 2 - Tomb N",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsew.ds1",
+     "name": "Act 2 - Tomb NSEW",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsew.ds1",
+     "name": "Act 2 - Tomb NSEW",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsew.ds1",
+     "name": "Act 2 - Tomb NSEW",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsew.ds1",
+     "name": "Act 2 - Tomb NSEW",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsw.ds1",
+     "name": "Act 2 - Tomb NSW",
+     "x": 72,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsw.ds1",
+     "name": "Act 2 - Tomb NSW",
+     "x": 64,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsw.ds1",
+     "name": "Act 2 - Tomb NSW",
+     "x": 72,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnsw.ds1",
+     "name": "Act 2 - Tomb NSW",
+     "x": 64,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 72,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 64,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 72,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombns.ds1",
+     "name": "Act 2 - Tomb NS",
+     "x": 64,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombs.ds1",
+     "name": "Act 2 - Tomb S",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombetheme.ds1",
+     "name": "Act 2 - Tomb Theme E",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombetheme.ds1",
+     "name": "Act 2 - Tomb Theme E",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombetheme.ds1",
+     "name": "Act 2 - Tomb Theme E",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombetheme.ds1",
+     "name": "Act 2 - Tomb Theme E",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 56,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 48,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 56,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombse.ds1",
+     "name": "Act 2 - Tomb SE",
+     "x": 48,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 72,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 64,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 72,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombntheme.ds1",
+     "name": "Act 2 - Tomb Theme N",
+     "x": 64,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnkaa.ds1",
+     "name": "Act 2 - Tomb Kaa N",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnkaa.ds1",
+     "name": "Act 2 - Tomb Kaa N",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnkaa.ds1",
+     "name": "Act 2 - Tomb Kaa N",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombnkaa.ds1",
+     "name": "Act 2 - Tomb Kaa N",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewtheme.ds1",
+     "name": "Act 2 - Tomb Theme SEW",
+     "x": 72,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewtheme.ds1",
+     "name": "Act 2 - Tomb Theme SEW",
+     "x": 64,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewtheme.ds1",
+     "name": "Act 2 - Tomb Theme SEW",
+     "x": 72,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombsewtheme.ds1",
+     "name": "Act 2 - Tomb Theme SEW",
+     "x": 64,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwconsol.ds1",
+     "name": "Act 2 - Tomb Chest W",
+     "x": 88,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwconsol.ds1",
+     "name": "Act 2 - Tomb Chest W",
+     "x": 80,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwconsol.ds1",
+     "name": "Act 2 - Tomb Chest W",
+     "x": 88,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/tombwconsol.ds1",
+     "name": "Act 2 - Tomb Chest W",
+     "x": 80,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "CanyonOfTheMagi",
+     "area": "Canyon of the Magi",
+     "x": 36,
+     "y": 20
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 96,
+    "height": 64,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/////////v//////////////gYH/////////////gYH/////////////AYD//3/8////////gYKP43/8//8f8P//AYAP4A/g//8f8P//gYEP4A/g//8f8P//gQEAAADg//8f8P//gYEQIBDg//8f8P//gQEAAADg//8f8P//69cP4A/g//8f8P//48cP4A/g//8f8P//A8AP4P////9//f//A8B//f////9//P//A8B//P////9//P//f/x//P////9//P//f/x//P////9//C/8f/x//P////8/+A/8AeB//P////8/+A/8geB/4P////8/+H/8AeB/4P//H+A/+H/8geN/4P//H+ADgH/8geN//P//HwAAAAAAgAEA/P//HyAAABAggoEA/P//HwAAAAAAgAEA/P//H+ADgD/4/4F//P//H+A/+H/8/4F/4P////8/+H/8/4F/4P////8/+H/8/4F/4P////8/+H/9//9//P////9//H/8//9//P////9//H/8//9//P////9//H/8//8BwP////9//H/8//+BwP////8P4H/8//8BwP////8P4B/x//+Bx/////8P4B/w//+Bx/////9//B/w//+Bk/////9//B/w//+Bg/////9//B/x//+Bg/////8P4B/w//+Bg/////8P4B/w///rg/////8P4B/w///jg/////8P4P////8DgP////8P4P////8DhP////8P4P////8DgP////////////9//P////////////9//P////////////9//P////////////9//P////////////9//P////////////8f8f////////////8f8P////////////8f8P////////////8f8P////////////8f8P////////////8f8P////////////8f8P////////////8f8P//////////////////////////////////////////////////////////////////"
+   }
+  },
+  {
+   "name": "Tal Rasha's Chamber",
+   "levelNo": 73,
+   "origin": [
+    22500,
+    15500
+   ],
+   "size": [
+    32,
+    47
+   ],
+   "tableSize": [
+    32,
+    47
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 7
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 7
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 8,
+     "y": 40,
+     "width": 8,
+     "height": 7
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 7
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act2/tomb/duriel.ds1",
+     "name": "Act 2 - Duriel's Lair",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [],
+   "tells": [],
+   "walkable": {
+    "width": 32,
+    "height": 47,
+    "units": [
+     160,
+     235
+    ],
+    "blocked": "////////////////////////////////DwAA+A8AAPgPAAD4DwAA+A8AAPgP4AH4D/AH+A/4B/gP+A/4D/wP+A/4D/gP+A/4D3gP+A9wB/gPYAP4DwAA+A8AAPgPAAD4DwAA+A8AAPgPAAD4/x/4//8f+P//H/j//7/9//8//P//P/z//z/8//8//P//P/z//z/8//8//IH/P/yA/z/8gf8/4IH/P0CB/z9AgP///4D///+A////wf////8="
+   }
+  },
+  {
+   "name": "Arcane Sanctuary",
+   "levelNo": 74,
+   "origin": [
+    25000,
+    5000
+   ],
+   "size": [
+    180,
+    180
+   ],
+   "tableSize": [
+    200,
+    200
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act2/arcane/sanctnsew.ds1",
+     "name": "Act 2 - Arcane NSEW",
+     "x": 84,
+     "y": 84,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctew.ds1",
+     "name": "Act 2 - Arcane EW",
+     "x": 72,
+     "y": 84,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnse.ds1",
+     "name": "Act 2 - Arcane NSE",
+     "x": 60,
+     "y": 84,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnw.ds1",
+     "name": "Act 2 - Arcane NW",
+     "x": 60,
+     "y": 96,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctew.ds1",
+     "name": "Act 2 - Arcane EW",
+     "x": 48,
+     "y": 96,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnew.ds1",
+     "name": "Act 2 - Arcane NEW",
+     "x": 36,
+     "y": 96,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctew.ds1",
+     "name": "Act 2 - Arcane EW",
+     "x": 24,
+     "y": 96,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctne.ds1",
+     "name": "Act 2 - Arcane NE",
+     "x": 12,
+     "y": 96,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnsw.ds1",
+     "name": "Act 2 - Arcane NSW",
+     "x": 12,
+     "y": 84,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sancte.ds1",
+     "name": "Act 2 - Arcane E",
+     "x": 0,
+     "y": 84,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctse.ds1",
+     "name": "Act 2 - Arcane SE",
+     "x": 12,
+     "y": 72,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctew.ds1",
+     "name": "Act 2 - Arcane EW",
+     "x": 24,
+     "y": 72,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctsew.ds1",
+     "name": "Act 2 - Arcane SEW",
+     "x": 36,
+     "y": 72,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctns.ds1",
+     "name": "Act 2 - Arcane NS",
+     "x": 36,
+     "y": 84,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctew.ds1",
+     "name": "Act 2 - Arcane EW",
+     "x": 48,
+     "y": 72,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctsw.ds1",
+     "name": "Act 2 - Arcane SW",
+     "x": 60,
+     "y": 72,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctns.ds1",
+     "name": "Act 2 - Arcane NS",
+     "x": 84,
+     "y": 72,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctsew.ds1",
+     "name": "Act 2 - Arcane SEW",
+     "x": 84,
+     "y": 60,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctne.ds1",
+     "name": "Act 2 - Arcane NE",
+     "x": 72,
+     "y": 60,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctns.ds1",
+     "name": "Act 2 - Arcane NS",
+     "x": 72,
+     "y": 48,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnse.ds1",
+     "name": "Act 2 - Arcane NSE",
+     "x": 72,
+     "y": 36,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctns.ds1",
+     "name": "Act 2 - Arcane NS",
+     "x": 72,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctse.ds1",
+     "name": "Act 2 - Arcane SE",
+     "x": 72,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnew.ds1",
+     "name": "Act 2 - Arcane NEW",
+     "x": 84,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sancts.ds1",
+     "name": "Act 2 - Arcane S",
+     "x": 84,
+     "y": 0,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctsw.ds1",
+     "name": "Act 2 - Arcane SW",
+     "x": 96,
+     "y": 12,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctns.ds1",
+     "name": "Act 2 - Arcane NS",
+     "x": 96,
+     "y": 24,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnsw.ds1",
+     "name": "Act 2 - Arcane NSW",
+     "x": 96,
+     "y": 36,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctew.ds1",
+     "name": "Act 2 - Arcane EW",
+     "x": 84,
+     "y": 36,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctns.ds1",
+     "name": "Act 2 - Arcane NS",
+     "x": 96,
+     "y": 48,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnw.ds1",
+     "name": "Act 2 - Arcane NW",
+     "x": 96,
+     "y": 60,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctew.ds1",
+     "name": "Act 2 - Arcane EW",
+     "x": 96,
+     "y": 84,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnsw.ds1",
+     "name": "Act 2 - Arcane NSW",
+     "x": 108,
+     "y": 84,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctse.ds1",
+     "name": "Act 2 - Arcane SE",
+     "x": 108,
+     "y": 72,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctew.ds1",
+     "name": "Act 2 - Arcane EW",
+     "x": 120,
+     "y": 72,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctsew.ds1",
+     "name": "Act 2 - Arcane SEW",
+     "x": 132,
+     "y": 72,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctew.ds1",
+     "name": "Act 2 - Arcane EW",
+     "x": 144,
+     "y": 72,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctsw.ds1",
+     "name": "Act 2 - Arcane SW",
+     "x": 156,
+     "y": 72,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnse.ds1",
+     "name": "Act 2 - Arcane NSE",
+     "x": 156,
+     "y": 84,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctw.ds1",
+     "name": "Act 2 - Arcane W",
+     "x": 168,
+     "y": 84,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnw.ds1",
+     "name": "Act 2 - Arcane NW",
+     "x": 156,
+     "y": 96,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctew.ds1",
+     "name": "Act 2 - Arcane EW",
+     "x": 144,
+     "y": 96,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnew.ds1",
+     "name": "Act 2 - Arcane NEW",
+     "x": 132,
+     "y": 96,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctns.ds1",
+     "name": "Act 2 - Arcane NS",
+     "x": 132,
+     "y": 84,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctew.ds1",
+     "name": "Act 2 - Arcane EW",
+     "x": 120,
+     "y": 96,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctne.ds1",
+     "name": "Act 2 - Arcane NE",
+     "x": 108,
+     "y": 96,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctns.ds1",
+     "name": "Act 2 - Arcane NS",
+     "x": 84,
+     "y": 96,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnew.ds1",
+     "name": "Act 2 - Arcane NEW",
+     "x": 84,
+     "y": 108,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctsw.ds1",
+     "name": "Act 2 - Arcane SW",
+     "x": 96,
+     "y": 108,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctns.ds1",
+     "name": "Act 2 - Arcane NS",
+     "x": 96,
+     "y": 120,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnsw.ds1",
+     "name": "Act 2 - Arcane NSW",
+     "x": 96,
+     "y": 132,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctns.ds1",
+     "name": "Act 2 - Arcane NS",
+     "x": 96,
+     "y": 144,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnw.ds1",
+     "name": "Act 2 - Arcane NW",
+     "x": 96,
+     "y": 156,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctsew.ds1",
+     "name": "Act 2 - Arcane SEW",
+     "x": 84,
+     "y": 156,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/summn.ds1",
+     "name": "Act 2 - Arcane Summoner N",
+     "x": 84,
+     "y": 168,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctne.ds1",
+     "name": "Act 2 - Arcane NE",
+     "x": 72,
+     "y": 156,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctns.ds1",
+     "name": "Act 2 - Arcane NS",
+     "x": 72,
+     "y": 144,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctnse.ds1",
+     "name": "Act 2 - Arcane NSE",
+     "x": 72,
+     "y": 132,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctew.ds1",
+     "name": "Act 2 - Arcane EW",
+     "x": 84,
+     "y": 132,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctns.ds1",
+     "name": "Act 2 - Arcane NS",
+     "x": 72,
+     "y": 120,
+     "width": 12,
+     "height": 12
+    },
+    {
+     "path": "global/tiles/act2/arcane/sanctse.ds1",
+     "name": "Act 2 - Arcane SE",
+     "x": 72,
+     "y": 108,
+     "width": 12,
+     "height": 12
+    }
+   ],
+   "exits": [],
+   "tells": [
+    {
+     "name": "ArcaneExit",
+     "value": "S",
+     "locations": [
+      {
+       "x": 440,
+       "y": 870,
+       "w": 0,
+       "h": 0
+      }
+     ]
+    }
+   ],
+   "walkable": {
+    "width": 180,
+    "height": 180,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w////////////////////////////D//////////////////////////////w////////////////////////////D//////////////////////////////9////////////////////////////3//////////////////////////////9////////////////////////////3//////////////////////////////9////////////////////////////3z/g////////////////////////Cf79+/7//////////////////////5/un7/o////////////////////////6/75i/j//////////////////////78MkICI////////////////////////y3/v3/j//////////////////////7//F/79////////////////////////w3/h3//////////////////////////99//9////////////////////////33/g3//////////////////////////9f/79////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////j///j//////////////////////////w///w//////////////////////////n///n//////////////////////8///8//////////////////////////h///h//////////////////////////4///4////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9/5/9////////////////////////3///z//////////////////////////4///5//////////////////////////3w5/z///////////////////////8fAADz//////////////////////////3w5//////////////////////////////z////////////////////////j///n//////////////////////////9/5/N////////////////////////3///z//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////j///j//////////////////////////w///w//////////////////////////n///n//////////////////////8///8//////////////////////////h///h//////////////////////////4///4////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9/f/9////////////////////////x9/53////////////////////////3/8f//9/////////////////////////7/v3/////////////////////////8H8ACF////////////////////////Z/7p1/v//////////////////////3/m+32l/////////////////////////785F/r/////////////////////////V3+////////////////////////////sB/j/////////////////////////3/7////////////////////////////9////////////////////////////3///Afz4///4///////////////////9/x/Hr3/8r//8////////////8f//3///ffz6p//6z//////855//55/x///4/9/EoX/2of/4////bwAM8AAMOP//D///TcALIMALQP/////vf7zuf/z3//+f/x/8j/7zj/7v////3/3/1////////P//wf/uH//uH/7///85///Y///v/3/4/x/8D/7xD/7h////X/f/3/z/H/7/j///3///3///3/////8t///9///h///9///9///9///9////3/D/3///3///3///3///3///3//////9///9///9///////9///9///9////z///3///3//////43///3///3//////4///9///9////r//h///9///9//////j/3///z//////6x/7/3///wf//hz+e///4///45///oX/s///4/x/8h38AwPn/j///7wAM/88LQP7/j///QQD4hz+G///4////f/z/j77n///4/9/nh3/4//n/j///3//////uF/7/j///HX74//+Y///9///9////D/7g///9/x/g////z/j/3///3///////3///3///3//////9///9///9///////9///9///9////3///3///3///////3///3///3//////9///9///9///9///9///9///9////3///3///wf//3///3//43//43//////9///9/9/9///9///5r//5r//9////z///3////f//3///X//6R//63//////45//459/7///4/x/soX/soX/w/////wAMgAAMGP//j///wcALQMALAP//////f/zof/zw///4/9/nj77nj37e////////3///H///j///G/7uG/7u5/z////////b///////9/3/gDz7gD37O////////f/z/////3///////////B/z////////P///////9/////////3/A////////////////3//////////////////////////////9////////////////////////////3//////////////////////////////9////////////////////////////3///////////////////////////D//wD/////////////////////////8AAADw////////////////////////D//wD//////////////////////////wD//w////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////j///j//////////////////////////4///4////////////////////////j///j//////////////////////////4///4////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////D//wD/////////////////////////8AAADw////////////////////////D//wD//////////////////////////w///w////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////j///j//////////////////////////4///4////////////////////////j///j//////////////////////////4///4////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////3///3//////////////////////////9///9////////////////////////h//wD////////////////////////38AAADw////////////////////////h//wD////////////////////////3/4D//w///////////////////////////9////////////////////////////3//////////////////////////////9////////////////////////////3//////////////////////////////x////////////////////////////f///////////////////////////////////////////////////////////4f7//////////////////////////x/G////////////////////////////Yfz//////////////////////////x/c////////////////////////////r/3////////////////////////////V////////////////////////////P/z/////////////////////////////////////////////////////////////////////////"
+   }
+  }
+ ]
+}

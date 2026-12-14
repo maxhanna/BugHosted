@@ -74,6 +74,49 @@ ACT1_AREAS = {
     "CowLevel": "Secret Cow Level",
 }
 
+ACT2_AREAS = {
+    "LutGholein": "Lut Gholein",
+    "RockyWaste": "Rocky Waste",
+    "DryHills": "Dry Hills",
+    "FarOasis": "Far Oasis",
+    "LostCity": "Lost City",
+    "ValleyOfSnakes": "Valley of Snakes",
+    "CanyonOfTheMagi": "Canyon of the Magi",
+    "SewersLevel1Act2": "Sewers",
+    "SewersLevel2Act2": "Sewers Level 2",
+    "SewersLevel3Act2": "Sewers Level 3",
+    "HaremLevel1": "Harem",
+    "HaremLevel2": "Harem Level 2",
+    "PalaceCellarLevel1": "Palace Cellar",
+    "PalaceCellarLevel2": "Palace Cellar Level 2",
+    "PalaceCellarLevel3": "Palace Cellar Level 3",
+    "StonyTombLevel1": "Stony Tomb Level 1",
+    "StonyTombLevel2": "Stony Tomb Level 2",
+    "HallsOfTheDeadLevel1": "Halls of the Dead",
+    "HallsOfTheDeadLevel2": "Halls of the Dead Level 2",
+    "HallsOfTheDeadLevel3": "Halls of the Dead Level 3",
+    "ClawViperTempleLevel1": "Claw Viper Temple",
+    "ClawViperTempleLevel2": "Claw Viper Temple Level 2",
+    "MaggotLairLevel1": "Maggot Lair",
+    "MaggotLairLevel2": "Maggot Lair Level 2",
+    "MaggotLairLevel3": "Maggot Lair Level 3",
+    "AncientTunnels": "Ancient Tunnels",
+    # The game rolls seven tombs and names six of them false; one world shows the
+    # tomb the hero is sent into, so the first of the seven is the one kept.
+    "TalRashasTomb1": "Tal Rasha's Tomb",
+    "DurielsLair": "Tal Rasha's Chamber",
+    "ArcaneSanctuary": "Arcane Sanctuary",
+}
+
+ACT4_AREAS = {
+    "PandemoniumFortress": "The Pandemonium Fortress",
+    "OuterSteppes": "Outer Steppes",
+    "PlainsOfDespair": "Plains of Despair",
+    "CityOfTheDamned": "City of the Damned",
+    "RiverOfFlame": "River of Flame",
+    "ChaosSanctuary": "Chaos Sanctuary",
+}
+
 ACT3_AREAS = {
     "KurastDocks": "Kurast Docks",
     "SpiderForest": "Spider Forest",
@@ -112,8 +155,12 @@ ACT3_AREAS = {
 ACTS = {
     1: (ACT1_AREAS, "seed1337-act1-normal.json", "act1-seed1337-rooms.json",
         "reference generator, seed 1337, Acts 1, Normal"),
+    2: (ACT2_AREAS, "seed1337-act2-normal.json", "act2-seed1337-rooms.json",
+        "reference generator, seed 1337, Act 2, Normal"),
     3: (ACT3_AREAS, "seed1337-act3-normal.json", "act3-seed1337-rooms.json",
         "reference generator, seed 1337, Act 3, Normal"),
+    4: (ACT4_AREAS, "seed1337-act4-normal.json", "act4-seed1337-rooms.json",
+        "reference generator, seed 1337, Act 4, Normal"),
 }
 #: A D2 cell is 160x80 pixels; the tables and the dump work in fifths of a tile.
 FIFTHS = 5

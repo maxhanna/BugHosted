@@ -1,0 +1,6182 @@
+{
+ "seed": 1337,
+ "source": "reference generator, seed 1337, Act 4, Normal",
+ "areas": [
+  {
+   "name": "The Pandemonium Fortress",
+   "levelNo": 103,
+   "origin": [
+    5000,
+    5000
+   ],
+   "size": [
+    32,
+    24
+   ],
+   "tableSize": [
+    32,
+    24
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act4/fort/fortress.ds1",
+     "name": "Act 4 - Fortress",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/fort/fortress.ds1",
+     "name": "Act 4 - Fortress",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/fort/fortress.ds1",
+     "name": "Act 4 - Fortress",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/fort/fortress.ds1",
+     "name": "Act 4 - Fortress",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/fort/fortress.ds1",
+     "name": "Act 4 - Fortress",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/fort/fortress.ds1",
+     "name": "Act 4 - Fortress",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/fort/fortress.ds1",
+     "name": "Act 4 - Fortress",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/fort/fortress.ds1",
+     "name": "Act 4 - Fortress",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/fort/fortress.ds1",
+     "name": "Act 4 - Fortress",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/fort/fortress.ds1",
+     "name": "Act 4 - Fortress",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/fort/fortress.ds1",
+     "name": "Act 4 - Fortress",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/fort/fortress.ds1",
+     "name": "Act 4 - Fortress",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "OuterSteppes",
+     "area": "Outer Steppes",
+     "x": 28,
+     "y": 12
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 32,
+    "height": 24,
+    "units": [
+     160,
+     120
+    ],
+    "blocked": "/////+////9n/v//R/zj/wf44P8H+OD/B/Dg/wcA8P8HAND/BwCQ/wf4QP4H+OD8B/jg/Qf44Pv//+Dz////5////5////8/////////////////////////////////"
+   }
+  },
+  {
+   "name": "Outer Steppes",
+   "levelNo": 104,
+   "origin": [
+    5160,
+    4960
+   ],
+   "size": [
+    80,
+    64
+   ],
+   "tableSize": [
+    80,
+    64
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act4/mesa/border8a.ds1",
+     "name": "Act 4 - Mesa Border 8",
+     "x": 56,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 48,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border5a.ds1",
+     "name": "Act 4 - Mesa Border 5",
+     "x": 40,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border8a.ds1",
+     "name": "Act 4 - Mesa Border 8",
+     "x": 32,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 24,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border5a.ds1",
+     "name": "Act 4 - Mesa Border 5",
+     "x": 16,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border8a.ds1",
+     "name": "Act 4 - Mesa Border 8",
+     "x": 72,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 64,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border12a.ds1",
+     "name": "Act 4 - Mesa Border 12",
+     "x": 56,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer08x08_0.ds1",
+     "name": "Act 4 - Mesa 1 08X08",
+     "x": 48,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border2a.ds1",
+     "name": "Act 4 - Mesa Border 2",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer08x08_0.ds1",
+     "name": "Act 4 - Mesa 1 08X08",
+     "x": 24,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border9a.ds1",
+     "name": "Act 4 - Mesa Border 9",
+     "x": 16,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 8,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border5a.ds1",
+     "name": "Act 4 - Mesa Border 5",
+     "x": 0,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 72,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border9a.ds1",
+     "name": "Act 4 - Mesa Border 9",
+     "x": 40,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border12a.ds1",
+     "name": "Act 4 - Mesa Border 12",
+     "x": 32,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outpit08x08_0.ds1",
+     "name": "Act 4 - Pits 1 08X08",
+     "x": 8,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border2a.ds1",
+     "name": "Act 4 - Mesa Border 2",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 72,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer16x16_0.ds1",
+     "name": "Act 4 - Mesa 1 16X16",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer16x16_0.ds1",
+     "name": "Act 4 - Mesa 1 16X16",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer16x16_0.ds1",
+     "name": "Act 4 - Mesa 1 16X16",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer16x16_0.ds1",
+     "name": "Act 4 - Mesa 1 16X16",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border2a.ds1",
+     "name": "Act 4 - Mesa Border 2",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 72,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer24x24_0.ds1",
+     "name": "Act 4 - Mesa 1 24X24",
+     "x": 64,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer24x24_0.ds1",
+     "name": "Act 4 - Mesa 1 24X24",
+     "x": 56,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer24x24_0.ds1",
+     "name": "Act 4 - Mesa 1 24X24",
+     "x": 48,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer24x24_0.ds1",
+     "name": "Act 4 - Mesa 1 24X24",
+     "x": 64,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer24x24_0.ds1",
+     "name": "Act 4 - Mesa 1 24X24",
+     "x": 56,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer24x24_0.ds1",
+     "name": "Act 4 - Mesa 1 24X24",
+     "x": 48,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer24x24_0.ds1",
+     "name": "Act 4 - Mesa 1 24X24",
+     "x": 64,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer24x24_0.ds1",
+     "name": "Act 4 - Mesa 1 24X24",
+     "x": 56,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer24x24_0.ds1",
+     "name": "Act 4 - Mesa 1 24X24",
+     "x": 48,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer16x16_0.ds1",
+     "name": "Act 4 - Mesa 1 16X16",
+     "x": 40,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer16x16_0.ds1",
+     "name": "Act 4 - Mesa 1 16X16",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer16x16_0.ds1",
+     "name": "Act 4 - Mesa 1 16X16",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer16x16_0.ds1",
+     "name": "Act 4 - Mesa 1 16X16",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border10a.ds1",
+     "name": "Act 4 - Mesa Border 10",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border11a.ds1",
+     "name": "Act 4 - Mesa Border 11",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer08x16_0.ds1",
+     "name": "Act 4 - Mesa 1 08X16",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer08x16_0.ds1",
+     "name": "Act 4 - Mesa 1 08X16",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 72,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer16x08_0.ds1",
+     "name": "Act 4 - Mesa 1 16X08",
+     "x": 64,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer16x08_0.ds1",
+     "name": "Act 4 - Mesa 1 16X08",
+     "x": 56,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border10a.ds1",
+     "name": "Act 4 - Mesa Border 10",
+     "x": 48,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border11a.ds1",
+     "name": "Act 4 - Mesa Border 11",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outpit08x08_0.ds1",
+     "name": "Act 4 - Pits 1 08X08",
+     "x": 32,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border9a.ds1",
+     "name": "Act 4 - Mesa Border 9",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border12a.ds1",
+     "name": "Act 4 - Mesa Border 12",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border7a.ds1",
+     "name": "Act 4 - Mesa Border 7",
+     "x": 72,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border11a.ds1",
+     "name": "Act 4 - Mesa Border 11",
+     "x": 64,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer08x08_0.ds1",
+     "name": "Act 4 - Mesa 1 08X08",
+     "x": 56,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border2a.ds1",
+     "name": "Act 4 - Mesa Border 2",
+     "x": 48,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer08x08_0.ds1",
+     "name": "Act 4 - Mesa 1 08X08",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer16x08_0.ds1",
+     "name": "Act 4 - Mesa 1 16X08",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer16x08_0.ds1",
+     "name": "Act 4 - Mesa 1 16X08",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer08x16_0.ds1",
+     "name": "Act 4 - Mesa 1 08X16",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/outer08x16_0.ds1",
+     "name": "Act 4 - Mesa 1 08X16",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/fortmesa.ds1",
+     "name": "Act 4 - Fortress Transition",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/fortmesa.ds1",
+     "name": "Act 4 - Fortress Transition",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/fortmesa.ds1",
+     "name": "Act 4 - Fortress Transition",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border7a.ds1",
+     "name": "Act 4 - Mesa Border 7",
+     "x": 64,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 56,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border6a.ds1",
+     "name": "Act 4 - Mesa Border 6",
+     "x": 48,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border7a.ds1",
+     "name": "Act 4 - Mesa Border 7",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 32,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border6a.ds1",
+     "name": "Act 4 - Mesa Border 6",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "PlainsOfDespair",
+     "area": "Plains of Despair",
+     "x": 76,
+     "y": 36
+    },
+    {
+     "level": "PandemoniumFortress",
+     "area": "The Pandemonium Fortress",
+     "x": 4,
+     "y": 20
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 80,
+    "height": 64,
+    "units": [
+     400,
+     320
+    ],
+    "blocked": "////////////////////////////////////////////8f////H//////2T//39k////EnxMEvx/TPz/HwAAAAD8/wD8/w8AAAAA+D8A+P8PAAAAAPAPAPj/DwAAAIDAHwD+/wcAAAAAoD8A/v8DAAAAAMC/APz/AwAAABD4DwD8/wMAAAAQ4wcA8PwHAAAAAM8PAMD8DwAAAADiDwAA+A8AAAAA+A8AAPAHAAAYAP4PAADABwAAOHD+DwAAoAcA4P58/C8AAMADAPj/DPw+AAD4BQD4/wTwBAAA44UA+H8AwAAAAM//APgPAAAAAADi/wD4DwAAAAAA//8A/g8AAAAAAP//AP4PBAAAAAD//wD8LwAAAAAA//8A/D4AABAAAP//APAEAAAAAAD//wDAAAAAAAAA//8AAAAAAAAAAPAfAAAAAAAAAADw/wAAAAAAAAAAwP8AABAAAAAAAKB/AAAAAAAAAADAPyAAAAAAAAAA+D8AAAAAQAAAAOM/AAAAAGAAAADPHwAAAAAAAAAA4g8AAAAAAAAgAPAfAAAAABgAAADAPzgAAAA4AAAAoL/4AADg/gAAAMAPMAAA+P8AAAD4BwAAAPj/AAAA4w8AAAD4fwAAAM8PAAAA+A8AAADiDwAAAPAPAAAA8R8AGADAHwAAAPAfADgAoD8AAAD4PwD+AMC/AOAA/v/R/wD4DwD40f//0/8A4wcg+NP//+d/AM8PIPjn////DwDiDwD4/////w8A8Q8A8f////8fDPAfDPD/////H374H374/////z///j///v///////////////////////////////////////////////////////w=="
+   }
+  },
+  {
+   "name": "Plains of Despair",
+   "levelNo": 105,
+   "origin": [
+    5560,
+    4960
+   ],
+   "size": [
+    64,
+    80
+   ],
+   "tableSize": [
+    64,
+    80
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act4/mesa/border8a.ds1",
+     "name": "Act 4 - Mesa Border 8",
+     "x": 56,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 48,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 40,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 32,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 24,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 16,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border5a.ds1",
+     "name": "Act 4 - Mesa Border 5",
+     "x": 8,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 56,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid08x08_0.ds1",
+     "name": "Act 4 - Mesa 2 08X08",
+     "x": 40,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid08x08_0.ds1",
+     "name": "Act 4 - Mesa 2 08X08",
+     "x": 32,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/midpit16x08_0.ds1",
+     "name": "Act 4 - Pits 2 16X08",
+     "x": 24,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/midpit16x08_0.ds1",
+     "name": "Act 4 - Pits 2 16X08",
+     "x": 16,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border9a.ds1",
+     "name": "Act 4 - Mesa Border 9",
+     "x": 8,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border5a.ds1",
+     "name": "Act 4 - Mesa Border 5",
+     "x": 0,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 56,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/midpit08x16_0.ds1",
+     "name": "Act 4 - Pits 2 08X16",
+     "x": 48,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/midpit08x16_0.ds1",
+     "name": "Act 4 - Pits 2 08X16",
+     "x": 48,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border10a.ds1",
+     "name": "Act 4 - Mesa Border 10",
+     "x": 40,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 32,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border11a.ds1",
+     "name": "Act 4 - Mesa Border 11",
+     "x": 24,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid16x08_0.ds1",
+     "name": "Act 4 - Mesa 2 16X08",
+     "x": 16,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid16x08_0.ds1",
+     "name": "Act 4 - Mesa 2 16X08",
+     "x": 8,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border2a.ds1",
+     "name": "Act 4 - Mesa Border 2",
+     "x": 0,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 56,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid08x08izual.ds1",
+     "name": "Act 4 - Mesa 2 Izual",
+     "x": 48,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border9a.ds1",
+     "name": "Act 4 - Mesa Border 9",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border12a.ds1",
+     "name": "Act 4 - Mesa Border 12",
+     "x": 24,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid08x08_0.ds1",
+     "name": "Act 4 - Mesa 2 08X08",
+     "x": 16,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border10a.ds1",
+     "name": "Act 4 - Mesa Border 10",
+     "x": 8,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border6a.ds1",
+     "name": "Act 4 - Mesa Border 6",
+     "x": 0,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 56,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid08x08_0.ds1",
+     "name": "Act 4 - Mesa 2 08X08",
+     "x": 48,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/midpit08x08_0.ds1",
+     "name": "Act 4 - Pits 2 08X08",
+     "x": 40,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border9a.ds1",
+     "name": "Act 4 - Mesa Border 9",
+     "x": 8,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border5a.ds1",
+     "name": "Act 4 - Mesa Border 5",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 56,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border2a.ds1",
+     "name": "Act 4 - Mesa Border 2",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 56,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid16x16_0.ds1",
+     "name": "Act 4 - Mesa 2 16X16",
+     "x": 48,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid16x16_0.ds1",
+     "name": "Act 4 - Mesa 2 16X16",
+     "x": 40,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid16x16_0.ds1",
+     "name": "Act 4 - Mesa 2 16X16",
+     "x": 48,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid16x16_0.ds1",
+     "name": "Act 4 - Mesa 2 16X16",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid24x24_0.ds1",
+     "name": "Act 4 - Mesa 2 24X24",
+     "x": 32,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid24x24_0.ds1",
+     "name": "Act 4 - Mesa 2 24X24",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid24x24_0.ds1",
+     "name": "Act 4 - Mesa 2 24X24",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid24x24_0.ds1",
+     "name": "Act 4 - Mesa 2 24X24",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid24x24_0.ds1",
+     "name": "Act 4 - Mesa 2 24X24",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid24x24_0.ds1",
+     "name": "Act 4 - Mesa 2 24X24",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid24x24_0.ds1",
+     "name": "Act 4 - Mesa 2 24X24",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid24x24_0.ds1",
+     "name": "Act 4 - Mesa 2 24X24",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid24x24_0.ds1",
+     "name": "Act 4 - Mesa 2 24X24",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid08x16_0.ds1",
+     "name": "Act 4 - Mesa 2 08X16",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid08x16_0.ds1",
+     "name": "Act 4 - Mesa 2 08X16",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border2a.ds1",
+     "name": "Act 4 - Mesa Border 2",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border7a.ds1",
+     "name": "Act 4 - Mesa Border 7",
+     "x": 56,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border11a.ds1",
+     "name": "Act 4 - Mesa Border 11",
+     "x": 48,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border10a.ds1",
+     "name": "Act 4 - Mesa Border 10",
+     "x": 32,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border11a.ds1",
+     "name": "Act 4 - Mesa Border 11",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid16x08_0.ds1",
+     "name": "Act 4 - Mesa 2 16X08",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid16x08_0.ds1",
+     "name": "Act 4 - Mesa 2 16X08",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border2a.ds1",
+     "name": "Act 4 - Mesa Border 2",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 48,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid08x16_0.ds1",
+     "name": "Act 4 - Mesa 2 08X16",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/mid08x16_0.ds1",
+     "name": "Act 4 - Mesa 2 08X16",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border2a.ds1",
+     "name": "Act 4 - Mesa Border 2",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/midpit08x08_0.ds1",
+     "name": "Act 4 - Pits 2 08X08",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border10a.ds1",
+     "name": "Act 4 - Mesa Border 10",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border6a.ds1",
+     "name": "Act 4 - Mesa Border 6",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border7a.ds1",
+     "name": "Act 4 - Mesa Border 7",
+     "x": 48,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border6a.ds1",
+     "name": "Act 4 - Mesa Border 6",
+     "x": 32,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border7a.ds1",
+     "name": "Act 4 - Mesa Border 7",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border6a.ds1",
+     "name": "Act 4 - Mesa Border 6",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "CityOfTheDamned",
+     "area": "City of the Damned",
+     "x": 36,
+     "y": 76
+    },
+    {
+     "level": "OuterSteppes",
+     "area": "Outer Steppes",
+     "x": 4,
+     "y": 36
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 64,
+    "height": 80,
+    "units": [
+     320,
+     400
+    ],
+    "blocked": "///////////////////////////////////x///x////f2T/f2T///9/TPx/TPz///8A/P8A/P//PwD4PwD4//8PAPAPAPD//w8AwB8AwP//DzCgPwCg//8veMC/AMD/fz48+A8A+P9/BBjjBwDj//8AAM8PAM//PwAA4g8A4v8PAAD4DwD4/x8AAP4PAP7/PwAA/g8A/v+/AAD8LwD8/w8AAPw+IPz/BwAA8AQA8PwPAADAAADA/A8AAAAAAAD4DwAAAAAAAPDPAAAAAAAAwP8AAAAAABCg/wAAAAAAAMD/ABAAAAAA+P8AAAAAAADj/wAAAAAAAM//AAAAAAAA4h8AAAAAAADw/wAAAAAAAPD/AAAAAAAA/H8AAAAAAAD8PyAAAAAAAPw/AAAAAAAA/D8AAAAAAAD4HwAAAAAAAPgPAAAgAAAA/B8YAAAAAAD8HzgAAAAgAPw//gAAAPAA/P//AAAAMAD8//8AAAAAAPz/fwAAAAAA+P8PAAAAAADw/w8AAAAAAPD/DwAAABgAwP8PAAAAOACg/y8A4AD+AMB/PgD40f8A+H8EIPjT/wDj/wAg+Od/AM8/AAD4/w8A4g8AAPj/DwDwHwAA/v8PAPA/AAD+/w84/L8AAPzxL3j8DwAA/GQ+PPwHAADwTAQ4/A8AAMAAAHD4DwAAAAAAIPgPAAAAAAAg/B8YAAAAgED8HziIAwAACPw//swHABAY/P//xAMAEDz8///AMQAQHPz/fwAQAAAA+P8PAAAAAADw/w8APwBAAPD/HwA/DAQA+P8fAD9+eAD8/z8AH//+AP7//9H////R////0////9P////n////5////////////w=="
+   }
+  },
+  {
+   "name": "City of the Damned",
+   "levelNo": 106,
+   "origin": [
+    5480,
+    5360
+   ],
+   "size": [
+    80,
+    64
+   ],
+   "tableSize": [
+    80,
+    64
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act4/mesa/border8a.ds1",
+     "name": "Act 4 - Mesa Border 8",
+     "x": 64,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 56,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 48,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 40,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 32,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 24,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 16,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border5a.ds1",
+     "name": "Act 4 - Mesa Border 5",
+     "x": 8,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 64,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/midpit16x08_0.ds1",
+     "name": "Act 4 - Pits 2 16X08",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/midpit16x08_0.ds1",
+     "name": "Act 4 - Pits 2 16X08",
+     "x": 24,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/midpit08x08_0.ds1",
+     "name": "Act 4 - Pits 2 08X08",
+     "x": 16,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border9a.ds1",
+     "name": "Act 4 - Mesa Border 9",
+     "x": 8,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border5a.ds1",
+     "name": "Act 4 - Mesa Border 5",
+     "x": 0,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border8a.ds1",
+     "name": "Act 4 - Mesa Border 8",
+     "x": 72,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border12a.ds1",
+     "name": "Act 4 - Mesa Border 12",
+     "x": 64,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border10a.ds1",
+     "name": "Act 4 - Mesa Border 10",
+     "x": 32,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border11a.ds1",
+     "name": "Act 4 - Mesa Border 11",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos16x08_0.ds1",
+     "name": "Act 4 - Mesa 3 16X08",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos16x08_0.ds1",
+     "name": "Act 4 - Mesa 3 16X08",
+     "x": 8,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border2a.ds1",
+     "name": "Act 4 - Mesa Border 2",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 72,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos24x24_0.ds1",
+     "name": "Act 4 - Mesa 3 24X24",
+     "x": 56,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos24x24_0.ds1",
+     "name": "Act 4 - Mesa 3 24X24",
+     "x": 48,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos24x24_0.ds1",
+     "name": "Act 4 - Mesa 3 24X24",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos24x24_0.ds1",
+     "name": "Act 4 - Mesa 3 24X24",
+     "x": 56,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos24x24_0.ds1",
+     "name": "Act 4 - Mesa 3 24X24",
+     "x": 48,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos24x24_0.ds1",
+     "name": "Act 4 - Mesa 3 24X24",
+     "x": 40,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos24x24_0.ds1",
+     "name": "Act 4 - Mesa 3 24X24",
+     "x": 56,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos24x24_0.ds1",
+     "name": "Act 4 - Mesa 3 24X24",
+     "x": 48,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos24x24_0.ds1",
+     "name": "Act 4 - Mesa 3 24X24",
+     "x": 40,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border2a.ds1",
+     "name": "Act 4 - Mesa Border 2",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border7a.ds1",
+     "name": "Act 4 - Mesa Border 7",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border11a.ds1",
+     "name": "Act 4 - Mesa Border 11",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/midpit08x08_0.ds1",
+     "name": "Act 4 - Pits 2 08X08",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border2a.ds1",
+     "name": "Act 4 - Mesa Border 2",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 72,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos08x16_0.ds1",
+     "name": "Act 4 - Mesa 3 08X16",
+     "x": 64,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos08x16_0.ds1",
+     "name": "Act 4 - Mesa 3 08X16",
+     "x": 64,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/warplava.ds1",
+     "name": "Act 4 - Mesa Warp",
+     "x": 56,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border10a.ds1",
+     "name": "Act 4 - Mesa Border 10",
+     "x": 48,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border6a.ds1",
+     "name": "Act 4 - Mesa Border 6",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border8a.ds1",
+     "name": "Act 4 - Mesa Border 8",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border12a.ds1",
+     "name": "Act 4 - Mesa Border 12",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border2a.ds1",
+     "name": "Act 4 - Mesa Border 2",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border4a.ds1",
+     "name": "Act 4 - Mesa Border 4",
+     "x": 72,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/midpit16x08_0.ds1",
+     "name": "Act 4 - Pits 2 16X08",
+     "x": 64,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/midpit16x08_0.ds1",
+     "name": "Act 4 - Pits 2 16X08",
+     "x": 56,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border9a.ds1",
+     "name": "Act 4 - Mesa Border 9",
+     "x": 48,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border1a.ds1",
+     "name": "Act 4 - Mesa Border 1",
+     "x": 32,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border12a.ds1",
+     "name": "Act 4 - Mesa Border 12",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/midpit08x08_0.ds1",
+     "name": "Act 4 - Pits 2 08X08",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos08x16_0.ds1",
+     "name": "Act 4 - Mesa 3 08X16",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos08x16_0.ds1",
+     "name": "Act 4 - Mesa 3 08X16",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border2a.ds1",
+     "name": "Act 4 - Mesa Border 2",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border7a.ds1",
+     "name": "Act 4 - Mesa Border 7",
+     "x": 72,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border11a.ds1",
+     "name": "Act 4 - Mesa Border 11",
+     "x": 64,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos08x08_0.ds1",
+     "name": "Act 4 - Mesa 3 08X08",
+     "x": 56,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos08x08_0.ds1",
+     "name": "Act 4 - Mesa 3 08X08",
+     "x": 48,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos16x08_0.ds1",
+     "name": "Act 4 - Mesa 3 16X08",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos16x08_0.ds1",
+     "name": "Act 4 - Mesa 3 16X08",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos08x08_0.ds1",
+     "name": "Act 4 - Mesa 3 08X08",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/chaos08x08_0.ds1",
+     "name": "Act 4 - Mesa 3 08X08",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border10a.ds1",
+     "name": "Act 4 - Mesa Border 10",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border6a.ds1",
+     "name": "Act 4 - Mesa Border 6",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border7a.ds1",
+     "name": "Act 4 - Mesa Border 7",
+     "x": 64,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 56,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 48,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 32,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border3a.ds1",
+     "name": "Act 4 - Mesa Border 3",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/mesa/border6a.ds1",
+     "name": "Act 4 - Mesa Border 6",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "RiverOfFlame",
+     "area": "River of Flame",
+     "x": 60,
+     "y": 28
+    },
+    {
+     "level": "PlainsOfDespair",
+     "area": "Plains of Despair",
+     "x": 52,
+     "y": 4
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 80,
+    "height": 64,
+    "units": [
+     400,
+     320
+    ],
+    "blocked": "///////////////////////////////////////////x8f//8fH///9/ZGT/+GRk////f0xMEvxMTPz///8AAAD8AAD8//8/AAAA/AAA+P//DwAA/v8AAPj//w8AHv7/AAD+//8PAH7+/wAA/v//Lwh8/v8AAPz/fz4AfP7/AAD8/38EAH7+/wAA8Pz/AAB+/v8AAMD8PwAAAOAHAAAA+A8AAAAAAAAAAPAfAAAAAAAYAADAPwBwAAAAOAA4oL8AfOAAAP44fMAPAAz40dH/eDz4BwAE+NPT/zgg4w8AAPjn538AAM8PAAD4//8PAADiDwAA8f//DwAA8B8AAPD//w8AAMA/AAD4//8PAAKgvwDg/v/xLxAQwA8A+P9/ZD54OPgHAPj/f0wEcDzjDwD4//8AACAAzw8A+P8/AAAAAOIfAPj/DwAAAHzw/wD+/x8AAAA88P8g/v8/AAAAGPx/8Pz/vwAAABD8PzD8/w8AAAAA/D8A8PwHAAAAAPw/AMD8D8D/AYD4HwAA+A/AgAEA+A/w//gPQAABAPEf8P/+D0AAAQDwP/D//g9AAAEA+L/w//wvQAAA4P4P8P/8PkAAAPj/B/D/8ARAAAH4/w/w/8AAQAAB+P8P8P8AAMCAAfj/DwAAAADA/wHw/x8YAAAAAAAAwP8fODA4HAAAAKD/P/54+D4AAADA////PPwfAAAA+P///xh4DgAAAOP//38AIAAAAADP//8PAAAAAAAA4v//DwAAQAAAAPH//x8ADAQADADw//8fAH54AH4A+P//PwD//gD/AP7////R///R/9H/////0///0//T/////+f//+f/5////////////////w=="
+   }
+  },
+  {
+   "name": "River of Flame",
+   "levelNo": 107,
+   "origin": [
+    7260,
+    5600
+   ],
+   "size": [
+    144,
+    168
+   ],
+   "tableSize": [
+    144,
+    168
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 64,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 56,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 48,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 64,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 56,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 48,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 64,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 56,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 48,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavane.ds1",
+     "name": "Act 4 - Lava NE",
+     "x": 64,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavane.ds1",
+     "name": "Act 4 - Lava NE",
+     "x": 56,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavane.ds1",
+     "name": "Act 4 - Lava NE",
+     "x": 48,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavane.ds1",
+     "name": "Act 4 - Lava NE",
+     "x": 64,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavane.ds1",
+     "name": "Act 4 - Lava NE",
+     "x": 56,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavane.ds1",
+     "name": "Act 4 - Lava NE",
+     "x": 48,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavane.ds1",
+     "name": "Act 4 - Lava NE",
+     "x": 64,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavane.ds1",
+     "name": "Act 4 - Lava NE",
+     "x": 56,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavane.ds1",
+     "name": "Act 4 - Lava NE",
+     "x": 48,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/forgee.ds1",
+     "name": "Act 4 - Lava Forge E",
+     "x": 40,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/forgee.ds1",
+     "name": "Act 4 - Lava Forge E",
+     "x": 32,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/forgee.ds1",
+     "name": "Act 4 - Lava Forge E",
+     "x": 24,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/forgee.ds1",
+     "name": "Act 4 - Lava Forge E",
+     "x": 40,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/forgee.ds1",
+     "name": "Act 4 - Lava Forge E",
+     "x": 32,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/forgee.ds1",
+     "name": "Act 4 - Lava Forge E",
+     "x": 24,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/forgee.ds1",
+     "name": "Act 4 - Lava Forge E",
+     "x": 40,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/forgee.ds1",
+     "name": "Act 4 - Lava Forge E",
+     "x": 32,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/forgee.ds1",
+     "name": "Act 4 - Lava Forge E",
+     "x": 24,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 88,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 80,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 72,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 88,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 80,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 72,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 88,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 80,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavasew.ds1",
+     "name": "Act 4 - Lava SEW",
+     "x": 72,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavanw.ds1",
+     "name": "Act 4 - Lava NW",
+     "x": 112,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavanw.ds1",
+     "name": "Act 4 - Lava NW",
+     "x": 104,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavanw.ds1",
+     "name": "Act 4 - Lava NW",
+     "x": 96,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavanw.ds1",
+     "name": "Act 4 - Lava NW",
+     "x": 112,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavanw.ds1",
+     "name": "Act 4 - Lava NW",
+     "x": 104,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavanw.ds1",
+     "name": "Act 4 - Lava NW",
+     "x": 96,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavanw.ds1",
+     "name": "Act 4 - Lava NW",
+     "x": 112,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavanw.ds1",
+     "name": "Act 4 - Lava NW",
+     "x": 104,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavanw.ds1",
+     "name": "Act 4 - Lava NW",
+     "x": 96,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavansw.ds1",
+     "name": "Act 4 - Lava NSW",
+     "x": 88,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavansw.ds1",
+     "name": "Act 4 - Lava NSW",
+     "x": 80,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavansw.ds1",
+     "name": "Act 4 - Lava NSW",
+     "x": 72,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavansw.ds1",
+     "name": "Act 4 - Lava NSW",
+     "x": 88,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavansw.ds1",
+     "name": "Act 4 - Lava NSW",
+     "x": 80,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavansw.ds1",
+     "name": "Act 4 - Lava NSW",
+     "x": 72,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavansw.ds1",
+     "name": "Act 4 - Lava NSW",
+     "x": 88,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavansw.ds1",
+     "name": "Act 4 - Lava NSW",
+     "x": 80,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavansw.ds1",
+     "name": "Act 4 - Lava NSW",
+     "x": 72,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/warpmesa.ds1",
+     "name": "Act 4 - Lava Warp N",
+     "x": 88,
+     "y": 136,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/warpmesa.ds1",
+     "name": "Act 4 - Lava Warp N",
+     "x": 80,
+     "y": 136,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/warpmesa.ds1",
+     "name": "Act 4 - Lava Warp N",
+     "x": 72,
+     "y": 136,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/warpmesa.ds1",
+     "name": "Act 4 - Lava Warp N",
+     "x": 88,
+     "y": 128,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/warpmesa.ds1",
+     "name": "Act 4 - Lava Warp N",
+     "x": 80,
+     "y": 128,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/warpmesa.ds1",
+     "name": "Act 4 - Lava Warp N",
+     "x": 72,
+     "y": 128,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/warpmesa.ds1",
+     "name": "Act 4 - Lava Warp N",
+     "x": 88,
+     "y": 120,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/warpmesa.ds1",
+     "name": "Act 4 - Lava Warp N",
+     "x": 80,
+     "y": 120,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/warpmesa.ds1",
+     "name": "Act 4 - Lava Warp N",
+     "x": 72,
+     "y": 120,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridgelava.ds1",
+     "name": "Act 4 - Bridge 1",
+     "x": 112,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridgelava.ds1",
+     "name": "Act 4 - Bridge 1",
+     "x": 104,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridgelava.ds1",
+     "name": "Act 4 - Bridge 1",
+     "x": 96,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridgelava.ds1",
+     "name": "Act 4 - Bridge 1",
+     "x": 112,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridgelava.ds1",
+     "name": "Act 4 - Bridge 1",
+     "x": 104,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridgelava.ds1",
+     "name": "Act 4 - Bridge 1",
+     "x": 96,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridgelava.ds1",
+     "name": "Act 4 - Bridge 1",
+     "x": 112,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridgelava.ds1",
+     "name": "Act 4 - Bridge 1",
+     "x": 104,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridgelava.ds1",
+     "name": "Act 4 - Bridge 1",
+     "x": 96,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 112,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 104,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 96,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 112,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 104,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 96,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 112,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 104,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 96,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 112,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 104,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 96,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 112,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 104,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 96,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 112,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 104,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/bridge1.ds1",
+     "name": "Act 4 - Bridge 2",
+     "x": 96,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 64,
+     "y": 136,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 56,
+     "y": 136,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 48,
+     "y": 136,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 64,
+     "y": 128,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 56,
+     "y": 128,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 48,
+     "y": 128,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 64,
+     "y": 120,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 56,
+     "y": 120,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 48,
+     "y": 120,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 136,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 136,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 136,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 128,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 128,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 128,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 120,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 120,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 120,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 160,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 160,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 160,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 152,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 152,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 152,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 144,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 144,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 144,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 160,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 160,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 160,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 152,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 152,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 152,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 144,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 144,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 144,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 64,
+     "y": 160,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 56,
+     "y": 160,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 48,
+     "y": 160,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 64,
+     "y": 152,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 56,
+     "y": 152,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 48,
+     "y": 152,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 64,
+     "y": 144,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 56,
+     "y": 144,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 48,
+     "y": 144,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 136,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 128,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 120,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 64,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 56,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 48,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 64,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 56,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 48,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 64,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 56,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 48,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 136,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 136,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 136,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 128,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 128,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 128,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 120,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 120,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 120,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "CityOfTheDamned",
+     "area": "City of the Damned",
+     "x": 84,
+     "y": 124
+    },
+    {
+     "level": "ChaosSanctuary",
+     "area": "Chaos Sanctuary",
+     "x": 108,
+     "y": 4
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 144,
+    "height": 168,
+    "units": [
+     720,
+     840
+    ],
+    "blocked": "/////////////////+f/////////////////////f+L/////////////////////f+T/////////////////////J2bi////////////////////R2bk////////////////////Z2bm////////////////////Z2fm////////////////////52fm////////////////////52fm////////////////////52fm////////////////////53fm////////////////////Z37m////////////////////Z37m////////////////////J37m////////////////////R37m////////////////////Z37m////////////////////d37m////////////////////f2bi////////////////////fyLk////////////////////f0Tm////////////////////f2b2////////////////////f2f//////////////////////+f//////////////////////+f//////////////////////+f//////////////////////+f//////////////////////+f//////////////////////2f+/////////////////////yf+////////////////////B0bm////////////////////B2bi////////////////////B2bk////////////////////B2bm////////////////////B2bm////////////////////B2b2////////////////////ByL+////////////////////B0T+////////////////////Z2bm////////////////////d3fm/////////////////////3/i/////////////////////3/k/////////////////////2fm/////////////////////yfm/////////////////////0fm/////////////////////2f2/////////////////////2f//////////////////////+f//////////////////////+f//////////////////////+f//////////////////////+f//////////////////////+f//////////////////////2f//////////////////////xv8////////////////////nwH+////////////////////HwT/////////////////////PyT8////////////////////PwD8////////////////////HwT+////////////////////HwD/////////////////////HwT8////////////////////PwD8////////////////////HwT+////////////////////HwD/////////////////////Hxj8////////////////////Pxj8////////////////////PwD+////////////////////P4P/////////////////////v8P//////////////////////8P//////////////////////wH//////////////////////wH//////////////////////4H//////////////////////8P/////////////////////n4H9////////////////////HwDw////////////////////PwD4////////////////////PwD8////////n7v9n6v9n7v9PwDY////////HwDwHwDwHwDwP7sB////////Pwb4PwD4PwD4v/+B////////Pwb8PwD8P+/8/wfM////////nw+4GwC4G++42wcB////////nw8AAIMBAMMAAIcH////////n/8DgMMBAMMAgIej////////v/8DgMMDAMMAwIeD////////nw8AgAEDAMMAAIeD////////Hwa4ywGzO/+4A4fD////////Hwb8/4H7P//8g8/7////////PwD4/8P/PwD4w8//////////PwD4/wH/PwD4g8v9////////P7v8/wH/P4P8E1Dw////////v////4H/v8P/GwD4/////////////8P//8P/PwD4/////////////wH//wH/PwD4/////////////wH//wH/P7v8/////////////4H//4H/v////////////////8P//8P//////////////////wH//wH//////////////////wH//wH//////////////////4H//4H//////////////////8P//8P//////////////////4P9n4H9/////////////////xPwHwDw/////////////////xv4PwD4/////////////////z/8PwD8////////////////nxu4GwDw////////////////HwABADvw////////////////P4ABgD/4////////////////P4ADgD/8////////////////H4ADgBnw////////////////H8izywHw////////////////H/z7/wP4////////////////P/j//wP4////////////////P/j//wH4////////////////P/z//4H8////////////////v////8H//////////////////////8P//////////////////////wH//////////////////////wH//////////////////////4H//////////////////////8P//////////////////////4P9/////////////////////xPw/////////////////////xv4/////////////////////z/8/////////////////////x/w/////////////////////37w///////////////////////4///////////////////////8////////////////////n/3w////////////////////H/jw////////////////////P3j4////////////////////Pzz4////////////////////Pxj4////////////////////PwH8////////////////////v4H//////////////////////4P//////////////////////4P//////////////////////8P///////////////////////v/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////"
+   }
+  },
+  {
+   "name": "Chaos Sanctuary",
+   "levelNo": 108,
+   "origin": [
+    7500,
+    5000
+   ],
+   "size": [
+    120,
+    120
+   ],
+   "tableSize": [
+    120,
+    120
+   ],
+   "rooms": [
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/entry1.ds1",
+     "name": "Act 4 - Diablo Entry",
+     "x": 64,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/entry1.ds1",
+     "name": "Act 4 - Diablo Entry",
+     "x": 56,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/entry1.ds1",
+     "name": "Act 4 - Diablo Entry",
+     "x": 48,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/entry1.ds1",
+     "name": "Act 4 - Diablo Entry",
+     "x": 64,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/entry1.ds1",
+     "name": "Act 4 - Diablo Entry",
+     "x": 56,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/entry1.ds1",
+     "name": "Act 4 - Diablo Entry",
+     "x": 48,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/entry1.ds1",
+     "name": "Act 4 - Diablo Entry",
+     "x": 64,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/entry1.ds1",
+     "name": "Act 4 - Diablo Entry",
+     "x": 56,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/entry1.ds1",
+     "name": "Act 4 - Diablo Entry",
+     "x": 48,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 112,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 104,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 96,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wings1.ds1",
+     "name": "Act 4 - Diablo Arm S",
+     "x": 64,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wings1.ds1",
+     "name": "Act 4 - Diablo Arm S",
+     "x": 56,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wings1.ds1",
+     "name": "Act 4 - Diablo Arm S",
+     "x": 48,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wings1.ds1",
+     "name": "Act 4 - Diablo Arm S",
+     "x": 64,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wings1.ds1",
+     "name": "Act 4 - Diablo Arm S",
+     "x": 56,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wings1.ds1",
+     "name": "Act 4 - Diablo Arm S",
+     "x": 48,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wings1.ds1",
+     "name": "Act 4 - Diablo Arm S",
+     "x": 64,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wings1.ds1",
+     "name": "Act 4 - Diablo Arm S",
+     "x": 56,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wings1.ds1",
+     "name": "Act 4 - Diablo Arm S",
+     "x": 48,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 88,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 80,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 72,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/winge1.ds1",
+     "name": "Act 4 - Diablo Arm E",
+     "x": 88,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/winge1.ds1",
+     "name": "Act 4 - Diablo Arm E",
+     "x": 80,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/winge1.ds1",
+     "name": "Act 4 - Diablo Arm E",
+     "x": 72,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/winge1.ds1",
+     "name": "Act 4 - Diablo Arm E",
+     "x": 88,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/winge1.ds1",
+     "name": "Act 4 - Diablo Arm E",
+     "x": 80,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/winge1.ds1",
+     "name": "Act 4 - Diablo Arm E",
+     "x": 72,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/winge1.ds1",
+     "name": "Act 4 - Diablo Arm E",
+     "x": 88,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/winge1.ds1",
+     "name": "Act 4 - Diablo Arm E",
+     "x": 80,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/winge1.ds1",
+     "name": "Act 4 - Diablo Arm E",
+     "x": 72,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/heart.ds1",
+     "name": "Act 4 - Diablo Heart",
+     "x": 64,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/heart.ds1",
+     "name": "Act 4 - Diablo Heart",
+     "x": 56,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/heart.ds1",
+     "name": "Act 4 - Diablo Heart",
+     "x": 48,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/heart.ds1",
+     "name": "Act 4 - Diablo Heart",
+     "x": 64,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/heart.ds1",
+     "name": "Act 4 - Diablo Heart",
+     "x": 56,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/heart.ds1",
+     "name": "Act 4 - Diablo Heart",
+     "x": 48,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/heart.ds1",
+     "name": "Act 4 - Diablo Heart",
+     "x": 64,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/heart.ds1",
+     "name": "Act 4 - Diablo Heart",
+     "x": 56,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/heart.ds1",
+     "name": "Act 4 - Diablo Heart",
+     "x": 48,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingw1.ds1",
+     "name": "Act 4 - Diablo Arm W",
+     "x": 40,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingw1.ds1",
+     "name": "Act 4 - Diablo Arm W",
+     "x": 32,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingw1.ds1",
+     "name": "Act 4 - Diablo Arm W",
+     "x": 24,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingw1.ds1",
+     "name": "Act 4 - Diablo Arm W",
+     "x": 40,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingw1.ds1",
+     "name": "Act 4 - Diablo Arm W",
+     "x": 32,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingw1.ds1",
+     "name": "Act 4 - Diablo Arm W",
+     "x": 24,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingw1.ds1",
+     "name": "Act 4 - Diablo Arm W",
+     "x": 40,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingw1.ds1",
+     "name": "Act 4 - Diablo Arm W",
+     "x": 32,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingw1.ds1",
+     "name": "Act 4 - Diablo Arm W",
+     "x": 24,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 64,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 56,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 48,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingn1.ds1",
+     "name": "Act 4 - Diablo Arm N",
+     "x": 64,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingn1.ds1",
+     "name": "Act 4 - Diablo Arm N",
+     "x": 56,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingn1.ds1",
+     "name": "Act 4 - Diablo Arm N",
+     "x": 48,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingn1.ds1",
+     "name": "Act 4 - Diablo Arm N",
+     "x": 64,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingn1.ds1",
+     "name": "Act 4 - Diablo Arm N",
+     "x": 56,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingn1.ds1",
+     "name": "Act 4 - Diablo Arm N",
+     "x": 48,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingn1.ds1",
+     "name": "Act 4 - Diablo Arm N",
+     "x": 64,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingn1.ds1",
+     "name": "Act 4 - Diablo Arm N",
+     "x": 56,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/diab/wingn1.ds1",
+     "name": "Act 4 - Diablo Arm N",
+     "x": 48,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 40,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 32,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 24,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 112,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 104,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 96,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 88,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 80,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 72,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 64,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 56,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 48,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 64,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 56,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 48,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 64,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 56,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 48,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 40,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 32,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 24,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 16,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 8,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 16,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 8,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    },
+    {
+     "path": "global/tiles/act4/lava/lavax.ds1",
+     "name": "Act 4 - Lava X",
+     "x": 0,
+     "y": 0,
+     "width": 8,
+     "height": 8
+    }
+   ],
+   "exits": [
+    {
+     "level": "RiverOfFlame",
+     "area": "River of Flame",
+     "x": 60,
+     "y": 116
+    }
+   ],
+   "tells": [],
+   "walkable": {
+    "width": 120,
+    "height": 120,
+    "units": [
+     600,
+     600
+    ],
+    "blocked": "////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////HwD/////////////////HwD/////////////////HwD/////////////////HwD+/////////////////x/+/////////////////x/+/////////////////x/+/////////////////x/+////////////////HwD+////////////////HwD+////////////////HwD+////////////////HwD/////////////////H/7/////////////////H///////////////////H/7/////////////////HwD/////////////////HwD+////////////////HwD/////////////////HwD/////////////////HwD+////////////////HwD+////////////////HwD+////////////////HwD+////////////////HwD/////////////H/ABAAAA/uH/////////H/ABAB8A//H/////////H/ABgD8A//H/////////HwABwH8A/gH//////////wEAwH8AAAD+/////////wEAwH8AAAD//////////wEAwH8AAAD/////////PwAAwH8AAAD/////////H+AAgD8ADv7/////////H/AAAB8AD///////////H+AAAAAADv7/////////H/AAEAAAD///////////////HwD+////////////////HwD/////////////////HwD+////////////////HwD+////////////////HwD+////////////////HwD+////////////////HwD+////////////////HwD+////////////////HwD+////////////////nz/+////////////////3z/+////////////////nz/+////////////////nz/+////////////////nwf+////////////////3wf+////////////////nwf+////////////////Hwf+////////////////HwD+////////////////HwD+////////////////HwD+////////////////HwD+////////////////HwD+////////////////H3j+////////////////H3z+////////////////H3j+////////////////H3z+////////////////n3/+////////////////33/+////////////////33/+////////////////n3/+////////////////HwD+////////////////HwD+////////////////HwD+////////////////HwD+////////////////HwD+////////////////HwD//////////////////+H///////////////////H//////////////////+H//////////////////+H//////////////////+H//////////////////+H//////////////////+H//////////////////+H//////////////////+H//////////////////+H//////////////////+H//////////////////+H//////////////////+H//////////////////+H//////////////////////////////////////+D///////////////////P//////////////////+f//////////////////+f/////////"
+   }
+  }
+ ]
+}

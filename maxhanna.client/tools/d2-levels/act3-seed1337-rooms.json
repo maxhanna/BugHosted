@@ -411,7 +411,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 64,
+    "height": 48,
+    "units": [
+     320,
+     240
+    ],
+    "blocked": "////7/////////zP/////////M/////////+7/////////7P///v/////s///+///z/83///h///v/vP/8d3//+/+8//x3f//78DgP/Pd///P/iB/+8H/////gH+79/////+Af7v3/////4D/gPf//8f+A/uA9////8+D+4D2P///z4O7wEA/x/4PgQAANj/HwAAAO8B+P8f+D4A/8f//3/+PhP/A/z////+8/8D/P//f/jz/wP8/////vv/Afz/////+/8D/P/////73wP8//////vbAfz/////ewAA/P/////72wH+//////v7Af7/////+fvP///////5+8//////P8D7//////8fAOD//////z/A+/////////n/////////+f/////////5////////////////////////////////////////////////////////////////////////////////////////////////////////////////"
+   }
   },
   {
    "name": "Spider Forest",
@@ -1992,7 +2001,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 64,
+    "height": 192,
+    "units": [
+     320,
+     960
+    ],
+    "blocked": "/4HB///P////gcP//8////+Bh///j////4WP//+D////gQ///4P///+BAf//A////4EB//8D+P//gR//DwLw//+RH/8PAOD//4Ef/w8AwP//gT//DwCA///5H/8PAAD///kf/w8AAP//eRj/DwMA///4mP8PAQD+f/iZ/w8AAP5/2Bn/DwAA/n8Yfv8PAAD+fxh+/h8AAP5/GBj+PwAA/38YGPx/APj/fxge/P8I/P9/mP///4D//3/4////wP//f/j////B//9/gP///8P///+Y+f//x////5nx///P////geH//8/////hx///z////+HH///P////gcH//8////+Bwf//z////4HB///P////mcH//4////+Z4f//3///f4Dh///P//9/gOf//8///3+A5///j///f/jh/4+A//9/+OH/DwD//38Y8EcwgP//PzjwBzCD//8/ePgHjAP//z94/AeMAf//P/7+Z4AB/v+//v5vgHH+/z8c/v//P/7/Pzz8//8f/v8/HPxxfjj8/z8c/mV+OPj/P/z/CX568P//+P8Bfhjw//8BHAB+GOD//wcYwH8YwP//jwf8f/jB//+Pz/9/+MH//8///3+Ax///z////5jP///P////mc3//8/////hwf//z////+HH///P////4cf//8////+Bwf//z////4HB///P////scH//4////+xgf//j////4GH//+P////gQ///w////+BAf//D/j//4HB//8P8P//gf///w/g//+B////D8D//2f8//8DgP//7/z//wMA///v/f//AwJA/MH9//8DAADgAfj//wMAAAAA+P//AwDAARi4//8DAP4DGBj//4NB/h8YGP//gwD+P5gb//8HAP8/eBv+///8/z9+Gf7/////fx4Y/P////9/GBj8/////3/4H/z/////f/gf/P////9/ggH8//////+Egf///////4HB////////gdn////////B2////////8HD////////gcH///////+Bwf///////4HB////////gYn///////+Zkf///////5kB////////gWH///////+BYf//j/D//5n///8P4P//uf///w/A//+BZ///A4D/v49v//8DsP+f/x///wPw/5//Hf7/w/D/P/iB//9D8P4/+IH//wMA/j/4n///AwD+P/if//8DAP5//J///wMw/n/8n///AwD/f/wf//8D8P9//D///wP4/3/4f///A/j/f/g//v+D//9/+B///4f//3/4H///x///f4AB///H////mOH//8////+Z4f//z////+HJ///P////4cf//8/////hx///3////4HB///P////gcH//4////+Bwf//j////4HD//+L////gcf//5////+gx///3////4CB////////gIH////////4gf//////H/iB///f/08AhgH//8efBwCMAf7/jw8AAJwf/v8fDwAAmH/+/z8AcBwA+Pz/PwBw+AAY/P8/gP//ARj8/z+A//+BGP7/f6BxgNkY/v9/jnmY+Rj+////A7j/H/7/gf8H8P9f/v+BwQ9w6IP+/4HB/wHAAf7/gcf/PwAA/v+Bx///AQD//+GH///zx///4cf///////+Bwf///////+HB////////4cH///////+Bwf///////4HB////////geH///////+B4f///////4HB////////geH//////3+A8f//////f4Dh//////9/gOH//////3/4wf//////f/gD//////8/GAD+/////z8YAP7/////PxgA/v////8/WAD8/////z8YAPj/////Pxh38P////8/+P/+/////3/4//7//////wA8wP//////A3zA//////8HDMD//////w8MwP//////HwDA//////8fDMD//////z8MyP//////PwzA//////8/DAD8/////38MAPz//////w8A/P//////TwD8//////8PAPz//////w9P/P///////8//////"
+   }
   },
   {
    "name": "Great Marsh",
@@ -3561,7 +3579,16 @@
      "y": 68
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 64,
+    "height": 192,
+    "units": [
+     320,
+     960
+    ],
+    "blocked": "/////////////////////////////////////////////////////////////////////////////////5/w////////H/z///////8f/P///////x+8//////9/fjz///8fTHh+AP///w8MQH6A////DwAAGOD///+PAwEY4P9/HMD/Pxjg/z9+wP9/GOj/v37A//8Y4/8/GcD///n//z94wP//+///P7jB//8H+P8/mMP//w/4/3/4x///////f/jH//////9/gMH///////+Awf///////4HB////////4cf////////hx////////+HH////////gcH///////+Bwf///////4HB////////gY3///////+Bnf///////4G9////////gTn///////+BAf////////8f/v+f8P///x/+/x/E//8ZGP7/H8D//xkY/P8fgP//GRj4f34A//8ZfgB4fgD///l/AEB+gP//+H8AABjg/3/4Gf4BGOb/f/4Z/z8Y5v9/fhj/fxjo/39+GP7/GOP/fxgY/v/5//9/eBj///v//394Hv//B/j/fxge//8P+P9/+P///////3/4////////f4CB////////mOH///////+Z4f///////+HP////////4cf////////hx////////4HB////////gcH///////+B4f///////4nh////////geH///////+A4f//////f4Dh//////9/gOf/j8CI/3/4z/8PwID/f/gd/AAAAP8/GBhAAAAA/j84AAAADgD+v3gAAPr/3/4/eD4A+P/f/j/+PmDY8Rj+P/5+fpjwGP4/WP7/H/AY/H8Y/P8f8Bj8vxj4YY5xGPw/GP5hjvh4/D/4/wkM+Pj8f/j/AQD4GPx/wA4APPgY/P9BHMB/+Bj4/wEY/P/4H/z/AwD+//gf/P//Af7/gIH////H//+Awf///////4XB////////4cf////////hx////////+HH////////gcH///////+Bwf///////4HB////////gYn///////+Zkf///////5kB////////gWH///////+BYf///////5n/////////uf//QOD///+BZ/8AwP//v49v/wyD//+f/x//DB///5//Hf4AHP7/P/iB/wA8/v8/+IH//zn+/z/4n///Af7/P/if/4AB/P9//J//gOH4/3/8n/+g//H/f/wf/4D/8f9//D//wPjh/3/4f///+cf/f/g//v/5w/9/+B//f/jB/3/4H/9/gMf/f4AB//+Yz///mOH//5nP//+Z4f//4cf//+HJ///hx///4cf//+HH///hx///gcH//4HB//+Bwf//gcH//4HB//+Bwf//gYH//4HB//+Bgf//g8H//4AH//+Hwf//gA/+/4fB//+cAf7/j8H//4gB/P//5f//gwH4D/zh//+GYUAG+OD//47hAA744P//jP9hnP/g//+A/2GY/+D//4AfcIAf4P9/gB9wgB/w/3/4////H/D/f/j///9/8P9/OPhxAGPw/x94+HEMAfj/H3j6BRwA/P8fGPgBCAD//x8YAAAAwP//HxgA+P/B//8f+Af+/8P//z/4x///x///f4zh///H////nOH//4f///+B4f//j////+HD//+P////4cP//8/////hw///z////4HB///P////gcH//8////+xwf//z////7GB//+P////gYf//4////+Bj///j////4GB//8L////gQH//w/4////H///D/D///8f///P8f//Zzj//8/5///nOf///////8F5/v//////wRn//8d5/v8BGP//x3n+/yAY//8HeP5/GBj//wd4/n8YGP//Bxz+fxh+/v+HP/5/GH7+/////394OP7/////f3hY/v9/HP5/GBj+/38c/n8YGP7/fwD/f/j///9/gP9/+P///wfg/3+Mj///B////5yF///H////gYH//8////+Bmf//z////4HZ///P////gcH//8////+Bwf//z///"
+   }
   },
   {
    "name": "Flayer Jungle",
@@ -5142,7 +5169,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 64,
+    "height": 192,
+    "units": [
+     320,
+     960
+    ],
+    "blocked": "////7//////////v/////////+//////////r//////////v/////////+/9////////733EkP/////gAcCA/////+ABAAD/////4AEAAP7////h6Q5w/v///+H5/3/+////cfj/P/7///9xOPA4/v///3F44Dj+/////z8A+Pz/////HwD4/P///3+OeDj8////f478PPz///8PDPw4/P///wEA+Dj8////AXz4OPz////jf/g4+P//////+D/8///////4P/z//////4CB////////gMH///////+Fwf///////+HH////////4cf////////hx////////4HB////////gcH///////+Bwf///////4HB////////gcH///////+hwf///////4Dd////////gMn////////4wf//////H/jB/////0cgeML//3+kBwD45P//fwAAgP/g//9/AACA/+D//38Q4IAf8P//fwDugB/4//9/+P//H/j//wf4//8/+P//B/jhwHHw//8H+OGQA/j//4f/4QAD+P//sf8BAAD4//+3/wAAAPz//49f+P8//v//nR/+//////+ZH////////4GB////////gcH////////hwf///////+HB////////8cf////////xx////////4HB////////gcH///////+Bwf///////4GN////////gZ3///////+Bvf///////4E5//8PwP//gQH/DwAA////H/4PgAD+//8f/g8AAP7/GRj+DwAg/v8ZGPwPfAz+/xkY+I//AP7/GX4AgP8A/v/5fwCA/wT+//h/AJD/Dv5/+Bn+gf8E/n/+Gf+D/0D+f34Y/4f/AP5/fhj+D/8A/n8YGP4f/gD+f3gY/z/8AP5/eB7/f/jg/38YHv//8PD/f/j///8B8P9/+P///wP4/3+Agf//A/z//5jh////////meH////////hz////////+HH////////4cf///////+Bwf///////4HB////////gcH///////+Zwf///////5nh//////9/gOH//////3+A5///////f4Dn//////9/+OH/j////3/44f8P////fxjwRwDv//8/OPAHAM///z94+AeMj///P3j8B4wB//8//v5ngAH+/7/+/m+AAf7/Pxz+//8f/v8/PPz//x/+/z8c/HEAGPz/Pxz+ZQAY+P8//P8JIJjx///4/wEAmPP//wEcAMCY4///BxjA/xjH//+PB/w/+MP//4/P/3/4wf//z///f4DD///P////mM///8////+Zzf//z////+HH///P////4cf//8/////hx///z////4HB///P////gcH//4////+xwf//D////7GB//8P/P//gYf//w/8//+BD///D/D//4EB//8P4P//gcH//x/A//+B/////4P//4H/////A/7/Z/z///cD/v/v/P//9wP4/+/9///xA0D8wf3///EDAOAB+P//8wMAAAD4/x87AP4BGLj/HzsA/gMYGP8fOwD+HxgY/x878P4/mBv/HwDw/z94G/4/APD/P34Z/n8A8P9/Hhj8/wDw/38YGPz/AcD/f/gf/P///P9/+B/8/////3+CAfz//////4SB////////gcH///////+B2f///////8Hb////////wcP///////+Bwf///////4HB////////gcH///////+Z3f///////9n///////9/wP///////3/A////////f8D/////5/9/+P/////P/3/4Qfz//4//fxgAQP//D/9/OAAA//8P+H94AAj//w8AAHg8AP//DwAA/j7g//8PAAD+fu5/7AD+HRn+/3/sAP4/Gvz/f+wA/n8Y+Od/7AD+fxj+Z38AAP5/+P8B/wAA/n/4/wH/AQD+fwAOAP8DAP//ARzA/weA//8DGPj///z///8B/v///////8f/////////////////////////////////////////////////////////////////"
+   }
   },
   {
    "name": "Lower Kurast",
@@ -5815,7 +5851,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 80,
+    "height": 64,
+    "units": [
+     400,
+     320
+    ],
+    "blocked": "///////////H////////////x////////////8f///////////+H//8H/wf/B/8HjP9/AEAAQABAAAD+fwAAAAAAAAAA/P8AAAAAAAAAAPz/HwABAAABAA/8/wMIAwA/Hw4P+P83iCEAAQcOI/j/M44xAAMDDnP8/zp8OQABEw5o/P8cAEAAADcAPPz/BgAAAAACAAD4/w8AAAAAAAAA+P8fMQAAAAAACPz/D/8D/gAMAQD8/zf/B0YBPkA4/P83AwACAAxgOfz/AgMMAgAMcDn8/wACAAAAyAEx/v8ABgAgAIAAAPz/AAcAAAAAAAn8/wIDAB8PAAA5/P8fAwADDwwBOfj/PwMANyM+QDv4/wMKAjNzDGA4/P9jCAI6aAxwCPz/GgAAHDzIAQD8/xgAAQYAgAAA+P8AAAAPAAAAAPj/AAEfHzEAAAD8/wgDPw//A54f/P+IIR83/wc+P/z/jjEXNwMABgP8/3w5DwIDDAID/P8AQAAAAgACAf7/AABAAAYAAgj8/wAAAAAHAAYA/P8IAQAAAwAEAPz/AB8OPgMAAAT4/zgHDj4DAAAG+P85Aw4+CgIAPvz/ORcOPggCEDj8/zE3AD4AAAAA/P8AAgAAAAEAAPj/CQAAAAAAAAD4/zkAAT4AAD4C/P85CAM+DAE+H/z/O4ghDj5ADj/8/ziOMWYMYGYD/P8IfDlmDHBmZ/z/AABAFMgBFBr+/wAAABCAABAY/P8AAAAAAAAAAPz/wf/BD/z/wf/9/8P/ww/+/8P////n/+cP/v/n////////H///////////////////////////////////////n/z//////////wf4/////w=="
+   }
   },
   {
    "name": "Kurast Bazaar",
@@ -6506,7 +6551,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 80,
+    "height": 64,
+    "units": [
+     400,
+     320
+    ],
+    "blocked": "/8P////////////D////////////w///////////fwAAAAAAAAAA/n8AAAAAAAAAAP5/AAAAAAAAAAD+fwAAAAAAAAAA/n8AAAAAAAAAAP7/AAAAAAAAAAD+/wD+AAAAAAA+/v8A/gEAAA4APvj/AAYOAAIeDj74/wAGDgAA5g4++P8ABA4QAOYPPv7/QLgPAKD2DwD+/wAYHwAA5g8A/v8AGA/AA+QPAP7/ABgOXgD4D37+/wAYDkIA+A8C+P8AGAxCAPgOAvj/ADgAQgQADgL4/wAQAEIAAAAC/v8AAABAAAAAAv7/AAAAQAAAAAL+/+AAAFoAAAAA/v/+HzxCADx+CP7//h88QgA8fgD4//4fLAIALH4A+P/+HzwCAD5+QPj/wAA4AAA4fgD+/wAAPAAIPAAA/v8AAAAAAAAAAP7/AAAAAAAAAAD+/wAADgAA/gd+/v8AAA78PxIYAvj/8B8O/D8CGYL4//AfAPw/AhgC+P8AQAD8PwIIAv7/IAAA/D8gAAL+/wAAAPw/AAAA/v8AAAD8PwAAAP7/PwAA/D9+AAD+/z/+f/w/fgAf+P8/IkAcP34AAfj/PAJAHD9+AAH4/zwCYBw/fgAB/v88AgAAAACAAf7/AAJgAAAA+GH+/yAAQA4AAAgA/v88CED/AA4IAP7/PABw/wEOCAD4/z4AMAcADggA+P8+QB9HAAAIAfj/PgAABwAAAAH+/0AAAIAAAAAA/v8AAAAAAAAAAP5/AAAAAAAAAAD+/8H/wf/B/8HH///n/+f/5//nx////////////8f////////////H////////////x////////////8f////////////H/w=="
+   }
   },
   {
    "name": "Upper Kurast",
@@ -7197,7 +7251,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 80,
+    "height": 64,
+    "units": [
+     400,
+     320
+    ],
+    "blocked": "/////z////////////8P/P//////////H/z//////////z/8//////////8/////////uIi4P/+IuIj8fwAAADi/AAAA/P8ABAAgBwQABPh//wMPAAbABwD4f/8HH+AH/g88+H8DOD8ABP4fPPh/AzhHAAQHHjz4fwM45uAHBg48+H+DO9QAAEQOAPh/wz94AAD4PwD4f2MwMAAAGD8A+H9jMA8AAPkvAPh/YzAfHsAaDgD4f0IwPwJD+g88+H98MEcyQxwcPPh//B/mgkA4CDz4f/wv1AJ+EAA8+H8AAHgAAAAAAPh/AAAwAAAAAAD4f/8DAAAPAAAA+H//BwAAfwAeAPh/Azj+P3/AAj74fwM4/j9HfDK6+H8DOf4/R3yCgvh/gzv+P0dAAoL4f8M/AAAAfgCC+H9jMAAAYAAA4vh/czAAAEYAACL4f2MwPAhGPD4i+H9CMDwoRjw+Ivh/fDAsdn4sPoL4f/w/Pmh+Pj6C+H/8Pzw8ADw+gvh/AAA8GAA8AIL4fwAAAAAAAAD8+H8AAAAPBwAHAPh/AADAf/8P/w/4f/w/Q3//D/8P+H/8P0NH5w/nD/h//D9AR6cPpw/4fxw7fke3AfcP+H+cOwAA5gHmAfh/HD8AYKYBpgH4f/w/AEb+Af4P+H/8PwhG/g/+D/h/nD8oRv4P/g/4fxw/dn7+D/4P+H8cP2h+/g/+D/h/HD88AAAAAAD4fwAAGAAAAAAA+H8AAAAAAAAAAPh/AAB8AAB8AAD4fwB8fAB8fAB8+H8ZfHAAfHAAfPh/O3RwAHRwAHT4f3d0cAB0cAB0+n9mfHwAfHwAfPj/w////////////8P//////////w=="
+   }
   },
   {
    "name": "Kurast Causeway",
@@ -7338,7 +7401,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 48,
+    "height": 16,
+    "units": [
+     240,
+     80
+    ],
+    "blocked": "//8///////8///////8///////8//////48//////48+H+D//48AAOD//48AAOD//48AAOD///8/H+D///8/H+D///8///j///8/f/j///8/f/j///8///////8/////"
+   }
   },
   {
    "name": "Travincal",
@@ -7883,7 +7955,16 @@
      "y": 20
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 64,
+    "height": 64,
+    "units": [
+     320,
+     320
+    ],
+    "blocked": "/////////////////////////////////////////////////////////////////////////////////////x/////////xHwAAAAAAAPAfAAAAAAAA8D//f/x//B/5Px8AAACAHfg/PwAAAIA9+D9/gP8fgH34PwOQ/z8BgPg/A5QBQAGA+D8DlAFAAYD4PyOQAUABkPg/I5ABQAGQ+D8jFIFAAZD4PwMXPn4BgPg/AxAAAAGA+D8DEAAAAYD4P4MfP/zxg/g/gwAAAACA+D8DAAAAAID4PwMePnzwgPg/Ax4+fPCA+D+DHj588ID4P4MAAAAAgPg//wAAAAD8+D8fAAAAAAD4Pz/+A8B/APg/A/4DwH8A+D8D/gPQfwD4Pxv+A9B/APg/W/6j0n8Q+D8DAAACAAD4PwMAAAIAAPg/AwAAAgAA+D8BAAACAAD4P3/8A9B//Pk/HwAAUAAA+D8//DhffgD4PwP8AEF+APg/A/wER34A+D8D/AADfgD4PwMAAAQAAPg/AwAAAAAA+D8DAAAAAAD4PwMAAAAAAPg/AwAgBwAA+D8DAAADAAD4PwMAAAMAAPg/AwAAAwAA+B8AAAQIAADwHwAADhwAAPAf//8EyP//8f///zDD////////P/////////8//////////z//////////P/////8="
+   }
   },
   {
    "name": "Arachnid Lair",
@@ -8038,7 +8119,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 32,
+    "height": 32,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "8w/4//cP+P8/I7vnPP+55wz+A+Aw/w/8v/M//L/z8/+z+OP/N/jjh7DZmI/22Z7fNx8G2zz/J8/44+fP+OPHj/jjx4/78+eP8/D/g/O2PtDzNs7xcyT84XDg/c1z/Pfce/z32Hjw9+YA9MfiMMDB8D962PM/fPj7Pxz8//////8="
+   }
   },
   {
    "name": "Spider Cavern",
@@ -8193,7 +8283,16 @@
      "y": 12
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 32,
+    "height": 32,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "8w/4wfcP+ME/I7vdPP+9mQz+jZgw/zGYv/M/+L/z//+z+P/fN/j7h7DZnrP22Y77Nx+Gwzz/78/44+fP+OPHj/jjx4/78+eP8/D/g/O2PtDzNs7xcyT84XDg/c1z/Pfce/z32Hjw9+YA9MfiMMDB8D8a2PM/H/j7Px/8//////8="
+   }
   },
   {
    "name": "Swampy Pit Level 1",
@@ -8418,7 +8517,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 42,
+    "height": 42,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////////D8D///8/AP////8A/P///wPw////D8P///8/DP////8A/P///wPw////z8z///8/M//////P/////z////////z/////8/////8APwD//wP8APz/B/DD//8fwA///38AAMD//wEAAP//B/DD//8fwA////8AP/D//wP8wP////w/////8//8///P//P//z//zz/zD/w/8MA/8P/gw/PM/88PzzP/Pz88AAAw/vAAAMD4A/DMP8AP4DP/MPzAD/D/8YM/wP/H/////////////w8="
+   }
   },
   {
    "name": "Swampy Pit Level 2",
@@ -8643,7 +8751,16 @@
      "y": 25
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 42,
+    "height": 42,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////////D8AD8P8/CI/B//9wPMf///vxnP//7w8w/v8/P8Dw///8PM///8PzPPz/D8AD8P8/AA/A///P//P//z//z/////w/////8//8A/wD//AP8A/8wz8AD8AP/wA8BD/8AwB4AAMPAIABDDzAD8AD8YA/AA/GA/8DPwAP/A/8APz///z/////8//////P/////z//////D/z///8/8P/////A/////wP///////D/////w/////+M/////wP/////D/z///8/+P///////////////w8="
+   }
   },
   {
    "name": "Flayer Dungeon Level 1",
@@ -8868,7 +8985,16 @@
      "y": 39
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 42,
+    "height": 42,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/////////////z8AD/8D8yA8/A/Aw/HwPwDvxwPwALw/AADA//wAAAD/8/MPPAAPzz/wADwA/8AD/AD8Aw/4P//P/////D/////z//z//8//8///A/8P/P8P/D/4/z/8//P///D/z///wQCM//8HAzD+/z/MD/D//zA/DP//A/x//P8P8P/x///z/////8//////P////////P///z8A/////wD8////Q/D///+Pwf///z8G/////wD8////D/z///8/8P/////A/////wP//////////////////w8="
+   }
   },
   {
    "name": "Flayer Dungeon Level 2",
@@ -9093,7 +9219,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 42,
+    "height": 42,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////////D8D///8/AP////8A/P///wPw////D/////8//P/////A/////wP/////P/z/////8P/////P/////z////////z/////8//////APwD//wP/GPz/D/xz/P8/8M/5/38AAOP//wEADP//D/zz/P8/8M/D///APwD//wP/APz///w/////8//8///P//P//z//zz/D//wD/wD/8w/8A/DPP/MPwD//zD8AAAAw/AAAAMDwA/wAPMMP+APwDD/wD8AD/MA/AA/w/////////////w8="
+   }
   },
   {
    "name": "Swampy Pit Level 3",
@@ -9320,7 +9455,16 @@
      "y": 36
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 40,
+    "height": 40,
+    "units": [
+     200,
+     200
+    ],
+    "blocked": "/////////////wMAAD/AAwAAP8AD8wADzAPzAAPMA/Mw888D8zDzz/MDMPDD8wMw8MMD8D/AwwPwP8DD8/A/z8Pz8D/PwwMAAM/DAwAPz8PDvwcDw8O/MwPDAzA4A88DMD8Dz/OwD//P8zAH/8/zMAAAwPMwAADA8z//w8PzP//DwwMA/wPAAwD/A8DDAwDw/MMDAPD8/zMD8/z/MzPz/AMzOzPMAzMTM8ADPwAwwAM/ADDwMwD/M/g/AP8z+P////////////8="
+   }
   },
   {
    "name": "Flayer Dungeon Level 3",
@@ -9547,7 +9691,16 @@
      "y": 36
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 40,
+    "height": 40,
+    "units": [
+     200,
+     200
+    ],
+    "blocked": "//////+BBwDggYEHAOCBAWAABuABYAAG4IEHAODhgQcA4OHnh+fh5+eH5+Hn5x8A+OfnHwD45wGe53mAAZ7neYAZgOcBnhmA5wGe+fnnH5j5+ecfmGH4gZ+BYfiBn4EBAACAmQEAAICZYfiBn4Fh+IGfgfn55x+Y+fnnH5gZgOcBnhmA5wGeAZ7neYABnud5gOcfAPjn5x8A+OfnB37g5+cHfuDn4WcA5oGBZwDmgQlgDgaADWAOBvCNBw7g+YUHD+D9//////8="
+   }
   },
   {
    "name": "Sewers Level 1",
@@ -9850,7 +10003,16 @@
      "y": 54
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 84,
+    "height": 84,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////////ARAIARAAAfD//58giIIgCIIg////HcdoHMdgHPf//58hAIAg4IBg////AQAfAAAfAPD//x/8/f9//9cH////QQAfQAAfQPD//58kAIAk4IAk////XcdiXMdkXPf//58kKIIkSIIk////ARACARAAQfD//z+E/z+EQziE/x8AQRAIARAE4RAAAQEEiMJkQAAOANA7QMBo7AYEAIAgPwEfAAAO8AEVANAD8AEf+AMf5mwAvf///d9//3/fR9AD8AEf+AMf5mwAPwEfAAAO8AEVANA7QMBi7AYEAIAgAQEEKMJkQAAOABAAQRACQRAE4RAA/z+E////QziE/x8EQfD//x8EAfD/QYAk/////Yck/x8EXPf//99/TPb/QYAk/////QcO/x8cQPD//99xsPH/wdcH////Adfx/x8AQPD//99xsPH/QYAk/////QcO/x8EXPf//99/TPb/QYAk/////Yck/x8EAfD//x8AAfD/QziE////QziE/x8A4RAA/x8AQfD/QQAO/Pf/+YMk/58/AEBI/58/XPf/CQIVtPT/+YMk/98v5kxC/58xQPD//X7f7/f/AdcH/x8s5kxC/58xQPD/wQAVtPT/+YMk/988AEBI/58/XPf/yQAO/PX/+YMk/x8A4RAE/x8AAfD//z+EQ/j/QziE/x8AQRAEARAOAfD/AZAkQIAA4IAk/x8AXQcEHAAAXPf/+ZEk8IEAUIFk/58QQQAfAGDO4PD/ARF8///79/0P/x8QAQAfAGDO4PD/CZEg8AEgUIEA/58fHQcEAAcAHPD/QZAhQAAg4IAA/x8EARAEARAOAfD/Q/j/Q/j/Q/j//x8AARAE/x8EQfD/QQAAQPD/ScJx/58/vAcE/991/vf/CcJ7APD/SeJ//98vHAcE/x8Efvb//d51f/D/wfcH/x8sHAcA/x8Afvb/wcB/APD/CeJ//988/AcA/99x/vf/yQAEAPD/CcJx/x8AQRAA/x8AQfD//z+E////////////QfD//////////7+/////////////QfD//////////58k////////////6fL//////////x8O////////////4fD//////////58g////////////GfP//////////x8A////////////AfD/////////"
+   }
   },
   {
    "name": "Sewers Level 2",
@@ -9949,7 +10111,16 @@
      "y": 12
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 18,
+    "height": 22,
+    "units": [
+     90,
+     110
+    ],
+    "blocked": "////4f+H/x/+f/h/gP8B/gf4n+cHHjh44OCBgQd+nv8B/gf4H+D/4f+H/x/+f/j//w8="
+   }
   },
   {
    "name": "Ruined Temple",
@@ -10048,7 +10219,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 24,
+    "height": 24,
+    "units": [
+     120,
+     120
+    ],
+    "blocked": "AAiAEIGIAACA8ICH/8n//8H//8H//8H/HwD8HwD8HwD8Hwz8HwD8HwD8HwD8HwD8////////////////////////////////"
+   }
   },
   {
    "name": "Disused Fane",
@@ -10147,7 +10327,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 24,
+    "height": 24,
+    "units": [
+     120,
+     120
+    ],
+    "blocked": "////////BwjgB0LgBwDgBz7gBz7gBz7gBwDoJ0LoJ0LgB0LgBwDgh8Hgh8ngBwDgBwDgBwDg////////////////////////"
+   }
   },
   {
    "name": "Forgotten Reliquary",
@@ -10246,7 +10435,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 24,
+    "height": 24,
+    "units": [
+     120,
+     120
+    ],
+    "blocked": "/////8n//8H//8H//8H//+v//+P//+P/P+T/P2TAP2PAA4bAA4bAA2bAA2bAA+b/5+f/5+f/GybgAybgA0biA0bgAz7gAz7g"
+   }
   },
   {
    "name": "Forgotten Temple",
@@ -10345,7 +10543,16 @@
      "y": 20
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 24,
+    "height": 24,
+    "units": [
+     120,
+     120
+    ],
+    "blocked": "//////8AgAEAgAEBgMEAgMEAgMF+gMEAAMAAgMAAAMAAgP8A6/+v4/+P4/+P4/+Pyf+Pwf8nwf8HARAAQQIJAQAAwQEHwf8H"
+   }
   },
   {
    "name": "Ruined Fane",
@@ -10444,7 +10651,16 @@
      "y": 12
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 24,
+    "height": 24,
+    "units": [
+     120,
+     120
+    ],
+    "blocked": "/wf//wf/fwj/fwj/fwb/f/7/cP7/cIH/cID/cZ7/cJ7/sFnwMBjwMBjwABjwQBjwAPj/P/j/////////////////////////"
+   }
   },
   {
    "name": "Disused Reliquary",
@@ -10543,7 +10759,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 24,
+    "height": 24,
+    "units": [
+     120,
+     120
+    ],
+    "blocked": "/////6f//4f/A4cDA4cDAwMDAwMDAwMDAwMDrwPXjwPHD8zADwDAjwPHjwPHj//Hj//Hj//HLwDQD0DAD0bAD0DAD0DADwDA"
+   }
   },
   {
    "name": "Durance of Hate Level 1",
@@ -10656,7 +10881,16 @@
      "y": 18
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 48,
+    "height": 48,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/////////////z+A//8//AOA//+//AOA//8AAACA//84AACA//8MAACA//8GAADA//8CAADA//8CAADA/z/AQzzA/7/AAzzA/z/AAzzA/z/AAzzAAwAAAADAAwAAAADAIwIPAADABwAPAACABwAPAACAIwAPAACAAwAAAAGAAwAAAAGA/z/AAz2A/z/Aw/3//z/AA/z//z/AA/z//x8AAP///z8AAP///x8AAP///x8AAP///x8AAP///x8AAP///x8AAP///z8AAP///x/4A/z/////A/z/////A/z/////A/z/////A/z/////A/z/////A/z/////C/3/////B/z/////B/z/////A/z/////A/z/////////////////"
+   }
   },
   {
    "name": "Durance of Hate Level 2",
@@ -10793,7 +11027,16 @@
      "y": 42
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 60,
+    "height": 48,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////////A/j/////AwCAY/z//z8AADjA////AwCAG/3//z8AALjA////AwCAC/z//z8IALzK////AwDAC/z//z8AADzA/////z/AA/z/////AzzA/////z/AA/z/////Azzg/8M//D8ACP+//MP/A8DwDwAAAD8gAP84AADwAwDwzwAAPD8AAP8GAMDzAwDwLwAAMD8A/P8CAADzA+D/AzzEAz/A/7/AAzzAA/z/AzzAAzzA/z/AAzzAA/z/A/wAAADA/z/ADwAAAPz/A/wAAADA/z/ADwAAAPj/Y/wAAACA/z/ADwAAAPj/A/wA/AOA/z/AD8A/APj//z/A/z+A////A/z//////z/A////////A/z//////z/A////////A/z//////z/A////////C/3//////3/A////////B/z//////z/A////////A/z/////////////////////////"
+   }
   },
   {
    "name": "Durance of Hate Level 3",
@@ -11012,7 +11255,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 41,
+    "height": 29,
+    "units": [
+     205,
+     145
+    ],
+    "blocked": "/x8A/P//P2D4//9/APD//78A4P//fwDAf/v/AADA8H8AAIBhsAwDAMNjAAYAhgcACDgMDAAQcBgYYGD8MDAA4P9hYAAAD0DAAAAYgIABAH8MAwMA/B8GwAEIOAyABxBwGPgPMAAw/H9gAGD4/8EAwPD/BwAA4P8PAP7//x8A/P//PwD4//9/wPD///8P4P///x/A/x8="
+   }
   }
  ]
 }
