@@ -13745,8 +13745,13 @@ private currentWorldEntry(): D2WorldEntry | undefined {
         const gate = this.campaignSeamGateAt(
           currentAssets, mouth, this.campaignInwardAt(currentWalkable, mouth), true,
         );
-        return !!gate && (this.campaignReachableImageAt(gate.inner.x, gate.inner.y)
-          || this.campaignReachableImageAt(mouth.x, mouth.y));
+        if (!gate) return false;
+        // A gate the game itself crosses by stands shut until the seam cuts its
+        // lane, so the flood has not reached the ground beyond it yet. The way
+        // the map itself names is taken anyway: the cut is what opens it.
+        if (ownWay && Math.hypot(mouth.x - ownWay.x, mouth.y - ownWay.y) < 24) return true;
+        return this.campaignReachableImageAt(gate.inner.x, gate.inner.y)
+          || this.campaignReachableImageAt(mouth.x, mouth.y);
       };
       // The game's crossing is tried first. A doorway its own walls still close
       // to the hero falls back to the nearest rim mouth whose lane opens, so the

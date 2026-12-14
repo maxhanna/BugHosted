@@ -4333,7 +4333,12 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
         # empty - in play, walls you cannot see.  Open areas therefore take their
         # mask from the very strips the client draws.
         art = drawn_wall_collision(layout, walls)
-        collision = ImageChops.lighter(art, floor_void_mask(scene))
+        # Open terrain keeps its grass in the ground layer, not in a floor tile:
+        # whole stretches of a field carry no floor tile at all while the
+        # picture shows grass over them, so blocking every unpainted floor cell
+        # stood invisible walls all over the fields.  Only the ground the export
+        # leaves empty - the transparent void beyond the picture - is solid.
+        collision = ImageChops.lighter(art, rock)
     else:
         collision = export_collision(
             scene, catalogue, palette,

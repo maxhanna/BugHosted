@@ -795,26 +795,11 @@ describe("Act I can be walked, area to area", () => {
       .find((way) => way.area === "Monastery Gate");
     expect(gateWay).withContext("the gate has a way into the cloister").toBeTruthy();
     expect(cloisterWay).withContext("the cloister has a way back to the gate").toBeTruthy();
-    const runs = coop.campaignSeamCorridors.get(gate.slug) as { pair: string; entry?: { x: number; y: number }; mouth?: { x: number; y: number } }[] | undefined;
-    console.log("SEAM DEBUG", JSON.stringify({
-      offset: coop.campaignWorldOffsets.get(cloister.slug),
-      run: runs?.[0],
-      gateWay, cloisterWay, gateMouth: coop.campaignSeamGates.get(gate.slug),
-      cloisterMouth: coop.campaignSeamGates.get(cloister.slug),
-      reachableAtWay: coop.campaignReachableImageAt(5072, 2960),
-      gateAtWay: coop.campaignSeamGateAt(
-        coop.campaignWorlds.get(gate.slug),
-        { x: 5072, y: 2960 },
-        coop.campaignInwardAt(gateAssets.layout.walkable, { x: 5072, y: 2960 }),
-        true,
-      ),
-      gateAtMouth: coop.campaignSeamGateAt(
-        coop.campaignWorlds.get(gate.slug),
-        { x: 5952, y: 3192 },
-        coop.campaignInwardAt(gateAssets.layout.walkable, { x: 5952, y: 3192 }),
-        true,
-      ),
-    }));
+    // The gate's join stands on its own door, not on a rim point beside it.
+    const mouth = (coop.campaignSeamGates.get(gate.slug) as { mouth: { x: number; y: number } } | undefined)?.mouth;
+    expect(mouth).withContext("the gate's join has a mouth").toBeTruthy();
+    expect(Math.round(mouth!.x)).toBe(Math.round(gateWay!.x));
+    expect(Math.round(mouth!.y)).toBe(Math.round(gateWay!.y));
     const gateWorld = coop.campaignImagePointToWorldFor(gate, gateWay!.x, gateWay!.y) as { x: number; y: number };
     const cloisterWorld = coop.campaignImagePointToWorldFor(cloister, cloisterWay!.x, cloisterWay!.y) as { x: number; y: number };
     // The two ends of the join are one place in the world: stepping through the
