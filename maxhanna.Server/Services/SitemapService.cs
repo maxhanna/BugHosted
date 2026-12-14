@@ -30,6 +30,7 @@ public sealed class SitemapService
 {
   public const string BaseUrl = "https://bughosted.com";
   public const int LatestLimit = 5000;
+  public const int MediaPageLimit = 45000;
 
   public static readonly XNamespace Ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
   public static readonly XNamespace VideoNs = "http://www.google.com/schemas/sitemap-video/1.1";
@@ -76,7 +77,7 @@ public sealed class SitemapService
   public static string FileName(SitemapCategory category) => category switch
   {
     SitemapCategory.Pages => "pages.xml",
-    SitemapCategory.Media => "media.xml",
+    SitemapCategory.Media => "media-1.xml",
     SitemapCategory.Social => "social.xml",
     SitemapCategory.Memes => "memes.xml",
     SitemapCategory.Recipes => "recipes.xml",
@@ -144,16 +145,26 @@ public sealed class SitemapService
         .Where(url => !string.IsNullOrWhiteSpace(url))
         .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-      var path = CategoryPath(category);
-      var document = LoadOrCreate(path);
-      document.Root?.Elements(Ns + "url")
-        .Where(element => urls.Contains((string?)element.Element(Ns + "loc")))
-        .Remove();
-      foreach (var element in elements)
+      if (category == SitemapCategory.Media)
       {
-        document.Root?.Add(element);
+        foreach (var element in elements)
+        {
+          await UpsertMediaLockedAsync(element);
+        }
       }
-      Save(document, path);
+      else
+      {
+        var path = CategoryPath(category);
+        var document = LoadOrCreate(path);
+        document.Root?.Elements(Ns + "url")
+          .Where(element => urls.Contains((string?)element.Element(Ns + "loc")))
+          .Remove();
+        foreach (var element in elements)
+        {
+          document.Root?.Add(element);
+        }
+        Save(document, path);
+      }
 
       var latestPath = CategoryPath(SitemapCategory.Latest);
       var latest = LoadOrCreate(latestPath);
@@ -183,13 +194,20 @@ public sealed class SitemapService
     await _lock.WaitAsync();
     try
     {
-      var path = CategoryPath(category);
-      var document = LoadOrCreate(path);
-      var existing = document.Root?.Elements(Ns + "url")
-        .FirstOrDefault(element => (string?)element.Element(Ns + "loc") == url);
-      existing?.Remove();
-      document.Root?.Add(new XElement(urlElement));
-      Save(document, path);
+      if (category == SitemapCategory.Media)
+      {
+        await UpsertMediaLockedAsync(urlElement);
+      }
+      else
+      {
+        var path = CategoryPath(category);
+        var document = LoadOrCreate(path);
+        var existing = document.Root?.Elements(Ns + "url")
+          .FirstOrDefault(element => (string?)element.Element(Ns + "loc") == url);
+        existing?.Remove();
+        document.Root?.Add(new XElement(urlElement));
+        Save(document, path);
+      }
 
       await UpsertLatestLockedAsync(urlElement);
       WriteIndex();
@@ -209,6 +227,11 @@ public sealed class SitemapService
       foreach (var category in IndexOrder)
       {
         if (category == SitemapCategory.Latest) continue;
+        if (category == SitemapCategory.Media)
+        {
+          if (MediaContainsLocked(url)) return category;
+          continue;
+        }
         var document = LoadOrCreate(CategoryPath(category));
         if (document.Root?.Elements(Ns + "url")
           .Any(entry => (string?)entry.Element(Ns + "loc") == url) == true)
@@ -230,17 +253,9 @@ public sealed class SitemapService
     await _lock.WaitAsync();
     try
     {
-      var found = false;
-      var path = CategoryPath(category);
-      var document = LoadOrCreate(path);
-      var element = document.Root?.Elements(Ns + "url")
-        .FirstOrDefault(item => (string?)item.Element(Ns + "loc") == url);
-      if (element != null)
-      {
-        update(element);
-        Save(document, path);
-        found = true;
-      }
+      var found = category == SitemapCategory.Media
+        ? UpdateMediaLocked(url, update)
+        : UpdateSingleFileLocked(category, url, update);
 
       var latestPath = CategoryPath(SitemapCategory.Latest);
       var latest = LoadOrCreate(latestPath);
@@ -268,18 +283,9 @@ public sealed class SitemapService
     await _lock.WaitAsync();
     try
     {
-      var removed = false;
-
-      var path = CategoryPath(category);
-      var document = LoadOrCreate(path);
-      var element = document.Root?.Elements(Ns + "url")
-        .FirstOrDefault(item => (string?)item.Element(Ns + "loc") == url);
-      if (element != null)
-      {
-        element.Remove();
-        Save(document, path);
-        removed = true;
-      }
+      var removed = category == SitemapCategory.Media
+        ? RemoveMediaLocked(url)
+        : RemoveSingleFileLocked(category, url);
 
       var latestPath = CategoryPath(SitemapCategory.Latest);
       var latest = LoadOrCreate(latestPath);
@@ -300,15 +306,212 @@ public sealed class SitemapService
     }
   }
 
+  private Task EnsureMediaPagesLockedAsync()
+  {
+    var legacyPath = Path.Combine(_folder, "media.xml");
+    var pages = MediaPageNumbers();
+    var needsRewrite = System.IO.File.Exists(legacyPath) || pages.Count == 0 || !pages.Contains(1);
+    if (!needsRewrite)
+    {
+      foreach (var page in pages)
+      {
+        if (CountUrls(MediaPagePath(page)) > MediaPageLimit)
+        {
+          needsRewrite = true;
+          break;
+        }
+      }
+    }
+    if (!needsRewrite) return Task.CompletedTask;
+
+    var entries = new List<XElement>();
+    foreach (var page in pages)
+    {
+      entries.AddRange(LoadOrCreate(MediaPagePath(page)).Root?.Elements(Ns + "url") ?? Enumerable.Empty<XElement>());
+    }
+    if (System.IO.File.Exists(legacyPath))
+    {
+      entries.AddRange(LoadOrCreate(legacyPath).Root?.Elements(Ns + "url") ?? Enumerable.Empty<XElement>());
+    }
+    WriteMediaPagesLocked(entries);
+    return Task.CompletedTask;
+  }
+
+  private void WriteMediaPagesLocked(IEnumerable<XElement> entries)
+  {
+    var unique = entries
+      .Where(entry => !string.IsNullOrWhiteSpace((string?)entry.Element(Ns + "loc")))
+      .GroupBy(entry => (string?)entry.Element(Ns + "loc"), StringComparer.OrdinalIgnoreCase)
+      .Select(group => new XElement(group.First()))
+      .ToList();
+    var pageCount = Math.Max(1, (unique.Count + MediaPageLimit - 1) / MediaPageLimit);
+    for (var page = 1; page <= pageCount; page++)
+    {
+      var document = NewUrlset();
+      foreach (var entry in unique.Skip((page - 1) * MediaPageLimit).Take(MediaPageLimit))
+      {
+        document.Root?.Add(new XElement(entry));
+      }
+      Save(document, MediaPagePath(page));
+    }
+
+    foreach (var page in MediaPageNumbers().Where(page => page > pageCount))
+    {
+      System.IO.File.Delete(MediaPagePath(page));
+    }
+    var legacyPath = Path.Combine(_folder, "media.xml");
+    if (System.IO.File.Exists(legacyPath)) System.IO.File.Delete(legacyPath);
+  }
+
+  private async Task UpsertMediaLockedAsync(XElement urlElement)
+  {
+    var url = (string?)urlElement.Element(Ns + "loc");
+    if (string.IsNullOrWhiteSpace(url)) return;
+
+    var pages = MediaPageNumbers();
+    if (pages.Count == 0)
+    {
+      await EnsureMediaPagesLockedAsync();
+      pages = MediaPageNumbers();
+    }
+
+    var documents = new Dictionary<int, XDocument>();
+    foreach (var page in pages)
+    {
+      documents[page] = LoadOrCreate(MediaPagePath(page));
+    }
+
+    foreach (var (page, document) in documents)
+    {
+      var existing = document.Root?.Elements(Ns + "url")
+        .FirstOrDefault(item => (string?)item.Element(Ns + "loc") == url);
+      if (existing is null) continue;
+      existing.Remove();
+      Save(document, MediaPagePath(page));
+      break;
+    }
+
+    var targetPage = documents.Keys.DefaultIfEmpty(0).Max();
+    if (targetPage == 0)
+    {
+      targetPage = 1;
+      documents[targetPage] = NewUrlset();
+    }
+    var target = documents[targetPage];
+    var targetCount = target.Root?.Elements(Ns + "url").Count() ?? 0;
+    if (targetCount >= MediaPageLimit)
+    {
+      targetPage = documents.Keys.Max() + 1;
+      target = NewUrlset();
+      documents[targetPage] = target;
+    }
+    target.Root?.Add(new XElement(urlElement));
+    Save(target, MediaPagePath(targetPage));
+    DeleteEmptyMediaPagesLocked();
+  }
+
+  private bool UpdateMediaLocked(string url, Action<XElement> update)
+  {
+    foreach (var page in MediaPageNumbers())
+    {
+      var document = LoadOrCreate(MediaPagePath(page));
+      var element = document.Root?.Elements(Ns + "url")
+        .FirstOrDefault(item => (string?)item.Element(Ns + "loc") == url);
+      if (element is null) continue;
+      update(element);
+      Save(document, MediaPagePath(page));
+      return true;
+    }
+    return false;
+  }
+
+  private bool RemoveMediaLocked(string url)
+  {
+    foreach (var page in MediaPageNumbers())
+    {
+      var document = LoadOrCreate(MediaPagePath(page));
+      var element = document.Root?.Elements(Ns + "url")
+        .FirstOrDefault(item => (string?)item.Element(Ns + "loc") == url);
+      if (element is null) continue;
+      element.Remove();
+      Save(document, MediaPagePath(page));
+      DeleteEmptyMediaPagesLocked();
+      return true;
+    }
+    return false;
+  }
+
+  private bool MediaContainsLocked(string url)
+    => MediaPageNumbers().Any(page => LoadOrCreate(MediaPagePath(page)).Root?.Elements(Ns + "url")
+      .Any(item => (string?)item.Element(Ns + "loc") == url) == true);
+
+  private bool UpdateSingleFileLocked(SitemapCategory category, string url, Action<XElement> update)
+  {
+    var path = CategoryPath(category);
+    var document = LoadOrCreate(path);
+    var element = document.Root?.Elements(Ns + "url")
+      .FirstOrDefault(item => (string?)item.Element(Ns + "loc") == url);
+    if (element is null) return false;
+    update(element);
+    Save(document, path);
+    return true;
+  }
+
+  private bool RemoveSingleFileLocked(SitemapCategory category, string url)
+  {
+    var path = CategoryPath(category);
+    var document = LoadOrCreate(path);
+    var element = document.Root?.Elements(Ns + "url")
+      .FirstOrDefault(item => (string?)item.Element(Ns + "loc") == url);
+    if (element is null) return false;
+    element.Remove();
+    Save(document, path);
+    return true;
+  }
+
+  private void DeleteEmptyMediaPagesLocked()
+  {
+    foreach (var page in MediaPageNumbers().Where(page => page > 1))
+    {
+      if (CountUrls(MediaPagePath(page)) == 0) System.IO.File.Delete(MediaPagePath(page));
+    }
+  }
+
+  private int CountUrls(string path)
+    => LoadOrCreate(path).Root?.Elements(Ns + "url").Count() ?? 0;
+
+  private List<int> MediaPageNumbers()
+  {
+    if (!Directory.Exists(_folder)) return new List<int>();
+    return Directory.GetFiles(_folder, "media-*.xml")
+      .Select(path =>
+      {
+        var name = Path.GetFileNameWithoutExtension(path);
+        return name.StartsWith("media-", StringComparison.OrdinalIgnoreCase)
+          && int.TryParse(name["media-".Length..], out var page)
+          ? page
+          : 0;
+      })
+      .Where(page => page > 0)
+      .Distinct()
+      .OrderBy(page => page)
+      .ToList();
+  }
+
+  private string MediaPagePath(int page) => Path.Combine(_folder, MediaPageFileName(page));
+
+  private static string MediaPageFileName(int page) => $"media-{page}.xml";
+
   private async Task EnsureCreatedAsync()
   {
     await _lock.WaitAsync();
     try
     {
       Directory.CreateDirectory(_folder);
+      await EnsureMediaPagesLockedAsync();
       foreach (var category in IndexOrder)
       {
-        EnsureFile(category);
+        if (category != SitemapCategory.Media) EnsureFile(category);
       }
 
       if (System.IO.File.Exists(_indexPath))
@@ -356,7 +559,7 @@ public sealed class SitemapService
 
       foreach (var category in IndexOrder)
       {
-        if (category == SitemapCategory.Latest) continue;
+        if (category == SitemapCategory.Latest || category == SitemapCategory.Media) continue;
         var document = NewUrlset();
         if (grouped.TryGetValue(category, out var entries))
         {
@@ -367,6 +570,14 @@ public sealed class SitemapService
         }
         Save(document, CategoryPath(category));
       }
+      var mediaEntries = MediaPageNumbers()
+        .SelectMany(page => LoadOrCreate(MediaPagePath(page)).Root?.Elements(Ns + "url") ?? Enumerable.Empty<XElement>())
+        .ToList();
+      if (grouped.TryGetValue(SitemapCategory.Media, out var groupedMediaEntries))
+      {
+        mediaEntries.AddRange(groupedMediaEntries);
+      }
+      WriteMediaPagesLocked(mediaEntries);
 
       var latest = NewUrlset();
       var latestEntries = oldEntries
@@ -511,31 +722,52 @@ public sealed class SitemapService
 
   private void AddLandingPage(SitemapCategory category, string url)
   {
+    var element = new XElement(Ns + "url",
+      new XElement(Ns + "loc", url),
+      new XElement(Ns + "lastmod", DateTime.UtcNow.ToString("yyyy-MM-dd")),
+      new XElement(Ns + "changefreq", "daily"),
+      new XElement(Ns + "priority", "0.6"));
+    if (category == SitemapCategory.Media)
+    {
+      if (MediaContainsLocked(url)) return;
+      UpsertMediaLockedAsync(element).GetAwaiter().GetResult();
+      return;
+    }
+
     var path = CategoryPath(category);
     var document = LoadOrCreate(path);
     if (document.Root?.Elements(Ns + "url").Any(entry => (string?)entry.Element(Ns + "loc") == url) == true)
     {
       return;
     }
-    document.Root?.Add(new XElement(Ns + "url",
-      new XElement(Ns + "loc", url),
-      new XElement(Ns + "lastmod", DateTime.UtcNow.ToString("yyyy-MM-dd")),
-      new XElement(Ns + "changefreq", "daily"),
-      new XElement(Ns + "priority", "0.6")));
+    document.Root?.Add(element);
     Save(document, path);
   }
 
   private void WriteIndex()
   {
-    var document = new XDocument(
-      new XElement(Ns + "sitemapindex",
-        IndexOrder.Select(category =>
+    var sitemaps = new List<XElement>();
+    foreach (var category in IndexOrder)
+    {
+      if (category == SitemapCategory.Media)
+      {
+        foreach (var page in MediaPageNumbers())
         {
-          var path = CategoryPath(category);
-          return new XElement(Ns + "sitemap",
-            new XElement(Ns + "loc", $"{BaseUrl}/sitemaps/{FileName(category)}"),
-            new XElement(Ns + "lastmod", LastModified(path)));
-        })));
+          var pagePath = MediaPagePath(page);
+          sitemaps.Add(new XElement(Ns + "sitemap",
+            new XElement(Ns + "loc", $"{BaseUrl}/sitemaps/{MediaPageFileName(page)}"),
+            new XElement(Ns + "lastmod", LastModified(pagePath))));
+        }
+        continue;
+      }
+
+      var path = CategoryPath(category);
+      sitemaps.Add(new XElement(Ns + "sitemap",
+        new XElement(Ns + "loc", $"{BaseUrl}/sitemaps/{FileName(category)}"),
+        new XElement(Ns + "lastmod", LastModified(path))));
+    }
+
+    var document = new XDocument(new XElement(Ns + "sitemapindex", sitemaps));
     Save(document, _indexPath);
   }
 

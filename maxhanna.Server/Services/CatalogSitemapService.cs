@@ -5,7 +5,8 @@ namespace maxhanna.Server.Services;
 
 /// <summary>
 /// Keeps the catalog sitemaps in step with rows that have public pages:
-/// books, music playlists, movie playlists, plants and Top100 entries.
+/// books, memes, music playlists, movie playlists, plants, Top100 entries,
+/// recipes and public chats.
 /// </summary>
 public sealed class CatalogSitemapService
 {
@@ -33,6 +34,9 @@ public sealed class CatalogSitemapService
     try { await BackfillBooksAsync(); }
     catch (Exception ex) { await _log.Db("Books sitemap backfill failed: " + ex.Message, null, "SITEMAP", true); }
 
+    try { await BackfillMemesAsync(); }
+    catch (Exception ex) { await _log.Db("Memes sitemap backfill failed: " + ex.Message, null, "SITEMAP", true); }
+
     try { await BackfillMusicAsync(); }
     catch (Exception ex) { await _log.Db("Music sitemap backfill failed: " + ex.Message, null, "SITEMAP", true); }
 
@@ -44,6 +48,12 @@ public sealed class CatalogSitemapService
 
     try { await BackfillTopAsync(); }
     catch (Exception ex) { await _log.Db("Top100 sitemap backfill failed: " + ex.Message, null, "SITEMAP", true); }
+
+    try { await BackfillRecipesAsync(); }
+    catch (Exception ex) { await _log.Db("Recipes sitemap backfill failed: " + ex.Message, null, "SITEMAP", true); }
+
+    try { await BackfillChatsAsync(); }
+    catch (Exception ex) { await _log.Db("Chats sitemap backfill failed: " + ex.Message, null, "SITEMAP", true); }
   }
 
   public async Task SyncBookAsync(int fileId)
@@ -59,6 +69,7 @@ public sealed class CatalogSitemapService
           AND (f.is_folder IS NULL OR f.is_folder = 0)
           AND LOWER(SUBSTRING_INDEX(f.file_name, '.', -1)) IN ({BookExtensionSql})
           AND (REPLACE(f.folder_path, CHAR(92), '/') LIKE '%/Books/%'
+               OR REPLACE(f.folder_path, CHAR(92), '/') LIKE '%/Books'
                OR EXISTS (SELECT 1 FROM maxhanna.book_library b WHERE b.file_id = f.id))
         LIMIT 1",
         fileId);
@@ -238,6 +249,7 @@ public sealed class CatalogSitemapService
         AND (f.is_folder IS NULL OR f.is_folder = 0)
         AND LOWER(SUBSTRING_INDEX(f.file_name, '.', -1)) IN ({BookExtensionSql})
         AND (REPLACE(f.folder_path, CHAR(92), '/') LIKE '%/Books/%'
+             OR REPLACE(f.folder_path, CHAR(92), '/') LIKE '%/Books'
              OR EXISTS (SELECT 1 FROM maxhanna.book_library b WHERE b.file_id = f.id))
       ORDER BY last_updated DESC
       LIMIT 45000";
@@ -253,6 +265,35 @@ public sealed class CatalogSitemapService
     }
 
     await _sitemap.UpsertManyAsync(SitemapCategory.Books, entries);
+  }
+
+  private async Task BackfillMemesAsync()
+  {
+    var entries = new List<XElement>();
+    await using var conn = await OpenConnectionAsync();
+    if (conn is null) return;
+
+    const string sql = @"
+      SELECT f.id, COALESCE(f.last_updated, f.upload_date, UTC_TIMESTAMP()) AS last_updated
+      FROM maxhanna.file_uploads f
+      WHERE f.is_public = 1
+        AND (f.is_folder IS NULL OR f.is_folder = 0)
+        AND (REPLACE(f.folder_path, CHAR(92), '/') LIKE '%/Meme/%'
+             OR REPLACE(f.folder_path, CHAR(92), '/') LIKE '%/Meme')
+      ORDER BY last_updated DESC
+      LIMIT 45000";
+    await using var cmd = new MySqlCommand(sql, conn);
+    await using var reader = await cmd.ExecuteReaderAsync();
+    while (await reader.ReadAsync())
+    {
+      var id = reader.GetInt32("id");
+      var lastUpdated = reader.IsDBNull(reader.GetOrdinal("last_updated"))
+        ? DateTime.UtcNow
+        : reader.GetDateTime("last_updated");
+      entries.Add(BuildUrl($"/Memes/{id}", lastUpdated));
+    }
+
+    await _sitemap.UpsertManyAsync(SitemapCategory.Memes, entries);
   }
 
   private async Task BackfillMusicAsync()
@@ -353,6 +394,57 @@ public sealed class CatalogSitemapService
     }
 
     await _sitemap.UpsertManyAsync(SitemapCategory.Top100, entries);
+  }
+
+  private async Task BackfillRecipesAsync()
+  {
+    var entries = new List<XElement>();
+    await using var conn = await OpenConnectionAsync();
+    if (conn is null) return;
+
+    const string sql = @"
+      SELECT id, COALESCE(created_at, UTC_TIMESTAMP()) AS last_updated
+      FROM maxhanna.recipes
+      ORDER BY last_updated DESC
+      LIMIT 45000";
+    await using var cmd = new MySqlCommand(sql, conn);
+    await using var reader = await cmd.ExecuteReaderAsync();
+    while (await reader.ReadAsync())
+    {
+      var id = reader.GetInt32("id");
+      var lastUpdated = reader.IsDBNull(reader.GetOrdinal("last_updated"))
+        ? DateTime.UtcNow
+        : reader.GetDateTime("last_updated");
+      entries.Add(BuildUrl($"/recipe/{id}", lastUpdated));
+    }
+
+    await _sitemap.UpsertManyAsync(SitemapCategory.Recipes, entries);
+  }
+
+  private async Task BackfillChatsAsync()
+  {
+    var entries = new List<XElement>();
+    await using var conn = await OpenConnectionAsync();
+    if (conn is null) return;
+
+    const string sql = @"
+      SELECT chat_id, COALESCE(created_at, UTC_TIMESTAMP()) AS last_updated
+      FROM maxhanna.chat_rooms
+      WHERE is_public = 1 AND chat_id IS NOT NULL
+      ORDER BY last_updated DESC
+      LIMIT 45000";
+    await using var cmd = new MySqlCommand(sql, conn);
+    await using var reader = await cmd.ExecuteReaderAsync();
+    while (await reader.ReadAsync())
+    {
+      var id = reader.GetInt32("chat_id");
+      var lastUpdated = reader.IsDBNull(reader.GetOrdinal("last_updated"))
+        ? DateTime.UtcNow
+        : reader.GetDateTime("last_updated");
+      entries.Add(BuildUrl($"/Chat/{id}", lastUpdated));
+    }
+
+    await _sitemap.UpsertManyAsync(SitemapCategory.Chats, entries);
   }
 
   private async Task<MySqlConnection?> OpenConnectionAsync()

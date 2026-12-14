@@ -31,6 +31,11 @@ namespace maxhanna.Server.Controllers
         private static DateTime _lastUserCacheCleanup = DateTime.UtcNow;
         private readonly string _baseTarget = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/";
         private readonly string _logo = "https://bughosted.com/assets/logo.jpg";
+        private static readonly HashSet<string> BookSitemapExtensions =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "pdf", "epub", "txt", "doc", "docx", "docm", "dot", "dotx", "dotm", "rtf", "odt"
+        };
         private static readonly HashSet<string> RomExtensions =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -1465,7 +1470,7 @@ namespace maxhanna.Server.Controllers
                     await command.ExecuteNonQueryAsync();
                 }
 
-                await UpdateSitemapEntry(request.FileData.FileId, request.FileData.GivenFileName, request.FileData.Description);
+                if (request.FileData.FileId is int fileId) await SyncFileSitemapAsync(fileId);
                 return Ok("Filedata added successfully.");
             }
             catch (Exception ex)
@@ -1663,6 +1668,7 @@ namespace maxhanna.Server.Controllers
                     await command.ExecuteNonQueryAsync();
                 }
 
+                await SyncFileSitemapAsync(request.FileId);
                 return Ok("File visibility updated successfully.");
             }
             catch (Exception ex)
@@ -4171,9 +4177,28 @@ namespace maxhanna.Server.Controllers
         }
         private async Task AppendToSitemapAsync(FileEntry fileEntry)
         {
-            string fileUrl = IsVideoFileFromExtensionString(fileEntry.FileType)
-                ? $"https://bughosted.com/Media/{fileEntry.Id}"
-                : $"https://bughosted.com/File/{fileEntry.Id}";
+            // A sitemap is a public list: a private upload or folder never
+            // belongs in it. Visibility changes go through SyncFileSitemapAsync,
+            // which also removes a file that was public before.
+            if (fileEntry.IsFolder || !string.Equals(fileEntry.Visibility, "Public", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var isVideo = IsVideoFileFromExtensionString(fileEntry.FileType);
+            var inMemeFolder = InUploadFolder(fileEntry.Directory, "Meme");
+            var inBookFolder = InUploadFolder(fileEntry.Directory, "Books")
+                && BookSitemapExtensions.Contains((fileEntry.FileType ?? "").TrimStart('.'));
+            var category = inMemeFolder ? SitemapCategory.Memes
+                : inBookFolder ? SitemapCategory.Books
+                : SitemapCategory.Media;
+            var fileUrl = inMemeFolder ? $"{SitemapService.BaseUrl}/Memes/{fileEntry.Id}"
+                : inBookFolder ? $"{SitemapService.BaseUrl}/Books/{fileEntry.Id}"
+                : isVideo ? $"{SitemapService.BaseUrl}/Media/{fileEntry.Id}"
+                : $"{SitemapService.BaseUrl}/File/{fileEntry.Id}";
+            var title = string.IsNullOrWhiteSpace(fileEntry.GivenFileName)
+                ? fileEntry.FileName ?? $"File {fileEntry.Id}"
+                : fileEntry.GivenFileName;
 
             string lastMod = DateTime.UtcNow.ToString("yyyy-MM-dd");
             XNamespace ns = SitemapService.Ns;
@@ -4186,12 +4211,11 @@ namespace maxhanna.Server.Controllers
                 new XElement(ns + "priority", "0.8")
             );
 
-            // Check if the file is a video
-            if (IsVideoFileFromExtensionString(fileEntry.FileType))
+            if (isVideo)
             {
                 var videoElement = new XElement(videoNs + "video",
-                    new XElement(videoNs + "title", fileEntry.FileName),
-                    new XElement(videoNs + "description", "Video: " + fileEntry.FileName),
+                    new XElement(videoNs + "title", title),
+                    new XElement(videoNs + "description", $"Video: {title}"),
                     new XElement(videoNs + "content_loc", GetVideoContentLoc(fileEntry.Directory, fileEntry.FileName)),
                     new XElement(videoNs + "duration", fileEntry.Duration ?? 0),
                     new XElement(videoNs + "publication_date", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssK")),
@@ -4202,57 +4226,93 @@ namespace maxhanna.Server.Controllers
                 urlElement.Add(videoElement);
             }
 
-            await _sitemap.UpsertAsync(SitemapCategory.Media, urlElement);
+            await _sitemap.UpsertAsync(category, urlElement);
         }
 
-
-        private async Task UpdateSitemapEntry(int? fileId, string? fileName, string? description)
+        /// <summary>
+        /// Re-reads one file and writes the matching sitemap entry. Used after a
+        /// visibility or title change, when the request no longer carries the
+        /// folder and extension needed to choose the category.
+        /// </summary>
+        private async Task SyncFileSitemapAsync(int fileId)
         {
-            if (string.IsNullOrEmpty(fileName) || fileId == null)
-            {
-                _ = _log.Db("FileId and FileName must be provided.", null, "FILE", true);
-                return;
-            }
-            string fileUrl = $"https://bughosted.com/File/{fileId}";
-            string lastMod = DateTime.UtcNow.ToString("yyyy-MM-dd");
-
             try
             {
-                XNamespace ns = SitemapService.Ns;
-                XNamespace videoNamespace = SitemapService.VideoNs;
-                var updated = await _sitemap.UpdateAsync(SitemapCategory.Media, fileUrl, urlElement =>
+                FileEntry? entry = null;
+                using (var conn = new MySqlConnection(_connectionString))
                 {
-                    urlElement.Element(ns + "lastmod")?.SetValue(lastMod);
-                    var videoElement = urlElement.Element(videoNamespace + "video");
-                    if (videoElement != null)
+                    await conn.OpenAsync();
+                    using var cmd = new MySqlCommand(@"
+                        SELECT is_public, is_folder, folder_path, file_name, file_type,
+                               given_file_name, description, duration
+                        FROM maxhanna.file_uploads
+                        WHERE id = @id
+                        LIMIT 1", conn);
+                    cmd.Parameters.AddWithValue("@id", fileId);
+                    using var reader = await cmd.ExecuteReaderAsync();
+                    if (await reader.ReadAsync())
                     {
-                        // Update the title and description for the video
-                        string desc = "";
-                        if (!string.IsNullOrEmpty(description)) { desc = description; }
-                        else if (!string.IsNullOrEmpty(fileName)) { desc = fileName; }
-                        else { desc = "Updated video file description."; }
-
-                        videoElement.Element(videoNamespace + "title")?.SetValue(fileName);
-                        videoElement.Element(videoNamespace + "description")?.SetValue(desc);
+                        entry = new FileEntry
+                        {
+                            Id = fileId,
+                            IsFolder = !reader.IsDBNull(reader.GetOrdinal("is_folder"))
+                                && reader.GetBoolean("is_folder"),
+                            Visibility = !reader.IsDBNull(reader.GetOrdinal("is_public"))
+                                && reader.GetBoolean("is_public") ? "Public" : "Private",
+                            Directory = reader.IsDBNull(reader.GetOrdinal("folder_path"))
+                                ? null : reader.GetString("folder_path"),
+                            FileName = reader.IsDBNull(reader.GetOrdinal("file_name"))
+                                ? null : reader.GetString("file_name"),
+                            FileType = reader.IsDBNull(reader.GetOrdinal("file_type"))
+                                ? null : reader.GetString("file_type"),
+                            GivenFileName = reader.IsDBNull(reader.GetOrdinal("given_file_name"))
+                                ? null : reader.GetString("given_file_name"),
+                            Description = reader.IsDBNull(reader.GetOrdinal("description"))
+                                ? null : reader.GetString("description"),
+                            Duration = reader.IsDBNull(reader.GetOrdinal("duration"))
+                                ? null : reader.GetInt32("duration"),
+                        };
                     }
-                });
-                if (!updated)
-                {
-                    _ = _log.Db($"No sitemap entry found for file {fileId}.", null, "FILE", true);
                 }
+
+                if (entry is null || entry.IsFolder
+                    || !string.Equals(entry.Visibility, "Public", StringComparison.OrdinalIgnoreCase))
+                {
+                    await RemoveFromSitemapAsync(fileId);
+                    return;
+                }
+                await AppendToSitemapAsync(entry);
             }
             catch (Exception ex)
             {
-                _ = _log.Db("An error occurred while updating the sitemap entry. " + ex.Message, null, "FILE", true);
+                _ = _log.Db($"File sitemap sync failed for {fileId}: {ex.Message}", null, "FILE", true);
             }
+        }
+
+        private static bool InUploadFolder(string? folder, string name)
+        {
+            var path = (folder ?? "").Replace('\\', '/').TrimEnd('/');
+            return path.EndsWith("/" + name, StringComparison.OrdinalIgnoreCase)
+                || path.Contains("/" + name + "/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static IEnumerable<string> FileSitemapUrls(int id)
+        {
+            yield return $"{SitemapService.BaseUrl}/File/{id}";
+            yield return $"{SitemapService.BaseUrl}/Media/{id}";
+            yield return $"{SitemapService.BaseUrl}/Memes/{id}";
+            yield return $"{SitemapService.BaseUrl}/Books/{id}";
         }
 
         private async Task RemoveFromSitemapAsync(int targetId)
         {
-            string targetUrl = $"https://bughosted.com/File/{targetId}";
-            _ = _log.Db($"Removing {targetUrl} from sitemap.", null, "FILE", true);
-            await _sitemap.RemoveAsync(SitemapCategory.Media, targetUrl);
-            _ = _log.Db($"Removed {targetUrl} from sitemap!", null, "FILE", true);
+            _ = _log.Db($"Removing file {targetId} from sitemaps.", null, "FILE", true);
+            foreach (var url in FileSitemapUrls(targetId))
+            {
+                await _sitemap.RemoveAsync(SitemapCategory.Media, url);
+                await _sitemap.RemoveAsync(SitemapCategory.Memes, url);
+                await _sitemap.RemoveAsync(SitemapCategory.Books, url);
+            }
         }
 
         private string GetVideoContentLoc(string? directory, string? fileName)

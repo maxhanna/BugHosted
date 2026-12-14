@@ -187,17 +187,7 @@ export class HostAiComponent
       { role: "user", content },
     ];
     try {
-      const response = await fetch("/ai/chatmessage", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages }),
-      });
-      if (!response.ok) {
-        throw new Error(`Chat AI returned ${response.status}`);
-      }
-      const data = await response.json();
-      const reply =
-        data.choices?.[0]?.message?.content || "No response from the chat AI";
+      const reply = await this.aiService.chatMessage(messages);
       const parsedReply = this.aiService.parseMessage(reply);
       this.chatMessageHistory.push({ role: "user", content });
       this.chatMessageHistory.push({ role: "assistant", content: reply });

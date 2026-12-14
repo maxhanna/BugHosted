@@ -30,7 +30,7 @@
   <div id="musicPlayerDiv" [class]="smallPlayer ? 'smallSongList' : 'normalSongList'">
     <div id="songlist">
         <div class="playerStack">
-          <div id="musicVideo" #musicVideo [class.youtube-active]="selectedType === 'youtube' && !fileIdPlaying"
+          <div id="musicVideo" #musicVideo class="music-video" [class.youtube-active]="selectedType === 'youtube' && !fileIdPlaying"
             [class.youtube-inactive]="!(selectedType === 'youtube' && !fileIdPlaying)">
           </div>
           <app-media-viewer #fileMediaViewer [class.file-active]="fileIdPlaying" [class.file-inactive]="!fileIdPlaying"
@@ -243,6 +243,16 @@
       </li>
       <li>Click the 💾 save button or press Enter</li>
     </ol>
+
+    <h4>🔹 Search YouTube to Add a Song</h4>
+    <ol>
+      <li>Select <strong>YouTube</strong> above the song list.</li>
+      <li>Click the <strong>▶️</strong> button next to Search, or click <strong>Search Youtube</strong>.</li>
+      <li>Type a song name in the YouTube search box.</li>
+      <li>Press Enter or click <strong>🔍 Search</strong>.</li>
+      <li>Click <strong>➕ Add to Music Playlist</strong> on the video you want.</li>
+    </ol>
+    <p>The song title and URL fill in automatically. The new song is saved to your list. Click it in the list to play it.</p>
 
     <h4>🔹 Playing Music</h4>
     <ul>

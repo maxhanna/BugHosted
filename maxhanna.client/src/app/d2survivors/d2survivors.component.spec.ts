@@ -41185,6 +41185,58 @@ describe("D2SurvivorsComponent combat and equipment", () => {
   });
 
 
+  it("warms missile strips only for the class that is playing", () => {
+    const coop = component as any;
+    component.selectedClass = "necromancer";
+    spyOn(coop, "missileFrameCount").and.returnValue(0);
+
+    coop.loadMissileOverlays();
+
+    const ids = [...coop.missileOverlayImages.keys()] as string[];
+    for (const id of coop.classMissileOverlayIds("necromancer")) {
+      expect(ids).withContext(`necromancer strip ${id}`).toContain(id);
+    }
+    // Another class's art is not in this run's warm list at all.
+    expect(ids).not.toContain("d2-arcticblastice");
+    expect(ids).not.toContain("d2-meteortail");
+  });
+
+  it("warms a joining class's first frames, sounds and body without repeating them", () => {
+    const coop = component as any;
+    component.selectedClass = "amazon";
+    const missiles = spyOn(coop, "loadMissileOverlays");
+    const sounds = spyOn(coop, "prefetchClassSkillSounds");
+    const model = spyOn(coop, "remoteClassSource").and.returnValue(Promise.resolve(null));
+
+    coop.ensureCoopClassAssets("necromancer");
+
+    expect(missiles).toHaveBeenCalledWith(jasmine.any(Set), false);
+    const ids = missiles.calls.mostRecent().args[0] as Set<string>;
+    expect(ids.has("d2-bonespirit")).toBeTrue();
+    expect(ids.has("d2-arcticblastice")).toBeFalse();
+    expect(sounds).toHaveBeenCalledOnceWith("necromancer");
+    expect(model).toHaveBeenCalledOnceWith("necromancer");
+
+    // Presence reports repeat every tenth of a second: the work starts once.
+    coop.ensureCoopClassAssets("necromancer");
+    expect(missiles).toHaveBeenCalledTimes(1);
+    expect(sounds).toHaveBeenCalledTimes(1);
+    expect(model).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts a missing missile strip on its first draw and only once", () => {
+    const coop = component as any;
+    spyOn(coop, "missileFrameCount").and.returnValue(1);
+    spyOn(coop, "runAssetTasks").and.returnValue(Promise.resolve());
+    spyOn(coop, "loadMissileOverlays").and.callThrough();
+
+    coop.ensureMissileOverlay("d2-never-warmed-before");
+    coop.ensureMissileOverlay("d2-never-warmed-before");
+
+    expect(coop.loadMissileOverlays).toHaveBeenCalledTimes(1);
+    expect(coop.missileOverlayImages.has("d2-never-warmed-before")).toBeTrue();
+  });
+
   it("warms the summon, wereform and aura art only for the class that can cast it", () => {
     const coop = component as any;
     const summon = spyOn(coop, "loadSummonSprites");
@@ -48043,6 +48095,65 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     component.onArenaPointerEnd(event);
     expect(component.hoveredEnemy).toBeNull();
+  });
+
+  it("walks to a tapped floor on mobile without turning the tap into a joystick drag", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 100;
+    component.playerY = 250;
+    component.enemies = [];
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    spyOn(canvas, "getBoundingClientRect").and.returnValue({
+      left: 0, top: 0, right: 500, bottom: 500, width: 500, height: 500, x: 0, y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    (component as any).arenaRef = { nativeElement: canvas };
+    spyOn(component as any, "arenaWorldPointAt").and.returnValue({ x: 350, y: 250 });
+    const walk = spyOn(component as any, "startClickGroundMove").and.returnValue(true);
+    spyOn(component, "draw");
+    const event = {
+      pointerType: "touch", pointerId: 7, button: 0,
+      clientX: 350, clientY: 250, target: canvas,
+      preventDefault: jasmine.createSpy("preventDefault"),
+    } as unknown as PointerEvent;
+
+    component.onArenaPointerDown(event);
+    component.onArenaPointerEnd(event);
+
+    expect(walk).toHaveBeenCalledWith(350, 250);
+    expect(component.draw).toHaveBeenCalled();
+  });
+
+  it("keeps a dragged finger on the joystick instead of walking to the start point", () => {
+    component.activeTab = "run";
+    component.runActive = true;
+    component.playerX = 100;
+    component.playerY = 250;
+    component.enemies = [];
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 500;
+    spyOn(canvas, "getBoundingClientRect").and.returnValue({
+      left: 0, top: 0, right: 500, bottom: 500, width: 500, height: 500, x: 0, y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    (component as any).arenaRef = { nativeElement: canvas };
+    spyOn(component as any, "arenaWorldPointAt").and.returnValue({ x: 350, y: 250 });
+    const walk = spyOn(component as any, "startClickGroundMove").and.returnValue(true);
+    const down = {
+      pointerType: "touch", pointerId: 7, button: 0,
+      clientX: 350, clientY: 250, target: canvas,
+      preventDefault: jasmine.createSpy("preventDefault"),
+    } as unknown as PointerEvent;
+
+    component.onArenaPointerDown(down);
+    component.onArenaPointerMove({ ...down, clientX: 375 } as PointerEvent);
+    component.onArenaPointerEnd(down);
+
+    expect(walk).not.toHaveBeenCalled();
   });
 
   it("casts Molten Boulder as one straight rolling boulder", () => {

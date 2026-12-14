@@ -800,11 +800,11 @@ farFromEntry?: boolean;
 minions?: number;
 /** What he shrugs off, in percent of each damage type - 75 is 75%. */
 resistances?: EnemyResistances;
-/** The area's portal waits for this super unique to die. */
+/** The area's way out waits for this super unique to die. */
 blocksAreaExit?: boolean;
 /** The area's own map pixel he is posted at, rather than a spot of the floor. */
 pin?: { x: number; y: number };
-/** He guards the area's portal, wherever the map ends up placing it. */
+/** He guards the area's way out, wherever the map ends up placing it. */
 atPortal?: boolean;
 /** He comes back after a cooldown instead of falling once a visit. */
 respawns?: boolean;
@@ -816,6 +816,8 @@ time: number;
   radius: number;
   speed: number;
 }
+/** One area can hold more than one guardian: the Flayer Jungle has two. */
+type AreaSuperUniqueEntry = MiniBossSchedule | readonly MiniBossSchedule[];
 const HERO_SPEECH_SECONDS = 6;
 const MINI_BOSSES: Partial<Record<number, MiniBossSchedule>> = {
   2: { species: "sandMaggotQueen", time: ACT_BOSS_TIME_SECONDS / 2, announcement: "THE SAND MAGGOT QUEEN SURFACES", color: "#e6c168", health: 110, damage: 5, radius: 22, speed: 62 },
@@ -922,7 +924,7 @@ const AREA_MONSTERS: Partial<Record<number, Readonly<Record<string, readonly Ene
   7: { "Matron's Den": ["fetish", "boneFetish", "bloodLord", "balrog"] },
   8: { "Tristram": ["skeleton", "balrog", "council"] },
 };
-const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBossSchedule>>>> = {
+const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, AreaSuperUniqueEntry>>>> = {
   1: {
     // Woodfist keeps the Tree of Inifuss, so he stands at the tree itself: the
     // middle of the wood's one clearing, on the map pixel the roots are painted
@@ -1193,8 +1195,8 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
     },
   },
   3: {
-    // Act III posts its own guardians in the ten areas the campaign carries:
-    // the jungle's side dungeons become the guardians' own deep corners.
+    // Act III posts its own guardians in the campaign's areas: the Flayer
+    // Jungle keeps Endugu for the dungeon quest and Stormtree at the gate.
     "Spider Forest": {
       name: "Sszark the Burning",
       species: "spiderDemon",
@@ -1221,32 +1223,38 @@ const AREA_SUPER_UNIQUES: Partial<Record<number, Partial<Record<string, MiniBoss
       radius: 24,
       speed: 104,
     },
-    "Flayer Jungle": {
-      name: "Witch Doctor Endugu",
-      species: "fetishShaman",
-      farFromEntry: true,
-      minions: 3,
-      time: 36,
-      announcement: "WITCH DOCTOR ENDUGU GUARDS KHALIM'S BRAIN",
-      color: "#d8a0ff",
-      health: 320,
-      damage: 9,
-      radius: 24,
-      speed: 82,
-    },
-    "Lower Kurast": {
-      name: "Stormtree",
-      species: "thornHulk",
-      minions: 2,
-      lightningEnchanted: true,
-      time: 32,
-      announcement: "STORMTREE HOLDS THE GIDBINN",
-      color: "#b9e6ff",
-      health: 340,
-      damage: 10,
-      radius: 30,
-      speed: 70,
-    },
+    "Flayer Jungle": [
+      {
+        name: "Witch Doctor Endugu",
+        species: "fetishShaman",
+        farFromEntry: true,
+        minions: 3,
+        time: 36,
+        announcement: "WITCH DOCTOR ENDUGU GUARDS KHALIM'S BRAIN",
+        color: "#d8a0ff",
+        health: 320,
+        damage: 9,
+        radius: 24,
+        speed: 82,
+      },
+      {
+        // Stormtree is a Thrasher, not a Thorned Hulk, and he holds the road
+        // out of the jungle: the gate to Lower Kurast waits on his fall.
+        name: "Stormtree",
+        species: "thrasher",
+        atPortal: true,
+        blocksAreaExit: true,
+        minions: 3,
+        lightningEnchanted: true,
+        time: 32,
+        announcement: "STORMTREE BLOCKS THE ROAD TO LOWER KURAST",
+        color: "#b9e6ff",
+        health: 340,
+        damage: 10,
+        radius: 30,
+        speed: 70,
+      },
+    ],
     "Kurast Bazaar": {
       name: "Battlemaid Sarina",
       species: "corruptRogue",
@@ -3435,7 +3443,12 @@ const KHALIM_PIECE_QUEST_IDS: Readonly<Record<string, string>> = {
 };
 const KHALIMS_WILL_NAME = "Khalim's Will";
 const JADE_FIGURINE_GUARDIAN = "Gloom Drinker";
-const GIDBINN_GUARDIAN = "Stormtree";
+/** The Gidbinn altar stands in the Flayer Jungle's pygmy village. */
+export const GIDBINN_ALTAR_WORLD = { x: 1702, y: -8358 } as const;
+const GIDBINN_ALTAR_CHUNK = { x: 2, y: -18 } as const;
+const GIDBINN_ALTAR_REACH = 56;
+const GIDBINN_PACK_SIZE = 5;
+const GIDBINN_ALTAR_FLAME_MS = 4200;
 const LAM_ESEN_GUARDIAN = "Battlemaid Sarina";
 const KHALIM_EYE_GUARDIAN = "Sszark the Burning";
 const KHALIM_BRAIN_GUARDIAN = "Witch Doctor Endugu";
@@ -3523,8 +3536,8 @@ const QUEST_LOG_ENTRIES: readonly QuestLogEntry[] = [
   { id: "amulet", act: 2, title: "The Amulet of the Viper", note: "Fangskin guards the viper's head in the Claw Viper Temple." },
   { id: "duriel", act: 2, title: "The Seven Tombs", note: "Slay Duriel beneath Tal Rasha's Tomb." },
   { id: "jade", act: 3, title: "The Golden Bird", note: "Take the Jade Figurine from Gloom Drinker in the Great Marsh and bring it to Ormus." },
-  { id: "blade", act: 3, title: "Blade of the Old Religion", note: "Take the Gidbinn from Stormtree in Lower Kurast and bring it to Ormus." },
-  { id: "khalim", act: 3, title: "Khalim's Will", note: "Recover Khalim's Flail, Eye, Brain and Heart. Fuse all four in the Horadric Cube." },
+  { id: "blade", act: 3, title: "Blade of the Old Religion", note: "Take the Gidbinn from the altar in the Flayer Jungle and bring it to Ormus." },
+  { id: "khalim", act: 3, title: "Khalim's Will", note: "Recover Khalim's Flail, Eye, Brain and Heart. The Brain lies in a golden chest guarded by Witch Doctor Endugu. Fuse all four in the Horadric Cube." },
   { id: "lamEsen", act: 3, title: "Lam Esen's Tome", note: "Take the Black Book from Battlemaid Sarina in Kurast Bazaar and bring it to Ormus." },
   { id: "blackenedTemple", act: 3, title: "The Blackened Temple", note: "Defeat the High Council in Travincal and smash the Compelling Orb with Khalim's Will." },
   { id: "mephisto", act: 3, title: "The Guardian", note: "Slay Mephisto in the Durance of Hate." },
@@ -4859,11 +4872,11 @@ const CAMPAIGN_ACTS: CampaignAct[] = [
     { name: "Spider Forest", level: 21, floorTiles: A3_SPIDER_FOREST_TILES, baseFloorVariant: 0, floorTileScale: 2 },
     { name: "Great Marsh", level: 22, floorTiles: A3_TILES, baseFloorVariant: 5 },
     { name: "Flayer Jungle", level: 22, floorTiles: A3_FLAYER_TILES, baseFloorVariant: 8 },
-    { name: "Lower Kurast", level: 23, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 12 },
-    { name: "Kurast Bazaar", level: 23, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 14 },
-    { name: "Upper Kurast", level: 24, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 5 },
+    { name: "Lower Kurast", level: 22, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 12 },
+    { name: "Kurast Bazaar", level: 22, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 14 },
+    { name: "Upper Kurast", level: 23, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 5 },
     { name: "Kurast Causeway", level: 24, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 9 },
-    { name: "Travincal", level: 25, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 14 },
+    { name: "Travincal", level: 24, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 14 },
     { name: "Durance of Hate", level: 25, floorTiles: A3_DURANCE_TILES, baseFloorVariant: 0, dark: true },
   ] },
   { act: 4, name: "The Chaos Sanctuary", region: "Pandemonium Fortress", levelLabel: "Outer Steppes", map: "assets/d2survivors/maps/act4-catacombs.png", mapAlpha: true, backdrop: "assets/d2survivors/maps/act4-catacombs.png", floorTiles: A4_TILES, baseFloorVariant: 8, enemies: ["balrog", "vileChild", "vileMother", "painWorm", "regurgitator"], boss: "diablo", areas: [
@@ -6795,6 +6808,9 @@ private readonly boneFetishDeathImages = new Map<keyof typeof BONE_FETISH_DEATH_
   private druidFormAnimationTime = 0;
   private druidFormAttackTime = 0;
   private readonly missileOverlayImages = new Map<string, MissileOverlayFrame[]>();
+  /** The strips whose first frame is already asked for, and whose frames are all asked for. */
+  private readonly missileOverlayRequested = new Set<string>();
+  private readonly missileOverlayComplete = new Set<string>();
 /**
  * The trap turrets the Assassin plants, each sheet imported from the game's
  * own monster art: idle above firing, fifteen cells of 64 px each.
@@ -6997,6 +7013,11 @@ private arcaneTomeOpen = false;
   /** The game's own loop of the active shrine's icon, keyed by the gift's id. */
   private readonly shrineOverlayImages = new Map<string, HTMLImageElement>();
   private shrineApproachPending = false;
+  private gidbinnAltarApproachPending = false;
+  /** Set once the Flayer Jungle altar gives up its blade this run. */
+  private gidbinnAltarUsed = false;
+  /** The altar's fire, while it lasts after the blade is taken. */
+  private gidbinnAltarFlameUntil = 0;
   private forgeApproachPending = false;
   private shrineNotice = "";
   private shrineNoticeUntil = 0;
@@ -8640,6 +8661,116 @@ private settleWaypointApproach(): void {
     if (!this.clickGroundTarget) this.shrineApproachPending = false;
   }
   /**
+   * The Gidbinn altar: one fixed spot in the Flayer Jungle's pygmy village. The
+   * blade hangs from a cord between its two uprights until a hero takes it.
+   */
+  private gidbinnAltarPoint(): { x: number; y: number } | null {
+    if (this.currentAct !== 3 || this.currentArea?.name !== "Flayer Jungle") return null;
+    if (this.currentChunkCoordX !== GIDBINN_ALTAR_CHUNK.x
+      || this.currentChunkCoordY !== GIDBINN_ALTAR_CHUNK.y) return null;
+    return this.worldToArenaPoint(GIDBINN_ALTAR_WORLD.x, GIDBINN_ALTAR_WORLD.y);
+  }
+  private gidbinnAltarBox(
+    point: { x: number; y: number },
+  ): { left: number; top: number; width: number; height: number } {
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const width = 54 * scale;
+    const height = 72 * scale;
+    return { left: ground.x - width / 2, top: ground.y - height, width, height };
+  }
+  private gidbinnAltarAtClientPoint(clientX: number, clientY: number): boolean {
+    const point = this.gidbinnAltarPoint();
+    const pointer = this.arenaCanvasPointer(clientX, clientY);
+    if (!point || !pointer) return false;
+    const box = this.gidbinnAltarBox(point);
+    const pad = 8 * (this.projectionDpr || 1);
+    return pointer.x >= box.left - pad && pointer.x <= box.left + box.width + pad
+      && pointer.y >= box.top - pad && pointer.y <= box.top + box.height + pad;
+  }
+  private gidbinnAltarLabel(): string {
+    if (this.gidbinnAltarUsed) return "The Gidbinn Altar · the blade is gone";
+    if (this.carriesNamedItem(GIDBINN_NAME) || this.questCompletedInDifficulty("blade")) {
+      return "The Gidbinn Altar · silent";
+    }
+    return "The Gidbinn Altar · click to take the blade";
+  }
+  private beginGidbinnAltarApproach(): void {
+    const point = this.gidbinnAltarPoint();
+    if (!point) return;
+    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= GIDBINN_ALTAR_REACH) {
+      this.useGidbinnAltar();
+      return;
+    }
+    // The altar itself is solid: walk to the floor in front of its base.
+    const destination = this.campaignClearSpawnPoint(point.x, point.y + 22, false);
+    if (!this.startClickGroundMove(destination.x, destination.y)) return;
+    this.gidbinnAltarApproachPending = true;
+  }
+  private settleGidbinnAltarApproach(): void {
+    if (!this.gidbinnAltarApproachPending) return;
+    const point = this.gidbinnAltarPoint();
+    if (!point) {
+      this.gidbinnAltarApproachPending = false;
+      return;
+    }
+    if (Math.hypot(point.x - this.playerX, point.y - this.playerY) <= GIDBINN_ALTAR_REACH) {
+      this.gidbinnAltarApproachPending = false;
+      this.clearClickGroundMove();
+      this.useGidbinnAltar();
+      return;
+    }
+    if (!this.clickGroundTarget) this.gidbinnAltarApproachPending = false;
+  }
+  private useGidbinnAltar(): void {
+    const point = this.gidbinnAltarPoint();
+    if (!point) return;
+    if (this.gidbinnAltarUsed) {
+      this.inventoryStatus = "The altar is cold. Its blade is already gone.";
+      return;
+    }
+    if (this.carriesNamedItem(GIDBINN_NAME) || this.questCompletedInDifficulty("blade")) {
+      this.inventoryStatus = "The altar is silent. You already hold the Gidbinn.";
+      return;
+    }
+    this.gidbinnAltarApproachPending = false;
+    this.clearClickGroundMove();
+    this.gidbinnAltarUsed = true;
+    this.gidbinnAltarFlameUntil = performance.now() + GIDBINN_ALTAR_FLAME_MS;
+    this.hoveredDoorTooltip = null;
+    this.spawnGidbinnChampionPack(point);
+    this.floatingTexts.push({
+      x: point.x, y: point.y - 76,
+      text: "THE GIDBINN ALTAR ERUPTS · A CHAMPION FLAYER PACK STIRS",
+      color: "#ffb35c", life: 4.2,
+    });
+    this.inventoryStatus = "The Gidbinn vanishes in flame. Its champion flayer pack guards the blade.";
+    this.persistRunProgress(true);
+    this.draw();
+  }
+  /** The pack the altar calls: five champions, one of them carrying the blade. */
+  private spawnGidbinnChampionPack(point: { x: number; y: number }): void {
+    while (this.enemies.length + GIDBINN_PACK_SIZE > MONSTER_ENTITY_LIMIT) {
+      const plain = this.farthestPlainMonster();
+      if (!plain) break;
+      this.enemies.splice(this.enemies.indexOf(plain), 1);
+    }
+    const entry = this.currentWorldEntry();
+    for (let index = 0; index < GIDBINN_PACK_SIZE; index += 1) {
+      const angle = -Math.PI / 2 + index * (Math.PI * 2 / GIDBINN_PACK_SIZE);
+      const distance = 30 + (index % 2) * 12;
+      const x = point.x + Math.cos(angle) * distance;
+      const y = point.y + Math.sin(angle) * distance * 0.65;
+      const champion = this.makeEnemy("champion", false, "fetish", undefined, { x, y }, false);
+      if (entry) champion.campaignAreaSlug = entry.slug;
+      // One champion holds the quest blade: its death is the altar's pay.
+      if (index === 0) champion.gidbinnCarrier = true;
+      champion.cd = 0.9 + index * 0.12;
+      this.placeSpawnedEnemy(champion);
+      this.enemies.push(champion);
+    }
+  }
+  /**
    * The Hellforge's own place: the top-right 2x1 forge pair of the River of
    * Flame's 4x4 lava grid, 24 cells east and 36 cells north of the map middle.
    */
@@ -8851,6 +8982,138 @@ private settleWaypointApproach(): void {
   }
   private shrineResistBonus(kind: "fire" | "cold" | "lightning" | "poison"): number {
     return this.shrineActive(`resist${kind[0].toUpperCase()}${kind.slice(1)}`) ? SHRINE_RESIST_PERCENT : 0;
+  }
+  /**
+   * The Gidbinn altar: a pygmy stone with two curved uprights, a cord, and the
+   * blade hanging in the middle. After the blade is taken the cord is empty and
+   * the stone burns for a moment, then goes cold.
+   */
+  private drawGidbinnAltar(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
+    const ground = this.projectArenaPoint(point.x, point.y);
+    const scale = this.worldZoom * (this.projectionDpr || 1);
+    const now = performance.now();
+    const burning = this.gidbinnAltarUsed && now < this.gidbinnAltarFlameUntil;
+    ctx.save();
+    ctx.translate(ground.x, ground.y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 26, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // The stepped pygmy stone, lit from the front.
+    const stone = ctx.createLinearGradient(0, -15, 0, 0);
+    stone.addColorStop(0, "#8a7a5d");
+    stone.addColorStop(0.55, "#625744");
+    stone.addColorStop(1, "#40392d");
+    ctx.fillStyle = stone;
+    ctx.beginPath();
+    ctx.moveTo(-22, -1);
+    ctx.lineTo(-17, -14);
+    ctx.lineTo(17, -14);
+    ctx.lineTo(22, -1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#9c8a68";
+    ctx.beginPath();
+    ctx.ellipse(0, -14, 17, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#352f26";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, -14, 17, 4.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // Two horns curving inward, with a cord strung between them.
+    for (const side of [-1, 1]) {
+      ctx.strokeStyle = "#75664d";
+      ctx.lineWidth = 4.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(side * 15, -10);
+      ctx.bezierCurveTo(side * 23, -27, side * 18, -43, side * 11, -53);
+      ctx.stroke();
+      ctx.fillStyle = "#a08b64";
+      ctx.beginPath();
+      ctx.arc(side * 11, -53, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "#c2ab75";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-11, -52);
+    ctx.quadraticCurveTo(0, -46, 11, -52);
+    ctx.stroke();
+    if (!this.gidbinnAltarUsed) {
+      const glow = ctx.createRadialGradient(0, -38, 1, 0, -38, 13);
+      glow.addColorStop(0, "rgba(255, 226, 143, 0.55)");
+      glow.addColorStop(1, "rgba(255, 190, 70, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, -38, 13, 0, Math.PI * 2);
+      ctx.fill();
+      // The cord's short length, then the dagger hanging point down.
+      ctx.strokeStyle = "#c2ab75";
+      ctx.beginPath();
+      ctx.moveTo(0, -50);
+      ctx.lineTo(0, -46);
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(0, -38);
+      ctx.rotate(0.06);
+      ctx.fillStyle = "#e9daa4";
+      ctx.beginPath();
+      ctx.moveTo(-1.4, 0);
+      ctx.lineTo(1.4, 0);
+      ctx.lineTo(0.9, 9);
+      ctx.lineTo(0, 12);
+      ctx.lineTo(-0.9, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#8b7336";
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+      ctx.strokeStyle = "#d2aa52";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-5, -1);
+      ctx.lineTo(5, -1);
+      ctx.stroke();
+      ctx.fillStyle = "#593a20";
+      ctx.fillRect(-1.2, -7.5, 2.4, 6.5);
+      ctx.fillStyle = "#c8a24a";
+      ctx.beginPath();
+      ctx.arc(0, -8.5, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (burning) {
+      // Four tongues over the empty cradle, bright at the heart.
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let index = 0; index < 4; index += 1) {
+        const sway = Math.sin(now / 80 + index * 1.9) * 2.4;
+        const height = 22 + Math.sin(now / 120 + index * 2.3) * 7;
+        const x = (index - 1.5) * 9 + sway;
+        const flame = ctx.createRadialGradient(x, -10 - height * 0.25, 1, x, -10 - height * 0.25, height * 0.8);
+        flame.addColorStop(0, "rgba(255, 245, 180, 0.95)");
+        flame.addColorStop(0.45, "rgba(255, 136, 34, 0.8)");
+        flame.addColorStop(1, "rgba(110, 18, 0, 0)");
+        ctx.fillStyle = flame;
+        ctx.beginPath();
+        ctx.moveTo(x - 6, -8);
+        ctx.quadraticCurveTo(x - 7, -10 - height * 0.55, x, -10 - height);
+        ctx.quadraticCurveTo(x + 7, -10 - height * 0.55, x + 6, -8);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (this.gidbinnAltarUsed) {
+      ctx.strokeStyle = "rgba(80, 52, 28, 0.7)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, -14, 14, 3.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   /** The stone with its act's art, its name, and the message it last spoke. */
   private drawCurrentShrine(ctx: CanvasRenderingContext2D, point: { x: number; y: number }): void {
@@ -10602,8 +10865,9 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   /** True while the area's super unique still has to die for the way out. */
   private areaExitBlocked(): boolean {
-    const gate = AREA_SUPER_UNIQUES[this.currentAct]?.[this.currentArea.name];
-    if (!gate?.blocksAreaExit) return false;
+    const gate = this.areaSuperUniqueSchedules(this.currentArea.name)
+      .find((entry) => entry.blocksAreaExit);
+    if (!gate) return false;
     if (!this.areaSuperUniquesSpawned.has(this.currentArea.name)) return true;
     // The gate is the super unique himself, not his pack: Fire Eye's own raiders
     // are the same species he is, so the boss is named rather than typed.
@@ -10611,6 +10875,12 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       return this.enemies.some((enemy) => enemy.miniBoss && enemy.customName === gate.name && enemy.hp > 0);
     }
     return this.enemies.some((enemy) => enemy.species === gate.species && enemy.hp > 0);
+  }
+  /** Every guardian an area posts: one, or the Flayer Jungle's two. */
+  private areaSuperUniqueSchedules(area: string): readonly MiniBossSchedule[] {
+    const entry = AREA_SUPER_UNIQUES[this.currentAct]?.[area];
+    if (!entry) return [];
+    return Array.isArray(entry) ? entry : [entry as MiniBossSchedule];
   }
   /**
    * Whether the area's super unique may be posted again: once a visit for every
@@ -10626,14 +10896,17 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
       enemy.miniBoss && enemy.customName === config.name && enemy.hp > 0);
   }
   /**
-   * The stand beside the area's portal its guardian holds: Fire Eye waits at
-   * the door itself, a couple of paces off its anchor so he stands over it
-   * rather than hiding it.
+   * The stand beside the area's way out its guardian holds: Fire Eye waits at
+   * the portal, and Stormtree at the walk-seam gate to Lower Kurast. The guard
+   * stands a couple of paces off the anchor so he guards it without hiding it.
    */
   private campaignPortalGuardPost(): { x: number; y: number } | null {
     const portal = this.campaignDoorHits().find((door) => door.portal);
-    if (!portal) return null;
-    const stand = this.worldToArenaPoint(portal.x, portal.y);
+    // A walk seam has no portal object: its way out is the rim gate itself.
+    const wayOn = portal ? null : this.campaignAreaDoorPoint();
+    if (!portal && !wayOn) return null;
+    const anchor = portal ?? wayOn!;
+    const stand = this.worldToArenaPoint(anchor.x, anchor.y);
     return {
       x: Math.max(40, Math.min(this.arenaW - 40, stand.x - CAMPAIGN_PORTAL_GUARD_OFFSET)),
       y: Math.max(40, Math.min(this.arenaH - 40, stand.y + CAMPAIGN_PORTAL_GUARD_OFFSET * 0.5)),
@@ -10642,8 +10915,9 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   /** Starts a respawning guardian's cooldown, which runs on the area's clock. */
   private recordSuperUniqueDeath(enemy: Enemy): void {
     if (!enemy.miniBoss || !enemy.customName) return;
-    const gate = AREA_SUPER_UNIQUES[this.currentAct]?.[this.currentArea.name];
-    if (!gate?.respawns || gate.name !== enemy.customName) return;
+    const gate = this.areaSuperUniqueSchedules(this.currentArea.name)
+      .find((entry) => entry.respawns && entry.name === enemy.customName);
+    if (!gate) return;
     this.areaSuperUniqueRespawnAt.set(
       this.currentArea.name,
       this.actTime + AREA_SUPER_UNIQUE_RESPAWN_SECONDS,
@@ -10653,7 +10927,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     const area = this.currentArea.name;
     if (this.areaExitBlockHints.has(area)) return;
     this.areaExitBlockHints.add(area);
-    const gate = AREA_SUPER_UNIQUES[this.currentAct]?.[area];
+    const gate = this.areaSuperUniqueSchedules(area).find((entry) => entry.blocksAreaExit);
     this.floatingTexts.push({
       x: this.playerX,
       y: this.playerY - 48,
@@ -10752,7 +11026,8 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   }
   /** Whether the area's own guardian still stands, so its tome stays shut. */
   private arcaneSummonerAlive(): boolean {
-    const summoner = AREA_SUPER_UNIQUES[this.currentAct]?.["Arcane Sanctuary"];
+    const summoner = this.areaSuperUniqueSchedules("Arcane Sanctuary")
+      .find((entry) => entry.name === "The Summoner");
     return this.enemies.some((enemy) =>
       enemy.miniBoss && enemy.customName === summoner?.name && enemy.hp > 0);
   }
@@ -10926,7 +11201,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
   /** The High Council is the Travincal guardian, and it has to be posted first. */
   private highCouncilAlive(): boolean {
     if (!this.areaSuperUniquesSpawned.has("Travincal")) return true;
-    const council = AREA_SUPER_UNIQUES[3]?.["Travincal"];
+    const council = this.areaSuperUniqueSchedules("Travincal")[0];
     return this.enemies.some((enemy) =>
       enemy.miniBoss && enemy.customName === council?.name && enemy.hp > 0);
   }
@@ -16906,6 +17181,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
     this.difficulty = savedDifficulty && this.difficultyUnlocked(savedDifficulty) ? savedDifficulty : "normal";
     const hasSavedCampaignBoss = Boolean(saved.enemies?.some((enemy) => isRecord(enemy) && enemy["campaignBoss"] === true));
     this.talRashaOrificeOpen = saved.talRashaOrificeOpen === true;
+    this.gidbinnAltarUsed = saved.gidbinnAltarUsed === true;
     this.cairnStonesLit = new Set((Array.isArray(saved.cairnStonesLit) ? saved.cairnStonesLit : [])
       .filter((stone): stone is number => typeof stone === "number" && Number.isInteger(stone)
         && stone >= 0 && stone < CAIRN_STONE_MARKED));
@@ -16958,6 +17234,7 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
               : enemyResistancesFromImmunities(immunities),
             campaignBoss,
             miniBoss: enemy["miniBoss"] === true,
+            gidbinnCarrier: enemy["gidbinnCarrier"] === true ? true : undefined,
             customName: typeof enemy["customName"] === "string" ? enemy["customName"] : undefined,
             lightningEnchanted: enemy["lightningEnchanted"] === true ? true : undefined,
             fireEnchanted: enemy["fireEnchanted"] === true ? true : undefined,
@@ -16992,9 +17269,11 @@ private applyCarriedProgress(classId = this.selectedClass): boolean {
           };
         })
       : [];
-    const areaSuperUnique = AREA_SUPER_UNIQUES[this.currentAct]?.[this.currentArea.name];
-    if (areaSuperUnique?.name && this.enemies.some((enemy) => enemy.customName === areaSuperUnique.name)) {
-      this.areaSuperUniquesSpawned.add(this.currentArea.name);
+    for (const areaSuperUnique of this.areaSuperUniqueSchedules(this.currentArea.name)) {
+      if (areaSuperUnique.name && this.enemies.some((enemy) => enemy.customName === areaSuperUnique.name)) {
+        this.areaSuperUniquesSpawned.add(this.currentArea.name);
+        break;
+      }
     }
     if (this.currentActDetails.uber && this.currentAct === 8) {
       if (saved.uberTristramStatsScaled !== true) {
@@ -17221,6 +17500,7 @@ private startActivityPing(): void {
         actTime: this.actTime,
         actBossSpawned: this.actBossSpawned,
         talRashaOrificeOpen: this.talRashaOrificeOpen,
+        gidbinnAltarUsed: this.gidbinnAltarUsed,
         cairnStonesLit: [...this.cairnStonesLit],
         cairnStoneOrder: this.cairnStoneOrderValue ?? undefined,
         miniBossSpawned: this.miniBossSpawned,
@@ -18360,7 +18640,7 @@ private observeLeaderboardScrollbar(): void {
 
     const requestId = ++this.npcChatRequestId;
     this.openTownNpcChatWindow(target.kind);
-    this.setTownNpcSpeechText(target.kind, target.config, "…");
+    this.setTownNpcSpeechText(target.kind, target.config, "Thinking...");
 
     try {
       // A signed-in player gets one private memory per NPC. Without a session
@@ -19986,6 +20266,8 @@ private remoteHeroes = new Map<string, RemoteHero>();
 private remoteClassSources = new Map<string, Promise<THREE.Group | null>>();
 private remoteClassRetryAt = new Map<string, number>();
 private remoteClassFailuresReported = new Set<string>();
+private readonly coopClassAssetsRequested = new Set<string>();
+private readonly prefetchedClassSounds = new Set<string>();
   private remoteHeroPending = new Set<string>();
 private remoteHeroRetryAt = new Map<string, number>();
 private remoteHeroRetryDelay = new Map<string, number>();
@@ -20063,6 +20345,11 @@ private holyFreezeAuraStep = -1;
   private joystickCenterX = 0;
   private joystickCenterY = 0;
   private readonly joystickRadius = 54;
+  /** A finger that has not dragged yet: releasing it walks to the tapped floor. */
+  private joystickTapClient: { x: number; y: number } | null = null;
+  private joystickStartClientX = 0;
+  private joystickStartClientY = 0;
+  private readonly joystickTapSlop = 12;
   private arenaResizeObserver?: ResizeObserver;
   spawnAcc = 0;
   private areaGarrisonRefillInterval: number | null = null;
@@ -21385,6 +21672,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
         event.preventDefault();
         return;
       }
+      if (this.gidbinnAltarAtClientPoint(event.clientX, event.clientY)) {
+        this.beginGidbinnAltarApproach();
+        event.preventDefault();
+        return;
+      }
       if (this.clickedMonasteryGate(event)) {
         event.preventDefault();
         return;
@@ -21506,6 +21798,11 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
           }
           if (this.forgeAtClientPoint(event.clientX, event.clientY)) {
             this.beginForgeApproach();
+            event.preventDefault();
+            return;
+          }
+          if (this.gidbinnAltarAtClientPoint(event.clientX, event.clientY)) {
+            this.beginGidbinnAltarApproach();
             event.preventDefault();
             return;
           }
@@ -21693,6 +21990,13 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
     this.joystickPointerId = event.pointerId;
     this.joystickCenterX = event.clientX - rect.left;
     this.joystickCenterY = event.clientY - rect.top;
+    this.joystickStartClientX = event.clientX;
+    this.joystickStartClientY = event.clientY;
+    // A tap on bare ground is a walk order. A drag still becomes the joystick.
+    this.joystickTapClient = !this.hoveredEnemy
+      && event.target === this.arenaRef?.nativeElement
+      ? { x: event.clientX, y: event.clientY }
+      : null;
     this.joystickX = this.joystickCenterX;
     this.joystickY = this.joystickCenterY;
     this.joystickKnobX = 0;
@@ -21747,6 +22051,11 @@ onArenaContextMenu(event: MouseEvent): void {
   }
   onArenaPointerMove(event: PointerEvent): void {
     if (event.pointerId === this.joystickPointerId) {
+      if (this.joystickTapClient
+        && Math.hypot(event.clientX - this.joystickStartClientX, event.clientY - this.joystickStartClientY)
+          > this.joystickTapSlop) {
+        this.joystickTapClient = null;
+      }
       this.updateJoystickDirection(event);
       event.preventDefault();
       return;
@@ -23196,6 +23505,22 @@ private portalArtBox(
       };
       return;
     }
+    const altar = this.gidbinnAltarPoint();
+    if (altar) {
+      const box = this.gidbinnAltarBox(altar);
+      const pad = 6 * (this.projectionDpr || 1);
+      if (pointerX >= box.left - pad && pointerX <= box.left + box.width + pad
+        && pointerY >= box.top - pad && pointerY <= box.top + box.height + pad) {
+        const x = rect.left + (box.left + box.width / 2) * rect.width / canvas.width;
+        const y = rect.top + (box.top + box.height) * rect.height / canvas.height + 6;
+        this.hoveredDoorTooltip = {
+          name: this.gidbinnAltarLabel(),
+          x: Math.max(8, Math.min(x, window.innerWidth - 8)),
+          y: Math.max(8, Math.min(y, window.innerHeight - 30)),
+        };
+        return;
+      }
+    }
     for (const door of this.campaignDoorHits()) {
       // A portal that is not open yet is not on the floor, so it has no name.
       if (door.portal && !this.campaignPortalShows(door)) continue;
@@ -23246,7 +23571,8 @@ private portalArtBox(
     const x = rect.left + point.x * rect.width / canvas.width;
     const y = rect.top + (point.y - size.height * this.worldZoom) * rect.height / canvas.height - 8;
     this.hoveredChestTooltip = {
-      name: chest.locked ? "Locked Chest" : "Chest",
+      name: chest.quest === "brain" ? "Golden Chest · Khalim's Brain"
+        : chest.locked ? "Locked Chest" : "Chest",
       x: Math.max(8, Math.min(x, window.innerWidth - 8)),
       y: Math.max(8, Math.min(y, window.innerHeight - 30)),
     };
@@ -23561,9 +23887,11 @@ private pruneHoveredGroundPickup(): void {
       }
     }
     if (event.pointerId !== this.joystickPointerId) return;
+    const tappedGround = this.joystickTapClient;
     this.hoveredEnemy = null;
     this.hoveredCorpse = null;
     this.joystickPointerId = null;
+    this.joystickTapClient = null;
     this.virtualJoystickVisible = false;
     this.joystickKnobX = 0;
     this.joystickKnobY = 0;
@@ -23571,6 +23899,10 @@ private pruneHoveredGroundPickup(): void {
     this.keysDown.delete("a");
     this.keysDown.delete("s");
     this.keysDown.delete("d");
+    if (tappedGround) {
+      const world = this.arenaWorldPointAt(tappedGround.x, tappedGround.y);
+      if (world && this.startClickGroundMove(world.x, world.y)) this.draw();
+    }
   }
 private endHeldSecondaryOrder(): void {
     const command = this.heldAttackTarget;
@@ -23850,7 +24182,7 @@ private endHeldBasicOrder(): void {
    * the party still gets theirs and nobody gets two.
    */
   private dropQuestItemForParty(
-    enemy: Enemy,
+    enemy: { x: number; y: number },
     label: string,
     create: () => D2InventoryItem,
     carried: () => boolean,
@@ -23893,7 +24225,7 @@ private endHeldBasicOrder(): void {
   private dropGidbinn(enemy: Enemy): void {
     this.dropQuestItemForParty(enemy, "THE GIDBINN", () => this.createGidbinn(),
       () => this.carriesNamedItem(GIDBINN_NAME),
-      "Stormtree falls, but you already carry the Gidbinn.", ["blade"]);
+      "The Gidbinn's guardian falls, but you already carry the blade.", ["blade"]);
   }
   private dropLamEsenTome(enemy: Enemy): void {
     this.dropQuestItemForParty(enemy, "LAM ESEN'S TOME", () => this.createLamEsenTome(),
@@ -23999,7 +24331,7 @@ private endHeldBasicOrder(): void {
   }
   createGidbinn(): D2InventoryItem {
     return this.createAct3QuestItem(GIDBINN_NAME, "the gidbinn",
-      "The blade of the old religion, taken from Stormtree in Lower Kurast.");
+      "The blade of the old religion, taken from the altar in the Flayer Jungle.");
   }
   createLamEsenTome(): D2InventoryItem {
     return this.createAct3QuestItem(LAM_ESEN_TOME_NAME, "lam esen's tome",
@@ -24011,7 +24343,7 @@ private endHeldBasicOrder(): void {
   }
   createKhalimsBrain(): D2InventoryItem {
     return this.createAct3QuestItem(KHALIMS_BRAIN_NAME, "khalim's brain",
-      "One of Khalim's relics, kept by Witch Doctor Endugu in the Flayer Jungle.");
+      "One of Khalim's relics, taken from the golden chest guarded by Witch Doctor Endugu.");
   }
   createKhalimsHeart(): D2InventoryItem {
     return this.createAct3QuestItem(KHALIMS_HEART_NAME, "khalim's heart",
@@ -24712,6 +25044,7 @@ private releaseMovementKey(event: KeyboardEvent): void {
     this.keysDown.clear();
     this.altLootLabelsHeld = false;
     this.joystickPointerId = null;
+    this.joystickTapClient = null;
     this.virtualJoystickVisible = false;
     this.joystickKnobX = 0;
     this.joystickKnobY = 0;
@@ -30676,7 +31009,12 @@ private runAssetUrls(classId: string): Set<string> {
         if (armorFile) urls.add(`${MODEL_BASE}/${classId}/textures/${armorFile}`);
       }
     }
-    for (const portrait of Object.values(D2_SUMMON_PORTRAITS)) urls.add(portrait.art);
+    // Only this hero's summons can stand in the frame, so only their portraits
+    // are warmed. A Necromancer does not wait on the Druid's or Amazon's.
+    const classSkills = new Set(getClassSkills(classId).map((skill) => skill.name));
+    for (const [skill, portrait] of Object.entries(D2_SUMMON_PORTRAITS)) {
+      if (classSkills.has(skill)) urls.add(portrait.art);
+    }
     for (const takes of Object.values(SKILL_SOUNDS[classId] ?? {})) {
       for (const path of takes) urls.add(path);
     }
@@ -30740,11 +31078,15 @@ private runAssetUrls(classId: string): Set<string> {
     urls.add(`${D2_SEVEN_TOMBS_RECEPTACLE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(`${D2_TAL_RASHA_ENTRANCE_ART.path}?v=${PORTAL_ART_CACHE_VERSION}`);
     urls.add(TOWN_CAMPFIRE_ART.path);
-    urls.add(POISON_CLOUD_ART.path);
-    urls.add(BONE_ARMOR_ART.path);
-    urls.add(BONE_WALL_ART.path);
-    urls.add(BONE_PRISON_ART.path);
-    urls.add(GRIM_WARD_ART.path);
+    // These sheets belong to one class's skills. Every other hero used to wait
+    // on them in the loading cel for art it can never show.
+    if (classId === "necromancer") {
+      urls.add(POISON_CLOUD_ART.path);
+      urls.add(BONE_ARMOR_ART.path);
+      urls.add(BONE_WALL_ART.path);
+      urls.add(BONE_PRISON_ART.path);
+    }
+    if (classId === "barbarian") urls.add(GRIM_WARD_ART.path);
     if (classId === "assassin") {
       urls.add(ASSASSIN_AURA_ART["Blade Sentinel"].path);
       urls.add(D2_BLADE_SENTINEL_ART.path);
@@ -31045,54 +31387,111 @@ private actArtReady(act: number): boolean {
     this.renderCharacter();
     this.drawSkillVisualEffects();
   }
-  private loadMissileOverlays(): void {
-    const missileIds = new Set([
-      // Meteor's four strips come first: a sorceress can cast it within seconds
-      // of starting, and its ring and tail are dozens of cels long, so they must
-      // not queue behind the rest of the game's missile art.
-      ...Object.values(METEOR_ART),
+  /**
+   * The art every hero can meet, whatever class is playing: enemy shots, the
+   * trap parts, basic attacks and the few shared skill shapes. Everything else
+   * belongs to a class and waits for that class to stand in the area.
+   */
+  private coreMissileOverlayIds(): Set<string> {
+    return new Set([
       ...ENEMY_MISSILE_OVERLAY_IDS,
       ...TRAP_OVERLAY_IDS,
-      ...ARCTIC_BLAST_MISSILE_IDS,
-      ...FIST_OF_THE_HEAVENS_MISSILE_IDS,
-      ...PLAYER_BLIZZARD_FALL_ART,
-      ...PLAYER_BLIZZARD_IMPACT_ART,
       ...PLAYER_IMPACT_MISSILE_IDS,
-      BONE_SPEAR_TRAIL_MISSILE_ID,
-      ...Object.values(D2_SPELL_MISSILE_OVERLAYS),
-      ...Object.values(CHAOS_FIELD_ART),
-      APOCALYPSE_PENTAGRAM_ART,
-      MIASMA_CHAIN_ART,
-      MIASMA_BOLT_AURA_ART,
-      BIND_DEMON_CHAIN_ART,
-      WARLOCK_BIND_DEMON_ART,
-      ...Object.values(SKILL_MISSILE_OVERLAYS),
       ...Object.values(SKILL_VISUAL_MISSILES),
-      // The druid's eruption: the vent, its fire, the lava pool it stands in,
-      // the rocks it rains and the splash each one makes, with Armageddon's own
-      // rocks and fire. They are drawn only while the shower stands, so they
-      // are loaded with the rest of the art and never shown in a skill's slot.
-      VOLCANO_VENT_ART,
-      VOLCANO_FIRE_ART,
-      VOLCANO_LAVA_ART,
-      VOLCANO_ROCK_ART,
-      VOLCANO_IMPACT_ART,
-      ARMAGEDDON_ROCK_ART,
-      ARMAGEDDON_IMPACT_ART,
-      ...Object.values(CURSE_HEAD_OVERLAY),
-      CURSE_FIELD_STREAK_ART,
-      DEATH_MARK_OVERLAY_ART,
       ...Object.values(BASIC_ATTACK_MISSILE_OVERLAYS),
       ...Object.values(ATTACK_KIND_MISSILE_OVERLAYS),
-      ...MARTIAL_CHARGE_MISSILE_IDS,
     ]);
+  }
+  /** The classes whose art this screen can show right now. */
+  private activeRuntimeClasses(): Set<string> {
+    const classes = new Set<string>([this.selectedClass]);
+    for (const player of this.coopPlayers) {
+      if (this.coopHeroInMyArea(player)) classes.add(player.classId);
+    }
+    return classes;
+  }
+  /** Every missile strip one class's own skills can draw. */
+  private classMissileOverlayIds(classId: string): Set<string> {
+    const ids = new Set<string>();
+    for (const skill of getClassSkills(classId)) {
+      for (const id of [
+        D2_SPELL_MISSILE_OVERLAYS[skill.name],
+        SKILL_MISSILE_OVERLAYS[skill.name],
+        SKILL_VISUAL_MISSILES[skill.visual],
+      ]) {
+        if (id) ids.add(id);
+      }
+    }
+    if (classId === "sorceress") {
+      for (const id of [
+        ...Object.values(METEOR_ART),
+        ...ARCTIC_BLAST_MISSILE_IDS,
+        ...PLAYER_BLIZZARD_FALL_ART,
+        ...PLAYER_BLIZZARD_IMPACT_ART,
+      ]) ids.add(id);
+    }
+    if (classId === "paladin") {
+      for (const id of FIST_OF_THE_HEAVENS_MISSILE_IDS) ids.add(id);
+    }
+    if (classId === "necromancer") {
+      ids.add(BONE_SPEAR_TRAIL_MISSILE_ID);
+      ids.add(CURSE_FIELD_STREAK_ART);
+      for (const id of Object.values(CURSE_HEAD_OVERLAY)) ids.add(id);
+    }
+    if (classId === "druid") {
+      // The eruption's vent, fire, lava, rocks and splashes, with Armageddon's
+      // own rocks and fire: they are drawn only while that shower stands.
+      for (const id of [
+        VOLCANO_VENT_ART, VOLCANO_FIRE_ART, VOLCANO_LAVA_ART, VOLCANO_ROCK_ART,
+        VOLCANO_IMPACT_ART, ARMAGEDDON_ROCK_ART, ARMAGEDDON_IMPACT_ART,
+      ]) ids.add(id);
+    }
+    if (classId === "assassin") {
+      for (const id of MARTIAL_CHARGE_MISSILE_IDS) ids.add(id);
+    }
+    if (classId === "warlock") {
+      for (const id of [
+        ...Object.values(CHAOS_FIELD_ART), APOCALYPSE_PENTAGRAM_ART,
+        MIASMA_CHAIN_ART, MIASMA_BOLT_AURA_ART, BIND_DEMON_CHAIN_ART,
+        WARLOCK_BIND_DEMON_ART, DEATH_MARK_OVERLAY_ART,
+      ]) ids.add(id);
+    }
+    return ids;
+  }
+  private activeMissileOverlayIds(): Set<string> {
+    const ids = new Set(this.coreMissileOverlayIds());
+    for (const classId of this.activeRuntimeClasses()) {
+      for (const id of this.classMissileOverlayIds(classId)) ids.add(id);
+    }
+    return ids;
+  }
+  /**
+   * Starts the strips that are not asked for yet. A co-op hero who joins later
+   * passes only that class's IDs, so the rest of the roster still waits.
+   */
+  private loadMissileOverlays(
+    ids: Iterable<string> = this.activeMissileOverlayIds(),
+    allFrames = true,
+  ): void {
+    const requested = new Set<string>();
+    for (const id of ids) if (id) requested.add(id);
+    const pending = [...requested].filter((id) => allFrames
+      ? !this.missileOverlayComplete.has(id)
+      : !this.missileOverlayRequested.has(id));
+    if (!pending.length) return;
     const firstFrames: Array<() => Promise<void>> = [];
     const remainingFrames: Array<() => Promise<void>> = [];
-    for (const id of [...missileIds].filter((missileId) => missileId)) {
-      const images: MissileOverlayFrame[] = [];
-      this.missileOverlayImages.set(id, images);
+    for (const id of pending) {
+      const started = this.missileOverlayRequested.has(id);
+      this.missileOverlayRequested.add(id);
+      if (allFrames) this.missileOverlayComplete.add(id);
+      const images = this.missileOverlayImages.get(id) ?? [];
+      if (!this.missileOverlayImages.has(id)) this.missileOverlayImages.set(id, images);
       const frameCount = this.missileFrameCount(id);
-      for (let frameIndex = 0; frameIndex < frameCount; frameIndex += 1) {
+      // A class that joins mid-run warms one frame per strip; the rest come only
+      // when that skill is actually drawn.
+      const lastFrame = allFrames ? frameCount : 1;
+      for (let frameIndex = started ? 1 : 0; frameIndex < lastFrame; frameIndex += 1) {
         const image = new Image();
         image.decoding = "async";
         const source = `${MISSILE_OVERLAY_BASE}/${id}/${String(frameIndex).padStart(4, "0")}.webp`;
@@ -31118,7 +31517,14 @@ private actArtReady(act: number): boolean {
         images.push(image);
       }
     }
-    void this.runAssetTasks([...firstFrames, ...remainingFrames]);
+    // A class that arrives mid-run must never push the fight behind a burst of
+    // image decodes: two strips at a time leaves frames free to draw.
+    void this.runAssetTasks([...firstFrames, ...remainingFrames], pending.length === 1 ? 2 : 4);
+  }
+  /** A drawing that needs a strip starts it once, then draws whatever is ready. */
+  private ensureMissileOverlay(id?: string | null): void {
+    if (!id || this.missileOverlayComplete.has(id)) return;
+    this.loadMissileOverlays([id], true);
   }
 private async runAssetTasks(tasks: Array<() => Promise<void>>, limit = 6): Promise<void> {
     let next = 0;
@@ -31270,16 +31676,20 @@ private missileFrameCount(id: string): number {
 private missileFrameDuration(id: string): number {
     return MISSILE_FRAME_DURATIONS_MS[id] ?? (D2_MISSILE_FRAME_COUNTS[id] ? 60 : 85);
   }
+  private skillMissileOverlayId(skill: string): string | undefined {
+    if (isPassiveSkill(skill)) return undefined;
+    return D2_SPELL_MISSILE_OVERLAYS[skill]
+      ?? SKILL_MISSILE_OVERLAYS[skill]
+      ?? SKILL_VISUAL_MISSILES[getD2SkillVisual(skill)]
+      ?? BASIC_ATTACK_MISSILE_OVERLAYS[skill];
+  }
   private missileOverlayId(skill: string): string | undefined {
     if (isPassiveSkill(skill)) return undefined;
     if (this.selectedClass === "amazon" && this.crossbowWeaponEquipped
       && (skill === "Multiple Shot" || skill === "Multishot" || skill === "Strafe")) {
       return "d2-xbowbolt";
     }
-    return D2_SPELL_MISSILE_OVERLAYS[skill]
-      ?? SKILL_MISSILE_OVERLAYS[skill]
-      ?? SKILL_VISUAL_MISSILES[getD2SkillVisual(skill)]
-      ?? BASIC_ATTACK_MISSILE_OVERLAYS[skill];
+    return this.skillMissileOverlayId(skill);
   }
   private loadSummonSprites(): void {
     if (this.summonSheetArtClass === this.selectedClass) return;
@@ -31851,8 +32261,9 @@ private currentAreaEnemySpecies(): EnemySpecies[] {
     }
     const miniBoss = MINI_BOSSES[act.act];
     if (miniBoss) species.add(miniBoss.species);
-    const areaUnique = AREA_SUPER_UNIQUES[act.act]?.[this.currentArea.name];
-    if (areaUnique) species.add(areaUnique.species);
+    for (const areaUnique of this.areaSuperUniqueSchedules(this.currentArea.name)) {
+      species.add(areaUnique.species);
+    }
     for (const [skill, summoned] of Object.entries(SUMMON_SPECIES)) {
       if ((this.skillLevels[skill] ?? 0) <= 0) continue;
       species.add(summoned);
@@ -35775,7 +36186,9 @@ private releaseBonePrison(cage: AttackProjectile): void {
   }
   private drawFireWall(ctx: CanvasRenderingContext2D, wall: AttackProjectile): void {
     if (wall.wallNormalX === undefined || wall.wallNormalY === undefined) return;
-    const frames = this.missileOverlayImages.get(wall.missileId ?? FIRE_WALL_MISSILE_ID) ?? [];
+    const wallArt = wall.missileId ?? FIRE_WALL_MISSILE_ID;
+    this.ensureMissileOverlay(wallArt);
+    const frames = this.missileOverlayImages.get(wallArt) ?? [];
     const fallbackFrame = frames.find((frame) => this.isMissileFrameReady(frame));
     if (!fallbackFrame) return;
     const fade = Math.min(1, wall.age / 0.18, Math.max(0, wall.life) / 0.65);
@@ -35907,6 +36320,7 @@ private releaseBonePrison(cage: AttackProjectile): void {
    * it has flown, with the original fire spike cel at the head.
    */
   private drawWakeOfFireWave(ctx: CanvasRenderingContext2D, projectile: AttackProjectile): void {
+    this.ensureMissileOverlay("d2-groundfiresmall");
     const frames = this.missileOverlayImages.get("d2-groundfiresmall");
     if (!frames?.length) return;
     const scale = this.worldZoom * (this.projectionDpr || 1);
@@ -36629,6 +37043,8 @@ private startActiveCharacter(): void {
     this.campaignSpawnCooldowns.clear();
     this.arcaneTomeOpen = false;
     this.talRashaOrificeOpen = false;
+    this.gidbinnAltarUsed = false;
+    this.gidbinnAltarFlameUntil = 0;
     this.areaExitBlockHints.clear();
     this.campaignDoorHints.clear();
     this.currentAreaIndex = 0;
@@ -37741,6 +38157,7 @@ private enemyHasClearShot(enemy: Enemy): boolean {
     }
     this.settleWaypointApproach();
     this.settleShrineApproach();
+    this.settleGidbinnAltarApproach();
     this.settleForgeApproach();
     this.settleHealerApproach();
     this.settleBlacksmithApproach();
@@ -42446,15 +42863,14 @@ private updateBaalEffigyLinks(): void {
       this.grantExperience(enemy.kind === "boss" ? 8 : enemy.kind === "champion" ? 3 : 1);
       this.maybeDropGold(enemy);
       this.maybeDropPotion(enemy);
+      if (enemy.gidbinnCarrier) this.dropGidbinn(enemy);
       if (enemy.miniBoss && enemy.customName === TOWER_COUNTESS_NAME) this.dropCountessRunes(enemy);
       if (enemy.miniBoss && enemy.customName === COLDWORM_NAME) this.dropStaffOfKings(enemy);
       if (enemy.miniBoss && enemy.customName === FANGSKIN_NAME) this.dropAmuletOfTheViper(enemy);
       if (enemy.miniBoss && enemy.customName === BLOODWITCH_NAME) this.dropHoradricCube(enemy);
       if (enemy.miniBoss && enemy.customName === JADE_FIGURINE_GUARDIAN) this.dropJadeFigurine(enemy);
-      if (enemy.miniBoss && enemy.customName === GIDBINN_GUARDIAN) this.dropGidbinn(enemy);
       if (enemy.miniBoss && enemy.customName === LAM_ESEN_GUARDIAN) this.dropLamEsenTome(enemy);
       if (enemy.miniBoss && enemy.customName === KHALIM_EYE_GUARDIAN) this.dropKhalimPiece(enemy, KHALIMS_EYE_NAME, () => this.createKhalimsEye(), "KHALIM'S EYE");
-      if (enemy.miniBoss && enemy.customName === KHALIM_BRAIN_GUARDIAN) this.dropKhalimPiece(enemy, KHALIMS_BRAIN_NAME, () => this.createKhalimsBrain(), "KHALIM'S BRAIN");
       if (enemy.miniBoss && enemy.customName === KHALIM_HEART_GUARDIAN) this.dropKhalimPiece(enemy, KHALIMS_HEART_NAME, () => this.createKhalimsHeart(), "KHALIM'S HEART");
       if (enemy.miniBoss && enemy.customName === KHALIM_FLAIL_GUARDIAN) this.dropKhalimPiece(enemy, KHALIMS_FLAIL_NAME, () => this.createKhalimsFlail(), "KHALIM'S FLAIL");
       if (enemy.miniBoss && enemy.customName === IZUAL_NAME) this.freeIzual(enemy);
@@ -47142,6 +47558,9 @@ private drawImportedMissileFrame(
     composite: GlobalCompositeOperation = "lighter",
   ): void {
     if (alpha <= 0.01 || size <= 0) return;
+    // Any art a skill reaches for that was not in its class warm list starts
+    // here, on the frame that needs it, and never blocks the draw loop.
+    this.ensureMissileOverlay(id);
     const frames = this.missileOverlayImages.get(id) ?? [];
     if (!frames.length) return;
     const frameDuration = Math.max(1, this.missileFrameDuration(id));
@@ -48068,9 +48487,10 @@ private castWarcry(skill: string): void {
     }
     this.playWarcryVoice(skill);
   }
-private playSkillSound(skill: string): void {
-    if (!this.menuSoundPreferred || hasWarcryVoice(skill)) return;
-    const path = randomSkillSound(this.selectedClass, skill);
+private playSkillSound(skill: string, classId = this.selectedClass): void {
+    if (!this.menuSoundPreferred) return;
+    if (classId === this.selectedClass && hasWarcryVoice(skill)) return;
+    const path = randomSkillSound(classId, skill);
     if (!path) return;
     const audio = (this.skillSoundAudio ??= new Audio());
     audio.pause();
@@ -48078,9 +48498,9 @@ private playSkillSound(skill: string): void {
     audio.volume = Math.min(1, Math.max(0.2, this.ambientVolumePercent / 100));
     void audio.play().catch(() => undefined);
   }
-private playSkillImpactSound(skill?: string): void {
+private playSkillImpactSound(skill?: string, classId = this.selectedClass): void {
     if (!skill || !this.menuSoundPreferred) return;
-    const path = randomSkillImpactSound(this.selectedClass, skill);
+    const path = randomSkillImpactSound(classId, skill);
     if (!path) return;
     const index = this.impactSoundIndex % IMPACT_SOUND_PLAYERS;
     this.impactSoundIndex = (this.impactSoundIndex + 1) % IMPACT_SOUND_PLAYERS;
@@ -48294,7 +48714,7 @@ private itemDropSoundKey(item: D2InventoryItem): string {
 private playProjectileImpactSound(projectile: AttackProjectile): void {
     if (projectile.impactSoundPlayed) return;
     projectile.impactSoundPlayed = true;
-    this.playSkillImpactSound(projectile.skill);
+    this.playSkillImpactSound(projectile.skill, projectile.soundClass ?? this.selectedClass);
   }
 private readonly impactSoundAudio: HTMLAudioElement[] = [];
   private impactSoundIndex = 0;
@@ -54190,68 +54610,74 @@ private resetAreaGarrison(): void {
       this.enemies.push(boss);
       this.floatingTexts.push({ x: this.playerX, y: this.playerY - 54, text: miniBoss.announcement, color: miniBoss.color, life: 3 });
     }
-    const areaSuperUnique = AREA_SUPER_UNIQUES[this.currentAct]?.[this.currentArea.name];
+    const areaSuperUniques = this.areaSuperUniqueSchedules(this.currentArea.name);
     // A guardian keeps his ground from the first step in, like the act's boss:
-    // no arrival timer, only the wait after his own fall.
-    if (areaSuperUnique && this.areaSuperUniqueSpawnReady(this.currentArea.name, areaSuperUnique)
-      && !act5MinionPhaseEnded && !this.actBossSpawned) {
-      // The gate waits on this death, so he always gets a slot: a floor held at
-      // the crowd cap gives up the plain monster farthest from the hero rather
-      // than keep him away, so the fight in front of the hero keeps its enemies.
-      while (this.enemies.length >= MONSTER_ENTITY_LIMIT) {
-        const plain = this.farthestPlainMonster();
-        if (!plain) break;
-        this.enemies.splice(this.enemies.indexOf(plain), 1);
+    // no arrival timer, only the wait after his own fall. An area may post more
+    // than one: the Flayer Jungle has Endugu and Stormtree.
+    if (areaSuperUniques.length && !act5MinionPhaseEnded && !this.actBossSpawned) {
+      const alreadySpawned = this.areaSuperUniquesSpawned.has(this.currentArea.name);
+      for (let guardianIndex = 0; guardianIndex < areaSuperUniques.length; guardianIndex += 1) {
+        const areaSuperUnique = areaSuperUniques[guardianIndex];
+        if (alreadySpawned && !areaSuperUnique.respawns) continue;
+        if (!this.areaSuperUniqueSpawnReady(this.currentArea.name, areaSuperUnique)) continue;
+        // The gate waits on this death, so he always gets a slot: a floor held at
+        // the crowd cap gives up the plain monster farthest from the hero rather
+        // than keep him away, so the fight in front of the hero keeps its enemies.
+        while (this.enemies.length >= MONSTER_ENTITY_LIMIT) {
+          const plain = this.farthestPlainMonster();
+          if (!plain) break;
+          this.enemies.splice(this.enemies.indexOf(plain), 1);
+        }
+        // A pinned super unique stands where the map paints him, not on a random
+        // patch of floor: Woodfist is posted at the Tree of Inifuss itself. One
+        // posted at the area's portal guards it from a pace inside the room.
+        const entry = this.currentWorldEntry();
+        let posted = entry && areaSuperUnique.pin
+          ? this.campaignImagePointToWorldFor(entry, areaSuperUnique.pin.x, areaSuperUnique.pin.y)
+          : null;
+        // The far end of his area: a super unique who waits away from the door the
+        // hero came in by is posted on the stand farthest from that door.
+        if (!posted && areaSuperUnique.farFromEntry) {
+          posted = this.farthestGuardPostFrom(entry);
+        }
+        // A guardian of the area's way on stands at that way itself, not at a
+        // guard post somewhere on the floor: Fire Eye waits beside the portal,
+        // the Summoner at the tome stand, and Stormtree at the jungle gate.
+        if (!posted && areaSuperUnique.atPortal) {
+          const tome = this.campaignTomePoint();
+          posted = tome
+            ? { x: Math.max(40, tome.x - 34), y: Math.min(this.arenaH - 40, tome.y + 22) }
+            : this.campaignPortalGuardPost();
+        }
+        const stand = entry ? this.campaignFixedGuardSpawn(entry) : null;
+        const guarding = this.makeMiniBoss(areaSuperUnique, posted ?? stand ?? this.areaGuardPoint());
+        if (entry) {
+          guarding.campaignAreaSlug = entry.slug;
+          guarding.campaignSpawnKey = `${entry.slug}:super:${areaSuperUnique.name ?? guardianIndex}`;
+        }
+        this.enemies.push(guarding);
+        // A guardian who has just walked back in shuts the way his last death
+        // opened: the tome must be read again over his body.
+        if (areaSuperUnique.respawns) this.closeArcaneTomeOnRespawn(areaSuperUnique.name);
+        // His own kind walk in with him, the way a super unique's pack does.
+        const minions = areaSuperUnique.minions ?? 0;
+        for (let index = 0; index < minions; index += 1) {
+          const angle = (Math.PI * 2 * index) / minions + Math.random() * 0.3;
+          const minion = this.makeEnemy("normal", false, areaSuperUnique.species);
+          const reach = guarding.r + minion.r + 14;
+          minion.x = Math.max(minion.r, Math.min(this.arenaW - minion.r, guarding.x + Math.cos(angle) * reach));
+          minion.y = Math.max(minion.r, Math.min(this.arenaH - minion.r, guarding.y + Math.sin(angle) * reach));
+          this.placeSpawnedEnemy(minion);
+          minion.animationState = "idle";
+          if (entry) minion.campaignAreaSlug = entry.slug;
+          this.enemies.push(minion);
+        }
+        this.floatingTexts.push({
+          x: this.playerX, y: this.playerY - 54 - guardianIndex * 18,
+          text: areaSuperUnique.announcement, color: areaSuperUnique.color, life: 3,
+        });
       }
       this.areaSuperUniquesSpawned.add(this.currentArea.name);
-      // A pinned super unique stands where the map paints him, not on a random
-      // patch of floor: Woodfist is posted at the Tree of Inifuss itself. One
-      // posted at the area's portal guards it from a pace inside the room.
-      const entry = this.currentWorldEntry();
-      let posted = entry && areaSuperUnique.pin
-        ? this.campaignImagePointToWorldFor(entry, areaSuperUnique.pin.x, areaSuperUnique.pin.y)
-        : null;
-      // The far end of his area: a super unique who waits away from the door the
-      // hero came in by is posted on the stand farthest from that door.
-      if (!posted && areaSuperUnique.farFromEntry) {
-        posted = this.farthestGuardPostFrom(entry);
-      }
-      // A guardian of the area's portal stands at that portal itself, not at a
-      // guard post somewhere on the floor: Fire Eye waits beside the door, and
-      // the Summoner stands at the tome stand the way his own platform shows.
-      if (!posted && areaSuperUnique.atPortal) {
-        const tome = this.campaignTomePoint();
-        posted = tome
-          ? { x: Math.max(40, tome.x - 34), y: Math.min(this.arenaH - 40, tome.y + 22) }
-          : this.campaignPortalGuardPost();
-      }
-      const stand = entry ? this.campaignFixedGuardSpawn(entry) : null;
-      const guarding = this.makeMiniBoss(areaSuperUnique, posted ?? stand ?? this.areaGuardPoint());
-      if (entry) {
-        guarding.campaignAreaSlug = entry.slug;
-        guarding.campaignSpawnKey = `${entry.slug}:super:${this.currentArea.name}`;
-      }
-      this.enemies.push(guarding);
-      // A guardian who has just walked back in shuts the way his last death
-      // opened: the tome must be read again over his body.
-      if (areaSuperUnique.respawns) this.closeArcaneTomeOnRespawn(areaSuperUnique.name);
-      // His own kind walk in with him, the way a super unique's pack does.
-      const minions = areaSuperUnique.minions ?? 0;
-      for (let index = 0; index < minions; index += 1) {
-        const angle = (Math.PI * 2 * index) / minions + Math.random() * 0.3;
-        const minion = this.makeEnemy("normal", false, areaSuperUnique.species);
-        const reach = guarding.r + minion.r + 14;
-        minion.x = Math.max(minion.r, Math.min(this.arenaW - minion.r, guarding.x + Math.cos(angle) * reach));
-        minion.y = Math.max(minion.r, Math.min(this.arenaH - minion.r, guarding.y + Math.sin(angle) * reach));
-        this.placeSpawnedEnemy(minion);
-        minion.animationState = "idle";
-        if (entry) minion.campaignAreaSlug = entry.slug;
-        this.enemies.push(minion);
-      }
-      this.floatingTexts.push({
-        x: this.playerX, y: this.playerY - 54,
-        text: areaSuperUnique.announcement, color: areaSuperUnique.color, life: 3,
-      });
     }
     if (!act5MinionPhaseEnded && !seamHeld) {
       const entry = this.currentWorldEntry();
@@ -54452,6 +54878,8 @@ private stopHeroVoice(): void {
     this.areaSuperUniqueRespawnAt.clear();
     this.arcaneTomeOpen = false;
     this.talRashaOrificeOpen = false;
+    this.gidbinnAltarUsed = false;
+    this.gidbinnAltarFlameUntil = 0;
     this.areaExitBlockHints.clear();
     this.campaignDoorHints.clear();
     this.currentAreaIndex = 0;
@@ -54561,7 +54989,10 @@ private stopHeroVoice(): void {
           ...(spot.locked ? { locked: true } : {}),
         });
       }
-      if (this.chests.length) return;
+      if (this.chests.length) {
+        this.ensureKhalimBrainChest();
+        return;
+      }
     }
     // A floor with no map of its own still gets a scatter to stand on.
     const count = AREA_CHEST_MIN + Math.floor(Math.random() * (AREA_CHEST_MAX - AREA_CHEST_MIN + 1));
@@ -54579,6 +55010,31 @@ private stopHeroVoice(): void {
         ...(Math.random() < CHEST_LOCKED_CHANCE ? { locked: true } : {}),
       });
     }
+    this.ensureKhalimBrainChest();
+  }
+  /**
+   * The golden chest that holds Khalim's Brain. This project has no separate
+   * Flayer Dungeon map, so the chest stands at Endugu's guarded corner of the
+   * Flayer Jungle. It comes back only while the Brain is still owed.
+   */
+  private ensureKhalimBrainChest(): void {
+    if (this.currentArea?.name !== "Flayer Jungle") return;
+    if (this.carriesNamedItem(KHALIMS_BRAIN_NAME) || this.carriesNamedItem(KHALIMS_WILL_NAME)
+      || this.questCompletedInDifficulty("khalim")) return;
+    if (this.chests.some((chest) => chest.quest === "brain")) return;
+    const entry = this.currentWorldEntry();
+    if (!entry) return;
+    const post = this.farthestGuardPostFrom(entry)
+      ?? this.campaignFixedGuardSpawn(entry)
+      ?? this.areaGuardPoint();
+    this.chests.push({
+      x: Math.max(40, Math.min(this.arenaW - 40, post.x + 34)),
+      y: Math.max(40, Math.min(this.arenaH - 40, post.y + 8)),
+      bob: 0,
+      open: false,
+      life: 0,
+      quest: "brain",
+    });
   }
   /**
    * Open floor for a crate: clear of the mask, off the hero's landing and the
@@ -54816,6 +55272,13 @@ private startChestKick(chest: Chest): void {
     // The Countess's own chest pays in gold and her runes, not the floor's loot.
     if (c.quest === "tower") {
       this.payTowerTrove(c);
+      return;
+    }
+    if (c.quest === "brain") {
+      this.dropQuestItemForParty(c, "KHALIM'S BRAIN", () => this.createKhalimsBrain(),
+        () => this.carriesNamedItem(KHALIMS_BRAIN_NAME),
+        "The golden chest is empty. You already carry Khalim's Brain.", ["khalim-brain", "khalim"]);
+      this.persistRunProgress(true);
       return;
     }
     // A chest pays in gold, items and the hero's basic attack, never in
@@ -55230,8 +55693,13 @@ private coopHeroState(): CoopPlayerState {
         if (index >= 0) this.coopPlayers[index] = player;
         else this.coopPlayers.push(player);
         // A neighbour's servants only stand where that neighbour stands.
-        if (this.coopHeroInMyArea(player)) this.coopApplyPlayerSummons(player.connectionId, event.player.summons ?? []);
-        else this.removeRemoteSummons(player.connectionId);
+        if (this.coopHeroInMyArea(player)) {
+          this.ensureCoopClassAssets(player.classId);
+          for (const aura of event.player.auras ?? []) this.ensureRemoteSkillArt(aura.skill);
+          this.coopApplyPlayerSummons(player.connectionId, event.player.summons ?? []);
+        } else {
+          this.removeRemoteSummons(player.connectionId);
+        }
         break;
       }
       case "left":
@@ -55301,7 +55769,7 @@ private coopHeroState(): CoopPlayerState {
         this.applySharedGold(event.amount);
         break;
       case "castShots":
-        this.coopApplyCastShots(event.shots);
+        this.coopApplyCastShots(event.shots, event.from);
         break;
       case "portals":
         this.applyCoopPortals(event.act, event.portals);
@@ -55648,6 +56116,10 @@ private coopApplyPlayerSummons(ownerId: string, summons: CoopSummonState[]): voi
       }
       if (!enemy) {
         enemy = this.makeEnemy("normal", false, state.species as unknown as EnemySpecies);
+        // A Necromancer's skeleton or a Druid's wolf may be a sheet this area
+        // never needed: fetch it now, behind the frame that draws the servant.
+        const species = state.species as unknown as EnemySpecies;
+        if (!this.enemySprites[species]) void this.startEnemySpriteLoad(species);
         enemy.summonType = this.coopSummonKind(state.skill);
         enemy.r = state.r;
         const local = this.coopWindowPointOf(state.x, state.y);
@@ -55768,9 +56240,21 @@ private coopShareableShot(projectile: AttackProjectile): boolean {
     return Number.isFinite(projectile.speed) && Number.isFinite(projectile.life)
       && Number.isFinite(projectile.x) && Number.isFinite(projectile.y);
   }
-private coopApplyCastShots(shots: CoopCastShot[]): void {
+private coopApplyCastShots(shots: CoopCastShot[], fromConnectionId = ""): void {
+    const caster = this.coopPlayers.find((player) => player.connectionId === fromConnectionId);
+    const soundClass = caster?.classId;
+    const castSounds = new Set<string>();
     for (const shot of shots) {
       if (!Number.isFinite(shot.speed) || !Number.isFinite(shot.life)) continue;
+      const skill = shot.skill ?? "";
+      // A replay may be the first time this screen has ever seen the skill's
+      // art: ask for the caster's strip and sound now, not on a later frame.
+      this.ensureMissileOverlay(shot.missileId ?? (skill ? this.skillMissileOverlayId(skill) : undefined));
+      if (skill) this.ensureRemoteSkillArt(skill);
+      if (skill && soundClass && !castSounds.has(skill)) {
+        castSounds.add(skill);
+        this.playSkillSound(skill, soundClass);
+      }
       const hasImpact = shot.impactRadius !== null && shot.impactRadius !== undefined
         && shot.impactX !== null && shot.impactX !== undefined
         && shot.impactY !== null && shot.impactY !== undefined;
@@ -55793,6 +56277,7 @@ private coopApplyCastShots(shots: CoopCastShot[]): void {
         targetY: target.y,
         missileId: shot.missileId ?? undefined,
         skill: shot.skill ?? undefined,
+        soundClass,
         speed: shot.speed,
         damage: 0,
         life: Math.min(shot.life, 6),
@@ -56180,6 +56665,50 @@ private remoteClassSource(classId: string): Promise<THREE.Group | null> {
       this.remoteClassRetryAt.set(classId, performance.now() + REMOTE_CLASS_RETRY_MS);
     });
     return promise;
+  }
+  /**
+   * A class that walks into this area brings its own art with it. The body, its
+   * sounds and its skill strips start now, two at a time, so the next frame is
+   * still drawn while they arrive. Nothing from another class is touched.
+   */
+  private ensureCoopClassAssets(classId: string): void {
+    if (!CLASS_MODEL[classId] || classId === this.selectedClass) return;
+    if (this.coopClassAssetsRequested.has(classId)) return;
+    this.coopClassAssetsRequested.add(classId);
+    // One cel per skill now, so the first cast is never blank, and the full
+    // strips stream in only when a skill in that class is used.
+    this.loadMissileOverlays(this.classMissileOverlayIds(classId), false);
+    this.prefetchClassSkillSounds(classId);
+    void this.remoteClassSource(classId);
+  }
+  /** Only the art of the skills a neighbour is actually running or casting. */
+  private ensureRemoteSkillArt(skill: string): void {
+    this.ensureMissileOverlay(this.skillMissileOverlayId(skill));
+    const paladin = PALADIN_AURA_ART[skill];
+    if (paladin) void this.preloadPaladinAuraImage(skill, paladin.path);
+    const druid = DRUID_SPIRIT_AURA_ART[skill];
+    if (druid) void this.preloadDruidSpiritAuraImage(skill, druid.path);
+    const warcry = BARBARIAN_WARCRY_AURA_ART[skill];
+    if (warcry) void this.preloadWarcryAuraImage(skill, warcry.path);
+  }
+  private prefetchClassSkillSounds(classId: string): void {
+    if (!CLASS_MODEL[classId] || this.prefetchedClassSounds.has(classId)) return;
+    this.prefetchedClassSounds.add(classId);
+    const urls = new Set<string>();
+    for (const takes of Object.values(SKILL_SOUNDS[classId] ?? {})) {
+      for (const path of takes) urls.add(path);
+    }
+    for (const takes of Object.values(SKILL_IMPACT_SOUNDS[classId] ?? {})) {
+      for (const path of takes) urls.add(path);
+    }
+    const tasks = [...urls].map((url) => async (): Promise<void> => {
+      try {
+        const response = await fetch(url, { cache: "force-cache" });
+        await response.arrayBuffer();
+      } catch {
+      }
+    });
+    void this.runAssetTasks(tasks, 2);
   }
 private async loadRemoteClassModel(classId: string): Promise<THREE.Group | null> {
     const definition = CLASS_MODEL[classId];
@@ -57247,6 +57776,17 @@ private isArenaPointOnScreen(point: { x: number; y: number }, margin: number): b
           depth: projected.y,
           order: 0.35,
           draw: () => this.drawCurrentShrine(ctx, shrinePoint),
+        });
+      }
+    }
+    const altarPoint = this.gidbinnAltarPoint();
+    if (altarPoint) {
+      const projected = this.projectArenaPoint(altarPoint.x, altarPoint.y);
+      if (this.isArenaPointOnScreen(projected, DRAW_CULL_MARGIN)) {
+        drawOrder.push({
+          depth: projected.y,
+          order: 0.36,
+          draw: () => this.drawGidbinnAltar(ctx, altarPoint),
         });
       }
     }
@@ -62901,7 +63441,9 @@ private potionLootArtKey(kind: BeltPotionKind): "healthPotion" | "manaPotion" | 
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = fade;
     // The Countess's chest is gold: the same crate, warmed to her trove's colour.
-    if (c.quest === "tower") ctx.filter = "sepia(1) saturate(2.4) hue-rotate(-16deg) brightness(1.12)";
+    if (c.quest === "tower" || c.quest === "brain") {
+      ctx.filter = "sepia(1) saturate(2.4) hue-rotate(-16deg) brightness(1.12)";
+    }
     ctx.drawImage(image, point.x - width / 2, point.y - height, width, height);
     ctx.restore();
   }
@@ -63171,6 +63713,8 @@ difficulty?: string;
   actTime?: number;
   actBossSpawned?: boolean;
   talRashaOrificeOpen?: boolean;
+  /** The Flayer Jungle altar has given up its blade this run. */
+  gidbinnAltarUsed?: boolean;
   /** The Cairn Stones this hero has lit, and the order their Key gave. */
   cairnStonesLit?: number[];
   cairnStoneOrder?: number[];
@@ -64317,7 +64861,10 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   horrorMage: [8, 16], hellClan: [8, 16], crusher: [12, 12], gorebelly: [8, 15], steelScarab: [14, 16],
   specter: [12, 14, 16], apparition: [12, 14, 16],   ghoulLord: [15, 16, 14], dungSoldier: [14, 16],
   thornHulk: [12, 14, 10], thrasher: [12, 14, 10], fetishBlowpipe: [10, 6, 15], cloudStalker: [8, 11],
-  willowisp: [1, 10], gloam: [1, 10], bogCreature: [7, 16, 15], drownedCarcass: [12, 16],
+  willowisp: [1, 10], gloam: [1, 10], bogCreature: [7, 16, 15],
+  // The drowned carcass has no neutral clip. A one-frame idle holds the
+  // feet-together walk pose instead of cycling the walk band in place.
+  drownedCarcass: [1, 12, 16],
   giantMosquito: [10, 8, 12], soulKiller: [12, 6, 12], wingedNightmare: [16, 12],
   zakarumZealot: [8, 15], zakarumPriest: [8, 14], heirophant: [8, 14],
   treeLurker: [11, 9, 16], swarmer: [10, 10, 16],   nightLord: [15, 16, 14], mauler: [8, 15], cadaver: [12, 16],
@@ -64351,8 +64898,14 @@ const ENEMY_WALK_ONLY_FRAMES: Partial<Record<EnemySpecies, number>> = {
 const ENEMY_WALK_ONLY_RATE = 11;
 // The Swarmer is drawn large, so its short 10-cel cycles need a faster playback
 // to read as a moving swarm instead of a stuttering cloud.
-const ENEMY_ANIMATION_RATES: Partial<Record<EnemySpecies, { idle: number; move: number }>> = {
+const ENEMY_ANIMATION_RATES: Partial<Record<EnemySpecies, { idle: number; move?: number }>> = {
   swarmer: { idle: 9, move: 12 },
+  // The Act III neutral clips are long, full-body cycles. At the default rate
+  // they read as walking in place, so these stand with slow, calm breaths.
+  soulKiller: { idle: 2.5 },
+  fetishBlowpipe: { idle: 2.5 },
+  thornHulk: { idle: 2.5 },
+  thrasher: { idle: 2.5 },
 };
 const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
   goatman: 10, skeleton: 8, skeletonWarrior: 8, golem: 4, sandRaider: 15, sandMaggotYoung: 8,
@@ -64372,7 +64925,7 @@ const ENEMY_IDLE_TAIL_FRAMES: Partial<Record<EnemySpecies, number>> = {
 };
 const ENEMY_IDLE_TAIL_SPECIES = new Set<EnemySpecies>(Object.keys(ENEMY_IDLE_TAIL_FRAMES) as EnemySpecies[]);
 const ENEMY_IDLE_RATE = 6;
-function enemySpriteFrame(enemy: Enemy, columns: number, runTime: number): number {
+export function enemySpriteFrame(enemy: Enemy, columns: number, runTime: number): number {
   if (columns <= 1) return 0;
   if ((enemy.freezeRemaining ?? 0) > 0) return 0;
   const state = enemy.animationState ?? "idle";
@@ -65046,9 +65599,11 @@ chainHitEnemies?: Enemy[];
   targetX: number;
   targetY: number;
   targetId?: number;
-  missileId?: string;
-skill?: string;
-impactSoundPlayed?: boolean;
+    missileId?: string;
+  skill?: string;
+  /** The caster's class, so a replay keeps that class's voice and impact sound. */
+  soundClass?: string;
+  impactSoundPlayed?: boolean;
   teethFan?: number;
   teethDirectionX?: number;
   teethDirectionY?: number;
@@ -65359,6 +65914,8 @@ customName?: string;
   campaignAreaSlug?: string;
   campaignSpawnKey?: string;
 miniBoss?: boolean;
+  /** The champion of the Gidbinn altar's pack: its death drops the blade. */
+  gidbinnCarrier?: boolean;
 lightningEnchanted?: boolean;
 fireEnchanted?: boolean;
 spectralHit?: boolean;
@@ -65555,7 +66112,7 @@ interface Chest {
   /** The area past a seam this was laid out for, until that ground is under foot. */
   seamArea?: string;
   /** The quest chest this is, when it is not the floor's own crate. */
-  quest?: "tower";
+  quest?: "tower" | "brain";
   x: number;
   y: number;
   bob: number;

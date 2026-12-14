@@ -875,6 +875,9 @@ public class NewsService
         entries.Add(NewsSitemapEntry(id, published));
       }
       await _sitemap.UpsertManyAsync(SitemapCategory.NewsArticles, entries);
+      // news.xml is the news file named in the public sitemap index, so keep
+      // the recent article URLs there too; news-articles.xml keeps the archive.
+      await _sitemap.UpsertManyAsync(SitemapCategory.News, entries);
     }
     catch (Exception ex)
     {
@@ -897,6 +900,7 @@ public class NewsService
       entries.Add(NewsSitemapEntry(id, article.PublishedAt ?? DateTime.UtcNow));
     }
     await _sitemap.UpsertManyAsync(SitemapCategory.NewsArticles, entries);
+    await _sitemap.UpsertManyAsync(SitemapCategory.News, entries);
   }
 
   private static XElement NewsSitemapEntry(int id, DateTime publishedAt)

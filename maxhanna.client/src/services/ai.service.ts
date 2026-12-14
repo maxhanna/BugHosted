@@ -4,6 +4,11 @@ import { User } from './datacontracts/user/user';
 import { Observable } from 'rxjs/internal/Observable';
 import { HttpClient } from '@angular/common/http';
 
+export interface AiChatMessage {
+  role: string;
+  content: string | any[];
+}
+
 export interface HostAiStoredChatMessage {
   role: string;
   kind?: string;
@@ -26,6 +31,32 @@ export interface HostAiStoredChat {
   providedIn: 'root'
 })
 export class AiService {
+  /**
+   * Sends a text chat to /ai/chatmessage and returns the assistant's reply.
+   * Pass a string for one message, or a full message list to keep history.
+   */
+  async chatMessage(message: string | AiChatMessage[], history: AiChatMessage[] = []): Promise<string> {
+    const messages: AiChatMessage[] = typeof message === 'string'
+      ? [...history, { role: 'user', content: message }]
+      : message;
+
+    const response = await fetch('/ai/chatmessage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(data?.error ?? `Chat AI returned ${response.status}`);
+    }
+
+    const reply = data?.choices?.[0]?.message?.content;
+    if (typeof reply !== 'string' || !reply.trim()) {
+      throw new Error('The chat AI returned no reply.');
+    }
+    return reply;
+  }
+
   async sendMessage(userId: number, skipSave = false, message: string, encryptedUserId: string, maxCount?: number, fileId?: number) {
     try {
       const response = await fetch('/ai/sendmessagetoai', {

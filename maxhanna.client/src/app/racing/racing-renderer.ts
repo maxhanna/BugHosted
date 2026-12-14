@@ -1,4 +1,5 @@
 import { RIM_TINTS, DECAL_COLORS, RacingCarAppearance } from '../../services/datacontracts/racing/racing-types';
+import { RacingThreeEnvironment } from './racing-three-environment';
 
 /** Helmet appearance id -> shell + crown-stripe colours (baked-white meshes
  *  tinted at draw time, so the visor/details stay fixed). */
@@ -1517,6 +1518,10 @@ interface WavingFlag {
 }
 export class RacingRenderer {
   private gl: WebGL2RenderingContext;
+  /** Loaded roadside art drawn by Three.js between the static scene and the
+   *  cars. Null when WebGL2 or Three.js setup fails; the custom scene still
+   *  runs alone in that case. */
+  private threeEnvironment: RacingThreeEnvironment | null = null;
   private prog!: WebGLProgram;
   private projLoc!: WebGLUniformLocation;
   private viewLoc!: WebGLUniformLocation;
@@ -1890,6 +1895,11 @@ export class RacingRenderer {
     this.buildScenery();
     this.buildCarMesh();
     this.buildSnowCap();
+    try {
+      this.threeEnvironment = new RacingThreeEnvironment(canvas, gl, lowQuality, this.theme, this._trackPoints);
+    } catch {
+      this.threeEnvironment = null;
+    }
   }
   private makeTex(w: number, h: number, data: Uint8Array): WebGLTexture {
     const gl = this.gl;
@@ -3881,6 +3891,7 @@ void main() { FragColor = texture(uTex, vUV); }`;
     this.generateTrack();
     this.buildTrackMesh();
     this.buildScenery();
+    this.threeEnvironment?.setTheme(theme, this._trackPoints);
   }
   getTrackPointAlong(dist: number): TrackPoint {
     const t = ((dist % this.totalTrackDist) / this.totalTrackDist) * this.trackLen;
@@ -14338,7 +14349,7 @@ void main() { FragColor = texture(uTex, vUV); }`;
       gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
       gl.clearColor(0.4, 0.45, 0.5, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      this.drawWorldScene(this.projMatrix, this.viewMatrix, eye as number[], cars, dt, isRaining, true, speedRatio);
+      this.drawWorldScene(this.projMatrix, this.viewMatrix, eye as number[], cars, dt, isRaining, true, speedRatio, true);
     }
     this.pMark('world-main');
     // skipMirror hides the rear-view inset entirely (countdown pan).
@@ -14884,7 +14895,8 @@ void main() { FragColor = texture(uTex, vUV); }`;
   }
   private drawWorldScene(proj: Float32Array, view: Float32Array, eye: number[],
     cars: (RacingCarAppearance & { x: number; y: number; z: number; yaw: number; r: number; g: number; b: number; speed?: number; accel?: number; spin?: number; slide?: number; id?: string; bank?: number })[],
-    dt: number, isRaining: boolean, drawRain: boolean, playerSpeedRatio: number = 0) {
+    dt: number, isRaining: boolean, drawRain: boolean, playerSpeedRatio: number = 0,
+    environmentPass: boolean = false) {
     const gl = this.gl;
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.DEPTH_TEST);
@@ -15098,6 +15110,12 @@ void main() { FragColor = texture(uTex, vUV); }`;
       this.drawUnderwaterFish(eye);
     }
     this.pMark('w-skyfx');
+    // Three.js loads the roadside art and draws it into the same depth buffer.
+    // Cars still come from the existing custom car meshes below.
+    if (environmentPass && this.threeEnvironment) {
+      this.threeEnvironment.render(proj, view);
+      this.restoreAfterThree();
+    }
     for (const car of cars) {
       this.renderCar(car.x, car.y, car.z, car.yaw, car.r, car.g, car.b, car.speed ?? 0, car.accel ?? 0, car.spin, car.slide ?? 0, car, 0, car.bank ?? 0);
       if (drawRain && (car.slide ?? 0) > 0.35) {
@@ -16462,9 +16480,32 @@ void main() {
   dispose() {
     const gl = this.gl;
     if (!gl) return;
+    this.threeEnvironment?.dispose();
+    this.threeEnvironment = null;
     try { this.clearCache(); } catch { }
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     this.gl = null!;
+  }
+  /** Three.js changes program, VAO, depth, blend and pixel-store state. Put the
+   *  custom renderer's state back before it draws the cars and effects. */
+  private restoreAfterThree(): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.colorMask(true, true, true, true);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
   }
   private mat4Identity(out: Float32Array) {
     out[0] = 1; out[1] = 0; out[2] = 0; out[3] = 0;

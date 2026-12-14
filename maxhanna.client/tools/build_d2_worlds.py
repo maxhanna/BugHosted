@@ -1042,8 +1042,10 @@ ACT2_WORLDS: tuple[WorldSpec, ...] = (
               open_ramps=(((5455, 3230), (5165, 3455)),),
               # Jerhyn's palace roof ends at the head of its stairs.  Its steps
               # and the court below them are inside the palace gate but carry no
-              # roof cells, so give the palace plot that ground as well.
-              hut_plots=((1, 14, 29, 21, 34),)),
+              # roof cells, so give the palace plot that ground as well.  The
+              # plot starts at row 26, where the roof ends, so the whole stair
+              # and the court at its foot lift the roof with them.
+              hut_plots=((1, 14, 26, 21, 34),)),
     WorldSpec("Sewers", "a2-sewers", 2,
               ds1("act2/sewer", "sewnsew", "sewsew", "sewsw",
                   "sewnse", "sewnsewtheme", "sewnsw",
