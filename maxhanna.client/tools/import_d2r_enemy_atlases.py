@@ -146,11 +146,11 @@ NEW_SPECIES: dict[str, tuple[str, str, int, int, int]] = {
 # species -> (code, output file, columns, cell width, cell height,
 #             (walk COF, attack COF or None))
 ACT1_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str | None]]] = {
-    # Quill Rat, Gargantuan Beast, Corrupt Rogue, Skeleton Archer, Vampire and
-    # Devilkin are not listed here: they carry a fourth band and are built by
-    # --four-band (see FOUR_BAND_SPECIES below). Building them here would write
-    # a sixteen-row sheet over the thirty-two-row one the runtime expects.
-    "fallenShaman": ("FS", "fallen-shaman.png", 16, 112, 96, ("fswlhth.cof", "fsa1hth.cof")),
+    # Quill Rat, Gargantuan Beast, Corrupt Rogue, Skeleton Archer, Vampire,
+    # Devilkin and Fallen Shaman are not listed here: they carry a fourth band
+    # and are built by --four-band (see FOUR_BAND_SPECIES below). Building them
+    # here would write a sixteen-row sheet over the thirty-two-row one the
+    # runtime expects.
     "boneWarrior": ("SK", "bone-warrior.png", 16, 123, 105, ("skwl1hs.cof", "ska11hs.cof")),
     # The spider family is SP (Arach, Sand Fisher, Poison Spinner, Flame Spider,
     # Spider Magus). AS is Atma's code, so the old entry drew her robed sprite.
@@ -176,8 +176,17 @@ FOUR_BAND_SPECIES: dict[str, tuple[str, str, int, int, int, tuple[str, str, str,
                        ("sknubow.cof", "skwlbow.cof", "ska1bow.cof", "skdtbow.cof")),
     "quillRat": ("SI", "quill-rat.png", 16, 96, 80,
                  ("sinuhth.cof", "siwlhth.cof", "sia1hth.cof", "sidthth.cof")),
-    "gargantuanBeast": ("YE", "gargantuan-beast.png", 12, 161, 100,
+    # The beast's fall runs eighteen cels a facing, so the sheet is eighteen
+    # columns wide. Twelve columns cut the last six off and the body stopped
+    # half way down. Its walk and attack run twelve, and repeat into the spare
+    # columns; the runtime reads their own frame counts.
+    "gargantuanBeast": ("YE", "gargantuan-beast.png", 18, 161, 100,
                         ("yenuhth.cof", "yewlhth.cof", "yea1hth.cof", "yedthth.cof")),
+    # The shaman was imported with walk and attack alone, in sixteen rows, so a
+    # felled one had no death at all. FS carries all four clips: its fall runs
+    # twenty-one cels a facing, so the sheet is twenty-one columns wide.
+    "fallenShaman": ("FS", "fallen-shaman.png", 21, 112, 96,
+                     ("fsnuhth.cof", "fswlhth.cof", "fsa1hth.cof", "fsdthth.cof")),
     "vampire": ("VA", "vampire.png", 16, 128, 128,
                 ("vanuhth.cof", "vawlhth.cof", "vaa1hth.cof", "vadthth.cof")),
     # The Wraith shimmers in place and the Dark Stalker draws and looses her bow:

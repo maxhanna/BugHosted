@@ -361,6 +361,13 @@ ul {
   margin-top: 8px;
   border: 1px solid var(--third-font-color, #555);
 }
+/* A generated song: the browser's own player, under the words. */
+.chat-audio {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  margin-top: 8px;
+}
 .emptyHostAiMessage {
   font-size: xx-large;
   flex: 1;

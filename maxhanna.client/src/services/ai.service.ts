@@ -261,8 +261,35 @@ export class AiService {
   }
 
 
+  /**
+   * Makes one instrumental song on the server's music model. Throws with the
+   * server's reason.
+   */
+  async generateSong(
+    userId: number,
+    message: string,
+    progressId?: string,
+    seconds?: number,
+  ): Promise<{ songUrl?: string; SongUrl?: string; prompt?: string; Prompt?: string; seconds?: number; durationMs?: number; DurationMs?: number }> {
+    const response = await fetch('/ai/generatesongwithai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        UserId: userId,
+        Message: message,
+        ProgressId: progressId || null,
+        Seconds: seconds,
+      }),
+    });
+    const reply = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(reply?.error ?? `The music server answered ${response.status}.`);
+    }
+    return reply ?? {};
+  }
+
   /** One fast classifier call: what should handle this message? */
-  async classifyMessage(message: string, hasImage: boolean, userId: number): Promise<'draw' | 'edit' | 'chat'> {
+  async classifyMessage(message: string, hasImage: boolean, userId: number): Promise<'draw' | 'edit' | 'song' | 'chat'> {
     const response = await fetch('/ai/classifymessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -271,7 +298,7 @@ export class AiService {
     if (!response.ok) throw new Error(`The message classifier answered ${response.status}.`);
     const body = await response.json().catch(() => null);
     const intent = typeof body?.intent === 'string' ? body.intent.toLowerCase() : '';
-    if (intent === 'draw' || intent === 'edit' || intent === 'chat') return intent;
+    if (intent === 'draw' || intent === 'edit' || intent === 'song' || intent === 'chat') return intent;
     throw new Error('The message classifier returned an unknown word.');
   }
 

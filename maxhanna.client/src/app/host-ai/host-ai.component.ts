@@ -7,8 +7,8 @@ import { FileEntry } from '../../services/datacontracts/file/file-entry';
 import { MediaSelectorComponent } from '../media-selector/media-selector.component';
 import { AppComponent } from '../app.component';
 import { UserEventService } from '../../services/user-event.service';
-type PictureIntent = 'draw' | 'edit' | 'chat';
-export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string };
+type PictureIntent = 'draw' | 'edit' | 'song' | 'chat';
+export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; audioUrl?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string };
 /** One saved HostAI conversation, shown as a tab. */
 export interface HostAiConversation {
   id: string;
@@ -36,6 +36,7 @@ export class HostAiComponent
     { text: "What's in this image?", note: "with file attached" },
     { text: "Give me a detailed analysis of..." },
     { text: "Generate a picture of a foggy jungle temple" },
+    { text: "Generate a song of a rainy harbour at night" },
     { text: "Use this picture to add a hat", note: "with a picture attached" },
     { text: "Response length 50", note: "for very short answers" },
   ];
@@ -303,6 +304,10 @@ export class HostAiComponent
     if (this.isStreaming) return;
     this.userMessage = text;
     this.chatInput.nativeElement.value = text;
+    if (intent === "song") {
+      void this.generateSong(text);
+      return;
+    }
     if (intent === "draw" || intent === "edit") {
       void this.generatePicture(text, intent);
       return;
@@ -330,6 +335,11 @@ export class HostAiComponent
     }
   }
   private pictureIntentFromRules(message: string): PictureIntent {
+    // A call for music is a song, even when the words name a picture too.
+    const asksForMusic =
+      /\b(song|music|melody|tune|jingle|anthem|soundtrack)\b/i.test(message) &&
+      /\b(generate|make|create|write|compose|produce|give me|play)\b/i.test(message);
+    if (asksForMusic) return "song";
     const legacy = this.pictureRequestFrom(message);
     if (!legacy) return "chat";
     return legacy.edit ? "edit" : "draw";
@@ -645,6 +655,55 @@ export class HostAiComponent
     this.saveCurrentConversation();
     this.stopLoading();
   }
+  /** Makes one song on the server's music model and shows it in the chat. */
+  private async generateSong(prompt: string): Promise<void> {
+    const parent = this.parentRef;
+    if (!parent) return;
+    if (this.isStreaming) return;
+    this.startLoading();
+    const userId = parent.user?.id ?? 0;
+    this.pushMessage({
+      sender: "You",
+      kind: "song",
+      message: this.aiService.parseMessage(prompt),
+    });
+    this.pushMessage({
+      sender: this.hostName,
+      kind: "song",
+      message: "Composing that song…",
+    });
+    const liveMsg = this.chatMessages[this.chatMessages.length - 1];
+    const startedAt = Date.now();
+    const progressId = this.newPictureProgressId();
+    this.startPictureProgress(liveMsg, 0, startedAt, progressId);
+    try {
+      const reply = await this.aiService.generateSong(userId, prompt, progressId);
+      const url: string | undefined = reply?.songUrl ?? reply?.SongUrl;
+      if (!url) throw new Error("The music server sent no song.");
+      const seconds = Number(reply?.seconds) || 45;
+      const promptUsed = (reply?.Prompt ?? reply?.prompt ?? prompt).trim();
+      liveMsg.audioUrl = url;
+      liveMsg.message =
+        `<p>🎵 ${this.escapeHtml(prompt)}</p>` +
+        `<p class="smallFont">${seconds} second instrumental · made from: ${this.escapeHtml(promptUsed)}</p>`;
+      this.savedMessageHistory.push(`[song of ${prompt}]`);
+    } catch (error: any) {
+      console.error("Song generation failed:", error);
+      const reason = typeof error?.message === "string" ? error.message : "";
+      liveMsg.message = reason
+        ? `I could not make that song. The music server said: ${this.escapeHtml(reason)}`
+        : "I could not make that song. The music server did not answer.";
+      parent.showNotification("Song generation unavailable.");
+    } finally {
+      this.finishPictureProgress(liveMsg);
+    }
+    this.chatInput.nativeElement.value = "";
+    this.userMessage = "";
+    this.cdr.detectChanges();
+    this.chatInput.nativeElement.focus();
+    this.saveCurrentConversation();
+    this.stopLoading();
+  }
   /** Average time of the last 10 saved picture prompts, from the browser copy. */
   private averageImageGenerationMs(): number {
     const recent: AIMessage[] = [];
@@ -679,7 +738,7 @@ export class HostAiComponent
     message.pictureHasEstimate = averageMs > 0;
     message.pictureProgress = 0;
     message.pictureLive = false;
-    message.pictureProgressText = "Drawing…";
+    message.pictureProgressText = message.kind === "song" ? "Composing…" : "Drawing…";
     const run = ++this.pictureProgressRun;
     const update = () => {
       if (run !== this.pictureProgressRun) return;
@@ -721,9 +780,10 @@ export class HostAiComponent
           message.pictureLive = true;
           message.pictureHasEstimate = true;
           message.pictureProgress = progress.done ? 100 : progress.percent;
+          const verb = message.kind === "song" ? "Composing" : "Drawing";
           message.pictureProgressText = finishing
             ? "Finishing…"
-            : `Drawing… ${progress.percent}%`;
+            : `${verb}… ${progress.percent}%`;
           this.cdr.detectChanges();
         }
       } catch {

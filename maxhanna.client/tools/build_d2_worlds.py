@@ -197,6 +197,23 @@ def rock_cell_mask(scene: tristram.Scene, colors: np.ndarray) -> Image.Image | N
     return mask
 
 
+def seam_between_rooms(covered: bytearray, width: int, height: int,
+                       index: int, reach: int = 3) -> bool:
+    """Whether floor stands within ``reach`` cells on both sides of a seam cell."""
+    row, column = divmod(index, width)
+    left = any(covered[row * width + column - step]
+               for step in range(1, reach + 1) if column - step >= 0)
+    right = any(covered[row * width + column + step]
+                for step in range(1, reach + 1) if column + step < width)
+    if left and right:
+        return True
+    up = any(covered[(row - step) * width + column]
+             for step in range(1, reach + 1) if row - step >= 0)
+    down = any(covered[(row + step) * width + column]
+               for step in range(1, reach + 1) if row + step < height)
+    return up and down
+
+
 def pave_seam_cells(layers: list[tristram.Layer], width: int, height: int,
                     columns: int, rows: int,
                     step_x: int, step_y: int) -> int:
@@ -240,6 +257,11 @@ def pave_seam_cells(layers: list[tristram.Layer], width: int, height: int,
         cells = list(layer.cells)
         for index in range(count):
             if not seams[index] or covered[index] or index in walls:
+                continue
+            # Only the rim two rooms share is paved.  Paving every grid line drew
+            # long blank bands across the black rock between the halls of the
+            # Barracks, where no room stands on either side of the seam.
+            if not seam_between_rooms(covered, width, height, index):
                 continue
             cell = cells[index]
             if cell and not (cell & 0x80000000) and not is_void_cell(cell):
@@ -740,6 +762,14 @@ AUTHORED_AREAS = frozenset({
 })
 
 
+def wilderness_area_names(plan_path: Path = WILDERNESS_PLAN) -> frozenset[str]:
+    """The outdoor fields the shared plan lists, so their ground is a full sheet."""
+    if not plan_path.is_file():
+        return frozenset()
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    return frozenset(entry["name"] for entry in plan.get("areas", ()))
+
+
 def seed_area_names(act: int = 1) -> frozenset[str]:
     """The areas the seed's room plan covers, so a spec needs no extra field."""
     plan_path = SEED_ROOM_PLANS.get(act)
@@ -946,27 +976,36 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # camp's road toward the Blood Moor.  The preset's tree set goes too: its
     # sprites stand over the camp's floor and roofs, so the town is drawn as the
     # camp the hero walks, not as a wood.
-    # D2 builds the Rogue Encampment from the ``TownN1`` preset - the north-
-    # facing town art the game chose for seed 1337.  ``LvlPrest`` Def=1 lists
-    # four variants (TownN1, TownE1, TownS1, TownW1); the seed 1337 dump shows
-    # the game selected TownN1.ds1.  SizeX/SizeY=0 in the prest table means the
-    # preset fills the whole 56x40 level - it is not tiled - so a single DS1
-    # chunk makes the entire camp, the same way the old spec did with TownE1.
+    # D2 builds the Rogue Encampment from the ``LvlPrest`` row "Act 1 - Town 1"
+    # (Def 1, LevelId 1), whose File1..File4 are TownN1, TownE1, TownS1 and
+    # TownW1.  Each letter is the side that holds the town's only wilderness
+    # exit, and the engine picks the file that points its gate at the way out.
+    # The seed 1337 dump puts that way out on the seed's own tell: its
+    # ``CampExit`` value is "S", measured from the town's room links to Blood
+    # Moor, and the exit cluster sits on the level's south edge at level pixel
+    # 134,180 of 280x200 - level tile 26.8,36.  So the town is TownS1, the
+    # south-facing art, and its gate road runs out through column 27, row 36.
+    # SizeX/SizeY=0 in the prest table means the preset fills the whole 56x40
+    # level - it is not tiled - so a single DS1 chunk makes the entire camp.
     WorldSpec("Rogue Encampment", "a1-rogue-encampment", 1,
-              ("global/tiles/act1/town/townn1.ds1",), 1, 1,
+              ("global/tiles/act1/town/towns1.ds1",), 1, 1,
               # The preset names the openscape river and bridge pieces, but the
               # camp has no water and no crossing, and the outdoor tree groups
-              # stand over the camp floor and roofs.  Their sets are left out.
+              # stand over the camp floor and roofs.  Their sets are left out,
+              # and the river bed they leave takes the town's own open ground.
               drop_tilesets=("bridge.dt1", "river.dt1", "treegroups.dt1"),
-              # Seed 1337 places the Blood Moor exit at cell (28, 36) — the
-              # camp's south gate on the west road, from the dump's own exit
-              # list (CampExit tell at x=134, y=180 in fifths → cell 28, 36).
-              ways=(("Blood Moor", 0, 0, 28, 36),),
+              # The gate road leaves the camp through its south-west gate at
+              # column 27, row 36 - the cell the seed's own exit names - and runs
+              # on to the map's south-west edge.  The way out stands on the last
+              # cell of that road, column 29, row 39, where its paint ends; the
+              # rim cell past it is already bare black rock.  Blood Moor is laid
+              # against it there.
+              ways=(("Blood Moor", 0, 0, 29, 39),),
               # The camp fire pit is part of the town's floor picture, and the
               # animated flame burns on its pixel.  The preset's heap of coals
-              # (its object at column 27.4, row 10.4) stands beside that pit, so
+              # (its object at column 27.4, row 27.4) stands beside that pit, so
               # it is centred on the pit; otherwise the fire burns off its coals.
-              object_points=((27.4, 10.4, 4560.0, 1768.0),)),
+              object_points=((27.4, 27.4, 3200.0, 2448.0),)),
     # Blood Moor is the open ground outside the camp: mostly open wilderness
     # chunks with trails, a pond, boulder fields, ruined walls, the fallen camp
     # and lone trees on its rim.  No deep forest - that starts past the Cold
@@ -1099,10 +1138,18 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               torch_ways=("The Hole Level 1", "Forgotten Tower"),
               entrance_clear=4),
     # The Monastery Gate is the facade the hero walks through to reach the
-    # cloister.  Its piece comes from the shared seed's plan, like every other
-    # Act I room.
+    # cloister.  D2 builds it from one preset, not a grid: LvlPrest row 165,
+    # "Act 1 - Mon Front", LevelId 26 (the level whose LevelName is "Monastery
+    # Gate"), Def 165, loads ``Act1/Monastry/facade1.ds1`` once, and its
+    # SizeX/SizeY of 0 means the piece is the whole 64x18 level.  The DS1 is one
+    # long walled road with a gate at each end: its torches stand in pairs at
+    # column 27/30, row 17 (the Tamoe Highland mouth) and column 52/55, row 11
+    # (the Outer Cloister mouth), so the roads out sit between each pair.
     WorldSpec("Monastery Gate", "a1-monastery-gate", 1,
-              (), 1, 1),
+              ("global/tiles/act1/Monastry/facade1.ds1",), 1, 1,
+              ways=(("Tamoe Highland", 0, 0, 28.6, 17.2),
+                    ("Outer Cloister", 0, 0, 53.9, 11.5)),
+              torch_ways=("Tamoe Highland", "Outer Cloister")),
     # The Outer Cloister stands behind the gate, its court pieces joined the way
     # the cloister's own two rooms meet in the plan.
     WorldSpec("Outer Cloister", "a1-outer-cloister", 1,
@@ -2032,6 +2079,12 @@ def load_chunk_tiles(source: Path, relative: str,
     return scene
 
 
+def _tileset_stem(name: str) -> str:
+    """A tile set's file name without its folder or its .dt1/.tg1 extension."""
+    base = name.lower().replace("\\", "/").rsplit("/", 1)[-1]
+    return base[:-4] if base.endswith((".dt1", ".tg1")) else base
+
+
 def drop_tileset_cells(scene: tristram.Scene, source: Path,
                        names: tuple[str, ...],
                        tilesets: tuple[str, ...] = ()) -> int:
@@ -2041,7 +2094,11 @@ def drop_tileset_cells(scene: tristram.Scene, source: Path,
     of a set the area does not want.  Only tiles that no other set of the same
     preset also offers are dropped, so shared art stays.
     """
-    wanted = {name.lower() for name in names}
+    # A DS1 names its sets as .tg1 while the spec names the .dt1 file beside
+    # them, so the extension is dropped from both sides before they are matched.
+    # TownN1 names river.tg1 and treegroups.tg1: matched by name alone, the
+    # town's river and bridge and its border woods all survived the drop.
+    wanted = {_tileset_stem(name) for name in names}
     dropped: set[tuple[int, int, int]] = set()
     shared: set[tuple[int, int, int]] = set()
     for name in tilesets or tuple(scene.tilesets):
@@ -2052,7 +2109,7 @@ def drop_tileset_cells(scene: tristram.Scene, source: Path,
             continue
         keys = {(tile.orientation, tile.main, tile.sub)
                 for tile in tristram.read_dt1(path)}
-        if name.lower().replace("\\", "/").rsplit("/", 1)[-1] in wanted:
+        if _tileset_stem(name) in wanted:
             dropped |= keys
         else:
             shared |= keys
@@ -2063,14 +2120,37 @@ def drop_tileset_cells(scene: tristram.Scene, source: Path,
     for layer in scene.layers:
         orientations = layer.orientations or (0,) * len(layer.cells)
         cells = []
-        for cell, orientation in zip(layer.cells, orientations):
+        blanked: set[int] = set()
+        for index, (cell, orientation) in enumerate(zip(layer.cells, orientations)):
             key = (orientation, (cell >> 20) & 0x3F, (cell >> 8) & 0x3F)
             if cell and key in dropped:
                 cells.append(0)
+                blanked.add(index)
                 removed += 1
             else:
                 cells.append(cell)
         layer.cells = tuple(cells)
+        # The town's river held the camp's only water, and its bed is the map's
+        # black edge.  Blanked, it would cut a black band through the town, so
+        # every blanked floor cell takes the open ground the rest of the town
+        # stands on: the floor tile that covers most of the map.
+        if blanked and layer.kind == "floor":
+            counts: dict[tuple[int, int], int] = {}
+            for index, (cell, orientation) in enumerate(zip(layer.cells, orientations)):
+                if not cell or index in blanked:
+                    continue
+                key = (cell, orientation)
+                counts[key] = counts.get(key, 0) + 1
+            if counts:
+                ground = max(counts, key=lambda key: counts[key])
+                filled = list(layer.cells)
+                filled_orientations = list(orientations)
+                for index in blanked:
+                    filled[index] = ground[0]
+                    filled_orientations[index] = ground[1]
+                layer.cells = tuple(filled)
+                if layer.orientations:
+                    layer.orientations = tuple(filled_orientations)
     return removed
 
 
@@ -2094,6 +2174,12 @@ def assemble(spec: WorldSpec, source: Path,
     seed_name = spec.seed_area
     if seed_name is None and spec.area in seed_area_names(spec.act):
         seed_name = spec.area
+    if len(chunks) == 1 and columns == 1 and rows == 1:
+        # A level D2 builds from one preset is that preset's own size, not a
+        # grid: LvlPrest writes SizeX/SizeY = 0 for it, so its single DS1 is the
+        # whole area.  The Rogue Encampment and the Monastery Gate are both
+        # built this way, and neither is laid over a plan of rooms.
+        seed_name = None
     if seed_name:
         # The reference generator's rooms for this area: every room is its own
         # DS1 at the cell the game put it, and a room it left empty stays black.
@@ -2349,7 +2435,13 @@ def assemble(spec: WorldSpec, source: Path,
                                         catalogue, palette,
                                         zlib.crc32(spec.slug.encode("utf-8")))
         print(f"  {out_room_cells} out-room cells paved")
-    void_cells = fill_ground_holes(layers, width, height, spec.pave_outside)
+    # An outdoor field is a full sheet of ground: the game fills every cell its
+    # rooms leave empty with the field's own floor, so the area reads as one
+    # field instead of rooms floating in black.  Indoors the black beyond the
+    # halls is the area's edge and stays.
+    outdoor_seed = seed_field is not None and spec.area in wilderness_area_names()
+    void_cells = fill_ground_holes(layers, width, height,
+                                   spec.pave_outside or outdoor_seed)
     if spec.pave_seams:
         pave_seam_cells(layers, width, height, columns, rows, step_x, step_y)
     scene = tristram.Scene(width, height, layers, [], max(0, spec.act - 1),

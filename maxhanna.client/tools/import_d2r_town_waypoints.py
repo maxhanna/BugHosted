@@ -64,8 +64,12 @@ class TownSpec:
 
 
 TOWNS: tuple[TownSpec, ...] = (
-    TownSpec("Rogue Encampment", "global/tiles/act1/town/townn1.ds1", 1,
-             (4942, 1252), (230, 106), (62, 12)),
+    # The seed 1337 town is the south-facing preset (its CampExit tell is "S",
+    # and the exit sits on the level's south edge), so the pad is measured on
+    # TownS1's art: its waypoint object at column 28.8, row 27.2 puts the pad's
+    # middle at 3662,1972.
+    TownSpec("Rogue Encampment", "global/tiles/act1/town/towns1.ds1", 1,
+             (3662, 1972), (230, 106), (62, 12)),
     TownSpec("Lut Gholein", "global/tiles/act2/town/lutn.ds1", 2,
              (4317, 1490), (109, 64), (56, 10)),
     TownSpec("Kurast Docks", "global/tiles/act3/docktown/docktown3.ds1", 3,

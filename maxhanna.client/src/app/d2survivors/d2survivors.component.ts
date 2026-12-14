@@ -3639,11 +3639,11 @@ const CAMPFIRE_ART_WORLD_SCALE = 0.5;
  */
 const TOWN_CAMPFIRE_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
   // The camp's own ring of stones and logs: the bonfire object (roguebonfire)
-  // in townn1.ds1 sits at image pixel (4560, 1768), where the pit sits under
-  // the flames.  The map's own heap of red coals is centred on that same point
-  // in its layout, so the fire burns out of the coals with the two stacked one
-  // on the other.
-  "Rogue Encampment": { x: 4560, y: 1768 },
+  // in the camp preset the seed deals (towns1.ds1 for seed 1337) sits at image
+  // pixel (3200, 2448), where the pit sits under the flames.  The map's own heap
+  // of red coals is centred on that same point in its layout, so the fire burns
+  // out of the coals with the two stacked one on the other.
+  "Rogue Encampment": { x: 3200, y: 2448 },
 };
 // A character is only deleted after its button has been held this long, so a
 // stray click on the title screen can never erase a hero.
@@ -3683,8 +3683,9 @@ const TOWN_PORTAL_CLEARANCE = 44;
  * painted here puts its chest a step off its waypoint pad instead.
  */
 const TOWN_STASH_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  // The bank (stash) object in townn1.ds1 sits at image pixel (4592, 1576).
-  "Rogue Encampment": { x: 4592, y: 1576 },
+  // The bank (stash) object in the camp preset sits at image pixel (3232, 2256):
+  // the cart and urns north of the fire pit, where the preset paints the chest.
+  "Rogue Encampment": { x: 3232, y: 2256 },
   // The player pointed at the world point X 222 · Y -456 · chunk 0,-1, which
   // reads back into the town's own map pixels as (5304, 1852).
   "Lut Gholein": { x: 5304, y: 1852 },
@@ -3699,10 +3700,16 @@ const TOWN_STASH_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>
  * bearing off the hero's arrival cell instead.
  */
 const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x: number; y: number }>>>> = {
-  // Cain starts at the cainact1start object in townn1.ds1 at image px (4688, 1816).
-  // Akara stands at the town's healer tent: the DS1 has no Akara object, so her
-  // position is derived from the townn1 layout delta (~6097, 1954).
-  "Rogue Encampment": { akara: { x: 6097, y: 1954 }, cain: { x: 4688, y: 1816 } },
+  // Cain starts at the cainact1start object in the camp preset at image px
+  // (3328, 2496).  Akara stands on the akara NPC spot the preset lays down (id 2
+  // of monpreset, at (4656, 2600)); a townsfolk stands one cell below and right
+  // of that spot, the same step the old preset's Akara took, so (4737, 2634).
+  // Charsi takes her smithy spot (id 8 at (2912, 1904)) by the same step.
+  "Rogue Encampment": {
+    akara: { x: 4737, y: 2634 },
+    charsi: { x: 2993, y: 1938 },
+    cain: { x: 3328, y: 2496 },
+  },
   // Fara's paving reads back from the world point X 113 · Y -344 · chunk 0,-1.
   // Cain stands on the world point X 420 · Y -334 · chunk 0,-1, which reads
   // back into the town's own map pixels as (5405, 2065).
@@ -3732,9 +3739,9 @@ const TOWN_PORTAL_SCROLL_LABEL_HEIGHT = 14;
  * map spawns a hero on, so each pad is painted here instead.
  */
 const TOWN_PORTAL_PAD_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  // The clearing south of the fire pit in townn1.ds1: bonfire at (4560, 1768),
-  // portal pad is roughly 240px south in the same clearing.
-  "Rogue Encampment": { x: 4554, y: 2015 },
+  // The clearing south of the fire pit: the pit is at (3200, 2448) and the pad
+  // keeps the same 247px south of it, on the open grass the preset leaves there.
+  "Rogue Encampment": { x: 3194, y: 2695 },
   "Lut Gholein": { x: 6598, y: 2009 },
   // The player pointed at world X 334, Y -369, chunk 0,-1: the grass clearing
   // east of the stash, where the town's portals belong.
@@ -5133,9 +5140,9 @@ const ENEMY_SPRITE_PATHS: Record<EnemySpecies, string> = {
   // The Act I families imported from the D2R extraction by
   // tools/import_d2r_enemy_atlases.py --act1.
   quillRat: "assets/d2survivors/enemies/animated/quill-rat.png?v=2",
-  gargantuanBeast: "assets/d2survivors/enemies/animated/gargantuan-beast.png?v=2",
+  gargantuanBeast: "assets/d2survivors/enemies/animated/gargantuan-beast.png?v=3",
   corruptRogue: "assets/d2survivors/enemies/animated/corrupt-rogue.png?v=2",
-  fallenShaman: "assets/d2survivors/enemies/animated/fallen-shaman.png?v=1",
+  fallenShaman: "assets/d2survivors/enemies/animated/fallen-shaman.png?v=2",
   skeletonArcher: "assets/d2survivors/enemies/animated/skeleton-archer.png?v=2",
   wraith: "assets/d2survivors/enemies/animated/wraith.png?v=2",
   vampire: "assets/d2survivors/enemies/animated/vampire.png?v=2",
@@ -5315,9 +5322,11 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
   tainted: { columns: 16, rows: 32, animated: true },
   // Four bands of eight facings: neutral, walk, attack and death.
   quillRat: { columns: 16, rows: 32, animated: true },
-  gargantuanBeast: { columns: 12, rows: 32, animated: true },
+  // The beast's death clip runs eighteen cels; twelve columns cut it short.
+  gargantuanBeast: { columns: 18, rows: 32, animated: true },
   corruptRogue: { columns: 16, rows: 32, animated: true },
-  fallenShaman: { columns: 16, rows: 16, animated: true },
+  // Four bands: the shaman's fall runs twenty-one cels a facing.
+  fallenShaman: { columns: 21, rows: 32, animated: true },
   skeletonArcher: { columns: 16, rows: 32, animated: true },
   wraith: { columns: 16, rows: 32, animated: true },
   vampire: { columns: 16, rows: 32, animated: true },
@@ -5423,7 +5432,7 @@ const ENEMY_SPRITE_LAYOUTS: Record<EnemySpecies, { columns: number; rows: number
 export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
   "zombie", "fallen", "goatman", "skeleton", "skeletonWarrior", "skeletalMageCold", "skeletalMageFire", "skeletalMageLightning", "skeletalMagePoison", "golem", "sandRaider", "sandMaggot", "sandMaggotYoung", "sandMaggotQueen", "coldworm", "spiderDemon", "spikeFiend", "scarab", "leaper", "blunderbore", "fetish", "boneFetish", "fetishShaman", "council", "summoner", "balrog", "vileChild", "vileMother", "bloodLord", "tainted", "minotaur", "nihlathak", "painWorm", "regurgitator", "salamander", "radament", "siegeBeast", "deathMauler", "wendigo", "andariel", "duriel", "mephisto", "diablo", "baalsMinion", "baal",   "wolf", "grizzly", "bloodGolem", "fireGolem", "ironGolem",
   // The Act I families rebuilt with a neutral band and the game's death clip.
-  "fallen", "devilkin", "corruptRogue", "skeletonArcher", "quillRat", "gargantuanBeast", "vampire",
+  "fallen", "devilkin", "corruptRogue", "skeletonArcher", "quillRat", "gargantuanBeast", "fallenShaman", "vampire",
   // The Ghoul Lord and the Night Lord read the vampire's own four-band sheet.
   "ghoulLord", "nightLord",
   // The Wraith and the Dark Stalker gained the same two bands; the Specter and
@@ -5441,7 +5450,7 @@ export const ENEMY_DEATH_SPECIES = new Set<EnemySpecies>([
 /** Sheets built as four bands of eight facings: idle, walk, attack, death. */
 const ENEMY_FOUR_BAND_SPECIES = new Set<EnemySpecies>([
   "zombie", "fallen", "devilkin", "corruptRogue", "skeletonArcher", "quillRat",
-  "gargantuanBeast", "vampire", "wraith", "darkStalker", "specter", "apparition",
+  "gargantuanBeast", "fallenShaman", "vampire", "wraith", "darkStalker", "specter", "apparition",
   "ghoulLord", "nightLord",
   // The cow breathes on its own neutral clip and goes down when it falls, in
   // place of the frozen walk cel and the missing death it had before.
@@ -65438,7 +65447,7 @@ const ENEMY_ROW_BLOCK_FRAMES: Partial<Record<EnemySpecies, [number, number] | [n
   // Four bands of eight facings: idle, walk, attack and death.
   fallen: [13, 10, 10], devilkin: [13, 10, 10], corruptRogue: [13, 12, 16],
   skeletonArcher: [8, 8, 16], quillRat: [8, 9, 16], gargantuanBeast: [8, 12, 12],
-  vampire: [15, 16, 14], fallenShaman: [14, 16], wraith: [12, 14, 16],
+  vampire: [15, 16, 14], fallenShaman: [12, 14, 17], wraith: [12, 14, 16],
   darkStalker: [13, 12, 13], boneWarrior: [8, 16],
   // Twelve walk cels above eleven strike cels, from the spider's own DCCs.
   arachnid: [12, 11],
@@ -65750,7 +65759,7 @@ const ENEMY_MAGE_SPECIES = new Set<EnemySpecies>([
 const ENEMY_WALK_ATTACK_BLOCK_SPECIES = new Set<EnemySpecies>([
   "sandMaggot", "sandMaggotQueen", "coldworm",
   // The Act I families: eight walk rows, then eight attack rows.
-  "quillRat", "gargantuanBeast", "corruptRogue", "fallenShaman", "skeletonArcher",
+  "quillRat", "gargantuanBeast", "corruptRogue", "skeletonArcher",
   "wraith", "vampire", "devilkin", "darkStalker", "boneWarrior",
   // The Act II families, all built as eight walk rows then eight attack rows.
   "mummy", "greaterMummy", "unraveler", "preservedDead", "huntress", "slinger", "hellSlinger",

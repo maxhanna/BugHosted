@@ -29,6 +29,8 @@
           <span class="message" [innerHTML]="message.message"></span>
           <img *ngIf="message.attachedImage" class="chat-image"
             [src]="message.attachedImage" alt="Attached picture" />
+          <audio *ngIf="message.audioUrl" class="chat-audio" controls preload="none"
+            [src]="message.audioUrl"></audio>
           <div class="picture-progress" *ngIf="message.pictureProgress !== undefined">
             <div class="picture-progress-track">
               <div class="picture-progress-fill"

@@ -783,7 +783,99 @@ namespace maxhanna.Server.Controllers
       }
     }
 
-    /// <summary>One fast word: draw, edit, or chat.</summary>
+    /// <summary>Stable Audio Open was trained on 47 seconds, so a song stops there.</summary>
+    private const int ComfySongMaxSeconds = 47;
+
+    /// <summary>
+    /// Makes one instrumental song from a text prompt with a Stable Audio Open
+    /// workflow, saves the audio in the upload tree, and answers with its URL.
+    /// </summary>
+    [HttpPost("/Ai/GenerateSongWithAi", Name = "GenerateSongWithAi")]
+    public async Task<IActionResult> GenerateSongWithAi([FromBody] GenerateSongRequest request)
+    {
+      ComfyImageProgress? progress = null;
+      try
+      {
+        var startedUtc = DateTime.UtcNow;
+        if (request == null || string.IsNullOrWhiteSpace(request.Message))
+        {
+          return BadRequest(new { error = "Say what the song should be about." });
+        }
+
+        var description = request.Message.Trim();
+        if (description.Length > 1200) description = description[..1200];
+        var comfyUrl = (_config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl).TrimEnd('/');
+        var seconds = Math.Clamp(request.Seconds ?? 45, 5, ComfySongMaxSeconds);
+        progress = BeginImageProgress(request.ProgressId);
+
+        var sentPrompt = await ComposeSongPrompt(description);
+        _ = _log.Db($"Song prompt, original: {description}", request.UserId, "AiController", true);
+        _ = _log.Db($"Song prompt, sent: {sentPrompt}", request.UserId, "AiController", true);
+
+        byte[] bytes;
+        string extension;
+        try
+        {
+          (bytes, extension) = await ComfyMakeSong(comfyUrl, sentPrompt, seconds, progress);
+        }
+        catch (PictureServerException ex)
+        {
+          progress?.Fail("Error");
+          _ = _log.Db($"Song AI error: {ex.Message}", null, "AiController", true);
+          return StatusCode(502, new { error = ex.Message });
+        }
+        catch (HttpRequestException)
+        {
+          progress?.Fail("Error");
+          _ = _log.Db($"Song AI error: no answer from {comfyUrl}", null, "AiController", true);
+          return StatusCode(502, new { error = $"ComfyUI did not answer at {comfyUrl}. Start ComfyUI and try again." });
+        }
+
+        Directory.CreateDirectory(GeneratedPictureDirectory);
+        var name = $"song-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}{extension}";
+        await System.IO.File.WriteAllBytesAsync(Path.Combine(GeneratedPictureDirectory, name), bytes);
+
+        // Register the song like a generated picture, so the file browser and
+        // the rest of the site can find it. It has no width or height.
+        try
+        {
+          await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+          await conn.OpenAsync();
+          using var cmd = new MySqlCommand(@"
+            INSERT IGNORE INTO maxhanna.file_uploads
+              (user_id, file_name, upload_date, folder_path, is_public, is_folder, file_size, width, height, last_updated, last_updated_by_user_id)
+            VALUES
+              (@user_id, @fileName, UTC_TIMESTAMP(), @folderPath, 1, 0, @file_size, NULL, NULL, UTC_TIMESTAMP(), @user_id);", conn);
+          cmd.Parameters.AddWithValue("@user_id", request.UserId);
+          cmd.Parameters.AddWithValue("@fileName", name);
+          cmd.Parameters.AddWithValue("@folderPath", GeneratedPictureDirectory);
+          cmd.Parameters.AddWithValue("@file_size", bytes.Length);
+          await cmd.ExecuteNonQueryAsync();
+        }
+        catch (Exception dbEx)
+        {
+          _ = _log.Db($"Could not register generated song {name}: {dbEx.Message}", request.UserId, "AiController", true);
+        }
+
+        var durationMs = (int)Math.Max(0, (DateTime.UtcNow - startedUtc).TotalMilliseconds);
+        progress?.Complete();
+        return Ok(new
+        {
+          Prompt = sentPrompt,
+          SongUrl = $"/assets/Uploads/Generated/{name}",
+          Seconds = seconds,
+          DurationMs = durationMs
+        });
+      }
+      catch (Exception ex)
+      {
+        progress?.Fail("Error");
+        _ = _log.Db($"Error in GenerateSongWithAi: {ex.Message}", null, "AiController", true);
+        return StatusCode(500, new { error = "The music server is unavailable." });
+      }
+    }
+
+    /// <summary>One fast word: draw, edit, song, or chat.</summary>
     [HttpPost("/Ai/ClassifyMessage", Name = "ClassifyMessage")]
     public async Task<IActionResult> ClassifyMessage([FromBody] ClassifyMessageRequest request)
     {
@@ -828,12 +920,13 @@ namespace maxhanna.Server.Controllers
     private async Task<string> ClassifyPictureIntent(string message, bool hasImage, CancellationToken cancellationToken)
     {
       var prompt =
-        "Classify one message for a chat app with a picture generator. " +
-        "Reply with exactly one word, lowercase: draw, edit, or chat. " +
+        "Classify one message for a chat app with a picture maker and a music maker. " +
+        "Reply with exactly one word, lowercase: draw, edit, song, or chat. " +
         "draw = make a new picture from text. " +
         "edit = change the attached picture. " +
+        "song = make music, a song or audio from text. " +
         "chat = all other messages, including questions and normal talk. " +
-        "Examples: draw a red dragon = draw. Make this photo black and white = edit. What is in this photo? = chat. " +
+        "Examples: draw a red dragon = draw. Make this photo black and white = edit. What is in this photo? = chat. Generate a song about the rain = song. " +
         (hasImage ? "A picture is attached. " : "No picture is attached; never reply edit. ") +
         $"Message: {message}\nAnswer:";
       var payload = new Dictionary<string, object?>
@@ -882,6 +975,8 @@ namespace maxhanna.Server.Controllers
       {
         "DRAW" => "draw",
         "EDIT" => "edit",
+        "SONG" => "song",
+        "MUSIC" => "song",
         "CHAT" => "chat",
         _ => throw new InvalidOperationException("The classifier returned an unknown word."),
       };
@@ -1762,11 +1857,20 @@ namespace maxhanna.Server.Controllers
       return link;
     }
 
+    /// <summary>Sends one workflow to ComfyUI and returns the picture it saved.</summary>
+    private async Task<byte[]> ComfyRun(string comfyUrl, JsonObject workflow, ComfyImageProgress? progress = null)
+    {
+      var (bytes, _) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(10));
+      return bytes;
+    }
+
     /// <summary>
     /// Sends one workflow to ComfyUI, waits for the job to finish, and returns
-    /// the PNG bytes it saved.
+    /// the bytes and the file name it saved. A picture arrives under "images",
+    /// a song under "audio", so both are read here.
     /// </summary>
-    private async Task<byte[]> ComfyRun(string comfyUrl, JsonObject workflow, ComfyImageProgress? progress = null)
+    private async Task<(byte[] Bytes, string FileName)> ComfyRunFile(
+      string comfyUrl, JsonObject workflow, ComfyImageProgress? progress, TimeSpan timeout)
     {
       var clientId = Guid.NewGuid().ToString("N");
       await using var progressFeed = progress is null
@@ -1788,26 +1892,26 @@ namespace maxhanna.Server.Controllers
         if (!response.IsSuccessStatusCode)
         {
           throw new PictureServerException(
-            $"ComfyUI refused the drawing. It said: {(int)response.StatusCode} {ComfyShorten(body)}");
+            $"ComfyUI refused the job. It said: {(int)response.StatusCode} {ComfyShorten(body)}");
         }
         using var queued = JsonDocument.Parse(body);
         var id = queued.RootElement.TryGetProperty("prompt_id", out var idElement) ? idElement.GetString() : null;
         if (string.IsNullOrWhiteSpace(id))
         {
-          throw new PictureServerException("ComfyUI took the drawing but gave no job number.");
+          throw new PictureServerException("ComfyUI took the job but gave no job number.");
         }
         promptId = id!;
         if (progressFeed is not null) progressFeed.PromptId = promptId;
       }
 
       // The job runs on the GPU. Ask for its result until ComfyUI reports it.
-      var deadline = DateTime.UtcNow.AddMinutes(10);
+      var deadline = DateTime.UtcNow.Add(timeout);
       JsonElement outputs = default;
       while (true)
       {
         if (DateTime.UtcNow > deadline)
         {
-          throw new PictureServerException("ComfyUI did not finish the drawing in 10 minutes.");
+          throw new PictureServerException($"ComfyUI did not finish the job in {timeout.TotalMinutes:0} minutes.");
         }
         await Task.Delay(500);
 
@@ -1821,7 +1925,7 @@ namespace maxhanna.Server.Controllers
           if (string.Equals(statusText, "error", StringComparison.OrdinalIgnoreCase))
           {
             throw new PictureServerException(
-              $"ComfyUI could not draw the picture. It said: {ComfyErrorText(status)}");
+              $"ComfyUI could not finish the job. It said: {ComfyErrorText(status)}");
           }
           var done = status.TryGetProperty("completed", out var completed) && completed.ValueKind == JsonValueKind.True;
           if (!done && !string.Equals(statusText, "success", StringComparison.OrdinalIgnoreCase)) continue;
@@ -1839,29 +1943,209 @@ namespace maxhanna.Server.Controllers
       var folder = "output";
       if (outputs.ValueKind == JsonValueKind.Object)
       {
+        // Any node that saved a file will do: the first entry of its list that
+        // names one. That covers a picture's "images" and a song's "audio".
+        var found = false;
         foreach (var node in outputs.EnumerateObject())
         {
-          if (!node.Value.TryGetProperty("images", out var images)
-            || images.ValueKind != JsonValueKind.Array
-            || images.GetArrayLength() == 0)
+          if (found) break;
+          if (node.Value.ValueKind != JsonValueKind.Object) continue;
+          foreach (var field in node.Value.EnumerateObject())
           {
-            continue;
+            if (field.Value.ValueKind != JsonValueKind.Array || field.Value.GetArrayLength() == 0) continue;
+            var first = field.Value[0];
+            if (first.ValueKind != JsonValueKind.Object
+              || !first.TryGetProperty("filename", out var nameElement)
+              || string.IsNullOrWhiteSpace(nameElement.GetString()))
+            {
+              continue;
+            }
+            fileName = nameElement.GetString();
+            subfolder = first.TryGetProperty("subfolder", out var folderElement) ? folderElement.GetString() ?? string.Empty : string.Empty;
+            folder = first.TryGetProperty("type", out var typeElement) ? typeElement.GetString() ?? "output" : "output";
+            found = true;
+            break;
           }
-          var first = images[0];
-          fileName = first.TryGetProperty("filename", out var nameElement) ? nameElement.GetString() : null;
-          subfolder = first.TryGetProperty("subfolder", out var folderElement) ? folderElement.GetString() ?? string.Empty : string.Empty;
-          folder = first.TryGetProperty("type", out var typeElement) ? typeElement.GetString() ?? "output" : "output";
-          break;
         }
       }
       if (string.IsNullOrWhiteSpace(fileName))
       {
-        throw new PictureServerException("ComfyUI finished the drawing but sent no picture.");
+        throw new PictureServerException("ComfyUI finished the job but sent no file.");
       }
 
-      var imageUrl = $"{comfyUrl}/view?filename={Uri.EscapeDataString(fileName!)}"
+      var fileUrl = $"{comfyUrl}/view?filename={Uri.EscapeDataString(fileName!)}"
         + $"&subfolder={Uri.EscapeDataString(subfolder)}&type={Uri.EscapeDataString(folder)}";
-      return await _httpClient.GetByteArrayAsync(imageUrl);
+      return (await _httpClient.GetByteArrayAsync(fileUrl), fileName!);
+    }
+
+    /// <summary>
+    /// Makes one instrumental song with Stable Audio Open: the checkpoint holds
+    /// the model and its VAE, a t5-base encoder turns the prompt into sound, and
+    /// the sampler writes a clip of the given length.
+    /// </summary>
+    private async Task<(byte[] Bytes, string Extension)> ComfyMakeSong(
+      string comfyUrl, string prompt, int seconds, ComfyImageProgress? progress)
+    {
+      var checkpoint = await ComfyModelFile(comfyUrl, "CheckpointLoaderSimple", "ckpt_name",
+        _config.GetValue<string>("Ai:ComfyAudioModel"),
+        "ComfyUI has no music model, so it cannot make a song. Put stable-audio-open-1.0.safetensors in ComfyUI/models/checkpoints and restart ComfyUI.",
+        "stable-audio-open", "stable-audio", "stable_audio");
+      var encoder = await ComfyModelFile(comfyUrl, "CLIPLoader", "clip_name",
+        _config.GetValue<string>("Ai:ComfyAudioTextEncoder"),
+        "ComfyUI has no music text encoder, so it cannot make a song. Put t5-base.safetensors in ComfyUI/models/text_encoders and restart ComfyUI.",
+        "t5-base", "t5_base", "t5");
+      var (sampler, scheduler) = await ComfyAudioSampler(comfyUrl);
+
+      var workflow = new JsonObject
+      {
+        ["1"] = ComfyNode("CheckpointLoaderSimple", new JsonObject { ["ckpt_name"] = checkpoint }),
+        ["2"] = ComfyNode("CLIPLoader", new JsonObject
+        {
+          ["clip_name"] = encoder,
+          ["type"] = "stable_audio",
+          ["device"] = "default",
+        }),
+        ["3"] = ComfyNode("CLIPTextEncode", new JsonObject
+        {
+          ["text"] = prompt,
+          ["clip"] = ComfyLink("2", 0),
+        }),
+        // Stable Audio reads an empty negative prompt as "no instruction".
+        ["4"] = ComfyNode("CLIPTextEncode", new JsonObject
+        {
+          ["text"] = "",
+          ["clip"] = ComfyLink("2", 0),
+        }),
+        ["5"] = ComfyNode("EmptyLatentAudio", new JsonObject
+        {
+          ["seconds"] = seconds,
+          ["batch_size"] = 1,
+        }),
+        ["6"] = ComfyNode("KSampler", new JsonObject
+        {
+          ["seed"] = Random.Shared.NextInt64(0, long.MaxValue),
+          ["steps"] = 50,
+          ["cfg"] = 5.0,
+          ["sampler_name"] = sampler,
+          ["scheduler"] = scheduler,
+          ["denoise"] = 1.0,
+          ["model"] = ComfyLink("1", 0),
+          ["positive"] = ComfyLink("3", 0),
+          ["negative"] = ComfyLink("4", 0),
+          ["latent_image"] = ComfyLink("5", 0),
+        }),
+        ["7"] = ComfyNode("VAEDecodeAudio", new JsonObject
+        {
+          ["samples"] = ComfyLink("6", 0),
+          ["vae"] = ComfyLink("1", 2),
+        }),
+        ["8"] = ComfyNode("SaveAudio", await ComfySongSaveInputs(comfyUrl, ComfyLink("7", 0))),
+      };
+
+      var (bytes, fileName) = await ComfyRunFile(comfyUrl, workflow, progress, TimeSpan.FromMinutes(15));
+      var extension = Path.GetExtension(fileName);
+      if (string.IsNullOrWhiteSpace(extension)) extension = ".flac";
+      return (bytes, extension.ToLowerInvariant());
+    }
+
+    /// <summary>
+    /// The inputs of the node that saves a song. A build whose SaveAudio offers
+    /// mp3 writes one, so the browser can play the file anywhere; an older build
+    /// keeps its own default format.
+    /// </summary>
+    private async Task<JsonObject> ComfySongSaveInputs(string comfyUrl, JsonArray audioLink)
+    {
+      var inputs = new JsonObject
+      {
+        ["audio"] = audioLink,
+        ["filename_prefix"] = "bughosted-song",
+      };
+      try
+      {
+        var json = await _httpClient.GetStringAsync($"{comfyUrl}/object_info/SaveAudio");
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.TryGetProperty("SaveAudio", out var node)
+          && node.TryGetProperty("input", out var input)
+          && input.TryGetProperty("required", out var required)
+          && required.TryGetProperty("format", out var formatSpec))
+        {
+          var formats = ComfyCombo(formatSpec);
+          if (formats.Contains("mp3")) inputs["format"] = "mp3";
+          else if (formats.Count > 0) inputs["format"] = formats[0];
+        }
+      }
+      catch { /* an older build reads the file as its own default */ }
+      return inputs;
+    }
+
+    /// <summary>
+    /// The sampler Stable Audio Open likes. The names this ComfyUI build offers
+    /// decide, so a build without them still makes a song.
+    /// </summary>
+    private async Task<(string Sampler, string Scheduler)> ComfyAudioSampler(string comfyUrl)
+    {
+      try
+      {
+        var json = await _httpClient.GetStringAsync($"{comfyUrl}/object_info/KSampler");
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.TryGetProperty("KSampler", out var node)
+          && node.TryGetProperty("input", out var input)
+          && input.TryGetProperty("required", out var required))
+        {
+          var samplers = required.TryGetProperty("sampler_name", out var samplerSpec)
+            ? ComfyCombo(samplerSpec)
+            : new List<string>();
+          var schedulers = required.TryGetProperty("scheduler", out var schedulerSpec)
+            ? ComfyCombo(schedulerSpec)
+            : new List<string>();
+          return (
+            ComfyPick(samplers, "dpmpp_3m_sde_gpu", "dpmpp_3m_sde", "euler"),
+            ComfyPick(schedulers, "exponential", "simple", "normal"));
+        }
+      }
+      catch (JsonException)
+      {
+        // Fall back to names every ComfyUI build has.
+      }
+      return ("euler", "normal");
+    }
+
+    /// <summary>
+    /// Turns a song request into one music prompt for Stable Audio Open. That
+    /// model makes instrumental music, so the reply names no singer and no words.
+    /// </summary>
+    private async Task<string> ComposeSongPrompt(string request)
+    {
+      const string instructions =
+        "Turn one music request into a short prompt for a music generator. " +
+        "Name the genre, the instruments, the mood and the tempo. " +
+        "The generator makes instrumental music only, so never write lyrics, a singer or singing. " +
+        "Keep the subject and the mood of the request. " +
+        "Do not add a title, a preamble or quotes. Use 8 to 30 words in one line.";
+
+      try
+      {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var reply = await SendChatToAI(
+          $"{instructions}\n\nRequest: {request}",
+          model: LocalFastModel,
+          cancellationToken: timeout.Token);
+        var line = Regex.Replace((reply ?? string.Empty).Replace('\r', ' ').Replace('\n', ' '), "\\s+", " ").Trim();
+        if (line.Length >= 8
+          && !line.Contains("Service unavailable", StringComparison.OrdinalIgnoreCase))
+        {
+          return line.Length > 300 ? line[..300] : line;
+        }
+      }
+      catch (OperationCanceledException)
+      {
+        _ = _log.Db("Song prompt writing timed out; using the words as typed.", null, "AiController", true);
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db($"Song prompt writing failed: {ex.Message}", null, "AiController", true);
+      }
+      return request;
     }
 
     /// <summary>
@@ -3910,6 +4194,16 @@ public class ClassifyMessageRequest
   public string Message { get; set; } = string.Empty;
   public bool HasImage { get; set; }
   public int UserId { get; set; }
+}
+
+public class GenerateSongRequest
+{
+  public int UserId { get; set; }
+  public required string Message { get; set; }
+  /// <summary>A client-made id for live ComfyUI step progress, when polling.</summary>
+  public string? ProgressId { get; set; }
+  /// <summary>Length in seconds; Stable Audio Open holds it to 5..47.</summary>
+  public int? Seconds { get; set; }
 }
 
 public class GenerateImageRequest
