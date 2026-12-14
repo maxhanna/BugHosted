@@ -535,6 +535,23 @@ export class UserService {
     }
   }
 
+  /** Every address this account has signed in from, newest first. */
+  async getKnownIpAddresses(sessionToken: string): Promise<any[] | null> {
+    try {
+      const response = await fetch('/user/knownipaddresses', {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Encrypted-UserId': sessionToken,
+        },
+      });
+      if (!response.ok) return null;
+      return await response.json();
+    } catch (error) {
+      return null;
+    }
+  }
+
   /** City and country for an IP address, or null when the lookup fails. */
   async getIpAndLocation(ip: string): Promise<{ ip?: string; city?: string; country?: string } | null> {
     try {

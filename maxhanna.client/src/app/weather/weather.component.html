@@ -110,7 +110,8 @@
     </div>
     <div class="optionsStatsDiv">
       <div class="optionsStatsHeader" title="Barometric pressure">Pressure:</div>
-      <div class="optionsStatsDescription" title="Barometric pressure in millibars and inches">{{
+      <div class="optionsStatsDescription" title="Barometric pressure in millibars and inches. Click for the barometer."
+        (click)="openCurrentBarometer()">{{
         (weather.current.pressure_mb ?? 0) > 0
           ? (weather.current.pressure_mb ?? 0).toFixed(0) + ' mb (' + (weather.current.pressure_in ?? 0).toFixed(2) + ' in)'
           : '—' }}</div>
@@ -126,6 +127,54 @@
     <div>H: Humidity %</div>
     <div>P: Pressure hPa</div>
     <div>C: Cloud to Sky %</div>
+  </div>
+  <!--The barometer: any pressure reading on the page opens it.-->
+  <div *ngIf="barometerOpen && barometerReading" class="weatherBarometerBackdrop" (click)="closeBarometer()">
+    <div class="weatherBarometerPopup" role="dialog" aria-label="Barometer" (click)="$event.stopPropagation()">
+      <div class="weatherBarometerHead">
+        <div>
+          <div class="weatherBarometerTitle">Barometer — {{ barometerReading.title }}</div>
+          <div class="weatherBarometerWhen" *ngIf="barometerReading.time">{{ barometerReading.time }}</div>
+        </div>
+        <button type="button" class="weatherBarometerClose" (click)="closeBarometer()"
+          aria-label="Close the barometer">✕</button>
+      </div>
+      <svg class="weatherBarometerDial" viewBox="0 0 240 240" role="img"
+        [attr.aria-label]="'Barometer at ' + barometerPressureText">
+        <!--Low, normal and high bands, then the scale of the dial.-->
+        <path [attr.d]="barometerArc(960, 995)" stroke="#5c8bb0" stroke-width="14" fill="none" />
+        <path [attr.d]="barometerArc(995, 1030)" stroke="#6f9a5c" stroke-width="14" fill="none" />
+        <path [attr.d]="barometerArc(1030, 1060)" stroke="#b08a4e" stroke-width="14" fill="none" />
+        <circle cx="120" cy="120" r="104" fill="none" stroke="#4a4338" stroke-width="1" />
+        <line *ngFor="let tick of barometerTicks" [attr.x1]="tick.x1" [attr.y1]="tick.y1"
+          [attr.x2]="tick.x2" [attr.y2]="tick.y2" stroke="#cfc2a4"
+          [attr.stroke-width]="tick.major ? 2 : 1" />
+        <text *ngFor="let label of barometerLabels" [attr.x]="label.x" [attr.y]="label.y"
+          class="weatherBarometerScale" text-anchor="middle">{{ label.text }}</text>
+        <!--The needle turns from the dial's left end, at 960 mb, to its right.-->
+        <g [attr.transform]="'rotate(' + barometerNeedleAngle + ' 120 120)'">
+          <line x1="120" y1="44" x2="120" y2="132" stroke="#d0483b" stroke-width="3"
+            stroke-linecap="round" />
+          <line x1="120" y1="120" x2="120" y2="132" stroke="#8a6b3a" stroke-width="3" />
+        </g>
+        <circle cx="120" cy="120" r="6" fill="#cfc2a4" stroke="#4a4338" />
+        <text x="120" y="198" text-anchor="middle" class="weatherBarometerValue">{{ barometerPressureText }}</text>
+        <text x="120" y="214" text-anchor="middle" class="weatherBarometerScale">{{ barometerInchesText }}</text>
+      </svg>
+      <div class="weatherBarometerReadings">
+        <div><span>Pressure</span><span>{{ barometerPressureText }}</span></div>
+        <div><span>Inches of mercury</span><span>{{ barometerInchesText }}</span></div>
+        <div><span>Sky</span><span>{{ barometerReading.category }}</span></div>
+        <div><span>Trend</span><span>{{ barometerTrendText }}</span></div>
+        <div><span>This day</span><span>{{ barometerRangeText }}</span></div>
+      </div>
+      <div class="weatherBarometerHours" *ngIf="barometerReading.hours.length">
+        <div class="weatherBarometerHourTitle">Hours</div>
+        <div class="weatherBarometerHour" *ngFor="let hour of barometerReading.hours">
+          <span>{{ hour.time }}</span><span>{{ hour.mb.toFixed(0) }} mb</span>
+        </div>
+      </div>
+    </div>
   </div>
   <div class="mainTableContainer">
     <table class="mainTable">
@@ -166,7 +215,8 @@
                 [class.collapsed]="isCollapsed(day.date)">{{ calculateAverage(day.hour, 'wind_kph') }}</span></td>
             <td title="Humidity %"><span [class.collapsible]="!isCollapsed(day.date)"
                 [class.collapsed]="isCollapsed(day.date)">{{ calculateAverage(day.hour, 'humidity') }}</span></td>
-            <td title="Barometric pressure in hPa"><span [class.collapsible]="!isCollapsed(day.date)"
+            <td title="Barometric pressure in hPa. Click for the barometer."
+              (click)="openDayBarometer(day, $event)"><span [class.collapsible]="!isCollapsed(day.date)"
                 [class.collapsed]="isCollapsed(day.date)">{{ calculateAverage(day.hour, 'pressure_mb') }}</span></td>
             <td title="Cloud to sky %"><span [class.collapsible]="!isCollapsed(day.date)"
                 [class.collapsed]="isCollapsed(day.date)">{{ calculateAverage(day.hour, 'cloud') }}</span></td>
@@ -179,7 +229,8 @@
               <td [title]="hour.condition.text"><img class=smallConditionIcon [src]="hour.condition.icon" /></td>
               <td title="Wind speed in Kilometers per Hour">{{ hour.wind_kph }}</td>
               <td title="Humidity %">{{ hour.humidity }}</td>
-              <td title="Barometric pressure in hPa">{{ hour.pressure_mb ?? '—' }}</td>
+              <td title="Barometric pressure in hPa. Click for the barometer."
+                (click)="openHourBarometer(day, hour, $event)">{{ hour.pressure_mb ?? '—' }}</td>
               <td title="Cloud to sky %">{{ hour.cloud }}</td>
             </tr>
           </ng-container>

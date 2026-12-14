@@ -2047,6 +2047,18 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
       return Ok(sessions);
     }
 
+    [HttpGet("/User/KnownIpAddresses", Name = "KnownIpAddresses")]
+    public async Task<IActionResult> KnownIpAddresses([FromHeader(Name = "Encrypted-UserId")] string? encryptedUserIdHeader = null)
+    {
+      // The listed user comes from the token, never from the request.
+      string cs = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+      int? userId = await Log.ValidateSessionUserId(cs, encryptedUserIdHeader ?? "");
+      if (userId == null)
+        return Unauthorized("Invalid or expired session.");
+      var addresses = await Log.ListKnownIpAddresses(cs, userId.Value);
+      return Ok(addresses);
+    }
+
     [HttpPost("/User/RevokeSession", Name = "RevokeSession")]
     public async Task<IActionResult> RevokeSession([FromHeader(Name = "Encrypted-UserId")] string? encryptedUserIdHeader = null, [FromBody] RevokeSessionRequest request = null!)
     {

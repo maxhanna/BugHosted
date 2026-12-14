@@ -573,6 +573,20 @@
         </div>
       </div>
       <div *ngIf="activeSessions.length === 0" class="xSmallFont">No active sessions found.</div>
+      <!--Every address the account has signed in from: a new address is added
+           at login, so a strange one here is worth a second look.-->
+      <div class="sectionDescriptionSection">
+        <div>
+          <strong>Known IP addresses</strong>
+          <div class="xSmallFont">Every address this account has signed in from. A new address is added each time you sign in from one.</div>
+          <div *ngFor="let known of knownIpAddresses" class="xSmallFont">
+            {{ known.ipAddress }}
+            <span *ngIf="sessionLocations[known.ipAddress]">— {{ sessionLocations[known.ipAddress] }}</span>
+            · first seen {{ formatSessionTime(known.firstSeen) }} · last seen {{ formatSessionTime(known.lastSeen) }}
+          </div>
+          <div *ngIf="knownIpAddresses.length === 0" class="xSmallFont">No known IP addresses recorded yet.</div>
+        </div>
+      </div>
     </div>
 
     <!--Delete Account-->

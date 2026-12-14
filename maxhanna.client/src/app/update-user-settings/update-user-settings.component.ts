@@ -38,6 +38,8 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
   isDeleteAccountToggled = false;
   isSessionsToggled = false;
   activeSessions: any[] = [];
+  /** Every address this account has signed in from, newest first. */
+  knownIpAddresses: any[] = [];
   /** City and country per session IP, filled from the server's IP lookup. */
   sessionLocations: { [ip: string]: string } = {};
   isBTCWalletAddressesToggled = false;
@@ -600,14 +602,20 @@ export class UpdateUserSettingsComponent extends ChildComponent implements OnIni
     const sessionToken = await parent.getSessionToken();
     if (!sessionToken) { this.activeSessions = []; return; }
     this.activeSessions = (await this.userService.getSessions(sessionToken)) ?? [];
+    this.knownIpAddresses = (await this.userService.getKnownIpAddresses?.(sessionToken)) ?? [];
     await this.loadSessionLocations();
   }
 
-  /** Turns each session's address into "city, country" for the list. */
+  /** Turns each session's and known address into "city, country" for the list. */
   private async loadSessionLocations() {
-    const addresses = [...new Set(this.activeSessions
-      .map(session => session.ipAddress as string | undefined)
-      .filter((ip): ip is string => !!ip))];
+    const addresses = [...new Set([
+      ...this.activeSessions
+        .map(session => session.ipAddress as string | undefined)
+        .filter((ip): ip is string => !!ip),
+      ...this.knownIpAddresses
+        .map(known => known.ipAddress as string | undefined)
+        .filter((ip): ip is string => !!ip),
+    ])];
     const locations: { [ip: string]: string } = {};
     await Promise.all(addresses.map(async (ip) => {
       locations[ip] = await this.lookupSessionLocation(ip);

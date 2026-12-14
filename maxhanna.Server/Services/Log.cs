@@ -528,6 +528,49 @@ public class Log
     }
   }
 
+  public class KnownIpAddress
+  {
+    public string IpAddress { get; set; } = "";
+    public DateTime FirstSeen { get; set; }
+    public DateTime LastSeen { get; set; }
+  }
+
+  /// Lists every address the account has signed in from, newest first. The
+  /// login path writes each new address to user_ip_log, so this table is the
+  /// account's own record of known IPs.
+  public static async Task<List<KnownIpAddress>> ListKnownIpAddresses(string cs, int userId)
+  {
+    var result = new List<KnownIpAddress>();
+    try
+    {
+      await using var conn = new MySqlConnection(cs);
+      await conn.OpenAsync();
+      await using var cmd = new MySqlCommand(@"
+        SELECT ip_address, MIN(created_at) AS first_seen, MAX(created_at) AS last_seen
+        FROM maxhanna.user_ip_log
+        WHERE user_id = @UserId
+        GROUP BY ip_address
+        ORDER BY last_seen DESC;", conn);
+      cmd.Parameters.AddWithValue("@UserId", userId);
+      await using var reader = await cmd.ExecuteReaderAsync();
+      while (await reader.ReadAsync())
+      {
+        result.Add(new KnownIpAddress
+        {
+          IpAddress = reader.IsDBNull(reader.GetOrdinal("ip_address")) ? "" : reader.GetString("ip_address"),
+          FirstSeen = reader.GetDateTime("first_seen"),
+          LastSeen = reader.GetDateTime("last_seen")
+        });
+      }
+      return result;
+    }
+    catch (Exception ex)
+    {
+      Console.WriteLine("ListKnownIpAddresses Exception: " + ex.Message);
+      return result;
+    }
+  }
+
   /// Revokes one of the user's sessions by id (the row must belong to the user).
   public static async Task<bool> RevokeSession(string cs, int userId, long sessionId)
   {

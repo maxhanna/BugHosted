@@ -34,6 +34,14 @@ DEFAULT_SOURCE = Path.home() / "Desktop" / "d2" / "d2r extract" / "data"
 # D2's overlay.txt plays these at 16 frames a second.
 FRAME_RATE = 16
 
+# An additive overlay is a full rectangle of near-black with the glow laid on
+# it: the game adds the rectangle and nobody sees it. A sheet drawn plainly
+# shows it as a grey slab, so the empty ground is keyed out of the sheet. The
+# ground is grey (equal channels) and dark, and every glow pixel is tinted, so
+# the two are told apart by their colour spread.
+BLACK_PEAK = 32
+BLACK_SPREAD = 6
+
 # key, overlay filename, output slug.
 OVERLAYS = (
     ("life", "global/overlays/vampirichithealth.dcc", "leech-life"),
@@ -71,6 +79,24 @@ def brighten(image: Image.Image) -> None:
             )
 
 
+def key_black(image: Image.Image) -> None:
+    """Makes the overlay's near-black ground transparent.
+
+    The DCC fills its whole rectangle, so the sheet carried a slab of dark grey
+    around the glow. Those pixels are grey and barely lit; the glow itself is
+    always tinted red or blue. Keying the ground leaves the glow alone.
+    """
+    pixels = image.load()
+    for y in range(image.height):
+        for x in range(image.width):
+            red, green, blue, alpha = pixels[x, y]
+            if not alpha:
+                continue
+            peak = max(red, green, blue)
+            if peak <= BLACK_PEAK and peak - min(red, green, blue) <= BLACK_SPREAD:
+                pixels[x, y] = (0, 0, 0, 0)
+
+
 def build_overlay(source: Path, relative: str, slug: str,
                   palette: list[tuple[int, int, int]]) -> dict:
     animation = dcc.parse((source / relative).read_bytes())
@@ -95,6 +121,7 @@ def build_overlay(source: Path, relative: str, slug: str,
             (index * cell_width + frame["xmin"] - left, frame["ymin"] - top),
         )
     brighten(sheet)
+    key_black(sheet)
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     sheet.save(OUTPUT_DIR / f"{slug}.png", optimize=True)

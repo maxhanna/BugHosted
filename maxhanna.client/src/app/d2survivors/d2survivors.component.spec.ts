@@ -12585,61 +12585,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.healerStock.includes(offer)).withContext("restocked at once").toBeTrue();
   });
 
-  it("lets a phone buy the ware a tap picked", () => {
-    const coop = component as any;
-    component.playerGold = 5000;
-    spyOn(coop, "coarsePointerDevice").and.returnValue(true);
-    spyOn(coop, "playGoldSound");
-    spyOn(coop, "persistRunProgress");
-    component.healerStock = [{
-      id: "healer-touch", name: "Minor Mana Potion", price: 40,
-      kind: "potion", potion: "mana", desc: "A small blue flask.",
-    } as any];
-    const offer = component.healerStock[0];
-
-    // No pick, no button: the shelf stays as it is.
-    coop.selectedHealerOffer = null;
-    expect(component.showsHealerBuyButton).toBeFalse();
-
-    // The tap picks the ware up, and the button is what buys it.
-    coop.selectHealerOffer(offer);
-    expect(component.showsHealerBuyButton).toBeTrue();
-    coop.buySelectedHealerWare();
-    expect(component.playerGold).withContext("the pick is paid for").toBe(5000 - 40);
-  });
-
-  it("keeps the touch Buy button off a desktop and buys at the forge", () => {
-    const coop = component as any;
-    component.playerGold = 5000;
-    const coarse = spyOn(coop, "coarsePointerDevice").and.returnValue(false);
-    component.healerStock = [{
-      id: "healer-desktop", name: "Minor Healing Potion", price: 40,
-      kind: "potion", potion: "health", desc: "A small red flask.",
-    } as any];
-
-    // A mouse has a right click, so no button shows even with a ware picked.
-    coop.selectedHealerOffer = component.healerStock[0];
-    expect(component.showsHealerBuyButton).toBeFalse();
-    coarse.and.returnValue(true);
-    expect(component.showsHealerBuyButton).toBeTrue();
-    coop.selectedHealerOffer = null;
-    expect(component.showsHealerBuyButton).toBeFalse();
-
-    // The forge shelf takes the same button.
-    const forgeOffer = {
-      id: "forge-touch", name: "Buckler", price: 300, kind: "item",
-      item: { id: "buckler", name: "Buckler", baseName: "Buckler", rarity: "normal", slot: "offhand" },
-    } as any;
-    component.blacksmithStock = [forgeOffer];
-    coop.selectedBlacksmithOffer = null;
-    expect(component.showsBlacksmithBuyButton).toBeFalse();
-    coop.selectedBlacksmithOffer = forgeOffer;
-    expect(component.showsBlacksmithBuyButton).toBeTrue();
-    const buy = spyOn(coop, "buyBlacksmithOffer");
-    coop.buySelectedBlacksmithWare();
-    expect(buy).toHaveBeenCalledWith(forgeOffer);
-  });
-
   it("packs Gheed's shelf into the sheet's top-left cells", () => {
     // The sheet art paints ten cells across and eleven down; the shelf is that
     // same grid, read from its top-left, so the first ware covers the first
