@@ -28,8 +28,10 @@
           [class.folder]="file.isFolder"
           (click)="!c.disabled && c.selectFile(file)" [id]="'fileIdName' + file.id">
           <span *ngIf="c.isBookView && c.userIsLoggedIn()" class="bookViewLibraryInlineActions">
-            <button class="bookLibraryBtn" (click)="c.toggleLibrary(file, $event)">
-              {{ c.isInMyLibrary(file) ? '🧡 Remove' : '📚 Add' }}
+            <button class="bookLibraryBtn" [disabled]="c.isSavingToLibrary(file)"
+              [attr.aria-busy]="c.isSavingToLibrary(file)" (click)="c.toggleLibrary(file, $event)">
+              <span class="bookLibrarySpinner" *ngIf="c.isSavingToLibrary(file)" aria-hidden="true"></span>
+              {{ c.isSavingToLibrary(file) ? 'Saving…' : (c.isInMyLibrary(file) ? '🧡 Remove' : '📚 Add') }}
             </button>
           </span>
           <span>{{ file.isFolder ? '📁' : '' }}</span>
@@ -90,10 +92,13 @@
     <div class="grid-thumb book-grid-thumb" [class.book-grid-folder]="file.isFolder">
       <ng-container *ngIf="c.isBookView">
         <button *ngIf="c.userIsLoggedIn()" type="button" class="book-save-button"
-          [class.saved]="c.isInMyLibrary(file)" (click)="c.toggleLibrary(file, $event)"
-          [title]="c.isInMyLibrary(file) ? 'Remove from My Library' : (file.isFolder ? 'Save folder to My Library' : 'Save book to My Library')">
-          <span class="book-save-icon">{{ c.isInMyLibrary(file) ? '🔖' : '☆' }}</span>
-          <span>{{ c.isInMyLibrary(file) ? 'Saved' : 'Save' }}</span>
+          [class.saved]="c.isInMyLibrary(file)" [class.saving]="c.isSavingToLibrary(file)"
+          [disabled]="c.isSavingToLibrary(file)" [attr.aria-busy]="c.isSavingToLibrary(file)"
+          (click)="c.toggleLibrary(file, $event)"
+          [title]="c.isSavingToLibrary(file) ? 'Saving to My Library…' : (c.isInMyLibrary(file) ? 'Remove from My Library' : (file.isFolder ? 'Save folder to My Library' : 'Save book to My Library'))">
+          <span class="book-save-spinner" *ngIf="c.isSavingToLibrary(file)" aria-hidden="true"></span>
+          <span class="book-save-icon" *ngIf="!c.isSavingToLibrary(file)">{{ c.isInMyLibrary(file) ? '🔖' : '☆' }}</span>
+          <span>{{ c.isSavingToLibrary(file) ? 'Saving…' : (c.isInMyLibrary(file) ? 'Saved' : 'Save') }}</span>
         </button>
         <ng-container *ngIf="file.isFolder && c.folderPdfCoverSrc(file) as folderCover; else bookCover">
           <img class="book-cover" [src]="folderCover" [alt]="file.givenFileName ?? file.fileName" loading="lazy"

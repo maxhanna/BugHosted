@@ -934,14 +934,17 @@ describe("Act I can be walked, area to area", () => {
     coop.campaignWorlds.set(moor.slug, { ground: new Image(), collision: moorAssets.collision, layout: moorAssets.layout });
     coop.placeCampaignSeams();
     // He crossed: the moor is where he stands, and the way back is the deck he
-    // walked over. With the deck allowed only a hand's width past the seam, the
-    // step back met an invisible wall in the middle of the water.
+    // walked over. The join stands on the cell the moor's own map names for the
+    // town, so the return walk reads that gate rather than guessing at a rim.
     component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
     const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
-    const walkable = coop.campaignWorlds.get(moor.slug).layout.walkable;
-    // The moor's entry rim faces back toward town, opposite the deck's outward bearing.
-    const entry = coop.campaignSeamEdgeImage(walkable, { x: -bridge.direction.x, y: -bridge.direction.y });
-    const back = walk(coop, moorAssets, { x: walkable.x, y: walkable.y }, entry);
+    const moorWalkable = coop.campaignWorlds.get(moor.slug).layout.walkable;
+    const moorGate = coop.campaignSeamGates.get(moor.slug) as
+      { mouth: { x: number; y: number } } | undefined;
+    const entry = moorGate?.mouth ?? coop.campaignSeamEdgeImage(
+      moorWalkable, { x: -bridge.direction.x, y: -bridge.direction.y },
+    );
+    const back = walk(coop, moorAssets, moorAssets.layout.spawn, entry);
     expect(back.standing).withContext("he starts on the moor's floor").toBeTrue();
     expect(back.reached).withContext("the deck's far end is ground he can stand on").toBeTrue();
 

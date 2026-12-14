@@ -438,6 +438,15 @@ CREATE TABLE IF NOT EXISTS maxhanna.`social_levels` (
     UNIQUE KEY `uq_social_levels_level` (`level`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS maxhanna.`social_topic_viewers` (
+    `user_id` INT NOT NULL,
+    `topic_id` INT NOT NULL DEFAULT 0,
+    `chat_id` INT NOT NULL DEFAULT 0,
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`user_id`),
+    KEY `ix_social_topic_viewers_topic` (`topic_id`, `chat_id`, `updated_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS maxhanna.`stories` (
     `chat_id` INT NULL,
     `city` VARCHAR(255) NULL,

@@ -60,6 +60,18 @@ export interface SocialSidebarResponse {
   popularThreads: SocialSidebarThread[];
 }
 
+/** One person reading a topic right now. */
+export interface SocialViewer {
+  userId: number;
+  username?: string;
+  updatedAt?: string;
+}
+
+export interface SocialViewingResponse {
+  count: number;
+  users: SocialViewer[];
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -83,6 +95,41 @@ export class SocialService {
       return await res.json() as SocialSidebarResponse;
     } catch (error) {
       console.error('Error fetching social sidebar:', error);
+      return null;
+    }
+  }
+
+  /** Says which topic this user is reading now, and takes the readers back. */
+  async recordViewing(userId: number, topicId: number, chatId: number, sessionToken = ''): Promise<SocialViewingResponse | null> {
+    try {
+      const res = await fetch('/social/viewing', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(sessionToken ? { 'Encrypted-UserId': sessionToken } : {}),
+        },
+        body: JSON.stringify({ userId, topicId, chatId }),
+      });
+      if (!res.ok) return null;
+      return await res.json() as SocialViewingResponse;
+    } catch (error) {
+      console.error('Error recording the social viewer:', error);
+      return null;
+    }
+  }
+
+  /** The people reading one topic right now. */
+  async getViewers(topicId: number, chatId: number): Promise<SocialViewingResponse | null> {
+    try {
+      const params = new URLSearchParams({ topicId: String(topicId ?? 0), chatId: String(chatId ?? 0) });
+      const res = await fetch('/social/viewing?' + params.toString(), {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!res.ok) return null;
+      return await res.json() as SocialViewingResponse;
+    } catch (error) {
+      console.error('Error fetching the social viewers:', error);
       return null;
     }
   }

@@ -17,6 +17,31 @@ export interface HostAiStoredChatMessage {
   createdAt?: number;
 }
 
+export interface HostAiChatOptions {
+  /** A local model name, e.g. gemma4 or gemma3:1b. */
+  model?: string;
+  temperature?: number;
+  topP?: number;
+  maxTokens?: number;
+  seed?: number;
+  /** One instruction the model must keep for the whole talk. */
+  system?: string;
+}
+
+export interface HostAiImageOptions {
+  width?: number;
+  height?: number;
+  steps?: number;
+  cfg?: number;
+  guidance?: number;
+  /** Picture-to-picture strength: 1 repaints all, 0.05 keeps the base. */
+  denoise?: number;
+  seed?: number;
+  negativePrompt?: string;
+  /** False sends the prompt as typed, with no rewriting pass. */
+  enhance?: boolean;
+}
+
 export interface HostAiStoredChat {
   id: string;
   title: string;
@@ -35,15 +60,29 @@ export class AiService {
    * Sends a text chat to /ai/chatmessage and returns the assistant's reply.
    * Pass a string for one message, or a full message list to keep history.
    */
-  async chatMessage(message: string | AiChatMessage[], history: AiChatMessage[] = []): Promise<string> {
-    const messages: AiChatMessage[] = typeof message === 'string'
+  async chatMessage(
+    message: string | AiChatMessage[],
+    history: AiChatMessage[] = [],
+    options: HostAiChatOptions = {},
+  ): Promise<string> {
+    const asked: AiChatMessage[] = typeof message === 'string'
       ? [...history, { role: 'user', content: message }]
       : message;
+    const messages: AiChatMessage[] = options.system
+      ? [{ role: 'system', content: options.system }, ...asked]
+      : asked;
 
     const response = await fetch('/ai/chatmessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify({
+        messages,
+        model: options.model,
+        temperature: options.temperature,
+        topP: options.topP,
+        maxTokens: options.maxTokens,
+        seed: options.seed,
+      }),
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) {
@@ -160,13 +199,28 @@ export class AiService {
     message: string,
     initImage?: string | null,
     progressId?: string,
+    options: HostAiImageOptions = {},
   ): Promise<{ imageUrl?: string; ImageUrl?: string; prompt?: string; Prompt?: string; ImageToImage?: boolean; durationMs?: number; DurationMs?: number }> {
     const response = await fetch(`/ai/generateimagewithai`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ UserId: userId, Message: message, InitImage: initImage || null, ProgressId: progressId || null }),
+      body: JSON.stringify({
+        UserId: userId,
+        Message: message,
+        InitImage: initImage || null,
+        ProgressId: progressId || null,
+        Width: options.width,
+        Height: options.height,
+        Steps: options.steps,
+        Cfg: options.cfg,
+        Guidance: options.guidance,
+        Denoise: options.denoise,
+        Seed: options.seed,
+        NegativePrompt: options.negativePrompt,
+        Enhance: options.enhance,
+      }),
     });
 
     const reply = await response.json().catch(() => null);

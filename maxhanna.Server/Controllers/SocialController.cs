@@ -25,6 +25,12 @@ namespace maxhanna.Server.Controllers
     private readonly WebCrawler _crawler;
     private readonly FirebaseNotificationService _firebaseNotificationService;
     private readonly SocialStoryService _storyService;
+    // The restore-sql copies are not applied on server start, so the viewer
+    // table is made on first use like the other private tables.
+    private static bool _viewersTableReady;
+    private static readonly SemaphoreSlim _viewersTableLock = new(1, 1);
+    /// <summary>How long a viewer's row counts as fresh without a heartbeat.</summary>
+    private const int SocialViewerFreshMinutes = 5;
 
 
     public SocialController(Log log, IConfiguration config, WebCrawler webCrawler, FirebaseNotificationService firebaseNotificationService, SocialStoryService storyService)
@@ -191,6 +197,143 @@ namespace maxhanna.Server.Controllers
       {
         _ = _log.Db("An error occurred while fetching the social sidebar: " + ex.Message, userId, "SOCIAL", true);
         return StatusCode(500, "An error occurred while fetching the social sidebar.");
+      }
+    }
+
+    /// <summary>
+    /// Records that the caller is reading one topic, so the sidebar can name the
+    /// people who are there. One row per user: the newest answer wins, and the
+    /// background service deletes rows that stop sending heartbeats.
+    /// </summary>
+    [HttpPost("/Social/Viewing", Name = "Social_Viewing")]
+    public async Task<IActionResult> PostViewing(
+      [FromBody] SocialViewingRequest? request,
+      [FromHeader(Name = "Encrypted-UserId")] string? encryptedUserIdHeader = null)
+    {
+      try
+      {
+        var userId = request?.UserId ?? 0;
+        // Only a verified caller is named, but the topic's readers still show.
+        if (userId > 0 && !await _log.ValidateUserLoggedIn(userId, encryptedUserIdHeader ?? string.Empty))
+        {
+          userId = 0;
+        }
+        var topicId = Math.Max(0, request?.TopicId ?? 0);
+        var chatId = Math.Max(0, request?.ChatId ?? 0);
+
+        var connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+        using var conn = new MySqlConnection(connStr);
+        await conn.OpenAsync();
+        await EnsureViewersTableAsync(conn);
+
+        if (userId > 0)
+        {
+          const string sql = @"
+            INSERT INTO maxhanna.social_topic_viewers (user_id, topic_id, chat_id, updated_at)
+            VALUES (@UserId, @TopicId, @ChatId, UTC_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE topic_id = VALUES(topic_id), chat_id = VALUES(chat_id),
+              updated_at = UTC_TIMESTAMP();";
+          using var cmd = new MySqlCommand(sql, conn);
+          cmd.Parameters.AddWithValue("@UserId", userId);
+          cmd.Parameters.AddWithValue("@TopicId", topicId);
+          cmd.Parameters.AddWithValue("@ChatId", chatId);
+          await cmd.ExecuteNonQueryAsync();
+        }
+
+        return Ok(await ReadViewersAsync(conn, topicId, chatId));
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db("An error occurred while recording a social viewer: " + ex.Message, request?.UserId, "SOCIAL", true);
+        return StatusCode(500, "An error occurred while recording the viewer.");
+      }
+    }
+
+    /// <summary>The people reading one topic right now, and how many there are.</summary>
+    [HttpGet("/Social/Viewing", Name = "Social_ViewingList")]
+    public async Task<IActionResult> GetViewing([FromQuery] int topicId = 0, [FromQuery] int chatId = 0)
+    {
+      try
+      {
+        var connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
+        using var conn = new MySqlConnection(connStr);
+        await conn.OpenAsync();
+        await EnsureViewersTableAsync(conn);
+        return Ok(await ReadViewersAsync(conn, Math.Max(0, topicId), Math.Max(0, chatId)));
+      }
+      catch (Exception ex)
+      {
+        _ = _log.Db("An error occurred while reading social viewers: " + ex.Message, null, "SOCIAL", true);
+        return StatusCode(500, "An error occurred while reading the viewers.");
+      }
+    }
+
+    /// <summary>The fresh rows of one topic, counted and named.</summary>
+    private static async Task<SocialViewingResponse> ReadViewersAsync(MySqlConnection conn, int topicId, int chatId)
+    {
+      var response = new SocialViewingResponse();
+      var fresh = $"updated_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL {SocialViewerFreshMinutes} MINUTE)";
+      var freshJoined = $"v.updated_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL {SocialViewerFreshMinutes} MINUTE)";
+
+      using (var countCmd = new MySqlCommand(
+        $"SELECT COUNT(*) FROM maxhanna.social_topic_viewers WHERE topic_id = @TopicId AND chat_id = @ChatId AND {fresh};",
+        conn))
+      {
+        countCmd.Parameters.AddWithValue("@TopicId", topicId);
+        countCmd.Parameters.AddWithValue("@ChatId", chatId);
+        response.Count = Convert.ToInt32(await countCmd.ExecuteScalarAsync());
+      }
+
+      using (var usersCmd = new MySqlCommand($@"
+        SELECT v.user_id, u.username, v.updated_at
+        FROM maxhanna.social_topic_viewers v
+        JOIN maxhanna.users u ON u.id = v.user_id
+        WHERE v.topic_id = @TopicId AND v.chat_id = @ChatId AND {freshJoined}
+        ORDER BY v.updated_at DESC
+        LIMIT 50;", conn))
+      {
+        usersCmd.Parameters.AddWithValue("@TopicId", topicId);
+        usersCmd.Parameters.AddWithValue("@ChatId", chatId);
+        using var reader = await usersCmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+          response.Users.Add(new SocialViewer
+          {
+            UserId = reader.GetInt32("user_id"),
+            Username = reader.IsDBNull(reader.GetOrdinal("username"))
+              ? null
+              : reader.GetString("username"),
+            UpdatedAt = reader.GetDateTime("updated_at")
+          });
+        }
+      }
+
+      return response;
+    }
+
+    /// <summary>Makes the viewer table once; a fresh database then works too.</summary>
+    private static async Task EnsureViewersTableAsync(MySqlConnection conn)
+    {
+      if (_viewersTableReady) return;
+      await _viewersTableLock.WaitAsync();
+      try
+      {
+        if (_viewersTableReady) return;
+        const string sql = @"CREATE TABLE IF NOT EXISTS maxhanna.social_topic_viewers (
+          user_id INT NOT NULL,
+          topic_id INT NOT NULL DEFAULT 0,
+          chat_id INT NOT NULL DEFAULT 0,
+          updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (user_id),
+          KEY ix_social_topic_viewers_topic (topic_id, chat_id, updated_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
+        using var cmd = new MySqlCommand(sql, conn);
+        await cmd.ExecuteNonQueryAsync();
+        _viewersTableReady = true;
+      }
+      finally
+      {
+        _viewersTableLock.Release();
       }
     }
 

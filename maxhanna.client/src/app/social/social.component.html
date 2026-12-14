@@ -404,6 +404,23 @@
         </div>
 
         <div class="socialSidebarCard">
+          <button type="button" class="socialSidebarViewers" (click)="toggleTopicViewers()"
+            [attr.aria-expanded]="topicViewersOpen"
+            [title]="topicViewersOpen ? 'Hide who is reading this topic' : 'Show who is reading this topic'">
+            <span>👀 People currently reading this topic: <strong>{{ topicViewerCount }}</strong></span>
+            <span class="socialSidebarViewersCaret">{{ topicViewersOpen ? '▴' : '▾' }}</span>
+          </button>
+          <ng-container *ngIf="topicViewersOpen">
+            <div class="socialSidebarMuted" *ngIf="topicViewersLoading">Loading…</div>
+            <div class="socialSidebarMuted" *ngIf="!topicViewersLoading && !topicViewers.length">No one right now.</div>
+            <div class="socialSidebarViewer" *ngFor="let viewer of topicViewers">
+              <app-user-tag [userId]="viewer.userId" [inputtedParentRef]="parentRef ?? parent" [displayMiniTag]="true"
+                [displayHoverPicture]="true"></app-user-tag>
+            </div>
+          </ng-container>
+        </div>
+
+        <div class="socialSidebarCard">
           <div class="socialSidebarCardHead">
             <span class="socialSidebarCardTitle">🔥 Popular threads</span>
             <span class="socialSidebarCardContext">{{ currentModeratorTopic?.topicText || (chatId ? (chatRoomName ||

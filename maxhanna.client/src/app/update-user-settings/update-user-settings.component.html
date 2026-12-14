@@ -34,6 +34,18 @@
         <div>New Password:</div>
         <div><input type="password" placeholder="New Password" #updatedPassword autocomplete="new-password" /></div>
       </div>
+      <!--Host AI: each button opens a popup that builds its own request.-->
+      <div class="sectionDescriptionSection">
+        <div>
+          Host AI:
+          <div class="xSmallFont">Ask the host's models for words or pictures, and set how they answer.</div>
+        </div>
+        <div class="hostAiButtonRow">
+          <button type="button" (click)="openHostAi('text')">Text</button>
+          <button type="button" (click)="openHostAi('text2image')">Text to picture</button>
+          <button type="button" (click)="openHostAi('image2image')">Picture to picture</button>
+        </div>
+      </div>
     </div>
 
     <!--Push Notifications-->
@@ -662,4 +674,151 @@
   </ol>
 
   <button id="closeOverlay" (click)="closeNicehashHelpPanel()">Close</button>
+</div>
+
+<!--Host AI popups: one for words, one for a drawn picture, one for a reworked picture.-->
+<div class="hostAiOverlay" *ngIf="hostAiPopup" (click)="closeHostAi()">
+  <div class="hostAiPopup" role="dialog"
+    [attr.aria-label]="hostAiPopup === 'text' ? 'Ask the host AI' : hostAiPopup === 'text2image' ? 'Text to picture' : 'Picture to picture'"
+    (click)="$event.stopPropagation()">
+    <div class="hostAiHead">
+      <strong>{{ hostAiPopup === 'text' ? 'Ask the host AI' : hostAiPopup === 'text2image' ? 'Text to picture' : 'Picture to picture' }}</strong>
+      <button type="button" class="hostAiClose" (click)="closeHostAi()" aria-label="Close">✕</button>
+    </div>
+
+    <div *ngIf="hostAiPopup === 'text'">
+      <div class="hostAiRow">
+        <label>Question
+          <textarea rows="4" [value]="hostAiPrompt" (input)="hostAiPrompt = $any($event.target).value"
+            placeholder="Ask anything, or ask about the pictures below."></textarea>
+        </label>
+      </div>
+      <div class="hostAiRow">
+        <label>System instruction
+          <input type="text" [value]="hostAiSystem" (input)="hostAiSystem = $any($event.target).value"
+            placeholder="Answer in short sentences." />
+        </label>
+        <label>Model
+          <input type="text" list="hostAiModels" [value]="hostAiModel"
+            (input)="hostAiModel = $any($event.target).value" />
+        </label>
+        <datalist id="hostAiModels">
+          <option *ngFor="let model of hostAiModels" [value]="model"></option>
+        </datalist>
+      </div>
+      <div class="hostAiRow">
+        <label>Temperature {{ hostAiTemperature }}
+          <input type="range" min="0" max="2" step="0.1" [value]="hostAiTemperature"
+            (input)="hostAiTemperature = +$any($event.target).value" />
+        </label>
+        <label>Top p {{ hostAiTopP }}
+          <input type="range" min="0" max="1" step="0.05" [value]="hostAiTopP"
+            (input)="hostAiTopP = +$any($event.target).value" />
+        </label>
+      </div>
+      <div class="hostAiRow">
+        <label>Max tokens
+          <input type="number" min="1" max="8192" [value]="hostAiMaxTokens"
+            (input)="hostAiMaxTokens = +$any($event.target).value" />
+        </label>
+        <label>Seed (0 = random)
+          <input type="number" min="0" [value]="hostAiSeed"
+            (input)="hostAiSeed = +$any($event.target).value" />
+        </label>
+      </div>
+      <div class="hostAiRow">
+        <label>Pictures and video
+          <input type="file" accept="image/*,video/*" multiple (change)="addHostAiFiles($event)" />
+        </label>
+      </div>
+      <div class="hostAiAttachments" *ngIf="hostAiAttachments.length">
+        <div class="hostAiAttachment" *ngFor="let picture of hostAiAttachments; let i = index">
+          <img [src]="picture.dataUrl" alt="" />
+          <span>{{ picture.name }}</span>
+          <button type="button" (click)="removeHostAiAttachment(i)" aria-label="Remove this picture">✕</button>
+        </div>
+      </div>
+      <pre class="hostAiReply" *ngIf="hostAiReply">{{ hostAiReply }}</pre>
+    </div>
+
+    <div *ngIf="hostAiPopup === 'text2image' || hostAiPopup === 'image2image'">
+      <div class="hostAiRow" *ngIf="hostAiPopup === 'image2image'">
+        <label>Base picture
+          <input type="file" accept="image/*" (change)="pickHostAiBasePicture($event)" />
+        </label>
+        <span class="xSmallFont" *ngIf="hostAiBasePictureName">{{ hostAiBasePictureName }}</span>
+      </div>
+      <div class="hostAiRow">
+        <label>Prompt
+          <textarea rows="3" [value]="hostAiPrompt" (input)="hostAiPrompt = $any($event.target).value"
+            placeholder="A red fox in fresh snow, morning light"></textarea>
+        </label>
+      </div>
+      <div class="hostAiRow">
+        <label>What to avoid
+          <input type="text" [value]="hostAiNegativePrompt"
+            (input)="hostAiNegativePrompt = $any($event.target).value"
+            placeholder="blur, text, extra fingers" />
+        </label>
+      </div>
+      <div class="hostAiRow">
+        <div class="hostAiSizes">
+          <button type="button" (click)="setHostAiSize(512, 512)">512²</button>
+          <button type="button" (click)="setHostAiSize(768, 768)">768²</button>
+          <button type="button" (click)="setHostAiSize(1024, 1024)">1024²</button>
+          <button type="button" (click)="setHostAiSize(1024, 768)">1024×768</button>
+          <button type="button" (click)="setHostAiSize(768, 1024)">768×1024</button>
+        </div>
+        <label>Width
+          <input type="number" min="256" max="1536" step="64" [value]="hostAiWidth"
+            (input)="hostAiWidth = +$any($event.target).value" />
+        </label>
+        <label>Height
+          <input type="number" min="256" max="1536" step="64" [value]="hostAiHeight"
+            (input)="hostAiHeight = +$any($event.target).value" />
+        </label>
+      </div>
+      <div class="hostAiRow">
+        <label>Steps (0 = default)
+          <input type="number" min="0" max="60" [value]="hostAiSteps"
+            (input)="hostAiSteps = +$any($event.target).value" />
+        </label>
+        <label>CFG (0 = default)
+          <input type="number" min="0" max="20" step="0.1" [value]="hostAiCfg"
+            (input)="hostAiCfg = +$any($event.target).value" />
+        </label>
+        <label>Seed (0 = random)
+          <input type="number" min="0" [value]="hostAiSeed"
+            (input)="hostAiSeed = +$any($event.target).value" />
+        </label>
+      </div>
+      <div class="hostAiRow" *ngIf="hostAiPopup === 'image2image'">
+        <label>Guidance (0 = default)
+          <input type="number" min="0" max="10" step="0.1" [value]="hostAiGuidance"
+            (input)="hostAiGuidance = +$any($event.target).value" />
+        </label>
+        <label>Strength {{ hostAiStrength }}%
+          <input type="range" min="5" max="100" step="5" [value]="hostAiStrength"
+            (input)="hostAiStrength = +$any($event.target).value" />
+        </label>
+      </div>
+      <div class="hostAiRow">
+        <label class="hostAiCheck">
+          <input type="checkbox" [checked]="hostAiEnhance"
+            (change)="hostAiEnhance = $any($event.target).checked" />
+          Rewrite the prompt with the text model first
+        </label>
+      </div>
+      <div *ngIf="hostAiPicture" class="hostAiResult">
+        <img [src]="hostAiPicture" alt="The picture the host AI drew" />
+      </div>
+    </div>
+
+    <p class="hostAiError" *ngIf="hostAiError">{{ hostAiError }}</p>
+    <div class="hostAiActions">
+      <button type="button" class="hostAiRun" (click)="runHostAi()"
+        [disabled]="hostAiBusy">{{ hostAiBusy ? 'Working…' : 'Send' }}</button>
+      <button type="button" (click)="closeHostAi()" [disabled]="hostAiBusy">Close</button>
+    </div>
+  </div>
 </div>

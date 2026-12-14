@@ -2,7 +2,7 @@ import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, Input, OnDestr
 import { Compactness, ShowPostsFrom } from '../../services/datacontracts/user/show-posts-from';
 import { ChildComponent } from '../child.component';
 import { Story } from '../../services/datacontracts/social/story';
-import { SocialService, SocialSidebarResponse, SocialSidebarThread, StoryAccessDenied, isStoryAccessDenied } from '../../services/social.service';
+import { SocialService, SocialSidebarResponse, SocialSidebarThread, SocialViewer, SocialViewingResponse, StoryAccessDenied, isStoryAccessDenied } from '../../services/social.service';
 import { TopicService } from '../../services/topic.service';
 import { AppComponent } from '../app.component';
 import { Topic } from '../../services/datacontracts/topics/topic';
@@ -63,6 +63,12 @@ export class SocialComponent extends ChildComponent implements OnInit, OnDestroy
   socialSidebarLoading = false;
   socialSidebarUnavailable = false;
   private socialSidebarRequestId = 0;
+  /** How many people are reading the open topic now, and who they are. */
+  topicViewerCount = 0;
+  topicViewers: SocialViewer[] = [];
+  topicViewersOpen = false;
+  topicViewersLoading = false;
+  private viewerHeartbeat: any;
 
   @ViewChild('story') story!: ElementRef<HTMLInputElement>;
   @ViewChild('pageSelect') pageSelect!: ElementRef<HTMLSelectElement>;
@@ -178,6 +184,10 @@ export class SocialComponent extends ChildComponent implements OnInit, OnDestroy
 
     if (!this.user && this.showRightSideBar) {
       void this.loadSocialSidebar();
+      // A reader stays on the list while the page is open: the heartbeat keeps
+      // the row fresh, and the background service drops it once it stops.
+      void this.recordSocialViewing();
+      this.viewerHeartbeat = setInterval(() => { void this.recordSocialViewing(); }, 30000);
     }
 
     this.parentRef?.getLocation().then(res => {
@@ -539,6 +549,10 @@ export class SocialComponent extends ChildComponent implements OnInit, OnDestroy
   ngOnDestroy() {
     if (this.storyUpdateInterval) {
       clearInterval(this.storyUpdateInterval); // Clean up interval on component destroy
+    }
+    if (this.viewerHeartbeat) {
+      clearInterval(this.viewerHeartbeat);
+      this.viewerHeartbeat = undefined;
     }
   }
 
@@ -1140,6 +1154,9 @@ export class SocialComponent extends ChildComponent implements OnInit, OnDestroy
     const requestId = ++this.socialSidebarRequestId;
     const userId = this.parentRef?.user?.id ?? 0;
     const topicId = this.currentModeratorTopic?.id;
+    // The topic just changed (or the sidebar was asked again): say so, so the
+    // readers' list follows the topic this page is showing.
+    void this.recordSocialViewing();
     this.socialSidebarLoading = true;
     this.socialSidebarUnavailable = false;
 
@@ -1174,6 +1191,46 @@ export class SocialComponent extends ChildComponent implements OnInit, OnDestroy
     if (userId > 0) {
       void this.loadTopicModerators();
     }
+  }
+
+  /** Tells the server which topic this reader has open, and takes the count back. */
+  private async recordSocialViewing(): Promise<void> {
+    const userId = this.parentRef?.user?.id ?? 0;
+    const topicId = this.currentModeratorTopic?.id ?? 0;
+    const chatId = this.chatId ?? 0;
+    if (!userId) {
+      // A visitor is no named reader, but the topic's list still stands.
+      this.applyTopicViewing(await this.socialService.getViewers(topicId, chatId));
+      return;
+    }
+    const sessionToken = await this.parentRef?.getSessionToken() ?? '';
+    this.applyTopicViewing(
+      await this.socialService.recordViewing(userId, topicId, chatId, sessionToken),
+    );
+  }
+
+  private async refreshTopicViewers(): Promise<void> {
+    this.applyTopicViewing(await this.socialService.getViewers(
+      this.currentModeratorTopic?.id ?? 0, this.chatId ?? 0,
+    ));
+  }
+
+  private applyTopicViewing(viewing: SocialViewingResponse | null): void {
+    if (!viewing) return;
+    this.topicViewerCount = Math.max(0, viewing.count ?? 0);
+    this.topicViewers = viewing.users ?? [];
+    this.cd.detectChanges();
+  }
+
+  /** Opens or closes the list of people reading the same topic. */
+  toggleTopicViewers(): void {
+    this.topicViewersOpen = !this.topicViewersOpen;
+    if (!this.topicViewersOpen) return;
+    this.topicViewersLoading = true;
+    void this.refreshTopicViewers().finally(() => {
+      this.topicViewersLoading = false;
+      this.cd.detectChanges();
+    });
   }
 
   popularThreadTitle(thread: SocialSidebarThread): string {

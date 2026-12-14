@@ -81,6 +81,27 @@ namespace maxhanna.Server.Controllers
       return "." + host;
     }
 
+    /// <summary>
+    /// The address the browser is really on. Each proxy adds one hop to
+    /// X-Forwarded-For, so its first address is the device; a loopback hop is the
+    /// server's own proxy and is skipped, or every device behind it would be
+    /// written down as 127.0.0.1. Only when no forwarded address is left does the
+    /// socket's own peer address count. Login, the session row and the known-IP
+    /// log all read the address through here, so they always agree.
+    /// </summary>
+    private string ClientAddress()
+    {
+      var forwarded = Request.Headers["X-Forwarded-For"].ToString();
+      foreach (var hop in forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+      {
+        if (hop.Equals("::1", StringComparison.Ordinal)) continue;
+        if (IPAddress.TryParse(hop, out var parsed) && IPAddress.IsLoopback(parsed)) continue;
+        return hop;
+      }
+      var remote = HttpContext.Connection.RemoteIpAddress;
+      return remote?.ToString() ?? "unknown";
+    }
+
 
     [HttpPost("/User/{id}", Name = "GetUserById")]
     public async Task<IActionResult> GetUserById(int id)
@@ -1704,7 +1725,7 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
 
               reader.Close();
 
-              string ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+              string ipAddress = ClientAddress();
 
               if (userId != 1)
               {
@@ -1935,9 +1956,7 @@ ON DUPLICATE KEY UPDATE guest_count = guest_count + 1;";
                     string userAgent = Request.Headers["User-Agent"].ToString();
                     // The device's address, so the Active Sessions list can show
                     // which network each session signed in from.
-                    string clientIp = Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim() ?? "";
-                    if (string.IsNullOrWhiteSpace(clientIp))
-                      clientIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "";
+                    string clientIp = ClientAddress();
                     string sessionToken = await Log.CreateSession(connectionString, userId, userAgent, clientIp) ?? "";
                     if (string.IsNullOrEmpty(sessionToken))
                     {

@@ -272,3 +272,61 @@ td {
   flex-direction: column;
   width: 100%;
 }
+/* Host AI from the General tab: three buttons, three popups. */
+.hostAiButtonRow { display: flex; flex-wrap: wrap; gap: 6px; }
+.hostAiButtonRow button {
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.hostAiOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.65);
+}
+.hostAiPopup {
+  width: min(560px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 12px 14px 14px;
+  border: var(--main-border);
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--component-background-color), var(--secondary-component-background-color));
+  color: var(--main-font-color);
+}
+.hostAiHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.hostAiClose {
+  padding: 2px 8px;
+  border: var(--main-border);
+  border-radius: 4px;
+  background: var(--main-bg-color);
+  color: var(--main-font-color);
+  cursor: pointer;
+}
+.hostAiRow { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.hostAiRow label { display: flex; flex: 1 1 160px; flex-direction: column; gap: 3px; font-size: small; }
+.hostAiRow input[type="text"],
+.hostAiRow input[type="number"],
+.hostAiRow textarea { width: 100%; box-sizing: border-box; }
+.hostAiCheck { flex-direction: row !important; align-items: center; gap: 6px !important; }
+.hostAiSizes { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.hostAiSizes button { padding: 2px 8px; cursor: pointer; }
+.hostAiAttachments { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.hostAiAttachment { display: flex; align-items: center; gap: 4px; font-size: x-small; }
+.hostAiAttachment img { width: 48px; height: 48px; object-fit: cover; border: 1px solid #555; }
+.hostAiReply {
+  max-height: 220px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 8px;
+  white-space: pre-wrap;
+  font-size: small;
+}
+.hostAiResult img { display: block; max-width: 100%; margin: 8px auto 0; }
+.hostAiError { color: #d98a7a; font-size: small; }
+.hostAiActions { display: flex; gap: 8px; margin-top: 8px; }
+.hostAiRun { font-weight: bold; }

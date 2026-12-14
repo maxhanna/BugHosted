@@ -178,10 +178,33 @@ namespace maxhanna.Server.Services
             {
                 try { await _dbQueue.EnqueueAsync(async () => { await FetchWebsiteMetadata(); }); }
                 catch (Exception ex) { _ = _log.Db($"Error in FetchWebsiteMetadata: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
+                try { await _dbQueue.EnqueueAsync(async () => { await FlushIdleSocialViewers(); }); }
+                catch (Exception ex) { _ = _log.Db($"Error in FlushIdleSocialViewers: {ex.Message}", null, "SYSTEM", outputToConsole: true); }
             }
             finally
             {
                 Interlocked.Exchange(ref _isRunningMinuteTasks, 0);
+            }
+        }
+        /// <summary>
+        /// Drops the social readers whose page stopped sending heartbeats, so the
+        /// sidebar only names people who are on that topic now. The five minutes
+        /// match the window the Social controller counts as fresh.
+        /// </summary>
+        private async Task FlushIdleSocialViewers()
+        {
+            try
+            {
+                await using var conn = new MySqlConnection(_connectionString);
+                await conn.OpenAsync();
+                const string sql = @"DELETE FROM maxhanna.social_topic_viewers
+                  WHERE updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 MINUTE);";
+                await using var cmd = new MySqlCommand(sql, conn);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            catch (Exception ex)
+            {
+                _ = _log.Db("Error flushing idle social viewers: " + ex.Message, null, "SYSTEM", true);
             }
         }
         private async Task RunFiveMinuteTasks()

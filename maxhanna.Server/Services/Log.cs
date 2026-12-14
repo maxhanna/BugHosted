@@ -498,10 +498,12 @@ public class Log
         object? curResult = await cur.ExecuteScalarAsync();
         if (curResult != null && curResult is not DBNull) currentId = Convert.ToInt64(curResult);
       } 
+      // Only rows that are still valid: an expired session is no device that is
+      // signed in now, and listing it shows a stale address as if it were live.
       await using var cmd = new MySqlCommand(@"
         SELECT id, created_at, expires_at, last_used_at, user_agent, ip_address 
         FROM maxhanna.user_sessions
-        WHERE user_id = @UserId
+        WHERE user_id = @UserId AND expires_at > UTC_TIMESTAMP()
         ORDER BY last_used_at DESC, id DESC;", conn);
       cmd.Parameters.AddWithValue("@UserId", userId);
       await using var reader = await cmd.ExecuteReaderAsync();

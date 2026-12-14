@@ -408,6 +408,41 @@
   line-height: 1;
 }
 
+.book-save-button:disabled {
+  opacity: .86;
+  cursor: progress;
+}
+
+/* The ring turns while the library save runs, so the button never looks dead. */
+.book-save-spinner,
+.bookLibrarySpinner {
+  display: inline-block;
+  width: .8rem;
+  height: .8rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -2px;
+  animation: bookSaveSpin .7s linear infinite;
+}
+
+.bookLibrarySpinner {
+  width: .7rem;
+  height: .7rem;
+  margin-right: .25rem;
+}
+
+.bookLibraryBtn:disabled {
+  opacity: .7;
+  cursor: progress;
+}
+
+@keyframes bookSaveSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .book-grid-info {
   display: flex;
   flex: 1 1 auto;

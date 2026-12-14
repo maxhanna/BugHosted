@@ -449,8 +449,12 @@ const CAMPAIGN_TOWN_BRIDGES: Readonly<Record<string, {
   start: { x: number; y: number };
   end: { x: number; y: number };
 }>> = {
-  // The Rogue Encampment is a dry camp with no river and no bridge: its way out
-  // is its own road on the west side, so it has no deck here.
+  // The Rogue Encampment's own stone bridge. The town preset runs a stream down
+  // the map's east side (columns 48 to 55) and crosses it at rows 15 to 18, so
+  // the deck starts on the camp's floor at cell 46.5,17 and ends on the far bank
+  // at cell 56,17, where the Blood Moor's ground begins. Cell to pixel:
+  // x = 3280 + (column - row) * 80, y = 296 + (column + row) * 40.
+  "a1-rogue-encampment": { start: { x: 5640, y: 2836 }, end: { x: 6400, y: 3216 } },
   // Kurast Docks' stone bridge out of the town's north side, over the harbour:
   // its far end is world X 193, Y -1058, chunk 0,-3, where the Spider Forest's
   // ground begins.
@@ -3383,6 +3387,8 @@ const GAME_OPTION_DEFAULTS = {
   brightness: 100,
   shapeshiftLegacy: false,
 } as const;
+/** How long the options panel's status line stays up after a change is saved. */
+const GAME_OPTION_STATUS_MS = 3000;
 /** How long a line of world chat stays on the field before it fades out. */
 const WORLD_CHAT_LINE_SECONDS = 12;
 const WORLD_CHAT_LINE_LIMIT = 6;
@@ -6491,6 +6497,7 @@ export class D2SurvivorsComponent extends ChildComponent implements OnInit, Afte
   optionsShapeshiftLegacy: boolean = GAME_OPTION_DEFAULTS.shapeshiftLegacy;
   private optionsLoadedUserId = 0;
   private optionsSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private optionsStatusTimer: ReturnType<typeof setTimeout> | null = null;
   inventoryOpen = false;
   skillTreeOpen = false;
   /** The reset skill point confirmation is waiting for its answer. */
@@ -20551,10 +20558,10 @@ private holyFreezeAuraStep = -1;
   private joystickCenterX = 0;
   private joystickCenterY = 0;
   private readonly joystickRadius = 54;
-  /** A finger that has not dragged yet: releasing it walks to the tapped floor. */
-  private joystickTapClient: { x: number; y: number } | null = null;
   private joystickStartClientX = 0;
   private joystickStartClientY = 0;
+  /** True once the finger drags: it steers from then on, so its walk is dropped. */
+  private joystickSteering = false;
   private readonly joystickTapSlop = 12;
   private arenaResizeObserver?: ResizeObserver;
   spawnAcc = 0;
@@ -22200,11 +22207,13 @@ private rollPaladinShieldSkillAffix(itemLevel: number): { stats: D2ItemStats; af
     this.joystickCenterY = event.clientY - rect.top;
     this.joystickStartClientX = event.clientX;
     this.joystickStartClientY = event.clientY;
-    // A tap on bare ground is a walk order. A drag still becomes the joystick.
-    this.joystickTapClient = !this.hoveredEnemy
-      && event.target === this.arenaRef?.nativeElement
-      ? { x: event.clientX, y: event.clientY }
-      : null;
+    // A press on bare ground is a walk order at once, the way a left click is on
+    // a desktop. The joystick still comes up, and a drag takes over from the walk.
+    this.joystickSteering = false;
+    if (!this.hoveredEnemy && event.target === this.arenaRef?.nativeElement) {
+      const world = this.arenaWorldPointAt(event.clientX, event.clientY);
+      if (world && this.startClickGroundMove(world.x, world.y)) this.draw();
+    }
     this.joystickX = this.joystickCenterX;
     this.joystickY = this.joystickCenterY;
     this.joystickKnobX = 0;
@@ -22259,10 +22268,13 @@ onArenaContextMenu(event: MouseEvent): void {
   }
   onArenaPointerMove(event: PointerEvent): void {
     if (event.pointerId === this.joystickPointerId) {
-      if (this.joystickTapClient
+      if (!this.joystickSteering
         && Math.hypot(event.clientX - this.joystickStartClientX, event.clientY - this.joystickStartClientY)
           > this.joystickTapSlop) {
-        this.joystickTapClient = null;
+        // The finger is steering now: drop the walk its press ordered, so the
+        // hero is not pulled toward the pressed point and the stick at once.
+        this.joystickSteering = true;
+        this.clearClickGroundMove();
       }
       this.updateJoystickDirection(event);
       event.preventDefault();
@@ -24109,11 +24121,10 @@ private pruneHoveredGroundPickup(): void {
       }
     }
     if (event.pointerId !== this.joystickPointerId) return;
-    const tappedGround = this.joystickTapClient;
     this.hoveredEnemy = null;
     this.hoveredCorpse = null;
     this.joystickPointerId = null;
-    this.joystickTapClient = null;
+    this.joystickSteering = false;
     this.virtualJoystickVisible = false;
     this.joystickKnobX = 0;
     this.joystickKnobY = 0;
@@ -24121,10 +24132,6 @@ private pruneHoveredGroundPickup(): void {
     this.keysDown.delete("a");
     this.keysDown.delete("s");
     this.keysDown.delete("d");
-    if (tappedGround) {
-      const world = this.arenaWorldPointAt(tappedGround.x, tappedGround.y);
-      if (world && this.startClickGroundMove(world.x, world.y)) this.draw();
-    }
   }
 private endHeldSecondaryOrder(): void {
     const command = this.heldAttackTarget;
@@ -25266,7 +25273,7 @@ private releaseMovementKey(event: KeyboardEvent): void {
     this.keysDown.clear();
     this.altLootLabelsHeld = false;
     this.joystickPointerId = null;
-    this.joystickTapClient = null;
+    this.joystickSteering = false;
     this.virtualJoystickVisible = false;
     this.joystickKnobX = 0;
     this.joystickKnobY = 0;
@@ -28528,7 +28535,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
   openGameOptions(): void {
     this.escapeMenuOpen = true;
     this.optionsOpen = true;
-    this.optionsStatus = "";
+    this.setOptionsStatus("");
     void this.loadGameOptions();
   }
   closeGameOptions(): void {
@@ -28591,7 +28598,6 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.optionsBrightness = GAME_OPTION_DEFAULTS.brightness;
     this.optionsShapeshiftLegacy = GAME_OPTION_DEFAULTS.shapeshiftLegacy;
     this.applyGameOptions();
-    this.optionsStatus = "Options restored to their defaults.";
     this.scheduleGameOptionsSave();
   }
   /** The hero's world coordinates, for pointing at a glitch on the open map. */
@@ -28612,18 +28618,34 @@ skillTreeSectionArt(sectionName: string | undefined): string {
     this.applyAmbientVolume();
   }
   private scheduleGameOptionsSave(): void {
+    // Take the last line away at once: the next one then shows for every change,
+    // even when it says the same thing.
+    this.setOptionsStatus("");
     if (this.optionsSaveTimer !== null) clearTimeout(this.optionsSaveTimer);
     this.optionsSaveTimer = setTimeout(() => {
       this.optionsSaveTimer = null;
       void this.saveGameOptions();
     }, 400);
   }
+  /** One line under the options, which goes away by itself after a few seconds. */
+  private setOptionsStatus(text: string): void {
+    if (this.optionsStatusTimer !== null) {
+      clearTimeout(this.optionsStatusTimer);
+      this.optionsStatusTimer = null;
+    }
+    this.optionsStatus = text;
+    if (!text) return;
+    this.optionsStatusTimer = setTimeout(() => {
+      this.optionsStatusTimer = null;
+      this.optionsStatus = "";
+    }, GAME_OPTION_STATUS_MS);
+  }
   private async loadGameOptions(): Promise<void> {
     const session = await this.getLobbySession();
     if (!session || this.optionsLoadedUserId === session.userId) return;
     const result = await this.d2SurvivorsService.getOptions(session.userId, session.token);
     if (!result.ok) {
-      this.optionsStatus = this.isLobbySignedIn ? "Options could not be read from the account." : "";
+      if (this.isLobbySignedIn) this.setOptionsStatus("Options could not be read from the account.");
       return;
     }
     this.optionsLoadedUserId = session.userId;
@@ -28655,13 +28677,13 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       }
       this.optionsShapeshiftLegacy = saved.shapeshiftLegacy === true;
     } catch {
-      this.optionsStatus = "The saved options could not be read.";
+      this.setOptionsStatus("The saved options could not be read.");
     }
   }
   private async saveGameOptions(): Promise<void> {
     const session = await this.getLobbySession();
     if (!session) {
-      this.optionsStatus = "Sign in to keep these options.";
+      this.setOptionsStatus("Sign in to keep these options.");
       return;
     }
     const payload = JSON.stringify({
@@ -28674,7 +28696,7 @@ skillTreeSectionArt(sectionName: string | undefined): string {
       shapeshiftLegacy: this.optionsShapeshiftLegacy,
     });
     const result = await this.d2SurvivorsService.saveOptions(session.userId, payload, session.token);
-    this.optionsStatus = result.ok ? "Options saved." : "Options could not be saved.";
+    this.setOptionsStatus(result.ok ? "Option saved." : "Options could not be saved.");
   }
 private canUseSkill(skill: string): boolean {
     if (this.canUseSkillWithoutCharges(skill)) return true;
@@ -32684,6 +32706,10 @@ private async buildEnemySpriteSheet(species: EnemySpecies, source: HTMLImageElem
     if (this.optionsSaveTimer !== null) {
       clearTimeout(this.optionsSaveTimer);
       this.optionsSaveTimer = null;
+    }
+    if (this.optionsStatusTimer !== null) {
+      clearTimeout(this.optionsStatusTimer);
+      this.optionsStatusTimer = null;
     }
     if (this.d2CursorPointerMoveHandler) {
       window.removeEventListener("pointermove", this.d2CursorPointerMoveHandler, true);

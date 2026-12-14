@@ -3303,14 +3303,15 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
    *  file itself is untouched). */
   async removeFromLibrary(file?: FileEntry) {
     if (!file || !file.id || !this.currentUser?.id) return;
-    const token = await this.parentRef?.getSessionToken();
-    const inLibrary = await this.getIsFileInMyLibrary(file);
-    if (!inLibrary) {
-      this.parentRef?.showNotification('This book is not in your library.');
-      return;
-    }
+    if (!this.beginLibrarySave(file.id)) return;
     this.isRemovingFromLibrary = true;
     try {
+      const token = await this.parentRef?.getSessionToken();
+      const inLibrary = await this.getIsFileInMyLibrary(file);
+      if (!inLibrary) {
+        this.parentRef?.showNotification('This book is not in your library.');
+        return;
+      }
       const entries = await this.booksService.getMyLibrary(this.currentUser.id, token);
       const entry = entries.find(e => e.fileId === file.id && (e.bookId ?? 0) > 0);
       if (!entry) {
@@ -3334,6 +3335,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
       this.parentRef?.showNotification('Failed to remove book from library.');
     } finally {
       this.isRemovingFromLibrary = false;
+      this.endLibrarySave(file.id);
     }
   }
 
@@ -3341,6 +3343,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
    *  the folder name as the title and a folder file type marker. */
   async addFolderToLibrary(folder?: FileEntry) {
     if (!folder || !folder.id || !this.currentUser?.id) return;
+    if (!this.beginLibrarySave(folder.id)) return;
     this.isAddingToLibrary = true;
     try {
       const token = await this.parentRef?.getSessionToken();
@@ -3363,6 +3366,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
       this.parentRef?.showNotification('Failed to add folder to library.');
     } finally {
       this.isAddingToLibrary = false;
+      this.endLibrarySave(folder.id);
     }
   }
 
@@ -3410,6 +3414,28 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
     return this.isFileInMyLibraryCache.get(file.id) === true;
   }
 
+  /** The files whose library save is running now, so their own button spins. */
+  private librarySavingIds = new Set<number>();
+
+  /** True while this file's library save is still running. */
+  isSavingToLibrary(file?: FileEntry | null): boolean {
+    return !!file?.id && this.librarySavingIds.has(file.id);
+  }
+
+  /** Takes the file's save slot; false when that same file is already saving. */
+  private beginLibrarySave(fileId: number): boolean {
+    if (!fileId || this.librarySavingIds.has(fileId)) return false;
+    this.librarySavingIds.add(fileId);
+    this.changeDetectorRef.detectChanges();
+    return true;
+  }
+
+  private endLibrarySave(fileId: number): void {
+    if (!fileId) return;
+    this.librarySavingIds.delete(fileId);
+    try { this.changeDetectorRef.detectChanges(); } catch { }
+  }
+
   /** Single entry point for the book-view Add/Remove library buttons. Files
    *  and folders both toggle: members are removed, non-members are added. */
   async toggleLibrary(file: FileEntry, event?: Event) {
@@ -3448,6 +3474,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
       await this.addFolderToLibrary(file);
       return;
     }
+    if (!this.beginLibrarySave(file.id)) return;
     this.isAddingToLibrary = true;
     try {
       const token = await this.parentRef?.getSessionToken();
@@ -3470,6 +3497,7 @@ export class FileSearchComponent extends ChildComponent implements OnInit, After
       this.parentRef?.showNotification('Failed to add book to library.');
     } finally {
       this.isAddingToLibrary = false;
+      this.endLibrarySave(file.id);
     }
   } 
 }

@@ -332,20 +332,30 @@ namespace maxhanna.Server.Controllers
       try
       {
         var ollamaBaseUrl = LocalAiBaseUrl;
-        var chatModel = LocalAiModel;
+        var chatModel = ReadChatModel(requestBody) ?? LocalAiModel;
 
-        var messages = requestBody.GetProperty("messages");
+        if (!requestBody.TryGetProperty("messages", out var messages))
+          return BadRequest(new { error = "No messages were sent." });
 
-        var payload = new
+        // The General tab's Host AI popup can tune the call: which local model
+        // answers, how warm the words are, how wide the choice runs, how long a
+        // reply may be, and the seed that makes a reply repeatable.
+        var payload = new JsonObject
         {
-          model = chatModel,
-          messages = messages,
-          stream = false,
-          keep_alive = "25m"
+          ["model"] = chatModel,
+          ["messages"] = JsonNode.Parse(messages.GetRawText()),
+          ["stream"] = false,
+          ["keep_alive"] = "25m"
         };
+        AddNumber(payload, "temperature", ReadNumber(requestBody, "temperature"), 0, 2);
+        AddNumber(payload, "top_p",
+          ReadNumber(requestBody, "topP") ?? ReadNumber(requestBody, "top_p"), 0, 1);
+        AddNumber(payload, "max_tokens",
+          ReadNumber(requestBody, "maxTokens") ?? ReadNumber(requestBody, "max_tokens"), 1, 8192);
+        AddNumber(payload, "seed", ReadNumber(requestBody, "seed"), 0, int.MaxValue);
 
         var jsonContent = new StringContent(
-          JsonSerializer.Serialize(payload),
+          payload.ToJsonString(),
           Encoding.UTF8,
           "application/json"
         );
@@ -643,6 +653,11 @@ namespace maxhanna.Server.Controllers
         var prompt = request.Message.Trim();
         if (prompt.Length > 1200) prompt = prompt[..1200];
         var comfyUrl = (_config.GetValue<string>("Ai:ImageServerUrl") ?? DefaultImageServerUrl).TrimEnd('/');
+        // Every knob the client sent, clamped to what the graph can do. The
+        // popup's defaults leave each one empty, so an ordinary request keeps
+        // the graph's own settings.
+        var options = PictureOptions.From(request);
+        var enhance = request.Enhance ?? true;
 
         // A base picture turns the same request into an image-to-image pass:
         // the web UI keeps that picture's shape and lays the prompt over it.
@@ -669,17 +684,17 @@ namespace maxhanna.Server.Controllers
         {
           if (initBytes is null)
           {
-            sentPrompt = await EnhanceTextToImagePrompt(prompt);
+            sentPrompt = enhance ? await EnhanceTextToImagePrompt(prompt) : prompt;
             _ = _log.Db($"Text-to-image prompt, original: {prompt}", request.UserId, "AiController", true);
-            _ = _log.Db($"Text-to-image prompt, enhanced: {sentPrompt}", request.UserId, "AiController", true);
-            bytes = await ComfyDrawFromZImageTurbo(comfyUrl, sentPrompt, progress);
+            _ = _log.Db($"Text-to-image prompt, sent: {sentPrompt}", request.UserId, "AiController", true);
+            bytes = await ComfyDrawFromZImageTurbo(comfyUrl, sentPrompt, options, progress);
           }
           else
           {
-            sentPrompt = await EnhanceEditPromptForKontext(prompt);
+            sentPrompt = enhance ? await EnhanceEditPromptForKontext(prompt) : prompt;
             _ = _log.Db($"Kontext prompt, original: {prompt}", request.UserId, "AiController", true);
-            _ = _log.Db($"Kontext prompt, enhanced: {sentPrompt}", request.UserId, "AiController", true);
-            bytes = await ComfyEditWithFluxKontext(comfyUrl, sentPrompt, initBytes, progress);
+            _ = _log.Db($"Kontext prompt, sent: {sentPrompt}", request.UserId, "AiController", true);
+            bytes = await ComfyEditWithFluxKontext(comfyUrl, sentPrompt, initBytes, options, progress);
           }
         }
         catch (PictureServerException ex)
@@ -1216,8 +1231,71 @@ namespace maxhanna.Server.Controllers
     /// <summary>The step count Z-Image-Turbo was distilled to use.</summary>
     private const int ComfyTurboSteps = 8;
 
+    /// <summary>
+    /// The knobs one picture request may set, already clamped to what the
+    /// picture server can do. A null field keeps the graph's own default.
+    /// </summary>
+    private sealed record PictureOptions(
+      int Width,
+      int Height,
+      int? Steps,
+      double? Cfg,
+      double? Guidance,
+      double Denoise,
+      long Seed,
+      string? NegativePrompt)
+    {
+      public static PictureOptions From(GenerateImageRequest request)
+      {
+        var negative = request.NegativePrompt?.Trim();
+        if (negative is not null && negative.Length > 600) negative = negative[..600];
+        return new PictureOptions(
+          ClampPictureSize(request.Width),
+          ClampPictureSize(request.Height),
+          request.Steps is int steps && steps > 0 ? Math.Clamp(steps, 1, 60) : null,
+          request.Cfg is double cfg && cfg > 0 ? Math.Clamp(cfg, 0.1, 20) : null,
+          request.Guidance is double guidance && guidance > 0 ? Math.Clamp(guidance, 0.1, 10) : null,
+          Math.Clamp(request.Denoise ?? 1.0, 0.05, 1.0),
+          request.Seed is long seed && seed > 0 ? seed : ComfySeed(),
+          string.IsNullOrWhiteSpace(negative) ? null : negative);
+      }
+
+      /// <summary>A pixel size the graphs accept: 256 to 1536, in steps of 64.</summary>
+      private static int ClampPictureSize(int? size)
+      {
+        if (size is not int value || value <= 0) return ComfyDrawSize;
+        var rounded = (int)Math.Round(value / 64.0) * 64;
+        return Math.Clamp(rounded, 256, 1536);
+      }
+    }
+
+    /// <summary>The model name a chat request asked for, or null for the default.</summary>
+    private static string? ReadChatModel(JsonElement body)
+    {
+      if (!body.TryGetProperty("model", out var model) || model.ValueKind != JsonValueKind.String) return null;
+      var name = model.GetString()?.Trim() ?? string.Empty;
+      // A local model name is letters, digits and a few separators, never a URL
+      // or anything the server would have to shell out.
+      return Regex.IsMatch(name, @"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,63}$") ? name : null;
+    }
+
+    private static double? ReadNumber(JsonElement body, string property)
+    {
+      if (!body.TryGetProperty(property, out var value)) return null;
+      if (value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number)) return number;
+      if (value.ValueKind == JsonValueKind.String
+        && double.TryParse(value.GetString(), out number)) return number;
+      return null;
+    }
+
+    private static void AddNumber(JsonObject payload, string name, double? value, double min, double max)
+    {
+      if (value is null) return;
+      payload[name] = Math.Clamp(value.Value, min, max);
+    }
+
     /// <summary>Draws a picture from a text prompt alone with Z-Image-Turbo.</summary>
-    private async Task<byte[]> ComfyDrawFromZImageTurbo(string comfyUrl, string prompt, ComfyImageProgress? progress = null)
+    private async Task<byte[]> ComfyDrawFromZImageTurbo(string comfyUrl, string prompt, PictureOptions options, ComfyImageProgress? progress = null)
     {
       var models = await ComfyModelNames(comfyUrl);
       var (sampler, scheduler) = await ComfySampler(comfyUrl);
@@ -1246,8 +1324,8 @@ namespace maxhanna.Server.Controllers
         }),
         ["5"] = ComfyNode("EmptySD3LatentImage", new JsonObject
         {
-          ["width"] = ComfyDrawSize,
-          ["height"] = ComfyDrawSize,
+          ["width"] = options.Width,
+          ["height"] = options.Height,
           ["batch_size"] = 1,
         }),
         ["6"] = ComfyNode("ModelSamplingAuraFlow", new JsonObject
@@ -1257,16 +1335,23 @@ namespace maxhanna.Server.Controllers
           ["model"] = ComfyLink("1", 0),
         }),
         // At cfg 1 the sampler ignores the negative prompt, but it still needs
-        // one, so pass a zeroed copy of the prompt.
-        ["7"] = ComfyNode("ConditioningZeroOut", new JsonObject
-        {
-          ["conditioning"] = ComfyLink("4", 0),
-        }),
+        // one, so pass a zeroed copy of the prompt. A negative prompt the hero
+        // typed is encoded instead, and only bites once cfg rises above 1.
+        ["7"] = options.NegativePrompt is null
+          ? ComfyNode("ConditioningZeroOut", new JsonObject
+          {
+            ["conditioning"] = ComfyLink("4", 0),
+          })
+          : ComfyNode("CLIPTextEncode", new JsonObject
+          {
+            ["text"] = options.NegativePrompt,
+            ["clip"] = ComfyLink("2", 0),
+          }),
         ["8"] = ComfyNode("KSampler", new JsonObject
         {
-          ["seed"] = ComfySeed(),
-          ["steps"] = ComfyTurboSteps,
-          ["cfg"] = 1.0,
+          ["seed"] = options.Seed,
+          ["steps"] = options.Steps ?? ComfyTurboSteps,
+          ["cfg"] = options.Cfg ?? 1.0,
           ["sampler_name"] = sampler,
           ["scheduler"] = scheduler,
           ["denoise"] = 1.0,
@@ -1556,7 +1641,7 @@ namespace maxhanna.Server.Controllers
     /// at 1.0 because the reference latent does the preserving. The edit prompt
     /// arrives already detailed.
     /// </summary>
-    private async Task<byte[]> ComfyEditWithFluxKontext(string comfyUrl, string editPrompt, byte[] initBytes, ComfyImageProgress? progress = null)
+    private async Task<byte[]> ComfyEditWithFluxKontext(string comfyUrl, string editPrompt, byte[] initBytes, PictureOptions options, ComfyImageProgress? progress = null)
     {
       var uploadedName = await ComfyUploadImage(comfyUrl, initBytes);
       var workflow = new JsonObject
@@ -1603,21 +1688,29 @@ namespace maxhanna.Server.Controllers
         }),
         ["9"] = ComfyNode("FluxGuidance", new JsonObject
         {
-          ["guidance"] = 2.5,
+          ["guidance"] = options.Guidance ?? 2.5,
           ["conditioning"] = ComfyLink("8", 0),
         }),
-        ["10"] = ComfyNode("ConditioningZeroOut", new JsonObject
-        {
-          ["conditioning"] = ComfyLink("7", 0),
-        }),
+        ["10"] = options.NegativePrompt is null
+          ? ComfyNode("ConditioningZeroOut", new JsonObject
+          {
+            ["conditioning"] = ComfyLink("7", 0),
+          })
+          : ComfyNode("CLIPTextEncode", new JsonObject
+          {
+            ["text"] = options.NegativePrompt,
+            ["clip"] = ComfyLink("2", 0),
+          }),
         ["11"] = ComfyNode("KSampler", new JsonObject
         {
-          ["seed"] = ComfySeed(),
-          ["steps"] = 20,
-          ["cfg"] = 1.0,
+          ["seed"] = options.Seed,
+          ["steps"] = options.Steps ?? 20,
+          ["cfg"] = options.Cfg ?? 1.0,
           ["sampler_name"] = "euler",
           ["scheduler"] = "simple",
-          ["denoise"] = 1.0,
+          // Strength below 1 keeps part of the base picture, so a light edit
+          // can move an object without repainting the whole frame.
+          ["denoise"] = options.Denoise,
           ["model"] = ComfyLink("1", 0),
           ["positive"] = ComfyLink("9", 0),
           ["negative"] = ComfyLink("10", 0),
@@ -3801,6 +3894,23 @@ public class GenerateImageRequest
   public string? InitImage { get; set; }
   /// <summary>A client-made id for live ComfyUI step progress, when polling.</summary>
   public string? ProgressId { get; set; }
+  /// <summary>Picture width in pixels, rounded to 64 and held to 256..1536.</summary>
+  public int? Width { get; set; }
+  public int? Height { get; set; }
+  /// <summary>Sampler steps; empty keeps the graph's own count.</summary>
+  public int? Steps { get; set; }
+  /// <summary>How hard the sampler follows the prompt; empty keeps 1.0.</summary>
+  public double? Cfg { get; set; }
+  /// <summary>Kontext guidance, for picture-to-picture only; empty keeps 2.5.</summary>
+  public double? Guidance { get; set; }
+  /// <summary>Picture-to-picture strength: 1 repaints all, 0.05 keeps the base.</summary>
+  public double? Denoise { get; set; }
+  /// <summary>A fixed seed, so the same request can be drawn twice; 0 is random.</summary>
+  public long? Seed { get; set; }
+  /// <summary>What the picture must not show.</summary>
+  public string? NegativePrompt { get; set; }
+  /// <summary>False sends the prompt as typed, with no rewriting pass.</summary>
+  public bool? Enhance { get; set; }
 }
 
 public class AiRequest

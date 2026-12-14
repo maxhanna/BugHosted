@@ -940,17 +940,19 @@ def pave_out_rooms(layers: list[tristram.Layer], width: int, columns: int, rows:
 # Act I's.
 ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # The Rogue Encampment is the authored 57x41 town preset the game loads,
-    # fences, tents, caravan and gate included.  The camp has no river and no
-    # bridge: the water and the deck the preset carries at its east edge are
-    # the next level's west rim, and the town's own way out runs west, along
-    # the camp's road toward the Blood Moor.
+    # fences, tents, caravan and gate included.  Its way out is the game's own:
+    # a stream runs down the whole east side of the preset (columns 48 to 55)
+    # and the stone bridge crosses it at rows 15 to 18, so the hero leaves over
+    # that deck and the Blood Moor begins on the far bank.  The stream is drawn
+    # into the ground and its bed blocks; the bridge and its parapets are their
+    # own tiles, so the deck stays dry and walkable, exactly as the game has it.
     WorldSpec("Rogue Encampment", "a1-rogue-encampment", 1,
               ("global/tiles/act1/town/towne1.ds1",), 1, 1,
-              # The preset names the openscape river and bridge pieces, but the
-              # camp has no water and no crossing: its own way out is its road on
-              # the west side, and that road runs into the Blood Moor.
-              drop_tilesets=("bridge.dt1", "river.dt1"),
-              ways=(("Blood Moor", 0, 0, 13, 29),),
+              stream=True,
+              # The way out stands on the deck's far bank, where the stream ends
+              # and the next level's ground begins: row 17 is the lane between
+              # the bridge's two parapets, column 56 is the far bank.
+              ways=(("Blood Moor", 0, 0, 56, 17),),
               # The camp fire pit is part of the town's floor picture, and the
               # animated flame burns on its pixel.  The preset's heap of coals
               # (its object at column 31.4, row 16.4) stands beside that pit, so

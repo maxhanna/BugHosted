@@ -6,6 +6,7 @@ import { SpeechRecognitionComponent } from '../speech-recognition/speech-recogni
 import { FileEntry } from '../../services/datacontracts/file/file-entry';
 import { MediaSelectorComponent } from '../media-selector/media-selector.component';
 import { AppComponent } from '../app.component';
+import { UserEventService } from '../../services/user-event.service';
 type PictureIntent = 'draw' | 'edit' | 'chat';
 export class AIMessage { sender?: string; message: any; kind?: string; attachedImage?: string; createdAt?: number; durationMs?: number; pictureProgress?: number; pictureHasEstimate?: boolean; pictureLive?: boolean; pictureProgressText?: string };
 /** One saved HostAI conversation, shown as a tab. */
@@ -82,6 +83,7 @@ export class HostAiComponent
   constructor(
     private aiService: AiService,
     private cdr: ChangeDetectorRef,
+    private userEventService: UserEventService,
   ) {
     super();
   }
@@ -578,6 +580,17 @@ export class HostAiComponent
       const promptUsed = (reply?.Prompt ?? reply?.prompt ?? prompt).trim();
       liveMsg.message = this.pictureMarkup(url, prompt, promptUsed, intent);
       this.savedMessageHistory.push(`[picture of ${prompt}]`);
+      // One activity line per picture. Its event type opens Host AI again.
+      if (userId > 0) {
+        const subject = prompt.length > 120 ? `${prompt.slice(0, 117)}...` : prompt;
+        void this.userEventService.insertUserEvent(
+          userId,
+          "host_ai_picture",
+          `${editRequest ? "Reworked" : "Generated"} a picture: ${subject}`,
+          undefined,
+          "HostAi",
+        );
+      }
       if (attachedPicture) {
         this.capturedImage = null;
         this.selectedFile = undefined;

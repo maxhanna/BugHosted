@@ -1337,6 +1337,45 @@ button.postOptionButtons,
   color: var(--third-font-color, #8a8f98);
 }
 
+.socialSidebarViewers {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.socialSidebarViewers:hover {
+  color: var(--second-font-color, #f0d9a7);
+}
+
+.socialSidebarViewersCaret {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--third-font-color, #8a8f98);
+}
+
+.socialSidebarViewer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 0;
+}
+
+.socialSidebarViewer app-user-tag {
+  min-width: 0;
+  overflow: hidden;
+}
+
 .socialSidebarThread {
   display: flex;
   gap: 8px;

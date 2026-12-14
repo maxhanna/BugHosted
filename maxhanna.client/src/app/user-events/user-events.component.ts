@@ -339,6 +339,11 @@ export class UserEventsComponent extends ChildComponent implements OnInit, OnDes
         description: "eBook read",
         component: "eBooks",
       },
+      host_ai_picture: {
+        icon: navIcon("HostAi", "🎨"),
+        description: "Host AI picture",
+        component: "HostAi",
+      },
     };
 
     return map[type] || { icon: '📌', description: eventType, component: null };

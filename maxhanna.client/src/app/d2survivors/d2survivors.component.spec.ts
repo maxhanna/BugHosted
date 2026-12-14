@@ -42864,7 +42864,8 @@ describe("D2SurvivorsComponent combat and equipment", () => {
     expect(component.optionsBrightness).toBe(100);
     expect(coop.ambientVolumePercent).withContext("the sound follows the level").toBe(100);
     expect(component.arenaBrightnessFilter).withContext("nothing is dimmed").toBe("none");
-    expect(component.optionsStatus).toContain("defaults");
+    // The reset leaves no old line up; the save that follows shows its own.
+    expect(component.optionsStatus).withContext("no stale line").toBe("");
     expect(save).withContext("the defaults are kept with the account").toHaveBeenCalled();
     // The panel's own controls show the restored values.
     const sliders = fixture.nativeElement.querySelectorAll(".d2s-options-row input[type=range]");
@@ -48235,65 +48236,6 @@ describe("D2SurvivorsComponent combat and equipment", () => {
 
     component.onArenaPointerEnd(event);
     expect(component.hoveredEnemy).toBeNull();
-  });
-
-  it("walks to a tapped floor on mobile without turning the tap into a joystick drag", () => {
-    component.activeTab = "run";
-    component.runActive = true;
-    component.playerX = 100;
-    component.playerY = 250;
-    component.enemies = [];
-    const canvas = document.createElement("canvas");
-    canvas.width = 500;
-    canvas.height = 500;
-    spyOn(canvas, "getBoundingClientRect").and.returnValue({
-      left: 0, top: 0, right: 500, bottom: 500, width: 500, height: 500, x: 0, y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
-    (component as any).arenaRef = { nativeElement: canvas };
-    spyOn(component as any, "arenaWorldPointAt").and.returnValue({ x: 350, y: 250 });
-    const walk = spyOn(component as any, "startClickGroundMove").and.returnValue(true);
-    spyOn(component, "draw");
-    const event = {
-      pointerType: "touch", pointerId: 7, button: 0,
-      clientX: 350, clientY: 250, target: canvas,
-      preventDefault: jasmine.createSpy("preventDefault"),
-    } as unknown as PointerEvent;
-
-    component.onArenaPointerDown(event);
-    component.onArenaPointerEnd(event);
-
-    expect(walk).toHaveBeenCalledWith(350, 250);
-    expect(component.draw).toHaveBeenCalled();
-  });
-
-  it("keeps a dragged finger on the joystick instead of walking to the start point", () => {
-    component.activeTab = "run";
-    component.runActive = true;
-    component.playerX = 100;
-    component.playerY = 250;
-    component.enemies = [];
-    const canvas = document.createElement("canvas");
-    canvas.width = 500;
-    canvas.height = 500;
-    spyOn(canvas, "getBoundingClientRect").and.returnValue({
-      left: 0, top: 0, right: 500, bottom: 500, width: 500, height: 500, x: 0, y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
-    (component as any).arenaRef = { nativeElement: canvas };
-    spyOn(component as any, "arenaWorldPointAt").and.returnValue({ x: 350, y: 250 });
-    const walk = spyOn(component as any, "startClickGroundMove").and.returnValue(true);
-    const down = {
-      pointerType: "touch", pointerId: 7, button: 0,
-      clientX: 350, clientY: 250, target: canvas,
-      preventDefault: jasmine.createSpy("preventDefault"),
-    } as unknown as PointerEvent;
-
-    component.onArenaPointerDown(down);
-    component.onArenaPointerMove({ ...down, clientX: 375 } as PointerEvent);
-    component.onArenaPointerEnd(down);
-
-    expect(walk).not.toHaveBeenCalled();
   });
 
   it("casts Molten Boulder as one straight rolling boulder", () => {

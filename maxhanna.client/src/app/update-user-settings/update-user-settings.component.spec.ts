@@ -8,6 +8,7 @@ import { WeatherService } from '../../services/weather.service';
 import { UserService } from '../../services/user.service';
 import { CoinValueService } from '../../services/coin-value.service';
 import { NotificationService } from '../../services/notification.service';
+import { AiService } from '../../services/ai.service';
 
 describe('UpdateUserSettingsComponent', () => {
   let component: UpdateUserSettingsComponent;
@@ -33,6 +34,7 @@ describe('UpdateUserSettingsComponent', () => {
         { provide: UserService, useValue: userService },
         { provide: CoinValueService, useValue: { getUniqueCurrencyNames: async () => [] } },
         { provide: NotificationService, useValue: {} },
+        { provide: AiService, useValue: { chatMessage: async () => '', generateImage: async () => ({}) } },
       ]
     })
     .compileComponents();
