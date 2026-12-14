@@ -8,7 +8,7 @@
 
 
 
-  <div class="chat-controls" *ngIf="aiMode === 'chat' && showChatbox">
+  <div class="chat-controls" *ngIf="aiMode === 'general' && showChatbox">
     <div class="chat-controls-inner">
       <button class="chat-btn" (click)="triggerCamera()" title="Take a photo with your camera" [disabled]="isLoading" *ngIf="onMobile()">📷 Camera</button>
       <button class="chat-btn" (click)="triggerImageUpload()" title="Upload an image" [disabled]="isLoading">🖼️ Upload</button>
@@ -41,9 +41,7 @@
             '🔊'}}</button>
         </div>
       </div>
-      <div class="loadingResponseDiv" *ngIf="isLoading">Loading...</div>
-      <!-- Live streaming status: thinking… until the first token arrives,
-           then streaming… with a Cancel button to interrupt long replies. -->
+      <div class="loadingResponseDiv" *ngIf="isLoading">Loading...</div> 
       <div class="ai-stream-status" *ngIf="isStreaming">
         <span class="ai-thinking" *ngIf="!hasReceivedToken">
           <span class="ai-thinking-dots"></span>

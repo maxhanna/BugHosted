@@ -26,6 +26,8 @@ Usage:
 
 from __future__ import annotations
 
+import base64
+
 import argparse
 import json
 import random
@@ -659,9 +661,14 @@ def seeded_field_grid(pool: tuple[str, ...], columns: int, rows: int, seed: int,
 #: ``LvlSub`` stamps.  Every Act I field reads its chunks from this file, so the
 #: whole party and every client draw one world from one seed.
 WILDERNESS_PLAN = PROJECT_ROOT / "tools" / "d2-levels" / "act1-wilderness-seed1337.json"
-#: The rooms the reference generator produced for seed 1337, by area.  A field
-#: builds from these when its spec names a ``seed_area``.
-SEED_ROOMS_PLAN = PROJECT_ROOT / "tools" / "d2-levels" / "act1-seed1337-rooms.json"
+#: The rooms the reference generator produced for seed 1337, by act and area.  A
+#: world builds from these when its spec names a ``seed_area``, or when its area
+#: is in its act's plan.
+SEED_ROOM_PLANS = {
+    1: PROJECT_ROOT / "tools" / "d2-levels" / "act1-seed1337-rooms.json",
+    3: PROJECT_ROOT / "tools" / "d2-levels" / "act3-seed1337-rooms.json",
+}
+SEED_ROOMS_PLAN = SEED_ROOM_PLANS[1]
 #: How many of a field's own floor variants the out rooms mix.  The game picks
 #: its ground from the level type's tileset, so a field is grass made of the
 #: family's own variants rather than a few tiles on a repeat.
@@ -707,21 +714,26 @@ class SeedField:
     #: (area name, cell column, cell row) per neighbouring area, at the middle
     #: of the join the game itself built.
     exits: tuple[tuple[str, int, int], ...] = ()
+    #: The walkable grid the game itself carries for the level: (columns, rows,
+    #: packed bits) where a set bit is a cell the game blocks.
+    walkable: tuple[int, int, bytes] | None = None
 
 
-def seed_area_names(plan_path: Path = SEED_ROOMS_PLAN) -> frozenset[str]:
+def seed_area_names(act: int = 1) -> frozenset[str]:
     """The areas the seed's room plan covers, so a spec needs no extra field."""
-    if not plan_path.is_file():
+    plan_path = SEED_ROOM_PLANS.get(act)
+    if plan_path is None or not plan_path.is_file():
         return frozenset()
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     return frozenset(entry["name"] for entry in plan["areas"])
 
 
-def load_seed_field(area: str, plan_path: Path = SEED_ROOMS_PLAN) -> SeedField:
-    """Read one area's rooms out of the seed's room plan."""
+def load_seed_field(area: str, act: int = 1) -> SeedField:
+    """Read one area's rooms out of the seed's room plan for its act."""
+    plan_path = SEED_ROOM_PLANS.get(act, SEED_ROOMS_PLAN)
     if not plan_path.is_file():
         raise SystemExit(f"Missing room plan {plan_path}: "
-                         "run tools/d2_seed_fields.py --write")
+                         f"run tools/d2_seed_fields.py --act {act} --write")
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     for entry in plan["areas"]:
         if entry["name"] != area:
@@ -729,7 +741,13 @@ def load_seed_field(area: str, plan_path: Path = SEED_ROOMS_PLAN) -> SeedField:
         rooms = tuple((room["path"], room["x"], room["y"]) for room in entry["rooms"])
         exits = tuple((exit_point["area"], exit_point["x"], exit_point["y"])
                       for exit_point in entry.get("exits", ()))
-        return SeedField(area, (entry["size"][0], entry["size"][1]), rooms, exits)
+        walkable = None
+        grid = entry.get("walkable")
+        if grid:
+            walkable = (grid["width"], grid["height"],
+                        base64.b64decode(grid["blocked"]))
+        return SeedField(area, (entry["size"][0], entry["size"][1]), rooms, exits,
+                         walkable)
     names = ", ".join(sorted(entry["name"] for entry in plan["areas"]))
     raise SystemExit(f"The room plan has no {area}; it has {names}")
 
@@ -1500,6 +1518,33 @@ ACT3_WORLDS: tuple[WorldSpec, ...] = (
     # The Durance is one long hall in the game, not a square of rooms: its rooms
     # open on all four sides and are laid end to end here, on the level's own
     # 12-cell grid so the doorways share a cell and the hall is one walk.
+    # Act III's caves, temples and the Durance, built from the game's own rooms
+    # for seed 1337 exactly as Act I's fields are: every room is its DS1 at the
+    # cell the generator put it, and the map's ways are the joins it made.
+    *(
+        WorldSpec(area, slug, 3, (), 1, 1, step=8)
+        for area, slug in (
+            ("Arachnid Lair", "a3-arachnid-lair"),
+            ("Spider Cavern", "a3-spider-cavern"),
+            ("Swampy Pit Level 1", "a3-swampy-pit-level-1"),
+            ("Swampy Pit Level 2", "a3-swampy-pit-level-2"),
+            ("Swampy Pit Level 3", "a3-swampy-pit-level-3"),
+            ("Flayer Dungeon Level 1", "a3-flayer-dungeon-level-1"),
+            ("Flayer Dungeon Level 2", "a3-flayer-dungeon-level-2"),
+            ("Flayer Dungeon Level 3", "a3-flayer-dungeon-level-3"),
+            ("Ruined Temple", "a3-ruined-temple"),
+            ("Disused Fane", "a3-disused-fane"),
+            ("Forgotten Reliquary", "a3-forgotten-reliquary"),
+            ("Forgotten Temple", "a3-forgotten-temple"),
+            ("Sewers Level 1", "a3-sewers-level-1"),
+            ("Sewers Level 2", "a3-sewers-level-2"),
+            ("Ruined Fane", "a3-ruined-fane"),
+            ("Disused Reliquary", "a3-disused-reliquary"),
+            ("Durance of Hate Level 1", "a3-durance-of-hate-level-1"),
+            ("Durance of Hate Level 2", "a3-durance-of-hate-level-2"),
+            ("Durance of Hate Level 3", "a3-durance-of-hate-level-3"),
+        )
+    ),
     WorldSpec("Durance of Hate", "a3-durance-of-hate", 3,
               ds1("act3/travincal", "mephnsew", "mephnsew2", "mephnsew",
                   "mephnsewtheme", "mephnsew", "mephnsew2"), 1, 6, step=12,
@@ -1973,12 +2018,12 @@ def assemble(spec: WorldSpec, source: Path,
     field: WildernessField | None = None
     seed_field: SeedField | None = None
     seed_name = spec.seed_area
-    if seed_name is None and spec.act == 1 and spec.area in seed_area_names():
+    if seed_name is None and spec.area in seed_area_names(spec.act):
         seed_name = spec.area
     if seed_name:
         # The reference generator's rooms for this area: every room is its own
         # DS1 at the cell the game put it, and a room it left empty stays black.
-        seed_field = load_seed_field(seed_name)
+        seed_field = load_seed_field(seed_name, spec.act)
         columns, rows = seed_field.size
         chunks = ()
     elif spec.wilderness:
@@ -3620,6 +3665,73 @@ def clear_maze_way_stairs(collision: Image.Image, scene: tristram.Scene,
     return cleared
 
 
+def snap_ways_to_floor(layout: dict, collision: Image.Image) -> int:
+    """Move a way's dot off a wall onto the nearest open ground.
+
+    The game joins two areas at the bridge of the room border, and that point
+    can sit on the rock or timber beside the opening rather than in the gap.  A
+    door dot on a blocked cell is a way nobody can take, so it steps to the
+    nearest open spot the game's own grid leaves beside it.
+    """
+    pixels = np.asarray(collision, dtype=np.uint8)
+    height, width = pixels.shape
+    moved = 0
+    for way in layout.get("ways", ()):
+        x, y = int(way["x"]), int(way["y"])
+        if 0 <= x < width and 0 <= y < height and pixels[y, x] <= 127:
+            continue
+        best = None
+        for radius in range(40, 480, 40):
+            for offset in range(-radius, radius + 1, 40):
+                for near_x, near_y in ((x + offset, y - radius), (x + offset, y + radius),
+                                       (x - radius, y + offset), (x + radius, y + offset)):
+                    if not (0 <= near_x < width and 0 <= near_y < height):
+                        continue
+                    if pixels[near_y, near_x] > 127:
+                        continue
+                    window = pixels[max(0, near_y - 16):near_y + 16,
+                                    max(0, near_x - 16):near_x + 16]
+                    if (window > 127).any():
+                        continue
+                    best = (near_x, near_y)
+                    break
+                if best:
+                    break
+            if best:
+                break
+        if best:
+            way["x"], way["y"] = float(best[0]), float(best[1])
+            moved += 1
+    return moved
+
+
+def cell_grid_mask(scene: tristram.Scene,
+                    grid: tuple[int, int, bytes],
+                    size: tuple[int, int]) -> Image.Image:
+    """Paint the game's own walkable grid into the picture's pixel space.
+
+    The dump hands back the collision the game built for the level: one bit per
+    cell, in the level's own cell frame.  Every cell it blocks is drawn solid
+    and every cell it leaves open stays clear, so the mask the hero walks on is
+    the game's, not a reading of the wall art.
+    """
+    columns, rows, bits = grid
+    left, top, _, _ = crop_origin(scene)
+    origin_x = scene.height * TILE_WIDTH // 2
+    origin_y = 512
+    mask = Image.new("L", size, 0)
+    draw = ImageDraw.Draw(mask)
+    for row in range(rows):
+        for column in range(columns):
+            index = row * columns + column
+            if not (bits[index // 8] >> (index % 8)) & 1:
+                continue
+            draw_diamond(draw,
+                         origin_x + (column - row) * TILE_WIDTH // 2 - left,
+                         origin_y + (column + row) * TILE_HEIGHT // 2 - top)
+    return mask
+
+
 def open_room_doors(collision: Image.Image, scene: tristram.Scene,
                     doors: list[tuple[int, int]]) -> int:
     """Open the doorway cell a jail room opens onto, for each painted side.
@@ -3756,6 +3868,34 @@ def join_way_floor(collision: Image.Image, scene: tristram.Scene,
         pixels = np.asarray(collision, dtype=np.uint8)
         joined += 1
     return joined
+
+
+def nearest_floor_point(collision: Image.Image,
+                        point: dict[str, float]) -> dict[str, float]:
+    """The point itself when it is open floor, else the nearest that is.
+
+    A room's art can cover the one place the spawn search picked - Travincal's
+    inner square closes around its middle - and a hero dropped in a wall cannot
+    move at all.  The nearest open pixel is used instead.
+    """
+    width, height = collision.size
+    pixels = np.asarray(collision, dtype=np.uint8)
+    x, y = int(point["x"]), int(point["y"])
+    if 0 <= x < width and 0 <= y < height and pixels[y, x] <= 127:
+        return point
+    for radius in range(8, 800, 8):
+        for offset in range(-radius, radius + 1, 8):
+            for near_x, near_y in ((x + offset, y - radius), (x + offset, y + radius),
+                                   (x - radius, y + offset), (x + radius, y + offset)):
+                if not (0 <= near_x < width and 0 <= near_y < height):
+                    continue
+                if pixels[near_y, near_x] > 127:
+                    continue
+                window = pixels[max(0, near_y - 40):near_y + 40, max(0, near_x - 40):near_x + 40]
+                if (window > 127).any():
+                    continue
+                return {"x": float(near_x), "y": float(near_y)}
+    return point
 
 
 def way_pixels(scene: tristram.Scene) -> list[tuple[int, int]]:
@@ -4008,15 +4148,25 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
                            landing[0] + OPEN_RAMP_LANDING, landing[1] + OPEN_RAMP_LANDING), fill=0)
     if walk_route is not None:
         collision.paste(0, mask=walk_route)
-    seed_built = spec.act == 1 and spec.area in seed_area_names()
-    if spec.pave_seams or spec.open_rooms or spec.wilderness or spec.seed_area or seed_built:
+    seed_built = spec.area in seed_area_names(spec.act)
+    seed_walkable = load_seed_field(spec.area, spec.act).walkable if seed_built else None
+    if seed_walkable is not None:
+        # The game's own collision grid for this level: every cell the real game
+        # blocks is blocked here and every cell it leaves open is walked.  The
+        # walls in the picture are then only a picture, exactly as in the game,
+        # so no seal, lane or door has to be cut by hand.
+        collision = cell_grid_mask(scene, seed_walkable, collision.size)
+        moved = snap_ways_to_floor(layout, collision)
+        print("  collision: the game's own walkable grid"
+              + (f", {moved} doors moved off a wall" if moved else ""))
+    elif spec.pave_seams or spec.open_rooms or spec.wilderness or spec.seed_area:
         open_room_doors(collision, scene, getattr(scene, "room_doors", ()))
         clear_maze_way_stairs(collision, scene, getattr(scene, "maze_way_cells", ()))
     origin = layout.get("cellOrigin") if isinstance(layout.get("cellOrigin"), dict) else None
     step = spec.step
     if not isinstance(step, tuple):
         step = (step, step)
-    if spec.open_cells and origin:
+    if seed_walkable is None and spec.open_cells and origin:
         # A door the picture shows is an object hung on a wall cell, and the
         # wall keeps the cell shut.  Clear the cells so the hero walks through
         # the door rather than only clicking it.
@@ -4043,15 +4193,16 @@ def write_world(spec: WorldSpec, source: Path, preview: Path | None) -> dict:
     # The only invisible wall in the game: the gaps at the area's rim that would
     # lead into the next area.  They also go into the layout so the client can
     # draw a rock lip over them.
-    seals = seal_exits(scene, collision)
+    seals = [] if seed_walkable is not None else seal_exits(scene, collision)
     seed_spawn = None
     if seed_built:
-        # The start is read before the ways are joined, so each way's lane runs
-        # to the ground the hero actually stands on.
+        # The start is read on the mask the hero will walk.
         seed_spawn = spawn_point(scene, spawn_anchor(scene, collision))
-        joined = join_way_floor(collision, scene, seed_spawn)
-        if joined:
-            print(f"  {joined} ways joined to the map's floor")
+        if seed_walkable is None:
+            joined = join_way_floor(collision, scene, seed_spawn)
+            if joined:
+                print(f"  {joined} ways joined to the map's floor")
+        seed_spawn = nearest_floor_point(collision, seed_spawn)
     # Avoid decoding an 87M-pixel image through a browser canvas for every map.
     # The runtime reads this compressed one-bit mask directly.
     collision_bits = np.packbits(

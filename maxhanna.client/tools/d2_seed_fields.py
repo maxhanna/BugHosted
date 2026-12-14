@@ -1,4 +1,4 @@
-"""Turn the reference generator's seed dump into a room plan per Act I field.
+"""Turn the reference generator's seed dump into a room plan per act field.
 
 The reference site (maps.diablo.deadlybossmods.com) answers ``/api/render`` with
 the rooms the real game's map code placed for a seed: each room carries the
@@ -21,18 +21,18 @@ saved plan matches the dump).
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import json
+import zlib
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DUMP = PROJECT_ROOT / "tools" / "d2-levels" / "seed1337-act1-normal.json"
-PLAN = PROJECT_ROOT / "tools" / "d2-levels" / "act1-seed1337-rooms.json"
 #: The extraction these presets are read from, as the other build tools set it.
 DEFAULT_SOURCE = Path(r"C:\Users\Saint\Desktop\d2\d2r extract\data")
 
 #: Level names in the dump, and the campaign area names the client uses.
-AREAS = {
+ACT1_AREAS = {
     "RogueCamp": "Rogue Encampment",
     "BloodMoor": "Blood Moor",
     "ColdPlains": "Cold Plains",
@@ -73,6 +73,48 @@ AREAS = {
     "Tristram": "Tristram",
     "CowLevel": "Secret Cow Level",
 }
+
+ACT3_AREAS = {
+    "KurastDocks": "Kurast Docks",
+    "SpiderForest": "Spider Forest",
+    "GreatMarsh": "Great Marsh",
+    "FlayerJungle": "Flayer Jungle",
+    "LowerKurast": "Lower Kurast",
+    "KurastBazaar": "Kurast Bazaar",
+    "UpperKurast": "Upper Kurast",
+    "KurastCauseway": "Kurast Causeway",
+    "Travincal": "Travincal",
+    # ``SpiderCave`` is the level the game calls the Arachnid Lair; its sibling
+    # ``SpiderCavern`` is the Spider Cavern.
+    "SpiderCave": "Arachnid Lair",
+    "SpiderCavern": "Spider Cavern",
+    "SwampyPitLevel1": "Swampy Pit Level 1",
+    "SwampyPitLevel2": "Swampy Pit Level 2",
+    "SwampyPitLevel3": "Swampy Pit Level 3",
+    "FlayerDungeonLevel1": "Flayer Dungeon Level 1",
+    "FlayerDungeonLevel2": "Flayer Dungeon Level 2",
+    "FlayerDungeonLevel3": "Flayer Dungeon Level 3",
+    "Sewers2Level1": "Sewers Level 1",
+    "Sewers2Level2": "Sewers Level 2",
+    "RuinedTemple": "Ruined Temple",
+    "DisusedFane": "Disused Fane",
+    "ForgottenReliquary": "Forgotten Reliquary",
+    "ForgottenTemple": "Forgotten Temple",
+    "RuinedFane": "Ruined Fane",
+    "DisusedReliquary": "Disused Reliquary",
+    "DuranceOfHateLevel1": "Durance of Hate Level 1",
+    "DuranceOfHateLevel2": "Durance of Hate Level 2",
+    "DuranceOfHateLevel3": "Durance of Hate Level 3",
+}
+
+#: One entry per act the reference generator has an answer for: the saved dump,
+#: the plan it produces, the area names, and how the dump is labelled.
+ACTS = {
+    1: (ACT1_AREAS, "seed1337-act1-normal.json", "act1-seed1337-rooms.json",
+        "reference generator, seed 1337, Acts 1, Normal"),
+    3: (ACT3_AREAS, "seed1337-act3-normal.json", "act3-seed1337-rooms.json",
+        "reference generator, seed 1337, Act 3, Normal"),
+}
 #: A D2 cell is 160x80 pixels; the tables and the dump work in fifths of a tile.
 FIFTHS = 5
 
@@ -110,7 +152,7 @@ def preset_path(record: dict[str, str]) -> str | None:
     return None
 
 
-def exits_of(level: dict) -> list[dict]:
+def exits_of(level: dict, areas: dict[str, str]) -> list[dict]:
     """One exit per neighbouring area, at the middle of the join the game made.
 
     ``adjacents`` lists a bridge per room side along the join, so a wide join has
@@ -126,19 +168,71 @@ def exits_of(level: dict) -> list[dict]:
         x, y = points[len(points) // 2]
         exits.append({
             "level": name,
-            "area": AREAS.get(name, name),
+            "area": areas.get(name, name),
             "x": x // FIFTHS,
             "y": y // FIFTHS,
         })
     return exits
 
 
-def build_plan(source: Path, dump: Path) -> dict:
+def collision_cells(level: dict, left: int, top: int,
+                    width: int, height: int) -> dict | None:
+    """The game's own walkable grid, read down to whole cells.
+
+    The dump carries the level's collision grid at a fifth of a tile: one
+    uint16 per unit, zero where the hero can walk.  A cell is blocked when most
+    of its twenty-five units are, which is the game's floor at the cell the
+    client walks on.
+    """
+    encoded = level.get("collisionDeflateB64")
+    if not encoded or not width or not height:
+        return None
+    unit_width = level.get("collisionWidth") or 0
+    unit_height = level.get("collisionHeight") or 0
+    if unit_width <= 0 or unit_height <= 0:
+        return None
+    try:
+        units = zlib.decompress(base64.b64decode(encoded))
+    except zlib.error:
+        return None
+    if len(units) != unit_width * unit_height * 2:
+        return None
+    blocked = bytearray((width * height + 7) // 8)
+    for row in range(height):
+        for column in range(width):
+            walls = 0
+            for sub_row in range(FIFTHS):
+                unit_row = top + row * FIFTHS + sub_row
+                if not (0 <= unit_row < unit_height):
+                    walls += 2 * FIFTHS
+                    continue
+                base = unit_row * unit_width
+                for sub_column in range(FIFTHS):
+                    unit_column = left + column * FIFTHS + sub_column
+                    if not (0 <= unit_column < unit_width):
+                        walls += 2
+                        continue
+                    offset = (base + unit_column) * 2
+                    if units[offset] or units[offset + 1]:
+                        walls += 1
+            if walls * 2 > FIFTHS * FIFTHS:
+                index = row * width + column
+                blocked[index // 8] |= 1 << (index % 8)
+    return {
+        "width": width,
+        "height": height,
+        "units": [unit_width, unit_height],
+        "blocked": base64.b64encode(bytes(blocked)).decode("ascii"),
+    }
+
+
+def build_plan(source: Path, dump: Path, areas: dict[str, str],
+               label: str) -> dict:
     presets = presets_by_def(source)
     document = json.loads(dump.read_text(encoding="latin-1"), strict=False)
-    areas = []
+    planned = []
     for level in document["levels"]:
-        area = AREAS.get(level["name"])
+        area = areas.get(level["name"])
         if area is None:
             continue
         rooms = []
@@ -157,7 +251,7 @@ def build_plan(source: Path, dump: Path) -> dict:
                 "width": room["sizeX"] // FIFTHS,
                 "height": room["sizeY"] // FIFTHS,
             })
-        exits = exits_of(level)
+        exits = exits_of(level, areas)
         # A maze level spreads its rooms over the 200x200 cells the table gives
         # it and leaves the rest black.  The picture is the rooms themselves, so
         # the plan keeps the box they fill and moves it to the origin; the ways
@@ -179,7 +273,11 @@ def build_plan(source: Path, dump: Path) -> dict:
             height = min(max(room["y"] + room["height"] for room in rooms), table_height - top)
         else:
             width = height = 0
-        areas.append({
+        shift_left = min((room["x"] for room in level["rooms"]), default=0)
+        shift_top = min((room["y"] for room in level["rooms"]), default=0)
+        walkable = collision_cells(level, shift_left, shift_top,
+                                   max(width, 1), max(height, 1))
+        planned.append({
             "name": area,
             "levelNo": level["levelNo"],
             "origin": level["origin"],
@@ -188,27 +286,32 @@ def build_plan(source: Path, dump: Path) -> dict:
             "rooms": rooms,
             "exits": exits,
             "tells": level.get("tells", []),
+            **({"walkable": walkable} if walkable else {}),
         })
     return {
         "seed": document["seed"],
-        "source": "reference generator, seed 1337, Acts 1, Normal",
-        "areas": areas,
+        "source": label,
+        "areas": planned,
     }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
-    parser.add_argument("--dump", type=Path, default=DUMP)
+    parser.add_argument("--act", type=int, default=1, choices=sorted(ACTS))
+    parser.add_argument("--dump", type=Path)
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    plan = build_plan(args.source, args.dump)
+    areas, dump_name, plan_name, label = ACTS[args.act]
+    dump = args.dump or PROJECT_ROOT / "tools" / "d2-levels" / dump_name
+    plan_path = PROJECT_ROOT / "tools" / "d2-levels" / plan_name
+    plan = build_plan(args.source, dump, areas, label)
     if args.write:
-        PLAN.write_text(json.dumps(plan, indent=1) + "\n", encoding="utf-8")
-        print(f"wrote {PLAN}")
+        plan_path.write_text(json.dumps(plan, indent=1) + "\n", encoding="utf-8")
+        print(f"wrote {plan_path}")
     if args.check:
-        saved = json.loads(PLAN.read_text(encoding="utf-8"))
+        saved = json.loads(plan_path.read_text(encoding="utf-8"))
         if saved != plan:
             raise SystemExit("the saved room plan differs from the dump; run --write")
         print("the saved room plan matches the seed dump")

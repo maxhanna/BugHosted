@@ -320,7 +320,16 @@
       }
      ]
     }
-   ]
+   ],
+   "walkable": {
+    "width": 56,
+    "height": 40,
+    "units": [
+     280,
+     200
+    ],
+    "blocked": "////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////PwAAAPD//z8ACAPw//8/Dwgj8P//Pw4IIPD//z8DCADg//8/w8kB4P//P8ABAOD//z/AAQDg//8/AAAA4P//PwAA8PD//z8GCPDg//8/BwDw4P//PwCAYOD//z8DgwDg//8/AoMA4P//PwBjAOD//z8OAQjg//8/BgAA8f//PwIAAOD//z8AAADg//8/AAAA8P//PwAAAPD/////A/j3/w=="
+   }
   },
   {
    "name": "Blood Moor",
@@ -1078,7 +1087,16 @@
       }
      ]
     }
-   ]
+   ],
+   "walkable": {
+    "width": 96,
+    "height": 56,
+    "units": [
+     480,
+     280
+    ],
+    "blocked": "//////8/AAAAAPD///////8fAAAAAOD///////8fAQMAAPD///////8fACMAgOD///////8/AAAYgOD/PwP+PwMgAAAAAOD/HwP4HwMAAAAAAOD/HwD4HwAAAAAAAOD/HwD4HwAAAAAAAOD/H2L7HwgAAB6e5uD/H+D7PxAwAP4e5vD/H+D4PwDwAu4eZvD/H+D4H8b+DgAAYOD/H2AIMMbGTgAAYOD/H3gwAAYANgC6AOD/H3gwAMQINoA6AOD/HwAAAAAAAwAAAOD/JoweCGAAA/AAbuD/AOx+AGYAA3AAfvD/AOBmAGb4/wAgfvD/AABgwAb4/wYwPuD/AAAA0Ab4/wY4PuD/ID4AbOb4HwYQTOD/P34AbOb4HwAAAuD/H/8AAAD4HwAAAOD/H/8AwAD4H+4AfOD/H/8AOtj4H+4AfPD/H/8AONj4HwAAcPD/H/8AGMz4HwAAgOD/H/8AAAz4H8AA/uD/H/8AAOD4H8AA/uD/H/8AAOD4H8AAMOD/HwAAAAD4HwAAAOD/H3AcBgD7H4Y+4OD/H/gcBuD7P8Y++PD/H+YABub4P8D+/vD/H/4AAAb4H/7+/uD/H94AYAYIMP7+AOD/H9hgeB4wAP74AOD/H8BgeB4wADr4AOD/HwMAAAAAAAAAAOD/HwP+AAAIGMx05uD/PwP+HBwAGMxw7vD////+HBwgAOyyBvD////+GBxAAPz+AOD////+EBjAAPzO+OD//x/+ABDE4OD8+OD//x+eAAAE4EA4OOD//x8MAAwYAAwYAOD//x8MAAwYAAwYAOD//z8AAAAAAAAAAPD/////////////////////////////////////////////////////////////////////////////////"
+   }
   },
   {
    "name": "Cold Plains",
@@ -1916,7 +1934,16 @@
       }
      ]
     }
-   ]
+   ],
+   "walkable": {
+    "width": 80,
+    "height": 80,
+    "units": [
+     400,
+     400
+    ],
+    "blocked": "//////+H////////////h////////////4P///////////+D////////////g///////PwMDwIYD/v///x8DAwwGA/j///8fAAAMAAD4////HwAAAAAA+P///x8AYD4AAPv///8/AGA+AAD7////PwBgPgAA+P///x8AAD4AAPj//z8wAhg+AAAIA/4fAAAYAAAAMAP4HwAAGAAAADAA+B8AAAAAAP8AAPgfHoAAAID/AAD4Hx4AAAAG/wAA+B8eAAAAhv8AAPgfAAAAQAb/AAD4HwAEAAIA/wAA+B8AAAAAAP8AAPgfAAAAAAD/AAD4HwAAAwAAAAAA+B9+AAMAAAAAAPgffgADAAAAAAD4H374/wAAAAAA+B9++P8AAAAAAPgffvj/AAAADgD4H374HwAAAA4A+B8A+B8AAAAeAPgfAPgfAAAAAAD4HwD4HwAAAAAA+D8A+B8AAAAEAPg/APgfAAAAEAD4HwD4HwAAAAAA+N8A+B8AAAAAAPvfAPgfAAAAAAD7HwD4HwAAAAAA+B8A+B8AAAAAAPgfAPsfAAAAAAD4HwD7PwAAAEAA+B8A+D8AAAAMAPgfAPgfAAAABgD4HwAIMAAAAAAA+B8AMAAAAAAAAPgfADAAAAAAAAD4HwAAAAAAAAAA+B8AcAAAAAAAAPgfAHAAAAAAHAD4HwAAAAAAADwA+B8AAAAAAAB8APgfAAAABgAAOOD7HwAAAAIAAADu+x8AAAACAAAADvgfAAAADAMAAAD4HwAAAAwDAEAAaz8AAAAAAwAIIGM/AAD4//8AAAAAHwCA+P//CAAAAN8oAPj//wAAsADfGID4/x8AADAAHxAA+P8fAAAA+B8AAPj/HwAAAPgfAIL7/x8AfAD4HwAc+/8fAH4g+B8AXPj/HwDsAPgfAHz4/x8A4AD4H+BwCP4fAOAA+B/gcDD4HwAAQPgfAIIw+B8AAAD4HwAYDPgfDBgA+B8AGAz4HwwYAPg/AgAA+D8AAAD4/4P///////////+H////////////h////////////4H///////////+B//////////8="
+   }
   },
   {
    "name": "Stony Field",
@@ -2530,7 +2557,16 @@
       }
      ]
     }
-   ]
+   ],
+   "walkable": {
+    "width": 80,
+    "height": 80,
+    "units": [
+     400,
+     400
+    ],
+    "blocked": "////////////////////////////////////////////////////////////////////////9/f39///////PwAAAAD4/////x8AAAAA+P////8fAAAAAPj/////P/4+Ysz4/////z9+Pj5A+P////8ffr4+APj/////H/4+PoD4////1z9+4H4C+P//PwAAfgZOaPj//x8AADAAToj4//8fAAAAAAAA+P//PyCQwAgAIPv//z+AVOD0AD77//8fwAJg5AA++P//H5IAAOAAfvj//z9whIA+AH4I/h8AcATAXAA+MPgfAPBYKJwAADD4HwAAAAAAAAAA+B9iuFDCPkAeHvgf8kwGMD4Anrz4H5BA0AI+gn78+B8WIBAAPsB8+PgfBAAEAD5k8Pz4H0YIAAoAtBL8+B8GkCDgAAAgFPgfDAwDAAAAAwD4HwwMAwIAAAMA+D8AAAMCHAADRPj/////Qjz4/yT4/////0B8+P9E+P////8wOPj/8Pj///8fIAD4H1z4////H9AA+B+Q+P///x8AAPgfAPj///8fXAD4H/r4////P+AA+B/4+P///z/g+P8f+Pj///8f4Pj/H/r4/z8DMPD4/x9e+P8fAwBw+P8fLvj/HwAAcvj/Hz74/x8AAAD4/x8A+P8fhEAC+P8fGPj/P4RYQPj/P5z4/z8AAAT4/z+I+P8fAgAE+P8fgvg/MEAggPg/MMr7HwBCboD4HwAA+x8AhhDI+B8AQPgfAAAA//gfAAD4H0SARP/7Hyjg+B8AwCj/+z9Q4PgfACIQ//g/+uD4HwCiQP/4H/iU+B9AAID/CDD48PgfQAQQ/zAA+PT4HwBAGP8wAIDw+B8DAAAAAAAAAPgfA6AAAiAImAD4PwMEcsAABAgA+P//BgAQAADO+P////LkgAigIPj////m5oCUYgL4//8f5OASJCog+P//HwQEbLiCAPj//x8MABgADAz4//8fDAAYAAwM+P//PwACAAAAAPj/////g////////////4f///////////+H////////////gf///////////4H///////8="
+   }
   },
   {
    "name": "Dark Wood",
@@ -3104,7 +3140,16 @@
       }
      ]
     }
-   ]
+   ],
+   "walkable": {
+    "width": 80,
+    "height": 80,
+    "units": [
+     400,
+     400
+    ],
+    "blocked": "////////////////////////////////////////////////////////////////////PwP+/z8A/v///x8D+P8fAPj///8fAPj/HwD4////HwD4/x8A+P///x8A+P8fAPv///8/APj/Hwj7////PwD4/x8I+P///x8A+P8fAPj//z8wAPj/HwAIA/4fAAD4/x8AMAP4HwAA+P8fADAA+B8AAPj/HwAAAPgfcAD4/x8ABAD4H3BA+P8/DAAA+B8AAPj/PzwYAPgfIAD4/x88GAD4HwAA+D8wOAAA+B8CAPgfAAAGAPgfABD4HwAABID4HwAA+B8AAAAA+CZcQPsfAAAAAPgAHAD7PxAAAAD4AAAA+D8AAAAA+AAAgPgfAAAAAPgAAgAIMAAEAAD4IAAAMAAAAAAA+D8AADAAAAAAAPgfAAAAAAAAAAD4HxwAAAAAPgAA+D8cAAAAAD5AAvg/HAAAAAA+DAD4HwAAAAAAPgYA+N8AAAYAAD4AAPvfgAAGAAAAAID7HwAAAAAAAAAA+B8AAAAAAAAAAPgfAAA0AAB+AAD4HwAAMAAAfgAA+B8CAAAAAH4AAPgfAAAMAAB+AAD4HwAACAAAfgAE+B8AAgAAAH4AAPgfKAAAAAAAAAD4H/8AAwAAAAAF+B//AAMAAIAAAPgf/wADAAAAAAD4H//4/wAAAAAA+B//+P8AAAAAAPgf//j/AAAAAAD4H//4HwAAAAAA+B//+B8AAAgAAPgfAPgfAAADAAD4H0D7HwAAAwwA+D8A+z8AAAMAAPg/APg/Avj/APj/HwD4Hw74/wD4/98ACDAA+P8A+P/fADAAAPgfEPj/HwAwAAD4HwD4/x8AAAAA+B8A+P8fBgAAAPgf5vj/HwYAfAD4H+b4/x8AAHwA+B8++P8fAAB8APgfOPj/HwAAfAD4H/j4/x8AAHwE+B/m+P8fAAAAAPgf5vj/HwAMGAD4Hwz4/x8ADBgA+B8M+P8/AAAAAPg/APj///////////////////////////////////////////////////////////////////8="
+   }
   },
   {
    "name": "Black Marsh",
@@ -3582,7 +3627,16 @@
       }
      ]
     }
-   ]
+   ],
+   "walkable": {
+    "width": 80,
+    "height": 80,
+    "units": [
+     400,
+     400
+    ],
+    "blocked": "//////+H////////////h////////////4P///////////+D////////////g///////PwMDwIYDA/7//z8DAwwGAwP4//8fAAAMAAAA+P//HwAAAAAAAPj//z8Afo4AFAD4//8/AO4WQAAQ+P//PwBuBiIAgPj//x8AboDgAIT4//8/AALY4ggE+P//PwAA+GAIAPj//x8AgFhgKAD4//8fAAAAAAAA+P//P8AAPiYIAPv//z8AHD4mAhD7//8fGjw+gAA4+P//Hxx8PgAQAPj//z8IOD4AAgAI/j8AAAAAQEQAMPgfAAIAAAAAADD4HwAAAAAAAAAA+B8AAPY0QKB0IPgfAgDuIAAAdgD4HwAA4AAAxnZA+B8AAOAGAMZ2APg/AADgBhzEJAD4PwAAYAAcDgAA+B8AAAIASA4QCPgfAAAAAAAAAAD4HwAAOP4wAAIY+B8AAHZ+AM4I3PgfAAA2fgAOAM74HwAA5n6ADgB++D9AANh+wBwAfvg/AADYfsAOAM74HwAA+CDgHoL0+B8AAAAAAAAAAPgfTAACPgAAAPxrH34ACD5ghAD8Yx92AAD+YEwAAAAf3gAA/mAGAAAAP/4EAP4GBsAAAD/uAAD4BgDg2AAfjgAo+BAAQNj4HwAAHwAAAwAA+B/qHAGuAAMC3Pgf7hwFLgADAHz4HybuIQb4/wJu+B92/gH++P8A7vg/iPwA/vj/BG74P2DcABr4Hz7u+B9g4ADA+B8+YPgfAAAAAPgfAP/4H+AcQAb7H4D/+B/8DAAm+z/u//gfHIDAAPg/7v/4H/BA3mT4H5z/+D/+ANwACDB+//g//sbsADAAfv/4HwDG7AQwAHj/+B8MAwAAAAAAAPgfDAMAQsAG7gD4HwADAHD8Bu4A+P///wAwfAZA+P////8CwAgAAPj/////EMAeBib4////HwBgAIZ2+P///x8GYARwBvj///8fDAAMGAz4////HwwADBgM+P///z8AAAAAAPj///////////////////////////////////////////////////////////////////8="
+   }
   },
   {
    "name": "Tamoe Highland",
@@ -4062,7 +4116,16 @@
       }
      ]
     }
-   ]
+   ],
+   "walkable": {
+    "width": 80,
+    "height": 80,
+    "units": [
+     400,
+     400
+    ],
+    "blocked": "HwAAAAAAAPj//x/4EEYEACL7//8//E6AMqgO+///P/BOYAAE7vj//x/wDgACsM74///f5P5gTiQECMD+3yjuoARgUDAM+B/w6EYGboAwDPgfAAAAAAAAAAD4H84A5CgcOACA+B8OHOICXHoCHPgfjhzgEny4Alz4HxgcogT8UmL++B+aGEQYfCCQ+PgfBBAAgKgAEvz4HwQAwMDQVAS4+B8AAAAAAAAADPgfOgAEAoSIAAz4P75AoIA6BAAA+D94DIACvAD4//8fWAYgADyo+P//3zwAYEwOQPj//994AEIs7qD4//8fEABgYu4S+P//HwAAAAAAAPj//x8kQAIADgD4//8fBhAGAJ4A+P//HwAAIACeAPj//x8gAIAABAD4//8fggIOAAAA+P//H4L0bgAiAPj//x9KkK4CAgD4//8fAAADAAAA+P//H4gAA+Bo8Pv//x+GAANC7uT7//8fAPj/4O7w+P//Hwj4/+L+ZPj//x8Y+P/i8gwIA/4fFPgfAPAQMAP4H5D4H0L0wjAA+B8A+B8AAwAAAPgfiPsfAANI9AD4Pwb7PwADAOJK+D8A+D/4/4LgEvgfzPgf+P+AwPz438AIMPj/BAD++98AMAD4H4Yg/PsfAjAA+B8KWHj4HwAAA/gfAAAA+B/AAAP7HxI2APgfQAAD+z90gP74H1D4//g/fgA4+B8Y+P/4H/5AOPgfoPj/CDA+AE74HxD4HzAAHEIA+B8g+B8wAB4SyPgfAPgfAAAAAAD4H0D7H3CgAAgA+B9g+z++AAwQAPgfAPg/uOCAFPj/HyT4HzjgWCD4/x+ACDAg+Cau+P8fiDAAGHiEHvj/H0gwAAJ6RE74/x8AAAAAAAMA+P8fHsL2gAAD/vj/P5x26gYAA/74/z8c9OIA+P/++P8fPvBANPj/Pvj/3/4AADz4/6L4/9/+AmBe+B8i+P8f/kAEPPgfBPj/HxgAABj4Hwz4/x8YAAAY+B8M+P8/AAACAPg/APj/////g////////////4f///////////+H////////////gf///////////4H///////8="
+   }
   },
   {
    "name": "Den of Evil",
@@ -4414,7 +4477,16 @@
       }
      ]
     }
-   ]
+   ],
+   "walkable": {
+    "width": 48,
+    "height": 48,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////f+D/////P+D/////H+P//w//h+P//wf/hwPwHwD/4wPwBwD/8wOABwD/8zOAAwz+AzieA97/AzifAx7+wz8fAA7g4z8fAA7g4z8P4P/gAzBE8P/gA/AA9P/EH/A/AB/AH8c/AAfwn8f/Awf4n8f/AwP4n8f/H4D/HwD/H8D/HwD/H8D//wH//////wH//////wH//////wH//////wH4/////+D5////f/CB////D/CP////j4OP////x4OP////w4OP////8deP////+YeP////+YOP////8YOH////8Q/i////8Q/w////8Q/x////AQDw////AQDw////PwDw////PwD/////P4D//////4H/////////////"
+   }
   },
   {
    "name": "The Cave Level 1",
@@ -4951,7 +5023,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 72,
+    "height": 96,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////////f+z/////////P+T/////////H+D/////////B+T/////////x+f/////////wwPw////////QwCA////////QyCA////////AwCf////////QwCf////////4z+f////////4z+f////////4z+P////////Azjk////////A/jg////////H/j4////////H//4////////n//4////////nz/4////////nx/4////////nw/4/////////wP//////////wP//////////wH//////8f//wf//////8P//8f//////8H//+f//4//fwD4/+f//4f/fwD4/wf+H4D/P/j5/wf+B4D/H/j5H2D/B4P/B/j5B2D+g9//B/j5BwD+g4f/A/j5EyD+g4P/Q/gwACD4gAP+Dz5AwCM4+B/+Dz4Q4Dc4/B/+Dx4b4AcY/B/+fwAD/AMAwAf+fwBA/AFAwAH+/z8BfAAAyAH+/z/xf8DHwwD+/z/5P+DnA+D//z/5/+HnH/D//////wH/H/D//////wH//////////wH//////////wH//////////wH//////////8D/////////f+D/////////f+D/////////fwD4////////fwD4////////f8T5/////////+P5/w///////+P5/wP////////5/yP////////5+AH/////P/85+AH/////Dw84+AH/////TwcYBAD/////BwAAAPD/////J+ADAPj/////B/ADAPj/////B/DjD/j/////P/DzD/j////////z//n//////////wH//////////wH//////////wH//////////wH//////////wf//////////8f//////////+f//////////+e//////////wef////////zwef////////zwOf////////x7Gf////////wzGf////////8Ruf////////+QOP////////+QGE////////AQDg////////CQDw////////AQDw////////4QPw////////8QPy////////8QHw////////fwDw////////fwD/////////P4D//////////4H/////////////"
+   }
   },
   {
    "name": "Underground Passage Level 1",
@@ -5507,7 +5588,16 @@
       }
      ]
     }
-   ]
+   ],
+   "walkable": {
+    "width": 72,
+    "height": 96,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/////////////+f//////////+P/////////n8P8////////h0P8////////h0P8////////40P8////////80Pw////////8wPw////////A0Dw////////A3zw////////f0zg////////fwTg////////f8Tj/////////+bj/////////+Dj////////f+Dj////////f+Dh////////f4D4/////////wH4/////////wH4/////////wH4/////////wH+/////////xH//////////wH//////////wH//////////8D/////////f+D/////////f+D/////////fwD4////////fwD4////////f8T5/////////+P5/w///////+P5/wP////////5/yP////////5+AH/////P/85+AH/////Dw84+AH/////TwcYBAD/////BwAAAPD/////J+ADAPj/////B/ADAPj/////B/DjD/j/////P/DzD/j////////z//n//////////wH//////////wH//////////wH//////////wH//////////wf//////////8f//////7P//+f//w///5D//+f//wf//wCA/wf+HwD/fxCA/wf+BwD/PxCAH2D/BwD/D1PGB2D+Awz+jwOHBwD+A37/3xOHEyD+A37+j/8HACD4EA7gh/8HwCM4AA7gH/4H4Dc44P/gH/4/4AcY8P/gH4A//AMA8P/AHwA+/AFAAB/AH7g4fAAAAAfwH/z4f8DHA0f4H3z4P+DnAwP4/z/4/+HnH4D//////wH/H8D//////wH/H8D//////wH//////////wH//////////wH///////////n///////////n///////////j/////////fziA////////DxiA////////D4Ce////////xwGe////////w8Gf////////8c+f////////+c+P////////+c+H////////Ac7h////////Ac7x////////Cc7x////////4c/x////////8c/x////////8Qfw////////AQLw////////DwD/////////D4D/////////f4D/////////////////"
+   }
   },
   {
    "name": "The Hole Level 1",
@@ -5900,7 +5990,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 72,
+    "height": 72,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////////////f+z/////////P+T/////////H+D/////////B+T/////////x+f/////////0wPw////////QwCA////////QwCA////////AwCf////////QwCf////////4z+f////////4z+f////////4z+P////////AzDk////////A/Dg////////H/D/////////H8f/////////n8f/////////n8f/////////n8f/////////HwD/////////HwD//////////wH//////////wH//8f//////wH//8P//////wH//8H//////wH/fwD4/////+H/fwD4/3/g//D/P/j5/z/gP/D/H/j5/z/xP/D/B/j5/x/gn/z/B/j5/w/gH/7/A/j5//H/H/7/Q/gw8Pn/AP7/Dz5A8Pg/AH74Dz4Q8LA/4B/4Dx4bcIAf8B/4fwADIBMA8g/4fwBAgBMAAA/4/z8BgBMEAA/4/z/x///AAy/+/z/5///gAwD//z/5///gHwD//////////wH//////////7v//////////wP//////////wH//////////wf//////////8f//////////+f//////////+e//////////wef////////zwef////////zwOf////////x7Gf////////wzGf////////8Ruf////////+QOP////////+QGE////////AQDg////////CQDw////////AQDw////////4QPw////////8QPy////////8QHw////////fwDw////////fwD/////////P4D//////////4H/////////////"
+   }
   },
   {
    "name": "Pit Level 1",
@@ -6365,7 +6464,16 @@
      "y": 68
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 72,
+    "height": 72,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////f+D/////////P+D/////////HwP8/////w//hwP8f/z//wf/h+P8P/z/HwD/4/P8n/z/BwD/8/PgB/z/BwD/8/PgF+D/Qw/+AwDgA+D/g9//AwDgA+D/gx/+AwDAw/P/gA/gA4DH4+M/gA/gA8fH4+c/4P/gg8fH/+cf8P//n8fH/wMA8P//n8fD/wEAAB/4nwfBfwAAAAf4HwD4f8LHAwf4HwD4P+DnAwP4HwD4/+HnH5D//wH4/wH/H8D//wH+/wH/H8D//xH//wH//////wH//wH//////wH//wH//////8H//wj//////+f/P8D//////+f/P+L//////wf+H+D//////wf+HwDw/////wf//wDw/////z/+/wDw/////z/+/w/A/////z/+/3/A////fzj4+H/A////Hzg5+H/A////Hzw4+P/u////DzgY4P/A////DzgA4H/A////DwAA4H/I////xwcA4H/A////48fHAwPA////4+fnAwD4/////+fnA2H4/////wf/H3H4/////wf/H/H//////wP//////////wH//////////w///////////w///////////w///////////w//////////P0yA////////DwyA////////D/yc////////x/yc////////w8Cf////////8cCf////////+ceP////////+ceH////////Mcfh////////Acfx////////Ecfx////////Ecfx////////38fx////////zwfw////////wQPw////////wQH//////////4H//////////4H/////////////////////"
+   }
   },
   {
    "name": "The Cave Level 2",
@@ -6464,7 +6572,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 24,
+    "height": 24,
+    "units": [
+     120,
+     120
+    ],
+    "blocked": "/////////////x64fw6YP/6Dj/+Dz2+fxyefBwCffyCf/zaP+wSEeYDjAYDzMcDz+YPz+eP/AfD/D/Djj/PhjwP4/wP4////"
+   }
   },
   {
    "name": "Underground Passage Level 2",
@@ -6563,7 +6680,16 @@
      "y": 12
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 24,
+    "height": 24,
+    "units": [
+     120,
+     120
+    ],
+    "blocked": "/////+P//+H//+C/fwaAPwaAj/+/z/+/x/+/ww+/8QO/+QOf+QGOwQHgwQHi8QH/+Q//+d//AZ//Hw//HwD//wD//wD/////"
+   }
   },
   {
    "name": "The Hole Level 2",
@@ -6662,7 +6788,16 @@
      "y": 12
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 24,
+    "height": 24,
+    "units": [
+     120,
+     120
+    ],
+    "blocked": "/////+P//+H//+C/fwaAPwaAj5+fz5+fx5+fw5+P8Z+D+Z+D+Y+BASTgAQDg8QD/+R//+R//AR//Hx//HwD//wD//wD/////"
+   }
   },
   {
    "name": "Pit Level 2",
@@ -6761,7 +6896,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 24,
+    "height": 24,
+    "units": [
+     120,
+     120
+    ],
+    "blocked": "////////////////////v2//jyf/jwf/PyD/Pzb/PwaGfwOAfwCCP1ijPxiA/w2AfwDgPwDw/wHw/wH+/wH//wH//wH/////"
+   }
   },
   {
    "name": "Burial Grounds",
@@ -7040,7 +7184,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 40,
+    "height": 48,
+    "units": [
+     200,
+     240
+    ],
+    "blocked": "////h/////+H/////4P/////g/////+D/z8AwIb+HwAMBvgfAAwA+B8AAAD4HwgAAPgfADQE+B8AAAT4HxAGAPgfEA4N+B8QjAH4HwAIAvgfAAAA+B8CAAD4H4AAAPgfAAAA+B8AAAD4HwAAAPgfAAAA+B8AAAD4HwgAIPgfCAAg+D8IACD4PwEAAPgfAABA+N8AAAD73wAAQPsfCABg+B8AAAT4HwAOAPgfAB4g+B8QHCz4HwQADPgfxAAA+B8AEAL4HwAAAPgfDBgA+B8MGAD4PwAAAPj/////////////////////////////////"
+   }
   },
   {
    "name": "The Crypt",
@@ -7179,7 +7332,16 @@
      "y": 12
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 56,
+    "height": 32,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////gf///////5n///////+l////////pf///////4HD//////+B0///////28P//////8PD///////Ly///2///JZj/a4D//4GK/2+A//8JgP8PgMP/JYD/D4DT/8Pb/4/Dw//Ly//D/8P/w8P/w//L/9PLw8v/GwDAAwCc/4uC1MuqsP8TAM5TAID/AwDAAwCA///////Dz////////8/////////D//////////////////////////////////////////////////////////////////8="
+   }
   },
   {
    "name": "Mausoleum",
@@ -7310,7 +7472,16 @@
      "y": 52
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 32,
+    "height": 56,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////////////////////w////9P////D////w////8P///+x////uf///5///9uH///Lmf//z9v//8PD///Ly///A5j//8uK//9TgP//A4D////b////y////8P////L////w////8P////D////w////8P////L////w////8v///+B////if///4H///+J////w////8v////D////y///PxjI/z+C1P+/AN7/PwDe///b2///y8v//8PD//+by9v/gRuA/4GLgP+BE4D/gQOA/4P/w/////8="
+   }
   },
   {
    "name": "Forgotten Tower",
@@ -7351,7 +7522,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 8,
+    "height": 8,
+    "units": [
+     40,
+     40
+    ],
+    "blocked": "8PHx8P////8="
+   }
   },
   {
    "name": "Tower Cellar Level 1",
@@ -7557,7 +7737,16 @@
       }
      ]
     }
-   ]
+   ],
+   "walkable": {
+    "width": 32,
+    "height": 40,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/////////8P///+D////g////4P///+D////w////8P////D////0/9rANj/b4LQ/w8Ayv8PAMD/j////8P////D////y////8P////D////w////8P////D////y////8P////L////gf///4n///+B////if///8P////L////w///x8P//wbA//8Azv//AM7//wDO///H/////////w=="
+   }
   },
   {
    "name": "Tower Cellar Level 2",
@@ -7763,7 +7952,16 @@
       }
      ]
     }
-   ]
+   ],
+   "walkable": {
+    "width": 32,
+    "height": 40,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "///////D////g////4P///+D////g////8P////D////w///x8v//wac//8AsP//AID//wCA///Hz////8/////D////y////8P////D////w////8P////D////y////8P////L////HwDA/9+Czv9HANT/PwDA//3/w////9P////D////mf///4H///+l////pf///5n///+B/////w=="
+   }
   },
   {
    "name": "Tower Cellar Level 3",
@@ -7965,7 +8163,16 @@
       }
      ]
     }
-   ]
+   ],
+   "walkable": {
+    "width": 32,
+    "height": 24,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////w////4P///+D////g////4P////D////w////8P/x//L/wb+GPgAEIL4AEQA+gD+APjH/9v////L////w////8P////D/////////73////n////gf//////"
+   }
   },
   {
    "name": "Tower Cellar Level 4",
@@ -8175,7 +8382,16 @@
       }
      ]
     }
-   ]
+   ],
+   "walkable": {
+    "width": 24,
+    "height": 24,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////x///AMD/Ac7/AdT/AMD/x8P//9P//8P//8v/axj+b4LmDwDmDwDmj9vDw8v/w8P/28P/w8P//8///43//4H//8P/////"
+   }
   },
   {
    "name": "Tower Cellar Level 5",
@@ -8330,7 +8546,16 @@
      "y": 12
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 30,
+    "height": 30,
+    "units": [
+     150,
+     150
+    ],
+    "blocked": "////////gf//f+D//x/4//8H/g8Aw/8DwPD/ADD8PwAM/w8Pw//DG/Yf9gD8BwwA7AEDQHjAABAeMACABzwA/28PwP/D2/b/ADD8PwAM/w8Aw/8DwPD//x/4//8H/v//gf//f+D//////////////w8="
+   }
   },
   {
    "name": "Monastery Gate",
@@ -8555,7 +8780,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 64,
+    "height": 18,
+    "units": [
+     320,
+     90
+    ],
+    "blocked": "////Gf////////8A/////////zz/////////AP////////8A/////////wD///////9/APz//////z9E/P//////P0T8//////8/RPz///////9E//8H+P///wD/Dwf4////AP8PAPj///9E/wMA+P///0T/AwD4P+D/AP8DAPgfYERcRAIA+H8ABAEEAAD4"
+   }
   },
   {
    "name": "Outer Cloister",
@@ -8868,7 +9102,16 @@
      "y": 28
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 56,
+    "height": 40,
+    "units": [
+     280,
+     200
+    ],
+    "blocked": "//9/APz/////PwD8/////z8A/P////8/Mvz/////PwD8/////z8A/P////8/gvz/////P4L8/////z+C/P////8/gvz/////PwD8/////z8A/P////8/APz/////Pzz8/////z8A/P////8/APz/////ARgA/////wAAAP////8AAAD/////CMMA/////wAAAP////8AAAD//wEAyOcjAQAAAMjnIwAAAADAAQMAAAgDwAADyAMAIMAAAwgAACABAAAJAAggAQAACSAIIMAAAwggAADAAAMAAAADwAADwAMAAMjnIwAAAADI5yMAAP//AAAA/////wAAAP////8AAAD/////AMMA/////wAAAP////8AAAD//w=="
+   }
   },
   {
    "name": "Barracks",
@@ -9253,7 +9496,16 @@
      "y": 32
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 50,
+    "height": 70,
+    "units": [
+     250,
+     350
+    ],
+    "blocked": "//////////9/gP//////Af7/////B/j/////H+D/////f4D//////wH+/////wf4///////8///////z///////P//////8///////8/8P//////wP//////A///////D/z/////f/j//////+H//////4f//////x/+/////3/4///////h//////+H//////8f/v////9/+P//////4f//////A///////D/z/////P/D///8/8MAB/j8AAAAH+H8AAABc4P8AAABwgP8DwAfMAf4fQB8BB/h/AH0EHOD/APABcID/AwAAzFH+DwAAAEf5/wAAABzg//8PPPDA/////8AD/////wMP/P///w888P////8BjP////8HAP7///8fAPj///8HgP////8fQP7///9/APn/////AeD/////fwDg/////wGA/////wcA/v///wPP/P///w888P///z/wwP/////AA/////8BwID///8HAAD+//8fAAAA/v9/AAAA+P//AQSQ5v//BxBAiv//HwAAAP7/fwAAAPj//wEAgP///wcAAP7//z/w//////////8P"
+   }
   },
   {
    "name": "Jail Level 1",
@@ -9390,7 +9642,16 @@
      "y": 30
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 60,
+    "height": 48,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////////////////A/j//////z+A////////A/j//////z+G////////I/j//////z+A////////Y/j//////z+A////////A/j//////z+A////////A/j//////z+A//////9/AAAAAPj//wcGBACA//8BAEAAQPj/H4AgAACA//8BCAIAAPj/HwAAYACA//8ZAACABPj/HwAGAEiA//8BAAAAAPj/AziAA7iB/z+AAziAA/j/AziAAziA/z8AHAeAA/j/A8lxBPjh/z+AHEeAH/7/AwAAAPjh/z8GAACA2/j/AwgABDiA/z+A/EeAA/j/Y8B/ADiA/z8G/AeGA/j/A/j/Y/j//z+A/z+A////A/j/A/j/gwMAHAeM/z84AMBxAPj/AwAAHAeA/z8AYAAAAPj/AwAAAACA/z84AAAABPj/gwMAHEeE//8/AMBxQPj//wMAHAeA////////////"
+   }
   },
   {
    "name": "Jail Level 2",
@@ -9535,7 +9796,16 @@
      "y": 30
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 60,
+    "height": 48,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/////////////////////////x8A////////AfD//////x8Q////////AfH//////x8A////////AfD//////x8A////////AfD//////z+A////////A/j//////z+A////////A/j/Y8B/AACA/z8A/EcAAPj/A8B/BACA/z8AAAAAIPj/AwAAAACC/z8AAAAGAPj/A8BxAAiA/z8AHAeAAPj/A8BxAACA////AziAA/j//z+AAziA////AziAA3iA///xHwAAwPj/H/8BYACE/x/xHwAACPj/Af8BCIKA/x/xH4AgAPv/Ef8BAACA/x/wHwAAAPj/Ef8BYACA///xHwAAAPj/AziAA3iA/z+AAziA////AziAA3iA/4cZAMBxAPh/AAAAHIeA/wcAAMBxCDgAQAAGAACAAwAEAAAAADgAAAAAAICA/wcAAMB/CPh/AAAA/AeA/wcAAMB/APj//////3+A"
+   }
   },
   {
    "name": "Jail Level 3",
@@ -9704,7 +9974,16 @@
      "y": 30
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 84,
+    "height": 60,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/////////////////////////////////z+AHz8AAPj/////A/nxAwCA/////z+QBzwAQPj/////A3jAAwCA/////z+ABzwMAPj/////A/jxAwCA/////z+AHz8ABPj///////jxA0CA//////+PHz8AAPj/////AziAA7iB/////z+AAziAA/j/////AziAAziA/z8AAAAAmAEYAP//gwgABAAAAADw/z+AAEAAAAAAAP//A8BmAAAEQADw/z8ADAYDQAAEAP//A8BgAAgAAADw/z8ALAaAAAAAAP//A8BgAAAAAADw/z8ADAYAAAAAAP//G/j/////GziA/z+A/////z+AA/j/A/j/////AziAYQCY/////z8AABgAEPj/////A0CAAQCB/////z8ABBgAAPj/////AwCAsQGA/////z8QABgAwPj/////A0GAAYCA/////z8ABBgAAPj/////AwCAAQCA/////z8AYPj/////////AziG/////////z+AA/j/////////Aziw/////////z8AAPj/////////A0mA/////////z+ABPj/////////AwCA/////////z8GGPj/////////A0iI/////////z+ARPj/////////YwCE/////////z8GAPj/////////A/j//////////z+A////////////A/j//////////z+A////////////H/7////////////h////////////H/7//////////7+N////////////A/j//////////z+A////////////A/j//////////z+A////////////////"
+   }
   },
   {
    "name": "Inner Cloister",
@@ -9809,7 +10088,16 @@
      "y": 4
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 18,
+    "height": 20,
+    "units": [
+     90,
+     100
+    ],
+    "blocked": "EQ8AAGAAACEDAABAAAAJCCAgAB4AeADgAYAHgIAAAgIAAAQAEAAAMAAAAAAA"
+   }
   },
   {
    "name": "Cathedral",
@@ -10002,7 +10290,16 @@
      "y": 12
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 28,
+    "height": 34,
+    "units": [
+     140,
+     170
+    ],
+    "blocked": "/wP8/z/A//8D/P8/xf8PAPz/QMX/DwD8/wDF//8D/P8/wP8A+GBAkI8gAPgAAIAPAAD4AAAABQAEBQkCAAUAvwDI/wMF/D8Iwf9DQPw/BMT/AwD8PwjB/wMA/D8AwP8DAPw/CMH/Q0D8PwTE/wMA/D8Iwf8DAPw="
+   }
   },
   {
    "name": "Catacombs Level 1",
@@ -10131,7 +10428,16 @@
      "y": 30
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 60,
+    "height": 60,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "///////////////D////////P/z////////D////////Afz//////x/A////////Afz//////x/A////////Afz//////7/B////////A/z//////z/A////////A/z/////PzyA//////8DAPj/////PwCE//////8DQPj/////PwCA/////x8AAPj/////AUCA/////x8ABPj/////AQCA/////z/YA/z/////AzzA/////z/AA/z/////AzzAAf//AwAAmAHw/z8QAEBAAP//MwEABASG/z8B8AAAAPn/AwAPAACQ/z8QYEBABPj/AwEABESA/z8AAAAAAPj//z/Am72B////AzzAA/z//z/AAzzA////AzzAA/j//z/AmYGB////mx0ARPj//z/AAUCE////AxwAAPj//z/AAQCA////ARhAAPj//x+AAQSA////ARgAAPj//x+AATzY////////A/z//////z/A////////AzyA/////x8YAPj/////QQCA/////x8EAPj/////AQCA/////x8ABvj/////AQCA/////x8AgPn/////AQCA/////x/AA/j/////////"
+   }
   },
   {
    "name": "Catacombs Level 2",
@@ -10276,7 +10582,16 @@
      "y": 18
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 60,
+    "height": 60,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "/////////////x+A////////Qfj//////x+E////////Afj//////x+A////////2////////z/8////////w////////z/8////////A/z//////z/A////////A/z////wPzzAP/z/b//Dg/kDAPjyPzyEPwCAARjAQ/gDABiAATyAPwCAARjAvxkABhiAAfyDAQCAARjAPxgAgDnAG/yDAQCAAzzAmz3YAzjAAzzAA/z/AzzAAzzA/z/AAzzAA/j/gYEBAACA/x8EBAQAAPj/QUBAAACA/x8AAAAAAPn/AQAAAACQ/x8ABAQAAPj/AUBAAAD2/x8AAAAAAP//ATzYAxzw////AzzA/////z/AA/z/////AzjA////H4CBA/z///8BRDjY////H0CEA/z///8BADjA////AQCAA/z//x8AALjB////AQCAA/z//x8AADjA////ATzYA/z/////A/z//////z/A////////A/z//////z/A////////m/3//////z/A////////A/z//////z/A////////Afj//////x+A////////Afj//////x+A////////////////"
+   }
   },
   {
    "name": "Catacombs Level 3",
@@ -10437,7 +10752,16 @@
      "y": 6
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 72,
+    "height": 60,
+    "units": [
+     1000,
+     1000
+    ],
+    "blocked": "////////////Afj/////////Yfj/////////Ifj/////////Afj/////////Afj/////////Df7/////////Afj/////////Afj/////////Afj/////////Afj/////////A/z/////////A/z/////////A/z/////P/z/gwH8////P/z/QwD8////P/z/QwD8////Afz/AwD8////Afz/P4DB////Afz/P0DA////Afz/P0DA////Afz/AwDA////G/z/AzzA////A/z/AzzA////A/z/AzzA////A/z/AxzA///DAzzgAxwYAPgDGADggx0EAPgDQATgAxwEAPgDQAT/AxwAmPkDAAD/A/wDABgAmGH/A/wDBBgABAD/A/wDBBgABADg/z8AABgAAADg/z/AAzjYgz3g/z/A/z/AA/z//z/A/z/AA/z//z/A/z/AA/z//z8AYIAZGPj//z8EAEBABPj//z8EAEBABPj//z8AAAAAAPj//z8AGAAAgPn//z8ABERAQPj//z8ABERAQPj//z8AAAAAAPj//z/YA7zZA/j//z/A/z/A/////z/A/z/A/////z/A/z/A/////z/A/z/A/////7/B/x+G/////z/E/x+G/////z/E/x+G/////z/A/x+G/////x+A/9+w/////x+E/x+E/////x+E/x+E/////x+A/x+A////////////////"
+   }
   },
   {
    "name": "Catacombs Level 4",
@@ -10560,7 +10884,16 @@
      "y": 20
     }
    ],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 22,
+    "height": 31,
+    "units": [
+     110,
+     155
+    ],
+    "blocked": "P+D/D/j/A/7/iP8/5/8P+P8D/v+A/z/g/w/4/wP+/4D/P+D/j/j/I/4DCOAAAjjAAQ4AgAMA4D/j/8/4/zDAPAgADwfAgwHwYBg8GAYPBsADAPAAAAA="
+   }
   },
   {
    "name": "Tristram",
@@ -10868,7 +11201,16 @@
     }
    ],
    "exits": [],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 43,
+    "height": 48,
+    "units": [
+     215,
+     240
+    ],
+    "blocked": "/////////////////////////////////////////////////////////////////wcAAf7/PwAA8P//AQCI//8PAgD8/38AAOD//wMCgP//HwDA/P//AADm+/8HAAD3/z8AAPj//wEAgP//DwAA+P9/ABif//8D4P2B/x+AQwz8/wAcAPD/B+AQAv8/DAAY+P9xANjA/w8BwAb+fwAeYPD/A3ABgP8fgAMG/P8ADDjw/wdAgAD/PwAAAPj/MQAAwP+PAQAA/n8AAADw/wMAAIj/HwAwAPz/AAAB8P8HAAAA////////////////////////////////////////////"
+   }
   },
   {
    "name": "Secret Cow Level",
@@ -11456,7 +11798,16 @@
     }
    ],
    "exits": [],
-   "tells": []
+   "tells": [],
+   "walkable": {
+    "width": 80,
+    "height": 80,
+    "units": [
+     400,
+     400
+    ],
+    "blocked": "////////////////////////////////////////////////////////////////////////9/f3////////PwAAAPj//////x8AAAD4//////8fAAAA+P//////PwAAAPv//////z8AAgD7//////8fAAAA+P//////HwAAAPj/////9z8AAAAIA/7/PwAAAAAAMAP4/x8AAAAAADAA+P8fAAAAAAAAAPj/PwAAAAAAAAD4/z8AAAAAAAAA+P8fAAAAAAAAAPj/HwAAAAAAAAD4/z8AAABAAAQA+D8AAAAAAAAAAPgfAAAAAAAAAAD4HwAAAAMAAwAA+B8AAAADAAMAAPgfAAAAAwADAAD4HyAA+P/4/wD4/x8wAPj/+P8A+P8/OAD4//j/APj/PxAA+B/4HwD4/x8AAPgf+B8A+P8fAAD4H/gfAPj/HwAA+B/7HwD4/x8AAPgf+z8A+P8fAPj/H/g/APj/HwD4/x/4HwD4/z8A+P8fCDAA+P8/APj/HzAAAPj/HwD4/x8wAAD4/x//+P8fDAMA+P8f//v/HwwDAPv/H//7/z8AAwD7/x//+P////8A+P8f//j/////APj/P/8I/v///wAI/j//MPj//x8AMPgf/zD4//8fADD4HwAA+P//HwAA+B8AAPv//x8AAPgfAAD7//8/AAD4HwAA+P//PwAA+B8AAPj//x8AAPg/AAAIAwMwAAD4PwAAMAMDAACA+B8AADAAAAAAAPgfAwAAAAAAAAD4HwMAAD4AAAAA+B8DAAA+AAAAAPj//wAA/gAAAAD4//8AAP4AAAAA+P//AAD+AAAAAPj/HwAA+AAAAAD4/x8AAPgAAAAA+P8fAwAADAMAAPj/HwMAAAwDAAD4/z8DAAAAAwAA+P///wD4//8A+P////8A+P//APj/////APj//wD4////HwD4/x8A+P///x8A+P8fAPj///8fDPj/Hwz4////Hwz4/x8M+P///z8A+P8/APj///////////////////////////////////////////////////////////////////8="
+   }
   }
  ]
 }
