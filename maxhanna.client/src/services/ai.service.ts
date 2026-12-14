@@ -64,6 +64,8 @@ export class AiService {
     message: string | AiChatMessage[],
     history: AiChatMessage[] = [],
     options: HostAiChatOptions = {},
+    onToken?: (token: string) => void,
+    signal?: AbortSignal,
   ): Promise<string> {
     const asked: AiChatMessage[] = typeof message === 'string'
       ? [...history, { role: 'user', content: message }]
@@ -71,6 +73,9 @@ export class AiService {
     const messages: AiChatMessage[] = options.system
       ? [{ role: 'system', content: options.system }, ...asked]
       : asked;
+    // With onToken the server streams the reply as event: token frames, so the
+    // caller can show the answer while the model is still writing it.
+    const streaming = typeof onToken === 'function';
 
     const response = await fetch('/ai/chatmessage', {
       method: 'POST',
@@ -82,8 +87,21 @@ export class AiService {
         topP: options.topP,
         maxTokens: options.maxTokens,
         seed: options.seed,
+        stream: streaming,
       }),
+      signal,
     });
+
+    if (streaming) {
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => '');
+        throw new Error(errorText || `Chat AI returned ${response.status}`);
+      }
+      const streamed = await this.readEventStream(response, onToken!);
+      if (!streamed.trim()) throw new Error('The chat AI returned no reply.');
+      return streamed;
+    }
+
     const data = await response.json().catch(() => null);
     if (!response.ok) {
       throw new Error(data?.error ?? `Chat AI returned ${response.status}`);
@@ -144,50 +162,62 @@ export class AiService {
         throw new Error(errorText || `HTTP ${response.status}`);
       }
 
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error('No response body');
-
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let fullReply = '';
-      let streamError: string | null = null;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        let currentEvent = '';
-        for (const line of lines) {
-          if (line.startsWith('event: ')) {
-            currentEvent = line.substring(7).trim();
-          } else if (line.startsWith('data: ')) {
-            const data = line.substring(6);
-            try {
-              const parsed = JSON.parse(data);
-              if (currentEvent === 'token' && parsed.text) {
-                fullReply += parsed.text;
-                onToken(parsed.text);
-              } else if (currentEvent === 'done' && parsed.reply) {
-                fullReply = parsed.reply;
-              } else if (currentEvent === 'error') {
-                streamError = parsed.error || 'Unknown streaming error';
-              }
-            } catch { /* skip malformed JSON */ }
-          }
-        }
-      }
-
-      if (streamError) throw new Error(streamError);
-      return fullReply || null;
+      const reply = await this.readEventStream(response, onToken);
+      return reply || null;
     } catch (error: any) {
       if (error?.name === 'AbortError') return null;
       console.error('Error in AI streaming response:', error);
       throw error;
     }
+  }
+
+  /**
+   * Reads the server's event-stream reply (event: token / done / error) and
+   * calls onToken for each token. Resolves with the full reply text.
+   */
+  private async readEventStream(
+    response: Response,
+    onToken: (token: string) => void,
+  ): Promise<string> {
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error('No response body');
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let fullReply = '';
+    let streamError: string | null = null;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      let currentEvent = '';
+      for (const line of lines) {
+        if (line.startsWith('event: ')) {
+          currentEvent = line.substring(7).trim();
+        } else if (line.startsWith('data: ')) {
+          const data = line.substring(6);
+          try {
+            const parsed = JSON.parse(data);
+            if (currentEvent === 'token' && parsed.text) {
+              fullReply += parsed.text;
+              onToken(parsed.text);
+            } else if (currentEvent === 'done' && parsed.reply) {
+              fullReply = parsed.reply;
+            } else if (currentEvent === 'error') {
+              streamError = parsed.error || 'Unknown streaming error';
+            }
+          } catch { /* skip malformed JSON */ }
+        }
+      }
+    }
+
+    if (streamError) throw new Error(streamError);
+    return fullReply;
   }
 
   /**

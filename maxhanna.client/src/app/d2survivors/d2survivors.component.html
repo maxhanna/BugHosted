@@ -1616,8 +1616,8 @@
         with an open socket to set it · Ctrl-click to sell, or the preview's Sell button on touch · right-click
         equipped gear to unequip</p>
     </section>
-    <aside class="d2s-stat-tooltip" *ngIf="visibleStatTooltip as statTooltip" [style.left.px]="statTooltip.x"
-      [style.top.px]="statTooltip.y" role="tooltip">
+    <aside #statTooltip class="d2s-stat-tooltip" *ngIf="visibleStatTooltip as statTooltip"
+      [style.left.px]="statTooltip.x" [style.top.px]="statTooltip.y" role="tooltip">
       <strong>{{ statTooltip.title }}</strong>
       <ul class="d2s-stat-tooltip-breakdown" *ngIf="statTooltip.lines.length">
         <li *ngFor="let line of statTooltip.lines" [class.is-total]="line.total">

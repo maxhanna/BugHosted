@@ -64,8 +64,8 @@ class TownSpec:
 
 
 TOWNS: tuple[TownSpec, ...] = (
-    TownSpec("Rogue Encampment", "global/tiles/act1/town/towne1.ds1", 1,
-             (5341, 2093), (230, 106), (62, 12)),
+    TownSpec("Rogue Encampment", "global/tiles/act1/town/townn1.ds1", 1,
+             (4942, 1252), (230, 106), (62, 12)),
     TownSpec("Lut Gholein", "global/tiles/act2/town/lutn.ds1", 2,
              (4317, 1490), (109, 64), (56, 10)),
     TownSpec("Kurast Docks", "global/tiles/act3/docktown/docktown3.ds1", 3,

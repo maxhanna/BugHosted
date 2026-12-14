@@ -19,6 +19,7 @@ public class NewsService
   int cryptoNewsServiceAccountNo = 309;
   int memeServiceAccountNo = 314;
   int musicServiceAccountNo = 399;
+  int recipeServiceAccountNo = 490;
   int bhManifestAccountNo = 489;
   private const string MemeFolderPath = "E:/Dev/maxhanna/maxhanna.client/src/assets/Uploads/Meme/";
   private static readonly HashSet<string> Stopwords = new(StringComparer.OrdinalIgnoreCase)
@@ -923,6 +924,9 @@ public class NewsService
     try { await CreateDailyMusicStoryAsync(); }
     catch (Exception ex) { await _log.Db("Error in CreateDailyMusicStoryAsync: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
 
+    try { await CreateDailyRecipeStoryAsync(); }
+    catch (Exception ex) { await _log.Db("Error in CreateDailyRecipeStoryAsync: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
+
     string? cryptoNewsUrl = null;
     try { cryptoNewsUrl = await CreateDailyCryptoNewsStoryAsync(); }
     catch (Exception ex) { await _log.Db("Error in CreateDailyCryptoNewsStoryAsync: " + ex.Message, null, "NEWSSERVICE", outputToConsole: true); }
@@ -1387,6 +1391,135 @@ public class NewsService
     };
 
     await _socialStoryService.CreateStoryAsync(story, musicServiceAccountNo, "posted");
+  }
+
+  /// <summary>
+  /// Posts one story with every recipe added in the last day, as the RecipeFeed
+  /// account. A recipe that has a video link puts that link in the text: the
+  /// social post turns a YouTube link into the in-app player, so the video plays
+  /// inside the post. A recipe without a video gets its own page link instead.
+  /// </summary>
+  public async Task CreateDailyRecipeStoryAsync()
+  {
+    try
+    {
+      using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
+      await conn.OpenAsync();
+
+      if (await HasPostedRecipeStoryTodayAsync(conn))
+      {
+        await _log.Db("Already posted daily recipes today. Skipping.", null, "NEWSSERVICE", outputToConsole: true);
+        return;
+      }
+
+      const string sql = @"
+        SELECT r.id, r.name, r.image_file_ids, r.external_links, u.username
+        FROM maxhanna.recipes r
+        LEFT JOIN maxhanna.users u ON u.id = r.user_id
+        WHERE r.created_at >= UTC_TIMESTAMP() - INTERVAL 1 DAY
+        ORDER BY r.created_at DESC
+        LIMIT 25;";
+
+      var recipes = new List<(int Id, string Name, string? Author, int? FileId, string? VideoUrl)>();
+      using (var cmd = new MySqlCommand(sql, conn))
+      using (var rdr = await cmd.ExecuteReaderAsync())
+      {
+        while (await rdr.ReadAsync())
+        {
+          int id = rdr.IsDBNull(rdr.GetOrdinal("id")) ? 0 : Convert.ToInt32(rdr["id"]);
+          string? name = rdr.IsDBNull(rdr.GetOrdinal("name")) ? null : rdr.GetString("name");
+          if (id == 0 || string.IsNullOrWhiteSpace(name)) continue;
+
+          int coverFileId = ParsePipeValues(rdr, "image_file_ids")
+            .Select(v => int.TryParse(v, out var n) ? n : 0)
+            .FirstOrDefault(n => n > 0);
+          string? videoUrl = ParsePipeValues(rdr, "external_links").FirstOrDefault(IsVideoLink);
+          string? author = rdr.IsDBNull(rdr.GetOrdinal("username")) ? null : rdr.GetString("username");
+          recipes.Add((id, name!, author, coverFileId > 0 ? coverFileId : null, videoUrl));
+        }
+      }
+
+      if (recipes.Count == 0)
+      {
+        await _log.Db("No recipes added today to post.", null, "NEWSSERVICE", outputToConsole: true);
+        return;
+      }
+
+      var sb = new StringBuilder();
+      sb.AppendLine("🍳 [b]Daily Recipes![/b]");
+      var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+      int posted = 0;
+      foreach (var recipe in recipes)
+      {
+        if (!seenNames.Add(recipe.Name)) continue;
+
+        // The video link goes first so the post can embed it; without a video the
+        // recipe's own page is the link.
+        string link = !string.IsNullOrWhiteSpace(recipe.VideoUrl)
+          ? recipe.VideoUrl!
+          : $"{SitemapService.BaseUrl}/Recipe/{recipe.Id}";
+        string by = string.IsNullOrWhiteSpace(recipe.Author)
+          ? ""
+          : $" by {WebUtility.HtmlEncode(recipe.Author)}";
+        sb.AppendLine($"[*][b]{WebUtility.HtmlEncode(recipe.Name)}[/b]{by} — {link} [/*]");
+        posted++;
+      }
+
+      int? coverId = recipes.Select(r => r.FileId).FirstOrDefault(f => f != null);
+      var story = new Story
+      {
+        StoryText = sb.ToString().Trim(),
+        ProfileUserId = recipeServiceAccountNo,
+        StoryFiles = coverId != null ? new List<FileEntry> { new FileEntry { Id = coverId.Value } } : null,
+        StoryTopics = await ResolveTopicsAsync(conn, "Recipe", "Food"),
+      };
+
+      await _socialStoryService.CreateStoryAsync(story, recipeServiceAccountNo, "posted");
+      await _log.Db($"Successfully posted daily recipes with {posted} entries.", null, "NEWSSERVICE", outputToConsole: true);
+    }
+    catch (Exception ex)
+    {
+      await _log.Db($"Error in PostDailyRecipeAsync: {ex.Message}", null, "NEWSSERVICE", outputToConsole: true);
+    }
+  }
+
+  private async Task<bool> HasPostedRecipeStoryTodayAsync(MySqlConnection conn)
+  {
+    const string sql = @"
+      SELECT COUNT(*) FROM stories
+      WHERE user_id = @userId
+      AND DATE(date) = CURDATE()
+      AND story_text LIKE '%Daily Recipes!%';";
+
+    using var cmd = new MySqlCommand(sql, conn);
+    cmd.Parameters.AddWithValue("@userId", recipeServiceAccountNo);
+    return Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+  }
+
+  /// <summary>
+  /// True for a link the post can show as a video: a YouTube link (the app plays
+  /// it in its own player) or a common video host or file.
+  /// </summary>
+  private static bool IsVideoLink(string? url)
+  {
+    if (string.IsNullOrWhiteSpace(url)) return false;
+    string lower = url.Trim().ToLowerInvariant();
+    if (lower.Contains("youtube.com/") || lower.Contains("youtu.be/")) return true;
+    if (lower.Contains("vimeo.com/") || lower.Contains("tiktok.com/") || lower.Contains("instagram.com/reel")) return true;
+    return lower.EndsWith(".mp4") || lower.EndsWith(".webm") || lower.EndsWith(".mov") || lower.EndsWith(".m4v");
+  }
+
+  /// <summary>
+  /// Reads one pipe-separated text column (the recipes table stores its lists
+  /// that way) into cleaned values.
+  /// </summary>
+  private static List<string> ParsePipeValues(MySqlDataReader reader, string columnName)
+  {
+    int ordinal = reader.GetOrdinal(columnName);
+    if (reader.IsDBNull(ordinal)) return new List<string>();
+    return reader.GetString(ordinal)
+      .Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+      .ToList();
   }
 
   private async Task<bool> HasPostedMemeTodayAsync(MySqlConnection conn)

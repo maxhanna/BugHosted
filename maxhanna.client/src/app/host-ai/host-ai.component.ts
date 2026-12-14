@@ -167,6 +167,7 @@ export class HostAiComponent
   }
   async sendChatMessage() {
     if (!this.parentRef) return alert("No parent ref?");
+    if (this.isStreaming) return;
     const userText = this.userMessage.trim();
     if (!userText && !this.capturedImage) return;
     this.startLoading();
@@ -188,24 +189,55 @@ export class HostAiComponent
       ...this.chatMessageHistory.slice(-20),
       { role: "user", content },
     ];
+    // The reply is streamed: an empty Host bubble takes the tokens as they
+    // arrive, so the answer shows while the model still writes it.
+    this.isStreaming = true;
+    this.streamAbortController = new AbortController();
+    this.pushMessage({ sender: this.hostName, message: "" });
+    const liveMsg = this.chatMessages[this.chatMessages.length - 1];
+    let acc = "";
+    let lastRender = 0;
     try {
-      const reply = await this.aiService.chatMessage(messages);
-      const parsedReply = this.aiService.parseMessage(reply);
+      const reply = await this.aiService.chatMessage(
+        messages,
+        [],
+        {},
+        (token) => {
+          acc += token;
+          // Repaint about every 40 ms, as the general reply does.
+          const now = Date.now();
+          if (now - lastRender < 40) return;
+          lastRender = now;
+          liveMsg.message = this.aiService.parseMessage(acc);
+          this.cdr.detectChanges();
+          const box = document.getElementsByClassName("chat-box")[0];
+          if (box) box.scrollTop = box.scrollHeight;
+        },
+        this.streamAbortController.signal,
+      );
+      liveMsg.message = this.aiService.parseMessage(reply);
       this.chatMessageHistory.push({ role: "user", content });
       this.chatMessageHistory.push({ role: "assistant", content: reply });
-      this.pushMessage({ sender: this.hostName, message: parsedReply });
       this.capturedImage = null;
       if (this.chatInput) this.chatInput.nativeElement.value = "";
       this.userMessage = "";
     } catch (error) {
       console.error("Chat AI error:", error);
+      // A stop with no token yet leaves no bubble behind for the error note.
+      if (!acc) {
+        const index = this.chatMessages.indexOf(liveMsg);
+        if (index >= 0) this.chatMessages.splice(index, 1);
+      }
       this.parentRef.showNotification("Chat AI unavailable.");
       this.pushMessage({
         sender: "System",
         message: "Failed to reach the chat AI.",
       });
+    } finally {
+      this.isStreaming = false;
+      this.streamAbortController = null;
+      this.stopLoading();
     }
-    this.stopLoading();
   }
   ngOnDestroy() {
     this.flushChatHistory();

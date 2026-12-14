@@ -383,6 +383,14 @@ export class FavouritesComponent extends ChildComponent implements OnInit, After
     }, 500);
     if (this.isSearchingEditUrl) {
       this.editingUrlInput.nativeElement.value = url;
+      // The crawler result carries the page's own image, its favicon among
+      // them.  It fills the Image URL field only while that field is empty, so
+      // a picture the user typed is never overwritten.
+      const imageUrl = (data.imageUrl ?? '').trim();
+      const imageInput = this.editingImageUrlInput?.nativeElement;
+      if (imageUrl && imageInput && !imageInput.value.trim()) {
+        imageInput.value = imageUrl;
+      }
       this.isSearchingEditUrl = false;
     }
     else if (this.isSearchingUrl) {

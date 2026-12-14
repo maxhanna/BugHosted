@@ -224,7 +224,6 @@ namespace maxhanna.Server.Controllers
         var connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
         using var conn = new MySqlConnection(connStr);
         await conn.OpenAsync();
-        await EnsureViewersTableAsync(conn);
 
         if (userId > 0)
         {
@@ -258,7 +257,6 @@ namespace maxhanna.Server.Controllers
         var connStr = _config.GetValue<string>("ConnectionStrings:maxhanna") ?? "";
         using var conn = new MySqlConnection(connStr);
         await conn.OpenAsync();
-        await EnsureViewersTableAsync(conn);
         return Ok(await ReadViewersAsync(conn, Math.Max(0, topicId), Math.Max(0, chatId)));
       }
       catch (Exception ex)
@@ -309,33 +307,7 @@ namespace maxhanna.Server.Controllers
       }
 
       return response;
-    }
-
-    /// <summary>Makes the viewer table once; a fresh database then works too.</summary>
-    private static async Task EnsureViewersTableAsync(MySqlConnection conn)
-    {
-      if (_viewersTableReady) return;
-      await _viewersTableLock.WaitAsync();
-      try
-      {
-        if (_viewersTableReady) return;
-        const string sql = @"CREATE TABLE IF NOT EXISTS maxhanna.social_topic_viewers (
-          user_id INT NOT NULL,
-          topic_id INT NOT NULL DEFAULT 0,
-          chat_id INT NOT NULL DEFAULT 0,
-          updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          PRIMARY KEY (user_id),
-          KEY ix_social_topic_viewers_topic (topic_id, chat_id, updated_at)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
-        using var cmd = new MySqlCommand(sql, conn);
-        await cmd.ExecuteNonQueryAsync();
-        _viewersTableReady = true;
-      }
-      finally
-      {
-        _viewersTableLock.Release();
-      }
-    }
+    } 
 
     /// <summary>
     /// One user's activity totals straight out of the pre-computed score table.

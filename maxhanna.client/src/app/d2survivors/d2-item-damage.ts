@@ -7,6 +7,8 @@
  * charms, auras, Strength and Dexterity, elemental damage and the "Damage +X"
  * stat are all left out - they land on the blow, not on the line.
  */
+import { D2_SMITE_DAMAGE } from "./d2-smite-damage.generated";
+
 export interface D2LocalDamageInput {
   /** The base's own range, before any roll on this item. */
   baseMin: number;
@@ -66,61 +68,17 @@ export function localWeaponDamage(input: D2LocalDamageInput): D2LocalDamage {
 }
 
 /**
- * Smite damage of each shield base, from armor.txt's own mindam/maxdam: the
- * columns a shield shares with a weapon and a pair of boots. A shield's
- * defence, its ethereal roll and its % Enhanced Damage never touch it.
+ * A shield base's Smite range, or null for a base the table does not name.
  *
- * Longest name first, so "Sacred Targe" never answers for a plain "Targe".
+ * The numbers are armor.txt's own mindam/maxdam - the columns a shield shares
+ * with a weapon and a pair of boots. A shield's defence, its ethereal roll and
+ * its % Enhanced Damage never touch them. The table comes from
+ * tools/import_d2_smite_damage.py, so it cannot drift from the master data.
  */
-const SMITE_DAMAGE_BY_SHIELD_BASE: ReadonlyArray<readonly [string, number, number]> = [
-  // Auric shields: the Paladin's own.
-  ["sacred rondache", 35, 58],
-  ["sacred targe", 22, 70],
-  ["akaran rondache", 15, 20],
-  ["akaran targe", 12, 16],
-  ["protector shield", 18, 24],
-  ["heraldic shield", 3, 9],
-  ["zakarum shield", 46, 46],
-  ["vortex shield", 5, 87],
-  ["kurast shield", 10, 82],
-  ["gilded shield", 20, 28],
-  ["crown shield", 4, 12],
-  ["aerin shield", 4, 10],
-  ["royal shield", 24, 32],
-  ["rondache", 2, 8],
-  ["targe", 2, 6],
-  // Every other shield.
-  ["ancient shield", 12, 16],
-  ["barbed shield", 18, 35],
-  ["blade barrier", 26, 40],
-  ["dragon shield", 15, 24],
-  ["gothic shield", 2, 6],
-  ["grim shield", 14, 20],
-  ["large shield", 2, 4],
-  ["round shield", 7, 14],
-  ["small shield", 2, 3],
-  ["spiked shield", 5, 9],
-  ["tower shield", 1, 5],
-  ["bone shield", 3, 6],
-  ["kite shield", 2, 5],
-  ["troll nest", 24, 38],
-  ["buckler", 1, 3],
-  ["defender", 8, 12],
-  ["hyperion", 14, 32],
-  ["monarch", 12, 34],
-  ["pavise", 10, 17],
-  ["scutum", 11, 15],
-  ["heater", 16, 30],
-  ["aegis", 18, 28],
-  ["luna", 17, 29],
-  ["ward", 11, 35],
-];
-
-/** A shield base's Smite range, or null for a base the table does not name. */
 export function smiteDamageForBase(name: string | null | undefined): readonly [number, number] | null {
   if (!name) return null;
   const base = name.trim().toLowerCase();
-  for (const [baseName, min, max] of SMITE_DAMAGE_BY_SHIELD_BASE) {
+  for (const [baseName, min, max] of D2_SMITE_DAMAGE) {
     if (base.includes(baseName)) return [min, max];
   }
   return null;

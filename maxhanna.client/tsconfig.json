@@ -27,6 +27,11 @@
       "dom"
     ]
   },
+  "exclude": [
+    "dist",
+    "out-tsc",
+    "node_modules"
+  ],
   "angularCompilerOptions": {
     "enableI18nLegacyMessageIdFormat": false,
     "strictInjectionParameters": true,

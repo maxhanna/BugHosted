@@ -297,6 +297,18 @@
   margin-bottom: 15px;
 } 
 
+/* The global .closeButton::before draws the ❌ at the panel's top-right corner.
+   The global rule that lets that X take the click (pointer-events: auto) only
+   matches a panel with the .popupPanel class, and this full-screen panel uses
+   .aboutPopupPanel instead. Without this, a tap on the X fell through to the
+   panel below it, so the top-right close did nothing and only the Close button
+   at the bottom worked. */
+.aboutPopupPanel .closeButton::before {
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 2;
+}
+
 .friendsListWrapperDiv {
   display: flex;
   flex-wrap: wrap;

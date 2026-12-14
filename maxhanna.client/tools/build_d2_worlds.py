@@ -940,24 +940,33 @@ def pave_out_rooms(layers: list[tristram.Layer], width: int, columns: int, rows:
 # Act I's.
 ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # The Rogue Encampment is the authored 57x41 town preset the game loads,
-    # fences, tents, caravan and gate included.  Its way out is the game's own:
-    # a stream runs down the whole east side of the preset (columns 48 to 55)
-    # and the stone bridge crosses it at rows 15 to 18, so the hero leaves over
-    # that deck and the Blood Moor begins on the far bank.  The stream is drawn
-    # into the ground and its bed blocks; the bridge and its parapets are their
-    # own tiles, so the deck stays dry and walkable, exactly as the game has it.
+    # fences, tents, caravan and gate included.  The camp has no river and no
+    # bridge: the water and the deck the preset carries at its east edge are the
+    # next level's west rim, and the town's own way out runs west, along the
+    # camp's road toward the Blood Moor.  The preset's tree set goes too: its
+    # sprites stand over the camp's floor and roofs, so the town is drawn as the
+    # camp the hero walks, not as a wood.
+    # D2 builds the Rogue Encampment from the ``TownN1`` preset - the north-
+    # facing town art the game chose for seed 1337.  ``LvlPrest`` Def=1 lists
+    # four variants (TownN1, TownE1, TownS1, TownW1); the seed 1337 dump shows
+    # the game selected TownN1.ds1.  SizeX/SizeY=0 in the prest table means the
+    # preset fills the whole 56x40 level - it is not tiled - so a single DS1
+    # chunk makes the entire camp, the same way the old spec did with TownE1.
     WorldSpec("Rogue Encampment", "a1-rogue-encampment", 1,
-              ("global/tiles/act1/town/towne1.ds1",), 1, 1,
-              stream=True,
-              # The way out stands on the deck's far bank, where the stream ends
-              # and the next level's ground begins: row 17 is the lane between
-              # the bridge's two parapets, column 56 is the far bank.
-              ways=(("Blood Moor", 0, 0, 56, 17),),
+              ("global/tiles/act1/town/townn1.ds1",), 1, 1,
+              # The preset names the openscape river and bridge pieces, but the
+              # camp has no water and no crossing, and the outdoor tree groups
+              # stand over the camp floor and roofs.  Their sets are left out.
+              drop_tilesets=("bridge.dt1", "river.dt1", "treegroups.dt1"),
+              # Seed 1337 places the Blood Moor exit at cell (28, 36) — the
+              # camp's south gate on the west road, from the dump's own exit
+              # list (CampExit tell at x=134, y=180 in fifths → cell 28, 36).
+              ways=(("Blood Moor", 0, 0, 28, 36),),
               # The camp fire pit is part of the town's floor picture, and the
               # animated flame burns on its pixel.  The preset's heap of coals
-              # (its object at column 31.4, row 16.4) stands beside that pit, so
+              # (its object at column 27.4, row 10.4) stands beside that pit, so
               # it is centred on the pit; otherwise the fire burns off its coals.
-              object_points=((31.4, 16.4, 4479.5, 2177),)),
+              object_points=((27.4, 10.4, 4560.0, 1768.0),)),
     # Blood Moor is the open ground outside the camp: mostly open wilderness
     # chunks with trails, a pond, boulder fields, ruined walls, the fallen camp
     # and lone trees on its rim.  No deep forest - that starts past the Cold
@@ -1047,13 +1056,11 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               # so the nearest place it can stand is chunk column 3, row 4, whose
               # mouth reads world X 1615, Y -4713 - as close as the grid allows.
               ways=(("Pit Level 1", 3, 4, 4.5, 4.5),)),
-    # Catacomb rooms are connected by the real directional room presets. One
-    # fixed seed chooses the openings and room dressing for a 64-room static
-    # layout, instead of repeating an open four-way room across a small lattice.
+    # The Catacombs' rooms come from the shared seed's plan: the layout the
+    # game's own map code made, not a hand-picked preset order or seed.
     WorldSpec("Catacombs Level 1", "a1-catacombs-level-1", 1,
               (), 5, 5, step=12,
-              maze=("act1/catacomb", "cat", 5, 5, 0xA1CA7A40),
-              maze_exits=("up", "down"), wall_footprint=True, open_rooms=True),
+              wall_footprint=True, open_rooms=True),
     # Black Marsh uses the swamp fill and the native Tower 1 approach found in
     # its wilderness level type. The cliff-cave piece marks the Hole entrance.
     WorldSpec("Black Marsh", "a1-black-marsh", 1, (), 10, 10, step=8,
@@ -1092,26 +1099,25 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               torch_ways=("The Hole Level 1", "Forgotten Tower"),
               entrance_clear=4),
     # The Monastery Gate is the facade the hero walks through to reach the
-    # cloister, and it is one authored piece on the monastery wall.
+    # cloister.  Its piece comes from the shared seed's plan, like every other
+    # Act I room.
     WorldSpec("Monastery Gate", "a1-monastery-gate", 1,
-              ds1("act1/monastry", "facade1"), 1, 1),
-    # The Outer Cloister stands behind the gate: its 25-cell court pieces join
-    # on the grid the way the cloister's own two rooms meet.
+              (), 1, 1),
+    # The Outer Cloister stands behind the gate, its court pieces joined the way
+    # the cloister's own two rooms meet in the plan.
     WorldSpec("Outer Cloister", "a1-outer-cloister", 1,
-              ds1("act1/court", "court1a", "court1c", "court1c", "court1a"), 2, 2),
-    # The Barracks' native 11x15 rooms have one-cell shared edges on a 10x14
-    # stride. A fixed room graph chooses the actual east/west/north/south halls.
-    # Its doorways and stairs are arches and steps the presets paint, so the
-    # mask is that wall art, like the Jail's, not the whole cell: stamped whole,
-    # the arch closed the way it stands over. The blank rim two rooms share is
-    # paved and each open side gets its doorway cleared, as on the Jail floors.
+              (), 2, 2),
+    # The Barracks' halls come from the shared seed's plan, so its east, west,
+    # north and south rooms are the game's own choice.  Its doorways and stairs
+    # are arches and steps the presets paint, so the mask is that wall art, like
+    # the Jail's, not the whole cell: stamped whole, the arch closed the way it
+    # stands over.  The blank rim two rooms share is paved and each open side
+    # gets its doorway cleared, as on the Jail floors.
     WorldSpec("Barracks", "a1-barracks", 1,
               (), 5, 2, step=(10, 14),
-              maze=("act1/barracks", "bar", 5, 2, 0xA1BA2210),
-              maze_exits=("warp",),
               wall_footprint=True, pave_seams=True),
-    # Every Jail floor is its own level, with native directional 13x13 rooms
-    # on the shared 12-cell step, as in the game.
+    # Every Jail floor is its own level, its rooms taken from the shared seed's
+    # plan, as in the game.
     # The Jail's rooms are joined by the arches its presets paint, and an arch's
     # wall cell hides only part of its cell's diamond.  Stamping the whole
     # diamond put a wall across the doorway the picture shows open, so each
@@ -1122,61 +1128,41 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
     # therefore also paves its seams and clears one doorway per open room side.
     WorldSpec("Jail Level 1", "a1-jail-level-1", 1,
               (), 4, 4, step=12,
-              maze=("act1/barracks", "jail", 4, 4, 0xA1BA1190),
-              maze_exits=("warpprev", "warpnext"),
               wall_footprint=True),
     WorldSpec("Jail Level 2", "a1-jail-level-2", 1,
               (), 4, 4, step=12,
-              maze=("act1/barracks", "jail", 4, 4, 0xA1BA2190),
-              maze_exits=("warpprev", "warpnext"),
               wall_footprint=True),
     WorldSpec("Jail Level 3", "a1-jail-level-3", 1,
               (), 4, 4, step=12,
-              maze=("act1/barracks", "jail", 4, 4, 0xA1BA3190),
-              maze_exits=("warpprev", "warpcath"),
               wall_footprint=True, pave_seams=True),
     # The Inner Cloister is the cathedral's own court, the walled yard the
-    # monastery's waypoint stands in.
+    # monastery's waypoint stands in.  Its piece comes from the shared seed's
+    # plan.
     WorldSpec("Inner Cloister", "a1-inner-cloister", 1,
-              ds1("act1/court", "cat_court"), 1, 1),
-    # The Cathedral's nave is one authored 29x35 preset.
+              (), 1, 1),
+    # The Cathedral's nave is the 29x35 piece the shared seed's plan places.
     WorldSpec("Cathedral", "a1-cathedral", 1,
-              ds1("act1/cathedrl", "cathy3"), 1, 1),
-    # The remaining Act I levels are their own static worlds too. Open caves
-    # use the native 25-cell directional rooms at their authored 24-cell step;
-    # catacombs and crypts use their own 13/9-cell room families and shared
-    # edges. Each level has its own fixed seed, so exits and landmarks stay put.
+              (), 1, 1),
+    # The remaining Act I levels are their own static worlds too, each built
+    # from the shared seed's plan: the rooms, the exits and the landmarks are
+    # the game's own, so no preset order or seed is set here.
     WorldSpec("Den of Evil", "a1-den-of-evil", 1,
-              (), 3, 3, step=24,
-              maze=("act1/caves", "cave", 3, 3, 0xA1DE0E11),
-              maze_exits=("pre",)),
+              (), 3, 3, step=24),
     WorldSpec("The Cave Level 1", "a1-cave-level-1", 1,
-              (), 3, 3, step=24,
-              maze=("act1/caves", "cave", 3, 3, 0xA1CA7E01),
-              maze_exits=("pre", "down")),
+              (), 3, 3, step=24),
     WorldSpec("The Cave Level 2", "a1-cave-level-2", 1,
-              ds1("act1/caves", "caveroom2"), 1, 1),
+              (), 1, 1),
     WorldSpec("Underground Passage Level 1", "a1-underground-passage-level-1", 1,
               (), 3, 3, step=24,
-              maze=("act1/caves", "cave", 3, 3, 0xA1A55A01),
-              maze_exits=("pre", "down", "next"),
-              maze_exit_areas=(("pre", "Stony Field"),
-                               ("down", "Underground Passage Level 2"),
-                               ("next", "Dark Wood")),
               torch_ways=("Stony Field", "Dark Wood")),
     WorldSpec("Underground Passage Level 2", "a1-underground-passage-level-2", 1,
-              ds1("act1/caves", "caveroom3"), 1, 1),
+              (), 1, 1),
     WorldSpec("The Hole Level 1", "a1-hole-level-1", 1,
-              (), 3, 3, step=24,
-              maze=("act1/caves", "cave", 3, 3, 0xA1A01101),
-              maze_exits=("pre", "down")),
+              (), 3, 3, step=24),
     WorldSpec("The Hole Level 2", "a1-hole-level-2", 1,
-              ds1("act1/caves", "caveroom4"), 1, 1),
+              (), 1, 1),
     WorldSpec("Pit Level 1", "a1-pit-level-1", 1,
               (), 3, 3, step=24,
-              maze=("act1/caves", "cave", 3, 3, 0xA1A11701),
-              maze_exits=("pre", "down"),
-              maze_exit_areas=(("pre", "Tamoe Highland"), ("down", "Pit Level 2")),
               # Both stairs take the game's own spots instead of the middle of
               # their terminal room. The way back up to Tamoe Highland is world
               # X -1448, Y 1413 (chunk -3,2); the way down to Pit Level 2 is
@@ -1187,56 +1173,39 @@ ACT1_WORLDS: tuple[WorldSpec, ...] = (
               ways=(("Tamoe Highland", 0, 2, 4.2667, 5.95),
                     ("Pit Level 2", 0, 0, 9.9167, 9.1833))),
     WorldSpec("Pit Level 2", "a1-pit-level-2", 1,
-              ds1("act1/caves", "caveroom5"), 1, 1),
+              (), 1, 1),
     WorldSpec("Burial Grounds", "a1-burial-grounds", 1,
-              ds1("act1/graveyard", "gravey"), 1, 1),
+              (), 1, 1),
     WorldSpec("The Crypt", "a1-crypt", 1,
-              (), 7, 7, step=8,
-              maze=("act1/crypt", "crypt", 7, 7, 0xA1C12A70),
-              maze_exits=("warpprev",)),
+              (), 7, 7, step=8),
     WorldSpec("Mausoleum", "a1-mausoleum", 1,
-              (), 7, 7, step=8,
-              maze=("act1/crypt", "crypt", 7, 7, 0xA1A0501E),
-              maze_exits=("warpprev",)),
+              (), 7, 7, step=8),
     WorldSpec("Forgotten Tower", "a1-forgotten-tower", 1,
-              ds1("act1/outdoors", "tower2"), 1, 1),
+              (), 1, 1),
     WorldSpec("Tower Cellar Level 1", "a1-tower-cellar-level-1", 1,
-              (), 7, 7, step=8,
-              maze=("act1/crypt", "crypt", 7, 7, 0xA1CE1101),
-              maze_exits=("warpprev", "warpnext")),
+              (), 7, 7, step=8),
     WorldSpec("Tower Cellar Level 2", "a1-tower-cellar-level-2", 1,
-              (), 7, 7, step=8,
-              maze=("act1/crypt", "crypt", 7, 7, 0xA1CE1102),
-              maze_exits=("warpprev", "warpnext")),
+              (), 7, 7, step=8),
     WorldSpec("Tower Cellar Level 3", "a1-tower-cellar-level-3", 1,
-              (), 7, 7, step=8,
-              maze=("act1/crypt", "crypt", 7, 7, 0xA1CE1103),
-              maze_exits=("warpprev", "warpnext")),
+              (), 7, 7, step=8),
     WorldSpec("Tower Cellar Level 4", "a1-tower-cellar-level-4", 1,
-              (), 7, 7, step=8,
-              maze=("act1/crypt", "crypt", 7, 7, 0xA1CE1104),
-              maze_exits=("warpprev", "warpnext")),
+              (), 7, 7, step=8),
     WorldSpec("Tower Cellar Level 5", "a1-tower-cellar-level-5", 1,
-              ds1("act1/crypt", "cryptcountess1"), 1, 1),
+              (), 1, 1),
     WorldSpec("Catacombs Level 2", "a1-catacombs-level-2", 1,
               (), 5, 5, step=12,
-              maze=("act1/catacomb", "cat", 5, 5, 0xA1CA7A42),
-              maze_exits=("up", "down"), wall_footprint=True, open_rooms=True),
+              wall_footprint=True, open_rooms=True),
     WorldSpec("Catacombs Level 3", "a1-catacombs-level-3", 1,
               (), 5, 5, step=12,
-              maze=("act1/catacomb", "cat", 5, 5, 0xA1CA7A43),
-              maze_exits=("up", "down"), wall_footprint=True, open_rooms=True),
+              wall_footprint=True, open_rooms=True),
     WorldSpec("Catacombs Level 4", "a1-catacombs-level-4", 1,
-              ds1("act1/catacomb", "andy3"), 1, 1, wall_footprint=True),
+              (), 1, 1, wall_footprint=True),
     WorldSpec("Tristram", "a1-tristram", 1,
-              ds1("act1/tristram", "tri_town4"), 1, 1),
+              (), 1, 1),
     # Moo Moo Farm uses the Act I outdoor wilderness set; the cows are the
-    # area's monsters, while the game's map itself is seeded open ground.
+    # area's monsters, while the game's map itself is the seeded open ground.
     WorldSpec("Secret Cow Level", "a1-secret-cow-level", 1,
-              seeded_field_grid(ds1("act1/outdoors", "bord1", "bord2c", "bord3", "bord4",
-                  "bord1b", "bord1o", "bord2o", "bord3o", "bord4o", "bord2oe", "bord3oe",
-                  "corral1", "corral2", "cott1", "cott2", "cott3", "cott4", "cott5", "cott6"),
-                  10, 10, 0xA1C0A5E5), 10, 10, step=8),
+              (), 10, 10, step=8),
 )
 
 # Act II: the desert and city chunks are 9-cell squares, so their areas are 5x5;
@@ -4488,16 +4457,8 @@ def main(argv: list[str]) -> int:
 
     write_campaign_ramp_torch(args.source)
 
-    prior_entries = {entry["area"]: entry for entry in read_manifest()}
     entries = []
     for spec in specs:
-        # The Rogue Encampment's bridge to the Blood Moor was already verified
-        # in the client. A whole Act I refresh must carry its existing manifest
-        # row and assets forward; an explicit --area build can still replace it.
-        if (args.act == 1 and not args.area and spec.area == "Rogue Encampment"
-                and spec.area in prior_entries):
-            entries.append(prior_entries[spec.area])
-            continue
         outputs = [ASSET_ROOT / f"{spec.slug}-{suffix}" for suffix in (
             "ground.png", "walls.png", "walls.json", "walls-collision.bin")]
         if args.skip_existing and all(path.is_file() for path in outputs):

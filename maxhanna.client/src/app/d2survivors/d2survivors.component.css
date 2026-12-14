@@ -2927,6 +2927,12 @@
   pointer-events: none;
   box-sizing: border-box;
   overflow-wrap: anywhere;
+  /* A wrapped label, value or description can make the box taller than the
+     screen. The cap keeps every line reachable instead of running off the top
+     or the bottom edge. */
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .d2s-stat-tooltip strong {
   display: block;
@@ -2990,8 +2996,11 @@
   .d2s-stat-tooltip {
     left: 50vw !important;
     top: auto !important;
-    bottom: 16px;
+    bottom: 8px;
     transform: translateX(-50%);
+    /* It grows upward from the bottom edge, so the cap keeps its first lines on
+       screen on a short phone. */
+    max-height: calc(100dvh - 24px);
   }
 }
 .d2s-paperdoll .d2s-inventory-heading,

@@ -118,7 +118,7 @@ import { D2_SHRINE_ART, D2_SHRINE_FRAME } from "./d2-shrine-assets.generated";
 import { type D2ShrineType, shrineTypeForArea } from "./d2-shrines";
 import { D2_SHRINE_OVERLAY_ART, type D2ShrineOverlayArt } from "./d2-shrine-overlays.generated";
 import type { D2ItemStats } from "./d2-item-stats";
-import { localWeaponDamage, smiteDamageForBase } from "./d2-item-damage";
+import { localWeaponDamage, smiteDamageForBase, type D2LocalDamage } from "./d2-item-damage";
 import { D2_GEMS, D2_GEM_BY_NAME } from "./d2-gems.generated";
 import { D2_RUNES, d2Rune, rollRuneForLevel, runeRollFor } from "./d2-runes";
 import { ACT_THEME_MUSIC } from "./d2-act-music.generated";
@@ -126,6 +126,7 @@ import { horadricCubeRecipe } from "./d2-horadric-cube";
 import { findRuneword, runewordAcceptsBase, runewordBaseKind, runewordSocketCapacity } from "./d2-runewords";
 import { socketCapacityForBase } from "./d2-socket-caps";
 import { d2BaseRequirements, d2WeaponHands, d2WeaponType } from "./d2-base-requirements.generated";
+import { D2_TWO_HANDED_SWORD_DAMAGE, type D2SwordDamage } from "./d2-sword-damage.generated";
 import { D2_WAYPOINT_ACT_ICONS, D2_WAYPOINT_ART } from "./d2-waypoint-art.generated";
 import { D2_SUMMON_PORTRAITS } from "./d2-summon-portraits.generated";
 import { D2_WAYPOINT_BASES, D2WaypointBase } from "./d2-waypoint-bases.generated";
@@ -449,12 +450,8 @@ const CAMPAIGN_TOWN_BRIDGES: Readonly<Record<string, {
   start: { x: number; y: number };
   end: { x: number; y: number };
 }>> = {
-  // The Rogue Encampment's own stone bridge. The town preset runs a stream down
-  // the map's east side (columns 48 to 55) and crosses it at rows 15 to 18, so
-  // the deck starts on the camp's floor at cell 46.5,17 and ends on the far bank
-  // at cell 56,17, where the Blood Moor's ground begins. Cell to pixel:
-  // x = 3280 + (column - row) * 80, y = 296 + (column + row) * 40.
-  "a1-rogue-encampment": { start: { x: 5640, y: 2836 }, end: { x: 6400, y: 3216 } },
+  // The Rogue Encampment is a dry camp with no river and no bridge: its way out
+  // is its own road through the west wall, so it has no deck here.
   // Kurast Docks' stone bridge out of the town's north side, over the harbour:
   // its far end is world X 193, Y -1058, chunk 0,-3, where the Spider Forest's
   // ground begins.
@@ -3641,11 +3638,12 @@ const CAMPFIRE_ART_WORLD_SCALE = 0.5;
  * Encampment's own pit, which the campfire burns on top of.
  */
 const TOWN_CAMPFIRE_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  // The camp's own ring of stones and logs: chunk (0,0)'s point (635, 98), read
-  // back into the map's pixels, where the pit sits under the flames. The map's
-  // own heap of red coals is centred on that same point in its layout, so the
-  // fire burns out of the coals with the two stacked one on the other.
-  "Rogue Encampment": { x: 4476, y: 2177 },
+  // The camp's own ring of stones and logs: the bonfire object (roguebonfire)
+  // in townn1.ds1 sits at image pixel (4560, 1768), where the pit sits under
+  // the flames.  The map's own heap of red coals is centred on that same point
+  // in its layout, so the fire burns out of the coals with the two stacked one
+  // on the other.
+  "Rogue Encampment": { x: 4560, y: 1768 },
 };
 // A character is only deleted after its button has been held this long, so a
 // stray click on the title screen can never erase a hero.
@@ -3685,7 +3683,8 @@ const TOWN_PORTAL_CLEARANCE = 44;
  * painted here puts its chest a step off its waypoint pad instead.
  */
 const TOWN_STASH_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  "Rogue Encampment": { x: 4470, y: 2005 },
+  // The bank (stash) object in townn1.ds1 sits at image pixel (4592, 1576).
+  "Rogue Encampment": { x: 4592, y: 1576 },
   // The player pointed at the world point X 222 · Y -456 · chunk 0,-1, which
   // reads back into the town's own map pixels as (5304, 1852).
   "Lut Gholein": { x: 5304, y: 1852 },
@@ -3700,9 +3699,10 @@ const TOWN_STASH_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>
  * bearing off the hero's arrival cell instead.
  */
 const TOWN_NPC_IMAGE_POINTS: Readonly<Record<string, Readonly<Record<string, { x: number; y: number }>>>> = {
-  // Cain stands just south of the camp's fire pit: the chunk (0,0) point
-  // (708, 137) the map is cut at, read back into its own pixels.
-  "Rogue Encampment": { akara: { x: 5937, y: 2354 }, cain: { x: 4535, y: 2260 } },
+  // Cain starts at the cainact1start object in townn1.ds1 at image px (4688, 1816).
+  // Akara stands at the town's healer tent: the DS1 has no Akara object, so her
+  // position is derived from the townn1 layout delta (~6097, 1954).
+  "Rogue Encampment": { akara: { x: 6097, y: 1954 }, cain: { x: 4688, y: 1816 } },
   // Fara's paving reads back from the world point X 113 · Y -344 · chunk 0,-1.
   // Cain stands on the world point X 420 · Y -334 · chunk 0,-1, which reads
   // back into the town's own map pixels as (5405, 2065).
@@ -3732,7 +3732,9 @@ const TOWN_PORTAL_SCROLL_LABEL_HEIGHT = 14;
  * map spawns a hero on, so each pad is painted here instead.
  */
 const TOWN_PORTAL_PAD_IMAGE_POINTS: Readonly<Record<string, { x: number; y: number }>> = {
-  "Rogue Encampment": { x: 4394, y: 2415 },
+  // The clearing south of the fire pit in townn1.ds1: bonfire at (4560, 1768),
+  // portal pad is roughly 240px south in the same clearing.
+  "Rogue Encampment": { x: 4554, y: 2015 },
   "Lut Gholein": { x: 6598, y: 2009 },
   // The player pointed at world X 334, Y -369, chunk 0,-1: the grass clearing
   // east of the stash, where the town's portals belong.
@@ -3758,6 +3760,8 @@ interface TownNpcConfig {
   /** Their voice: a pitch and a pace of their own, so each townsfolk sounds like themselves. */
   readonly voicePitch: number;
   readonly voiceRate: number;
+  /** A man or a woman's voice: the speech service picks one from the browser. */
+  readonly voiceGender: "male" | "female";
 }
 /** Which of a town's overhead dialogs a chat message is meant for. */
 type TownNpcKind = "healer" | "blacksmith" | "cain" | "atma";
@@ -3767,7 +3771,7 @@ type TownNpcKind = "healer" | "blacksmith" | "cain" | "atma";
  */
 const TOWN_BLACKSMITHS: Readonly<Record<number, TownNpcConfig>> = {
   1: {
-    slug: "charsi", voicePitch: 1.06, voiceRate: 0.98, name: "Charsi", angle: 3.7,
+    slug: "charsi", voicePitch: 1.06, voiceRate: 0.98, voiceGender: "female", name: "Charsi", angle: 3.7,
     gossip: [
       "My hammer and I have been through worse than this camp. Bring me your dents.",
       "The Sisters buy their steel from me, and they pay in stories. I have heard enough of the Den.",
@@ -3775,7 +3779,7 @@ const TOWN_BLACKSMITHS: Readonly<Record<number, TownNpcConfig>> = {
     ],
   },
   2: {
-    slug: "fara", voicePitch: 1.04, voiceRate: 1.06, name: "Fara", angle: 2.6,
+    slug: "fara", voicePitch: 1.04, voiceRate: 1.06, voiceGender: "female", name: "Fara", angle: 2.6,
     gossip: [
       "A blade keeps its edge only if you stop swinging before it fails.",
       "Radament's sewers ruin good armour faster than any battle. Bring it here after.",
@@ -3783,7 +3787,7 @@ const TOWN_BLACKSMITHS: Readonly<Record<number, TownNpcConfig>> = {
     ],
   },
   3: {
-    slug: "hratli", voicePitch: 0.94, voiceRate: 1.04, name: "Hratli", angle: 3.9,
+    slug: "hratli", voicePitch: 0.94, voiceRate: 1.04, voiceGender: "male", name: "Hratli", angle: 3.9,
     gossip: [
       "The docks keep my forge busy, but the jungle ruins every edge I sharpen.",
       "Bring me a weapon with a story in its nicks. I will not ask how it got them.",
@@ -3791,7 +3795,7 @@ const TOWN_BLACKSMITHS: Readonly<Record<number, TownNpcConfig>> = {
     ],
   },
   4: {
-    slug: "halbu", voicePitch: 0.82, voiceRate: 0.94, name: "Halbu", angle: 3.8,
+    slug: "halbu", voicePitch: 0.82, voiceRate: 0.94, voiceGender: "male", name: "Halbu", angle: 3.8,
     gossip: [
       "This fortress was forged for a war that never ended. So was I.",
       "The River of Flame eats armour. Bring yours back before it eats you.",
@@ -3799,7 +3803,7 @@ const TOWN_BLACKSMITHS: Readonly<Record<number, TownNpcConfig>> = {
     ],
   },
   5: {
-    slug: "larzuk", voicePitch: 0.78, voiceRate: 0.92, name: "Larzuk", angle: 3.6,
+    slug: "larzuk", voicePitch: 0.78, voiceRate: 0.92, voiceGender: "male", name: "Larzuk", angle: 3.6,
     gossip: [
       "Shenk's catapults make work for me. I would rather they did not.",
       "Harrogath's smiths once shod the mountain itself. Now we shoe heroes.",
@@ -3809,7 +3813,7 @@ const TOWN_BLACKSMITHS: Readonly<Record<number, TownNpcConfig>> = {
 };
 const TOWN_HEALERS: Readonly<Record<number, TownNpcConfig>> = {
   1: {
-    slug: "akara", voicePitch: 0.96, voiceRate: 1.02, name: "Akara", angle: 2.45,
+    slug: "akara", voicePitch: 0.96, voiceRate: 1.02, voiceGender: "female", name: "Akara", angle: 2.45,
     gossip: [
       "The Sisters still hold the pass, but the Rogue who fell in the Den will not rise again.",
       "Blood Moor stirs with the walking dead. Steel yourself before you leave these walls.",
@@ -3817,7 +3821,7 @@ const TOWN_HEALERS: Readonly<Record<number, TownNpcConfig>> = {
     ],
   },
   2: {
-    slug: "fara", voicePitch: 1.04, voiceRate: 1.06, name: "Fara", angle: 2.6,
+    slug: "fara", voicePitch: 1.04, voiceRate: 1.06, voiceGender: "female", name: "Fara", angle: 2.6,
     gossip: [
       "Radament sits in the sewers below us, hoarding the dead like coin.",
       "The Palace is sealed, and the man who sealed it will not say why.",
@@ -3825,7 +3829,7 @@ const TOWN_HEALERS: Readonly<Record<number, TownNpcConfig>> = {
     ],
   },
   3: {
-    slug: "ormus", voicePitch: 0.88, voiceRate: 0.94, name: "Ormus", angle: 2.35,
+    slug: "ormus", voicePitch: 0.88, voiceRate: 0.94, voiceGender: "male", name: "Ormus", angle: 2.35,
     gossip: [
       "The Black Book speaks of a blade that drinks the light. I would not read it aloud.",
       "Kurast drowns in its own rivers, and the drowned keep walking.",
@@ -3833,7 +3837,7 @@ const TOWN_HEALERS: Readonly<Record<number, TownNpcConfig>> = {
     ],
   },
   4: {
-    slug: "jamella", voicePitch: 1.12, voiceRate: 1, name: "Jamella", angle: 2.5,
+    slug: "jamella", voicePitch: 1.12, voiceRate: 1, voiceGender: "female", name: "Jamella", angle: 2.5,
     gossip: [
       "Izual fell here, and the Fortress has never forgiven the weight of him.",
       "The Hells forge their champions in the same fire they send against us.",
@@ -3841,7 +3845,7 @@ const TOWN_HEALERS: Readonly<Record<number, TownNpcConfig>> = {
     ],
   },
   5: {
-    slug: "malah", voicePitch: 0.90, voiceRate: 0.98, name: "Malah", angle: 2.55,
+    slug: "malah", voicePitch: 0.90, voiceRate: 0.98, voiceGender: "female", name: "Malah", angle: 2.55,
     gossip: [
       "The Ancients guard the summit, and they do not bargain.",
       "Shenk's catapults have not stopped since the gates closed.",
@@ -3856,7 +3860,7 @@ const TOWN_HEALERS: Readonly<Record<number, TownNpcConfig>> = {
  */
 const TOWN_CAIN: Readonly<Record<number, TownNpcConfig>> = {
   1: {
-    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, name: "Deckard Cain", angle: 0.9,
+    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, voiceGender: "male", name: "Deckard Cain", angle: 0.9,
     gossip: [
       "I have seen the Wanderer's passing in my dreams, and the dreams were not kind.",
       "The Horadrim bound the Three once. We were fewer than you might think.",
@@ -3864,7 +3868,7 @@ const TOWN_CAIN: Readonly<Record<number, TownNpcConfig>> = {
     ],
   },
   2: {
-    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, name: "Deckard Cain", angle: 0.9,
+    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, voiceGender: "male", name: "Deckard Cain", angle: 0.9,
     gossip: [
       "The Horadric scroll speaks of a tomb, and the tomb speaks of a lie.",
       "Tal Rasha took the Wanderer into himself so that we might live. Do not make his sacrifice small.",
@@ -3872,7 +3876,7 @@ const TOWN_CAIN: Readonly<Record<number, TownNpcConfig>> = {
     ],
   },
   3: {
-    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, name: "Deckard Cain", angle: 0.9,
+    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, voiceGender: "male", name: "Deckard Cain", angle: 0.9,
     gossip: [
       "The Black Book of Lam Esen is older than the Zakarum, and far less forgiving.",
       "A blade that drinks the light. I have read of it, and I wish I had not.",
@@ -3880,7 +3884,7 @@ const TOWN_CAIN: Readonly<Record<number, TownNpcConfig>> = {
     ],
   },
   4: {
-    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, name: "Deckard Cain", angle: 0.9,
+    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, voiceGender: "male", name: "Deckard Cain", angle: 0.9,
     gossip: [
       "The River of Flame runs to the forge, and the forge remembers every blade it made.",
       "Izual's fall was a long one, and he has been talking ever since.",
@@ -3888,7 +3892,7 @@ const TOWN_CAIN: Readonly<Record<number, TownNpcConfig>> = {
     ],
   },
   5: {
-    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, name: "Deckard Cain", angle: 0.9,
+    slug: "cain", voicePitch: 0.72, voiceRate: 0.92, voiceGender: "male", name: "Deckard Cain", angle: 0.9,
     gossip: [
       "The Ancients do not test the weak. They test those who come to be tested.",
       "Shenk's catapults have not stopped since the gates closed, and the mountain does not care.",
@@ -3902,7 +3906,7 @@ const TOWN_CAIN: Readonly<Record<number, TownNpcConfig>> = {
  */
 const TOWN_QUEST_GIVERS: Readonly<Record<number, TownNpcConfig>> = {
   2: {
-    slug: "atma", voicePitch: 1.08, voiceRate: 1, name: "Atma", angle: 2.2,
+    slug: "atma", voicePitch: 1.08, voiceRate: 1, voiceGender: "female", name: "Atma", angle: 2.2,
     gossip: [
       "My husband and my son are gone. The thing in the sewers keeps them still.",
       "Radament wears my family's faces now. Do not let him wear yours.",
@@ -7137,6 +7141,8 @@ private areaExitBlockHints = new Set<string>();
   @ViewChild("leaderboardHeroCanvas") private leaderboardHeroCanvasRef?: ElementRef<HTMLCanvasElement>;
   @ViewChild("leaderboardScroll") private leaderboardScrollRef?: ElementRef<HTMLDivElement>;
   @ViewChild("skillTooltip") private skillTooltipRef?: ElementRef<HTMLElement>;
+  @ViewChild("statTooltip") private statTooltipRef?: ElementRef<HTMLElement>;
+  private statTooltipLayoutTimer?: number;
   @ViewChild("d2Cursor") private d2CursorRef?: ElementRef<HTMLDivElement>;
   leaderboardScrollRange = 0;
   leaderboardScrollThumbPercent = 100;
@@ -9817,6 +9823,7 @@ private settleWaypointApproach(): void {
     this.healerSpeech = `${config.name}: “${line}”`;
     this.textToSpeech.speakMessage(line, {
       speaker: config.slug,
+      gender: config.voiceGender,
       pitch: config.voicePitch,
       rate: config.voiceRate,
     });
@@ -9894,6 +9901,7 @@ private settleWaypointApproach(): void {
     this.atmaSpeech = `${config.name}: “${line}”`;
     this.textToSpeech.speakMessage(line, {
       speaker: config.slug,
+      gender: config.voiceGender,
       pitch: config.voicePitch,
       rate: config.voiceRate,
     });
@@ -9916,6 +9924,7 @@ private settleWaypointApproach(): void {
     this.atmaSpeech = `${config.name}: “${line}”`;
     this.textToSpeech.speakMessage(line, {
       speaker: config.slug,
+      gender: config.voiceGender,
       pitch: config.voicePitch,
       rate: config.voiceRate,
     });
@@ -9949,6 +9958,7 @@ private settleWaypointApproach(): void {
     this.blacksmithSpeech = `${config.name}: “${line}”`;
     this.textToSpeech.speakMessage(line, {
       speaker: config.slug,
+      gender: config.voiceGender,
       pitch: config.voicePitch,
       rate: config.voiceRate,
     });
@@ -10399,6 +10409,7 @@ private settleWaypointApproach(): void {
     // Spoken in her own voice, which the speech service keeps for her alone.
     this.textToSpeech.speakMessage(line, {
       speaker: config.slug,
+      gender: config.voiceGender,
       pitch: config.voicePitch,
       rate: config.voiceRate,
     });
@@ -10415,6 +10426,7 @@ private settleWaypointApproach(): void {
     // Low and unhurried, kept apart from the healers'.
     this.textToSpeech.speakMessage(line, {
       speaker: config.slug,
+      gender: config.voiceGender,
       pitch: config.voicePitch,
       rate: config.voiceRate,
     });
@@ -12286,6 +12298,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     this.healerSpeech = `${config.name}: “${line}”`;
     this.textToSpeech.speakMessage(line, {
       speaker: config.slug,
+      gender: config.voiceGender,
       pitch: config.voicePitch,
       rate: config.voiceRate,
     });
@@ -12343,6 +12356,7 @@ private waypointFlameFrame(art: { frames: number }, igniting: boolean): number {
     this.healerSpeech = `${config.name}: “${line}”`;
     this.textToSpeech.speakMessage(line, {
       speaker: config.slug,
+      gender: config.voiceGender,
       pitch: config.voicePitch,
       rate: config.voiceRate,
     });
@@ -18927,6 +18941,7 @@ private observeLeaderboardScrollbar(): void {
     this.setTownNpcSpeechText(kind, config, line);
     this.textToSpeech.speakMessage(line, {
       speaker: config.slug,
+      gender: config.voiceGender,
       pitch: config.voicePitch,
       rate: config.voiceRate,
     });
@@ -26337,6 +26352,43 @@ private bonusText(value: number): string {
       x: Math.min(event.clientX + 14, maxX),
       y: Math.min(event.clientY + 14, maxY),
     };
+    // The guess above only places the first paint. A long label, value or
+    // description wraps onto more lines than it allows for, so the box is
+    // measured once it is laid out and every edge is put back on screen.
+    this.scheduleStatTooltipPlacement();
+  }
+
+  /**
+   * Fit the stat tooltip inside the window from its measured size, so a value
+   * that wraps cannot push the bottom of the box off the screen.
+   */
+  private placeStatTooltipOnScreen(): void {
+    const tooltip = this.hoveredStatTooltip;
+    const box = this.statTooltipRef?.nativeElement;
+    if (!tooltip || !box) return;
+    // The narrow layout pins the box to the bottom centre and caps its height in
+    // the stylesheet, so its own coordinates are not used there.
+    if (window.matchMedia("(max-width: 820px)").matches) return;
+    const margin = 8;
+    const width = box.offsetWidth || 300;
+    const height = box.offsetHeight;
+    if (!height) return;
+    const x = Math.max(margin, Math.min(tooltip.x, window.innerWidth - margin - width));
+    const y = Math.max(margin, Math.min(tooltip.y, window.innerHeight - margin - height));
+    if (x === tooltip.x && y === tooltip.y) return;
+    // Move the plate now so the frame that is about to paint is already in
+    // place; the bindings catch up with the same numbers on the next pass.
+    box.style.left = `${x}px`;
+    box.style.top = `${y}px`;
+    this.hoveredStatTooltip = { ...tooltip, x, y };
+  }
+
+  private scheduleStatTooltipPlacement(): void {
+    if (this.statTooltipLayoutTimer !== undefined) window.clearTimeout(this.statTooltipLayoutTimer);
+    this.statTooltipLayoutTimer = window.setTimeout(() => {
+      this.statTooltipLayoutTimer = undefined;
+      this.placeStatTooltipOnScreen();
+    }, 0);
   }
   /** The attack slot hover: the spell's damage and every modifier under it. */
   showAttackSlotTooltip(event: MouseEvent, slot: "basic" | "secondary"): void {
@@ -26463,6 +26515,10 @@ private bonusText(value: number): string {
   }
   hideStatTooltip(): void {
     this.hoveredStatTooltip = null;
+    if (this.statTooltipLayoutTimer !== undefined) {
+      window.clearTimeout(this.statTooltipLayoutTimer);
+      this.statTooltipLayoutTimer = undefined;
+    }
   }
   showSkillTooltip(event: MouseEvent, skill: D2SkillDefinition & { state: "learned" | "available" | "locked"; reason: string }, sectionName?: string): void {
     this.cancelSkillTooltipHide();
@@ -29289,14 +29345,10 @@ get criticalStrikeChance(): number {
   }
 private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
     if (!item || item.slot !== "weapon") return 0;
-    const stats = item.stats;
-    // D2R lifts each hand's own base by the enhanced damage rolled on that
-    // weapon, then adds its flat damage. The two ends stay apart until the
-    // hit is rolled, so their average is the hand's damage here.
-    const enhanced = 1 + Math.min(1000, stats?.enhancedDamagePercent ?? 0) / 100;
-    const min = Math.floor((stats?.damageMin ?? 0) * enhanced) + (stats?.plusDamageMin ?? 0);
-    const max = Math.floor((stats?.damageMax ?? 0) * enhanced) + (stats?.plusDamage ?? 0);
-    return (Math.max(0, min) + Math.max(0, max)) / 2;
+    // The two ends stay apart until the hit is rolled, so their average is the
+    // hand's damage here.
+    const damage = this.weaponLocalDamageOf(item);
+    return (damage.min + damage.max) / 2;
   }
   /**
    * The weapon's physical damage, calculated as D2R does it: each hand's base
@@ -29332,10 +29384,18 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
     const offWeaponEnhanced = Math.min(1000,
       Math.max(0, statTotal("enhancedDamagePercent") - onWeaponEnhanced)
       + this.playerConsumeEnhancedDamagePercent);
-    let min = hands.reduce((sum, item) => sum + this.weaponMinDamageOf(item), 0);
-    let max = hands.reduce((sum, item) => sum + this.weaponMaxDamageOf(item), 0);
-    min += statTotal("plusDamageMin");
-    max += statTotal("plusDamage")
+    // Each hand's own numbers come from the same local steps the tooltip
+    // prints: base, ethereal, on-weapon % Enhanced Damage, on-weapon +% Enhanced
+    // Maximum Damage, then flat damage. A weapon's flat damage is therefore in
+    // its own pair already, so the off-weapon totals give up the weapon's share
+    // the same way the enhanced-damage split above does.
+    const onWeaponFlatMin = hands.reduce((sum, item) => sum + (item.stats?.plusDamageMin ?? 0), 0);
+    const onWeaponFlatMax = hands.reduce((sum, item) => sum + (item.stats?.plusDamage ?? 0), 0);
+    const local = hands.map((item) => this.weaponLocalDamageOf(item));
+    let min = local.reduce((sum, damage) => sum + damage.min, 0);
+    let max = local.reduce((sum, damage) => sum + damage.max, 0);
+    min += Math.max(0, statTotal("plusDamageMin") - onWeaponFlatMin);
+    max += Math.max(0, statTotal("plusDamage") - onWeaponFlatMax)
       + statTotal("plusDamagePerLevel") * this.playerLevel;
     min *= 1 + offWeaponEnhanced / 100;
     max *= 1 + offWeaponEnhanced / 100;
@@ -29347,15 +29407,57 @@ private weaponDamageOf(item: D2InventoryItem | null | undefined): number {
   get equippedWeaponDamage(): number {
     return this.gearDamage(this.wornWeaponHands());
   }
-  private weaponMinDamageOf(item: D2InventoryItem): number {
-    const stats = item.stats;
-    const enhanced = 1 + Math.min(1000, stats?.enhancedDamagePercent ?? 0) / 100;
-    return Math.max(0, Math.floor((stats?.damageMin ?? 0) * enhanced));
+  /**
+   * One hand's own damage, in the same order the tooltip prints it: base range,
+   * ethereal, on-weapon % Enhanced Damage, on-weapon +% Enhanced Maximum Damage,
+   * then flat damage. The blow, the Double Swing hit and the tooltip all read
+   * this one function, so the two numbers can never disagree again.
+   */
+  private weaponLocalDamageOf(item: D2InventoryItem | null | undefined): D2LocalDamage {
+    const stats = item?.stats;
+    return this.weaponLocalDamageFromBase(item, stats?.damageMin ?? 0, stats?.damageMax ?? 0);
   }
-  private weaponMaxDamageOf(item: D2InventoryItem): number {
-    const stats = item.stats;
-    const enhanced = 1 + Math.min(1000, stats?.enhancedDamagePercent ?? 0) / 100;
-    return Math.max(0, Math.floor((stats?.damageMax ?? 0) * enhanced));
+
+  /**
+   * The master data of a two-handed sword base: the pair a Barbarian swings with
+   * one hand and the pair he swings with two. Null for every other weapon.
+   */
+  private twoHandSwordBase(item: D2InventoryItem): D2SwordDamage | null {
+    const name = `${item.baseName ?? ""} ${item.name}`.trim().toLowerCase();
+    if (!name) return null;
+    const base = (item.baseName ?? "").trim().toLowerCase();
+    const exact = base ? D2_TWO_HANDED_SWORD_DAMAGE[base] : undefined;
+    if (exact) return exact;
+    // A named sword carries its base in its name, so the longest table name it
+    // holds is the base ("Cruel Colossus Blade of Quickness" is a Colossus Blade).
+    let best: D2SwordDamage | null = null;
+    let longest = 0;
+    for (const [tableName, damage] of Object.entries(D2_TWO_HANDED_SWORD_DAMAGE)) {
+      if (tableName.length > longest && name.includes(tableName)) {
+        best = damage;
+        longest = tableName.length;
+      }
+    }
+    return best;
+  }
+
+  /** One base pair run through the weapon's own local modifiers. */
+  private weaponLocalDamageFromBase(
+    item: D2InventoryItem | null | undefined,
+    baseMin: number,
+    baseMax: number,
+  ): D2LocalDamage {
+    const stats = item?.stats;
+    return localWeaponDamage({
+      baseMin,
+      baseMax,
+      ethereal: item?.ethereal === true,
+      enhancedDamagePercent: stats?.enhancedDamagePercent,
+      enhancedMaxDamagePercent: stats?.enhancedMaxDamagePercent,
+      plusMinDamage: stats?.plusDamageMin,
+      plusMaxDamage: stats?.plusDamage,
+      ranged: isBowWeapon(item),
+    });
   }
   get equippedArmor(): number {
     const flat = this.equipmentStatTotal("armor") + this.equipmentStatTotal("armorPerLevel") * this.playerLevel;
@@ -52040,24 +52142,38 @@ requirementLineUnmet(item: D2InventoryItem | null, line: string): boolean {
     if (armour) lines.push(armour);
     const stats = item.stats;
     if (item.slot !== "weapon" || stats?.damageMin == null || stats.damageMax == null) return lines;
-    const damage = localWeaponDamage({
-      baseMin: stats.damageMin,
-      baseMax: stats.damageMax,
-      ethereal: item.ethereal === true,
-      enhancedDamagePercent: stats.enhancedDamagePercent,
-      enhancedMaxDamagePercent: stats.enhancedMaxDamagePercent,
-      plusMinDamage: stats.plusDamageMin,
-      plusMaxDamage: stats.plusDamage,
-      ranged: isBowWeapon(item),
-    });
+    // The same local steps the blow uses, so the line and the hit agree.
+    const damage = this.weaponLocalDamageOf(item);
+    // A two-handed sword stores one base pair, so its two-handed pair comes from
+    // the imported master data. A Barbarian swings it either way, and reads both
+    // lines: the one-hand line is the pair he swings from the hand, and the
+    // two-hand line the pair he gets when both hands are on the grip.
+    const sword = this.twoHandSwordBase(item);
+    if (sword && this.selectedClass === "barbarian") {
+      const twoHand = this.weaponLocalDamageFromBase(item, sword.twoHand[0], sword.twoHand[1]);
+      lines.push({
+        text: `One-Hand Damage: ${damage.min} to ${damage.max}`,
+        boosted: damage.boosted,
+      });
+      lines.push({
+        text: `Two-Hand Damage: ${twoHand.min} to ${twoHand.max}`,
+        boosted: twoHand.boosted,
+      });
+      return lines;
+    }
     lines.push({
       text: `${this.itemDamageLabel(item)}: ${damage.min} to ${damage.max}`,
       boosted: damage.boosted,
     });
     return lines;
   }
+  /**
+   * The label over the weapon's damage pair. A throwing weapon stores one pair
+   * of numbers, and the throw spends that same pair, so the window prints the
+   * melee label: a "Throw Damage" label sat over the melee numbers and claimed
+   * a second range the item data does not hold.
+   */
   private itemDamageLabel(item: D2InventoryItem): string {
-    if (this.isThrowingWeapon(item)) return "Throw Damage";
     return isTwoHandedWeapon(item, this.selectedClass) ? "Two-Hand Damage" : "One-Hand Damage";
   }
   /**

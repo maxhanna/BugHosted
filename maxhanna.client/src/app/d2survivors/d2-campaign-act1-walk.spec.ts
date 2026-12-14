@@ -305,14 +305,15 @@ describe("Act I can be walked, area to area", () => {
     .map((area) => ({ from: area.name, to: campaignWalkOn(area.name)?.to ?? "" }))
     .filter((leg) => leg.to.length > 0);
 
-  it("knows the town bridge before the collision mask loads", () => {
+  it("leaves the town over its west road, not a bridge deck", () => {
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
-    const bridge = (component as any).campaignBridgeFor(town, {
+    const deck = (component as any).campaignBridgeFor(town, {
       layout: { walkable: { x: 3880, y: 1896, halfWidth: 3880, halfHeight: 1960 } },
     });
 
-    expect(bridge).not.toBeNull();
-    expect(Math.hypot(bridge.direction.x, bridge.direction.y)).toBeCloseTo(1);
+    // The camp has no river and no crossing: its way out is the road through its
+    // west wall, so the seam falls back to the town's own rim.
+    expect(deck).withContext("the camp has no bridge deck").toBeNull();
   });
 
   it("uses the Rogue Encampment's baked waypoint instead of painting a duplicate", () => {
@@ -546,7 +547,7 @@ describe("Act I can be walked, area to area", () => {
     expect(problems).toEqual([]);
   }, 240000);
 
-  it("chooses the nearest join when the town bridge and east trail overlap", () => {
+  it("chooses the nearest join when two seam lanes overlap", () => {
     const coop = component as any;
     const moor = D2_WORLDS_BY_AREA["Blood Moor"];
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
@@ -673,53 +674,6 @@ describe("Act I can be walked, area to area", () => {
     expect(report.back).withContext("the town is the way back").toBe("Rogue Encampment");
     assetsFrom.collision.blocked = new Uint8Array(0);
     assetsTo.collision.blocked = new Uint8Array(0);
-  }, 240000);
-
-  it("keeps the town bridge parapets visible when cutting its exit gate", async () => {
-    const coop = component as any;
-    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
-    const assets = await loadAssets(town);
-    coop.campaignWorlds.clear();
-    coop.campaignSeamGates.clear();
-    component.currentAreaIndex = areaIndexFor(component, town.area);
-    coop.campaignWorlds.set(town.slug, { collision: assets.collision, layout: assets.layout });
-
-    const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
-    coop.campaignCutSeamGate(town, bridge.end);
-    const gate = coop.campaignSeamGates.get(town.slug);
-    const rails = assets.layout.instances as { order: number; x: number; y: number; w: number; h: number }[];
-
-    expect(gate).withContext("the bridge landing has an exit gate").toBeTruthy();
-    for (const order of [334, 350]) {
-      const rail = rails.find((wall) => wall.order === order);
-      if (!rail) throw new Error(`The town bridge is missing parapet ${order}`);
-      expect(coop.campaignGateWallHidden(town.slug, gate, rail))
-        .withContext(`bridge parapet ${order} remains visible`)
-        .toBeFalse();
-    }
-
-    assets.collision.blocked = new Uint8Array(0);
-  }, 240000);
-
-  it("keeps the town bridge's parapets under the hero", async () => {
-    const coop = component as any;
-    const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
-    const assets = await loadAssets(town);
-    coop.campaignBridges.clear();
-    const instances = assets.layout.instances as { order: number; x: number; y: number; w: number; h: number }[];
-    const rails = instances.filter((wall) => wall.order === 334 || wall.order === 350);
-    expect(rails.length).withContext("the town bridge's two parapets").toBe(2);
-    for (const rail of rails) {
-      expect(coop.campaignWallDepth(town.slug, rail, 1, 0))
-        .withContext(`parapet ${rail.order} sits under the hero`)
-        .toBe(Number.NEGATIVE_INFINITY);
-    }
-    // The town's other stone keeps its own depth, so it still hides the hero.
-    const others = instances.filter((wall) => wall.order !== 334 && wall.order !== 350);
-    expect(others.some((wall) => Number.isFinite(coop.campaignWallDepth(town.slug, wall, 1, 0))))
-      .withContext("walls away from the bridge keep their depth").toBeTrue();
-
-    assets.collision.blocked = new Uint8Array(0);
   }, 240000);
 
   it("keeps cached ground pixels aligned when drawing a clipped map patch", () => {
@@ -913,7 +867,7 @@ describe("Act I can be walked, area to area", () => {
     moorAssets.collision.blocked = new Uint8Array(0);
   }, 240000);
 
-  it("walks back out of the moor onto the town's bridge and across it", async () => {
+  it("walks back out of the moor onto the town's west road", async () => {
     const coop = component as any;
     const town = D2_WORLDS_BY_AREA["Rogue Encampment"];
     const moor = D2_WORLDS_BY_AREA["Blood Moor"];
@@ -933,41 +887,49 @@ describe("Act I can be walked, area to area", () => {
     coop.campaignWorlds.set(town.slug, { ground: new Image(), collision: townAssets.collision, layout: townAssets.layout });
     coop.campaignWorlds.set(moor.slug, { ground: new Image(), collision: moorAssets.collision, layout: moorAssets.layout });
     coop.placeCampaignSeams();
-    // He crossed: the moor is where he stands, and the way back is the deck he
-    // walked over. The join stands on the cell the moor's own map names for the
-    // town, so the return walk reads that gate rather than guessing at a rim.
+    // He crossed: the moor is where he stands, and the way back is the join the
+    // seam cut at the town's west wall. The join stands on the cell the moor's
+    // own map names for the town, so the return walk reads that gate rather than
+    // guessing at a rim.
     component.currentAreaIndex = areaIndexFor(component, "Blood Moor");
-    const bridge = coop.campaignBridgeFor(town, coop.campaignWorlds.get(town.slug));
+    const townGate = coop.campaignSeamGates.get(town.slug) as
+      { mouth: { x: number; y: number } } | undefined;
+    expect(townGate).withContext("the town's west wall has a gate").toBeTruthy();
     const moorWalkable = coop.campaignWorlds.get(moor.slug).layout.walkable;
     const moorGate = coop.campaignSeamGates.get(moor.slug) as
       { mouth: { x: number; y: number } } | undefined;
+    const townMouthWorld = coop.campaignImagePointToWorldFor(
+      town, townGate!.mouth.x, townGate!.mouth.y) as { x: number; y: number };
+    // The moor's rim point that faces the town's gate, for a seam the moor has
+    // not cut yet.
+    const townInMoor = coop.campaignWorldPointToImageFor(moor, townMouthWorld.x, townMouthWorld.y) as
+      { x: number; y: number } | null;
     const entry = moorGate?.mouth ?? coop.campaignSeamEdgeImage(
-      moorWalkable, { x: -bridge.direction.x, y: -bridge.direction.y },
+      moorWalkable,
+      townInMoor
+        ? { x: townInMoor.x - moorWalkable.x, y: townInMoor.y - moorWalkable.y }
+        : { x: -1, y: 1 },
     );
     const back = walk(coop, moorAssets, moorAssets.layout.spawn, entry);
     expect(back.standing).withContext("he starts on the moor's floor").toBeTrue();
-    expect(back.reached).withContext("the deck's far end is ground he can stand on").toBeTrue();
+    expect(back.reached).withContext("the join at the town's wall is ground he can stand on").toBeTrue();
 
-    // Standing on the span, the step back down it is the way to the town.
-    const dirWorld = coop.campaignImageDirectionToWorld(bridge.direction.x, bridge.direction.y);
+    // Standing on the join, the step back toward the camp is the way to the town.
     const seamWorld = coop.campaignImagePointToWorldFor(moor, entry.x, entry.y) as { x: number; y: number };
+    const legLength = Math.hypot(townMouthWorld.x - seamWorld.x, townMouthWorld.y - seamWorld.y) || 1;
+    const dirWorld = {
+      x: (townMouthWorld.x - seamWorld.x) / legLength,
+      y: (townMouthWorld.y - seamWorld.y) / legLength,
+    };
     spyOn(coop, "playerWorldPosition").and.returnValue(seamWorld);
-    spyOn(coop, "transitionCampaignArea").and.returnValue(true);
-    spyOn(coop, "areaExitBlocked").and.returnValue(false);
-    // One seam per join, named the same whichever side walks it.
+    // One seam per join, named the same whichever side walks it, and the step
+    // back toward the camp is the leg to the town.
     expect((coop.campaignSeamPairUnderFoot() ?? "").split(">").sort())
       .toEqual([town.slug, moor.slug].sort());
-    expect(coop.campaignWalkLegFor(-dirWorld.x, -dirWorld.y)?.to).toBe("Rogue Encampment");
-    expect(coop.crossCampaignSeam(-dirWorld.x, -dirWorld.y)).withContext("the bridge is the way back").toBeTrue();
-    // Over the water beside the span, away from it, is still no crossing: the
-    // bridge is the only way on, not the whole bank.
-    const beside = coop.campaignImagePointToWorldFor(
-      moor,
-      entry.x - bridge.direction.y * 300,
-      entry.y + bridge.direction.x * 300,
-    ) as { x: number; y: number };
-    (coop.playerWorldPosition as jasmine.Spy).and.returnValue(beside);
-    expect(coop.crossCampaignSeam(-dirWorld.x, -dirWorld.y)).withContext("water is no way back").toBeFalse();
+    expect(coop.campaignWalkLegFor(dirWorld.x, dirWorld.y)?.to)
+      .withContext("the west road is the way back").toBe("Rogue Encampment");
+    expect(coop.campaignWalkSeamBack("Blood Moor")?.to)
+      .withContext("the moor remembers the town behind it").toBe("Rogue Encampment");
     townAssets.collision.blocked = new Uint8Array(0);
     moorAssets.collision.blocked = new Uint8Array(0);
   }, 240000);

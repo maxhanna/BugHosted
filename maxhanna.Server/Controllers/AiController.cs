@@ -337,6 +337,11 @@ namespace maxhanna.Server.Controllers
         if (!requestBody.TryGetProperty("messages", out var messages))
           return BadRequest(new { error = "No messages were sent." });
 
+        // "stream": true asks for the answer as event-stream tokens, the same
+        // frames /Ai/StreamChat sends, so the text shows while it is written.
+        var wantsStream = requestBody.TryGetProperty("stream", out var streamFlag)
+          && streamFlag.ValueKind == JsonValueKind.True;
+
         // The General tab's Host AI popup can tune the call: which local model
         // answers, how warm the words are, how wide the choice runs, how long a
         // reply may be, and the seed that makes a reply repeatable.
@@ -344,7 +349,7 @@ namespace maxhanna.Server.Controllers
         {
           ["model"] = chatModel,
           ["messages"] = JsonNode.Parse(messages.GetRawText()),
-          ["stream"] = false,
+          ["stream"] = wantsStream,
           ["keep_alive"] = "25m"
         };
         AddNumber(payload, "temperature", ReadNumber(requestBody, "temperature"), 0, 2);
@@ -353,6 +358,51 @@ namespace maxhanna.Server.Controllers
         AddNumber(payload, "max_tokens",
           ReadNumber(requestBody, "maxTokens") ?? ReadNumber(requestBody, "max_tokens"), 1, 8192);
         AddNumber(payload, "seed", ReadNumber(requestBody, "seed"), 0, int.MaxValue);
+
+        if (wantsStream)
+        {
+          Response.Headers.Append("Content-Type", "text/event-stream");
+          Response.Headers.Append("Cache-Control", "no-cache");
+          var ct = HttpContext.RequestAborted;
+          try
+          {
+            using var streamReq = new HttpRequestMessage(HttpMethod.Post, $"{ollamaBaseUrl}/chat/completions")
+            {
+              Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json")
+            };
+            using var streamResp = await _httpClient.SendAsync(
+              streamReq, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!streamResp.IsSuccessStatusCode)
+            {
+              var errBody = await streamResp.Content.ReadAsStringAsync(ct);
+              _ = _log.Db($"Chat AI stream error {(int)streamResp.StatusCode}: {errBody}", null, "AiController", true);
+              await WriteSseEventAsync("error", "{\"error\":\"Chat AI unavailable\"}");
+              await Response.Body.FlushAsync(ct);
+              return new EmptyResult();
+            }
+            var streamedReply = await ReadChatCompletionStream(streamResp, async (token, tokenCt) =>
+            {
+              await WriteSseEventAsync("token", JsonSerializer.Serialize(new { text = token }));
+              await Response.Body.FlushAsync(tokenCt);
+            }, ct);
+            if (string.IsNullOrEmpty(streamedReply))
+              await WriteSseEventAsync("error", "{\"error\":\"The AI returned an empty response. The model may be busy. Try again.\"}");
+            else
+              await WriteSseEventAsync("done", JsonSerializer.Serialize(new { reply = streamedReply }));
+            await Response.Body.FlushAsync(ct);
+          }
+          catch (OperationCanceledException)
+          {
+            // Client disconnected — expected.
+          }
+          catch (Exception ex)
+          {
+            _ = _log.Db($"Error in ChatMessage stream: {ex.Message}", null, "AiController", true);
+            await WriteSseEventAsync("error", $"{{\"error\":\"{EscapeJsonString(ex.Message)}\"}}");
+            await Response.Body.FlushAsync(ct);
+          }
+          return new EmptyResult();
+        }
 
         var jsonContent = new StringContent(
           payload.ToJsonString(),
@@ -475,8 +525,7 @@ namespace maxhanna.Server.Controllers
         if (userId > 0)
         {
           try
-          {
-            await EnsureNpcChatTableAsync();
+          { 
             history = await LoadNpcChatHistoryAsync(userId, slug);
           }
           catch (Exception ex)
@@ -518,44 +567,7 @@ namespace maxhanna.Server.Controllers
         _ = _log.Db($"Error in NpcChat: {ex.Message}", null, "AiController", true);
         return StatusCode(500, new { error = "The NPC has nothing to say just now." });
       }
-    }
-
-    /// <summary>
-    /// Makes the private NPC memory table on first use. The restore-sql copy is
-    /// not applied on server start, so this keeps a fresh database working.
-    /// </summary>
-    private async Task EnsureNpcChatTableAsync()
-    {
-      if (_npcChatTableReady) return;
-      await _npcChatTableLock.WaitAsync();
-      try
-      {
-        if (_npcChatTableReady) return;
-        await using var conn = new MySqlConnection(_config.GetValue<string>("ConnectionStrings:maxhanna"));
-        await conn.OpenAsync();
-        const string sql = @"CREATE TABLE IF NOT EXISTS maxhanna.d2_npc_chat_messages (
-          id BIGINT NOT NULL AUTO_INCREMENT,
-          user_id INT NOT NULL,
-          npc_slug VARCHAR(64) NOT NULL,
-          character_name VARCHAR(64) NOT NULL DEFAULT '',
-          act TINYINT UNSIGNED NOT NULL DEFAULT 1,
-          difficulty VARCHAR(16) NOT NULL DEFAULT 'normal',
-          role VARCHAR(16) NOT NULL,
-          content TEXT NOT NULL,
-          created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-          PRIMARY KEY (id),
-          KEY ix_d2_npc_chat_lookup (user_id, npc_slug, id),
-          KEY ix_d2_npc_chat_created (created_at)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
-        await using var cmd = new MySqlCommand(sql, conn);
-        await cmd.ExecuteNonQueryAsync();
-        _npcChatTableReady = true;
-      }
-      finally
-      {
-        _npcChatTableLock.Release();
-      }
-    }
+    } 
 
     /// <summary>Reads only this player's last few talks with this one NPC.</summary>
     private async Task<List<NpcChatMemory>> LoadNpcChatHistoryAsync(int userId, string slug)
@@ -3627,6 +3639,19 @@ Constraints:
         return null;
       }
 
+      return await ReadChatCompletionStream(resp, onToken, ct);
+    }
+
+    /// <summary>
+    /// Reads one OpenAI-style chat completion stream and calls onToken for each
+    /// delta. Shared by /Ai/StreamChat and /Ai/ChatMessage so their parsing
+    /// cannot drift. Returns the whole reply, or null when it stayed empty.
+    /// </summary>
+    private async Task<string?> ReadChatCompletionStream(
+      HttpResponseMessage resp,
+      Func<string, CancellationToken, Task> onToken,
+      CancellationToken ct)
+    {
       var fullText = new StringBuilder();
       try
       {
@@ -3652,6 +3677,7 @@ Constraints:
               if (delta.TryGetProperty("content", out var content))
               {
                 var token = content.GetString() ?? "";
+                if (token.Length == 0) continue;
                 fullText.Append(token);
                 await onToken(token, ct);
               }
@@ -3663,7 +3689,7 @@ Constraints:
       catch (OperationCanceledException) { /* client disconnected */ }
       catch (Exception ex)
       {
-        _ = _log.Db($"StreamChatToAI read error: {ex.Message}", null, "AI", true);
+        _ = _log.Db($"Chat stream read error: {ex.Message}", null, "AI", true);
       }
 
       var result = fullText.ToString();
